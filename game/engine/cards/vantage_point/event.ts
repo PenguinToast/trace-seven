@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
 import { secondRemoteRun } from '../shared/runs.ts'
@@ -35,7 +35,9 @@ export const eventCards: Record<string, Definition> = {
   },
   take_a_dive: {
     when: { success: (g) => g.run?.server === 'rd' || g.run?.server === 'hq' },
-    play: runOn('take_a_dive', main, { outcome: 'remove-from-game', after: function* (g, p) { remove(g, p) } }),
+    play: runOn('take_a_dive', main, {
+      runEnd: cardRule('take_a_dive', function* ({ g, p }: CardContext): Flow { remove(g, p) }),
+    }),
     on: {
       success: orderAs(g => g.run?.flags.resolved ? undefined : 'inert', function* (g) {
         if (g.run?.flags.resolved) yield* g.badPublicity(1)
@@ -44,7 +46,9 @@ export const eventCards: Record<string, Definition> = {
   },
   kompromat: {
     playWarning: g => g.servers.some(iced) ? undefined : msg('No server with ice'),
-    play: runOn('kompromat', iced, { outcome: 'remove-from-game', after: function* (g, p) { remove(g, p) } }),
+    play: runOn('kompromat', iced, {
+      runEnd: cardRule('kompromat', function* ({ g, p }: CardContext): Flow { remove(g, p) }),
+    }),
     on: {
       runEnd: orderAs(g => g.run?.successful ? undefined : 'inert', function* (g, p) {
         if (!g.run?.successful) return
@@ -73,8 +77,7 @@ export const eventCards: Record<string, Definition> = {
         g.flags.freezePool = 1
         g.store(p, 4)
       },
-      outcome: 'allow-credit-pool-spending',
-      after: function* (g) { g.flags.freezePool = 0 },
+      runEnd: cardRule('aircheck', function* ({ g }: CardContext): Flow { g.flags.freezePool = 0 }),
     }),
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.run.successful && g.servers.some(remote) },
     on: {
@@ -87,7 +90,7 @@ export const eventCards: Record<string, Definition> = {
       if (card) return { card, effect: msg('This program returns to the top of the stack when the run ends.') }
     },
     play: function* (g, p) {
-      return yield* follow(betaProgram({ g, p }), betaRun, { g, p })
+      return yield* betaBuildRule.resolve({ installed: null, g, p }, betaProgram({ g, p }))
     },
     when: { runEnd: (g, p) => g.run?.source === p },
     on: {
@@ -106,10 +109,10 @@ const chainTargets = selectCards('chain_reaction',
     verb: 'Trash', purpose: 'trash', hint: msg('Then the Corp chooses 1 of your installed cards to trash.'),
   }),
   function* ({ g }: { g: Game }, targets: Piece[]): Flow {
-    return yield* follow(g.trashMany(targets, R), chainTrash, { g })
+    return yield* chainReactionRule.resolve({ g }, g.trashMany(targets, R))
   })
 
-const kompromatDerez = ask({ card: 'kompromat', choose: 'derez-ice-or-take-bad-publicity', badPublicity: 1 },
+const kompromatDerez = ask({ card: 'kompromat', choose: 'derez-ice-or-take-bad-publicity' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Derez ice to avoid 1 bad publicity?'),
@@ -125,13 +128,16 @@ const kompromatDerez = ask({ card: 'kompromat', choose: 'derez-ice-or-take-bad-p
     } else yield* g.badPublicity(1)
   })
 
-const betaRun = after({ card: 'beta_build', do: 'run-with-temporary-program' },
-  function* ({ g, p }: CardContext, q: Piece | undefined): Flow {
-    if (q) q.marks['beta:' + p.uid] = 1
-    yield* run(g, p)
-  })
+const betaBuildRule = cardRule('beta_build', function* (state: CardContext & { installed: Piece | null }): Flow {
+  const { g, p } = state
+  const q = state.installed ?? undefined
+  if (q) q.marks['beta:' + p.uid] = 1
+  yield* run(g, p)
+}, undefined, (state, event) => {
+  if (event.kind === 'installed') state.installed = event.card
+})
 
-const chainTrash = after({ card: 'chain_reaction', do: 'trash-installed-runner-card', side: 'corp' },
+const chainReactionRule = cardRule('chain_reaction',
   function* ({ g }: { g: Game }): Flow {
     return yield* chainTarget({ g })
   })

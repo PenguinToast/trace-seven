@@ -1,6 +1,5 @@
-import type { Instruction } from '../../intents.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
-import { reply, ask, after, follow, result } from '../../effects.ts'
+import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, creditMessage, joinMessages, labeled, msg, type Message } from '../../messages.ts'
 import { choiceLabel, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
@@ -106,40 +105,36 @@ export const selfTrash: Effect = risk({ selfTrash: true }, function* (g, p) {
 
 type IceSource = CardContext
 
-type IceResult = { card: string; subtype?: string } & (
-  | { do: 'end-run' | 'trash-self' }
-  | { do: 'give-tags'; amount: number }
-  | { do: 'gain-credits'; side: 'corp'; amount: number }
-  | { do: 'lose-credits'; side: 'runner'; amount: number }
-  | { do: 'deal-damage'; damageType: 'net'; amount: number }
-)
-type Printed = Instruction & { card: string }
-
-// Hints and execution use the same printed operands. The public preview is
-// never needed to resume the second part of an interrupted subroutine.
-function preview(outcome: IceResult) {
-  switch (outcome.do) {
-    case 'end-run': return end
-    case 'trash-self': return selfTrash
-    case 'give-tags': return tag(outcome.amount)
-    case 'gain-credits': return gain(outcome.amount)
-    case 'lose-credits': return loss(outcome.amount)
-    case 'deal-damage': return net(outcome.amount)
-  }
+// An immediate gain cannot open a reaction window. The second effect
+// owns any choices and never needs to remember that the gain happened.
+export function gainThen(amount: number, effect: Effect): Effect {
+  return risk(combined([gain(amount), effect]), function* (g, p) {
+    g.gain('corp', amount)
+    return yield* effect(g, p)
+  })
 }
 
-type Consequence<T> = [IceResult, T] | [Printed, T, Effect]
-function consequence<T>(args: Consequence<T>) {
-  if (args.length === 2) return { instruction: result(args[0]), effect: preview(args[0]) }
-  const [outcome, , effect] = args
-  return { instruction: after(outcome, ({ g, p }: IceSource) => effect(g, p)), effect }
-}
+export const loseClickAndCredit = risk({ credit: true }, function* (g, p) {
+  if (g.runner.clicks > 0) g.changeClicks('runner', -1, p)
+  g.gain('runner', -Math.min(g.runner.credits, 1))
+})
 
-export function chain(...args: Consequence<Effect>): Effect {
-  const { instruction: then, effect } = consequence(args)
-  const first = args[1]
-  return risk(combined([first, effect]), function* (g, p) {
-    return yield* follow(first(g, p), then, { g, p })
+// The printed arrow identifies the rule even when a different piece fires
+// it. Only arrows whose first clause can be interrupted need an owner.
+type PrintedArrow =
+  | { print: 'empiricist' | 'tyr' | 'vicsek'; arrow: 2 }
+  | { print: 'tributary'; arrow: 1 }
+type Arrow = IceSource & { origin: PrintedArrow }
+const arrows = new Map<string, Effect>()
+const arrowKey = ({ print, arrow }: PrintedArrow) => print + '/' + arrow
+const compound = mechanic('compound-ice', ({ g, p, origin }: Arrow) => arrows.get(arrowKey(origin))!(g, p))
+
+export function chain(origin: PrintedArrow, first: Effect, second: Effect): Effect {
+  const key = arrowKey(origin)
+  if (arrows.has(key)) throw Error('Duplicate printed subroutine ' + key)
+  arrows.set(key, second)
+  return risk(combined([first, second]), function* (g, p) {
+    return yield* compound.resolve({ g, p, origin }, first(g, p))
   })
 }
 
@@ -181,46 +176,45 @@ const penalties = {
   trashProgram: { label: msg('Let the Corp trash a program'), effect: trash('program') },
 }
 type Penalty = keyof typeof penalties
-type Toll = IceSource & { consequence: Penalty }
-type CreditToll = Toll & { n: number }
+type CreditToll = IceSource & { n: number }
 
-export const payOr = (n: number, consequence: Penalty): Effect => {
-  const { effect } = penalties[consequence]
+// Only the quoted price follows the player across a rules update. Identify
+// the printed arrow independently of the piece that is currently firing it.
+export function payOr(card: string, ordinal: number, n: number, penalty: Penalty): Effect {
+  const { effect, label } = penalties[penalty]
+  const toll = ask({ card, choose: 'pay-ice-toll', ordinal },
+    ({ g, p, n }: CreditToll) => g.choose('runner', cardName(p.card.title), [
+      { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(n))), creditCost: n },
+      { value: 'resolve', ...labeled(label), subEffect: effect.subEffect },
+    ], p, 'mode'),
+    function* ({ g, p, n }, choice): Flow {
+      if (!choice) return yield* g.fund('runner', n)
+      return yield* effect(g, p)
+    })
   return risk(conditional(effect, 'unless'), function* (g, p) {
     if (g.money('runner') < n) return yield* effect(g, p)
-    return yield* payOrResolveChoice({ g, p, n, consequence })
+    return yield* toll({ g, p, n })
   })
 }
 
-const payOrResolveChoice = ask({ choose: 'pay-ice-toll' },
-  ({ g, p, n, consequence }: CreditToll) => g.choose('runner', cardName(p.card.title), [
-    { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(n))), creditCost: n },
-    { value: 'resolve', ...labeled(penalties[consequence].label), subEffect: penalties[consequence].effect.subEffect },
-  ], p, 'mode'),
-  function* ({ g, p, consequence, n }, choice): Flow {
-    if (!choice) return yield* g.fund('runner', n)
-    return yield* penalties[consequence].effect(g, p)
-  })
+export const payEnd = (card: string, ordinal: number, n: number) => payOr(card, ordinal, n, 'end')
 
-export const payEnd = (n: number) => payOr(n, 'end')
-
-export const spendOr = (consequence: Penalty): Effect => {
-  const { effect } = penalties[consequence]
+export function spendOr(card: string, penalty: Penalty): Effect {
+  const { effect, label } = penalties[penalty]
+  const toll = ask({ card, choose: 'spend-clicks-on-ice' },
+    ({ g, p }: IceSource) => g.choose('runner', cardName(p.card.title), [
+      { value: 'spend', ...labeled(msg('Spend 1 click')), clickCost: 1 },
+      { value: 'resolve', ...labeled(label), subEffect: effect.subEffect },
+    ], p, 'mode'),
+    function* ({ g, p }, choice): Flow {
+      if (choice) return yield* effect(g, p)
+      g.spendClicks('runner', 1, p)
+    })
   return risk(conditional(effect, 'unless'), function* (g, p) {
     if (!g.runner.clicks) return yield* effect(g, p)
-    return yield* spendOrResolveChoice({ g, p, consequence })
+    return yield* toll({ g, p })
   })
 }
-
-const spendOrResolveChoice = ask({ choose: 'spend-clicks-on-ice' },
-  ({ g, p, consequence }: Toll) => g.choose('runner', cardName(p.card.title), [
-    { value: 'spend', ...labeled(msg('Spend 1 click')), clickCost: 1 },
-    { value: 'resolve', ...labeled(penalties[consequence].label), subEffect: penalties[consequence].effect.subEffect },
-  ], p, 'mode'),
-  function* ({ g, p, consequence }, choice): Flow {
-    if (choice) return yield* penalties[consequence].effect(g, p)
-    g.spendClicks('runner', 1, p)
-  })
 
 const specialist = (q: Piece) => ['fracter', 'killer', 'decoder'].some((t) => is(q, t))
 
@@ -241,13 +235,17 @@ const variableEnd = namedSub(['variable', 'end-run'], endInstruction)
 
 export const eSubs = (n: number) => Array.from({ length: n }, () => variableEnd)
 
-export function trashHandFor(...args: Consequence<Message>): Effect {
-  const { instruction: paid, effect } = consequence(args)
-  const [outcome, prompt] = args
+type TrashCost = IceSource & { print: 'anemone' | 'boto' | 'hafrun' }
+const trashAbilities = new Map<TrashCost['print'], Effect>()
+const trashCost = mechanic('ice-trash-cost', ({ g, p, print }: TrashCost) => trashAbilities.get(print)!(g, p))
+
+export function trashHandFor(print: TrashCost['print'], prompt: Message, effect: Effect): Effect {
+  if (trashAbilities.has(print)) throw Error('Duplicate trash ability ' + print)
+  trashAbilities.set(print, effect)
   const trashCard = reply(function* (data: IceSource, q?: Piece): Flow {
-    if (q) return yield* follow(data.g.trash(q, false), paid, data)
+    if (q) return yield* trashCost.resolve({ ...data, print }, data.g.trash(q, false))
   })
-  const choose = ask({ card: outcome.card, choose: 'trash-from-hq' }, ({ g, p }: IceSource) =>
+  const choose = ask({ card: print, choose: 'trash-from-hq' }, ({ g, p }: IceSource) =>
     g.pick('corp', prompt, g.corp.hand, true, p, { purpose: 'trash' }), trashCard)
   return risk(conditional(effect, 'conditional'), (g, p) => choose({ g, p }))
 }
@@ -301,36 +299,12 @@ export const expel: Effect = function* (g, p) {
 }
 
 type Expel = { g: Game; p: Piece; hosted: Piece[] }
-const afterExpelTrash = after({ do: 'expel-host-and-hosted' }, expelHosted)
+const expulsion = mechanic('expel', expelHosted)
 function* expelHosted(data: Expel): Flow {
   const { g, p, hosted } = data
   const t = hosted.shift()
-  if (t) return yield* follow(g.trash(t), afterExpelTrash, data)
+  if (t) return yield* expulsion.resolve(data, g.trash(t))
   g.removeFromGame(p, L.event(L.text('Removed {card} from the game', { card: L.card(p.card.title) })))
-}
-
-export const expend = (outcome: Instruction & { card: string }, effect: Effect): Definition => {
-  const trashed = after(outcome, ({ g, p }: IceSource) => effect(g, p))
-  const paid = after({ card: outcome.card, do: 'expend' }, function* (data: IceSource): Flow {
-    const { g, p } = data
-    g.revealCards('corp', [p])
-    return yield* follow(g.trash(p, true), trashed, data)
-  })
-  const handAbilities: NonNullable<Definition['handAbilities']> = (g, p, side) =>
-    side === 'corp' && g.money(side) >= 1
-      ? [
-          {
-            kind: 'expend',
-            card: p.uid,
-            id: p.id,
-            ...labeled(msg('Expend {0} for 1 credit', cardName(p.card.title))),
-            exec: function* () {
-              return yield* follow(g.fund(side, 1, { clicks: 1, reason: 'expend' }), paid, { g, p })
-            },
-          },
-        ]
-      : []
-  return { handAbilities }
 }
 
 // CR 9.10.1. A run-long effect survives derezzing or blanking its
@@ -432,7 +406,8 @@ export const stealthPump =
         creditCost: 1,
         [choiceValue]: 'stealth',
         exec: function* () {
-          return yield* follow(g.fund('runner', 1, { purpose: 'stealth', target: p }), stealthPumpExecAfterFund, { g, p, change, t })
+          return yield* stealthBoost.resolve({ g, target: change < 0 ? t! : p, change },
+            g.fund('runner', 1, { purpose: 'stealth', target: p }))
         },
       },
     ]
@@ -478,7 +453,7 @@ const sharedBounceResolveTarget = ask({ choose: 'return-to-grip' },
     if (q) yield* g.uninstall(q, 'hand')
   })
 
-const stealthPumpExecAfterFund = after({ do: 'pump-with-stealth' },
-  function* ({ g, p, change, t }: { g: Game; p: Piece; change: 2 | 3 | -3; t: Piece | undefined }): Flow {
-    g.boost(change < 0 ? t! : p, change)
+const stealthBoost = mechanic('stealth-boost',
+  function* ({ g, target, change }: { g: Game; target: Piece; change: StealthChange }): Flow {
+    g.boost(target, change)
   })

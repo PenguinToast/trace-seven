@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { choiceLabel } from '../../gameplayMessages.ts'
@@ -45,7 +45,7 @@ export const eventCards: Record<string, Definition> = {
   the_price: {
     play: function* (g, p) {
       const set = g.runner.deck.slice(0, 4)
-      return yield* follow(g.trashMany(set, R), thePricePlayAfterTrashMany, { g, p, set })
+      return yield* thePriceRule.resolve({ g, p, set }, g.trashMany(set, R))
     },
   },
   chrysopoeian_skimming: {
@@ -99,7 +99,7 @@ export const eventCards: Record<string, Definition> = {
     play: runAt('hq'),
     on: {
       success: function* (g) {
-        return yield* follow(g.tag(1), eyeForAnEyeOnSuccessAfterTag, { g })
+        return yield* eyeForAnEyeRule.resolve({ event: 'success', g }, g.tag(1))
       },
     },
     accessAbilities: (g, p, t) =>
@@ -143,7 +143,7 @@ export const eventCards: Record<string, Definition> = {
       if (card) return { card, effect: msg('The Corp may rez this ice for free when the run ends.') }
     },
     play: function* (g, p) {
-      return yield* follow(windowInstall({ g }), windowOfOpportunityPlayAfterInstall, { g, p })
+      return yield* windowOfOpportunityRule.resolve({ g, p }, windowInstall({ g }))
     },
     on: {
       runStart: orderAs(g => site(g)?.ice.some(t => t.rezzed) ? undefined : 'noTargets', function* (g, p) {
@@ -201,7 +201,7 @@ export const eventCards: Record<string, Definition> = {
     ai: { access: { server: 'rd', when: 'source', cards: 1 } },
     accessBonus: (_g, p, { success }) => success === 'rd' && !p.marks.again ? 1 : 0,
     creditFor: duringRun,
-    play: runAt('rd', function* (g, p) { g.store(p, 4) }),
+    play: runAt('rd', function (g, p) { g.store(p, 4) }),
     when: {
       runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.servers.some(remote),
       success: (g, p) => !p.marks.again && g.run?.server === 'rd',
@@ -219,12 +219,12 @@ export const eventCards: Record<string, Definition> = {
       for (const q of [...g.runner.hand, ...g.runner.discard]) g.move(q, 'deck')
       g.shuffle(R)
       for (const q of g.runner.deck.slice(0, 5)) remove(g, q)
-      return yield* follow(g.draw(R, 5), ashenEpiloguePlayAfterDraw, { g, p })
+      return yield* ashenEpilogueRule.resolve({ g, p }, g.draw(R, 5))
     },
   },
 }
 
-const thePricePlayAfterTrashMany = after({ card: 'the_price', do: 'install-set-aside-card' },
+const thePriceRule = cardRule('the_price',
   function* ({ g, p, set }: { g: Game; p: Piece; set: Piece[] }): Flow {
     yield* priceInstall({ g, p, set })
   })
@@ -248,16 +248,29 @@ const chrysopoeianSkimmingPlayTarget = ask({ card: 'chrysopoeian_skimming', choo
       )
   })
 
-const eyeForAnEyeOnSuccessAfterTag = after({ card: 'eye_for_an_eye', do: 'increase-hq-access', amount: 1 },
-  function* ({ g }: { g: Game }): Flow {
-    if (g.run?.server === 'hq') g.run.extra++
-  })
+type EyeForAnEyeProgress =
+  | { g: Game; event: 'success' }
+  | { g: Game; target: Piece; event: 'access' }
+const eyeForAnEyeRule = cardRule('eye_for_an_eye', function* (state: EyeForAnEyeProgress): Flow {
+  switch (state.event) {
+    case 'success': {
+      const { g } = state
+      if (g.run?.server === 'hq') g.run.extra++
+      return
+    }
+    case 'access': {
+      const { g, target } = state
+      yield* g.trash(target, true)
+      return
+    }
+  }
+})
 
 const eyeForAnEyeAccessAbilitiesExecTarget = ask({ card: 'eye_for_an_eye', choose: 'trash-from-grip' },
   ({ g, t }: { g: Game; t: Piece }) => g.pick(R, msg('Trash 1 from your grip to trash {0}', cardName(t.card.title)), g.runner.hand, false, undefined, { purpose: 'trash' }),
   function* ({ g, t }, q): Flow {
     if (q) {
-      return yield* follow(g.trash(q), eyeForAnEyeAccessAbilitiesExecAfterTrash, { g, target: t })
+      return yield* eyeForAnEyeRule.resolve({ event: 'access', g, target: t }, g.trash(q))
     }
   })
 
@@ -276,7 +289,7 @@ const meetingOfMindsPlayChoice = ask({ card: 'meeting_of_minds', choose: 'resour
     return yield* meetingOfMindsPlayConfirm({ g, p, subtype })
   })
 
-const windowOfOpportunityPlayAfterInstall = after({ card: 'window_of_opportunity', do: 'run-server' },
+const windowOfOpportunityRule = cardRule('window_of_opportunity',
   function* ({ g, p }: CardContext): Flow {
     yield* windowRun(g, p)
   })
@@ -309,19 +322,17 @@ const spreeAbilitiesExecTarget = ask({ card: 'spree', choose: 'trojan-to-move' }
     }
   })
 
-const ashenEpiloguePlayAfterDraw = after({ card: 'ashen_epilogue', do: 'remove-from-game' },
+const ashenEpilogueRule = cardRule('ashen_epilogue',
   function* ({ g, p }: CardContext): Flow {
     remove(g, p)
   })
-
-const eyeForAnEyeAccessAbilitiesExecAfterTrash = result({ card: 'eye_for_an_eye', do: 'trash-faceup' })
 
 const meetingOfMindsPlayConfirm = ask({ card: 'meeting_of_minds', choose: 'search-stack-for-resource' },
   ({ g, p, subtype }: { g: Game; p: Piece; subtype: 'connection' | 'virtual' }) => g.yes(R, msg('Search your stack for a {0} resource before revealing from your grip?', msg(subtype)), p),
   function* ({ g, subtype }, answer): Flow {
     if (!answer) return yield* revealResources({ g, subtype })
     const find = meetingSearch({ g, subtype })
-    return yield* follow(find, meetingOfMindsPlayAfterSearch, { g, subtype })
+    return yield* meetingOfMindsRule.resolve({ g, subtype }, find)
   })
 
 const spreeAbilitiesExecTargetPrompt = ask({ card: 'spree', choose: 'host-ice' },
@@ -337,7 +348,7 @@ const spreeAbilitiesExecTargetPrompt = ask({ card: 'spree', choose: 'host-ice' }
     }
   })
 
-const meetingOfMindsPlayAfterSearch = after({ card: 'meeting_of_minds', do: 'reveal-matching-resources' }, revealResources)
+const meetingOfMindsRule = cardRule('meeting_of_minds', revealResources)
 function* revealResources({ g, subtype }: { g: Game; subtype: 'virtual' | 'connection' }): Flow {
   return yield* meetingReveal({ g, subtype })
 }

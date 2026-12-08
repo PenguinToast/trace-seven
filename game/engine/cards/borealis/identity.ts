@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { def } from '../../pieces.ts'
@@ -86,7 +86,7 @@ export const identityCards: Record<string, Definition> = {
 const esaDrawConfirm = ask({ card: 'esa_afontov_eco_insurrectionist', choose: 'draw-and-sabotage' },
   ({ g, p }: CardContext) => g.yes(R, msg('Draw 1 card and sabotage 2?'), p),
   function* ({ g }, answer): Flow {
-    if (answer) return yield* follow(g.draw(R, 1), esaSabotage, { g })
+    if (answer) return yield* esaAfontovEcoInsurrectionistRule.resolve({ g }, g.draw(R, 1))
   })
 
 const pravdivostAdvanceTarget = ask({ card: 'pravdivost_consulting_political_solutions', choose: 'card-to-advance' },
@@ -116,20 +116,30 @@ const obInstallTarget = ask({ card: 'ob_superheavy_logistics_extract_export_exce
   function* ({ g }, replacement): Flow {
     if (replacement) g.move(replacement, 'other')
     g.shuffle(C)
-    if (replacement) return yield* follow(g.install(replacement, undefined, Infinity), obRez, { g, replacement })
+    if (replacement) return yield* obSuperheavyLogisticsExtractExportExcelRule.resolve({ action: 'install', g, replacement }, g.install(replacement, undefined, Infinity))
   })
 
-const esaSabotage = after({ card: 'esa_afontov_eco_insurrectionist', do: 'sabotage', amount: 2 },
+const esaAfontovEcoInsurrectionistRule = cardRule('esa_afontov_eco_insurrectionist',
   function* ({ g }: { g: Game }): Flow {
     yield* sabotage(g, 2)
   })
 
-const obRez = after({ card: 'ob_superheavy_logistics_extract_export_excel', do: 'rez-without-credit-cost' },
-  function* ({ g, replacement }: { g: Game; replacement: Piece }): Flow {
-    if (def(replacement).additionalRezCost)
-      return yield* obCostConfirm({ g, replacement })
-    return yield* follow(g.rez(replacement, Infinity), obReveal, { g, replacement })
-  })
+type ObSuperheavyLogisticsExtractExportExcelProgress =
+  | { g: Game; replacement: Piece; action: 'install' }
+  | { g: Game; replacement: Piece; action: 'rez' }
+const obSuperheavyLogisticsExtractExportExcelRule = cardRule('ob_superheavy_logistics_extract_export_excel', function* (state: ObSuperheavyLogisticsExtractExportExcelProgress): Flow {
+  switch (state.action) {
+    case 'install': {
+      const { g, replacement } = state
+      if (def(replacement).additionalRezCost)
+        return yield* obCostConfirm({ g, replacement })
+      return yield* obSuperheavyLogisticsExtractExportExcelRule.resolve({ action: 'rez', g, replacement }, g.rez(replacement, Infinity))
+    }
+    case 'rez': {
+      return yield* revealIfUnrezzed(state)
+    }
+  }
+})
 
 const obSearchConfirm = ask({ card: 'ob_superheavy_logistics_extract_export_excel', choose: 'search-for-cheaper-card' },
   ({ g, p }: { g: Game; p: Piece; t: Piece }) => g.yes(C, msg('Search, install and rez a cheaper card?'), p),
@@ -143,10 +153,10 @@ const obSearchConfirm = ask({ card: 'ob_superheavy_logistics_extract_export_exce
 const obCostConfirm = ask({ card: 'ob_superheavy_logistics_extract_export_excel', choose: 'pay-additional-rez-cost' },
   ({ g, replacement }: { g: Game; replacement: Piece }) => g.yes(C, msg('Pay the additional rez cost?'), replacement),
   function* ({ g, replacement }, pay): Flow {
-    if (pay) return yield* follow(g.rez(replacement, 999), obReveal, { g, replacement })
+    if (pay) return yield* obSuperheavyLogisticsExtractExportExcelRule.resolve({ action: 'rez', g, replacement }, g.rez(replacement, 999))
     return yield* revealIfUnrezzed({ g, replacement })
   })
-const obReveal = after({ card: 'ob_superheavy_logistics_extract_export_excel', do: 'reveal-if-unrezzed' }, revealIfUnrezzed)
+
 function* revealIfUnrezzed({ g, replacement }: { g: Game; replacement: Piece }): Flow {
   if (replacement.zone === 'installed' && !replacement.rezzed) g.revealCards(C, [replacement])
 }

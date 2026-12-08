@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -23,12 +23,12 @@ export const eventCards: Record<string, Definition> = {
   },
   creative_commission: {
     play: function* (g, p) {
-      return yield* follow(gain(5)(g, p), commissionClick, { g, p })
+      return yield* creativeCommissionRule.resolve({ g, p }, gain(5)(g, p))
     },
   },
   vrcation: {
     play: function* (g, p) {
-      return yield* follow(g.draw('runner', 4), vrcationClick, { g, p })
+      return yield* vrcationRule.resolve({ g, p }, g.draw('runner', 4))
     },
   },
   jailbreak: {
@@ -39,7 +39,7 @@ export const eventCards: Record<string, Definition> = {
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
     on: {
       success: orderAs('runnerDraw', function* (g) {
-        return yield* follow(g.draw('runner', 1), jailbreakAccess, { g })
+        return yield* jailbreakRule.resolve({ g }, g.draw('runner', 1))
       }),
     },
   },
@@ -47,7 +47,7 @@ export const eventCards: Record<string, Definition> = {
   sure_gamble: opMoney(9),
 }
 
-const wildcatReward = ask({ card: 'wildcat_strike', choose: 'credits-or-cards-for-runner', credits: 6, cards: 4 },
+const wildcatReward = ask({ card: 'wildcat_strike', choose: 'credits-or-cards-for-runner' },
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('Choose what the Runner receives'),
@@ -95,14 +95,16 @@ const mutualFavorInstall = ask({ card: 'mutual_favor', choose: 'install-or-add-t
     g.move(t, 'hand')
   })
 
-const commissionClick = after({ card: 'creative_commission', do: 'lose-unspent-click', side: 'runner', amount: 1 },
+const creativeCommissionRule = cardRule('creative_commission',
   function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks) g.changeClicks('runner', -1, p)
   })
 
-const vrcationClick = after({ card: 'vrcation', do: 'lose-unspent-click', side: 'runner', amount: 1 },
+const vrcationRule = cardRule('vrcation',
   function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks) g.changeClicks('runner', -1, p)
   })
 
-const jailbreakAccess = result({ card: 'jailbreak', do: 'add-access', amount: 1 })
+const jailbreakRule = cardRule('jailbreak', function* ({ g }: { g: Game }): Flow {
+  g.run!.extra += 1
+})

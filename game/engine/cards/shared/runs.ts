@@ -1,5 +1,5 @@
 import type { CardContext } from '../../api.ts'
-import { reply, ask, after, follow, resolved } from '../../effects.ts'
+import { reply, ask, resolved, type cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName, type Message } from '../../messages.ts'
 import { orderAs, type Effect, type Flow, type Game, type Piece, type Site } from '../../api.ts'
@@ -66,21 +66,21 @@ type RunChoice = {
   // host credits as soon as the player names the server.
   eligible?: boolean
   hosted?: number
-} & ({ after: Effect; outcome: string } | { after?: undefined })
+  runEnd?: ReturnType<typeof cardRule<CardContext, void>>
+}
 
 type RunSource = CardContext
 
 // Register the card's route and consequences once. A paused run only needs
 // its source. In particular, opening the server menu never repeats a refund.
 function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice = {}): Effect {
-  const finish = choice.after && after({ card: id, do: choice.outcome }, ({ g, p }: RunSource) => choice.after!(g, p))
   const launch = reply(function* (data: RunSource, i: number): Flow {
     const { g, p } = data
     const sites = targets(g)
     if (choice.hosted) g.store(p, choice.hosted)
     const flags = choice.eligible ? Object.fromEntries(sites.map(s => ['eligible:' + s.id, 1])) : undefined
     const run = g.makeRun(sites[i].id, p, flags ? { flags } : undefined)
-    if (finish) return yield* follow(run, finish, data)
+    if (choice.runEnd) return yield* choice.runEnd.resolve(data, run)
     return yield* run
   })
   const route = id === 'second-remote' || id === 'any-server' ? { route: id } : { card: id }
@@ -90,7 +90,7 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
   return function* (g, p) {
     choice.before?.(g, p)
     if (targets(g).length) return yield* destination({ g, p })
-    if (choice.after) return yield* choice.after(g, p)
+    if (choice.runEnd) return yield* choice.runEnd.resolve({ g, p }, resolved())
   }
 }
 
@@ -130,9 +130,10 @@ export function runOn(id: string, filter: Filter = any, choice: RunChoice = {}):
 export const freeRun = runOn('any-server')
 export const run = freeRun
 
-export function runAt(id: string, before?: Effect, flags?: Record<string, number>): Effect {
+export function runAt(id: string, before?: RunChoice['before'], flags?: Record<string, number>): Effect {
   const effect: Effect = function* (g, p) {
-    return yield* follow(before ? before(g, p) : resolved(), runAtEffectAfterBefore, { g, p, id, flags })
+    before?.(g, p)
+    return yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)
   }
   effect.runTargets = routes(s => s.id === id)
   return effect
@@ -140,8 +141,3 @@ export function runAt(id: string, before?: Effect, flags?: Record<string, number
 
 export const runEvent = (id: string, filter?: Filter, hosted = 0) =>
   runOn(id, filter, { prompt: msg('Choose a server to run'), eligible: true, hosted })
-
-const runAtEffectAfterBefore = after({ do: 'make-run' },
-  function* ({ g, p, id, flags }: { g: Game; p: Piece; id: string; flags: Record<string, number> | undefined }): Flow {
-    yield* g.makeRun(id, p, flags ? { flags: { ...flags } } : undefined)
-  })

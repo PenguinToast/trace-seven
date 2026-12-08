@@ -1,4 +1,4 @@
-import { ask, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { creditMessage, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, registry } from '../../api.ts'
@@ -29,7 +29,7 @@ export const identityCards: Record<string, Definition> = {
     when: { accessTrash: (g) => g.flags.accessTrash === 1 },
     on: {
       accessTrash: orderAs('runnerDraw', function* (g, p) {
-        return yield* follow(gain(1)(g, p), reneDraw, { g })
+        return yield* reneLoupArcemontPartyAnimalRule.resolve({ g }, gain(1)(g, p))
       }),
     },
   },
@@ -90,7 +90,9 @@ const swapFirstTarget = ask({ card: 'tao_salonga_telepresence_magician', choose:
     if (firstIce) return yield* swapPartnerTarget({ g, p, firstIce })
   })
 
-const reneDraw = result({ card: 'rene_loup_arcemont_party_animal', do: 'draw', side: 'runner', amount: 1 })
+const reneLoupArcemontPartyAnimalRule = cardRule('rene_loup_arcemont_party_animal', function* ({ g }: { g: Game }): Flow {
+  yield* g.draw('runner', 1)
+})
 
 const zahyaCredits = ask({ card: 'zahya_sadeghi_versatile_smuggler', choose: 'gain-access-credits' },
   ({ g, p, amount }: CardContext & { amount: number }) => g.yes('runner', msg('Use Zahya to gain {0}? Once per turn.', creditMessage(amount)), p),
@@ -114,7 +116,7 @@ const precisionDesignRecovery = ask({ card: 'haas_bioroid_precision_design', cho
     if (t) g.move(t, 'hand')
   })
 
-const realityPlusReward = ask({ card: 'nbn_reality_plus', choose: 'credits-or-cards', credits: 2, cards: 2 },
+const realityPlusReward = ask({ card: 'nbn_reality_plus', choose: 'credits-or-cards' },
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('Reality Plus'),

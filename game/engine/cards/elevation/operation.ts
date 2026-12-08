@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { prevented, priced } from '../../pieces.ts'
@@ -34,7 +34,7 @@ export const operationCards: Record<string, Definition> = {
   },
   top_down_solutions: {
     play: function* (g) {
-      return yield* follow(g.draw(C, 2), topDownFirstInstall, { g })
+      return yield* topDownSolutionsRule.resolve({ action: 'draw', g }, g.draw(C, 2))
     },
   },
   peer_review: {
@@ -85,7 +85,7 @@ export const operationCards: Record<string, Definition> = {
   petty_cash: {
     canPlay: (g) => !g.flags.acted,
     play: function* (g, p) {
-      return yield* follow(g.gainFrom(p, 5), pettyCashGainClick, { g, p })
+      return yield* pettyCashRule.resolve({ g, p }, g.gainFrom(p, 5))
     },
     discardAbilities: (g, p) =>
       g.canPlay(p) && g.corp.clicks > 0
@@ -106,10 +106,25 @@ export const operationCards: Record<string, Definition> = {
   },
 }
 
-const topDownFirstInstall = after({ card: 'top_down_solutions', do: 'install-from-hq', limit: 2 },
-  function* ({ g }: { g: Game }): Flow {
-    return yield* follow(installHQ({ g }), topDownSecondInstall, { g })
-  })
+type TopDownSolutionsProgress =
+  | { g: Game; action: 'draw' }
+  | { g: Game; action: 'install'; installed: Piece | null }
+const topDownSolutionsRule = cardRule('top_down_solutions', function* (state: TopDownSolutionsProgress): Flow {
+  switch (state.action) {
+    case 'draw': {
+      const { g } = state
+      return yield* topDownSolutionsRule.resolve({ action: 'install', installed: null, g }, installHQ({ g }))
+    }
+    case 'install': {
+      const { g } = state
+      const answer = state.installed ?? undefined
+      if (answer) yield* installHQ({ g })
+      return
+    }
+  }
+}, undefined, (state, event) => {
+  if (state.action === 'install' && event.kind === 'installed') state.installed = event.card
+})
 
 const peerReviewRevealHandTarget = ask({ card: 'peer_review', choose: 'card-to-keep-hidden' },
   ({ g }: CardContext) => g.pick(C, msg('Keep one card hidden'), g.corp.hand),
@@ -118,7 +133,7 @@ const peerReviewRevealHandTarget = ask({ card: 'peer_review', choose: 'card-to-k
       g,
       g.corp.hand.filter((t) => t !== q),
     )
-    return yield* follow(g.gainFrom(p, 7), peerReviewInstallRemote, { g })
+    return yield* peerReviewRule.resolve({ g }, g.gainFrom(p, 7))
   })
 
 const biggerPictureResolveModeChoice = ask({ card: 'bigger_picture', choose: 'tag-or-take-credits' },
@@ -149,10 +164,10 @@ const enforcementUninstallTarget = ask({ card: 'ip_enforcement', choose: 'stolen
     { purpose: 'install' },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.uninstall(q, 'other'), enforcementInstall, { g, p, q })
+    if (q) return yield* ipEnforcementRule.resolve({ action: 'uninstall', g, p, q }, g.uninstall(q, 'other'))
   })
 
-const touchUpsAdvanceTarget = ask({ card: 'touch_ups', choose: 'card-to-advance', amount: 2 },
+const touchUpsAdvanceTarget = ask({ card: 'touch_ups', choose: 'card-to-advance' },
   ({ g }: CardContext) => g.pick(
     C,
     msg('Place 2 advancement counters'),
@@ -167,22 +182,17 @@ const touchUpsAdvanceTarget = ask({ card: 'touch_ups', choose: 'card-to-advance'
     return yield* touchUpsRevealGripChoice({ g })
   })
 
-const kpiChooseCard = after({ card: 'key_performance_indicators', do: 'shuffle-hq-card-into-rd' },
+const keyPerformanceIndicatorsRule = cardRule('key_performance_indicators',
   function* ({ g }: { g: Game }): Flow {
     return yield* kpiShuffleBackTarget({ g })
   })
 
-const pettyCashGainClick = after({ card: 'petty_cash', do: 'gain-click-if-played-from-archives', side: 'corp', amount: 1 },
+const pettyCashRule = cardRule('petty_cash',
   function* ({ g, p }: CardContext): Flow {
     if (p.marks.replay) g.changeClicks('corp', 1, p)
   })
 
-const topDownSecondInstall = after({ card: 'top_down_solutions', do: 'install-another-from-hq-if-installed', limit: 1 },
-  function* ({ g }: { g: Game }, answer: Piece | undefined): Flow {
-    if (answer) yield* installHQ({ g })
-  })
-
-const peerReviewInstallRemote = after({ card: 'peer_review', do: 'install-in-remote' },
+const peerReviewRule = cardRule('peer_review',
   function* ({ g }: { g: Game }): Flow {
     yield* installRemote(g)
   })
@@ -195,13 +205,25 @@ const biggerPictureRemoveTagsChoice = ask({ card: 'bigger_picture', choose: 'tag
     return g.choose(C, msg('How many tags will you remove?'), choices, undefined, 'removeTags')
   },
   function* ({ g, p }, tagsRemoved): Flow {
-    return yield* follow(g.removeTags(tagsRemoved, p), biggerPictureTakeCredits, { g, p, tagsRemoved })
+    return yield* biggerPictureRule.resolve({ g, p, tagsRemoved }, g.removeTags(tagsRemoved, p))
   })
 
-const enforcementInstall = after({ card: 'ip_enforcement', do: 'install-stolen-agenda' },
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
-    return yield* follow(g.install(q), enforcementAdvance, { g, p, q })
-  })
+type IpEnforcementProgress =
+  | { g: Game; p: Piece; q: Piece; action: 'uninstall' }
+  | { g: Game; p: Piece; q: Piece; action: 'install' }
+const ipEnforcementRule = cardRule('ip_enforcement', function* (state: IpEnforcementProgress): Flow {
+  switch (state.action) {
+    case 'uninstall': {
+      const { g, p, q } = state
+      return yield* ipEnforcementRule.resolve({ action: 'install', g, p, q }, g.install(q))
+    }
+    case 'install': {
+      const { g, p, q } = state
+      if (g.runner.tags) g.placeAdvancement(q, 1, p)
+      return
+    }
+  }
+})
 
 const touchUpsRevealGripChoice = ask({ card: 'touch_ups', choose: 'runner-card-type' },
   ({ g }: { g: Game }) => g.choose(C, msg('Choose a Runner card type'),
@@ -222,16 +244,11 @@ const kpiShuffleBackTarget = ask({ card: 'key_performance_indicators', choose: '
     }
   })
 
-const biggerPictureTakeCredits = after({ card: 'bigger_picture', do: 'take-credits-per-tag', amount: 5 },
+const biggerPictureRule = cardRule('bigger_picture',
   function* ({ g, p, tagsRemoved }: { g: Game; p: Piece; tagsRemoved: number }): Flow {
     const before = g.runner.credits
     g.gain(R, -5 * tagsRemoved)
     yield* g.gainFrom(p, before - g.runner.credits)
-  })
-
-const enforcementAdvance = after({ card: 'ip_enforcement', do: 'advance-if-tagged', amount: 1 },
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
-    if (g.runner.tags) g.placeAdvancement(q, 1, p)
   })
 
 const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', (g, p) => ({
@@ -239,7 +256,7 @@ const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 
     ...labeled(msg('Draw 1, then shuffle 1 from HQ into R&D')),
     warning: drawWarning(g, 1),
     effect: function* (g) {
-      return yield* follow(g.draw(C, 1), kpiChooseCard, { g })
+      return yield* keyPerformanceIndicatorsRule.resolve({ g }, g.draw(C, 1))
     },
   },
   'install-ice-for-free': {
@@ -263,11 +280,11 @@ const measuredResponsePreventConfirm = ask({ card: 'measured_response', choose: 
     yes: msg('Pay {0}₡', preventionCost), no: g.runner.hand.length < 4 ? msg('Take 4 · flatline') : msg('Take {0}', 4),
   }, p),
   function* ({ g, p }, pay): Flow {
-    if (pay) return yield* follow(g.fund(R, preventionCost), measuredResponsePaid, { g, p })
+    if (pay) return yield* measuredResponseRule.resolve({ g, p }, g.fund(R, preventionCost))
     yield* g.damage(4, 'meat', p)
   })
 
-const measuredResponsePaid = after({ card: 'measured_response', do: 'prevent-damage', damageType: 'meat', amount: 4 },
+const measuredResponseRule = cardRule('measured_response',
   function* ({ g, p }: CardContext): Flow {
     prevented(g, p, L.text('Prevented {damage}', { damage: L.damage(4, 'meat') }), R)
   })
@@ -276,7 +293,7 @@ type TouchUps = { g: Game; type: string; chosen: Piece[] }
 const touchUpsCandidates = ({ g, type, chosen }: TouchUps) =>
   g.runner.hand.filter(c => c.card.type === type && !chosen.includes(c))
 
-const touchUpsShuffleCard = ask({ card: 'touch_ups', choose: 'grip-cards-to-shuffle-into-stack', limit: 2 },
+const touchUpsShuffleCard = ask({ card: 'touch_ups', choose: 'grip-cards-to-shuffle-into-stack' },
   (data: TouchUps) => {
     const { chosen } = data
     const candidates = touchUpsCandidates(data)

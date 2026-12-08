@@ -8,7 +8,7 @@ import { createRun } from '../../engine/state.ts'
 import { responseKey } from '../../engine/priority.ts'
 import { choiceValue } from '../../engine/api.ts'
 import { runState, stateDigest } from '../../engine/recovery.ts'
-import { resumeTrigger } from '../../engine/reactions.ts'
+import { restoreReaction } from '../../engine/reactions.ts'
 
 test('schema 4 mulligans and automatic start windows still reach their original positions', () => {
   // Fixed deck lists and semantic inputs. If this breaks, check compatibility
@@ -99,7 +99,10 @@ test('a restored Saisentan bonus cannot trigger itself or suppress a different c
   for (let i = 0; i < 6; i++) add(g, 'sure_gamble')
   const run = g.run = createRun('hq', { ice: first, phase: 'encounter-ice', boosts: { addedSub: 1 } })
   exercise(registry.saisentan.encounter!(g, first))
-  resumeTrigger(g, { event: 'trash', from: { card: first } })
+  restoreReaction({
+    owner: { mechanic: 'trigger' }, state: { g, event: 'trash', owner: 'corp', ordered: false },
+    control: { g, side: 'corp', source: { card: first } },
+  })
   const { activeCard, ...legacy } = g.resolving!
   assert.equal(activeCard, first)
   assert.equal(

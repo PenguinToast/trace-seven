@@ -15,6 +15,7 @@ import { compactReplayVersion } from '../protocol.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from './engineState.ts'
+import { expandBid, linkBid } from './committedBid.ts'
 import { check, isRecord } from './validation.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
@@ -44,37 +45,16 @@ export function isStored(bytes: Uint8Array) {
   return signature.every((b, i) => bytes[i] === b)
 }
 
-// A bid can remain committed across another question. Use the amount in
-// this row's private delta when present. A settled bid or playback-only
-// row must still stand alone, without looking up a parent or running rules.
-function committedBid(delta: StateDelta, { actor, contest }: Extract<PlaybackMove, { kind: 'bid' }>) {
-  if (!isRecord(delta) || !isRecord(delta.engine)) return
-  const { root, resolution } = delta.engine
-  const change = contest === 'psi' ? isRecord(root) && root.sealedBids
-    : isRecord(resolution) && resolution.facts
-  // The delta either installs the entire record or patches one amount.
-  if (Array.isArray(change) && change.length === 1 && isRecord(change[0])) return change[0][actor]
-  const amount = isRecord(change) && change[actor]
-  if (Array.isArray(amount) && amount.length === 1) return amount[0]
-}
-
 function compress(value: Archived) {
-  const { playback } = value
-  const stored = playback.kind === 'bid' && committedBid(value.delta, playback) === playback.credits
-    ? { ...value, playback: { ...playback, credits: undefined } } : value
-  return Buffer.concat([signature, deflateSync(JSON.stringify(stored), { level: 6 })])
+  return Buffer.concat([signature, deflateSync(JSON.stringify(value), { level: 6 })])
 }
 
 export function readStored(bytes: Uint8Array): Archived {
   check(isStored(bytes), broken)
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
-  if (value?.playback?.kind === 'bid' && !Object.hasOwn(value.playback, 'credits')) {
-    const amount = committedBid(value.delta, value.playback)
-    check(typeof amount === 'number', broken)
-    value.playback.credits = amount
-  }
   check(value?.formatVersion === storageVersion && validPlaybackMove(value.playback), broken)
   const { base, delta } = value
+  if (value.playback.kind === 'bid') expandBid(delta, value.playback)
   check((base === undefined) === (value.playback.kind === 'opening') &&
     (base === undefined || Number.isSafeInteger(base) && base >= 0) &&
     (base === undefined
@@ -132,8 +112,10 @@ export function archiveStep(record: Recording, playback: PlaybackMove, rev: numb
     base.state.engine = captureEngine(game, base.boards)
   }
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
+  const wire = playback.kind === 'bid' && base.state.engine
+    ? { ...base.state, engine: linkBid(base.state.engine, playback) } : base.state
   const bytes = compress({ formatVersion: storageVersion, build, playback, caption, offer, reversible: frame.reversible,
-    base: previous?.rev, hash: positionHash(base.state), delta: stateDelta(previous?.state, base.state) })
+    base: previous?.rev, hash: positionHash(base.state), delta: stateDelta(previous?.state, wire) })
   return { bytes, base }
 }
 

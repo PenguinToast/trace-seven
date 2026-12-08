@@ -1,6 +1,7 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { expend } from '../shared/expend.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -20,24 +21,9 @@ const rezzedElsewhere = (g: Game) =>
 
 const laboratorySite = (g: Game, p: Piece) => g.servers.find(s => p.marks['ice:' + s.id] === g.serial)
 
-const handAbility: Definition['handAbilities'] =
-  (g, p, s, phase) =>
-    phase === 'action' && s === 'corp' && g.corp.clicks && g.corp.credits > 0
-      ? [
-          {
-            kind: 'expend',
-            card: p.uid,
-            ...labeled(joinMessages([msg('Reveal and trash {0}', cardName(p.card.title)), msg('{0}₡', 1)])),
-            exec: function* () {
-              return yield* follow(g.fund(s, 1, { clicks: 1, reason: 'expend' }), handAbilityExecAfterFund, { g, p })
-            },
-          },
-        ]
-      : []
-
 const bruiseDamage = 1
 const bruise: Effect = function* (g, p) {
-  return yield* follow(g.tag(1), liberationAgendaBruiseAfterTag, { g, p })
+  return yield* seeHowTheyRunRule.resolve({ g, p }, g.tag(1))
 }
 
 const fujiiDamage = 2
@@ -84,13 +70,13 @@ export const agendaCards: Record<string, Definition> = {
               ...labeled(msg('Remove a tag to recover Oracle Thinktank')), pickVerb: 'Recover',
               exec: function* () {
                 g.spendClicks('corp', 1, p)
-                return yield* follow(g.removeTags(1, p), oracleThinktankAbilitiesExecAfterRemoveTags, { g, p })
+                return yield* oracleThinktankRule.resolve({ g, p }, g.removeTags(1, p))
               },
             },
           ]
         : [],
   },
-  slash_and_burn_agriculture: { handAbilities: handAbility },
+  slash_and_burn_agriculture: expend(advance(2, true)),
   lightning_laboratory: {
     ai: { optional: { kind: 'rezIce', count: 2 } },
     choice: (g, p) => {
@@ -139,14 +125,14 @@ export const agendaCards: Record<string, Definition> = {
   stoke_the_embers: {
     ai: { outsideHQBonus },
     score: function* (g, p) {
-      return yield* follow(advance(1)(g, p), stokeTheEmbersScoreAfterAdvance1, { g, p })
+      return yield* stokeTheEmbersRule.resolve({ event: 'score', g, p }, advance(1)(g, p))
     },
     install: orderAs((_g, p) => p.marks.notHQ ? undefined : 'inert', function* (g, p) {
       if (p.marks.notHQ) return yield* stokeRevealConfirm({ g, p })
     }),
   },
   eminent_domain: {
-    handAbilities: handAbility,
+    ...expend((g, p) => eminentDomainHandAbilitiesTarget({ g, p })),
     score: function* (g, p) {
       return yield* eminentDomainScoreConfirm({ g, p })
     },
@@ -164,7 +150,7 @@ export const agendaCards: Record<string, Definition> = {
       'Trash top of R&D and recover a card',
       msg('Trash top'),
       function* (g, p) {
-        return yield* follow(g.trash(g.corp.deck[0]), theBasaltSpireAbilitiesAfterTrash, { g, p })
+        return yield* theBasaltSpireRule.resolve({ g, p }, g.trash(g.corp.deck[0]))
       },
       (g, p) => once(g, p) && g.corp.deck.length > 0,
     ),
@@ -177,21 +163,14 @@ const liberationAgendaTakeTarget = ask({ card: 'the_basalt_spire', choose: 'reco
     if (t) g.move(t, 'hand')
   })
 
-const handAbilityExecAfterFund = after({ mechanic: 'expend', do: 'reveal-and-trash' },
-  function* ({ g, p }: CardContext): Flow {
-    g.revealCards('corp', [p])
-    const benefit = p.id === 'eminent_domain' ? installFromHQ : advanceInstalled
-    return yield* follow(g.trash(p, true), benefit, { g, p })
-  })
-
 const seeHowTheyRunPsi = psi('see_how_they_run', { match: msg('Do 1 net damage'), differ: msg('Do 1 core damage') }, liberationAgendaBruiseAfterPsiDifferent)
 
-const liberationAgendaBruiseAfterTag = after({ card: 'see_how_they_run', do: 'psi-contest' },
+const seeHowTheyRunRule = cardRule('see_how_they_run',
   function* ({ g, p }: CardContext): Flow {
     return yield* seeHowTheyRunPsi(g, p)
   })
 
-const salvoTestingOnScoreConfirm = ask({ card: 'salvo_testing', choose: 'deal-damage', amount: 1, damageType: 'core' },
+const salvoTestingOnScoreConfirm = ask({ card: 'salvo_testing', choose: 'deal-damage' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Do 1 core damage?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) yield* g.damage(1, 'core', p)
@@ -202,11 +181,11 @@ const stegodonMkIvOnRunStartTarget = ask({ card: 'stegodon_mk_iv', choose: 'dere
   function* ({ g, p }, q): Flow {
     if (q) {
       p.marks.used = g.serial
-      return yield* follow(derez(g, q), stegodonMkIvOnRunStartAfterDerez, { g, p })
+      return yield* stegodonMkIvRule.resolve({ g, p }, derez(g, q))
     }
   })
 
-const oracleThinktankAbilitiesExecAfterRemoveTags = after({ card: 'oracle_thinktank', do: 'shuffle-agenda-into-rd' },
+const oracleThinktankRule = cardRule('oracle_thinktank',
   function* ({ g, p }: CardContext): Flow {
     g.move(p, 'deck')
     g.shuffle('corp')
@@ -238,10 +217,10 @@ const laboratoryDerez = selectCards('lightning_laboratory',
   }, 'derez-ice')
 
 type Laboratory = { g: Game; p: Piece; picked: Piece[] }
-const afterLaboratoryIce = after({ card: 'lightning_laboratory', do: 'derez-selected-ice' }, derezLaboratoryIce)
+const lightningLaboratoryRule = cardRule('lightning_laboratory', derezLaboratoryIce)
 function* derezLaboratoryIce(data: Laboratory): Flow {
   const ice = data.picked.shift()
-  if (ice) return yield* follow(derez(data.g, ice), afterLaboratoryIce, data)
+  if (ice) return yield* lightningLaboratoryRule.resolve(data, derez(data.g, ice))
   delete data.p.marks.used
 }
 
@@ -257,17 +236,18 @@ const sisyphusProtocolOnPassIceChoice = ask({ card: 'sisyphus_protocol', choose:
   },
   function* ({ g, t }, answer): Flow {
     if (!answer) return
-    if (g.money('corp') && answer === 1) return yield* follow(g.fund('corp', 1), sisyphusPaid, { g, t })
+    if (g.money('corp') && answer === 1) return yield* sisyphusProtocolRule.resolve({ g, t }, g.fund('corp', 1))
     return yield* sisyphusTrashTarget({ g, t })
   })
 
 const sisyphusTrashTarget = ask({ card: 'sisyphus_protocol', choose: 'trash-from-hq' },
   ({ g }: { g: Game; t: Piece | undefined }) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, undefined, { purpose: 'trash' }),
   function* (data, q?: Piece): Flow {
-    return yield* follow(data.g.trash(q!), sisyphusPaid, data)
+    return yield* sisyphusProtocolRule.resolve(data, data.g.trash(q!))
   })
 
-const sisyphusPaid = after({ card: 'sisyphus_protocol', do: 'encounter-passed-ice' }, function* ({ g, t }: Reencounter): Flow {
+const sisyphusProtocolRule = cardRule('sisyphus_protocol',
+  function* ({ g, t }: Reencounter): Flow {
   if (t?.rezzed) return yield* g.encounterIce(t)
 })
 
@@ -276,10 +256,26 @@ const stokeRevealConfirm = ask({ card: 'stoke_the_embers', choose: 'reveal-insta
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     g.revealCards('corp', [p])
-    return yield* follow(advance(outsideHQBonus.counters)(g, p), stokeBonus, { g, p })
+    return yield* stokeTheEmbersRule.resolve({ event: 'install', g, p }, advance(outsideHQBonus.counters)(g, p))
   })
 
-const stokeBonus = result({ card: 'stoke_the_embers', do: 'gain-credits-from-card', amount: outsideHQBonus.credits })
+type StokeTheEmbersProgress =
+  | { g: Game; p: Piece; event: 'install' }
+  | { g: Game; p: Piece; event: 'score' }
+const stokeTheEmbersRule = cardRule('stoke_the_embers', function* (state: StokeTheEmbersProgress): Flow {
+  switch (state.event) {
+    case 'install': {
+      const { g, p } = state
+      yield* g.gainFrom(p, outsideHQBonus.credits)
+      return
+    }
+    case 'score': {
+      const { g, p } = state
+      yield* g.gainFrom(p, 3)
+      return
+    }
+  }
+})
 
 const basaltRecoverConfirm = ask({ card: 'the_basalt_spire', choose: 'recover-card' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Recover a card?'), p),
@@ -291,10 +287,8 @@ const kingmakingScoreChoice = ask({ card: 'kingmaking', choose: 'draw-count' },
   ({ g, p }: CardContext) => g.choose('corp', msg('How many cards?'),
     ['0', '1', '2', '3'].map(value => ({ value, ...labeled(msg(value)) })), p, 'draw'),
   function* ({ g, p }, answer): Flow {
-    return yield* follow(g.draw('corp', answer), kingmakingScoreAfterDraw, { g, p })
+    return yield* kingmakingRule.resolve({ g, p }, g.draw('corp', answer))
   })
-
-const stokeTheEmbersScoreAfterAdvance1 = result({ card: 'stoke_the_embers', do: 'gain-credits-from-card', amount: 3 })
 
 const eminentDomainHandAbilitiesTarget = ask({ card: 'eminent_domain', choose: 'install-from-hq' },
   ({ g, p }: CardContext) => g.pick(
@@ -317,22 +311,18 @@ const eminentDomainScoreConfirm = ask({ card: 'eminent_domain', choose: 'search-
     }
   })
 
-const theBasaltSpireAbilitiesAfterTrash = after({ card: 'the_basalt_spire', do: 'recover-from-archives' },
+const theBasaltSpireRule = cardRule('the_basalt_spire',
   function* ({ g, p }: CardContext): Flow {
     yield* take(g, p)
   })
-
-const advanceInstalled = after({ card: 'slash_and_burn_agriculture', do: 'advance-installed-card', amount: 2 },
-  ({ g, p }: CardContext) => advance(2, true)(g, p))
-
-const installFromHQ = after({ card: 'eminent_domain', do: 'install-and-rez-from-hq', discount: 5 },
-  eminentDomainHandAbilitiesTarget)
 
 function* liberationAgendaBruiseAfterPsiDifferent({ g, p }: CardContext, different: boolean): Flow {
   yield* g.damage(bruiseDamage, different ? 'core' : 'net', p)
 }
 
-const stegodonMkIvOnRunStartAfterDerez = result({ card: 'stegodon_mk_iv', do: 'gain-credits-from-card', amount: 1 })
+const stegodonMkIvRule = cardRule('stegodon_mk_iv', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  yield* g.gainFrom(p, 1)
+})
 
 const laboratoryRez = selectCards('lightning_laboratory',
   ({ g, p }: CardContext) => ({
@@ -345,7 +335,7 @@ const laboratoryRez = selectCards('lightning_laboratory',
     yield* g.rezFreeGroup(picked)
   }, 'rez-ice')
 
-const kingmakingScoreAfterDraw = after({ card: 'kingmaking', do: 'offer-agenda-for-score-area' },
+const kingmakingRule = cardRule('kingmaking',
   function* ({ g, p }: CardContext): Flow {
     return yield* kingmakingScoreTarget({ g, p })
   })

@@ -1,5 +1,5 @@
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -8,7 +8,7 @@ import { click, gain, load, once, take } from '../shared/gateway.ts'
 const mu = () => 1
 
 const pantograph: Effect = function* (g, p) {
-  return yield* follow(gain(1)(g, p), pantographInstall, { g, p })
+  return yield* pantographRule.resolve({ g, p }, gain(1)(g, p))
 }
 
 export const hardwareCards: Record<string, Definition> = {
@@ -24,7 +24,7 @@ export const hardwareCards: Record<string, Definition> = {
               pickVerb: 'Trash this + 2 from grip',
               exec: function* () {
                 p.marks.used = g.serial
-                return yield* follow(carnivoreTrash({ g, p, target }), carnivoreTrashAccessed, { g, target })
+                return yield* carnivoreRule.resolve({ g, target }, carnivoreTrash({ g, p, target }))
               },
             },
           ]
@@ -56,12 +56,14 @@ export const hardwareCards: Record<string, Definition> = {
   t400_memory_diamond: { mod: { mu, handSize: () => 1 } },
 }
 
-const pantographInstall = after({ card: 'pantograph', do: 'install-from-grip', optional: true },
+const pantographRule = cardRule('pantograph',
   function* ({ g, p }: CardContext): Flow {
     return yield* pantographTarget({ g, p })
   })
 
-const carnivoreTrashAccessed = result({ card: 'carnivore', do: 'trash-faceup' })
+const carnivoreRule = cardRule('carnivore', function* ({ g, target }: { g: Game; target: Piece }): Flow {
+  yield* g.trash(target, true)
+})
 
 const pantographTarget = ask({ card: 'pantograph', choose: 'install-from-grip' },
   ({ g, p }: CardContext) => g.pick(

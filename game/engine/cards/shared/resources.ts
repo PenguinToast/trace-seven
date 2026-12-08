@@ -1,4 +1,4 @@
-import { reply, ask, follow, result } from '../../effects.ts'
+import { reply, ask } from '../../effects.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -112,13 +112,6 @@ export const fromHere = (_g: Game, p: Piece, t?: Piece) => !!t?.marks['from:' + 
 export const startCredit: Effect = orderAs('fixed', function* (g, p) {
   g.store(p, 1)
 })
-
-export function gainNine(card: string): Effect {
-  const payout = result({ card, do: 'gain-credits', side: 'runner', amount: 9 })
-  return function* (g, p) {
-    return yield* follow(g.trash(p), payout, { g })
-  }
-}
 
 export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
   const old = server(g, p)

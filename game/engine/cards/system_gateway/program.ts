@@ -1,4 +1,4 @@
-import { ask, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
@@ -54,7 +54,7 @@ export const programCards: Record<string, Definition> = {
     ...virusCard(),
     abilities: click('Trash · gain twice the virus count', msg('Cash out'), function* (g, p) {
       const amount = (p.counters.virus || 0) * 2
-      return yield* follow(g.trash(p), fermenterPayout, { g, amount })
+      return yield* fermenterRule.resolve({ g, amount }, g.trash(p))
     }, undefined, { additionalCost: true }),
   },
   leech: {
@@ -122,9 +122,11 @@ export const programCards: Record<string, Definition> = {
   },
 }
 
-const fermenterPayout = result({ card: 'fermenter', do: 'gain-credits', side: 'runner', amount: 'variable' })
+const fermenterRule = cardRule('fermenter', function* ({ g, amount }: { g: Game; amount: number }): Flow {
+  g.gain('runner', amount)
+})
 
-const conduitCounter = ask({ card: 'conduit', choose: 'add-virus-counter', amount: 1 },
+const conduitCounter = ask({ card: 'conduit', choose: 'add-virus-counter' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {

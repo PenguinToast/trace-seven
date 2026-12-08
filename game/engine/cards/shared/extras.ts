@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, labeled, msg, type Message } from '../../messages.ts'
 import { orderAs, registry } from '../../api.ts'
@@ -87,7 +87,7 @@ export const both = (effect: Effect): Definition => ({ score: effect, steal: eff
 export const installRez = (g: Game, list: Piece[]) => list.filter((t) => g.canInstall(t, Infinity))
 
 export function* free(g: Game, t: Piece) {
-  return yield* follow(g.install(t, undefined, Infinity), sharedFreeResolveAfterInstall, { g, t })
+  return yield* g.installAndRez(t, Infinity, 'agenda')
 }
 
 export function* derez(g: Game, t: Piece) {
@@ -111,18 +111,5 @@ const sharedAdvanceResolveTarget = ask({ choose: 'advance-installed-card' },
       const effect = visible ? L.text('Corp places {counter} on {card}', { counter, card: L.card(q.card.title) })
         : L.text('Corp places {counter} on a facedown card', { counter })
       g.log({ ...L.corp(effect), raw: 'Corp places ' + n + ' advancement on ' + (visible ? q.card.title : 'a facedown card') })
-    }
-  })
-
-const sharedFreeResolveAfterInstall = after({ do: 'rez-free' },
-  function* ({ g, t }: { g: Game; t: Piece }): Flow {
-    return yield* follow(g.rez(t, Infinity), sharedFreeResolveAfterRez, { g, t })
-  })
-
-const sharedFreeResolveAfterRez = after({ do: 'reveal-unrezzed-card' },
-  function* ({ g, t }: { g: Game; t: Piece }): Flow {
-    if (t.zone === 'installed' && !t.rezzed) {
-      g.log(L.event(L.msg('Cannot rez')))
-      g.revealCards('corp', [t])
     }
   })

@@ -3,8 +3,8 @@ import { rezBluffs } from '../registry.ts'
 import type { Side } from '../types.ts'
 import type { Decision, Game, Option, Piece } from './api.ts'
 import type { Policy, Stop } from './timing.ts'
-import { sourcePiece } from './api.ts'
-import { semanticId, semanticIds } from './choices.ts'
+import { choiceValue, sourcePiece } from './api.ts'
+import { semanticIds } from './choices.ts'
 import { def } from './pieces.ts'
 import { accessRoots, approachServers, breachServers, hasCentralReplacement, mayAccess, maySteal } from './approach.ts'
 import { central } from './state.ts'
@@ -43,7 +43,21 @@ function purgeBluff(g: Game) {
 
 // A pre-approach pass also covers the same paid abilities and bluffs at
 // the rezzed ice. An intervening play or approach trigger clears the offer.
-export type IceOffer = { ice?: Piece; declined?: Set<string> }
+// Record the identity of a paid ability once, independent of the window
+// where the player saw it. No prices, labels, input keys or menu indices.
+export type PaidAbility = {
+  kind: string; copy?: string; print?: string; target?: string; server?: string
+  dynamic?: string; mode?: string | number
+}
+export function paidAbility(o: Option): PaidAbility {
+  return { kind: o.kind, copy: o.card, print: o.id, target: o.target,
+    server: o.server, dynamic: o.dynamic, mode: o[choiceValue] }
+}
+export function samePaidAbility(a: PaidAbility, o: Option) {
+  return a.kind === o.kind && a.copy === o.card && a.print === o.id && a.target === o.target &&
+    a.server === o.server && a.dynamic === o.dynamic && a.mode === o[choiceValue]
+}
+export type IceOffer = { ice?: Piece; declined?: PaidAbility[] }
 
 export function nextIce(g: Game) {
   const r = g.run
@@ -133,7 +147,7 @@ export function priorityStop(
     if (g.activeCards(side).some(p => def(p).smartBluff?.(g, p, timing))) return { reason: 'board' }
   }
   const option = options.find(a => {
-    if (declined?.has(semanticId({ side, phase: 'approach-ice', options }, a))) return false
+    if (declined?.some(ability => samePaidAbility(ability, a))) return false
     return smartStop(g, side, a, timing, afterOpponent)
   })
   if (option) return { reason: 'ability', option }

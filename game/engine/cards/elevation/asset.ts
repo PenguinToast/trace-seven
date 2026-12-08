@@ -1,4 +1,5 @@
-import { ask, after, reply, follow, resolved, result } from '../../effects.ts'
+import { publishRez } from '../../effects.ts'
+import { ask, reply, resolved, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { amounts } from '../shared/events.ts'
@@ -42,7 +43,7 @@ const byte = { base: 3, cost: 4 } as const
 export const assetCards: Record<string, Definition> = {
   humanoid_resources: {
     abilities: ability('Trash · gain 4, draw 3, install and play', msg('Trash'), 3, function* (g, p) {
-      return yield* follow(g.trash(p), humanoidGainAndDraw, { g, p })
+      return yield* humanoidResourcesRule.resolve({ g, p, cost: 'trash' }, g.trash(p))
     }),
   },
   otto_campaign: {
@@ -52,7 +53,7 @@ export const assetCards: Record<string, Definition> = {
     ...atStart(orderAs(campaignOrder(2), function* (g, p) {
       g.gain(C, Math.min(2, p.counters.credit))
       if (g.store(p, -2) <= 0) {
-        return yield* follow(g.trash(p), ottoGainClicks, { g, p })
+        return yield* ottoCampaignRule.resolve({ g, p }, g.trash(p))
       }
     })),
     ai: { deferredIncome: true },
@@ -61,8 +62,8 @@ export const assetCards: Record<string, Definition> = {
     ai: { accessDamage: byte },
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
-    access: paidTrap({ card: 'byte', do: 'give-tag-and-deal-damage', tags: 1, damageType: 'net', amount: byte.base }, byte.cost, function* (g, p) {
-      return yield* follow(g.tag(1), byteDealDamage, { g, p })
+    access: paidTrap('byte', byte.cost, function* (g, p) {
+      return yield* byteRule.resolve({ g, p }, g.tag(1))
     }),
   },
   phat_gioan_baotixita: {
@@ -94,7 +95,7 @@ export const assetCards: Record<string, Definition> = {
     }),
     ...atStart(orderAs((_g, p) => p.counters.credit > 4 ? 'corpDraw' : undefined, function* (g, p) {
       g.gain(C, Math.min(p.counters.credit, 4))
-      return yield* follow(g.store(p, -4) <= 0 ? g.trash(p) : resolved(), anthillDraw, { g })
+      return yield* anthillExcavationContractRule.resolve({ g }, g.store(p, -4) <= 0 ? g.trash(p) : resolved())
     })),
     ai: { deferredIncome: true },
   },
@@ -113,23 +114,48 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const humanoidGainAndDraw = after({ card: 'humanoid_resources', do: 'gain-credits-and-draw', side: 'corp', credits: 4, cards: 3 },
-  function* ({ g, p }: CardContext): Flow {
+// Each direct installation belongs to this action. Installs triggered by
+// A Teia or another ability belong to that ability instead.
+type Humanoid = CardContext & (
+  | { cost: 'trash' }
+  | { creditsGained: true }
+  | { installations: number; accepted: boolean }
+)
+
+const humanoidResourcesRule = cardRule('humanoid_resources', function* (state: Humanoid): Flow {
+  const { g, p } = state
+  if ('cost' in state) {
     g.gain(C, 4)
-    return yield* follow(g.draw(C, 3), humanoidFirstInstall, { g, p })
-  })
+    return yield* humanoidResourcesRule.resolve({ g, p, creditsGained: true }, g.draw(C, 3))
+  }
+  const completed = 'installations' in state ? state.installations : 0
+  if (completed < 2 && (!('accepted' in state) || state.accepted))
+    return yield* humanoidResourcesRule.resolve({ g, p, installations: completed, accepted: false }, install(g, p))
+  return yield* humanoidOperationTarget({ g, p })
+}, undefined, (state, event) => {
+  if ('installations' in state && event.kind === 'installed') {
+    state.installations++
+    state.accepted = true
+  }
+})
 
-const ottoGainClicks = result({ card: 'otto_campaign', do: 'gain-clicks', side: 'corp', amount: 2 })
+const ottoCampaignRule = cardRule('otto_campaign', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  g.changeClicks('corp', 2, p)
+})
 
-const byteDealDamage = result({ card: 'byte', do: 'deal-damage', amount: byte.base, damageType: 'net' })
+const byteRule = cardRule('byte', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  yield* g.damage(byte.base, 'net', p)
+})
 
 const idiosyncresisTrashAssetConfirm = ask({ card: 'idiosyncresis', choose: 'trash-to-gain-and-drain-credits' },
   ({ g, p, advancements }: { g: Game; p: Piece; advancements: number }) => g.yes(C, msg('Trash to gain {0} and drain {1}?', 3 * advancements, 2 * advancements), p),
   function* ({ g, p, advancements }, answer): Flow {
-    if (answer) return yield* follow(g.trash(p), idiosyncresisChangeCredits, { g, advancements })
+    if (answer) return yield* idiosyncresisRule.resolve({ g, advancements }, g.trash(p))
   })
 
-const anthillDraw = result({ card: 'anthill_excavation_contract', do: 'draw', side: 'corp', amount: 1 })
+const anthillExcavationContractRule = cardRule('anthill_excavation_contract', function* ({ g }: { g: Game }): Flow {
+  yield* g.draw('corp', 1)
+})
 
 const plutusPayment = reply(payPlutus)
 function* payPlutus(data: CardContext, forfeit: boolean): Flow<RezPayment> {
@@ -139,14 +165,14 @@ function* payPlutus(data: CardContext, forfeit: boolean): Flow<RezPayment> {
 const plutusForfeitTarget = ask({ card: 'plutus', choose: 'agenda-to-forfeit' },
   ({ g, p }: CardContext) => g.pick(C, msg('Forfeit an agenda'), g.corp.scored.filter(c => !c.marks.noForfeit), false, p,
     { purpose: 'forfeit', verb: 'Forfeit' }),
-  function* (_, q?: Piece): Flow<RezPayment> { return { kind: 'forfeit', card: q! } })
+  function* (_, q?: Piece): Flow<RezPayment> { return publishRez({ kind: 'forfeit', card: q! }) })
 const plutusCards = selectCards('plutus',
   ({ g, p }: CardContext) => ({
     side: C, pieces: g.corp.hand, count: 3,
     prompt: msg('Reveal and trash 3 cards from HQ'),
     focus: p, purpose: 'trash', verb: 'Trash', hint: msg('This pays the extra cost to rez Plutus.'),
   }),
-  function* (_: object, chosen: Piece[]): Flow<RezPayment> { return { kind: 'reveal-trash', cards: chosen } })
+  function* (_: object, chosen: Piece[]): Flow<RezPayment> { return publishRez({ kind: 'reveal-trash', cards: chosen }) })
 
 const plutusPlayTransactionTarget = ask({ card: 'plutus', choose: 'play-transaction-from-archives' },
   ({ g, p }: CardContext) => g.pick(
@@ -161,25 +187,10 @@ const plutusPlayTransactionTarget = ask({ card: 'plutus', choose: 'play-transact
     if (q) yield* g.play(q, true)
   })
 
-const humanoidFirstInstall = after({ card: 'humanoid_resources', do: 'install-from-hq', limit: 2 },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(install(g, p), humanoidSecondInstall, { g, p })
-  })
-
-const idiosyncresisChangeCredits = after({ card: 'idiosyncresis', do: 'gain-and-drain-credits', gainPerAdvancement: 3, lossPerAdvancement: 2 },
+const idiosyncresisRule = cardRule('idiosyncresis',
   function* ({ g, advancements }: { g: Game; advancements: number }): Flow {
     g.gain(C, advancements * 3)
     g.gain(R, -2 * advancements)
-  })
-
-const humanoidSecondInstall = after({ card: 'humanoid_resources', do: 'install-another-from-hq-if-installed', limit: 1 },
-  function* ({ g, p }: CardContext, answer: Piece | undefined): Flow {
-    return yield* follow(answer ? install(g, p) : resolved(undefined), humanoidChooseOperation, { g, p })
-  })
-
-const humanoidChooseOperation = after({ card: 'humanoid_resources', do: 'play-operation-from-hq' },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* humanoidOperationTarget({ g, p })
   })
 
 const humanoidOperationTarget = ask({ card: 'humanoid_resources', choose: 'operation-from-hq' },

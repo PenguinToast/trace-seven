@@ -5,15 +5,15 @@ import ts from 'typescript'
 import '../engine.ts'
 import '../registry.ts'
 import { cards } from '../catalog.ts'
-import { declaredIntents } from '../engine/effects.ts'
+import { catalog } from '../engine/effects.ts'
 import { subroutineDefinitions } from '../engine/encounterSubs.ts'
 
 // We discard the iterator at a decision. A caller that still has work must
-// name it with follow(), including loop iterations and cleanup on unwinding.
+// own the interrupted transaction. Only tail delegation can discard the caller.
 function tailDelegation(node) {
   if (!node.asteriskToken) return false
   let statement = node.parent
-  const returns = ts.isReturnStatement(statement)
+  let returns = ts.isReturnStatement(statement)
   if ((!returns && !ts.isExpressionStatement(statement)) || statement.expression !== node) return false
   while (!ts.isFunctionLike(statement.parent)) {
     const parent = statement.parent
@@ -21,7 +21,8 @@ function tailDelegation(node) {
     if (!returns) {
       if (ts.isBlock(parent)) {
         const rest = parent.statements.slice(parent.statements.indexOf(statement) + 1)
-        if (rest.length && !(rest.length === 1 && ts.isReturnStatement(rest[0]) && !rest[0].expression)) return false
+        if (rest.length === 1 && ts.isReturnStatement(rest[0]) && !rest[0].expression) returns = true
+        else if (rest.length) return false
       } else if (!ts.isIfStatement(parent)) return false
     }
     statement = parent
@@ -47,7 +48,7 @@ const forbidden = new Set([
 ])
 // A breach can have an access index, but a printed effect must identify
 // its selected card, server, amount or other rule value independently.
-const cardControl = /^(i|j|idx|index|step|phase|cursor|answer|action|mode|state)$/
+const cardControl = /^(i|j|idx|index|step|phase|cursor|answer|mode|state)$/
 function controlField(key, printed) {
   return forbidden.has(key) || key.endsWith('Message') || printed && cardControl.test(key)
 }
@@ -85,25 +86,18 @@ function invalidField(type, printed, seen = new Set()) {
 }
 
 const errors = []
-// Check instantiated declarations too. Shared factories can register many
-// print-specific instructions from a single syntactic call to ask or after.
-const intents = declaredIntents()
+// A card can own one progress type regardless of how many times it can
+// pause. Only actual printed cards and shared mechanics can own work.
+const { choices, mechanics, cards: prints } = catalog()
 const controlWord = /(^|-)(after|before|stage|exec|handler|step|resume|callback|menu|confirm|prompt|choice|question|then|done|finish|begin|continuation)(-|$)/
 function ruleName(name) {
   return typeof name === 'string' && /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/.test(name) && !controlWord.test(name)
 }
-for (const intent of intents) {
-  const reject = reason => errors.push(JSON.stringify(intent) + ' ' + reason)
-  for (const [key, value] of Object.entries(intent)) {
-    if (controlField(key, true)) reject('Unexpected control field ' + key)
-    if (typeof value !== 'string' && typeof value !== 'boolean' && !Number.isFinite(value))
-      reject('Expected a scalar rule operand for ' + key)
-  }
-  if ('card' in intent && !Object.hasOwn(cards, intent.card)) reject('Unknown card print')
-  if ('choose' in intent || 'do' in intent || 'card' in intent) {
-    if (('choose' in intent) === ('do' in intent) || !ruleName(intent.choose ?? intent.do))
-      reject('Declare one game choice or consequence independent of its implementation')
-  }
+for (const card of prints) if (!Object.hasOwn(cards, card)) errors.push('Unknown card owner ' + card)
+for (const name of mechanics) if (!ruleName(name)) errors.push('Invalid mechanic ' + name)
+for (const choice of choices) {
+  if (choice.card && !Object.hasOwn(cards, choice.card)) errors.push('Unknown card print ' + choice.card)
+  if (!ruleName(choice.choose) || choice.card && choice.mechanic) errors.push('Invalid choice ' + JSON.stringify(choice))
 }
 
 // Printed arrows have one-based positions. Extra arrows name the rule
@@ -118,15 +112,13 @@ for (const [source, rule] of arrows.values()) {
 }
 
 const effects = program.getSourceFile(join('engine', 'effects.ts'))
-const ice = program.getSourceFile(join('engine', 'cards', 'shared', 'ice.ts'))
 function effectCall(node) {
   // Resolve aliases and namespace imports as well as direct calls.
   const declaration = checker.getResolvedSignature(node)?.declaration
   if (!declaration) return
   const module = declaration.getSourceFile()
   const name = (ts.isVariableDeclaration(declaration.parent) ? declaration.parent : declaration).name?.getText()
-  if (module === effects) return name === 'result' ? 'after' : name
-  if (module === ice && ['chain', 'trashHandFor', 'expend'].includes(name)) return 'after'
+  if (module === effects) return name
 }
 
 let count = 0, questions = 0
@@ -141,15 +133,15 @@ for (const file of files) {
   function visit(node) {
     if (ts.isYieldExpression(node)) {
       count++
-      if (!tailDelegation(node)) reject(node, 'Use ask() for a decision or follow() for remaining work.')
+      if (!tailDelegation(node)) reject(node, 'Only a domain resolution can own work across a decision.')
     }
     if (ts.isCallExpression(node)) {
       const callee = effectCall(node)
       let data
-      if (printed && (callee === 'ask' || callee === 'domainQuestion' || callee === 'after')) {
+      if (printed && (callee === 'ask' || callee === 'domainQuestion')) {
         const intent = node.arguments[0]
         const fields = ts.isObjectLiteralExpression(intent) ? intent.properties : []
-        const action = fields.find(p => p.name?.getText() === (callee === 'after' ? 'do' : 'choose'))
+        const action = fields.find(p => p.name?.getText() === 'choose')
         if (!fields.some(p => p.name?.getText() === 'card' || p.name?.getText() === 'mechanic') ||
             !action || !ts.isPropertyAssignment(action) || !ts.isStringLiteralLike(action.initializer))
           reject(node, 'Declare the card or mechanic and the literal rule it owns.')
@@ -159,7 +151,12 @@ for (const file of files) {
         const [signature] = checker.getTypeAtLocation(node).getCallSignatures()
         if (!signature) reject(node, 'Missing typed question definition')
         else data = checker.getTypeOfSymbol(signature.parameters[0])
-      } else if (callee === 'follow') data = checker.getTypeAtLocation(node.arguments[2])
+      } else if (callee === 'cardRule' || callee === 'mechanic') {
+        if (callee === 'mechanic' && printed) reject(node, 'Use the printed ability as the owner.')
+        const [signature] = checker.getTypeAtLocation(node.arguments[1]).getCallSignatures()
+        if (!signature?.parameters.length) reject(node, 'Missing typed domain state')
+        else data = checker.getTypeOfSymbol(signature.parameters[0])
+      }
       const bad = invalidField(data, printed)
       if (bad) reject(node, 'Derive ' + bad + ' when opening the decision. Store rule facts only.')
     }
@@ -167,9 +164,9 @@ for (const file of files) {
   }
   visit(source)
 }
-if (!questions || !intents.length) throw Error('No decision declarations found')
+if (!questions || !choices.length || !prints.length || !mechanics.length) throw Error('No decision declarations found')
 if (errors.length) throw Error(errors.join('\n'))
-console.log('Checked ' + intents.length + ' registered intents, ' + arrows.size + ' subroutines, ' +
+console.log('Checked ' + prints.length + ' cards, ' + mechanics.length + ' mechanics, ' + choices.length + ' choices, ' + arrows.size + ' subroutines, ' +
   questions + ' decision definitions and ' + count + ' rule delegations.')
 
 // Exercise actual saves too. Static checks cannot see a newly captured

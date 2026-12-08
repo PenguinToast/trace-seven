@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
@@ -26,7 +26,7 @@ export const agendaCards: Record<string, Definition> = {
     ai: { trashThenRecycle },
     orderText: { score: msg('Trash any cards from HQ, then shuffle up to 3 from Archives into R&D.') },
     score: function* (g, p) {
-      return yield* follow(serumTrash({ g, p }), serumRecycleArchives, { g, p })
+      return yield* longevitySerumRule.resolve({ g, p }, serumTrash({ g, p }))
     },
   },
   tomorrows_headline: both(tag),
@@ -61,12 +61,12 @@ const sendAMessageIce = ask({ card: 'send_a_message', choose: 'rez-ice-for-free'
     if (t) yield* g.rez(t, Infinity)
   })
 
-const serumRecycleArchives = after({ card: 'longevity_serum', do: 'shuffle-archives-into-rd', limit: trashThenRecycle, optional: true },
+const longevitySerumRule = cardRule('longevity_serum',
   function* ({ g, p }: CardContext): Flow {
     yield* serumRecycle({ g, p })
   })
 
-const superconductingHubDraw = ask({ card: 'superconducting_hub', choose: 'draw', side: 'corp', amount: 2 },
+const superconductingHubDraw = ask({ card: 'superconducting_hub', choose: 'draw' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Draw {0} cards?', 2), p, 'draw'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw('corp', 2)

@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -131,7 +131,7 @@ export const agendaCards: Record<string, Definition> = {
       msg('Reveal'),
       function* (g, p) {
         if (g.corp.deck.length) g.revealCards('corp', [g.corp.deck[0]])
-        return yield* follow(g.draw('corp', 2), sermonChooseCard, { g, p })
+        return yield* flowerSermonRule.resolve({ g, p }, g.draw('corp', 2))
       },
       once,
     ),
@@ -191,7 +191,7 @@ export const agendaCards: Record<string, Definition> = {
               kind: 'ability',
               ...labeled(msg('Forfeit False Lead')), pickVerb: 'Forfeit',
               exec: function* () {
-                return yield* follow(forfeit(g, p), falseLeadLoseClicks, { g, p })
+                return yield* falseLeadRule.resolve({ g, p }, forfeit(g, p))
               },
             },
           ]
@@ -236,7 +236,7 @@ const sdsTrashProgramTarget = ask({ card: 'sds_drone_deployment', choose: 'progr
     if (t) yield* g.trash(t)
   })
 
-const sermonChooseCard = after({ card: 'flower_sermon', do: 'return-hq-card-to-rd' },
+const flowerSermonRule = cardRule('flower_sermon',
   function* ({ g, p }: CardContext): Flow {
     return yield* sermonReturnCardTarget({ g, p })
   })
@@ -247,7 +247,7 @@ const cyberdexPurgeConfirm = ask({ card: 'cyberdex_sandbox', choose: 'purge-viru
     if (answer) yield* purge(g, p)
   })
 
-const falseLeadLoseClicks = after({ card: 'false_lead', do: 'lose-clicks', side: 'runner', amount: 2 },
+const falseLeadRule = cardRule('false_lead',
   function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks >= 2) g.changeClicks('runner', -2, p)
   })
@@ -263,7 +263,7 @@ const yagiSwapCardsTarget = ask({ card: 'project_yagi_uda', choose: 'replacement
   function* ({ g, p, outgoing, site }, answer): Flow {
     const row = outgoing.card.type === 'ice' ? 'ice' : 'root'
     const position = site[row].indexOf(outgoing) + 1
-    return yield* follow(g.swapCorpCard(outgoing, answer!, 'hq'), yagiOfferJackOut, { g, p, row, position, site })
+    return yield* projectYagiUdaRule.resolve({ g, p, row, position, site }, g.swapCorpCard(outgoing, answer!, 'hq'))
   })
 
 const sermonReturnCardTarget = ask({ card: 'flower_sermon', choose: 'card-to-top-of-rd' },
@@ -273,7 +273,7 @@ const sermonReturnCardTarget = ask({ card: 'flower_sermon', choose: 'card-to-top
   })
 
 type YagiReplacement = CardContext & { site: Site; row: 'ice' | 'root'; position: number }
-const yagiOfferJackOut = after({ card: 'project_yagi_uda', do: 'offer-jack-out' },
+const projectYagiUdaRule = cardRule('project_yagi_uda',
   function* (replacement: YagiReplacement): Flow {
     return yield* yagiJackOutConfirm(replacement)
   })
@@ -288,10 +288,10 @@ const yagiJackOutConfirm = ask({ card: 'project_yagi_uda', choose: 'jack-out' },
 const divestTrustConfirm = ask({ card: 'divested_trust', choose: 'forfeit-agenda' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('corp', msg('Forfeit Divested Trust to recover {0}?', cardName(t.card.title)), p, 'forfeit'),
   function* (data, accepted): Flow {
-    if (accepted) return yield* follow(forfeit(data.g, data.p), recoverAgenda, data)
+    if (accepted) return yield* divestedTrustRule.resolve(data, forfeit(data.g, data.p))
   })
 
-const recoverAgenda = after({ card: 'divested_trust', do: 'return-agenda-to-hq-and-gain-credits', side: 'corp', amount: 5 },
+const divestedTrustRule = cardRule('divested_trust',
   function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
     g.move(t, 'hand')
     return yield* g.gainFrom(p, 5)

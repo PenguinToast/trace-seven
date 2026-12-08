@@ -1,4 +1,4 @@
-import { ask, after, follow, domainQuestion, reply, result } from '../../effects.ts'
+import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
@@ -217,7 +217,7 @@ export const resourceCards: Record<string, Definition> = {
           (g, p) => hostedInstallLabel(g, p, cafeDiscount(g, p), 1),
           function* (g, p) {
             const discount = cafeDiscount(g, p)
-            return yield* follow(g.fund(R, 1), cafeChooseInstall, { g, p, discount })
+            return yield* paulesCafeRule.resolve({ g, p, discount }, g.fund(R, 1))
           },
           0,
           (g, p) => g.money(R) >= 1 && g.hosted(p).length > 0,
@@ -240,7 +240,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { success: (g) => g.flags.success === 1 },
     on: {
       success: orderAs('runnerDraw', function* (g) {
-        return yield* follow(g.draw(R, 1), dreamnetGainCredit, { g })
+        return yield* dreamnetRule.resolve({ g }, g.draw(R, 1))
       }),
     },
   },
@@ -337,7 +337,7 @@ const bochkinSpendPowerChoice = ask({ card: 'baklan_bochkin', choose: 'power-cou
   ),
   function* ({ g, p, total, t }, answer): Flow {
     const spentPower = total - answer
-    return yield* follow(g.trash(p), bochkinDerez, { g, p, t, spentPower })
+    return yield* baklanBochkinRule.resolve({ cost: 'trash', g, p, t, spentPower }, g.trash(p))
   })
 
 const classActBottomCardTarget = ask({ card: 'the_class_act', choose: 'card-to-bottom-of-stack' },
@@ -357,7 +357,7 @@ const classActBottomCardTarget = ask({ card: 'the_class_act', choose: 'card-to-b
     }
   })
 
-const artistInstallTarget = ask({ card: 'the_artist', choose: 'equipment-to-install', discount: 1 },
+const artistInstallTarget = ask({ card: 'the_artist', choose: 'equipment-to-install' },
   ({ g, p }: CardContext) => g.pick(
     R,
     msg('Install from grip'),
@@ -391,12 +391,12 @@ const cafeHostTarget = ask({ card: 'paules_cafe', choose: 'equipment-to-host' },
     if (q) g.host(p, q)
   })
 
-const cafeChooseInstall = after({ card: 'paules_cafe', do: 'install-hosted-card' },
+const paulesCafeRule = cardRule('paules_cafe',
   function* ({ g, p, discount }: { g: Game; p: Piece; discount: number }): Flow {
     return yield* cafeInstallTarget({ g, p, discount })
   })
 
-const dreamnetGainCredit = after({ card: 'dreamnet', do: 'gain-credits-if-linked-or-digital', side: 'runner', amount: 1 },
+const dreamnetRule = cardRule('dreamnet',
   function* ({ g }: { g: Game }): Flow {
     const t = g.runner.identity
     if (
@@ -418,21 +418,34 @@ const showdownResolveChallengeTarget = ask({ card: 'climactic_showdown', choose:
       g.serial, 'nextMainAccess')
   })
 
-const bochkinDerez = after({ card: 'baklan_bochkin', do: 'derez-if-strength-covered' },
-  function* ({ g, p, t, spentPower }: { g: Game; p: Piece; t: Piece; spentPower: number }): Flow {
-    const derez = g.strength(t) <= spentPower
-    const outcome = derez ? L.text('Derezzed {card}', { card: publicCard(t) ? L.card(t.card.title) : L.msg('ice') }) : L.msg('No derez')
-    g.log(L.runner(L.text('Runner spends {counter}', { counter: L.counter(spentPower, 'power') }), L.card(p.card.title), outcome))
-    if (derez) {
-      t.rezzed = false
-      return yield* follow(g.emit('derez', t), bochkinTag, { g })
+type BaklanBochkinProgress =
+  | { g: Game; p: Piece; t: Piece; spentPower: number; cost: 'trash' }
+  | { g: Game; cost: 'derez' }
+const baklanBochkinRule = cardRule('baklan_bochkin', function* (state: BaklanBochkinProgress): Flow {
+  switch (state.cost) {
+    case 'trash': {
+      const { g, p, t, spentPower } = state
+      const derez = g.strength(t) <= spentPower
+      const outcome = derez ? L.text('Derezzed {card}', { card: publicCard(t) ? L.card(t.card.title) : L.msg('ice') }) : L.msg('No derez')
+      g.log(L.runner(L.text('Runner spends {counter}', { counter: L.counter(spentPower, 'power') }), L.card(p.card.title), outcome))
+      if (derez) {
+        t.rezzed = false
+        return yield* baklanBochkinRule.resolve({ cost: 'derez', g }, g.emit('derez', t))
+      }
+      yield* g.tag(1)
+      return
     }
-    yield* g.tag(1)
-  })
+    case 'derez': {
+      const { g } = state
+      yield* g.tag(1)
+      return
+    }
+  }
+})
 
 const whistleblowerTrashResource = reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
   const q = cards[decision.options[index].id!]
-  return yield* follow(g.trash(p), whistleblowerMarkAgenda, { g, p, q })
+  return yield* whistleblowerRule.resolve({ g, p, q }, g.trash(p))
 })
 
 const whistleblowerAgenda = domainQuestion({ card: 'whistleblower', choose: 'agenda-to-steal-for-free' }, ({ p }: CardContext) =>
@@ -457,7 +470,7 @@ const cafeInstallTarget = ask({ card: 'paules_cafe', choose: 'hosted-card-to-ins
     }
   })
 
-const whistleblowerMarkAgenda = after({ card: 'whistleblower', do: 'grant-free-steal' },
+const whistleblowerRule = cardRule('whistleblower',
   function* ({ g, p, q }: { g: Game; p: Piece; q: Card }): Flow {
     const titles = g.run!.freeStealTitles ??= new Set()
     titles.add(q.id)
@@ -466,7 +479,7 @@ const whistleblowerMarkAgenda = after({ card: 'whistleblower', do: 'grant-free-s
     g.log(L.runner(L.text('Runner names {card}', { card: L.card(q.title) })))
   })
 
-const companionPaymentConfirm = ask({ card: 'fencer_fueno', choose: 'pay-credits-to-keep', cost: 1 },
+const companionPaymentConfirm = ask({ card: 'fencer_fueno', choose: 'pay-credits-to-keep' },
   ({ g, p }: CardContext) => g.yes(R, msg('Pay {0} credit to keep {1}?', 1, cardName(p.card.title)), p, 'optional'),
   function* ({ g, p }, pay): Flow {
     if (pay) yield* g.fund(R, 1)
@@ -494,5 +507,3 @@ const recoverCardTarget = ask({ card: 'the_back', choose: 'heap-card-to-shuffle-
     g.move(q, 'deck', R, 'shuffle')
     return yield* recoverWithTheBack(g, remaining - 1, count + 1)
   })
-
-const bochkinTag = result({ card: 'baklan_bochkin', do: 'give-tags', amount: 1 })

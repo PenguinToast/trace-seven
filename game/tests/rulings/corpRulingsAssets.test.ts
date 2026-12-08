@@ -67,11 +67,12 @@ test('NRDB 432 · active player prevents first and an irrelevant net prevention 
       shield = install(g, 'airbladex_jsrf_ed')
     g.active = active
     run(g)
-    const lost = exercise(g.damage(1), (d) => {
+    const grip = g.runner.hand.slice()
+    exercise(g.damage(1), (d) => {
       assert.equal(d.side, active)
       return active === 'runner' ? 1 : 0
     })
-    assert.equal(lost.length, 0)
+    assert.deepEqual(g.runner.hand, grip)
     assert.equal(shield.counters.power, active === 'runner' ? 2 : 3)
     assert.equal(p.counters.power ?? 0, active === 'corp' ? 1 : 0)
   }

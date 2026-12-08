@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import contracts from '../../server/progressContracts.json' with { type: 'json' }
 import { decks } from '../../catalog.ts'
 import { backfillPlayback } from '../../server/backfillPlayback.ts'
 import { checkSaves } from '../../server/checkSaves.ts'
@@ -43,18 +44,22 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   const incompatible = await create()
   const live = deal(incompatible)
   const offer = await legacyOffer(db, incompatible.id, 0)
-  live.pendingEffects().push({ intent: { card: 'retired-card', do: 'unavailable' }, data: {} })
+  live.decisionState().active = [{ owner: { card: 'retired-card' }, state: {} }]
+  Object.assign(contracts.cards, { 'retired-card': {} })
   const unknown = archiveStep(offer, { kind: 'opening' }, 0, undefined, live)
+  Reflect.deleteProperty(contracts.cards, 'retired-card')
   await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [incompatible.id, unknown.bytes])
 
-  // A clean child must not hide a retired instruction on a rewind target.
+  // A clean child must not hide a retired ability on a rewind target.
   // Recompute both position hashes so the failure requires interpreting it.
   const ancestor = await create()
   const originalGame = deal(ancestor)
   const opening = await legacyOffer(db, ancestor.id, 0)
-  originalGame.pendingEffects().push({ intent: { do: 'retired-instruction' }, data: {} })
+  originalGame.decisionState().active = [{ owner: { mechanic: 'retired' }, state: {} }]
+  Object.assign(contracts.mechanics, { retired: {} })
   const prior = archiveStep(opening, { kind: 'opening' }, 0, undefined, originalGame)
-  originalGame.pendingEffects().pop()
+  Reflect.deleteProperty(contracts.mechanics, 'retired')
+  originalGame.decisionState().active = []
   await store.move(ancestor, 'corp', 'hold')
   originalGame.apply('corp', 'hold')
   const next = archiveStep({ frame: originalGame.frame(false), menu: originalGame.menu(), build: opening.build },

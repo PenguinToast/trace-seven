@@ -1,4 +1,4 @@
-import { ask, after, follow, domainQuestion, reply, result } from '../../effects.ts'
+import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import { joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { trashFromHand } from '../shared/selection.ts'
@@ -76,7 +76,7 @@ export const operationCards: Record<string, Definition> = {
   },
   scapenet: {
     canPlay: (g) => !!g.flags.lastSuccess,
-    play: resolveTrace('remove-chip-or-virtual', 7, msg('Remove 1 installed chip or virtual card from the game'), scapenetChooseTarget),
+    play: resolveTrace({ print: 'scapenet' }, 7, msg('Remove 1 installed chip or virtual card from the game'), scapenetChooseTarget),
   },
   hyoubu_precog_manifold: {
     choice: (g, p) => {
@@ -95,7 +95,7 @@ export const operationCards: Record<string, Definition> = {
   kakurenbo: {
     ai: { advancedInstall: archiveInstall },
     play: function* (g, p) {
-      return yield* follow(kakurenboTrash({ g, p }), kakurenboInstall, { g, p })
+      return yield* kakurenboRule.resolve({ action: 'trash', g, p }, kakurenboTrash({ g, p }))
     },
   },
   sync_rerouting: {
@@ -124,7 +124,7 @@ export const operationCards: Record<string, Definition> = {
     canPlay: (g) => g.serial > 1 && !g.flags.lastHQ,
     play: function* (g) {
       g.flags.noScore = 1
-      return yield* follow(searchAgenda({ g }), drmInstallRemote, { g })
+      return yield* digitalRightsManagementRule.resolve({ g }, searchAgenda({ g }))
     },
   },
 }
@@ -161,7 +161,7 @@ function* saveGameOverCards(state: GameOver): Flow {
   return yield* gameOverSaveTarget(state)
 }
 
-const gameOverSaveTarget = ask({ card: 'game_over', choose: 'card-to-save', cost: 3 },
+const gameOverSaveTarget = ask({ card: 'game_over', choose: 'card-to-save' },
   ({ g, type, targets, spared }: GameOver) => {
     const group = type === 'hardware' ? msg('hardware') : type === 'resource' ? msg('resources')
       : type === 'event' ? msg('events') : msg('programs')
@@ -181,21 +181,33 @@ const gameOverSaveTarget = ask({ card: 'game_over', choose: 'card-to-save', cost
   },
   function* (state, q?: Piece): Flow {
     if (!q) return yield* trashGameOverCards(state)
-    return yield* follow(state.g.fund(R, 3, { receipt: 'included' }), gameOverPaid, { ...state, q })
+    return yield* gameOverRule.resolve({ cost: 'payment', ...state, q }, state.g.fund(R, 3, { receipt: 'included' }))
   })
 
-const gameOverPaid = after({ card: 'game_over', do: 'spare-card-from-trash' },
-  function* ({ q, ...state }: GameOver & { q: Piece }): Flow {
-    state.spared.push(q)
-    prevented(state.g, state.p, L.text('Runner saved {card} for {credits}', { card: L.card(q.card.title), credits: L.credits(3) }), R)
-    return yield* saveGameOverCards(state)
-  })
+type GameOverProgress =
+  | GameOver & { q: Piece; cost: 'payment' }
+  | { g: Game; cost: 'trash' }
+const gameOverRule = cardRule('game_over', function* (state: GameOverProgress): Flow {
+  switch (state.cost) {
+    case 'payment': {
+      const { q, cost: _, ...payment } = state
+      payment.spared.push(q)
+      prevented(payment.g, payment.p, L.text('Runner saved {card} for {credits}', { card: L.card(q.card.title), credits: L.credits(3) }), R)
+      return yield* saveGameOverCards(payment)
+    }
+    case 'trash': {
+      const { g } = state
+      yield* g.badPublicity(1)
+      return
+    }
+  }
+})
 
 function* trashGameOverCards({ g, targets, spared }: GameOver): Flow {
-  return yield* follow(g.trashMany(
+  return yield* gameOverRule.resolve({ cost: 'trash', g }, g.trashMany(
     targets.filter((t) => !spared.includes(t) && t.zone === 'installed'),
     C,
-  ), gameOverTakePublicity, { g })
+  ))
 }
 
 const secureChooseCentralTarget = ask({ card: 'secure_and_protect', choose: 'ice-from-rd' },
@@ -233,16 +245,32 @@ function* manifoldEndRun({ g }: { g: Game }, answer: boolean): Flow {
   if (answer) g.endRun()
 }
 
-const kakurenboInstall = after({ card: 'kakurenbo', do: 'turn-archives-facedown-and-install' },
-  function* ({ g, p }: CardContext): Flow {
-    for (const t of g.corp.discard.slice()) {
-      t.faceup = false
-      g.move(t, 'discard')
+type KakurenboProgress =
+  | CardContext & { action: 'trash' }
+  | CardContext & { action: 'install'; installed: Piece | null }
+const kakurenboRule = cardRule('kakurenbo', function* (state: KakurenboProgress): Flow {
+  switch (state.action) {
+    case 'trash': {
+      const { g, p } = state
+      for (const t of g.corp.discard.slice()) {
+        t.faceup = false
+        g.move(t, 'discard')
+      }
+      return yield* kakurenboRule.resolve({ action: 'install', installed: null, g, p }, installRemote(g, 'discard'))
     }
-    return yield* follow(installRemote(g, 'discard'), kakurenboAdvance, { g, p })
-  })
+    case 'install': {
+      const { g, p } = state
+      const q = state.installed ?? undefined
+      if (q) g.placeAdvancement(q, archiveInstall.counters, p)
+      remove(g, p)
+      return
+    }
+  }
+}, undefined, (state, event) => {
+  if (state.action === 'install' && event.kind === 'installed') state.installed = event.card
+})
 
-const drmInstallRemote = after({ card: 'digital_rights_management', do: 'install-in-remote' },
+const digitalRightsManagementRule = cardRule('digital_rights_management',
   function* ({ g }: { g: Game }): Flow {
     yield* installRemote(g)
   })
@@ -254,9 +282,7 @@ const focusGroupAmount = ask({ card: 'focus_group', choose: 'advancement-count' 
     return yield* focusGroupPayTarget({ g, p, amount })
   })
 
-const gameOverTakePublicity = result({ card: 'game_over', do: 'take-bad-publicity', amount: 1 })
-
-const secureInstallServer = ask({ card: 'secure_and_protect', choose: 'central-to-protect', discount: 3 },
+const secureInstallServer = ask({ card: 'secure_and_protect', choose: 'central-to-protect' },
   ({ g, q }: { g: Game; q: Piece }) => {
     const sites = central.map((id) => g.servers.find((s) => s.id === id)!)
     return g.installDestination(q, msg('Protect a central'), sites, 3)
@@ -275,12 +301,6 @@ const scapenetRemoveCardTarget = ask({ card: 'scapenet', choose: 'chip-or-virtua
     if (q) yield* g.uninstall(q, 'removed')
   })
 
-const kakurenboAdvance = after({ card: 'kakurenbo', do: 'advance-installed-card-and-remove-operation', amount: 2 },
-  function* ({ g, p }: CardContext, q: Piece | undefined): Flow {
-    if (q) g.placeAdvancement(q, archiveInstall.counters, p)
-    remove(g, p)
-  })
-
 const focusGroupPayTarget = ask({ card: 'focus_group', choose: 'card-to-advance' },
   ({ g, amount }: { g: Game; p: Piece; amount: number }) => g.pick(
     C,
@@ -291,10 +311,12 @@ const focusGroupPayTarget = ask({ card: 'focus_group', choose: 'card-to-advance'
     { purpose: 'advance' },
   ),
   function* ({ g, p, amount }, q): Flow {
-    if (q) return yield* follow(g.fund(C, amount), focusGroupAdvance, { g, p, target: q, amount })
+    if (q) return yield* focusGroupRule.resolve({ g, p, target: q, amount }, g.fund(C, amount))
   })
 
-const focusGroupAdvance = result({ card: 'focus_group', do: 'place-advancement', amount: 'variable' })
+const focusGroupRule = cardRule('focus_group', function* ({ g, p, target, amount }: { g: Game; p: Piece; target: Piece; amount: number }): Flow {
+  g.placeAdvancement(target, amount, p)
+})
 
 function* nameRunnerCard(g: Game, p: Piece): Flow {
   return yield* runnerLibrary({ g, p })
@@ -303,7 +325,7 @@ function* nameRunnerCard(g: Game, p: Piece): Flow {
 const completeImageName = reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
   const namedCard = decision.options[index].id!
   g.log(L.corp(L.text('Corp names {card}', { card: L.card(cards[namedCard].title) })))
-  return yield* follow(g.damage(1, 'net', p), completeImageHit, { g, p, namedCard })
+  return yield* completeImageRule.resolve({ damage: [], g, p, namedCard }, g.damage(1, 'net', p))
 })
 
 // Rebuild the public catalogue at the question. Neither a deck list nor
@@ -314,12 +336,15 @@ const runnerLibrary = domainQuestion({ card: 'complete_image', choose: 'runner-c
     prints: Object.values(cards).filter(c => c.side === R && c.type !== 'identity'),
   }), completeImageName, true)
 
-const completeImageHit = after({ card: 'complete_image', do: 'repeat-if-named-card-trashed' },
-  function* ({ g, p, namedCard }: { g: Game; p: Piece; namedCard: string }, damaged: Piece[]): Flow {
-    if (damaged.some(q => q.id === namedCard)) return yield* nameRunnerCard(g, p)
-  })
+const completeImageRule = cardRule('complete_image', function* (state: { g: Game; p: Piece; namedCard: string; damage: Piece[] }): Flow {
+  const { g, p, namedCard } = state
+  const damaged = state.damage
+  if (damaged.some(q => q.id === namedCard)) return yield* nameRunnerCard(g, p)
+}, undefined, (state, event) => {
+  if (event.kind === 'damage') state.damage = event.cards
+})
 
-const reroutingPaymentConfirm = ask({ card: 'sync_rerouting', choose: 'pay-to-avoid-tag', cost: 4 },
+const reroutingPaymentConfirm = ask({ card: 'sync_rerouting', choose: 'pay-to-avoid-tag' },
   ({ g, p }: CardContext) => g.yes(R, msg('Pay 4 credits to avoid 1 tag?'), p, 'optional'),
   function* ({ g }, pay): Flow {
     if (pay) yield* g.fund(R, 4, { reason: 'avoidTag' })

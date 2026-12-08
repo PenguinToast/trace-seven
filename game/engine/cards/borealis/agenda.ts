@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { orderAs } from '../../api.ts'
@@ -112,7 +112,7 @@ const hybridInstallTarget = ask({ card: 'hybrid_release', choose: 'facedown-card
     if (t) yield* g.install(t)
   })
 
-const postTruthDrawConfirm = ask({ card: 'post_truth_dividend', choose: 'draw-cards', side: 'corp', amount: 1 },
+const postTruthDrawConfirm = ask({ card: 'post_truth_dividend', choose: 'draw-cards' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Draw a card?'), p, 'draw'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw('corp', 1)
@@ -134,10 +134,10 @@ const kimberliteTrashCorpCardTarget = ask({ card: 'kimberlite_field', choose: 'r
   ),
   function* ({ g, p }, q): Flow {
     if (!q) return
-    return yield* follow(g.trash(q), kimberliteChooseRunnerCard, { g, p, q })
+    return yield* kimberliteFieldRule.resolve({ g, p, q }, g.trash(q))
   })
 
-const kimberliteChooseRunnerCard = after({ card: 'kimberlite_field', do: 'trash-runner-card-within-rez-cost' },
+const kimberliteFieldRule = cardRule('kimberlite_field',
   function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     return yield* kimberliteTrashRunnerCardTarget({ g, p, q })
   })

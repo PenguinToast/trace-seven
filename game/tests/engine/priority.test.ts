@@ -283,6 +283,7 @@ test('NRDB 432 836 · CR 9.2.9 interrupt priority returns to a seat that decline
     const condenser = place(m, 'prana_condenser', 'new')
     finish(m.rez(condenser, Infinity))
     m.makeRun('rd').next()
+    const grip = m.runner.hand.slice()
     const damage = m.damage(3)
     let next = damage.next()
     const seen: Side[] = []
@@ -293,7 +294,7 @@ test('NRDB 432 836 · CR 9.2.9 interrupt priority returns to a seat that decline
       next = damage.next(side === 'corp' ? (pass ? 1 : 0) : pass ? 0 : 2)
     }
     assert.deepEqual(seen, active === 'corp' ? ['corp', 'runner', 'corp'] : ['runner', 'corp', 'runner'])
-    assert.deepEqual(next.value, [])
+    assert.deepEqual(m.runner.hand, grip)
     assert.equal(shield.counters.power, 1)
     assert.equal(condenser.counters.power, 1)
   }

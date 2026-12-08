@@ -1,5 +1,5 @@
 import type { Side } from '../../../types.ts'
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -84,7 +84,7 @@ export const programCards: Record<string, Definition> = {
               card: p.uid,
               ...labeled(msg('Pay 2 credits to prevent this barrier ending the run')),
               exec: function* () {
-                return yield* follow(g.fund(s, 2, { purpose: 'ability', target: p, receipt: 'included' }), bannerAbilitiesExecAfterFund, { g, p })
+                return yield* bannerRule.resolve({ g, p }, g.fund(s, 2, { purpose: 'ability', target: p, receipt: 'included' }))
               },
             },
           ]
@@ -200,7 +200,7 @@ export const programCards: Record<string, Definition> = {
         const hand = g.corp.hand.slice(),
           chosen: Piece[] = []
         while (chosen.length < 2 && hand.length) chosen.push(hand.splice(g.random(hand.length), 1)[0])
-        return yield* follow(g.trashMany(chosen, 'corp'), heliamphoraOnPurgeAfterTrashMany, { g, p })
+        return yield* heliamphoraRule.resolve({ g, p }, g.trashMany(chosen, 'corp'))
       },
     },
   },
@@ -219,7 +219,7 @@ export const programCards: Record<string, Definition> = {
               ...labeled(msg('Host on Cupellation · 1₡')),
               pickVerb: 'Host · 1₡',
               exec: function* () {
-                return yield* follow(pay(g, p, 1), cupellationAccessAbilitiesExecAfterPay, { g, p, t })
+                return yield* cupellationRule.resolve({ payment: 'access', g, p, t }, pay(g, p, 1))
               },
             },
           ]
@@ -320,7 +320,7 @@ export const programCards: Record<string, Definition> = {
               dynamic: 'pump',
               creditCost: 2,
               exec: function* () {
-                return yield* follow(g.fund(side, 2, { purpose: 'ability', target: p }), pressureSpikeAbilitiesExecAfterFund, { g, p })
+                return yield* pressureSpikeRule.resolve({ g, p }, g.fund(side, 2, { purpose: 'ability', target: p }))
               },
             },
           ]
@@ -333,11 +333,11 @@ const audreyV2AbilitiesExecTarget = ask({ card: 'audrey_v2', choose: 'grip-card-
   ({ g, p }: CardContext) => g.pick('runner', msg('Trash a card from the grip'), g.runner.hand, false, p, { purpose: 'trash' }),
   function* ({ g, p }, q): Flow {
     if (q) {
-      return yield* follow(g.trash(q), audreyV2AbilitiesExecAfterTrash, { g, p })
+      return yield* audreyV2Rule.resolve({ g, p }, g.trash(q))
     }
   })
 
-const bannerAbilitiesExecAfterFund = after({ card: 'banner', do: 'prevent-end-run-subroutines' },
+const bannerRule = cardRule('banner',
   function* ({ g, p }: CardContext): Flow {
     g.run!.flags.noEtr = 1
     const ice = g.run!.ice
@@ -362,11 +362,11 @@ const laserPointerOnEncounterConfirm = ask({ card: 'laser_pointer', choose: 'tra
   ({ g, p }: CardContext) => g.yes('runner', msg('Trash Laser Pointer to bypass this ice?'), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* follow(g.trash(p), laserPointerOnEncounterAfterTrash, { g, p })
+      return yield* laserPointerRule.resolve({ g, p }, g.trash(p))
     }
   })
 
-const pichacaoOnPassIceConfirm = ask({ card: 'pichacao', choose: 'gain-click', side: 'runner', amount: 1 },
+const pichacaoOnPassIceConfirm = ask({ card: 'pichacao', choose: 'gain-click' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Gain 1 click from Pichação?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -381,19 +381,43 @@ const umbrellaSecondChoiceConfirm = ask({ card: 'umbrella', choose: 'active-play
     return yield* umbrellaDrawConfirm({ g, p, second, firstDraws, first })
   })
 
-const heliamphoraOnPurgeAfterTrashMany = result({ card: 'heliamphora', do: 'trash-self' })
+const heliamphoraRule = cardRule('heliamphora', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  yield* g.trash(p)
+})
 
-const cupellationAccessAbilitiesExecAfterPay = after({ card: 'cupellation', do: 'trash-hosted-cards-and-host-accessed-card' },
-  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
-    return yield* clearCupellationHost({ g, p, t, hosted: g.hosted(t) })
-  })
+type CupellationProgress =
+  | { g: Game; p: Piece; t: Piece; payment: 'access' }
+  | { g: Game; p: Piece; cards: number; cost: number; payment: 'breach' }
+  | { g: Game; cards: number; payment: 'hardware' }
+  | Cupellation & { payment: 'hosted' }
+const cupellationRule = cardRule('cupellation', function* (state: CupellationProgress): Flow {
+  switch (state.payment) {
+    case 'access': {
+      const { g, p, t } = state
+      return yield* clearCupellationHost({ g, p, t, hosted: g.hosted(t) })
+    }
+    case 'breach': {
+      const { g, p, cards, cost } = state
+      g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
+      return yield* cupellationRule.resolve({ payment: 'hardware', g, cards }, g.trash(p))
+    }
+    case 'hardware': {
+      const { g, cards } = state
+      g.run!.extra += cards
+      return
+    }
+    case 'hosted': {
+      return yield* clearCupellationHost(state)
+    }
+  }
+})
 
 const cupellationOnBreachConfirm = ask({ card: 'cupellation', choose: 'pay-and-trash-for-extra-accesses' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Pay 1 and trash Cupellation to access 2 more cards?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       const { cards, cost } = cupellationAccess
-      return yield* follow(g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' }), cupellationOnBreachAfterFund, { g, p, cards, cost })
+      return yield* cupellationRule.resolve({ payment: 'breach', g, p, cards, cost }, g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' }))
     }
   })
 
@@ -424,7 +448,7 @@ const physarumEntanglerOnEncounterConfirm = ask({ card: 'physarum_entangler', ch
   ({ g, p, cost, t }: { g: Game; p: Piece; cost: number; t: Piece | undefined }) => g.yes('runner', msg('Pay {0}₡ to bypass {1}?', cost, cardName(t!.card.title)), p, 'optional'),
   function* ({ g, p, cost }, answer): Flow {
     if (answer) {
-      return yield* follow(g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' }), physarumEntanglerOnEncounterAfterFund, { g, p, cost })
+      return yield* physarumEntanglerRule.resolve({ g, p, cost }, g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' }))
     }
   })
 
@@ -446,15 +470,17 @@ const museInstallChoice = ask({ card: 'muse', choose: 'search-zone' },
     return yield* museInstallTarget({ g, p, zone: museZones[i].value })
   })
 
-const pressureSpikeAbilitiesExecAfterFund = after({ card: 'pressure_spike', do: 'boost-strength', amount: 9 },
+const pressureSpikeRule = cardRule('pressure_spike',
   function* ({ g, p }: CardContext): Flow {
     g.run!.flags[p.uid] = 1
     g.boost(p, 9)
   })
 
-const audreyV2AbilitiesExecAfterTrash = result({ card: 'audrey_v2', do: 'boost-strength', amount: audrey.gripPump })
+const audreyV2Rule = cardRule('audrey_v2', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  g.boost(p, audrey.gripPump)
+})
 
-const laserPointerOnEncounterAfterTrash = after({ card: 'laser_pointer', do: 'bypass-ice' },
+const laserPointerRule = cardRule('laser_pointer',
   function* ({ g, p }: CardContext): Flow {
     bypass(g, p)
   })
@@ -466,13 +492,7 @@ const umbrellaDrawConfirm = ask({ card: 'umbrella', choose: 'inactive-player-dra
     else if (firstDraws || secondDraws) yield* g.draw(firstDraws ? first : second, 1)
   })
 
-const cupellationOnBreachAfterFund = after({ card: 'cupellation', do: 'trash-for-extra-accesses' },
-  function* ({ g, p, cards, cost }: { g: Game; p: Piece; cards: number; cost: number }): Flow {
-    g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
-    return yield* follow(g.trash(p), cupellationOnBreachAfterTrash, { g, cards })
-  })
-
-const physarumEntanglerOnEncounterAfterFund = after({ card: 'physarum_entangler', do: 'bypass-ice' },
+const physarumEntanglerRule = cardRule('physarum_entangler',
   function* ({ g, p, cost }: { g: Game; p: Piece; cost: number }): Flow {
     bypass(g, p, cost ? L.amount('credits', L.credits(cost)) : undefined)
   })
@@ -495,16 +515,11 @@ const museInstallTarget = ask({ card: 'muse', choose: 'non-daemon-program' },
     if (zone === 'deck') g.shuffle('runner')
     if (q) {
       if (!is(q, 'trojan')) q.host = p
-      return yield* follow(g.install(q), museInstallAfterInstall, { q })
+      return yield* museRule.resolve({ q }, g.install(q))
     }
   })
 
-const cupellationOnBreachAfterTrash = after({ card: 'cupellation', do: 'increase-access-count' },
-  function* ({ g, cards }: { g: Game; cards: number }): Flow {
-    g.run!.extra += cards
-  })
-
-const museInstallAfterInstall = after({ card: 'muse', do: 'release-uninstalled-program' },
+const museRule = cardRule('muse',
   function* ({ q }: { q: Piece }): Flow {
     if (q.zone !== 'installed') q.host = undefined
   })
@@ -520,10 +535,10 @@ const heliamphoraHostConfirm = ask({ card: 'heliamphora', choose: 'host-instead-
   })
 
 type Cupellation = { g: Game; p: Piece; t: Piece; hosted: Piece[] }
-const cupellationTrashed = after({ card: 'cupellation', do: 'host-accessed-card' }, clearCupellationHost)
+
 function* clearCupellationHost(data: Cupellation): Flow {
   const { g, p, t, hosted } = data
   const card = hosted.shift()
-  if (card) return yield* follow(g.trash(card), cupellationTrashed, data)
+  if (card) return yield* cupellationRule.resolve({ ...data, payment: 'hosted' }, g.trash(card))
   g.host(p, t)
 }

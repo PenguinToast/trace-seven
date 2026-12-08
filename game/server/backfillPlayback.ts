@@ -3,6 +3,7 @@ import { pathToFileURL } from 'node:url'
 import type pg from 'pg'
 import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
+import { rewindBlock } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
@@ -14,7 +15,7 @@ import { extraCaption } from './decisionCaptions.ts'
 import { hasLegacyReader } from './recordingRollout.ts'
 import { historicalMove } from './historicalMove.ts'
 import { promoteDecision } from './promoteReplays.ts'
-import type { Match } from './model.ts'
+import { brief, type Match } from './model.ts'
 import { deal, moveFrom, restorePosition, type Move, type Recording } from './recording.ts'
 import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 
@@ -69,10 +70,10 @@ function currentOffer(game: Game, match: Match) {
 }
 
 // Execute each legacy move once, starting from the restored parent. Every
-// child then tests that its parent's saved effects can actually continue.
+// child, including a terminal result, exercises the restored decision.
 // Keep a separate copy when a later branch still needs the same parent.
 function replay(m: Match, prior: Parent | undefined, fork: boolean, side: Row['side'], move: Move | undefined, record: Recording) {
-  if (record.frame.corp.winner || !record.digest) return
+  if (!record.digest) return
   let game: Game
   if (!prior) {
     try { game = deal(m) } catch { return }
@@ -82,7 +83,7 @@ function replay(m: Match, prior: Parent | undefined, fork: boolean, side: Row['s
     if (fork) game.copyLegacyAnswers(prior.game)
     try { game.resume(side, move.input) } catch { return }
   }
-  if (game.recoveryDigest() === record.digest) return game
+  if (game.winner === record.frame.corp.winner && game.matchesRecoveryDigest(record.digest)) return game
 }
 
 async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof totals>) {
@@ -91,13 +92,14 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
   const converted = isStored(rows[0].frame)
   if ((!converted || match.version !== version) && (match.rulesRelease ?? 0) > releaseNumber)
     throw Error('A newer rules release is required')
-  // A live match stays on its old writer until the entire conversion commits.
-  // Never replace its only usable transcript with a playback-only position.
-  const active = new Set<number>()
-  if (!match.winner && !match.heistAbandoned) {
+  // A result does not necessarily close rewind. Preserve every ancestor
+  // of a live game and every v2 rewind target, including solved puzzles.
+  const live = !match.winner && !match.heistAbandoned
+  const path = new Set<number>()
+  if (live || (match.winner && !match.heistAbandoned && !rewindBlock(brief(match, 'corp')))) {
     let next = match.head
     for (let i = rows.length - 1; i >= 0; i--) if (rows[i].rev === next) {
-      active.add(next)
+      path.add(next)
       next = rows[i].parent
     }
   }
@@ -111,6 +113,8 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
 
   for (const row of rows) {
     const { rev, parent } = row
+    const protectedRow = path.has(rev)
+    const playable = protectedRow && (live || rev !== match.head)
     const prior = parents.get(parent)
     if (rev < 0 || (rev ? !prior || parent >= rev : parent !== -1))
       throw Error('Invalid recording ancestry')
@@ -133,11 +137,10 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
       if (row.key !== null || row.label !== null) throw Error('Redundant recorded decision')
       const base = expandArchive(stored, rev, prior?.base)
       verifyPosition(base, stored)
-      if (!base.state.engine && active.has(rev)) throw Error('Missing playable state')
-      if (active.has(rev)) {
-        // A rewind can select any playable ancestor. Rehydrate and check
-        // its choices, nested transactions and ordered effects on repeat
-        // runs too. An earlier build can legitimately need a fresh offer.
+      if (live && playable && !base.state.engine) throw Error('Missing playable state')
+      if (playable && base.state.engine) {
+        // A rewind can select any playable ancestor. Reopen the recorded
+        // decision on repeat runs too. An older build may need a fresh offer.
         const game = reopen(base, match)
         if (currentOffer(game, match) !== stored.offer && stored.build === version)
           throw Error('Changed playable position')
@@ -160,7 +163,9 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
     }
     record.caption = extraCaption(playback, move)
     const game = replay(match, prior, fork, row.side, move, record)
-    if (!game && active.has(rev)) throw Error('Cannot verify live save')
+    if (protectedRow && (live || source.formatVersion !== undefined) &&
+        (!game || game.winner !== (playable ? undefined : match.winner)))
+      throw Error('Cannot verify live save, rewind target or recorded result')
     if (!game && !record.frame.corp.winner) playbackOnly++
     const { bytes, base: expected } = archiveStep(record, playback, rev, prior?.base, game)
     const saved = readStored(bytes)
@@ -174,13 +179,13 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
     verifyPosition(base, saved)
     if (!sameJSON(base, expected)) throw Error('Changed archived board')
     let restored: Game | undefined
-    if (game) {
+    if (game && !game.winner) {
       // Compare live controls and hidden state against the verified legacy
       // execution. Historical board facts may legitimately differ by build.
       restored = reopen(base, match)
       restored.copyLegacyAnswers(game)
       const current = currentOffer(game, match)
-      if (restored.recoveryDigest() !== record.digest || current !== currentOffer(restored, match) ||
+      if (!restored.matchesRecoveryDigest(record.digest) || current !== currentOffer(restored, match) ||
           (saved.build === version && current !== saved.offer))
         throw Error('Changed playable position')
     }

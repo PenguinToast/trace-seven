@@ -1,5 +1,5 @@
-import type { CardContext, Definition, Flow } from '../../api.ts'
-import { ask, after, follow, result } from '../../effects.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { hwProg } from '../shared/events.ts'
@@ -15,12 +15,12 @@ export const operationCards: Record<string, Definition> = {
   },
   sprint: {
     play: function* (g, p) {
-      return yield* follow(g.draw('corp', 3), sprintReturn, { g, p })
+      return yield* sprintRule.resolve({ g, p }, g.draw('corp', 3))
     },
   },
   hansei_review: {
     play: function* (g, p) {
-      return yield* follow(gain(10)(g, p), hanseiPayoff, { g, p })
+      return yield* hanseiReviewRule.resolve({ g, p }, gain(10)(g, p))
     },
   },
   neurospike: {
@@ -46,7 +46,7 @@ export const operationCards: Record<string, Definition> = {
   hedge_fund: opMoney(9),
 }
 
-const seamlessLaunchTarget = ask({ card: 'seamless_launch', choose: 'place-advancement', amount: 2 },
+const seamlessLaunchTarget = ask({ card: 'seamless_launch', choose: 'place-advancement' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Place 2 advancement counters'),
@@ -59,17 +59,17 @@ const seamlessLaunchTarget = ask({ card: 'seamless_launch', choose: 'place-advan
     if (t) g.placeAdvancement(t, 2, p)
   })
 
-const sprintReturn = after({ card: 'sprint', do: 'shuffle-hq-into-rd', amount: 2 },
+const sprintRule = cardRule('sprint',
   function* ({ g, p }: CardContext): Flow {
     yield* sprintRecycle({ g, p })
   })
 
-const hanseiPayoff = after({ card: 'hansei_review', do: 'trash-from-hq', amount: 1 },
+const hanseiReviewRule = cardRule('hansei_review',
   function* ({ g, p }: CardContext): Flow {
     return yield* hanseiTrash({ g, p })
   })
 
-const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-draw-order', credits: 3, cards: 3 },
+const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-draw-order' },
   ({ g, p }: CardContext) => {
     const labels = [
       { value: 'gain', ...labeled(msg('Gain {0}₡', 3)) },
@@ -85,8 +85,8 @@ const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-d
   function* ({ g, p }, i): Flow {
     if (i === 0) return yield* gain(3)(g, p)
     if (i === 1) return yield* g.draw('corp', 3)
-    if (i === 2) return yield* follow(gain(3)(g, p), planogramDraw, { g })
-    return yield* follow(g.draw('corp', 3), planogramGain, { g, p })
+    if (i === 2) return yield* predictivePlanogramRule.resolve({ first: 'credits', g }, gain(3)(g, p))
+    return yield* predictivePlanogramRule.resolve({ first: 'draw', g, p }, g.draw('corp', 3))
   })
 
 const hanseiTrash = ask({ card: 'hansei_review', choose: 'card-to-trash-from-hq' },
@@ -95,8 +95,22 @@ const hanseiTrash = ask({ card: 'hansei_review', choose: 'card-to-trash-from-hq'
     if (t) yield* g.trash(t)
   })
 
-const planogramDraw = result({ card: 'predictive_planogram', do: 'draw', side: 'corp', amount: 3 })
-
-const planogramGain = result({ card: 'predictive_planogram', do: 'gain-credits-from-card', amount: 3 })
+type PredictivePlanogramProgress =
+  | { g: Game; first: 'credits' }
+  | { g: Game; p: Piece; first: 'draw' }
+const predictivePlanogramRule = cardRule('predictive_planogram', function* (state: PredictivePlanogramProgress): Flow {
+  switch (state.first) {
+    case 'credits': {
+      const { g } = state
+      yield* g.draw('corp', 3)
+      return
+    }
+    case 'draw': {
+      const { g, p } = state
+      yield* g.gainFrom(p, 3)
+      return
+    }
+  }
+})
 
 const sprintRecycle = shuffleIntoRD('sprint', 'hand', () => ({ count: 2 }))

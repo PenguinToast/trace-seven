@@ -31,6 +31,15 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Recovery from game state · December 7, 2026
+
+- Compared the previous engine at `67d95682`, uninterrupted play and cold restores in 95 games. All 26,535 decisions agreed across seeds 1–50, 301–330 with Hard and manual funding, and 401–415 with manual timing. CI also checks four complete games against outcomes recorded at `15c36e10`, including 440 decisions across ordinary matches and Warehouse Heist.
+- Checked 200 printed ability progress types, 48 mechanics, 541 decision schemas, 197 subroutines and 1,618 rule delegations. Exercised nested installs, simultaneous reactions, before and after draw interruptions, additional rez costs, copied ice, forced encounters, secret payments, stale responses and terminal results. Corrupt progress on a rewind ancestor blocked conversion.
+- In the production Bun runtime with disposable PostgreSQL tables, the 82-position fixture wrote 65,053 payload bytes against 244,644 in v2. Each position had one insert and no rewrites. Checked viewer privacy, forks, handoffs between replicas and cancellation of a prepared play after rewind.
+- The [read-only production inventory](REPLAY.md#production-conversion-scope--december-7-2026) on release 181 found 21,793 retained v2 frames. The deployed preflight reopened all 84 live games. The candidate still needs a production preview before conversion.
+- Locally the candidate reopened 11 saves unchanged and refreshed 13. The read-only conversion preview checked 2,388 positions with zero invalid rows, zero writes and a projected reduction of 4,772,718 bytes. The 893 playback-only positions are from older local recordings. Only disposable schemas exercised conversion writes.
+- All 2,287 Node tests and 67 production Bun integration tests passed. A first run saw a connection reset in guest registration. All 21 auth tests passed in isolation and the full rerun passed. The build covered 669 cards and 864 rulings, including five existing exceptions.
+
 ## Game transactions and ordered card effects · December 7, 2026
 
 - Compared the engine at `6abcad8d`, uninterrupted play and recovery at every decision in 95 games. All 26,535 decisions agreed across seeds 1–50, 301–330 with Hard and manual funding, and 401–415 with manual timing.

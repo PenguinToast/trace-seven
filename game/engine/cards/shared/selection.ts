@@ -1,4 +1,4 @@
-import { reply, after, ask, follow } from '../../effects.ts'
+import { reply, ask, publish } from '../../effects.ts'
 import { msg, type Message } from '../../messages.ts'
 import type { Side } from '../../../types.ts'
 import type { CardContext, Flow, Game, PickDetails, Piece } from '../../api.ts'
@@ -80,8 +80,9 @@ export function trashFromHand<D extends Source>(id: string, options: (data: D) =
       side, count, optional, hint, focus: p, verb: 'Trash', purpose: 'trash', pieces: g[side].hand,
       prompt: msg('Trash {0} cards from {1}', amount, side === 'corp' ? msg('HQ') : msg('your grip')),
     }
-  }, function* ({ g, p }, targets): Flow<Piece[]> {
-    return yield* follow(g.trashMany(targets, p.owner), targetsTrashed, { targets })
+  }, function* ({ g, p }, targets): Flow {
+    publish({ kind: 'trashed', cards: targets })
+    return yield* g.trashMany(targets, p.owner)
   }, 'trash-from-hand')
 }
 
@@ -134,11 +135,3 @@ function finishRecycle(g: Game, zone: SequentialRecycle['zone'], targets: Piece[
   g.shuffle('corp', { from: zone, count: targets.length })
   return targets
 }
-
-export const installedCard = after({ receipt: 'installed' },
-  function* ({ installed }: { installed: Piece }): Flow<Piece> { return installed })
-
-const targetsTrashed = after({ receipt: 'trashed' },
-  function* ({ targets }: { targets: Piece[] }): Flow<Piece[]> {
-    return targets
-  })

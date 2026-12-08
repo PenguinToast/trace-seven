@@ -1,4 +1,4 @@
-import { ask, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -124,11 +124,11 @@ const hypeMachineTarget = ask({ card: 'hype_machine', choose: 'card-to-advance' 
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      return yield* follow(g.trash(p), hypeMachineAdvance, { g, p, target: q })
+      return yield* hypeMachineRule.resolve({ g, p, target: q }, g.trash(p))
     }
   })
 
-const shackletonDamage = ask({ card: 'shackleton_grid', choose: 'deal-damage', damageType: 'meat', amount: 4 },
+const shackletonDamage = ask({ card: 'shackleton_grid', choose: 'deal-damage' },
   ({ g, p, declineForBreak }: { g: Game; p: Piece; declineForBreak?: boolean }) => g.yes(C, {
     prompt: msg('Do {0} meat damage?', 4), repeatDuringBreak: declineForBreak ? 'spendOutside' : undefined,
   }, p),
@@ -139,4 +139,6 @@ const shackletonDamage = ask({ card: 'shackleton_grid', choose: 'deal-damage', d
     }
   })
 
-const hypeMachineAdvance = result({ card: 'hype_machine', do: 'place-advancement', amount: 1 })
+const hypeMachineRule = cardRule('hype_machine', function* ({ g, p, target }: { g: Game; p: Piece; target: Piece }): Flow {
+  g.placeAdvancement(target, 1, p)
+})

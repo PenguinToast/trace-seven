@@ -1,4 +1,4 @@
-import { after, follow } from '../engine/effects.ts'
+import { mechanic } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { central } from '../engine/state.ts'
 import type { Side } from '../types.ts'
@@ -189,11 +189,11 @@ export class Effects {
     if (steal && this.active.corp.includes('backup') && g.flags.steal === 1) {
       g.log(L.source('Backup', L.text('Corp does {damage}', { damage: L.damage(1, 'net') })))
       const damage = g.controlled('corp', function* () { yield* g.damage(1, 'net') }, 'backup')
-      return yield* follow(damage, Effects.afterBackup, { g, effects: this })
+      return yield* Effects.backup.resolve({ g, effects: this }, damage)
     }
     return yield* this.collectBackup(g)
   }
-  private static readonly afterBackup = after({ heist: 'backup' }, function* ({ g, effects }: { g: Match; effects: Effects }): Flow {
+  private static readonly backup = mechanic('backup', function* ({ g, effects }: { g: Match; effects: Effects }): Flow {
     return yield* effects.collectBackup(g)
   })
   private *collectBackup(g: Match): Flow {

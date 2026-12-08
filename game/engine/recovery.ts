@@ -97,7 +97,7 @@ function legacyReaction(data: Record<string, unknown>) {
 // effect have a deterministic identity. Equal but detached marks mean a
 // different installation. Callbacks come from the running rules. Only
 // their presence is data. Bind the private input stream as well.
-export function stateDigest(state: object, answers: string) {
+export function stateDigest(state: object, answers: string, captions: 'localized' | 'original' = 'localized') {
   const refs = new Map<object, number>()
   function encode(value: unknown): unknown {
     if (value === undefined) return ['absent']
@@ -132,9 +132,16 @@ export function stateDigest(state: object, answers: string) {
       // newly explicit duration. V3 carries the actual condition instead.
       if (key === 'board' && value instanceof HeistEffects) entries.push('corpActive', ['code'])
       else if (key === 'applies' && 'choice' in data) entries.push(key, ['code'])
-      else if (key === 'choice' && typeof data.choice === 'object' && data.choice && 'rule' in data.choice)
-        entries.push(key, encode(describeChoice(data.choice as Parameters<typeof describeChoice>[0])))
-      else entries.push(key, encode(data[key]))
+      else if (key === 'choice' && typeof data.choice === 'object' && data.choice && 'rule' in data.choice) {
+        // The first schema-4 digests bound the English effect and value
+        // before these two derived message objects were added to the view.
+        const choice = describeChoice(data.choice as Parameters<typeof describeChoice>[0])
+        if (captions === 'original') {
+          delete choice.effectMessage
+          delete choice.valueMessage
+        }
+        entries.push(key, encode(choice))
+      } else entries.push(key, encode(data[key]))
     }
     return entries
   }

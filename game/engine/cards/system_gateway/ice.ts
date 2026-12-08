@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
@@ -26,14 +26,14 @@ export const iceCards: Record<string, Definition> = {
   diviner: {
     subs: [
       risk({ damage: 1, end: 'conditional' }, function* (g, p) {
-        return yield* follow(g.damage(1, 'net', p), divinerEndRun, { g })
+        return yield* divinerRule.resolve({ damage: [], g }, g.damage(1, 'net', p))
       }),
     ],
   },
   karuna: {
     subs: [
       risk({ damage: 2 }, function* (g, p) {
-        return yield* follow(g.damage(2, 'net', p), karunaOfferJackOut, { g, p })
+        return yield* karunaRule.resolve({ g, p }, g.damage(2, 'net', p))
       }),
       net(2),
     ],
@@ -105,13 +105,16 @@ const anselInstall = ask({ card: 'ansel_1_0', choose: 'install-from-hq-or-archiv
     if (t) yield* g.install(t)
   })
 
-const divinerEndRun = after({ card: 'diviner', do: 'end-run-on-odd-cost' },
-  function* ({ g }: { g: Game }, answer: Piece[]): Flow {
-    const [lost] = answer
-    if ((lost?.card.cost ?? 0) % 2) g.endRun()
-  })
+const divinerRule = cardRule('diviner', function* (state: { g: Game; damage: Piece[] }): Flow {
+  const { g } = state
+  const answer = state.damage
+  const [lost] = answer
+  if ((lost?.card.cost ?? 0) % 2) g.endRun()
+}, undefined, (state, event) => {
+  if (event.kind === 'damage') state.damage = event.cards
+})
 
-const karunaOfferJackOut = after({ card: 'karuna', do: 'jack-out', optional: true },
+const karunaRule = cardRule('karuna',
   function* ({ g, p }: CardContext): Flow {
     if (!g.run) return
     return yield* leaveKarunaConfirm({ g, p })
@@ -123,7 +126,7 @@ const leaveKarunaConfirm = ask({ card: 'karuna', choose: 'jack-out' },
     if (leave) return yield* g.jackOut()
   })
 
-const enterFunhouseChoice = ask({ card: 'funhouse', choose: 'take-tag-or-end-run', tags: 1 },
+const enterFunhouseChoice = ask({ card: 'funhouse', choose: 'take-tag-or-end-run' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
     msg('Enter Funhouse?'),

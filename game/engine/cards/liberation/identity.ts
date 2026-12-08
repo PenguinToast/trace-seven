@@ -1,5 +1,5 @@
 import { namedSub } from '../../encounterSubs.ts'
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -188,7 +188,7 @@ const arissanaRochaNahuStreetArtistTarget = ask({ card: 'arissana_rocha_nahu_str
   function* ({ g, p }, answer): Flow {
     const q = (answer)!
     const marks = q.marks
-    return yield* follow(g.install(q), arissanaRochaNahuStreetArtistAfterInstall, { g, p, q, marks })
+    return yield* arissanaRochaNahuStreetArtistRule.resolve({ event: 'install', g, p, q, marks }, g.install(q))
   })
 
 const aTeiaIpRecoveryTarget = ask({ card: 'a_teia_ip_recovery', choose: 'install-in-other-remote' },
@@ -204,20 +204,31 @@ const aTeiaIpRecoveryTarget = ask({ card: 'a_teia_ip_recovery', choose: 'install
   ),
   function* ({ g, p, server }, q): Flow {
     if (!q) return
-    return yield* follow(g.install(q, server, Infinity), aTeiaIpRecoveryAfterInstall, { g, p, q })
+    return yield* aTeiaIpRecoveryRule.resolve({ g, p, q }, g.install(q, server, Infinity))
   })
 
-const arissanaRochaNahuStreetArtistAfterInstall = after({ card: 'arissana_rocha_nahu_street_artist', do: 'schedule-non-trojan-trash-at-run-end' },
-  function* ({ g, p, q, marks }: { g: Game; p: Piece; q: Piece; marks: Record<string, number> }): Flow {
-    if (q.zone === 'installed' && q.marks === marks && !type(q, 'trojan')) {
-      marks.arissana = 1
-      // Another run can begin before this delayed trash resolves.
-      turnChoice(g, p, { card: q, rule: 'trashOnRunEnd' })
-      ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
+type ArissanaRochaNahuStreetArtistProgress =
+  | { g: Game; p: Piece; q: Piece; marks: Record<string, number>; event: 'install' }
+  | Arissana & { event: 'runEnd' }
+const arissanaRochaNahuStreetArtistRule = cardRule('arissana_rocha_nahu_street_artist', function* (state: ArissanaRochaNahuStreetArtistProgress): Flow {
+  switch (state.event) {
+    case 'install': {
+      const { g, p, q, marks } = state
+      if (q.zone === 'installed' && q.marks === marks && !type(q, 'trojan')) {
+        marks.arissana = 1
+        // Another run can begin before this delayed trash resolves.
+        turnChoice(g, p, { card: q, rule: 'trashOnRunEnd' })
+        ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
+      }
+      return
     }
-  })
+    case 'runEnd': {
+      return yield* trashArissanaPrograms(state)
+    }
+  }
+})
 
-const aTeiaIpRecoveryAfterInstall = after({ card: 'a_teia_ip_recovery', do: 'prohibit-scoring' },
+const aTeiaIpRecoveryRule = cardRule('a_teia_ip_recovery',
   function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     preventScore(g, p, q)
   })
@@ -229,11 +240,11 @@ const onNuvemConfirm = ask({ card: 'nuvem_sa_law_of_the_land', choose: 'trash-to
   })
 
 type Arissana = { g: Game; remaining: Piece[] }
-const arissanaTrashed = after({ card: 'arissana_rocha_nahu_street_artist', do: 'trash-marked-programs' }, trashArissanaPrograms)
+
 function* trashArissanaPrograms(data: Arissana): Flow {
   while (data.remaining.length) {
     const q = data.remaining.shift()!
-    if (q.marks.arissana) return yield* follow(data.g.trash(q), arissanaTrashed, data)
+    if (q.marks.arissana) return yield* arissanaRochaNahuStreetArtistRule.resolve({ ...data, event: 'runEnd' }, data.g.trash(q))
   }
 }
 

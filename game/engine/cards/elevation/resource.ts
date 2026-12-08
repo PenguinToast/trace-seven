@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -12,7 +12,6 @@ import {
   ability,
   addPowerOnce,
   credit,
-  gainNine,
   ice,
   loaded,
   onStart,
@@ -25,9 +24,16 @@ const loadSide: Effect = orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined,
   g.store(p, 1)
   if (credit(p) >= 6) {
     g.gain(R, credit(p))
-    return yield* follow(g.trash(p), sideHustleDraw, { g })
+    return yield* sideHustleRule.resolve({ g }, g.trash(p))
   }
 })
+
+const rentRiotersRule = cardRule('rent_rioters', function* ({ g }: { g: Game }): Flow {
+  g.gain(R, 9)
+})
+function* rentRioters(g: Game, p: Piece): Flow {
+  return yield* rentRiotersRule.resolve({ g }, g.trash(p))
+}
 
 export const resourceCards: Record<string, Definition> = {
   cacophony: {
@@ -45,7 +51,7 @@ export const resourceCards: Record<string, Definition> = {
       },
     },
   },
-  rent_rioters: { abilities: ability('Spend 3 clicks and trash to gain 9 credits', gainNine('rent_rioters'), 3) },
+  rent_rioters: { abilities: ability('Spend 3 clicks and trash to gain 9 credits', rentRioters, 3) },
   fransofia_ward: {
     ai: { optional: { kind: 'bypass', cost: 'trash' }, iceRezModifier: { amount: 1 } },
     mod: { rezCost: (_g, _p, t) => (t && ice(t) ? 1 : 0) },
@@ -79,7 +85,9 @@ export const resourceCards: Record<string, Definition> = {
   side_hustle: { install: loadSide, on: { runStart: loadSide } },
 }
 
-const sideHustleDraw = result({ card: 'side_hustle', do: 'draw', side: 'runner', amount: 1 })
+const sideHustleRule = cardRule('side_hustle', function* ({ g }: { g: Game }): Flow {
+  yield* g.draw('runner', 1)
+})
 
 const cacophonySpendPowerConfirm = ask({ card: 'cacophony', choose: 'spend-power-to-sabotage' },
   ({ g, p }: CardContext) => g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p),
@@ -93,7 +101,7 @@ const cacophonySpendPowerConfirm = ask({ card: 'cacophony', choose: 'spend-power
 const fransofiaTrashResourceConfirm = ask({ card: 'fransofia_ward', choose: 'trash-to-bypass' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p, 'optional'),
   function* ({ g, p }, answer): Flow {
-    if (answer) return yield* follow(g.trash(p), fransofiaBypass, { g, p })
+    if (answer) return yield* fransofiaWardRule.resolve({ g, p }, g.trash(p))
   })
 
 const knickknackTrashCardTarget = ask({ card: 'knickknack_obrian', choose: 'trash-for-credits-and-draw' },
@@ -106,15 +114,15 @@ const knickknackTrashCardTarget = ask({ card: 'knickknack_obrian', choose: 'tras
     { purpose: 'trash' },
   ),
   function* ({ g }, q): Flow {
-    if (q) return yield* follow(g.trash(q), knickknackGainAndDraw, { g, q })
+    if (q) return yield* knickknackObrianRule.resolve({ g, q }, g.trash(q))
   })
 
-const fransofiaBypass = after({ card: 'fransofia_ward', do: 'bypass-ice' },
+const fransofiaWardRule = cardRule('fransofia_ward',
   function* ({ g, p }: CardContext): Flow {
     bypass(g, p)
   })
 
-const knickknackGainAndDraw = after({ card: 'knickknack_obrian', do: 'gain-printed-cost-and-draw', side: 'runner', cards: 1 },
+const knickknackObrianRule = cardRule('knickknack_obrian',
   function* ({ g, q }: { g: Game; q: Piece }): Flow {
     g.gain(R, q.card.cost || 0)
     yield* g.draw(R, 1)

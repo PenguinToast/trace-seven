@@ -1,5 +1,5 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { ask, after, follow, resolved, result } from '../../effects.ts'
+import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, msg } from '../../messages.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { selectCards, shuffleIntoRD, trashFromHand } from '../shared/selection.ts'
@@ -46,7 +46,7 @@ export const operationCards: Record<string, Definition> = {
   },
   extract: {
     play: function* (g, p) {
-      return yield* follow(g.gainFrom(p, 6), extractChooseTarget, { g, p })
+      return yield* extractRule.resolve({ action: 'income', g, p }, g.gainFrom(p, 6))
     },
   },
   mutually_assured_destruction: {
@@ -71,17 +71,17 @@ export const operationCards: Record<string, Definition> = {
     canPlay: hasTag,
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < hypoxiaDamage },
     play: function* (g, p) {
-      return yield* follow(g.damage(hypoxiaDamage, 'core', p), hypoxiaLoseClick, { g, p })
+      return yield* hypoxiaRule.resolve({ g, p }, g.damage(hypoxiaDamage, 'core', p))
     },
   },
   simulation_reset: {
     play: function* (g, p) {
-      return yield* follow(simulationTrash({ g, p }), simulationRecoverCards, { g, p })
+      return yield* simulationResetRule.resolve({ action: 'trash', trashed: [], g, p }, simulationTrash({ g, p }))
     },
   },
   nonequivalent_exchange: {
     play: function* (g, p) {
-      return yield* follow(g.gainFrom(p, 5), exchangeOfferCredits, { g, p })
+      return yield* nonequivalentExchangeRule.resolve({ g, p }, g.gainFrom(p, 5))
     },
   },
   shipment_from_vladisibirsk: {
@@ -103,7 +103,7 @@ export const operationCards: Record<string, Definition> = {
   },
 }
 
-const bigDealAdvanceTarget = ask({ card: 'big_deal', choose: 'card-to-advance', amount: 4 },
+const bigDealAdvanceTarget = ask({ card: 'big_deal', choose: 'card-to-advance' },
   ({ g }: CardContext) => g.pick(
     C,
     msg('Place {0} advancement counters', 4),
@@ -121,10 +121,22 @@ const bigDealAdvanceTarget = ask({ card: 'big_deal', choose: 'card-to-advance', 
     remove(g, p)
   })
 
-const extractChooseTarget = after({ card: 'extract', do: 'offer-trash-for-credits', amount: 3 },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* extractTrashCardTarget({ g, p })
-  })
+type ExtractProgress =
+  | CardContext & { action: 'income' }
+  | { g: Game; p: Piece; action: 'trash' }
+const extractRule = cardRule('extract', function* (state: ExtractProgress): Flow {
+  switch (state.action) {
+    case 'income': {
+      const { g, p } = state
+      return yield* extractTrashCardTarget({ g, p })
+    }
+    case 'trash': {
+      const { g, p } = state
+      yield* g.gainFrom(p, 3)
+      return
+    }
+  }
+})
 
 const madTargets = selectCards('mutually_assured_destruction',
   ({ g }: { g: Game }) => ({
@@ -135,7 +147,7 @@ const madTargets = selectCards('mutually_assured_destruction',
   }),
   function* ({ g }: { g: Game }, targets: Piece[]): Flow {
     if (!targets.length) return
-    return yield* follow(g.trashMany(targets, C), madGiveTags, { g, amount: targets.length })
+    return yield* mutuallyAssuredDestructionRule.resolve({ g, amount: targets.length }, g.trashMany(targets, C))
   })
 
 const trustTrashCardTarget = ask({ card: 'trust_operation', choose: 'resource-to-trash' },
@@ -148,21 +160,41 @@ const trustTrashCardTarget = ask({ card: 'trust_operation', choose: 'resource-to
     { purpose: 'trash', hint: msg('Then install and rez a card from Archives for free.') },
   ),
   function* ({ g }, q): Flow {
-    return yield* follow(q ? g.trash(q) : resolved(), trustChooseInstall, { g })
+    return yield* trustOperationRule.resolve({ g }, q ? g.trash(q) : resolved())
   })
 
-const hypoxiaLoseClick = after({ card: 'hypoxia', do: 'lose-click-next-turn-and-remove-operation', amount: 1 },
+const hypoxiaRule = cardRule('hypoxia',
   function* ({ g, p }: CardContext): Flow {
     actionChange(g, p, -1)
     remove(g, p)
   })
 
-const simulationRecoverCards = after({ card: 'simulation_reset', do: 'recycle-archives-up-to-trashed-count' },
-  function* ({ g, p }: CardContext, list: Piece[]): Flow {
-    return yield* follow(simulationRecycle({ g, p, count: list.length }), simulationDraw, { g, p, count: list.length })
-  })
+type SimulationResetProgress =
+  | CardContext & { action: 'trash'; trashed: Piece[] }
+  | { g: Game; p: Piece; count: number; action: 'recycle' }
+  | CardContext & { action: 'draw' }
+const simulationResetRule = cardRule('simulation_reset', function* (state: SimulationResetProgress): Flow {
+  switch (state.action) {
+    case 'trash': {
+      const { g, p } = state
+      const list = state.trashed
+      return yield* simulationResetRule.resolve({ action: 'recycle', g, p, count: list.length }, simulationRecycle({ g, p, count: list.length }))
+    }
+    case 'recycle': {
+      const { g, p, count } = state
+      return yield* simulationResetRule.resolve({ action: 'draw', g, p }, count ? g.draw(C, count) : resolved())
+    }
+    case 'draw': {
+      const { g, p } = state
+      remove(g, p)
+      return
+    }
+  }
+}, undefined, (state, event) => {
+  if (state.action === 'trash' && event.kind === 'trashed') state.trashed = event.cards
+})
 
-const exchangeOfferCredits = after({ card: 'nonequivalent_exchange', do: 'offer-credits-to-both-players', amount: 2 },
+const nonequivalentExchangeRule = cardRule('nonequivalent_exchange',
   function* ({ g, p }: CardContext): Flow {
     return yield* exchangeGainCreditsConfirm({ g, p })
   })
@@ -177,22 +209,19 @@ const extractTrashCardTarget = ask({ card: 'extract', choose: 'card-to-trash-for
     { purpose: 'trash' },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.trash(q), extractGainCredits, { g, p })
+    if (q) return yield* extractRule.resolve({ action: 'trash', g, p }, g.trash(q))
   })
 
-const madGiveTags = result({ card: 'mutually_assured_destruction', do: 'give-tags', amount: 'variable' })
+const mutuallyAssuredDestructionRule = cardRule('mutually_assured_destruction', function* ({ g, amount }: { g: Game; amount: number }): Flow {
+  yield* g.tag(amount)
+})
 
-const trustChooseInstall = after({ card: 'trust_operation', do: 'install-and-rez-from-archives' },
+const trustOperationRule = cardRule('trust_operation',
   function* ({ g }: { g: Game }): Flow {
     return yield* trustInstallAndRezTarget({ g })
   })
 
-const simulationDraw = after({ card: 'simulation_reset', do: 'draw-cards', side: 'corp' },
-  function* ({ g, p, count }: { g: Game; p: Piece; count: number }): Flow {
-    return yield* follow(count ? g.draw(C, count) : resolved(), simulationRemoveOperation, { g, p })
-  })
-
-const exchangeGainCreditsConfirm = ask({ card: 'nonequivalent_exchange', choose: 'give-credits-to-both-players', amount: 2 },
+const exchangeGainCreditsConfirm = ask({ card: 'nonequivalent_exchange', choose: 'give-credits-to-both-players' },
   ({ g, p }: CardContext) => g.yes(C, msg('Give both players {0} credits?', 2), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -200,8 +229,6 @@ const exchangeGainCreditsConfirm = ask({ card: 'nonequivalent_exchange', choose:
       yield* g.gainFrom(p, 2)
     }
   })
-
-const extractGainCredits = result({ card: 'extract', do: 'gain-credits-from-card', amount: 3 })
 
 const trustInstallAndRezTarget = ask({ card: 'trust_operation', choose: 'archives-card-to-install-and-rez' },
   ({ g }: { g: Game }) => g.pick(
@@ -216,28 +243,26 @@ const trustInstallAndRezTarget = ask({ card: 'trust_operation', choose: 'archive
     if (card) yield* g.installAndRez(card, Infinity)
   })
 
-const simulationRemoveOperation = after({ card: 'simulation_reset', do: 'remove-from-game' },
-  function* ({ g, p }: CardContext): Flow {
-    remove(g, p)
-  })
-
 function* mitosisInstall(g: Game, p: Piece, targets: Piece[]): Flow {
-  return yield* follow(mitosisCard({ g, targets }), mitosisAdvance, { g, p, targets })
+  return yield* mitosisRule.resolve({ installed: null, g, p, targets }, mitosisCard({ g, targets }))
 }
 
-const mitosisAdvance = after({ card: 'mitosis', do: 'install-in-new-remotes-and-advance', limit: 2, counters: 2 },
-  function* ({ g, p, targets }: { g: Game; p: Piece; targets: Piece[] }, installed?: Piece): Flow {
-    if (installed) {
-      targets.push(installed)
-      if (targets.length < splitInstall.newRemotes) return yield* mitosisInstall(g, p, targets)
-    }
-    for (const q of targets) {
-      if (q.zone !== 'installed') continue
-      g.placeAdvancement(q, splitInstall.counters, p)
-      q.marks.noScoreRez = g.serial
-      turnChoice(g, p, { card: q, rule: 'scoreRezLock' })
-    }
-  })
+const mitosisRule = cardRule('mitosis', function* (state: { g: Game; p: Piece; targets: Piece[]; installed: Piece | null }): Flow {
+  const { g, p, targets } = state
+  const installed = state.installed ?? undefined
+  if (installed) {
+    targets.push(installed)
+    if (targets.length < splitInstall.newRemotes) return yield* mitosisInstall(g, p, targets)
+  }
+  for (const q of targets) {
+    if (q.zone !== 'installed') continue
+    g.placeAdvancement(q, splitInstall.counters, p)
+    q.marks.noScoreRez = g.serial
+    turnChoice(g, p, { card: q, rule: 'scoreRezLock' })
+  }
+}, undefined, (state, event) => {
+  if (event.kind === 'installed') state.installed = event.card
+})
 
 type Shipment = { g: Game; p: Piece; remaining: number }
 const shipmentTarget = ask({ card: 'shipment_from_vladisibirsk', choose: 'card-to-advance' }, ({ g, p, remaining }: Shipment) =>
@@ -257,10 +282,9 @@ function* shipAdvancements(data: Shipment): Flow {
 const bigDealScoreConfirm = ask({ card: 'big_deal', choose: 'score-agenda' },
   ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Score {0}?', cardName(q.card.title)), p),
   function* ({ g, p, q }, score): Flow {
-    return yield* follow(score ? g.score(q) : resolved(), removeBigDeal, { g, p })
+    return yield* bigDealRule.resolve({ g, p }, score ? g.score(q) : resolved())
   })
-const removeBigDeal = after({ card: 'big_deal', do: 'remove-from-game' },
-  function* ({ g, p }: CardContext): Flow { remove(g, p) })
+const bigDealRule = cardRule('big_deal', function* ({ g, p }: CardContext): Flow { remove(g, p) })
 
 const mitosisCard = defineInstall('mitosis', C, ({ g, targets }: { g: Game; targets: Piece[] }) => ({
   cards: g.corp.hand, server: 'new',

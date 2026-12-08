@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -56,7 +56,7 @@ export const agendaCards: Record<string, Definition> = {
     when: { actionEnd: pendingTags },
     on: {
       actionEnd: function* (g, p) {
-        return yield* follow(g.removeTags(g.runner.tags, p), witchHuntGiveTags, { g, p })
+        return yield* witchHuntRule.resolve({ action: 'remove-tags', g, p }, g.removeTags(g.runner.tags, p))
       },
     },
   },
@@ -102,12 +102,24 @@ const lotusUpgrade = ask({ card: 'lotus_haze', choose: 'upgrade-to-move' },
     return yield* lotusDestination({ g, t })
   })
 
-const witchHuntGiveTags = after({ card: 'witch_hunt', do: 'give-tags', amount: 3 },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(g.tag(3), witchHuntExpire, { p })
-  })
+type WitchHuntProgress =
+  | CardContext & { action: 'remove-tags' }
+  | { p: Piece; action: 'give-tags' }
+const witchHuntRule = cardRule('witch_hunt', function* (state: WitchHuntProgress): Flow {
+  switch (state.action) {
+    case 'remove-tags': {
+      const { g, p } = state
+      return yield* witchHuntRule.resolve({ action: 'give-tags', p }, g.tag(3))
+    }
+    case 'give-tags': {
+      const { p } = state
+      delete p.marks.scored
+      return
+    }
+  }
+})
 
-const sacrificeDamage = ask({ card: 'sacrifice_zone_expansion', choose: 'spend-advancement-for-damage', advancement: 1, damageType: 'meat', amount: 1 },
+const sacrificeDamage = ask({ card: 'sacrifice_zone_expansion', choose: 'spend-advancement-for-damage' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Remove an advancement to do 1 meat damage?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -149,11 +161,6 @@ const lotusDestination = ask({ card: 'lotus_haze', choose: 'destination-server' 
   },
   function* ({ g, t }, answer): Flow {
     return yield* moveGrid(g, t, gridTargets(g, t)[answer].id)
-  })
-
-const witchHuntExpire = after({ card: 'witch_hunt', do: 'expire-tag-replacement' },
-  function* ({ p }: { p: Piece }): Flow {
-    delete p.marks.scored
   })
 
 const dreamReveal = ask({ card: 'let_them_dream', choose: 'agenda-to-reveal' },

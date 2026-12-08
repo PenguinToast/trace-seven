@@ -1,5 +1,5 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
 import { C, attacks, ice, moveGrid, own } from '../shared/resources.ts'
 
@@ -36,7 +36,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
 }
 
-const merciaInstallTarget = ask({ card: 'mercia_b4ll4rd', choose: 'ice-to-install', discount: 1 },
+const merciaInstallTarget = ask({ card: 'mercia_b4ll4rd', choose: 'ice-to-install' },
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Install ice with a {0}-credit discount and move Mercia?', 1),
@@ -46,16 +46,16 @@ const merciaInstallTarget = ask({ card: 'mercia_b4ll4rd', choose: 'ice-to-instal
     { installDiscount: 1 },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.install(q, undefined, 1), merciaMove, { g, p, q })
+    if (q) return yield* merciaB4ll4rdRule.resolve({ g, p, q }, g.install(q, undefined, 1))
   })
 
-const mitraChooseReplacement = after({ card: 'mitra_aman', do: 'gain-credits-and-offer-ice-swap', side: 'corp', amount: 3 },
+const mitraAmanRule = cardRule('mitra_aman',
   function* ({ g, old }: { g: Game; old: Piece }): Flow {
     g.gain(C, 3)
     return yield* mitraSwapIceTarget({ g, old })
   })
 
-const merciaMove = after({ card: 'mercia_b4ll4rd', do: 'move-to-installed-ice' },
+const merciaB4ll4rdRule = cardRule('mercia_b4ll4rd',
   function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     if (q.zone === 'installed') yield* moveGrid(g, p, q.server)
   })
@@ -81,5 +81,5 @@ const mitraSwapIceTarget = ask({ card: 'mitra_aman', choose: 'replacement-ice' }
 const mitraSwapConfirm = ask({ card: 'mitra_aman', choose: 'trash-for-credits-and-swap' },
   ({ g, p }: { g: Game; p: Piece; old: Piece }) => g.yes(C, msg('Trash Mitra Aman for 3 credits and a possible swap?'), p),
   function* ({ g, p, old }, accepted): Flow {
-    if (accepted) return yield* follow(g.trash(p), mitraChooseReplacement, { g, old })
+    if (accepted) return yield* mitraAmanRule.resolve({ g, old }, g.trash(p))
   })

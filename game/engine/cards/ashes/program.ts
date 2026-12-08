@@ -1,5 +1,5 @@
-import type { CardContext, Site } from '../../api.ts'
-import { ask, after, follow } from '../../effects.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
 import { choiceLabel, iceKinds } from '../../gameplayMessages.ts'
@@ -9,7 +9,6 @@ import { runChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit, usedThisRun } from '../../runLimits.ts'
 import { abilityMode, choosePrints, optionalWhen, registry } from '../../api.ts'
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import {
   alternatives,
   breaker,
@@ -101,7 +100,7 @@ export const programCards: Record<string, Definition> = {
     abilities: click(
       'Run R&D · reveal 3 and trash 1',
       msg('Run R&D'),
-      runAt('rd', function* (g, p) { p.marks.used = g.serial }),
+      runAt('rd', function (g, p) { p.marks.used = g.serial }),
       (g, p) => once(g, p) && g.money('runner') >= g.runFee('rd'),
     ),
     when: { replaceBreach: (g, p) => g.run?.source === p && at('rd')(g) },
@@ -229,7 +228,7 @@ export const programCards: Record<string, Definition> = {
     abilities: paid(
       'Trash + pay 2₡ · Find a program and pay its install cost',
       function* (g, p) {
-        return yield* follow(pay(g, p, stackSearchCost), smcTrashProgram, { g, p })
+        return yield* selfModifyingCodeRule.resolve({ cost: 'credits', g, p }, pay(g, p, stackSearchCost))
       },
       (g, p) => money(g, p) >= stackSearchCost && !!g.runner.deck.length,
       'Find program',
@@ -261,12 +260,12 @@ const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' 
       { card: L.card(target.card.title), types: L.msg(iceKinds[i]) }), L.card(p.card.title), L.amount('counter', L.counter(1, 'virus'))))
   })
 
-const afterimagePayConfirm = ask({ card: 'afterimage', choose: 'pay-stealth-to-bypass', cost: 2 },
+const afterimagePayConfirm = ask({ card: 'afterimage', choose: 'pay-stealth-to-bypass' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Pay 2 stealth credits to bypass {0}?', cardName(g.run!.ice!.card.title)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       p.marks.used = g.serial
-      return yield* follow(g.fund('runner', 2, { purpose: 'stealth', target: p, receipt: 'included' }), afterimageBypass, { g, p })
+      return yield* afterimageRule.resolve({ g, p }, g.fund('runner', 2, { purpose: 'stealth', target: p, receipt: 'included' }))
     }
   })
 
@@ -285,12 +284,24 @@ const cordycepsChooseSecondIceTarget = ask({ card: 'cordyceps', choose: 'ice-on-
     return yield* cordycepsSwapIceTarget({ g, p, firstIce, site })
   })
 
-const smcTrashProgram = after({ card: 'self_modifying_code', do: 'trash-self' },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(g.trash(p), smcSearch, { g, p })
-  })
+type SelfModifyingCodeProgress =
+  | CardContext & { cost: 'credits' }
+  | CardContext & { cost: 'trash' }
+const selfModifyingCodeRule = cardRule('self_modifying_code', function* (state: SelfModifyingCodeProgress): Flow {
+  switch (state.cost) {
+    case 'credits': {
+      const { g, p } = state
+      return yield* selfModifyingCodeRule.resolve({ cost: 'trash', g, p }, g.trash(p))
+    }
+    case 'trash': {
+      const { g, p } = state
+      yield* smcProgram({ g, p })
+      return
+    }
+  }
+})
 
-const afterimageBypass = after({ card: 'afterimage', do: 'bypass-ice' },
+const afterimageRule = cardRule('afterimage',
   function* ({ g, p }: CardContext): Flow {
     bypass(g, p, L.amount('credits', L.credits(2, true)))
   })
@@ -308,11 +319,6 @@ const cordycepsSwapIceTarget = ask({ card: 'cordyceps', choose: 'ice-to-swap' },
       g.log(L.runner(L.text('Runner spends {counter} to swap ice', { counter: L.counter(1, 'virus') }), L.card(p.card.title)))
       swapIce(g, firstIce, b, 'runner')
     }
-  })
-
-const smcSearch = after({ card: 'self_modifying_code', do: 'search-stack-for-program' },
-  function* ({ g, p }: CardContext): Flow {
-    yield* smcProgram({ g, p })
   })
 
 const smcProgram = searchAndInstall('self_modifying_code', ({ g, p }: CardContext) => ({

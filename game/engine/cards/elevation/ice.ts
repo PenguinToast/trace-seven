@@ -1,5 +1,6 @@
+import { publish } from '../../effects.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { choiceLabel, type TrashType } from '../../gameplayMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -58,9 +59,9 @@ export const iceCards: Record<string, Definition> = {
   empiricist: {
     subs: [
       function* (g, p) {
-        return yield* follow(g.draw('corp', 1), empiricistChooseCard, { g, p })
+        return yield* empiricistRule.resolve({ g, p }, g.draw('corp', 1))
       },
-      chain({ card: 'empiricist', do: 'give-tags', amount: 1 }, net(1)),
+      chain({ print: 'empiricist', arrow: 2 }, net(1), tag()),
       net(2),
     ],
   },
@@ -104,11 +105,11 @@ export const iceCards: Record<string, Definition> = {
   lamplighter: {
     when: { score: fromProtectedServer, steal: fromProtectedServer },
     on: { score: selfTrash, steal: selfTrash },
-    subs: [payOr(3, 'tag'), when((g) => g.runner.tags > 0, end)],
+    subs: [payOr('lamplighter', 1, 3, 'tag'), when((g) => g.runner.tags > 0, end)],
   },
 }
 
-const syailendraAdvanceTarget = ask({ card: 'syailendra', choose: 'card-to-advance', amount: 1 },
+const syailendraAdvanceTarget = ask({ card: 'syailendra', choose: 'card-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Place 1 advancement counter'),
@@ -141,7 +142,7 @@ const mycowebChooseSubroutineTarget = ask({ card: 'mycoweb', choose: 'ice-for-su
     return yield* mycowebFireSubroutineChoice({ g, q })
   })
 
-const empiricistChooseCard = after({ card: 'empiricist', do: 'offer-return-to-rd' },
+const empiricistRule = cardRule('empiricist',
   function* ({ g, p }: CardContext): Flow {
     return yield* empiricistReturnCardTarget({ g, p })
   })
@@ -198,8 +199,11 @@ const biawakForfeitTarget = ask({ card: 'biawak', choose: 'forfeit-for-rez-disco
     { purpose: 'forfeit', verb: 'Forfeit' },
   ),
   function* ({ g, cost }, q): Flow<number> {
-    if (!q) return cost
-    return yield* follow(forfeit(g, q), biawakDiscount, { cost })
+    if (!q) {
+      publish({ kind: 'rez-quote', cost })
+      return cost
+    }
+    return yield* biawakRule.resolve({ cost }, forfeit(g, q))
   })
 
 const mycowebFireSubroutineChoice = ask({ card: 'mycoweb', choose: 'subroutine-to-fire' },
@@ -226,9 +230,11 @@ const empiricistReturnCardTarget = ask({ card: 'empiricist', choose: 'hq-card-fo
     if (q) g.move(q, 'deck')
   })
 
-const biawakDiscount = after({ card: 'biawak', do: 'reduce-rez-cost', amount: 10 },
+const biawakRule = cardRule('biawak',
   function* ({ cost }: { cost: number }): Flow<number> {
-    return Math.max(0, cost - 10)
+    const reduced = Math.max(0, cost - 10)
+    publish({ kind: 'rez-quote', cost: reduced })
+    return reduced
   })
 
 const trashOrEndNoTargetChoice = ask({ card: 'biawak', choose: 'end-run-or-decline-trash' },

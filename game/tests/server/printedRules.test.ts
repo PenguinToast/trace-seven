@@ -4,13 +4,13 @@ import { decks } from '../../catalog.ts'
 import type { Match as Game } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { eSub, grantSub } from '../../engine/cards/shared/ice.ts'
-import { answerQuestion, restoreQuestion } from '../../engine/effects.ts'
+import { answerQuestion } from '../../engine/effects.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
-import { add, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 const table: Match = {
   id: 'abilities', title: 'Printed rules', seed: 'rules', version: 'test', at: 0,
@@ -74,8 +74,8 @@ test('a resumed turn-start order keeps the offered triggers and can enable anoth
   game.manualWindows.corp = true
   const { base } = archiveStep({ frame: game.frame(false), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
   const unavailable = structuredClone(base)
-  const queue = unavailable.state.engine!.resolution.facts!.reactions as { list: { $array: { trigger: string }[] } }
-  queue.list.$array[0].trigger = 'retired'
+  const queue = unavailable.state.engine!.resolution.selection!.reactions as { list: { trigger: string }[] }
+  queue.list[0].trigger = 'retired'
   assert.throws(() => restorePosition(unavailable, table), /Missing printed ability/)
   const restored = resume(game)
   const actions = () => restored.project('corp').actions
@@ -85,54 +85,223 @@ test('a resumed turn-start order keeps the offered triggers and can enable anoth
   assert.deepEqual(actions().map(a => a.id), ['charlotte_cacador', 'clearinghouse', 'csr_campaign'])
 })
 
-test('an interrupted draw keeps its saved amount and resolves before the next HQ selection', () => {
-  const game = deal(table)
-  identity(game, 'the_zwicky_group_invisible_hands')
-  const review = add(game, 'hansei_review')
-  start(game)
-  step(game, 'play', review)
+function opening(g: Game) {
+  const { bytes } = archiveStep({ frame: g.frame(false), menu: g.menu() }, { kind: 'opening' }, 0, undefined, g)
+  return expandArchive(readStored(bytes), 0)
+}
 
-  // Model a prior edition with a two-card draw already owed when Zwicky
-  // interrupted. Hansei Review's selection must include the newly drawn cards.
-  const pending = game.pendingEffects()
-  const trash = pending.findIndex(e => 'do' in e.intent && e.intent.do === 'trash-from-hq')
-  assert.ok(trash > 0)
-  const draw = { card: 'predictive_planogram', do: 'draw', side: 'corp', amount: 2 } as const
-  pending.splice(trash, 0, { intent: draw, data: { g: game } })
-  const { bytes } = archiveStep({ frame: game.frame(false), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
-  const base = expandArchive(readStored(bytes), 0)
-  const effects = base.state.engine!.resolution.during?.effects
-  assert.deepEqual(effects?.map(e => e.do), ['draw', 'trash-from-hq'])
-  const restored = restorePosition(base, table)
-  const drawn = restored.corp.deck[0]
-  const decline = restored.project('corp').actions.find(a => a.pickPurpose === 'draw' && a.answer === false)!
-  restored.apply('corp', decline.key)
-  assert.equal(restored.corp.hand.length, game.corp.hand.length + 2)
-  const select = restored.project('corp').actions.find(a => a.card === drawn.uid)!
-  restored.apply('corp', select.key)
-  assert.ok(restored.corp.discard.includes(drawn))
+function act(game: Game, command: string) {
+  const side = game.actingSeat
+  const actions = game.project(side).actions
+  const action = actions.find(a => (a.mode === command || a.kind === command) &&
+    (!a.server || a.server === 'new' || a.server === 'remote1'))
+  assert.ok(action, command + ' / ' + actions.map(a => a.label))
+  game.apply(side, action.key)
+}
 
-  for (const incompatible of [{ side: 'runner' }, { amount: -1 }, { card: 'hansei_review' }] as const) {
-    effects![0] = { ...draw, ...incompatible }
-    assert.throws(() => restorePosition(base, table), /Unknown pending effect/)
+test('Humanoid Resources owns only its direct installs across a nested A Teia choice and forks', () => {
+  const match = { ...table, seed: 'swap-sample', seats: {
+    corp: { ...table.seats.corp, deck: { ...decks['starter-corp'], identity: 'a_teia_ip_recovery',
+      cards: { humanoid_resources: 15, hedge_fund: 5 } } },
+    runner: { ...table.seats.runner, deck: { ...decks['starter-runner'], cards: { cleaver: 20 } } },
+  } }
+  const g = deal(match)
+  for (const command of ['keep', 'keep', 'play', 'decline', 'rez', 'credit', 'credit', 'end-turn',
+    'credit', 'credit', 'credit', 'credit', 'end-turn', 'ability', 'select']) act(g, command)
+  const base = opening(g)
+  const { choice, active } = base.state.engine!.resolution
+  assert.equal(choice.card, 'a_teia_ip_recovery')
+  assert.deepEqual(active!.map(a => 'card' in a ? a.card : a.mechanic), ['humanoid_resources', 'trigger'])
+  assert.equal(active![0].progress!.installations, 1)
+  for (const count of [undefined, 0, 1.5, 3]) {
+    const invalid = structuredClone(base)
+    invalid.state.engine!.resolution.active![0].progress!.installations = count
+    assert.throws(() => restorePosition(invalid, match), /progress|install count/)
+  }
+  for (const extra of [true, false]) {
+    let restored = restorePosition(base, match)
+    act(restored, extra ? 'select' : 'decline')
+    assert.equal(restored.installed('corp').length, extra ? 2 : 1)
+    assert.equal(restored.decisionState().choice.choose, 'install')
+    restored = restorePosition(opening(restored), match)
+    act(restored, extra ? 'decline' : 'select')
+    if (!extra) act(restored, 'choice') // Install in a new remote.
+    assert.equal(restored.installed('corp').length, 2)
+    assert.equal(restored.decisionState().choice.choose, 'operation-from-hq')
+    restored = restorePosition(opening(restored), match)
+    const credits = restored.corp.credits
+    act(restored, 'select')
+    assert.equal(restored.corp.credits, credits + 4)
+    assert.equal(restored.corp.discard.filter(p => p.id === 'hedge_fund').length, 1)
   }
 })
 
-test('a pending advancement must have its operands before reopening the decision', () => {
+test('Mitosis remembers the first install and locks exactly the selected cards on either branch', () => {
   const g = deal(table)
-  const p = add(g, 'focus_group', 'discard')
-  const target = install(g, 'cleaver')
-  const intent = { card: 'focus_group', do: 'place-advancement', amount: 'variable' } as const
-  const reopen = (data: object) => restoreQuestion([...g.pendingEffects(), { intent, data }])
-  assert.doesNotThrow(() => reopen({ g, p, target, amount: 2 }))
-  for (const amount of [undefined, -1, 1.5])
-    assert.throws(() => reopen({ g, p, target, amount }), /Invalid variable instruction amount/)
-  assert.throws(() => reopen({ g, p, amount: 2 }), /Missing card for printed instruction/)
-  assert.throws(() => reopen({ g, target, amount: 2 }), /Missing card for printed instruction/)
+  const op = add(g, 'mitosis')
+  const first = add(g, 'nico_campaign')
+  add(g, 'clearinghouse')
+  start(g)
+  step(g, 'play', op)
+  step(g, 'select', first)
+  const base = opening(g)
+  const invalid = structuredClone(base)
+  const ability = invalid.state.engine!.resolution.active!.find(a => 'card' in a && a.card === 'mitosis')!
+  delete ability.progress!.targets
+  assert.throws(() => restorePosition(invalid, table), /progress/)
+  for (const more of [false, true]) {
+    const restored = restorePosition(base, table)
+    act(restored, more ? 'select' : 'decline')
+    const targets = restored.installed('corp')
+    assert.equal(targets.length, more ? 2 : 1)
+    for (const p of targets) {
+      assert.equal(p.counters.advancement, 2)
+      assert.equal(p.marks.noScoreRez, restored.serial)
+    }
+  }
+})
 
-  // A numeric instruction from a previous printing still requires a target.
-  const old = { card: 'vasilisa', do: 'place-advancement', amount: 2 } as const
-  const source = live(g, 'vasilisa', 'rd')
-  assert.throws(() => restoreQuestion([...g.pendingEffects(), { intent: old, data: { g, p: source } }]),
-    /Missing card for printed instruction/)
+test('a Class Act interruption owes a draw, while Sprint already moved its three cards', () => {
+  const g = deal(table)
+  install(g, 'the_class_act')
+  g.active = 'runner'
+  g.serial++
+  const next = g.draw('runner', 2).next()
+  assert.ok(!next.done)
+  Reflect.set(g, 'current', next.value)
+  g.transcript.endStep()
+  const base = opening(g)
+  const draw = base.state.engine!.resolution.active!.find(a => 'mechanic' in a && a.mechanic === 'draw')!
+  assert.equal(draw.progress!.quantity, 2)
+  const restored = restorePosition(base, table)
+  const top = restored.runner.deck.slice(0, 3)
+  const hand = restored.runner.hand.length
+  const decision: Decision = Reflect.get(restored, 'current')
+  const bottom = decision.options.findIndex(o => o.card === top[0].uid)
+  assert.ok(bottom >= 0)
+  assert.ok(answerQuestion(decision, bottom).done)
+  assert.equal(restored.runner.hand.length, hand + 2)
+  for (const drawn of top.slice(1)) assert.ok(restored.runner.hand.includes(drawn))
+  assert.equal(restored.runner.deck.at(-1), top[0])
+  delete draw.progress!.quantity
+  assert.throws(() => restorePosition(base, table), /progress/)
+
+  const corp = deal(table)
+  const sprint = add(corp, 'sprint')
+  start(corp)
+  const deck = corp.corp.deck.length
+  step(corp, 'play', sprint)
+  assert.equal(corp.corp.deck.length, deck - 3)
+  const after = resume(corp)
+  assert.equal(after.corp.deck.length, deck - 3)
+  assert.ok(!after.decisionState().active.some(a => 'mechanic' in a.owner && a.owner.mechanic === 'draw'))
+  act(after, 'select')
+  act(after, 'select')
+  assert.equal(after.corp.deck.length, deck - 1)
+})
+
+test('Oppo Research keeps the first two tags when forking its optional Threat payment', () => {
+  const g = deal(table)
+  const oppo = add(g, 'oppo_research')
+  start(g)
+  g.corp.credits = 10
+  g.flags.lastTrash = 1
+  g.runner.extraPoints = g.runner.points = 3
+  step(g, 'credit')
+  step(g, 'play', oppo)
+  const base = opening(g)
+  const { choice, selection } = base.state.engine!.resolution
+  assert.deepEqual(choice, { card: 'oppo_research', choose: 'pay-for-bonus' })
+  assert.deepEqual(Object.keys(selection!).sort(), ['fee', 'subject'])
+  for (const pay of [false, true]) {
+    const restored = restorePosition(base, table)
+    assert.equal(restored.runner.tags, 2)
+    const actions = restored.project('corp').actions
+    restored.apply('corp', actions[pay ? 0 : 1].key)
+    assert.equal(restored.corp.credits, pay ? 4 : 9)
+    assert.equal(restored.runner.tags, pay ? 4 : 2)
+  }
+})
+
+test('a suspended Piranhas rez requires the quote and the additional cost before debiting the Grid', () => {
+  const g = deal(table)
+  live(g, 'mahkota_langit_grid', 'rd')
+  const ice = install(g, 'piranhas', 'rd')
+  g.manualFunding.corp = true
+  const next = g.rez(ice).next()
+  assert.ok(!next.done)
+  Reflect.set(g, 'current', next.value)
+  g.transcript.endStep()
+  const base = opening(g)
+  const missingCost = structuredClone(base)
+  delete missingCost.state.engine!.resolution.active![0].progress!.extra
+  assert.throws(() => restorePosition(missingCost, table), /progress|rez funding/)
+  const missingOwner = structuredClone(base)
+  delete missingOwner.state.engine!.resolution.active
+  assert.throws(() => restorePosition(missingOwner, table), /rez funding/)
+  const wrongPrice = structuredClone(base)
+  wrongPrice.state.engine!.resolution.active![0].progress!.cost = 4
+  assert.throws(() => restorePosition(wrongPrice, table), /rez funding/)
+
+  const restored = restorePosition(base, table)
+  assert.equal(restored.corp.badPub, 0)
+  const decision: Decision = Reflect.get(restored, 'current')
+  assert.ok(answerQuestion(decision, 0).done)
+  assert.equal(restored.corp.badPub, 1)
+  assert.equal(restored.corp.credits, 2)
+  assert.ok(restored.servers[1].ice[0].rezzed)
+})
+
+test('copied Event Horizon arrows keep distinct rules at the same price through a cold handoff', () => {
+  for (const ordinal of [1, 2]) {
+    const game = deal(table)
+    const source = live(game, 'event_horizon', 'hq')
+    const copy = live(game, 'palisade', 'rd')
+    const breaker = install(game, 'cleaver')
+    game.active = 'runner'
+    game.run = createRun('rd', { ice: copy, phase: 'encounter-ice', position: 1 })
+    const offer = game.fireSub(copy, game.subs(source)[ordinal - 1]).next()
+    assert.ok(!offer.done)
+    Reflect.set(game, 'current', offer.value)
+    game.transcript.endStep()
+
+    const restored = resume(game)
+    const { choice, selection } = restored.decisionState()
+    assert.deepEqual(choice, { choose: 'pay-ice-toll', card: 'event_horizon', ordinal })
+    assert.deepEqual(selection, { g: restored, p: restored.run!.ice, n: 3 })
+    const decision: Decision = Reflect.get(restored, 'current')
+    const decline = answerQuestion(decision, 1)
+    if (ordinal === 1) {
+      assert.ok(!decline.done)
+      assert.equal(decline.value.options[0].card, breaker.uid)
+      assert.ok(answerQuestion(decline.value, 0).done)
+      assert.equal(restored.runner.discard.at(-1)?.id, 'cleaver')
+      assert.equal(restored.run!.ended, false)
+    } else {
+      assert.ok(decline.done)
+      assert.equal(restored.run!.ended, true)
+      assert.equal(restored.rig[0].uid, breaker.uid)
+    }
+  }
+})
+
+test('a stolen SDS agenda can interrupt for its program cost without a prior advancement', () => {
+  const g = deal(table)
+  const agenda = add(g, 'sds_drone_deployment')
+  const program = install(g, 'cleaver')
+  g.active = 'runner'
+  const request = g.agenda(agenda, 'runner').next()
+  assert.ok(!request.done)
+  Reflect.set(g, 'current', request.value)
+  g.transcript.endStep()
+  const base = opening(g)
+  const cost = base.state.engine!.resolution.active!.at(-1)!
+  assert.equal(cost.progress!.lastAdvance, null)
+  const restored = restorePosition(base, table)
+  const decision: Decision = Reflect.get(restored, 'current')
+  assert.ok(answerQuestion(decision, decision.options.findIndex(o => o.card === program.uid)).done)
+  assert.deepEqual(restored.runner.scored.map(p => p.id), ['sds_drone_deployment'])
+  assert.deepEqual(restored.runner.discard.map(p => p.id), ['cleaver'])
+  delete cost.progress!.lastAdvance
+  assert.throws(() => restorePosition(base, table), /progress/)
 })

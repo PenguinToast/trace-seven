@@ -1,4 +1,4 @@
-import { reply, after, ask, follow } from './effects.ts'
+import { reply, ask, mechanic } from './effects.ts'
 import { appendLabel, cardName, english, msg, named, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
@@ -131,7 +131,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
     if (pl.tags > 0 && pl.credits >= 2)
       add(
         priced(action('remove-tag', msg('Remove a tag'), undefined, function* () {
-          return yield* follow(g.fund(side, 2, { receipt: 'included' }), removeTag, { g })
+          return yield* basicCost.resolve({ g, kind: 'remove-tag' }, g.fund(side, 2, { receipt: 'included' }))
         }), 2),
       )
   } else {
@@ -140,7 +140,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         if (p.card.type === 'agenda' || def(p).advanceable)
           add(
             priced(action('advance', msg('Advance {0}', cardName(title(p))), p, function* () {
-              return yield* follow(g.payments.advance(g, p), advance, { g, p })
+              return yield* basicCost.resolve({ g, p, kind: 'advance' }, g.payments.advance(g, p))
             }), 1),
           )
     if (g.runner.tags > 0 && pl.credits >= 2)
@@ -148,7 +148,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
         const trashFromHQ = g.mod('trashResource', p)
         if (pl.hand.length < trashFromHQ) continue
         const trash = action('trash-resource', msg('Trash {0}', cardName(title(p))), p, function* () {
-          return yield* follow(g.fund(side, 2, { receipt: 'included' }), trashResource, { g, p })
+          return yield* basicCost.resolve({ g, p, kind: 'trash-resource' }, g.fund(side, 2, { receipt: 'included' }))
         })
         if (trashFromHQ) trash.trashFromHQ = trashFromHQ
         add(priced(trash, 2))
@@ -158,25 +158,32 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   return options
 }
 
-const removeTag = after({ do: 'remove-tag', side: 'runner', amount: 1 }, ({ g }: { g: Match }) => g.removeTags(1, undefined, 'basic'))
+type TrashCost = { g: Match; p: Piece; remaining: number }
+type BasicCost =
+  | { kind: 'remove-tag'; g: Match }
+  | { kind: 'advance'; g: Match; p: Piece; payer?: Piece | 'pool' }
+  | { kind: 'trash-resource'; g: Match; p: Piece; remaining?: number }
 
-type Target = { g: Match; p: Piece }
-const advance = after({ do: 'advance', amount: 1 },
-  function* ({ g, p }: Target, payer: Piece | 'pool'): Flow {
+const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
+  const { g } = data
+  if (data.kind === 'remove-tag') return yield* g.removeTags(1, undefined, 'basic')
+  const { p } = data
+  if (data.kind === 'advance') {
+    if (!data.payer) throw Error('Missing advancement payment')
     p.marks.lastAdvance = g.serial
-    g.placeAdvancement(p, 1, payer)
+    g.placeAdvancement(p, 1, data.payer)
     g.log(L.corp(p.rezzed ? L.text('Corp advances {card}', { card: L.card(title(p)) })
       : L.text('Corp advances {server}', { server: g.hiddenMessage(p) })))
     return yield* g.emit('advance', p)
-  })
-
-const trashResource = after({ do: 'trash-resource' }, ({ g, p }: Target) => {
+  }
+  if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining })
   g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
     { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
-  return payTrashCost({ g, p, remaining: g.mod('trashResource', p) })
+  return yield* payTrashCost({ g, p, remaining: g.mod('trashResource', p) })
+}, undefined, (data, event) => {
+  if (data.kind === 'advance' && event.kind === 'advance-payer') data.payer = event.payer
 })
 
-type TrashCost = Target & { remaining: number }
 function* payTrashCost(data: TrashCost): Flow {
   const { g, p, remaining } = data
   if (remaining <= 0) return yield* g.trash(p)
@@ -185,13 +192,11 @@ function* payTrashCost(data: TrashCost): Flow {
 
 const selectedTrash = reply(function* (data: TrashCost, card?: Piece): Flow {
   data.remaining--
-  return yield* follow(data.g.trash(card!), trashedFromHQ, data)
+  return yield* basicCost.resolve({ ...data, kind: 'trash-resource' }, data.g.trash(card!))
 })
 
 const chooseTrash = ask({ choose: 'trash-from-hq' },
   ({ g, p }: TrashCost) => g.pick('corp', msg('Trash from HQ'), g.corp.hand, false, p, { purpose: 'trash' }), selectedTrash)
-
-const trashedFromHQ = after({ do: 'pay-resource-trash-cost' }, payTrashCost)
 
 export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boolean, allowScore: boolean): Option[] {
   const all: Option[] = []

@@ -1,0 +1,307 @@
+import type { Match as Game } from '../engine.ts'
+import type { Piece, PlayerState } from '../engine/api.ts'
+import type { Board } from '../engine/playbackDelta.ts'
+import type { Viewer } from '../engine/projection.ts'
+import type { Side } from '../types.ts'
+import type { Match } from './model.ts'
+import { sides, serverLabel } from '../engine/state.ts'
+import { restoreView } from '../engine/recordedMessages.ts'
+import { Cascades, LiveCascadeRow } from '../engine/cascades.ts'
+import { Resources } from '../engine/resources.ts'
+import { Payments } from '../engine/payments.ts'
+import { Transcript, type History } from '../engine/transcript.ts'
+import { Mission } from '../engine/mission.ts'
+import { Objective } from '../engine/puzzle.ts'
+import { findPuzzle } from '../puzzles/index.ts'
+import { HeistRules } from '../heist/rules.ts'
+import { Effects } from '../heist/effects.ts'
+import { PositionLinks } from './positionLinks.ts'
+import { prepared, responsePass, responseRequest } from './positionTiming.ts'
+import { currentAction, turnFlags } from './positionActions.ts'
+import {
+  type Codec, type Data, type Wire, expect, record, shape, list, string, count, integer, flags, bool, side,
+  literal, component, byName, both, handle, orderedSet, dictionary, damage, textOr, either, psiBid,
+} from './positionSchema.ts'
+
+export type Boards = Partial<Record<Viewer, Board>>
+const seat = literal('corp', 'runner', 'omni')
+const yes = literal(true)
+const central = literal('hq', 'rd')
+const iceClass = literal('barrier', 'code gate', 'sentry')
+const history = shape({ corp: count, runner: count, omni: count }, { spectator: count })
+const mission = component(shape({
+  id: literal('theft', 'receipt', 'terms', 'license', 'line', 'vault', 'clinic', 'photo', 'fraud', 'envelopes', 'ballots', 'renew', 'seal'),
+  visits: orderedSet(string), breaches: count, round: integer, hqTurn: integer, turns: count,
+  tags: count, scores: count, pending: count,
+}, { archiveSize: count }), fields => new Mission(fields.id))
+
+// The board is already set up. Keep the objective and earned progress,
+// never a second copy of puzzle decks, hints, answer sequence or artwork.
+const puzzleProgress = shape({ id: string, side, count, target: shape({
+  kind: literal('score', 'steal', 'trash', 'points', 'flatline'),
+}, { count, card: string, server: string }) })
+const puzzle: Codec<Wire<typeof puzzleProgress>> = {
+  write(value: Objective) {
+    return puzzleProgress.write({ ...value.recoveryState(), id: value.position.id })
+  },
+  read(value) {
+    const { id, count, side, target } = puzzleProgress.read(value)
+    const position = findPuzzle(id)
+    expect(position, 'puzzle')
+    return Object.assign(new Objective({ ...position, side, target }), { count })
+  },
+}
+
+// A frozen job can outlive a change in the player's campaign briefing.
+// Restore the purchased systems, their exact copies (including those that
+// moved to another zone), and revealed reports without reapplying setup.
+function job(game: Game, links: PositionLinks, match?: Match) {
+  const scout = textOr(literal(null))
+  const systems = component(shape({
+    acquired: both(list(string)), shorterRace: bool,
+  }, { host: string, grid: shape({ boosted: iceClass, cut: iceClass }), pieces: byName(links.piece) }),
+  () => Object.create(Effects.prototype))
+  const data = shape({
+    job: literal('warehouse', 'lab', 'relay', 'evidence', 'exchange', 'vault', 'switchyard', 'skyhook', 'sluice', 'hq'),
+    reports: shape({}, { plan: string, ice: iceClass, scouts: shape({}, { hq: scout, rd: scout }) }),
+    progress: count, lastLabTurn: count, archivesHit: bool, pushing: bool, bonus: bool,
+    boardCards: bool, intel: orderedSet(string), urgent: bool, jeitinho: bool,
+  }, {
+    effects: systems, rule: literal('subsidy', 'surveillance'), edition: count,
+    site: shape({ job: string, system: string, loot: string }, {
+      trial: string, grid: iceClass, audit: yes, contract: string,
+      result: literal('off', 'stolen', 'lost', 'scored'),
+    }),
+    rewards: shape({ cards: list(string), credits: count }), firstBreach: string, pushDeadline: count,
+    target: links.piece, targetStatus: literal('installed', 'stolen', 'scored', 'archives', 'removed', 'unknown'),
+    project: links.piece, projectStatus: literal('remote1', 'archives', 'stolen', 'scored', 'unknown'),
+    payload: literal('sell', 'publish'), scouted: orderedSet(central),
+  })
+  return component(data, fields => {
+    expect(match?.heist?.job === fields.job, 'heist job')
+    const effects = fields.effects
+    if (effects?.pieces) effects.bind(effects.pieces, game)
+    return Object.assign(Object.create(HeistRules.prototype), { setup: match?.setup?.heistIntel })
+  })
+}
+
+// Only the ongoing event ordinal is absent from the board. Read every
+// audience's own event stream, including earlier private reveals.
+function transcript(boards: Boards): Codec<Wire<typeof history>> {
+  return {
+    write(t) {
+      const offsets: Data = {}
+      for (const h of t.histories) offsets[h.viewer] = h.offset
+      return history.write(offsets)
+    },
+    read(input) {
+      const offsets = history.read(input)
+      const result = new Transcript(offsets.spectator !== undefined)
+      for (const h of Reflect.get(result, 'histories') as History[]) {
+        const source = boards[h.viewer]
+        expect(source, 'history for ' + h.viewer)
+        const board = restoreView({ ...structuredClone(source), actions: [] })
+        Object.assign(h, {
+          logMessages: board.logMessages, events: board.events ?? [], count: board.logCount,
+          previous: board.logCount, fatal: board.flatline, offset: offsets[h.viewer],
+        })
+      }
+      return result
+    },
+  }
+}
+
+function player(links: PositionLinks, boards: Boards, seat: Side) {
+  const visible = boards[seat]?.[seat] as Data
+  const copies = list(links.piece)
+  function pile(zone: 'hand' | 'discard' | 'scored'): Codec<string[] | 'board'> {
+    const faces = visible[zone]
+    return {
+      write(items: Piece[]) {
+        const keys = copies.write(items)
+        return faces.length === keys.length && keys.every((uid, i) => faces[i].uid === uid) ? 'board' : keys
+      },
+      read: data => copies.read(data === 'board' ? faces.map((face: Data) => face.uid) : data),
+    }
+  }
+  const data = shape({
+    identity: links.piece, deck: copies, hand: pile('hand'), scored: pile('scored'), discard: pile('discard'),
+    other: copies, core: count, extraPoints: integer,
+  })
+  return component(data, () => ({
+    credits: integer.read(visible.credits), clicks: integer.read(visible.clicks), points: integer.read(visible.points),
+    badPub: seat === 'corp' ? count.read(visible.badPub) : 0, tags: seat === 'runner' ? count.read(visible.tags) : 0,
+  } satisfies Partial<PlayerState>))
+}
+
+const declaration = shape({ source: string, id: string, rule: literal(
+  'scoreLock', 'scoreRezLock', 'breakLock', 'noEnd', 'weaken', 'strengthen', 'trashOnRunEnd',
+  'iceType', 'mute', 'protectCopies', 'freeSteal', 'mainAccess', 'bioroidLock',
+) }, { card: string, print: string, subtype: string, turn: count })
+
+function run(links: PositionLinks) {
+  const { piece, instruction, marks } = links
+  const declarations = shape({ choice: declaration }, { installation: marks,
+    applies: either(v => !!v && 'freeSteal' in v, shape({ freeSteal: string }), shape({ encounter: {
+      write: (v: object) => links.write(v), read: (v: unknown) => links.read(v),
+    } }, { noEtr: yes })) })
+  const related = shape({}, {
+    declarations: list(declarations), encounterInstruction: shape({ index: count, sub: instruction }),
+    wouldEnd: shape({}, { source: piece, row: { write: links.write, read: links.read } }),
+  })
+  const core = shape({
+    server: string, phase: literal('initiation', 'approach-ice', 'encounter-ice', 'movement', 'approach-server',
+      'success', 'breach', 'access', 'run-end'), position: integer, subs: list(links.encounter),
+    successful: bool, ended: bool, accessed: count, stolen: count, extra: integer, credits: count, boosts: flags, flags,
+  }, {
+    gainedSubs: dictionary(list(instruction)), beforeSubs: list(instruction),
+    deferred: list(piece), persistent: list(piece), freeStealTitles: orderedSet(string), protectedTitles: byName(string),
+    protectedAccess: shape({ card: piece, source: string }),
+    accessLock: string, pastIce: shape({ uid: string, bypassed: bool }), ice: piece, replacementIce: piece,
+    lastEncountered: marks,
+    preventEnd: string, source: piece, publicSource: handle,
+    replacement: shape({ server: string, source: handle }, { target: string, total: count }),
+  })
+  return { core, related }
+}
+
+function receipts(game: Game, links: PositionLinks) {
+  const name = textOr(shape({ card: links.piece }, {
+    audience: seat, slot: string, cost: literal('access', 'install', 'score', 'rez', 'expend', 'play', 'bank'),
+  }))
+  const change = shape({
+    side, kind: literal('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer,
+    source: either(Array.isArray, list(name), name),
+  }, { bank: name, bankUid: string, sourceUid: string, reason: literal('paid', 'expired') })
+  const advance = shape({ uid: string, amount: integer }, { audience: seat, source: textOr(handle) })
+  const click = shape({ side, before: integer, amount: integer }, { source: handle, pending: links.piece })
+  return {
+    resources: component(shape({ entries: list(change), placements: list(advance), clicks: list(click) }), () => new Resources(game)),
+  }
+}
+
+function cascades(links: PositionLinks) {
+  const outcome = shape({ kind: literal('credits', 'tags', 'damage', 'endRun') },
+    { before: integer, after: integer, side, type: damage, amount: count })
+  const prevented = shape({ kind: literal('endRun', 'damage'), source: string }, { type: damage, amount: count })
+  const row = component(shape({
+    instruction: links.instruction, status: literal('live', 'broken', 'resolving', 'fired', 'skipped'),
+  }, { noEnd: integer, effects: list(outcome), prevented: list(prevented) }),
+  data => new LiveCascadeRow(data.instruction, data.noEnd, data.status))
+  const many = list(shape({ seq: count, ice: handle, rows: list(row), complete: bool }, { standalone: yes }))
+  return component(shape({ serial: count, open: many, closed: many }), () => new Cascades())
+}
+
+const payment = (links: PositionLinks) => component(shape({
+  events: orderedSet(literal('usedHardware', 'badPub', 'spendOutside', 'spendInstalled')), emptied: orderedSet(links.piece),
+}, { playCost: list(shape({ event: string }, { target: links.piece, intrinsic: yes })) }), () => new Payments())
+
+const policies = dictionary(literal('smart', 'able', 'always', 'pass'))
+const response = shape({ grip: count, tags: count, credits: integer, stackChanges: count, stackSize: count }, { scores: integer, revealed: count })
+const pass = shape({}, { corp: string, runner: string })
+
+// Match-only fields such as the transient answer, wire order, current
+// controlling ability and live projections are never selected here.
+function position(game: Game, boards: Boards, links: PositionLinks, match?: Match) {
+  const { resources } = receipts(game, links)
+  const { piece, site, marks } = links
+  const plan = shape({ incoming: string, site, replacing: list(piece) })
+  const access = shape({ id: string, index: count }, { from: string, total: count })
+  return shape({
+    trashSerial: count, randomIndex: count, uidIndex: count, generation: count, disclosure: count,
+    stackInfo: shape({ changes: count }, { revealed: string }),
+    manualFunding: both(bool), manualWindows: both(bool), holds: both(bool), policies: both(policies),
+    responsePass,
+    installs: shape({ lastRemote: count, pending: orderedSet(site) }, { plan }),
+    delayed: list(piece), reversible: bool, goal: count, active: side, turn: count, serial: count,
+    corp: player(links, boards, 'corp'), runner: player(links, boards, 'runner'), rig: list(piece),
+    resources, payments: payment(links), transcript: transcript(boards), firstEncounters: list(piece),
+  }, {
+    publicFormat: string, declinedDuringBreak: orderedSet(string), blockedIceSubtypes: orderedSet(string),
+    turnChoices: list(shape({ through: integer, choice: declaration }, {
+      installation: marks, applies: literal('nextMainAccess'), mutes: yes,
+    })),
+    distinctAction: shape({ fallbackCredits: integer }, { source: piece }), currentAction: currentAction(links),
+    responseBaseline: response, responseRequest,
+    pendingApproach: string, prepared, turnPasses: shape({}, { corp: pass, runner: pass }),
+    accessing: shape({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
+    mission, heist: job(game, links, match), objective: puzzle, turnOrders: byName(list(links.orderSource)),
+    agendaWin: shape({ source: string, previous: integer }, { from: string }),
+    incoming: shape({ type: damage, amount: count }, { id: string, audience: literal('corp', 'runner', 'omni', 'spectator') }),
+    sealedBids: shape({ corp: psiBid }, { runner: psiBid }), failedDraw: count,
+  })
+}
+
+// Name refs using the domain owner before encoding its dependants. This
+// order is independent of property insertion order or any helper stack.
+function bindRun(game: Game, links: PositionLinks) {
+  if (!game.run) return
+  links.bind('$run', 1, game.run)
+  links.bind('$boosts', 1, game.run.boosts)
+  game.run.subs.forEach((sub, index) => links.bind('$iceRow', index, sub))
+}
+function bindCascade(game: Game, links: PositionLinks) {
+  const { open, closed } = game.cascades as unknown as Data
+  for (const view of [...open, ...closed]) {
+    links.bind('$cascadeView', view.seq, view)
+    view.rows.forEach((row: object, i: number) => links.bind('$cascadeRow', view.seq + '/' + i, row))
+  }
+}
+
+function bindOwners(game: Game, links: PositionLinks) {
+  links.bind('$game', 1, game)
+  for (const [slot, order] of game.turnOrders ?? []) links.bind('$ordered', slot, order)
+  const job = Reflect.get(game, 'heist')
+  if (job) links.bind('$heist', 1, job)
+  if (game.heistEffects) links.bind('$systems', 1, game.heistEffects)
+}
+
+export function savePosition(game: Game, boards: Boards, links: PositionLinks) {
+  for (const side of sides) {
+    const p = game[side]
+    for (const copy of [p.identity, ...p.hand, ...p.deck, ...p.scored, ...p.discard, ...p.other]) links.piece.write(copy)
+  }
+  for (const p of game.rig) links.piece.write(p)
+  for (const site of game.servers) for (const p of [...site.root, ...site.ice]) links.piece.write(p)
+  for (const site of game.servers) links.bind('$server', site.id, site)
+  bindOwners(game, links)
+  bindRun(game, links)
+  bindCascade(game, links)
+  const { core, related } = run(links)
+  return {
+    ...position(game, boards, links).write(game),
+    ...turnFlags.write(game.flags),
+    servers: list(links.server).write(game.servers),
+    ...(game.run && { run: { ...core.write(game.run), ...related.write(game.run) } }),
+    cascades: cascades(links).write(game.cascades),
+  }
+}
+export type Position = ReturnType<typeof savePosition>
+
+export function loadPosition(game: Game, root: Position, boards: Boards, links: PositionLinks, match: Match) {
+  record(root)
+  const { servers, run: active, cascades: events, flags, abilitiesUsed, ...fields } = root
+  game.flags = turnFlags.read({ flags, abilitiesUsed })
+  game.servers = list(links.server).read(servers)
+  for (const site of game.servers) {
+    site.label = serverLabel(site.id)
+    links.bind('$server', site.id, site)
+  }
+  Object.assign(game, position(game, boards, links, match).read(fields))
+  bindOwners(game, links)
+  const { core, related } = run(links)
+  if (active !== undefined) {
+    record(active)
+    const { declarations, encounterInstruction, wouldEnd, ...state } = active
+    game.run = core.read(state)
+    bindRun(game, links)
+  }
+  Object.assign(game, { cascades: cascades(links).read(events) })
+  bindCascade(game, links)
+  // Both sides of these links now exist. A declaration may refer to an
+  // enclosing encounter's boosts or the exact row that would end this run.
+  if (active && game.run) {
+    const { declarations, encounterInstruction, wouldEnd } = active
+    Object.assign(game.run, related.read({ declarations, encounterInstruction, wouldEnd }))
+  }
+}

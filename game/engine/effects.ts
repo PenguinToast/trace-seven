@@ -1,14 +1,9 @@
-import type { Decision, Flow, Run } from './api.ts'
+import type { Decision, Flow, Run, Piece, RezPayment } from './api.ts'
 import type { Match } from './match.ts'
 import type { ResourceSource } from './resources.ts'
 import type { CascadeRow, Side } from '../types.ts'
 
-import { primitive, type Result, type ResultFacts } from './instructions.ts'
-import { identity, type Intent, type Outcome, type Choice } from './intents.ts'
-
-// A runtime answer function is never a durable instruction. The same
-// request or transaction can be implemented by different code on restore.
-export type PendingEffect = { intent: Intent; data: object; ability?: Ability }
+import { decisionKind, selectionKey, type Choice } from './decisionIdentity.ts'
 
 // Who is resolving the ability, and what the players knew about its source
 // when it began. A cost or operation can change attribution alone.
@@ -68,50 +63,96 @@ export function* isolatedPhase(g: Match, side: Side, phase: Flow): Flow {
   }
 }
 
-type Answer<D, A, T> = (data: D, result: A) => Flow<T>
-type Handler<D, A, T> = {
-  intent: Outcome
-  resolve: Answer<D, A, T>
-  validate?: (data: D) => void
-  cleanup?: (data: D, aborted: boolean) => void
+// A transaction owns its commitments. Its direct child may record a fact
+// before reactions start. A nested trigger can never commit to its grandparent.
+export type Settlement =
+  | { kind: 'installed'; card: Piece }
+  | { kind: 'trashed' | 'damage' | 'ordered'; cards: Piece[] }
+  | { kind: 'rez-quote'; cost: number }
+  | { kind: 'rez-extra'; payment: RezPayment }
+  | { kind: 'advance-payer'; payer: Piece | 'pool' }
+  | { kind: 'combined-window' }
+
+export type Owner = { mechanic: string } | { card: string }
+export type Activity = { owner: Owner; state: object; control?: Ability }
+export type Position = { choice: Choice; selection: object; active: Activity[] }
+type Domain<S extends object, R> = {
+  settle: (state: S) => Flow<R>
+  close?: (state: S, aborted: boolean) => void
+  record?: (state: S, event: Settlement) => void
 }
-type Question<D> = { intent: Choice; build: (data: D) => Offer<any>; answer: Answer<D, any, any> }
+type Question<D> = {
+  build: (data: D) => Offer<any>
+  answer: (data: D, answer: any) => Flow<unknown>
+}
 type Selection = { decision: Decision; index: number }
-type Rule = Handler<any, any, any> | Question<any>
-const rules = new Map<string, Rule>()
-const live = new WeakMap<Intent, Rule>()
-const pending = new WeakMap<Decision, PendingEffect[]>()
+const mechanics = new Map<string, Domain<any, unknown>>()
+const prints = new Map<string, Domain<any, unknown>>()
+const questions = new Map<string, Question<any>>()
+const positions = new WeakMap<Decision, Position>()
+const choices: Choice[] = []
 
-function register<T extends Rule>(entry: T): T {
-  const key = identity(entry.intent)
-  if (rules.has(key)) throw Error('Duplicate rule declaration ' + key)
-  Object.freeze(entry.intent)
-  rules.set(key, entry)
-  live.set(entry.intent, entry)
-  return entry
+function domain(owner: Owner) {
+  const rule = 'card' in owner ? prints.get(owner.card) : mechanics.get(owner.mechanic)
+  if (!rule) throw Error('Unsupported active game rule')
+  return rule
 }
 
-// A named reply, like an inline answer, exists only inside its question.
-// It cannot be queued by follow() or encountered in a saved game.
+// Only synchronous execution has a current owner. Suspended generators
+// and their locals are never required to answer the next decision.
+let active: Activity[] = []
+function advance(owners: Activity[], flow: Flow<unknown>, input?: number) {
+  const previous = active
+  active = owners
+  try { return flow.next(input!) }
+  finally { active = previous }
+}
+
+export function publish(event: Settlement) {
+  const current = active.at(-1)
+  if (current) domain(current.owner).record?.(current.state, event)
+}
+
+export function publishRez<T extends RezPayment>(payment: T): T {
+  publish({ kind: 'rez-extra', payment })
+  return payment
+}
+
+type Close<S> = (state: S, aborted: boolean) => void
+type RecordEvent<S> = (state: S, event: Settlement) => void
+function register<S extends object, R>(
+  owner: Owner, settle: (state: S) => Flow<R>, close?: Close<S>, record?: RecordEvent<S>,
+) {
+  const [map, id] = 'card' in owner ? [prints, owner.card] : [mechanics, owner.mechanic]
+  if (map.has(id)) throw Error('Duplicate domain rule: ' + id)
+  map.set(id, { settle, close, record })
+  return {
+    *resolve(state: S, child: AbilityFlow<unknown>): Flow<R> {
+      const owners = [...active, { owner, state, control: child.ability }]
+      let completed = false
+      try {
+        let step = advance(owners, child)
+        while (!step.done) step = advance(owners, child, yield step.value)
+        completed = true
+      } finally {
+        close?.(state, !completed)
+      }
+      return yield* settle(state)
+    },
+  }
+}
+
+export function mechanic<S extends object, R>(
+  name: string, settle: (state: S) => Flow<R>, close?: Close<S>, record?: RecordEvent<S>,
+) { return register({ mechanic: name }, settle, close, record) }
+
+export function cardRule<S extends object, R>(
+  card: string, settle: (state: S) => Flow<R>, close?: Close<S>, record?: RecordEvent<S>,
+) { return register({ card }, settle, close, record) }
+
+type Answer<D, A, T> = (data: D, result: A) => Flow<T>
 export function reply<D extends object, A, T>(answer: Answer<D, A, T>) { return answer }
 
-export function after<D extends object, A, T>(
-  intent: Outcome, resolve: Answer<D, A, T>, cleanup?: (data: D, aborted: boolean) => void,
-): Handler<D, A, T> {
-  return register({ intent, resolve, cleanup })
-}
-
-// Interpret the same operands a save carries. A quoted amount remains
-// binding if a later edition of the card changes its printed value.
-export function result<const T extends Result>(intent: T) {
-  const op = primitive(intent, true)
-  if (!op) throw Error('Invalid printed instruction ' + identity(intent))
-  return register<Handler<ResultFacts<T>, unknown, void>>(op)
-}
-
-// An offer cannot be yielded directly or passed to follow(). It only
-// exists while presenting a registered question. Disclosure and automatic
-// choices run once at the start, never when reopening an existing decision.
 export type Offer<T> = {
   open: () => Decision
   take: (index: number, decision: Decision) => T
@@ -123,28 +164,29 @@ export function offer<T>(open: Offer<T>['open'], take: Offer<T>['take'], begin?:
 }
 
 const answers = new WeakMap<Decision, Offer<unknown>['take']>()
-
-function present(choice: Offer<unknown>, effects: PendingEffect[]) {
+function present(choice: Offer<unknown>, position: Position) {
   const decision = choice.open()
   answers.set(decision, choice.take)
-  pending.set(decision, effects)
+  positions.set(decision, position)
   return decision
 }
 
-// One definition owns both the question and its outcome. The only durable
-// inputs are the domain facts passed to the returned function.
 export function ask<D extends object, T, R>(
-  intent: Choice, build: (data: D) => Offer<T>,
+  definition: Choice, build: (data: D) => Offer<T>,
   answer: Answer<NoInfer<D>, NoInfer<T>, R>,
 ): (data: D) => Flow<R> {
-  register({ intent, build, answer })
+  const choice = decisionKind(definition)
+  const key = selectionKey(choice)
+  if (questions.has(key)) throw Error('Duplicate choice ' + key)
+  questions.set(key, { build, answer })
+  choices.push(choice)
   return function* (data): Flow<R> {
-    const choice = build(data)
-    const automatic = choice.begin?.()
+    const offer = build(data)
+    const automatic = offer.begin?.()
     if (automatic) return yield* answer(data, automatic.value)
-    const decision = present(choice, [{ intent, data }])
+    const decision = present(offer, { choice, selection: data, active })
     const index = yield decision
-    return yield* answer(data, choice.take(index, decision))
+    return yield* answer(data, offer.take(index, decision))
   }
 }
 
@@ -156,102 +198,60 @@ export function domainQuestion<D extends object, T, S extends boolean = false>(
     (selection ? { decision, index } : index) as S extends true ? Selection : number), reply)
 }
 
-export function pendingFor(decision: Decision): PendingEffect[] {
-  const effects = pending.get(decision)
-  if (!effects?.length) throw Error('Missing pending effect')
-  return effects
+export function positionAt(decision: Decision): Position {
+  const position = positions.get(decision)
+  if (!position) throw Error('Missing decision state')
+  return position
 }
 
-// Each caller only retains what must happen after its child resolves. The
-// innermost entry is the current question. All later entries consume the
-// previous result in order, including any enclosing resource scopes.
-export function* follow<D extends object, A, T>(
-  child: AbilityFlow<A>, handler: Handler<D, A, T>, data: D,
-): Flow<T> {
-  let step: IteratorResult<Decision, A>
-  let completed = false
-  try {
-    step = child.next()
-    while (!step.done) {
-      pendingFor(step.value).push({ intent: handler.intent, data, ability: child.ability })
-      step = child.next(yield step.value)
-    }
-    completed = true
-  } finally {
-    handler.cleanup?.(data, !completed)
-  }
-  return yield* handler.resolve(data, step.value)
-}
-
-function lookup(intent: Intent): Rule | undefined {
-  const cached = live.get(intent)
-  if (cached) return cached
-  const rule = rules.get(identity(intent)) ?? primitive(intent)
-  if (rule) live.set(intent, rule)
+function question(choice: Choice) {
+  const rule = questions.get(selectionKey(choice))
+  if (!rule) throw Error('Unsupported game decision')
   return rule
 }
 
-function questionFor(first: PendingEffect) {
-  const prompt = first && lookup(first.intent)
-  if (!prompt || !('build' in prompt)) throw Error('Unknown pending question')
-  return prompt
+export function projectDecision(position: Position) {
+  const rule = question(position.choice)
+  for (const { owner, control } of position.active) {
+    domain(owner)
+    if (control) enter(control)
+  }
+  return present(rule.build(position.selection), position)
 }
 
-function handlerFor(effect: PendingEffect) {
-  const handler = lookup(effect.intent)
-  if (!handler || !('resolve' in handler)) throw Error('Unknown pending effect ' + identity(effect.intent))
-  return handler
-}
-
-// Check the whole chain before opening the question. A valid menu with a
-// missing parent effect would otherwise let a player make an unusable move.
-export function restoreQuestion(effects: PendingEffect[]): Decision {
-  const [first, ...rest] = effects
-  const prompt = questionFor(first)
-  for (const effect of rest) handlerFor(effect).validate?.(effect.data)
-  for (const entry of rest.reverse()) if (entry.ability) enter(entry.ability)
-  return present(prompt.build(first.data), effects)
-}
-
-// Both live and cold games answer the offered question directly. Keep no
-// iterator between inputs. When a handler asks another question, its new
-// effects take precedence over outstanding work from the original decision.
+// Settle one active game entity at a time. A new decision retains only
+// entities that are still active. No return value crosses a decision boundary.
 export function answerQuestion(decision: Decision, index: number): IteratorResult<Decision, void> {
-  const effects = pendingFor(decision)
-  const [first] = effects
-  let next = 1
+  const { active, choice, selection } = positionAt(decision)
+  let owners = active
   try {
-    const result = answers.get(decision)!(index, decision)
-    let step = questionFor(first).answer(first.data, result).next()
+    const value = answers.get(decision)!(index, decision)
+    let play = question(choice).answer(selection, value)
     while (true) {
-      if (!step.done) {
-        pendingFor(step.value).push(...effects.slice(next))
-        return step
-      }
-      if (next === effects.length) break
-      const entry = effects[next++]
-      const handler = handlerFor(entry)
-      leave(entry.ability)
-      handler.cleanup?.(entry.data, false)
-      step = handler.resolve(entry.data, step.value).next()
+      const step = advance(owners, play)
+      if (!step.done) return step
+      const parent = owners.at(-1)
+      if (!parent) return { done: true, value: undefined }
+      owners = owners.slice(0, -1)
+      if (parent.control) leave(parent.control)
+      const rule = domain(parent.owner)
+      rule.close?.(parent.state, false)
+      play = rule.settle(parent.state)
     }
   } catch (error) {
-    // A terminal result can unwind nested payments, control and access.
-    for (const entry of effects.slice(next)) {
-      leave(entry.ability)
-      handlerFor(entry).cleanup?.(entry.data, true)
+    for (let i = owners.length - 1; i >= 0; i--) {
+      const entity = owners[i]
+      if (entity.control) leave(entity.control)
+      domain(entity.owner).close?.(entity.state, true)
     }
     throw error
   }
-  return { done: true, value: undefined }
 }
 
-// A rule can skip an optional cost and continue with the same next stage.
 export function resolved(): Flow
 export function resolved<T>(value: T): Flow<T>
 export function* resolved<T>(value?: T): Flow<T | undefined> { return value }
 
-// Audit the complete catalog, including declarations made by shared card builders.
-export function declaredIntents() {
-  return [...rules.values()].map(rule => rule.intent)
+export function catalog() {
+  return { choices, mechanics: [...mechanics.keys()], cards: [...prints.keys()] }
 }

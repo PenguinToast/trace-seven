@@ -1,4 +1,4 @@
-import { ask, after, follow, resolved, result } from '../../effects.ts'
+import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -24,28 +24,32 @@ const terminalTags = { base: 2, extra: 2, cost: 5 }
 const mindscapingCap = 3
 const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, mindscapingCap)
 
-type ThreatCost = { g: Game; fee: number; reason: 'giveTags' | 'removeClick' | 'shuffle' | 'gainClick' }
-function* payAtThreat(g: Game, p: Piece, fee: number, reason: ThreatCost['reason']): Flow {
-  if (threat(g) < 3 || g.money(C) < fee) return
-  return yield* acceptThreatCostConfirm({ g, p, fee, reason })
+function threatOffer(
+  card: string, reason: keyof typeof threatBenefits, pay: (source: CardContext, payment: Flow) => Flow,
+): (g: Game, p: Piece, fee: number) => Flow {
+  const confirm = ask({ card, choose: 'pay-for-bonus' },
+    ({ g, p, fee }: CardContext & { fee: number }) => g.yes(C, msg('Pay {0} credits to {1}?', fee, threatBenefits[reason]), p),
+    function* ({ g, p, fee }, accepted): Flow {
+      if (accepted) return yield* pay({ g, p }, g.fund(C, fee, { reason }))
+    })
+  return function* (g, p, fee): Flow {
+    if (threat(g) >= 3 && g.money(C) >= fee) return yield* confirm({ g, p, fee })
+  }
 }
-const acceptThreatCostConfirm = ask({ mechanic: 'threat', choose: 'pay-for-bonus' },
-  ({ g, p, fee, reason }: ThreatCost & { p: Piece }) => g.yes(C, msg('Pay {0} credits to {1}?', fee, threatBenefits[reason]), p),
-  function* ({ g, p, fee, reason }, accepted): Flow {
-    if (!accepted) return
-    const payment = g.fund(C, fee, { reason })
-    switch (reason) {
-      case 'giveTags': return yield* follow(payment, giveAdditionalTags, { g })
-      case 'removeClick': return yield* follow(payment, removeAdditionalClick, { g, p })
-      case 'shuffle': return yield* follow(payment, shuffleAnother, { g })
-      case 'gainClick': return yield* follow(payment, gainClick, { g, p })
-    }
-  })
+
+const oppoBonus = threatOffer('oppo_research', 'giveTags',
+  ({ g }, payment) => oppoResearchRule.resolve({ cost: 'credits', g }, payment))
+const policingBonus = threatOffer('active_policing', 'removeClick',
+  ({ g, p }, payment) => activePolicingRule.resolve({ action: 'payment', g, p }, payment))
+const bringHomeBonus = threatOffer('bring_them_home', 'shuffle',
+  ({ g }, payment) => bringThemHomeRule.resolve({ g }, payment))
+const commandmentBonus = threatOffer('sudden_commandment', 'gainClick',
+  ({ g, p }, payment) => suddenCommandmentRule.resolve({ action: 'payment', g, p }, payment))
 
 export const operationCards: Record<string, Definition> = {
   greasing_the_palm: {
     play: function* (g, p) {
-      return yield* follow(g.gainFrom(p, 5), greasingThePalmPlayAfterGainFrom, { g, p })
+      return yield* greasingThePalmRule.resolve({ action: 'income', g, p }, g.gainFrom(p, 5))
     },
   },
   mindscaping: {
@@ -59,7 +63,7 @@ export const operationCards: Record<string, Definition> = {
     ai: { terminalTags },
     canPlay: interfered,
     play: function* (g, p) {
-      return yield* follow(g.tag(terminalTags.base), oppoResearchPlayAfterTag, { g, p })
+      return yield* oppoResearchRule.resolve({ cost: 'tags', g, p }, g.tag(terminalTags.base))
     },
   },
   your_digital_life: {
@@ -75,19 +79,19 @@ export const operationCards: Record<string, Definition> = {
   },
   pivot: {
     play: function* (g) {
-      return yield* follow(pivotSearch({ g }), pivotPlayAfterSearch, { g })
+      return yield* pivotRule.resolve({ g }, pivotSearch({ g }))
     },
   },
   active_policing: {
     canPlay: interfered,
     play: function* (g, p) {
-      return yield* follow(installHQ({ g }), activePolicingPlayAfterInstall, { g, p })
+      return yield* activePolicingRule.resolve({ action: 'install', g, p }, installHQ({ g }))
     },
   },
   corporate_hospitality: {
     play: function* (g, p) {
       g.gain(C, 6)
-      return yield* follow(g.draw(C, 2), corporateHospitalityPlayAfterDraw, { g, p })
+      return yield* corporateHospitalityRule.resolve({ action: 'draw', g, p }, g.draw(C, 2))
     },
   },
   bring_them_home: {
@@ -98,13 +102,13 @@ export const operationCards: Record<string, Definition> = {
       if (list.length === 2 && g.random(2)) list.reverse()
       for (const t of list) g.move(t, 'deck')
       if (g.runner.hand.length)
-        return yield* payAtThreat(g, p, 2, 'shuffle')
+        return yield* bringHomeBonus(g, p, 2)
     },
   },
   sudden_commandment: {
     play: function* (g, p) {
       const first = g.flags.mandates === 1
-      return yield* follow(g.draw(C, 2), suddenCommandmentPlayAfterDraw, { g, p, first })
+      return yield* suddenCommandmentRule.resolve({ action: 'draw', g, p, first }, g.draw(C, 2))
     },
   },
   business_as_usual: {
@@ -114,44 +118,130 @@ export const operationCards: Record<string, Definition> = {
   },
 }
 
-const greasingThePalmPlayAfterGainFrom = after({ card: 'greasing_the_palm', do: 'offer-install-from-hq' },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(greasingInstall({ g }), greasingThePalmPlayAfterInstall, { g, p })
-  })
+type GreasingThePalmProgress =
+  | CardContext & { action: 'income' }
+  | CardContext & { action: 'install'; installed: Piece | null }
+  | { g: Game; p: Piece; target: Piece; action: 'remove-tag' }
+const greasingThePalmRule = cardRule('greasing_the_palm', function* (state: GreasingThePalmProgress): Flow {
+  switch (state.action) {
+    case 'income': {
+      const { g, p } = state
+      return yield* greasingThePalmRule.resolve({ action: 'install', installed: null, g, p }, greasingInstall({ g }))
+    }
+    case 'install': {
+      const { g, p } = state
+      const q = state.installed ?? undefined
+      if (!q || !hasTag(g)) return
+      return yield* removeTagConfirm({ g, p, q })
+    }
+    case 'remove-tag': {
+      const { g, p, target } = state
+      g.placeAdvancement(target, 1, p)
+      return
+    }
+  }
+}, undefined, (state, event) => {
+  if (state.action === 'install' && event.kind === 'installed') state.installed = event.card
+})
 
-const mindscapingAfterDraw = after({ card: 'mindscaping', do: 'trigger-agenda-operation-credit' },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(g.emit('agendaOpCredit', p), mindscapingAfterEmit, { g })
-  })
+type MindscapingProgress =
+  | CardContext & { action: 'draw' }
+  | { g: Game; action: 'income' }
+const mindscapingRule = cardRule('mindscaping', function* (state: MindscapingProgress): Flow {
+  switch (state.action) {
+    case 'draw': {
+      const { g, p } = state
+      return yield* mindscapingRule.resolve({ action: 'income', g }, g.emit('agendaOpCredit', p))
+    }
+    case 'income': {
+      const { g } = state
+      return yield* mindscapingTarget({ g })
+    }
+  }
+})
 
-const oppoResearchPlayAfterTag = after({ card: 'oppo_research', do: 'offer-additional-tags' },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* payAtThreat(g, p, terminalTags.cost, 'giveTags')
-  })
+type OppoResearchProgress =
+  | CardContext & { cost: 'tags' }
+  | { g: Game; cost: 'credits' }
+const oppoResearchRule = cardRule('oppo_research', function* (state: OppoResearchProgress): Flow {
+  switch (state.cost) {
+    case 'tags': {
+      const { g, p } = state
+      return yield* oppoBonus(g, p, terminalTags.cost)
+    }
+    case 'credits': {
+      const { g } = state
+      yield* g.tag(terminalTags.extra)
+      return
+    }
+  }
+})
 
-const pivotPlayAfterSearch = after({ card: 'pivot', do: 'offer-hq-play-or-install-at-threat' },
+const pivotRule = cardRule('pivot',
   function* ({ g }: { g: Game }): Flow {
     if (threat(g) < 3) return
     return yield* pivotPlayTarget({ g })
   })
 
-const activePolicingPlayAfterInstall = after({ card: 'active_policing', do: 'remove-click-and-offer-another' },
-  function* ({ g, p }: CardContext): Flow {
-    actionChange(g, p, -1)
-    return yield* payAtThreat(g, p, 2, 'removeClick')
-  })
+type ActivePolicingProgress =
+  | CardContext & { action: 'install' }
+  | CardContext & { action: 'payment' }
+const activePolicingRule = cardRule('active_policing', function* (state: ActivePolicingProgress): Flow {
+  switch (state.action) {
+    case 'install': {
+      const { g, p } = state
+      actionChange(g, p, -1)
+      return yield* policingBonus(g, p, 2)
+    }
+    case 'payment': {
+      const { g, p } = state
+      actionChange(g, p, -1)
+      return
+    }
+  }
+})
 
-const corporateHospitalityPlayAfterDraw = after({ card: 'corporate_hospitality', do: 'trigger-agenda-operation-credit' },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(g.emit('agendaOpCredit', p), corporateHospitalityPlayAfterEmit, { g })
-  })
+type CorporateHospitalityProgress =
+  | CardContext & { action: 'draw' }
+  | { g: Game; action: 'income' }
+const corporateHospitalityRule = cardRule('corporate_hospitality', function* (state: CorporateHospitalityProgress): Flow {
+  switch (state.action) {
+    case 'draw': {
+      const { g, p } = state
+      return yield* corporateHospitalityRule.resolve({ action: 'income', g }, g.emit('agendaOpCredit', p))
+    }
+    case 'income': {
+      const { g } = state
+      return yield* corporateHospitalityPlayTarget({ g })
+    }
+  }
+})
 
-const suddenCommandmentPlayAfterDraw = after({ card: 'sudden_commandment', do: 'offer-nonterminal-operation' },
-  function* ({ g, p, first }: { g: Game; p: Piece; first: boolean }): Flow {
-    return yield* suddenCommandmentPlayTarget({ g, p, first })
-  })
+type SuddenCommandmentProgress =
+  | { g: Game; p: Piece; first: boolean; action: 'draw' }
+  | { g: Game; p: Piece; first: boolean; action: 'play' }
+  | { g: Game; p: Piece; action: 'payment' }
+const suddenCommandmentRule = cardRule('sudden_commandment', function* (state: SuddenCommandmentProgress): Flow {
+  switch (state.action) {
+    case 'draw': {
+      const { g, p, first } = state
+      return yield* suddenCommandmentPlayTarget({ g, p, first })
+    }
+    case 'play': {
+      const { g, p, first } = state
+      if (first) return yield* commandmentBonus(g, p, 3)
+      return
+    }
+    case 'payment': {
+      const { g, p } = state
+      g.changeClicks('corp', 1, p)
+      return
+    }
+  }
+})
 
-const shuffleAnother = after({ card: 'bring_them_home', do: 'shuffle-random-grip-card-into-stack', amount: 1 }, function* ({ g }: { g: Game }): Flow {
+const bringThemHomeRule = cardRule('bring_them_home',
+  function* ({ g }: { g: Game }): Flow {
   const set = sample(g, g.runner.hand, 1)
   reveal(g, set)
   g.move(set[0], 'deck')
@@ -180,7 +270,7 @@ const businessAsUsualPlayChoice = ask({ card: 'business_as_usual', choose: 'adva
   function* ({ g, p }, i): Flow {
     const effect = businessEffects[i]
     const remaining = effect === 'advance' ? 'remove-virus' : 'advance'
-    return yield* follow(businessEffect(g, p, effect), offerOtherEffect, { g, p, remaining })
+    return yield* businessAsUsualRule.resolve({ g, p, remaining }, businessEffect(g, p, effect))
   })
 
 function* businessEffect(g: Game, p: Piece, effect: BusinessEffect): Flow {
@@ -206,25 +296,11 @@ const clearVirusesTarget = ask({ card: 'business_as_usual', choose: 'clear-virus
     if (q) delete q.counters.virus
   })
 
-const greasingThePalmPlayAfterInstall = after({ card: 'greasing_the_palm', do: 'offer-advancement-for-tag' },
-  function* ({ g, p }: CardContext, q: Piece | undefined): Flow {
-    if (!q || !hasTag(g)) return
-    return yield* removeTagConfirm({ g, p, q })
-  })
-
 const removeTagConfirm = ask({ card: 'greasing_the_palm', choose: 'remove-tag-to-advance' },
   ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Remove 1 tag to place 1 advancement counter on {0}?', cardName(q.card.title)), p),
   function* (data, accepted): Flow {
-    if (accepted) return yield* follow(data.g.removeTags(1, data.p), advanceInstalled, { g: data.g, p: data.p, target: data.q })
+    if (accepted) return yield* greasingThePalmRule.resolve({ action: 'remove-tag', g: data.g, p: data.p, target: data.q }, data.g.removeTags(1, data.p))
   })
-const advanceInstalled = result({ card: 'greasing_the_palm', do: 'place-advancement', amount: 1 })
-
-const mindscapingAfterEmit = after({ card: 'mindscaping', do: 'return-hq-card-to-top-of-rd' },
-  function* ({ g }: { g: Game }): Flow {
-    return yield* mindscapingTarget({ g })
-  })
-
-const giveAdditionalTags = result({ card: 'oppo_research', do: 'give-tags', amount: terminalTags.extra })
 
 const pivotPlayTarget = ask({ card: 'pivot', choose: 'play-or-install-from-hq' },
   ({ g }: { g: Game }) => g.pick(
@@ -242,16 +318,6 @@ const pivotPlayTarget = ask({ card: 'pivot', choose: 'play-or-install-from-hq' }
     }
   })
 
-const removeAdditionalClick = after({ card: 'active_policing', do: 'remove-click', side: 'runner', amount: 1 },
-  function* ({ g, p }: CardContext): Flow {
-    actionChange(g, p, -1)
-  })
-
-const corporateHospitalityPlayAfterEmit = after({ card: 'corporate_hospitality', do: 'recover-from-archives' },
-  function* ({ g }: { g: Game }): Flow {
-    return yield* corporateHospitalityPlayTarget({ g })
-  })
-
 const suddenCommandmentPlayTarget = ask({ card: 'sudden_commandment', choose: 'play-nonterminal-operation' },
   ({ g }: { g: Game; p: Piece; first: boolean }) => g.pick(
     C,
@@ -262,10 +328,11 @@ const suddenCommandmentPlayTarget = ask({ card: 'sudden_commandment', choose: 'p
     { purpose: 'playOperation' },
   ),
   function* ({ g, p, first }, q): Flow {
-    return yield* follow(q ? g.play(q) : resolved(), suddenCommandmentPlayAfterPlay, { g, p, first })
+    return yield* suddenCommandmentRule.resolve({ action: 'play', g, p, first }, q ? g.play(q) : resolved())
   })
 
-const offerOtherEffect = after({ card: 'business_as_usual', do: 'offer-unused-effect-at-threat' }, function* (choice: BusinessChoice): Flow {
+const businessAsUsualRule = cardRule('business_as_usual',
+  function* (choice: BusinessChoice): Flow {
   if (threat(choice.g) >= 3) return yield* otherEffectConfirm(choice)
 })
 const otherEffectConfirm = ask({ card: 'business_as_usual', choose: 'use-other-effect' },
@@ -286,20 +353,13 @@ const corporateHospitalityPlayTarget = ask({ card: 'corporate_hospitality', choo
     if (q) g.move(q, 'hand')
   })
 
-const suddenCommandmentPlayAfterPlay = after({ card: 'sudden_commandment', do: 'offer-click-for-first-mandate' },
-  function* ({ g, p, first }: { g: Game; p: Piece; first: boolean }): Flow {
-    if (first) return yield* payAtThreat(g, p, 3, 'gainClick')
-  })
-
-const gainClick = result({ card: 'sudden_commandment', do: 'gain-clicks', side: 'corp', amount: 1 })
-
 const mindscapingModes = defineModes('mindscaping', (g, p) => ({
   'gain-4-credits-draw-2-return-1-to-r-d': {
     ...labeled(msg('Gain 4₡, draw 2, then put 1 on top of R&D')),
     warning: drawWarning(g, 2),
     effect: function* (g) {
       g.gain(C, 4)
-      return yield* follow(g.draw(C, 2), mindscapingAfterDraw, { g, p })
+      return yield* mindscapingRule.resolve({ action: 'draw', g, p }, g.draw(C, 2))
     },
   },
   'deal-net-damage-per-tag-up-to-3': {

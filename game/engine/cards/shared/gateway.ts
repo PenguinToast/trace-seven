@@ -1,4 +1,4 @@
-import { reply, ask, after, follow } from '../../effects.ts'
+import { reply, ask } from '../../effects.ts'
 import { creditMessage, labeled, msg, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
@@ -58,7 +58,11 @@ export const take = (n: number, empty = false): Effect =>
   orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p), function* (g, p) {
     const amount = Math.min(n, p.counters.credit || 0)
     g.store(p, -amount)
-    return yield* follow(gain(amount)(g, p), sharedTakeResolveAfterGainamount, { g, p, empty })
+    if (!empty) return yield* gain(amount)(g, p)
+    // Empty campaigns are assets or resources. Their income cannot
+    // trigger the agenda/operation credit window.
+    g.gain(p.owner, amount, p.owner === 'corp' ? p : undefined)
+    if (!p.counters.credit) return yield* g.trash(p)
   })
 
 export const load = (n: number): Effect =>
@@ -98,11 +102,6 @@ const avoidTagChoice = ask({ choose: 'pay-to-avoid-tag' },
   function* ({ g, cost }, pay): Flow {
     if (pay) return yield* g.fund('runner', cost, { reason: 'avoidTag' })
     return yield* g.tag(1)
-  })
-
-const sharedTakeResolveAfterGainamount = after({ do: 'trash-empty-campaign' },
-  function* ({ g, p, empty }: { g: Game; p: Piece; empty: boolean }): Flow {
-    if (empty && !p.counters.credit) yield* g.trash(p)
   })
 
 const sharedTrashRunnerResolveAfterPick = reply(
