@@ -12,7 +12,7 @@ export const stickAndPokeSub: Effect = risk({ damage: 1 }, function* (g, p) {
 
 const stickAndPoke = namedSub(['stick_and_poke', 'granted'], {
   ...labeled(msg('Do 1 net damage. The Runner draws 1 card.')),
-  native: false, origin: 'before', effect: stickAndPokeSub,
+  native: false, origin: 'before', effect: stickAndPokeSub, during: child => !!child.card || child.draw,
 })
 
 const compatible = (g: Game, p: Piece, t: Piece) =>
@@ -77,7 +77,7 @@ export const resourceCards: Record<string, Definition> = {
 
 const stickAndPokeRule = cardRule('stick_and_poke', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('runner', 1)
-}, child => child.damage)
+}, child => child.firing && child.damage)
 
 const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' },
   ({ g, p }: CardContext) => g.choose(

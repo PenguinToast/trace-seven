@@ -46,15 +46,13 @@ export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
 export type RevealOptions = { by?: string; capitalized?: boolean; hideOrigin?: boolean }
-export type FundingOptions = {
-  purpose?: 'ability' | 'stealth' | 'trash' | 'install' | 'rez' | 'play' | 'advance'
-  target?: Piece
-  clicks?: number
-  reason?: { strength: number } | 'run' | 'steal' | 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
-  // Bids and break activations include the price in their own outcome.
-  receipt?: 'included' | 'psi' | 'trace'
-}
-export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
+export type CostReason = 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
+export type FundingOptions =
+  | { purpose?: 'cost'; clicks?: number; reason?: CostReason; receipt?: 'included' }
+  | { purpose: 'ability' | 'stealth'; target: Piece; reason?: { strength: number }; receipt?: 'included' }
+  | { purpose: 'install' | 'rez' | 'play' | 'trash'; target: Piece }
+  | { purpose: 'psi' | 'trace' }
+export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect; during?: Effect['during'] }
 export type EncounterSub = Subroutine & {
   broken: boolean
   fired: boolean
@@ -260,6 +258,8 @@ export type Effect = {
   (g: Game, p: Piece, target?: Piece): Flow
   order?: OrderHint
   subEffect?: SubEffect
+  // The installed arrow owns any special restrictions on its interruption.
+  during?: (child: Interruption, ice: Piece) => boolean
   // Initial run destinations at the quoted play/ability cost. The effect
   // still rechecks the server and pays any run fees during resolution.
   runTargets?: (g: Game, clicks: number, credits?: number, blanksIdentities?: boolean) => string[]
@@ -412,6 +412,8 @@ export type CardModes = {
 }
 
 export type Definition = {
+  /** Printed characteristics still apply if the identity's text is blank. */
+  reverseIdentity?: { link: number; subtypes: string[] }
   // A printed ability can mandate its own progress before delegating
   // the final part of its text to a shared operation.
   interrupted?: (source: Piece, child: Interruption) => boolean

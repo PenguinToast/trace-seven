@@ -4,7 +4,8 @@ import { releaseNumber, version } from '../version.ts'
 import { expandArchive, isStored, readStored, unpack, verifyPosition, type ArchiveBase } from './boardStorage.ts'
 import { matchHistory } from './history.ts'
 import { playableHistory, type Match } from './model.ts'
-import { legacyPlaybackOnly, restoreGame, restoreOffer, type Step } from './recording.ts'
+import { legacyPlaybackOnly } from './legacy/recording.ts'
+import { restoreGame, restoreOffer, type Step } from './recording.ts'
 import { check } from './validation.ts'
 
 // The terminal result is a recording. Verify every decision the player can

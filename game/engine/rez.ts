@@ -1,6 +1,5 @@
-import { mechanic, type Position } from './effects.ts'
-import type { Allocation } from './payments.ts'
-import { forfeit } from './cards/shared/extras.ts'
+import { mechanic } from './effects.ts'
+import { forfeit } from './agenda.ts'
 import type { RezPayment } from './api.ts'
 import { msg } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -102,22 +101,6 @@ type RezProgress =
   | (Price & { payment: 'in-kind' })
   | (Rez & { rezzed: true })
 
-// The open allocation and its parent must describe the same committed
-// price. Recomputing it here would apply today's discounts to a past quote.
-export function checkRezBoundary({ choice, selection, active }: Position) {
-  if (choice.choose !== 'funding-source') return
-  const { payment, advance } = selection as Allocation
-  const parent = active.at(-1)
-  const rez = parent && 'mechanic' in parent.owner && parent.owner.mechanic === 'rez'
-    ? parent.state as RezProgress : undefined
-  const funding = rez && 'payment' in rez && rez.payment === 'credits' ? rez : undefined
-  if (!funding && payment.purpose !== 'rez') return
-  if (!funding || advance || payment.purpose !== 'rez' || payment.side !== 'corp' ||
-      payment.target !== funding.p || payment.amount !== funding.cost || funding.extra === undefined ||
-      !Number.isSafeInteger(payment.amount) || payment.amount <= 0)
-    throw Error('Invalid rez funding commitment')
-}
-
 const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   const { g, p, batch } = state
   if ('rezzed' in state) return yield* notifyRez({ g, p, batch })
@@ -140,7 +123,7 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
       if (p.zone === 'installed' && !p.rezzed) return yield* reveal(price)
   }
 }, (child, state) =>
-  'rezzed' in state ? child.trash : state.payment === 'credits' ? child.paying :
+  'rezzed' in state ? child.trash : state.payment === 'credits' ? child.pays('corp', state.p, state.cost, 'rez') :
   child.choosing('select-cards', 'bad-publicity-or-remove-tag', 'harmonic-ice-to-derez', 'additional-rez-cost', 'forfeit-for-rez-discount', 'agenda-to-forfeit') ||
   child.trash || child.event === 'forfeit' || child.event === 'derez' ||
   child.event === 'badPub' || child.event === 'removeTag', undefined, (state, event) => {

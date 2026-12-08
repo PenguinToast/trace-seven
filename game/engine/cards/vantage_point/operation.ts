@@ -227,7 +227,12 @@ const scapegoatCard = ask({ card: 'scapegoat', choose: 'runner-card-to-shuffle' 
 
 const reanimationProtocolRule = cardRule('reanimation_protocol', function* ({ g, q }: { g: Game; q: Piece }): Flow {
     if (q.rezzed && !q.card.subtypes.includes('liability')) yield* g.badPublicity(1)
-  }, { owns: child => child.mechanic === 'install-and-rez' })
+  }, {
+    // The install owns the selected copy, including while the Corp is
+    // deciding whether to pay an additional rez cost.
+    owns: child => (child.mechanic === 'install-and-rez' ||
+      child.choice === 'additional-rez-cost' && !child.position.choice.card) && { q: child.selection.p },
+  })
 
 const cultivateHqCard = ask({ card: 'cultivate', choose: 'card-to-add-to-hq' },
   ({ g, topCards, discarded }: Cultivate) => {

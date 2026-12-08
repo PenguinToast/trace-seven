@@ -77,7 +77,7 @@ export function* install(
   return yield* sharedInstallResolveTarget({ g, p, archives, optional, discount })
 }
 
-type Trap = CardContext & { print: 'byte' | 'behold' | 'cerebral_overwriter' }
+type Trap = CardContext & { print: string }
 const ambush = mechanic('ambush', ({ g, p, print }: Trap) => registry[print].ambush!(g, p), child => child.paying)
 
 export const paidTrap = (print: Trap['print'], cost: number): Effect => {

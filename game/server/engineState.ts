@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import { Match as Game } from '../engine.ts'
 import { loadResolution, saveResolution, type ResolutionState } from './obligations.ts'
 import { loadPosition, savePosition, type Position, type Boards } from './position.ts'
@@ -50,7 +49,7 @@ export function restoreBoard(
       corp: Object.freeze({ ...match.seats.corp.deck!.cards }),
       runner: Object.freeze({ ...match.seats.runner.deck!.cards }),
     },
-    answers: createHash('sha256'), transitions: 0, responsePlayed: false,
+    transitions: 0, responsePlayed: false,
     spectators: !!match.room && !!match.spectators,
   })
   if (image.deal !== game.dealFingerprint()) throw Error('Saved deal does not match the position')

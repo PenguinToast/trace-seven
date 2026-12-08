@@ -14,7 +14,8 @@ import { historicalMove } from '../../server/historicalMove.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import type { Match } from '../../server/model.ts'
 import { promoteReplays } from '../../server/promoteReplays.ts'
-import { decode, restoreGame, restoreLegacyOrder, type Step } from '../../server/recording.ts'
+import { restoreLegacyOrder } from '../../server/legacy/recording.ts'
+import { decode, restoreGame, type Step } from '../../server/recording.ts'
 import { registerRecordingReader } from '../../server/recordingRollout.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { encode, getV2Head, legacyOffer, legacyWriter, withHistoricalResolution } from './legacyRecording.ts'
@@ -207,11 +208,21 @@ for (const print of ['tyr', 'self_modifying_code'] as const)
     // The old format saved no private progress. Inject a faulty reconstruction
     // at the actual interruption without changing a byte of the recorded match.
     const read = Engine.prototype.decisionState
-    for (const fault of print === 'tyr' ? ['missing', 'duplicate'] : ['trash', 'missing-root']) {
+    const faults = print === 'tyr'
+      ? ['missing', 'duplicate', 'optional', 'foreign'] as const
+      : ['trash', 'missing-root', 'causedBy', 'stealFee'] as const
+    for (const fault of faults) {
       const bad = t.mock.method(Engine.prototype, 'decisionState', function(this: Engine) {
         const position = read.call(this)
         const owner = position.active.at(-1)
         if (!owner || !('card' in owner.owner) || owner.owner.card !== print) return position
+        if (fault === 'optional') return { ...position, selection: { ...position.selection, optional: true } }
+        if (fault === 'foreign') return { ...position, choice: { card: 'ballista', choose: 'trash-runner-card' } }
+        if (fault === 'causedBy' || fault === 'stealFee') {
+          const selection = position.selection as Allocation
+          const payment = { ...selection.payment, [fault]: fault === 'causedBy' ? 'corp' : true }
+          return { ...position, selection: { ...selection, payment } }
+        }
         const active = position.active.slice()
         if (fault === 'missing-root') active.shift()
         else if (fault === 'missing') active.pop()
@@ -227,12 +238,17 @@ for (const print of ['tyr', 'self_modifying_code'] as const)
     for (const row of archive.slice(0, -1)) prior = expandArchive(readStored(row.frame), row.rev, prior)
     const head = archive.at(-1)!
     const replace = (bytes: Uint8Array) => db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, m.head, bytes])
-    const faults = print === 'tyr' ? ['missing', 'duplicate'] as const : ['trash', 'credits', 'missing-root'] as const
-    for (const fault of faults) {
-      const changed = withHistoricalResolution(head, prior, ({ active }) => {
+    // A second copy of an otherwise correct inferred fact on the wire is
+    // also invalid, even when it agrees with today's rule.
+    for (const fault of print === 'tyr' ? faults : [...faults, 'credits']) {
+      const changed = withHistoricalResolution(head, prior, resolution => {
+        const { active, selection } = resolution
         const owner = active!.at(-1)!
         assert.ok('card' in owner && owner.card === print)
-        if (fault === 'missing-root') active!.shift()
+        if (fault === 'optional') selection!.optional = true
+        else if (fault === 'foreign') resolution.choice = { card: 'ballista', choose: 'trash-runner-card' }
+        else if (fault === 'causedBy' || fault === 'stealFee') selection!.payment[fault] = fault === 'causedBy' ? 'corp' : true
+        else if (fault === 'missing-root') active!.shift()
         else if (fault === 'missing') active!.pop()
         else if (fault === 'duplicate') active!.push({ ...owner })
         else owner.progress = { ...owner.progress, cost: fault }

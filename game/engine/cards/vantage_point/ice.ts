@@ -9,6 +9,7 @@ import { central } from '../../state.ts'
 import { defineRDOrder } from '../shared/events.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
+  arrow,
   attacked,
   bounce,
   click,
@@ -73,7 +74,7 @@ export const iceCards: Record<string, Definition> = {
   ansel_2_0: {
     iceBreakCost: -2,
     subs: [
-      trash(),
+      trash,
       function* (g, p) {
         return yield* anselHeap({ g, p })
       },
@@ -136,11 +137,11 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         counter(p, 'virus', 1)
       },
-      function* (g, p) {
+      arrow(function* (g, p) {
         const options = g.corp.deck.slice(0, 4)
         g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(options.map((q) => q.card.title))), 'corp')
         return yield* knowledgeSeekerRule.resolve({ action: 'arrange', ordered: [], g }, orderKnowledgeSeeker({ g, top: options, source: p }))
-      },
+      }, child => !!child.card && Reflect.get(child.selection, 'action') === 'arrange'),
       end,
     ],
   },
@@ -155,15 +156,15 @@ export const iceCards: Record<string, Definition> = {
   },
   vicsek: {
     subs: [
-      risk({ damagePerTag: true, tag: true }, function* (g, p) {
+      arrow(risk({ damagePerTag: true, tag: true }, function* (g, p) {
         const amount = g.runner.tags
         if (amount) {
           return yield* vicsekRule.resolve({ g, arrow: 1, amount }, g.damage(amount, 'net', p))
         }
-      }),
-      risk({ tag: true, selfTrash: true }, function* (g, p) {
+      }), child => !!child.card || child.tag),
+      arrow(risk({ tag: true, selfTrash: true }, function* (g, p) {
         return yield* vicsekRule.resolve({ g, p, arrow: 2 }, g.tag(1))
-      }),
+      }), child => !!child.card || child.trash),
     ],
   },
   grubber: {
@@ -272,7 +273,7 @@ const knowledgeSeekerRule = cardRule('knowledge_seeker', function* (state: Knowl
   }
 }, child =>
   child.event === 'purge' ? { action: 'purge' } :
-  child.choice === 'arrange-rd' ? { action: 'arrange' } :
+  child.firing && child.choice === 'arrange-rd' ? { action: 'arrange' } :
   false, undefined, (state, event) => {
   if (state.action === 'arrange' && event.kind === 'ordered') state.ordered = event.cards
 })
@@ -291,6 +292,7 @@ const vicsekRule = cardRule('vicsek', function* (state: Vicsek): Flow {
   if (state.arrow === 1) return yield* state.g.tag(state.amount)
   return yield* state.g.trash(state.p)
 }, child =>
+  !child.firing ? false :
   child.damage ? { arrow: 1 } :
   child.tag ? { arrow: 2 } :
   false)

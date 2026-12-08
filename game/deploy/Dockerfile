@@ -52,7 +52,7 @@ RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public
 FROM source AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
 COPY --link game/server/mediaManifest.ts game/server/obligations.ts game/server/positionSchema.ts \
-    game/server/progressSchema.ts game/server/resolutionChecks.ts game/server/progressContracts.json ./server/
+    game/server/progressSchema.ts game/server/progressContracts.json ./server/
 COPY --link game/public/trace-seven.webmanifest ./public/
 COPY --link game/deploy/media-paths.mjs ./deploy/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/

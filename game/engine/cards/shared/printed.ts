@@ -6,23 +6,12 @@ import { requiresProgress, type Activity, type Position } from '../../effects.ts
 import { bidPaymentEvent, type Allocation } from '../../payments.ts'
 import { directReactionEvent } from '../../reactions.ts'
 import type { Side } from '../../../types.ts'
-import { traceRule, type ActiveTrace, type ModeOrder, type PsiPayment, type Trace } from './events.ts'
+import { checkModes, traceRule, type ActiveTrace, type ModeOrder, type PsiPayment, type Trace } from './events.ts'
 
 // Check the actual print, independently of which helpers supplied the
 // original ability. An outer contest may remain open for many more choices.
 function requireRule(valid: unknown, rule: string): asserts valid {
   if (!valid) throw Error('Invalid saved ' + rule)
-}
-
-function checkModes({ g, copiedFrom, p, count, taken }: ModeOrder, resolving: boolean) {
-  const modes = registry[copiedFrom ?? p.id]?.modes
-  requireRule(modes?.build && count > 0, 'printed modes')
-  const printed = modes.build(g, p)
-  const limit = modes.repeatAfterFirst ? count : Math.min(count, Object.keys(printed).length)
-  const first = resolving && modes.repeatAfterFirst && taken.length === 1
-  requireRule((first || taken.length < limit || resolving && taken.length === limit) && (!resolving || taken.length > 0) &&
-    taken.every(mode => Object.hasOwn(printed, mode)) &&
-    (modes.repeatAfterFirst || new Set(taken).size === taken.length), 'chosen modes')
 }
 
 function checkPsi(print?: string) {
@@ -50,11 +39,11 @@ export function allocatedBid({ active, choice, selection }: Position) {
   const { payment } = selection as Allocation
   requireRule(payment, 'payment')
   const kind = contest(owner)
-  if (payment.receipt !== 'psi' && payment.receipt !== 'trace') {
+  if (payment.purpose !== 'psi' && payment.purpose !== 'trace') {
     requireRule(!kind, 'contest funding')
     return
   }
-  requireRule(owner && payment.receipt === kind, 'bid owner')
+  requireRule(owner && payment.purpose === kind, 'bid owner')
   let amount: number | undefined
   if (kind === 'psi') amount = (owner.state as PsiPayment).g.sealedBids?.[payment.side]
   else {
@@ -74,11 +63,8 @@ function checkPayment(position: Position, child: Activity | undefined, kind: 'ps
     requireRule(directReactionEvent(child, position) === bidPaymentEvent(kind, payer), 'payment reaction')
     return
   }
-  const { payment, advance } = position.selection as Allocation
-  const controller = position.active.findLast(a => a.control?.side)?.control?.side
-  requireRule(payment.side === payer && payment.amount === amount && payment.purpose === '' &&
-    !advance && !payment.target && !payment.fees && !payment.stealFee && !payment.clicks &&
-    !payment.reason && !payment.extraPlayCost && payment.causedBy === controller, 'bid funding')
+  const { payment } = position.selection as Allocation
+  requireRule(payment.side === payer && payment.amount === amount && payment.purpose === kind, 'bid funding')
 }
 
 export function validatePrintedRules(game: Match, position: Position) {
@@ -158,7 +144,6 @@ export function validatePrintedRules(game: Match, position: Position) {
         }
         break
       }
-      case 'card-modes': checkModes(state as ModeOrder, true); break
       case 'ambush': requireRule(registry[(state as { print: string }).print]?.ambush, 'ambush'); break
       case 'ice-trash-cost': requireRule(registry[(state as { print: string }).print]?.trashHQ, 'ice trash ability'); break
       case 'identity-ability': {

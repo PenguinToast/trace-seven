@@ -6,7 +6,7 @@ import type { Allocation } from '../../engine/payments.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
 import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
-import { deal, restorePosition } from '../../server/recording.ts'
+import { deal, restoreOffer, restorePosition } from '../../server/recording.ts'
 import type { Side } from '../../types.ts'
 
 const table: Match = {
@@ -27,11 +27,16 @@ function act(game: Game, kind: string, print?: string) {
   game.apply(side, action.key)
 }
 
-function activate(manual = true) {
+function setup(table: Match, manual = true) {
   const game = deal(table)
   if (manual) game.apply('runner', 'funding')
   for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select']) act(game, kind)
   for (const id of ['mantle', 'mantle', 'self_modifying_code']) act(game, 'play', id)
+  return game
+}
+
+function activate(manual = true) {
+  const game = setup(table, manual)
   act(game, 'ability', 'self_modifying_code')
   return game
 }
@@ -122,4 +127,42 @@ test('automatic funding spends both Mantles before the pool without opening an a
   assert.deepEqual(game.rig.map(p => p.counters.credit), [0, 0])
   assert.equal(game.runner.discard.filter(p => p.id === 'self_modifying_code').length, 1)
   assert.equal(game.decisionState().choice.choose, 'install-card')
+})
+
+test('GameNET cannot collect for the Runner’s own split payment during an HQ run', () => {
+  const corp = table.seats.corp
+  const match: Match = { ...table, seats: {
+    ...table.seats, corp: { ...corp, deck: { ...corp.deck!, identity: 'gamenet_where_dreams_are_real' } },
+  } }
+  const game = setup(match)
+  act(game, 'run')
+  assert.equal(game.run?.server, 'hq')
+  game.apply('runner', 'hold')
+  act(game, 'continue')
+  act(game, 'ability', 'self_modifying_code')
+  pay(game, 1)
+  assert.equal(game.corp.credits, 8)
+  const { base, bytes } = save(game)
+  const row = readStored(bytes)
+  const payment = base.state.engine!.resolution.selection!.payment
+  assert.deepEqual(Object.keys(payment).sort(), ['amount', 'purpose', 'side', 'target'])
+  for (const flag of [{ causedBy: 'corp' }, { stealFee: true }]) {
+    const broken = restoreOffer(base, match, row)
+    Object.assign((broken.decisionState().selection as Allocation).payment, flag)
+    assert.throws(() => save(broken), /progress for \/funding-source/)
+    const invalid = structuredClone(base)
+    Object.assign(invalid.state.engine!.resolution.selection!.payment, flag)
+    assert.throws(() => restorePosition(invalid, match), /progress for \/funding-source/)
+  }
+  for (const amount of [0, 1]) {
+    const restored = restoreOffer(base, match, row)
+    const move = pay(restored, amount)
+    const next = archiveStep({ frame: restored.frame(false), menu: restored.menu() }, move, 1, base, restored)
+    const stored = readStored(next.bytes)
+    const search = restoreOffer(expandArchive(stored, 1, base), match, stored)
+    assert.equal(search.corp.credits, 8)
+    assert.equal(search.runner.credits, 2 + amount)
+    assert.equal(search.runner.discard.filter(p => p.id === 'self_modifying_code').length, 1)
+    assert.equal(search.decisionState().choice.choose, 'install-card')
+  }
 })

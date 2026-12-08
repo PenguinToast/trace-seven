@@ -1,4 +1,4 @@
-import { encounterInstruction } from '../../encounterSubs.ts'
+import { encounterInstruction } from '../shared/zato.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'

@@ -2,7 +2,7 @@ import { cards } from '../catalog.ts'
 import { validMessage } from './legacyMessages.ts'
 import { namedCard } from './logMessages.ts'
 import { cardName, joinMessages, msg, named, type Message } from './messages.ts'
-import { winLabels } from '../outcomes.ts'
+import { recordedWinMessage, winLabels } from '../outcomes.ts'
 
 // Frozen titles from the public puzzle catalog. A title in another field
 // can be a card, a player label, or an unrelated sentence.
@@ -11,12 +11,7 @@ const puzzleTitles = new Set([
   'Fresh Coat', 'Grand Opening', 'Impulse Control', 'Leapfrog', 'Low Tide', 'Margin Call',
   'Open Pit', 'Paid Overtime', 'Pocket Change', 'Pressure Test', 'Replacement Cost', 'Seed Money',
 ])
-const results = new Set<string>(Object.values(winLabels))
 const scoutingPlans = new Set(['Blackout', 'Memory wipe', 'Skunkworks'])
-
-function resultLabel(text: string) {
-  if (results.has(text)) return text === winLabels.superdeep_borehole ? cardName(text) : msg(text)
-}
 
 function literal(value: Message | number | string | undefined) {
   if (!value || typeof value !== 'object') return
@@ -45,7 +40,7 @@ export function historicalLogPhrase(text: string, parent?: Message, slot?: strin
         : named('gain {credits}', { credits: named('{n} credits', { n: amount }) })
       return joinMessages([cardName(gain[1]), phrase])
     }
-    return resultLabel(text)
+    return recordedWinMessage(text)
   }
   if (parent.key !== '@join' || parent.args?.separator !== ' · ') return
   const first = parent.args[0]
@@ -54,7 +49,7 @@ export function historicalLogPhrase(text: string, parent?: Message, slot?: strin
   if (slot === '1' && literal(first) === 'Puzzle' && puzzleTitles.has(text)) return msg(text)
   if (slot === '1' &&
       (first.key === 'Corp wins' || first.key === 'Runner wins' || (first.key === '{0} wins' &&
-        ['Corp', 'Runner'].includes(literal(first.args?.[0]) ?? '')))) return resultLabel(text)
+        ['Corp', 'Runner'].includes(literal(first.args?.[0]) ?? '')))) return recordedWinMessage(text)
   if (slot === '1' && first.key === 'Scouted {server}') {
     const server = literal(first.args?.server)
     if ((server === 'HQ' && scoutingPlans.has(text)) || (server === 'R&D' && text === 'Main ice')) return msg(text)

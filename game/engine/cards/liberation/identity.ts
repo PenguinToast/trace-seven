@@ -34,6 +34,7 @@ export const thunderboltSub: Effect = risk({ end: 'unless', trash: true }, funct
 const thunderbolt = namedSub(['thunderbolt_armaments_peace_through_power', 'granted'], {
   ...labeled(msg('End the run unless the Runner trashes an installed card')),
   native: false, origin: 'run', effect: thunderboltSub,
+  during: (child, ice) => child.trash || child.choice === 'trash-to-continue-run' && Reflect.get(child.selection, 'ice') === ice,
 })
 
 const nuvem: Effect = orderAs(g => g.corp.deck.length ? undefined : 'unavailable', function* (g, p) {

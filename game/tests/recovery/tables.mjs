@@ -54,7 +54,6 @@ function counters(id) {
   return result
 }
 
-
 function drive(g, target, branch = 0, prefer = () => false) {
   let started = false
   for (let i = 0; !g.winner && i < 35; i++) {
@@ -75,6 +74,17 @@ function drive(g, target, branch = 0, prefer = () => false) {
     const a = initial || actions.find(prefer) || (!actions.some(pass) && branch && actions.length > 1 ? actions[1] : top)
     g.apply(side, a.key)
   }
+}
+
+// All six printed ice trash restrictions, including both choices on a
+// successful Winchester trace and the optional Trojan trash when Bumi rezzes.
+for (const id of ['tyr', 'hammer', 'winchester', 'bumi_1_0', 'attini']) {
+  const g = table('runner', p => {
+    p.servers[0].ice = [pick(id, id !== 'bumi_1_0')]
+    p.corp.scored = []
+    p.rig = ['cleaver', 'daily_casts', 'mantle', 'hermes', 'buffer_drive', 'leech', 'monkeywrench']
+  }, g => { g.rig.at(-1).host = g.servers.find(s => s.id === 'hq').ice[0] })
+  drive(g, run('hq'), 0, a => a.kind === 'rez')
 }
 
 for (const [id, rule] of Object.entries(registry)) {
@@ -322,3 +332,91 @@ drive(table('runner', p => {
   p.corp.scored = ['project_yagi_uda']
   p.servers[3].root.push(pick('tranquility_home_grid'))
 }, g => { g.corp.scored[0].counters.agenda = 1 }), run('remote2'), 0, use('project_yagi_uda'))
+
+// Second accesses, extra costs and optional hosts require specific hands,
+// legal alternatives or prior successes at more than one central server.
+drive(table('runner', p => {
+  p.flags = { 'success:hq': 1, 'success:rd': 1, 'success:archives': 1 }
+  p.runner.hand = ['deep_dive']
+}), play('deep_dive'))
+
+drive(table('runner', p => {
+  p.servers[1].ice = []
+  p.rig = [pick('wake_implant_v2a_jrj', false, { power: 2 })]
+}), run('rd'))
+
+drive(table('runner', p => {
+  p.runner.hand = ['dr_nuka_vrolyck']
+  p.rig = ['hackerspace']
+}), play('dr_nuka_vrolyck'))
+
+drive(table('runner', p => {
+  p.servers[1].ice = []
+  p.corp.identity = 'poetri_luxury_brands_all_the_rage'
+  p.corp.hand = ['manegarm_skunkworks']
+}), run('rd'), 0, a => a.server === 'rd')
+
+drive(table('runner', p => {
+  p.runner.hand = ['bravado']
+  p.clicks = 2
+  p.servers = [{ id: 'remote1', ice: ['palisade'], root: [pick('cold_site_server', true, { power: 2 })] }]
+}), play('bravado'))
+
+drive(table('corp', p => {
+  p.corp.hand = ['flood_the_market']
+  p.servers[2].ice = ['tree_line']
+}), play('flood_the_market'))
+
+drive(table('corp', p => {
+  p.corp.discard = ['piranhas', 'tithe']
+  p.corp.hand = ['reanimation_protocol']
+}), play('reanimation_protocol'))
+
+// These runs reach their next decision only with a particular second
+// card or opposing answer (forced encounters, copied arrows and rez costs).
+for (const id of ['hafrun', 'lycian_multi_munition', 'bloop', 'konjin', 'mycoweb', 'tithe']) {
+  const g = table('runner', p => {
+    p.servers[0].ice = [pick(id, ['konjin', 'mycoweb'].includes(id))]
+    if (id === 'bloop') p.servers[1].ice = ['echo', 'bloop']
+    if (id === 'mycoweb') p.servers[1].ice = [pick('tithe', false), 'tithe', 'diviner']
+    if (id === 'tithe') p.corp.identity = 'thunderbolt_armaments_peace_through_power'
+  })
+  drive(g, run('hq'), 0, a => a.kind === 'rez' ||
+    (g.decisionState().choice.choose === 'install-ice-from-archives' && a.mode === 'decline') ||
+    (g.actingSeat === 'runner' && a.mode === 1))
+}
+
+for (const id of ['letheia_nisei', 'ganked', 'nanisivik_grid']) {
+  const g = table('runner', p => {
+    p.servers[2].root.push(pick(id, id !== 'ganked'))
+    p.servers[2].ice = ['tithe']
+  }, g => {
+    if (id === 'nanisivik_grid') g.corp.discard[0].faceup = false
+  })
+  drive(g, run('remote1'), 0, a => a.id === id || (g.actingSeat === 'runner' && a.mode === 1))
+}
+
+for (const id of ['mystic_maemi', 'paladin_poemu', 'trickster_taka']) {
+  drive(table('runner', p => {
+    p.rig = [pick(id, false, { credit: 3 }), 'daily_casts']
+  }), end)
+}
+
+drive(table('corp', p => {
+  p.corp.hand = ['business_as_usual']
+  p.rig = [pick('leech', false, { virus: 3 }), pick('fermenter', false, { virus: 1 })]
+}), play('business_as_usual'), 1)
+
+drive(table('runner', p => {
+  p.rig = ['cookbook']
+  p.runner.hand = ['leech']
+}), play('leech'))
+
+drive(table('corp', p => {
+  p.rig = ['the_nihilist', pick('leech', false, { virus: 2 }), pick('fermenter', false, { virus: 2 })]
+}), end)
+
+drive(table('corp', p => {
+  p.corp.hand = ['unleash']
+  p.servers[0].ice = [pick('tithe', false), pick('palisade', false)]
+}), play('unleash'))

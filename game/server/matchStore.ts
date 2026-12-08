@@ -179,6 +179,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       checkPlayable(game)
       if (legacy) validateBoundary(game, game.decisionState())
     }
+    if (parent < 0 && !legacy) game?.endLegacyVerification()
     const digest = legacy ? game?.recoveryDigest() : undefined
     const previous = legacy || parent < 0 ? undefined :
       cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent, cached)

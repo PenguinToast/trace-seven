@@ -2,7 +2,7 @@ import { reply, type Activity, type Position, mechanic, domainQuestion } from '.
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
-import { discardEvents } from '../registry.ts'
+import { ruleIndex } from './ruleIndex.ts'
 import type { Side, View } from '../types.ts'
 import { registry, promptFields, hintFields, choiceValue, sourcePiece, duringRun, type Decision, type Effect, type Flow, type Piece } from './api.ts'
 import { noteOccurrence } from './turnHistory.ts'
@@ -71,7 +71,7 @@ export function verifyMatchedAbility(ability: Pending) {
 // A single batch can contain different events (e.g. break and fullBreak).
 function eventSources(g: Match, common: Piece[], event: string, retained?: Piece[]) {
   const persistent = g.run?.persistent
-  const searchDiscards = discardEvents.has(event)
+  const searchDiscards = ruleIndex().discardEvents.has(event)
   if (!persistent && !searchDiscards && !retained?.length) return common
 
   const sources = common.slice()
@@ -89,7 +89,7 @@ function eventSources(g: Match, common: Piece[], event: string, retained?: Piece
 // A conservative query for events emitted by a nested effect. Even a
 // currently false "when" may match later. Don't inspect private discards.
 export function observes(g: Match, event: string, delayed: Piece[], target?: Piece) {
-  if (discardEvents.has(event)) return true
+  if (ruleIndex().discardEvents.has(event)) return true
   const sources = eventSources(g, g.activeCards(), event)
   sources.push(...delayed)
   if (g.run?.flags.useSource && g.run.source) sources.push(g.run.source)

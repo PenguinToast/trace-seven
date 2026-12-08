@@ -3,12 +3,13 @@ import { publishRez } from '../../effects.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
-import { choiceLabel, lycianKinds, lycianSets } from '../../gameplayMessages.ts'
+import { choiceLabel, primaryIceKinds, primaryIceSets } from '../../gameplayMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, RezPayment, Run, Site } from '../../api.ts'
 import {
+  arrow,
   adv,
   attacked,
   click,
@@ -31,6 +32,8 @@ import {
   tag,
   threat,
   trash,
+  trashProgram,
+  trashResourceOrHardware,
   trashHandFor,
   trashNonSpecialist,
   upAll,
@@ -157,7 +160,7 @@ export const iceCards: Record<string, Definition> = {
     demandsRunnerClicks: (g, p) => g.subtype(p, 'code gate'),
     rezMarkPrefix: 'gained:',
     choice: (_g, p) => {
-      const types = lycianKinds.filter(t => p.marks['gained:' + t])
+      const types = primaryIceKinds.filter(t => p.marks['gained:' + t])
       if (types.length) return { value: joinMessages(types.map(t => msg(t)), ' + '), effect: msg('Gains these subtypes until derezzed.') }
     },
     rez: function* (g, p) {
@@ -171,7 +174,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       multi('code gate', loseClickAndCredit),
-      multi('sentry', trash('program')),
+      multi('sentry', trashProgram),
       multi('barrier', gainThen(1, end)),
     ],
   },
@@ -189,7 +192,7 @@ export const iceCards: Record<string, Definition> = {
         return yield* cloudEaterOnEncounterEndChoice({ g, p })
       }),
     },
-    subs: [trash(), tag(2), net(3)],
+    subs: [trash, tag(2), net(3)],
   },
   tributary: {
     turnLimits: [turnLimit('Move ice', g => g.flags.runs)],
@@ -203,9 +206,9 @@ export const iceCards: Record<string, Definition> = {
       },
     },
     subs: [
-      function* (g, p) {
+      arrow(function* (g, p) {
         return yield* tributaryRule.resolve({ g, p, arrow: 1 }, mayDraw()(g, p))
-      },
+      }, child => !!child.card || child.install || child.choosing('install-ice-from-hq', 'different-server')),
       upAll(2),
     ],
   },
@@ -244,7 +247,7 @@ export const iceCards: Record<string, Definition> = {
       is(t, 'killer')
         ? Infinity
         : 1 + g.run!.subs.filter((s) => s.native && s.broken && is(s.by, 'killer')).length,
-    subs: [tag(), trash('resource-or-hardware'), trashNonSpecialist],
+    subs: [tag(), trashResourceOrHardware, trashNonSpecialist],
   },
   logjam: {
     advanceable: true,
@@ -311,15 +314,15 @@ const lycianMultiMunitionRezChoice = ask({ card: 'lycian_multi_munition', choose
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('Choose ice subtypes'),
-    lycianSets.map(types => ({
+    primaryIceSets.map(types => ({
       value: types.toSorted().join('/'), ...choiceLabel({ kind: 'iceTypes', types }),
     })),
     p,
   ),
   function* ({ g, p }, answer): Flow {
-    const types = lycianSets[answer]
+    const types = primaryIceSets[answer]
     g.log(L.line('corp', 'ice', L.text('{card} gains {types}', { card: L.card(p.card.title), types: L.join(types.map(type => L.msg(type)), ', ') })))
-    for (const name of lycianKinds) p.marks['gained:' + name] = Number(types.includes(name))
+    for (const name of primaryIceKinds) p.marks['gained:' + name] = Number(types.includes(name))
   })
 
 const cloudEaterOnEncounterEndChoice = ask({ card: 'cloud_eater', choose: 'trash-tags-or-damage' },
@@ -335,7 +338,7 @@ const cloudEaterOnEncounterEndChoice = ask({ card: 'cloud_eater', choose: 'trash
     'mode',
   ),
   function* ({ g, p }, n): Flow {
-    if (n === 0) yield* trash()(g, p)
+    if (n === 0) yield* trash(g, p)
     else if (n === 1) yield* g.tag(2, true, p)
     else yield* g.damage(3, 'net', p, true)
   })
@@ -356,7 +359,7 @@ const tributaryOnRunStartConfirm = ask({ card: 'tributary', choose: 'move-to-out
 const tributaryRule = cardRule('tributary', function* ({ g, p }: CardContext & { arrow: 1 }): Flow {
   return yield* tributarySubsTarget({ g, p })
 }, (child, state) =>
-  (child.choice === 'draw' && child.selection.p === state.p || child.draw) && { arrow: 1 })
+  child.firing && (child.choice === 'draw' && child.position.choice.mechanic === 'ice' && child.selection.p === state.p || child.draw) && { arrow: 1 })
 
 const tributarySubsTarget = ask({ card: 'tributary', choose: 'install-ice-from-hq' },
   ({ g, p }: CardContext) => g.pick(

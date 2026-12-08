@@ -1,3 +1,4 @@
+import { sequentialRecycle } from '../../legacy/recycle.ts'
 import { reply, ask, publish } from '../../effects.ts'
 import { msg, type Message } from '../../messages.ts'
 import type { Side } from '../../../types.ts'
@@ -103,7 +104,7 @@ export function shuffleIntoRD<D extends Source>(id: string, zone: 'hand' | 'disc
   return function* (data: D): Flow<Piece[]> {
     const { g, p } = data
     // The two legacy rules moved each card before asking for the next.
-    if (g.replayRule === 'sequential-recycle' && (p.id === 'sprint' || p.id === 'spin_doctor')) {
+    if (g.replayRule === 'sequential-recycle' && sequentialRecycle(p.id)) {
       const { count, optional } = options(data)
       return yield* recycleNext({ g, p, zone, count, optional: !!optional, targets: [] })
     }

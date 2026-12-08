@@ -9,12 +9,25 @@ import { cards } from '../catalog.ts'
 import { catalog } from '../engine/effects.ts'
 import { subroutineDefinitions } from '../engine/encounterSubs.ts'
 
+// Start with an empty module cache. Following the real import graph also
+// catches a pack pulled in indirectly by a shared utility or re-export.
+execFileSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', `
+  import { registerHooks } from 'node:module'
+  registerHooks({ resolve(specifier, context, next) {
+    const result = next(specifier, context)
+    if (result.url.includes('/engine/cards/') || result.url.endsWith('/registry.ts'))
+      throw Error('The core must load without card implementations: ' + context.parentURL + ' imports ' + specifier)
+    return result
+  } })
+  await import('./engine/match.ts')
+`], { stdio: 'inherit' })
+
 // Keep these outside the capture tool. A rule fix can update reviewed
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
-  'recovery/coverage.json': 'ec4ea9da1a7392fdce11dad96c082d1bfc2b9cbc3fc89184eaee7e27a21a7892',
-  'recovery/positions.br': 'd14a5b4b2b6cbdefd377e856b785f8824cd93b8746786abd97cf740989402882',
-  'recovery/cases.json': 'c8b3f31a8e4e50b146108269636ba7a8768f40dc40002d0582ba8acd6311033a',
+  'recovery/coverage.json': 'd20b5e369fe33af67b73d4b94d5b8cde11128db945e3a0e79c7af598827d4ebb',
+  'recovery/positions.br': '6c6bb06e20259c615b03cb554a6dc897f60ac4a8d1da16f536cde108aa2b7790',
+  'recovery/cases.json': '27e09424b510750cb9c9127fc57b7313f3dfd01a3d20e690fa4d82dd41512588',
   'server/printIds.json': 'bafd13c3ea36c67e3609b51455dc7f96a216be4a1f52d155fb107484c13e54ca',
 }
 for (const [path, digest] of Object.entries(reviewed)) {
@@ -159,9 +172,25 @@ function privateRegistry(node) {
   return executable(values)
 }
 
+// Check actual print IDs and names, including future packs. Historical
+// caption conversion keeps its own frozen vocabulary. A choice or verb
+// (e.g. the Heist action “extract”) can share a spelling with a card.
+const cardNames = new Set(Object.values(cards).flatMap(card => [card.id, card.title]))
+function printedBranch(node) {
+  if (ts.isPropertyAccessExpression(node) && cardNames.has(node.name.text))
+    return ['registry', 'cards', 'winLabels'].includes(node.expression.getText())
+  if (!ts.isStringLiteralLike(node) || !cardNames.has(node.text)) return false
+  const parent = node.parent
+  if (ts.isCaseClause(parent)) return parent.parent.parent.expression.getText() !== 'mode'
+  if (ts.isCallExpression(parent)) return ['cardName', 'L.card', 'msg', 'L.msg'].includes(parent.expression.getText())
+  return ts.isBinaryExpression(parent) || ts.isElementAccessExpression(parent) || ts.isArrayLiteralExpression(parent)
+}
+
 let count = 0, questions = 0
 for (const file of files) {
-  if (file === join('engine', 'effects.ts')) continue
+  const core = file.startsWith('engine' + sep) && !file.startsWith(join('engine', 'cards') + sep) &&
+    !/^(legacy|historicalActions|replayPhraseMap|replayLogPhrases)/.test(file.slice('engine/'.length))
+  const engineInternals = file === join('engine', 'effects.ts')
   const printed = file.startsWith(join('engine', 'cards') + sep) && !file.startsWith(join('engine', 'cards', 'shared') + sep)
   const source = program.getSourceFile(file)
   function reject(node, message) {
@@ -178,6 +207,8 @@ for (const file of files) {
     }
   }
   function visit(node) {
+    if (core && printedBranch(node)) reject(node, 'Move printed behavior and wording to the owning rule.')
+    if (engineInternals) return ts.forEachChild(node, visit)
     if (ts.isYieldExpression(node)) {
       count++
       if (!tailDelegation(node)) reject(node, 'Only a domain resolution can own work across a decision.')

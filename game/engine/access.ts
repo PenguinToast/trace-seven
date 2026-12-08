@@ -591,7 +591,7 @@ const access = mechanic('access', function* (data: AccessProgress): Flow {
 }, (child, state) =>
   'event' in state ? child.event === state.event :
   state.method === 'tool' ? child.source === state.tool && child.ability :
-  !state.paid ? state.method === 'trash' ? child.pays('runner', state.p, undefined, 'trash') :
-    child.funding ? child.funding.stealFee === true && child.funding.side === 'runner' && child.funding.amount === state.creditCost :
+  !state.paid ? state.method === 'trash' ? child.pays('runner', state.p, state.creditCost ?? undefined, 'trash') :
+    child.funding ? child.funding.purpose === 'steal' && child.funding.amount === state.creditCost :
     child.controller === 'corp' ? child.event === 'payment' : child.mechanic === 'steal-fee' :
   state.method === 'steal' ? child.agenda : child.trash)

@@ -1,7 +1,7 @@
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
-import { choiceLabel, choiceText } from '../../gameplayMessages.ts'
+import { lampadesTrash } from './text.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -39,8 +39,7 @@ export const programCards: Record<string, Definition> = {
             {
               kind: 'choice',
               creditCost: cost,
-              ...choiceLabel({ kind: 'lampades', cost, compact: false }),
-              pickVerb: choiceText({ kind: 'lampades', cost, compact: true }),
+              ...lampadesTrash(cost),
               exec: function* () {
                 return yield* lampadesRule.resolve({ g, p, cost, t }, g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' }))
               },

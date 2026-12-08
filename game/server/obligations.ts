@@ -4,8 +4,6 @@ import { allocatedBid, validatePrintedRules } from '../engine/cards/shared/print
 import { validateAllocation, type Allocation } from '../engine/payments.ts'
 import { checkInterruption, projectDecision, type Ability, type Activity, type Owner, type Position } from '../engine/effects.ts'
 import { decisionKind, type Choice } from '../engine/decisionIdentity.ts'
-import { checkAllocation } from './resolutionChecks.ts'
-import { checkRezBoundary } from '../engine/rez.ts'
 import { basicSource } from '../engine/resources.ts'
 import { restoreReaction } from '../engine/reactions.ts'
 import type { Match } from '../engine.ts'
@@ -72,10 +70,8 @@ export function validateBoundary(game: Match, position: Position, loading = fals
   expect(!loneBid || bidding, 'unfinished psi bid')
   expect(paying === (loneBid ? !!(selection as Data).outerBids : !!game.sealedBids), 'psi commitments')
   if (bidding && !loneBid) expect(!(selection as Data).outerBids, 'uncommitted psi bid')
-  checkRezBoundary(position)
-  checkAllocation(position)
   validatePrintedRules(game, position)
-  if (choice.choose === 'funding-source') validateAllocation(selection as Allocation)
+  if (choice.choose === 'funding-source') validateAllocation(selection as Allocation, active.at(-1)?.owner)
   if (!loading) checkEdges()
   validateFiredParents(game, position)
   return implied

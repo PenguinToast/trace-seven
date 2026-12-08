@@ -122,11 +122,11 @@ The database payload and portable download each use version 3. The private engin
 
 Future play uses the installed rules. Changing Smart timing affects future stops. Rewording prompts, moving helpers and changing how Konjin starts its encounter leave the pending bid intact. A fix to the calculation that runs after the bid takes effect when the player answers. Already paid costs and earlier logged results stay as recorded.
 
-For example, Týr’s second arrow can stop while trashing a program. Its printed rule awards the credits after the trash settles. The enclosing subroutine requires exactly one matching Týr ability at that point. A missing or duplicated ability would change the payout even with identical prompts. A copied arrow retains its printed identity and the actual firing instance.
+For example, [Týr’s second arrow](engine/cards/ashes/ice.ts) can stop while trashing a program. The printed arrow supplies the mandatory choice and its targeting restrictions. The position identifies the choice without repeating mutable flags for optionality and card type. Its printed rule awards the credits after the trash settles. The enclosing subroutine requires exactly one matching Týr ability at that point. A missing or duplicated ability would change the payout even with identical prompts. A copied arrow retains its printed identity and the actual firing instance.
 
 Every registered resolution checks its [direct interruption](engine/interruption.ts). The [codec](server/obligations.ts) checks each relationship from the inside out and stores a fact only once when the child determines it. [Printed rules](engine/cards/shared/printed.ts) check the controller, source and commitments. Complete saves also require an enclosing action or turn. The writer, live reader, preflight and historical converter all enforce these requirements. An isolated test can exercise a rule without a whole turn.
 
-A divided [payment](engine/payments.ts) saves each allocation, including zero, and an ordered list of remaining sources starting with the one on offer. Each physical copy has its own identifier. Reordering the installed cards cannot change which Mantle pays. Reopening recomputes eligibility and balances, checks fixed precedence and rejects a repeated, missing or ineligible source. Damage prevention likewise keeps its offered order. During legacy conversion the acting seat’s recorded view supplies the original order. A conflict with the reconstructed choices or sources blocks conversion.
+A divided [payment](engine/payments.ts) saves each allocation, including zero, and an ordered list of remaining sources starting with the one on offer. Each physical copy has its own identifier. Reordering the installed cards cannot change which Mantle pays. Reopening recomputes eligibility and balances, checks fixed precedence and rejects a repeated, missing or ineligible source. The kind of cost determines the applicable terms. The debit uses the controller of the enclosing effect. A Runner who activates Self-modifying Code during a run therefore cannot trigger GameNET by paying for that ability. Damage prevention likewise keeps its offered order. During legacy conversion the acting seat’s recorded view supplies the original order. A conflict with the reconstructed choices or sources blocks conversion.
 
 A helper refactor can split or inline a function without changing the position. Changing what a saved quantity means, removing an ability or reassigning a printed arrow requires a compatible reader or migration for the affected positions. Check each playable rewind ancestor as well as the head. An invalid position blocks recovery even if its prompt would still look correct.
 
@@ -201,6 +201,8 @@ The [v3 format](protocol.ts) pairs each play with its visible result. The header
 
 The [backfill](server/backfillPlayback.ts) converts pre-v2 and v2 snapshots directly to v3 in one pass. Some old report branches contain a bare two-seat board. These remain watchable, and the lack of a private digest blocks conversion if such a position is needed for live play. It promotes captions in memory and writes the new frame and any updated decision metadata together. Skip the standalone v2 promotion command when upgrading to v3.
 
+The [old input reader](server/legacy/recording.ts) and [v2 digest projection](engine/legacy/recovery.ts) preserve how the old engine recorded a decision, including the original Saisentan type order. The v3 writer skips the old digest. A cold v3 load reads position data directly.
+
 The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
 
 The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. In a both-seats replay, the move identifies the acting player even when the board faces the other side. An abbreviated or ambiguous choice keeps its original wording. Re-export a downloaded tape to keep the upgraded messages in the file.
@@ -209,19 +211,19 @@ When the server exports a selection or a trigger order, it preserves the whole r
 
 ### Production conversion scope · December 7, 2026
 
-The release candidate read small repeatable-read pages from production while play continued. All 22,007 retained frames across 319 games were compact v2. Another 749 step rows had already been pruned. The latest saved rules release was 181.
+The release candidate read small repeatable-read pages from production while play continued. All 22,381 retained frames across 322 games were compact v2. Another 750 step rows had already been pruned. The latest saved rules release was 181.
 
 | Match class | Games | Preflight |
 | --- | ---: | --- |
-| Unfinished, including one live Heist | 87 | Live head plus eligible ancestors |
-| Finished and rewindable | 213 | Eligible ancestors only |
+| Unfinished, including one live Heist | 88 | Live head plus eligible ancestors |
+| Finished and rewindable | 215 | Eligible ancestors only |
 | Other finished games with rewind closed | 3 | Playback |
 | Completed Heist | 15 | Playback |
 | Abandoned Heist | 1 | Playback |
 
-The candidate checked the original branches, applied the converter’s plan to in-memory copies, checked the resulting v3 branches and planned a second conversion. All 87 live heads and 19,861 eligible ancestors passed. No game was blocked or demoted to playback only. The second pass proposed zero updates. Encoded frames, input keys and decision labels totaled 75,753,651 bytes before conversion and 18,805,789 bytes afterward, a 75.2% reduction. This excludes database indexes, page overhead and write-ahead logs.
+The candidate checked the original branches, applied the converter’s plan to in-memory copies, checked the resulting v3 branches and planned a second conversion. All 88 live heads and 20,232 eligible ancestors passed. No game was blocked or demoted to playback only. The second pass proposed zero updates. Encoded frames, input keys and decision labels totaled 77,044,516 bytes before conversion and 19,158,325 bytes afterward, a 75.1% reduction. This excludes database indexes, page overhead and write-ahead logs.
 
-Of 300 playable branches, 141 would refresh keys at one or more decisions, including 109 finished games. Only 19 live heads would refresh, with no changes to the acting seat, choice identities or order. Historical ancestors included 16 changed choice sets. Fresh keys reject clicks on obsolete offers.
+Of 303 playable branches, 141 would refresh keys at one or more decisions, including 109 finished games. Only 19 live heads would refresh, with no changes to the acting seat, choice identities or order. Of the 3,018 refreshed ancestors, 16 included changed choice sets. Fresh keys reject clicks on obsolete offers.
 
 The scan contained no retained off-branch or reported frames and no pending split funding or multi-source damage prevention. Local tests cover those cases, legacy formats, rollback and intervening writes. No production writes or deployment occurred. The rolling scan did not exercise production locks. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
 
@@ -263,7 +265,7 @@ A nonzero `busy` or `invalid` count sets exit status 1. Retry busy matches and i
 
 ### Retiring the legacy path
 
-After all databases pass and deployment and rollback builds can read and write v3, retire the rollout bridge, old database readers and writer, input replay for recovery, historical adapter and conversion commands together. Keep a compatible migration image for older backups. Preserve support for the stored playback-only positions, pruned captions, legacy move messages, older client RPCs, imported files and bookmarked move indexes. Those formats have independent lifetimes.
+After all databases pass and deployment and rollback builds can read and write v3, retire the rollout bridge, old database readers and writer, input replay for recovery, historical adapter and conversion commands together. Remove the database compatibility modules under `server/legacy` and `engine/legacy` and their callers at that point. Keep a compatible migration image for older backups. Preserve support for the stored playback-only positions, pruned captions, legacy move messages, older client RPCs, imported files and bookmarked move indexes. Those formats have independent lifetimes.
 
 ## Compression
 

@@ -1,3 +1,7 @@
+import { cardName, msg } from './engine/messages.ts'
+
+const cardWins = { superdeep_borehole: 'Superdeep Borehole' } as const
+
 // The rules decide how the game ended. A display caption can add details
 // such as the name of a breached server without changing that decision.
 export const winLabels = {
@@ -12,13 +16,18 @@ export const winLabels = {
   missionBreach: 'Mission failed',
   missionDeadline: 'Mission failed · Six o’clock',
   jeitinho: 'Three assassination agendas',
-  superdeep_borehole: 'Superdeep Borehole',
+  ...cardWins,
   projectScored: 'Project scored',
   jobComplete: 'Job complete',
   bonusSecured: 'Bonus secured',
   lockdown: 'Lockdown',
 } as const
 export type WinCondition = keyof typeof winLabels
+export function winMessage(condition: WinCondition) {
+  const title = winLabels[condition]
+  return Object.hasOwn(cardWins, condition) ? cardName(title) : msg(title)
+}
+
 export type Result = { winCondition?: WinCondition; reason?: string }
 
 // Older replays, match summaries and campaign journals saved only the
@@ -26,6 +35,11 @@ export type Result = { winCondition?: WinCondition; reason?: string }
 const recorded = new Map<string, WinCondition>(
   Object.entries(winLabels).map(([id, label]) => [label, id as WinCondition]),
 )
+export function recordedWinMessage(text: string) {
+  const condition = recorded.get(text)
+  return condition && winMessage(condition)
+}
+
 export function winCondition(result: Result | string | undefined): WinCondition | undefined {
   if (typeof result !== 'string' && result?.winCondition) return result.winCondition
   const value = typeof result === 'string' ? result : result?.reason

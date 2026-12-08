@@ -166,7 +166,8 @@ const placement = mechanic('installation', function* (data: Installation): Flow 
       return yield* placeRunnerCard(data)
   }
 }, (child, state) =>
-  'event' in state ? !!child.game.heistEffects && child.draw : state.cost === 'credits' ? child.paying : child.trash)
+  'event' in state ? !!child.game.heistEffects && child.draw :
+  state.cost === 'credits' ? child.pays(state.p.owner, state.p, 'fee' in state ? state.fee : undefined, 'install') : child.trash)
 
 function* prepareCost(data: AtSite): Flow {
   const { g, p, site, discount, split } = data

@@ -22,12 +22,15 @@ export function encounterAbility(g: Game, ice: Piece) {
 export const printed = (p: Piece) =>
   p.owner === 'runner' && p.zone === 'installed' && !p.faceup ? undefined : p.card
 
+export const reverseIdentity = (p: Piece) =>
+  p.marks.face ? registry[p.id]?.reverseIdentity : undefined
+
 export function hasPrintedType(p: Piece | undefined, type: string) {
   const card = p && printed(p)
-  return card?.type === type || !!card?.subtypes.includes(type)
+  return card?.type === type || !!p && sub(p, type)
 }
 
-export const sub = (p: Piece, t: string) => !!printed(p)?.subtypes.includes(t)
+export const sub = (p: Piece, t: string) => !!(reverseIdentity(p) ?? printed(p))?.subtypes.includes(t)
 export const title = (p: Piece) => p.card.title
 // Resolved prevention by a public card may leave no balance or zone change.
 export function prevented(g: Game, p: Piece, effect: L.Message, side = p.owner, intercept?: 'endRun' | 'encounter') {

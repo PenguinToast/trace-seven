@@ -1,5 +1,5 @@
 import { cards, decks, fixedList, type Card } from '../catalog.ts'
-import { rezBluffs } from '../registry.ts'
+import { ruleIndex } from './ruleIndex.ts'
 import type { Side } from '../types.ts'
 import type { Decision, Game, Option, Piece } from './api.ts'
 import type { Policy, Stop } from './timing.ts'
@@ -9,7 +9,7 @@ import { def } from './pieces.ts'
 import { accessRoots, approachServers, breachServers, hasCentralReplacement, mayAccess, maySteal } from './approach.ts'
 import { central } from './state.ts'
 import { beforeVirusCashOut, beforeVirusTrigger, hasPurgeEffect } from './purge.ts'
-import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
+import { newlyFundedDamage } from './damageThreats.ts'
 
 const facedown = (p: Piece) => !p.rezzed && !p.faceup
 export const hiddenRoot = (g: Game) => g.servers.some(s => s.root.some(facedown))
@@ -37,7 +37,7 @@ function couldFundRez(g: Game, card: Card) {
 // Do not inspect installed identities, the deck or private credit choices.
 function purgeBluff(g: Game) {
   const slots = g.servers.reduce((n, s) => n + s.root.filter(facedown).length, 0)
-  return slots > 0 && rezBluffs.purge.some(card => possibleDefense(g, card) &&
+  return slots > 0 && ruleIndex().rezBluffs.purge.some(card => possibleDefense(g, card) &&
     (couldFundRez(g, card) || slots > 1 || g.activeCards('corp').some(p => def(p).fundsRez)))
 }
 
@@ -77,11 +77,11 @@ function boardStop(g: Game, side: Side, window: Stop) {
   if (side === 'runner') return window === 'encounter-ice' && !!r?.subs.some((s) => !s.broken && !s.fired)
   if ((window === 'initiation' || window === 'inward') && r?.position && !central(r.server))
     return !!nextIce(g)?.rezzed && g.servers.some(s => s.id === r.server && s.root.some(facedown)) &&
-      rezBluffs.beforeApproach.some(card => possibleDefense(g, card))
+      ruleIndex().rezBluffs.beforeApproach.some(card => possibleDefense(g, card))
   if (window === 'approach-ice' && r?.ice) {
     const ice = r.ice
     if (!ice.rezzed) return true
-    return rezBluffs.atIce.some(({ card, from, useful }) => {
+    return ruleIndex().rezBluffs.atIce.some(({ card, from, useful }) => {
       const slot = from === 'remote' ? hiddenRemote(g) : g.servers.some(s =>
         s.id === (from === 'ice' ? ice.server : r.server) && s[from].some(facedown))
       return slot && possibleDefense(g, card) && couldFundRez(g, card) && useful(g, ice)
@@ -90,12 +90,12 @@ function boardStop(g: Game, side: Side, window: Stop) {
   if (window === 'start-window') return g.active === 'corp' ? hiddenRoot(g) : beforeVirusTrigger(g) && purgeBluff(g)
   if (window === 'response') return beforeVirusCashOut(g) && purgeBluff(g)
   if (window === 'end-window' && g.active === 'runner')
-    return rezBluffs.afterDiscard.some(useful => useful(g))
+    return ruleIndex().rezBluffs.afterDiscard.some(useful => useful(g))
   if (window === 'approach-server') {
     const approaching = approachServers(g)
     return g.servers.some(s => approaching.includes(s.id) && s.root.some(facedown)) ||
       accessRoots(g).some(s => s.root.some(facedown)) ||
-      (hiddenRoot(g) && publicSteal(g) && rezBluffs.beforeSteal.some(card => possibleDefense(g, card)))
+      (hiddenRoot(g) && publicSteal(g) && ruleIndex().rezBluffs.beforeSteal.some(card => possibleDefense(g, card)))
   }
   return false
 }

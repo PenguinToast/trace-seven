@@ -2,11 +2,10 @@ import { cardName, english, joinMessages, labeled, msg, serverName, type Message
 import * as L from './logMessages.ts'
 /** Native generators run one obligation at a time. The named stages
  * registered below carry the game forward across decision boundaries. */
-import { createHash, createHmac } from 'node:crypto'
-import { winLabels, type WinCondition } from '../outcomes.ts'
+import { createHash, createHmac, type Hash } from 'node:crypto'
+import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
 import { cards, type Deck } from '../catalog.ts'
-import { supported } from '../registry.ts'
-import { amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
+import { registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
@@ -74,11 +73,11 @@ import {
   passedInstallBeforeTurn, samePurge, changedBeforeAction, passAtRunnerStart,
 } from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
-import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
+import { newlyFundedDamage } from './damageThreats.ts'
 import { offerKey, pricedChoice, publicMode, semanticId, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 import { TimingRoute, wireOrder, type PendingTiming, type ReplayInput } from './replay.ts'
-import { pendingState, runState, siteState, stateDigest } from './recovery.ts'
+import { pendingState, runState, siteState, stateDigest } from './legacy/recovery.ts'
 
 const noop = function* () {}
 const responseControl = (key: string) => key === 'respond' || key.startsWith('respond/')
@@ -211,6 +210,7 @@ export class Match implements Game {
   private uidIndex = 0
   private generation = 0
   private effectSide?: Side
+  get effectController() { return this.effectSide }
   effectSource?: Piece
   private firingIce?: Piece
   private transitions = 0
@@ -243,13 +243,14 @@ export class Match implements Game {
   private turnPasses?: TurnPasses
   private windowDepth = 0
   readonly installs: InstallState = { lastRemote: 0, pending: new Set() }
-  // Legacy verification commits the inputs to nested effects without
-  // retaining a second transcript.
-  private answers = createHash('sha256')
-
-  // Only the one-time backfill needs the old incremental commitment on
-  // both sides of a historical fork. New positions hash their state directly.
-  copyLegacyAnswers(from: Match) { this.answers = from.answers.copy() }
+  // The overlap writer is selected after the opening deal. Once a game
+  // uses v3, stop computing v2 answers and RNG commitments altogether.
+  private answers?: Hash = createHash('sha256')
+  endLegacyVerification() { this.answers = undefined }
+  copyLegacyAnswers(from: Match) {
+    if (!from.answers) throw Error('Missing v2 answer history')
+    this.answers = from.answers.copy()
+  }
   // An explicit flow drives opening deals and isolated rule sequences.
   // Between live decisions only the pending domain effects remain.
   private program?: Flow
@@ -339,7 +340,7 @@ export class Match implements Game {
         .readUInt32LE(0)
     } while (v >= 4294967296 - (4294967296 % n))
     if (visible) this.disclose()
-    this.answers.update(JSON.stringify(['random', n, v % n]))
+    this.answers?.update(JSON.stringify(['random', n, v % n]))
     return v % n
   }
   shuffle(side: Side, batch?: ShuffleBatch | 'opening') {
@@ -355,7 +356,7 @@ export class Match implements Game {
     this.transcript.shuffle(side, this.resources.publicSource, batch)
   }
   private makePiece(id: string, owner: Side, zone = 'deck'): Piece {
-    if (!supported.has(id)) throw Error('Unsupported card: ' + id)
+    if (!registry[id]) throw Error('Unsupported card: ' + id)
     return {
       id,
       card: cards[id],
@@ -458,12 +459,12 @@ export class Match implements Game {
   gainFrom(source: Piece, n: number): Flow {
     return gainFrom(this, source, n)
   }
-  fund(side: Side, amount: number, options: FundingOptions & { extraPlayCost?: boolean } = {}): Flow {
-    if (options.clicks) this.changeClicks(side, -options.clicks, undefined, 'included')
-    return this.payments.fund(this, { side, amount, ...options, purpose: options.purpose ?? '', causedBy: this.effectSide })
+  fund(side: Side, amount: number, options: FundingOptions = {}): Flow {
+    if ('clicks' in options && options.clicks) this.changeClicks(side, -options.clicks, undefined, 'included')
+    return this.payments.fund(this, { side, amount, ...options })
   }
   payFee(amount: number, fees: Piece[], kind: 'steal' | 'run'): Flow {
-    return this.payments.fund(this, { side: 'runner', amount, purpose: '', fees, stealFee: kind === 'steal', causedBy: this.effectSide })
+    return this.payments.fund(this, { side: 'runner', amount, purpose: kind, fees })
   }
   installed(side: Side) {
     if (side === 'runner') return this.rig.slice()
@@ -620,7 +621,7 @@ export class Match implements Game {
     }
     this.winner = winner
     this.winCondition = condition
-    const reason = condition === 'superdeep_borehole' ? L.card(winLabels[condition]) : L.msg(winLabels[condition])
+    const reason = winMessage(condition)
     this.reason = L.english(detail ? L.join([reason, detail]) : reason)
     this.log(L.lower(L.line(winner, 'result', L.msg(winner === 'corp' ? 'Corp wins' : 'Runner wins'), reason, detail)))
     // A terminal result abandons all outstanding priority windows.
@@ -832,7 +833,7 @@ export class Match implements Game {
     let ids: string[] | undefined
     const identities = () => ids ??= semanticIds(menu())
     const selected = this.route ? this.route.order(choose, identities) : choose()
-    if (selected !== undefined) this.answers.update(identities()[selected])
+    if (selected !== undefined) this.answers?.update(identities()[selected])
     return selected
   }
   emit(event: string, target?: Piece): Flow {
@@ -1530,7 +1531,7 @@ export class Match implements Game {
     const { p } = data
     this.move(p, 'other')
     p.marks.playing = 1
-    const fund = this.fund(p.owner, cost, { purpose: 'play', target: p, extraPlayCost: !!def(p).payExtra })
+    const fund = this.fund(p.owner, cost, { purpose: 'play', target: p })
     return yield* Match.playResolution.resolve({ ...data, x, playing: 'credits' }, fund)
   }
   private static readonly playResolution = mechanic('play', function* (progress: PlayResolution): Flow {
@@ -1580,7 +1581,7 @@ export class Match implements Game {
     }
   }, (child, state) =>
     state.playing === 'ability' || state.playing === 'additional-cost' ? child.ability :
-    state.playing === 'credits' ? child.paying :
+    state.playing === 'credits' ? child.pays(state.p.owner, state.p, undefined, 'play') :
     state.playing === 'discard' ? child.trash : child.event === state.playing)
 
   private *finishOperationCost(data: Operation & { origin: string }): Flow {
@@ -1998,7 +1999,7 @@ export class Match implements Game {
       }
     }
     if (!use) return context
-    this.answers.update(semanticId(decision, use))
+    this.answers?.update(semanticId(decision, use))
     return this.takePriority(context, decision, use, offer)
   }
   private priorityMenu(context: PriorityMenu, existing?: Option[]): Decision {
@@ -2651,7 +2652,7 @@ export class Match implements Game {
   }
   private advance(d: Decision | undefined, input: number) {
     // The initial next() and -1 (refresh priority) don't answer a prompt.
-    if (d && input >= 0) this.answers.update(semanticId(d, d.options[input]))
+    if (d && input >= 0) this.answers?.update(semanticId(d, d.options[input]))
     if (this.program) return this.program.next(input)
     if (!d) throw Error('Missing live decision')
     try {
@@ -2723,6 +2724,7 @@ export class Match implements Game {
       program, route, selectedBreak, order, reissued, answers,
       current, run, servers, objective, payments, ...state
     } = this
+    if (!answers) throw Error('Missing v2 answer history')
     return stateDigest({
       ...state, current: pendingState(current), run: run && runState(run, this.resolving),
       servers: servers.map(siteState), objective: objective?.recoveryState(), payments: payments.recoveryState(),
@@ -2790,8 +2792,7 @@ export class Match implements Game {
     }
     return { ...change, settings: rest }
   }
-  /** Persist this alongside the resulting frame. Simulations can use apply
-   * directly to avoid constructing or retaining a replay transcript. */
+  /** Temporary v2 writer and differential tests. V3 uses apply directly. */
   record(side: Side, key: string, plan: MovePlan = {}): ReplayInput {
     const input = control(key) ? { control: key } : { choice: this.menu()[this.wireIndex(side, key)] }
     this.route = new TimingRoute()
@@ -2840,7 +2841,7 @@ export class Match implements Game {
     }
     this.route = new TimingRoute(input.route, input.legacyRule)
     try {
-      if (input.legacyRule) this.answers.update(JSON.stringify(['legacyRule', input.legacyRule]))
+      if (input.legacyRule) this.answers?.update(JSON.stringify(['legacyRule', input.legacyRule]))
       const keys = (ids?: string[]) => {
         if (!ids) return
         const menu = this.menu()
@@ -2887,7 +2888,7 @@ export class Match implements Game {
       this.responseRequest = { side, choice: choice && this.responseChoice(side, choice) }
     }
     if (control(key)) {
-      this.answers.update(JSON.stringify(['control', side, key]))
+      this.answers?.update(JSON.stringify(['control', side, key]))
       this.resources.reset()
       this.cascades.reset(key === 'concede')
     }
@@ -2927,7 +2928,7 @@ export class Match implements Game {
         if (!quote) throw new InvalidPick('Missing saved turn pass')
         const saved = (this.turnPasses ??= {})[side] ??= {}
         saved[this.active] = quote
-        this.answers.update(JSON.stringify(['keep/turn', quote]))
+        this.answers?.update(JSON.stringify(['keep/turn', quote]))
       }
       const shortcut = passOnApproach && !this.route?.restoring ? this.approachShortcut() : undefined
       if (passOnApproach && !this.route?.restoring && shortcut?.option !== option)
@@ -2948,9 +2949,9 @@ export class Match implements Game {
       this.cascades.reset()
       // These plans can bypass individual prompts. Other grouped picks
       // and discards use the ordinary answer path below.
-      if (orderKeys) this.answers.update(JSON.stringify(['order', orderKeys.map(k => semanticId(d, selected(k)))]))
-      if (breakPlan) this.answers.update(JSON.stringify(['break', breakPlan.ice, breakPlan.subs]))
-      if (trashInstalled) this.answers.update(JSON.stringify(['trash', trashInstalled]))
+      if (orderKeys) this.answers?.update(JSON.stringify(['order', orderKeys.map(k => semanticId(d, selected(k)))]))
+      if (breakPlan) this.answers?.update(JSON.stringify(['break', breakPlan.ice, breakPlan.subs]))
+      if (trashInstalled) this.answers?.update(JSON.stringify(['trash', trashInstalled]))
       if (picks) {
         for (let step = 0; ; step++) {
           const target = picks(this.current, step)

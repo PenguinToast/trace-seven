@@ -12,6 +12,12 @@ import { turnLimit } from '../../turnLimits.ts'
 
 export { is }
 
+// Keep a printed arrow's interruption with its effect. The declaration
+// outlives an individual call, including when another ice copies the arrow.
+export function arrow(effect: Effect, during: NonNullable<Effect['during']>) {
+  return Object.assign((g: Game, p: Piece, t?: Piece) => effect(g, p, t), effect, { during })
+}
+
 export const attacked = (g: Game, p: Piece) => duringRun(g) && p.server === g.run!.server
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
@@ -108,10 +114,12 @@ type IceSource = CardContext
 // An immediate gain cannot open a reaction window. The second effect
 // owns any choices and never needs to remember that the gain happened.
 export function gainThen(amount: number, effect: Effect): Effect {
-  return risk(combined([gain(amount), effect]), function* (g, p) {
+  const gainFirst = risk(combined([gain(amount), effect]), function* (g, p) {
     g.gain('corp', amount)
     return yield* effect(g, p)
   })
+  gainFirst.during = effect.during
+  return gainFirst
 }
 
 export const loseClickAndCredit = risk({ credit: true }, function* (g, p) {
@@ -119,14 +127,17 @@ export const loseClickAndCredit = risk({ credit: true }, function* (g, p) {
   g.gain('runner', -Math.min(g.runner.credits, 1))
 })
 
-export const when = (test: (g: Game, p: Piece) => boolean, fx: Effect): Effect =>
-  orderAs((g, p) => {
+export function when(test: (g: Game, p: Piece) => boolean, fx: Effect): Effect {
+  const conditionalEffect = orderAs((g, p) => {
     if (test(g, p)) return
     // Gaining credits or counters cannot change the attacked server.
     return test === attacked ? 'noTargets' : 'dormant'
   }, risk(conditional(fx, 'conditional'), function* (g, p) {
     if (test(g, p)) return yield* fx(g, p)
   }))
+  conditionalEffect.during = fx.during
+  return conditionalEffect
+}
 
 export const mayDraw = (n = 1): Effect =>
   function* (g, p) {
@@ -144,17 +155,40 @@ export const installFrom = (archives = false, free = false): Effect =>
 
 export const eligible = (g: Game, type: string) => g.installed('runner').filter((q) => !type || is(q, type))
 
-export const trash = (type = '', optional = false): Effect =>
-  risk({ trash: true }, function* (g, p) {
-    return yield* sharedTrashResolveTarget({ g, p, type, optional })
-  })
+// Optionality and target eligibility are printed text. A save only
+// identifies the printed choice and the ice that is actually firing.
+type TrashTarget = 'any' | 'program' | 'hardware' | 'non-specialist' | 'resource-or-hardware' | 'trojan'
+function trashChoice(cardType: TrashTarget, optional = false) {
+  const target = ask({ choose: 'trash-runner-card', mechanic: 'ice', cardType },
+    ({ g, p }: CardContext) => g.pick(
+      'corp',
+      msg('Trash an installed Runner card'),
+      cardType === 'non-specialist' ? eligible(g, 'program').filter(q => !specialist(q))
+        : cardType === 'resource-or-hardware' ? eligible(g, '').filter(q => is(q, 'resource') || is(q, 'hardware'))
+          : eligible(g, cardType === 'any' ? '' : cardType),
+      optional, p, { purpose: 'trash' },
+    ),
+    function* ({ g }, q): Flow {
+      if (q) yield* g.trash(q)
+    })
+  return arrow(risk({ trash: true }, (g, p) => target({ g, p })), (child, source) =>
+    child.trash || child.choice === 'trash-runner-card' && child.position.choice.mechanic === 'ice' &&
+      child.position.choice.cardType === cardType && child.selection.p === source)
+}
+
+export const trash = trashChoice('any')
+export const trashProgram = trashChoice('program')
+export const trashHardware = trashChoice('hardware')
+export const trashResourceOrHardware = trashChoice('resource-or-hardware')
+export const trashNonSpecialist = trashChoice('non-specialist')
+export const mayTrashTrojan = trashChoice('trojan', true)
 
 const penalties = {
   end: { label: msg('End the run'), effect: end },
   tag: { label: msg('Take 1 tag'), effect: tag() },
   net1: { label: msg('Suffer 1 net damage'), effect: net(1) },
   net2: { label: msg('Suffer 2 net damage'), effect: net(2) },
-  trashProgram: { label: msg('Let the Corp trash a program'), effect: trash('program') },
+  trashProgram: { label: msg('Let the Corp trash a program'), effect: trashProgram },
 }
 type Penalty = keyof typeof penalties
 type CreditToll = IceSource & { n: number }
@@ -172,9 +206,13 @@ export function payOr(card: string, ordinal: number, n: number, penalty: Penalty
       if (!choice) return yield* g.fund('runner', n)
       return yield* effect(g, p)
     })
-  return risk(conditional(effect, 'unless'), function* (g, p) {
+  return arrow(risk(conditional(effect, 'unless'), function* (g, p) {
     if (g.money('runner') < n) return yield* effect(g, p)
     return yield* toll({ g, p, n })
+  }), (child, ice) => {
+    if (child.choice === 'pay-ice-toll')
+      return child.position.choice.ordinal === ordinal && child.selection.p === ice
+    return child.paying || (effect.during ? effect.during(child, ice) : child.damage || child.tag)
   })
 }
 
@@ -199,8 +237,6 @@ export function spendOr(card: string, penalty: Penalty): Effect {
 
 const specialist = (q: Piece) => ['fracter', 'killer', 'decoder'].some((t) => is(q, t))
 
-export const trashNonSpecialist = trash('non-specialist')
-
 export const bounce: Effect = function* (g, p) {
   return yield* sharedBounceResolveTarget({ g, p })
 }
@@ -216,7 +252,7 @@ const variableEnd = namedSub(['variable', 'end-run'], endInstruction)
 
 export const eSubs = (n: number) => Array.from({ length: n }, () => variableEnd)
 
-type TrashCost = IceSource & { print: 'anemone' | 'boto' | 'hafrun' }
+type TrashCost = IceSource & { print: string }
 const trashCost = mechanic('ice-trash-cost', ({ g, p, print }: TrashCost) => registry[print].trashHQ!(g, p), child => child.trash)
 
 export function trashHandFor(print: TrashCost['print'], prompt: Message): Effect {
@@ -225,7 +261,9 @@ export function trashHandFor(print: TrashCost['print'], prompt: Message): Effect
   })
   const choose = ask({ card: print, choose: 'trash-from-hq' }, ({ g, p }: IceSource) =>
     g.pick('corp', prompt, g.corp.hand, true, p, { purpose: 'trash' }), trashCard)
-  return (g, p) => choose({ g, p })
+  return arrow((g, p) => choose({ g, p }), (child, ice) => child.selection.p === ice &&
+    (child.choice === 'trash-from-hq' ||
+      child.mechanic === 'ice-trash-cost' && Reflect.get(child.selection, 'print') === print))
 }
 
 export function breaker(
@@ -408,21 +446,6 @@ const sharedInstallFromResolveTarget = ask({ choose: 'install-corp-card' },
   ),
   function* ({ g, free }, q): Flow {
     if (q) yield* g.install(q, undefined, free ? 999 : 0)
-  })
-
-const sharedTrashResolveTarget = ask({ choose: 'trash-runner-card', mechanic: 'ice' },
-  ({ g, p, type, optional }: { g: Game; p: Piece; type: string; optional: boolean }) => g.pick(
-    'corp',
-    msg('Trash an installed Runner card'),
-    type === 'non-specialist' ? eligible(g, 'program').filter(q => !specialist(q))
-      : type === 'resource-or-hardware' ? eligible(g, '').filter(q => is(q, 'resource') || is(q, 'hardware'))
-        : eligible(g, type),
-    optional,
-    p,
-    { purpose: 'trash' },
-  ),
-  function* ({ g }, q): Flow {
-    if (q) yield* g.trash(q)
   })
 
 const sharedBounceResolveTarget = ask({ choose: 'return-to-grip' },

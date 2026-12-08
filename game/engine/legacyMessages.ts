@@ -1,7 +1,8 @@
+import { lampadesTrash } from './cards/vantage_point/text.ts'
 import { cards } from '../catalog.ts'
 import vocabulary from '../data/legacyMessages.json' with { type: 'json' }
 import {
-  choiceAsMessage, choiceText, iceKinds, lycianSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
+  choiceAsMessage, iceKinds, primaryIceSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
 } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, validMessageData, type Message } from './messages.ts'
 
@@ -17,15 +18,16 @@ for (const card of Object.values(cards)) {
 // Decisions saved to existing tapes, plus condensed board badges, have
 // only their canonical labels. Generate that vocabulary from the same
 // domains as the engine. No substring or translated-text matching.
-const choices = new Map<string, ChoiceMessage>()
+const choices = new Map<string, Message>()
 function register(message: ChoiceMessage) {
-  choices.set(choiceText(message), message)
+  const value = choiceAsMessage(message)
+  choices.set(english(value), value)
 }
 for (const type of iceKinds) {
   register({ kind: 'iceType', type, present: false })
   register({ kind: 'iceType', type, present: true })
 }
-for (const types of lycianSets) register({ kind: 'iceTypes', types })
+for (const types of primaryIceSets) register({ kind: 'iceTypes', types })
 for (const change of stealthChanges) register({ kind: 'stealth', change })
 for (const type of pumpCounters) register({ kind: 'counterPump', type })
 for (const type of trashTypes) register({ kind: 'noTarget', type })
@@ -38,8 +40,11 @@ for (const card of Object.values(cards)) {
   for (const bottom of [true, false]) register({ kind: 'placement', bottom, card: card.title })
   if (card.cost !== null) costs.add(card.cost)
 }
-for (const cost of costs)
-  for (const compact of [true, false]) register({ kind: 'lampades', cost, compact })
+for (const cost of costs) {
+  const { label, labelMessage, pickVerb, pickVerbMessage } = lampadesTrash(cost)
+  choices.set(label, labelMessage)
+  choices.set(pickVerb, pickVerbMessage)
+}
 
 export const recordedChoice = (label: string) => choices.get(label)
 
@@ -89,7 +94,7 @@ function captures(text: string, { chunks, slots }: Template) {
 
 function convert(text: string, depth: number): Message {
   const choice = recordedChoice(text)
-  if (choice) return choiceAsMessage(choice)
+  if (choice) return choice
   if (titles.has(text)) return cardName(text)
   if (exact.has(text)) return msg(text)
   if (depth >= 6 || text.length > 4096) return msg('@legacy', text)

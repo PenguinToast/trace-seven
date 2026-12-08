@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
+import { lampadesTrash } from '../../engine/cards/vantage_point/text.ts'
 import { cards } from '../../catalog.ts'
 import {
-  choiceLabel, gainedTypes, iceKinds, lycianSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
+  choiceLabel, gainedTypes, iceKinds, primaryIceSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
 } from '../../engine/gameplayMessages.ts'
 import { cardName, english, labeled, msg } from '../../engine/messages.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
@@ -141,7 +142,7 @@ for (const locale of translated) {
       const effect = 'This ice gains ' + type + ' for this encounter.'
       assert.equal(caption(effect), t('This ice gains {0} for this encounter.', { 0: t(type) }))
     }
-    for (const types of lycianSets) {
+    for (const types of primaryIceSets) {
       const words = types.map(type => t(type))
       liveAndReplay({ kind: 'iceTypes', types }, words.join(' + '))
       const prompt = 'Choose ice subtypes · ' + types.join(' + ')
@@ -175,8 +176,13 @@ for (const locale of translated) {
       const credits = t(cost === 1 ? '{n} stealth credit' : '{n} stealth credits', { n: cost })
       const expected = t('Trash with {card}', { card: title({ id: 'lampades' }) }) + ' · ' +
         t('{counter} and {credits}', { counter: t('{n} power counter', { n: 1 }), credits })
-      liveAndReplay({ kind: 'lampades', compact: false, cost }, expected)
-      liveAndReplay({ kind: 'lampades', compact: true, cost }, t('Trash · 1 power + {0}₡ stealth', { 0: cost }))
+      const { label, labelMessage, pickVerb, pickVerbMessage } = lampadesTrash(cost)
+      const compact = t('Trash · 1 power + {0}₡ stealth', { 0: cost })
+      for (const [raw, message, translated] of [[label, labelMessage, expected], [pickVerb, pickVerbMessage, compact]] as const) {
+        assert.equal(lang.translate(message), translated)
+        assert.equal(caption(raw), translated)
+        assert.equal(lang.translate(legacyMessage(raw)), translated)
+      }
       receipt('Trash with Lampades · 1 power counter and ' + cost + (cost === 1 ? ' stealth credit' : ' stealth credits'), expected)
     }
     for (const position of ['top', 'bottom']) {

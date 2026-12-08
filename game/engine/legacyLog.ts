@@ -4,14 +4,14 @@ import { cards } from '../catalog.ts'
 import { cardName, joinMessages, msg, named, type Message } from './messages.ts'
 import { namedCard, validLog, type LogPart, type LogEvent, type StructuredLog } from './logMessages.ts'
 import { legacyMessage, recordedChoice } from './legacyMessages.ts'
-import { gainedTypes, iceKinds, lycianSets } from './gameplayMessages.ts'
+import { gainedTypes, iceKinds, primaryIceSets } from './gameplayMessages.ts'
 import vocabulary from '../data/legacyMessages.json' with { type: 'json' }
 
 const known = new Set(vocabulary)
 const gains = new Map<string, { key: string; types: Message }>()
 for (const type of iceKinds) gains.set(gainedTypes('{card}', [type], true),
   { key: '{card} gains {types} this encounter', types: msg(type) })
-for (const list of lycianSets) gains.set(gainedTypes('{card}', list, false),
+for (const list of primaryIceSets) gains.set(gainedTypes('{card}', list, false),
   { key: '{card} gains {types}', types: joinMessages(list.map(type => msg(type)), ', ') })
 
 const terms = {

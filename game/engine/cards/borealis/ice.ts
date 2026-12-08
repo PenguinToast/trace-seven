@@ -29,7 +29,7 @@ import {
   spendOr,
   strengthen,
   tag,
-  trash,
+  trashProgram,
   trashHandFor,
   when,
 } from '../shared/ice.ts'
@@ -111,14 +111,14 @@ export const iceCards: Record<string, Definition> = {
     rez: function* (g, p) {
       return yield* stavkaTrashCardTarget({ g, p })
     },
-    subs: [trash('program'), trash('program')],
+    subs: [trashProgram, trashProgram],
   },
   bloop: {
     canRez: (g, p, discount) => discount === Infinity || harmonic(g).length > 0,
     additionalRezCost: function* (g, p) {
       return yield* bloopDerezCostTarget({ g, p })
     },
-    subs: [core(), trash('program'), trash('program')],
+    subs: [core(), trashProgram, trashProgram],
   },
   pulse: {
     demandsRunnerClicks: () => true,
