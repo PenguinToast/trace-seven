@@ -585,7 +585,7 @@ Run `./with-bun npm run check:saves` to [check active games and playable rewind 
 
 Replicas keep the latest position and live engine in memory. A replica one move behind advances from the head row. A cold replica applies the stored changes from the opening once. A rewind selects an earlier position on the branch. These operations never replay historical inputs. A valid recording remains watchable even if the current build can no longer resume its active abilities.
 
-The production image uses `GAME_COMMIT_SHA` as the build ID. Local development hashes the server source trees and game data. Once a new build advances a match, `GAME_RELEASE_NUMBER` prevents older builds from advancing or rewinding it. Reconnect after the rollout to continue. To restore earlier rules deliberately, publish them as a new release so recovery can verify each recording.
+The production image uses `GAME_COMMIT_SHA` as the build ID. Local development hashes the server source trees and game data. A compatible engine can resume or rewind a v3 match in either direction across releases. If the available choices change, the server issues fresh keys and rejects stale clicks.
 
 ## Rules and content
 
@@ -752,7 +752,7 @@ Transactions lock the affected match or room. Each write and its retry receipt c
 
 The init container runs `bun --no-env-file --no-install server/initDatabase.ts` with the schema owner's `DATABASE_URL` and the existing login name in `GAME_RUNTIME_ROLE`. The game uses the runtime login's own `DATABASE_URL`. A current schema can be checked while the incumbent serves. The first migration from an unversioned installation needs a maintenance cutover with the old writer stopped. Schema changes that break compatibility also require a planned migration.
 
-Release 183 converted the production database to v3. Keep a [compatible rollback build](REPLAY.md#rollback) that understands the saved positions and active abilities. A build with an older release number cannot advance matches already played on a newer release.
+Release 183 converted the production database to v3. Keep a [compatible rollback build](REPLAY.md#rollback) that understands the saved positions and active abilities. Run the target build’s save preflight before a rollback. Releases 183 and 184 still reject games marked with a higher release number by a different build.
 
 The [database initializer](server/initialize.ts) applies online migration 9 for the replay sharing preference and migration 10 for [admin access and reported positions](SECURITY.md#admin-access). Existing accounts with no preference share automatically at the end of their next multiplayer game.
 

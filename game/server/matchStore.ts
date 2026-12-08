@@ -15,7 +15,7 @@ import { offerTrial } from '../heist/drafts.ts'
 import { missingKeeps } from '../story/keep.ts'
 import { lessons } from '../story/lessons.ts'
 import type { Action, Frame, Side, View } from '../types.ts'
-import { releaseNumber, version } from '../version.ts'
+import { version } from '../version.ts'
 import {
   canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
@@ -41,7 +41,7 @@ export type MatchOptions = Partial<Pick<Match,
 
 // Each process serializes work on its own connection. Row locks serialize
 // other processes only when they operate on the same match or waiting room.
-export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: GameplayTelemetry) {
+export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   const { timeline, matchLog, history, replay, playback } = matchHistory(db)
   const archive = matchArchive(db)
   const live = new Map<string, { head: number; branch: number; game: Game }>()
@@ -305,15 +305,15 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     const last = path.at(-1)
     check(last?.rev === m.head && path.every((step, i) => step.parent === (i ? path[i - 1].rev : after)),
       'This recording is incomplete.')
-    const { game, base } = restoreGame(m, path, cached && bases.get(cached.game), rulesRelease)
+    const { game, base } = restoreGame(m, path, cached && bases.get(cached.game))
     bases.set(game, base)
     return game
   }
   function cachedEngine(m: Match) {
     const cached = live.get(m.id)
     if (!cached || cached.branch !== m.branch || cached.head > m.head) return
-    // An older build normally requires full verification. A v3 projection
-    // already verified this exact head within the current request.
+    // Reopen a position from another build once under the installed rules.
+    // A projection in this request already verified the exact head.
     if (m.version !== version && !(cached.head === m.head && heads.get(m)?.projected)) return
     if (!!m.spectators !== cached.game.spectators) return
     return cached
@@ -351,7 +351,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     gameplay?.restored(outcome, performance.now() - started)
     // Persist only when the move or accepted rewind commits.
     m.version = version
-    m.rulesRelease = Math.max(m.rulesRelease ?? 0, rulesRelease)
     cache(m, game)
     return game
   }
@@ -367,7 +366,6 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       shares: [],
       votes: [],
       version,
-      rulesRelease,
       seats,
       memory: {},
       seed: id(),

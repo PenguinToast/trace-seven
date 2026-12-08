@@ -4,6 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import pg from 'pg'
 import { decks } from '../../catalog.ts'
 import { deflateSync } from 'node:zlib'
+import { checkSaves } from '../../server/checkSaves.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { lessonStep, type Seat } from '../../server/model.ts'
 import { archiveStep, readArchiveBase, readStored } from '../../server/boardStorage.ts'
@@ -123,32 +124,30 @@ test('alternating replicas apply only state deltas and recover safely from forks
   await move(a) // discard the cached board that failed verification
 })
 
-test('an older release cannot downgrade a newer match whose history it could replay', async t => {
+test('a compatible rollback resumes a higher-numbered save and retires its release floor on write', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
-  const older = matchStore(db, 4), newer = matchStore(db, 5)
-  const match = await newer.write(() => newer.create(seats(), 'Newer game', { seed: 'release' }))
-  const keep = (await newer.head(match)).frame.corp.actions.find(a => a.kind === 'keep')!.key
-  match.version = 'different-rules-with-the-same-opening'
-  await newer.save(match)
-  await assert.rejects(older.write(async () => {
-    await older.move(await older.get('matches', match.id), 'corp', keep)
-  }), /newer game release/)
-  const untouched = await older.get('matches', match.id)
-  assert.equal(untouched.head, 0)
-  assert.equal(untouched.version, match.version)
-  assert.equal((await older.head(untouched)).rev, 0)
-  // Verification still permits a forward update with compatible moves.
-  await newer.write(async () => {
-    await newer.move(await newer.get('matches', match.id), 'corp', keep)
-  })
-  const resumed = await newer.get('matches', match.id)
+  const writer = matchStore(db)
+  const m = await writer.create(seats(), 'Newer game', { seed: 'release' })
+  const saved = async () => JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [m.id])).rows[0].data)
+  const opening = await saved()
+  assert.ok(!('rulesRelease' in opening))
+  const marked = { ...opening, version: 'another-build', rulesRelease: Number.MAX_SAFE_INTEGER }
+  await db.query('UPDATE matches SET data=$2 WHERE id=$1', [m.id, JSON.stringify(marked)])
+
+  const fallback = matchStore(db)
+  const match = await fallback.get('matches', m.id)
+  const keep = (await fallback.head(match)).frame.corp.actions.find(a => a.kind === 'keep')!
+  assert.deepEqual(await checkSaves(db), { unchanged: 1, refreshed: 0, blocked: 0 })
+  assert.deepEqual(await saved(), marked)
+  await fallback.write(() => fallback.move(match, 'corp', keep.key))
+  const resumed = await saved()
   assert.equal(resumed.head, 1)
-  assert.equal(resumed.rulesRelease, 5)
-  // A retiring replica with the same rules can take the next turn.
-  const runner = (await older.head(resumed)).frame.runner.actions.find(a => a.kind === 'keep')!.key
-  await older.write(() => older.move(resumed, 'runner', runner))
-  assert.equal((await newer.get('matches', match.id)).rulesRelease, 5)
+  assert.ok(!('rulesRelease' in resumed))
+
+  const runner = (await writer.head(resumed)).frame.runner.actions.find(a => a.kind === 'keep')!
+  await writer.write(() => writer.move(resumed, 'runner', runner.key))
+  assert.equal((await saved()).head, 2)
 })
 
 test('a recorded hand detail survives a build change without leaking to the other seat', async t => {

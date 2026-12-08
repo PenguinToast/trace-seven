@@ -331,9 +331,6 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [match, old.head, retired.bytes])
   const before = await steps()
   old.version = 'earlier-engine'
-  // A server behind a rollout must still defer to the newer release.
-  await store.save({ ...old, rulesRelease: Number.MAX_SAFE_INTEGER })
-  await assert.rejects(game.move(owner, 'concede'), /newer game release/)
   await store.save(old)
 
   const paused = await game.watch(owner)

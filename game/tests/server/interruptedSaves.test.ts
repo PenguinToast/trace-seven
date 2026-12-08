@@ -63,11 +63,13 @@ test('a sealed zero bid preserves seat privacy and resumes at the Runner bid', a
   assert.equal(after.runner.credits, before.runner.credits - 1)
 })
 
-test('cold restore and preflight allow a rewind into Týr after the game ends', async t => {
+test('a compatible rollback can preflight and rewind a finished game into Týr', async t => {
   const { m, db, url, store } = await interrupted(t, 'tyr')
   const target = m.head
   const before = (await store.head(m)).frame.corp
   await store.move(m, 'corp', 'concede')
+  await db.query(`UPDATE matches SET data=(data::jsonb || $2::jsonb)::text WHERE id=$1`,
+    [m.id, JSON.stringify({ version: 'another-build', rulesRelease: Number.MAX_SAFE_INTEGER })])
   const run = (...args: string[]) => JSON.parse(execFileSync('bun', ['--no-env-file', '--no-install', ...args],
     { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' }))
   assert.deepEqual(run('server/checkSaves.ts'), { unchanged: 1, refreshed: 0, blocked: 0 })

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { WebSocket } from 'ws'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
-import { releaseNumber, version } from './version.ts'
+import { version } from './version.ts'
 import { InvalidInstall } from './engine.ts'
 import { InvalidPick } from './engine/groupPick.ts'
 import { InvalidDiscard } from './engine/turnDiscard.ts'
@@ -54,7 +54,7 @@ db.on('error', () => {
 })
 const auth = await accounts(db, multiActive)
 const telemetry = createTelemetry()
-const store = matchStore(db, releaseNumber, telemetry.gameplay)
+const store = matchStore(db, telemetry.gameplay)
 const quota = limits(db)
 const connections = new Map<WebSocket, PlayerConnection>()
 const timers = new Set<string>()

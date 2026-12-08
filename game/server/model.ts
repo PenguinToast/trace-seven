@@ -59,7 +59,6 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   votes: Side[]
   seed: string
   version: string
-  rulesRelease?: number
   memory: Memory
   adaptive?: Adaptation
   initialSkill?: Skill
@@ -81,9 +80,11 @@ export type Head = { rev: number; parent: number; side?: Side; frame: Frame }
 // one representation of each caption on disk, including across reconnects.
 export function storedMatch(m: Match) {
   const { nextAction, rewind } = m
-  if (!nextAction && !rewind) return m
+  // Drop the release floor written by 183 and 184 on the next save.
+  if (!nextAction && !rewind && !('rulesRelease' in m)) return m
   return {
     ...m,
+    rulesRelease: undefined,
     nextAction: nextAction?.action.labelMessage ? { ...nextAction, action: compactAction(nextAction.action) } : nextAction,
     rewind: rewind && {
       ...rewind,
