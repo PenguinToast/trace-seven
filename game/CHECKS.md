@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## WebKit rotation with the match log open · December 7, 2026
+
+WebKit reported intermediate board sizes during rotation. Running just the identity label adjustment or just the hand arrow update inside the resize callback reproduced the warning. The [shared layout observer](ui/table/observeLayout.ts) measures immediately on mount and combines later resize notifications into one update per frame. Scrolling still updates the hand arrows immediately.
+
+- All 68 emulated configurations above passed the Precision Design replay walkthrough with page error checks enabled. Verified label fit, both players’ log entries, card inspection, rotation and seeking in both directions. The six previously affected WebKit layouts also passed five round trips per seat with an older replay, without warnings.
+- A 35-card hand exercised paging in both directions, arrow visibility after rotation and the player details toggle where available. All 68 configurations passed, including a separate check of card lift and matching previews before and after touch input in both mixed profiles. WebKit can return the hand to the left edge on rotation at 1180×820. Verified the left arrow hid there and paging right restored it. No physical devices were tested.
+- The build, static checks, language checks and 363 UI and frozen recovery tests passed. No replay format or fixture changes were needed.
+
 ## Precision Design and match log audit · December 7, 2026
 
 Reviewed Corp, Runner, identity and shared effects for outcomes that only animated or changed the board. The log now covers Archives recovery, card-driven advancement, charge and other counter changes, deliberate deck placements, extra accesses and derezzes. Public draw sources, Boomerang’s target and Thunderbolt’s bonus are searchable. Ordinary cleanup, private reordering, shuffles with mixed origins and declined recoveries do not get individual card entries.
