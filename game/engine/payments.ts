@@ -1,3 +1,4 @@
+import type { LogRef } from './transcript.ts'
 import { reply, mechanic, domainQuestion, publish, type Owner } from './effects.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -52,15 +53,15 @@ export function poolAfter(g: Game, side: Side, cost: number, available: number, 
     return available - cost
 }
 
-function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string, receipt?: 'included') {
+function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string, receipt?: LogRef) {
   const change = g.resources.poolChange(side, amount, source)
   if (!change) return
-  if (receipt) return change.announce()
+  if (receipt) return change.announce(receipt)
   const { name } = change
   if (name) {
-    g.log(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))))
-    g.transcript.resolving(g.resources.publicOrigin(typeof source === 'object' ? source : undefined))
-    return change.announce()
+    const entry = g.log(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))))
+    g.transcript.resolving(entry, g.resources.publicOrigin(typeof source === 'object' ? source : undefined))
+    return change.announce(entry)
   }
 }
 
@@ -80,7 +81,7 @@ function corpDemand(g: Match) {
   if (duringRun(g)) modifierCredits(g, 'corpDemand')
 }
 
-export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: 'included') {
+export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: LogRef) {
   if (n < 0 && side === 'runner') {
     if (g.flags.freezePool) return
     if (g.runner.credits && causedBy === 'corp') corpDemand(g)
@@ -328,9 +329,9 @@ export class Payments {
         const card = L.card(title(source))
         if (receipt) funds.push(L.text('{n} from {card}', { n: used, card }))
         else {
-          g.log({ ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),
+          const entry = g.log({ ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),
             raw: 'Spent ' + used + ' from ' + title(source) })
-          announcedBank()
+          announcedBank(entry)
         }
       }
     }
@@ -341,11 +342,11 @@ export class Payments {
       const entry = (paid: L.Message, viewer?: Side) =>
         L.lower(L.line(side, 'economy', paid, ...attribution(cause, viewer), ...funds))
       const paid = paymentMessage(side, reason, credits, 'clicks' in payment ? payment.clicks : undefined)
-      if ((payment.purpose === 'steal' || purpose === 'trash') && g.privateAccess)
-        g.transcript.accessPayment(entry(L.text('Runner pays {credits} on access', { credits })), entry(paid, 'runner'))
-      else g.log(entry(paid))
-      charge.announce(typeof reason === 'object')
-      if ('clicks' in payment && payment.clicks) g.transcript.detail({ kind: 'clicks', side, amount: -payment.clicks })
+      const owner = (payment.purpose === 'steal' || purpose === 'trash') && g.privateAccess
+        ? g.transcript.accessPayment(entry(L.text('Runner pays {credits} on access', { credits })), entry(paid, 'runner'))
+        : g.log(entry(paid))
+      charge.announce(owner, typeof reason === 'object')
+      if ('clicks' in payment && payment.clicks) g.transcript.detail(owner, { kind: 'clicks', side, amount: -payment.clicks })
     } else {
       switch (payment.purpose) {
         case 'install': case 'rez': case 'play': case 'advance': charge.defer(payment.purpose, payment.target); break

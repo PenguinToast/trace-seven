@@ -152,10 +152,10 @@ function* reveal({ g, p, batch, cost }: Price): Flow {
   if (prefix) for (const key of Object.keys(p.marks)) if (key.startsWith(prefix)) delete p.marks[key]
   p.rezzed = true
   g.resources.publish(p, 'rez')
-  g.logBoard({ kind: 'rez', uid: p.uid }, L.line('corp', p.card.type === 'ice' ? 'ice' : 'other', L.text('Corp rezzes {card} for {credits}',
+  const entry = g.logBoard({ kind: 'rez', uid: p.uid }, L.line('corp', p.card.type === 'ice' ? 'ice' : 'other', L.text('Corp rezzes {card} for {credits}',
     { card: L.card(title(p)), credits: L.credits(cost) })))
-  g.resources.claim('rez', p)
-  g.resources.anchor(p, 'rez')
+  g.resources.claim(entry, 'rez', p)
+  g.resources.anchor(p, 'rez', entry)
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)), 'rez')
   if (p.card.type === 'ice') g.heistEffects?.iceRezzed(g)
   g.disclose()

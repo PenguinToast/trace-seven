@@ -5,6 +5,10 @@ import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts
 import { accessOrigin, title } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
 
+// A reference is local to this transcript. Only its viewer's ordinal is
+// projected into a recorded board. Payment code never reads a moving cursor.
+export type LogRef = Readonly<Record<Viewer, number>>
+
 type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: string }
 
 function sourceName(source?: string) {
@@ -87,11 +91,11 @@ export class Transcript {
   private publicHistory?: History
   private histories = Object.values(this.seats)
   private placements: TransferEvent[] = []
-  private resolutions?: Map<string, Record<Viewer, number>>
+  private resolutions?: Map<string, LogRef>
   basicCost?: { side: Side; amount: number; kind: 'purge' | 'play'; uid?: string }
   breakCost?: Extract<BoardDetail, { kind: 'counter' }>
   private searched?: Set<Piece>
-  private singleReveal?: { card: Piece; event: BoardEvent; at: Record<Viewer, number> }
+  private singleReveal?: { card: Piece; event: BoardEvent; at: LogRef }
 
   constructor(spectators = false) {
     if (spectators) {
@@ -102,7 +106,7 @@ export class Transcript {
 
   // Capture immediately after a public entry (including access payments
   // with different wording per seat). No global line number crosses the wire.
-  mark(): Record<Viewer, number> {
+  private mark(): LogRef {
     const { corp, runner, omni } = this.seats
     return { corp: corp.count, runner: runner.count, omni: omni.count, spectator: this.publicHistory?.count ?? 0 }
   }
@@ -114,6 +118,8 @@ export class Transcript {
     delete this.publicHistory
   }
 
+  append(text: L.StructuredLog, audience?: undefined, event?: PlayEvent): LogRef
+  append(text: L.StructuredLog, audience?: Side, event?: PlayEvent): LogRef | undefined
   append(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
     const cost = this.basicCost
     if (!audience && cost && event?.kind === cost.kind && event.side === cost.side &&
@@ -124,11 +130,14 @@ export class Transcript {
     if (audience !== 'runner') this.seats.corp.push(text, event)
     if (audience !== 'corp') this.seats.runner.push(text, event)
     this.seats.omni.push(text, event)
-    if (!audience) this.publicHistory?.push(text, event)
-    if (!audience && event?.kind === 'run' && event.break && this.breakCost?.uid === event.break.source.uid) {
-      this.detail(this.breakCost)
+    if (audience) return
+    this.publicHistory?.push(text, event)
+    const entry = this.mark()
+    if (event?.kind === 'run' && event.break && this.breakCost?.uid === event.break.source.uid) {
+      this.detail(entry, this.breakCost)
       this.breakCost = undefined
     }
+    return entry
   }
 
   resetDetails() {
@@ -143,17 +152,17 @@ export class Transcript {
 
   // A public effect emits its caption and records these facts together,
   // before a nested trigger can add lines or move the target.
-  detail(detail: BoardDetail, audience?: Side) {
+  detail(entry: LogRef, detail: BoardDetail, audience?: Side) {
     for (const history of this.histories) {
       if (audience && !history.hasSeatView(audience)) continue
-      history.boardReceipts.push(Object.freeze({ ...detail, at: history.count }))
+      history.boardReceipts.push(Object.freeze({ ...detail, at: entry[history.viewer] }))
     }
   }
 
   // A resumed operation may finish on an effect of its own. Never attach
   // cleanup to an intervening card's effect or an earlier decision's cost.
-  resolving(source?: Piece) {
-    if (source?.marks.resolving) (this.resolutions ??= new Map()).set(source.uid, this.mark())
+  resolving(entry: LogRef, source?: Piece) {
+    if (source?.marks.resolving) (this.resolutions ??= new Map()).set(source.uid, entry)
   }
 
   // A payment is public even when an interrupt happens before the card
@@ -161,6 +170,7 @@ export class Transcript {
   accessPayment(publicText: L.StructuredLog, runnerText: L.StructuredLog) {
     for (const history of this.histories)
       history.push(history.hasSeatView('runner') ? runnerText : publicText)
+    return this.mark()
   }
 
   // Ordinary event/operation cleanup needs no second line in the log.
@@ -179,7 +189,7 @@ export class Transcript {
     }
   }
 
-  boost(change: BreakerBoost, payment?: Record<Viewer, number>) {
+  boost(change: BreakerBoost, payment?: LogRef) {
     const boost = Object.freeze(change)
     for (const history of this.histories) {
       const paymentAt = payment?.[history.viewer]
@@ -197,6 +207,7 @@ export class Transcript {
     const visible = { ...event, uids: Object.freeze(uids) }
     for (const history of this.histories)
       history.push(text, history.hasSeatView(side) ? visible : event)
+    return this.mark()
   }
 
   // A search may park the chosen card outside the deck just long enough
@@ -215,13 +226,13 @@ export class Transcript {
     const list = L.list(pieces.map(title))
     const shown = by ? L.line(side, 'other', L.text('{card} reveals {card2}', { card: L.card(by), card2: list }))
       : L.line(side, 'other', L.text(side === 'corp' ? 'Corp reveals {card}' : 'Runner reveals {card}', { card: list }))
-    this.append(by || capitalized ? shown : L.lower(shown), undefined, event)
+    const entry = this.append(by || capitalized ? shown : L.lower(shown), undefined, event)
     // Only the server may match a revealed copy to its next move. A
     // title match could leak a private selection among several copies.
-    this.singleReveal = pieces.length === 1 ? { card: pieces[0], event: this.seats.omni.events.at(-1)!, at: this.mark() } : undefined
+    this.singleReveal = pieces.length === 1 ? { card: pieces[0], event: this.seats.omni.events.at(-1)!, at: entry } : undefined
   }
 
-  private transfer(move: TransferEvent, reveal?: Record<Viewer, number>) {
+  private transfer(move: TransferEvent, reveal?: LogRef) {
     const { handUid, ...publicMove } = move
     for (const history of this.histories) {
       const event = history.hasSeatView(move.side) && handUid ? move : publicMove
@@ -308,6 +319,7 @@ export class Transcript {
       if (history.hasSeatView(side) && origin.handUid) event.handUid = origin.handUid
       history.push(text, event)
     }
+    return this.mark()
   }
 
   private returned(card: Piece, destination: 'hand' | 'deck', nextUid: string, source?: string, context?: ReturnContext) {
@@ -367,6 +379,7 @@ export class Transcript {
         event.uid = before.uid
       history.push(text, event)
     }
+    return this.mark()
   }
 
   damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }, formula?: DamageFormula) {

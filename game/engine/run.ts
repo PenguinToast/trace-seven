@@ -1,3 +1,4 @@
+import type { LogRef } from './transcript.ts'
 import { reply, ask, domainQuestion, mechanic } from './effects.ts'
 import { creditMessage, labeled, msg, serverName } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -39,8 +40,8 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
     const site = g.servers.find(s => s.id === r.server)
     text = L.run(site ? L.text('Runner jacks out of {server}', { server: L.server(site) }) : L.msg('Runner jacks out'))
   } else if (source) text = L.line(source.owner, 'run', L.text('{card} ends the run', { card: L.card(title(source)) }))
-  g.report({ kind: 'run', side: 'runner', outcome }, text)
-  ending(g, r)
+  const entry = g.report({ kind: 'run', side: 'runner', outcome }, text)
+  ending(g, r, entry)
   r.flags.reportedStop = 1
 }
 
@@ -147,21 +148,21 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
     ...(publicSource && { sourceUid: source.uid, sourceId: source.id }),
   })
   const via = publicSource && L.card(title(source))
-  g.report({ kind: 'run', side: 'runner', start }, L.run(L.text('Runner runs {server}', { server: L.server(site) }), via))
-  if (source) g.resources.started(source)
-  if (g.corp.badPub) g.resources.record(g.transcript.mark(), 'runner', 'runCredits', g.corp.badPub, 'Bad publicity')
+  const entry = g.report({ kind: 'run', side: 'runner', start }, L.run(L.text('Runner runs {server}', { server: L.server(site) }), via))
+  if (source) g.resources.started(source, entry)
+  if (g.corp.badPub) g.resources.record(entry, 'runner', 'runCredits', g.corp.badPub, 'Bad publicity')
   g.flags.runs = (g.flags.runs || 0) + 1
   g.flags['ran:' + server] = (g.flags['ran:' + server] || 0) + 1
   g.heistEffects?.runStart(g)
   return yield* runTiming.resolve({ g, previousRun, site, event: 'runStart' }, g.emit('runStart', source))
 }
 
-function ending(g: Match, r: Run) {
+function ending(g: Match, r: Run, entry: LogRef) {
   if (r.source) {
-    g.resources.anchor(r.source, 'expire')
-    g.transcript.resolving(r.source)
+    g.resources.anchor(r.source, 'expire', entry)
+    g.transcript.resolving(entry, r.source)
   }
-  g.resources.endRun(r)
+  g.resources.endRun(r, entry)
 }
 
 export function* finishRun({ g, previousRun }: Running): Flow {
@@ -171,8 +172,8 @@ export function* finishRun({ g, previousRun }: Running): Flow {
   r.flags.remainingCredits = r.credits
   if (!r.successful && r.ended) reportRunStop(g, r) // Also covers a vanished server.
   else {
-    g.log(L.run(L.msg(r.successful ? 'Run ends · successful' : 'Run ends')))
-    ending(g, r)
+    const entry = g.log(L.run(L.msg(r.successful ? 'Run ends · successful' : 'Run ends')))
+    ending(g, r, entry)
   }
   g.resources.expire(r)
   r.credits = 0

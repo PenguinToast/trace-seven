@@ -98,8 +98,8 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   }
   add(
     action('credit', msg('Gain 1 credit'), undefined, function* () {
-      g.log(L.lower(L.line(side, 'economy', L.gain(side, 1))))
-      g.gain(side, 1, undefined, 'included')
+      const entry = g.log(L.lower(L.line(side, 'economy', L.gain(side, 1))))
+      g.gain(side, 1, undefined, entry)
       return yield* g.emit('basicCredit', pl.identity)
     }),
   )
@@ -209,14 +209,15 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
     if (!data.payer) throw Error('Missing advancement payment')
     p.marks.lastAdvance = g.serial
     g.placeAdvancement(p, 1, data.payer, 'included')
-    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: 1 }, L.corp(p.rezzed ? L.text('Corp advances {card}', { card: L.card(title(p)) })
+    const entry = g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: 1 }, L.corp(p.rezzed ? L.text('Corp advances {card}', { card: L.card(title(p)) })
       : L.text('Corp advances {server}', { server: g.hiddenMessage(p) })))
-    g.resources.claim('advance', p)
+    g.resources.claim(entry, 'advance', p)
     return yield* g.emit('advance', p)
   }
   if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining })
-  g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
+  const entry = g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
     { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
+  g.claimPayment(entry)
   return yield* payTrashCost({ g, p, remaining: g.mod('trashResource', p) })
 }, (child, state) =>
   state.kind === 'advance' ? child.pays('corp', state.p, 1, 'advance') :

@@ -237,11 +237,11 @@ function* placeCorpCard({ g, p, site, position, faceup, nested }: CorpPlacement)
   // (outermost) install is outside even that empty position.
   if (ice && position !== undefined && g.run?.server === site.id && position < g.run.position)
     g.run.position++
-  g.transcript.install(L.line('corp', ice ? 'ice' : 'other', L.text(ice ? 'Corp installs ice protecting {server}'
+  const entry = g.transcript.install(L.line('corp', ice ? 'ice' : 'other', L.text(ice ? 'Corp installs ice protecting {server}'
     : 'Corp installs a card in {server}', { server: L.server(site) })), p, origin)
-  g.transcript.resolving(g.resources.publicOrigin())
-  g.resources.claim('install', p)
-  g.resources.anchor(p, 'install')
+  g.transcript.resolving(entry, g.resources.publicOrigin())
+  g.resources.claim(entry, 'install', p)
+  g.resources.anchor(p, 'install', entry)
   return yield* finishInstall(g, p)
 }
 
@@ -372,10 +372,10 @@ function* placeRunnerCard({ g, p, fee, recurring, origin }: RunnerPlacement): Fl
   p.zone = 'installed'
   p.faceup = true
   g.rig.push(p)
-  g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(title(p)) })), p, origin)
-  g.transcript.resolving(g.resources.publicOrigin())
-  g.resources.claim('install', p)
-  g.resources.anchor(p, 'install')
+  const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(title(p)) })), p, origin)
+  g.transcript.resolving(entry, g.resources.publicOrigin())
+  g.resources.claim(entry, 'install', p)
+  g.resources.anchor(p, 'install', entry)
   if (recurring) g.store(p, recurring - (p.counters.credit || 0), 'install')
   return yield* finishInstall(g, p, replacing)
 }
@@ -420,10 +420,10 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
     )
       r.replacementIce = next
   }
-  g.transcript.install(L.corp(L.text('Corp swaps a card in {server}', { server: L.server(site) })), next, origin, true)
+  const entry = g.transcript.install(L.corp(L.text('Corp swaps a card in {server}', { server: L.server(site) })), next, origin, true)
   // Mirror the return event's audience. A private swap never publishes
   // a receipt for the old slot to the Runner or a spectator.
-  g.transcript.detail({ kind: 'move', uid: previousSlot }, from === 'hq' ? undefined : 'corp')
+  g.transcript.detail(entry, { kind: 'move', uid: previousSlot }, from === 'hq' ? undefined : 'corp')
   return yield* finishInstall(g, next, hosted)
 }
 

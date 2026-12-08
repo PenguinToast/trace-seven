@@ -14,6 +14,8 @@ import { groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps } from '../../ui/table/logHistory.ts'
 import { summarizeChanges, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
+import { checkBoardDetails } from './boardAudit.ts'
+import { checkPaymentClaims, checkPayments } from './paymentAudit.ts'
 import { checkOwners, ledger } from './receiptChecks.ts'
 
 const decks = { ...library, ...worlds2026().decks }
@@ -87,7 +89,9 @@ function game(c: string, r: string, index: number) {
     const side = g.actingSeat, turn = previous[side]
     const opponent = decks[side === 'corp' ? r : c]
     const key = choose(turn, 'hard', memory[side], opponent.cards, true, policyRoll(seed, turn))
+    const selected = turn.actions.find(a => a.key === key)
     g.apply(side, key)
+    checkPaymentClaims(g)
     const frame = g.frame()
     for (const viewer of viewers) {
       const view = frame[viewer]!
@@ -99,7 +103,9 @@ function game(c: string, r: string, index: number) {
         all.push(...added)
         assert.equal(all.length, view.logCount)
         const { rows } = summarizeChanges(before, view)
-        checkOwners(viewer, view, rows)
+        checkOwners(viewer, view, rows, before)
+        checkPayments(before, view, selected)
+        checkBoardDetails(before, view, rows)
         assert.ok(!rows.some(r => r.inferred), 'Unrecorded pool, tag or bad publicity change')
         const grouped = groupBreakLog(before, view, added, rows)
         const cascades = view.cascades?.filter(c => c.complete)
@@ -132,7 +138,7 @@ function game(c: string, r: string, index: number) {
           breaks += grouped.length
         }
       } catch (error) {
-        throw new Error([seed, 'step ' + step, viewer, turn.actions.find(a => a.key === key)?.label,
+        throw new Error([seed, 'step ' + step, viewer, selected?.label,
           ...view.log.slice(-4)].join(' · '), { cause: error })
       }
     }
@@ -167,7 +173,9 @@ function checkSubtype() {
   for (const viewer of viewers) {
     const view = after[viewer]!
     const { rows } = summarizeChanges(before[viewer]!, view)
-    checkOwners(viewer, view, rows)
+    checkOwners(viewer, view, rows, before[viewer]!)
+    checkPayments(before[viewer]!, view)
+    checkBoardDetails(before[viewer]!, view, rows)
     assert.match(view.log.at(-1)!, /Tithe gains barrier this encounter/)
     assert.deepEqual(rows.map(r => [r.label, r.logAt]), [['Tithe · barrier / sentry', view.logCount]])
     for (const fact of view.boardReceipts ?? []) coverage.get(viewer)!.facts.add(fact.kind)
