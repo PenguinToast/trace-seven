@@ -724,7 +724,7 @@ The game records HTTP duration by route group, method and status class, plus ope
 
 Match activity counts after the database commits. Balance panels count only the first result and separate concessions from played outcomes. AI and restore attempts include work that never commits. Timings for AI decisions exclude scripted choices and animation delays. See the [monitoring guide](monitoring/README.md) for panel definitions, sampling limits and rollout checks.
 
-Home Prometheus initiates the scrape through the firewalled DOKS API using a dedicated read-only identity for the collector's metrics Service. When adding instruments or labels, update both the raw Prometheus and collector allowlists in the [home infrastructure project](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#where-samples-come-from). A successful scrape can still omit filtered series.
+Home Prometheus initiates the scrape through the firewalled DOKS API using a dedicated read-only identity for the collector's metrics Service. New `trace7_` game metrics can reuse existing labels without infrastructure changes. Register new label names once in the collector’s `transform/labels` list in the [home infrastructure project](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#where-samples-come-from). A successful scrape can still omit filtered series.
 
 ### Registry retention
 
