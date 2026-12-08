@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
-import { cardName, joinMessages, msg, validMessageData, type Message } from '../engine/messages.ts'
-import { moveMessage, type PlaybackMove } from '../engine/playbackMove.ts'
+import { cardAlias, cardName, joinMessages, msg, readMessageData, recordedMessage, type Message } from '../engine/messages.ts'
+import { moveMessage, readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { readStored } from './boardStorage.ts'
 import { cards } from '../catalog.ts'
 import type { MovePlan, View } from '../types.ts'
@@ -21,7 +21,7 @@ export function extraCaption(playback: PlaybackMove, view: View, key: string, { 
   const site = view.servers.find(s => s.id === server)!
   const removed = site[zone].flatMap((f, i) => {
     const title = f.title ?? cards[f.id ?? '']?.title
-    return trashInstalled.includes(f.uid) ? [msg('#{0} {1}', i + 1, title ? cardName(title) : msg('card'))] : []
+    return trashInstalled.includes(f.uid) ? [msg('#{0} {1}', i + 1, f.id && cards[f.id] ? cardName(cards[f.id]) : title ? cardAlias(title) : msg('card'))] : []
   })
   return removed.length ? msg('Trash {0}', joinMessages(removed, ', ')) : msg(zone === 'ice' ? 'Keep all ice' : 'Keep all root cards')
 }
@@ -35,12 +35,11 @@ export function decisionCaption(playback: PlaybackMove, detail?: Message): Messa
 
 // The rewind index outlives a discarded frame. A tagged message in its
 // existing text column distinguishes new captions from plain legacy labels.
-const prefix = 'message:'
+export const captionPrefix = 'message:'
 export function prunedCaption(label: string): Message | undefined {
-  if (!label.startsWith(prefix)) return
+  if (!label.startsWith(captionPrefix)) return
   try {
-    const message = JSON.parse(label.slice(prefix.length))
-    if (validMessageData(message)) return message
+    return readMessageData(JSON.parse(label.slice(captionPrefix.length)))
   } catch { /* An older literal label can have the same prefix. */ }
 }
 
@@ -53,7 +52,7 @@ export async function preserveDecisionCaptions(db: Client, id: string, after: nu
       ORDER BY s.rev LIMIT 128`, [id, after])
     const captions = rows.map(({ rev, frame }) => {
       const saved = readStored(frame)
-      return { rev, label: prefix + JSON.stringify(decisionCaption(saved.playback, saved.caption)) }
+      return { rev, label: captionPrefix + JSON.stringify(decisionCaption(readPlaybackMove(saved.playback), saved.caption && recordedMessage(saved.caption))) }
     })
     if (captions.length) await db.query(`
       UPDATE decisions d SET label=c.label FROM unnest($2::int[], $3::text[]) AS c(rev,label)

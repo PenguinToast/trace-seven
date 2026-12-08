@@ -50,7 +50,7 @@ export const resourceCards: Record<string, Definition> = {
 }
 
 const cookbookCounterConfirm = ask({ card: 'cookbook', choose: 'add-virus-counter' },
-  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Place 1 virus on {0}?', cardName(t.card.title)), p),
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Place 1 virus on {0}?', cardName(t)), p),
   function* ({ g, p, t }, place) {
     if (place) addCounters(g, t, 'virus', 1, p)
   })

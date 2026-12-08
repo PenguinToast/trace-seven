@@ -195,7 +195,8 @@ test('Hush removes all four gained instructions, including a broken one, and ren
   for (const side of ['runner', 'corp'] as const) {
     assert.ok(!boardChanges(liveRows[side], broken[side]).some(c => c.subroutines))
     const edit = boardChanges(choosing[side], g.project(side)).find(c => c.uid === ice.uid)?.subroutines
-    assert.equal(edit?.source, 'Hush')
+    assert.ok(edit)
+    assert.deepEqual(edit.source, L.card(hush))
     assert.equal(edit.repeated, 'End the run.')
     assert.deepEqual(edit.removed.map(r => r.index), [0, 1, 2, 3])
     assert.deepEqual(edit.shifted, [0])

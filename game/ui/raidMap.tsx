@@ -192,7 +192,7 @@ export function RaidMap({ h, choices, collection, target, choose }: {
       {!past && !offline && <span>{t(routed && stage < 3 ? 'If lost or scored' : 'Corp')} · {t(shortThreat[s.system])}</span>}
       {s.job === 'relay' && !h.dossier?.ice && <span>{t('HQ and R&D have consecutive ice types in the cycle barrier → code gate → sentry → barrier.')}</span>}
       {s.job === 'exchange' && <span>{t('Extra accesses and repeat visits count.')}</span>}
-      {s.grid && !offline && <span>{t(iceName(s.grid))} {t('in the finale · −')}{gridStrength} {t('strength if raided, +')}{gridStrength} {t('if skipped.')}
+      {s.grid && !offline && <span>{t('{ice} in the finale · −{n} strength if raided, +{n} if skipped.', { ice: t(iceName(s.grid)), n: gridStrength })}
         {' '}{t('The Corp keeps the skipped system.')}</span>}
     </span>
     const lead = !past && !offline && !blocked && (s.contract || (target === s.job && !available))

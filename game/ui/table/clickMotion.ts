@@ -20,7 +20,7 @@ function receipts(layer: HTMLElement, row: HTMLElement, steps: ClickChange[], cu
     // instead of guessing another copy or a hidden pile.
     if (!cues[i]) {
       const name = document.createElement('b')
-      name.textContent = motionCard(cards[source.id].title)
+      name.textContent = motionCard(cards[source.id])
       badge.append(name)
     }
     badge.append((amount > 0 ? '+' : '−') + Math.abs(amount))

@@ -71,7 +71,7 @@ export const hardwareCards: Record<string, Definition> = {
         p.marks.used = g.serial
         if (at('hq')(g)) {
           g.run!.flags['bonus:hq'] = (g.run!.flags['bonus:hq'] || 0) + 1
-          g.log(L.source(p.card.title, msg('Extra HQ access')))
+          g.log(L.source(p, msg('Extra HQ access')))
         } else g.run!.flags[p.uid] = 1
       }),
       runEnd: function* (g) {

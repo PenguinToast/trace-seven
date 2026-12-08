@@ -1,4 +1,4 @@
-import { mentionsCard } from '../../engine/messages.ts'
+import { cardMention } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cards } from '../../catalog.ts'
 import { Glyph } from '../icons.tsx'
@@ -44,10 +44,12 @@ export function PlanningHeader({ board, keyboard }: Props) {
 }
 
 export function PendingAction({ board, keyboard }: Props) {
-  const { t, label: actionLabel, card } = useLanguage()
+  const { t, label: actionLabel, card, title } = useLanguage()
   const a = board.nextAction!
-  const name = a.id && cards[a.id]?.title
-  const label = a.id && name && !mentionsCard(a.labelMessage, name) ? card(cards[a.id]).title + ' · ' + actionLabel(a) : actionLabel(a)
+  const design = a.id && cards[a.id]
+  const identity = board.v[board.v.side].identity
+  const label = design && !cardMention(a.labelMessage, design)
+    ? (a.card === identity.uid ? title(identity) : card(design).title) + ' · ' + actionLabel(a) : actionLabel(a)
   return <div className="preparedChoice" role="status">
     <Glyph name="lock" />
     <div><small>{t('If they pass')}</small><strong>{richText(label)}</strong></div>

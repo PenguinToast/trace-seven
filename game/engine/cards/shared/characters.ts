@@ -24,7 +24,7 @@ export const stamp = (g: Game, p: Piece) => (p.marks.used = g.serial)
 
 export const flip = (g: Game, p: Piece) => {
   p.marks.face = +!p.marks.face
-  g.logBoard({ kind: 'flip', uid: p.uid }, L.event(L.msg('Identity'), L.card(p.marks.face ? p.card.faces[0].title : p.card.title)))
+  g.logBoard({ kind: 'flip', uid: p.uid }, L.event(L.msg('Identity'), L.card(p)))
 }
 
 export const trigger = (
@@ -92,7 +92,7 @@ export function install(id: string, test: (g: Game, c: Piece) => boolean, discou
 }
 
 export const look = (g: Game, p: Piece, arr: Piece[]) => {
-  if (arr.length) g.log(L.source(p.card.title, ...arr.map(c => L.card(c.card.title))), p.owner)
+  if (arr.length) g.log(L.source(p, ...arr.map(c => L.card(c))), p.owner)
 }
 
 export const first = (

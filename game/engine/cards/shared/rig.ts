@@ -40,7 +40,7 @@ export const oneCard: Effect = orderAs('runnerDraw', function* (g) {
 })
 
 export const remove = (g: Game, p: Piece) => {
-  g.removeFromGame(p, L.event(L.text('Removed {card} from the game', { card: L.card(p.card.title) })))
+  g.removeFromGame(p, L.event(L.text('Removed {card} from the game', { card: L.card(p) })))
 }
 
 // The Runner buys an access allowance. A small HQ, a replacement or a
@@ -67,7 +67,7 @@ export function spendPower(g: Game, p: Piece, n: number, purpose?: PowerEffect) 
     : 'sabotage' in purpose ? L.text('Runner spends {counter} to sabotage {n}', { counter, n: purpose.sabotage })
     : L.text(purpose.draw === 1 ? 'Runner spends {counter} to draw {n} card' : 'Runner spends {counter} to draw {n} cards',
       { counter, n: purpose.draw })
-  if (publicCard(p)) g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -n }, L.runner(cost, L.card(p.card.title)))
+  if (publicCard(p)) g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -n }, L.runner(cost, L.card(p)))
   else g.log(L.runner(cost))
 }
 
@@ -103,7 +103,7 @@ export const turn = (fx: Effect): Definition => ({ when: { turnStart: own }, on:
 
 export const derez: Effect = function* (g, p) {
   p.rezzed = false
-  g.logBoard({ kind: 'derez', uid: p.uid }, L.line(p.owner, 'other', L.text('{card} derezzed', { card: L.card(p.card.title) })))
+  g.logBoard({ kind: 'derez', uid: p.uid }, L.line(p.owner, 'other', L.text('{card} derezzed', { card: L.card(p) })))
   yield* g.emit('derez', p)
 }
 
@@ -137,7 +137,7 @@ export const faced = (g: Game, q: Piece) => {
   const from = q.zone === 'deck' ? q.zone : undefined
   g.move(q, 'other')
   q.zone = 'aside'
-  g.report({ kind: 'aside', side: q.owner, from }, L.event(L.text('Set aside {card}', { card: L.card(q.card.title) })))
+  g.report({ kind: 'aside', side: q.owner, from }, L.event(L.text('Set aside {card}', { card: L.card(q) })))
 }
 
 const sharedExtraResolveChoice = ask({ choose: 'spend-power-for-accesses' },

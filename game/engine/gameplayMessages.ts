@@ -1,4 +1,4 @@
-import { cardName, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
+import { cardAlias, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
 // These domains also define the engine's menu order. Only public choices
 // belong here. The private value used to resolve a decision stays on Option.
@@ -35,7 +35,7 @@ export function choiceAsMessage(message: ChoiceMessage): Message {
     case 'iceTypes': return joinMessages(message.types.map(type => msg(type)), ' + ')
     case 'noTarget': return msg('Trash 1 installed {0} · No target', msg(message.type))
     case 'placement':
-      return msg(message.bottom ? 'Bottom · below {0}' : 'Top · above {0}', cardName(message.card))
+      return msg(message.bottom ? 'Bottom · below {0}' : 'Top · above {0}', cardAlias(message.card))
     case 'counterPump':
     case 'stealth': {
       const credits = message.kind === 'stealth' ? creditMessage(1, 'stealth')

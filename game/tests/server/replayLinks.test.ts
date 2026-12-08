@@ -54,7 +54,7 @@ test('replay links grant one seat only, independently of opponent sharing and ta
   // visible position. Neither the cursor nor the setting enters the file.
   const old = await openReplay(await viewer.send('linkedReplay', { ...request, legacyMove: 1, compression: 'gzip' }))
   assert.equal(old.bookmark, 0)
-  assert.deepEqual(JSON.parse(await expandReplay(old.gzip!)), current)
+  assert.deepEqual(JSON.parse(await expandReplay(await old.gzip!())), current)
   assert.deepEqual(await viewer.send('linkedReplay', { ...request, legacyMove: 3 }), { replay: current, bookmark: 2 })
   assert.deepEqual(await corp.send('replay', { match, perspective: 'corp', formatVersion: playbackVersion, legacyMove: 999 }),
     { replay: current, bookmark: 3 })

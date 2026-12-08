@@ -28,8 +28,21 @@ test('Flipped Nebula adds a click for the first operation only, in addition to N
   g.corp.identity.marks.face = 1
   play(g.play(add(g, 'nanomanagement')))
   assert.equal(g.corp.clicks, 7)
+  assert.ok(g.project('runner').log.includes('corp gains 1 click · Gemilang Arena: Burning Bright'))
   play(g.play(add(g, 'hedge_fund')))
   assert.equal(g.corp.clicks, 7)
+})
+
+test('Nebula’s credit receipt keeps the face that paid it before the identity flipped', () => {
+  const g = fixture('nebula_talent_management_making_stars')
+  g.active = 'corp'
+  play(g.play(add(g, 'hedge_fund')))
+  play(g.emit('actionEnd'))
+  const view = g.project('runner')
+  assert.equal(view.corp.identity.face, 1)
+  const credit = view.resources?.find(r => r.identity === g.corp.identity.id)
+  assert.equal(credit?.source, g.corp.identity.card.title)
+  assert.ok(view.log.includes('corp gains 1 credit · ' + credit.source))
 })
 
 test('Bring Them Home returns two cards to the top of the stack and ends the action phase', () => {

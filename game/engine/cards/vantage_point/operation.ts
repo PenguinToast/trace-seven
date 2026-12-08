@@ -27,7 +27,7 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g) {
       const topCards = g.corp.deck.slice(0, 5)
       if (!topCards.length) return
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(topCards.map((q) => q.card.title))), C)
+      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(topCards)), C)
       return yield* cultivateTrash({ g, topCards })
     },
   },

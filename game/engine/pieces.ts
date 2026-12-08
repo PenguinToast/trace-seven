@@ -34,12 +34,12 @@ export const sub = (p: Piece, t: string) => !!(reverseIdentity(p) ?? printed(p))
 export const title = (p: Piece) => p.card.title
 // Resolved prevention by a public card may leave no balance or zone change.
 export function prevented(g: Game, p: Piece, effect: L.Message, side = p.owner, intercept?: 'endRun' | 'encounter') {
-  return g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect: L.english(effect), effectMessage: effect, ...(intercept && { intercept }) }, L.source(p.card, effect))
+  return g.report({ kind: 'prevent', side, id: p.id, uid: p.uid, effect: L.english(effect), effectMessage: effect, ...(intercept && { intercept }) }, L.source(p, effect))
 }
 export function preventRunEnd(g: Game, p: Piece, source?: Piece) {
   g.run!.preventEnd = p.id
   // wouldEndRun only supplies a source when both sides can see it.
-  const effect = source ? L.text('Prevented {card} from ending the run', { card: L.card(source.card) }) : L.msg('Prevented the run from ending')
+  const effect = source ? L.text('Prevented {card} from ending the run', { card: L.card(source) }) : L.msg('Prevented the run from ending')
   prevented(g, p, effect, p.owner, 'endRun')
 }
 export function accessOrigin(p: Piece) {

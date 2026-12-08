@@ -1,7 +1,7 @@
-import { cardName, english, joinMessages, msg, named } from '../../engine/messages.ts'
+import { english, joinMessages, msg, named } from '../../engine/messages.ts'
 import type { BoardEvent, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
-import { identityName, title } from '../cards/names.ts'
+import { identityName, title, titleMessage } from '../cards/names.ts'
 import { damage } from '../../engine/logMessages.ts'
 import { signedResource, type ChangeRow } from './changeSummary.ts'
 import { resourceLabel } from './feedbackText.ts'
@@ -67,7 +67,7 @@ export function identityCues(previous: View, view: View, events: readonly BoardE
     const flipped = prior.id === face.id && (prior.face ?? 0) !== (face.face ?? 0)
     if (landings.length || flipped || runEffect) {
       const original = title(face)
-      cues.push({ side, id: face.id, name: identityName(render(cardName(original)), original), landings })
+      cues.push({ side, id: face.id, name: identityName(render(titleMessage(face)), original), landings })
     }
   }
   return cues

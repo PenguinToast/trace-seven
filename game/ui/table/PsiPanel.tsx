@@ -1,6 +1,6 @@
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
-import { mentionsCard } from '../../engine/messages.ts'
+import { cardMention } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import type { BoardEvent, PsiBid } from '../../types.ts'
 import { Details, Modal, richText } from '../shared.tsx'
@@ -46,7 +46,7 @@ export function PsiResult({ event, nextChoice }: {
       <span className="runner">{t('Runner')} <b>{richText(event.runner + '₡')}</b></span>
     </div>
     {!nextChoice && <div className="psiEffect" data-preview={card.art}>
-      {!mentionsCard(event.effectMessage, card.title) && localize(card).title + ' · '}{effect}
+      {!cardMention(event.effectMessage, card) && localize(card).title + ' · '}{effect}
     </div>}
   </section>
 }

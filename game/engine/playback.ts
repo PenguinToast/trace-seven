@@ -3,9 +3,9 @@ import { isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, type 
 import type { Face, Player, View } from '../types.ts'
 import { winLabels } from '../outcomes.ts'
 import { english, joinMessages, msg, type Message } from './messages.ts'
-import { moveMessage, validPlaybackMove, type PlaybackMove } from './playbackMove.ts'
+import { moveMessage, readPlaybackMove, validPlaybackMove, type PlaybackMove } from './playbackMove.ts'
 import { applyBoard, boardDelta, playbackFields as fields, type Board } from './playbackDelta.ts'
-import { promoteView, replayCaption } from './promoteReplay.ts'
+import { object, checkStoredBoard } from './replayBoard.ts'
 import { compactView, restoreView } from './recordedMessages.ts'
 
 export function invalidPosition(move: number) {
@@ -75,6 +75,7 @@ export function playbackWriter(
   let bytes = 1024 + utf8.encode(JSON.stringify(tape)).byteLength
   let expanded = 0
   function append(move: PlaybackMove, project: () => Board, reported = false) {
+    if (!validPlaybackMove(move)) throw Error('Invalid recorded move')
     if (move.kind !== 'preference') {
       const board = project()
       const entry = { move: visibleMove(move, perspective), board: boardDelta(previous, board) }
@@ -103,25 +104,21 @@ export function playbackTape(tape: Tape): PlaybackTape {
   return writer.tape
 }
 
-function only(value: unknown, fields: string[]): boolean {
-  return !!value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).every(k => fields.includes(k))
-}
-
-function scopedMessage(move: PlaybackMove): Message {
+export function scopedMessage(move: PlaybackMove): Message {
   const label = moveMessage(move)
   return move.kind === 'opening' || move.kind === 'private' ? label : joinMessages([msg(move.actor), label])
 }
 
 // Adapt a read-only recording to the board renderer. The file validator
 // bounds nested trees before restoreView visits any hosted cards.
-export function restorePlayback(file: PlaybackTape, validateBoard?: (board: unknown, index: number) => void): Tape {
+export function restorePlayback(file: PlaybackTape, validateBoard: (board: unknown, index: number) => void = checkStoredBoard): Tape {
   const { formatVersion, version, perspective, branch, cardBacks, reportedMove, steps } = file
-  if (formatVersion !== playbackVersion || !only(file, ['formatVersion', 'version', 'perspective', 'branch', 'cardBacks', 'reportedMove', 'steps']) ||
+  if (formatVersion !== playbackVersion || !object(file) || 'views' in file || 'moves' in file || 'decisions' in file || 'decisionMessages' in file ||
       typeof version !== 'string' || version.length > 8192 || !['corp', 'runner', 'omni'].includes(perspective) ||
       !Number.isSafeInteger(branch) || branch < 0 || branch > 1_000_000 ||
       !Array.isArray(steps) || !steps.length || steps.length > 30_000 ||
       (reportedMove !== undefined && (!Number.isSafeInteger(reportedMove) || reportedMove < 0 || reportedMove >= steps.length)) ||
-      (cardBacks !== undefined && (!only(cardBacks, ['corp', 'runner']) || !isCardBack(cardBacks.corp) || !isCardBack(cardBacks.runner))))
+      (cardBacks !== undefined && (!object(cardBacks) || !isCardBack(cardBacks.corp) || !isCardBack(cardBacks.runner))))
     throw Error('This file is missing a valid replay header.')
   const views: View[] = [], moves: PlaybackMove[] = [], decisionMessages: Message[] = []
   let previous: Board | undefined
@@ -129,26 +126,23 @@ export function restorePlayback(file: PlaybackTape, validateBoard?: (board: unkn
   // position. Charge the reconstructed size before allocating each copy.
   let remaining = maxReplayBytes
   for (const [i, step] of steps.entries()) {
-    if (!only(step, ['move', 'board']) || !validPlaybackMove(step.move) ||
-        (i === 0) !== (step.move.kind === 'opening') || step.move.kind === 'preference' ||
-        (step.move.kind !== 'private' && visibleMove(step.move, perspective) !== step.move))
-      throw Error('This replay is missing positions or decisions.')
+    if (!object(step)) throw Error('This replay is missing positions or decisions.')
     const { board } = step
-    let { move } = step
+    const move = readPlaybackMove(step.move)
+    if ((i === 0) !== (move.kind === 'opening') || move.kind === 'preference' ||
+        (move.kind !== 'private' && visibleMove(move, perspective) !== move))
+      throw Error('This replay is missing positions or decisions.')
     let view: View
     try {
       previous = applyBoard(previous, board)
-      const compact = { ...previous, actions: [] }
-      validateBoard?.(compact, i)
       const encoded = boardJSON(previous)
       remaining -= utf8.encode(encoded).byteLength
       if (remaining < 0) throw Error()
       // restoreView expands labels in place. The next patch must still
       // see compact values, including for unchanged nested card arrays.
-      view = restoreView(structuredClone(compact))
-      // Reuse the size check to skip historical vocabulary on current
-      // boards. Never modify the compact board used by the next delta.
-      if (encoded.includes('"key":"@legacy"')) promoteView(view)
+      const compact = { ...structuredClone(previous), actions: [] }
+      validateBoard(compact, i)
+      view = restoreView(compact)
     } catch {
       if (remaining < 0) throw Error('Replay exceeds 32 MiB.')
       throw invalidPosition(i)
@@ -156,14 +150,11 @@ export function restorePlayback(file: PlaybackTape, validateBoard?: (board: unkn
     if (perspective !== 'omni' && (view.side !== perspective || view.corp.deckOrder || view.runner.deckOrder))
       throw Error('The positions do not match the replay perspective.')
     if (view.winCondition && !view.reason) view.reason = winLabels[view.winCondition]
-    if (move.kind === 'legacy') {
-      const message = replayCaption(english(move.message), move.message)
-      if (message !== move.message) move = { ...move, message }
-    }
     views.push(view)
     moves.push(move)
     decisionMessages.push(scopedMessage(move))
   }
-  return { formatVersion: replayFormatVersion, version, perspective, branch, cardBacks,
+  return { formatVersion: replayFormatVersion, version, perspective, branch,
+    cardBacks: cardBacks && { corp: cardBacks.corp, runner: cardBacks.runner },
     ...(reportedMove !== undefined && { reportedMove }), moves, views, decisionMessages, decisions: decisionMessages.map(english) }
 }

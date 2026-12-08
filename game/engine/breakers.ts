@@ -372,7 +372,7 @@ export function breakers(g: Match): Option[] {
       const total = spend + Math.ceil(left / breaks) * breakCost
       if (left <= max && money >= total)
         opts.push({
-          ...priced(action('dynamic-ability', msg('Fully break {0}', cardName(ice.card)), p, quick), total),
+          ...priced(action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick), total),
           dynamic: 'auto-pump-and-break',
         })
       if (diff <= 0)

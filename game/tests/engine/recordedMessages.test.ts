@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { compactAction, compactView, restoreAction, restoreView } from '../../engine/recordedMessages.ts'
 import { promoteView } from '../../engine/promoteReplay.ts'
-import { cardName, english, msg } from '../../engine/messages.ts'
+import { cardAlias, english, msg } from '../../engine/messages.ts'
 import { compactLog, concede, event, restoreLog, turn } from '../../engine/logMessages.ts'
 import { fixture, live } from '../rulings/corpRulingsHelpers.ts'
 
@@ -12,7 +12,7 @@ test('stored positions drop captions without changing live views or exposing ano
   const frame = g.frame()
   const corp = frame.corp
   corp.focus = corp.servers[0].ice[0]
-  corp.promptMessage = msg('Access {0}', cardName('Karunā'))
+  corp.promptMessage = msg('Access {0}', cardAlias('Karunā'))
   corp.prompt = english(corp.promptMessage)
   corp.log.push('Retired private Corp wording')
   delete corp.logMessages
@@ -43,8 +43,8 @@ test('compact logs reproduce historical spelling and reject invalid or competing
   const known = [
     turn(8, 'runner'), concede('corp'),
     { ...event(msg('Runner loses {0} tags', 2)), raw: 'Runner removes 2 tags' },
-    { ...event(msg('Spent {0} credits from {1}', 2, cardName('Cezve'))), raw: 'Spent 2 from Cezve' },
-    { ...event(msg('Corp places {0} advancement counters on {1}', 2, cardName('Ice Wall'))), raw: 'Corp places 2 advancement on Ice Wall' },
+    { ...event(msg('Spent {0} credits from {1}', 2, cardAlias('Cezve'))), raw: 'Spent 2 from Cezve' },
+    { ...event(msg('Corp places {0} advancement counters on {1}', 2, cardAlias('Ice Wall'))), raw: 'Corp places 2 advancement on Ice Wall' },
   ]
   for (const line of known) {
     const saved = compactLog(line)

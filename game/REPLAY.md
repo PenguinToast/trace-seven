@@ -225,11 +225,27 @@ The [v3 format](protocol.ts) pairs each play with its visible result. The header
 
 The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
 
-The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. In a both-seats replay, the move identifies the acting player even when the board faces the other side. An abbreviated or ambiguous choice keeps its original wording. The v3 reader also upgrades marked historical captions on load, before rendering or seeking. Literal arguments are never reparsed. Re-export as JSON to keep the upgraded messages in the file. The original compressed server response, when offered, retains its original bytes.
+The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. In a both-seats replay, the move identifies the acting player even when the board faces the other side. An abbreviated or ambiguous choice keeps its original wording. The browser upgrades marked historical v3 captions once when importing a file. Current server playback needs no phrase recognition. Literal arguments are never reparsed. Re-export as JSON to keep the upgraded messages in the file. For a compressed server response, browsers with gzip support regenerate the download from the same validated tape as JSON.
 
-A card message normally carries the disclosed English title. Titles shared with Heist systems also carry the public catalog design and, where applicable, the face. The reader checks that they match the title and rejects extra fields such as copy handles. Older title-only messages remain readable, though a missing design can be ambiguous.
+A card message normally carries the disclosed English title. Titles shared with Heist systems also carry the public catalog design and, where applicable, the face. The reader checks that the design and face match the title. Writers reject additional fields such as copy handles. Readers discard unfamiliar metadata. Older title-only messages remain readable, though a missing design can be ambiguous.
 
 When the server exports a selection or a trigger order, it preserves the whole recorded choice for viewers allowed to see it. The first action alone does not describe the move.
+
+### Evolving replay records
+
+An addition can stay in v3 when an older reader can safely omit it. The producer must supply everything that reader needs to display the same play with the same visibility. For example, a card slot retains the English title while identifying one of several public designs.
+
+```diff
+- {"key":"@card","args":{"0":"Afterimage"}}
++ {"key":"@card","args":{"0":"Afterimage","id":"heist_upgrade_afterimage"}}
+- {"key":"{0} credits","args":{"0":"21"}}
++ {"key":"{0} credits","args":{"0":21}}
+```
+
+- Write only declared fields. New [board fields](engine/playbackDelta.ts) must be classified as visible data or live controls. Use the same [nested board schema](engine/replayBoard.ts) for stored and imported views.
+- Preserve the original move, caption and reconstructed state for checksums and child deltas. Filter a separate projection before returning a seat view or re-exporting a download. Ignore unfamiliar fields on records, including nested messages, card references and moves. Keep untrusted input size and depth limits.
+- Validate known fields, exact template slots, audience masks and the selected move variant. A private move with a card, a hidden target with an ID or a conflicting caption is invalid. Additions that change how a reader must interpret existing data, visibility, choice identity, executable state or patch operations need an explicit reader and a version boundary. An old reader cannot infer those semantics from a new field name.
+- Test both directions. Open earlier bytes, then inject future fields and confirm that the original checksum and next delta still verify and no extra data reaches either download format.
 
 ## Upgrading stored recordings
 
@@ -239,6 +255,16 @@ This build reads and writes only v3 positions. A fresh database needs no recordi
 2. From the release 183 game directory, run `bun --no-env-file --no-install server/checkSaves.ts` and `bun --no-env-file --no-install server/backfillPlayback.ts --dry-run`. Resolve any blocked or invalid games. Review any playback-only positions, which can still be viewed but cannot become a live rewind target.
 3. Run `bun --no-env-file --no-install server/backfillPlayback.ts --apply` on that copy. Each match commits separately, including retained report branches. An interrupted conversion can be rerun. Pruned positions stay empty.
 4. Repeat the release 183 dry run and require zero `needsBackfill`, `busy` and `invalid`. Run the [save preflight](#checking-an-update) with the intended serving build. Resolve any blocked games before admitting players.
+
+### Migrating v3 messages
+
+The [one-time converter](server/migrateMessages.ts) normalizes retained v3 positions, pruned rewind labels and past match results. It keeps the v3 envelope, perspective, original English, engine state and recorded offer. It only assigns a missing card design when the public job and catalog leave one possibility. If a result is missing, every terminal perspective must agree before it can fill the summary. A pending proposal, unrecognized caption, ambiguous design, missing move facts, unsupported record or bad checksum blocks the entire match. The tool reports the match ID and reason without printing captions or hands.
+
+1. Keep a recoverable database backup and a copy of the converter build. Deploy this build and wait for the outgoing replica to drain. Release 196 rejects card slots with an ID. A tab still running that client may need to refresh. No separate reader release or maintenance window is required.
+2. In the deployed game container with its `DATABASE_URL`, run `bun --no-env-file --no-install server/migrateMessages.ts --dry-run` and `bun --no-env-file --no-install server/checkSaves.ts`. Review the counts and resolve blocked games before applying. Omitting the migration flag also previews. No startup hook runs the converter.
+3. When authorized, run `bun --no-env-file --no-install server/migrateMessages.ts --apply`. Each changed match commits separately under the match lock. The tool compares the source rows, verifies the rewritten positions and rebases retained descendants, including pinned branches. It advances `recordingEpoch` to invalidate cached positions and leaves pruned frame bytes empty. It skips changed inputs and reports them as stale. Retry after concurrent play or interruption.
+4. Repeat both checks. Require zero changed or stale matches, an empty blocked list and zero blocked saves. Exit status 1 from the converter means a stale or blocked match, and 2 means the command failed. Already committed matches stay converted.
+5. After verification, remove the converter, its historical mappings and the server fallbacks for prose-only proposals and rewind labels. Keep the file importer for downloads outside the database. Keep compact log spelling variants, ordinary title-only card slots and English result descriptions used by current writers. Older local journals and backups have separate lifetimes.
 
 ### Rollback
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { cards } from '../../catalog.ts'
-import { cardName, joinMessages, mentionsCard, msg, serverName } from '../../engine/messages.ts'
+import { cardName, joinMessages, cardMention, msg, serverName } from '../../engine/messages.ts'
 import { boardEvents, eventMessage, newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import type { ChangeRow } from '../../ui/table/changeSummary.ts'
@@ -25,8 +25,10 @@ export function checkBoardDetails(previous: View, view: View, rows: ChangeRow[])
     assert.equal(row.drawAt, event.at, 'Misplaced draw')
     assert.equal(row.logAt, event.at, 'Misplaced draw')
     if (event.source) {
-      const title = cards[event.source].title
-      assert.ok(mentionsCard(eventMessage(view, event)?.message, title) && mentionsCard(row.labelMessage, title), 'Wrong draw source')
+      const card = cards[event.source]
+      const source = cardMention(eventMessage(view, event)?.message, card)
+      assert.ok(source, 'Wrong draw source')
+      assert.deepEqual(cardMention(row.labelMessage, card), source, 'Wrong printed draw source')
     }
     // A drawn card can leave the hand in the same decision. Only the
     // near seat can inspect copies still present under their draw handles.

@@ -111,7 +111,7 @@ export const programCards: Record<string, Definition> = {
         replaceBreach(g, p)
         const top = g.corp.deck.slice(0, 3)
         if (!top.length) return
-        g.revealCards('runner', top, { by: p.card.title })
+        g.revealCards('runner', top, { by: p })
         return yield* stargateTrashCardCard({ g, p })
       },
     },
@@ -253,7 +253,7 @@ const stargateTrashCardCard = ask({ card: 'stargate', choose: 'rd-card-to-trash'
   })
 
 const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' },
-  ({ g, p, target }: { g: Game; p: Piece; target: Piece }) => g.choose('runner', msg('Which subtype should {0} gain for this encounter?', cardName(target.card)),
+  ({ g, p, target }: { g: Game; p: Piece; target: Piece }) => g.choose('runner', msg('Which subtype should {0} gain for this encounter?', cardName(target)),
     iceKinds.map(type => ({ value: type, ...choiceLabel({ kind: 'iceType', type, present: g.subtype(target, type) }) })), p),
   function* ({ g, p, target }, i): Flow {
     const encounter = g.run!.boosts
@@ -261,11 +261,11 @@ const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' 
     runChoice(g, p, { card: target, rule: 'iceType', subtype: iceKinds[i] },
       { encounter })
     g.logBoard({ kind: 'subtype', uid: target.uid }, L.line('corp', 'ice', L.text('{card} gains {types} this encounter',
-      { card: L.card(target.card), types: L.msg(iceKinds[i]) }), L.card(p.card), L.amount('counter', L.counter(1, 'virus'))))
+      { card: L.card(target), types: L.msg(iceKinds[i]) }), L.card(p), L.amount('counter', L.counter(1, 'virus'))))
   })
 
 const afterimagePayConfirm = ask({ card: 'afterimage', choose: 'pay-stealth-to-bypass' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Pay 2 stealth credits to bypass {0}?', cardName(g.run!.ice!.card)), p, 'optional'),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Pay 2 stealth credits to bypass {0}?', cardName(g.run!.ice!)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       p.marks.used = g.serial
@@ -317,14 +317,14 @@ const afterimageRule = cardRule('afterimage', function* ({ g, p }: CardContext):
 const cordycepsSwapIceTarget = ask({ card: 'cordyceps', choose: 'ice-to-swap' },
   ({ g, p, firstIce, site }: { g: Game; p: Piece; firstIce: Piece; site: Site }) => {
     const from = joinMessages([serverName(site.label), msg('ice {0}', site.ice.indexOf(firstIce) + 1)])
-    return g.pick('runner', firstIce.rezzed ? msg('Swap with {0} on {1}', cardName(firstIce.card), from) : msg('Swap with {0}', from),
+    return g.pick('runner', firstIce.rezzed ? msg('Swap with {0} on {1}', cardName(firstIce), from) : msg('Swap with {0}', from),
       swapTargets(g, firstIce), false, p, { verb: 'Swap' })
   },
   function* ({ g, p, firstIce }, b): Flow {
     if (b) {
       p.marks.used = g.serial
       p.counters.virus--
-      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'virus', amount: -1 }, L.runner(L.text('Runner spends {counter} to swap ice', { counter: L.counter(1, 'virus') }), L.card(p.card)))
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'virus', amount: -1 }, L.runner(L.text('Runner spends {counter} to swap ice', { counter: L.counter(1, 'virus') }), L.card(p)))
       swapIce(g, firstIce, b, 'runner')
     }
   })

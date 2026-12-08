@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { cards, cardReference } from '../../catalog.ts'
-import { card, namedCard, type Message } from '../../engine/logMessages.ts'
+import { cardReference } from '../../catalog.ts'
+import { namedCard, type Message } from '../../engine/logMessages.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import type { Match } from '../../engine/match.ts'
 import type { Action, ResourceChange, Side, View } from '../../types.ts'
@@ -24,10 +24,15 @@ function price(message?: Message) {
   if (typeof credits === 'object' && typeof credits.args?.n === 'number') return credits.args.n
 }
 
+function bankName(d: ResourceChange) {
+  assert.ok(d.bankMessage?.key === '@card' && d.bankMessage.args?.[0] === d.bank, 'Wrong accounts on ' + d.source)
+  return d.bankMessage
+}
+
 function account(d: ResourceChange) {
   return d.kind === 'credits' ? { key: '{n} from pool', args: { n: -d.amount } }
     : d.kind === 'runCredits' ? { key: '{n} from run credits', args: { n: -d.amount } }
-    : { key: '{n} from {card}', args: { n: -d.amount, card: card(d.bank!) } }
+    : { key: '{n} from {card}', args: { n: -d.amount, card: bankName(d) } }
 }
 
 // Walk the viewer's actual announcements independently of projected rows.
@@ -71,7 +76,7 @@ export function checkPayments(previous: View, view: View, selected?: Action) {
       const [d] = bank
       assert.equal(d.kind, 'storedCredits')
       assert.equal(-d.amount, price(head))
-      assert.deepEqual(head.args?.card, card(d.bank!))
+      assert.deepEqual(head.args?.card, bankName(d))
       assert.ok(typeof d.owner === 'number' && d.owner >= at)
       withdrawals.add(d)
       if (d.owner === at) claimed.add(d)
@@ -102,7 +107,7 @@ export function checkPayments(previous: View, view: View, selected?: Action) {
       check(event.side, price(event.effectMessage), event.id)
     } else if (head.key === 'Corp rezzes {card} for {credits}' && (debits.length || selected?.kind === 'rez')) {
       check('corp', price(head))
-      for (const d of debits) assert.deepEqual(head.args?.card, card(d.sourceId ? cards[d.sourceId] : d.source))
+      for (const d of debits) assert.deepEqual(head.args?.card, d.sourceMessage)
     } else if (head.key.startsWith('Corp advances ') && (debits.length || selected?.kind === 'advance')) {
       check('corp', 1)
     } else if (head.key === 'Runner removes {tags}' && (debits.length || selected?.kind === 'remove-tag')) {

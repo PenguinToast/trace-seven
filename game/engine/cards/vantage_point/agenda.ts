@@ -131,7 +131,7 @@ const sacrificeDamage = ask({ card: 'sacrifice_zone_expansion', choose: 'spend-a
     if (answer) {
       p.marks.used = g.serial
       p.counters.advancement--
-      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: -1 }, L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'advancement') }), L.card(p.card.title)))
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: -1 }, L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'advancement') }), L.card(p)))
       yield* g.damage(1, 'meat', p)
     }
   })

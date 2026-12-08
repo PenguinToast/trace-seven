@@ -1,5 +1,5 @@
 import { duration } from '../animationSpeed.ts'
-import { motionCard, motionSpeech, motionText } from './motionText.ts'
+import { motionSpeech, motionText } from './motionText.ts'
 import { boardFlash, midX, visibleBox } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
 import type { SubroutineChange } from './subroutineChanges.ts'
@@ -66,7 +66,7 @@ function receipt(change: SubroutineChange, table: Element, panel: Element | null
     part(tag, 'spliceCount', '−' + removed.length)
     part(tag, 'spliceLine', motionSpeech(repeatedMessage))
   } else part(tag, 'spliceLine', motionText(captionMessage))
-  part(tag, 'spliceName', motionCard(source ?? change.ice))
+  part(tag, 'spliceName', motionText(source ?? change.ice))
   moves.push(tag.animate([
     { opacity: 0, translate: '0 -7px' }, { opacity: 1, translate: '0', offset: .18 },
     { opacity: 1, offset: .72 }, { opacity: 0, translate: '0 3px' },

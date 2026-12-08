@@ -189,7 +189,7 @@ const mycowebRezTarget = ask({ card: 'mycoweb', choose: 'ice-to-rez' },
 const semakResolveSubroutineChoice = ask({ card: 'semak_samun', choose: 'end-run-or-take-damage' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
-    cardName(p.card.title),
+    cardName(p),
     [
       { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
       { value: 'damage', ...labeled(choiceLabels.semak_samun.damage), subEffect: { damage: 3 } },
@@ -253,7 +253,7 @@ const biawakRule = cardRule('biawak', function* ({ cost }: { cost: number }): Fl
 const trashOrEndNoTargetChoice = ask({ card: 'biawak', choose: 'end-run-or-decline-trash' },
   ({ g, p, type }: { g: Game; p: Piece; type: 'program' | 'resource' }) => g.choose(
     'corp',
-    cardName(p.card.title),
+    cardName(p),
     [
       { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
       { value: 'trash', ...choiceLabel({ kind: 'noTarget', type }) },

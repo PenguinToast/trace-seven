@@ -132,7 +132,7 @@ function* moveTo({ g, p }: GridMove, index: number): Flow {
     old.root.splice(old.root.indexOf(p), 1)
     next.root.push(p)
     p.server = next.id
-    g.logBoard({ kind: 'move', uid: p.uid }, L.line(p.owner, 'other', L.text('{card} moves to {server}', { card: L.card(p.card.title), server: L.server(next) })))
+    g.logBoard({ kind: 'move', uid: p.uid }, L.line(p.owner, 'other', L.text('{card} moves to {server}', { card: L.card(p), server: L.server(next) })))
     yield* g.emit('moveGrid', p)
   }
 }
@@ -154,7 +154,7 @@ export const ownRun = (g: Game, p: Piece) => g.run?.source === p
 const gridDestinationChoice = ask({ choose: 'move-grid' },
   ({ g, p }: GridMove) => g.choose(
     C,
-    msg('Move {0}?', cardName(p.card.title)),
+    msg('Move {0}?', cardName(p)),
     [...gridSites(g, p).map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })), { value: 'decline', ...labeled(msg('Decline')) }],
     p,
     'moveUpgrade',

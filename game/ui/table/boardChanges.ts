@@ -1,4 +1,4 @@
-import { appendLabel, cardName, english, joinMessages as join, labeled, msg, named, serverName, type Message } from '../../engine/messages.ts'
+import { appendLabel, cardAlias, cardMention, cardName, english, joinMessages as join, labeled, msg, named, serverName, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { agendaPointMessage, type Award } from './agendaFeedback.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
@@ -73,6 +73,7 @@ function receipt(logMessage?: L.StructuredLog, fallback?: Message) {
 }
 
 const print = (id: string) => cardName(cards[id])
+const compactName = (id: string) => cards[id].type === 'identity' ? cardAlias(identityName(cards[id].title)) : print(id)
 const withSource = (message: Message, id?: string) => id ? join([message, print(id)]) : message
 const countCards = (n: number) => msg(n === 1 ? '{0} card' : '{0} cards', n)
 const clickAmount = (n: number) => named(Math.abs(n) === 1 ? '{n} click' : '{n} clicks', { n: signed(n) })
@@ -80,10 +81,10 @@ const clickAmount = (n: number) => named(Math.abs(n) === 1 ? '{n} click' : '{n} 
 export function runMessage(result: RunOutcome, previous: View, current: View) {
   const site = current.servers.find(s => s.id === result.server) ?? previous.servers.find(s => s.id === result.server)
   const source = result.sourceId && cards[result.sourceId]
-  const name = source && (source.type === 'identity' ? identityName(source.title) : source)
+  const name = source && compactName(source.id)
   const summary = result.kind === 'success' ? msg('Run successful')
     : result.kind === 'jack' ? msg('Jacked out')
-    : name ? msg('Stopped by {0}', cardName(name)) : msg('Run ended')
+    : name ? msg('Stopped by {0}', name) : msg('Run ended')
   return site ? join([serverName(site.label), summary]) : summary
 }
 
@@ -316,7 +317,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
       const label = details.length ? join([name, ...details]) : undefined
-      const card = pulse(spot, edit?.source && label ? join([cardName(edit.source), label], ' → ') : label, moved, remaining)
+      const card = pulse(spot, edit?.source && label ? join([edit.source, label], ' → ') : label, moved, remaining)
       if (owners.length) {
         const groups = new Map<number | string, typeof owners>()
         for (const item of owners) {
@@ -393,6 +394,8 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
   for (const event of groupBreaks(events)) {
     const first = changes.length
     const logMessage = eventMessage(current, event)
+    const withSource = (message: Message, id?: string) =>
+      id ? join([message, cardMention(logMessage?.message, cards[id]) ?? print(id)]) : message
     if (event.boosts) boosted = event.boosts[0].source
     const side = 'side' in event ? event.side : 'runner'
     const pulse = (target: Target, message?: Message) =>
@@ -453,10 +456,10 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         if (destination === 'discard') break
         const path = join([msg(pileName(side, from)), msg(pileName(side, destination))], ' → ')
         const cause = source ? cards[source] : undefined
-        const name = cause?.type === 'identity' ? identityName(cause.title) : cause
+        const name = cause && compactName(cause.id)
         changes.push({ side, target: destination,
           ...labeled(cause ? join([cardName(cause), path]) : path),
-          ...compact(name ? join([path, cardName(name)]) : path) })
+          ...compact(name ? join([path, name]) : path) })
         break
       }
       case 'draw':
@@ -644,9 +647,8 @@ function handLimitFeedback(previous: View, current: View, side: Side, events: Bo
   if (changes.reduce((sum, m) => sum + m.amount, -core) === to - from) {
     const combined = changes.length + Number(!!core) > 1
     for (const { id, uid, amount } of changes) {
-      const card = cards[id]
-      const name = card.type === 'identity' ? identityName(card.title) : card
-      causes.push(combined ? msg('{0} {1}', cardName(name), signed(amount)) : cardName(name))
+      const name = compactName(id)
+      causes.push(combined ? msg('{0} {1}', name, signed(amount)) : name)
       if (!combined) handLimit.source = { id, uid }
     }
     if (core) {

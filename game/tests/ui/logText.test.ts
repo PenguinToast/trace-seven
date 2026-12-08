@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cards } from '../../catalog.ts'
 import * as L from '../../engine/logMessages.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
@@ -120,7 +121,7 @@ test('Replay and rewind decisions retain public action costs, numbered subroutin
 test('Live receipts use their own message, highlights and public links even when the transcript changes', () => {
   const zh = language('zh-Hant', traditional)
   const entry = L.line('corp', 'ice', L.text('Corp rezzes {card} for {credits}', {
-    card: L.card('Palisade'), credits: L.credits(3),
+    card: L.card(cards.palisade), credits: L.credits(3),
   }))
   const parts = displayLog({ ...entry, raw: 'Runner takes 1 tag · Ping' }, zh)
   assert.deepEqual(parts.filter(p => p.id).map(p => p.id), ['palisade'])

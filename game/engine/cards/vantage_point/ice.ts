@@ -87,7 +87,7 @@ export const iceCards: Record<string, Definition> = {
     on: {
       passIce: oncePass(function* (g, p) {
         if (g.runner.clicks === 0 && g.run) {
-          if (!g.run.accessLock) g.log(L.source(p.card.title, L.msg('No clicks left. Runner can’t steal or trash Corp cards this run.')))
+          if (!g.run.accessLock) g.log(L.source(p, L.msg('No clicks left. Runner can’t steal or trash Corp cards this run.')))
           yield* lockAccess(g, p)
         }
       }),
@@ -113,7 +113,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const q = g.corp.deck[0]
         if (!q) return
-        g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.card(q.card.title)), 'corp')
+        g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.card(q)), 'corp')
         return yield* ezamBottom({ g, q })
       },
       upAll(1),
@@ -135,7 +135,7 @@ export const iceCards: Record<string, Definition> = {
       },
       arrow(function* (g, p) {
         const options = g.corp.deck.slice(0, 4)
-        g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(options.map((q) => q.card.title))), 'corp')
+        g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(options)), 'corp')
         return yield* knowledgeSeekerRule.resolve({ action: 'arrange', ordered: [], g }, orderKnowledgeSeeker({ g, top: options, source: p }))
       }, child => !!child.card && Reflect.get(child.selection, 'action') === 'arrange'),
       end,
@@ -243,7 +243,7 @@ const ezamSwap = ask({ card: 'ezam', choose: 'swap-with-ice' },
   })
 
 const ezamBottom = ask({ card: 'ezam', choose: 'move-top-card-to-bottom' },
-  ({ g, q }: { g: Game; q: Piece }) => g.yes('corp', msg('Put {0} on the bottom of R&D?', cardName(q.card.title)), q),
+  ({ g, q }: { g: Game; q: Piece }) => g.yes('corp', msg('Put {0} on the bottom of R&D?', cardName(q)), q),
   function* ({ g, q }, answer): Flow {
     if (answer) placeOnDeck(g, q, 'bottom')
   })
@@ -256,7 +256,7 @@ const knowledgeSeekerRule = cardRule('knowledge_seeker', function* (state: Knowl
     case 'purge': {
       const { g, p } = state
       p.rezzed = false
-      g.logBoard({ kind: 'derez', uid: p.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card('Knowledge Seeker') })))
+      g.logBoard({ kind: 'derez', uid: p.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(p) })))
       yield* g.emit('derez', p)
       return
     }

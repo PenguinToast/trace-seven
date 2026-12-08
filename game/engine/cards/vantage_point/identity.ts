@@ -53,7 +53,7 @@ export const identityCards: Record<string, Definition> = {
       success: function* (g, p) {
         p.marks.face = p.marks.secret || 1
         g.disclose()
-        g.logBoard({ kind: 'flip', uid: p.uid }, L.event(L.text('Méliès flips to {card}', { card: L.card(p.card.faces[p.marks.face - 1].title) })))
+        g.logBoard({ kind: 'flip', uid: p.uid }, L.event(L.text('Méliès flips to {card}', { card: L.card(p) })))
         if (g.run!.server !== central[p.marks.face - 1] || !g.corp.deck.length) return
         const top = g.corp.deck[0]
         return yield* meliesTrash({ g, p, top })
@@ -73,7 +73,7 @@ const virtualIntelligencePIYouCanCallMeVicRule = cardRule('virtual_intelligence_
 }, { owns: child => child.draw })
 
 const meliesTrash = ask({ card: 'melies_u_only_the_brightest', choose: 'trash-top-card-of-rd' },
-  ({ g, top }: { g: Game; p: Piece; top: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(top.card.title)), top),
+  ({ g, top }: { g: Game; p: Piece; top: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(top)), top),
   function* ({ g, p, top }, answer): Flow {
     if (answer) {
       return yield* meliesUOnlyTheBrightestRule.resolve({ g, p }, g.trash(top))
@@ -123,7 +123,7 @@ const selectedCampusChoice = ask({ card: 'melies_u_only_the_brightest', choose: 
     p.card.faces.map((f, i) => ({
       value: i,
       mode: central[i],
-      ...labeled(joinMessages([cardName(f.title), msg(['HQ', 'R&D', 'Archives'][i])])),
+      ...labeled(joinMessages([cardName({ id: p.id, title: f.title, face: i + 1 }), msg(['HQ', 'R&D', 'Archives'][i])])),
     })),
     p,
   ),

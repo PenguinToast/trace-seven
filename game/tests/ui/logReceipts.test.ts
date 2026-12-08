@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkOwners } from '../audit/receiptChecks.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
+import { cardAlias } from '../../engine/messages.ts'
 import { card, corp, gain, line } from '../../engine/logMessages.ts'
 import type { View } from '../../types.ts'
 import { changeHistory, paymentReceipt, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
@@ -260,7 +261,7 @@ test('Identical instructions on different ice own distinct receipts after a priv
   run(g)
   const seats = ['corp', 'runner', 'omni', 'spectator'] as const
   const before = seats.map(seat => g.project(seat))
-  g.logSelection('corp', corp(card(g.corp.hand[0].card.title)))
+  g.logSelection('corp', corp(card(g.corp.hand[0])))
   for (const ice of copies) exercise(g.fireSub(ice, g.subs(ice)[1]))
   for (const [i, seat] of seats.entries()) {
     const view = g.project(seat)
@@ -371,7 +372,7 @@ test('An identical gain by the same breaker keeps its detail after the refund, e
   assert.throws(() => checkOwners('runner', view, hidden), /without its full break/)
 
   for (const [amount, source] of [[1, 'Bukhgalter'], [2, 'Makler']] as const) {
-    const wrong = line('runner', 'economy', gain('runner', amount), card(source))
+    const wrong = line('runner', 'economy', gain('runner', amount), cardAlias(source))
     const changed = { ...view, logMessages: logWindow(view).with(-2, wrong), log: view.log.with(-2, wrong.raw) }
     assert.deepEqual(receipts(changed).get(view.log.length - 1)?.[0].rows[0].deltas.map(d => d.amount), [2])
     assert.throws(() => checkOwners('runner', changed, rows), /Incorrect pool change|Wrong refund source/)

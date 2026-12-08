@@ -83,7 +83,7 @@ const stickAndPokeRule = cardRule('stick_and_poke', function* ({ g }: { g: Game 
 const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' },
   ({ g, p }: CardContext) => g.choose(
     R,
-    cardName(p.card.title),
+    cardName(p),
     [
       { value: 'draw', ...labeled(msg('Draw 2 cards')) },
       { value: 'remove-tag', ...labeled(msg('Remove 1 tag')) },

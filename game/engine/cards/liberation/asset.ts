@@ -214,7 +214,7 @@ const balancedCoverageChoice = ask({ card: 'balanced_coverage', choose: 'predict
   function* ({ g }, i): Flow {
     const t = g.corp.deck[0]
     if (i === coverageTypes.length) return
-    g.log(L.event(L.msg('Top card'), L.card(t.card.title)), C)
+    g.log(L.event(L.msg('Top card'), L.card(t)), C)
     if (t.card.type === coverageTypes[i]) return yield* balancedRevealConfirm({ g, t })
   })
 
@@ -361,7 +361,7 @@ const federalLookConfirm = ask({ card: 'federal_fundraising', choose: 'rearrange
     if (!accepted) return yield* offerFederalDraw(data)
     const { g, p } = data
     const list = g.corp.deck.slice(0, 3)
-    g.log(L.event(L.msg('R&D'), L.list(list.map((q) => q.card.title))), C)
+    g.log(L.event(L.msg('R&D'), L.list(list)), C)
     const order = federalOrder({ g, top: list, source: p })
     return yield* federalFundraisingRule.resolve(data, order)
   })
@@ -378,7 +378,7 @@ function* offerFederalDraw({ g, p }: Federal, lookedAtTop = false): Flow {
 const federalDrawConfirm = ask({ card: 'federal_fundraising', choose: 'draw-extra-card' },
   ({ g, p, lookedAtTop }: Federal & { lookedAtTop: boolean }) => {
     const known = lookedAtTop && g.corp.deck[0]
-    const prompt = msg('Draw {0} before your mandatory draw?', known ? cardName(known.card.title) : msg('a card'))
+    const prompt = msg('Draw {0} before your mandatory draw?', known ? cardName(known) : msg('a card'))
     return g.yes(C, prompt, p, 'draw')
   },
   function* ({ g }, accepted): Flow {

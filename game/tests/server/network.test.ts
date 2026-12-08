@@ -272,7 +272,7 @@ test(
     const playback = { match, perspective: 'corp', formatVersion: playbackVersion }
     const current = await a.send('replay', playback)
     const file = await openReplay(await a.send('replay', { ...playback, compression: 'gzip' }))
-    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(await file.gzip!.arrayBuffer())).toString()), current)
+    assert.deepEqual(JSON.parse(gunzipSync(Buffer.from(await (await file.gzip!()).arrayBuffer())).toString()), current)
     assert.equal(current.formatVersion, playbackVersion)
     assert.deepEqual(file.tape.views.map(v => v.log), recorded.views.map((v: Snapshot['view']) => v.log))
     assert(!('views' in current || 'decisions' in current || 'decisionMessages' in current))

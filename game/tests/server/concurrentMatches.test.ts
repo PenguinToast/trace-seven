@@ -150,7 +150,7 @@ test('a compatible rollback can resume another build’s save without stamping a
   assert.equal((await saved()).head, 2)
 })
 
-test('a recorded hand detail survives a build change without leaking to the other seat', async t => {
+test('a build change preserves unfamiliar hand details in storage and omits them from both seat views', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
   const first = matchStore(db)
@@ -174,7 +174,10 @@ test('a recorded hand detail survives a build change without leaking to the othe
   assert.notEqual(resumed.version, m.version)
   const ended = await play('runner', 'concede')
   const replay = await next.replay(ended, 'corp', 'corp')
-  assert.equal(Reflect.get(replay.views[0].corp.hand[0], 'animationCue'), 'dealComplete')
+  const saved = await readArchiveBase(db, m.id, 0)
+  assert.ok(JSON.stringify(saved.state.facts).includes('dealComplete'))
+  assert.equal(replay.views[0].corp.hand[0].id, frame.corp.corp.hand[0].id)
+  assert.ok(!JSON.stringify(replay).includes('dealComplete'))
   assert.ok(!JSON.stringify(await next.replay(ended, 'runner', 'runner')).includes('dealComplete'))
   assert.ok(!JSON.stringify(replay).includes(readStored(bytes).hash))
   assert.doesNotMatch(JSON.stringify(replay), /"(parentDigest|digest|menu|input)":/)

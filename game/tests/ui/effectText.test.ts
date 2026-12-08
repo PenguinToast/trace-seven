@@ -4,7 +4,7 @@ import test from 'node:test'
 import { cards } from '../../catalog.ts'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
-import { cardName, english, joinMessages, msg } from '../../engine/messages.ts'
+import { cardAlias, english, joinMessages, msg } from '../../engine/messages.ts'
 import { damageCalculationMessage } from '../../ui/table/damageCalculation.ts'
 import { resourceLabel } from '../../ui/table/feedbackText.ts'
 
@@ -17,7 +17,7 @@ test('Encounter captions reuse printed subroutines and keep source cards outside
     assert.notEqual(printed, rule, locale)
     assert.equal(lang.translate(msg('↳ {0}', msg(rule))), '↳ ' + printed, locale)
     const effect = 'Ice −1 strength · spend a virus'
-    assert.equal(lang.translate(joinMessages([cardName('Leech'), msg(effect)])), lang.card(cards.leech).title + ' · ' + lang.t(effect), locale)
+    assert.equal(lang.translate(joinMessages([cardAlias('Leech'), msg(effect)])), lang.card(cards.leech).title + ' · ' + lang.t(effect), locale)
   }
 })
 
@@ -25,12 +25,12 @@ test('Optional run consequences and receipts keep their prices, copy numbers and
   const catalog = JSON.parse(readFileSync(new URL('../../data/languages/zh-Hant.json', import.meta.url), 'utf8'))
   const lang = language('zh-Hant', catalog)
   const question = msg('Run {0} again for free?', msg('Archives'))
-  const warning = msg('Bypass {0} if you encounter it again.', cardName('Kessleroid'))
+  const warning = msg('Bypass {0} if you encounter it again.', cardAlias('Kessleroid'))
   assert.doesNotMatch(lang.translate(question), /[a-zA-Z]|\{\d+\}/)
   assert.equal(lang.translate(joinMessages([question, warning], ' ')), lang.translate(question) + ' ' + lang.translate(warning))
   const payment = resourceLabel({
     side: 'runner', kind: 'storedCredits', source: 'Install', reason: 'paid', amount: -2, bank: 'Sure Gamble #2',
-    bankMessage: msg('{0} #{1}', cardName('Sure Gamble'), 2),
+    bankMessage: msg('{0} #{1}', cardAlias('Sure Gamble'), 2),
   }, false, lang)
   assert.ok(payment.includes('−2₡'))
   assert.ok(payment.includes(lang.card(cards.sure_gamble).title + ' #2'))

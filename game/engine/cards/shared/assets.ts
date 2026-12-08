@@ -86,7 +86,7 @@ export const paidTrap = (print: Trap['print'], cost: number): Effect => {
     if (pay) return yield* ambush.resolve({ ...data, print }, data.g.fund(C, cost))
   })
   const confirm = ask({ card: print, choose: 'spring-trap' }, ({ g, p }: CardContext) =>
-    g.yes(C, msg('Pay {0} to trigger {1}?', creditMessage(cost), cardName(p.card.title)), p, 'optional'), payment)
+    g.yes(C, msg('Pay {0} to trigger {1}?', creditMessage(cost), cardName(p)), p, 'optional'), payment)
   return function* (g, p) {
     if (g.money(C) >= cost) return yield* confirm({ g, p })
   }

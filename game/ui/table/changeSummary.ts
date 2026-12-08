@@ -9,7 +9,7 @@ import { identityName } from '../cards/names.ts'
 import type { Award } from './agendaFeedback.ts'
 import { boardChanges, type BoardChange } from './boardChanges.ts'
 import { discardName, extraPiles } from './piles.ts'
-import { cardName, english, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
+import { cardAlias, cardName, english, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations, fundingMessage } from './choiceLabels.ts'
 
 type Activation = { at: number; cost: number; boost?: BreakerBoost }
@@ -73,7 +73,7 @@ function captionedGain(view: View, { logAt, deltas }: ChangeRow) {
   if (!d.sourceUid || view.logCount === undefined || !view.logMessages) return false
   const line = view.logMessages[logAt - view.logCount + view.logMessages.length - 1]
   return line?.side === d.side && line.kind === 'economy' &&
-    sameJSON(line.message, joinMessages([gain(d.side, d.amount), cardName(d.source)])) &&
+    sameJSON(line.message, joinMessages([gain(d.side, d.amount), d.sourceMessage ?? cardAlias(d.source)])) &&
     view.events?.some(e => e.kind === 'run' && e.at === logAt - 1 && e.break?.full &&
       e.break.source.uid === d.sourceUid && e.break.source.id === d.sourceId)
 }
@@ -105,7 +105,7 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
     if (!row || !!row.inferred !== inferred || row.side !== r.side || row.label !== r.source ||
         row.deltas[0]?.sourceId !== r.sourceId || row.deltas[0]?.identity !== r.identity ||
         !sameOwner) {
-      const labelMessage = r.sourceMessage ?? (r.sourceId ? cardName(r.source) : msg(r.source))
+      const labelMessage = r.sourceMessage ?? (r.sourceId ? cardAlias(r.source) : msg(r.source))
       row = { side: r.side, label: r.source, labelMessage, deltas: [] }
       if (inferred) {
         row.inferred = true
@@ -114,7 +114,7 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
       else row.standalone = r.owner ?? 'legacy'
       if (r.identity) {
         row.compactLabel = identityName(r.source)
-        row.compactMessage = cardName(row.compactLabel)
+        row.compactMessage = cardAlias(row.compactLabel)
       }
       rows.push(row)
     }
@@ -168,7 +168,7 @@ function activationRows(rows: ChangeRow[], events: BoardEvent[], targets: BoardC
   for (const [row, activation] of matched) row.activations = [activation]
 }
 
-export type CardPayout = { side: Side; source: string; uid: string; amount: number }
+export type CardPayout = { side: Side; source: Message; uid: string; amount: number }
 
 // A withdrawal can be recorded in either order. Pair the two accounts by
 // public slot, never by title or by the net change in counters (Pennyshaver
@@ -177,7 +177,7 @@ export function cardPayouts(rows: ChangeRow[], cascades?: View['cascades']) {
   const payouts = new Map<string, CardPayout>()
   const withdrawals = new Set<Side>()
   for (const { deltas } of rows) {
-    for (const { side, kind, amount, source, sourceUid: uid, reason } of deltas) {
+    for (const { side, kind, amount, source, sourceMessage, sourceUid: uid, reason } of deltas) {
       if (!uid || kind !== 'credits' || amount <= 0 || reason || cascades?.some(c => c.ice.uid === uid)) continue
       const withdrawal = deltas.some(d => d.side === side && d.kind === 'storedCredits' &&
         d.sourceUid === uid && d.amount === -amount && !d.reason)
@@ -185,7 +185,7 @@ export function cardPayouts(rows: ChangeRow[], cascades?: View['cascades']) {
       const key = side + '/' + uid
       const payout = payouts.get(key)
       if (payout) payout.amount += amount
-      else payouts.set(key, { side, source, uid, amount })
+      else payouts.set(key, { side, source: sourceMessage ?? cardAlias(source), uid, amount })
     }
   }
   // A single refund follows the break signal. Concurrent income shares
@@ -325,7 +325,7 @@ export function paymentReceipt({ deltas }: ChangeRow) {
     if (d.reason !== 'paid') break
     const name = d.bank ?? (d.kind === 'runCredits' ? 'Run' : 'Pool')
     const key = d.bankUid ?? name
-    const message = d.bankMessage ?? (d.bank ? cardName(d.bank) : msg(d.kind === 'runCredits' ? 'Run' : 'Pool'))
+    const message = d.bankMessage ?? (d.bank ? cardAlias(d.bank) : msg(d.kind === 'runCredits' ? 'Run' : 'Pool'))
     const share = shares.get(key) ?? { name, message, amount: 0 }
     share.amount -= d.amount
     total -= d.amount

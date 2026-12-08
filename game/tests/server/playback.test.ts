@@ -5,13 +5,14 @@ import pg from 'pg'
 import { choose } from '../../ai.ts'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { captureFacts } from '../../engine/observables.ts'
 import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import { packBoard, playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { compactView, compactTape } from '../../engine/recordedMessages.ts'
 import { collectLog } from '../../logEvents.ts'
 import { adminReplay } from '../../server/adminPlayback.ts'
 import {
-  archiveStep, expandArchive, readRecordings, readStored, storageVersion, verifyPosition, type ArchiveBase,
+  archiveStep, encodePosition, expandArchive, readRecordings, readStored, storageVersion, verifyPosition, type ArchiveBase,
 } from '../../server/boardStorage.ts'
 import { submitBugReport } from '../../server/bugReports.ts'
 import { matchStore } from '../../server/matchStore.ts'
@@ -250,6 +251,41 @@ test('a move and its immutable metadata must describe the verified position', ()
     assert.throws(() => child.boards, /incomplete/)
   }
   assert.throws(() => expandArchive(stored, 2, base).boards, /incomplete/)
+})
+
+test('a newer archive verifies its original metadata while exposing only known facts and captions', async t => {
+  const { db, game } = await fixture(t)
+  const { rows: [row] } = await db.query<Step>('SELECT * FROM steps WHERE id=$1 AND rev=0', [game.id])
+  const saved = readStored(row.frame)
+  const opening = expandArchive(saved, 0)
+  const boards = persisted(opening.boards)
+  const extra = { futureDetail: 'must stay private' }
+  Object.assign(boards.corp.corp.identity, extra)
+  Object.assign(boards.corp.logMessages[0].message, extra)
+  const state = { ...opening.state, facts: captureFacts(boards) }
+  const header = { ...saved, playback: { ...saved.playback, ...extra }, caption: { key: 'Opening deal', ...extra } }
+  const bytes = encodePosition(header, 0, state)
+  await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=0', [bytes, game.id])
+  const history = (await readRecordings(db, game.id, [0])).get(0)!
+  assert.ok(!JSON.stringify(history).includes('futureDetail'))
+
+  const raw = readStored(bytes)
+  const base = expandArchive(raw, 0)
+  assert.deepEqual(base.boards, opening.boards)
+  assert.deepEqual(base.state, state)
+  verifyPosition(base, raw)
+  assert.throws(() => verifyPosition(base, { ...raw, caption: history.caption }), /incomplete/)
+  const resumed = restorePosition(base, game)
+  resumed.apply('corp', resumed.project('corp').actions.find(a => a.kind === 'keep')!.key)
+  const record = { frame: resumed.frame(false), menu: resumed.menu() }
+  const keep = { kind: 'keep', actor: 'corp' } as const
+  assert.throws(() => archiveStep({ ...record, caption: header.caption }, keep, 1, base, resumed))
+  const child = archiveStep(record, keep, 1, base, resumed)
+  const next = readStored(child.bytes)
+  const replayed = expandArchive(next, 1, base)
+  verifyPosition(replayed, next)
+  assert.ok(!JSON.stringify(replayed.state).includes('futureDetail'))
+  assert.deepEqual(persisted(replayed.boards), persisted(child.base.boards))
 })
 
 test('a corrupt private position cannot be resumed or silently replaced from the deal', async t => {

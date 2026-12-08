@@ -50,7 +50,7 @@ const liability: Definition['additionalRezCost'] = function* (g, p) {
 const onLiabilityChoice = ask({ mechanic: 'rez', choose: 'bad-publicity-or-remove-tag' },
   ({ g, p }: CardContext) => g.choose(
     'corp',
-    cardName(p.card.title),
+    cardName(p),
     [
       { value: 'publicity', ...labeled(liabilityLabels.publicity) },
       { value: 'tag', ...labeled(liabilityLabels.tag) },
@@ -318,14 +318,14 @@ const lycianMultiMunitionRezChoice = ask({ card: 'lycian_multi_munition', choose
   ),
   function* ({ g, p }, answer): Flow {
     const types = primaryIceSets[answer]
-    g.logBoard({ kind: 'subtype', uid: p.uid }, L.line('corp', 'ice', L.text('{card} gains {types}', { card: L.card(p.card.title), types: L.join(types.map(type => L.msg(type)), ', ') })))
+    g.logBoard({ kind: 'subtype', uid: p.uid }, L.line('corp', 'ice', L.text('{card} gains {types}', { card: L.card(p), types: L.join(types.map(type => L.msg(type)), ', ') })))
     for (const name of primaryIceKinds) p.marks['gained:' + name] = Number(types.includes(name))
   })
 
 const cloudEaterOnEncounterEndChoice = ask({ card: 'cloud_eater', choose: 'trash-tags-or-damage' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
-    cardName(p.card.title),
+    cardName(p),
     [
       { value: 'trash', ...labeled(choiceLabels.cloud_eater.trash) },
       { value: 'tags', ...labeled(choiceLabels.cloud_eater.tags), subEffect: { tag: true } },
@@ -376,7 +376,7 @@ const tributarySubsTarget = ask({ card: 'tributary', choose: 'install-ice-from-h
 const seraphEncounterChoice = ask({ card: 'seraph', choose: 'credits-damage-or-tag' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
-    cardName(p.card.title),
+    cardName(p),
     [
       { value: 'credits', ...labeled(choiceLabels.seraph.credits) },
       { value: 'net', ...labeled(choiceLabels.seraph.net), subEffect: { damage: 2 } },

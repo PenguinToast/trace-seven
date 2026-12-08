@@ -126,7 +126,7 @@ const kompromatDerez = ask({ card: 'kompromat', choose: 'derez-ice-or-take-bad-p
   function* ({ g, p }, q): Flow {
     if (q) {
       q.rezzed = false
-      g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title)))
+      g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q) }), L.card(p)))
       yield* g.emit('derez', q)
     } else yield* g.badPublicity(1)
   })

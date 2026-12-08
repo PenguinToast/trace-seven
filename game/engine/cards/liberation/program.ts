@@ -345,8 +345,8 @@ const audreyV2AbilitiesExecTarget = ask({ card: 'audrey_v2', choose: 'grip-card-
 const bannerRule = cardRule('banner', function* ({ g, p }: CardContext): Flow {
     g.run!.flags.noEtr = 1
     const ice = g.run!.ice
-    const entry = g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
-      publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice.card.title) })
+    const entry = g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p),
+      publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice) })
         : L.msg('This ice’s subroutines can’t end the run this encounter')))
     g.claimPayment(entry)
     const encounter = g.run!.boosts
@@ -404,7 +404,7 @@ const cupellationRule = cardRule('cupellation', function* (state: CupellationPro
     }
     case 'breach': {
       const { g, p, cards, cost } = state
-      const entry = g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
+      const entry = g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p)))
       g.claimPayment(entry)
       return yield* cupellationRule.resolve({ payment: 'hardware', g, cards }, g.trash(p))
     }
@@ -432,7 +432,7 @@ const cupellationOnBreachConfirm = ask({ card: 'cupellation', choose: 'pay-and-t
 
 const malandragemOnEncounterChoice = ask({ card: 'malandragem', choose: 'bypass-cost' },
   ({ g, p, spend, t, banish }: { g: Game; p: Piece; spend: boolean; t: Piece; banish: boolean }) => {
-    const question = msg('Bypass {0}?', cardName(t.card.title))
+    const question = msg('Bypass {0}?', cardName(t))
     const prompt = spend && p.counters.power === 1
       ? joinMessages([question, msg('Spending the last counter removes Malandragem from the game.')], ' ') : question
     const opts = [
@@ -455,7 +455,7 @@ const malandragemOnEncounterChoice = ask({ card: 'malandragem', choose: 'bypass-
   })
 
 const physarumEntanglerOnEncounterConfirm = ask({ card: 'physarum_entangler', choose: 'pay-to-bypass' },
-  ({ g, p, cost, t }: { g: Game; p: Piece; cost: number; t: Piece | undefined }) => g.yes('runner', msg('Pay {0}₡ to bypass {1}?', cost, cardName(t!.card.title)), p, 'optional'),
+  ({ g, p, cost, t }: { g: Game; p: Piece; cost: number; t: Piece | undefined }) => g.yes('runner', msg('Pay {0}₡ to bypass {1}?', cost, cardName(t!)), p, 'optional'),
   function* ({ g, p, cost }, answer): Flow {
     if (answer) {
       return yield* physarumEntanglerRule.resolve({ g, p, cost }, g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' }))
@@ -533,7 +533,7 @@ const museRule = cardRule('muse', function* ({ q }: { q: Piece }): Flow {
   }, { owns: child => child.install })
 
 const heliamphoraHostConfirm = ask({ card: 'heliamphora', choose: 'host-instead-of-access' },
-  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Host {0} instead of accessing it?', t.faceup ? cardName(t.card.title) : msg('a facedown card')), p),
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Host {0} instead of accessing it?', t.faceup ? cardName(t) : msg('a facedown card')), p),
   function* (
     { g, p, t }, accepted,
   ): Flow {

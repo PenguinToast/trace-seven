@@ -2,7 +2,7 @@ import type { Language } from '../i18n/translator.ts'
 import { cardName, english, joinMessages, msg, named } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
-import { title } from './names.ts'
+import { titleMessage } from './names.ts'
 
 export type CardStat = { kind: string; count: number | undefined; description: string }
 
@@ -25,7 +25,7 @@ const durations = {
 
 export function suppressionNote({ source, until }: NonNullable<Face['suppressed']>, language?: Language) {
   return (language?.translate ?? english)(
-    msg('{0} · Abilities disabled {1}', cardName(cards[source].title), msg(durations[until])),
+    msg('{0} · Abilities disabled {1}', cardName(cards[source]), msg(durations[until])),
   )
 }
 
@@ -81,7 +81,7 @@ export function cardStats(
   if (opts.hosted && face.hosted?.length) add('hosted', face.hosted.length, 'hosted card')
   const attachment = face.hosted?.find(f => f.suppressesHost)
   const disabled = face.suppressed ? suppressionNote(face.suppressed, opts.language)
-    : attachment ? render(msg('{0} · Only printed subroutines remain while hosted', cardName(title(attachment)))) : undefined
+    : attachment ? render(msg('{0} · Only printed subroutines remain while hosted', titleMessage(attachment))) : undefined
   if (disabled) stats.push({ kind: 'suppressed', count: undefined, description: disabled })
   return stats
 }

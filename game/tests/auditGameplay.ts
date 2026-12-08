@@ -27,11 +27,16 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { translated } = await import('../ui/i18n/messages.ts')
   const { language } = await import('../ui/i18n/translator.ts')
   const builtIn = language('en')
+  const { heistCards } = await import('../heist/physical.ts')
+  const { cardReference } = await import('../catalog.ts')
+  const sharedTitles = new Set(heistCards.map(c => c.title))
   const checked = new Set<string>()
   const packs = new Map<string, Record<string, string>>()
   function check(message: Message) {
     const { key, args } = message
     assert.notEqual(key, '@legacy', 'A new game emitted a legacy caption')
+    if (key === '@card' && sharedTitles.has(String(args?.[0])))
+      assert.ok(cardReference(message), 'Ambiguous live card title: ' + args?.[0])
     if (!checked.has(key) && key !== '@card' && key !== '@join' && /[a-z]/i.test(key.replace(/\{\w+\}/g, '')) && !builtIn.hasKey(key)) {
       for (const locale of translated) {
         if (!packs.has(locale)) packs.set(locale, JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8')))

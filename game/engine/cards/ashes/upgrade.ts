@@ -135,7 +135,7 @@ const reducedServicePayChoice = ask({ card: 'reduced_service', choose: 'power-co
 const tranquilityResolveBonusChoice = ask({ card: 'tranquility_home_grid', choose: 'gain-credits-or-draw' },
   ({ g, p }: CardContext) => g.choose(
     C,
-    cardName(p.card.title),
+    cardName(p),
     [
       { value: 'gain', ...labeled(msg('Gain 2 credits')) },
       { value: 'draw', ...labeled(msg('Draw 1 card')) },

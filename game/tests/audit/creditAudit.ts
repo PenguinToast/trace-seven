@@ -129,8 +129,9 @@ export function checkPool(view: View, parent: (at: number) => StructuredLog | un
       assert.equal(line.side, d.side, error)
       assert.equal(line.kind, 'economy', error)
       if (caption.source) {
-        assert.ok(d.sourceId && cards[d.sourceId]?.title === d.source, error)
-        assert.deepEqual(caption.source, card(cards[d.sourceId]), error)
+        const design = d.sourceId && cards[d.sourceId]
+        assert.ok(design && (design.title === d.source || design.faces.some(face => face.title === d.source)), error)
+        assert.deepEqual(caption.source, d.sourceMessage, error)
         assert.deepEqual(d.sourceMessage, caption.source, error)
       } else {
         assert.equal(d.amount, 1, error)

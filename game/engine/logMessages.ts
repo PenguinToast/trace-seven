@@ -1,4 +1,4 @@
-import { cardName, english, joinMessages, msg, named, validMessageData, creditMessage, type CardTitle, type Message } from './messages.ts'
+import { cardName, english, joinMessages, msg, named, validMessageData, recordedMessage, creditMessage, type NamedCard, type Message } from './messages.ts'
 import { cards } from '../catalog.ts'
 import type { DamageType, Side } from '../types.ts'
 
@@ -43,9 +43,8 @@ export const event = (...clauses: Clause[]) => line(undefined, 'other', ...claus
 export const corp = (...clauses: Clause[]) => line('corp', 'other', ...clauses)
 export const runner = (...clauses: Clause[]) => line('runner', 'other', ...clauses)
 export const run = (...clauses: Clause[]) => line('runner', 'run', ...clauses)
-export function source(title: string | CardTitle, ...clauses: Clause[]) {
-  const id = typeof title === 'string' ? namedCard(title)?.id : title.id
-  const c = id && cards[id]
+export function source(title: NamedCard, ...clauses: Clause[]) {
+  const c = 'card' in title ? title.card : cards[title.id]
   return line(c ? c.side : undefined, c && c.type === 'ice' ? 'ice' : 'other', cardName(title), ...clauses)
 }
 
@@ -67,7 +66,7 @@ export function amount(kind: 'credits' | 'points' | 'clicks' | 'counter', value:
     case 'counter': return named('{counter}', { counter: value })
   }
 }
-export const list = (titles: (string | CardTitle)[], separator = ', ') => joinMessages(titles.map(cardName), separator)
+export const list = (titles: NamedCard[], separator = ', ') => joinMessages(titles.map(cardName), separator)
 export const server = (site: { id: string; label: string }) =>
   site.id.startsWith('remote') ? named('Server {n}', { n: Number(site.id.slice(6)) }) : msg(site.label)
 export const credits = (n: number, stealth = false) => creditMessage(n, stealth ? 'stealth' : undefined)
@@ -104,13 +103,14 @@ export function validLog(value: unknown, raw: string): value is StructuredLog {
   return entry.raw === raw && validFields(entry) && validMessageData(entry.message) && spelling(entry.message, raw) !== false
 }
 
+const logFields = new Set(['raw', 'kind', 'side', 'turn', 'tagChange', 'message'])
 function validFields(entry: StructuredLog) {
   if (typeof entry.raw !== 'string' || !kinds.includes(entry.kind) ||
       (entry.side !== undefined && entry.side !== 'corp' && entry.side !== 'runner') ||
       (entry.tagChange !== undefined && entry.tagChange !== 'gain' && entry.tagChange !== 'loss')) return false
   if (entry.turn !== undefined && (!Number.isSafeInteger(entry.turn) || !entry.side ||
       entry.raw.toLowerCase() !== turn(entry.turn, entry.side).raw.toLowerCase())) return false
-  return Object.keys(entry).every(k => ['raw', 'kind', 'side', 'turn', 'tagChange', 'message'].includes(k))
+  return Object.keys(entry).every(k => logFields.has(k))
 }
 
 // A handful of transcript spellings predate the templates. Preserve which
@@ -139,10 +139,22 @@ export function compactLog(line: StructuredLog): RecordedLog {
   return variant ? { ...entry, variant } : entry
 }
 
+// Keep the compact/expanded discriminants for validation. Unknown additions
+// belong to the stored input and must not escape through a seat or a file.
+export function readLogEntry<T extends StructuredLog | RecordedLog>(entry: T): T {
+  const message = recordedMessage(entry.message)
+  let clean = message === entry.message ? entry : { ...entry, message }
+  for (const key of Object.keys(entry)) {
+    if (key === 'variant' || logFields.has(key)) continue
+    if (clean === entry) clean = { ...entry }
+    Reflect.deleteProperty(clean, key)
+  }
+  return clean
+}
+
 export function restoreLog(value: unknown): StructuredLog {
   if (!value || typeof value !== 'object' || 'raw' in value) throw Error('Invalid recorded log')
-  const { variant, ...entry } = value as RecordedLog
-  if (!validMessageData(entry.message)) throw Error('Invalid recorded log message')
+  const { variant, ...entry } = readLogEntry(value as RecordedLog)
   const rendered = english(entry.message)
   const raw = variant === 'lower' ? lowercase(rendered) : variant === 'original' ? original(rendered) : rendered
   const result = { ...entry, raw }

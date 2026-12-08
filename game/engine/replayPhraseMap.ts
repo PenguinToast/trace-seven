@@ -1,4 +1,4 @@
-import { cardName, joinMessages, msg, named, type Message } from './messages.ts'
+import { cardAlias, joinMessages, msg, named, type Message } from './messages.ts'
 import { historicalLogPhrase, historicalLogTemplate } from './replayLogPhrases.ts'
 import { namedCard } from './logMessages.ts'
 import { historicalAction, legacyText } from './historicalActions.ts'
@@ -21,18 +21,18 @@ function reviewedPhrase(text: string, context: 'caption' | 'log', parent?: Messa
   const standalone = !parent || parent.key === '@join'
   if (systemTitles.has(text) && (standalone || (slot === '0' && systemActions.has(parent.key))
     || (slot === 'card' && (parent.key === 'Corp scores {card}' || parent.key === 'Runner steals {card}'))))
-    return cardName(text)
+    return cardAlias(text)
   if (context === 'log') return historicalLogPhrase(text, parent, slot)
   if (parent?.key === 'Play {0}' && slot === '0') {
     const priced = /^(.+) (\d+)₡$/.exec(text)
     if (priced && namedCard(priced[1]))
-      return joinMessages([cardName(priced[1]), msg('{0}₡', priced[2])], ' ')
+      return joinMessages([cardAlias(priced[1]), msg('{0}₡', priced[2])], ' ')
   }
   if (standalone && captions.has(text)) return msg(text)
   if (standalone && /^\d+$/.test(text)) return msg('{0}', text)
   if (standalone && /^#\d+$/.test(text)) return msg('#{0}', text.slice(1))
   if (parent?.key === '@join' && text === 'Threat 3') return msg('Threat {0}', 3)
-  if (standalone && text === 'Add a virus to Conduit?') return named('Add a virus to {card}?', { card: cardName('Conduit') })
+  if (standalone && text === 'Add a virus to Conduit?') return named('Add a virus to {card}?', { card: cardAlias('Conduit') })
   if (parent?.key === '@join' && text === 'earn 3 cr') return msg('earn {0} cr', 3)
   if (standalone || (parent?.key === 'Break {0} · {1}' && slot === '1')) return historicalPrice(text)
 }

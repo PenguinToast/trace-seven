@@ -200,7 +200,7 @@ const lightningLaboratoryOnRunStartConfirm = ask({ card: 'lightning_laboratory',
   function* ({ g, p, server }, answer): Flow {
     if (!answer) return
     p.counters.agenda--
-    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 }, L.corp(L.text('Corp spends {counter} to rez ice for free', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
+    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 }, L.corp(L.text('Corp spends {counter} to rez ice for free', { counter: L.counter(1, 'agenda') }), L.card(p)))
     p.marks.used = g.serial
     p.marks['ice:' + server] = g.serial
     return yield* laboratoryRez({ g, p })
@@ -236,7 +236,7 @@ const sisyphusProtocolOnPassIceChoice = ask({ card: 'sisyphus_protocol', choose:
       ...(g.money('corp') ? [{ value: 'pay', ...labeled(msg('Pay 1 credit')) }] : []),
       ...(g.corp.hand.length ? [{ value: 'trash', ...labeled(msg('Trash from HQ')) }] : []),
     ]
-    return g.choose('corp', msg('Encounter {0} again?', cardName(t!.card.title)), opts, p, 'mode')
+    return g.choose('corp', msg('Encounter {0} again?', cardName(t!)), opts, p, 'mode')
   },
   function* ({ g, t }, answer): Flow {
     if (!answer) return

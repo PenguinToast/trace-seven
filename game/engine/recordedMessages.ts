@@ -1,7 +1,7 @@
-import { compactReplayVersion, replayFormatVersion, type CompactTape, type Tape } from '../protocol.ts'
+import { compactReplayVersion, type CompactTape, type Tape } from '../protocol.ts'
 import type { Action, Face, View } from '../types.ts'
-import { compactLog, restoreLog } from './logMessages.ts'
-import { english, validMessageData } from './messages.ts'
+import { compactLog, readLogEntry, restoreLog } from './logMessages.ts'
+import { english, recordedMessage, validMessageData } from './messages.ts'
 
 type Caption = <T extends object>(row: T, text: keyof T, message: keyof T, required?: boolean) => void
 
@@ -83,16 +83,32 @@ function transform(visit: (add: Caption) => void, writing: boolean) {
   visit((row, text, key, required) => {
     const message: unknown = row[key]
     if (!required && message === undefined && row[text] === undefined) return
-    if (!validMessageData(message)) throw Error('Invalid recorded message')
     if (writing) {
+      if (!validMessageData(message)) throw Error('Invalid recorded message')
       if (english(message) !== row[text]) throw Error('Inconsistent recorded caption')
       edits.push(() => { delete row[text] })
     } else {
       if (row[text] !== undefined) throw Error('Duplicate recorded caption')
-      edits.push(() => { Object.assign(row, { [text]: english(message) }) })
+      const clean = recordedMessage(message)
+      edits.push(() => { Object.assign(row, { [key]: clean, [text]: english(clean) }) })
     }
   })
   for (const edit of edits) edit()
+}
+
+// The caller owns this projection. Never strip metadata from the archive
+// header, observable facts or a delta that will be verified or reused.
+const stripCaption: Caption = (row, _, key) => {
+  if (row[key] === undefined) return
+  const clean = recordedMessage(row[key])
+  if (clean !== row[key]) Object.assign(row, { [key]: clean })
+}
+
+export function stripActionMessages(action: Action) { actionCaptions(action, stripCaption) }
+
+export function stripViewMessages(view: View) {
+  visitCaptions(view, stripCaption)
+  if (view.logMessages) view.logMessages = view.logMessages.map(readLogEntry)
 }
 
 export function compactAction(action: Action): unknown {
@@ -137,11 +153,8 @@ export function compactTape(tape: Tape): CompactTape {
 
 export function restoreDecisions(tape: CompactTape): string[] {
   if (tape.formatVersion !== compactReplayVersion || 'decisions' in tape || !Array.isArray(tape.decisionMessages) ||
-      tape.decisionMessages.length !== tape.views.length || !tape.decisionMessages.every(validMessageData))
+      tape.decisionMessages.length !== tape.views.length)
     throw Error('This replay is missing positions or decisions.')
+  tape.decisionMessages = tape.decisionMessages.map(recordedMessage)
   return tape.decisionMessages.map(english)
-}
-
-export function restoreTape(tape: CompactTape): Tape {
-  return { ...tape, formatVersion: replayFormatVersion, decisions: restoreDecisions(tape), views: tape.views.map(restoreView) }
 }

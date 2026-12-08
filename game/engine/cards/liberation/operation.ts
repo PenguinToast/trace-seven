@@ -339,7 +339,7 @@ const clearVirusesTarget = ask({ card: 'business_as_usual', choose: 'clear-virus
   })
 
 const removeTagConfirm = ask({ card: 'greasing_the_palm', choose: 'remove-tag-to-advance' },
-  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Remove 1 tag to place 1 advancement counter on {0}?', cardName(q.card.title)), p),
+  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Remove 1 tag to place 1 advancement counter on {0}?', cardName(q)), p),
   function* (data, accepted): Flow {
     if (accepted) return yield* greasingThePalmRule.resolve({ action: 'remove-tag', g: data.g, p: data.p, target: data.q }, data.g.removeTags(1, data.p))
   })

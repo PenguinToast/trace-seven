@@ -4,11 +4,12 @@ import type { Client } from 'pg'
 import { packBoard } from '../engine/playback.ts'
 import { readBoard, type Board } from '../engine/playbackDelta.ts'
 import type { Match as Game } from '../engine.ts'
-import { validMessageData, type Message } from '../engine/messages.ts'
+import { recordedMessage, validMessageData, type Message } from '../engine/messages.ts'
 import { captureFacts, projectFacts, type Facts } from '../engine/observables.ts'
 import { applyStateDelta, stateDelta, type StateDelta } from '../engine/stateDelta.ts'
-import { validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { restoreView } from '../engine/recordedMessages.ts'
+import { readPlaybackMove, validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { checkStoredBoard } from '../engine/replayBoard.ts'
+import { restoreView, stripViewMessages } from '../engine/recordedMessages.ts'
 import { winLabels } from '../outcomes.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
@@ -46,7 +47,10 @@ function compress(value: Archived) {
 export function readStored(bytes: Uint8Array): Archived {
   check(signature.every((b, i) => bytes[i] === b), broken)
   const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
-  check(value?.formatVersion === storageVersion && validPlaybackMove(value.playback), broken)
+  check(value?.formatVersion === storageVersion, broken)
+  // Validate but preserve the exact header for positionHash.
+  readPlaybackMove(value.playback)
+  if (value.caption !== undefined) recordedMessage(value.caption)
   const { base, delta } = value
   check((base === undefined) === (value.playback.kind === 'opening') &&
     (base === undefined || Number.isSafeInteger(base) && base >= 0) &&
@@ -54,7 +58,6 @@ export function readStored(bytes: Uint8Array): Archived {
       ? Array.isArray(delta) && delta.length === 1 && isRecord(delta[0]) && 'facts' in delta[0]
       : isRecord(delta) || Array.isArray(delta) && delta.length === 0) &&
     typeof value.hash === 'string' && /^[\w-]{43}$/.test(value.hash) && typeof value.reversible === 'boolean' &&
-    (value.caption === undefined || validMessageData(value.caption)) &&
     (value.offer === undefined || typeof value.offer === 'string' && /^[\w-]{22}$/.test(value.offer)), broken)
   return value
 }
@@ -79,6 +82,11 @@ export function verifyPosition(base: ArchiveBase, saved: Archived) {
   check(positionHash(base.rev, base.state, saved) === saved.hash, broken)
 }
 
+export function encodePosition(header: Header, rev: number, state: Position, previous?: ArchiveBase) {
+  check(header.base === previous?.rev, broken)
+  return compress({ ...header, hash: positionHash(rev, state, header), delta: stateDelta(previous?.state, state) })
+}
+
 // A build can change the price or order of an unchosen option without
 // changing the private game state. Bind the ordered semantic identities to
 // what the actor saw. Ignore object key order and redundant message data.
@@ -100,6 +108,7 @@ export function archiveBase(frame: Frame, rev: number): ArchiveBase {
 
 export function archiveStep(record: { frame: Frame; menu?: string[]; build?: string; caption?: Message }, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
   const { frame, menu, build, caption } = record
+  check(validPlaybackMove(playback) && (caption === undefined || validMessageData(caption)), broken)
   check((rev === 0) === (playback.kind === 'opening') &&
     (rev === 0 ? !previous : previous && previous.rev < rev), broken)
   const base = archiveBase(frame, rev)
@@ -115,8 +124,7 @@ export function archiveStep(record: { frame: Frame; menu?: string[]; build?: str
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
   const header: Header = { formatVersion: storageVersion, build, playback, caption, offer,
     reversible: frame.reversible, base: previous?.rev }
-  const bytes = compress({ ...header, hash: positionHash(rev, base.state, header),
-    delta: stateDelta(previous?.state, base.state) })
+  const bytes = encodePosition(header, rev, base.state, previous)
   return { bytes, base }
 }
 
@@ -142,7 +150,13 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
         // mask must fail before any projection leaves this reader.
         check(positionHash(rev, state, header) === hash, broken)
         const projected = projectFacts(state.facts)
-        for (const seat of seats) if (projected[seat]) projected[seat] = readBoard(projected[seat])
+        for (const seat of seats) if (projected[seat]) {
+          const board = { ...readBoard(projected[seat]), actions: [] } as unknown as View
+          checkStoredBoard(board)
+          stripViewMessages(board)
+          const { actions, ...compact } = board
+          projected[seat] = compact
+        }
         check(projected.corp && projected.runner, broken)
         boards = { ...projected, corp: projected.corp, runner: projected.runner }
       }
@@ -163,7 +177,7 @@ function recording(saved: Archived, { boards }: ArchiveBase): Recording {
   const frame: Frame = { reversible, corp: restored(boards.corp), runner: restored(boards.runner) }
   if (boards.omni) frame.omni = restored(boards.omni)
   if (boards.spectator) frame.spectator = restored(boards.spectator)
-  return { frame, playback, caption }
+  return { frame, playback: readPlaybackMove(playback), caption: caption && recordedMessage(caption) }
 }
 
 // Follow actual parents, including pinned forks and gaps after rewind.

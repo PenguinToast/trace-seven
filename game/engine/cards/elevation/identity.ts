@@ -243,7 +243,7 @@ const auCoSpendPowerConfirm = ask({ card: 'au_co_the_gold_standard_in_clones', c
   function* ({ g, p }, answer): Flow {
     if (answer) {
       increase(p, 'power', -2)
-      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -2 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -2 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p)))
       const top = g.corp.deck.slice(0, cloneFilter.look)
       look(g, p, top)
       return yield* auCoTrashCardTarget({ g, p })
@@ -320,7 +320,7 @@ const ptUntaianLifesBuildingBlocksRule = cardRule('pt_untaian_lifes_building_blo
 }, child => child.pays('corp', undefined, 1))
 
 const muslihatRevealConfirm = ask({ card: 'muslihat_multifarious_marketeer', choose: 'reveal-and-add-to-grip' },
-  ({ g, q }: { g: Game; q: Piece }) => g.yes(R, msg('Reveal {0} and add it to your grip?', cardName(q.card.title)), q),
+  ({ g, q }: { g: Game; q: Piece }) => g.yes(R, msg('Reveal {0} and add it to your grip?', cardName(q)), q),
   function* ({ g, q }, reveal): Flow {
     if (!reveal) return
     g.revealCards(R, [q], { capitalized: true })
@@ -338,12 +338,12 @@ const dewiFlipConfirm = ask({ card: 'dewi_subrotoputri_pedagogical_dhalang', cho
   })
 
 const bangunFaceupConfirm = ask({ card: 'bangun_when_disaster_strikes', choose: 'install-faceup' },
-  ({ g, t }: { g: Game; t: Piece }) => g.yes(C, msg('Install {0} faceup?', cardName(t.card.title)), t),
+  ({ g, t }: { g: Game; t: Piece }) => g.yes(C, msg('Install {0} faceup?', cardName(t)), t),
   function* ({ g, t }, faceup): Flow {
     if (!faceup) return
     t.faceup = true
     g.disclose()
-    g.log(L.event(L.msg('Faceup'), L.card(t.card.title)))
+    g.log(L.event(L.msg('Faceup'), L.card(t)))
   })
 
 const auCoTheGoldStandardInClonesRule = cardRule('au_co_the_gold_standard_in_clones', function* ({ g, cards }: { g: Game; cards: Piece[] }): Flow {

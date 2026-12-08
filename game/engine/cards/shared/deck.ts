@@ -5,7 +5,7 @@ import { publicCard } from '../../projection.ts'
 // Describe a deliberate placement, not a shuffle or an ordering of private
 // cards. A prior reveal of several candidates doesn't identify the chosen one.
 export function placeOnDeck(g: Game, p: Piece, end: 'top' | 'bottom', actor = p.owner) {
-  const card = publicCard(p) ? L.card(p.card.title) : L.msg('a card')
+  const card = publicCard(p) ? L.card(p) : L.msg('a card')
   g.move(p, 'deck')
   const deck = g[p.owner].deck
   if (end === 'bottom') deck.push(deck.shift()!)

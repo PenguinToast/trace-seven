@@ -197,13 +197,13 @@ const nanisivikRevealIceTarget = ask({ card: 'nanisivik_grid', choose: 'archives
 
 const zatoSelectSubroutineChoice = ask({ card: 'zato_city_grid', choose: 'subroutine-to-fire' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.choose(
-    C, msg('Choose a subroutine. You may then trash {0} to resolve it now.', cardName(t.card.title)),
+    C, msg('Choose a subroutine. You may then trash {0} to resolve it now.', cardName(t)),
     subChoices(t, g.run!.subs), p, 'fireSub',
   ),
   function* ({ g, p, t }, i): Flow {
     const sub = g.run!.subs[i]
     g.run!.flags.preventEncounter = 0
-    g.log(L.corp(L.text('{card} targets {effect}', { card: L.card('ZATO City Grid'), effect: describeSub(sub).labelMessage })))
+    g.log(L.corp(L.text('{card} targets {effect}', { card: L.card(p), effect: describeSub(sub).labelMessage })))
     g.run!.encounterInstruction = { index: i, sub }
     return yield* zatoCityGridRule.resolve({ event: 'beforeEncounter', g, p, t }, g.emit('beforeEncounter', t))
   })
@@ -239,7 +239,7 @@ const zatoCityGridRule = cardRule('zato_city_grid', function* (state: ZatoCityGr
 
 const zatoTrashIceConfirm = ask({ card: 'zato_city_grid', choose: 'trash-ice-to-fire-subroutine' },
   ({ g, p, t, subroutineNumber }: { g: Game; p: Piece; t: Piece; subroutineNumber: number; sub: Subroutine }) => g.yes(C, {
-    prompt: msg('Trash {0} to resolve #{1} now?', cardName(t.card.title), subroutineNumber),
+    prompt: msg('Trash {0} to resolve #{1} now?', cardName(t), subroutineNumber),
     yes: msg('Trash · fire #{0}', subroutineNumber), no: msg('Keep ice'),
   }, p),
   function* ({ g, t, sub }, answer): Flow {

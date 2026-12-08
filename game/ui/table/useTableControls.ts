@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
-import { cardName, msg, type Message } from '../../engine/messages.ts'
+import { msg, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { choiceLinks } from './choiceLinks.ts'
 import { activeLockdown } from './lockdown.ts'
@@ -13,7 +13,7 @@ import { sides, type BoardPlan, type Snapshot, retiredChapter } from '../../prot
 import type { Chapter } from '../../story/index.ts'
 import type { Boundary } from './matchBoundary.ts'
 import { recommend } from '../../ai.ts'
-import { title } from '../shared.tsx'
+import { titleMessage } from '../cards/names.ts'
 import { coach } from '../../story/coach.ts'
 import { useStored } from '../storage.ts'
 import type { Review } from './Review.tsx'
@@ -232,7 +232,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     (discard?.required && !chosen
       ? { hint: msg(discard.count === 1 ? 'Mark {0} card, then confirm.' : 'Mark {0} cards, then confirm.', discard.count) }
       : guidedPile
-      ? { card: taught.card, hint: msg('Choose {0} in {1}', cardName(title(menu.cards.get(taught)!)), msg(discardName(guidedPile))) }
+      ? { card: taught.card, hint: msg('Choose {0} in {1}', titleMessage(menu.cards.get(taught)!), msg(discardName(guidedPile))) }
       : guidePoint(v, taught, chosen, site))
   // A positional shortcut can choose between breakers. A single key can
   // only use an unambiguous offer, including an inspected card's own menu.

@@ -6,7 +6,7 @@ import { cards } from '../../catalog.ts'
 import {
   choiceLabel, gainedTypes, iceKinds, primaryIceSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
 } from '../../engine/gameplayMessages.ts'
-import { cardName, english, labeled, msg } from '../../engine/messages.ts'
+import { cardAlias, english, labeled, msg } from '../../engine/messages.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
 import { legacyMessage } from '../../engine/legacyMessages.ts'
@@ -59,7 +59,7 @@ for (const locale of translated) {
     const earned = msg('earn {0} cr', '2')
     assert.equal(english(earned), 'earn 2 cr')
     assert.equal(lang.translate(earned), t('gain {credits}', { credits: '2₡' }))
-    const virus = { key: 'Add a virus to {card}?', args: { card: cardName('Conduit') } }
+    const virus = { key: 'Add a virus to {card}?', args: { card: cardAlias('Conduit') } }
     assert.equal(english(virus), 'Add a virus to Conduit?')
     const modern = t('Add a virus counter to {0}? Each counter adds {1} access when you use {2} to run R&D.',
       { 0: lang.name('Conduit')!, 1: '1', 2: lang.name('Conduit')! })
@@ -96,7 +96,7 @@ for (const locale of translated) {
     assert.equal(lang.translate(breakers), t('Break any number') + ' · 3₡')
     for (const name of ['Express', 'Index', 'Perimeter', 'Switchboard', 'Voltage', 'Workbench']) {
       const card = mappedReplayMessage(msg('Steal {0}', msg('@legacy', name)), 'caption')
-      assert.deepEqual(card, msg('Steal {0}', cardName(name)))
+      assert.deepEqual(card, msg('Steal {0}', cardAlias(name)))
       assert.equal(lang.translate(card), t('Steal {0}', { 0: lang.name(name)! }))
     }
     for (const [raw, ...parts] of [
@@ -218,7 +218,7 @@ for (const locale of translated) {
 test('a live choice localizes only its template and explicitly marked cards, even after serialization', () => {
   const key = 'Choose {0} for {1}'
   const literal = 'Draw · $& {0}'
-  const move = labeled(msg(key, cardName('Tithe'), literal))
+  const move = labeled(msg(key, cardAlias('Tithe'), literal))
   const languagePack = language('zh-Hant', {
     [key]: '為{1}選擇{0}',
     [move.label]: 'Wrong lookup',
