@@ -1,0 +1,160 @@
+.table:where(:has(> .lockdownDock)) {
+  grid-template-areas: 'players arena desk';
+  --lock-ink: #ff91a3;
+  --lock-height: 38px;
+}
+/* Share the mat's grid cell, outside its scrollport. A tall ice stack
+   can scroll beneath the dock without hiding a control behind it. */
+.table .lockdownDock {
+  grid-area: arena;
+  align-self: start;
+  justify-self: center;
+  container-type: inline-size;
+  height: var(--lock-height);
+  width: min(100%, 520px);
+  padding: 0 12px 0 0;
+  gap: 8px;
+  justify-content: start;
+  background: linear-gradient(105deg, #502337, #211b2b 80%);
+}
+.table .lockdownDock + .arena {
+  grid-area: arena;
+  margin-top: var(--lock-height);
+  justify-content: start;
+  grid-template-rows: 1.7fr auto auto .91fr 1.22fr;
+}
+.table.corp .lockdownDock + .arena { grid-template-rows: .91fr auto auto 1.7fr 1.22fr; }
+.table :is(.lockdownDock, .lockdownWarning) {
+  min-height: 0;
+  color: #fff4f5;
+  font: 18px/1.08 cond;
+  border: 0;
+  clip-path: var(--clip);
+  box-shadow: inset 0 -1px var(--lock-ink);
+}
+.table :is(.lockdownDock, .lockdownWarning):is(:hover, :focus-visible) {
+  color: white;
+  background: #59263b;
+  box-shadow: inset 0 0 0 2px var(--lock-ink);
+}
+.lockdownArt {
+  width: 72px;
+  height: 100%;
+  flex: none;
+  object-fit: cover;
+  object-position: 50% 19%;
+}
+.lockdownDock .glyph { color: var(--lock-ink); flex: none; }
+.lockdownName { text-align: left; font-size: calc(var(--lock-height) / 2 - 1px); line-height: 1; }
+.lockdownUntil {
+  margin-left: auto;
+  color: #ded3df;
+  font: 14px/1.05 cond;
+  text-transform: uppercase;
+  text-align: right;
+  max-width: 41%;
+}
+.lockdownUntil:lang(ru) { text-transform: none; }
+.table .lockdownWarning {
+  align-self: center;
+  justify-self: center;
+  width: max-content;
+  min-width: min(85%, 500px);
+  max-width: 100%;
+  padding: 5px 16px;
+  min-height: 34px;
+  background: linear-gradient(110deg, #481d2c, #311622);
+  box-shadow: inset 0 1px var(--lock-ink), inset 0 -1px var(--lock-ink);
+}
+.lockdownWarning > span { text-wrap: balance; }
+.lockdownTrigger {
+  color: #ffafbd;
+  font-size: .82em;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  padding-right: 9px;
+  margin-right: 9px;
+  border-right: 1px solid #ff829575;
+}
+/* The pins scroll with their own servers. The rule stays centered even
+   when a long row of remotes extends past the edge of the mat. */
+.table.runner .sites:has(.lockdownPin) { margin-bottom: 0; padding-bottom: calc(var(--tab-reach) + 13px); }
+.table.corp .sites:has(.lockdownPin) { margin-top: 0; padding-top: calc(var(--tab-reach) + 13px); }
+.lockdownPin {
+  pointer-events: none;
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 1px);
+  height: calc(var(--tab-reach) + 14px);
+  width: 2px;
+  background: var(--lock-ink);
+}
+.table.corp .lockdownPin { top: auto; bottom: 100%; rotate: 180deg; }
+.lockdownPin::after {
+  content: '';
+  position: absolute;
+  bottom: 4px;
+  left: -3px;
+  width: 8px;
+  height: 8px;
+  rotate: 45deg;
+  background: #ffafbd;
+  box-shadow: 0 0 8px #ff526fa8;
+}
+.lockdownPin::before {
+  content: '';
+  position: absolute;
+  bottom: 0;
+  left: -18px;
+  width: 38px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--lock-ink), transparent);
+}
+.table .site[data-lockdown] .runOffer::after { content: ' ◆'; color: var(--lock-ink); }
+
+.flash[data-lockdown] strong { text-shadow: 0 0 12px var(--lock-ink); }
+.flash[data-lockdown] .playFace > img { box-shadow: 0 12px 36px #030714dd, 0 0 38px #ff748978; }
+.lockdownBrackets {
+  position: absolute;
+  inset: -5px;
+  --edge: linear-gradient(var(--lock-ink) 0 0);
+  background: var(--edge) left top, var(--edge) right top, var(--edge) left bottom, var(--edge) right bottom,
+    var(--edge) left top, var(--edge) right top, var(--edge) left bottom, var(--edge) right bottom;
+  background-size: 17px 2px, 17px 2px, 17px 2px, 17px 2px, 2px 17px, 2px 17px, 2px 17px, 2px 17px;
+  background-repeat: no-repeat;
+}
+.lockdownStamp {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 15px;
+  color: #25121e;
+  background: var(--lock-ink);
+  font: 16px/1 cond;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  clip-path: var(--clip);
+  white-space: nowrap;
+}
+.lockdownStamp[data-small] { bottom: 100%; padding-block: 3px; font-size: 13px; }
+@container (max-width: 390px) {
+  .lockdownName { font-size: 16px; line-height: 1; }
+  .lockdownUntil { font-size: 13px; max-width: 35%; }
+  .lockdownArt { width: 62px; }
+}
+@container (max-width: 340px) {
+  .lockdownDock .glyph { display: none; }
+  .lockdownName { font-size: 14px; }
+  .lockdownUntil { font-size: 12px; }
+}
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait),
+       (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .table { --lock-height: 34px; }
+  .table .lockdownDock { gap: 6px; padding-right: 9px; }
+  .table .lockdownWarning { font-size: 16px; padding-inline: 10px; }
+  .lockdownDock + .arena > .rig { margin-block: auto; }
+}

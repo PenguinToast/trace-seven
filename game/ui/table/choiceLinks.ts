@@ -13,7 +13,7 @@ const compact = (name: string) => name.match(/["“]([^"”]+)["”]/)?.[1] ?? i
 
 // Locate a physical card in this seat's projection. Store neither the printed
 // name of hidden ice nor its position at the moment the choice was made.
-export function choiceLinks(v: View, language: Language) {
+export function choiceLinks(v: View, language: Language, docked?: Face) {
   const { title, t, translate, text } = language
   const groups = new Map<string, LinkGroup>()
   const separate: string[] = []
@@ -31,6 +31,7 @@ export function choiceLinks(v: View, language: Language) {
       add(child, translate(msg('Hosted on {0}', name)))
     }
   }
+  if (docked) add(docked)
   const copies = rigCopies(v.rig)
   for (const f of v.rig) {
     const copy = copies.get(f.uid)

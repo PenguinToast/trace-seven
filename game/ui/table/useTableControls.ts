@@ -2,6 +2,7 @@ import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode }
 import { cardName, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { choiceLinks } from './choiceLinks.ts'
+import { activeLockdown } from './lockdown.ts'
 import { pickDraft } from '../cards/pickDraft.ts'
 import { identityChoice } from './choiceLabels.ts'
 import { board, canKeepAll, cardChoices, discardPrompt, isCardPick, nextActionView } from './board.ts'
@@ -83,7 +84,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
   const menu = useMemo(() => board(v, actions, chosen, !!instruction), [v, actions, chosen, !!instruction])
   const language = useLanguage()
-  const links = useMemo(() => choiceLinks(v, language), [v, language])
+  const lockdown = useMemo(() => activeLockdown(v), [v])
+  const links = useMemo(() => choiceLinks(v, language, lockdown?.face), [v, language, lockdown])
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const busy = pending === decisionId
@@ -342,7 +344,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     board: {
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
-      v, actions, responses, menu, chosen, zone, links, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
+      v, actions, responses, menu, chosen, zone, links, lockdown, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, runKey, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,

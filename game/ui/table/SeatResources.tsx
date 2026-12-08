@@ -9,7 +9,7 @@ import './handLimit.css'
 
 export function ExtraPiles({ side, controls }: { side: Side; controls: BoardControls }) {
   const { t, quantity } = useLanguage()
-  const cards = controls.v[side].other
+  const cards = controls.v[side].other.filter(face => face !== controls.lockdown?.face)
   if (!cards.length) return null
   return <div className="extraPiles">
     {Object.entries(extraPiles).map(([key, { title, short, icon, help }]) => {

@@ -161,7 +161,7 @@ function matBottom(arena: HTMLElement) {
   return Math.max(0, hand.offsetTop + hand.offsetHeight - top - arena.clientHeight)
 }
 
-export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chosen }: BoardControls) {
+export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chosen, lockdown }: BoardControls) {
   const last = useRef<Mat | undefined>(undefined)
   useLayoutEffect(() => {
     const row = siteRow.current!
@@ -202,7 +202,10 @@ export function useServerMotion({ siteRow, menu, timeline, v, stackCopies, chose
       // an interrupted slide the old transform can still extend scrollHeight.
       const mobile = !row.closest('[data-lesson], .replay, [data-viewing]') && getComputedStyle(arena).overflowY === 'auto'
       const bottom = mobile ? matBottom(arena) : arena.scrollHeight - arena.clientHeight
-      if (mobile && previous && previous.scrollTop >= previous.bottom - 2 && !chosen && !v.run &&
+      // If the whole mat fit before a lockdown, keep the Runner's
+      // server names in view when the dock takes space above them.
+      const keepServers = lockdown && !corp && previous?.scrollTop === 0
+      if (mobile && previous && !keepServers && previous.scrollTop >= previous.bottom - 2 && !chosen && !v.run &&
           v.phase === 'action' && !boardPanning() && arena.scrollTop !== bottom)
         arena.scrollTop = bottom
       const next: Mat = { key, scroll: row.scrollLeft, scrollTop: Math.min(bottom, arena.scrollTop), bottom,

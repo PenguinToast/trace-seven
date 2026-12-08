@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'skirmish-variety'
+const notesId = 'corp-lockdowns'
 const notes: ReleaseNotes = {
-  title: 'More varied opponents',
+  title: 'Corp lockdowns',
   changes: [
-    'At every Skirmish difficulty, opponents can vary where they run or install ice and assets when the options are close.',
-    'Both sides weigh psi bids against the value of access and the threat of core damage.',
+    'Each of the five lockdowns flips into view and stays on the board until the next Corp turn. Select it to read the card.',
+    'See which servers are affected and how the lockdown changes runs, ice or the cost to steal agendas.',
   ],
 }
 

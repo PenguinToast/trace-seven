@@ -6,6 +6,7 @@ import type { View, Action } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { PlayMotion } from './playMotion.ts'
+import { rememberLockdown } from './lockdownMotion.ts'
 import { isAward } from './agendaFeedback.ts'
 import { animateAgendas, animatePointChange } from './agendaArc.ts'
 import { CounterMotion } from './counterCircuit.ts'
@@ -221,6 +222,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
     const elements = [...document.querySelectorAll<HTMLElement>('.arena [data-uid]')]
     const m = new Map(elements.map((el) => [el.dataset.uid!, flightTile(el).getBoundingClientRect()] as const))
     hostedPositions(m)
+    if (v.corp.other.length) rememberLockdown(table.current!, m)
     const handled = rows.update(elements, !rewound)
     if (rewound) {
       positions.current = m

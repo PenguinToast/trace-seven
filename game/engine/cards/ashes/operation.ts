@@ -102,6 +102,10 @@ export const operationCards: Record<string, Definition> = {
   },
   next_activation_command: {
     canPlay: lockdown,
+    lockdown: {
+      scope: 'protected', trigger: msg('All ice'),
+      warning: msg('+2 strength · Only icebreakers can break subroutines'),
+    },
     mod: { strength: (_g, _p, t) => (t && ice(t) ? 2 : 0), nonBreaker: () => 1 },
   },
   scapenet: {
@@ -110,6 +114,10 @@ export const operationCards: Record<string, Definition> = {
     play: resolveTrace({ print: 'scapenet' }, 7),
   },
   hyoubu_precog_manifold: {
+    lockdown: {
+      scope: 'chosen', trigger: msg('Success on {0}', msg('the chosen server')),
+      warning: msg('Psi game · Different bids end the run'),
+    },
     ai: { psi: 'endRun' },
     psi: { match: msg('Run continues'), differ: msg('End the run before access'), resolve: manifoldEndRun },
     choice: (g, p) => {
@@ -132,6 +140,10 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   sync_rerouting: {
+    lockdown: {
+      scope: 'all', trigger: msg('Run begins'),
+      warning: msg('Pay 4₡ or take 1 tag'),
+    },
     ai: { optional: { kind: 'avoidTag', credits: 4 } },
     canPlay: lockdown,
     on: {
@@ -143,6 +155,10 @@ export const operationCards: Record<string, Definition> = {
   },
   argus_crackdown: {
     canPlay: lockdown,
+    lockdown: {
+      scope: 'protected', trigger: msg('Server with ice'),
+      warning: msg('On success, take 2 meat damage'),
+    },
     on: {
       success: orderAs(g => site(g)?.ice.length ? undefined : 'noTargets', function* (g, p) {
         if (site(g)?.ice.length) yield* g.damage(2, 'meat', p)
@@ -151,6 +167,10 @@ export const operationCards: Record<string, Definition> = {
   },
   napd_cordon: {
     canPlay: lockdown,
+    lockdown: {
+      scope: 'none', trigger: msg('Steal cost'),
+      warning: msg('Extra 4₡ + 2₡ per advancement counter'),
+    },
     mod: { stealCost: (_g, _p, t) => 4 + 2 * (t?.counters.advancement ?? 0) },
   },
   digital_rights_management: {
