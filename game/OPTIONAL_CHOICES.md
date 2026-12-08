@@ -2,6 +2,19 @@
 
 December 7, 2026 · [Policy](AI.md) · [Matched results and reproduction](CHECKS.md#optional-choices--december-7-2026)
 
+## Central defense and Moon Pool
+
+[Matched results](CHECKS.md#central-defense-and-moon-pool--december-7-2026) · [Scoring policy](ai/corp/tempo.ts) · [Recycling choices](ai/corp/recyclePlan.ts)
+
+We replayed the previous draw comparison (`33b9b024` → `c98a3f16`). Of 240 new losses through R&D, 120 were previously wins. Of 201 avoided R&D losses, 121 became wins. The rest changed where a loss ended. Only 34 of those 120 lost wins involved scoring on the last Corp turn. R&D already had ice in 115 and at least two layers in 82. In 25 the last run used Eru Ayase-Pessoa, which reaches R&D through Archives.
+
+In 57 of the 120 we could force one last-turn ice install on R&D or a credit that raised its estimated cost to break. We changed the first such decision and let both pilots finish. It saved 15 games, including five of 19 with a score that turn and just one of 12 against the Eru route. These deals were selected for losses, so the experiment measures possible rescues and says nothing about wins that blanket defense would give up.
+
+Of the 187 games where the first changed filter kept Moon Pool, ten turned wins into losses despite scoring more agendas. Nine had been flatlines. All ten ran at least five rounds longer. Five ended on remotes, two in HQ, one on R&D and two by exhaustion. Reversing just that first filter recovered eight, seven by flatline. In the larger set of 26 trades between Phật Gioan Baotixita and Moon Pool, keeping Phật instead gained six games and lost three.
+
+* In `optional-audit/nrdb92328/adv-anarch/2`, the Corp had 20 credits on turn seven. Keeping Moon Pool scored False Lead immediately but the Runner later won on a remote. Keeping Phật instead led to a three-damage flatline.
+* In `optional-audit/nrdb92328/spar-shaper/1`, scoring False Lead with Moon Pool helped produce a flatline. Forcing Phật instead lost on R&D. This is why the filter still looks for a usable scoring line.
+
 ## R&D filtering, ordering and draws
 
 [Matched results and reproduction](CHECKS.md#rd-decisions--december-7-2026) · [Decision policy](ai/corp/research.ts)

@@ -38,7 +38,23 @@ function value(x: Context, f: Face, hand: Face[]) {
   }
   if (hint?.tagDamage && x.v.runner.tags) return 12
   if (hint?.bonusOutsideHQ && cardHints[c.identity.id!]?.installFromTop) return 14
-  if (hint?.recycleArchives || hint?.recycleAdvance) return hand.some(isAgenda) ? 10 : 5
+  // Preserve an engine that can finish either player's first agenda.
+  // A scoring tool with no target or fuel can wait for another copy.
+  if (hint?.firstAgendaDamage && x.m.corpStyle?.lethal && !held && !has(x.roots, id)) {
+    const r = x.v.runner
+    const hit = hint.firstAgendaDamage.base + hint.firstAgendaDamage.maxPower
+    let refill = 0
+    for (const key in x.opponent?.list)
+      refill += (cardHints[key]?.drawOnGripTrash ?? 0) * x.opponent!.possible(key) / Math.max(1, r.deck + r.hand.length)
+    return hit * (1 - refill) > 1 ? 12 : 7
+  }
+  if (hint?.recycleAdvance) {
+    const inPlay = x.roots.some(isAgenda)
+    const targets = hand.filter(isAgenda).length
+    const fuel = targets - Number(!inPlay) + c.discard.filter(t => t.facedown && isAgenda(t)).length
+    return (inPlay || targets) && fuel > 0 && !held ? 10 : 3
+  }
+  if (hint?.recycleArchives) return hand.some(isAgenda) ? 10 : 5
   if (corpTraits.income.has(id) || spec(f).subtypes.includes('transaction'))
     return c.credits < 5 && (spec(f).cost ?? 0) <= c.credits ? 13 : 6
   if (hint?.advancedInstall || corpTraits.fastAdvance.has(id)) return held ? 4 : 8

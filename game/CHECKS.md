@@ -72,6 +72,25 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Central defense and Moon Pool · December 7, 2026
+
+[Loss review and single-decision replays](OPTIONAL_CHOICES.md#central-defense-and-moon-pool). Both Hard pilots used the same engine at `c98a3f16`, with the new route hints in the candidate. Each pair shared a deal and deck substitutions. The first three samples repeat the previous draw audit. The fourth uses two new deals per pairing across 38 Corp and 29 Runner lists. Across all samples the simulator recorded no errors.
+
+| Sample | Deals | Corp wins before → after | Gained / lost | Change in R&D losses |
+| --- | ---: | ---: | ---: | ---: |
+| Original lists | 3,306 | 1,739 → 1,745 | 48 / 42 | −19 |
+| Both lists changed | 6,612 | 3,720 → 3,770 | 112 / 62 | −83 |
+| Ten selected Corps, both lists changed | 3,480 | 2,041 → 2,044 | 54 / 51 | −24 |
+| New deals, both lists changed | 2,204 | 1,229 → 1,243 | 37 / 23 | −7 |
+| Combined | 15,602 | 8,729 → 8,802 | 251 / 178 | −133 |
+
+The win rate rose from 55.95% to 56.42%. R&D losses fell from 2,108 to 1,975. Losses on HQ rose by 28, Archives by 14 and remotes by 19. Games ran 870 rounds longer in total and flooded Corp turns rose from 83,677 to 84,498. The Corp scored 95 more agendas. Kikai gained 11 wins while its Mitosis variant lost seven and scored 27 fewer agendas. The latter gave up seven more winning HQ accesses and six more in Archives.
+
+* On the original 13,398 deals, the Corp recovered 20 of the 120 wins previously lost on R&D and retained 108 of the 121 wins previously gained there. Lists containing Eru or Beatriz accounted for 52 of 59 net wins. On the new deals, such lists accounted for eight of 14. Most of this evidence comes from Eru. Only 49 opposing lists across the paired deals included Beatriz, counting repeated deals.
+* In the 187 Moon Pool filter games the Corp won 86 instead of 78, with 22 gains, 14 losses, 22 fewer scores and eight more flatlines. It recovered four of the ten losses with extra scores. Across all 1,810 deals with Moon Pool in the Corp list it gained eight net wins, including a tie at 102 wins each on the 211 new deals. This subset includes several policy changes and does not isolate the payment rule.
+* For reproduction use `league.ts evaluate` with `EXTRA_SCORING=1 EXTRA_DAMAGE=1 CORP_REVIEW=1` and Hard against Hard in each revision. Run `optional-audit 3`, then `optional-mix 6`, `payoffs-new 12` and `central-route 2` with `PERTURB=both` on those last three. Restrict only `payoffs-new` to `CORP=nrdb92328,nrdb92415,blackout,adv-nbn,bench-kakurenbo-blackout,bench-mitosis-nrdb92328,undertow,adv-jinteki,bench-income-adv-hb,bench-income-adv-nbn`. Join by seed and verify equal swaps. These are paired self-play estimates against one Runner policy.
+* Release notes passed all 70 Chromium and WebKit responsive checks including short landscape and iPhone Duo layouts. Physical devices were not tested.
+
 ## R&D decisions · December 7, 2026
 
 [Filtering, ordering and optional draw audit](OPTIONAL_CHOICES.md#rd-filtering-ordering-and-draws) against `33b9b024`. Both pilots played Hard. Each pair used the same lists, swaps, seed and Runner.

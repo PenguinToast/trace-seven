@@ -31,6 +31,9 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g.subtype(t, 'virus'))
 
+const archivesAccess = { from: 'archives', breach: 'rd', bonus: 1, threat: 3 } as const
+const hqAccess = { from: 'hq', breach: 'rd', bonus: 1 } as const
+
 const alternateRAndD = (bonus: number): Effect =>
   function* (g, p) {
     replaceBreach(g, p, 'rd')
@@ -40,11 +43,11 @@ const alternateRAndD = (bonus: number): Effect =>
 
 export const resourceCards: Record<string, Definition> = {
   eru_ayase_pessoa: {
-    ai: { playsTagged: true },
+    ai: { playsTagged: true, alternateAccess: archivesAccess },
     turnLimits: [turnLimit('Archives run')],
-    breachPreview: { from: 'archives', breach: 'rd' },
+    breachPreview: archivesAccess,
     accessBonus: (g, _p, { success, server }) =>
-      success === 'archives' && server === 'rd' && threat(g) >= 3 ? 1 : 0,
+      success === archivesAccess.from && server === archivesAccess.breach && threat(g) >= archivesAccess.threat ? archivesAccess.bonus : 0,
     abilities: ability(
       'Spend 1 click and take a tag to run Archives',
       function* (g, p) {
@@ -56,12 +59,12 @@ export const resourceCards: Record<string, Definition> = {
     ),
     when: {
       replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === 'archives',
-      breach: (g) => threat(g) >= 3 && g.run?.server === 'archives' && !!g.run.flags['breaching:rd'],
+      breach: (g) => threat(g) >= archivesAccess.threat && g.run?.server === archivesAccess.from && !!g.run.flags['breaching:rd'],
     },
     on: {
       replaceBreach: alternateRAndD(0),
       breach: orderAs('fixed', function* (g) {
-        g.run!.extra++
+        g.run!.extra += archivesAccess.bonus
       }),
     },
   },
@@ -128,16 +131,17 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   beatriz_friere_gonzalez: {
-    breachPreview: { from: 'hq', breach: 'rd' },
+    ai: { alternateAccess: hqAccess },
+    breachPreview: hqAccess,
     accessBonus: (g, p, { success, server }) =>
-      success === 'hq' && server === 'rd' && g.run?.source === p ? 1 : 0,
+      success === hqAccess.from && server === hqAccess.breach && g.run?.source === p ? hqAccess.bonus : 0,
     abilities: ability(
       'Spend 2 clicks to run HQ and breach R&D',
       runAt('hq'),
       2,
     ),
     when: { replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === 'hq' },
-    on: { replaceBreach: alternateRAndD(1) },
+    on: { replaceBreach: alternateRAndD(hqAccess.bonus) },
   },
   urban_art_vernissage: {
     creditFor: (_g, _p, k) => k === 'install',

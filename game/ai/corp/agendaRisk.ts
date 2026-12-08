@@ -59,6 +59,20 @@ export function agendaRisk(v: View, s: Server, accesses: number, removed?: Face)
   return { hit, win: wins / total }
 }
 
+// An alternate breach attacks this server's ice but accesses R&D.
+// It replaces the normal breach and doesn't stack with another run ability.
+export function alternateAccesses(v: View, s: Server, points = v.corp.points) {
+  let count = 0
+  for (const f of v.rig) {
+    const via = cardHints[f.id!]?.alternateAccess
+    if (!via || f.suppressed || f.facedown || via.from !== s.id) continue
+    if (v.run && v.runSource?.uid !== f.uid) continue
+    const bonus = Math.max(points, v.runner.points) >= (via.threat ?? 0) ? via.bonus : 0
+    count = Math.max(count, 1 + bonus)
+  }
+  return count
+}
+
 // Estimate the next ordinary central run from public tools. Sources in
 // an unseen grip don't count. A declared event can replace a Conduit run.
 export function centralAccesses(v: View, s: Server) {

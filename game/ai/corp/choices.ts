@@ -8,6 +8,7 @@ import { iceThreat, protection, trap } from './defense.ts'
 import { advancedInstallChoice, strandedInstall } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
+import { recyclingPlan } from './recyclePlan.ts'
 import { research } from './research.ts'
 import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
@@ -285,11 +286,16 @@ function handChoice(x: Context, a: Action, f?: Face) {
   if (recycle && f && (a.pickPurpose === 'trash' || a.pickPurpose === 'recycle')) {
     // All HQ selections move at once. Count both the commitments still
     // in hand and the eligible agendas already waiting in Archives.
+    const target = x.roots.find(isAgenda)
+    if (x.opponent?.list && target && v.active === 'corp' && !v.run) {
+      const payment = recyclingPlan(x, target, recycle)
+      const keep = a.pickPurpose === 'trash' ? payment.fromHand : payment.fromArchives
+      return keep.includes(f) ? plan(16, 'Recycle only the agendas needed for this score.') : skip
+    }
     if (x.strategy.conserve && a.pickPurpose === 'trash') {
       if (x.hard && v.run?.server === 'hq')
         return hqRescue(x, recycle).includes(f) ? plan(16, protect) : skip
       const picked = c.hand.filter(t => isAgenda(t) && v.pickProgress?.picked.includes(t.uid)).length
-      const target = x.roots.find(isAgenda)
       const limit = x.hard && x.strategy.planFromDeck ? Math.min(recycle, target ? left(target) : 0) : recycle
       if (picked + c.discard.filter(t => t.facedown && isAgenda(t)).length >= limit) return skip
     }

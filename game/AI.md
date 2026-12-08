@@ -60,6 +60,12 @@ During a multi-card breach the Runner reserves public steal fees before spending
 
 The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
 
+### Defending a scoring turn
+
+In Hard open-list games, the Corp compares a scoring line with the Runner's next breach. Count the cards that leave HQ, credits spent, the agendas that return to R&D and the points each player would have. Preserve a win this turn. Otherwise consider a credit or affordable ice when it changes whether the Runner can get through. Use installed tools for concrete routes, including a run on Archives or HQ that breaches R&D. Remaining multiaccess events in the Runner list add pressure without assuming a particular grip.
+
+For a recycling accelerator, use the same payment calculation before committing and at the selection prompts. Spend only enough agendas for the remaining counters. Prefer eligible facedown agendas in Archives, preserve a follow-up score from HQ when possible and compare the chances of exposing a winning agenda in HQ and R&D. Emergency recycling during a run has its own policy. At a filter, value the first source of damage on a score or steal in a damage deck, discounted for the Runner's remaining automatic draws. An immediate win still takes precedence.
+
 ### Choosing what to draw
 
 In fixed Hard Skirmish the [Corp](ai/corp/research.ts) compares the cards actually shown by a filter. AU Co. tests each pair with the same scoring and tag-damage searches used for play. An extra agenda can go to Archives if the Corp can stop the run or has enough active recycling capacity after covering prior commitments. Otherwise the Corp prefers to protect it. The comparison uses the current bank and known cards, with no assumed help from a blind draw.
