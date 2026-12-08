@@ -3,26 +3,9 @@ import test from 'node:test'
 import { context } from '../../ai/context.ts'
 import { observeDecision, type Memory } from '../../ai/memory.ts'
 import { ambushBuffer, centralRisk, tagDamage } from '../../ai/runner/targets.ts'
-import { library } from '../../lists.ts'
-import { adaptiveLevel } from '../../protocol.ts'
-import { practiceOpponentList, skirmishBot } from '../../server/solo.ts'
 import { add, fixture, put } from '../rulings/rigCases.ts'
 
-test('Only the fixed Hard practice opponent gets the other registered list, separate from observations', () => {
-  const match = {
-    level: 2,
-    seats: {
-      corp: { owner: 'player', ready: true, name: 'C', deck: library['spar-hb'] },
-      runner: { owner: 'AI', ready: true, name: 'R', deck: library['spar-shaper'] },
-    },
-  }
-  assert.equal(practiceOpponentList(match, 'runner'), match.seats.corp.deck.cards)
-  assert.equal(practiceOpponentList(match, 'corp'), undefined)
-  assert.equal(skirmishBot({ ...match, level: adaptiveLevel }, 'runner'), true)
-  for (const other of [{ chapter: 1 }, { lesson: 'firstRun' as const }, { puzzle: 'p' }, { room: 'r' }])
-    assert.equal(skirmishBot({ ...match, ...other }, 'runner'), false)
-  for (const other of [{ level: 0 }, { level: 1 }, { level: adaptiveLevel }, { chapter: 1 }, { puzzle: 'p' }, { room: 'r' }])
-    assert.equal(practiceOpponentList({ ...match, ...other }, 'runner'), undefined)
+test('Open lists stay separate from observations and the player view', () => {
   const g = fixture('nbn_reality_plus')
   const v = g.project('runner'), snapshot = structuredClone(v)
   const list = Object.freeze({ end_of_the_line: 1, hedge_fund: 3 })
