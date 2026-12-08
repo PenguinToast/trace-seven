@@ -1,6 +1,7 @@
+import { ruleIndex } from '../engine/ruleIndex.ts'
 import { cards } from '../catalog.ts'
-import type { Piece, Site, Subroutine } from '../engine/api.ts'
-import { EncounterRow, subroutineDefinitions } from '../engine/encounterSubs.ts'
+import type { Piece, Site } from '../engine/api.ts'
+import { EncounterRow } from '../engine/encounterSubs.ts'
 import { LiveCascadeRow, Resolution } from '../engine/cascades.ts'
 import { TurnOrder } from '../engine/turnOrder.ts'
 import { serverLabel } from '../engine/state.ts'
@@ -10,22 +11,14 @@ import {
   type Codec, type Data, type Wire, expect, record, shape, list, string, count, integer, flags, bool, side, literal, component, textOr,
 } from './positionSchema.ts'
 
-const prints = subroutineDefinitions()
-const byPrint = new Map<string, Subroutine>()
-for (const [sub, ref] of prints) {
-  const key = JSON.stringify(ref)
-  expect(!byPrint.has(key), 'duplicate printed subroutine')
-  byPrint.set(key, sub)
-}
-
 const arrow: Codec<readonly [string, string | number]> = {
   write(sub) {
-    const ref = prints.get(sub)
+    const ref = ruleIndex().subroutines.get(sub)?.ref
     expect(ref, 'printed subroutine')
     return ref
   },
   read(ref) {
-    const sub = byPrint.get(JSON.stringify(ref))
+    const sub = ruleIndex().subroutine(ref)
     expect(sub, 'printed subroutine')
     return sub
   },
@@ -183,7 +176,7 @@ export class PositionLinks {
     if (value.id && Object.hasOwn(cards, value.id) && cards[value.id] === value) return { $print: value.id }
     if (value.uid && value.card === cards[value.id] && value.marks) return { $piece: this.piece.write(value) }
     if (this.installations.has(value)) return this.marks.write(value)
-    if (prints.has(value)) return { $subroutine: arrow.write(value) }
+    if (ruleIndex().subroutines.has(value)) return { $subroutine: arrow.write(value) }
     if (value.slot && value.card?.uid === value.slot && Object.keys(value).every(k => k === 'slot' || k === 'card'))
       return { $source: this.piece.write(value.card) }
     const known = this.shared.get(value)
@@ -316,7 +309,7 @@ export class PositionLinks {
           const view = this.target('$cascadeView', value) as Resolution['view']
           const rows = this.read(row.rows)
           expect(rows instanceof Map && [...rows].every(([sub, item]) =>
-            (sub instanceof EncounterRow || prints.has(sub)) && view.rows.includes(item)), 'cascade membership')
+            (sub instanceof EncounterRow || ruleIndex().subroutines.has(sub)) && view.rows.includes(item)), 'cascade membership')
           result = new Resolution(view.seq, view.ice as Piece, !!view.standalone)
           Object.assign(result, { view, rows })
           break

@@ -75,9 +75,10 @@ Here is the resolution and part of the root from the [Konjin test](tests/server/
 
 ```json
 {
-  "root": { "currentAction": { "kind": "run" }, "sealedBids": { "corp": 1 } },
+  "root": { "currentAction": { "kind": "run" } },
   "resolution": {
     "choice": { "choose": "bid", "contest": "psi" },
+    "selection": { "corp": 1 },
     "active": [
       { "mechanic": "encounter",
         "progress": { "event": "encounter", "first": true, "passing": { "$server": "hq" } } },
@@ -89,7 +90,9 @@ Here is the resolution and part of the root from the [Konjin test](tests/server/
 }
 ```
 
-Only the Corp has committed, so the Runner bids next. The row stores the number once in its move and a private `{"$bid":"corp"}` reference in the delta. The [archive adapter](server/committedBid.ts) expands the reference before checking the position hash. The bid leaves the resolution unchanged. Each viewer still sees only the authorized recording. If payment stops for a funding choice, the game keeps both commitments and which player has paid. The allocation stores the selected accounts. Its amount comes from the contest, so the save cannot quote a second price. Psi records a debit, including a zero bid, before firing payment reactions. A funding prompt must belong to the next unpaid player. A payment reaction must belong to the player who just paid. An additional encounter resolves inside the original one.
+Only the Corp has committed, so the Runner bids next. The row stores the number once in its move and a private `{"$bid":"corp"}` reference in the delta. The [archive adapter](server/committedBid.ts) expands the reference before checking the position hash. The Runner’s view keeps that commitment private. Zero is a committed bid. An absent Corp bid means the Corp is still choosing.
+
+Once both sides commit, the [psi contest](engine/cards/shared/events.ts) owns the amounts and identifies the payer. A funding choice means that player still owes the bid. A payment reaction means the credits have already left their accounts. Split funding stores only the assignments and remaining sources. Both psi and trace derive the amount, side and purpose from the enclosing contest. A nested contest owns its own bids, so closing it requires no transfer back to its parent.
 
 ### A nested installation
 
@@ -122,6 +125,8 @@ The database payload and portable download each use version 3. The private engin
 
 Future play uses the installed rules. Changing Smart timing affects future stops. Rewording prompts, moving helpers and changing how Konjin starts its encounter leave the pending bid intact. A fix to the calculation that runs after the bid takes effect when the player answers. Already paid costs and earlier logged results stay as recorded.
 
+[Pack assembly](registry.ts) installs a [shared rule index](engine/ruleIndex.ts) after all cards and Heist systems are registered. Encounters, saved references and progress validation use the same printed and named arrows. Importing a storage module before the game cannot capture an empty catalog. Trying to use an uninstalled index fails immediately.
+
 For example, [Týr’s second arrow](engine/cards/ashes/ice.ts) can stop while trashing a program. The printed arrow supplies the mandatory choice and its targeting restrictions. The position identifies the choice without repeating mutable flags for optionality and card type. Its printed rule awards the credits after the trash settles. The enclosing subroutine requires exactly one matching Týr ability at that point. A missing or duplicated ability would change the payout even with identical prompts. A copied arrow retains its printed identity and the actual firing instance.
 
 Every registered resolution checks its [direct interruption](engine/interruption.ts). The [codec](server/obligations.ts) checks each relationship from the inside out and stores a fact only once when the child determines it. [Printed rules](engine/cards/shared/printed.ts) check the controller, source and commitments. Complete saves also require an enclosing action or turn. The writer, live reader, preflight and historical converter all enforce these requirements. An isolated test can exercise a rule without a whole turn.
@@ -148,6 +153,8 @@ CI opens [frozen synthetic saves](tests/recovery/positions.br) using the candida
 | Match | A complete prepared position. Each fork uses `Match.apply`, writes the successor delta, reopens it and continues to another action or the result. |
 | Isolated | A decision and its direct answers without requiring a whole turn. |
 | Settlement | How a rule finishes after a child returns. This alone establishes neither a playable interruption nor that the rule can only run synchronously. |
+
+The [installation check](tests/recovery/installation.mjs) starts separate processes with the engine, recording reader and position codecs imported first. They round-trip every subroutine. One process saves a compound Týr arrow after an extra gain. Another installs a different condition and payout, answers both possible targets in separate forks and reopens each successor. Neither branch applies the changed opening gain.
 
 The suite also tries dropping or duplicating owners and replacing a child with an impossible decision. Add an opening history or a prepared match whenever a new interruption becomes reachable. Preserve the distinction between real play and a unit probe.
 
@@ -181,6 +188,8 @@ Match history shows 30 results per page, newest start first, with the match ID b
 
 The [archive reader](server/matchArchive.ts) checks the player's current row ownership and PostgreSQL row version on every request. It caches up to 8,192 seat-specific summaries per server process and fetches changed match rows in batches. The cache contains no private decks or frames. Search and sorting run on the server across that player's summaries, so cost can still grow with lifetime history. The browser receives only the requested page.
 
+[Replay descriptions](engine/playbackMove.ts) use the visible source, action kind and mode. For example, the same `tag` mode can give, take or remove a tag. The [card descriptions](engine/cards/modeLabels.ts) and [Heist descriptions](heist/playback.ts) contain presentation data only. Retain the labels for historical prints when retiring their executable rules. A hidden source cannot supply a private card-specific description.
+
 ## Portable file format
 
 Choose **Export replay** beside a finished game in Match history, or **Moves → Export replay** during playback. Select the view you want to keep. Each file contains one authorized perspective along the current branch. **Both** includes both hands and deck order. Anyone with a file can see everything it contains.
@@ -211,21 +220,21 @@ When the server exports a selection or a trigger order, it preserves the whole r
 
 ### Production conversion scope · December 7, 2026
 
-The release candidate read small repeatable-read pages from production while play continued. All 22,381 retained frames across 322 games were compact v2. Another 750 step rows had already been pruned. The latest saved rules release was 181.
+The release candidate read small repeatable-read pages from production while play continued. All 22,547 retained frames across 322 games were compact v2. Another 751 step rows had already been pruned. One worker imported storage first (158 games and 11,339 frames). The other imported the migration first (164 games and 11,208 frames). The highest rules release in match metadata was 181.
 
 | Match class | Games | Preflight |
 | --- | ---: | --- |
-| Unfinished, including one live Heist | 88 | Live head plus eligible ancestors |
-| Finished and rewindable | 215 | Eligible ancestors only |
+| Unfinished, including one live Heist | 87 | Live head plus eligible ancestors |
+| Finished and rewindable | 216 | Eligible ancestors only |
 | Other finished games with rewind closed | 3 | Playback |
 | Completed Heist | 15 | Playback |
 | Abandoned Heist | 1 | Playback |
 
-The candidate checked the original branches, applied the converter’s plan to in-memory copies, checked the resulting v3 branches and planned a second conversion. All 88 live heads and 20,232 eligible ancestors passed. No game was blocked or demoted to playback only. The second pass proposed zero updates. Encoded frames, input keys and decision labels totaled 77,044,516 bytes before conversion and 19,158,325 bytes afterward, a 75.1% reduction. This excludes database indexes, page overhead and write-ahead logs.
+The candidate checked the original branches, applied the converter’s plan to in-memory copies, checked the resulting v3 branches and planned a second conversion. All 87 live heads and 20,398 eligible ancestors passed. No game was blocked or demoted to playback only. The second pass proposed zero updates. Encoded frames, input keys and decision labels totaled 77,647,940 bytes before conversion and 19,306,806 bytes afterward, a 75.1% reduction. This excludes database indexes, page overhead and write-ahead logs.
 
-Of 303 playable branches, 141 would refresh keys at one or more decisions, including 109 finished games. Only 19 live heads would refresh, with no changes to the acting seat, choice identities or order. Of the 3,018 refreshed ancestors, 16 included changed choice sets. Fresh keys reject clicks on obsolete offers.
+Before conversion, preflight found refreshed offers on 19 live and nine finished branches. After conversion, 141 of 303 playable branches would refresh keys at one or more decisions, including 109 finished games. Only 19 live heads would refresh, with no changes to the acting seat, choice identities or order. Of the 3,018 refreshed ancestors, 16 included changed choice sets. Fresh keys reject clicks on obsolete offers.
 
-The scan contained no retained off-branch or reported frames and no pending split funding or multi-source damage prevention. Local tests cover those cases, legacy formats, rollback and intervening writes. No production writes or deployment occurred. The rolling scan did not exercise production locks. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
+After tightening the missing-source check, a second read-only scan found four pending psi decisions in one finished game. All four had physical sources. That game passed both preflights, conversion of all 133 frames and a repeat run. The scan contained no copied psi bids, retained off-branch or reported frames, pending split funding or multi-source damage prevention. Local tests cover those cases, legacy formats, rollback and intervening writes. No production writes or deployment occurred. The rolling scan did not exercise production locks. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
 
 ### Deployment order
 
@@ -265,7 +274,7 @@ A nonzero `busy` or `invalid` count sets exit status 1. Retry busy matches and i
 
 ### Retiring the legacy path
 
-After all databases pass and deployment and rollback builds can read and write v3, retire the rollout bridge, old database readers and writer, input replay for recovery, historical adapter and conversion commands together. Remove the database compatibility modules under `server/legacy` and `engine/legacy` and their callers at that point. Keep a compatible migration image for older backups. Preserve support for the stored playback-only positions, pruned captions, legacy move messages, older client RPCs, imported files and bookmarked move indexes. Those formats have independent lifetimes.
+After all databases pass and deployment and rollback builds can read and write v3, retire the rollout bridge, old database readers and writer, input replay for recovery, historical adapter and conversion commands together. Remove the v2 digest projection of outstanding psi bids along with the database compatibility modules under `server/legacy` and `engine/legacy` and their callers at that point. Keep a compatible migration image for older backups. Preserve support for the stored playback-only positions, pruned captions, legacy move messages, older client RPCs, imported files and bookmarked move indexes. Those formats have independent lifetimes.
 
 ## Compression
 

@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { replaceBreach } from '../shared/runs.ts'
@@ -39,7 +40,7 @@ const intoTheDepthsModes = defineModes('into_the_depths', 'success', (g, p) => (
   'gain-4-credits': { ...labeled(msg('Gain 4₡')), effect: gain(R, 4) },
   'install-a-program-from-the-stack': {
     during: child => child.install || child.choice === 'install-card',
-    ...labeled(msg('Install a program from the stack')),
+    ...labeled(choiceLabels.into_the_depths['install-a-program-from-the-stack']),
     warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('Shuffle only'),
     effect: function* (g) {
       yield* depthsProgram({ g })
@@ -47,7 +48,7 @@ const intoTheDepthsModes = defineModes('into_the_depths', 'success', (g, p) => (
   },
   'charge-an-installed-card': {
     during: child => child.choice === 'charge' || child.event === 'powerAdded',
-    ...labeled(msg('Charge · add 1 power counter')),
+    ...labeled(choiceLabels.into_the_depths['charge-an-installed-card']),
     warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : msg('No card to charge'),
     effect: chargeOne,
   },

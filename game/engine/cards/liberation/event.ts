@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
@@ -40,7 +41,7 @@ const bahiaBandsModes = defineModes('bahia_bands', 'success', (g, p) => ({
   'draw-2-cards': { during: child => child.draw, ...labeled(msg('Draw 2 cards')), effect: draw(R, 2) },
   'install-at-a-1-credit-discount': {
     during: child => child.install || child.choice === 'install-card',
-    ...labeled(msg('Install from your grip for 1₡ less')),
+    ...labeled(choiceLabels.bahia_bands['install-at-a-1-credit-discount']),
     warning: () => g.runner.hand.some(t => g.canInstall(t, 1)) ? undefined : msg('Nothing to install'),
     effect: function* (g) {
       yield* bahiaInstall({ g })
@@ -55,7 +56,7 @@ const bahiaBandsModes = defineModes('bahia_bands', 'success', (g, p) => ({
     },
   },
   'get-4-credits-for-trashing': {
-    ...labeled(msg('4₡ for trash costs this run')),
+    ...labeled(choiceLabels.bahia_bands['get-4-credits-for-trashing']),
     effect: function* (g, p) {
       g.store(p, 4)
     },
@@ -65,7 +66,7 @@ const bahiaBandsModes = defineModes('bahia_bands', 'success', (g, p) => ({
 const privilegedAccessModes = defineModes('privileged_access', 'tag', (g, p) => ({
   'install-a-resource': {
     during: child => child.install || child.choice === 'install-card' && child.position.choice.cardType === 'resource',
-    ...labeled(msg('Install a resource from the heap for 2₡ less')),
+    ...labeled(choiceLabels.privileged_access['install-a-resource']),
     warning: () => g.runner.discard.some(t => t.card.type === 'resource' && g.canInstall(t, 2)) ? undefined : msg('No eligible resource'),
     effect: function* () {
       yield* privilegedResource({ g })
@@ -73,7 +74,7 @@ const privilegedAccessModes = defineModes('privileged_access', 'tag', (g, p) => 
   },
   'install-a-program': {
     during: child => child.install || child.choice === 'install-card' && child.position.choice.cardType === 'program',
-    ...labeled(msg('Install a program from the heap')),
+    ...labeled(choiceLabels.privileged_access['install-a-program']),
     warning: () => g.runner.discard.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('No eligible program'),
     effect: function* () {
       yield* privilegedProgram({ g })

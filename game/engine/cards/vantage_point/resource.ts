@@ -4,6 +4,7 @@ import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
+import { arrow } from '../shared/ice.ts'
 import { C, R, own } from '../shared/resources.ts'
 
 export const stickAndPokeSub: Effect = risk({ damage: 1 }, function* (g, p) {
@@ -12,7 +13,7 @@ export const stickAndPokeSub: Effect = risk({ damage: 1 }, function* (g, p) {
 
 const stickAndPoke = namedSub(['stick_and_poke', 'granted'], {
   ...labeled(msg('Do 1 net damage. The Runner draws 1 card.')),
-  native: false, origin: 'before', effect: stickAndPokeSub, during: child => !!child.card || child.draw,
+  native: false, origin: 'before', effect: arrow(stickAndPokeSub, child => !!child.card || child.draw),
 })
 
 const compatible = (g: Game, p: Piece, t: Piece) =>

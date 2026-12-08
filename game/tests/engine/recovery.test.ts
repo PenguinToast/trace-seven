@@ -32,6 +32,29 @@ test('schema 4 mulligans and automatic start windows still reach their original 
   assert.equal(g.recoveryDigest(), '2:955524f76d6316a71c74ade93c288662e46bf74981d9c03a85356514eae2a99f')
 })
 
+test('a pending Konjin bid retains its original v2 digest, including a bid of zero', () => {
+  // Recorded from the v2 verifier before moving the bid to the contest.
+  const expected = [
+    '2:a798dd40cce4441313d0ff498aa7a5df072e385fd598453f13c7ad487a4a81cf',
+    '2:bd39efce620c69d34d7d66bc95d05232cef74b2c8ec20bc7065cc07e2e8f84f9',
+  ]
+  for (const [bid, digest] of expected.entries()) {
+    const game = new Match('interaction', {
+      name: 'Pinned', side: 'corp', identity: 'the_syndicate_profit_over_principle', cards: { konjin: 20 }, format: 'starter',
+    }, {
+      name: 'Pinned', side: 'runner', identity: 'the_catalyst_convention_breaker', cards: { cleaver: 20 }, format: 'starter',
+    })
+    for (const kind of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn', 'run', 'rez', 'choice']) {
+      const side = game.actingSeat
+      const move = game.project(side).actions.find(a => a.kind === kind && (!a.server || a.server === 'hq') &&
+        (kind !== 'choice' || a.mode === bid))
+      assert.ok(move)
+      game.apply(side, move.key)
+    }
+    assert.equal(game.recoveryDigest(), digest)
+  }
+})
+
 test('fresh rule state participates by default, even under names used for display in a seat view', () => {
   const g = fixture()
   const initial = g.recoveryDigest()

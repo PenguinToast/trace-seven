@@ -1,3 +1,4 @@
+import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
@@ -91,7 +92,7 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'extra-clicks',
         ability(
-          'Spend 1 click and trash to gain 2 clicks and remove 1 tag',
+          abilityLabels.hannah_wheels_pilintra['extra-clicks'],
           function* (g, p) {
             return yield* hannahWheelsPilintraRule.resolve({ g, p }, g.trash(p))
           },
@@ -160,7 +161,7 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'weaken',
         ability(
-          'Take 1 tag to give the ice −2 strength',
+          abilityLabels.arruaceiras_crew.weaken,
           function* (g, p) {
             used(g, p)
             return yield* arruaceirasCrewRule.resolve({ cost: 'tag', g }, g.tag(1, true))

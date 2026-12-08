@@ -5325,6 +5325,7 @@
   "Replacing cards and playing from Archives": "카드 교체와 기록보관소에서 플레이하기",
   "Replacing this link disables all earlier links you made for this replay, including links to other moves.": "이 링크를 교체하면 다른 행동으로 연결되는 링크를 포함해 이 리플레이에 대해 만든 이전 링크가 모두 비활성화됩니다.",
   "Replay files take up less space and skip changes to timing settings.": "리플레이 파일의 용량이 줄어들고, 일시 정지 시점 설정을 변경한 부분은 건너뜁니다.",
+  "Replays now distinguish giving, taking and removing a tag.": "이제 리플레이에서 태그 부여, 받기, 제거를 구분해 표시합니다.",
   "Replay lesson {n}": "강습 {n} 다시 하기",
   "Replay link": "리플레이 링크",
   "Replay mission in practice": "연습으로 임무 다시 하기",

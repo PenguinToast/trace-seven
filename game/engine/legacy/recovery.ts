@@ -31,10 +31,10 @@ function instruction(sub: Subroutine & { settled?: unknown }) {
   // V2 expanded each instruction into the active encounter row.
   if (sub instanceof EncounterRow) {
     const { instruction, native, broken, fired, by } = sub
-    const { label, during, ...rule } = instruction
+    const { label, ...rule } = instruction
     return { ...rule, native, broken, fired, by }
   }
-  const { label, during, settled, ...rule } = sub
+  const { label, settled, ...rule } = sub
   return rule
 }
 

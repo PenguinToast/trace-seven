@@ -5244,6 +5244,7 @@
   "Replacing cards and playing from Archives": "Remplacer des cartes et jouer depuis les Archives",
   "Replacing this link disables all earlier links you made for this replay, including links to other moves.": "Remplacer ce lien désactive tous les liens que vous avez déjà créés pour ce replay, y compris ceux vers d’autres coups.",
   "Replay files take up less space and skip changes to timing settings.": "Les fichiers de replay prennent moins de place et ignorent les changements de réglage des pauses.",
+  "Replays now distinguish giving, taking and removing a tag.": "Les replays distinguent désormais le don, la prise et le retrait d’un tag.",
   "Replay lesson {n}": "Rejouer la leçon {n}",
   "Replay link": "Lien du replay",
   "Replay mission in practice": "Rejouer la mission à l’entraînement",

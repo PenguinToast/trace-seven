@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { checkPlayable, Interruption } from '../../engine/interruption.ts'
 import { answerQuestion, checkInterruption, positionAt, settleActivity } from '../../engine/effects.ts'
+import { committedPsiBids } from '../../engine/payments.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
 import { semanticIds } from '../../engine/choices.ts'
 import { selectionKey } from '../../engine/decisionIdentity.ts'
@@ -61,7 +62,7 @@ export function position(g, d = g.winner ? null : g.current) {
     v.psiBid?.corp, v.traceBid?.corp, v.funding?.sources, v.heist?.progress]
   const sides = ['corp', 'runner', 'omni', ...(g.spectators ? ['spectator'] : [])]
   const r = g.run
-  return digest([g.active, g.turn, g.serial, g.winner, g.winCondition, g.sealedBids, g.randomIndex,
+  return digest([g.active, g.turn, g.serial, g.winner, g.winCondition, d ? committedPsiBids(positionAt(d)) : undefined, g.randomIndex,
     player(g.corp), player(g.runner), g.rig.map(piece), g.servers.map(s => [s.id, s.ice.map(piece), s.root.map(piece)]),
     r && [r.server, r.ice?.uid, r.position, r.phase, r.credits, r.subs.map(s => [s.broken, s.fired])],
     sides.map(side => g.transcript.project(side).events?.map(e =>
@@ -220,7 +221,7 @@ function verifyLine(item) {
         const { game: fork } = applyCold(item, base, load(), inputId(g, index))
         assert.deepEqual([fork.corp.credits, fork.runner.credits, fork.run.credits],
           [g.corp.credits, 3 + runCredits, 1 - runCredits])
-        assert.equal(fork.sealedBids, undefined)
+        assert.equal(fork.decisionState().active.some(a => a.owner.mechanic === line), false)
         assert.equal(fork.project('runner').events.filter(e => e.kind === line).length, 1)
       }
     }

@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
@@ -76,8 +77,8 @@ const planogramOrder = ask({ card: 'predictive_planogram', choose: 'credits-or-d
     ]
     if (g.runner.tags)
       labels.push(
-        { value: 'gain-draw', ...labeled(msg('Gain {0}₡, then draw {1} cards', 3, 3)) },
-        { value: 'draw-gain', ...labeled(msg('Draw {0} cards, then gain {1}₡', 3, 3)) },
+        { value: 'gain-draw', ...labeled(choiceLabels.predictive_planogram['gain-draw']) },
+        { value: 'draw-gain', ...labeled(choiceLabels.predictive_planogram['draw-gain']) },
       )
     return g.choose('corp', g.runner.tags ? msg('Runner tagged. Choose one effect or both.') : msg('Choose one effect'), labels, p, 'mode')
   },

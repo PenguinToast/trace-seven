@@ -1,3 +1,4 @@
+import { ruleIndex } from '../engine/ruleIndex.ts'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
@@ -7,26 +8,39 @@ import '../engine.ts'
 import '../registry.ts'
 import { cards } from '../catalog.ts'
 import { catalog } from '../engine/effects.ts'
-import { subroutineDefinitions } from '../engine/encounterSubs.ts'
 
 // Start with an empty module cache. Following the real import graph also
 // catches a pack pulled in indirectly by a shared utility or re-export.
-execFileSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', `
-  import { registerHooks } from 'node:module'
-  registerHooks({ resolve(specifier, context, next) {
-    const result = next(specifier, context)
-    if (result.url.includes('/engine/cards/') || result.url.endsWith('/registry.ts'))
-      throw Error('The core must load without card implementations: ' + context.parentURL + ' imports ' + specifier)
-    return result
-  } })
-  await import('./engine/match.ts')
-`], { stdio: 'inherit' })
+for (const layer of ['match', 'playback']) {
+  execFileSync(process.execPath, ['--experimental-strip-types', '--input-type=module', '-e', `
+    import { registerHooks } from 'node:module'
+    registerHooks({ resolve(specifier, context, next) {
+      const result = next(specifier, context)
+      const { url } = result
+      if (url.endsWith('/registry.ts') || ('${layer}' === 'match' ? url.includes('/engine/cards/') :
+        ['api', 'effects', 'match', 'ruleIndex'].some(name => url.endsWith('/engine/' + name + '.ts'))))
+        throw Error('${layer} must load independently: ' + context.parentURL + ' imports ' + specifier)
+      return result
+    } })
+    await import('./engine/${layer}.ts')
+  `], { stdio: 'inherit' })
+}
+
+// The two storage-first processes exchange real saved bytes. Each has a
+// different implementation of the same compound arrow.
+function fresh(first, role, input) {
+  return execFileSync(process.execPath, ['--experimental-strip-types', 'tests/recovery/installation.mjs',
+    first, String(ruleIndex().subroutines.size), ...(role ? [role] : [])], { input })
+}
+fresh('engine.ts')
+fresh('server/recording.ts')
+fresh('server/position.ts', 'read', fresh('server/positionLinks.ts', 'write'))
 
 // Keep these outside the capture tool. A rule fix can update reviewed
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
   'recovery/coverage.json': 'd20b5e369fe33af67b73d4b94d5b8cde11128db945e3a0e79c7af598827d4ebb',
-  'recovery/positions.br': '6c6bb06e20259c615b03cb554a6dc897f60ac4a8d1da16f536cde108aa2b7790',
+  'recovery/positions.br': '2499dbc015dc592a5b2ac078a1bb155f1e7c6a4d5cb7d5af688a5e5e77561aac',
   'recovery/cases.json': '27e09424b510750cb9c9127fc57b7313f3dfd01a3d20e690fa4d82dd41512588',
   'server/printIds.json': 'bafd13c3ea36c67e3609b51455dc7f96a216be4a1f52d155fb107484c13e54ca',
 }
@@ -130,8 +144,8 @@ for (const choice of choices) {
 
 // Printed arrows have one-based positions. Extra arrows name the rule
 // granting them, including generic variable and granted end-run arrows.
-const arrows = subroutineDefinitions()
-for (const [source, rule] of arrows.values()) {
+const arrows = ruleIndex().subroutines
+for (const { ref: [source, rule] } of arrows.values()) {
   const printed = Object.hasOwn(cards, source)
   if (!printed && source !== 'granted' && source !== 'variable')
     errors.push('Unknown subroutine source ' + source)
@@ -176,11 +190,16 @@ function privateRegistry(node) {
 // caption conversion keeps its own frozen vocabulary. A choice or verb
 // (e.g. the Heist action “extract”) can share a spelling with a card.
 const cardNames = new Set(Object.values(cards).flatMap(card => [card.id, card.title]))
+// Check whole titles inside prose, too. Matching on word boundaries keeps
+// ordinary words like “credit” from accidentally matching a shorter name.
+const titles = Object.values(cards).map(card => card.title).filter(name => name.length >= 4)
+const embeddedTitle = new RegExp('(?<![\\p{L}\\d])(?:' + titles.map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')(?![\\p{L}\\d])', 'u')
 function printedBranch(node) {
   if (ts.isPropertyAccessExpression(node) && cardNames.has(node.name.text))
     return ['registry', 'cards', 'winLabels'].includes(node.expression.getText())
-  if (!ts.isStringLiteralLike(node) || !cardNames.has(node.text)) return false
+  if (!ts.isStringLiteralLike(node)) return false
   const parent = node.parent
+  if (!cardNames.has(node.text)) return embeddedTitle.test(node.text)
   if (ts.isCaseClause(parent)) return parent.parent.parent.expression.getText() !== 'mode'
   if (ts.isCallExpression(parent)) return ['cardName', 'L.card', 'msg', 'L.msg'].includes(parent.expression.getText())
   return ts.isBinaryExpression(parent) || ts.isElementAccessExpression(parent) || ts.isArrayLiteralExpression(parent)

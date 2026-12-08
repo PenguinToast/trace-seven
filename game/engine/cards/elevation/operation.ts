@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -29,7 +30,7 @@ const preventionCost = 8
 const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 'play', (g, p) => ({
   'draw-and-shuffle': {
     during: child => child.card === 'key_performance_indicators' || child.choice === 'hq-card-for-rd',
-    ...labeled(msg('Draw 1, then shuffle 1 from HQ into R&D')),
+    ...labeled(choiceLabels.key_performance_indicators['draw-and-shuffle']),
     warning: drawWarning(g, 1),
     effect: function* (g) {
       return yield* keyPerformanceIndicatorsRule.resolve({ g }, g.draw(C, 1))
@@ -37,7 +38,7 @@ const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 
   },
   'install-ice-for-free': {
     during: child => child.install || child.choice === 'install-card',
-    ...labeled(msg('Install ice from HQ for free')),
+    ...labeled(choiceLabels.key_performance_indicators['install-ice-for-free']),
     warning: () => g.corp.hand.some(t => ice(t) && g.canInstall(t, Infinity)) ? undefined : msg('No eligible ice'),
     effect: function* (g) {
       yield* kpiInstall({ g })
@@ -45,7 +46,7 @@ const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 
   },
   'place-1-advancement-counter': {
     during: child => child.choice === 'place-advancement',
-    ...labeled(msg('Place 1 advancement')),
+    ...labeled(choiceLabels.key_performance_indicators['place-1-advancement-counter']),
     warning: () => g.installed(C).some(advanceable) ? undefined : msg('No target'),
     effect: advance(1),
   },
@@ -173,8 +174,8 @@ const biggerPictureResolveModeChoice = ask({ card: 'bigger_picture', choose: 'ta
     C,
     msg('Add a tag or take credits from the Runner?'),
     [
-      { value: 'tag', ...labeled(msg('Give 1 tag')) },
-      { value: 'take', ...labeled(msg('Remove tags · take up to 5₡ each')) },
+      { value: 'tag', ...labeled(choiceLabels.bigger_picture.tag) },
+      { value: 'take', ...labeled(choiceLabels.bigger_picture.take) },
     ],
     p,
     'mode',

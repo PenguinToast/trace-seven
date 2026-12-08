@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import test, { type TestContext } from 'node:test'
 import { deflateSync, inflateSync } from 'node:zlib'
 import pg from 'pg'
@@ -97,8 +98,40 @@ async function interrupted(t: TestContext, print: 'tyr' | 'self_modifying_code')
   }
   await drain()
   const steps = async () => (await db.query<Step>('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])).rows
-  return { m, db, steps, store }
+  return { m, db, url, steps, store }
 }
+
+test('cold conversion and preflight allow a rewind into Týr after the game ends', async t => {
+  const { m, db, url, steps, store } = await interrupted(t, 'tyr')
+  const target = m.head
+  const before = (await store.head(m)).frame.corp
+  await store.move(m, 'corp', 'concede')
+  const run = (...args: string[]) => JSON.parse(execFileSync('bun', ['--no-env-file', '--no-install', ...args],
+    { env: { ...process.env, DATABASE_URL: url }, encoding: 'utf8' }))
+  // Load storage before the game in a fresh process. The production CLI
+  // selects public, so use the same converter on our disposable schema.
+  const converted = run('-e', `
+    await import('./server/positionLinks.ts')
+    const { backfillPlayback } = await import('./server/backfillPlayback.ts')
+    const { default: pg } = await import('pg')
+    const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
+    await db.connect()
+    try { console.log(JSON.stringify(await backfillPlayback(db, { apply: true }))) }
+    finally { await db.end() }
+  `)
+  assert.equal(converted.invalid + converted.playbackOnly, 0)
+  assert.equal(converted.updated, (await steps()).length)
+  assert.deepEqual(run('server/checkSaves.ts'), { unchanged: 1, refreshed: 0, blocked: 0 })
+  const current = matchStore(db)
+  const game = await current.get('matches', m.id)
+  await current.requestRewind(game, 'corp', target)
+  const offer = (await current.displayHead(game)).frame.corp
+  assert.deepEqual(offer.actions, before.actions)
+  await current.move(game, 'corp', offer.actions[0].key)
+  const after = (await current.head(game)).frame.corp
+  assert.equal(after.corp.credits, before.corp.credits + 3)
+  assert.deepEqual(after.rig.map(card => card.uid), [before.actions[1].card])
+})
 
 test('a warm v2 writer rejects a contradictory cost before committing the next assignment', async t => {
   const { m, store, steps } = await interrupted(t, 'self_modifying_code')

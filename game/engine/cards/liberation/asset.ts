@@ -1,3 +1,4 @@
+import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
@@ -136,7 +137,7 @@ export const assetCards: Record<string, Definition> = {
       ...abilityMode(
         'return-resource',
         ability(
-          'Spend 5 power · gain 6 and return a resource',
+          abilityLabels.working_prototype['return-resource'],
           msg('Gain {0}', 6),
           1,
           function* (g, p) {

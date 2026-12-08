@@ -1,4 +1,6 @@
 import { cards } from '../catalog.ts'
+import { raidChoices } from '../heist/playback.ts'
+import { printedMode } from './cards/modeLabels.ts'
 import type { Action, Face, MovePlan, Side, View } from '../types.ts'
 import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, iceKinds, pumpCounters, stealthChanges } from './gameplayMessages.ts'
@@ -245,15 +247,15 @@ function selection(purpose: Action['pickPurpose'], cards: Message): Message {
     default: return msg('Select {0}', cards)
   }
 }
-function verb(mode?: string) {
+function verb({ kind, source, mode }: Extract<PlaybackMove, { kind: 'choice' | 'ability' }>) {
+  if (!mode) return
+  if (!source || 'id' in source) {
+    const label = printedMode(source?.id, kind, mode)
+    if (label) return label
+  }
+  if (!source && kind === 'choice' && raidChoices[mode]) return raidChoices[mode]
   switch (mode) {
     case 'pump': return msg('Strength')
-    case 'threat-pump': return msg('+{0} strength', 9)
-    case 'power': return named('{n} power counter', { n: 1 })
-    case 'paid': return msg('Break subroutines')
-    case 'weaken': return msg('Take 1 tag to give the ice −2 strength')
-    case 'return-resource': return msg('Spend 5 power · gain 6 and return a resource')
-    case 'extra-clicks': return msg('Spend 1 click and trash to gain 2 clicks and remove 1 tag')
     case 'charge': return msg('Charge')
     case 'gain': return msg('Gain')
     case 'remove-tag': return msg('Remove a tag')
@@ -263,11 +265,6 @@ function verb(mode?: string) {
     case 'run': return msg('Run')
     case 'decline': return msg('Decline')
     case 'skip': return msg('Continue without running')
-    case 'sell': return msg('Audit sold')
-    case 'publish': return msg('Audit published')
-    case 'extract': return msg('Take the safe exit')
-    case 'theft': return msg('Steal')
-    case 'push': return msg('Continue')
     case 'done': return msg('Done')
     case 'jack-out': return msg('Jack out')
     case 'break': return msg('Break subroutines')
@@ -289,20 +286,11 @@ function verb(mode?: string) {
     case 'none': return msg('None')
     case 'end': return msg('End the run')
     case 'take-tag': return msg('Take 1 tag')
-    case 'tags': return msg('Take 2 tags')
-    case 'take': return msg('Remove tags · take up to 5₡ each')
-    case 'tag': return msg('Give 1 tag')
     case 'untag': case 'remove-1-tag': return msg('Remove 1 tag')
     case 'remove-tags': return msg('Remove tags')
     case 'pay': return msg('Pay')
     case 'spend': case 'click': return msg('Spend')
-    case 'action': return msg('Take a different action')
     case 'advance': return msg('Advance')
-    case 'return': return msg('Return Wall to Wall to HQ')
-    case 'remove-virus': return msg('Remove all virus counters from 1 card')
-    case 'remove': return msg('Remove Malandragem from game')
-    case 'stay': return msg('Stay on Archives')
-    case 'score': return msg('Add to score area · −1 point')
     case 'connection': return msg('Connection')
     case 'virtual': return msg('Virtual')
     case 'shuffle': return msg('Shuffle')
@@ -312,24 +300,8 @@ function verb(mode?: string) {
     case 'gain-2-credits': return msg('Gain {0}₡', 2)
     case 'gain-4-credits': return msg('Gain {0}₡', 4)
     case 'gain-1-click': return msg('Gain 1 click')
-    case 'gain-draw': return msg('Gain {0}₡, then draw {1} cards', 3, 3)
-    case 'draw-gain': return msg('Draw {0} cards, then gain {1}₡', 3, 3)
-    case 'draw-and-shuffle': return msg('Draw 1, then shuffle 1 from HQ into R&D')
-    case 'install-ice-for-free': return msg('Install ice from HQ for free')
-    case 'place-1-advancement-counter': return msg('Place 1 advancement')
-    case 'install-a-program-from-the-stack': return msg('Install a program from the stack')
-    case 'charge-an-installed-card': return msg('Charge · add 1 power counter')
-    case 'install-at-a-1-credit-discount': return msg('Install from your grip for 1₡ less')
-    case 'get-4-credits-for-trashing': return msg('4₡ for trash costs this run')
-    case 'install-a-resource': return msg('Install a resource from the heap for 2₡ less')
-    case 'install-a-program': return msg('Install a program from the heap')
-    case 'gain-4-credits-draw-2-return-1-to-r-d': return msg('Gain 4₡, draw 2, then put 1 on top of R&D')
-    case 'install-a-non-agenda': return msg('Install a non-agenda from HQ')
-    case 'gain-click': return msg('Gain 10₡ · Runner gets 1 extra click')
-    case 'lose-click': return msg('Gain 6₡ · Runner gets 1 fewer click')
-    case 'unmatched': return msg('No match · No access')
     case 'publicity': return msg('Bad publicity')
-    case 'damage': case 'net': case 'deal-net-damage-per-tag-up-to-3': return msg('Damage')
+    case 'damage': case 'net': return msg('Damage')
     case 'resolve': return msg('Resolve')
     case 'credits': return msg('Credits')
     case 'host': return msg('Host')
@@ -372,7 +344,7 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'expend': return parts(msg('Expend'), name(move.card), price, clicks)
     case 'install': return parts(msg('Install {0}', name(move.card)), move.server ? destination(move.server) : undefined,
       move.removed && msg('Trash {0}', joinMessages(move.removed.map(name), ', ')), price, clicks)
-    case 'ability': return parts(from, verb(move.mode) ?? msg('Ability'),
+    case 'ability': return parts(from, verb(move) ?? msg('Ability'),
       move.index === undefined ? undefined : msg('#{0}', move.index + 1), move.target && name(move.target), price, clicks)
     case 'subtypes': return parts(from, joinMessages(move.types.map(type => msg(type)), ' + '))
     case 'stealth-pump': return parts(from, choiceAsMessage({ kind: 'stealth', change: move.change }))
@@ -393,7 +365,7 @@ export function moveMessage(move: PlaybackMove): Message {
       const answer = move.answer === undefined ? undefined : msg(move.answer ? 'Yes' : 'No')
       const value = move.amount === undefined ? undefined : msg('{0}', move.amount)
       const target = move.server ? destination(move.server) : undefined
-      return parts(from, answer ?? value ?? target ?? verb(move.mode) ?? msg('Decision'), price, clicks)
+      return parts(from, answer ?? value ?? target ?? verb(move) ?? msg('Decision'), price, clicks)
     }
   }
 }

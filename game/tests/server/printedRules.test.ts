@@ -1,3 +1,4 @@
+import { ruleIndex } from '../../engine/ruleIndex.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
@@ -5,7 +6,7 @@ import type { Match as Game } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { eSub, grantSub } from '../../engine/cards/shared/ice.ts'
 import { answerQuestion } from '../../engine/effects.ts'
-import { EncounterRow, subroutineDefinitions } from '../../engine/encounterSubs.ts'
+import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
@@ -388,7 +389,7 @@ test('a stolen SDS agenda can interrupt for its program cost without a prior adv
 })
 
 test('a compound arrow needs exactly one matching printed ability under the actual firing ice', () => {
-  const granted = [...subroutineDefinitions()].find(([, [print]]) => print === 'stick_and_poke')![0]
+  const granted = ruleIndex().subroutine(['stick_and_poke', 'granted'])!
   for (const [id, ordinal] of [
     ['tyr', 2], ['tributary', 1], ['empiricist', 2], ['karuna', 1], ['diviner', 1],
     ['saisentan', 1], ['vicsek', 1], ['knowledge_seeker', 2], ['stick_and_poke', 1],

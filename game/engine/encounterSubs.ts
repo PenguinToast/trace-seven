@@ -1,51 +1,14 @@
-import { cards, type Card } from '../catalog.ts'
+import { ruleIndex } from './ruleIndex.ts'
 import { joinMessages, labeled, msg } from './messages.ts'
-import { registry, type Effect, type EncounterSub, type Game, type Piece, type Run, type Subroutine } from './api.ts'
+import { registry, type EncounterSub, type Game, type Piece, type Run, type Subroutine } from './api.ts'
 import { def } from './pieces.ts'
 
-// Printed and variable instructions are immutable rules. A live encounter
-// owns one independently breakable row per occurrence of a rule.
-// Printed arrows are numbered from 1 on the card. Variable, granted and
-// replacement instructions are named by the rule that supplies them.
-type SubroutineRef = readonly [source: string, instruction: number | string]
-const named = new Map<Subroutine, SubroutineRef>()
-const printed = new WeakMap<Effect[], Subroutine[]>()
-
-export function namedSub(ref: readonly [source: string, instruction: string], sub: Subroutine) {
-  if (named.has(sub)) throw Error('Subroutine already named')
-  sub.during ??= sub.effect.during
-  named.set(sub, ref)
-  return sub
-}
-
-function printedRows(card: Card, effects: Effect[]) {
-  if (!effects.length) return []
-  const known = printed.get(effects)
-  if (known) return known
-  // Quoted subroutines in an ability aren't printed arrows.
-  const arrow = '[subroutine]'
-  const labels = card.text.split('\n')
-    .filter(line => line.startsWith(arrow))
-    .map(line => line.slice(arrow.length).trim())
-  const rows = effects.map((effect, i) => ({ label: labels[i] ?? 'Subroutine ' + (i + 1), effect, during: effect.during }))
-  printed.set(effects, rows)
-  return rows
-}
-
-export function subroutineDefinitions() {
-  const definitions = new Map(named)
-  for (const [id, rule] of Object.entries(registry)) {
-    if (Array.isArray(rule.subs) && cards[id])
-      printedRows(cards[id], rule.subs).forEach((row, i) => definitions.set(row, [id, i + 1]))
-    if (rule.replacementSub) definitions.set(rule.replacementSub, [id, 'replacement'])
-  }
-  return definitions
-}
+export { namedSub } from './ruleIndex.ts'
 
 export function iceSubs(g: Game, ice: Piece): Subroutine[] {
   const rule = def(ice)
   const subs = (!ice.rezzed ? rule.printedSubs : undefined) ?? rule.subs ?? []
-  return typeof subs === 'function' ? subs(g, ice) : printedRows(ice.card, subs)
+  return typeof subs === 'function' ? subs(g, ice) : ruleIndex().printedRows(ice.card, subs)
 }
 
 export class EncounterRow implements EncounterSub {

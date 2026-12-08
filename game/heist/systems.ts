@@ -93,6 +93,8 @@ export const systems = {
     threat: 'When the Runner starts their second run each turn, the Corp gains 3 credits.',
   },
 } as const
+// System abilities that can control an interrupted transaction.
+export const systemSources = { backup: systems.backup.name }
 export type System = keyof typeof systems
 export const systemIds = Object.keys(systems) as System[]
 const introduced: Partial<Record<System, number>> = { haven: 3, probe: 5, capacitor: 5, crosslink: 8, afterimage: 12 }

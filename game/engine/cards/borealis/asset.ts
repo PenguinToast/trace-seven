@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -181,8 +182,8 @@ const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'n
     R,
     cardName(p.card.title),
     [
-      { value: 'score', ...labeled(msg('Add to score area · −1 point')) },
-      { value: 'damage', ...labeled(msg('Suffer 1 core damage')), subEffect: { core: true, damage: 1 } },
+      { value: 'score', ...labeled(choiceLabels.nightmare_archive.score) },
+      { value: 'damage', ...labeled(choiceLabels.nightmare_archive.damage), subEffect: { core: true, damage: 1 } },
     ],
     p,
     'mode',

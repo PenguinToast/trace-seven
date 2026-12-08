@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -40,7 +41,7 @@ const wallToWallModes = defineModes('wall_to_wall', 'turnStart', (g, p) => ({
       },
     },
   }),
-  return: { ...labeled(msg('Return Wall to Wall to HQ')), effect: function* () { g.move(p, 'hand') } },
+  return: { ...labeled(choiceLabels.wall_to_wall.return), effect: function* () { g.move(p, 'hand') } },
 }), {
   first: count => count === 1 ? msg('Another asset is rezzed. Choose one effect.') : msg('Choose up to 3 different effects'),
   optional: count => count > 1,

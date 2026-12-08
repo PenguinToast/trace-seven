@@ -1,5 +1,6 @@
+import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -54,7 +55,7 @@ export const programCards: Record<string, Definition> = {
           'sentry',
           1,
           (g, p) => p.counters.power > 0,
-          named('{n} power counter', { n: 1 }),
+          abilityLabels.revolver.power,
           function* (g, p) {
             counter(p, 'power', -1)
           },

@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import type { Side } from '../../../types.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, named } from '../../messages.ts'
@@ -432,7 +433,7 @@ const malandragemOnEncounterChoice = ask({ card: 'malandragem', choose: 'bypass-
       { value: 'decline', ...labeled(msg('Don’t bypass')) },
       ...(spend ? [{ value: 'spend', ...labeled(msg(p.counters.power === 1
           ? 'Spend last counter' : 'Spend 1 power counter')) }] : []),
-      ...(banish ? [{ value: 'remove', ...labeled(msg('Remove Malandragem from game')) }] : []),
+      ...(banish ? [{ value: 'remove', ...labeled(choiceLabels.malandragem.remove) }] : []),
     ]
     return g.choose('runner', prompt, opts, p, 'mode')
   },

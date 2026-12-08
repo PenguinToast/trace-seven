@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import { joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -53,7 +54,7 @@ const redLevelClearanceModes = defineModes('red_level_clearance', 'play', (g, p)
   },
   'install-a-non-agenda': {
     during: child => child.install || child.choice === 'install-card',
-    ...labeled(msg('Install a non-agenda from HQ')),
+    ...labeled(choiceLabels.red_level_clearance['install-a-non-agenda']),
     warning: () => g.corp.hand.some(t => !agenda(t) && g.canInstall(t)) ? undefined : msg('Nothing to install'),
     effect: function* (g) {
       yield* redLevelInstall({ g })

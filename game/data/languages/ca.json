@@ -5239,6 +5239,7 @@
   "Replacing cards and playing from Archives": "Substituir cartes i jugar des dels Arxius",
   "Replacing this link disables all earlier links you made for this replay, including links to other moves.": "Si substitueixes aquest enllaç, es desactivaran tots els que havies creat per a aquesta repetició, inclosos els d’altres jugades.",
   "Replay files take up less space and skip changes to timing settings.": "Els fitxers de repetició ocupen menys espai i ometen els canvis en la configuració de les pauses.",
+  "Replays now distinguish giving, taking and removing a tag.": "Les repeticions ara distingeixen entre donar, rebre i treure una marca.",
   "Replay lesson {n}": "Repeteix la lliçó {n}",
   "Replay link": "Enllaç de la repetició",
   "Replay mission in practice": "Practica la missió",

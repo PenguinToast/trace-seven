@@ -20,7 +20,7 @@ import { prepared, responsePass, responseRequest } from './positionTiming.ts'
 import { currentAction, turnFlags } from './positionActions.ts'
 import {
   type Codec, type Data, type Wire, expect, record, shape, list, string, count, integer, flags, bool, side,
-  literal, component, byName, both, handle, orderedSet, dictionary, damage, textOr, either, psiBid,
+  literal, component, byName, both, handle, orderedSet, dictionary, damage, textOr, either,
 } from './positionSchema.ts'
 
 export type Boards = Partial<Record<Viewer, Board>>
@@ -228,7 +228,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, match?: Matc
     mission, heist: job(game, links, match), objective: puzzle, turnOrders: byName(list(links.orderSource)),
     agendaWin: shape({ source: string, previous: integer }, { from: string }),
     incoming: shape({ type: damage, amount: count }, { id: string, audience: literal('corp', 'runner', 'omni', 'spectator') }),
-    sealedBids: shape({ corp: psiBid }, { runner: psiBid }), failedDraw: count,
+    failedDraw: count,
   })
 }
 

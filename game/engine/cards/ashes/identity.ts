@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -124,7 +125,7 @@ const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration',
     msg('After {0} different actions', 3),
     [
       { value: 'gain', ...labeled(msg('Gain 1 credit')) },
-      { value: 'action', ...labeled(msg('Take a different action')) },
+      { value: 'action', ...labeled(choiceLabels.mirrormorph_endless_iteration.action) },
     ],
     p,
     'mode',

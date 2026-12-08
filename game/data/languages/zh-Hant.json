@@ -5328,6 +5328,7 @@
   "Replacing cards and playing from Archives": "替換卡牌和從檔案庫打出卡牌",
   "Replacing this link disables all earlier links you made for this replay, including links to other moves.": "更換此連結會使你先前為這場回放創建的所有連結失效，包括指向其他行動的連結。",
   "Replay files take up less space and skip changes to timing settings.": "重播檔案佔用的空間更少，播放時會略過暫停時機設定的變更。",
+  "Replays now distinguish giving, taking and removing a tag.": "重播現在會區分給予、獲得和移除鎖定標記這三種操作。",
   "Replay lesson {n}": "重玩第 {n} 課",
   "Replay link": "回放連結",
   "Replay mission in practice": "在練習模式重玩任務",

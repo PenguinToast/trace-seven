@@ -1,3 +1,4 @@
+import { choiceLabels } from '../modeLabels.ts'
 import { publish } from '../../effects.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -190,7 +191,7 @@ const semakResolveSubroutineChoice = ask({ card: 'semak_samun', choose: 'end-run
     cardName(p.card.title),
     [
       { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
-      { value: 'damage', ...labeled(msg('Suffer 3 net damage')), subEffect: { damage: 3 } },
+      { value: 'damage', ...labeled(choiceLabels.semak_samun.damage), subEffect: { damage: 3 } },
     ],
     p,
     'mode',
