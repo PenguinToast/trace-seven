@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Skipped production builds · December 8, 2026
+
+- Builds 193–195 failed before deployment because the release image lacked `policyRoll.ts`. The production ledger ended at 192. In disposable PostgreSQL, simulated build 196 showed seven highlights followed by 192 and 191. Restarting preserved the entry. Reusing 191’s ID produced a build stamp with empty notes.
+- The staged-media build, static checks, 12 language packs and 56 deployment tests passed. Reconstructed the Dockerfile’s release and integration files locally and ran the PostgreSQL suites with Node 22 and Bun 1.4.4. All 337 Node and 32 Bun tests passed. The Linux image itself was not built locally.
+- What’s new passed all 68 [responsive configurations](#responsive-ui-checks) in emulated Chromium and WebKit, including short landscape phones, every iPhone Duo size and mixed input. Checked guest and signed-in views, all translations across the runs, read state, scrolling, rotation, dismissal and keyboard focus. Retried ten layouts on the isolated seven-highlight build after a concurrent replay edit. No physical devices were tested.
+- Restarted port 4310 with the isolated build and verified health, the page, script, stylesheet, manifest, WebSocket versions and all seven highlights.
+
 ## Match log ownership checks
 
 Run `npm run audit:log` in `game/` to play two deterministic rounds with every Runner deck from the library and Worlds lists. The audit rotates compatible opponents and deals extra games for any Corp lists it missed. The production image build runs the same command. A failure names the deal, step and perspective.

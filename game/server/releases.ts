@@ -3,16 +3,19 @@ import type { Client } from 'pg'
 import type { Release, ReleaseInfo, ReleaseNotes } from '../protocol.ts'
 import { releaseNumber } from '../version.ts'
 
-// Assign a new ID and replace the highlights when publishing player-facing
-// changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'match-log-details'
+// Include all changes since the last serving build, even across failed pushes.
+// An ID used by any previous release only adds a build stamp.
+const notesId = 'ice-breaks-lockdowns-skirmish'
 const notes: ReleaseNotes = {
   title: 'Clearer match details',
   changes: [
-    'Expand a play, payment or ice break to see what it cost and which cards paid for it.',
+    'Expand a full break to see strength boosts, broken subroutines and where the credits came from.',
+    'See payments, refunds and card movements together in the match log.',
     'Follow card payouts, counters and triggered gains in order, even when several effects happen at once.',
     'Each of the five lockdowns flips into view and stays on the board until the next Corp turn. Select it to read the card.',
     'See which servers are affected and how the lockdown changes runs, ice or the cost to steal agendas.',
+    'At every Skirmish difficulty, opponents can vary where they run or install ice and assets when the options are close.',
+    'Both sides weigh psi bids against the value of access and the threat of core damage.',
   ],
 }
 

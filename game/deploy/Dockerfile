@@ -94,7 +94,7 @@ COPY --link --exclude=systemArt.ts --exclude=overdrive.ts --exclude=overdriveGly
 COPY --link game/ui/cards/cardArt.ts ./ui/cards/
 COPY --link game/ui/i18n/messages.ts ./ui/i18n/
 COPY --link game/package.json game/admin.ts game/ai.ts game/cardStyles.ts game/catalog.ts game/engine.ts game/lists.ts game/mediaUrl.ts game/outcomes.ts \
-    game/decisionLabels.ts game/matchSearch.ts game/searchText.ts game/logEvents.ts game/playSpeed.ts game/protocol.ts game/registry.ts game/routes.ts game/server.ts game/types.ts game/version.ts ./
+    game/decisionLabels.ts game/matchSearch.ts game/searchText.ts game/logEvents.ts game/playSpeed.ts game/policyRoll.ts game/protocol.ts game/registry.ts game/routes.ts game/server.ts game/types.ts game/version.ts ./
 COPY --link --from=build /srv/netrunner/game/public/game.js /srv/netrunner/game/public/game.css \
     /srv/netrunner/game/public/index.html /srv/netrunner/game/public/manifest.json /srv/netrunner/game/public/rulings.json \
     /srv/netrunner/game/public/site.webmanifest ./public/
