@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## PostgreSQL storage from the home probe · December 8, 2026
+
+- Verified the dashboard queries against raw production Prometheus. The fresh sample covered 16 tables and their TOAST heaps. The 24-hour live-data series had no baseline yet. All 64 synthetic Prometheus checks passed, including missing, stale and failed probes, shrinking live data and disk resizes.
+- Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
+- The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
+
 ## Rewind history and log performance · December 8, 2026
 
 The [benchmark](bench/rewindHistory.ts) plays a deterministic 220-decision Skirmish, rewinds to decision 208 and plays four more moves. From `game/`, run `./with-bun ./postgres run bun bench/rewindHistory.ts 7`. It creates a temporary schema inside a transaction and rolls it back. Each round uses a fresh match store. Fixture generation, AI decisions and result comparisons are outside the timers.
