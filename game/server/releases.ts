@@ -5,7 +5,7 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'winning-steal-replay-choices'
+const notesId = 'revealed-replay-choices'
 const notes: ReleaseNotes = {
   title: 'The winning steal',
   changes: [
@@ -17,6 +17,7 @@ const notes: ReleaseNotes = {
     'When a card blocks your first run on a remote server, you can see why and continue playing.',
     'Replay files take up less space and skip changes to timing settings.',
     'Replays now distinguish giving, taking and removing a tag.',
+    'Replays show which effect you chose on a revealed card, even when it stays facedown.',
     'Open an older replay and export it again to save it in the new format.',
   ],
 }
