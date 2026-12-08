@@ -71,7 +71,7 @@ export class Interruption {
   }
   get paying() { return !!this.funding || this.event === 'payment' }
   get trash() { return this.event === 'trash' }
-  get damage() { return this.mechanic === 'damage' || this.trash }
+  get damage() { return this.mechanic === 'damage' || this.event === 'damage' }
   get tag() { return this.mechanic === 'tag' || this.mechanic === 'mission' || this.event === 'tag' }
   get draw() { return this.mechanic === 'draw' || this.event === 'draw' }
   get uninstall() { return this.mechanic === 'uninstall' || this.event === 'payment' }

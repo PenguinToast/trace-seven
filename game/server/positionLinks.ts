@@ -65,7 +65,16 @@ export class PositionLinks {
       this.keys.set(p, copy)
       this.copies.set(copy, p)
       if (!this.counterOwners.has(p.counters)) this.counterOwners.set(p.counters, copy)
-      if (!this.installations.has(p.marks)) this.installations.set(p.marks, copy)
+      if (!this.installations.has(p.marks)) {
+        this.installations.set(p.marks, copy)
+        // A declaration can precede the snapshot that owns its installation.
+        // Redirect the first occurrence, including any links to its anchor.
+        const prior = this.shared.get(p.marks)
+        if (prior) {
+          for (const field of Object.keys(prior.saved)) if (field !== '$id') delete prior.saved[field]
+          prior.saved.$installation = copy
+        }
+      }
       return copy
     },
     read: key => {
@@ -111,20 +120,13 @@ export class PositionLinks {
     }
   }
 
-  readonly marks: Codec<{ $installation: string } | { retired: Record<string, number> }> = {
+  readonly marks: Codec<{ $installation: string } | Record<string, number>> = {
     write: marks => {
-      const key = this.installations.get(marks)
-      if (key) return { $installation: key }
-      // After uninstall, multiple declarations and the encounter can
-      // still refer to the same installation. Keep that ownership link.
-      flags.write(marks)
-      return { retired: this.write(marks) }
+      if (!this.installations.has(marks)) flags.write(marks)
+      return this.write(marks)
     },
     read: value => {
-      record(value)
-      expect(Object.keys(value).length === 1, 'installation')
-      if (!value.retired) return this.piece.read(value.$installation).marks
-      const marks = this.read(value.retired)
+      const marks = this.read(value)
       flags.read(marks)
       return marks
     },
@@ -182,7 +184,8 @@ export class PositionLinks {
     if (link) return link
     if (value.id && Object.hasOwn(cards, value.id) && cards[value.id] === value) return { $print: value.id }
     if (value.uid && value.card === cards[value.id] && value.marks) return { $piece: this.piece.write(value) }
-    if (this.installations.has(value)) return this.marks.write(value)
+    const installation = this.installations.get(value)
+    if (installation) return { $installation: installation }
     if (ruleIndex().subroutines.has(value)) return { $subroutine: arrow.write(value) }
     if (value.slot && value.card?.uid === value.slot && Object.keys(value).every(k => k === 'slot' || k === 'card'))
       return { $source: this.piece.write(value.card) }
@@ -227,8 +230,8 @@ export class PositionLinks {
     }
   }
 
-  // Index only the resolution document. A delta can add a reference before
-  // its owner, even though the writer first encountered the owner.
+  // The saved position and its active resolutions share one set of anchors.
+  // A delta can add a reference before its owner.
   index(value: unknown) {
     if (!value || typeof value !== 'object') return
     if ('$id' in value) {
@@ -268,7 +271,7 @@ export class PositionLinks {
       }
     } else {
       const value = row[tag]
-      const shared = ['$array', '$set', '$map', '$arrow', '$order', '$site', '$cascade'].includes(tag)
+      const shared = ['$array', '$set', '$map', '$arrow', '$order', '$site', '$cascade', '$installation'].includes(tag)
       expect(keys.every(k => k === tag || shared && k === '$id' || tag === '$cascade' && k === 'rows'), 'reference')
       if (tag === '$array' || tag === '$set' || tag === '$map') expect(Array.isArray(value), 'collection')
       switch (tag) {
@@ -291,7 +294,7 @@ export class PositionLinks {
           result = cards[value]
           break
         case '$subroutine': result = arrow.read(value); break
-        case '$installation': result = this.marks.read(row); break
+        case '$installation': result = this.piece.read(value).marks; break
         case '$piece': result = this.piece.read(value); break
         case '$source': result = installedSource(this.piece.read(value)); break
         case '$arrow': result = this.encounter.read(value); break

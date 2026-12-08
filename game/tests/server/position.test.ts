@@ -4,6 +4,7 @@ import { decks } from '../../catalog.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
 import type { Match } from '../../server/model.ts'
+import type { Action } from '../../types.ts'
 import { validateProgress, validateSelection } from '../../server/progressSchema.ts'
 import { PositionLinks } from '../../server/positionLinks.ts'
 import { currentAction, turnFlags } from '../../server/positionActions.ts'
@@ -30,6 +31,12 @@ test('a restored encounter keeps its own declarations and distinguishes earlier 
   // A lingering effect can retain a card as it was, including the previous
   // installation, even after that card has returned with the same handle.
   run.persistent = [{ ...ice, marks: {} }]
+  // Turn declarations are encoded before the run's lingering snapshot.
+  // Both declarations must still belong to the earlier installation.
+  game.turnChoices = (['scoreLock', 'scoreRezLock'] as const).map(rule => ({
+    choice: { rule, card: ice.uid, source: ice.uid, id: ice.id },
+    through: game.serial, installation: run.persistent![0].marks,
+  }))
   run.lastEncountered = ice.marks
   run.declarations = [{
     choice: { rule: 'noEnd', card: ice.uid, source: ice.uid, id: ice.id },
@@ -47,6 +54,7 @@ test('a restored encounter keeps its own declarations and distinguishes earlier 
   assert.notEqual(prior, live.ice)
   assert.equal(prior.counters, live.ice!.counters)
   assert.notEqual(prior.marks, live.ice!.marks)
+  for (const held of restored.turnChoices!) assert.equal(held.installation, prior.marks)
   assert.equal(live.lastEncountered, live.ice!.marks)
   const { installation, applies } = live.declarations![0]
   assert.equal(installation, live.ice!.marks)
@@ -131,4 +139,59 @@ test('distinct actions keep the original copy and mode even when the source retu
   assert.throws(() => currentAction(reader).read({ kind: 'ability', mode: 0 }), /copy/)
   assert.throws(() => reader.read({ $piece: card.uid, amount: 9 }), /reference/)
   assert.throws(() => reader.read({ $map: [[1]] }), /map entry/)
+})
+
+test('A Teia and a trashed AMAZE Amusements retain one installation until the breach ends', () => {
+  const table: Match = { ...match, seats: {
+    ...match.seats,
+    corp: { ...match.seats.corp, deck: { ...decks['starter-corp'], identity: 'a_teia_ip_recovery',
+      cards: { bran_1_0: 10, amaze_amusements: 10 } } },
+  } }
+  const game = deal(table)
+  function act(kind: string, matches: (a: Action) => boolean = () => true) {
+    const side = game.actingSeat
+    const action = game.project(side).actions.find(a => a.kind === kind && matches(a))
+    assert.ok(action, kind)
+    game.apply(side, action.key)
+  }
+  act('keep')
+  act('keep')
+  act('play', a => a.id === 'bran_1_0' && a.server === 'new')
+  act('select', a => a.id === 'amaze_amusements')
+  for (const kind of ['credit', 'credit', 'end-turn']) act(kind)
+  act('run', a => a.server === 'remote1')
+  act('rez', a => a.id === 'bran_1_0')
+  act('continue')
+  // Replace Brân with another copy. A Teia installs a second AMAZE in Server 2.
+  act('select', a => a.id === 'bran_1_0')
+  act('select', a => a.pickPurpose === 'replace')
+  act('select', a => a.id === 'amaze_amusements')
+  act('choice', a => a.mode === 'decline')
+  act('jack-out')
+  act('run', a => a.server === 'remote2')
+  act('continue')
+  const target = game.turnChoices![0].choice.card
+  act('rez', a => a.card === target)
+  act('continue')
+  act('choice', a => a.card === target)
+  act('choice', a => a.access === 'trash')
+
+  const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+  const restored = restorePosition(expandArchive(readStored(bytes), 0), table)
+  restored.copyLegacyAnswers(game)
+  for (const g of [game, restored]) {
+    const snapshot = g.run!.persistent![0]
+    assert.equal(snapshot.uid, target)
+    assert.equal(g.turnChoices![0].installation, snapshot.marks)
+    assert.notEqual(snapshot.marks, g.corp.discard.find(p => p.uid === target)!.marks)
+  }
+  assert.equal(restored.recoveryDigest(), game.recoveryDigest())
+  const leave = game.project('runner').actions.find(a => a.access === 'leave')!
+  for (const g of [game, restored]) {
+    g.apply('runner', leave.key)
+    assert.equal(g.run, undefined)
+    assert.equal(g.runner.credits, 2)
+  }
+  assert.equal(restored.recoveryDigest(), game.recoveryDigest())
+  assert.deepEqual(restored.frame(), game.frame())
 })

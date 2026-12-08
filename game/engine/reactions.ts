@@ -136,7 +136,7 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
         if (seen.has(p)) continue
         seen.add(p)
       }
-      const subject = batch && event === 'trash' && t ? { ...t } : t
+      const subject = batch && e === 'trash' && t ? { ...t } : t
       queue.push(pending(p, e, subject, i < activeCount))
     }
   }
@@ -369,30 +369,23 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
   }
   // CR 10.3.1a / 9.2.4e. Match before checking uniqueness or memory.
   // Nested removals may invalidate sources before either player gets priority.
+  if (conflicts?.length) {
+    matched.changed = true
+    return yield* simultaneous.resolve({ matched }, g.trashMany(conflicts, 'game'))
+  }
   if (event === 'trash' && batch?.some(o => o.target?.marks.fromInstalled && o.target.owner === 'runner') &&
       g.memory() > g.maxMemory()) {
     matched.changed = true
-    return yield* simultaneous.resolve({ matched, conflicts }, enforceMemory(g))
-  }
-  return yield* removeConflicts(matched, conflicts)
-}
-
-const simultaneous = mechanic('simultaneous', function* (
-  { matched, conflicts }: { matched: Matched; conflicts?: Piece[] },
-): Flow {
-  return yield* removeConflicts(matched, conflicts)
-}, (child, { matched }) =>
-  // Replacing a console can open a trash window with its own memory check
-  // before the original install reactions can proceed.
-  matched.event === 'install' ? child.trash : child.memory && child.mechanic !== 'simultaneous')
-
-function* removeConflicts(matched: Matched, conflicts?: Piece[]): Flow {
-  if (conflicts?.length) {
-    matched.changed = true
-    return yield* simultaneous.resolve({ matched }, matched.g.trashMany(conflicts, 'game'))
+    return yield* simultaneous.resolve({ matched }, enforceMemory(g))
   }
   return yield* startReactions(matched)
 }
+
+// Each window owns its matched reactions. An install can cause a trash
+// window, which in turn owns any memory check caused by those removals.
+const simultaneous = mechanic('simultaneous', ({ matched }: { matched: Matched }) => startReactions(matched),
+  (child, { matched }) => matched.event === 'install' ? child.trash :
+    matched.event === 'trash' && child.memory && child.mechanic !== 'simultaneous')
 
 type Reactions = Omit<Matched, 'queue'> & {
   side: Side
@@ -533,8 +526,10 @@ function enterReaction(data: Trigger, card: Piece, owner: Side) {
   const { g, concealed } = data
   const { event, ordered, turnOrder } = 'remaining' in data ? data.remaining : data
   const list = 'remaining' in data ? data.remaining.list : []
+  // Damage and the cards it trashes share one simultaneous trash window
+  // for nonrecursive triggers, grouping and the legacy recovery digest.
   g.resolving = {
-    event, owner, source: concealed ? undefined : card.id, activeCard: card,
+    event: event === 'damage' ? 'trash' : event, owner, source: concealed ? undefined : card.id, activeCard: card,
     parent: g.resolving, pending: ordered ? list : undefined, turnOrder,
   }
 }

@@ -40,7 +40,7 @@ fresh('server/position.ts', 'read', fresh('server/positionLinks.ts', 'write'))
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
   'recovery/coverage.json': 'd20b5e369fe33af67b73d4b94d5b8cde11128db945e3a0e79c7af598827d4ebb',
-  'recovery/positions.br': '66782f82afcb937a2915addebba554117434268806cbc001ec04a38ebca82916',
+  'recovery/positions.br': '8c594087d5c7db9e169ccbc24a6f48909f607322da769f4da8fb8f68c720e3cf',
   'recovery/cases.json': '27e09424b510750cb9c9127fc57b7313f3dfd01a3d20e690fa4d82dd41512588',
   'server/printIds.json': 'bafd13c3ea36c67e3609b51455dc7f96a216be4a1f52d155fb107484c13e54ca',
 }
@@ -274,7 +274,11 @@ console.log('Checked ' + prints.length + ' cards, ' + mechanics.length + ' mecha
 // Exercise actual saves too. Static checks cannot see a newly captured
 // callback or a lost reference to the same installed copy. Compare normal
 // live answers after every restore against uninterrupted legacy recording.
-for (const [seed, settings] of [[8, {}], [301, { BOT: 'hard', MANUAL: '1' }]]) {
+for (const [seed, settings] of [
+  [8, {}], [301, { BOT: 'hard', MANUAL: '1' }],
+  [10109, {}], // A trash cost and damage both open reactions.
+  [50217, { BOT: 'easy' }], // A rez discount pauses inside a forfeit trigger.
+]) {
   execFileSync(process.execPath, ['--experimental-strip-types', 'fuzz.ts', '1', String(seed)], {
     stdio: 'inherit',
     env: { ...process.env, CHECK_CONTINUATIONS: '1', ...settings },

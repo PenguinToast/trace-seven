@@ -69,6 +69,10 @@ The [position schema](server/position.ts) names the persistent parts of the game
 
 The private [resolution](server/obligations.ts) records one decision and its causes. `choice` identifies the decision. `selection` supplies the facts needed to answer it. `active` runs from the outermost unresolved ability to the innermost game transaction. Each entry identifies a print or shared mechanic, with its typed progress and any controller and source attribution. For simultaneous triggers the game saves which abilities matched, the subset offered and their order. A cold read validates these facts and builds the prompt without advancing play, rerunning Smart timing, matching new triggers or consuming randomness.
 
+An interruption belongs to the instruction that opened its reaction window. Damage produces individual trash events for the cards lost from grip. The window still records damage, so those events cannot be mistaken for an unpaid trash cost. Likewise, an install can trigger a mandatory removal, and that removal owns any memory check. A printed rez discount can wait for a forfeit and its reactions before it quotes the final price.
+
+Installation references span the turn, run and active rules. A declaration and a card snapshot that refer to the same installation share one set of marks, whichever is saved first. If the card has since moved, the current copy has separate marks. The [recovery fuzzer](fuzz.ts) checks the complete private position after resaving a restored match, then compares the next answer and exported playback with uninterrupted play.
+
 ### Konjin and sealed bids
 
 Here is the resolution and part of the root from the [Konjin test](tests/server/continuations.test.ts), after materializing the Corp’s bid of 1.
