@@ -205,7 +205,10 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
       (x.server(s.id === 'hq' ? 'rd' : 'hq')?.ice.length ?? 0) >= 2 &&
       cost <= budget && coverage >= 1.3)
     return plan(9.6 + Math.min(coverage, 8) * 0.08, 'Close the open central before stacking more ice on the other one.')
-  if (x.m.corpStyle?.swarm && x.m.corpStyle.ice < 0.23) {
+  // A thin ice suite can also be the scoring engine. While the deck
+  // needs occupied remotes, keep the central threat checks above, but
+  // let the next spare ice compete for a remote on its actual merits.
+  if (x.m.corpStyle?.swarm && x.m.corpStyle.ice < 0.23 && !(x.opponent?.list && x.strategy.expandRemotes)) {
     // Sparse ice protects cards in HQ and the top of R&D. An otherwise
     // undefended acceleration upgrade deserves the first spare layer.
     if (remote(s) && has(s.root, 'the_holo_man') && !s.ice.length)

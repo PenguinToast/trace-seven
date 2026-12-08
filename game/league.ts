@@ -10,16 +10,19 @@ import { library as presets } from './lists.ts'
 import { accessLists, damageLists } from './bench/damageLists.ts'
 import { recoveryLists, scoringLists } from './bench/scoringLists.ts'
 import { virusLists } from './bench/virusLists.ts'
+import { worlds2026 } from './bench/worlds2026.ts'
 import { cards, validate, type Deck } from './catalog.ts'
 import { createHash } from 'node:crypto'
 import { choose, decide, type Memory } from './ai.ts'
 import { choose as guarded } from './bench/guarded.ts'
 import { choose as old } from './bench/previous.ts'
-import { features, observe, type Observed } from './ai/remoteBelief.ts'
+import { context } from './ai/context.ts'
+import { features, observe, openFeatures, type Observed } from './ai/remoteBelief.ts'
 import type { Side, View } from './types.ts'
 
 const recovery = process.env.RECOVERY === 'enriched' ? recoveryLists() : undefined
-const library = recovery
+const worlds = process.env.WORLDS_2026 === '1' ? worlds2026() : undefined
+const library = worlds?.decks ?? (recovery
   ? { ...recovery.corps, ...recovery.runners }
   : {
       ...presets,
@@ -27,7 +30,7 @@ const library = recovery
       ...(process.env.EXTRA_VIRUS === '1' ? virusLists() : {}),
       ...(process.env.EXTRA_DAMAGE === '1' ? damageLists() : {}),
       ...(process.env.EXTRA_ACCESS === '1' ? accessLists() : {}),
-    }
+    })
 const [mode = 'evaluate', prefix = 'dev', n = '10', ...variants] = process.argv.slice(2)
 const collect = mode === 'collect'
 const repetitions = Number(n)
@@ -38,7 +41,7 @@ if (!['evaluate', 'collect'].includes(mode) || !Number.isSafeInteger(repetitions
 // policy comparison, which includes unfamiliar as well as familiar decks.
 const split = process.env.SPLIT || (collect ? 'train' : 'all')
 if (!['train', 'test', 'all'].includes(split)) throw Error('unknown split')
-const heldOut = new Set([
+const heldOut = worlds?.heldOut ?? new Set([
   'nrdb92328',
   'nrdb99046',
   'blackout',
@@ -135,7 +138,8 @@ function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: 
   if (tier !== undefined) return (name === 'adaptive' ? choose : baseline!)(v, tier, memory)
   if (name === 'baseline-easy' || name === 'baseline-medium')
     return baseline!(v, name === 'baseline-easy' ? 'easy' : 'medium', memory)
-  if (name === 'mix') name = ['old', 'guard', 'new'][i % 3]
+  if (name === 'mix' || name === 'baseline-mix')
+    name = ['old', 'guard', name === 'mix' ? 'new' : 'baseline'][i % 3]
   if (name === 'baseline') return baseline!(v, 'hard', memory, opposingDeck.cards)
   // Retain public scouting while withholding the list on just this seat.
   if (name === 'closed') return choose(v, 'hard', memory)
@@ -201,9 +205,14 @@ for (const c of corp)
               seen = observe(v, seen)
               if (collect && v.turn !== seenTurn) {
                 seenTurn = v.turn
-                for (const s of v.servers.slice(3)) {
+                // Restore previously accessed roots just as the pilot does.
+                // The full engine supplies the label only after feature extraction.
+                const seat = worlds || process.env.OPEN_LISTS === '1'
+                  ? context(v, 'hard', mem.runner, leftDeck.cards) : undefined
+                for (const s of (seat?.v ?? v).servers.slice(3)) {
                   if (!s.root.some((f) => !f.id && !mem.runner.checked?.includes(f.uid))) continue
-                  const x = features(v, s, seen)
+                  if (seat && s.root.some(f => f.id && cards[f.id].type === 'agenda')) continue
+                  const x = seat ? openFeatures(seat.v, s, seen, seat.opponent) : features(v, s, seen)
                   const y = +g.servers.find((t) => t.id === s.id)!.root.some((a) => a.card.type === 'agenda')
                   rows.push([y, ...x])
                 }
@@ -258,7 +267,7 @@ for (const c of corp)
           console.log(
             JSON.stringify(
               collect
-                ? { c, r, i, seed, variant, rows }
+                ? { c, r, i, seed, variant, rows, split: worlds ? split : undefined }
                 : {
                     c,
                     r,

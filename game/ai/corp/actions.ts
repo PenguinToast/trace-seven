@@ -101,12 +101,21 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
         'Purge virus counters to reduce the number of R&D cards the Runner can access.',
       )
     }
-    case 'trash-resource':
+    case 'trash-resource': {
       // The resource and the Runner's identity can both charge cards.
       // Don't turn a tag into a forced agenda discard.
       if (x.strategy.conserve && a.trashFromHQ && v.corp.hand.filter(t => !isAgenda(t)).length < a.trashFromHQ)
         return skip
+      // A tag can close a repeatable path around the ice protecting
+      // R&D. Check the server the Runner actually runs to get there.
+      const via = x.opponent?.list && !f?.suppressed && cardHints[f?.id ?? '']?.alternateAccess
+      if (via) {
+        const route = x.server(via.from), rd = x.server(via.breach)
+        if (route && rd && x.strategy.breach(rd)?.hit && !scoringDefense(x, route, money).stop)
+          return plan(11, 'Remove the alternate route into R&D while the Runner is tagged.')
+      }
       return plan(hard && money > 5 ? 5.2 : 0, 'Remove the Runner’s income while they are tagged.')
+    }
     case 'play': {
       if (!f?.id) return skip
       if (!a.server) return advancedInstallPlay(x, a, f) ?? playOperation(x, f, installed)

@@ -29,6 +29,7 @@ const bioroids = (g: Game) =>
 const gainPower = orderAs('fixed', placePower)
 
 const cloneFilter = { look: 3, keep: 2 }
+const discardInstall = ['hardware', 'program']
 
 function untaianOrder(g: Game) {
   if (g.corp.hand.length > 3 || !g.corp.credits || !g.installed(C).some(t => !t.rezzed)) return 'unavailable'
@@ -88,9 +89,12 @@ export const identityCards: Record<string, Definition> = {
         return yield* dewiFlipConfirm({ g, p })
     },
   )),
-  magdalene_keino_chemutai_cryptarchitect: trigger('discard', function* (g, p) {
-    return yield* magdaleneInstallTarget({ g, p })
-  }),
+  magdalene_keino_chemutai_cryptarchitect: {
+    ai: { discardInstall },
+    ...trigger('discard', function* (g, p) {
+      return yield* magdaleneInstallTarget({ g, p })
+    }),
+  },
   leo_construction_labor_solutions: {
     smartStop: corpTiming.endRunWindow,
 
@@ -221,7 +225,7 @@ const topanInstallTarget = ask({ card: 'topan_ormas_leader', choose: 'discounted
 
 const magdaleneInstallTarget = ask({ card: 'magdalene_keino_chemutai_cryptarchitect', choose: 'install-discarded-card' },
   ({ g, p }: CardContext) => {
-    const list = g.runner.discard.filter((c) => c.marks.discarded === g.serial && ['hardware', 'program'].includes(c.card.type) && g.canInstall(c))
+    const list = g.runner.discard.filter((c) => c.marks.discarded === g.serial && discardInstall.includes(c.card.type) && g.canInstall(c))
     return g.pick(R, msg('Install a discarded card?'), list, true, p, { installDiscount: 0 })
   },
   function* ({ g }, q): Flow {

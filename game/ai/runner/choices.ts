@@ -6,10 +6,10 @@ import type { Context } from '../context.ts'
 import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, planBreak, price, subDanger, supports } from '../encounters.ts'
-import { setupReason, installValue } from './cards.ts'
+import { discardInstallValue, setupReason, installValue } from './cards.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
-import { ambushBuffer, centralRisk, exposedAgenda, responseRisk, runShield, stealFee, valuable, winningArchives } from './targets.ts'
+import { ambushBuffer, centralRisk, exposedAgenda, lethalTagOperation, responseRisk, runShield, stealFee, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -85,7 +85,7 @@ function accessChoice(x: Context, a: Action, source: string) {
         return plan(-1, 'Keep enough credits to steal an agenda on the next access.')
     }
     if (!r.clicks && r.credits >= 8 && responseRisk(x, r.hand.length, r.credits - fee))
-      return plan(-5, 'Keep eight credits to survive Measured Response after this run.')
+      return plan(-5, 'Keep enough cards or credits to survive the Corp’s response to a successful run.')
     const backup = systemReady(v, 'backup') && r.deck > 0 && r.hand.length < r.handSize
     const { trash } = x.runnerStyle()
     const urgent = v.heist?.job === 'hq' && v.heist.systems && dangerousAssets.has(source)
@@ -191,6 +191,9 @@ function installedValue(x: Context, a: Action, id: string) {
 
 function gripValue(x: Context, id: string, duplicate: boolean) {
   if (x.v.heist?.centralRuns && (id === 'jeitinho' || id === 'deep_dive')) return 8
+  // Keep a payoff for the first affordable sweep. The run planner
+  // still prices all three centrals and the event before committing.
+  if (x.opponent?.list && cardHints[id]?.allCentrals === 'access' && !duplicate) return 8
   if (cashEvents.has(id)) return 7
   if (duplicate) return 0
   if (!classes[id]) return installValue(x, id)
@@ -262,6 +265,12 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     return plan(15 - keep, 'Keep the single copies that can get through known ice.')
   }
   const duplicate = has(v.rig, id) || (!!f && !r.hand.includes(f) && has(r.hand, id))
+  // All discards leave the grip together. Only the first selection
+  // should nominate an install. Protect the other tools as usual.
+  if (a.discardCount && a.discardCount === r.hand.length - r.handSize) {
+    const value = discardInstallValue(x, id)
+    if (value >= 4) return plan(20 + value, 'Discard this card so you can install it without spending a click.')
+  }
   if (a.pickPurpose === 'discard' || a.pickPurpose === 'trash')
     return plan(
       20 - gripValue(x, id, duplicate) + (id === 'steelskin_scarring' || id === 'strike_fund' ? 2 : 0),
@@ -332,6 +341,9 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     return plan(-50, 'Avoid damage that could leave too few cards to survive this run.')
   if (a.mode === 'end' || effect?.end) return plan(-2, 'Prefer to keep the run going.')
   if (effect?.tag || ((a.creditCost || a.clickCost) && v.actions.some(t => t.subEffect?.tag))) {
+    if (v.active === 'corp' && !r.tags && cardHints[source]?.avoidSuccessTag && v.corp.clicks &&
+        v.corp.hand.length && lethalTagOperation(x, r.hand.length, v.corp.credits + v.corp.clicks - 1))
+      return plan(a.mode === 'pay' ? 15 : -1, 'Pay to avoid a tag the Corp could turn into lethal damage.')
     const accept = r.clicks > 0 || (r.credits < 10 && !has(v.rig, 'telework_contract'))
     return plan(!!effect?.tag === accept ? 8 : 4, 'A tag costs one click and two credits to remove later.')
   }
