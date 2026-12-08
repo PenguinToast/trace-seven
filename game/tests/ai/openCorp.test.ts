@@ -47,7 +47,8 @@ test('One search frees its own memory and buys one listed breaker for the entire
     assert.equal(x.v.runner.memory, x.v.runner.maxMemory)
     return scoringDefense(x, x.server(site)!, 0)
   }
-  assert.deepEqual(quote(), { tax: 5, paid: 0, stop: false }) // 2 to search, 2 to install, 1 to break.
+  // Two to search, two to install. Only the break costs a credit on the next run.
+  assert.deepEqual(quote(), { tax: 5, toll: 1, paid: 0, stop: false })
   rez(g, 'palisade', site)
   assert.equal(quote().tax, 6)
   rez(g, 'afshar', site)

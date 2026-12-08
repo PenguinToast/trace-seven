@@ -15,18 +15,25 @@ export type AccessHint = {
   requiresUntagged?: true
 }
 
-export function projectedAccesses(v: View, s: Server, hints: Partial<Record<string, { access?: AccessHint }>>, base: number) {
+type PlannedRun = { via: string; credits: number; usable(id: string): boolean }
+
+export function projectedAccesses(
+  v: View, s: Server, hints: Partial<Record<string, { access?: AccessHint }>>, base: number, plan?: PlannedRun,
+) {
+  const via = plan?.via
   const live = v.run?.server === s.id
   const source = live ? v.runSource : undefined
   const visible: Face[] = [...v.rig]
   if (!v.runner.identity.suppressed) visible.push(v.runner.identity)
   if (source && cards[source.id]?.type === 'event') visible.push(source)
+  if (!live && via && cards[via]?.type === 'event') visible.push({ uid: '', id: via })
   let count = base, bestSource = 0, multi = 0
   for (const f of visible) {
     const hint = f.id && hints[f.id]?.access
     if (!hint || (hint.server && hint.server !== s.id)) continue
-    if (hint.once && live && f.turnLimits?.[0]?.used) continue
-    if (hint.cost && v.runner.credits < hint.cost) continue
+    if (plan && (f.suppressed || !plan.usable(f.id!))) continue
+    if (hint.once && (live || plan) && f.turnLimits?.[0]?.used) continue
+    if (hint.cost && (plan?.credits ?? v.runner.credits) < hint.cost) continue
     if (hint.when === 'uniced' && s.ice.length) continue
     if (hint.when === 'marked' && !s.marked) continue
     if (hint.when === 'tagged' && !v.runner.tags) continue
@@ -36,7 +43,8 @@ export function projectedAccesses(v: View, s: Server, hints: Partial<Record<stri
     // Only one card can start the run. Before it starts, consider the
     // strongest visible option. A declared event replaces that choice.
     if (hint.when === 'source') {
-      if (!live || source?.uid === f.uid) bestSource = Math.max(bestSource, n)
+      // A proposed basic run (via === '') cannot borrow Conduit's counters.
+      if (live ? source?.uid === f.uid : via === undefined || via === f.id) bestSource = Math.max(bestSource, n)
     } else if (hint.when === 'multiaccess') multi = Math.max(multi, n)
     else count += n
   }

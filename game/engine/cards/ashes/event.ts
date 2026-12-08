@@ -30,6 +30,8 @@ const inTheGrooveModes = defineModes('in_the_groove', 'install', (g, p) => ({
   'draw-1-card': { during: child => child.draw, ...labeled(msg('Draw 1 card')), effect: draw(R, 1) },
 }))
 
+const bravado = { after: 6, perIce: 1 }
+
 export const eventCards: Record<string, Definition> = {
   isolation: additionalCost('resource', 7, 0),
   always_have_a_backup_plan: {
@@ -118,11 +120,12 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   bravado: {
+    ai: { runIncome: bravado },
     playWarning: g => g.servers.some(iced) ? undefined : msg('No server with ice'),
     play: runOn('bravado', iced),
     on: {
       runEnd: orderAs('fixed', function* (g) {
-        g.gain(R, 6 + Object.keys(g.run!.flags).filter((key) => key.startsWith('passed:')).length)
+        g.gain(R, bravado.after + bravado.perIce * Object.keys(g.run!.flags).filter((key) => key.startsWith('passed:')).length)
       }),
     },
   },

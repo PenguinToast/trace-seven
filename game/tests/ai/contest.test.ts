@@ -1,0 +1,108 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { decide } from '../../ai.ts'
+import { context } from '../../ai/context.ts'
+import { installIce } from '../../ai/corp/icePlacement.ts'
+import { closingPressure } from '../../ai/runner/closing.ts'
+import { add, fixture, put, rez } from '../rulings/rigCases.ts'
+
+function contest(ice = 'palisade') {
+  const g = fixture()
+  g.active = 'corp'
+  g.turn = 5
+  g.corp.clicks = 1
+  g.corp.credits = 14
+  g.runner.credits = 3
+  const site = rez(g, ice, 'new').server!
+  put(g, 'marjanah')
+  for (let i = 0; i < 3; i++) add(g, 'end_of_the_line')
+  for (let i = 0; i < 4; i++) add(g, 'sure_gamble')
+  const list = { marjanah: 1, telework_contract: 3, sure_gamble: 9 }
+  function install(events = 0) {
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    const v = g.project('corp')
+    const { action } = decide(v, 'hard', {}, { ...list, overclock: events })
+    return action.server === site
+  }
+  return { g, site, install }
+}
+
+test('A last-click agenda can cost the Runner a setup turn, unless the run is subsidized or wins', () => {
+  const { g, install } = contest()
+  add(g, 'above_the_law')
+  assert.ok(install())
+  assert.ok(!install(3))
+  g.corp.badPub = 1
+  assert.ok(!install())
+  g.corp.badPub = 0
+  g.runner.extraPoints = g.goal - 2
+  g.check()
+  assert.ok(!install())
+  const bioroid = contest('bran_1_0')
+  add(bioroid.g, 'above_the_law')
+  assert.ok(!bioroid.install())
+})
+
+test('Two expensive contests can exhaust a rich Runner, but only if the follow-up is funded', () => {
+  const { g, site, install } = contest()
+  rez(g, 'palisade', site)
+  g.corp.clicks = 3
+  g.runner.credits = 16
+  add(g, 'send_a_message')
+  assert.ok(!install())
+  add(g, 'send_a_message')
+  assert.ok(install())
+  assert.ok(!install(3))
+  g.corp.credits = 6
+  assert.ok(!install())
+})
+
+test('A spare R&D layer earns priority only with a live prize and no winning HQ steal', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 1
+  g.corp.credits = 9
+  g.runner.extraPoints = g.goal - 2
+  g.runner.credits = 7
+  g.check()
+  rez(g, 'palisade', 'rd')
+  put(g, 'marjanah')
+  const layer = add(g, 'palisade')
+  const prize = add(g, 'offworld_office', 'deck')
+  function priority() {
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    const v = g.project('corp')
+    v.decklist = { hedge_fund: 8, palisade: 2, offworld_office: 2 }
+    const x = context(v, 'hard', {}, { marjanah: 1, sure_gamble: 8 })
+    return installIce(x, x.server('rd')!, x.face(layer.uid)!, false).score
+  }
+  const other = add(g, 'offworld_office', 'hand')
+  const exposedHQ = priority()
+  g.move(other, 'discard')
+  const defend = priority()
+  assert.ok(defend > exposedHQ)
+  g.move(prize, 'discard')
+  assert.ok(priority() < defend)
+})
+
+test('A costly central needs real extra accesses when there is time for a better breach', () => {
+  const g = fixture()
+  g.runner.extraPoints = g.goal - 2
+  g.runner.credits = 6
+  g.check()
+  add(g, 'jailbreak')
+  put(g, 'conduit').counters.virus = 2
+  function bonus(via = '', clicks = 0) {
+    const x = context(g.project('runner'), 'hard', {}, { offworld_office: 3, end_of_the_line: 2, hedge_fund: 3 })
+    return closingPressure(x, x.server('rd')!, via, { hand: 3, clicks, credits: 2, runCredits: 0, afterRun: 0 })
+  }
+  assert.equal(bonus(), 0)
+  assert.ok(bonus('conduit') > 0)
+  assert.ok(bonus('jailbreak') > 0)
+  put(g, 'rotary')
+  assert.equal(bonus(), 0)
+  assert.ok(bonus('', 1) > 0)
+  g.corp.extraPoints = g.goal - 2
+  g.check()
+  assert.ok(bonus() > 0)
+})

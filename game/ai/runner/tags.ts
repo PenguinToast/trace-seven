@@ -2,7 +2,7 @@ import { cardHints } from '../../registry.ts'
 import type { Action } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { plan, type Plan, spec } from '../shared.ts'
-import { clicksToClear, tagDamage } from './targets.ts'
+import { clicksToClear, stealFee, tagDamage, type StealBudget } from './targets.ts'
 
 const tagDiscounts = Object.keys(cardHints).filter(id => cardHints[id]?.advancement === 'discountPerTag')
 
@@ -10,6 +10,18 @@ export function tagThreat(x: Context, tags: number) {
   const scout = x.opponent
   return !!(tagDamage(x, tags) || scout?.tagPlan ||
     tagDiscounts.some(id => scout?.possible(id) || x.roots.some(f => f.id === id)))
+}
+
+// Apply the same tag decision when planning an access and when its
+// offer resolves. Temporary credits can cover the steal, not the clear.
+export function canClear(x: Context, budget?: StealBudget) {
+  const { runner: r, run } = x.v
+  const reserve = Math.max(0, stealFee(x) - (budget?.runCredits ?? run?.credits ?? 0))
+  return clicksToClear((r.tags ?? 0) + 1, (budget?.credits ?? r.credits) - reserve) <= (budget?.clicks ?? r.clicks)
+}
+
+export function acceptTag(x: Context, budget?: StealBudget) {
+  return canClear(x, budget) || (x.runnerStyle().tags && !tagThreat(x, (x.v.runner.tags ?? 0) + 1))
 }
 
 export function openTagDefense(x: Context, a: Action): Plan | undefined {

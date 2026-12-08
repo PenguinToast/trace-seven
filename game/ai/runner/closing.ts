@@ -1,0 +1,59 @@
+import { cards } from '../../catalog.ts'
+import { projectedAccesses } from '../../engine/accessHints.ts'
+import { cardHints } from '../../registry.ts'
+import type { Server } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { remainingDeck } from '../remaining.ts'
+import { counters, stealValue, threat } from '../shared.ts'
+import { acceptTag } from './tags.ts'
+import { paySteal, stealFee, type StealBudget } from './targets.ts'
+
+// An installed source might need its own run. A future event can
+// justify drawing or rebuilding, but never widens this breach.
+function betterBreach(x: Context) {
+  const { v } = x
+  const wider = (id: string) => cardHints[id]?.access || cardHints[id]?.alternateAccess
+  if (v.runner.hand.some(f => wider(f.id!)) || v.rig.some(f => wider(f.id!))) return true
+  const stack = remainingDeck(v)
+  return !!stack && Object.keys(stack).some(id => stack[id] && wider(id))
+}
+
+// Conditional on finding an agenda. A steal can win immediately, while
+// the Corp would still need a scoring window. No guess at HQ or R&D order.
+export function closingPressure(x: Context, s: Server, via: string, budget: StealBudget) {
+  const { opponent, v: { corp, runner } } = x
+  const hint = cardHints[via]
+  if (!opponent?.list || hint?.skipsCentralAccess) return 0
+  const pile = hint?.alternateAccess?.breach ?? s.id
+  if (pile === 'hq' ? !corp.hand.length : pile !== 'rd' || !corp.deck) return 0
+  const fee = stealFee(x)
+  let total = 0, steals = 0, scores = 0
+  for (const id in opponent.list) {
+    const card = cards[id]
+    if (card.type !== 'agenda') continue
+    const copies = opponent.possible(id)
+    total += copies
+    if (!copies || !paySteal(x, budget, id, fee)) continue
+    if (runner.points + stealValue(id) >= runner.goal) steals += copies
+    if (corp.points + (card.points ?? 0) >= corp.goal) scores += copies
+  }
+  if (!total) return 0
+  // With no winning steal, an unchecked, advanced remote is more urgent.
+  if (!steals && x.roots.some(f => !f.id && counters(f) && !x.m.checked?.includes(f.uid))) return 0
+  if (!scores && steals) {
+    const width = hint?.alternateAccess
+      ? 1 + (threat(x.v) >= (hint.alternateAccess.threat ?? 0) ? hint.alternateAccess.bonus : 0)
+      : projectedAccesses(x.v, s, cardHints, 1, {
+          via, credits: budget.credits,
+          usable(id) {
+            const cost = cardHints[id]?.optional
+            return cost?.kind !== 'tag' || cost.benefit !== 'access' || acceptTag(x, budget)
+          },
+        })
+    const single = width === 1 || (pile === 'hq' ? corp.hand.length : corp.deck) === 1
+    // Ahead on points, don't buy back the cost of a blind single if
+    // the same list can rebuild for a deeper breach or a remote contest.
+    if (single && (budget.credits + budget.afterRun < runner.credits || budget.hand < 3) && betterBreach(x)) return 0
+  }
+  return Math.max(steals, scores * 0.6) / total
+}

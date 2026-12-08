@@ -448,7 +448,9 @@ const breachChoice = reply((data: Installed, include: boolean) => {
 
 const includeInBreach = ask({ choose: 'include-in-breach' }, ({ g, p }: Installed) => {
   const name = isVisible('runner', p) ? cardName(title(p)) : msg('the newly installed root card')
-  return g.yes('runner', msg('Include {0} in this breach?', name))
+  // A forced encounter can reinstall the card that caused it. Once
+  // stealing and trashing are locked, another access can repeat forever.
+  return g.yes('runner', msg('Include {0} in this breach?', name), undefined, g.run?.accessLock ? 'accessLimit' : undefined)
 }, breachChoice)
 
 function installTriggers({ g, p, conflicts }: Installed) {

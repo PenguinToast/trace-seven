@@ -36,7 +36,7 @@ export function choice(x: Context, a: Action, f?: Face): Plan {
   // Other prompts can focus a target instead of the source, including
   // a reveal or a toll on a run initiated by the same card.
   if (a.answer !== undefined && a.pickPurpose === 'accessLimit')
-    return plan(a.answer ? -1 : 10, 'Another access cannot reach a new card.')
+    return plan(a.answer ? -1 : 10, 'Decline an extra access that can’t lead to a steal or a trash.')
   if (a.answer !== undefined && x.v.focus?.id) {
     const id = x.v.focus.id, hint = cardHints[id]
     let value: Plan | undefined
