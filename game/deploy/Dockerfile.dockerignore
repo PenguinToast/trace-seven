@@ -19,6 +19,7 @@
 !game/tests/**/*.ts
 !game/tests/server/printIds.json
 !game/tests/recovery/continuation.mjs
+!game/tests/recovery/installation.mjs
 !game/tests/recovery/continuation.d.mts
 !game/tests/recovery/positions.br
 !game/tests/recovery/cases.json
@@ -31,8 +32,7 @@
 !game/ui/**/*.css
 !game/data/*.json
 !game/data/languages/*.json
-!game/bench/guarded.ts
-!game/bench/previous.ts
+!game/bench/*.ts
 !game/index.html
 !game/public/privacy.html
 !game/public/rain.svg

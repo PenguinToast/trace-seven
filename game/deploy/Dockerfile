@@ -113,7 +113,7 @@ ENV TRACE7_MEDIA_MODE=packed
 COPY --link --from=media /export/objects/ ./media-objects/
 COPY --link game/tests/server/ ./tests/server/
 COPY --link game/tests/recovery/ ./tests/recovery/
-COPY --link game/tests/rulings/corpRulingsHelpers.ts ./tests/rulings/
+COPY --link game/tests/rulings/corpRulingsHelpers.ts game/tests/rulings/rigCases.ts ./tests/rulings/
 # Exercise the private resume codec with the same runtime and packaged
 # dependencies that will serve the next move. These tests need no database.
 # A complete Heist history cold-loads and plays 167 prefixes in one test.

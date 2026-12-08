@@ -31,6 +31,11 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Production build inputs · December 7, 2026
+
+- Recreated the filtered source trees locally after release 182 failed. The static checks, browser build and 1,716 isolated Bun tests passed. The server suite now checks which Skirmish bots may read an opposing list. The AI suite checks how the bot uses that information.
+- All 21 adaptive and replay migration tests passed with the integration test helpers and a local PostgreSQL database. The Linux image build and rollout still require the production workflow.
+
 ## WebKit rotation with the match log open · December 7, 2026
 
 WebKit reported intermediate board sizes during rotation. Running just the identity label adjustment or just the hand arrow update inside the resize callback reproduced the warning. The [shared layout observer](ui/table/observeLayout.ts) measures immediately on mount and combines later resize notifications into one update per frame. Scrolling still updates the hand arrows immediately.

@@ -3,12 +3,31 @@ import test from 'node:test'
 import { choose } from '../../ai.ts'
 import { nextSkill } from '../../ai/adaptive.ts'
 import { decks } from '../../catalog.ts'
+import { library } from '../../lists.ts'
 import { adaptiveLevel } from '../../protocol.ts'
+import { practiceOpponentList, skirmishBot } from '../../server/solo.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { seatView, snapshot } from '../../server/model.ts'
 import { gameSchema } from '../../server/schema.ts'
 import type { Side } from '../../types.ts'
 import { testDB } from './testServer.ts'
+
+test('Only the fixed Hard practice opponent gets the other registered list', () => {
+  const match = {
+    level: 2,
+    seats: {
+      corp: { owner: 'player', ready: true, name: 'C', deck: library['spar-hb'] },
+      runner: { owner: 'AI', ready: true, name: 'R', deck: library['spar-shaper'] },
+    },
+  }
+  assert.equal(practiceOpponentList(match, 'runner'), match.seats.corp.deck.cards)
+  assert.equal(practiceOpponentList(match, 'corp'), undefined)
+  assert.equal(skirmishBot({ ...match, level: adaptiveLevel }, 'runner'), true)
+  for (const other of [{ chapter: 1 }, { lesson: 'firstRun' as const }, { puzzle: 'p' }, { room: 'r' }])
+    assert.equal(skirmishBot({ ...match, ...other }, 'runner'), false)
+  for (const other of [{ level: 0 }, { level: 1 }, { level: adaptiveLevel }, { chapter: 1 }, { puzzle: 'p' }, { room: 'r' }])
+    assert.equal(practiceOpponentList({ ...match, ...other }, 'runner'), undefined)
+})
 
 test('Adaptive saves separate seat memories and learns only from an eligible finish on the same side', async t => {
   const { db } = await testDB(t)
