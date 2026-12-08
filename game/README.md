@@ -729,12 +729,14 @@ The [release client](deploy/push_release.py) exchanges the issuer credential for
 
 ### Production monitoring
 
-The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. Tailnet operators can open either dashboard directly. Expand a section below the summary for details. Dashboard links carry over the time range.
+The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. Start with Service health or open a dashboard directly on the tailnet. The links between dashboards keep the time range. Each dashboard has its own filters.
 
 | Dashboard | Definition | Coverage |
 | --- | --- | --- |
-| [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, rollout, HTTP, WebSocket admission and disconnects, queue load, container pressure, PostgreSQL storage and daily growth by table, disk headroom and backups |
-| [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers, errors, save recovery and WebSocket counts, mean and p95 by release and operation |
+| [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, serving release, command and queue p95, HTTP, WebSocket connections, container resources and long-term trends |
+| [Commands and recovery](https://grafana.home.penguintoast.net/d/trace7-commands) | [commands.json](monitoring/dashboards/commands.json) | Latency and sample counts by operation, queue occupancy, failures and save recovery by release |
+| [PostgreSQL](https://grafana.home.penguintoast.net/d/trace7-postgres) | [postgres.json](monitoring/dashboards/postgres.json) | File growth by table, estimated live and reusable space, dead rows, disk headroom, probe freshness and verified backups |
+| [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers and AI failures |
 
 Edit these JSON files to change a panel or its Prometheus query. Preserve each dashboard's `uid` so bookmarks keep working. The raw and long-term Prometheus datasource UIDs are `trace7-prometheus` and `trace7-prometheus-longterm`.
 
