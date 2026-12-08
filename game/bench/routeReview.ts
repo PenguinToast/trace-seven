@@ -3,6 +3,7 @@
 // Only the evaluator follows physical cards across hidden-zone handle changes.
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { rank } from '../ai/policy.ts'
+import { policyRoll } from '../policyRoll.ts'
 import { isAgenda, left, spec, stealValue } from '../ai/shared.ts'
 import type { Deck } from '../catalog.ts'
 import { Match } from '../engine.ts'
@@ -79,7 +80,7 @@ function simulate(seed: string, corp: Deck, runner: Deck, block?: Play) {
       v = { ...v, actions: v.actions.filter(a => a.kind !== 'play' || a.id !== block.id) }
     const x = observeDecision(v, 'hard', memory[v.side], v.side === 'corp' ? runner.cards : corp.cards)
     const scores = menu && !block ? new Map<string, number>() : undefined
-    const { action: a } = rank(x, scores)!
+    const { action: a } = rank(x, scores, policyRoll(seed, v, process.env.AI_SALT))!
     rememberAction(x, a, memory[v.side])
     if (menu && !block) for (const t of v.actions) {
       if (t.kind !== 'play' || !t.id || !cardHints[t.id]?.advancedInstall) continue

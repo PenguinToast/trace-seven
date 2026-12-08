@@ -6,6 +6,7 @@ import { choose, type Memory } from '../ai.ts'
 import { observeDecision, rememberAction } from '../ai/memory.ts'
 import { cards } from '../catalog.ts'
 import { Match } from '../engine.ts'
+import { policyRoll } from '../policyRoll.ts'
 import { library } from '../lists.ts'
 import type { Side, View } from '../types.ts'
 import { sweepCard, sweepClicks, sweepInGrip, sweepPlay } from './runnerReview.ts'
@@ -33,17 +34,17 @@ function decision(g: Match) {
   return v.side === v.decision ? v : g.project(v.decision)
 }
 type Row = {
-  seed: string; c: string; r: string; variant: string; winner: Side
+  seed: string; aiSalt?: string; c: string; r: string; variant: string; winner: Side
   steps: number; swaps?: unknown[]; runnerReview?: { sweeps: number }
 }
-function review({ seed, c, r, variant, winner, steps }: Row) {
+function review({ seed, aiSalt, c, r, variant, winner, steps }: Row) {
   const [left, right] = variant.split(',').map(pilot)
   const bots = { corp: left, runner: right }
   const memory: Record<Side, Memory> = { corp: {}, runner: {} }
   const history: [Side, string][] = []
   const start = () => new Match(seed, decks[c], decks[r])
   const normal = (v: View, m: typeof memory) =>
-    bots[v.side].choose(v, 'hard', m[v.side], decks[v.side === 'corp' ? r : c].cards)
+    bots[v.side].choose(v, 'hard', m[v.side], decks[v.side === 'corp' ? r : c].cards, true, policyRoll(seed, v, aiSalt))
   const stops: Record<string, number> = {}
   function stop(reason: string) {
     stops[reason] = (stops[reason] ?? 0) + 1
@@ -128,7 +129,7 @@ function review({ seed, c, r, variant, winner, steps }: Row) {
   // distinct from having the event at a decision, even with no clicks.
   const inGripAtEnd = g.runner.hand.some(f => sweepCard(f.id))
   const leftInStack = g.runner.deck.filter(f => sweepCard(f.id)).length
-  return { seed, variant, saw, inGripAtEnd, leftInStack, candidates, stops, windows }
+  return { seed, aiSalt, variant, saw, inGripAtEnd, leftInStack, candidates, stops, windows }
 }
 
 for await (const line of createInterface({ input: process.stdin })) {

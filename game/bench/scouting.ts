@@ -8,6 +8,7 @@ import { context } from '../ai/context.ts'
 import { corpStrategy } from '../ai/corp/strategy.ts'
 import { observeDecision, rememberAction } from '../ai/memory.ts'
 import { rank } from '../ai/policy.ts'
+import { policyRoll } from '../policyRoll.ts'
 import { Match } from '../engine.ts'
 import { constructedPairs, library } from '../lists.ts'
 import { cardHints } from '../registry.ts'
@@ -60,7 +61,7 @@ function compare(c: string, r: string, seat: Side, seed: string) {
       if (step > 4000) throw Error('Stall ' + seed)
       const side = game.actingSeat, v = game.project(side)
       if (side === other) {
-        game.apply(side, fixed(v, 'hard', rival, ownDeck.cards))
+        game.apply(side, fixed(v, 'hard', rival, ownDeck.cards, true, policyRoll(seed, v, process.env.AI_SALT)))
         continue
       }
       const x = observeDecision(v, 'hard', memory, opponentDeck.cards)
@@ -70,9 +71,10 @@ function compare(c: string, r: string, seat: Side, seed: string) {
       const off = () => closed ? context(v, 'hard', memory)
         : { ...x, opponent: undefined, strategy: corpStrategy(x.v, 2) }
       const active = on ? x : off()
-      const pick = rank(active)!
+      const roll = policyRoll(seed, v, process.env.AI_SALT)
+      const pick = rank(active, undefined, roll)!
       if (!first && x.opponent) {
-        const alternative = rank(on ? off() : x)!
+        const alternative = rank(on ? off() : x, undefined, roll)!
         if (pick.action.key !== alternative.action.key) {
           const before = on ? alternative : pick
           const after = on ? pick : alternative

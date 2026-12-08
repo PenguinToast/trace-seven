@@ -15,10 +15,11 @@ import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
 import { iceEffects } from '../encounters.ts'
+import { psiFollowUp } from '../psi.ts'
 import { defaultServer, protectedRemotes, recoverable } from './scoring.ts'
 import { bioroidCost } from './leo.ts'
 import { bonusAction, mirrormorph } from './mirrormorph.ts'
-import { acceleration, lethalTagDamage } from './tactics.ts'
+import { acceleration, lethalTagDamage, psiCover } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 const damage = 'Take the damage line when it can exhaust the Runner’s grip.'
@@ -29,6 +30,16 @@ const protect = 'Keep agendas out of exposed servers and Archives.'
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
+  if (x.opponent?.list) {
+    const follow = psiFollowUp(x, a, f)
+    if (follow) return follow
+    if (a.pickPurpose === 'targetServer' && typeof a.mode === 'string' && !x.v.focus &&
+        x.v.corp.other.some(t => t.otherZone === 'resolving' && cardHints[t.id!]?.psi === 'endRun' &&
+          !x.v.choices?.some(p => p.source === t.uid))) {
+      const server = x.server(a.mode)
+      if (server) return plan(psiCover(x, server), 'Protect the server that benefits most.')
+    }
+  }
   if (x.strategy.planFromDeck && x.opponent?.list) {
     if (a.pickPurpose === 'purge') {
       if (a.answer !== undefined) {

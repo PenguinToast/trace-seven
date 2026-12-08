@@ -110,6 +110,7 @@ export const operationCards: Record<string, Definition> = {
     play: resolveTrace({ print: 'scapenet' }, 7),
   },
   hyoubu_precog_manifold: {
+    ai: { psi: 'endRun' },
     psi: { match: msg('Run continues'), differ: msg('End the run before access'), resolve: manifoldEndRun },
     choice: (g, p) => {
       const site = g.servers.find(s => p.marks[s.id])

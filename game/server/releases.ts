@@ -5,13 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'expandable-match-log'
+const notesId = 'hard-psi-bids'
 const notes: ReleaseNotes = {
-  title: 'Match log',
+  title: 'Smarter psi bids',
   changes: [
-    'Expand a match log entry to see payments and card movements, or turn on Detailed log to show them all.',
-    'When the log is hidden, tap the preview of your opponent’s latest actions to catch up.',
-    'Select a card you drew to read it again. Your opponent only sees the count.',
+    'On Hard, both sides weigh the cost of a psi bid against what’s at stake.',
+    'When plays look equally good, the Hard Runner can vary its target and the Corp can vary where it installs ice and assets.',
   ],
 }
 

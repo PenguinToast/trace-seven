@@ -37,6 +37,7 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: click('Spend 1 click to add a power counter', msg('+1 power'), earned),
   },
   letheia_nisei: {
+    ai: { psi: 'repeatIce' },
     psi: { match: msg('Continue toward the server'), differ: msg('Corp may trash Letheia Nisei to send the Runner back outside'), resolve: letheiaOfferRedirect },
     runLimits: [runLimit('Psi game on first approach', approaches, attacks)],
     when: { approachServer: (g, p) => attacks(g, p) && approaches(g, p) === 1 },

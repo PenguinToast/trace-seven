@@ -10,6 +10,8 @@ import { runner } from './runner/actions.ts'
 import { prepareRemote, taoSwap } from './runner/plans.ts'
 import { has, isAgenda, plan, type Plan, spec } from './shared.ts'
 import { choice } from './choices.ts'
+import { psiBid } from './psi.ts'
+import { varyPlay } from './variation.ts'
 
 type ScorePlay = (a: Action, f?: Face) => Plan
 
@@ -85,19 +87,27 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   }
 }
 
-export function rank(x: Context, scores?: Map<string, number>): (Plan & { action: Action }) | undefined {
+export function rank(x: Context, scores?: Map<string, number>, roll?: number): (Plan & { action: Action }) | undefined {
+  if (x.v.psiBid) {
+    const bid = psiBid(x, roll)
+    if (bid) return bid
+  }
   if (x.v.side === 'runner' && (x.v.focus?.id === 'tao_salonga_telepresence_magician' || x.v.focus?.id === 'sipa')) {
     const swap = taoSwap(x)
     if (swap) return swap
   }
   const scorePlay: ScorePlay = x.v.side === 'corp' ? corpPolicy(x) : (a, f) => runner(x, a, f)
   let best: (Plan & { action: Action }) | undefined
-  // Preserve queue order on ties, including when restoring a saved menu.
+  const options: (Plan & { action: Action })[] | undefined = roll !== undefined && x.opponent?.list &&
+    x.v.phase === 'action' && x.v.active === x.v.side && !x.v.run ? [] : undefined
   for (const action of x.v.actions) {
     const result = evaluate(x, action, scorePlay)
     scores?.set(action.key, result.score)
+    if (options && (action.kind === 'run' || action.kind === 'play') && result.score > 0 && !action.secondary)
+      options.push({ action, ...result })
     if (!best || result.score > best.score) best = { action, ...result }
   }
+  if (best && options && options.length > 1) best = varyPlay(x, best, options, roll!)
   if (best && x.v.side === 'corp') {
     const prepared = prepareUpgrade(x, prepareAsset(x, protectCentral(x, best, scorePlay)))
     if (prepared !== best) scores?.set(prepared.action.key, prepared.score)

@@ -101,7 +101,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   see_how_they_run: {
     psi: { match: msg('Do 1 net damage'), differ: msg('Do 1 core damage'), resolve: liberationAgendaBruiseAfterPsiDifferent },
-    ai: { scoreDamage: { base: bruiseDamage } }, score: bruise,
+    ai: { psi: 'coreInsteadOfNet', scoreDamage: { base: bruiseDamage } }, score: bruise,
   },
   sisyphus_protocol: {
     turnLimits: [turnLimit('Repeat encounter')],

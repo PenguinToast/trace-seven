@@ -55,6 +55,7 @@ export const upgradeCards: Record<string, Definition> = {
     on: { turnEnd: move },
   },
   adrian_seis: {
+    ai: { psi: 'accessOnlySource' },
     psi: { match: msg('Skip Adrian Seis'), differ: msg('Access only Adrian Seis'), resolve: adrianSeisOnSuccessAfterPsi },
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
     when: { turnEnd: own, success: attacks },

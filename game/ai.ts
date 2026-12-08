@@ -18,14 +18,14 @@ export function recommend(view: View): { action: Action; reason: string } | unde
 }
 
 /** The caller persists this seat's memory with the match and restores it on rewind. */
-export function choose(view: View, difficulty: Difficulty | number, memory: Memory, opponentList?: OpponentList, skirmish = true): string {
-  return decide(view, difficulty, memory, opponentList, skirmish).action.key
+export function choose(view: View, difficulty: Difficulty | number, memory: Memory, opponentList?: OpponentList, skirmish = true, roll?: number): string {
+  return decide(view, difficulty, memory, opponentList, skirmish, roll).action.key
 }
 
 /** Offline reviewers can inspect the selected plan without ranking twice. */
-export function decide(view: View, difficulty: Difficulty | number, memory: Memory, opponentList?: OpponentList, skirmish = true) {
+export function decide(view: View, difficulty: Difficulty | number, memory: Memory, opponentList?: OpponentList, skirmish = true, roll?: number) {
   const x = observeDecision(view, difficulty, memory, opponentList, skirmish)
-  const selected = rank(x)
+  const selected = rank(x, undefined, roll)
   if (!selected) throw Error('No legal decision for this seat')
   rememberAction(x, selected.action, memory)
   return selected

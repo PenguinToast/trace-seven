@@ -2,6 +2,7 @@ import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffectEvent, useLayoutEffect, useRef } from 'react'
 import type { RunTraversal } from '../../types.ts'
+import { observeResize } from './observeLayout.ts'
 import { runRoute } from './runRoute.ts'
 import './runTracer.css'
 
@@ -39,10 +40,7 @@ export function RunTracer({ count, progress, fromTop }: Props) {
   useLayoutEffect(() => { layout() }, [progress, count, fromTop, step])
   useLayoutEffect(() => {
     const site = ref.current!.parentElement!
-    const observer = new ResizeObserver(layout)
-    observer.observe(site)
-    for (const el of site.querySelectorAll(':scope > :is(.roots, .icebank)')) observer.observe(el)
-    return () => observer.disconnect()
+    return observeResize(layout, site, ...site.querySelectorAll(':scope > :is(.roots, .icebank)'))
   }, [])
 
   return (

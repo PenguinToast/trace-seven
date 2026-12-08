@@ -368,9 +368,12 @@ export type TransferEvent = {
   // The preceding public reveal showed exactly this card entering hand.
   revealed?: true
 }
-// Only the source and stakes are public until both players commit.
+// Neither bid is revealed until both players commit. Public funds are
+// quoted before payment, including any run credits and restrictions.
 export type PsiBid = {
   id: string; uid: string
+  copiedFrom?: string
+  available?: Record<Side, number>
   match: string; differ: string
   matchMessage?: Message; differMessage?: Message
 }

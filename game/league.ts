@@ -15,6 +15,7 @@ import { worlds2026 } from './bench/worlds2026.ts'
 import { cards, validate, type Deck } from './catalog.ts'
 import { createHash } from 'node:crypto'
 import { choose, decide, type Memory } from './ai.ts'
+import { policyRoll } from './policyRoll.ts'
 import { choose as guarded } from './bench/guarded.ts'
 import { choose as old } from './bench/previous.ts'
 import { context } from './ai/context.ts'
@@ -34,6 +35,8 @@ const library = worlds?.decks ?? (recovery
     })
 const [mode = 'evaluate', prefix = 'dev', n = '10', ...variants] = process.argv.slice(2)
 const collect = mode === 'collect'
+// Repeat a deal with independent bot choices without changing deck order.
+const aiSalt = process.env.AI_SALT
 const repetitions = Number(n)
 if (!['evaluate', 'collect'].includes(mode) || !Number.isSafeInteger(repetitions) || repetitions <= 0)
   throw Error('usage: league.ts collect|evaluate seed-prefix repetitions [corp,runner variants ...]')
@@ -135,13 +138,13 @@ type OptionalChoice = {
   turn: number; side: Side; focus?: string; prompt?: string; answer: boolean; genericYes: boolean
 }
 
-function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck, tier?: number, optional?: OptionalChoice[]) {
+function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck, roll?: number, tier?: number, optional?: OptionalChoice[]) {
   if (tier !== undefined) return (name === 'adaptive' ? choose : baseline!)(v, tier, memory)
   if (name === 'baseline-easy' || name === 'baseline-medium')
     return baseline!(v, name === 'baseline-easy' ? 'easy' : 'medium', memory)
   if (name === 'mix' || name === 'baseline-mix')
     name = ['old', 'guard', name === 'mix' ? 'new' : 'baseline'][i % 3]
-  if (name === 'baseline') return baseline!(v, 'hard', memory, opposingDeck.cards)
+  if (name === 'baseline') return baseline!(v, 'hard', memory, opposingDeck.cards, true, roll)
   // Retain public scouting while withholding the list on just this seat.
   if (name === 'closed') return choose(v, 'hard', memory)
   if (name === 'guard') return guarded(v, 'hard', memory)
@@ -155,7 +158,7 @@ function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: 
     memory.beliefWeight = Number(name)
     if (!Number.isFinite(memory.beliefWeight)) throw Error('Unknown policy ' + name)
   }
-  const selected = decide(v, 'hard', memory, opposingDeck.cards)
+  const selected = decide(v, 'hard', memory, opposingDeck.cards, true, roll)
   if (optional && selected.action.answer !== undefined)
     optional.push({
       turn: v.turn, side: v.side, focus: v.focus?.id, prompt: v.promptMessage?.key,
@@ -226,6 +229,7 @@ for (const c of corp)
               v,
               mem[v.side],
               v.side === 'corp' ? rightDeck : leftDeck,
+              policyRoll(seed, v, aiSalt),
               adaptive[v.side]?.tier,
               optional,
             )
@@ -270,12 +274,13 @@ for (const c of corp)
           console.log(
             JSON.stringify(
               collect
-                ? { c, r, i, seed, variant, rows, split: worlds ? split : undefined }
+                ? { c, r, i, seed, aiSalt, variant, rows, split: worlds ? split : undefined }
                 : {
                     c,
                     r,
                     i,
                     seed,
+                    aiSalt,
                     variant,
                     swaps: swaps.length ? swaps : undefined,
                     winner: g.winner,
