@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## PostgreSQL storage monitoring · December 8, 2026
+
+- The build, static checks, 18 telemetry, schema and replica tests, dashboard validator, five publisher tests and infrastructure provisioner checks passed. The restarted game on port 4310 served the built index and returned a healthy response.
+- A temporary PostgreSQL 14 cluster with synthetic TOAST data verified allocation without the optional function, live and reusable estimates with a sample operator wrapper, restricted runtime access, smaller live estimates after replacing large frames, and a schema-only dump and restore. Production PostgreSQL 16 still needs the operator setup and live verification.
+- Grafana 13.3.2 and Prometheus 3.16.0 returned expected synthetic values for all ten storage and backup queries across two replicas and a day of history. All 68 emulated layouts passed in Chromium and WebKit, including short landscape, every Duo size, folds, safe areas and mixed inputs. Checked panel bounds, legend isolation and restoration, keyboard input and a separate WebKit rotation. Four startup cases needed retries and Grafana emitted seven ResizeObserver warnings. No physical device checks.
+
 ## Card identity, replay schema and message migration · December 8, 2026
 
 Chromium and WebKit walkthroughs passed all 68 emulated layouts above. They included short landscape phones, every Duo size, both hinge orientations, safe areas and mixed inputs.

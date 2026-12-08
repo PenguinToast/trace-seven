@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
-import { storageTables, type storageUsage } from './storageUsage.ts'
+import { storageTables, type liveStorageUsage, type storageUsage } from './storageUsage.ts'
 import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
 
 const routes = ['health', 'api', 'asset', 'other'] as const
@@ -25,6 +25,7 @@ export interface GameTelemetry {
   gameplay?: GameplayTelemetry
   queued(work: QueueWork, run: Job): Job
   storage?(sample: Awaited<ReturnType<typeof storageUsage>>): void
+  liveStorage?(sample: Awaited<ReturnType<typeof liveStorageUsage>>): void
   http(method: string | undefined, route: HttpRoute, status: number, durationMs: number): void
   socketUpgrade(outcome: (typeof upgrades)[number]): void
   socketClosed(reason: CloseReason): void
@@ -140,7 +141,7 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
     description: 'Currently open game WebSocket connections on this process.',
   }).addCallback(observer => observer.observe(sockets))
 
-  // The maintenance queue samples the shared database every five minutes.
+  // File allocation and live values are sampled independently every five minutes.
   // Never issue queries from an exporter or report a stale size indefinitely.
   let storage: (Awaited<ReturnType<typeof storageUsage>> & { at: number }) | undefined
   meter.createObservableGauge('trace7_postgres_bytes', {
@@ -153,12 +154,27 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
       if (typeof bytes === 'number') observer.observe(bytes, { component })
     }
   })
+  let live: (Awaited<ReturnType<typeof liveStorageUsage>> & { at: number }) | undefined
+  meter.createObservableGauge('trace7_postgres_live_bytes', {
+    unit: 'By', description: 'Estimated live tuple bytes in game heaps and TOAST, including the replay steps subset.',
+  }).addCallback(observer => {
+    if (!live || performance.now() - live.at > 10 * 60 * 1000) return
+    observer.observe(live.game, { component: 'game' })
+    observer.observe(live.steps, { component: 'steps' })
+  })
+  meter.createObservableGauge('trace7_postgres_reusable_bytes', {
+    unit: 'By', description: 'Estimated free space inside game heaps and TOAST available for reuse.',
+  }).addCallback(observer => {
+    if (!live || performance.now() - live.at > 10 * 60 * 1000) return
+    observer.observe(live.reusable, { component: 'game' })
+  })
 
   let stopping: Promise<void> | undefined
   return {
     gameplay: gameplayMetrics(meter),
     queued: queueMetrics(meter),
     storage(sample) { storage = { ...sample, at: performance.now() } },
+    liveStorage(sample) { live = { ...sample, at: performance.now() } },
     http(method, route, status, ms) {
       if (!Number.isFinite(ms) || ms < 0) return
       const statusClass = Number.isInteger(status) && status >= 100 && status < 600

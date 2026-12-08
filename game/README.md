@@ -733,7 +733,7 @@ The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. T
 
 | Dashboard | Definition | Coverage |
 | --- | --- | --- |
-| [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, rollout, HTTP, WebSocket admission and disconnects, queue load, container pressure, PostgreSQL and backups |
+| [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, rollout, HTTP, WebSocket admission and disconnects, queue load, container pressure, PostgreSQL allocation, estimated live and reusable space, daily growth, disk headroom and backups |
 | [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers, errors and save recovery |
 
 Edit these JSON files to change a panel or its Prometheus query. Preserve each dashboard's `uid` so bookmarks keep working. The raw and long-term Prometheus datasource UIDs are `trace7-prometheus` and `trace7-prometheus-longterm`.
