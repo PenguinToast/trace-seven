@@ -5,14 +5,14 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'revealed-replay-choices'
+const notesId = 'hard-remote-contests'
 const notes: ReleaseNotes = {
-  title: 'The winning steal',
+  title: 'A costly run',
   changes: [
     'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
     'On Hard, the Corp plans its draws to avoid filling HQ with agendas. It uses both decklists to order cards in R&D and decide when to pay for traps or extra tags.',
     'On Hard, the Corp times damage based on how fast you can refill your grip. The Runner weighs whether an optional effect is worth taking a tag.',
-    'On Hard, the Corp moves agendas out of a crowded HQ. The Runner checks the cost of a winning steal before committing to a run.',
+    'On Hard, the Corp may risk an agenda to make you spend clicks and credits. The Runner can save up to challenge a remote or access more cards at once.',
     'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',
     'When a card blocks your first run on a remote server, you can see why and continue playing.',
     'Replay files take up less space and skip changes to timing settings.',

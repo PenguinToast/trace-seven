@@ -4,7 +4,7 @@ import { decide } from '../../ai.ts'
 import type { Decision } from '../../engine/api.ts'
 import { msg } from '../../engine/messages.ts'
 import { registry } from '../../registry.ts'
-import { add, fixture, next, play, put, rez, run } from '../rulings/rigCases.ts'
+import { add, fire, fixture, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
 function pilot(g: ReturnType<typeof fixture>, corp: Record<string, number>, runner?: Record<string, number>) {
   return (d: Decision) => {
@@ -19,6 +19,17 @@ function pilot(g: ReturnType<typeof fixture>, corp: Record<string, number>, runn
     return view.actions.indexOf(selected.action)
   }
 }
+
+test('An access lock stops a reinstalled encounter trap from looping through the same breach', () => {
+  const g = fixture()
+  const ice = rez(g, 'ansel_1_0', 'new')
+  const r = run(g, ice)
+  r.flags['breaching:' + ice.server] = g.flags['breach:' + ice.server] = 1
+  fire(g, ice, 2)
+  const trap = add(g, 'ganked', 'discard')
+  play(g.install(trap, ice.server, Infinity), pilot(g, { ansel_1_0: 1, ganked: 1 }))
+  assert.equal(r.flags['excluded:' + trap.uid], 1)
+})
 
 test('Rotary weighs both lists, the full clear and the actual breach size', () => {
   function extra(clicks: number, kill: boolean, taggedPlan: boolean, hq = 2, bonus = 0) {

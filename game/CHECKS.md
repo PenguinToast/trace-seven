@@ -110,6 +110,41 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Contesting the scoring remote · December 7, 2026
+
+[Hard strategy](AI.md#scoring-pressure-in-hard-skirmish) · [Decision tests](tests/ai/contest.test.ts) · [Breach loop](OPTIONAL_CHOICES.md#repeated-encounters-during-a-breach)
+
+The [previous comparison](#hard-ai-refinements--december-7-2026) ended 75 more games on R&D. Of 408 deals that switched to an R&D loss, 165 had been Corp wins. Of 333 that switched away, 155 became Corp wins. That leaves ten net lost wins and 65 changes between losing endings. R&D already had ice in 158 of the 165 reversals. In 137, the estimated route cost fit within the Runner’s bank plus three basic credits. Giving another layer broad priority in 6,612 development games avoided 128 R&D losses but added 149 HQ losses and 27 remote losses. The Corp scored 208 fewer agendas and lost 61 net games.
+
+Nightshift fell from 252 to 236 wins in 456 deals. Only four of its 39 reversals first diverged by replacing a remote run. Eighteen displaced a draw and twelve displaced a credit. In 23 reversals the Runner later faced a likely agenda with at most three credits and no attractive basic run. Forcing the first plausible remote over a central in 74 selected games recovered 12 wins and lost 20. Hard now asks whether the chosen run really offers multiple accesses and whether either side can finish on a single agenda.
+
+### What forcing a contest bought
+
+In 6,612 fresh deals the new Corp chose the extra [contest](ai/corp/contest.ts) in 138 games. We recorded the first such decision in each game. The Runner stayed away 43 times and the Corp scored next turn in 40. It contested 95 times, stealing 50 agendas. The Corp scored 37 of the contested agendas next turn. After a steal, 33 of 49 Runners with a following turn had at most two credits left. The Corp scored a different agenda within two turns after 18 of the 50 steals, including 13 of those 33 low banks.
+
+Replaying all 138 deals with just this option disabled kept the R&D change fixed. Allowing the play took the Corp from 93 to 100 wins, with 26 gains and 19 reversals. Six net wins came from contests where the Runner failed to steal and one from steals. These groups describe what happened after the decision. With both lines reaching the next Corp turn in 135 pairs, the Runner took 65 basic draws instead of 100, played or installed 57 cards instead of 89 and finished with 2.68 credits on average instead of 4.61. In the 104 cases with another agenda already in HQ the Corp gained nine net wins. The remaining 34 lost two. The solo play is still uncertain.
+
+* On turn eight of `contest-sequel/adv-nbn/spar-anarch-steelskin_scarring/0`, waiting let the Runner install Verbal Plasticity, draw twice and end with nine credits. Installing Tomorrow’s Headline instead drew a steal and a tag clear. The Runner ended broke. The Corp installed Stoke the Embers behind the same ice on turn nine and scored it on turn ten. An R&D loss became a points win.
+* In `night-future/bench-kakurenbo-spar-weyland/nightshift/4` the old Runner spent its last click on R&D on turn three. Drawing instead let it install Marjanah on turn four and win by stealing Send a Message from Server 2.
+
+### Fresh matched games
+
+[Reproduction](AI.md#replaying-the-contest-comparison) uses the Hard pilots from `82c799d4` as the baseline. All four pairings share the engine with the breach loop fix. Each column below changes only that seat against the previous opponent, with identical seeds and substitutions. The main comparison covers all 38 Corp and 29 Runner lists.
+
+| Sample | Deals | Corp wins before → after | Gained / lost | Runner wins before → after | Gained / lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original lists | 2,204 | 1,176 → 1,185 | 26 / 17 | 1,028 → 1,043 | 64 / 49 |
+| Both lists changed | 4,408 | 2,530 → 2,537 | 39 / 32 | 1,878 → 1,902 | 120 / 96 |
+| Combined | 6,612 | 3,706 → 3,722 | 65 / 49 | 2,906 → 2,945 | 184 / 145 |
+
+* The Corp conceded 28 fewer wins on R&D, 14 more in HQ and one fewer each on remotes and Archives. Of the previous R&D losses, 29 became wins. Eleven wins became R&D losses. The Corp scored 43 more agendas and ended 103 fewer turns flooded.
+* The Runner won 80 fewer games on R&D, 58 more in HQ, 28 more in Archives and 32 more on remotes. Against the updated Corp it contested nearly the same share of exposed agendas (8,792 of 16,002 → 8,797 of 16,009), yet stole 35 more of them on that first turn (3,092 → 3,127).
+* Against the updated opponent, changing the Corp alone again gained 16 wins (64 gained, 48 lost). Changing the Runner alone gained 39 (186 gained, 147 lost). The approximate paired 95% intervals against the previous opponents were −0.07 to +0.56 percentage points for the Corp and +0.05 to +1.13 for the Runner. They describe shuffle variation within this pool. The Corp gain is uncertain.
+* The separate Nightshift comparison rose from 2,031 to 2,053 wins in 4,104 deals (139 gained, 117 lost, paired interval −0.23 to +1.30 percentage points). The base list and Friend of a Friend gained two apiece. Rotary gained 18. Across all three, the Runner won 26 more games on remotes. The base list gained 13 in 456 original matchups but lost 11 in 912 deals with both lists changed.
+* Rechecking that last group on 2,280 fresh deals gave 1,124 → 1,132 wins (88 gained, 80 lost). Each pilot saw 4,739 agendas left out through a Runner turn. The Runner contested 2,367 → 2,373, stole 826 → 832 and let the Corp score uncontested 1,938 → 1,918 times. Pooling the two changed-deck samples for the base Nightshift list leaves three fewer wins in 3,192 deals (−1.01 to +0.82 percentage points). There is no clear improvement for that group. All final simulation arms completed without a stall.
+
+The integrated build, static checks, all 2,435 tests and 12 language packs passed. The What’s new dialog passed on the 68 emulated layouts above, including short landscape, all ten iPhone Duo sizes, folds, safe areas and mixed input. Checked guest and signed-in text, English and all translations across the runs, scrolling, rotation, dismissal and keyboard focus. No physical devices were tested.
+
 ## Hard AI refinements · December 7, 2026
 
 [Scoring and stealing under pressure](AI.md#scoring-pressure-in-hard-skirmish) · [Decision tests](tests/ai/raceWindows.test.ts)

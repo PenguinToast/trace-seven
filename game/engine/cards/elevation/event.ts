@@ -24,6 +24,8 @@ const charmTargets = (g: Game, event: Piece) => g.installed(C).filter(t =>
   t.rezzed && event.marks[t.id] && !g.mod('cannotTrash', t) &&
   g.mod('trashGrip', t) <= g.runner.hand.length)
 
+const cleanGetaway = { success: 6 }
+
 export const eventCards: Record<string, Definition> = {
   charm_offensive: {
     play: runAt('archives'),
@@ -66,7 +68,11 @@ export const eventCards: Record<string, Definition> = {
       },
     },
   },
-  clean_getaway: { play: freeRun, on: { success: orderAs('fixed', gain(R, 6)) } },
+  clean_getaway: {
+    ai: { runIncome: cleanGetaway },
+    play: freeRun,
+    on: { success: orderAs('fixed', gain(R, cleanGetaway.success)) },
+  },
   lie_low: {
     play: function* (g, p) {
       return yield* lieLowResolveModeChoice({ g, p })

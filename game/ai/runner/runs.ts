@@ -1,3 +1,4 @@
+import { afterRunIncome } from '../runEconomy.ts'
 import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
@@ -8,10 +9,11 @@ import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
 import { classes, iceEffects, openIce, planBreak } from '../encounters.ts'
 import { uncoveredIceShare } from './ice.ts'
+import { closingPressure } from './closing.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge, coreCost } from './core.ts'
 import {
-  ambushBuffer, bypassCount, centralBonus, centralRisk, clicksToClear, closingPressure, exposedAgenda, facingBangun, magistrateCost,
+  ambushBuffer, bypassCount, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost,
   responseRisk, runBonus, runClicks, runFunding, runShield, successDraw, suitable, tagDamage, valuable, winningArchives,
 } from './targets.ts'
 import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec, threat } from '../shared.ts'
@@ -55,7 +57,7 @@ function sweep(x: Context, s: Server, via: string) {
   // Hosted run credits can cover only this server. Leave cash for Deep Dive.
   let budget = r.credits + slipstreamIncome(v, via) + (systemReady(v, 'express') ? expressCredits : 0) -
     (payoff ? (cards[payoff.id!].cost ?? 0) : Number(!has(v.rig, 'jeitinho')))
-  if (via === 'clean_getaway') budget += 6
+  budget += cardHints[via]?.runIncome?.success ?? 0
   if (v.phase === 'action' && cards[via]?.type === 'event') budget -= cards[via].cost ?? 0
   const pool = breakPool(x)
   for (const site of v.servers) {
@@ -432,7 +434,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
   let reason = target.reason
   // Account for income and draw on success. With clicks left there is
   // usually time to rebuild the grip or take credits after the run.
-  let income = via === 'red_team' ? 3 : via === 'clean_getaway' ? 6 : 0
+  let income = via === 'red_team' ? 3 : cardHints[via]?.runIncome?.success ?? 0
   if (hard && v.heist?.job === 'hq' && v.heist.systems) {
     const breach = systemRun(x, s, via, extra, clicks)
     income += breach.income
@@ -453,7 +455,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
   const installed = (usesAccessHistory(x) || (!easy && bangun)) && remote(s) && s.root.find(isAgenda)
   const budget = {
     hand: buffer, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
-    afterRun: via === 'bravado' ? 6 + s.ice.length : 0,
+    afterRun: afterRunIncome(via, s),
   }
   const tags = x.opponent?.list && cardHints[via]?.alternateAccess?.tags
   if (tags && clicksToClear((r.tags ?? 0) + tags, budget.credits) > clicks) {

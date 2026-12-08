@@ -1,3 +1,4 @@
+import { publicRunCredits } from '../runEconomy.ts'
 import { corpTraits } from '../traits.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
@@ -349,39 +350,14 @@ export function stealFee(x: Context, advancement = 0) {
   return magistrateCost(x) + (cordon ? 4 + 2 * advancement : 0)
 }
 
-type StealBudget = { hand: number; clicks: number; credits: number; runCredits: number; afterRun: number }
+export type StealBudget = { hand: number; clicks: number; credits: number; runCredits: number; afterRun: number }
 
-function paySteal(x: Context, budget: StealBudget, id: string, fee: number) {
+export function paySteal(x: Context, budget: StealBudget, id: string, fee: number) {
   const cost = cardHints[id]?.stealCost
   if (cost?.trashProgram && !installedProgram(x.v)) return
   const clicks = budget.clicks - (cost?.clicks ?? 0)
   const cash = budget.credits - Math.max(0, fee + (cost?.credits ?? 0) - budget.runCredits)
   if (clicks >= 0 && cash >= 0) return { clicks, cash }
-}
-
-// Conditional on finding an agenda. A steal can win immediately, while
-// the Corp would still need a scoring window. No guess at HQ or R&D order.
-export function closingPressure(x: Context, s: Server, via: string, budget: StealBudget) {
-  const { opponent, v: { corp, runner } } = x
-  const hint = cardHints[via]
-  if (!opponent?.list || hint?.skipsCentralAccess) return 0
-  const pile = hint?.alternateAccess?.breach ?? s.id
-  if (pile === 'hq' ? !corp.hand.length : pile !== 'rd' || !corp.deck) return 0
-  const fee = stealFee(x)
-  let total = 0, steals = 0, scores = 0
-  for (const id in opponent.list) {
-    const card = cards[id]
-    if (card.type !== 'agenda') continue
-    const copies = opponent.possible(id)
-    total += copies
-    if (!copies || !paySteal(x, budget, id, fee)) continue
-    if (runner.points + stealValue(id) >= runner.goal) steals += copies
-    if (corp.points + (card.points ?? 0) >= corp.goal) scores += copies
-  }
-  if (!total) return 0
-  // With no winning steal, an unchecked, advanced remote is more urgent.
-  if (!steals && x.roots.some(f => !f.id && counters(f) && !x.m.checked?.includes(f.uid))) return 0
-  return Math.max(steals, scores * 0.6) / total
 }
 
 // Check each visible prize separately. A program, click or credit cost
@@ -431,19 +407,10 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: Steal
 }
 
 export function runFunding(v: View, s: Server, id: string) {
-  let total = id === 'overclock' ? 5 : id === 'trick_shot' || id === 'aircheck' ? 4 : 0
+  let total = id === 'trick_shot' || id === 'aircheck' ? 4 : cardHints[id]?.runIncome?.funding ?? 0
   if (id === 'trick_shot' && v.focus?.id === id && v.phase !== 'action')
     total = counters(v.focus, 'credit')
   if (id === 'debbie_downtown_moreira') total += bank(v, id)
   if (remote(s) && s.ice.length && systemReady(v, 'perimeter')) total += perimeterCredits(s.ice.length)
-  total += v.corp.badPub ?? 0
-  for (const t of v.rig)
-    if (
-      t.id === 'penumbral_toolkit' ||
-      t.id === 'trickster_taka' ||
-      t.id === 'mantle' ||
-      (t.id === 'cezve' && !remote(s))
-    )
-      total += counters(t, 'credit')
-  return total
+  return total + publicRunCredits(v, s)
 }

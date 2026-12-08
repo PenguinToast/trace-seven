@@ -2,7 +2,7 @@ import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { iceFee } from '../encounters.ts'
-import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, trap } from './defense.ts'
+import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, serverDefense, trap } from './defense.ts'
 import { agendaRisk, alternateAccesses } from './agendaRisk.ts'
 import { protectMission } from './mission.ts'
 import { fortress } from './scoring.ts'
@@ -246,6 +246,20 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   if (after?.stop && !s.ice.length && c.hand.some(t => t !== f && spec(t).type === 'ice'))
     score -= gripAnswerRisk(x, f, s)
   score -= s.ice.length * 0.95 + (duplicate ? 1.3 : 0) + cost * 0.065
+  // Use a spare click to protect a payable R&D breach. Price the
+  // whole route after installation and keep enough to defend HQ too.
+  if (s.id === 'rd' && !deployed && risk?.hit && (risk.win || x.strategy.multiRD) &&
+      score < 5 && gain >= 2 && defense > 2.5 && defense <= v.runner.credits + 3 && x.opponent?.list) {
+    const hq = x.server('hq')
+    if (hq && !x.strategy.breach(hq, f)?.win) {
+      const funds = c.credits - s.ice.length - serverDefense(x, hq, c.credits).paid
+      const next = scoringDefense(x, { ...s, ice: s.ice.concat(f) }, funds)
+      if (next.tax >= defense + 2) {
+        const closes = next.stop || next.tax > v.runner.credits + 3
+        score = Math.max(score, (closes ? 4.5 : 3.4) + Math.min(8, gain) * 0.05)
+      }
+    }
+  }
   return plan(
     score,
     remote(s)

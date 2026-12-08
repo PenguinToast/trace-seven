@@ -88,6 +88,7 @@ function canBypass(x: Context, ice: Face, s: Server) {
 export function serverDefense(x: Context, s: Server, budget: number, bypass?: Face) {
   const pool = breakPool(x)
   let tax = 0,
+    toll = 0,
     paid = 0,
     stop = false,
     tagged = false
@@ -120,6 +121,10 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
         (tag === 'passWithoutDecoder' && !x.breakers.some(f => spec(f).subtypes.includes('decoder'))) ||
         (!Number.isFinite(cost) && iceEffects(ice, s).some(fx => fx?.tag))) tagged = true
     tax += value
+    // Damage, tags and the option to click through a bioroid can all
+    // deter a run without taking credits out of the Runner's next turn.
+    if (Number.isFinite(cost) && !spec(ice).subtypes.includes('bioroid') &&
+        iceEffects(ice, s).some(fx => fx?.end === 'run')) toll += Math.min(cost, value)
     if (ice.id !== 'n_pot' && value >= 7 && !Number.isFinite(cost)) stop = true
   }
   const gate = s.root.find((f) => f.id === 'manegarm_skunkworks')
@@ -160,7 +165,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
       tax += 2.5
     }
   }
-  return { tax, paid, stop }
+  return { tax, toll, paid, stop }
 }
 export const protection = (x: Context, s: Server, budget: number) => serverDefense(x, s, budget).tax
 
@@ -194,7 +199,7 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
     // A program hosted on the encountered ice need not be a conventional breaker.
     if (lone && !classes[id]) {
       const cost = encounterInstallCost(x, id, s.ice[0], s, setup)
-      if (Number.isFinite(cost) && (guard.stop || cost < guard.tax)) guard = { ...guard, stop: false, tax: cost }
+      if (Number.isFinite(cost) && (guard.stop || cost < guard.tax)) guard = { ...guard, stop: false, tax: cost, toll: 0 }
       return
     }
     const breaker = { id, uid: source.uid }

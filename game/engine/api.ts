@@ -329,6 +329,8 @@ export type CardHints = {
     | { kind: 'terminalTags'; base: number; extra: number; cost: number }
     | { kind: 'ambush'; cost: number; tags?: number; base?: number; perAdvancement?: true; core?: true; net?: true; preventWithClicks?: true }
   access?: AccessHint
+  /** Unrestricted server choice. Success income can pay steal costs, end income cannot. */
+  runIncome?: { funding?: number; success?: number; after?: number; perIce?: number }
   /** An installed run ability that breaches R&D through another central. */
   alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd'; bonus: number; threat?: number; clicks: number; tags?: number }
   allCentrals?: 'access' | 'trash'

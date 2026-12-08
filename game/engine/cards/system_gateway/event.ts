@@ -5,6 +5,8 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { gain, opMoney, source } from '../shared/gateway.ts'
 import { runEvent } from '../shared/runs.ts'
 
+const overclock = { funding: 5 }
+
 export const eventCards: Record<string, Definition> = {
   wildcat_strike: {
     play: function* (g, p) {
@@ -44,7 +46,11 @@ export const eventCards: Record<string, Definition> = {
       }),
     },
   },
-  overclock: { creditFor: (g, p) => duringRun(g) && source(g, p), play: runEvent('overclock', undefined, 5) },
+  overclock: {
+    ai: { runIncome: overclock },
+    creditFor: (g, p) => duringRun(g) && source(g, p),
+    play: runEvent('overclock', undefined, overclock.funding),
+  },
   sure_gamble: opMoney(9),
 }
 

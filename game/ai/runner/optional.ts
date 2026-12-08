@@ -4,19 +4,11 @@ import type { Context } from '../context.ts'
 import { price } from '../encounters.ts'
 import { remainingDeck } from '../remaining.ts'
 import { plan, type Plan, skip, spec } from '../shared.ts'
-import { clicksToClear, responseRisk, scoreDamage, stealFee, tagDamage } from './targets.ts'
+import { responseRisk, scoreDamage, tagDamage } from './targets.ts'
 import { bestRun, run } from './runs.ts'
-import { tagThreat } from './tags.ts'
+import { acceptTag, canClear, tagThreat } from './tags.ts'
 
 type Offer = NonNullable<CardHints['optional']>
-
-// Run credits disappear before the basic clear. Leave the pool available
-// for any mandatory steal cost that this breach still has to pay.
-function canClear(x: Context) {
-  const { runner: r, run } = x.v
-  const reserve = Math.max(0, stealFee(x) - (run?.credits ?? 0))
-  return clicksToClear((r.tags ?? 0) + 1, r.credits - reserve) <= r.clicks
-}
 
 function upkeep(x: Context, cost: 'grip' | 'tag' | 'credit') {
   const { runner: r } = x.v
@@ -69,8 +61,7 @@ export function runnerOptional(x: Context, effect: Offer): Plan | undefined {
       return r.deck > effect.mill ? plan(5, 'Trade the top of the stack for a draw.') : skip
     case 'tag': {
       if (effect.benefit === 'badPub' && !c.badPub) return skip
-      const danger = tagThreat(x, (r.tags ?? 0) + 1)
-      if (!canClear(x) && (danger || !x.runnerStyle().tags))
+      if (!acceptTag(x))
         return plan(-1, 'Decline the extra tag without time to clear it.')
       return plan(5, 'Take the benefit while the tag is manageable.')
     }

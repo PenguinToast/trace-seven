@@ -4,6 +4,7 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, remote, skip, spec, stealValue } from '../shared.ts'
 import { scoringDefense, serverDefense, rezPrice } from './defense.ts'
+import { forceContest } from './contest.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
 import { immediateIncome } from './turnAssets.ts'
@@ -414,7 +415,8 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const contest = x.strategy.aggressiveRace && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x) &&
     (r.credits <= guard.tax + 3 || c.hand.filter(isAgenda).length >= 3)
   const narrow = !guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest
-  if (narrow && !relieveHQ(x, f, guard.tax, reserve, now)) return skip
+  const press = narrow && !relieveHQ(x, f, guard.tax, reserve, now)
+  if (press && !forceContest(x, s, f, guard, reserve, now)) return skip
   if (x.hard && !c.credits && now) return skip
   let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
   score += Math.min(12, guard.tax) * 0.13
@@ -444,6 +446,10 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45
     if (c.points + (spec(f)?.points ?? 0) >= c.goal) score += 1.4
   }
+  // Use idle clicks for pressure. A real score, useful ice or productive
+  // income beats trading an agenda for a few clicks of setup.
+  if (press) return plan(3.6 + Math.min(guard.toll, 9) * 0.12 - now * 0.2,
+    'Force a costly contest before the Runner can finish setting up.')
   if (narrow) return plan(score, 'Relieve pressure on HQ and make the Runner pay to contest the score.')
   if (split) return plan(Math.max(12, score), 'Spread the agendas across HQ and a defended scoring remote.')
   return plan(score, 'Keep the remote funded and finish this agenda on your next turn.')

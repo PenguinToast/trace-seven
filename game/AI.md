@@ -14,13 +14,23 @@ At Medium depth and above, the Corp checks its own income and advancement payoff
 
 ### Scoring pressure in Hard Skirmish
 
+[Remote contests and matched games](CHECKS.md#contesting-the-scoring-remote--december-7-2026) · [Decision tests](tests/ai/contest.test.ts)
+
 Once agendas take up at least half of HQ’s capacity and the hand is full, another basic draw usually forces a discard. The [Corp](ai/corp/actions.ts) can still dig against visible multiaccess if it has spare cards and enough clicks to use the answer. Specific plans such as a damage sequence keep their priority. Decks with fewer assets save ice for scoring once the advancement payoff is gone, unless they have an income operation ready or need money and have no agenda in hand.
 
 With three or more agendas and at least ten credits, the Corp can [start a score](ai/corp/scoring.ts) behind a tax of four or more even if the Runner has a way through. It first checks that the steal would leave the Runner short of victory and that it can still finish after paying for defense. If it has to advertise the score by advancing now, it wants a tax of at least six or a run that leaves the Runner at most one credit.
 
-The [Runner](ai/runner/targets.ts) estimates what fraction of the remaining agenda copies would win immediately on a steal, conditional on finding one. It subtracts publicly accounted copies and budgets for printed steal costs after paying for the run. It also counts agendas the Corp could score to win, with less weight because the Corp still needs a scoring window. An unchecked advanced card takes precedence over this second consideration. The bonus applies to fresh HQ or R&D access. A mandatory replacement that only trashes or reveals cards gets no such bonus.
+Hard can also [force a contest](ai/corp/contest.ts) before HQ fills up. It compares two lines with the same remote. If the Runner passes, the Corp must be able to finish next turn. If the Runner steals, a second agenda in HQ can justify the trade when the Corp can pay for both attempts and two runs would cost at least four clicks of basic income beyond the Runner’s bank. Without that follow-up, an unadvanced agenda can still take a setup turn away from a list with economy, access or break tools left. The run must cost the Runner a click and the equivalent of at least two more clicks of funding. Revealing the attempt by advancing requires a follow-up or a threat to win. These plays rank below a ready score, strong income and urgent defense. The Corp never uses this exception to give away the winning point.
+
+The estimate counts the repeating credit cost of breaking end-the-run ice separately from search costs, damage, tags and ice that can be clicked through. It subtracts visible run funds and estimates the chance of a single run event from unaccounted copies and the sizes of the grip and stack. The [income hints](ai/runEconomy.ts) distinguish Overclock’s up-front funding, Clean Getaway’s payout before the steal and Bravado’s payout after the run. This is a forecast. The Runner can still find new income or another way through.
+
+An already iced R&D can deserve a spare layer if the Runner has multiaccess or a winning steal. Hard checks how much the whole route would cost after paying for installation and reserving HQ’s rez credits. It asks for at least two more credits of pressure and skips this extra priority if removing the ice from HQ could give up a winning steal.
+
+The [Runner](ai/runner/closing.ts) estimates what fraction of the remaining agenda copies would win immediately on a steal, conditional on finding one. It subtracts publicly accounted copies and budgets for printed steal costs after paying for the run. It also counts agendas the Corp could score to win, with less weight because the Corp still needs a scoring window. An unchecked advanced card takes precedence over this second consideration. The bonus applies to fresh HQ or R&D access. A mandatory replacement that only trashes or reveals cards gets no such bonus.
 
 With Beatriz or Eru, the Runner prices the ice on the approached server and the accesses in R&D separately. It checks the activation clicks, extra access threshold and exposure to tag punishment. A retained top card limits the value of a second R&D breach while the successful run still counts for the original central.
+
+When only the Runner can win on one of the agendas it could afford to steal, Hard checks how many cards the proposed run can actually access. If a single blind access would cost money or leave a thin grip, a list with a deeper breach available can save up for that run or contest a remote. A basic run cannot use Conduit’s counters. Hard checks the actual event, whether a once-per-turn bonus is still available and whether the Runner would accept Rotary’s tag. The ordinary run valuation and checks for lethal damage still apply.
 
 ### Defending a score
 
@@ -160,6 +170,8 @@ With `CORP_REVIEW=1`, `review.flatline` records the projected final cause, inclu
 
 Run from `game/`. The [remote evaluator](bench/remoteReview.ts) follows each physical agenda from its first handoff to the Runner. It records a theft that turn or a score on the next Corp turn. A stop means the forecast sees no way through one layer with the visible tools it models. A high tax can also deter a run. The evidence includes turns when the Runner went elsewhere. Both pilots are evaluated with the same current forecast, including the baseline.
 
+For each window, `toll` estimates repeatable break costs. `contested` records a run on that server and `runnerAfter` gives the bank at the next Corp turn, including any money the Runner earned back. A game that ends immediately has no next bank. After a steal, `followUp` identifies the first different agenda the Corp scored over its next two turns. The window measures outcomes. A later score alone cannot establish whether a jam caused it.
+
 ```sh
 previous=$(mktemp -d)
 git -C .. archive e0156a0c game ':!game/public' | tar -x -C "$previous"
@@ -169,6 +181,24 @@ PERTURB=both ./with-bun bun league.ts evaluate lane-remix 6 baseline,baseline ne
 ```
 
 `remotes.choices` counts ordinary remote ice placements with an agenda in HQ and multiple legal options. `missedStops` counts those where another option on that server would stop the projected run with the credits available immediately. It cannot say whether a different server, later income or a more expensive ice would win the game. See the [paired results](CHECKS.md#remote-defense-and-hq-recovery--december-7-2026).
+
+### Replaying the contest comparison
+
+For the [contest and Nightshift results](CHECKS.md#contesting-the-scoring-remote--december-7-2026), freeze the old pilots and use the same engine for both seats. The first two runs cover 38 Corp and 29 Runner lists. The next two concentrate on three versions of Nightshift. The last checks the base Nightshift list with both decks changed on fresh seeds. Compare winners by seed, checking that both sides received the same substitutions in each pair.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive 82c799d4 game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" EXTRA_DAMAGE=1 EXTRA_SCORING=1 CORP_REVIEW=1 REMOTE_REVIEW=1
+./with-bun bun league.ts evaluate contest-sequel 2 baseline,baseline new,baseline baseline,new new,new > /tmp/contest.jsonl
+PERTURB=both ./with-bun bun league.ts evaluate contest-sequel-mix 4 baseline,baseline new,baseline baseline,new new,new > /tmp/contest-mix.jsonl
+export RUNNER=nightshift,nightshift-friend_of_a_friend,nightshift-rotary
+./with-bun bun league.ts evaluate night-future 12 baseline,baseline baseline,new > /tmp/night.jsonl
+PERTURB=both ./with-bun bun league.ts evaluate night-future-mix 24 baseline,baseline baseline,new > /tmp/night-mix.jsonl
+RUNNER=nightshift PERTURB=both ./with-bun bun league.ts evaluate night-recheck-mix 60 baseline,baseline baseline,new > /tmp/night-recheck.jsonl
+```
+
+For the narrower experiment we temporarily logged the first chosen “Force a costly contest” decision per seed. Match it to `remotes.windows` by turn, server and agenda. Compare those same deals against a copy with `forceContest` returning false, leaving every other decision rule in place. Count basic draws and play or install actions on that Runner turn only. Compare ending credits only when both games reached the next Corp turn.
 
 ### Reviewing optional choices
 

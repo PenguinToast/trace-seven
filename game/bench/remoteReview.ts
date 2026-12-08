@@ -19,12 +19,15 @@ function exposure(g: Match, site: string, agenda: Piece, memory: Memory, list: O
     bank: v.corp.credits, runnerCredits: v.runner.credits,
     ...scoringDefense(x, s, v.corp.credits),
     gripRisk: s.ice.length === 1 ? gripAnswerRisk(x, s.ice[0], s) : undefined,
-    stolen: false, scored: false,
+    contested: false, stolen: false, scored: false,
+    runnerAfter: undefined as number | undefined,
+    followUp: undefined as string | undefined,
   }
 }
 
 export function remoteReview(list: OpponentList) {
   const windows = new Map<Piece, ReturnType<typeof exposure>>()
+  const beforeSteal = new Map<Piece, Set<Piece>>()
   let choices = 0, missedStops = 0
   function action(v: View, a: Action, g: Match, memory: Memory) {
     // Compare legal alternatives on the same server at the moment
@@ -51,8 +54,23 @@ export function remoteReview(list: OpponentList) {
       }
     }
     for (const [target, w] of windows) {
-      if (g.turn === w.turn && g.runner.scored.includes(target)) w.stolen = true
-      if (g.turn === w.turn + 1 && g.active === 'corp' && g.corp.scored.includes(target)) w.scored = true
+      if (g.turn === w.turn && g.active === 'runner') {
+        if (g.run?.server === w.site || v.run?.server === w.site) w.contested = true
+        if (!w.stolen && g.runner.scored.includes(target)) {
+          w.stolen = true
+          beforeSteal.set(target, new Set(g.corp.scored))
+        }
+      }
+      // Net bank after the whole Runner turn includes run rewards and
+      // clicks spent rebuilding. A game-ending steal has no next turn.
+      if (g.active !== 'corp' || g.turn <= w.turn || g.turn > w.turn + 2) continue
+      if (g.turn === w.turn + 1) {
+        w.runnerAfter ??= g.runner.credits
+        if (g.corp.scored.includes(target)) w.scored = true
+      }
+      const prior = beforeSteal.get(target)
+      if (prior && !w.followUp)
+        w.followUp = g.corp.scored.find(t => t !== target && t.card.type === 'agenda' && !prior.has(t))?.id
     }
   }
   return { action, finish: () => ({ choices, missedStops, windows: [...windows.values()] }) }

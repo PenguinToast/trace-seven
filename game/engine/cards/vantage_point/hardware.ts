@@ -76,7 +76,7 @@ const rotaryTag = ask({ card: 'rotary', choose: 'take-tag-for-extra-access' },
     const r = g.run!
     const size = r.flags['breaching:hq'] ? g.corp.hand.length : g.corp.deck.length
     const full = size <= 1 + r.extra + g.mod('access', undefined, 'runner') || g.mod('oneOtherAccess', undefined, 'corp')
-    return g.yes('runner', msg('Take 1 tag for an additional access?'), p, full ? 'accessLimit' : 'optional')
+    return g.yes('runner', msg('Take 1 tag for an additional access?'), p, full || r.accessLock ? 'accessLimit' : 'optional')
   },
   function* ({ g }, answer): Flow {
     if (answer) {

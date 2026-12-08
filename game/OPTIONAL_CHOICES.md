@@ -2,6 +2,12 @@
 
 December 7, 2026 · [Policy](AI.md) · [Matched results and reproduction](CHECKS.md#optional-choices--december-7-2026)
 
+## Repeated encounters during a breach
+
+In `contest-sequel-mix/spar-hb/spar-criminal-steelskin_scarring/0`, Ganked! started an encounter with Ansel 1.0. Ansel reinstalled Ganked! in the breached server. The Runner kept opting into the new root card even after Ansel prevented stealing and trashing for the rest of the run. With no installed Runner cards left to trash, the same decisions repeated until the evaluator stopped at 4,000 steps.
+
+The [install prompt](engine/install.ts) now uses the same access-limit signal as an exhausted multiaccess offer once a public effect prevents stealing and trashing. The Runner can decline without knowing the installed card’s identity. Rotary also skips paying a tag for an extra access under the lock. Ordinary access choices and the options offered to human players stay available. The original game finished in 373 decisions with the prompt change alone.
+
 ## Central defense and Moon Pool
 
 [Matched results](CHECKS.md#central-defense-and-moon-pool--december-7-2026) · [Scoring policy](ai/corp/tempo.ts) · [Recycling choices](ai/corp/recyclePlan.ts)
