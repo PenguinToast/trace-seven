@@ -1,5 +1,6 @@
 // Small positions drive the native engine through the same effects and decision windows as a match.
 import assert from 'node:assert/strict'
+import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { Match } from '../../engine.ts'
 import { cards, decks, type Card } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
@@ -91,7 +92,7 @@ export function run(g: Match, ice?: Piece, server = 'hq'): Run {
     ended: false,
     accessed: 0,
     stolen: 0,
-    subs: ice ? g.subs(ice).map((s) => ({ ...s, native: s.native ?? true, broken: false, fired: false })) : [],
+    subs: ice ? g.subs(ice).map(s => new EncounterRow(s)) : [],
   })
 }
 export const options = (g: Match, p: Piece, phase = 'action', side = p.owner) =>

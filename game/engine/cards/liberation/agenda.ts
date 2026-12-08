@@ -99,7 +99,10 @@ export const agendaCards: Record<string, Definition> = {
       }),
     },
   },
-  see_how_they_run: { ai: { scoreDamage: { base: bruiseDamage } }, score: bruise },
+  see_how_they_run: {
+    psi: { match: msg('Do 1 net damage'), differ: msg('Do 1 core damage'), resolve: liberationAgendaBruiseAfterPsiDifferent },
+    ai: { scoreDamage: { base: bruiseDamage } }, score: bruise,
+  },
   sisyphus_protocol: {
     turnLimits: [turnLimit('Repeat encounter')],
     scoreEffect: 'corp',
@@ -165,7 +168,7 @@ const liberationAgendaTakeTarget = ask({ card: 'the_basalt_spire', choose: 'reco
     if (t) g.move(t, 'hand')
   })
 
-const seeHowTheyRunPsi = psi('see_how_they_run', { match: msg('Do 1 net damage'), differ: msg('Do 1 core damage') }, liberationAgendaBruiseAfterPsiDifferent)
+const seeHowTheyRunPsi = psi('see_how_they_run')
 
 const seeHowTheyRunRule = cardRule('see_how_they_run',
   function* ({ g, p }: CardContext): Flow {

@@ -33,14 +33,14 @@ export function captureEngine(game: Game, boards: Boards): EngineImage {
   return { schema: 2, deal: game.dealFingerprint(), root, pieces: links.saveCards(), resolution }
 }
 
-export function restoreEngine(image: EngineImage, boards: Boards, match: Match): Game {
+export function restoreBoard(
+  image: Omit<EngineImage, 'resolution'>, boards: Boards, match: Match, links: PositionLinks,
+): Game {
   if (image.schema !== 2) throw Error('Unsupported rule state')
   // Allocate an empty board without invoking the opening deal, an RNG
   // sample or a timing decision. Every input to play has a named owner.
   const game: Game = Object.create(Game.prototype)
-  const links = new PositionLinks()
   links.loadCards(image.pieces)
-  links.index(image.resolution)
   links.index(image.root.run)
   links.index(image.root.cascades)
   loadPosition(game, image.root, boards, links, match)
@@ -55,6 +55,13 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
   })
   if (image.deal !== game.dealFingerprint()) throw Error('Saved deal does not match the position')
   if (!game.spectators) game.transcript.closeSpectators()
+  return game
+}
+
+export function restoreEngine(image: EngineImage, boards: Boards, match: Match): Game {
+  const links = new PositionLinks()
+  links.index(image.resolution)
+  const game = restoreBoard(image, boards, match, links)
   const current = loadResolution(game, image.resolution, links.read)
   expect(current.options.length, 'decision')
   Object.assign(game, { current })

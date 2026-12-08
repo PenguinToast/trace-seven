@@ -6,7 +6,7 @@ import { printed } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Side } from '../../../types.ts'
 import { amounts, choiceValue, choosePrints, orderAs, promptFields, registry } from '../../api.ts'
-import type { Decision, Definition, Effect, Flow, Game, PickDetails, Piece, Site } from '../../api.ts'
+import type { CardModes, Decision, Definition, Effect, Flow, Game, PickDetails, Piece, Site } from '../../api.ts'
 
 export const C = 'corp'
 
@@ -137,14 +137,10 @@ export { amounts }
 // A copied ability uses the original print's rules but the current source
 // for attribution. Most abilities need only the source.
 type Source = { g: Game; p: Piece; copiedFrom?: string }
-type PsiRule = { match: Message; differ: Message; resolve: (source: Source, different: boolean) => Flow }
-const psiRules = new Map<string, PsiRule>()
 type Psi = { g: Game; p?: Piece; copiedFrom?: string; outerBids?: Game['sealedBids'] }
-type PsiPayment = Source & { corpPaid: boolean; outerBids?: Game['sealedBids'] }
+export type PsiPayment = Source & { paid: 'neither' | 'corp' | 'both'; outerBids?: Game['sealedBids'] }
 
-export function psi(id: string, stakes: Omit<PsiRule, 'resolve'>, resolve: PsiRule['resolve']): Effect {
-  if (psiRules.has(id)) throw Error('Duplicate psi game for ' + id)
-  psiRules.set(id, { ...stakes, resolve })
+export function psi(id: string): Effect {
   return function* (g, p) {
     return yield* askPsi({ g, p: p === g.effectSource ? undefined : p, copiedFrom: p.id !== id ? id : undefined })
   }
@@ -165,7 +161,7 @@ function bidder({ g }: Psi) { return g.sealedBids && g.sealedBids.runner === und
 const onPsiBid = reply(commitPsi)
 const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => {
   const { g, copiedFrom } = data, p = psiSource(data), side = bidder(data)
-  const stakes = psiRules.get(copiedFrom ?? p.id)!
+  const stakes = registry[copiedFrom ?? p.id].psi!
   const psiBid = { id: p.id, uid: p.uid, match: english(stakes.match), differ: english(stakes.differ),
     matchMessage: stakes.match, differMessage: stakes.differ }
   const prompt = msg('Psi game · Matching bids · {0} · Different bids · {1}', stakes.match, stakes.differ)
@@ -182,7 +178,7 @@ function* askPsi(data: Psi): Flow {
   return yield* psiBid(data)
 }
 
-// The private state digest owns the bid. No public credit total changes until
+// Only the contest owns the bid. No public credit total changes until
 // both players have committed. Restore an outer contest even on a payment halt.
 function* commitPsi(data: Psi, bid: number): Flow {
   const { g, copiedFrom, outerBids } = data
@@ -194,8 +190,8 @@ function* commitPsi(data: Psi, bid: number): Flow {
   const bids = g.sealedBids!
   bids.runner = bid
   g.disclose()
-  return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, outerBids, corpPaid: false },
-    g.fund(C, bids.corp, { receipt: 'included' }))
+  return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, outerBids, paid: 'neither' },
+    g.fund(C, bids.corp, { receipt: 'psi' }))
 }
 
 // Keep the current bids in one place, including during payment reactions.
@@ -203,10 +199,11 @@ function* commitPsi(data: Psi, bid: number): Flow {
 const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
   const { g, p, copiedFrom } = data
   const { corp, runner } = g.sealedBids!
-  if (!data.corpPaid) return yield* psiGame.resolve({ ...data, corpPaid: true },
-    g.fund(R, runner!, { receipt: 'included' }))
+  if (data.paid === 'neither') throw Error('Missing Corp bid payment')
+  if (data.paid === 'corp') return yield* psiGame.resolve(data,
+    g.fund(R, runner!, { receipt: 'psi' }))
   g.sealedBids = data.outerBids
-  const rule = psiRules.get(copiedFrom ?? p.id)!
+  const rule = registry[copiedFrom ?? p.id].psi!
   const effectMessage = corp === runner ? rule.match : rule.differ
   g.report(
     { kind: 'psi', id: p.id, uid: p.uid, corp, runner: runner!, effect: english(effectMessage), effectMessage },
@@ -216,6 +213,12 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
   return yield* rule.resolve({ g, p }, corp !== runner)
 }, ({ g, outerBids }, aborted) => {
   if (aborted) g.sealedBids = outerBids
+}, (contest, event) => {
+  if (event.kind !== 'psi-debit') return
+  const expected = contest.paid === 'neither' ? C : R
+  if (contest.paid === 'both' || expected !== event.side || contest.g.sealedBids?.[expected] !== event.amount)
+    throw Error('Invalid psi payment')
+  contest.paid = expected === C ? 'corp' : 'both'
 })
 
 type InstallOffer = {
@@ -296,27 +299,17 @@ const chooseRemote = ask({ choose: 'remote-destination' }, ({ g, q }: { g: Game;
 export const drawWarning = (g: Game, count: number) => () =>
   g.corp.deck.length < count ? msg('{0} left in R&D · drawing {1} risks defeat', g.corp.deck.length, count) : undefined
 
-type Modes = Record<string, { label: string; labelMessage: Message; effect: Effect; warning?: () => Message | undefined }>
-type ModeSet = {
-  build: (g: Game, p: Piece) => Modes
-  first?: (count: number) => Message
-  optional?: (count: number) => boolean
-  repeatAfterFirst?: (g: Game) => number
-}
-const modeSets = new Map<string, ModeSet>()
-type ModeOrder = Source & { count: number; taken: string[] }
+export type ModeOrder = Source & { count: number; taken: string[] }
 
-export function defineModes(id: string, build: ModeSet['build'], options: Omit<ModeSet, 'build'> = {}) {
-  if (modeSets.has(id)) throw Error('Duplicate modes for ' + id)
-  modeSets.set(id, { build, ...options })
+export function defineModes(id: string, build: CardModes['build'], options: Omit<CardModes, 'build'> = {}) {
   function* start(g: Game, p: Piece, count: number): Flow {
     return yield* chooseMode({ g, p, ...(id !== p.id && { copiedFrom: id }), count, taken: [] })
   }
-  return Object.assign(start, { build })
+  return Object.assign(start, { build, ...options })
 }
 
 function modeChoices({ g, p, copiedFrom, taken, count }: ModeOrder) {
-  const { build, repeatAfterFirst, first, optional } = modeSets.get(copiedFrom ?? p.id)!
+  const { build, repeatAfterFirst, first, optional } = registry[copiedFrom ?? p.id].modes!
   const choices = build(g, p)
   const modes = Object.keys(choices)
   const available = modes.filter(mode => repeatAfterFirst || !taken.includes(mode))
@@ -377,7 +370,7 @@ function* takeMode(order: ModeOrder, selected: number, automatic = false): Flow 
 }
 
 const modes = mechanic('card-modes', function* (order: ModeOrder): Flow {
-  const { repeatAfterFirst } = modeSets.get(order.copiedFrom ?? order.p.id)!
+  const { repeatAfterFirst } = registry[order.copiedFrom ?? order.p.id].modes!
   if (repeatAfterFirst && order.taken.length === 1) order.count += repeatAfterFirst(order.g)
   return yield* chooseMode(order)
 })
@@ -611,15 +604,15 @@ export const link = (g: Game) =>
 // The stakes stay fixed even when the Runner encounters a copied subroutine.
 export type TraceOrigin = { print: 'winchester'; arrow: 1 | 2 | 3 } | { print: 'trebuchet'; arrow: 2 } | { print: 'scapenet' }
 type TraceSource = { g: Game; p: Piece; origin: TraceOrigin }
-type Trace = TraceSource & { base: number; corp?: number }
-type ActiveTrace = TraceSource | (Trace & { corp: number; runner?: number })
-const traces = new Map<string, { consequenceMessage: Message; success: Effect }>()
-const traceKey = (origin: TraceOrigin) => 'arrow' in origin ? origin.print + '/' + origin.arrow : origin.print
+export type Trace = TraceSource & { base: number; corp?: number }
+export type ActiveTrace = TraceSource | (Trace & { corp: number; runner?: number })
+export function traceRule(origin: TraceOrigin) {
+  const rule = registry[origin.print]?.traces?.['arrow' in origin ? origin.arrow : 'play']
+  if (!rule) throw Error('Missing printed trace')
+  return rule
+}
 
-export function resolveTrace(origin: TraceOrigin, printed: number, consequenceMessage: Message, success: Effect): Effect {
-  const key = traceKey(origin)
-  if (traces.has(key)) throw Error('Duplicate printed trace ' + key)
-  traces.set(key, { consequenceMessage, success })
+export function resolveTrace(origin: TraceOrigin, printed: number): Effect {
   return function* (g, p) {
     g.flags.trace = printed
     return yield* tracing.resolve({ g, p, origin }, g.emit('beforeTrace', p))
@@ -627,7 +620,7 @@ export function resolveTrace(origin: TraceOrigin, printed: number, consequenceMe
 }
 
 function traceInfo({ p, origin, base }: Trace) {
-  const { consequenceMessage } = traces.get(traceKey(origin))!
+  const { consequenceMessage } = traceRule(origin)
   return { id: p.id, uid: p.uid, base, consequence: english(consequenceMessage), consequenceMessage }
 }
 
@@ -656,8 +649,8 @@ function* spendTrace(data: Trace): Flow {
 
 function* commitTrace(data: Trace, bid: number): Flow {
   const { g, corp } = data
-  if (corp === undefined) return yield* tracing.resolve({ ...data, corp: bid }, g.fund(C, bid, { receipt: 'included' }))
-  return yield* tracing.resolve({ ...data, corp, runner: bid }, g.fund(R, bid, { receipt: 'included' }))
+  if (corp === undefined) return yield* tracing.resolve({ ...data, corp: bid }, g.fund(C, bid, { receipt: 'trace' }))
+  return yield* tracing.resolve({ ...data, corp, runner: bid }, g.fund(R, bid, { receipt: 'trace' }))
 }
 
 const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
@@ -676,5 +669,5 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
     L.source(p.card.title, L.text('Trace {n} vs link {n2}', { n: strength, n2: resistance }), outcome,
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
-  if (success) return yield* traces.get(traceKey(data.origin))!.success(g, p)
+  if (success) return yield* traceRule(data.origin).success(g, p)
 })

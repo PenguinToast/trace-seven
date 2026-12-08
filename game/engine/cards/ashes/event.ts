@@ -24,6 +24,11 @@ import {
   setAsideAccess,
 } from '../shared/events.ts'
 
+const inTheGrooveModes = defineModes('in_the_groove', (g, p) => ({
+  'gain-1-credit': { ...labeled(msg('Gain 1₡')), effect: gain(R, 1) },
+  'draw-1-card': { ...labeled(msg('Draw 1 card')), effect: draw(R, 1) },
+}))
+
 export const eventCards: Record<string, Definition> = {
   isolation: additionalCost('resource', 7, 0),
   always_have_a_backup_plan: {
@@ -57,6 +62,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   in_the_groove: {
+    modes: inTheGrooveModes,
     canPlay: (g) => !g.flags.acted,
     play: function* (g, p) {
       p.marks.untilEndOfTurn = 1
@@ -217,11 +223,6 @@ const alwaysHaveABackupPlanRule = cardRule('always_have_a_backup_plan',
   function* ({ p, last }: { p: Piece; last: Piece | undefined }): Flow {
     if (last) delete last.marks['retry:' + p.uid]
   })
-
-const inTheGrooveModes = defineModes('in_the_groove', (g, p) => ({
-  'gain-1-credit': { ...labeled(msg('Gain 1₡')), effect: gain(R, 1) },
-  'draw-1-card': { ...labeled(msg('Draw 1 card')), effect: draw(R, 1) },
-}))
 
 const rejigInstall = defineInstall('rejig', R, ({ g, p }: CardContext) => ({
   cards: g.runner.hand.filter(hwProg), discount: p.marks.discount, optional: false,

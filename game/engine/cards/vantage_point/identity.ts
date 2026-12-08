@@ -9,15 +9,18 @@ const inspectTop: Effect = orderAs(g => g.corp.deck.length ? 'soloChoice' : 'noT
   look(g, p, g.corp.deck.slice(0, 1))
 })
 
+const drawAndUntag: Effect = function* (g, p) {
+  return yield* virtualIntelligencePIYouCanCallMeVicRule.resolve({ g, p }, g.draw(R, 1))
+}
+
 export const identityCards: Record<string, Definition> = {
   virtual_intelligence_p_i_you_can_call_me_vic: {
+    paidIdentity: { face: 0, effect: drawAndUntag },
     ...identityAbility(
       'virtual_intelligence_p_i_you_can_call_me_vic',
       { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1, oncePerTurn: true },
       'Pay 1 · draw 1 and remove 1 tag',
-      function* (g, p) {
-        return yield* virtualIntelligencePIYouCanCallMeVicRule.resolve({ g, p }, g.draw(R, 1))
-      },
+      drawAndUntag,
     ),
   },
   hiram_0mission_svensson_shadow_of_the_past: {

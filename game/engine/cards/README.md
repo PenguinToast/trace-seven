@@ -41,6 +41,10 @@ For credits first, call `planogram.resolve({ g, first: 'credits' }, gain(3)(g, p
 - Run `node --experimental-strip-types tests/checkProgressSchema.mjs --write` from `game/` after a data shape change. Review the contract diff and decide whether existing positions need a migration. CI checks the entire registry, rejects work after an interruptible delegation and exercises [historical outcomes](../../tests/server/priorOutcomes.test.ts).
 - Add a [cold recovery test](../../tests/server/printedRules.test.ts) for new interruptions. Check the outcome after answering, including declines and alternate targets. See [compatibility](../../REPLAY.md#an-update-while-someone-is-choosing) for changes to established costs or matched triggers.
 
+An interrupted rule must survive replacing the helper that started it. For a compound subroutine, let the printed rule own the remaining work, as in [Tyr](ashes/ice.ts) and [Tributary](liberation/ice.ts). For a shared contest, put its consequences on the printed definition. Avoid registering handlers as a side effect of constructing an ability. Record a debit or installation as soon as it commits, before any reaction can open a choice. Only the direct owner receives that fact.
+
+Keep [frozen saves and their expected results](../../REPLAY.md#compatibility-fixtures) separate. Adding a question needs an interrupted example. A rule change can update the expected consequences of old answers while preserving the saved facts.
+
 ## Checking interactions
 
 Keep rules that distinguish one card from another on its definition. For example, Rime supplies `rezAsNonIce`, Bankhar supplies `replacementSub`, and Ganked supplies `revealFromRD`. For a persistent upgrade, name only the `mod` or `on` keys that survive an access trash. List any events that work from the discard pile in `discardTriggers`. The registry indexes these events at startup.

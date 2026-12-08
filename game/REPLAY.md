@@ -61,7 +61,7 @@ The live match stores the seat and earliest eligible parent for an instant rewin
 
 ## Resuming a live match
 
-[Recovery](server/recording.ts) follows the selected parent chain, verifies the SHA-256 hash of the materialized position and restores its [engine state](server/engineState.ts). The hash covers the private rules and each fact’s audience. A fingerprint in the opening also binds the position to the seed and decklists in match metadata. The server also checks the hash before projecting a recorded board for playback. A damaged position fails verification. A valid position can still be watched if the installed rules can no longer resume play.
+[Recovery](server/recording.ts) follows the selected parent chain, verifies the SHA-256 hash of the materialized position and restores its [engine state](server/engineState.ts). The same single checksum covers the private rules, each fact’s audience, the revision and parent, recorded move, extra caption, producing build, format, reversibility and offer fingerprint. It catches reconstruction bugs such as applying a valid move to the wrong parent or substituting a mulligan for a keep. PostgreSQL is trusted. This is an accidental error check with no secret or chain of hashes. Sharing grants, retention and other mutable match metadata stay outside it. Ordinary reads check the requested position. Maintenance can verify each row. A fingerprint in the opening also binds the position to the seed and decklists in match metadata. The server also checks the hash before projecting a recorded board for playback. A damaged position fails verification. A valid position can still be watched if the installed rules can no longer resume play.
 
 A click action lasts until its last effect finishes. The match records the kind of action in `root.currentAction`, plus its target or attribution where needed. The active player owns the action. The turn rules count it once, after all of its effects finish. On a Corp turn an earlier Runner pass may depend on what changed during the action. Only that case needs a separate `responseBaseline` for timing.
 
@@ -89,7 +89,7 @@ Here is the resolution and part of the root from the [Konjin test](tests/server/
 }
 ```
 
-Only the Corp has committed, so the Runner bids next. The row stores the number once in its move and a private `{"$bid":"corp"}` reference in the delta. The [archive adapter](server/committedBid.ts) expands the reference before checking the position hash. The bid leaves the resolution unchanged. Each viewer still sees only the authorized recording. If payment stops for a funding choice, the game keeps both commitments and which player has paid. An additional encounter resolves inside the original one.
+Only the Corp has committed, so the Runner bids next. The row stores the number once in its move and a private `{"$bid":"corp"}` reference in the delta. The [archive adapter](server/committedBid.ts) expands the reference before checking the position hash. The bid leaves the resolution unchanged. Each viewer still sees only the authorized recording. If payment stops for a funding choice, the game keeps both commitments and which player has paid. The allocation stores the selected accounts. Its amount comes from the contest, so the save cannot quote a second price. Psi records a debit, including a zero bid, before firing payment reactions. A funding prompt must belong to the next unpaid player. A payment reaction must belong to the player who just paid. An additional encounter resolves inside the original one.
 
 ### A nested installation
 
@@ -101,7 +101,7 @@ This is the complete resolution in the [Humanoid Resources test](tests/server/pr
   "selection": { "subject": { "$piece": "RfmkuPTuDrilYD" }, "server": "new" },
   "active": [
     { "card": "humanoid_resources",
-      "progress": { "accepted": true, "installations": 1, "subject": { "$piece": "cYqvJZNl9ArWhl" } } },
+      "progress": { "installations": 1, "subject": { "$piece": "cYqvJZNl9ArWhl" } } },
     { "mechanic": "trigger", "progress": { "event": "install", "ordered": false },
       "control": { "side": "corp", "source": { "card": { "$piece": "RfmkuPTuDrilYD" } } } }
   ]
@@ -122,15 +122,25 @@ The database payload and portable download each use version 3. The private engin
 
 Future play uses the installed rules. Changing Smart timing affects future stops. Rewording prompts, moving helpers and changing how Konjin starts its encounter leave the pending bid intact. A fix to the calculation that runs after the bid takes effect when the player answers. Already paid costs and earlier logged results stay as recorded.
 
+For example, Tyr’s second arrow can stop while trashing a program. The saved Tyr ability identifies its printed arrow. Its current rule awards the credits after the trash settles. No helper that started the arrow has to register a way back into it. Paid ambushes, modes, identity powers, traces and psi outcomes likewise belong to their prints. [Validation](engine/cards/shared/printed.ts) checks that the required rule exists and [checks relationships](server/resolutionChecks.ts) between a payment or install and its cause before saving and before reopening the decision.
+
 A helper refactor can split or inline a function without changing the position. Changing what a saved quantity means, removing an ability or reassigning a printed arrow requires a compatible reader or migration for the affected positions. Check each playable rewind ancestor as well as the head. An invalid position blocks recovery even if its prompt would still look correct.
 
 ### Checking an update
 
-From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, verifies every active ancestor and reports counts of unchanged, refreshed and blocked games. Use the candidate's release number for a numbered deployment. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
+From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games, and reports counts of unchanged, refreshed and blocked games. Use the candidate's release number for a numbered deployment. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
 
 Run `CHECK_CONTINUATIONS=1 BOT=hard MANUAL=1 ./with-bun bun --no-env-file fuzz.ts 20 301` to restore through the production codec at every decision and compare with uninterrupted play. Omit `BOT` and `MANUAL` for randomized choices and automatic payments.
 
 To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trusted prior game directory and run `./with-bun node --experimental-strip-types fuzz.ts 200 1`. This [sampler](fuzz.ts) compares both schema 4 engines’ private digests, moves, menus and views. It also replays every twentieth game with reversed menus and checks every decision. Review intentional differences and exercise both sides of a changed rule in a focused test.
+
+### Compatibility fixtures
+
+CI opens [frozen synthetic saves](tests/recovery/positions.br) using only the candidate reader. It answers the saved questions, compares public and private outcomes to the [reviewed expectations](tests/recovery/cases.json), and plays from every recorded prefix of the Konjin, Winchester, Humanoid Resources and Heist histories. Separately labeled settlement probes exercise rules at the point a child finishes, including effects that complete synchronously in the example. These probes do not count as saved decisions. The [coverage check](tests/server/frozenPositions.test.ts) requires every registered choice, printed progress type and persistable mechanic. The isolated analysis phase cannot enter a save.
+
+Keep the original inputs when correcting an unresolved effect. Review the specific outcome changes separately from changes to the serialized examples. Use Node 22.15 or newer and run `node --experimental-strip-types tests/recovery/freeze.mjs` from `game/` to generate synthetic candidates in a new temporary directory. Preserve prior samples as the catalog grows. For an intentional rules change, compare the relevant case and its source scenario before updating its expected answer. The [CI review pins](tests/checkEffects.mjs) for samples, expectations and historical IDs are independent of the recorder. The first baseline uses the v3 release candidate. Future readers have to open those bytes even if their own writer changes. No earlier v3 draft shipped.
+
+[Historical print IDs](tests/server/printIds.json) stay reserved. Add new prints to this list. When merging designs or retiring a card, register its old ID in the [catalog](catalog.ts) with a surviving display ID or its own display metadata. Historical entries retain the recorded ID for imports, board references and captions. They cannot enter a deck or live position. Migrate still-playable games before removing a rule they require.
 
 ### Adding rule state
 
@@ -186,22 +196,21 @@ When the server exports a selection or a trigger order, it preserves the whole r
 
 ### Production conversion scope · December 7, 2026
 
-The read-only inventory on deployment 181 (schema migration 10) decoded every nonempty frame in bounded, per-match snapshots. Play continued during the scan. Use these counts for planning and repeat the check before conversion.
+A read-only candidate preview on deployment 181 processed 318 games. It read small repeatable-read pages while play continued. All 21,885 retained frames were compact v2. Another 749 step rows had already been pruned. There were no retained off-branch or reported frames in this pass. Local fixtures exercise legacy formats, retained forks, rollback, intervening writes and report pins.
 
-| Match class | Games | Retained v2 frames | Terminal frames | Pruned rows |
-| --- | ---: | ---: | ---: | ---: |
-| Unfinished | 84 | 2,350 | 0 | 151 |
-| Finished, potentially eligible for rewind | 213 | 17,609 | 213 | 593 |
-| Finished, replay sharing or rematch restrictions | 3 | 440 | 3 | 0 |
-| Completed Heist | 15 | 1,388 | 15 | 4 |
-| Abandoned Heist | 1 | 6 | 1 | 0 |
-| **Total** | **316** | **21,793** | **232** | **748** |
+| Match class | Games | Preflight |
+| --- | ---: | --- |
+| Unfinished, including one live Heist | 86 | Live head plus eligible ancestors |
+| Finished and rewindable | 213 | Eligible ancestors only |
+| Other finished games with rewind closed | 3 | Playback |
+| Completed Heist | 15 | Playback |
+| Abandoned Heist | 1 | Playback |
 
-The retained frames occupied 66,335,252 compressed bytes. All were v2. Each nonterminal frame had a digest and a menu, and every non-opening move had a key. No report pins or retained forks were present. The converter still covers older formats, forks and gaps for other databases and restored backups.
+A local candidate reader checked the original branches and applied the converter’s plan to in-memory copies only. It then checked the resulting v3 branches and planned a second conversion. All 86 live heads and 19,740 eligible ancestors passed. None of the 21,885 retained positions required a playback-only fallback. The second pass proposed zero updates. The combined size of frames, input keys and decision labels fell from 75,330,339 to 18,712,758 bytes. These figures measure encoded payloads, excluding database indexes, page overhead and write-ahead logs.
 
-The deployed save preflight reopened 65 unchanged and 19 refreshed games with zero blocked. The history scan verified all 84 live heads and 2,266 ancestors. Two finished lines first diverged from the deployed verifier with 355 nonterminal positions remaining. Of these, 331 matched again later. At the other 24 positions the original SHA-256 digests matched exactly when the two localization fields added to persistent choices were omitted. The compatibility reader checks this older representation only after the normal digest fails, retaining the original English effect, value, targets, rule state and private input commitment. No production position required a playback-only fallback in this historical check.
+Of 299 playable games, 158 had unchanged offers throughout and 141 had at least one offer to refresh on their current branch. This counts any affected rewind target. It does not mean 141 current players would see a refresh. Fresh keys invalidate a click on an obsolete offer. No original recording, data or deployment changed.
 
-This inventory used the deployed v2 engine. Run the candidate preflight and conversion preview again before applying. Any live or rewindable v2 position that fails validation should block its entire match. The inventory performed no conversion or production writes.
+This rolling preview exercised conversion and recovery. A subsequent guard for a completely missing history was verified locally. Every match in this scan had retained rows. It did not rehearse production locks or writes. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
 
 ### Deployment order
 
@@ -220,10 +229,10 @@ bun --no-env-file --no-install server/backfillPlayback.ts --apply
 bun --no-env-file --no-install server/backfillPlayback.ts --dry-run
 ```
 
-The [backfill](server/backfillPlayback.ts) reads a consistent snapshot of one match, including retained report branches. The [historical adapter](server/historicalMove.ts) reconstructs each move using the original actor’s offer and input. The converter preserves each recorded perspective, including historical calculated values, and runs each available legacy input at most once to recover pending rules. Each legacy move starts from the restored parent, including at a fork. This exercises the saved effects through the next recorded answer. Before writing, the tool checks the reconstructed facts, hash, original offer fingerprint, move and recovery metadata. For a playable position it reopens the engine, compares the private digest and offer with the legacy execution, and re-encodes the full resolution, action and response baseline against the same recorded boards. The round trip must preserve the choice, all interrupted transactions and ordered effects, including the controller and visibility of each active source. Repeat runs reopen and re-encode every position on the active branch, including rewind targets. There is no compatibility reader for earlier undeployed v3 drafts.
+The [backfill](server/backfillPlayback.ts) reads a consistent snapshot of one match, including retained report branches. The [historical adapter](server/historicalMove.ts) reconstructs each move using the original actor’s offer and input. The converter preserves each recorded perspective, including historical calculated values, and runs each available legacy input at most once to recover pending rules. Each legacy move starts from the restored parent, including at a fork. This exercises the saved effects through the next recorded answer. Before writing, the tool checks the reconstructed facts, hash, original offer fingerprint, move and recovery metadata. For a playable position it reopens the engine, compares the private digest and offer with the legacy execution, and re-encodes the full resolution, action and response baseline against the same recorded boards. The round trip must preserve the choice, all interrupted transactions and ordered effects, including the controller and visibility of each active source. Repeat runs reopen and re-encode every required position on the current branch, including eligible ancestors of a finished game. There is no compatibility reader for earlier undeployed v3 drafts.
 
-- An unfinished match needs recoverable state at every retained position on its current path. The same protection applies to v2 rewind targets in eligible finished games, including solved puzzles. If any of them fails, the entire match stays on the old format.
-- Final Heists, closed branches and old recordings that predate v2 can contain playback-only positions when their old inputs or rules are unavailable. Continuing play requires an eligible rewind target with verified rule state. A terminal result itself needs no active resolution.
+- An unfinished match needs recoverable state at its head and every position that players can rewind to. A live Heist permits only the free rewind window. Reconstructing pre-v3 inputs can require the entire earlier path. The same protection applies to v2 rewind targets in eligible finished games, including solved puzzles. If any of them fails, the entire match stays on the old format.
+- Final Heists, closed branches and old recordings that predate v2 can contain playback-only positions when their old inputs or rules are unavailable. Continuing play requires an eligible rewind target with verified rule state. A terminal result itself needs no active resolution. A pre-semantic board without a playable position carries an explicit playback-only marker. A missing v2 digest or missing required engine on a repeat pass is an error.
 - Mixed formats within a match, broken ancestry, malformed data and a failed round trip are errors. Already converted matches are checked and left untouched. Pruned steps stay empty.
 
 Planning releases the snapshot before processing the match. Apply takes the [recording maintenance lock](server/recordingMaintenance.ts), locks the match and rechecks the match, step and decision row versions. It updates each retained legacy step once in batches of 64 within one transaction per match. It clears `steps.key` and redundant indexed labels, preserving the structured move, any extra [decision detail](server/decisionCaptions.ts), branch links, report pins and AI memory. A busy or changed match is skipped in full. Restart the command after interruption.

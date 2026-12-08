@@ -70,6 +70,7 @@ export type Settlement =
   | { kind: 'trashed' | 'damage' | 'ordered'; cards: Piece[] }
   | { kind: 'rez-quote'; cost: number }
   | { kind: 'rez-extra'; payment: RezPayment }
+  | { kind: 'psi-debit'; side: Side; amount: number }
   | { kind: 'advance-payer'; payer: Piece | 'pool' }
   | { kind: 'combined-window' }
 
@@ -219,6 +220,10 @@ export function projectDecision(position: Position) {
   return present(rule.build(position.selection), position)
 }
 
+export function settleActivity({ owner, state }: Activity): Flow<unknown> {
+  return domain(owner).settle(state)
+}
+
 // Settle one active game entity at a time. A new decision retains only
 // entities that are still active. No return value crosses a decision boundary.
 export function answerQuestion(decision: Decision, index: number): IteratorResult<Decision, void> {
@@ -234,9 +239,8 @@ export function answerQuestion(decision: Decision, index: number): IteratorResul
       if (!parent) return { done: true, value: undefined }
       owners = owners.slice(0, -1)
       if (parent.control) leave(parent.control)
-      const rule = domain(parent.owner)
-      rule.close?.(parent.state, false)
-      play = rule.settle(parent.state)
+      domain(parent.owner).close?.(parent.state, false)
+      play = settleActivity(parent)
     }
   } catch (error) {
     for (let i = owners.length - 1; i >= 0; i--) {

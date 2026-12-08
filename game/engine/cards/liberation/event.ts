@@ -36,6 +36,49 @@ import {
   trashHand,
 } from '../shared/events.ts'
 
+const bahiaBandsModes = defineModes('bahia_bands', (g, p) => ({
+  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), effect: draw(R, 2) },
+  'install-at-a-1-credit-discount': {
+    ...labeled(msg('Install from your grip for 1₡ less')),
+    warning: () => g.runner.hand.some(t => g.canInstall(t, 1)) ? undefined : msg('Nothing to install'),
+    effect: function* (g) {
+      yield* bahiaInstall({ g })
+    },
+  },
+  'remove-1-tag': {
+    ...labeled(msg('Remove 1 tag')),
+    warning: () => g.runner.tags ? undefined : msg('No tags'),
+    effect: function* (g, p) {
+      yield* g.removeTags(1, p)
+    },
+  },
+  'get-4-credits-for-trashing': {
+    ...labeled(msg('4₡ for trash costs this run')),
+    effect: function* (g, p) {
+      g.store(p, 4)
+    },
+  },
+}))
+
+const privilegedAccessModes = defineModes('privileged_access', (g, p) => ({
+  'install-a-resource': {
+    ...labeled(msg('Install a resource from the heap for 2₡ less')),
+    warning: () => g.runner.discard.some(t => t.card.type === 'resource' && g.canInstall(t, 2)) ? undefined : msg('No eligible resource'),
+    effect: function* () {
+      yield* privilegedResource({ g })
+    },
+  },
+  'install-a-program': {
+    ...labeled(msg('Install a program from the heap')),
+    warning: () => g.runner.discard.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('No eligible program'),
+    effect: function* () {
+      yield* privilegedProgram({ g })
+    },
+  },
+}), {
+  first: () => msg('Choose the order. You can skip either install.'),
+})
+
 export const eventCards: Record<string, Definition> = {
   strike_fund: {
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
@@ -81,6 +124,7 @@ export const eventCards: Record<string, Definition> = {
     on: { success: orderAs('runnerDraw', draw(R, 5)) },
   },
   bahia_bands: {
+    modes: bahiaBandsModes,
     readsStackOnSuccess: () => true,
     creditFor: (_g, _p, k) => k === 'trash',
     play: freeRun,
@@ -117,6 +161,7 @@ export const eventCards: Record<string, Definition> = {
         : [],
   },
   privileged_access: {
+    modes: privilegedAccessModes,
     breachPreview: { from: 'archives' },
     canPlay: (g) => !hasTag(g),
     play: runAt('archives'),
@@ -407,49 +452,6 @@ const burnerPlacement = ask({ card: 'burner', choose: 'top-or-bottom-of-rd' },
     if (!list.length || placed) return
     return yield* chooseBurner({ g, list, placed: { piece: q, bottom: !!toBottom } })
   })
-
-const bahiaBandsModes = defineModes('bahia_bands', (g, p) => ({
-  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), effect: draw(R, 2) },
-  'install-at-a-1-credit-discount': {
-    ...labeled(msg('Install from your grip for 1₡ less')),
-    warning: () => g.runner.hand.some(t => g.canInstall(t, 1)) ? undefined : msg('Nothing to install'),
-    effect: function* (g) {
-      yield* bahiaInstall({ g })
-    },
-  },
-  'remove-1-tag': {
-    ...labeled(msg('Remove 1 tag')),
-    warning: () => g.runner.tags ? undefined : msg('No tags'),
-    effect: function* (g, p) {
-      yield* g.removeTags(1, p)
-    },
-  },
-  'get-4-credits-for-trashing': {
-    ...labeled(msg('4₡ for trash costs this run')),
-    effect: function* (g, p) {
-      g.store(p, 4)
-    },
-  },
-}))
-
-const privilegedAccessModes = defineModes('privileged_access', (g, p) => ({
-  'install-a-resource': {
-    ...labeled(msg('Install a resource from the heap for 2₡ less')),
-    warning: () => g.runner.discard.some(t => t.card.type === 'resource' && g.canInstall(t, 2)) ? undefined : msg('No eligible resource'),
-    effect: function* () {
-      yield* privilegedResource({ g })
-    },
-  },
-  'install-a-program': {
-    ...labeled(msg('Install a program from the heap')),
-    warning: () => g.runner.discard.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('No eligible program'),
-    effect: function* () {
-      yield* privilegedProgram({ g })
-    },
-  },
-}), {
-  first: () => msg('Choose the order. You can skip either install.'),
-})
 
 const meetingSearch = defineSearch('meeting_of_minds', R, ({ g, subtype }: { g: Game; subtype: 'virtual' | 'connection' }) => ({
   matches: q => q.card.type === 'resource' && g.subtype(q, subtype),

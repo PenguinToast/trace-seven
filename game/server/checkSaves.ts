@@ -1,39 +1,92 @@
 import { pathToFileURL } from 'node:url'
 import pg from 'pg'
-import { guestExpired } from '../protocol.ts'
+import { releaseNumber, version } from '../version.ts'
+import { expandArchive, isStored, readStored, unpack, verifyPosition, type ArchiveBase } from './boardStorage.ts'
 import { matchHistory } from './history.ts'
-import type { Match } from './model.ts'
-import { restoreGame } from './recording.ts'
+import { playableHistory, type Match } from './model.ts'
+import { legacyPlaybackOnly, restoreGame, restoreOffer, type Step } from './recording.ts'
+import { check } from './validation.ts'
 
-// Use a dedicated connection. A short snapshot keeps the head and its
-// ancestors consistent even if a player rewinds during the check.
-export async function checkSaves(db: pg.Client) {
+// The terminal result is a recording. Verify every decision the player can
+// return to, using the same decision projection and version gate as play.
+export async function checkLine(m: Match, line: Step[]) {
+  const scope = playableHistory(m)
+  if (!scope) return
+  check(line[0]?.rev === 0 && line.at(-1)?.rev === m.head)
+  check(m.version === version || (m.rulesRelease ?? 0) <= releaseNumber)
+  const path = scope.live ? line : line.slice(0, -1)
+  if (!path.length) return
+  if (isStored(path[0].frame)) {
+    let base: ArchiveBase | undefined
+    let result: 'unchanged' | 'refreshed' | undefined
+    for (const step of path) {
+      check(step.parent === (base?.rev ?? -1))
+      const saved = readStored(step.frame)
+      base = expandArchive(saved, step.rev, base)
+      if (!scope.includes(step.rev)) continue
+      if (!scope.live && base.state.playbackOnly) {
+        verifyPosition(base, saved)
+        continue
+      }
+      const game = restoreOffer(base, m, saved)
+      if (game.reissuedMenu) result = 'refreshed'
+      else result ??= 'unchanged'
+    }
+    return result
+  }
+  // Only genuinely pre-semantic recordings can lack an engine. A missing
+  // digest in a compact v2 position must never silently shorten preflight.
+  const rows = new Map<number, Step>()
+  let head: number | undefined
+  for (const step of path) {
+    if (!scope.live && legacyPlaybackOnly(unpack(step))) continue
+    check(step.parent === (head ?? -1))
+    rows.set(step.rev, step)
+    head = step.rev
+  }
+  if (head === undefined) return
+  const game = await restoreGame({ ...m, head }, [...rows.values()], async () => rows, { verifyAll: true })
+  return game.reissuedMenu ? 'refreshed' : 'unchanged'
+}
+
+// Keep a consistent view of one branch. Release the snapshot before
+// reconstructing an arbitrarily long game, even when a table is busy.
+async function snapshot(db: pg.Client, id: string) {
   const { timeline, frames } = matchHistory(db)
+  await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
+  try {
+    const { rows: [row] } = await db.query('SELECT data FROM matches WHERE id=$1', [id])
+    if (!row) return
+    const m: Match = JSON.parse(row.data)
+    if (!playableHistory(m)) return
+    check(m.id === id)
+    const path = await timeline(m)
+    const data = await frames(m, path.map(d => d.rev))
+    return { m, line: path.map(d => ({ ...d, frame: data.get(d.rev)!.frame })) }
+  } finally {
+    await db.query('ROLLBACK')
+  }
+}
+
+export async function checkSaves(db: pg.Client) {
   const counts = { unchanged: 0, refreshed: 0, blocked: 0 }
   let after = ''
   for (;;) {
-    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
-    try {
-      const { rows } = await db.query<{ id: string; data: string }>(
-        'SELECT id, data FROM matches WHERE id>$1 ORDER BY id LIMIT 16', [after],
-      )
-      if (!rows.length) return counts
-      for (const { id, data } of rows) {
-        after = id
-        try {
-          const m: Match = JSON.parse(data)
-          if (m.winner || m.heistAbandoned || m.replayExpired || guestExpired(m)) continue
-          if (m.id !== id) throw Error('Invalid save')
-          const game = await restoreGame(m, await timeline(m), revs => frames(m, revs), { verifyAll: true })
-          if (game.reissuedMenu) counts.refreshed++
-          else counts.unchanged++
-        } catch (error) {
-          if (error instanceof pg.DatabaseError) throw error
-          counts.blocked++
-        }
+    const { rows } = await db.query<{ id: string }>(
+      'SELECT id FROM matches WHERE id>$1 ORDER BY id LIMIT 64', [after],
+    )
+    if (!rows.length) return counts
+    for (const { id } of rows) {
+      after = id
+      try {
+        const data = await snapshot(db, id)
+        if (!data) continue
+        const result = await checkLine(data.m, data.line)
+        if (result) counts[result]++
+      } catch (error) {
+        if (error instanceof pg.DatabaseError) throw error
+        counts.blocked++
       }
-    } finally {
-      await db.query('ROLLBACK')
     }
   }
 }

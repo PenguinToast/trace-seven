@@ -3,20 +3,20 @@ import { pathToFileURL } from 'node:url'
 import type pg from 'pg'
 import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
-import { rewindBlock } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
   archiveStep, decodeUnpacked, expandArchive,
-  isStored, offerFingerprint, readStored, unpack, verifyPosition, type ArchiveBase,
+  isStored, offerFingerprint, readStored, unpack, type ArchiveBase,
 } from './boardStorage.ts'
 import { captureEngine, outstandingRules } from './engineState.ts'
 import { extraCaption } from './decisionCaptions.ts'
 import { hasLegacyReader } from './recordingRollout.ts'
 import { historicalMove } from './historicalMove.ts'
 import { promoteDecision } from './promoteReplays.ts'
-import { brief, type Match } from './model.ts'
-import { deal, moveFrom, restorePosition, type Move, type Recording } from './recording.ts'
+import { branchPath } from './history.ts'
+import { playableHistory, type Match } from './model.ts'
+import { deal, legacyPlaybackOnly, moveFrom, restoreOffer, restorePosition, type Move, type Recording } from './recording.ts'
 import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 
 type Row = {
@@ -42,7 +42,7 @@ async function snapshot(db: pg.Client, id: string) {
       FROM steps s LEFT JOIN decisions d USING (id,rev)
       WHERE s.id=$1 AND octet_length(s.frame)>0 ORDER BY s.rev`, [id])
     await db.query('COMMIT')
-    if (match && rows.length) return { match, rows }
+    if (match) return { match, rows }
   } catch (error) {
     await db.query('ROLLBACK')
     throw error
@@ -57,12 +57,10 @@ function sameJSON(a: unknown, b: unknown) {
 // A matching menu and recovery digest alone cannot prove the next
 // consequence retained its targets, controller, visibility or paid costs.
 // Re-encode against the same recorded boards, including on repeat runs.
-function reopen(base: ArchiveBase, match: Match) {
-  const game = restorePosition(base, match)
+function checkProgress(base: ArchiveBase, game: Game) {
   const restored = captureEngine(game, base.boards)
   if (!sameJSON(outstandingRules(base.state.engine!), outstandingRules(restored)))
     throw Error('Changed decision, transaction or outstanding effect')
-  return game
 }
 
 function currentOffer(game: Game, match: Match) {
@@ -88,22 +86,17 @@ function replay(m: Match, prior: Parent | undefined, fork: boolean, side: Row['s
 
 async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof totals>) {
   const match: Match = JSON.parse(snapshot.data)
-  if (match.id !== snapshot.id || !rows.some(row => row.rev === match.head)) throw Error('Missing recording head')
+  if (match.id !== snapshot.id) throw Error('Invalid recording identity')
+  const scope = playableHistory(match)
+  const changes = new Map<number, Change>()
+  if (!rows.length && !scope) return changes
+  if (!rows.some(row => row.rev === match.head)) throw Error('Missing recording head')
   const converted = isStored(rows[0].frame)
   if ((!converted || match.version !== version) && (match.rulesRelease ?? 0) > releaseNumber)
     throw Error('A newer rules release is required')
-  // A result does not necessarily close rewind. Preserve every ancestor
-  // of a live game and every v2 rewind target, including solved puzzles.
-  const live = !match.winner && !match.heistAbandoned
-  const path = new Set<number>()
-  if (live || (match.winner && !match.heistAbandoned && !rewindBlock(brief(match, 'corp')))) {
-    let next = match.head
-    for (let i = rows.length - 1; i >= 0; i--) if (rows[i].rev === next) {
-      path.add(next)
-      next = rows[i].parent
-    }
-  }
-  const changes = new Map<number, Change>()
+  // A result does not necessarily close rewind. A pinned report may share
+  // the prefix of this branch without being eligible for live recovery.
+  const path = new Set(scope && branchPath(rows.slice().reverse(), match.head).map(r => r.rev))
   // Rows are in revision order. Keep a parent only through its last retained
   // child. This expands the shared prefix of reported forks just once, while
   // a linear history needs only the preceding board and its original offer.
@@ -113,8 +106,7 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
 
   for (const row of rows) {
     const { rev, parent } = row
-    const protectedRow = path.has(rev)
-    const playable = protectedRow && (live || rev !== match.head)
+    const protectedRow = scope && path.has(rev)
     const prior = parents.get(parent)
     if (rev < 0 || (rev ? !prior || parent >= rev : parent !== -1))
       throw Error('Invalid recording ancestry')
@@ -136,16 +128,14 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
     if (stored) {
       if (row.key !== null || row.label !== null) throw Error('Redundant recorded decision')
       const base = expandArchive(stored, rev, prior?.base)
-      verifyPosition(base, stored)
-      if (live && playable && !base.state.engine) throw Error('Missing playable state')
-      if (playable && base.state.engine) {
-        // A rewind can select any playable ancestor. Reopen the recorded
-        // decision on repeat runs too. An older build may need a fresh offer.
-        const game = reopen(base, match)
-        if (currentOffer(game, match) !== stored.offer && stored.build === version)
-          throw Error('Changed playable position')
+      // Reading the recorded board verifies the row, even for an archive
+      // that can never return to play. A terminal head has no open decision.
+      const winner = base.boards.corp.winner
+      if (protectedRow && scope.includes(rev) && (scope.live || !base.state.playbackOnly)) {
+        const game = restoreOffer(base, match, stored)
+        checkProgress(base, game)
       }
-      if (!base.state.engine && !base.boards.corp.winner) playbackOnly++
+      if (!base.state.engine && !winner) playbackOnly++
       if (lastChild.has(rev)) parents.set(rev, { base, frame: row.frame })
       continue
     }
@@ -163,11 +153,17 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
     }
     record.caption = extraCaption(playback, move)
     const game = replay(match, prior, fork, row.side, move, record)
-    if (protectedRow && (live || source.formatVersion !== undefined) &&
-        (!game || game.winner !== (playable ? undefined : match.winner)))
+    // A raw, pre-semantic recording never had enough data to resume.
+    // Preserve that fact explicitly. A bad digest or a missing v2 engine
+    // must never be mistaken for an originally playback-only position.
+    const historical = legacyPlaybackOnly(source)
+    if (protectedRow && (scope.live || !historical) &&
+        (!game || game.winner !== (rev === match.head ? match.winner : undefined)))
       throw Error('Cannot verify live save, rewind target or recorded result')
-    if (!game && !record.frame.corp.winner) playbackOnly++
-    const { bytes, base: expected } = archiveStep(record, playback, rev, prior?.base, game)
+    const recordedOnly = !game && !record.frame.corp.winner
+    if (recordedOnly) playbackOnly++
+    const { bytes, base: expected } = archiveStep(record, playback, rev, prior?.base, game,
+      historical && recordedOnly ? true : undefined)
     const saved = readStored(bytes)
     const { frame, menu } = record
     const offerHash = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
@@ -176,13 +172,13 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
         saved.reversible !== frame.reversible)
       throw Error('Changed recovery metadata')
     const base = expandArchive(saved, rev, prior?.base)
-    verifyPosition(base, saved)
     if (!sameJSON(base, expected)) throw Error('Changed archived board')
     let restored: Game | undefined
     if (game && !game.winner) {
       // Compare live controls and hidden state against the verified legacy
       // execution. Historical board facts may legitimately differ by build.
-      restored = reopen(base, match)
+      restored = restorePosition(base, match)
+      checkProgress(base, restored)
       restored.copyLegacyAnswers(game)
       const current = currentOffer(game, match)
       if (!restored.matchesRecoveryDigest(record.digest) || current !== currentOffer(restored, match) ||
@@ -254,13 +250,17 @@ export async function backfillPlayback(db: pg.Client, { apply = false } = {}) {
     const stats = totals()
     let after = ''
     for (;;) {
-      const page = await db.query<{ id: string }>(`
-        SELECT id FROM matches m WHERE id>$1 AND EXISTS (SELECT 1 FROM steps s WHERE s.id=m.id)
-        ORDER BY id LIMIT 64`, [after])
+      // A missing opening must not disappear from the audit. For history
+      // already removed by retention, use the page's own consistent read
+      // instead of opening another transaction for every expired result.
+      const page = await db.query<{ id: string; version: string; empty: string | null }>(`
+        SELECT id,xmin::text AS version,
+          CASE WHEN NOT EXISTS (SELECT 1 FROM steps s WHERE s.id=m.id) THEN m.data END AS empty
+        FROM matches m WHERE id>$1 ORDER BY id LIMIT 64`, [after])
       if (!page.rows.length) return stats
-      for (const { id } of page.rows) {
+      for (const { id, version, empty } of page.rows) {
         after = id
-        const data = await snapshot(db, id)
+        const data = empty === null ? await snapshot(db, id) : { match: { id, version, data: empty }, rows: [] }
         if (!data) continue
         const { match, rows } = data
         stats.scanned += rows.length

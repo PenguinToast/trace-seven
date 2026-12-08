@@ -1,4 +1,4 @@
-import { reply, type Activity, mechanic, domainQuestion } from './effects.ts'
+import { reply, type Activity, type Position, mechanic, domainQuestion } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
@@ -505,6 +505,26 @@ type Trigger = { g: Match; concealed?: true } & (
   | { event: string; ordered: boolean; turnOrder?: TurnOrder }
 )
 
+// Read the occurrence that actually interrupted the parent. Looking any
+// deeper could attribute a nested payment or install to the wrong ability.
+export function directReactionEvent(child: Activity | undefined, { choice, selection }: Position): string | undefined {
+  if (!child) return choice.choose === 'trigger-order' ? (selection as { reactions: Reactions }).reactions.event : undefined
+  if (!('mechanic' in child.owner)) return
+  const state = child.state
+  switch (child.owner.mechanic) {
+    case 'trigger': {
+      const trigger = state as Trigger
+      return 'remaining' in trigger ? trigger.remaining.event : trigger.event
+    }
+    case 'reactions': return (state as { window: ReactionWindow }).window.event
+    case 'simultaneous': return (state as { matched: Matched }).matched.event
+    case 'reaction-window': {
+      const window = state as InterruptedWindow
+      return 'remaining' in window ? window.remaining.event : window.event
+    }
+  }
+}
+
 function enterReaction(data: Trigger, card: Piece, owner: Side) {
   const { g, concealed } = data
   const { event, ordered, turnOrder } = 'remaining' in data ? data.remaining : data
@@ -527,13 +547,17 @@ export function restoreReaction({ owner, state, control }: Activity) {
 
 const triggered = mechanic('trigger', function* (data: Trigger): Flow {
   const { g } = data
-  const remaining = 'remaining' in data ? data.remaining : undefined
-  if (g.run?.wouldEnd) return yield* interrupted.resolve({ g, remaining }, g.resolveEndRun())
+  if (g.run?.wouldEnd) {
+    const window = 'remaining' in data ? { g, remaining: data.remaining } : { g, event: data.event }
+    return yield* interrupted.resolve(window, g.resolveEndRun())
+  }
   g.check()
-  if (remaining) return yield* nextReaction(remaining)
+  if ('remaining' in data) return yield* nextReaction(data.remaining)
 }, ({ g }) => { g.resolving = g.resolving!.parent })
 
-const interrupted = mechanic('reaction-window', function* ({ g, remaining }: { g: Match; remaining?: Reactions }): Flow {
-  g.check()
-  if (remaining) return yield* nextReaction(remaining)
+type InterruptedWindow = { g: Match } & ({ remaining: Reactions } | { event: string })
+
+const interrupted = mechanic('reaction-window', function* (window: InterruptedWindow): Flow {
+  window.g.check()
+  if ('remaining' in window) return yield* nextReaction(window.remaining)
 })

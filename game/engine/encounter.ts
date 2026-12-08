@@ -183,14 +183,15 @@ const firing = mechanic('subroutine', function* (data: Fired): Flow {
 type Encounter = {
   g: Match; first?: boolean; cascade?: Resolution; offRun?: boolean
   passing?: Site; previousRun?: Run
-  outer?: Pick<Run, 'ice' | 'phase' | 'subs' | 'beforeSubs' | 'boosts'> & { bypass: number; noEtr: number }
+  outer?: Pick<Run, 'ice' | 'phase' | 'subs' | 'beforeSubs' | 'boosts'> & { bypass: number | null; noEtr: number | null }
 }
 
 export function* encounterIce(g: Match, ice: Piece, passing?: Site, previousRun?: Run): Flow {
   const standalone = !g.run || undefined
   const r = g.run ??= offRun(ice.server!)
   const outer = r.phase !== 'approach-ice' || r.ice !== ice
-    ? { ice: r.ice, phase: r.phase, subs: r.subs, beforeSubs: r.beforeSubs, boosts: r.boosts, bypass: r.flags.bypass, noEtr: r.flags.noEtr }
+    ? { ice: r.ice, phase: r.phase, subs: r.subs, beforeSubs: r.beforeSubs, boosts: r.boosts,
+        bypass: r.flags.bypass ?? null, noEtr: r.flags.noEtr ?? null }
     : undefined
   if (outer) {
     r.boosts = bag()
@@ -278,8 +279,10 @@ function* leaveEncounter({ g, outer, offRun, passing, previousRun }: Encounter):
     r.subs = outer.subs
     r.beforeSubs = outer.beforeSubs
     r.boosts = outer.boosts
-    r.flags.bypass = outer.bypass
-    r.flags.noEtr = outer.noEtr
+    if (outer.bypass === null) delete r.flags.bypass
+    else r.flags.bypass = outer.bypass
+    if (outer.noEtr === null) delete r.flags.noEtr
+    else r.flags.noEtr = outer.noEtr
     // CR 6.5.9d: change the underlying run's target immediately,
     // but finish every forced encounter before approaching it.
     if (!--r.flags.forcedDepth && r.flags.redirectAfterEncounter) {

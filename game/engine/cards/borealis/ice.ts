@@ -68,10 +68,8 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   anemone: {
-    rez: when(attacked, trashHandFor(
-      'anemone',
-      msg('Trash a card from HQ to do 2 net damage'), net(2),
-    )),
+    trashHQ: net(2),
+    rez: when(attacked, risk({ damage: 2 }, trashHandFor('anemone', msg('Trash a card from HQ to do 2 net damage')))),
     subs: [net(1)],
   },
   bathynomus: { strength: (g, p) => (p.server === 'archives' ? 3 : 0), subs: [net(3)] },
@@ -133,12 +131,10 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   hafrun: {
-    rez: when(
-      attacked,
-      trashHandFor('hafrun', msg('Trash a card to disable a breaker during this run'), function* (g, p) {
-        return yield* hafrunBlockProgramTarget({ g, p })
-      }),
-    ),
+    trashHQ: function* (g, p) {
+      return yield* hafrunBlockProgramTarget({ g, p })
+    },
+    rez: when(attacked, trashHandFor('hafrun', msg('Trash a card to disable a breaker during this run'))),
     subs: [end],
   },
   vampyronassa: {

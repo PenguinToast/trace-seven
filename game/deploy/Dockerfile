@@ -36,7 +36,7 @@ COPY --from=media /export/ /
 
 FROM dependencies AS source
 COPY --link --exclude=public --exclude=deploy --exclude=server --exclude=server.ts \
-    --exclude=tests/server game/ ./
+    --exclude=tests/recovery --exclude=tests/server game/ ./
 
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
@@ -44,6 +44,7 @@ FROM source AS checked
 COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
 COPY --link game/tests/server/ ./tests/server/
+COPY --link game/tests/recovery/ ./tests/recovery/
 # The voice check reads the recorded clips. Other static files are runtime inputs.
 RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public/voice \
     npm run check
@@ -51,7 +52,7 @@ RUN --mount=type=bind,source=game/public/voice,target=/srv/netrunner/game/public
 FROM source AS build
 COPY --link --from=media /export/media-manifest.json /tmp/trace7-media-manifest.json
 COPY --link game/server/mediaManifest.ts game/server/obligations.ts game/server/positionSchema.ts \
-    game/server/progressSchema.ts game/server/progressContracts.json ./server/
+    game/server/progressSchema.ts game/server/resolutionChecks.ts game/server/progressContracts.json ./server/
 COPY --link game/public/trace-seven.webmanifest ./public/
 COPY --link game/deploy/media-paths.mjs ./deploy/
 COPY --link library/raw/netrunnerdb-cards.json library/raw/netrunnerdb-rulings.json ../library/raw/
@@ -111,14 +112,16 @@ FROM release AS integration
 ENV TRACE7_MEDIA_MODE=packed
 COPY --link --from=media /export/objects/ ./media-objects/
 COPY --link game/tests/server/ ./tests/server/
+COPY --link game/tests/recovery/ ./tests/recovery/
 COPY --link game/tests/rulings/corpRulingsHelpers.ts ./tests/rulings/
 # Exercise the private resume codec with the same runtime and packaged
 # dependencies that will serve the next move. These tests need no database.
-RUN bun test --no-env-file --no-install --isolate ./tests/server/position.test.ts \
+# A complete Heist history cold-loads and plays 167 prefixes in one test.
+RUN bun test --no-env-file --no-install --isolate --timeout 30000 ./tests/server/position.test.ts \
     ./tests/server/priorOutcomes.test.ts ./tests/server/printedRules.test.ts \
-    ./tests/server/obligations.test.ts ./tests/server/continuations.test.ts
+    ./tests/server/obligations.test.ts ./tests/server/continuations.test.ts ./tests/server/frozenPositions.test.ts
 # The network test opens compressed replies with the browser's replay decoder.
-COPY --link game/ui/table/replayFile.ts ./ui/table/
+COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts ./ui/table/
 # Keep Node and npm ws private to the integration clients.
 COPY --link --from=base /usr/local/bin/node ./tests/server/node
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/

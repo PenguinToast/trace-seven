@@ -66,9 +66,9 @@ test('the contracts reject missing and inconsistent progress before a later pare
   const g = deal(match)
   const p = g.corp.hand[0]
   const owner = { card: 'humanoid_resources' }
-  validateProgress(owner, { g, p, installations: 1, accepted: true })
-  assert.throws(() => validateProgress(owner, { g, p, installations: 1 }), /progress/)
-  assert.throws(() => validateProgress(owner, { g, p, installations: 0, accepted: true }), /install count/)
+  validateProgress(owner, { g, p, installations: 1 })
+  assert.throws(() => validateProgress(owner, { g, p }), /progress/)
+  assert.throws(() => validateProgress(owner, { g, p, installations: 3 }), /progress/)
   assert.throws(() => validateProgress({ card: 'mitosis' }, { g, p, targets: [] }), /progress/)
   assert.throws(() => validateProgress({ mechanic: 'draw' }, { g, drawing: 'individual', side: 'runner' }), /progress/)
   assert.throws(() => validateSelection({ card: 'mitosis', choose: 'install-card' }, { g, targets: [p.uid] }), /progress/)
@@ -76,7 +76,7 @@ test('the contracts reject missing and inconsistent progress before a later pare
   validateSelection(bid, { g, p, outerBids: { corp: 0, runner: 2 } })
   assert.throws(() => validateSelection(bid, { g, p, outerBids: { corp: 0 } }), /runner/)
   assert.throws(() => validateProgress({ mechanic: 'psi' },
-    { g, p, outerBids: { corp: 1, runner: 3 }, corpPaid: false }), /0\/1\/2/)
+    { g, p, outerBids: { corp: 1, runner: 3 }, paid: 'neither' }), /0\/1\/2/)
 })
 
 test('distinct actions keep the original copy and mode even when the source returns to a private zone', () => {

@@ -1,7 +1,7 @@
 import type { CardContext } from '../../api.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, labeled, msg, type Message } from '../../messages.ts'
-import { orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 
 export const C = 'corp'
 
@@ -78,12 +78,9 @@ export function* install(
 }
 
 type Trap = CardContext & { print: 'byte' | 'behold' | 'cerebral_overwriter' }
-const traps = new Map<Trap['print'], Effect>()
-const ambush = mechanic('ambush', ({ g, p, print }: Trap) => traps.get(print)!(g, p))
+const ambush = mechanic('ambush', ({ g, p, print }: Trap) => registry[print].ambush!(g, p))
 
-export const paidTrap = (print: Trap['print'], cost: number, consequence: Effect): Effect => {
-  if (traps.has(print)) throw Error('Duplicate ambush ' + print)
-  traps.set(print, consequence)
+export const paidTrap = (print: Trap['print'], cost: number): Effect => {
   const payment = reply(function* (data: CardContext, pay: boolean): Flow {
     if (pay) return yield* ambush.resolve({ ...data, print }, data.g.fund(C, cost))
   })

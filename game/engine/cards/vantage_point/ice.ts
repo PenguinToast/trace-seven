@@ -11,7 +11,6 @@ import * as corpTiming from '../shared/corpTiming.ts'
 import {
   attacked,
   bounce,
-  chain,
   click,
   counter,
   defenses,
@@ -28,7 +27,6 @@ import {
   payEnd,
   payOr,
   purge,
-  selfTrash,
   swapIce,
   tag,
   trash,
@@ -160,10 +158,12 @@ export const iceCards: Record<string, Definition> = {
       risk({ damagePerTag: true, tag: true }, function* (g, p) {
         const amount = g.runner.tags
         if (amount) {
-          return yield* vicsekRule.resolve({ g, amount }, g.damage(amount, 'net', p))
+          return yield* vicsekRule.resolve({ g, arrow: 1, amount }, g.damage(amount, 'net', p))
         }
       }),
-      chain({ print: 'vicsek', arrow: 2 }, tag(), selfTrash),
+      risk({ tag: true, selfTrash: true }, function* (g, p) {
+        return yield* vicsekRule.resolve({ g, p, arrow: 2 }, g.tag(1))
+      }),
     ],
   },
   grubber: {
@@ -283,8 +283,10 @@ const lionsmaneJackOut = ask({ card: 'lionsmane', choose: 'jack-out-or-suffer-da
     else yield* g.damage(2, 'net', p)
   })
 
-const vicsekRule = cardRule('vicsek', function* ({ g, amount }: { g: Game; amount: number }): Flow {
-  yield* g.tag(amount)
+type Vicsek = { g: Game; arrow: 1; amount: number } | (CardContext & { arrow: 2 })
+const vicsekRule = cardRule('vicsek', function* (state: Vicsek): Flow {
+  if (state.arrow === 1) return yield* state.g.tag(state.amount)
+  return yield* state.g.trash(state.p)
 })
 
 const letheCard = ask({ card: 'lethe', choose: 'move-from-archives-to-rd' },

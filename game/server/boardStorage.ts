@@ -24,7 +24,9 @@ export const storageVersion = 3
 const signature = Buffer.from([0x54, 0x37, storageVersion])
 const seats = ['corp', 'runner', 'omni', 'spectator'] as const
 type Boards = { corp: Board; runner: Board; omni?: Board; spectator?: Board }
-type Position = { facts: Facts; engine?: EngineImage }
+// Only nonterminal legacy boards without saved decisions may omit playable
+// state on a rewindable branch. Keep the distinction through repeated previews.
+type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true }
 export type ArchiveBase = { rev: number; boards: Boards; state: Position }
 export type Archived = {
   formatVersion: typeof storageVersion
@@ -71,14 +73,19 @@ function ordered(value: unknown): unknown {
   return Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]))
 }
 
-// Deltas can reinsert fields in a different order. Hash the materialized
-// position, including the pending effects and historical visibility.
-function positionHash(state: Position) {
-  return createHash('sha256').update(JSON.stringify(state, (_key, value) => ordered(value))).digest('base64url')
+type Header = Omit<Archived, 'hash' | 'delta'>
+
+// One checksum catches reconstruction and attribution mistakes. PostgreSQL
+// is trusted. Nothing mutable on the match (sharing, retention, head) enters
+// the digest. Canonicalize once, after expanding any row-local bid reference.
+function positionHash(rev: number, state: Position, header: Header) {
+  const { formatVersion, base, build, playback, caption, offer, reversible } = header
+  const record = { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
+  return createHash('sha256').update(JSON.stringify(record, (_key, value) => ordered(value))).digest('base64url')
 }
 
 export function verifyPosition(base: ArchiveBase, saved: Archived) {
-  check(positionHash(base.state) === saved.hash, broken)
+  check(positionHash(base.rev, base.state, saved) === saved.hash, broken)
 }
 
 // A build can change the price or order of an unchosen option without
@@ -100,11 +107,15 @@ export function archiveBase(frame: Frame, rev: number): ArchiveBase {
   return { rev, boards, state: { facts: captureFacts(boards) } }
 }
 
-export function archiveStep(record: Recording, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game) {
+export function archiveStep(record: Recording, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
   const { frame, menu, build, caption } = record
   check((rev === 0) === (playback.kind === 'opening') &&
     (rev === 0 ? !previous : previous && previous.rev < rev), broken)
   const base = archiveBase(frame, rev)
+  if (playbackOnly) {
+    check(!game && !frame.corp.winner, broken)
+    base.state.playbackOnly = true
+  }
   if (game && !game.winner) {
     // Legacy matches stay on their original writer through atomic conversion.
     // A delta must never silently install a new engine snapshot mid-branch.
@@ -114,8 +125,9 @@ export function archiveStep(record: Recording, playback: PlaybackMove, rev: numb
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
   const wire = playback.kind === 'bid' && base.state.engine
     ? { ...base.state, engine: linkBid(base.state.engine, playback) } : base.state
-  const bytes = compress({ formatVersion: storageVersion, build, playback, caption, offer, reversible: frame.reversible,
-    base: previous?.rev, hash: positionHash(base.state), delta: stateDelta(previous?.state, wire) })
+  const header: Header = { formatVersion: storageVersion, build, playback, caption, offer,
+    reversible: frame.reversible, base: previous?.rev }
+  const bytes = compress({ ...header, hash: positionHash(rev, base.state, header), delta: stateDelta(previous?.state, wire) })
   return { bytes, base }
 }
 
@@ -126,10 +138,12 @@ export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBa
   check(state.facts && (!rev || !state.engine || previous?.state.engine), broken)
   // A seek or cold restore can cross many positions. Only project the
   // requested ones and never retain earlier bases in the lazy getter.
-  return materialize(rev, state, saved.hash)
+  check(state.playbackOnly === undefined || (state.playbackOnly === true && !state.engine), broken)
+  const { hash, delta, ...header } = saved
+  return materialize(rev, state, hash, header)
 }
 
-function materialize(rev: number, state: Position, hash: string): ArchiveBase {
+function materialize(rev: number, state: Position, hash: string, header: Header): ArchiveBase {
   let boards: Boards | undefined
   return {
     rev, state,
@@ -137,7 +151,7 @@ function materialize(rev: number, state: Position, hash: string): ArchiveBase {
       if (!boards) {
         // Playback authorizes a single perspective, so a corrupt visibility
         // mask must fail before any projection leaves this reader.
-        check(positionHash(state) === hash, broken)
+        check(positionHash(rev, state, header) === hash, broken)
         const projected = projectFacts(state.facts)
         check(projected.corp && projected.runner &&
           Object.keys(state.facts.board).every(key => boardFields.has(key)), broken)
@@ -198,7 +212,9 @@ function recording(saved: Archived, { boards }: ArchiveBase): Recording {
 // Follow actual parents, including pinned forks and gaps after rewind.
 // A previously materialized parent stops the walk. Legacy rows contain
 // their whole frame, so an unconverted prefix needs only its last row.
-async function readBatch(db: Client, id: string, revisions: number[], cached?: ArchiveBase, basesOnly = false) {
+async function readBatch(db: Client, id: string, revisions: number[], {
+  cached, basesOnly, rewindTo,
+}: { cached?: ArchiveBase; basesOnly?: boolean; rewindTo?: number } = {}) {
   const records = new Map<number, Recording>()
   if (!revisions.length) return { records, base: cached }
   const { rows } = await db.query<Row>(`
@@ -225,9 +241,11 @@ async function readBatch(db: Client, id: string, revisions: number[], cached?: A
       const saved = readStored(row.frame)
       check(rev === 0 ? parent === -1 : saved.base === parent, broken)
       base = expandArchive(saved, rev, bases.get(parent))
+      if (rev === rewindTo) check(base.state.engine, broken)
       if (wanted) records.set(rev, recording(saved, base))
     } else {
       const record = decode(row)
+      if (rev === rewindTo) check(record.digest && record.build && record.menu, broken)
       base = archiveBase(record.frame, rev)
       if (wanted) records.set(rev, record)
     }
@@ -238,8 +256,8 @@ async function readBatch(db: Client, id: string, revisions: number[], cached?: A
   return { records, base }
 }
 
-export async function readRecordings(db: Client, id: string, revisions: number[]) {
-  return (await readBatch(db, id, revisions)).records
+export async function readRecordings(db: Client, id: string, revisions: number[], options?: { rewindTo: number }) {
+  return (await readBatch(db, id, revisions, options)).records
 }
 
 // A reader belongs to one branch. Carry its last board across SQL batches
@@ -247,7 +265,7 @@ export async function readRecordings(db: Client, id: string, revisions: number[]
 export function recordingReader(db: Client, id: string) {
   let base: ArchiveBase | undefined
   return async (revisions: number[]) => {
-    const batch = await readBatch(db, id, revisions, base)
+    const batch = await readBatch(db, id, revisions, { cached: base })
     base = batch.base
     return batch.records
   }
@@ -256,7 +274,7 @@ export function recordingReader(db: Client, id: string) {
 // Recover the exact recorded parent. A new engine can project different
 // facts after a rules update, even when its private state digest agrees.
 export async function readArchiveBase(db: Client, id: string, rev: number, cached?: ArchiveBase) {
-  const { base } = await readBatch(db, id, [rev], cached, true)
+  const { base } = await readBatch(db, id, [rev], { cached, basesOnly: true })
   check(base?.rev === rev, broken)
   return base
 }

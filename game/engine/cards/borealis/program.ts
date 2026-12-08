@@ -25,7 +25,6 @@ import {
   first,
   ice,
   is as rigIs,
-  program,
   runCredit,
   sabotage,
   place,
@@ -262,21 +261,9 @@ const ngaRule = cardRule('nga',
 
 type WorldTree = { g: Game; p: Piece; type?: string; old: Piece }
 
-const worldTreeRule = cardRule('world_tree',
-  function* (state: WorldTree): Flow {
-    const { g } = state
-    if (g.memory() > g.maxMemory())
-      return yield* worldTreeProgramTarget(state)
-    yield* replaceWorldTreeCard(state)
-  })
-
-const worldTreeProgramTarget = ask({ card: 'world_tree', choose: 'program-to-trash-for-memory' },
-  ({ g, p }: WorldTree) => g.pick('runner', msg('Free memory · Trash a program'),
-    g.rig.filter(program), false, p, { purpose: 'trash' }),
-  function* (state, over?: Piece): Flow {
-    if (over) return yield* worldTreeRule.resolve(state, state.g.trash(over))
-    yield* replaceWorldTreeCard(state)
-  })
+// The trash window enforces memory (including the minimal-set rule)
+// before granting priority or returning to this ability.
+const worldTreeRule = cardRule('world_tree', (state: WorldTree) => replaceWorldTreeCard(state))
 
 const replaceWorldTreeCard = searchAndInstall('world_tree', ({ g, p, type, old }: WorldTree) => ({
   cards: g.runner.deck.filter(t => type === t.card.type), discount: 3, source: p,

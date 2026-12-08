@@ -105,10 +105,6 @@ export function validateProgress(owner: Owner, data: Data) {
     return
   }
   check(contracts.cards, owner.card, data)
-  if (owner.card === 'humanoid_resources' && 'installations' in data) {
-    const { installations, accepted } = data
-    expect(installations >= Number(accepted) && installations < 2 + Number(accepted), 'direct install count')
-  }
   if (owner.card === 'mitosis')
     expect(data.targets.length <= 1 && !data.targets.includes(data.installed), 'installed Mitosis targets')
 }
