@@ -729,12 +729,12 @@ The [release client](deploy/push_release.py) exchanges the issuer credential for
 
 ### Production monitoring
 
-The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. Tailnet operators can open either dashboard directly.
+The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. Tailnet operators can open either dashboard directly. Expand a section below the summary for details. Dashboard links carry over the time range.
 
 | Dashboard | Definition | Coverage |
 | --- | --- | --- |
-| [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, rollout, HTTP, WebSocket admission and disconnects, queue load, container pressure, PostgreSQL allocation, estimated live and reusable space, daily growth, disk headroom and backups |
-| [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers, errors, save recovery and WebSocket latency and counts by operation |
+| [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, rollout, HTTP, WebSocket admission and disconnects, queue load, container pressure, PostgreSQL storage and daily growth by table, disk headroom and backups |
+| [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers, errors, save recovery and WebSocket counts, mean and p95 by release and operation |
 
 Edit these JSON files to change a panel or its Prometheus query. Preserve each dashboard's `uid` so bookmarks keep working. The raw and long-term Prometheus datasource UIDs are `trace7-prometheus` and `trace7-prometheus-longterm`.
 
