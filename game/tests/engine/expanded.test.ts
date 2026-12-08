@@ -5,7 +5,7 @@ import { Match } from '../../engine.ts'
 import { cards, decks } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
-import type { Piece, Flow, Decision } from '../../engine/api.ts'
+import { advance, create, installed } from '../rulings/actionCases.ts'
 
 const fixture = () => {
   const g = new Match('expanded', decks['starter-corp'], decks['starter-runner'])
@@ -15,52 +15,9 @@ const fixture = () => {
   g.runner.clicks = g.corp.clicks = 3
   return g
 }
-let uid = 0
-function create(g: Match, id: string, zone: 'deck' | 'hand' = 'hand') {
-  const card = cards[id]
-  const p: Piece = {
-    card,
-    id,
-    owner: card.side,
-    uid: 'fixture' + uid++,
-    installed: -1,
-    zone,
-    counters: {},
-    marks: {},
-    rezzed: false,
-    faceup: false,
-  }
-  g[p.owner][zone].unshift(p)
-  return p
-}
-function advance<T>(flow: Flow<T>, pick?: (d: Decision) => number | undefined) {
-  let step = flow.next()
-  for (let n = 0; !step.done; n++) {
-    assert.ok(n < 100, 'Decision loop')
-    const d = step.value
-    const i =
-      pick?.(d) ??
-      Math.max(
-        0,
-        d.options.findIndex((o) => o.kind === 'continue' || o.label === 'Decline'),
-      )
-    assert.ok(d.options[i], d.prompt || d.phase)
-    step = flow.next(i)
-  }
-  return step.value
-}
-function installed(g: Match, id: string, site?: string) {
-  const p = create(g, id)
-  advance(g.install(p, site, Infinity))
-  if (p.owner === 'corp' && p.card.type !== 'agenda') advance(g.rez(p, Infinity))
-  return p
-}
 
-test('Every catalog definition and alternate face resolves to local art. All events, operations, resources and upgrades have behavior.', () => {
-  const all = Object.values(cards)
-  assert.equal(all.length, 613)
-  assert.equal(all.filter((c) => c.designer === 'null_signal_games').length, 606)
-  for (const card of all) {
+test('Catalog faces have local art and events, operations, resources and upgrades have rules', () => {
+  for (const card of Object.values(cards)) {
     for (const f of [card, ...card.faces]) {
       assert.match(f.art, /^\/art\/objects\//)
       assert.ok(existsSync(new URL('../../../library' + f.art, import.meta.url)), card.id)

@@ -3,14 +3,14 @@ import test from 'node:test'
 import { choose } from '../../ai.ts'
 import { agenda } from '../rulings/corpRulingsHelpers.ts'
 import { add, fire, fixture, play, rez, run, type Answer } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function corpDecision(g: ReturnType<typeof fixture>): Answer {
   const list: Record<string, number> = {}
   for (const t of [...g.corp.deck, ...g.corp.hand, ...g.corp.discard, ...g.corp.scored, ...g.servers.flatMap(s => [...s.root, ...s.ice])])
     list[t.id] = (list[t.id] ?? 0) + 1
   return d => {
-    g['current'] = d
-    const v = g.project('corp')
+    const v = decisionView(g, d)
     v.decklist = list
     const key = choose(v, 'hard', {}, { sure_gamble: 8 })
     return v.actions.findIndex(a => a.key === key)

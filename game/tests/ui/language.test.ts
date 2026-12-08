@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs'
+import { pack } from './languagePack.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
@@ -11,17 +11,14 @@ import { artworkFor } from '../../ui/cards/artwork.ts'
 import { identityName } from '../../ui/cards/names.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
-import { cardAlias, cardName, msg } from '../../engine/messages.ts'
-import { language as createLanguage, type Catalog } from '../../ui/i18n/translator.ts'
+import { cardAlias, cardName, english, joinMessages, msg } from '../../engine/messages.ts'
+import { language as createLanguage } from '../../ui/i18n/translator.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
+import { damageCalculationMessage } from '../../ui/table/damageCalculation.ts'
+import { resourceLabel } from '../../ui/table/feedbackText.ts'
 import { text } from '../../ui/symbols.ts'
 import { changeClicks, gain } from '../../engine/logMessages.ts'
-
-function pack(locale: typeof translated[number]) {
-  const catalog: Catalog = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
-  return createLanguage(locale, catalog)
-}
 
 test('An explicit language wins over browser preferences, including regional Chinese scripts', () => {
   assert.equal(preferredLocale('en', ['fr-CA']), 'en')
@@ -107,7 +104,8 @@ test('Seats resolve the same card independently without exposing a hidden or dif
   assert.notEqual(original.text, local.text)
 })
 
-test('Every face has exactly one title source and follows the localized printing when available', () => {
+test('Each translated face has one title source and preserves costs and symbols in the current rules', () => {
+  const marks = (s: string) => s.match(/\[[\w-]+\]|\d+|[→•♦]/g)?.sort() ?? []
   const sheets: Record<string, Record<string, string>> = printedTitles
   const titles: Record<string, Record<string, string>> = gameTitles
   const publisher: Record<string, Record<string, { title?: string; text?: string; alias?: string }>> = translations
@@ -117,6 +115,7 @@ test('Every face has exactly one title source and follows the localized printing
     const missing = new Set(Object.keys(titles[locale] ?? {}))
     for (const card of Object.values(cards)) {
       const local = language.card(card)
+      if (card.set !== 'heist') assert.notEqual(local.text, card.text, locale + ' ' + card.id)
       for (const [i, face] of [card, ...card.faces].entries()) {
         const key = card.code + (i ? '/' + i : '')
         const title = i ? local.faces[i - 1].title : local.title
@@ -127,6 +126,13 @@ test('Every face has exactly one title source and follows the localized printing
         missing.delete(key)
         assert.equal(language.title({ id: card.id, face: i }), title)
         assert.equal(language.names(face.title), title)
+        // Older printings may spell out numbers. Compare the current rules separately.
+        if (card.set === 'heist') continue
+        const label = locale + ' ' + face.title
+        const current = language.rules(face.text)
+        assert.notEqual(current, face.text, label)
+        assert.deepEqual(marks(current), marks(face.text), label)
+        assert.equal(current.split('\n').length, face.text.split('\n').length, label)
       }
     }
     assert.deepEqual([...missing], [], locale)
@@ -224,15 +230,6 @@ test('Only known action slots are translated and localized words cannot become l
   assert.equal(text('+1 crédit · 2 crèdits · 3 cr'), '+1 crédit · 2 crèdits · 3 credits')
 })
 
-test('Localized log captions require a public card or server slot and preserve the original event', () => {
-  const language = pack('es')
-  const play = legacyLog('corp plays Hedge Fund')
-  assert.equal(displayLog(play, language).map(p => p.text).join(''), 'La Corp juega Fondos de Riesgo')
-  assert.equal(play.raw, 'corp plays Hedge Fund')
-  const hidden = legacyLog('Corp installs ice protecting HQ')
-  assert(!displayLog(hidden, language).some(p => p.kind === 'card'))
-})
-
 test('Message arguments remain literal after reordering, including in the English fallback', () => {
   const name = '$& $$ $1 {n}'
   const key = '{name} picked {n} · {name} {launch}'
@@ -272,13 +269,21 @@ test('A prompt can move amounts and targets but cannot drop, duplicate or invent
     assert.equal(t(source), source)
 })
 
-test('Each language keeps printed costs and public log links without revealing hidden cards', () => {
+test('Translated effects and logs keep printed subroutines, costs and public links without revealing hidden cards', () => {
+  const play = legacyLog('corp plays Hedge Fund')
+  assert.equal(displayLog(play, pack('es')).map(p => p.text).join(''), 'La Corp juega Fondos de Riesgo')
+  assert.equal(play.raw, 'corp plays Hedge Fund')
   const played = legacyLog('Corp rezzes Palisade for 3 credits')
   const hidden = legacyLog('Corp installs ice protecting HQ')
   for (const locale of translated) {
     const language = pack(locale)
     const { t } = language
+    const rule = 'Give the Runner 1 tag. Trash this ice.'
+    const printed = language.t('[subroutine] ' + rule).replace(/^\[subroutine\]\s*/, '')
+    assert.notEqual(printed, rule, locale)
+    assert.equal(language.translate(msg('↳ {0}', msg(rule))), '↳ ' + printed, locale)
     const effect = 'Ice −1 strength · spend a virus'
+    assert.equal(language.translate(joinMessages([cardAlias('Leech'), msg(effect)])), language.card(cards.leech).title + ' · ' + language.t(effect), locale)
     const automatic = displayLog(legacyLog(effect + ' · Tithe'), language)
     assert.equal(automatic.slice(0, -1).map(p => p.text).join(''), t(effect) + ' · ')
     assert.equal(automatic.at(-1)?.id, 'tithe')
@@ -289,20 +294,27 @@ test('Each language keeps printed costs and public log links without revealing h
     assert(!safe.some(p => p.kind === 'card' || p.id))
     assert.notEqual(safe.map(p => p.text).join(''), 'Corp installs ice protecting HQ')
     assert.equal(safe.find(p => p.kind === 'server')?.text, t('HQ'))
-    // Some published printings spell out numbers or express a condition
-    // differently. Check the game's current rules independently of the print.
-    const marks = (s: string) => s.match(/\[[\w-]+\]|\d+|[→•♦]/g)?.sort() ?? []
-    for (const card of Object.values(cards)) {
-      if (card.set === 'heist') continue
-      for (const face of [card, ...card.faces]) {
-        const label = locale + ' ' + face.title
-        const current = language.rules(face.text)
-        assert.notEqual(current, face.text, label)
-        assert.deepEqual(marks(current), marks(face.text), label)
-        assert.equal(current.split('\n').length, face.text.split('\n').length, label)
-      }
-      assert.notEqual(language.card(card).text, card.text, locale + ' ' + card.id)
-    }
   }
   assert.equal(played.raw, 'Corp rezzes Palisade for 3 credits')
+})
+
+test('Optional run consequences and receipts keep their prices, copy numbers and payment source', () => {
+  const lang = pack('zh-Hant')
+  const question = msg('Run {0} again for free?', msg('Archives'))
+  const warning = msg('Bypass {0} if you encounter it again.', cardAlias('Kessleroid'))
+  assert.doesNotMatch(lang.translate(question), /[a-zA-Z]|\{\d+\}/)
+  assert.equal(lang.translate(joinMessages([question, warning], ' ')), lang.translate(question) + ' ' + lang.translate(warning))
+  const payment = resourceLabel({
+    side: 'runner', kind: 'storedCredits', source: 'Install', reason: 'paid', amount: -2, bank: 'Sure Gamble #2',
+    bankMessage: msg('{0} #{1}', cardAlias('Sure Gamble'), 2),
+  }, false, lang)
+  assert.ok(payment.includes('−2₡'))
+  assert.ok(payment.includes(lang.card(cards.sure_gamble).title + ' #2'))
+  const formula = damageCalculationMessage({
+    kind: 'damage', type: 'net', amount: 2, lethal: false, lost: [],
+    formula: { base: 1, bonus: 3, reason: 'power spent' },
+  })!
+  assert.equal(english(formula), '1 base + 3 from power spent − 2 prevented')
+  assert.deepEqual(lang.translate(formula).match(/\d+|[+−]/g), ['1', '+', '3', '−', '2'])
+  assert.doesNotMatch(lang.translate(formula), /[a-zA-Z]/)
 })

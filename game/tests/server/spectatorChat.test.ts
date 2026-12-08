@@ -1,36 +1,21 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { RawData } from 'ws'
 import type { RoomInfo, Snapshot, SpectatorRoom } from '../../protocol.ts'
 import { appendChat } from '../../server/chat.ts'
 import type { Room } from '../../server/model.ts'
 import { accountNodes } from './publicServer.ts'
-import { localServer, session, type Peer } from './testServer.ts'
+import { localServer, nextPush, nextRevision, session, viewingClosed, type Peer } from './testServer.ts'
 
-type Push = { rooms?: RoomInfo[]; spectatorRoom?: SpectatorRoom; snapshot?: Snapshot; viewingClosed?: string }
-
-// Observe unsolicited pushes, including those to a different replica at the same game revision.
-function next<T>(peer: Peer, select: (event: Push) => T | undefined) {
-  return new Promise<T>(resolve => {
-    function receive(data: RawData) {
-      const value = select(JSON.parse(data.toString()))
-      if (value === undefined) return
-      peer.ws.off('message', receive)
-      resolve(value)
-    }
-    peer.ws.on('message', receive)
-  })
-}
 async function follow(peer: Peer, room: string) {
-  const initial = next(peer, e => e.spectatorRoom?.id === room ? e.spectatorRoom : undefined)
+  const initial = nextPush(peer.ws, e => e.spectatorRoom?.id === room ? e.spectatorRoom : undefined)
   await peer.send('followSpectators', { room, watch: true })
   return initial
 }
 function line(peer: Peer, match: string, text: string) {
-  return next(peer, ({ snapshot: s }) => s?.brief.id === match && s.chat?.at(-1)?.text === text ? s : undefined)
+  return nextPush(peer.ws, ({ snapshot: s }) => s?.brief.id === match && s.chat?.at(-1)?.text === text ? s : undefined)
 }
 function waitingLine(peer: Peer, room: string, text: string) {
-  return next(peer, e => e.rooms?.find(r => r.id === room && r.chat?.at(-1)?.text === text)?.chat?.at(-1))
+  return nextPush(peer.ws, e => e.rooms?.find(r => r.id === room && r.chat?.at(-1)?.text === text)?.chat?.at(-1))
 }
 
 test('a busy audience cannot prevent the players from chatting', () => {
@@ -82,7 +67,7 @@ test('public waiting chat requires a signed-in follower and limits duplicate and
     await assert.rejects(other.send('spectatorChat', { room, text: 'Seventh' }))
     const listener = await right.peer('listener')
     assert.equal((await follow(listener, room)).lines.length, 6)
-    const closed = next(listener, e => e.spectatorRoom?.closed ? e.spectatorRoom : undefined)
+    const closed = nextPush(listener.ws, e => e.spectatorRoom?.closed ? e.spectatorRoom : undefined)
     await host.send('leave', { room })
     assert.deepEqual(await closed, { id: room, lines: [], closed: true })
     assert.deepEqual(seen, [])
@@ -111,7 +96,7 @@ test('invite-only spectator chat follows the invitation into play and starts fre
     })
     await follow(viewer, room)
     const n = await viewer.send('spectatorChat', { room, text: 'Good luck' })
-    const handoff = next(viewer, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
+    const handoff = nextPush(viewer.ws, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
     for (const p of [host, runner]) await p.send('ready', { room, ready: true, spectators: true })
     const { match } = await host.send('inspect', { room })
     const { watch, move, stamp } = session(match)
@@ -157,7 +142,7 @@ test('a private listing grants shared chat without the invitation, with live upd
     const toSeat = waitingLine(host, room, 'Hello')
     await viewer.send('spectatorChat', { room: id, text: 'Hello' })
     assert.equal((await toSeat).name, 'viewer')
-    const toViewer = next(viewer, e => e.spectatorRoom?.lines.find(l => l.text === 'Welcome'))
+    const toViewer = nextPush(viewer.ws, e => e.spectatorRoom?.lines.find(l => l.text === 'Welcome'))
     await host.send('roomChat', { room, chatId: beforeJoin.chatId, text: 'Welcome' })
     assert.equal((await toViewer).side, 'corp')
     await runner.send('join', { room, side: 'runner' })
@@ -167,7 +152,7 @@ test('a private listing grants shared chat without the invitation, with live upd
     const both = [host, runner].map(p => waitingLine(p, room, 'Good luck'))
     await viewer.send('spectatorChat', { room: id, text: 'Good luck' })
     await Promise.all(both)
-    const handoff = next(viewer, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
+    const handoff = nextPush(viewer.ws, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
     for (const p of [host, runner]) await p.send('ready', { room, ready: true, ...policy })
     const notice = await handoff
     assert.equal(notice.id, id)
@@ -201,12 +186,12 @@ test('a private listing grants shared chat without the invitation, with live upd
     const atTable = line(host, match, 'Thanks')
     await coach.send('spectatorChat', { match, text: 'Thanks' })
     assert.equal((await atTable).brief.revision, board.brief.revision)
-    const revoked = next(coach, e => e.viewingClosed === match ? true : undefined)
+    const revoked = viewingClosed(coach, match)
     await runner.send('closeViewing', { match, scope: 'full' })
     await revoked
     await assert.rejects(coach.send('spectatorChat', { match, text: 'Revoked' }))
     await viewer.send('spectatorChat', { match, text: 'Still here' })
-    const closed = next(viewer, e => e.viewingClosed === match ? true : undefined)
+    const closed = viewingClosed(viewer, match)
     await host.send('closeViewing', { match, scope: 'all' })
     await closed
     await assert.rejects(viewer.send('spectatorChat', { match, text: 'Closed' }))
@@ -232,7 +217,7 @@ test('disabling in-game spectator chat keeps the waiting room shared and exclude
     const message = waitingLine(runner, room, 'See you at the table')
     await viewer.send('spectatorChat', { room, text: 'See you at the table' })
     await message
-    const handoff = next(viewer, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
+    const handoff = nextPush(viewer.ws, e => e.spectatorRoom?.match ? e.spectatorRoom : undefined)
     for (let deal = 0; deal < 2; deal++) {
       for (const p of [host, runner]) await p.send('ready', { room, ready: true, ...policy })
       const { match } = await host.send('inspect', { room })
@@ -254,7 +239,7 @@ test('disabling in-game spectator chat keeps the waiting room shared and exclude
         assert.equal(snap.chat, undefined)
         await assert.rejects(viewer.send('spectatorChat', { match, text: 'Not allowed' }))
       }
-      const update = next(viewer, ({ snapshot }) => snapshot && snapshot.brief.id === match && snapshot.brief.revision === 1 ? snapshot : undefined)
+      const update = nextRevision(viewer.ws, match, 1)
       await move(host, 'concede')
       assert.equal((await update).chat, undefined)
       if (!deal) {

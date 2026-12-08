@@ -375,7 +375,12 @@ test('NRDB 798 · Hafrún prevents all breaks by its target, including a bonus b
 test('NRDB 799 · Vampyronassa can draw zero', () => {
   const m = F(),
     ice = rez(m, 'vampyronassa')
-  fire(m, ice, 3, (d) => label(d, /None/))
+  const draw = m.subs(ice)[3].effect(m, ice)
+  const choice = draw.next()
+  assert.ok(!choice.done && choice.value.side === 'corp')
+  const none = choice.value.options.findIndex(o => o.mode === 0)
+  assert.ok(none >= 0)
+  assert.ok(draw.next(none).done)
   assert.equal(m.corp.hand.length, 0)
 })
 test('NRDB 758 808 · Klevetnik blanks Bankhar’s pending subroutine replacement', () => {

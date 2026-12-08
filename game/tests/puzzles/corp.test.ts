@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { corpPuzzles } from '../../puzzles/corp.ts'
-import { move, start } from './play.ts'
+import { move, start, decline, yes } from './play.ts'
 
 const deal = (id: string) => start(corpPuzzles.find((p) => p.id === id)!)
 
@@ -46,7 +46,7 @@ test('Replacement Cost uses a scoring cost to tutor and rez The Holo Man outside
     move(g, 'advance', 'azef_protocol')
     move(g, 'score', 'azef_protocol')
     move(g, 'select', sacrifice)
-    move(g, /^Yes$/)
+    move(g, yes)
     return g
   }
   const cheap = score('tithe').project('corp')
@@ -54,7 +54,7 @@ test('Replacement Cost uses a scoring cost to tutor and rez The Holo Man outside
   const g = score('palisade')
   move(g, 'select', 'the_holo_man')
   move(g, /Server 2/)
-  move(g, /Decline/)
+  move(g, decline)
   move(g, 'ability', 'the_holo_man')
   move(g, 'select', 'off_the_books')
   move(g, 'score', 'off_the_books')
@@ -67,7 +67,7 @@ test('Chain of Title scores the tag discount before spending the tags to recover
   move(early, 'play', 'ip_enforcement')
   move(early, /^2$/)
   move(early, /New remote/)
-  move(early, /^Yes$/)
+  move(early, yes)
   move(early, 'select', 'stoke_the_embers')
   assert.ok(!early.project('corp').actions.some((a) => a.kind === 'score'))
 
@@ -78,8 +78,8 @@ test('Chain of Title scores the tag discount before spending the tags to recover
   move(g, 'play', 'ip_enforcement')
   move(g, /^2$/)
   move(g, /Server 1/)
-  move(g, /Decline/)
-  move(g, /^Yes$/)
+  move(g, decline)
+  move(g, yes)
   move(g, 'select', 'stoke_the_embers')
   move(g, 'ability', 'hype_machine')
   move(g, 'advance', 'stoke_the_embers')

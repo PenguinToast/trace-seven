@@ -1,23 +1,10 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
-import type { RawData } from 'ws'
-import type { LobbyChatLine, RoomInfo } from '../../protocol.ts'
+import type { RoomInfo } from '../../protocol.ts'
 import { sweepTransient } from '../../server/receipts.ts'
 import { accountNodes } from './publicServer.ts'
-import { session, type Peer } from './testServer.ts'
-
-// Wait for a push to a different replica, without fetching a fresh copy.
-function delivered(player: Peer, match: (event: { lobbyChat?: LobbyChatLine[]; rooms?: RoomInfo[] }) => boolean) {
-  return new Promise<void>(resolve => {
-    function receive(data: RawData) {
-      if (!match(JSON.parse(data.toString()))) return
-      player.ws.off('message', receive)
-      resolve()
-    }
-    player.ws.on('message', receive)
-  })
-}
+import { nextPush, session, type Peer } from './testServer.ts'
 
 test('lobby chat is signed-in, scoped to the directory, bounded and idempotent across replicas', { timeout: 30000 }, async t => {
   const { left, right, a, db } = await accountNodes(t)
@@ -33,7 +20,7 @@ test('lobby chat is signed-in, scoped to the directory, bounded and idempotent a
   }
   for (const text of ['  ', 'a'.repeat(501), 'trick\u202etext'])
     await assert.rejects(sender.send('lobbyChat', { text }), /Enter a message/)
-  const first = delivered(listener, e => e.lobbyChat?.[0]?.text === 'Hello!')
+  const first = nextPush(listener.ws, e => e.lobbyChat?.[0]?.text === 'Hello!' ? e.lobbyChat : undefined)
   const body = { name: 'impostor', text: ' Hello! ', at: 1, mine: false }
   const n = await sender.send('lobbyChat', body, 'once')
   await first
@@ -72,8 +59,8 @@ test('room presence follows the last open tab across replicas and ignores unrela
   const host = await left.peer('host')
   const runner = await right.peer('runner')
   const room = await host.send('room', { format: 'starter', side: 'corp', private: true })
-  const presence = (online: boolean) => delivered(host, e =>
-    !!e.rooms?.some(r => r.id === room && r.seats.runner?.online === online))
+  const presence = (online: boolean) => nextPush(host.ws, e =>
+    e.rooms?.find(r => r.id === room && r.seats.runner?.online === online))
   const joined = presence(true)
   await runner.send('join', { room, side: 'runner' })
   await joined
@@ -115,7 +102,7 @@ test('changing opponents clears the conversation and invalidates old room messag
   assert.equal(chatId, initial)
   const note = { room, chatId, text: 'Remember to ready up', side: 'runner' }
   await assert.rejects(viewer.send('roomChat', note))
-  const notice = delivered(runner, e => !!e.rooms?.some(r => r.id === room && r.chat?.length === 1))
+  const notice = nextPush(runner.ws, e => e.rooms?.find(r => r.id === room && r.chat?.length === 1))
   await corp.send('roomChat', note)
   await notice
   const listed = (p: Peer): RoomInfo => p.lobby().rooms.find((r: RoomInfo) => r.id === room)

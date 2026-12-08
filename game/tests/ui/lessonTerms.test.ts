@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { pack } from './languagePack.ts'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
 import { translated } from '../../ui/i18n/messages.ts'
-import { language } from '../../ui/i18n/translator.ts'
 import { definitionText, findTerms, glossaryEntry, glossaryTerms, lessonTerms } from '../../ui/table/lessonTerms.ts'
-
-function pack(locale: typeof translated[number]) {
-  const catalog = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
-  return language(locale, catalog)
-}
 
 test('Every translated term retains its own definition and is searchable even when labels coincide', () => {
   for (const locale of translated) {

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import { english } from '../engine/messages.ts'
 import assert from 'node:assert/strict'
-import { banLists, cardLegality, cards, decks, validate } from '../catalog.ts'
+import { banLists, cardLegality, cards, decks, deckStats, validate } from '../catalog.ts'
 import { library, sparringSets } from '../lists.ts'
 
 test('Each main faction has a Core Sets sparring list legal for both competitive formats', () => {
@@ -75,4 +75,22 @@ test('Startup counts each copy of a large agenda and allows exactly four in Real
   deck.cards.predictive_planogram++
   assert.deepEqual(validate(deck), [english(banLists.startup!.restrictions[0]) + ' You have 5.'])
   assert.deepEqual(validate({ ...deck, format: 'standard' }), [])
+})
+
+test('Deck edits respect influence, agenda points and faction restrictions', () => {
+  const runner = structuredClone(decks.conduit)
+  runner.cards.conduit++
+  assert.match(validate(runner).join(), /influence/)
+  const corp = structuredClone(decks.built)
+  assert.equal(deckStats(corp).required, 18)
+  corp.cards.tithe++
+  corp.cards.longevity_serum = 1
+  corp.cards.urtica_cipher = 3
+  assert.equal(deckStats(corp).required, 20)
+  assert.match(validate(corp).join(), /Longevity Serum is faction-only/)
+  corp.identity = 'ampere_cybernetics_for_anyone'
+  corp.format = 'open'
+  const err = validate(corp).join()
+  assert.match(err, /quantity of 1 to 1/)
+  assert.doesNotMatch(err, /faction-only/)
 })

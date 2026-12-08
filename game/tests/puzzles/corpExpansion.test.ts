@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { corpExpansion } from '../../puzzles/corpExpansion.ts'
-import { move, start } from './play.ts'
+import { move, start, decline, yes } from './play.ts'
 
 const deal = (id: string) => start(corpExpansion.find(p => p.id === id)!)
 
@@ -41,7 +41,7 @@ test('Liquid Assets spends the third tag for a point before the terminal operati
     assert.equal(g.corp.credits, 19)
     if (!all) move(g, 'play', 'backroom_machinations')
     move(g, 'play', 'big_deal')
-    move(g, /^Yes$/)
+    move(g, yes)
     assert.deepEqual([g.winner, g.corp.points], all ? ['runner', 6] : ['corp', 7])
   }
 })
@@ -89,7 +89,7 @@ test('Third Strike empties the grip and unlocks Angelique in the same score', ()
 test('Mixed Media uses install, advance, expend and a paid action for four distinct actions', () => {
   const g = deal('mixed-media')
   move(g, 'play', 'send_a_message', 'remote1')
-  move(g, /^Decline$/)
+  move(g, decline)
   move(g, 'advance', 'send_a_message')
   move(g, 'expend')
   move(g, /Take a different action/)
@@ -127,7 +127,7 @@ test('Bad Press uses Grubber on a central to discount both copies of Regulatory 
     const g = deal('bad-press')
     move(g, 'advance', 'witch_hunt')
     move(g, 'score', 'witch_hunt')
-    move(g, /^Yes$/)
+    move(g, yes)
     move(g, 'select', 'reanimation_protocol')
     move(g, 'play', 'reanimation_protocol')
     move(g, 'choice', undefined, server)
@@ -148,13 +148,13 @@ test('Dead Drop sends the second agenda through facedown Archives to earn four c
   const g = deal('dead-drop')
   move(g, 'play', 'seamless_launch')
   move(g, 'select', 'hybrid_release')
-  move(g, /^Yes$/)
+  move(g, yes)
   assert.equal(g.corp.discard.find(c => c.id === 'stoke_the_embers')?.faceup, false)
   move(g, 'score', 'hybrid_release')
   move(g, 'select', 'stoke_the_embers')
   move(g, 'choice', undefined, 'remote2')
-  move(g, /^Decline$/)
-  move(g, /^Yes$/)
+  move(g, decline)
+  move(g, yes)
   move(g, 'select', 'stoke_the_embers')
   assert.equal(g.corp.credits, 4)
   move(g, 'rez', 'vladisibirsk_city_grid')
@@ -176,7 +176,7 @@ test('Perfect Pitch leaves a Criminal card in the grip to charge Storgotic Reson
     move(g, 'rez', 'storgotic_resonator')
     move(g, 'score', 'fujii_asset_retrieval')
     move(g, 'choice', 'vera_ivanovna_shuyskaya')
-    move(g, /^Yes$/)
+    move(g, yes)
     move(g, events ? /Carmen/ : /Jailbreak/)
     assert.equal(g.runner.hand.length, 0)
     if (events) move(g, 'ability', 'storgotic_resonator')
@@ -196,11 +196,11 @@ test('Grand Opening scores twice at zero clicks and spends the new click on the 
     move(g, 'ability', 'humanoid_resources')
     move(g, 'select', 'melies_city_luxury_line')
     move(g, 'choice', undefined, 'remote1')
-    move(g, /^Decline$/)
+    move(g, decline)
     move(g, /^Gain 2 credits$/)
     move(g, 'select', 'remastered_edition')
     move(g, 'choice', undefined, 'remote2')
-    move(g, /^Decline$/)
+    move(g, decline)
     move(g, 'select', 'shipment_from_vladisibirsk')
     for (const id of ['melies_city_luxury_line', 'remastered_edition']) {
       move(g, 'select', id)
@@ -215,7 +215,7 @@ test('Grand Opening scores twice at zero clicks and spends the new click on the 
       move(g, 'select', 'hype_machine')
       move(g, 'choice', undefined, 'remote1')
     }
-    move(g, /^Decline$/)
+    move(g, decline)
     move(g, 'ability', 'remastered_edition')
     move(g, 'select', 'melies_city_luxury_line')
     move(g, 'rez', 'hype_machine')
@@ -225,7 +225,7 @@ test('Grand Opening scores twice at zero clicks and spends the new click on the 
       move(g, 'ability', 'hype_machine')
       move(g, 'score', 'melies_city_luxury_line')
       move(g, 'choice', 'melies_city_luxury_line')
-      move(g, /^Decline$/)
+      move(g, decline)
       assert.deepEqual([g.corp.points, g.corp.clicks], [5, 1])
       move(g, 'advance', 'offworld_office')
       move(g, 'score', 'offworld_office')

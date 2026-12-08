@@ -3,16 +3,14 @@ import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { movePrefix } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { localServer, session } from './testServer.ts'
+import { localServer, peerSeat, session } from './testServer.ts'
 
 test('A queued turn survives a server restart and rewinds to the original order decision', async t => {
   const { peer, restart, db } = await localServer(t)
   let player = await peer('a')
   const store = matchStore(db)
-  const id = await player.send('solo', { puzzle: 'low-tide' })
-  const { corp } = (await store.get('matches', id)).seats
   const match = await store.create({
-    corp: { ...corp, deck: { ...decks['starter-corp'], cards: { csr_campaign: 6, public_health_portal: 6 } } },
+    corp: { ...peerSeat(player.token), deck: { ...decks['starter-corp'], cards: { csr_campaign: 6, public_health_portal: 6 } } },
     runner: { name: 'Runner', owner: 'AI', ready: true, deck: decks['starter-runner'] },
   }, 'Turn order', { seed: 'order', level: 2 })
   for (let n = 0; n < 20; n++) {

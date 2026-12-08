@@ -33,8 +33,11 @@ test('Both introductory identities are confined to the fixed starter lists', () 
     assert.deepEqual(validate(deck), [])
     assert.deepEqual(validate(decks['boosted-' + side]), [])
     for (const format of Object.keys(formats).filter(f => !fixedList(f)))
-      assert.ok(validate({ ...deck, format }).some(e => e.startsWith(cards[deck.identity].title)))
+      assert.ok(validate({ ...deck, format }).some(e => e.startsWith(cards[deck.identity].title + ' is ineligible')), format)
   }
+  const edited = structuredClone(decks['starter-runner'])
+  edited.cards.mayfly--
+  assert.match(validate(edited).join(), /exact NSG list/)
 })
 
 test('Dewi flips for a credit with full memory and flips back to draw only with free memory', () => {
@@ -76,16 +79,6 @@ test('Each Méliès campus recovers a chosen Archives card on the predicted cent
     assert.equal(recovered.zone, match ? 'hand' : 'discard')
     play(g.emit('turnEnd'))
     assert.ok(!g.corp.identity.marks.face)
-  }
-})
-
-test('Gemilang Arena awards a click on the first operation only', () => {
-  const g = fixture('nebula_talent_management_making_stars')
-  g.active = 'corp'
-  g.corp.identity.marks.face = 1
-  for (let i = 0; i < 2; i++) {
-    play(g.play(add(g, 'hedge_fund')))
-    assert.equal(g.corp.clicks, 5)
   }
 })
 

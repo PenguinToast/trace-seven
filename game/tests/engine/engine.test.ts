@@ -1,73 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { Match } from '../../engine.ts'
-import { cards, decks } from '../../catalog.ts'
+import { cards } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
-import type { Piece, Decision, Flow, Run } from '../../engine/api.ts'
 import type { Side } from '../../types.ts'
-
-const fixture = () => new Match('rules', decks['starter-corp'], decks['starter-runner'])
-let uid = 0
-function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
-  const p: Piece = {
-    id,
-    card: cards[id],
-    owner: cards[id].side,
-    uid: 'test' + uid++,
-    installed: -1,
-    zone,
-    counters: {},
-    marks: {},
-    rezzed: false,
-    faceup: false,
-  }
-  g[p.owner][zone].unshift(p)
-  return p
-}
-function exercise<T>(flow: Flow<T>, fn: (d: Decision) => number = (d) => 0): T {
-  let step = flow.next(),
-    n = 0
-  while (!step.done) {
-    assert.ok(n++ < 100, 'too many prompts')
-    const i = fn(step.value)
-    assert.ok(step.value.options[i], JSON.stringify(step.value.options))
-    step = flow.next(i)
-  }
-  return step.value
-}
-function install(g: Match, id: string, site?: string) {
-  const p = add(g, id)
-  exercise(g.install(p, site, Infinity), (d) =>
-    Math.max(
-      0,
-      d.options.findIndex((o) => o.label === 'Decline'),
-    ),
-  )
-  return p
-}
-const activate = (g: Match, p: Piece) => exercise(g.rez(p, Infinity))
-const run = (g: Match): Run =>
-  (g.run = {
-    server: 'rd',
-    phase: 'encounter-ice',
-    position: 1,
-    subs: [],
-    successful: false,
-    ended: false,
-    accessed: 0,
-    stolen: 0,
-    extra: 0,
-    credits: 0,
-    boosts: {},
-    flags: {},
-  })
-const identity = (g: Match, id: string) => {
-  const p = add(g, id)
-  g[p.owner].hand.shift()
-  g[p.owner].identity = p
-  p.zone = 'identity'
-  return p
-}
+import { activate, add, exercise, fixture, identity, install, run } from '../rulings/corpRulingsHelpers.ts'
 
 test('An exhausted draw reports the needed and remaining counts without exposing R&D', () => {
   const g = fixture()

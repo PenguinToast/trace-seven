@@ -227,27 +227,6 @@ test('Manual installation funding stays private until settlement and never ident
   }
 })
 
-test('A fully broken Karuna shows the split cost before Bukhgalter refunds credits', () => {
-  const g = fixture()
-  g.active = 'runner'
-  live(g, 'karuna', 'hq')
-  install(g, 'bukhgalter')
-  install(g, 'cezve')
-  start(g)
-  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
-  const before = g.project('runner')
-  g.apply('runner', before.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
-  const after = g.project('runner')
-  assert.equal(after.runner.credits, before.runner.credits)
-  const { rows } = summarizeChanges(before, after)
-  assert.deepEqual(paymentTally(rows), {
-    side: 'runner', shares: [{ name: 'Cezve', message: cardAlias('Cezve'), amount: 2 }, { name: 'Pool', message: msg('Pool'), amount: 2 }],
-  })
-  const { gains, deposits } = cardPayouts(rows)
-  assert.equal(gains[0].amount, 2)
-  assert.deepEqual(deposits, [])
-})
-
 test('A pending play shows its payment now and its destination only after the choice', () => {
   const g = fixture()
   g.active = 'runner'

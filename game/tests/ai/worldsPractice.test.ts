@@ -6,6 +6,7 @@ import { responseRisk } from '../../ai/runner/targets.ts'
 import type { Decision } from '../../engine/api.ts'
 import { registry } from '../../registry.ts'
 import { add, fixture, next, play, put, rez, use } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 type Game = ReturnType<typeof fixture>
 const kill = { public_trail: 1, end_of_the_line: 1, hedge_fund: 3 }
@@ -14,10 +15,7 @@ const magdalene = 'magdalene_keino_chemutai_cryptarchitect'
 function pilot(g: Game, side: 'runner' | 'corp', opponent: Record<string, number>, own?: Record<string, number>) {
   return (d: Decision) => {
     if (d.side !== side) return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const view = g.project(d.side)
-    g['current'] = previous
+    const view = decisionView(g, d)
     if (own) view.decklist = own
     return view.actions.indexOf(decide(view, 'hard', {}, opponent).action)
   }

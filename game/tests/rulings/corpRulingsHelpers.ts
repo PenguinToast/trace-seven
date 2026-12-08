@@ -2,14 +2,17 @@ import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { cards, decks } from '../../catalog.ts'
 import { discardEvents, registry } from '../../registry.ts'
-import type { Piece, Decision, Flow, Run } from '../../engine/api.ts'
+import type { Piece, Decision, Flow } from '../../engine/api.ts'
+import { createRun } from '../../engine/state.ts'
 
 const fixture = (spectators = false) => new Match('rules', decks['starter-corp'], decks['starter-runner'], undefined, undefined, spectators)
 function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
+  const card = cards[id]
+  assert.ok(card, id)
   const p: Piece = {
     id,
-    card: cards[id],
-    owner: cards[id].side,
+    card,
+    owner: card.side,
     uid: g.uid(),
     installed: -1,
     zone,
@@ -21,43 +24,25 @@ function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
   g[p.owner][zone].unshift(p)
   return p
 }
-function exercise<T>(flow: Flow<T>, fn: (d: Decision) => number = (d) => 0): T {
-  let step = flow.next(),
-    n = 0
-  while (!step.done) {
-    assert.ok(n++ < 100, 'too many prompts')
-    const i = fn(step.value)
-    assert.ok(step.value.options[i], JSON.stringify(step.value.options))
+function exercise<T>(flow: Flow<T>, answer: (d: Decision) => number = () => 0): T {
+  let step = flow.next()
+  for (let n = 0; !step.done; n++) {
+    const d = step.value
+    assert.ok(n < 100, 'Stalled at ' + (d.prompt ?? d.phase))
+    const i = answer(d)
+    if (!d.options[i]) assert.fail((d.prompt ?? d.phase) + ' · ' + d.options.map(o => o.label).join(', '))
     step = flow.next(i)
   }
   return step.value
 }
+export const decline = (d: Decision) => Math.max(0, d.options.findIndex(o => o.label === 'Decline'))
 function install(g: Match, id: string, site?: string) {
   const p = add(g, id)
-  exercise(g.install(p, site, Infinity), (d) =>
-    Math.max(
-      0,
-      d.options.findIndex((o) => o.label === 'Decline'),
-    ),
-  )
+  exercise(g.install(p, site, Infinity), decline)
   return p
 }
 const activate = (g: Match, p: Piece) => exercise(g.rez(p, Infinity))
-const run = (g: Match): Run =>
-  (g.run = {
-    server: 'rd',
-    phase: 'encounter-ice',
-    position: 1,
-    subs: [],
-    successful: false,
-    ended: false,
-    accessed: 0,
-    stolen: 0,
-    extra: 0,
-    credits: 0,
-    boosts: {},
-    flags: {},
-  })
+const run = (g: Match) => (g.run = createRun('rd', { phase: 'encounter-ice', position: 1 }))
 const identity = (g: Match, id: string) => {
   const p = add(g, id)
   g[p.owner].hand.shift()

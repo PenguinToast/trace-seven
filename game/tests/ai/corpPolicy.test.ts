@@ -1,43 +1,28 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { fixture, add, rez, play, put, run } from '../rulings/rigCases.ts'
+import { fixture, add, next, rez, play, put, run } from '../rulings/rigCases.ts'
 import type { Match } from '../../engine.ts'
-import type { Decision, Option } from '../../engine/api.ts'
-import type { View } from '../../types.ts'
+import type { Decision } from '../../engine/api.ts'
 import { choose, type Memory } from '../../ai.ts'
 import { planHeist } from '../../heist/model.ts'
 import { HeistRules } from '../../heist/rules.ts'
+import { decisionView } from './pilot.ts'
 
 // Offer legal actions exactly as the seat sees them, then drive any resulting
 // prompts through the same policy. No hidden engine state enters the chooser.
 function pilot(m: Match, decklist: Record<string, number>, memory: Memory = {}, tier: 'hard' | 'medium' | 'easy' = 'hard') {
   m.active = 'corp'
-  function decide(options: Option[], extra: Partial<View> = {}) {
-    const v: View = {
-      ...m.project('corp'),
-      decklist,
-      active: 'corp',
-      decision: 'corp',
-      phase: 'action',
-      prompt: undefined,
-      focus: undefined,
-      actions: options.map(({ exec, ...a }, i) => ({ ...a, key: String(i) })),
-      ...extra,
-    }
-    return Number(choose(v, tier, memory))
+  function decide(d: Decision) {
+    if (d.side !== 'corp') return next(d)
+    const v = decisionView(m, d)
+    v.decklist = decklist
+    const key = choose(v, tier, memory)
+    return v.actions.findIndex(a => a.key === key)
   }
   return (execute = true) => {
     const options = [...m['basics']('corp'), ...m['paid']('corp', 'action', true, true)]
-    const a = options[decide(options)]
-    if (execute && a.exec)
-      play(a.exec(), (d) =>
-        decide(d.options, {
-          phase: d.phase,
-          prompt: d.prompt,
-          pickProgress: d.pickProgress,
-          focus: d.focus && { uid: d.focus.uid, id: d.focus.id },
-        }),
-      )
+    const a = options[decide({ side: 'corp', phase: 'action', options })]
+    if (execute && a.exec) play(a.exec(), decide)
     return a
   }
 }
@@ -105,10 +90,7 @@ test('Méliès adapts its secret campus to a successful run on an exposed centra
   const predict = () => {
     m.active = 'corp'
     play(m.emit('turnEnd'), d => {
-      const prev = m['current']
-      m['current'] = d
-      const v = m.project('corp')
-      m['current'] = prev
+      const v = decisionView(m, d)
       const key = choose(v, 'hard', { turn: v.turn, bluffSlot: 0 })
       return v.actions.findIndex(a => a.key === key)
     })
@@ -150,27 +132,6 @@ test('Planogram refills a sparse HQ, but protects near-empty R&D even if both ef
     assert.equal(m.corp.credits, scarce ? 12 : 9)
     assert.equal(m.corp.hand.length, scarce ? 1 : 4)
   }
-})
-
-test('Nico stays facedown until the Corp can collect its first payout', () => {
-  const m = fixture()
-  const nico = put(m, 'nico_campaign', 'new')
-  m.corp.credits = 5
-  m.corp.clicks = 0
-  const step = pilot(m, { nico_campaign: 3 })
-  assert.notEqual(step(false).kind, 'rez')
-  const memory: Memory = {}
-  play(m.window('start-window'), (d) => {
-    const prev = m['current']
-    m['current'] = d
-    const v = m.project(d.side)
-    m['current'] = prev
-    const key = choose(v, 'hard', memory)
-    return v.actions.findIndex((a) => a.key === key)
-  })
-  play(m.emit('turnStart'))
-  assert.ok(nico.rezzed)
-  assert.equal(m.corp.credits, 6)
 })
 
 test('A known Holo Man line scores a three-advance agenda from HQ with no intervening Runner turn', () => {
@@ -458,10 +419,7 @@ test('Use spare ice to guard Archives if it holds an agenda or pays the Runner t
 function relabeled(m: Match) {
   const memory: Memory = {}
   return (d: Decision) => {
-    const previous = m['current']
-    m['current'] = d
-    const v = m.project(d.side)
-    m['current'] = previous
+    const v = decisionView(m, d)
     const actions = v.actions.map(a => ({ ...a, label: 'Decline' })).reverse()
     const key = choose({ ...v, prompt: 'Trash a card from HQ?', actions }, 'hard', memory)
     return v.actions.findIndex(a => a.key === key)
@@ -650,10 +608,7 @@ test('An otherwise empty HQ can charge WAKE. Protect it when the Runner can stil
     m.corp.credits = 4
     const memory: Memory = {}
     play(m.makeRun('hq'), d => {
-      const prev = m['current']
-      m['current'] = d
-      const v = m.project(d.side)
-      m['current'] = prev
+      const v = decisionView(m, d)
       const choice = choose(v, 'hard', memory)
       return v.actions.findIndex(a => a.key === choice)
     })

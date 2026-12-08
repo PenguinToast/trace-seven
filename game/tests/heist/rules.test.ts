@@ -35,14 +35,14 @@ test('On the river only disabled systems pay cash. A stolen system still earns t
   }
 })
 
-test('A heist shares one Corp list and puts its signature and latest loot in the first grip', () => {
+test('Edition five preserves the Corp list, scouted guards, signature and latest loot through headquarters', () => {
   for (const [i, signature] of signatures.entries()) {
     const security = ([1, 2, 3] as const)[i % 3]
     let h = firstHeist(signature, security, 'subsidy', 'warehouse', i + 1)
     const first = heistDeal(h, 'one heist')
     for (;;) {
-      const { corp, runner, setup } = heistDeal(h, 'one heist')
-      assert.deepEqual(corp, first.corp)
+      const { corp, runner, setup } = h.stage === 1 ? first : heistDeal(h, 'one heist')
+      if (h.stage > 1) assert.deepEqual(corp, first.corp)
       assert.equal(Object.values(runner.cards).reduce((a, b) => a + b), 30)
       const g = new Match('deal ' + h.job, corp, runner, { heist: h, setup })
       for (const id of [signature, ...h.loot.slice(-1)]) {
@@ -54,6 +54,8 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
         assert.equal(g.goal, 7)
         assert.equal(g.runner.credits, 9)
         assert.ok(g.runner.hand.some(c => c.id === kitFor(h, signature).support[0]))
+        for (const id of ['rd', 'hq'] as const)
+          assert.equal(h.scouts![id], g.servers.find(s => s.id === id)!.ice[0]?.id ?? null)
         const defended = g.servers.filter(s => s.ice.length && s.id !== 'remote1')
         assert.equal(defended.length, security - 1)
         assert.ok(defended.every(s => ['hq', 'rd', 'archives'].includes(s.id)))
@@ -63,7 +65,9 @@ test('A heist shares one Corp list and puts its signature and latest loot in the
       assert.equal(g.turn, 1)
       assert.equal(g.runner.clicks, 4)
       assert.deepEqual(g.rig.map(c => c.id), h.attempt === 1 ? ['carmen', h.job === 'warehouse' ? 'makler' : 'sang_kancil'] : ['carmen'])
-      h = nextHeist(h, offers(h)[0])
+      const scouts = scout(h, 'one heist', [h.stage === 1 ? 'rd' : 'hq'])
+      if (h.stage === 1) assert.deepEqual(Object.keys(scouts), ['rd'])
+      h = nextHeist({ ...h, scouts }, offers(h)[0])
     }
   }
 })
@@ -419,22 +423,6 @@ test('Any completed HQ or R&D breach scouts the finale, even out of order or off
   assert.equal(status(g).progress, 0)
   for (const h of [{ ...warehouse, edition: 2, security: 1 } as const, { ...warehouse, edition: undefined }])
     assert.equal(status(game(h)).scouted, undefined)
-})
-
-test('Separate scouting reports reveal only probed servers and match the opening HQ deal', () => {
-  for (const security of [2, 3] as const) {
-    const h = { ...warehouse, security }
-    const seed = 'private package'
-    const scouts = scout(h, seed, ['rd'])
-    assert.deepEqual(Object.keys(scouts), ['rd'])
-    const second = nextHeist({ ...h, scouts }, 'chisel')
-    const reports = scout(second, seed, ['hq'])
-    const { setup } = heistDeal(nextHeist(second), seed)
-    for (const id of ['hq', 'rd'] as const) {
-      const opening = setup.servers!.find(s => s.id === id)
-      assert.equal(reports[id], opening?.ice?.[0] ?? null)
-    }
-  }
 })
 
 test('Alarm Clock can complete a Warehouse at turn start without spending another click', () => {

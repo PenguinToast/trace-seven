@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { choose, type Memory } from '../../ai.ts'
 import type { Match } from '../../engine.ts'
-import { add, fixture, next, play, put, rez, use, type Answer } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez, use } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
 
-function pilot(g: Match): Answer {
-  const memory: Memory = {}
-  return d => {
-    if (d.side !== 'corp') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const v = g.project('corp')
-    g['current'] = previous
-    const key = choose(v, 'hard', memory, { sure_gamble: 3 })
-    return v.actions.findIndex(a => a.key === key)
-  }
-}
+const pilot = (g: Match) => hardPilot(g, 'corp', { sure_gamble: 3 })
 
 test('AU Co. saves its filter with a full HQ or a short R&D, but can still refill a depleted HQ', () => {
   function draw(hand: number, deck: number) {

@@ -31,6 +31,24 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Test cleanup · December 8, 2026
+
+Reviewed the 289 TypeScript test files, 10 Python test files, recovery fixtures and standalone audits. Kept separate cases where changing the seat, timing, recording format or order of operations changes what a player can do or see. The build still requires a passing named test or a recorded exception for each ruling.
+
+| Area | What changed |
+| --- | --- |
+| Rules, AI and puzzles | Shared card setup and decision handling. Temporary cards are removed after the test. AI cases use the deciding seat’s view, and puzzle solutions use action fields for yes, decline, steal and leave. |
+| Story, Heist and formats | Kept deck legality checks with the rules and formats. Checked scouting against the actual opening board in the existing progression test. |
+| Server and recovery | Combined session limits, revocation and log refresh checks. Removed a test of a retired storage setting and stopped creating unrelated puzzle saves to obtain a seat. Kept all 580 frozen recovery inputs. |
+| Table and replay | Combined duplicate payment, break and install scenarios. Replay fixtures use the boards under test. Translation checks share the catalogs and inspect each face’s title and rules together. |
+| Deployment and monitoring | Combined overlapping registry failure checks. Kept digest verification, secret handling, retry budgets and all dashboard publication checks. |
+
+Retired seven [historical Python walkthroughs](#historical-browser-checks). A disposable Chromium session confirmed that the campaign controls, guest multiplayer and install labels they relied on have changed. The [responsive runner](tests/audit/responsive.mjs) and focused tests cover parts of those flows. When changing them, still check both campaign endings, keyboard selection and discard after reload, drag-and-drop replacement, and two signed-in players chatting through a rewind, replay and rematch.
+
+- The full Node suite passed 2,508 tests across 286 files, down from 2,520. Both runs covered the same 859 ruling IDs. The build reported five existing exceptions and no missing rulings. Bun passed 1,762 rules and AI tests, 131 recovery tests and 34 server tests. Python passed 57 deployment and 13 monitoring tests.
+- The [omission audits](CARD_AUDIT.md#reproduce-the-checks) now preserve subroutine identity across restores and track Front Company’s run restriction. The first sweeps missed one rez cost and two modifiers. Corrected how the audit removes a rez cost and tightened the existing Bloop, Bravado and Kompromat assertions. Reran the affected tests on Node and Bun and the affected omissions individually. Across those runs, removing any of the 985 tracked effects or 320 modifiers caused a named assertion to fail. This checks at least one outcome per property.
+- The log audit passed 176 games and 44,182 decisions across four perspectives. Static checks, all 12 language packs, release history and the build with staged media passed. Verified health, both bundles, rulings and WebSocket hello on port 4310. No UI changes or full responsive walkthrough.
+
 ## Four Grafana dashboards · December 8, 2026
 
 - Validated Service health, Commands and recovery, PostgreSQL and Gameplay and AI with the directory publisher, all 13 publisher tests and the deployed provisioner’s validator. Grafana 13.3.2 served matching definitions locally. Checked all 97 panel queries against the production raw and long-term Prometheus sources read-only. Operation histograms and the prior day’s live-row baseline were still unavailable. All queries returned synthetic data locally. The PostgreSQL charts, table, summary and timeline passed 104 fixture checks.
@@ -3365,7 +3383,7 @@ Release `last-address/1-845ce5ed7388af41` passed type checking, all 578 tests an
 
 Story edition `last-address.4` keeps the same match setups and choice values on all 32 routes. A Chromium walkthrough advanced through 259 dialogue and narration steps on the renewal route at 1440 × 900 and 258 on the closure route at 390 × 844. Both played their matches at desktop size, retried losses and reached the expected ending. An older save resumed at the start of its current scene, keeping the chapter and choices. Reloading after advancing restored the new reading position. See the [dialogue view](design/story-scene.jpg) and [phone recap](design/story-recap.jpg). These automated checks assess continuity and layout. Player comprehension has yet to be tested.
 
-Automated Chromium play reached both endings across two complete campaigns with opposite choices. The player followed the guided openings, then an Architect policy took over. The test allowed retries with an easier opponent. Run `python3 design/campaign.py` and `ALT=1 python3 design/campaign.py` against a disposable server as described below.
+Automated Chromium play reached both endings across two complete campaigns with opposite choices. The player followed the guided openings, then an Architect policy took over. The test allowed retries with an easier opponent. The [historical campaign walkthrough](https://github.com/PenguinToast/trace-seven/blob/e821058338276c2170e1a53edad16ed23b683015/game/design/campaign.py) used a disposable server.
 
 All five lessons ran at 1440 × 900, 1250 × 700 and 390 × 844. Across 180 scripted player steps, the instruction and action fit on screen and the action received keyboard focus. Checks also covered reloading, leaving a script early and continuing to play after the last prompt. See the [breaker lesson](design/lesson.jpg) and [three-remote opening](design/records.jpg).
 
@@ -3484,21 +3502,6 @@ Five fresh Chromium launches per condition sampled the first deal, inspecting an
 
 Disabling WebGL in the old build removed the large delays in this environment. The new effects animate individual cards, counters and the run path. The client script shrank from 1,752,703 to 814,259 bytes. Real mobile devices, different graphics drivers and longer sessions may behave differently. The measurements do not establish a universal frame rate.
 
-### Reproduce the browser checks
+### Historical browser checks
 
-Use Python Playwright, Chromium and a disposable database. Start the server in one terminal.
-
-```sh
-schema="walk_$(date +%s)"
-./postgres run psql -X -c "CREATE SCHEMA $schema"
-DATABASE_URL="$(./postgres start)&options=-csearch_path%3D$schema" PORT=4334 AI_DELAY=110 npm start
-```
-
-Run the browser scripts from a second terminal. For the full campaign, use AI_DELAY=65 when starting the disposable server.
-
-```sh
-export URL=http://127.0.0.1:4334/
-for script in profile targets placement hand multiplayer walk campaign; do
-  python3 "design/$script.py" || break
-done
-```
+The [Python walkthroughs](https://github.com/PenguinToast/trace-seven/tree/e821058338276c2170e1a53edad16ed23b683015/game/design) used earlier versions of the campaign, table controls and guest multiplayer. For current checks, use the [responsive walkthroughs](#responsive-ui-checks), [card interaction checks](CARD_AUDIT.md#reproduce-the-checks) and [mobile match benchmark](tests/audit/mobileMatch.mjs).

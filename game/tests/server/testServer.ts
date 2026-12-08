@@ -6,7 +6,7 @@ import { WebSocket, type RawData } from 'ws'
 import pg from 'pg'
 import { digest, secret } from '../../server/accounts/credentials.ts'
 import { createEmailProof } from '../../server/accounts/email.ts'
-import type { Snapshot, HistoryPoint } from '../../protocol.ts'
+import type { HistoryPoint, LobbyChatLine, RoomInfo, Snapshot, SpectatorRoom } from '../../protocol.ts'
 
 // The test mailbox issues the same single-use database proof as a delivery
 // accepted by the transactional mail service. No external messages are sent.
@@ -33,6 +33,10 @@ export async function testDB(t: TestContext) {
     }
   })
   return { db, url: url.href, beforeDrop }
+}
+
+export function peerSeat(key: string) {
+  return { owner: digest('test-peer:' + key), name: key.length < 3 ? 'Player_' + key : key, account: true, ready: true }
 }
 
 export async function localServer(t: TestContext, env: Record<string, string> = {}, database?: Awaited<ReturnType<typeof testDB>>, preload?: string) {
@@ -121,8 +125,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     // Gameplay tests provision signed peers directly in their disposable
     // schema. Reconnecting with the same test key retains the same seats.
     peer: async (key: string) => {
-      const owner = digest('test-peer:' + key)
-      const user = key.length < 3 ? 'Player_' + key : key
+      const { owner, name: user } = peerSeat(key)
       const token = secret()
       await db.query(`INSERT INTO accounts (owner, username, recovery, profile)
         VALUES ($1,$2,$3,'{}') ON CONFLICT (owner) DO NOTHING`, [owner, user, digest(secret())])
@@ -149,21 +152,39 @@ export type Peer = Awaited<ReturnType<Awaited<ReturnType<typeof localServer>>['p
 // after provisioning signed test peers and before finishing the match.
 export async function optOutOfReplaySharing(db: pg.Client, ...players: Peer[]) {
   await db.query(`UPDATE accounts SET auto_share_replay=false
-    WHERE owner=ANY($1::text[])`, [players.map(p => digest('test-peer:' + p.token))])
+    WHERE owner=ANY($1::text[])`, [players.map(p => peerSeat(p.token).owner)])
+}
+
+type Push = {
+  profileVersion?: number
+  lobbyChat?: LobbyChatLine[]
+  rooms?: RoomInfo[]
+  spectatorRoom?: SpectatorRoom
+  snapshot?: Snapshot
+  viewingClosed?: string
 }
 
 // Wait for unsolicited delivery to the other pod, without issuing a watch
 // that could fetch the state directly from PostgreSQL and mask a lost notice.
-export function nextRevision(ws: WebSocket, match: string, revision: number) {
-  return new Promise<Snapshot>(resolve => {
+export function nextPush<T>(ws: WebSocket, select: (event: Push) => T | undefined) {
+  return new Promise<T>(resolve => {
     function receive(data: RawData) {
-      const snapshot: Snapshot | undefined = JSON.parse(data.toString()).snapshot
-      if (snapshot?.brief.id !== match || snapshot.brief.revision !== revision) return
+      const value = select(JSON.parse(data.toString()))
+      if (value === undefined) return
       ws.off('message', receive)
-      resolve(snapshot)
+      resolve(value)
     }
     ws.on('message', receive)
   })
+}
+
+export function nextRevision(ws: WebSocket, match: string, revision: number) {
+  return nextPush(ws, ({ snapshot }) =>
+    snapshot?.brief.id === match && snapshot.brief.revision === revision ? snapshot : undefined)
+}
+
+export function viewingClosed(peer: Peer, match: string) {
+  return nextPush(peer.ws, e => e.viewingClosed === match ? true : undefined)
 }
 
 export function session(match: string) {

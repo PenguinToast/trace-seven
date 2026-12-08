@@ -4,14 +4,12 @@ import { choose } from '../../ai.ts'
 import type { Decision } from '../../engine/api.ts'
 import { registry } from '../../registry.ts'
 import { exercise, fixture, install, live, run, scored } from '../rulings/corpRulingsHelpers.ts'
+import { decisionView } from './pilot.ts'
 
 function pilot(g: ReturnType<typeof fixture>, list: Record<string, number> = { sure_gamble: 3 }) {
   return (d: Decision) => {
     if (d.side !== 'corp') return 0
-    const previous = g['current']
-    g['current'] = d
-    const v = g.project('corp')
-    g['current'] = previous
+    const v = decisionView(g, d)
     const key = choose(v, 'hard', {}, list)
     return v.actions.findIndex(a => a.key === key)
   }

@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decide, type Memory } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
-import type { Decision } from '../../engine/api.ts'
-import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
 
 type Game = ReturnType<typeof fixture>
 
@@ -62,15 +62,7 @@ test('A light asset package keeps spare ice for scoring once the advancement pay
 })
 
 function runner(g: Game, opponent: Record<string, number>, memory: Memory = {}) {
-  function choose(d: Decision) {
-    if (d.side === 'corp') return next(d)
-    const before = g['current']
-    g['current'] = d
-    const v = g.project('runner')
-    g['current'] = before
-    const { action } = decide(v, 'hard', memory, opponent)
-    return v.actions.indexOf(action)
-  }
+  const choose = hardPilot(g, 'runner', opponent, memory)
   const options = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
   const action = options[choose({ side: 'runner', phase: 'action', options })]
   return { action, choose }

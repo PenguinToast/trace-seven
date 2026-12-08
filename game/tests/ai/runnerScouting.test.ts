@@ -5,6 +5,7 @@ import { observeDecision } from '../../ai/memory.ts'
 import { rank } from '../../ai/policy.ts'
 import { tagDamage } from '../../ai/runner/targets.ts'
 import { add, fixture, next, play, put } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function position(g: ReturnType<typeof fixture>, seen: string) {
   const options = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
@@ -27,8 +28,7 @@ test('A tagged Runner who saw Retribution still takes Orbital Superiority with D
   const memory = { shown: { retribution: 1 } }
   play(dive.exec!(), d => {
     if (d.side === 'corp') return next(d)
-    g['current'] = d
-    const x = observeDecision(g.project('runner'), 'hard', memory)
+    const x = observeDecision(decisionView(g, d), 'hard', memory)
     const choice = rank(x)!.action
     return x.v.actions.indexOf(choice)
   })
@@ -69,10 +69,7 @@ test('Give up a companion instead of taking an upkeep tag after the last click',
     g.runner.clicks = 0
     play(g.emit('turnEnd'), d => {
       if (d.side !== 'runner') return next(d)
-      const previous = g['current']
-      g['current'] = d
-      const v = g.project('runner')
-      g['current'] = previous
+      const v = decisionView(g, d)
       const key = choose(v, level, {}, list)
       return v.actions.findIndex(a => a.key === key)
     })

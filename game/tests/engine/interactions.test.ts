@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
-import { cards, decks } from '../../catalog.ts'
+import { decks } from '../../catalog.ts'
 import { choose, type Memory } from '../../ai.ts'
-import type { Decision, Flow, Piece, Run } from '../../engine/api.ts'
+import type { Decision, Piece } from '../../engine/api.ts'
+import { createRun } from '../../engine/state.ts'
+import { add, exercise as play } from '../rulings/corpRulingsHelpers.ts'
 
 function position() {
   const m = new Match('interaction', decks['starter-corp'], decks['starter-runner'])
@@ -13,54 +15,15 @@ function position() {
   m.runner.credits = m.corp.credits = 20
   return m
 }
-function play<T>(flow: Flow<T>, answer: (d: Decision) => number = () => 0): T {
-  let step = flow.next(),
-    count = 0
-  while (!step.done) {
-    assert.ok(++count < 200, 'Too many decisions')
-    const i = answer(step.value)
-    assert.ok(step.value.options[i], step.value.prompt)
-    step = flow.next(i)
-  }
-  return step.value
-}
-let uid = 0
 function put(m: Match, id: string, server?: string, free = true) {
-  const card = cards[id]
-  const p: Piece = {
-    uid: 'case-' + uid++,
-    id,
-    card,
-    owner: card.side,
-    zone: 'hand',
-    installed: -1,
-    marks: {},
-    counters: {},
-    rezzed: false,
-    faceup: false,
-  }
-  m[p.owner].hand.push(p)
+  const p = add(m, id)
   play(m.install(p, server, free ? Infinity : 0), (d) =>
     d.prompt?.includes('Trash an existing') ? d.options.length - 1 : 0,
   )
   return p
 }
-function run(m: Match, ice?: Piece): Run {
-  return (m.run = {
-    ice,
-    server: ice?.server ?? 'rd',
-    phase: 'approach-ice',
-    position: 1,
-    credits: 0,
-    subs: [],
-    ended: false,
-    successful: false,
-    accessed: 0,
-    stolen: 0,
-    extra: 0,
-    flags: {},
-    boosts: {},
-  })
+function run(m: Match, ice?: Piece) {
+  return (m.run = createRun(ice?.server ?? 'rd', { ice, phase: 'approach-ice', position: 1 }))
 }
 const index = (d: Decision, kind: string) => d.options.findIndex((t) => t.kind === kind)
 function fullBreak(d: Decision) {

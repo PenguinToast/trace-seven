@@ -6,19 +6,13 @@ import { Match } from '../../engine.ts'
 import { library } from '../../lists.ts'
 import { goal } from '../../story/setup.ts'
 import type { View, Side, MissionView } from '../../types.ts'
+import { decisionView } from './pilot.ts'
 
 function position(g: ReturnType<typeof fixture>, side: Side, mission?: MissionView): View {
   g.active = side
-  return {
-    ...g.project(side),
-    side,
-    mission,
-    decision: side,
-    phase: 'action',
-    prompt: undefined,
-    focus: undefined,
-    actions: g['basics'](side).map(({ exec, ...action }, i) => ({ ...action, key: String(i) })),
-  }
+  const v = decisionView(g, { side, phase: 'action', options: g['basics'](side) })
+  v.mission = mission
+  return v
 }
 
 function pick(v: View, m: Memory = {}) {

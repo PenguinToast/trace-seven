@@ -1,22 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { choose, type Memory } from '../../ai.ts'
-import type { Decision } from '../../engine/api.ts'
-import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
 
 function closing(points: number) {
   const g = fixture()
   g.runner.extraPoints = points
   g.check()
   g.runner.clicks = 1
-  const memory: Memory = {}
-  function decide(d: Decision) {
-    if (d.side === 'corp') return next(d)
-    g['current'] = d
-    const v = g.project('runner')
-    const key = choose(v, 'hard', memory)
-    return v.actions.findIndex(a => a.key === key)
-  }
+  const decide = hardPilot(g, 'runner')
   function act() {
     const options = [...g['basics']('runner')]
     return options[decide({ side: 'runner', phase: 'action', options })]

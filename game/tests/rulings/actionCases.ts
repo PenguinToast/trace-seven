@@ -1,7 +1,9 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { cards, decks } from '../../catalog.ts'
+import { add as create, exercise } from './corpRulingsHelpers.ts'
+import { createRun } from '../../engine/state.ts'
 import { registry } from '../../registry.ts'
 import type { Piece, Flow, Decision, Definition, Run } from '../../engine/api.ts'
 
@@ -17,40 +19,11 @@ const fixture = (side: 'corp' | 'runner' = 'runner') => {
   return g
 }
 let uid = 0
-function create(g: Match, id: string, zone: 'deck' | 'hand' = 'hand') {
-  const card = cards[id]
-  assert.ok(card, id)
-  const p: Piece = {
-    card,
-    id,
-    owner: card.side,
-    uid: 'fixture' + uid++,
-    installed: -1,
-    zone,
-    counters: {},
-    marks: {},
-    rezzed: false,
-    faceup: false,
-  }
-  g[p.owner][zone].unshift(p)
-  return p
-}
 type Pick = (d: Decision) => number | undefined
 function advance<T>(flow: Flow<T>, pick?: Pick) {
-  let step = flow.next()
-  for (let n = 0; !step.done; n++) {
-    assert.ok(n < 100, 'Decision loop')
-    const d = step.value
-    const i =
-      pick?.(d) ??
-      Math.max(
-        0,
-        d.options.findIndex((o) => o.kind === 'continue' || o.mode === 'decline' || o.label === 'Decline'),
-      )
-    assert.ok(d.options[i], d.prompt || d.phase)
-    step = flow.next(i)
-  }
-  return step.value
+  return exercise(flow, d => pick?.(d) ?? Math.max(0,
+    d.options.findIndex(o => o.kind === 'continue' || o.mode === 'decline' || o.label === 'Decline'),
+  ))
 }
 function installed(g: Match, id: string, site?: string) {
   const p = create(g, id)
@@ -81,21 +54,7 @@ function pile(g: Match, id: string, n = 1, zone: 'deck' | 'hand' | 'discard' = '
   })
 }
 function inRun(g: Match, server = 'hq', more: Partial<Run> = {}): Run {
-  return (g.run = {
-    server,
-    phase: 'movement',
-    position: 0,
-    flags: {},
-    subs: [],
-    successful: false,
-    ended: false,
-    stolen: 0,
-    accessed: 0,
-    credits: 0,
-    boosts: {},
-    extra: 0,
-    ...more,
-  })
+  return (g.run = createRun(server, { phase: 'movement', ...more }))
 }
 // A rules-equivalent trigger on a test identity stands in for out-of-pool text.
 // The engine never receives an alternate definition of a playable card.
@@ -103,6 +62,7 @@ function proxy(g: Match, side: 'runner' | 'corp', d: Definition) {
   const p = g[side].identity
   const id = 'fixture:' + uid++
   registry[id] = d
+  after(() => { delete registry[id] })
   p.id = id
 }
 function use(g: Match, p: Piece, pick?: Pick, index = 0, phase = g.run?.phase ?? 'action') {

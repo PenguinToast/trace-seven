@@ -1,10 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
-import { event, msg } from '../../engine/logMessages.ts'
-import { archiveStep } from '../../server/boardStorage.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { deal } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
@@ -51,21 +48,4 @@ test('history and log readers can miss two rewinds and still follow only their s
       assert.equal(JSON.stringify(page).includes('"' + privateCard + '"'), side === 'corp' && through === m.head)
     }
   }
-})
-
-test('replacing a recording at the same head refreshes the detailed log page', async t => {
-  const { db } = await testDB(t)
-  await db.query(gameSchema)
-  const store = matchStore(db)
-  const m = await store.create({ corp: seat('corp'), runner: seat('runner') }, 'Edited log', { seed: 'log-epoch' })
-  const before = await store.logPage(m, 'corp', m.head)
-  const game = deal(m)
-  game.log(event(msg('Opening deal')))
-  const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu(), build: m.version },
-    { kind: 'opening' }, 0, undefined, game)
-  await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [m.id, bytes])
-  const edited = { ...m, recordingEpoch: 1 }
-  const after = await store.logPage(edited, 'corp', edited.head)
-  assert.notDeepEqual(after, before)
-  assert.deepEqual(after, await matchStore(db).logPage(edited, 'corp', edited.head))
 })

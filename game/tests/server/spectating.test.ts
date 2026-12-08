@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import type { RawData } from 'ws'
 import { decks } from '../../catalog.ts'
 import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import type { RoomInfo, Snapshot, LogPage } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { accountNodes } from './publicServer.ts'
-import { localServer, nextRevision, session, type Peer, verifiedSignup } from './testServer.ts'
+import { localServer, nextRevision, session, verifiedSignup, viewingClosed, type Peer } from './testServer.ts'
 
 type Policy = { private: boolean; spectators?: boolean; publicSpectators?: boolean; fullInfo?: boolean; publicFullInfo?: boolean }
 const identities = { corp: decks['starter-corp'].identity, runner: decks['starter-runner'].identity }
@@ -21,20 +20,10 @@ async function ready(corp: Peer, runner: Peer, room: string, policy: Policy): Pr
   assert.ok(match)
   return match
 }
-function closed(peer: Peer, match: string) {
-  return new Promise<void>(resolve => {
-    function receive(data: RawData) {
-      if (JSON.parse(data.toString()).viewingClosed !== match) return
-      peer.ws.off('message', receive)
-      resolve()
-    }
-    peer.ws.on('message', receive)
-  })
-}
 
 test('Each player locks in a public back at ready. Swapping sides changes only the new deal.', async t => {
   const { peer } = await localServer(t)
-  const [a, b, guest] = await Promise.all(['a', 'b', 'c'].map(peer))
+  const [a, b, guest] = [await peer('a'), await peer('b'), await peer('c')]
   const policy = { private: true, spectators: true, fullInfo: true }
   const room = await create(a, b, policy)
   const setup = { room, ready: true, ...policy }
@@ -68,7 +57,7 @@ test('Each player locks in a public back at ready. Swapping sides changes only t
 
 test('public rooms always offer public viewing with consent and follow only the current branch', { timeout: 30000 }, async t => {
   const { peer } = await localServer(t)
-  const [corp, runner, viewer] = await Promise.all(['a', 'b', 'c'].map(peer))
+  const [corp, runner, viewer] = [await peer('a'), await peer('b'), await peer('c')]
   const policy = { private: false, spectators: true }
   const room = await create(corp, runner, { private: false, spectators: false })
   const listed = (): RoomInfo => viewer.lobby().rooms[0]
@@ -131,7 +120,7 @@ test('public rooms always offer public viewing with consent and follow only the 
 
 test('invite-only seats can publish a redacted board by consent, renew it and revoke it', { timeout: 30000 }, async t => {
   const { peer, db } = await localServer(t)
-  const [corp, runner, viewer] = await Promise.all(['a', 'b', 'c'].map(peer))
+  const [corp, runner, viewer] = [await peer('a'), await peer('b'), await peer('c')]
   const policy = { private: true, spectators: true, publicSpectators: true, fullInfo: true }
   const setup = { format: 'starter', side: 'corp', title: 'Invitational', ...policy }
   await assert.rejects(corp.send('room', { ...setup, spectators: false }))
@@ -175,7 +164,7 @@ test('invite-only seats can publish a redacted board by consent, renew it and re
   await assert.rejects(viewer.send('spectate', { match, perspective: 'omni' }))
   const full = { match, perspective: 'omni', fullKey: seat.fullKey }
   assert.equal((await viewer.send('spectate', full)).perspective, 'omni')
-  const revoked = closed(viewer, match)
+  const revoked = viewingClosed(viewer, match)
   await runner.send('closeViewing', { match, scope: 'full' })
   await revoked
   await assert.rejects(viewer.send('spectate', full))
@@ -192,7 +181,7 @@ test('invite-only seats can publish a redacted board by consent, renew it and re
   const next = await ready(corp, runner, room, { ...policy, fullInfo: false })
   assert.equal((await session(next).watch(runner)).fullKey, undefined)
   await viewer.send('spectate', { match: next })
-  const ended = closed(viewer, next)
+  const ended = viewingClosed(viewer, next)
   await corp.send('closeViewing', { match: next, scope: 'all' })
   await ended
   await assert.rejects(viewer.send('spectate', { match: next }))
@@ -252,7 +241,7 @@ test('public full information requires both seats and can be revoked without int
       for (const secret of [room, seat.fullKey]) assert.ok(!JSON.stringify(snap).includes(secret))
       if (perspective === 'omni') assert.deepEqual(await coach.send('spectatorLog', { ...stamp(snap), perspective }), snap.view.log)
     }
-    const kicked = closed(coach, match)
+    const kicked = viewingClosed(coach, match)
     const refresh = nextRevision(viewer.ws, match, standard.brief.revision)
     await runner.send('closeViewing', { match, scope: 'full' })
     await kicked
@@ -316,7 +305,7 @@ test('private watch access is independent of the match ID and replay link', asyn
 
 test('a private full-information link authorizes each perspective of one match only', { timeout: 30000 }, async t => {
   const { peer } = await localServer(t)
-  const [corp, runner, viewer] = await Promise.all(['a', 'b', 'c'].map(peer))
+  const [corp, runner, viewer] = [await peer('a'), await peer('b'), await peer('c')]
   const policy = { private: true, spectators: true, fullInfo: true }
   const room = await create(corp, runner, policy)
   await assert.rejects(corp.send('ready', { room, ready: true, spectators: true }), /full/i)
@@ -356,7 +345,7 @@ test('a private full-information link authorizes each perspective of one match o
   assert.deepEqual(viewer.lobby().rooms, [])
   assert.equal(result.view.winner, 'runner')
   assert.equal(result.perspective, 'public')
-  const ended = closed(viewer, match)
+  const ended = viewingClosed(viewer, match)
   for (const seat of [corp, runner]) await seat.send('rematch', stamp(result))
   await ended
   await assert.rejects(viewer.send('spectate', { match, fullKey, perspective: 'omni' }))
@@ -366,7 +355,7 @@ test('a private full-information link authorizes each perspective of one match o
   await assert.rejects(viewer.send('spectate', { match: next, fullKey, perspective: 'omni' }))
   await assert.rejects(viewer.send('spectate', { match: next, watchKey }))
   assert.deepEqual(viewer.lobby().rooms, [listing])
-  const viewerClosed = closed(viewer, next)
+  const viewerClosed = viewingClosed(viewer, next)
   await viewer.send('spectate', { match: next, fullKey: nextKey, perspective: 'omni' })
   await corp.send('closeViewing', { match: next, scope: 'all' })
   await viewerClosed
@@ -406,7 +395,7 @@ test('a spectator-only replica isolates per-socket views and honors revocation b
   }
   await assert.rejects(viewer.send('spectatorLog', { ...stamp(normal), perspective: 'omni' }))
 
-  const coachClosed = closed(coach, match)
+  const coachClosed = viewingClosed(coach, match)
   await runner.send('closeViewing', { match, scope: 'full' })
   await coachClosed
   assert.equal((await watch(corp)).fullKey, undefined)

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { pack } from './languagePack.ts'
 import test from 'node:test'
 import { lampadesTrash } from '../../engine/cards/vantage_point/text.ts'
 import { cards } from '../../catalog.ts'
@@ -23,15 +23,14 @@ const prices = new Set(corp.flatMap(c => c.cost === null ? [] : [c.cost]))
 
 for (const locale of translated) {
   test(locale + ' renders recovered historical replay wording from translated keys', () => {
-    const pack = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
-    const lang = language(locale, pack)
+    const lang = pack(locale)
     for (const [id, mode, label] of [
       ['nightmare_archive', 'score', 'Add to score area · −1 point'],
       ['nightmare_archive', 'damage', 'Suffer 1 core damage'],
       ['business_as_usual', 'remove-virus-none', 'Remove virus counters (none on the board)'],
     ]) {
       const message = moveMessage({ kind: 'choice', actor: id === 'nightmare_archive' ? 'runner' : 'corp', source: { id }, mode })
-      assert.ok(lang.translate(message).endsWith(' · ' + pack[label]), id + ' ' + mode)
+      assert.ok(lang.translate(message).endsWith(' · ' + lang.catalog[label]), id + ' ' + mode)
     }
     const move = mappedReplayMessage(msg('@legacy', 'Mulligan'), 'caption')
     assert.ok(lang.hasKey('Mulligan'))
@@ -116,30 +115,30 @@ for (const locale of translated) {
   })
 
   test(locale + ' keeps generated choices, public log links and recorded decisions consistent', () => {
-    const pack = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
-    const lang = language(locale, pack)
+    const lang = pack(locale)
     const { title } = lang
     const caption = (text: string) => lang.translate(legacyMessage(text))
     // A fallback in both the menu and replay must still fail the check.
     const t: typeof lang.t = (key, values) => {
-      if (key.includes('{')) assert.ok(pack[key], key)
+      if (key.includes('{')) assert.ok(lang.catalog[key], key)
       return lang.t(key, values)
     }
     const liveAndReplay = (message: ChoiceMessage, expected: string) => {
-      const { label } = choiceLabel(message)
-      assert.equal(lang.label(choiceLabel(message)), expected, label)
-      assert.equal(caption(label), expected, label)
+      const choice = choiceLabel(message)
+      assert.equal(lang.label(choice), expected, choice.label)
+      assert.equal(caption(choice.label), expected, choice.label)
     }
     const receipt = (raw: string, expected: string) => {
       const original = parseLog(raw).parts
-      const parts = displayLog(legacyLog(raw), lang)
+      const entry = legacyLog(raw)
+      const parts = displayLog(entry, lang)
       assert.equal(parts.map(p => p.text).join(''), expected, raw)
       const links = (items: typeof parts) => items.filter(p => p.kind !== 'text').map(p => p.id ?? p.kind).sort()
       assert.deepEqual(links(parts), links(original), raw)
-      assert.equal(lang.translate(legacyLog(raw).message), expected, raw)
+      assert.equal(lang.translate(entry.message), expected, raw)
     }
     for (const type of iceKinds) {
-      assert.ok(pack[type], type)
+      assert.ok(lang.catalog[type], type)
       const already = t('{0} · already present', { 0: t(type) })
       liveAndReplay({ kind: 'iceType', type, present: true }, already)
       liveAndReplay({ kind: 'iceType', type, present: false }, t(type))

@@ -5,14 +5,12 @@ import type { Decision } from '../../engine/api.ts'
 import { msg } from '../../engine/messages.ts'
 import { registry } from '../../registry.ts'
 import { add, fire, fixture, next, play, put, rez, run } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function pilot(g: ReturnType<typeof fixture>, corp: Record<string, number>, runner?: Record<string, number>) {
   return (d: Decision) => {
     if (d.side !== 'runner') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const view = g.project('runner')
-    g['current'] = previous
+    const view = decisionView(g, d)
     if (runner) view.decklist = runner
     const selected = decide(view, 'hard', {}, corp)
     assert.ok(!selected.genericYes, d.prompt)

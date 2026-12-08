@@ -3,6 +3,7 @@ import test from 'node:test'
 import { decide } from '../../ai.ts'
 import type { Decision } from '../../engine/api.ts'
 import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function table() {
   const g = fixture()
@@ -11,10 +12,7 @@ function table() {
   const list: Record<string, number> = { sure_gamble: 3, fermenter: 3, leech: 2 }
   function respond(d: Decision) {
     if (d.side !== 'corp') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const v = g.project('corp')
-    g['current'] = previous
+    const v = decisionView(g, d)
     const choice = decide(v, 'hard', {}, list)
     assert.ok(!choice.genericYes, d.prompt)
     return v.actions.indexOf(choice.action)

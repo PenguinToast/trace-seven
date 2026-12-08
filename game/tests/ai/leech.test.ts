@@ -1,24 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { choose, type Memory } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { serverDefense } from '../../ai/corp/defense.ts'
 import { price } from '../../ai/encounters.ts'
-import type { Decision } from '../../engine/api.ts'
-import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
-
-function runner(g: ReturnType<typeof fixture>) {
-  const memory: Memory = {}
-  return (d: Decision) => {
-    if (d.side === 'corp') return next(d)
-    const prev = g['current']
-    g['current'] = d
-    const v = g.project('runner')
-    g['current'] = prev
-    const key = choose(v, 'hard', memory)
-    return v.actions.findIndex(a => a.key === key)
-  }
-}
+import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
 
 test('A charged Leech cuts the cost of passing N-Pot at threat four from five to two', () => {
   const g = fixture()
@@ -34,7 +20,7 @@ test('A charged Leech cuts the cost of passing N-Pot at threat four from five to
   assert.equal(serverDefense(x, hq, 0).tax, 2)
   assert.equal(serverDefense(context(x.v, 'medium', {}), hq, 0).tax, 5)
   g.runner.credits = 2
-  play(g.makeRun('hq'), runner(g))
+  play(g.makeRun('hq'), hardPilot(g, 'runner'))
   assert.ok(g.runner.scored.includes(prize))
   assert.equal(g.runner.credits, 0)
   // The successful central run replaces the counter spent on the way in.
@@ -55,13 +41,13 @@ test('The Corp and Runner budget each Leech counter only once across two layers'
     const x = context(g.project('corp'), 'hard', {})
     assert.equal(serverDefense(x, x.server(prize.server)!, 0).tax, tax)
     const options = g['basics']('runner')
-    return options[runner(g)({ side: 'runner', phase: 'action', options })]
+    return options[hardPilot(g, 'runner')({ side: 'runner', phase: 'action', options })]
   }
   assert.notEqual(attack(7).server, prize.server)
   put(g, 'leech').counters.virus = 1
   const run = attack(4)
   assert.equal(run.server, prize.server)
-  play(run.exec!(), runner(g))
+  play(run.exec!(), hardPilot(g, 'runner'))
   assert.ok(g.runner.scored.includes(prize))
   assert.equal(g.runner.credits, 0)
 })
@@ -80,7 +66,7 @@ test('Save Leech for Buzzsaw when weakening the outer sentry saves less or nothi
     const x = context(g.project('corp'), 'hard', {})
     assert.equal(serverDefense(x, x.server(prize.server)!, 0).tax, 5)
     g.runner.credits = 5
-    play(g.makeRun(prize.server!), runner(g))
+    play(g.makeRun(prize.server!), hardPilot(g, 'runner'))
     assert.ok(g.runner.scored.includes(prize))
     assert.equal(g.runner.credits, 0)
     assert.equal(leech.counters.virus, charges - 1)
