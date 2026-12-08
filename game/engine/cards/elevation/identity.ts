@@ -185,6 +185,7 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   the_zwicky_group_invisible_hands: {
+    ai: { optionalDraw: 1 },
     couldReact: { agendaOpCredit: g => !g.flags.agendaOpCredit },
     ...trigger(
       'agendaOpCredit',

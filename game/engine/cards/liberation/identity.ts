@@ -107,6 +107,7 @@ export const identityCards: Record<string, Definition> = {
     },
   ),
   epiphany_analytica_nations_undivided: {
+    ai: { installFromTop: true },
     turnLimits: [turnLimit('Power gain', g => g.flags.steal || g.flags.runnerTrash)],
     when: {
       steal: (g) => g.flags.steal === 1 && !g.flags.runnerTrash,

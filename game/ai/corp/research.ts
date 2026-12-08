@@ -1,0 +1,156 @@
+import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
+import type { Action, Face } from '../../types.ts'
+import type { Context } from '../context.ts'
+import { remainingDeck } from '../remaining.ts'
+import { counters, has, isAgenda, left, plan, remote, skip, spec, stealValue } from '../shared.ts'
+import { corpTraits } from '../traits.ts'
+import { serverDefense } from './defense.ts'
+import { drawCount } from './drawCount.ts'
+import { nextScore } from './recycling.ts'
+import { defaultServer, findScoringLine } from './scoring.ts'
+import { lethalTagDamage } from './tactics.ts'
+
+const printed = (id: string, i: number): Face => ({ id, uid: 'look-' + i })
+
+// Compare complete keeps. Two cards together can fund a score or a
+// flatline even if neither card would be the best single draw.
+function finish(x: Context, hand: Face[], discard = x.v.corp.discard) {
+  const corp = { ...x.v.corp, hand, discard }
+  if (x.v.runner.tags && hand.some(f => cardHints[f.id!]?.tagDamage &&
+      lethalTagDamage({ ...x, v: { ...x.v, corp } }, f, 'now'))) return 100
+  const points = nextScore(x, hand, discard)
+  return corp.points + points >= corp.goal ? 100 : points * 10
+}
+
+function pressure(x: Context) {
+  const s = x.strategy
+  return Number(s.multiHQ) + s.repeatHQ - Number(s.multiRD) - s.repeatRD
+}
+
+function value(x: Context, f: Face, hand: Face[]) {
+  const c = x.v.corp, id = f.id!, hint = cardHints[id]
+  const held = has(hand, id)
+  if (spec(f).unique && (has(x.roots, id) || held)) return 0
+  if (isAgenda(f)) {
+    if (hand.some(isAgenda) || x.roots.some(isAgenda)) return -left(f) - pressure(x)
+    return 14 - left(f)
+  }
+  if (hint?.tagDamage && x.v.runner.tags) return 12
+  if (hint?.bonusOutsideHQ && cardHints[c.identity.id!]?.installFromTop) return 14
+  if (hint?.recycleArchives || hint?.recycleAdvance) return hand.some(isAgenda) ? 10 : 5
+  if (corpTraits.income.has(id) || spec(f).subtypes.includes('transaction'))
+    return c.credits < 5 && (spec(f).cost ?? 0) <= c.credits ? 13 : 6
+  if (hint?.advancedInstall || corpTraits.fastAdvance.has(id)) return held ? 4 : 8
+  if (spec(f).type === 'ice')
+    return !hand.some(t => spec(t).type === 'ice') && (spec(f).cost ?? 0) <= c.credits &&
+      x.v.servers.some(s => (s.id === 'hq' || s.id === 'rd') && !s.ice.length) ? 9 : 4
+  return held ? 1 : 2
+}
+
+function safeArchives(x: Context) {
+  const c = x.v.corp, site = x.server('archives')
+  const committed = c.discard.filter(isAgenda)
+  return x.roots.some(t => {
+    if (!t.rezzed || t.suppressed) return false
+    const hint = cardHints[t.id!]
+    return (hint?.recycleArchives?.count ?? 0) > committed.length ||
+      (hint?.recycleAdvance ?? 0) > committed.filter(f => f.facedown).length
+  }) || (site && serverDefense(x, site, c.credits).stop)
+}
+
+function filter(x: Context, a: Action, f: Face) {
+  const c = x.v.corp
+  const kept = x.v.actions.filter(t => t.deckPosition && t.key !== a.key && t.id)
+    .map(t => ({ id: t.id!, uid: t.card ?? t.key }))
+  const hand = c.hand.concat(kept)
+  const unsafe = isAgenda(f) && !safeArchives(x)
+  const risk = unsafe ? 60 + stealValue(f.id!, true) : 0
+  const score = finish(x, hand, c.discard.concat({ ...f, facedown: true }))
+  return plan(score - risk - value(x, f, hand), 'Keep a scoring or damage line without exposing agendas in Archives.')
+}
+
+function scoreFromTop(x: Context, f: Face) {
+  const id = x.v.corp.identity
+  if (!isAgenda(f) || !cardHints[id.id!]?.installFromTop || !counters(id, 'power') || x.roots.some(isAgenda)) return false
+  // The identity still needs its install click. A power counter alone
+  // doesn't pay for the upgrade or the remaining basic advancements.
+  const next: Context = { ...x, v: { ...x.v, phase: 'action' } }
+  return [defaultServer, ...x.v.servers.filter(s => remote(s) && s.root.every(t => spec(t).type === 'upgrade'))]
+    .some(s => findScoringLine(next, s, f, true))
+}
+
+function exposed(x: Context, id: string) {
+  const s = x.server(id)
+  return s && !serverDefense(x, s, x.v.corp.credits).stop
+}
+
+function order(x: Context, f: Face) {
+  const { v } = x, c = v.corp
+  const prior = (v.pickProgress?.orderedPrints ?? []).map(printed)
+  const hand = c.hand.concat(prior)
+  const start = cardHints[v.focus?.id ?? '']?.optionalStartDraw === 'afterOrder'
+  const rating = value(x, f, hand)
+  // On a run the Runner may see these cards before we get another click.
+  if (!start || v.active === 'runner')
+    return plan(isAgenda(f) ? -20 - stealValue(f.id!) : rating, 'Keep agendas below the next R&D accesses.')
+  if (scoreFromTop(x, f))
+    return plan(-20 - (spec(f).points ?? 0) - Number(!!cardHints[f.id!]?.drawForAgenda),
+      'Leave a scoring target in R&D for an install after the draws.')
+  // One mandatory draw can hide a single agenda behind a blank. If
+  // even that blank won't cover the breach, move the agenda into HQ.
+  const pull = isAgenda(f) && !prior.length && exposed(x, 'rd') &&
+    (v.actions.filter(t => t.deckPosition && t.id && cards[t.id].type === 'agenda').length > 1 ||
+     x.strategy.multiRD || pressure(x) < 0 || !exposed(x, 'hq'))
+  return plan((pull ? 19 - left(f) : rating) + finish(x, hand.concat(f)),
+    'Draw the missing card for this turn and protect the next R&D access.')
+}
+
+function draw(x: Context, count: number, start: boolean) {
+  const { v } = x, c = v.corp
+  if (c.deck <= count + Number(start)) return skip
+  const room = c.handSize - c.hand.length - Number(start)
+  const known = x.m.orderedDraw
+  if (known && known.source === v.focus?.uid) {
+    const [first, second, third] = known.cards.map(printed)
+    const hand = c.hand.concat(first)
+    if (finish(x, hand.concat(second)) > finish(x, hand))
+      return plan(12, 'Take both draws to complete a scoring or damage line.')
+    if (third && exposed(x, 'rd') && !scoreFromTop(x, third)) {
+      if (isAgenda(third) && !isAgenda(second)) return skip
+      if (isAgenda(second) && !isAgenda(third) && !scoreFromTop(x, second) && room >= 0)
+        return plan(9, 'Draw the exposed agenda and leave a non-agenda on top.')
+    }
+    if (isAgenda(second) && hand.some(isAgenda) && pressure(x) > 0) return skip
+    if (room === 0 && !isAgenda(second) && value(x, second, hand) >= 10)
+      return plan(8, 'Draw a card that can fix the hand this turn.')
+  }
+  if (start && room < count) return skip
+  if (room < count || c.deck <= 5) {
+    const pool = remainingDeck(v)
+    if (pool) {
+      const agendas = Object.entries(pool).reduce((n, [id, copies]) => n + (cards[id].type === 'agenda' ? copies : 0), 0)
+      if (c.deck <= count + 2 || (room < count && (c.hand.some(isAgenda) || !c.clicks) &&
+          agendas * (3 + pressure(x)) >= c.deck)) return skip
+    }
+  }
+  return plan(5, 'Refill HQ while leaving room for the next compulsory draw.')
+}
+
+export function research(x: Context, a: Action) {
+  const hint = cardHints[x.v.focus?.id ?? '']
+  if (a.pickPurpose === 'draw') {
+    const amount = drawCount(x, a)
+    if (amount !== undefined) return plan(amount, 'Draw for the bonus or refill HQ while preserving the next mandatory draw.')
+    if (a.answer && (hint?.optionalStartDraw || hint?.optionalDraw))
+      return draw(x, hint.optionalDraw ?? 1, !!hint.optionalStartDraw)
+  }
+  if (!a.deckPosition || !a.id) return
+  const f = { id: a.id, uid: a.card ?? a.key }
+  if (a.pickPurpose === 'order') return order(x, f)
+  if (a.pickPurpose === 'trash' && hint?.optionalStartFilter) return filter(x, a, f)
+  if (a.pickPurpose === 'trash' && !x.v.focus)
+    return plan(isAgenda(f) && !safeArchives(x) ? -40 : -value(x, f, x.v.corp.hand), 'Trash the least useful card from R&D.')
+  if (a.pickPurpose === 'recover')
+    return plan(value(x, f, x.v.corp.hand), 'Add the missing card to HQ.')
+}

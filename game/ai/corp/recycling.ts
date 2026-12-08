@@ -6,7 +6,7 @@ import { defaultServer, findScoringLine, scoringPoints } from './scoring.ts'
 
 // Project three clicks with the known bank and no help from the mandatory
 // draw. Use the same accelerator search as the actual scoring decision.
-function nextScore(x: Context, hand: Face[], discard: Face[]) {
+export function nextScore(x: Context, hand: Face[], discard: Face[]) {
   const corp = { ...x.v.corp, hand, discard, clicks: 3, playedDouble: false }
   const next: Context = {
     ...x, m: { ...x.m, usedTools: [], cannotScore: false },

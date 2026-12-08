@@ -63,6 +63,25 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## R&D decisions · December 7, 2026
+
+[Filtering, ordering and optional draw audit](OPTIONAL_CHOICES.md#rd-filtering-ordering-and-draws) against `33b9b024`. Both pilots played Hard. Each pair used the same lists, swaps, seed and Runner.
+
+| Sample | Deals | Corp wins before → after | Gained / lost | Flooded Corp turns before → after |
+| --- | ---: | ---: | ---: | ---: |
+| Original lists | 3,306 | 1,726 → 1,739 | 102 / 89 | 17,042 → 16,588 |
+| Both lists changed | 6,612 | 3,678 → 3,720 | 182 / 140 | 34,759 → 33,938 |
+| Fresh deals, ten selected Corps, both lists changed | 3,480 | 2,025 → 2,041 | 168 / 152 | 21,811 → 21,290 |
+| Combined | 13,398 | 7,429 → 7,500 | 452 / 381 | 73,612 → 71,816 |
+
+A flooded turn ends with at least two agendas taking up half or more of HQ. The combined win rate rose from 55.45% to 55.98%. Corp scores increased by 281, flatlines by two, and R&D exhaustion losses fell by seven. Winning steals rose by 39 on R&D and one on Archives, and fell by 24 on HQ and 80 on remotes. The first two samples guided tuning. The fresh seeds use selected archetypes and the same self-play opponent, so the combined result does not establish a tournament win rate.
+
+Kikai gained 15 wins in 609 games and its Kakurenbo variant gained 17 in 261. The Mitosis Prime Time and Kakurenbo Blackout variants each lost two net games. The first revision cut 1,743 flooded turns but gave up 54 more games through R&D on the first two samples. Checking the next exposed card and the actual cost of installing and scoring from R&D reduced that to 37 more losses there, with 55 net wins, up from 35.
+
+Repeat the [paid pressure comparison](#paid-traps-and-extra-tags--december-7-2026) with `BASELINE` pointing to an archived `33b9b024` pilot. Use the same three seed prefixes, repetition counts, deck filters and perturbations. With `CORP_REVIEW=1`, `review.research` records the Corp’s visible choices, HQ counts and bank for each relevant menu, when present. The numeric draw and filter tests use real card decisions, including the same Federal opening against different Runner lists.
+
+The type, language, effect and progress checks and the staged-media build passed. The shared checkout passed 2,336 of 2,337 tests in one run. All 31 frozen-position checks passed after the concurrent recovery fixture update, including the one previously failing psi example. In the isolated AI snapshot, the tests that needed local media passed after restoring real asset paths. The release dialog passed 70 emulated Chromium and WebKit checks including short landscape phones, all ten iPhone Duo layouts, focus, rotation and safe areas. Physical devices were untested.
+
 ## Paid traps and extra tags · December 7, 2026
 
 The [Corp payment audit](OPTIONAL_CHOICES.md#corp-payments-after-the-first-audit) includes the first-payment experiment, two example deals and counts for the revised choices. The old policy funded the bonus when it could afford it and accepted every Oppo Research payment. The new policy rechecks the marginal benefit at each decision. It also evaluates damage traps, pure tag traps and an optional shared payout.

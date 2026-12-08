@@ -10,6 +10,10 @@ export function corpReview() {
   let placed = 0, rezzed = 0, installed = 0, declined = 0, flooded = 0, waiting = 0
   let upkeepOffers = 0, upkeepAccepted = 0
   let tagsGiven = 0, iceTags = 0, basicClears = 0, assetIncome = 0, basicCredits = 0, drawsAccepted = 0
+  const research: {
+    turn: number; source?: string; hand: number; agendas: number; credits: number
+    choice: string | number | boolean; purpose: string; options?: string[]
+  }[] = []
   let scores = 0, fastScores = 0, peakProtected = 0, bankedCredits = 0
   // Pair the first surviving final-tag hit with the next Corp action.
   // A tag taken and cleared during the intervening turn isn't a follow-up.
@@ -42,6 +46,17 @@ export function corpReview() {
       if (a.kind === 'remove-tag') lastTagHit.clears++
     }
     if (v.side !== 'corp') return
+    // Record only the Corp's menu. In particular, a blind draw doesn't
+    // reveal the next card, even to the offline decision report.
+    const purpose = a.pickPurpose
+    if (purpose === 'draw' || (a.deckPosition && (purpose === 'order' || purpose === 'trash' || purpose === 'recover'))) {
+      research.push({
+        turn: v.turn, source: v.focus?.id, hand: v.corp.hand.length,
+        agendas: v.corp.hand.filter(isAgenda).length, credits: v.corp.credits,
+        choice: a.answer ?? a.mode ?? a.id!, purpose,
+        options: a.deckPosition ? v.actions.flatMap(t => t.deckPosition && t.id ? [t.id] : []) : undefined,
+      })
+    }
     // Ordinary operation plays only. Count each title once per game,
     // even if the same card remains in HQ for several action menus.
     if (v.phase === 'action' && v.active === 'corp') {
@@ -94,7 +109,7 @@ export function corpReview() {
       tagsGiven, iceTags, upkeepOffers, upkeepAccepted, basicClears, assetIncome, basicCredits, drawsAccepted,
       scores, fastScores, peakProtected, bankedCredits,
       offeredOperations: [...offeredOperations], playedOperations: [...playedOperations],
-      flatline: v.flatline, lastTagHit,
+      flatline: v.flatline, lastTagHit, research: research.length ? research : undefined,
       condition: v.winCondition, source: source?.startsWith('remote') ? 'remote' : source,
       layers: site?.ice.length, active: site?.ice.filter(t => t.rezzed).length,
       corpPoints: v.corp.points, runnerPoints: v.runner.points, credits: v.corp.credits,

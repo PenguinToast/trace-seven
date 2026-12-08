@@ -230,7 +230,7 @@ const cultivateHqCard = ask({ card: 'cultivate', choose: 'card-to-add-to-hq' },
   ({ g, topCards, discarded }: Cultivate) => {
     const rest = topCards.filter(t => t.zone === 'deck')
     return g.pick(C, msg('Add a card to HQ'), rest, false, undefined, {
-      fromTop: rest, verb: 'To HQ', steps: cultivateSteps(topCards.length, discarded?.id),
+      purpose: 'recover', fromTop: rest, verb: 'To HQ', steps: cultivateSteps(topCards.length, discarded?.id),
     })
   },
   function* ({ g, topCards, discarded }, q): Flow {

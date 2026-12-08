@@ -2,6 +2,22 @@
 
 December 7, 2026 · [Policy](AI.md) · [Matched results and reproduction](CHECKS.md#optional-choices--december-7-2026)
 
+## R&D filtering, ordering and draws
+
+[Matched results and reproduction](CHECKS.md#rd-decisions--december-7-2026) · [Decision policy](ai/corp/research.ts)
+
+The biggest miss was a card the Corp could already see. On the first 9,918 deals, AU Co. kept two agendas 724 times in 5,933 filters. All 58 agenda discards came from all-agenda menus. The old ranking protected every agenda even when the other choice enabled a score and Archives was covered.
+
+* On turn two of `optional-mix/bench-kakurenbo-nrdb92328/docklands/0`, AU Co. had four credits and saw False Lead, Moon Pool and Semak-samun. It trashed Moon Pool, took two basic draws and played Oppo Research. Keeping Moon Pool let the new Corp install and score False Lead that turn. The loss became a win.
+* Across 411 deals where the first changed filter saved a card that the Corp played that turn, it gained 84 games and lost 67. In the 187 deals where it saved Moon Pool at the first difference, it scored 65 more agendas over the games but traded 31 wins for 32 losses. The extra scoring came with eight fewer flatlines. A faster score alone is a poor proxy for winning.
+* In 218 deals where the first change sent an agenda to Archives instead of a non-agenda, the Corp gained 42 wins and lost 31. It lost 12 fewer games through HQ and 11 more through Archives. A rescue can get spent or lost later. The final policy checks active capacity, existing commitments and ice before making that trade, with an exception for a known immediate win.
+
+Federal Fundraising exposed the cost of filtering for HQ alone. In the first revision an agenda would be on top immediately after the planned draws on 1,725 of 4,724 offers, up from 676 of 4,869. The final policy left one on top on 561 of 4,879 offers. This counts the known order after one or two draws, before later installs, shuffles or draws. It measures exposure at that point, not a successful access. In the 599 deals where ordering or drawing with Federal was the first observed change, the Corp gained 69 games and lost 58. R&D still accounted for 15 additional losses in that subset.
+
+Kingmaking took three cards on 425 of 427 offers, including 189 of 190 with a one-pointer in HQ. With the new policy it took three on 23 of 188 offers with a one-pointer already held. It still digs past a full hand when the missing point could win the game. The Corp gained 20 games and lost 14 when Kingmaking was the first observed change.
+
+These groups use the first differing recorded R&D or draw decision on a matched deal. Later play can diverge, groups can overlap and the number of prompts reached changes. The offline audit could inspect the resulting top card. The live pilot gets only legal menus, its own card counts, public state and the registered lists. It cannot see the unseen order or the Runner’s grip.
+
 ## Corp payments after the first audit
 
 [Matched results and reproduction](CHECKS.md#paid-traps-and-extra-tags--december-7-2026)

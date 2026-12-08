@@ -60,6 +60,14 @@ During a multi-card breach the Runner reserves public steal fees before spending
 
 The Corp checks its own asset supply before spreading out. The current heuristic requires at least two remote payoffs and at least one asset per two ice. A leaner deck can still play those payoffs. With Deep Dive or Chain Reaction in hand, the Runner checks the cost of the remaining centrals together and saves a click for the event. The Runner’s view includes successful centrals this turn, even if an empty Archives resolved without a decision. The planner can leave that run until last.
 
+### Choosing what to draw
+
+In fixed Hard Skirmish the [Corp](ai/corp/research.ts) compares the cards actually shown by a filter. AU Co. tests each pair with the same scoring and tag-damage searches used for play. An extra agenda can go to Archives if the Corp can stop the run or has enough active recycling capacity after covering prior commitments. Otherwise the Corp prefers to protect it. The comparison uses the current bank and known cards, with no assumed help from a blind draw.
+
+On a run the Corp puts agendas behind non-agendas. When arranging R&D before the mandatory draw, it can reserve a card for a funded install from R&D. It compares the Runner’s visible multiaccess and remaining run events on HQ and R&D, then considers the optional draw. Leaving a non-agenda on top can protect one access. Drawing the agenda instead can protect against a deeper breach. Only the adjacent offer from the same source can reuse the order, including the implicit last card.
+
+[Draw counts](ai/corp/drawCount.ts) use the Corp’s registered copies minus known zones. Kingmaking can dig through a full HQ for a winning point, but stops if it already has that point. A pending HQ breach can justify drawing past hand size if R&D has a lower agenda concentration. A draw bundled with another effect keeps its own decision. See the [matched examples](OPTIONAL_CHOICES.md#rd-filtering-ordering-and-draws).
+
 ### Damage, recycling and protected remotes
 
 Hard Skirmish budgets optional turn-start filtering against HQ space and the mandatory draw. When R&D has at most three activations left, both the kept cards and the mandatory draw must fit. Cohort Guidance Program can use a spare card in Archives to advance, preferring to leave agendas facedown. Before trading a card from HQ it checks the remaining draws and keeps the pieces of a damage finish.

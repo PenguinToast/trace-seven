@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-traps-and-tags'
+const notesId = 'hard-planning-draws'
 const notes: ReleaseNotes = {
-  title: 'Traps and tags',
+  title: 'Planning the next draw',
   changes: [
     'In Hard Skirmish, the AI knows your starting decklist. Your hand, deck order and facedown cards stay hidden.',
-    'On Hard, the Corp uses both decklists to decide when traps and extra tags are worth the credits.',
+    'On Hard, the Corp plans its draws to avoid filling HQ with agendas. It uses both decklists to order cards in R&D and decide when to pay for traps or extra tags.',
     'On Hard, the Corp times damage based on how fast you can refill your grip. The Runner weighs whether an optional effect is worth taking a tag.',
     'On Hard, the Corp checks whether scoring an agenda would leave HQ, R&D or Archives open to a winning steal.',
     'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',

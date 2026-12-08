@@ -68,7 +68,7 @@ export const assetCards: Record<string, Definition> = {
     }),
   },
   federal_fundraising: {
-    ai: { optionalStartDraw: true },
+    ai: { optionalStartDraw: 'afterOrder' },
     ...atStart(optionalWhen((g, p) => !!g.corp.deck.length || bare(g, p), function* (g, p) {
       if (!g.corp.deck.length) return yield* offerFederalDraw({ g, p })
       return yield* federalLookConfirm({ g, p })

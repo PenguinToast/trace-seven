@@ -334,7 +334,15 @@ export type CardHints = {
   /** Gain one click on this occurrence of the same action in a turn. */
   repeatClick?: number
   /** Optional single draw before the mandatory draw, with no other benefit attached. */
-  optionalStartDraw?: true
+  optionalStartDraw?: true | 'afterOrder'
+  /** A standalone draw with a fixed number of cards. */
+  optionalDraw?: number
+  /** The identity can spend a power counter to install from the top of R&D. */
+  installFromTop?: true
+  /** Places extra advancement if no card was installed from HQ. */
+  bonusOutsideHQ?: true
+  /** After drawing up to N, add an agenda from HQ worth at most this many points. */
+  drawForAgenda?: number
   /** Optional start-of-turn filter that trashes the rest of the inspected cards. */
   optionalStartFilter?: { look: number; keep: number }
   /** Install with counters, either seeding Archives first or creating separate new remotes. */

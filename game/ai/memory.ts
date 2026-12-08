@@ -34,6 +34,7 @@ export interface Memory {
   marks?: Record<string, string>
   bankhar?: string
   installedHQ?: boolean
+  orderedDraw?: { source: string; cards: string[] }
   mirrorActions?: string[]
   wageActions?: Record<string, number>
   corpStyle?: CorpStyle
@@ -50,6 +51,7 @@ function beginTurn(view: View, m: Memory) {
   if (view.side === 'corp') {
     m.cannotScore = false
     m.installedHQ = false
+    delete m.orderedDraw
     if (view.corp.identity.id === mirrormorph) m.mirrorActions = []
     if (Object.keys(view.decklist ?? {}).some(id => cardHints[id]?.repeatClick) ||
         view.servers.some(s => s.root.some(t => cardHints[t.id!]?.repeatClick)))
@@ -140,7 +142,17 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
   }
 }
 
-function rememberCorp(view: View, a: Action, m: Memory) {
+function rememberCorp(x: Context, a: Action, m: Memory) {
+  const view = x.v
+  // Only the adjacent draw offer can use this order. The final card
+  // is implicit, and another decision (even another look) expires it.
+  delete m.orderedDraw
+  if (x.opponent?.list && a.pickPurpose === 'order' && a.id && view.focus?.id &&
+      cardHints[view.focus.id]?.optionalStartDraw === 'afterOrder') {
+    const rest = view.actions.filter(t => t.pickPurpose === 'order' && t.key !== a.key)
+    if (rest.length === 1 && rest[0].id)
+      m.orderedDraw = { source: view.focus.uid, cards: [...(view.pickProgress?.orderedPrints ?? []), a.id, rest[0].id] }
+  }
   if (m.wageActions && view.phase === 'action') {
     const type = wageKey(a)
     if (type) m.wageActions[type] = (m.wageActions[type] ?? 0) + 1
@@ -171,6 +183,6 @@ function rememberCorp(view: View, a: Action, m: Memory) {
 // separate. Scoring another candidate never spends a once-per-turn tool.
 export function rememberAction(x: Context, a: Action, m: Memory) {
   if (x.v.side === 'runner') rememberRunner(x, a, m)
-  if (x.v.side === 'corp') rememberCorp(x.v, a, m)
+  if (x.v.side === 'corp') rememberCorp(x, a, m)
   if (a.kind === 'score') m.success = true
 }

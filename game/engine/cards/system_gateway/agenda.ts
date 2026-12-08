@@ -41,6 +41,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   send_a_message: both(rezzing),
   superconducting_hub: {
+    ai: { optionalDraw: 2 },
     scoreEffect: 'corp',
     score: function* (g, p) {
       return yield* superconductingHubDraw({ g, p })

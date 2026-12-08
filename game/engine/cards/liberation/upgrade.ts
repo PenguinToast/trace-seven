@@ -93,6 +93,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   the_holo_man: {
+    ai: { bonusOutsideHQ: true },
     turnLimits: [turnLimit('Place advancement counters')],
     ...onStart(move),
     abilities: ability(
