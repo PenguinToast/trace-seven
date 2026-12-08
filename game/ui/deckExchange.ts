@@ -1,3 +1,5 @@
+import { joinMessages, msg } from '../engine/messages.ts'
+import { MessageError } from '../engine/messageError.ts'
 import { cards, type Deck } from '../catalog.ts'
 import { parseNetrunnerDBDeck } from './deckPrintings.ts'
 import { parseList } from './deckText.ts'
@@ -28,18 +30,18 @@ export function deckEndpoint(input: string): string | undefined {
 }
 
 export async function fetchDeck(endpoint: string, format: string, signal: AbortSignal, localize?: LocalizeCard): Promise<Deck> {
-  const fallback = 'On NetrunnerDB, export the deck as plain text and paste it here.'
+  const fallback = msg('On NetrunnerDB, export the deck as plain text and paste it here.')
   let response: Response
   let data: unknown
   try {
     response = await fetch(endpoint, { credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal })
     if (response.ok) data = await response.json()
   } catch {
-    throw Error('Couldn’t reach NetrunnerDB. Try again or use a file. ' + fallback)
+    throw new MessageError(joinMessages([msg('Couldn’t reach NetrunnerDB. Try again or use a file.'), fallback], ' '))
   }
   if ([401, 403, 404].includes(response.status))
-    throw Error('Deck unavailable. Check the link or sharing settings. ' + fallback)
-  if (!response.ok) throw Error('NetrunnerDB is unavailable. Try again later. ' + fallback)
+    throw new MessageError(joinMessages([msg('Deck unavailable. Check the link or sharing settings.'), fallback], ' '))
+  if (!response.ok) throw new MessageError(joinMessages([msg('NetrunnerDB is unavailable. Try again later.'), fallback], ' '))
   return parseNetrunnerDBDeck(data, format, localize)
 }
 

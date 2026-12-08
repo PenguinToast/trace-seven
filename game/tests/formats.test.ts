@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { english } from '../engine/messages.ts'
 import assert from 'node:assert/strict'
 import { banLists, cardLegality, cards, decks, validate } from '../catalog.ts'
 import { library, sparringSets } from '../lists.ts'
@@ -72,6 +73,6 @@ test('Startup counts each copy of a large agenda and allows exactly four in Real
   deck.cards.superconducting_hub--
   deck.cards.send_a_message++
   deck.cards.predictive_planogram++
-  assert.deepEqual(validate(deck), [banLists.startup!.restrictions[0] + ' You have 5.'])
+  assert.deepEqual(validate(deck), [english(banLists.startup!.restrictions[0]) + ' You have 5.'])
   assert.deepEqual(validate({ ...deck, format: 'standard' }), [])
 })

@@ -35,12 +35,12 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
   const h = b.heist
   const site = h && raid(h)
   const location = chapter?.location ?? (h && (site ? missionName(site) : jobNames[h.job]))
-  const detail = chapter?.time ?? (h && 'Security ' + levels[h.security - 1])
+  const detail = chapter?.time ? t(chapter.time) : h && t('Security {0}', { 0: levels[h.security - 1] })
   return <div className="resultScene">
     <div className="resultFrame">
       {chapter ? <StoryPainting shot={chapterShot(chapter)} /> : <SiteScene job={site?.job ?? 'headquarters'} />}
       <div className="resultStamp">
-        <small>{detail && t(detail)}</small>
+        <small>{detail}</small>
         <strong>{location && t(location)}</strong>
       </div>
     </div>
@@ -63,7 +63,7 @@ export function MatchResult({
   heistCollection?: Collection
   boundary?: Boundary
 }) {
-  const { t, caption } = useLanguage()
+  const { t, translate } = useLanguage()
   const names = useLessonNames()
   const { brief: b } = snap
   const win = b.winner === b.side
@@ -107,7 +107,7 @@ export function MatchResult({
       {moving && <button type="button" className="skipResult" aria-label={t('Skip result animation')}>{t('Skip')}</button>}
       {film && <ResultScene b={b} chapter={chapter} />}
       <article className={'panel ' + b.winner}>
-        {boundary && <small className="resultContext">{caption(boundaryHeading(b, chapter))}</small>}
+        {boundary && <small className="resultContext">{translate(boundaryHeading(b, chapter))}</small>}
         <small>
           {lesson ? t(lesson.name) + ' · ' : snap.view.turn > 0 && t('Turn') + ' ' + snap.view.turn + ' · '}
           {b.heistAbandoned && condition === 'concession' ? t(b.title) :

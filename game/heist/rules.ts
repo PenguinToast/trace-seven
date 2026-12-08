@@ -398,7 +398,7 @@ export class HeistRules {
     let prompt: Message, label: Message
     if (this.site) {
       const system = systems[this.site.system]
-      const loot = cards[this.site.loot].title
+      const loot = cards[this.site.loot]
       const systemName = msg(system.name)
       prompt = this.project
         ? msg('Disable {0} and take {1} plus {2} finale credits. Or steal the project by turn {3} to take the card and choose {4} credits or 1 bad publicity. Miss and you lose the card. The Corp keeps {5}. Flatline ends the heist.',
@@ -407,7 +407,7 @@ export class HeistRules {
           systemName, cardName(loot), safeExitCredits, destinationMessage, due, system.boonMessage, systemName)
       label = msg('Risk it for {0}', this.project ? msg('the project') : systemName)
     } else {
-      const [first, second, prize] = this.rewards!.cards.map(id => cards[id].title)
+      const [first, second, prize] = this.rewards!.cards.map(id => cards[id])
       prompt = this.rewards!.credits
         ? msg('Leave with {0} or {1} and {2} extra starting credits for the finale. Risk the card and credits to add {3} to your choices. Breach {4} by the end of turn {5}. Flatline ends the heist.',
           cardName(first), cardName(second), this.rewards!.credits, cardName(prize), destinationMessage, due)

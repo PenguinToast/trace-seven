@@ -7,3 +7,29 @@ export function formatMessage(text: string, values?: MessageValues) {
     Object.hasOwn(values, name) ? String(values[name]) : slot)
 }
 export type Translate = typeof formatMessage
+
+// Only public, already projected values belong here. Literal argument strings
+// (including player names) are never interpreted as templates or translated.
+export interface Message { key: string; args?: Record<string, Message | string | number> }
+type Slot = Message | string | number
+
+export function named(key: string, args: Record<string, Slot>): Message { return { key, args } }
+export function msg(key: string, ...args: Slot[]): Message {
+  return args.length ? named(key, Object.fromEntries(args.entries())) : { key }
+}
+
+// The canonical English spelling stays stable across locale changes and
+// replay formats. Extra card metadata must never enter a rendered caption.
+export function english({ key, args }: Message): string {
+  if (!args) return key
+  if (key === '@card' || key === '@legacy') return String(args[0])
+  if (key === '@join') {
+    const parts: string[] = []
+    for (let i = 0; Object.hasOwn(args, i); i++) parts.push(english(args[i] as Message))
+    return parts.join(String(args.separator))
+  }
+  const values: MessageValues = Object.create(null)
+  for (const [name, value] of Object.entries(args))
+    values[name] = typeof value === 'object' ? english(value) : value
+  return formatMessage(key, values)
+}

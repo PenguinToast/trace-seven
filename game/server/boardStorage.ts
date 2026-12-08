@@ -75,13 +75,6 @@ function positionHash(rev: number, state: Position, header: Header) {
   return createHash('sha256').update(JSON.stringify(record, (_key, value) => ordered(value))).digest('base64url')
 }
 
-// Re-encoding stored facts must preserve the historical offer, move, build
-// and private rule state, even if today's engine would project differently.
-export function encodePosition(header: Header, rev: number, state: Position, previous?: ArchiveBase) {
-  check(header.base === previous?.rev, broken)
-  return compress({ ...header, hash: positionHash(rev, state, header), delta: stateDelta(previous?.state, state) })
-}
-
 export function verifyPosition(base: ArchiveBase, saved: Archived) {
   check(positionHash(base.rev, base.state, saved) === saved.hash, broken)
 }
@@ -122,7 +115,8 @@ export function archiveStep(record: { frame: Frame; menu?: string[]; build?: str
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
   const header: Header = { formatVersion: storageVersion, build, playback, caption, offer,
     reversible: frame.reversible, base: previous?.rev }
-  const bytes = encodePosition(header, rev, base.state, previous)
+  const bytes = compress({ ...header, hash: positionHash(rev, base.state, header),
+    delta: stateDelta(previous?.state, base.state) })
   return { bytes, base }
 }
 
@@ -164,15 +158,12 @@ function restored(board: Board): View {
   return view
 }
 
-export function recordedFrame({ boards }: ArchiveBase, { reversible }: Archived): Frame {
+function recording(saved: Archived, { boards }: ArchiveBase): Recording {
+  const { playback, caption, reversible } = saved
   const frame: Frame = { reversible, corp: restored(boards.corp), runner: restored(boards.runner) }
   if (boards.omni) frame.omni = restored(boards.omni)
   if (boards.spectator) frame.spectator = restored(boards.spectator)
-  return frame
-}
-
-function recording(saved: Archived, base: ArchiveBase): Recording {
-  return { frame: recordedFrame(base, saved), playback: saved.playback, caption: saved.caption }
+  return { frame, playback, caption }
 }
 
 // Follow actual parents, including pinned forks and gaps after rewind.

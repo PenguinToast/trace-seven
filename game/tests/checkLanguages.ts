@@ -4,8 +4,7 @@ import ts from 'typescript'
 import { checkGameplay } from './checkGameplay.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
 import { translated } from '../ui/i18n/messages.ts'
-import { language } from '../ui/i18n/translator.ts'
-import type { Catalog } from '../ui/i18n/prose.ts'
+import { language, placeholders, type Catalog } from '../ui/i18n/translator.ts'
 
 // Audit source at check time. Server errors arrive as English strings, and
 // the interface must still be able to display them after a language change.
@@ -15,9 +14,21 @@ const problems: string[] = []
 const attributes = new Set(['title', 'aria-label', 'placeholder', 'alt'])
 const literals = new Set(['Trace Seven', 'Second', 'Shift', 'Enter', 'Esc'])
 
+// Include inferred literal unions (e.g. a variable choosing between two
+// warnings). Unbounded content such as story lines is audited as data.
+const paths = ['engine.ts', 'catalog.ts', 'decisionLabels.ts', 'main.tsx', 'server.ts']
+for (const dir of ['ui', 'server', 'engine', 'heist']) {
+  for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }))
+    if (/\.tsx?$/.test(name) && !/^admin/i.test(name)) paths.push(join(dir, name))
+}
+const config = ts.readConfigFile('tsconfig.json', ts.sys.readFile).config
+const options = ts.convertCompilerOptionsFromJson(config.compilerOptions, '.').options
+const program = ts.createProgram(paths, options)
+const checker = program.getTypeChecker()
+
 function inspect(path: string) {
-  const file = ts.createSourceFile(path, readFileSync(path, 'utf8'), ts.ScriptTarget.Latest, true)
-  checkGameplay(file, problems, gameplay)
+  const file = program.getSourceFile(path)!
+  checkGameplay(path, file, problems, gameplay)
   if (path.startsWith('engine/') || path.startsWith('heist/')) return
   const location = (node: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(node.getStart()).line + 1)
   function message(node: ts.Node | undefined, raw = false): void {
@@ -41,9 +52,27 @@ function inspect(path: string) {
       problems.push(location(node) + ' · untranslated ' + node.getText())
     }
   }
+  function checkCall(key: ts.Expression, args?: ts.Expression) {
+    const type = checker.getTypeAtLocation(key)
+    const variants = type.isUnion() ? type.types : [type]
+    const slots = new Set<string>()
+    for (const variant of variants) {
+      if (!variant.isStringLiteral()) continue
+      if (/[a-z]/i.test(variant.value)) keys.set(variant.value, location(key))
+      for (const hit of variant.value.matchAll(/\{(\w+)\}/g)) slots.add(hit[1])
+    }
+    if (!variants.every(v => v.isStringLiteral())) return
+    const values = args && checker.getTypeAtLocation(args)
+    if (values?.getStringIndexType()) return
+    const supplied = values?.getProperties().map(p => p.name) ?? []
+    if (supplied.length !== slots.size || supplied.some(name => !slots.has(name)))
+      problems.push(location(key) + ' · expected slots [' + [...slots].join() + '], got [' + supplied.join() + ']')
+  }
   function visit(node: ts.Node) {
     if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       const name = node.expression.getText().split('.').at(-1)
+      if (node.arguments?.length && (name === 't' || name === 'tr' || name === 'inline'))
+        checkCall(node.arguments[0], node.arguments[1])
       if (name === 't' || name === 'tr' || name === 'report' || name === 'Invalid') message(node.arguments?.[0])
       if (name === 'check' || name === 'phrase' || name === 'AccountError' || name === 'Invalid')
         message(node.arguments?.[1])
@@ -66,30 +95,22 @@ function inspect(path: string) {
   visit(file)
 }
 
-for (const dir of ['ui', 'server', 'engine', 'heist']) {
-  for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }))
-    if (/\.tsx?$/.test(name) && !/^admin/i.test(name)) inspect(join(dir, name))
-}
-inspect('engine.ts')
-inspect('decisionLabels.ts')
-inspect('main.tsx')
-inspect('server.ts')
+for (const path of paths) inspect(path)
 for (const { id, title, changes } of releaseNotes)
   for (const key of [title, ...changes]) keys.set(key, 'server/releaseNotes.json · ' + id)
 
-const slots = (s: string) => s.match(/\{\w+\}/g)?.sort().join()
 for (const locale of translated) {
   const catalog: Catalog = JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8'))
-  const { t, known, hasKey } = language(locale, catalog)
+  const { t, hasKey } = language(locale, catalog)
   for (const [key, where] of gameplay) {
     if (!hasKey(key) && !Object.hasOwn(catalog, '[subroutine] ' + key))
       problems.push(where + ' · ' + locale + ' missing gameplay key ' + key)
   }
   for (const [key, where] of keys)
-    if (!known(key)) problems.push(where + ' · ' + locale + ' missing ' + key)
+    if (!hasKey(key)) problems.push(where + ' · ' + locale + ' missing ' + key)
   for (const key of new Set([...keys.keys(), ...Object.keys(catalog)])) {
     const text = t(key)
-    if (!text.trim() || slots(text) !== slots(key) || (Object.hasOwn(catalog, key) && catalog[key] !== text))
+    if (!text.trim() || placeholders(text) !== placeholders(key) || (Object.hasOwn(catalog, key) && catalog[key] !== text))
       problems.push(locale + ' · invalid or shadowed translation of ' + key)
   }
 }

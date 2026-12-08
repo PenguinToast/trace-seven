@@ -1,10 +1,10 @@
-import { cardName, joinMessages, msg, named, serverName, type Message } from '../../engine/messages.ts'
+import { joinMessages, msg, named, serverName, type Message } from '../../engine/messages.ts'
 import { board, isCardPick, runDestination } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, BreakQuote, Face, Side, View } from '../../types.ts'
 import { sides } from '../../protocol.ts'
-import { title } from '../cards/names.ts'
+import { title, titleMessage } from '../cards/names.ts'
 import { text } from '../symbols.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { runWindow } from './runWindows.ts'
@@ -15,7 +15,7 @@ import { discardName } from './piles.ts'
 type Menu = ReturnType<typeof board>
 
 export function drawOrder(name: string, ids: string[]) {
-  return { title: name + ' · draw order', faces: ids.map((id, i) => ({ id, uid: 'draw-' + i })) }
+  return { title: msg('{0} · draw order', msg(name)), faces: ids.map((id, i) => ({ id, uid: 'draw-' + i })) }
 }
 
 export const spec = (p: Face) => {
@@ -85,7 +85,7 @@ export function guidePoint(v: View, a: Action, chosen: Face | undefined, site?: 
     const ice = host?.ice.find(hasCard)
     const face = hand || rig || ice || host?.root.find(hasCard)
     if (face) {
-      const card = cardName(title(face))
+      const card = titleMessage(face)
       const hint = hand ? msg('Select {0} in your hand', card)
         : rig ? msg(v.side === 'runner' ? 'Select {0} in your rig' : 'Select {0} in the Runner’s rig', card)
         : msg(ice ? 'Select {0} protecting {1}' : 'Select {0} in {1}', card, serverName(host!.label))
@@ -145,7 +145,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const locations = sides.filter(s => menu.piles[s].size).map(s => msg(discardName(s)))
   const piles = locations.length === 2 ? msg('{0} or {1}', locations[0], locations[1]) : locations[0]
   const onlyPiles = ready.length && ready.every((a) => !!pileOf(menu, a))
-  const attentionCard = () => cardName(title(menu.cards.get(attention!)!))
+  const attentionCard = () => titleMessage(menu.cards.get(attention!)!)
   const pointer = opportunity?.cue ?? (choosingSite
     ? chosen || !v.prompt
       ? chosen && menu.primary.some(a => a.kind === 'expend')

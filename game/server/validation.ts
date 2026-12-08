@@ -1,11 +1,18 @@
+import { cardName, english, joinMessages, msg, type Message } from '../engine/messages.ts'
 import { DatabaseError } from 'pg'
-import { cards, formats, validate, type Deck } from '../catalog.ts'
+import { cards, formats, deckIssues, type Deck } from '../catalog.ts'
 import { isCardBack } from '../protocol.ts'
 import { supported } from '../registry.ts'
 import type { Side } from '../types.ts'
 import { publicOrigin } from './network.ts'
 
-export class Invalid extends Error {}
+export class Invalid extends Error {
+  readonly detail?: Message
+  constructor(message: string | Message) {
+    super(typeof message === 'string' ? message : english(message))
+    if (typeof message !== 'string') this.detail = message
+  }
+}
 export const roomUnavailable = 'Table unavailable. The room may have closed or the match may have started.'
 export function report(error: unknown) {
   // PostgreSQL error details can contain complete rows, including private hands.
@@ -13,7 +20,7 @@ export function report(error: unknown) {
   // Parser errors and engine exceptions can quote input or private card data.
   else console.error('Game operation failed', error instanceof Error ? error.name : 'Unknown error')
 }
-export function check(value: unknown, message = 'Invalid request'): asserts value {
+export function check(value: unknown, message: string | Message = 'Invalid request'): asserts value {
   if (!value) throw new Invalid(message)
 }
 export type Fields = Record<string, unknown>
@@ -65,8 +72,8 @@ export function cleanDeck(d: unknown, side: Side, requiredFormat?: string): Deck
     check(Object.values(counts).reduce((sum, n) => sum + n, 0) <= 120, 'Hosted games allow up to 120 cards per deck.')
   const deck = { identity, side, format, cards: counts, name }
   for (const key of [identity, ...Object.keys(counts)])
-    check(supported.has(key), cards[key].title + ' is unavailable in this version.')
-  const errors = validate(deck)
-  check(!errors.length, errors.join(' • '))
+    if (!supported.has(key)) throw new Invalid(msg('{0} is unavailable in this version.', cardName(cards[key])))
+  const errors = deckIssues(deck)
+  if (errors.length) throw new Invalid(joinMessages(errors, ' • '))
   return deck
 }

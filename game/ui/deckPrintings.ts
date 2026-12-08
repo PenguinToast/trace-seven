@@ -1,3 +1,5 @@
+import { cardName, msg, named } from '../engine/messages.ts'
+import { MessageError } from '../engine/messageError.ts'
 import { cards, type Card, type Deck } from '../catalog.ts'
 import olderPrintings from '../data/olderPrintings.json' with { type: 'json' }
 import { identityName } from './cards/names.ts'
@@ -52,12 +54,13 @@ export function parseNetrunnerDBDeck(payload: unknown, format: string, localize?
     }
     const previous = counts[card.id] ?? 0
     if (typeof quantity !== 'number' || !Number.isInteger(quantity) || quantity < 1 || quantity + previous > 99)
-      throw Error('Check ' + card.title + '. Use 1 to 99 copies across all printings.')
+      throw new MessageError(named('Check {card}. Use 1 to 99 copies across all printings.', { card: cardName(card) }))
     counts[card.id] = previous + quantity
   }
   if (missing.length) {
-    const codes = missing.slice(0, 5).join(', ') + (missing.length > 5 ? ' and ' + (missing.length - 5) + ' more' : '')
-    throw Error('Unavailable NetrunnerDB cards · ' + codes + '. Replace them before importing.')
+    const first = missing.slice(0, 5).join(', ')
+    const codes = missing.length > 5 ? msg('{0} {1}', first, msg('and {0} more', missing.length - 5)) : first
+    throw new MessageError(named('Unavailable NetrunnerDB cards · {codes}. Replace them before importing.', { codes }))
   }
   if (!identity) throw Error('Include the identity in the NetrunnerDB decklist.')
   return {

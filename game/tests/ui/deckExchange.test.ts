@@ -3,19 +3,28 @@ import test from 'node:test'
 import { deckEndpoint, readDeck } from '../../ui/deckExchange.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { language } from '../../ui/i18n/translator.ts'
-import { deckIssue, importProblem } from '../../ui/workshop/messages.ts'
+import { cards, deckIssues, decks } from '../../catalog.ts'
+import { MessageError } from '../../engine/messageError.ts'
+import { importProblem } from '../../ui/workshop/messages.ts'
 import zhPack from '../../data/languages/zh-Hant.json' with { type: 'json' }
 
 test('Deck diagnostics distinguish card titles from commands and pasted input', () => {
   const zh = language('zh-Hant', zhPack)
   const title = zh.name('Take a Dive')!
-  assert.equal(deckIssue('Take a Dive is ineligible for Standard.', zh),
-    zh.t('{0} is ineligible for {1}.', { 0: title, 1: zh.t('Standard') }))
-  assert.equal(deckIssue('Take a Dive is unavailable in this version.', zh),
-    zh.t('{0} is unavailable in this version.', { 0: title }))
-  assert.equal(deckIssue('Unknown card back', zh), zh.t('Unknown card back'))
-  assert.ok(importProblem('Check the quantity for Take a Dive.', zh).includes(title))
-  assert.equal(importProblem('Unknown card · Take a Dive', zh), zh.t('Unknown card') + ' · Take a Dive')
+  const issues = deckIssues({ ...decks['starter-runner'], format: 'standard', cards: { take_a_dive: 4 } })
+  const quantity = issues.find(issue => issue.key.includes('quantity'))!
+  assert.ok(zh.translate(JSON.parse(JSON.stringify(quantity))).includes(title))
+  function problem(line: string) {
+    try { readDeck(cards[decks['starter-runner'].identity].title + '\n' + line, 'standard') }
+    catch (e) {
+      assert.ok(e instanceof MessageError)
+      return importProblem(e.detail, zh)
+    }
+    assert.fail('Expected invalid import')
+  }
+  assert.ok(problem('0x Take a Dive').includes(title))
+  const pasted = 'Play Hedge Fund · $& {0}'
+  assert.equal(problem(pasted), zh.t('Unknown card') + ' · ' + pasted)
 })
 
 test('Nameless imports use the localized identity while explicit deck names stay literal', () => {

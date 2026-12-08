@@ -277,7 +277,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
     if (revealed) row.revealed = revealed
     if (destination) {
       row.destination = destination
-      if (played) Object.assign(row, labeled(cardName(cards[played].title)))
+      if (played) Object.assign(row, labeled(cardName(cards[played])))
     }
     if (outcome) row.outcome = outcome
     if (bypass) row.bypass = true
@@ -286,7 +286,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
     if (psi) row.psi = psi
     if (blockedSteal) row.blockedSteal = blockedSteal
     if (advanceFrom && advanceFrom !== 'pool' && advanceFrom.id) {
-      const source = cardName(cards[advanceFrom.id].title)
+      const source = cardName(cards[advanceFrom.id])
       Object.assign(row, labeled(joinMessages([source, labelMessage ?? msg(label)], ' → ')))
       if (compactLabel) {
         row.compactMessage = joinMessages([source, compactMessage ?? msg(compactLabel)], ' → ')

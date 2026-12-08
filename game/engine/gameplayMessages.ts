@@ -1,5 +1,4 @@
-import { cardName, creditMessage, joinMessages, labeled, msg, named, renderMessage, type Message } from './messages.ts'
-import { formatMessage, type Translate } from './messageFormat.ts'
+import { cardName, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
 // These domains also define the engine's menu order. Only public choices
 // belong here. The private value used to resolve a decision stays on Option.
@@ -48,21 +47,11 @@ export function choiceAsMessage(message: ChoiceMessage): Message {
   }
 }
 
-export function choiceText(message: ChoiceMessage | Message, t: Translate = formatMessage, name?: (s: string) => string | undefined) {
-  return renderMessage('key' in message ? message : choiceAsMessage(message), key => t(key), title => name?.(title) ?? title)
-}
-
 export function choiceLabel(message: ChoiceMessage) {
   return { message, ...labeled(choiceAsMessage(message)) }
 }
 
-// Costs and public cards are links or highlighted spans in the match log.
-// Keep each of those slots intact until the renderer places its own parts.
-export function strengthText(cost: string, change: string, t: Translate) {
-  return t('Spend {credits} for {change} strength', { credits: cost, change })
-}
-
-export function gainedTypes(card: string, types: readonly IceKind[], encounter: boolean, t: Translate = formatMessage) {
-  const names = types.map(type => t(type)).join(', ')
-  return t(encounter ? '{card} gains {types} this encounter' : '{card} gains {types}', { card, types: names })
+// Canonical spelling in older match logs.
+export function gainedTypes(card: string, types: readonly IceKind[], encounter: boolean) {
+  return card + ' gains ' + types.join(', ') + (encounter ? ' this encounter' : '')
 }

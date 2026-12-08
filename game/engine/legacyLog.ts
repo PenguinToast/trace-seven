@@ -185,7 +185,12 @@ function legacyClause(parts: LogPart[]): Message {
       const sign = /^[+−-]/.exec(part.text)?.[0] ?? ''
       const text = part.text.slice(sign.length)
       const n = /\d+/.exec(text)?.[0]
-      const message = n ? named(text.replace(n, '{n}'), { n }) : msg(text)
+      // Preserve unusual spellings verbatim. Ordinary amounts should use
+      // the same numeric slots as live events for plural selection.
+      const amount = Number(n)
+      const message = n ? named(text.replace(n, '{n}'), {
+        n: Number.isSafeInteger(amount) && String(amount) === n ? amount : n,
+      }) : msg(text)
       key += sign + slot(part.kind, message)
     }
   }

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
-import { cardName, msg } from '../../engine/messages.ts'
+import { cardName, msg, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { choiceLinks } from './choiceLinks.ts'
 import { activeLockdown } from './lockdown.ts'
@@ -55,7 +55,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const tip = tutorial && command && !instruction && coaching ? coach(v) : undefined
   const [chosen, setChosen] = useState<Face>(),
-    [zone, inspect] = useState<{ title: string; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
+    [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
     [pending, setPending] = useState<string>()

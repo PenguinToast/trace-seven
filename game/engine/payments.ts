@@ -231,7 +231,7 @@ function fundingMenu(data: Allocation) {
   const { purpose, target } = creditTerms(payment)
   const a = accounts[assigned.length]
   const card = typeof a.source === 'string' ? undefined : a.source
-  const label = card ? cardName(title(card)) : msg(a.source === 'run' ? 'Run credits' : 'Credit pool')
+  const label = card ? cardName(card.card) : msg(a.source === 'run' ? 'Run credits' : 'Credit pool')
   const min = Math.max(0, owed - (available - a.total))
   const max = Math.min(owed, a.total)
   const numbers = Array.from({ length: max - min + 1 }, (_, i) => max - i)
@@ -326,7 +326,7 @@ export class Payments {
         }
         if (!source.counters.credit && def(source).empty) this.emptied.add(source)
         if (sub(source, 'companion')) companion = true
-        const card = L.card(title(source))
+        const card = L.card(source.card)
         if (receipt) funds.push(L.text('{n} from {card}', { n: used, card }))
         else {
           const entry = g.log({ ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),

@@ -1,5 +1,4 @@
 import { english, msg, serverName } from '../../engine/messages.ts'
-import { legacyMessage } from '../../engine/legacyMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
@@ -322,7 +321,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 ? translate(accessLabel(reveal))
                 : priority
                 ? <Readout className="lessonTerm" aria-label={t(opportunity?.heading || 'Your chance to act')}
-                    label={v.window ? 'Priority · Rule ' + step(v.window, v.active) : 'Priority'} help={<>{passDescription}</>}>
+                    localizedLabel label={v.window ? t('Priority · Rule {0}', { 0: step(v.window, v.active) }) : t('Priority')} help={<>{passDescription}</>}>
                     {t(opportunity?.heading || 'Your chance to act')}
                   </Readout>
                 : ordering
@@ -419,13 +418,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 : ordering
                 ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={list.length}>{list.length} {t('pending')}</small></span> : t('Choose what resolves next')
                 : v.prompt
-                ? <LessonContent references={references} source={v.prompt}>{translate(v.promptMessage ?? legacyMessage(v.prompt))}</LessonContent>
+                ? <LessonContent references={references} source={v.prompt}>{language.parts(v.promptMessage ?? msg('@legacy', v.prompt))}</LessonContent>
                 : encountered?.id
                 ? prose(printedTitle(encountered), true)
                 : finalApproach
-                ? <LessonContent references={references}>{translate(msg('Last chance to jack out before {0}', serverName(finalApproach)))}</LessonContent>
+                ? <LessonContent references={references}>{language.parts(msg('Last chance to jack out before {0}', serverName(finalApproach)))}</LessonContent>
                 : v.run || priority
-                ? <LessonContent references={references} source={english(phase)}>{translate(phase)}</LessonContent>
+                ? <LessonContent references={references} source={english(phase)}>{language.parts(phase)}</LessonContent>
                 : onMove && !review
                 ? our.clicks
                   ? clicksLeft
@@ -439,10 +438,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           )}
           {guide?.hint && (
             <div className="guideHint">
-              <Glyph name="arrow" /> <span><LessonContent references={references} namesOnly>{translate(guide.hint)}</LessonContent></span>
+              <Glyph name="arrow" /> <span><LessonContent references={references} namesOnly>{language.parts(guide.hint)}</LessonContent></span>
             </div>
           )}
-          {v.pickHint && <div className="pickHint"><LessonContent references={references} source={v.pickHint}>{translate(v.pickHintMessage ?? legacyMessage(v.pickHint))}</LessonContent></div>}
+          {v.pickHint && <div className="pickHint"><LessonContent references={references} source={v.pickHint}>{language.parts(v.pickHintMessage ?? msg('@legacy', v.pickHint))}</LessonContent></div>}
           {!chosen && encountered?.id && (
             <small className="iceStats">{focus && focus.uid !== encountered.uid && <b>{title(encountered)} · </b>}<IceStats ice={encountered} /></small>
           )}
@@ -471,7 +470,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         )}
         {pointer && !rez && !source && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
-            <LessonContent references={references} source={english(pointer)}>{translate(pointer)}</LessonContent>
+            <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
           </p>
         )}
         {snap.botError && (
@@ -482,7 +481,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {!picker && !access && coach}
         {advice && (
           <div className="hint">
-            <b><LessonContent references={references} namesOnly>{translate(decisionMessage(v, advice.action))}</LessonContent></b> {prose(advice.reason)}
+            <b><LessonContent references={references} namesOnly>{language.parts(decisionMessage(v, advice.action))}</LessonContent></b> {prose(advice.reason)}
           </div>
         )}
         {basicTurn && resolution}

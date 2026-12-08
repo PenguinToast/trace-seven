@@ -1,4 +1,4 @@
-import { english, msg, type Message } from '../engine/messages.ts'
+import { english, msg, type Message } from '../engine/messageFormat.ts'
 import { headquartersSites } from './routes.ts'
 
 export const centralCredits = 2

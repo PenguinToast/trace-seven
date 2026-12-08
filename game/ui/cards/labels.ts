@@ -1,14 +1,7 @@
 import type { Translate } from '../i18n/messages.ts'
 
-export const factions: Record<string, string> = {
-  anarch: 'Anarch',
-  criminal: 'Criminal',
-  shaper: 'Shaper',
-  haas_bioroid: 'Haas-Bioroid',
-  jinteki: 'Jinteki',
-  nbn: 'NBN',
-  weyland_consortium: 'Weyland',
-}
+import { factions } from '../../catalog.ts'
+export { factions }
 
 export const factionName = (id: string) => factions[id] ?? 'Neutral'
 export const prettify = (s: string) => s === 'ai' || s === 'ap' ? s.toUpperCase()

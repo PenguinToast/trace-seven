@@ -70,6 +70,7 @@ test('Simulation Reset ends a partial trash group before asking which cards to s
   const a = add(g, 'nico_campaign'), b = add(g, 'nico_campaign')
   add(g, 'palisade', 'discard')
   step(g, 'play', op)
+  assert.deepEqual(g.project('corp').promptMessage, { key: 'Trash up to {0} cards from HQ', args: { 0: 5 } })
   const pickKeys = [a,b].map(p => g.project('corp').actions.find(o => o.card === p.uid)!.key)
   g.apply('corp', pickKeys[0], { pickKeys })
   const next = g.project('corp')
@@ -88,6 +89,7 @@ test('Longevity Serum trashes its HQ choices together before a separate Archives
   start(g)
   const a = add(g, 'palisade'), b = add(g, 'offworld_office')
   step(g, 'score', serum)
+  assert.deepEqual(g.project('corp').promptMessage, { key: 'Trash any number of cards from HQ' })
   // A seat can still submit individual picks. Neither target moves early.
   step(g, 'select', a)
   assert.equal(a.zone, 'hand')

@@ -1,3 +1,4 @@
+import { useLanguage } from '../i18n/language.tsx'
 import type { ReactNode } from 'react'
 import { Readout } from './Readout.tsx'
 import { maxMemoryBanks } from './memoryMotion.ts'
@@ -19,7 +20,7 @@ function Badge({ stat, children, label, warning }: {
 }) {
   return (
     <div className="statBadge">
-      <Readout className="seatStat bare" icon={stat} label={label} help={help[stat]}
+      <Readout className="seatStat bare" icon={stat} localizedLabel label={label} help={help[stat]}
         data-stat={stat} data-warning={warning || undefined}>
         {children}
       </Readout>
@@ -28,8 +29,9 @@ function Badge({ stat, children, label, warning }: {
 }
 
 function Memory({ used, limit }: { used: number; limit: number }) {
+  const { t } = useLanguage()
   const banks = limit > 0 && limit <= maxMemoryBanks && used >= 0
-  return <Badge stat="memory" label={used + ' of ' + limit + ' memory units used'}>
+  return <Badge stat="memory" label={t('{0} of {1} memory units used', { 0: used, 1: limit })}>
     <span className="memoryChip" aria-hidden="true">
       <Icon name="memory" />
       {banks && <span className="memoryBanks">
@@ -45,16 +47,17 @@ function Memory({ used, limit }: { used: number; limit: number }) {
 }
 
 export function SeatStats({ player, side }: { player: Player; side: Side }) {
+  const { t } = useLanguage()
   const { memory = 0, maxMemory = 0, tags = 0, badPub = 0 } = player
   return <div className="seatStats">
     {side === 'corp' ? (
-      <Badge stat="badPub" label={badPub + ' bad publicity'} warning={badPub > 0}>
+      <Badge stat="badPub" label={t('{0} bad publicity', { 0: badPub })} warning={badPub > 0}>
         <Icon name="badPub" />{badPub}
       </Badge>
     ) : (
       <>
         <Memory used={memory} limit={maxMemory} />
-        <Badge stat="tags" label={tags + (tags === 1 ? ' tag' : ' tags')} warning={tags > 0}>
+        <Badge stat="tags" label={t(tags === 1 ? '{n} tag' : '{n} tags', { n: tags })} warning={tags > 0}>
           <Icon name="tags" />{tags}
         </Badge>
       </>

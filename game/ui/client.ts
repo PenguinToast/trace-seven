@@ -1,4 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
+import { validMessageData, type Message } from '../engine/messages.ts'
+import { errorMessage, MessageError } from '../engine/messageError.ts'
 import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
 import type { ChatActivity } from './ChatLog.tsx'
@@ -37,7 +39,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   const animation = useAnimationSpeed()
   const speed = useRef(animation.speed)
   const sentSpeed = useRef(animation.speed)
-  const [error, report] = useState('')
+  const [error, report] = useState<string | Message>('')
   const [online, setOnline] = useState(false)
   const [admin, setAdmin] = useState(false)
   const adminFeed = useRef<{ match: string; receive: (board?: Snapshot) => void }>(undefined)
@@ -91,7 +93,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
     let delay = 1200
     let cancelRetry: (() => void) | undefined
     const token = user ? undefined : guestToken()
-    const reject = (e: PromiseRejectionEvent) => report(e.reason?.message || String(e.reason))
+    const reject = (e: PromiseRejectionEvent) => report(errorMessage(e.reason))
     window.addEventListener('unhandledrejection', reject)
     function connect() {
       if (stopped) return
@@ -184,10 +186,12 @@ export function useConnection({ session, check: changed }: SessionControl) {
         if (msg.games) setLobby(l => ({ ...l, games: msg.games }))
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
+        const error = msg.error && (validMessageData(msg.errorMessage)
+          ? new MessageError(msg.errorMessage) : Error(msg.error))
         if (job) {
           pending.delete(msg.id)
-          msg.error ? job.reject(Error(msg.error)) : job.resolve(msg.value)
-        } else if (msg.error) report(msg.error)
+          error ? job.reject(error) : job.resolve(msg.value)
+        } else if (error) report(errorMessage(error))
       }
     }
     connect()

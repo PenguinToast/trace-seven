@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/language.tsx'
-import { Fragment, useState } from 'react'
+import { useState } from 'react'
 import type { Side } from '../../types.ts'
 import type { Brief } from '../../protocol.ts'
 import { course, courseProgress, pendingLesson, type Exercise } from '../../story/course.ts'
@@ -11,7 +11,7 @@ import { LessonContent, useLessonNames } from '../table/LessonText.tsx'
 // Two possible endings of one position. Trying either is independent
 // of starting a match, resuming a lesson or recording course progress.
 function AgendaExample() {
-  const { t } = useLanguage()
+  const { t, inline } = useLanguage()
   const names = useLessonNames()
   const [winner, choose] = useState<Side>()
   const goal = 'The {corp} earns points by completing secret projects called agendas. The {runner} earns those points by hacking in and stealing the projects first.'
@@ -19,14 +19,15 @@ function AgendaExample() {
     <ReadingButton lesson={{ card: 'offworld_office', part: winner ? 'points' : 'agenda' }} preview />
     <div className="coursePrize">
       <h3>{t('First to 7 points wins')}</h3>
-      <p>{t(goal)
-        .split(/(\{corp\}|\{runner\})/).map((part, i) => part === '{corp}' ? <b key={i} className="corp">{t('Corporation (Corp)')}</b>
-          : part === '{runner}' ? <b key={i} className="runner">{t('Runner')}</b> : <LessonContent key={i} source={goal}>{part}</LessonContent>)}</p>
+      <p>{inline(goal, {
+        corp: <b key="corp" className="corp">{t('Corporation (Corp)')}</b>,
+        runner: <b key="runner" className="runner">{t('Runner')}</b>,
+      }).map((part, i) => typeof part === 'string' ? <LessonContent key={i} source={goal}>{part}</LessonContent> : part)}</p>
     </div>
     <div className="agendaRace">
-      <p>{names(t('Only one side gets Offworld Office’s {points}.')).split('{points}').map((part, i) => <Fragment key={i}>
-        {i > 0 && <b><Glyph name="points" /> {t('2 points')}</b>}{part}
-      </Fragment>)}</p>
+      <p>{inline('Only one side gets Offworld Office’s {points}.', {
+        points: <b key="points"><Glyph name="points" /> {t('2 points')}</b>,
+      }).map(part => typeof part === 'string' ? names(part) : part)}</p>
       <p role="status">{t(winner === 'corp' ? '5 + 2 = 7. The Corp wins.' :
         winner === 'runner' ? '5 + 2 = 7. The Runner wins.' :
         'Imagine a 5–5 tie. Try either ending.')}</p>

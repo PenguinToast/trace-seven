@@ -2,7 +2,6 @@ import { damage as damageMessage } from '../../engine/logMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cardName, english, joinMessages, msg, type Message } from '../../engine/messages.ts'
 import { moveMessage } from '../../engine/playbackMove.ts'
-import { legacyMessage } from '../../engine/legacyMessages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { Select } from '../Select.tsx'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -33,7 +32,7 @@ function moveLabel(before: View, view: View, recorded: Message): Message {
   const hit = view.flatline
   if (hit?.kind === 'damage') {
     const damage = damageMessage(hit.amount, hit.type)
-    return hit.source && cards[hit.source] ? joinMessages([cardName(cards[hit.source].title), damage]) : damage
+    return hit.source && cards[hit.source] ? joinMessages([cardName(cards[hit.source]), damage]) : damage
   }
   const award = events.findLast(isAward)
   const event = (award && eventMessage(view, award)) || newLogMessages(before, view)[0]
@@ -41,21 +40,30 @@ function moveLabel(before: View, view: View, recorded: Message): Message {
   return msg(view.active !== before.active ? 'Turn ended' : 'Private decision')
 }
 
+export function replayParts(move: ReturnType<typeof replayMoves>[number], language: Language) {
+  const parts = language.parts(move.message)
+  if (language.locale === 'en' && parts[0]?.text) parts[0].text = capitalize(parts[0].text)
+  return parts
+}
+
 export function replayCaption(move: ReturnType<typeof replayMoves>[number], language: Language) {
-  const label = language.translate(move.message)
-  return language.locale === 'en' && label ? capitalize(label) : label
+  return replayParts(move, language).map(part => part.text).join('')
 }
 
 export function replayMoves(tape: Tape, puzzle: boolean) {
   return tape.views.map((view, index) => {
     const before = tape.views[index - 1]
-    const recorded = tape.decisionMessages?.[index] ?? legacyMessage(tape.decisions[index])
+    const recorded = tape.decisionMessages?.[index] ?? msg('@legacy', tape.decisions[index])
     const seat = recorded.key === '@join' ? recorded.args?.[0] : recorded
     const fact = tape.moves?.[index]
-    const actor: Side | undefined = !before ? undefined : fact && fact.kind !== 'opening' ? fact.actor : typeof seat === 'object' &&
-      (seat.key === 'corp' || seat.key === 'corp decision') ? 'corp' : 'runner'
+    const actor: Side | undefined = !before ? undefined : fact && fact.kind !== 'opening' ? fact.actor
+      : typeof seat === 'object' && (seat.key === 'corp' || seat.key === 'corp decision') ? 'corp'
+      : typeof seat === 'object' && (seat.key === 'runner' || seat.key === 'runner decision') ? 'runner'
+      : before.decision
     const message = !actor ? msg(puzzle ? 'Starting position' : 'Opening deal')
-      : fact && fact.kind !== 'private' ? moveMessage(fact) : moveLabel(before, view, recorded)
+      : fact && fact.kind !== 'private' ? moveMessage(fact)
+      : !fact && recorded.key === '@legacy' && (tape.perspective === actor || tape.perspective === 'omni') ? recorded
+      : moveLabel(before, view, recorded)
     const turn = (before ?? view).turn
     const groupMessage = puzzle ? msg('Puzzle') : !turn ? msg('Setup') : msg('Turn {0}', turn)
     const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)

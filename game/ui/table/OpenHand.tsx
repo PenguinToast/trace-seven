@@ -3,7 +3,8 @@ import { cards } from '../../catalog.ts'
 import { rival } from '../../protocol.ts'
 import type { Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { capitalize, useFaceArt } from './presentation.ts'
+import { joinMessages, msg } from '../../engine/messages.ts'
+import { useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 
 const isAgenda = (f: Face) => f.id && cards[f.id].type === 'agenda'
@@ -13,18 +14,20 @@ export function AgendaValue({ face }: { face: Face }) {
 }
 
 export function OpenHand({ controls, compact }: { controls: BoardControls; compact?: boolean }) {
-  const { title, t } = useLanguage()
+  const { title, t, translate } = useLanguage()
   const faceArt = useFaceArt()
   const { v, inspect } = controls
   const opponent = rival(v.side)
   const faces = v[opponent].hand
-  const name = t(capitalize(opponent) + ' hand')
+  const hand = msg(opponent === 'corp' ? 'Corp hand' : 'Runner hand')
+  const name = translate(hand)
   const agendas = faces.filter(isAgenda).length
   const summary = opponent === 'corp'
-    ? t(agendas + (agendas === 1 ? ' agenda' : ' agendas'))
-    : t(faces.length + (faces.length === 1 ? ' card' : ' cards'))
-  const heading = name + ' · ' + summary
-  const peek = (detail?: Face) => inspect({ title: heading, faces, detail, side: opponent })
+    ? msg(agendas === 1 ? '{0} agenda' : '{0} agendas', agendas)
+    : msg(faces.length === 1 ? '{0} card' : '{0} cards', faces.length)
+  const message = joinMessages([hand, summary])
+  const heading = translate(message)
+  const peek = (detail?: Face) => inspect({ title: message, faces, detail, side: opponent })
   const button = (
     <button className={compact ? 'peekHand bare' : 'bare'} aria-haspopup="dialog" onClick={() => peek()}
       aria-label={t('View') + ' ' + heading}>
@@ -44,7 +47,7 @@ export function OpenHand({ controls, compact }: { controls: BoardControls; compa
           <AgendaValue face={f} />
         </button>
       ))}
-      {faces.length > shown.length && <button className="bare" aria-label={t('View all ' + faces.length + ' cards')}
+      {faces.length > shown.length && <button className="bare" aria-label={t('View all {0} cards', { 0: faces.length })}
         aria-haspopup="dialog" onClick={() => peek()}>+{faces.length - shown.length}</button>}
     </div>
   </section>

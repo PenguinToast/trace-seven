@@ -6,7 +6,7 @@ import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { promptFields, choiceValue, type Flow, type Game, type Piece, type Run, type Site, type Subroutine, type Option } from './api.ts'
 import type { Match } from './match.ts'
-import { def, encounterAbility, sub, title } from './pieces.ts'
+import { def, encounterAbility, sub } from './pieces.ts'
 import { passIce } from './run.ts'
 import { bag, offRun } from './state.ts'
 import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
@@ -84,7 +84,7 @@ const breakChoice = domainQuestion({ choose: 'break-subroutine' }, (data: Breaki
     return { kind: 'choice', ...labeled(msg('↳ {0}', labelMessage)), subIndex, [choiceValue]: 'sub/' + ice.uid + '/' + subIndex }
   })
   if (indices.length) options.push({ kind: 'choice', ...labeled(msg('Done')), mode: 'done', [choiceValue]: 'done' })
-  return { side: 'runner', phase: 'choice', ...promptFields(msg('Break a subroutine · {0}', cardName(title(ice)))), focus: p, options }
+  return { side: 'runner', phase: 'choice', ...promptFields(msg('Break a subroutine · {0}', cardName(ice.card))), focus: p, options }
 }, onBreakChoice)
 
 function recordBreak({ g, p, r, indices }: Breaking, s: Run['subs'][number]) {
@@ -115,12 +115,12 @@ function* finishBreak({ g, r, p, creditsPaid, indices }: Breaking): Flow {
   const broken = indices.length
   const text = cost === undefined
     ? L.line(p.owner, 'ice', L.text(broken === 1 ? '{card} breaks {n} subroutine' : '{card} breaks {n} subroutines',
-        { card: L.card(title(p)), n: broken }), !!creditsPaid && L.amount('credits', L.credits(creditsPaid)))
+        { card: L.card(p.card), n: broken }), !!creditsPaid && L.amount('credits', L.credits(creditsPaid)))
     : L.line('runner', 'ice', cost < 0
         ? L.text(broken === 1 ? 'Runner spends {clicks} and breaks {n} subroutine' : 'Runner spends {clicks} and breaks {n} subroutines',
           { clicks: L.clicks(-cost), n: broken })
         : L.text(broken === 1 ? 'Runner spends {credits} and breaks {n} subroutine' : 'Runner spends {credits} and breaks {n} subroutines',
-          { credits: L.credits(cost), n: broken }), result ? L.card(title(ice)) : L.msg('ice'))
+          { credits: L.credits(cost), n: broken }), result ? L.card(ice.card) : L.msg('ice'))
   const entry = g.report({ kind: 'run', side: 'runner', break: result }, text)
   if (cost && cost < 0) g.transcript.detail(entry, { kind: 'clicks', side: 'runner', amount: cost })
   if (creditsPaid || (cost && cost > 0)) g.resources.claim(entry, 'break', p === ice ? undefined : p)
@@ -147,7 +147,7 @@ function* emitBreak({ g, r, p, full }: { g: Match; r: Run; p: Piece; full: boole
 export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Encounter, instruction: Subroutine = replacementSub(g) ?? s): Flow {
   const r = g.run
   const { labelMessage } = describeSub(instruction, r?.ice === ice ? r.flags.noEtr : undefined)
-  const entry = g.report({ kind: 'run', side: 'corp' }, L.source(title(ice), labelMessage))
+  const entry = g.report({ kind: 'run', side: 'corp' }, L.source(ice.card, labelMessage))
   const standalone = encounter ? undefined : g.cascades.begin(ice, true)
   const resolution = encounter?.cascade ?? standalone
   const row = resolution?.resolve(s, instruction, entry, r?.ice === ice ? r.flags.noEtr : undefined)
@@ -262,7 +262,7 @@ export function* encounterIce(g: Match, ice: Piece, passing?: Site, previousRun?
   const first = !g.flags['encountered:' + ice.server] || undefined
   g.flags['encountered:' + ice.server] = 1
   if (first) g.firstEncounters.push(ice)
-  g.report({ kind: 'run', side: 'runner' }, L.line('runner', 'ice', L.text('Encounter {card}', { card: L.card(title(ice)) })))
+  g.report({ kind: 'run', side: 'runner' }, L.line('runner', 'ice', L.text('Encounter {card}', { card: L.card(ice.card) })))
   r.flags.preventEncounter = 0
   const triggers = g.triggers({ event: 'encounter', target: ice, intrinsic: encounterAbility(g, ice) && true })
   return yield* encounterTiming.resolve({

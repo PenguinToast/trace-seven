@@ -16,14 +16,13 @@ import { shortPower, shortThreat, systemIcons } from '../heistSymbols.ts'
 import { Glyph } from '../icons.tsx'
 import { LessonContent, LessonText } from './LessonText.tsx'
 import { PrepTimer } from './PrepTimer.tsx'
-import { bonusGoal, liveGoal, thinGrip, timeLeft, warehouseHint } from './raidGoals.ts'
+import { bonusGoal, liveGoal, raidServer, thinGrip, timeLeft, warehouseHint } from './raidGoals.ts'
 import { ObjectiveRoute } from './ObjectiveRoute.tsx'
 import { raidRoute } from './objectiveProgress.ts'
 import { canDraft } from '../../heist/drafts.ts'
 import { theftWarning } from '../../heist/reinforcement.ts'
 import { responseFor } from '../../heist/response.ts'
 import { prizeId, prizeLane, systemId } from '../../heist/physical.ts'
-import { serverName } from '../../heist/contacts.ts'
 import { currentMission, bonusText, payloadText, Response } from '../heistContracts.tsx'
 import { CardLink, HeistCard, gainHelp, lootSwap, useHeistText } from '../heistCards.tsx'
 import { FinaleIntel, GridReport, iceReport } from '../heistIntel.tsx'
@@ -47,7 +46,7 @@ function LiveSystems({ view, compact }: { view: View; compact?: boolean }) {
       const due = active.endCredits?.[id]
       const used = due === 0 || active.used.includes(id)
       const first = id === 'express' && yours && active.expressServer
-      const repeat = id === 'afterimage' && yours && active.repeatTargets?.map(lane => t(serverName(lane))).join(' ' + t('or') + ' ')
+      const repeat = id === 'afterimage' && yours && active.repeatTargets?.map(lane => raidServer(lane, t)).join(' ' + t('or') + ' ')
       const label = probe && !probe.installed ? t('Patch offline') : probe?.live && !used ? t('Payout on failed run') : due === 0 ? t('No payout this turn') : due ? t('Corp +{n}₡ if you end now', { n: due })
         : used ? t('Used this turn') : first
         ? t('Breach a different server from {server}', { server: t(view.servers.find(s => s.id === first)?.label ?? 'the first one') })
@@ -181,8 +180,8 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     : target.status === 'scored' ? 'Corp scored' : target.status === 'removed' ? 'Upgrade gone' : 'Location unknown')
   const grip = thinGrip(view, t)
   const watch = site && responseFor(h, view.heist!.scouted)
-  const warning = watch && (watch.triggered ? t('Guard diverted to {server}', { server: t(serverName(watch.target)) })
-    : watch.first ? t('Watching {server}', { server: t(serverName(watch.target)) }) + ' · 1/2' : undefined)
+  const warning = watch && (watch.triggered ? t('Guard diverted to {server}', { server: raidServer(watch.target, t) })
+    : watch.first ? t('Watching {server}', { server: raidServer(watch.target, t) }) + ' · 1/2' : undefined)
   return <button className="objectiveTrack raidTrack" aria-haspopup="dialog" onClick={details}
     aria-description={t('Open heist details for rewards, system effects and scout reports')}>
     <span className="raidHead">
@@ -203,7 +202,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
     {target && !view.winner && <span className="raidTargetLine" aria-live="polite"
       data-preview={site && !site.audit ? art(cards[prizeId(site)].art) : undefined}
       data-claimed={target.status === 'stolen' || undefined} data-scored={target.status === 'scored' || undefined}>
-      {optional ? <>{t('Optional ·')} {t(target.lane === 'remote1' ? 'Steal {card} in {server}' : 'Trash {card} in {server}', { card: t(prize ?? ''), server: t(serverName(target.status === 'archives' ? 'archives' : target.lane)) })}
+      {optional ? <>{t('Optional ·')} {t(target.lane === 'remote1' ? 'Steal {card} in {server}' : 'Trash {card} in {server}', { card: t(prize ?? ''), server: raidServer(target.status === 'archives' ? 'archives' : target.lane, t) })}
         {progress === required - 1 && h.job !== 'vault' && h.job !== 'evidence' && ' ' + t(h.job === 'warehouse' ? 'before HQ' : 'before finishing')}</> :
         <>{prize && t(prize)} · {status && t(status)}</>}
     </span>}
@@ -223,7 +222,7 @@ function projectLocation(raid: HeistView, t: Translate) {
   const loc = raid.project
   if (loc === 'remote1') {
     const n = raid.projectAdvancement
-    return t('Server {0}', { 0: 1 }) + (n ? ' · ' + n + ' ' + t(n === 1 ? 'advancement' : 'advancements') : '')
+    return raidServer(loc, t) + (n ? ' · ' + t(n === 1 ? '{n} advancement counter' : '{n} advancement counters', { n }) : '')
   }
   return t(loc === 'archives' ? 'Archives' : loc === 'stolen' ? 'Stolen' :
     loc === 'scored' ? 'Corp scored' : 'Unknown')
@@ -242,7 +241,6 @@ export function RaidBriefing({ h, view, jeitinho }: Props) {
   const missed = state === 'scored' || state === 'removed'
   const underway = site && progress > 0 && progress < raidGoal(h.job)
   const atRisk = site && !taken && !missed && prizeLane(site) === 'remote1'
-  const targetName = site?.audit ? 'project' : 'agenda'
   return <>
     <div className="raidHead"><span>{site ? t('Raid') + ' ' + h.stage + '/' + raidCount(h) : t('Finale')} · {t(name)}</span>
       <Pressure view={view} />
@@ -275,8 +273,12 @@ export function RaidBriefing({ h, view, jeitinho }: Props) {
         </>}
         {!taken && <p><b>+{safeExitCredits}{t('₡ in the finale')}</b> {t('if you win without it.')}</p>}
       </div>
-      <p className="raidRisk">{t('The Corp gets')} {t(system.name)} {t('in the finale')}
-        {state === 'scored' ? ' (' + t('scored') + ')' : ' ' + t('if it wins this raid') + (atRisk ? ' ' + t('or scores the {target}', { target: t(targetName) }) : '')}. {t(system.threat)}</p>
+      <p className="raidRisk">{t(state === 'scored'
+        ? 'The Corp scored and gets {system} in the finale.'
+        : !atRisk ? 'If the Corp wins this raid, it gets {system} in the finale.'
+        : site.audit ? 'If the Corp wins this raid or scores the project, it gets {system} in the finale.'
+        : 'If the Corp wins this raid or scores the agenda, it gets {system} in the finale.',
+      { system: t(system.name) })} {t(system.threat)}</p>
       <p>{t('A flatline or concession ends the heist.')}</p>
     </>}
     {h.job !== 'hq' && h.corp && <CorpBrief id={divisionFor(h)} faction={h.corp} />}

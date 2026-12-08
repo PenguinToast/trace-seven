@@ -1,8 +1,9 @@
 import type { Language } from '../i18n/translator.ts'
-import { cardName, english, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
+import { english, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import { rigCopies } from '../../decisionLabels.ts'
 import type { Action, Face, View } from '../../types.ts'
+import { titleMessage } from '../cards/names.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { extraPile, extraPiles } from './piles.ts'
 
@@ -82,7 +83,7 @@ export function cardLocations(v: View) {
     locations.set(face.uid, { face, zone, zoneMessage, onBoard, copy })
     if (face.hosted?.length) {
       const host = face.id && (face.title || cards[face.id]?.title)
-      const detail = host ? msg('Hosted on {0}', cardName(host)) : msg('Hosted')
+      const detail = host ? msg('Hosted on {0}', titleMessage(face)) : msg('Hosted')
       for (const child of face.hosted)
         add(child, joinMessages([zoneMessage, detail]), false, undefined, zone + (host ? ' · on ' + host : ' · hosted'))
     }
@@ -115,7 +116,7 @@ export function fundingMessage(v: View, uid: string, places = cardLocations(v)) 
   if (!spot?.face.id) return
   const title = spot.face.title || cards[spot.face.id]?.title
   if (!title) return
-  const name = cardName(title)
+  const name = titleMessage(spot.face)
   if (!spot.onBoard) return name
   if (spot.copy) return msg('{0} #{1}', name, spot.copy)
   const copies = [...places.values()].filter(other => other.onBoard && other.face.id === spot.face.id &&

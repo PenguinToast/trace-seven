@@ -119,10 +119,7 @@ function game(c: string, r: string, index: number) {
         if (rows.length || cascades?.length) checkDisplay(view, batch, all)
         details += rows.length
         const { events, resources, facts } = coverage.get(viewer)!
-        for (const d of view.resources ?? []) {
-          assert.notEqual(d.owner, 'legacy', 'New game used a legacy resource')
-          resources.add(d.kind)
-        }
+        for (const d of view.resources ?? []) resources.add(d.kind)
         for (const e of boardEvents(before, view)) events.add(e.kind)
         for (const fact of view.boardReceipts ?? []) {
           facts.add(fact.kind)

@@ -118,7 +118,8 @@ for (const locale of translated) {
   test(locale + ' keeps generated choices, public log links and recorded decisions consistent', () => {
     const pack = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
     const lang = language(locale, pack)
-    const { title, caption } = lang
+    const { title } = lang
+    const caption = (text: string) => lang.translate(legacyMessage(text))
     // A fallback in both the menu and replay must still fail the check.
     const t: typeof lang.t = (key, values) => {
       if (key.includes('{')) assert.ok(pack[key], key)
@@ -126,9 +127,8 @@ for (const locale of translated) {
     }
     const liveAndReplay = (message: ChoiceMessage, expected: string) => {
       const { label } = choiceLabel(message)
-      assert.equal(caption(label, undefined, message), expected, label)
+      assert.equal(lang.label(choiceLabel(message)), expected, label)
       assert.equal(caption(label), expected, label)
-      assert.equal(lang.translate(legacyMessage(label)), expected, label)
     }
     const receipt = (raw: string, expected: string) => {
       const original = parseLog(raw).parts
@@ -156,7 +156,6 @@ for (const locale of translated) {
       liveAndReplay({ kind: 'iceTypes', types }, words.join(' + '))
       const prompt = 'Choose ice subtypes · ' + types.join(' + ')
       assert.equal(caption(prompt), t('Choose ice subtypes') + ' · ' + words.join(' + '))
-      assert.equal(lang.translate(legacyMessage(prompt)), caption(prompt))
       receipt(gainedTypes('Lycian Multi-Munition', types, false),
         t('{card} gains {types}', { card: title({ id: 'lycian_multi_munition' }), types: words.join(', ') }))
     }
@@ -177,9 +176,8 @@ for (const locale of translated) {
     // Mu Safecracker charges 1 stealth credit for HQ and 2 for R&D.
     for (const cost of ['1 stealth credit', '2 stealth credits']) {
       const raw = 'Pay ' + cost + ' for an extra access?'
-      const expected = t('Pay {0} for an extra access?', { 0: t(cost) })
+      const expected = t('Pay {0} for an extra access?', { 0: caption(cost) })
       assert.equal(caption(raw), expected)
-      assert.equal(lang.translate(legacyMessage(raw)), expected)
     }
     for (const cost of prices) {
       const credits = t(cost === 1 ? '{n} stealth credit' : '{n} stealth credits', { n: cost })
@@ -190,7 +188,6 @@ for (const locale of translated) {
       for (const [raw, message, translated] of [[label, labelMessage, expected], [pickVerb, pickVerbMessage, compact]] as const) {
         assert.equal(lang.translate(message), translated)
         assert.equal(caption(raw), translated)
-        assert.equal(lang.translate(legacyMessage(raw)), translated)
       }
       receipt('Trash with Lampades · 1 power counter and ' + cost + (cost === 1 ? ' stealth credit' : ' stealth credits'), expected)
     }

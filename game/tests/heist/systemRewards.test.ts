@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { decks } from '../../catalog.ts'
+import { cards, decks } from '../../catalog.ts'
+import { compactLog, restoreLog, source } from '../../engine/logMessages.ts'
+import { cardName, validMessageData } from '../../engine/messages.ts'
 import { Match } from '../../engine.ts'
 import { planHeist, type Heist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
@@ -189,4 +191,22 @@ test('Rezzing Ghost Probe and Workbench after the first qualifying events cannot
   install(g, 'makler')
   run('rd')
   assert.equal(g.corp.credits, before - 3)
+})
+
+test('The Corp’s Afterimage stays distinct from the Runner program in public logs and recordings', () => {
+  const g = finale('lost', 'afterimage')
+  exercise(g.makeRun('archives'), pass)
+  exercise(g.makeRun('archives'), pass)
+  const program = source(cards.afterimage)
+  assert.equal(program.side, 'runner')
+  for (const seat of ['runner', 'corp'] as const) {
+    const entry = g.project(seat).logMessages!.find(row => row.raw === 'Afterimage · Corp gains 3 credits')!
+    assert.equal(entry.side, 'corp')
+    assert.deepEqual(restoreLog(compactLog(entry)), entry)
+    const upgrade = entry.message.args![0]
+    assert.deepEqual(upgrade, cardName(cards.heist_upgrade_afterimage))
+    assert.notDeepEqual(upgrade, program.message)
+  }
+  for (const ref of [{ id: 'hedge_fund' }, { id: 'afterimage', face: 1 }, { id: 'afterimage', uid: 'copy' }])
+    assert.equal(validMessageData({ key: '@card', args: { 0: 'Afterimage', ...ref } }), false)
 })

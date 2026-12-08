@@ -1,7 +1,8 @@
+import { raidServer } from './table/raidGoals.ts'
 import type { Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Select } from './Select.tsx'
-import { network, contactIds, lenders, outpost, serverName, theftTarget, type Contact } from '../heist/contacts.ts'
+import { network, contactIds, lenders, outpost, theftTarget, type Contact } from '../heist/contacts.ts'
 import { contacts, jobNames, recruited, raid, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
 import { responseFor } from '../heist/response.ts'
@@ -22,7 +23,7 @@ export function currentMission(h: Heist) {
 export const bonusText = (site: Site, t: Translate) => site.audit ? t('Steal the project before finishing the central breaches.')
   : site.job === 'vault' || site.job === 'sluice' ? t('Steal the agenda in Server 1. That breach counts toward the job.')
   : theftTarget(site.contract) === 'remote1' ? t('Steal the agenda in Server 1 before finishing the job.')
-  : t('Trash the upgrade in {server} before finishing the job.', { server: t(serverName(theftTarget(site.contract))) })
+  : t('Trash the upgrade in {server} before finishing the job.', { server: raidServer(theftTarget(site.contract), t) })
 
 export const payloadText = (payload: Heist['payload'], t: Translate) => payload === 'sell'
   ? t('Sold · +{n}₡ at Headquarters', { n: auditCredits }) : payload === 'publish'
@@ -32,7 +33,7 @@ export function Response({ h, scouted }: { h: Heist; scouted?: Central[] }) {
   const { t } = useLanguage()
   const r = responseFor(h, scouted)
   if (!r) return null
-  const central = t(serverName(r.target))
+  const central = raidServer(r.target, t)
   const noResponse = h.job === 'hq' || (h.stage === raidCount(h) && !r.first)
   const status = r.triggered ? t('Diverted') : noResponse ? t('No response')
     : t('{server} breaches · {n} raids', { server: central, n: r.first ? '1/2' : '0/2' })
@@ -47,7 +48,7 @@ export function Response({ h, scouted }: { h: Heist; scouted?: Central[] }) {
 export function contractGoal(id: Contact, t: Translate) {
   const spec = network[id]
   return id === 'journalist' ? t('Audit trail · Steal the project and breach both centrals.')
-    : t(jobNames[spec.job]) + ' · ' + t('Trash the upgrade in {server}.', { server: t(serverName(spec.target)) })
+    : t(jobNames[spec.job]) + ' · ' + t('Trash the upgrade in {server}.', { server: raidServer(spec.target, t) })
 }
 
 export function Invite({ c, contact, lender, set, setLender }: {

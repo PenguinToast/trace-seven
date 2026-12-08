@@ -4,7 +4,7 @@ import { useCardArt } from './cards/artwork.ts'
 import { IdentityImage } from './cards/IdentityRules.tsx'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { cards, fixedList, deckStats, validate, type Deck } from '../catalog.ts'
+import { cards, fixedList, deckStats, deckIssues, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
 import type { RoomInfo } from '../protocol.ts'
 import { DeckCatalog } from './deckCatalog.tsx'
@@ -46,7 +46,7 @@ export function Editor({ all, put, play, room }: {
   const identity = cards[deck.identity]
   const title = localize(identity).title
   const portrait = cardArt(identity.art)
-  const errors = useMemo(() => validate(deck), [deck])
+  const errors = useMemo(() => deckIssues(deck), [deck])
   const groups = useMemo(() => {
     const entries = Object.keys(deck.cards).map(id => cards[id]).sort(byTitle)
     return [...new Set(entries.map(c => c.type))].sort().map(type => {

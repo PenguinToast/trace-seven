@@ -231,7 +231,7 @@ export function CardPreview() {
           img.src = fullArt(art)
           preview.append(img)
           const print = systemPrintingForArt(thumb)
-          const notes = print ? systemPreview(print, t) : translatedPreview(art, language)
+          const notes = print ? systemPreview(print, language) : translatedPreview(art, language)
           if (notes) preview.append(notes)
         } else if (touch) {
           const label = document.createElement('h3')

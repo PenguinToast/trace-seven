@@ -29,7 +29,8 @@ import { InspectDeck, factions as factionNames } from './deckPicker.tsx'
 import { LeadPicker, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { CardLink, Kit, HeistCard, goals, useHeistText, type HeistText } from './heistCards.tsx'
-import { chooseLender, contactIds, network, serverName, type Contact } from '../heist/contacts.ts'
+import { chooseLender, contactIds, network, type Contact } from '../heist/contacts.ts'
+import { raidServer } from './table/raidGoals.ts'
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
 import { breakerAdvice } from '../heist/lesson.ts'
@@ -173,7 +174,7 @@ function Route({ h }: { h: Heist }) {
 
 function commanderTitle(boss: NonNullable<ReturnType<typeof bossFor>>, response: ReturnType<typeof responseFor>, { t, cardName }: HeistText) {
   const lane = boss.ready === 'remote1' && response?.triggered ? response.target : boss.ready
-  return [identityName(cardName(boss.identity)), boss.scoredAgenda && t('1 pt'), t('{server} ice rezzed', { server: t(serverName(lane)) })]
+  return [identityName(cardName(boss.identity)), boss.scoredAgenda && t('1 pt'), t('{server} ice rezzed', { server: raidServer(lane, t) })]
     .filter(Boolean).join(' · ')
 }
 
@@ -187,7 +188,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
   const ice = h.dossier?.ice
   const boss = bossFor(h)
   const response = responseFor(h, view?.heist?.scouted)
-  const moved = response?.triggered && serverName(response.target)
+  const moved = response?.triggered && raidServer(response.target, t)
   const security = !h.sites && fitting && h.security > 1
   const ids = [...new Set([...h.intel, ...(view?.heist?.intel ?? []), ...Object.values(h.scouts ?? {}).filter(id => id !== null)])]
   const status = (s: 'hq' | 'rd') => view?.heist?.scouted?.includes(s) ? 'Report pending' :
@@ -207,7 +208,7 @@ function Intel({ h, view, fitting }: { h: Heist; view?: View; fitting?: boolean 
       <span><small>{t('Corp plan')}</small><strong>{t(plan?.title ?? status('hq'))}</strong>
         {plan && t(plan.focus)}</span>
       <span><small>{t('Main ice')}</small><strong>{t(ice ?? status('rd'))}</strong>
-        {ice && <>{t('11 of 15 · Starts on')} {t(moved || 'Server 1')}</>}</span>
+        {ice && <>{t('11 of 15 · Starts on')} {moved || raidServer('remote1', t)}</>}</span>
     </div>}
     {h.edition && (h.security > 1 || reinforced(h, 'hq') || reinforced(h, 'rd')) && <div className="heistLinks heistGuards" aria-label={t("Starting ice")}>
       {(['hq', 'rd'] as const).map(server => {

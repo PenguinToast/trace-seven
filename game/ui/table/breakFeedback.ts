@@ -32,8 +32,8 @@ export function groupBreaks(events: BoardEvent[]) {
 export function breakMessage({ source, ice, indices, live, full }: SubroutineBreak, compact = false) {
   const targets = indices.map(i => '#' + (i + 1)).join(', ')
   const result = full ? msg('Fully broken') : msg('Broke {0} · {1} live', targets, live)
-  const target = cardName(cards[ice.id].title)
+  const target = cardName(cards[ice.id])
   if (compact) return full ? joinMessages([result, target]) : result
-  const cardsUsed = source.uid === ice.uid ? target : joinMessages([cardName(cards[source.id].title), target], ' → ')
+  const cardsUsed = source.uid === ice.uid ? target : joinMessages([cardName(cards[source.id]), target], ' → ')
   return joinMessages([result, full ? msg('{0} ({1})', cardsUsed, targets) : cardsUsed])
 }

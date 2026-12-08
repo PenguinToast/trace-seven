@@ -1,3 +1,5 @@
+import { cardName, msg } from '../engine/messages.ts'
+import { MessageError } from '../engine/messageError.ts'
 import { cards, type Card, type Deck } from '../catalog.ts'
 import { normalize } from '../searchText.ts'
 import { importedName, resolvePrinting } from './deckPrintings.ts'
@@ -106,7 +108,7 @@ export function parseList(text: string, format: string, fallbackName = '', local
       if (code) {
         if (identity) throw Error('Use one identity.')
         identity = resolvePrinting(code[1])
-        if (identity?.type !== 'identity') throw Error('Unknown identity code · ' + code[1])
+        if (identity?.type !== 'identity') throw new MessageError(msg('{0} · {1}', msg('Unknown identity code'), code[1]))
       }
       const title = line.match(/^;;\s*title:\s*(.*)$/i)
       if (title) name = title[1]
@@ -118,7 +120,7 @@ export function parseList(text: string, format: string, fallbackName = '', local
     if (!card) {
       // The grouping heading can be a type, faction or pack name.
       if (!count && /\s\(\d+\)$/.test(line)) continue
-      throw Error('Unknown card · ' + line)
+      throw new MessageError(msg('{0} · {1}', msg('Unknown card'), line))
     }
     const n = Number(count?.[1] ?? 1)
     if (card.type === 'identity') {
@@ -126,9 +128,9 @@ export function parseList(text: string, format: string, fallbackName = '', local
       identity = card
       continue
     }
-    if (!count) throw Error('Add a quantity before ' + card.title)
+    if (!count) throw new MessageError(msg('Add a quantity before {0}', cardName(card)))
     const total = (counts[card.id] ?? 0) + n
-    if (!n || total > 99) throw Error('Check the quantity for ' + card.title + '.')
+    if (!n || total > 99) throw new MessageError(msg('Check the quantity for {0}.', cardName(card)))
     counts[card.id] = total
   }
   if (!identity) throw Error('Include the complete identity title.')

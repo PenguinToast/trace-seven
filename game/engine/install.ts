@@ -4,7 +4,7 @@ import * as L from './logMessages.ts'
 import type { Flow, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce } from './installPlan.ts'
-import { def, printed, sub, title } from './pieces.ts'
+import { def, printed, sub } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { bag } from './state.ts'
 
@@ -97,7 +97,7 @@ const siteChosen = reply(reserveSite)
 const chooseSite = ask({ choose: 'install-destination' }, (data: CorpInstall) => {
   const { g, p, discount, split } = data
   return g.installDestination(
-    p, msg('Where should {0} be installed?', cardName(title(p))), g.destinations(p), discount, split,
+    p, msg('Where should {0} be installed?', cardName(p.card)), g.destinations(p), discount, split,
   )
 }, siteChosen)
 
@@ -221,7 +221,7 @@ function* fundCorpInstall(data: AtSite, discount: number): Flow {
 function* placeCorpCard({ g, p, site, position, faceup, nested }: CorpPlacement): Flow {
   const ice = p.card.type === 'ice'
   const row = ice ? site.ice : site.root
-  if (hqVisible(g, p)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(title(p)), server: L.msg('HQ') })))
+  if (hqVisible(g, p)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(p.card), server: L.msg('HQ') })))
   const origin = installOrigin(g, p)
   g.detach(p)
   p.server = site.id
@@ -280,7 +280,7 @@ const hostChosen = reply((data: RunnerInstall, h?: Piece) => {
 const chooseHost = ask({ choose: 'install-host' }, (data: RunnerInstall) => {
   const { g, p, discount } = data
   const hosts = affordableHosts(g, p, discount)
-  return g.pick('runner', msg('Where do you want to install {0}?', cardName(title(p))), hosts, affordableInstall(g, p, discount), p, {
+  return g.pick('runner', msg('Where do you want to install {0}?', cardName(p.card)), hosts, affordableInstall(g, p, discount), p, {
     purpose: 'host',
     visibleVerb: { hostFor: p, discount },
     declineLabel: msg('Install separately · {0}₡', installFee(g, p, discount)),
@@ -304,7 +304,7 @@ const chooseIce = ask({ choose: 'host-ice' }, (data: RunnerInstall) => {
   const { g, p } = data
   return g.pick(
     'runner',
-    msg('Choose ice to host {0}', cardName(title(p))),
+    msg('Choose ice to host {0}', cardName(p.card)),
     g.servers.flatMap((s) => s.ice.filter(canHostOnIce)),
     false, p, { purpose: 'hostOnIce' },
   )
@@ -372,7 +372,7 @@ function* placeRunnerCard({ g, p, fee, recurring, origin }: RunnerPlacement): Fl
   p.zone = 'installed'
   p.faceup = true
   g.rig.push(p)
-  const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(title(p)) })), p, origin)
+  const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p.card) })), p, origin)
   g.transcript.resolving(entry, g.resources.publicOrigin())
   g.resources.claim(entry, 'install', p)
   g.resources.anchor(p, 'install', entry)
@@ -392,7 +392,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
   const hosted = g.hosted(old)
   const r = g.run
   const position = r?.position
-  if (hqVisible(g, next)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(title(next)), server: L.msg('HQ') })))
+  if (hqVisible(g, next)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(next.card), server: L.msg('HQ') })))
   // Only an ability that explicitly swaps with HQ announces the pile.
   // Mitra Aman can also choose from Archives without changing either count.
   const previousSlot = old.uid
@@ -457,7 +457,7 @@ const breachChoice = reply((data: Installed, include: boolean) => {
 })
 
 const includeInBreach = ask({ choose: 'include-in-breach' }, ({ g, p }: Installed) => {
-  const name = isVisible('runner', p) ? cardName(title(p)) : msg('the newly installed root card')
+  const name = isVisible('runner', p) ? cardName(p.card) : msg('the newly installed root card')
   // A forced encounter can reinstall the card that caused it. Once
   // stealing and trashing are locked, another access can repeat forever.
   return g.yes('runner', msg('Include {0} in this breach?', name), undefined, g.run?.accessLock ? 'accessLimit' : undefined)

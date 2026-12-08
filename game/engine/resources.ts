@@ -57,7 +57,7 @@ function causeMessage(source: Cause, viewer: Viewer) {
   const visible = new Map<string, L.Message>()
   for (const name of Array.isArray(source) ? source : [source]) {
     const text = label(name, viewer)
-    visible.set(text, typeof name === 'object' && disclosed(name, viewer) ? L.card(text) : L.msg(text))
+    visible.set(text, typeof name === 'object' && disclosed(name, viewer) ? L.card(name.card.card) : L.msg(text))
   }
   return L.join([...visible.values()], ' + ')
 }
@@ -335,7 +335,7 @@ export class Resources {
     const entry: Entry = { side, kind: 'credits', amount, source, sourceUid: amount > 0 ? visible?.slot : undefined, owner: 'unannounced' }
     this.entries.push(entry)
     return {
-      name: visible && title(visible.card),
+      name: visible?.card.card,
       announce: (owner: LogRef) => {
         entry.owner = owner
         return owner

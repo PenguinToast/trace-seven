@@ -1,5 +1,5 @@
 import { useLanguage } from '../i18n/language.tsx'
-import { serverName } from '../../heist/contacts.ts'
+import { raidServer } from './raidGoals.ts'
 import type { BreachStop } from '../../heist/timing.ts'
 import { Glyph } from '../icons.tsx'
 import './objectiveRoute.css'
@@ -11,7 +11,7 @@ export function ObjectiveRoute({ stops, progress, verb = 'Breach' }: {
   verb?: string
 }) {
   const { t } = useLanguage()
-  const names = stops.map(id => t(id === 'remote' ? 'a remote' : serverName(id)))
+  const names = stops.map(id => raidServer(id, t))
   const next = names.slice(progress).join(' → ')
   return <span className="objectiveRoute" role="img"
     aria-label={progress + '/' + names.length + ' · ' + (next ? t(verb) + ' ' + next : t('Objective met'))}>

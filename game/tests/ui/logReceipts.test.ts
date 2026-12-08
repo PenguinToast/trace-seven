@@ -245,6 +245,13 @@ test('A cascade follows its last fired instruction, even when its final gain is 
   const tail = receipts(view, before, 'replay', logWindow(view).slice(-1))
   assert.deepEqual(tail.get(1), all.get(view.log.length))
   assert.equal(tail.get(1)?.[0].cascades, undefined)
+
+  const verify = (v: View) => checkOwners('runner', v, summarizeChanges(before, v).rows)
+  verify(view)
+  assert.throws(() => verify({ ...view, logMessages: undefined }), /Missing structured log/)
+  assert.throws(() => verify({ ...view, logCount: undefined }), /Invalid log count/)
+  const cascades = view.cascades!.map(c => ({ ...c, owner: 'legacy' as const }))
+  assert.throws(() => verify({ ...view, cascades }), /Missing ice instruction owner/)
 })
 
 test('Identical instructions on different ice own distinct receipts after a private selection', () => {
@@ -357,6 +364,9 @@ test('An identical gain by the same breaker keeps its detail after the refund, e
   assert.deepEqual(visible.get(2)?.[0].rows.flatMap(r => r.deltas.map(d => d.amount)), [2])
   const rows = summarizeChanges(before, view).rows
   checkOwners('runner', view, rows)
+  const resources = view.resources!.map(d => d.reason === 'paid' ? { ...d, owner: 'legacy' as const } : d)
+  const unlinked = { ...view, resources }
+  assert.throws(() => checkOwners('runner', unlinked, summarizeChanges(before, unlinked).rows), /Unclassified resource change/)
   const hidden = rows.map(r => r.logAt === end ? { ...r, captioned: true } : r)
   assert.throws(() => checkOwners('runner', view, hidden), /without its full break/)
 

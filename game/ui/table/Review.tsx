@@ -11,7 +11,7 @@ import type { References } from './boardReferences.ts'
 import { LessonContent } from './LessonText.tsx'
 import { ShareReplay } from './ShareReplay.tsx'
 import { sideName } from '../playerName.ts'
-import { replayCaption, replayMoves, ReplayMoves } from './ReplayMoves.tsx'
+import { replayParts, replayMoves, ReplayMoves } from './ReplayMoves.tsx'
 import type { ReplayFile } from './replayFile.ts'
 import { fetchReplay } from './replayExport.tsx'
 import { Perspectives } from './Perspectives.tsx'
@@ -190,8 +190,8 @@ export function ReviewControls({ b, online, review, log, references }: {
   const reported = review.source === 'admin' ? tape.reportedMove : undefined
   const viewTitle = review.source === 'admin' ? 'Admin view' : review.source === 'shared' ? 'Shared perspective' : 'Perspective saved in this file'
   const move = moves[index]
-  const caption = replayCaption(move, language)
-  const group = tr(move.group)
+  const caption = replayParts(move, language)
+  const group = language.translate(move.groupMessage)
   const actor = move.actor && tr(sideName(move.actor))
   const header = actor ? group + ' · ' + actor : group
   const both = tape.perspective === 'omni'
@@ -215,7 +215,7 @@ export function ReviewControls({ b, online, review, log, references }: {
         {markers.map(m => <i key={m.index} className={m.score} style={{ left: 100 * m.index / last + '%' }} />)}
         {reported !== undefined && <i className="reportMarker" style={{ left: 100 * reported / (last || 1) + '%' }} />}
       </div>
-      <input autoFocus aria-label={tr("Replay move")} aria-valuetext={tr('{range} of {total}', { range: index, total: last }) + ', ' + header + ', ' + text(caption)}
+      <input autoFocus aria-label={tr("Replay move")} aria-valuetext={tr('{range} of {total}', { range: index, total: last }) + ', ' + header + ', ' + text(caption.map(part => part.text).join(''))}
         title={tr("Seek · Marks show agenda point changes")} type="range" value={index} max={last} onChange={e => step(+e.target.value)} />
     </div>
     <div className="replayTransport">

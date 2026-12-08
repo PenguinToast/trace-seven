@@ -4,6 +4,7 @@ import * as L from '../engine/logMessages.ts'
 import { central } from '../engine/state.ts'
 import type { Side } from '../types.ts'
 import type { Flow, Game, ModifierObserver, Piece } from '../engine/api.ts'
+import { cards } from '../catalog.ts'
 import { systemId } from './physical.ts'
 import { systemSpent } from './systemLimits.ts'
 import type { Match } from '../engine/match.ts'
@@ -102,7 +103,7 @@ export class Effects {
   }
   private trigger(g: Game, key: System, timing: Timing, message: L.Message) {
     if (!this.claim(g, 'runner', key, timing)) return false
-    return g.log(L.source(systems[key].name, message))
+    return g.log(L.source(cards[systemId(key, 'hardware')], message))
   }
   private reward(g: Game, key: System, timing: Timing, credits: number, message = L.gain('runner', credits)) {
     const entry = this.trigger(g, key, timing, message)
@@ -113,7 +114,7 @@ export class Effects {
   runStart(g: Match) {
     const r = g.run!
     if (g.flags.runs === 2 && this.claim(g, 'corp', 'afterimage', 'ordinal')) {
-      const entry = g.log(L.source('Afterimage', L.gain('corp', 3)))
+      const entry = g.log(L.source(cards[systemId('afterimage', 'upgrade')], L.gain('corp', 3)))
       g.gain('corp', 3, systems.afterimage.name, entry)
     }
     // Check the pool before any on-run rewards. Hosted and run-only credits
@@ -138,7 +139,7 @@ export class Effects {
         this.reward(g, 'workbench', 'ordinal', workbenchCredits, L.text('Runner gains {credits} and draws {n} card', { credits: L.credits(workbenchCredits), n: 1 }))) {
       return yield* g.draw('runner', 1)
     } else if (this.claim(g, 'corp', 'workbench', 'ordinal')) {
-      const entry = g.log(L.source('Workbench', L.gain('corp', workbenchCredits)))
+      const entry = g.log(L.source(cards[systemId('workbench', 'upgrade')], L.gain('corp', workbenchCredits)))
       g.gain('corp', workbenchCredits, systems.workbench.name, entry)
     }
   }
@@ -153,7 +154,7 @@ export class Effects {
     if (!g.run || g.run.flags.offRun || g.run.phase === 'run-end' || g.flags['system:probe']) return
     if (this.host && this.active.runner.includes('probe')) g.run.flags.probe = 1
     if (this.claim(g, 'corp', 'probe', 'ordinal')) {
-      const entry = g.log(L.source('Ghost Probe', L.gain('corp', probeRefund)))
+      const entry = g.log(L.source(cards[systemId('probe', 'upgrade')], L.gain('corp', probeRefund)))
       g.gain('corp', probeRefund, systems.probe.name, entry)
     }
   }
@@ -192,7 +193,7 @@ export class Effects {
   }
   *collected(g: Match, steal = false): Flow {
     if (steal && this.active.corp.includes('backup') && g.flags.steal === 1) {
-      g.log(L.source(systems.backup.name, L.text('Corp does {damage}', { damage: L.damage(1, 'net') })))
+      g.log(L.source(cards[systemId('backup', 'upgrade')], L.text('Corp does {damage}', { damage: L.damage(1, 'net') })))
       const damage = g.controlled('corp', function* () { yield* g.damage(1, 'net') }, 'backup')
       return yield* Effects.backup.resolve({ g, effects: this }, damage)
     }
@@ -210,7 +211,7 @@ export class Effects {
     for (const key of this.active.corp) {
       const credits = payout(g, key)
       if (credits) {
-        const entry = g.log(L.source(systems[key].name, L.gain('corp', credits)))
+        const entry = g.log(L.source(cards[systemId(key, 'upgrade')], L.gain('corp', credits)))
         g.gain('corp', credits, systems[key].name, entry)
       }
     }

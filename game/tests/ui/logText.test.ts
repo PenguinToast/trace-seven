@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { renderMessage } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
+import { mappedReplayMessage } from '../../engine/replayPhraseMap.ts'
 import { legacyMessage } from '../../engine/legacyMessages.ts'
 import { language } from '../../ui/i18n/translator.ts'
 import traditional from '../../data/languages/zh-Hant.json' with { type: 'json' }
-import { parseLog, type LogPart } from '../../ui/table/logText.ts'
+import { parseLog } from '../../ui/table/logText.ts'
 
 const linked = (line: string) =>
   parseLog(line)
@@ -69,21 +69,20 @@ test('Translations may reorder public log targets and costs without changing the
     'Server {n}': 'Server {n}',
     'Runner reveals {card}': '{card} aufgedeckt',
   }
-  const language = { translate: (message: import('../../engine/messages.ts').Message) =>
-    renderMessage(message, key => phrases[key] ?? key, String), title: (p: LogPart) => p.text }
+  const de = language('de', phrases)
   const original = legacyLog('Corp rezzes Palisade for 3 credits')
-  const rendered = displayLog(original, language)
+  const rendered = displayLog(original, de)
   assert.equal(rendered.map(p => p.text).join(''), 'Die Corp zahlt 3 Credits für Palisade')
   assert.equal(rendered[1].kind, 'credits')
   assert.equal(rendered.at(-1)?.id, 'palisade')
   assert.equal(original.raw, 'Corp rezzes Palisade for 3 credits')
-  const hidden = displayLog(legacyLog('Corp installs ice protecting Server 4'), language)
+  const hidden = displayLog(legacyLog('Corp installs ice protecting Server 4'), de)
   assert.equal(hidden.map(p => p.text).join(''), 'Die Corp schützt Server 4 mit Ice')
   assert(!hidden.some(p => p.id))
-  const list = displayLog(legacyLog('Runner reveals Daeg, First Net-Cat, Cleaver'), language)
+  const list = displayLog(legacyLog('Runner reveals Daeg, First Net-Cat, Cleaver'), de)
   assert.deepEqual(list.filter(p => p.id).map(p => p.id), ['daeg_first_net_cat', 'cleaver'])
   phrases['Corp rezzes {card} for {credits}'] = '{card} {card}'
-  const safe = displayLog(original, language)
+  const safe = displayLog(original, language('de', phrases))
   assert.equal(safe.map(p => p.text).join(''), 'Corp rezzes Palisade for 3 Credits')
   assert.deepEqual(safe.filter(p => p.id).map(p => p.id), ['palisade'])
 })
@@ -96,18 +95,19 @@ test('Nested effects and legacy events keep their public links and costs when tr
   assert.deepEqual(nested.filter(p => p.kind !== 'text').map(p => p.kind), ['card', 'damage', 'tags'])
   assert.doesNotMatch(nested.map(p => p.text).join(''), /[a-z{}]/i)
   const cost = render('Runner can’t pay 1 click to run Server 5')
-  assert.equal(cost.find(p => p.kind === 'server')?.text, zh.t('Server 5'))
+  assert.equal(cost.find(p => p.kind === 'server')?.text, zh.t('Server {n}', { n: 5 }))
   assert.match(cost.find(p => p.kind === 'clicks')!.text, /1/)
   assert.deepEqual(render('Corp trashes Palisade').filter(p => p.id).map(p => p.id), ['palisade'])
   assert(!render('Trashed a facedown card').some(p => p.id))
-  assert.equal(render('Turn 0 · runner').map(p => p.text).join(''), zh.t('Turn 0') + ' · ' + zh.t('Runner'))
+  assert.equal(render('Turn 0 · runner').map(p => p.text).join(''), zh.t('Turn {0}', { 0: 0 }) + ' · ' + zh.t('Runner'))
 })
 
 test('Replay and rewind decisions retain public action costs, numbered subroutines and compound choices', () => {
   const zh = language('zh-Hant', traditional)
   const play = 'Play Hedge Fund 5₡'
-  assert.equal(language('en').translate(legacyMessage(play)), play)
-  assert.match(zh.translate(legacyMessage(play)), /對沖基金.*5₡/)
+  const caption = mappedReplayMessage(legacyMessage(play), 'caption')
+  assert.equal(language('en').translate(caption), play)
+  assert.match(zh.translate(caption), /對沖基金.*5₡/)
   const sub = zh.translate(legacyMessage('Break a subroutine · #1 ↳ Do 1 net damage.'))
   assert.match(sub, /#1 ↳ .*1/)
   assert.doesNotMatch(sub, /[a-z{}]/i)
