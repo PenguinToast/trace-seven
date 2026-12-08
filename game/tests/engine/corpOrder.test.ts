@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import test from 'node:test'
 import { InvalidPick } from '../../engine/groupPick.ts'
 import assert from 'node:assert/strict'
@@ -76,7 +77,7 @@ test('Echo ignores unrelated rezzes and each copy gains a counter for a harmonic
   assert.equal(g.corp.hand.length, hand + 2)
 })
 
-test('Only fixed income can be collected together. The recorded copies restore across reordered menus.', () => {
+test('Only fixed income can be collected together, including after a restart', () => {
   function setup() {
     const g = fixture()
     live(g, 'nico_campaign')
@@ -90,18 +91,16 @@ test('Only fixed income can be collected together. The recorded copies restore a
     while (!g.project('corp').reaction?.ordering) step(g, 'continue')
     return g
   }
-  const g = setup(), copy = setup()
+  const g = setup(), copy = reopen(g)
   const before = g.frame(), actions = g.project('corp').actions
   const payouts = actions.filter(a => a.triggerIncome)
   assert.deepEqual(payouts.map(a => a.triggerIncome), [3, 2])
   const keys = payouts.map(a => a.key)
   for (const other of actions.filter(a => a.key !== keys[1])) {
-    assert.throws(() => g.record('corp', keys[0], { pickKeys: [keys[0], other.key] }), InvalidPick)
+    assert.throws(() => g.apply('corp', keys[0], { pickKeys: [keys[0], other.key] }), InvalidPick)
     assert.deepEqual(g.frame(), before)
   }
-  const move = g.record('corp', keys[0], { pickKeys: keys })
-  copy.restoreMenu(copy.menu().reverse())
-  copy.resume('corp', move)
+  for (const game of [g, copy]) game.apply('corp', keys[0], { pickKeys: keys })
   assert.deepEqual(copy.frame(), g.frame())
   assert.equal(g.corp.credits, 8)
   assert.equal(g.corp.discard.length, 0)
@@ -137,28 +136,27 @@ function openingAssets(...ids: string[]) {
 
 test('A saved order uses copy identities, stops for fresh choices and can be canceled after restore', () => {
   const setup = () => openingAssets('csr_campaign', 'nico_campaign', 'csr_campaign', 'public_health_portal')
-  const {g, assets, view, keys} = setup(), {g: copy} = setup()
+  const { g, assets, view, keys } = setup()
   const orderKeys = keys(1, 2, 3, 0)
   const before = g.frame()
   for (const order of [keys(1, 2, 3), keys(1, 2, 3, 1)])
-    assert.throws(() => g.record('corp', order[0], { orderKeys: order }), InvalidPick)
+    assert.throws(() => g.apply('corp', order[0], { orderKeys: order }), InvalidPick)
   assert.deepEqual(g.frame(), before)
-  const move = g.record('corp', orderKeys[0], { orderKeys })
-  copy.restoreMenu(copy.menu().reverse())
-  copy.resume('corp', move)
+  g.apply('corp', orderKeys[0], { orderKeys })
+  const copy = reopen(g)
   assert.deepEqual(copy.frame(), g.frame())
   assert.equal(view().focus?.uid, assets[2].uid)
   assert.equal(assets[1].counters.credit, 6)
   assert.deepEqual(view().reaction?.queued?.map(c => c.uid), [assets[3].uid, assets[0].uid])
   assert.equal(g.project('runner').reaction?.queued, undefined)
-  assert.throws(() => g.record('runner', 'cancel-order'), InvalidPick)
+  assert.throws(() => g.apply('runner', 'cancel-order'), InvalidPick)
   const question = view().prompt
-  copy.resume('corp', g.record('corp', 'cancel-order'))
+  for (const game of [g, copy]) game.apply('corp', 'cancel-order')
   assert.deepEqual(copy.frame(), g.frame())
   assert.equal(view().prompt, question)
   assert.equal(view().reaction?.queued, undefined)
   const decline = view().actions.find(a => a.answer === false)!
-  assert.throws(() => g.record('corp', decline.key, {orderKeys: [decline.key]}), InvalidPick)
+  assert.throws(() => g.apply('corp', decline.key, {orderKeys: [decline.key]}), InvalidPick)
   g.apply('corp', decline.key)
   assert.ok(view().reaction?.ordering)
   g.apply('corp', keys(0)[0])

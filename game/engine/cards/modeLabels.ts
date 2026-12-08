@@ -64,8 +64,8 @@ export const choiceLabels = {
   wall_to_wall: { return: msg('Return Wall to Wall to HQ') },
 }
 
-// The same option can be chosen with no target. Both live recording and
-// legacy conversion have the actor's pre-move board, including hosted cards.
+// The same option can be chosen with no target. Check the actor's
+// pre-move board, including hosted cards.
 export function recordedMode(view: View, mode: string) {
   if (view.focus?.id !== 'business_as_usual' || mode !== 'remove-virus') return mode
   const virus = (card: Face): boolean => card.hostedState !== 'held' &&

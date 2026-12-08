@@ -104,7 +104,7 @@ test('A selected break replaces the full-break shortcut without paying for the o
   const selected = cardIntent(v, face, plays, { quick: true, picked: 2, sources })!
   assert.ok(selected.partial)
   const a = selected.action!
-  g.record('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs: [1, 2] } })
+  g.apply('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs: [1, 2] } })
   assert.deepEqual(g.run!.subs.map(s => s.broken), [false, true, true])
   assert.equal(g.runner.credits, 5)
 })

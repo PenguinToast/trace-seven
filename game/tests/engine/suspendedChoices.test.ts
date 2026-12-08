@@ -7,7 +7,7 @@ import { add, fixture, identity, install, start, step } from '../rulings/corpRul
 function choose(g: Match, matches: (a: Action) => boolean) {
   const action = g.project('corp').actions.find(matches)
   assert.ok(action)
-  return g.record('corp', action.key)
+  return g.apply('corp', action.key)
 }
 
 test('Focus Group remembers the chosen amount while waiting for an advancement target', () => {
@@ -29,9 +29,7 @@ test('Focus Group remembers the chosen amount while waiting for an advancement t
 
   const one = pending(1), two = pending(2)
   assert.deepEqual(one.g.menu(), two.g.menu())
-  assert.notEqual(one.g.recoveryDigest(), two.g.recoveryDigest())
-  const reply = choose(one.g, a => a.card === one.target.uid)
-  two.g.resume('corp', reply)
+  for (const { g, target } of [one, two]) choose(g, a => a.card === target.uid)
   assert.equal(one.target.counters.advancement, 1)
   assert.equal(two.target.counters.advancement, 2)
   assert.equal(one.g.corp.credits, two.g.corp.credits + 1)
@@ -51,10 +49,8 @@ test('Predictive Planogram remembers its second effect during The Zwicky Groupâ€
 
   const gain = pending('gain'), both = pending('gain-draw')
   assert.deepEqual(gain.menu(), both.menu())
-  assert.notEqual(gain.recoveryDigest(), both.recoveryDigest())
   const before = gain.corp.hand.length
-  const decline = choose(gain, a => a.pickPurpose === 'draw' && a.answer === false)
-  both.resume('corp', decline)
+  for (const game of [gain, both]) choose(game, a => a.pickPurpose === 'draw' && a.answer === false)
   assert.equal(gain.corp.hand.length, before)
   assert.equal(both.corp.hand.length, before + 3)
 })

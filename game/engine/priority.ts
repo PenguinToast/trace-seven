@@ -174,10 +174,10 @@ function smartStop(game: Game, side: Side, option: Option, window: Stop, afterOp
 
 // Public installation choices can change without changing the ability's own
 // identity. Include the visible targets, never the contents of a hidden pile.
-function passKey(g: Game, serial: number, side: Side, useful: Option[], cover = false, legacy = false) {
+function passKey(g: Game, serial: number, side: Side, useful: Option[], cover = false) {
   if (!cover && !useful.length) return ''
   const ids = semanticIds({ side, phase: 'response', options: useful })
-  if (!legacy && side === 'runner') for (const a of useful) {
+  if (side === 'runner') for (const a of useful) {
     const source = a[sourcePiece]
     if (!source) continue
     const { emergencyGain, responseInstall } = def(source)
@@ -219,9 +219,8 @@ export function discardContext(g: Game, beforeDraw = false, corpCredits = g.corp
   ])
 }
 
-// Keep the original spelling of the pass in v2 digests. Only compare
-// membership here: the order activeCards enumerates the two sides is not
-// itself a change to the public board.
+// Compare membership. Changing the order of activeCards alone should
+// never reopen a declined response.
 function sameDiscardContext(saved: string, current: string) {
   if (saved === current) return true
   const normalize = (context: string) => {
@@ -274,15 +273,13 @@ export function passedInstallBeforeTurn(g: Game, pass: { key: string; context: s
 }
 
 // A response pass covers the same useful plays between clicks this turn.
-export function responseKey(g: Game, side: Side, options: Option[], legacy = false) {
+export function responseKey(g: Game, side: Side, options: Option[]) {
   // Do not give away a hidden Mavirus by splitting the Runner's combined
   // action menu only when the purge is legal, or on each subsequent click.
-  const cover = side === 'corp' && beforeVirusCashOut(g) && (legacy ? hiddenRoot(g) : purgeBluff(g))
+  const cover = side === 'corp' && beforeVirusCashOut(g) && purgeBluff(g)
   const useful = options.filter(a => {
     if (cover && a.kind === 'rez') return false
-    const source = a[sourcePiece]
-    if (legacy && a.abilityMode === 'gain' && source && def(source).emergencyGain) return false
     return smartStop(g, side, a, 'response')
   })
-  return passKey(g, g.serial, side, useful, cover, legacy)
+  return passKey(g, g.serial, side, useful, cover)
 }

@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, exercise, fixture, idx, install, live, scored, step } from '../rulings/corpRulingsHelpers.ts'
@@ -73,14 +74,15 @@ test('A queued order stops when La Costa makes a new choice available, including
     while (!g.project('corp').reaction?.order) step(g, 'continue')
     return g
   }
-  const g = setup(), copy = setup()
+  const g = setup()
   const view = () => g.project('corp')
   assert.deepEqual(view().actions.map(a => a.id), ['la_costa_grid', 'clearinghouse', 'csr_campaign'])
   const orderKeys = view().actions.map(a => a.key)
-  copy.resume('corp', g.record('corp', orderKeys[0], { orderKeys }))
+  g.apply('corp', orderKeys[0], { orderKeys })
+  const copy = reopen(g)
   assert.deepEqual(view().reaction?.queued?.map(c => c.id), ['clearinghouse', 'csr_campaign'])
   const target = view().actions.find(a => a.id === 'charlotte_cacador')!
-  copy.resume('corp', g.record('corp', target.key))
+  for (const game of [g, copy]) game.apply('corp', target.key)
   assert.deepEqual(g.frame(), copy.frame())
   assert.ok(view().reaction?.ordering)
   assert.equal(view().reaction?.queued, undefined)

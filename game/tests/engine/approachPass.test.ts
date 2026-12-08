@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
@@ -36,7 +37,7 @@ function shortcut(g: Match) {
   const v = g.project(g.actingSeat)
   const a = v.actions.find(o => o.passOnApproach)!
   assert.equal(a.kind, v.side === 'runner' ? 'continue' : 'rez')
-  return g.record(v.side, a.key, { passOnApproach: true })
+  return g.apply(v.side, a.key, { passOnApproach: true })
 }
 
 test('A Runner shortcut covers one approach and a fresh rez reopens the install and its bluff', () => {
@@ -93,24 +94,20 @@ test('Yagi still gets the same swap window with a real Arissana install or a blu
   }
 })
 
-test('A plain Corp pass preserves the quoted approach, including across replay and a reordered menu', () => {
-  const g = movement(), restored = movement(), prior = movement()
-  for (const m of [g, restored, prior]) m.apply('corp', 'stop/inward/always')
-  g.restoreMenu(g.menu().reverse())
-  const input = shortcut(g)
-  restored.resume('runner', input)
-  assert.equal(g.recoveryDigest(), restored.recoveryDigest())
+test('A plain Corp pass preserves the quoted approach across a restart', () => {
+  const g = movement(), prior = movement()
+  for (const m of [g, prior]) m.apply('corp', 'stop/inward/always')
+  shortcut(g)
+  const restored = reopen(g)
   assert.equal(g.project('corp').window, 'inward')
-  // A saved interruption without an instruction to keep passing still expires.
-  prior.resume('runner', { ...input, route: input.route.filter(([site]) => site !== 'carry/approach') })
+  step(prior, 'continue')
   assert.deepEqual(prior.project('corp'), g.project('corp'))
   step(prior, 'continue')
   assert.equal(prior.actingSeat, 'runner')
   assert.equal(prior.project('runner').window, 'approach-ice')
 
-  const pass = g.project('corp').actions.find(a => a.kind === 'continue')!
-  restored.resume('corp', g.record('corp', pass.key))
-  assert.equal(g.recoveryDigest(), restored.recoveryDigest())
+  for (const game of [g, restored]) step(game, 'continue')
+  assert.deepEqual(g.frame(), restored.frame())
   assert.equal(g.actingSeat, 'corp')
   assert.equal(g.project('corp').window, 'approach-ice')
   step(g, 'rez')
@@ -130,10 +127,11 @@ test('An intervening rez cancels the Runner pass even when the install options s
 })
 
 test('A saved pass for a bluff cannot decline a newly available install', () => {
-  const bluff = movement('sure_gamble'), restored = movement('hush')
-  for (const g of [bluff, restored]) g.apply('corp', 'stop/inward/always')
-  // Simulate resuming with the same movement choice but a different set of legal plays.
-  restored.resume('runner', shortcut(bluff))
+  const bluff = movement('sure_gamble')
+  bluff.apply('corp', 'stop/inward/always')
+  shortcut(bluff)
+  const restored = reopen(bluff)
+  add(restored, 'hush')
   step(restored, 'continue')
   assert.equal(restored.actingSeat, 'runner')
   assert.equal(restored.project('runner').window, 'approach-ice')
@@ -141,12 +139,13 @@ test('A saved pass for a bluff cannot decline a newly available install', () => 
 })
 
 test('Rez & pass covers only the Corp follow-up and a fresh install reopens Yagi', () => {
-  const g = movement('malandragem', true), restored = movement('malandragem', true)
-  restored.resume('runner', shortcut(g))
+  const g = movement('malandragem', true)
+  shortcut(g)
+  const restored = reopen(g)
   const rez = g.project('corp').actions.find(a => a.kind === 'rez')!
   const credits = g.corp.credits
-  restored.resume('corp', shortcut(g))
-  assert.equal(g.recoveryDigest(), restored.recoveryDigest())
+  for (const game of [g, restored]) shortcut(game)
+  assert.deepEqual(g.frame(), restored.frame())
   assert.equal(g.corp.credits, credits - rez.creditCost!)
   assert.equal(g.actingSeat, 'runner')
   step(g, 'ability')
@@ -179,9 +178,9 @@ test('Manual stops, approach triggers and complicated rezzes cannot be passed by
     assert.ok(!v.actions.some(a => a.passOnApproach))
     const a = v.actions.find(a => a.kind === (v.side === 'corp' ? 'rez' : 'continue'))!
     assert.ok(a)
-    const digest = g.recoveryDigest()
-    assert.throws(() => g.record(v.side, a.key, { passOnApproach: true }), /cannot be passed/)
-    assert.equal(g.recoveryDigest(), digest)
+    const before = g.frame()
+    assert.throws(() => g.apply(v.side, a.key, { passOnApproach: true }), /cannot be passed/)
+    assert.deepEqual(g.frame(), before)
   }
 })
 
@@ -205,7 +204,6 @@ test('Rez & pass quotes the Rime bluff using the subtypes on the ice with Chroma
   step(g, 'credit')
   g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
   assert.equal(g.actingSeat, 'corp')
-  const input = shortcut(g)
-  assert.ok(input.route.some(([site, taken]) => site === 'pass/approach' && taken))
+  shortcut(g)
   assert.equal(g.project('runner').window, 'encounter-ice')
 })

@@ -4,7 +4,6 @@ import { cards, decks, registerHistoricalPrint, validate } from '../../catalog.t
 import { playbackTape, visibleMove } from '../../engine/playback.ts'
 import { english } from '../../engine/messages.ts'
 import { moveMessage, playedMove } from '../../engine/playbackMove.ts'
-import { historicalMove } from '../../server/historicalMove.ts'
 import { registry } from '../../registry.ts'
 import { add, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 import type { View } from '../../types.ts'
@@ -60,7 +59,7 @@ test('retiring a print preserves old board and move references without admitting
   }
 })
 
-test('the same tag mode keeps its printed meaning in live and converted recordings', () => {
+test('the same tag mode keeps its printed meaning in replay captions', () => {
   for (const [id, label] of [
     ['bigger_picture', 'Give 1 tag'], ['seraph', 'Take 1 tag'],
     ['piranhas', 'Remove 1 tag'], ['valentao', 'Remove 1 tag'],
@@ -84,10 +83,5 @@ test('the same tag mode keeps its printed meaning in live and converted recordin
     assert.ok(move.kind === 'choice' && move.mode === 'tag')
     assert.equal(english(moveMessage(move)), cards[id].title + ' · ' + label)
     assert.deepEqual(visibleMove(move, actor === 'corp' ? 'runner' : 'corp'), { kind: 'private', actor })
-    const menu = game.menu()
-    const input = { choice: menu[index], route: [] }
-    view.actions[index].label = 'Old button'
-    assert.deepEqual(historicalMove({ frame, menu },
-      { rev: 1, side: actor, key: JSON.stringify({ key, input }), label: null }), move)
   }
 })

@@ -206,12 +206,11 @@ export function runView(g: Game, r: Run): View['run'] {
 // Never send an executable effect, private rule identity or reference to a
 // live card. Copy the selection limits used to validate a subsequent move.
 export function publicAction(g: Game, option: Option, key: string): Action {
-  const { exec, breakSelected, variableIncome, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
+  const { exec, breakSelected, [sourcePiece]: _source, [choiceValue]: _value, ...action } = option
   if (action.pickVerb) action.pickVerbMessage ??= msg(action.pickVerb)
   if (action.message) action.message = action.message.kind === 'iceTypes'
     ? { ...action.message, types: action.message.types.slice() }
     : { ...action.message }
-  if (variableIncome) delete action.triggerIncome
   const { breakQuote, serverInstall } = action
   if (action.runTargets) action.runTargets = action.runTargets.slice()
   if (action.iceHosts) action.iceHosts = action.iceHosts.slice()
@@ -231,13 +230,13 @@ export function publicAction(g: Game, option: Option, key: string): Action {
 
 export function decisionView(
   g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
-  revealed: Piece | undefined, generation: number | string, order?: number[],
+  revealed: Piece | undefined, generation: number | string,
 ): Pick<View,
   'actions' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
   | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
-  const key = index === undefined ? undefined : generation + '.' + (order ? order.indexOf(index) : index)
+  const key = index === undefined ? undefined : generation + '.' + index
   return {
     ...(d.pause && { pause: { reason: d.pause.reason, key } }),
     prompt: d.prompt,
@@ -250,6 +249,6 @@ export function decisionView(
     ...(d.priorAccess && { priorAccess: d.priorAccess }),
     ...(d.pickProgress ? { pickProgress: d.pickProgress } : {}),
     focus: d.focus ? face(d.focus, side === 'runner' && d.focus === revealed) : undefined,
-    actions: d.options.map((o, i) => publicAction(g, order ? d.options[order[i]] : o, generation + '.' + i)),
+    actions: d.options.map((o, i) => publicAction(g, o, generation + '.' + i)),
   }
 }

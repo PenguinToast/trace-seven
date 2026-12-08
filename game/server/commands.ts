@@ -436,7 +436,7 @@ export async function handleCommand(
     }
     case 'watch': {
       store.botErrors.delete(m.id)
-      const head = await store.displayHead(m)
+      const head = await store.head(m)
       context.schedule(m, head)
       return { value: snapshot(m, side, head, store.botErrors.get(m.id), context.spectatorNames(m.id)) }
     }

@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, agenda, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -29,7 +30,8 @@ test('after a carried pass, Stoneship can draw between clicks without a hold or 
   assert.equal(before.omni!.responses, undefined)
   assert.throws(() => g.apply('runner', opening.key), /stale/)
   assert.deepEqual(g.frame(), before)
-  const input = g.record('runner', before.runner.responses![0].key)
+  const replay = reopen(g)
+  for (const game of [g, replay]) game.apply('runner', before.runner.responses![0].key)
   assert.equal(ship.zone, 'discard')
   assert.equal(g.runner.hand.length, size + 2)
   assert.equal(g.corp.clicks, 2)
@@ -37,10 +39,7 @@ test('after a carried pass, Stoneship can draw between clicks without a hold or 
   assert.equal(g.project('corp').phase, 'action')
   assert.equal(g.project('runner').responses, undefined)
   assert.equal(g.frame().reversible, false)
-  const replay = afterDiscard().g
-  step(replay, 'credit')
-  replay.resume('runner', input)
-  assert.equal(replay.recoveryDigest(), g.recoveryDigest())
+  assert.deepEqual(replay.frame(), g.frame())
 })
 
 test('Respond takes priority immediately, and passing without acting closes the window', () => {
@@ -97,27 +96,6 @@ test('an active paid play, hold or manual stop that lands first protects first p
     assert.throws(() => g.apply('runner', draw), /closed|stale/)
     assert.equal(ship.zone, 'installed')
     assert.equal(g.corp.clicks, 3)
-  }
-})
-
-test('a recorded first-priority stop resumes its pending response and rechecks an intervening rez', () => {
-  for (const first of ['continue', 'rez']) {
-    const { g, ship } = afterDiscard('nico_campaign')
-    const control = g.project('runner').responses![0].key
-    g.resume('runner', { control, route: [['reset/corp', false], ['split/corp', false], ['corp/response', true]] })
-    assert.equal(g.project('corp').responding, 'runner')
-    assert.equal(ship.zone, 'installed')
-    step(g, first)
-    if (first === 'continue') {
-      assert.equal(ship.zone, 'discard')
-      assert.equal(g.runner.hand.length, 7)
-    } else {
-      assert.equal(g.actingSeat, 'runner')
-      assert.ok(g.project('runner').actions.some(a => a.card === ship.uid))
-      step(g, 'continue')
-      assert.equal(ship.zone, 'installed')
-      assert.equal(g.runner.hand.length, 5)
-    }
   }
 })
 

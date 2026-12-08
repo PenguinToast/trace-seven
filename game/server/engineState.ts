@@ -15,10 +15,6 @@ export type EngineImage = {
   resolution: ResolutionState
 }
 
-export function outstandingRules({ root, resolution }: EngineImage) {
-  return { resolution, currentAction: root.currentAction, responseBaseline: root.responseBaseline }
-}
-
 export function captureEngine(game: Game, boards: Boards): EngineImage {
   if (!(game instanceof Game)) throw Error('The live match does not use resumable rules')
   const links = new PositionLinks()

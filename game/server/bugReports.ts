@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { Client } from 'pg'
-import { isStored, readStored } from './boardStorage.ts'
-import { recordedPreference } from './historicalMove.ts'
+import { readStored } from './boardStorage.ts'
 import { bugTextLimit, canViewReplay, guestExpired, playbackVersion, replayExpired, reportPages, type BugReport } from '../protocol.ts'
 import { releaseNumber, version } from '../version.ts'
 import { branchPath } from './history.ts'
@@ -21,20 +20,12 @@ async function playbackPosition(db: Client, match: string, path: Position[], mov
   if (!move) return path[0]
   for (let offset = 1; offset < path.length; offset += 64) {
     const batch = path.slice(offset, offset + 64)
-    const { rows } = await db.query<{ rev: number; frame: Buffer | null; control: string | null }>(
-      `SELECT rev,CASE WHEN key IS NULL THEN frame END AS frame,
-        CASE WHEN key LIKE '%"control"%' THEN key END AS control
-        FROM steps WHERE id=$1 AND rev=ANY($2::int[]) ORDER BY rev`, [match, batch.map(p => p.rev)])
+    const { rows } = await db.query<{ rev: number; frame: Buffer }>(
+      `SELECT rev,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[]) ORDER BY rev`, [match, batch.map(p => p.rev)])
     for (const [i, position] of batch.entries()) {
       // A pruned prefix no longer reveals which revisions were controls.
       if (!position.retained || rows[i]?.rev !== position.rev) return
-      const { frame, control } = rows[i]
-      if (frame && isStored(frame) && readStored(frame).playback.kind === 'preference') continue
-      if (control) {
-        try {
-          if (recordedPreference(JSON.parse(control))) continue
-        } catch { /* Retired inputs remain ordinary playback steps. */ }
-      }
+      if (readStored(rows[i].frame).playback.kind === 'preference') continue
       if (--move === 0) return position
     }
   }

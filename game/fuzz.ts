@@ -3,7 +3,6 @@
 import { cards, validate, type Deck } from './catalog.ts'
 import { supported } from './registry.ts'
 import { Match } from './engine.ts'
-import type { ReplayInput } from './engine/replay.ts'
 import { choose, recommend, type Memory } from './ai.ts'
 import type { View, Action, Side, ResourceChange } from './types.ts'
 import { strict as assert } from 'node:assert'
@@ -12,16 +11,10 @@ import { pathToFileURL } from 'node:url'
 import { playedMove, type PlaybackMove } from './engine/playbackMove.ts'
 import { packBoard, playbackWriter, restorePlayback, visibleMove } from './engine/playback.ts'
 import { sameJSON } from './engine/playbackDelta.ts'
-import type { ArchiveBase } from './server/boardStorage.ts'
+import { archiveBase, archiveStep, expandArchive, readStored, verifyPosition, type ArchiveBase } from './server/boardStorage.ts'
+import { restorePosition } from './server/recording.ts'
+import { captureEngine } from './server/engineState.ts'
 import type { Match as SavedMatch } from './server/model.ts'
-
-// Compare production deltas and cold recovery with uninterrupted play.
-// REFERENCE_GAME can also compare both paths with a prior checkout.
-const cold = process.env.CHECK_CONTINUATIONS ? {
-  ...await import('./server/boardStorage.ts'),
-  ...await import('./server/recording.ts'),
-  ...await import('./server/engineState.ts'),
-} : undefined
 
 // Optional differential check against a trusted local copy of game/.
 // Both engines receive exactly the same decks, preferences and moves.
@@ -30,6 +23,10 @@ const reference: typeof Match | undefined = process.env.REFERENCE_GAME
   : undefined
 if (process.env.REFERENCE_GAME && (!reference || reference === Match))
   throw Error('REFERENCE_GAME must contain a separate engine')
+
+const priorCapture: typeof captureEngine | undefined = process.env.REFERENCE_GAME
+  ? (await import(pathToFileURL(resolve(process.env.REFERENCE_GAME, 'server/engineState.ts')).href)).captureEngine
+  : undefined
 
 // Both pilots get the same seat view and, on Hard, the same starting list.
 const bot = process.env.BOT
@@ -42,8 +39,12 @@ if (policy && (!bot || !policy.choose || policy.choose === choose))
 
 function compare(actual: Match, expected: Match) {
   assert.deepEqual(actual.menu(), expected.menu())
-  assert.deepEqual(actual.frame(), expected.frame())
-  assert.equal(actual.recoveryDigest(), expected.recoveryDigest(), 'Private state diverged from reference')
+  const frame = actual.frame()
+  assert.deepEqual(frame, expected.frame())
+  if (!actual.winner) {
+    const { boards } = archiveBase(frame, 0)
+    assert.ok(sameJSON(captureEngine(actual, boards), priorCapture!(expected, boards)), 'Private state diverged from reference')
+  }
 }
 
 const pool = Object.values(cards).filter((c) => supported.has(c.id) && c.formats.includes('open'))
@@ -184,7 +185,7 @@ for (let i = first; i < first + count; i++) {
   const seed = 'fuzz-' + i,
     corp = sampledDeck('corp'),
     runner = sampledDeck('runner')
-  const history: { side: Side; action: Action; input: ReplayInput }[] = []
+  const history: Action[] = []
   const agents: Record<Side, Memory> = { corp: {}, runner: {} }
   const referenceAgents: Record<Side, Memory> = { corp: {}, runner: {} }
   let latest: View | undefined
@@ -202,20 +203,28 @@ for (let i = first; i < first + count; i++) {
   }
   try {
     const m = restore()
-    let recovered = cold && restore()
+    // Exercise cold recovery on every twentieth seed, or on every seed
+    // when explicitly requested. Uninterrupted play is the oracle.
+    let recovered = process.env.CHECK_CONTINUATIONS || i % 20 === 0 ? restore() : undefined
     // Exercise a different export perspective on each seed. The oracle is
     // uninterrupted live play, independent of the saved boards and moves.
     const perspective = (['corp', 'runner', 'omni'] as const)[i % 3]
-    const writer = cold && playbackWriter({ version: 'fuzz', perspective, branch: 0 })
+    const writer = recovered && playbackWriter({ version: 'fuzz', perspective, branch: 0 })
     const expected: { board: ReturnType<typeof packBoard>; move: PlaybackMove }[] = []
     let base: ArchiveBase | undefined
     let move: PlaybackMove = { kind: 'opening' }
     function archive(game: Match) {
       const rev = history.length
-      const { bytes } = cold!.archiveStep({ frame: game.frame(), menu: game.menu() }, move, rev, base, game)
-      const stored = cold!.readStored(bytes)
-      base = cold!.expandArchive(stored, rev, base)
-      cold!.verifyPosition(base, stored)
+      const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, move, rev, base, game)
+      const stored = readStored(bytes)
+      base = expandArchive(stored, rev, base)
+      verifyPosition(base, stored)
+      const frame = m.frame()
+      assert.ok(sameJSON(frame, game.frame()), 'Cold successor frame diverged at ' + rev)
+      if (!m.winner) {
+        assert.deepEqual(m.menu(), game.menu())
+        assert.ok(sameJSON(captureEngine(m, base.boards), base.state.engine), 'Cold successor state diverged at ' + rev)
+      }
       writer!.append(stored.playback, () => base!.boards[perspective]!)
       expected.push({ board: packBoard(m.project(perspective, perspective === 'omni')), move: visibleMove(move, perspective) })
       return base
@@ -228,7 +237,6 @@ for (let i = first; i < first + count; i++) {
         runner: { owner: 'r', name: 'Runner', ready: true, deck: runner },
       },
     }
-    const digests = i % 20 === 0 ? [m.recoveryDigest()] : undefined
     const totals = { corp: balance(m, 'corp'), runner: balance(m, 'runner') }
     const before = reference && restore(reference)
     if (before) compare(m, before)
@@ -274,30 +282,24 @@ for (let i = first; i < first + count; i++) {
       const a = key ? v.actions.find((o) => o.key === key)! : sample(v)
       if (a.id) used.add(a.id)
       if (v.focus?.id) used.add(v.focus.id)
-      if (cold && recovered) {
+      if (recovered) {
         const base = archive(recovered)
         move = playedMove(v, a.key, {}, v.side, m.playbackMode(v.side, a.key))
-        const resumed = cold.restorePosition(base, match)
+        const resumed = restorePosition(base, match)
         // A valid menu can mask a lost reaction, payment or shared
         // installation. Include references outside the active resolution.
-        const encoded = cold.captureEngine(resumed, base.boards)
+        const encoded = captureEngine(resumed, base.boards)
         assert.ok(sameJSON(encoded, base.state.engine), 'Changed saved position on restore')
-        // Only the legacy oracle digest uses the running answer hash.
-        resumed.copyLegacyAnswers(recovered)
+        assert.deepEqual(m.menu(), resumed.menu())
+        assert.ok(sameJSON(m.frame(), resumed.frame()), 'Private frame diverged on restore')
         recovered = resumed
-        assert.deepEqual(JSON.parse(JSON.stringify(m.frame())), JSON.parse(JSON.stringify(recovered.frame())))
-        assert.equal(m.recoveryDigest(), recovered.recoveryDigest(), 'Private state diverged on restore')
       }
-      const input = m.record(v.side, a.key)
-      if (recovered) {
-        recovered.apply(v.side, a.key)
-        assert.equal(m.recoveryDigest(), recovered.recoveryDigest(), 'Private state diverged after the next answer')
-      }
-      history.push({ side: v.side, action: a, input })
-      digests?.push(m.recoveryDigest())
+      m.apply(v.side, a.key)
+      recovered?.apply(v.side, a.key)
+      history.push(a)
       checkResources(m, totals)
       if (before) {
-        assert.deepEqual(input, before.record(v.side, a.key))
+        before.apply(v.side, a.key)
         compare(m, before)
       }
       decisions++
@@ -311,17 +313,6 @@ for (let i = first; i < first + count; i++) {
         assert.ok(sameJSON(packBoard(tape.views[j]), board), 'Playback board diverged at ' + j)
       }
       playbackFrames += tape.views.length
-    }
-    if (digests) {
-      const reloaded = restore()
-      assert.equal(reloaded.recoveryDigest(), digests[0])
-      for (const [j, { side, input }] of history.entries()) {
-        // A different pending menu order must still resolve the same moves.
-        reloaded.restoreMenu(reloaded.menu().reverse())
-        reloaded.resume(side, input)
-        assert.equal(reloaded.recoveryDigest(), digests[j + 1], 'Private state diverged after input ' + (j + 1))
-      }
-      assert.deepEqual(reloaded.frame(), m.frame())
       replays++
     }
     if (m.winner === 'runner') runnerWins++
@@ -330,7 +321,7 @@ for (let i = first; i < first + count; i++) {
     console.error(seed, corp.identity, runner.identity, err)
     console.error(
       'Choices',
-      history.slice(-8).map(({ action: a }) => a.label),
+      history.slice(-8).map(a => a.label),
       'Prompt',
       latest?.prompt,
       'Log',

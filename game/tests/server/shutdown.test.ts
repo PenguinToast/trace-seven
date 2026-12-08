@@ -34,6 +34,15 @@ test('a retiring replica drains its accepted request while the replacement serve
       await delay(10)
     }
     assert.equal((await b('account', undefined, cookie)).value.user, 'pilot')
+    // Release 183 falls back to the old writer if even one schema lease
+    // lacks the v3 marker, including a replica still draining a request.
+    const { rows } = await db.query(`SELECT pid,
+        bool_or(classid=hashtext('netrunner-recording-v3')::oid) AS compatible
+      FROM pg_locks WHERE locktype='advisory' AND granted AND objsubid=2
+        AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+        AND objid=hashtext(current_schema())::oid
+      GROUP BY pid HAVING bool_or(classid=hashtext('netrunner')::oid)`)
+    assert.deepEqual(rows.map(row => row.compatible), [true, true])
     replayed = returning.send('room', table, 'shutdown-room')
     while (!(await db.query(`SELECT 1 FROM pg_locks WHERE locktype='advisory' AND NOT granted
       AND classid=hashtext(current_schema() || ':receipt:' || (SELECT owner FROM accounts WHERE username='pilot'))::oid

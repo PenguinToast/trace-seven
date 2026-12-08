@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { Match } from '../../engine.ts'
@@ -14,7 +15,7 @@ function afterClicks() {
 
 function pass(g: Match) {
   const v = g.project(g.actingSeat)
-  return g.record(v.side, v.actions.find(a => a.kind === 'continue')!.key)
+  return g.apply(v.side, v.actions.find(a => a.kind === 'continue')!.key)
 }
 
 test('A declined install survives a quiet mandatory draw with or without a discard decision', () => {
@@ -29,11 +30,10 @@ test('A declined install survives a quiet mandatory draw with or without a disca
         step(g, 'end-turn')
         return g
       }
-      const g = setup(), restored = setup()
+      const g = setup()
       assert.equal(g.project('runner').phase, ship ? 'end-window' : 'start-window', id)
-      const prior = pass(g)
-      restored.resume('runner', prior)
-      assert.equal(g.recoveryDigest(), restored.recoveryDigest())
+      pass(g)
+      const restored = reopen(g)
       for (const game of [g, restored]) {
         for (let clicks = 3; clicks >= 0; clicks--) {
           assert.equal(game.project('corp').phase, 'action', id)
@@ -62,10 +62,11 @@ test('Routine Corp income keeps an installer pass unless it changes the threat o
     return g
   }
   for (const tool of ['prognostic_q_loop', 'self_modifying_code']) {
-    const g = setup('income', tool), copy = setup('income', tool)
+    const g = setup('income', tool), copy = reopen(g)
     assert.equal(g.project('runner').phase, 'start-window')
-    copy.resume('runner', pass(g))
-    assert.equal(copy.recoveryDigest(), g.recoveryDigest())
+    pass(g)
+    pass(copy)
+    assert.deepEqual(copy.frame(), g.frame())
     assert.equal(g.corp.credits, 11)
     assert.equal(g.project('corp').phase, 'action')
     assert.ok(g.project('runner').responses?.some(a => a.id === tool))
@@ -252,10 +253,10 @@ test('A two-click Runner turn only repeats False Lead after a change or a manual
     assert.equal(g.runner.clicks, 2)
     return g
   }
-  const g = setup('quiet'), copy = setup('quiet')
-  const declined = pass(g)
-  copy.resume('corp', declined)
-  assert.equal(copy.recoveryDigest(), g.recoveryDigest())
+  const g = setup('quiet')
+  pass(g)
+  const copy = reopen(g)
+  assert.deepEqual(copy.frame(), g.frame())
   assert.equal(g.project('runner').phase, 'action')
   const lead = g.project('corp').responses!.find(a => a.id === 'false_lead')!
   g.apply('corp', lead.key)
@@ -265,14 +266,6 @@ test('A two-click Runner turn only repeats False Lead after a change or a manual
     pass(changed)
     assert.equal(changed.project('corp').phase, 'response', kind)
   }
-  // A save made before the start pass was remembered still owes this decision.
-  const old = setup('quiet')
-  old.resume('corp', { ...declined, route: [
-    ['reset/runner', true], ['split/runner', true], ['runner/response', false], ['corp/response', true],
-  ] })
-  assert.equal(old.project('corp').phase, 'response')
-  step(old, 'ability')
-  assert.equal(old.runner.clicks, 0)
 })
 
 function virusDefense(format: string, credits: number, root = 'offworld_office') {
@@ -312,7 +305,7 @@ test('A purge bluff needs a public route to rez before a turn-start virus or a F
   }
 })
 
-test('Recorded purge bluffs retain their original pass even when the format rules one out', () => {
+test('Manual purge responses survive restoration in a format without a bluff', () => {
   function setup(format: string, manual = false) {
     const g = virusDefense(format, 3)
     install(g, 'fermenter').counters.virus = 1
@@ -320,16 +313,12 @@ test('Recorded purge bluffs retain their original pass even when the format rule
     step(g, 'keep')
     return g
   }
-  // The previous policy covered an unknown slot in every format.
-  const old = setup('open'), replay = setup('system_gateway')
-  replay.resume('runner', old.record('runner', old.project('runner').actions.find(a => a.kind === 'keep')!.key))
-  replay.resume('corp', pass(old))
-  assert.equal(replay.recoveryDigest(), old.recoveryDigest())
-  const manual = setup('system_gateway', true), copy = setup('system_gateway', true)
-  for (const g of [manual, copy]) step(g, 'keep')
+  const manual = setup('system_gateway', true)
+  step(manual, 'keep')
+  const copy = reopen(manual)
   assert.equal(manual.project('corp').phase, 'response')
-  copy.resume('corp', pass(manual))
-  assert.equal(copy.recoveryDigest(), manual.recoveryDigest())
+  for (const g of [manual, copy]) pass(g)
+  assert.deepEqual(copy.frame(), manual.frame())
 })
 
 test('Measured Response emergency cash uses actual funding, remaining copies and public danger', () => {

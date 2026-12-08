@@ -90,7 +90,7 @@ async function publish(matchId: string, { reopened, renamed, rooms, privateTo, a
       : isSolo(m) && seat(m, c.owner))
     const recipients = await auth.authorizedSockets(interested.map(([ws]) => ws), db)
     if (recipients.size) {
-      const prev = await store.displayHead(m)
+      const prev = await store.head(m)
       const boards = new Map<Perspective, Snapshot>()
       let adminBoard: Snapshot | undefined
       const viewers = cluster.audience.names(m.id)
@@ -265,7 +265,7 @@ async function playBot(scheduled: Match, side: Side) {
     moved = await store.write(async () => {
       const current = await store.get('matches', scheduled.id)
       if (!online(current.seats[rival(side)].owner) || current.winner) return
-      const state = await store.displayHead(current)
+      const state = await store.head(current)
       if (current.revision !== scheduled.revision || current.branch !== scheduled.branch) {
         schedule(current, state)
         return

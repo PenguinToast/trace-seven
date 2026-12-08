@@ -62,7 +62,7 @@ test('two copies of a variable instruction remain independently breakable alongs
   assert.deepEqual(subs.map(s => s.broken), [false, true, false, false, false, true])
 })
 
-test('changing a Smart shortcut never skips a pending response or accepts an old key', async t => {
+test('changing a Smart shortcut never skips a pending response or accepts an old key', t => {
   const game = deal(table)
   install(game, 'self_modifying_code')
   const print = registry.self_modifying_code
@@ -82,8 +82,7 @@ test('changing a Smart shortcut never skips a pending response or accepts an old
   const base = expandArchive(readStored(bytes), 0)
   for (let i = 0; i < 2; i++) assert.deepEqual(restorePosition(base, table).menu(), game.menu())
   assert.equal(calls, 0)
-  const restored = await restoreGame(table, [{ rev: 0, parent: -1, side: 'corp', key: null }],
-    async () => new Map([[0, { rev: 0, frame: bytes }]]), { verifyAll: true })
+  const { game: restored } = restoreGame(table, [{ rev: 0, parent: -1, side: 'corp', frame: bytes }])
   assert.equal(restored.actingSeat, 'runner')
   assert.deepEqual(restored.menu(), game.menu())
   const current = restored.project('runner')

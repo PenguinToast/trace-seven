@@ -316,11 +316,11 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
     const hint = orderHint(g, p)
     if (hint === 'runnerDraw') draws++
     if (!grouped && option.trigger === 'turnStart' && typeof hint === 'object') {
-      if (hint.income > 0) option.triggerIncome = hint.income
-      option.triggerMessage = msg('Gain {0}₡.', hint.income)
       if (variableIncome(g, p, list)) {
-        option.variableIncome = true
         option.triggerMessage = msg('Gain {0}₡ now. Each advancement on this card is worth 1₡.', hint.income)
+      } else {
+        if (hint.income > 0) option.triggerIncome = hint.income
+        option.triggerMessage = msg('Gain {0}₡.', hint.income)
       }
     }
     const note = def(p.card).orderText?.[option.trigger!]
@@ -446,12 +446,11 @@ function* nextReaction(reactions: Reactions): Flow {
 
     // Only the player's order picker uses the shorter list. Freeze the
     // offered subset before pausing so a new Smart policy cannot replay it.
-    const automatic = g.effectOrder(side, () => {
-      if (!ready.length) return 0
+    if (!g.manualTiming(side)) {
+      if (!ready.length) return yield* takeReaction(reactions, 0)
       const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
-      return pick === undefined ? undefined : list.indexOf(ready[pick])
-    }, () => reactionMenu(side, list))
-    if (automatic !== undefined) return yield* takeReaction(reactions, automatic)
+      if (pick !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[pick]))
+    }
     reactions.ordered = true
     const order = { reactions, ready: ready.length > 1 && ready.length < list.length ? ready : undefined }
     if (reactions.learnOrder)
@@ -527,7 +526,7 @@ function enterReaction(data: Trigger, card: Piece, owner: Side) {
   const { event, ordered, turnOrder } = 'remaining' in data ? data.remaining : data
   const list = 'remaining' in data ? data.remaining.list : []
   // Damage and the cards it trashes share one simultaneous trash window
-  // for nonrecursive triggers, grouping and the legacy recovery digest.
+  // for nonrecursive triggers and grouping.
   g.resolving = {
     event: event === 'damage' ? 'trash' : event, owner, source: concealed ? undefined : card.id, activeCard: card,
     parent: g.resolving, pending: ordered ? list : undefined, turnOrder,

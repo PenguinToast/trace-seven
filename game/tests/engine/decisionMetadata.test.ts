@@ -23,7 +23,7 @@ test('Arissana shows the sole paid install before charging. Madani already quote
     const activateTool = view().actions.find(a => a.card === source.uid)!
     if (hosted) assert.match(activateTool.label, /Cleaver · 3₡/)
     const before = g.runner.credits
-    g.record('runner', activateTool.key)
+    g.apply('runner', activateTool.key)
     if (!hosted) {
       assert.equal(g.runner.credits, before)
       assert.equal(card.zone, 'hand')
@@ -49,7 +49,6 @@ test('Different secret Corp bids produce identical Runner and public views until
     spend('corp', amount)
     assert.equal(g.frame().reversible, true)
     const sealed = [g.project('runner'), g.project('spectator')]
-    const digest = g.recoveryDigest()
     assert.equal(sealed[0].psiBid?.id, adrian.id)
     assert.equal(sealed[0].promptMessage?.key, 'Psi game · Matching bids · {0} · Different bids · {1}')
     assert.deepEqual(sealed[0].promptMessage?.args?.[0], sealed[0].psiBid?.matchMessage)
@@ -64,11 +63,10 @@ test('Different secret Corp bids produce identical Runner and public views until
       assert.equal(result.effect, amount ? sealed[0].psiBid!.differ : sealed[0].psiBid!.match)
       assert.deepEqual(result.effectMessage, amount ? sealed[0].psiBid!.differMessage : sealed[0].psiBid!.matchMessage)
     }
-    return { sealed, digest }
+    return sealed
   }
   const zero = bid(0), two = bid(2)
-  assert.deepEqual(zero.sealed, two.sealed)
-  assert.notEqual(zero.digest, two.digest)
+  assert.deepEqual(zero, two)
 })
 
 test('A mulligan records a fresh hand without disclosing either set of handles to the opponent', () => {

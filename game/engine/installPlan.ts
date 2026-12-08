@@ -220,8 +220,7 @@ export function installDestination(
   }
   return offer(menu, index => sites[index].id, () => {
     if (sites.length !== 1 || !freeDestination(menu().options[0])) return
-    const direct = g.effectOrder(p.owner, () => 0, menu)
-    if (direct !== undefined) return { value: sites[direct].id }
+    if (!g.manualTiming(p.owner)) return { value: sites[0].id }
   })
 }
 

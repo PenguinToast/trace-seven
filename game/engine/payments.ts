@@ -1,4 +1,4 @@
-import { reply, mechanic, domainQuestion, publish, type Owner, type Position } from './effects.ts'
+import { reply, mechanic, domainQuestion, publish, type Owner } from './effects.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Funding, Side } from '../types.ts'
@@ -263,18 +263,6 @@ function paymentMessage(side: Side, reason: CostReason | { strength: number } | 
   }
 }
 
-// The most recent open contest with a commitment owns the private bid.
-// A nested game that has yet to receive its first bid has no amount of its own.
-export function committedPsiBids({ active, choice, selection }: Position) {
-  if (choice.choose === 'bid' && choice.contest === 'psi' && 'corp' in selection && selection.corp !== undefined)
-    return { corp: selection.corp }
-  const payment = active.findLast(a => 'mechanic' in a.owner && a.owner.mechanic === 'psi')
-  if (payment) {
-    const { corp, runner } = payment.state as { corp: number; runner: number }
-    return { corp, runner }
-  }
-}
-
 // The trigger window records whose bid actually caused this interruption.
 // This distinguishes a settled debit from an unfinished allocation even
 // when both players happened to commit the same price.
@@ -286,12 +274,6 @@ export class Payments {
   private events = new Set<PendingEvent>()
   private emptied = new Set<Piece>()
   private playCost?: Occurrence[]
-
-  recoveryState() {
-    // These sets are queues. Their insertion order determines the next
-    // batch of effects, unlike sets used only for membership.
-    return { ...this, events: [...this.events], emptied: [...this.emptied] }
-  }
 
   note(event: PendingEvent) {
     this.events.add(event)

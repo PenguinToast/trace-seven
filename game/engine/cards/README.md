@@ -147,7 +147,7 @@ Manual timing offers the full menu. Automatic choices use the same private seman
 
 ## Choices that survive a restart
 
-The engine uses private [action identities](../choices.ts) to verify a rebuilt offer and interpret [legacy recordings](../replay.ts). Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode. Current saves preserve the decision reached, including any committed choices.
+The engine uses private [action identities](../choices.ts) to verify a rebuilt offer. Each option must have the same meaning after a menu reorder, a wording change or the removal of an unrelated mode. Current saves preserve the decision reached, including any committed choices.
 
 - Use `pick` for a card copy and `choosePrints` for named or revealed cards. Keep private copy IDs out of public labels and views. Pass `fromTop` for a known deck segment so positions stay selectable. An unordered deck pick represents a search followed by a shuffle. Set `declineLabel` when skipping the current pick leads to another search step.
 - The chooser combines matching offers marked `pickByTitle`. Keep each physical option and its original key in the engine. [Grouping](../groupPick.ts) leaves simultaneous selections separate unless the effect limits them to one per title. Check both moving one copy and leaving the others behind.
@@ -158,7 +158,7 @@ The engine uses private [action identities](../choices.ts) to verify a rebuilt o
 - Give multiple abilities distinct modes with `abilityMode`, as in [No Free Lunch](borealis/resource.ts). For generated options use the private `[choiceValue]` field. A subroutine's position on a piece of ice identifies it even when earlier subroutines disappear from the menu.
 - Never derive a rule value from the displayed text or the position in the current menu. Avoid reusing a mode for a different effect. Duplicate identities fail explicitly.
 
-See the [card choice tests](../../tests/engine/choices.test.ts) and [restart tests](../../tests/server/recording.test.ts). The [random deck sampler](../../fuzz.ts) records every play and replays every twentieth seed with reversed menus.
+See the [card choice tests](../../tests/engine/choices.test.ts) and [restart tests](../../tests/server/recording.test.ts). The [random deck sampler](../../fuzz.ts) compares every twentieth game against cold recovery from its saved positions. Use `CHECK_CONTINUATIONS=1` to check every game.
 
 ## Board feedback and AI choices
 

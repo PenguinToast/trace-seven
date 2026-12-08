@@ -1,3 +1,4 @@
+import { reopen } from './restore.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
@@ -36,7 +37,7 @@ function key(g: Match, match: (a: Action) => boolean, side: Side = 'runner') {
 
 function select(g: Match, subs: number[], id?: string) {
   const a = g.project('runner').actions.find((a) => a.breakQuote && (!id || a.id === id))!
-  return g.record('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs } })
+  return g.apply('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs } })
 }
 
 const breaks = (g: Match, side: Side) =>
@@ -55,7 +56,7 @@ test('A boost can overshoot ice, but only a compatible breaker crosses its thres
   }
 })
 
-test('Partial break spends each boost separately and replays duplicate targets across Corp reactions', () => {
+test('Partial break spends each boost separately and preserves duplicate targets across Corp reactions', () => {
   const start = () => position('pharos', ['cleaver'], { shackleton: true, credits: 1 })
   const g = start()
   const v = g.project('runner')
@@ -65,18 +66,17 @@ test('Partial break spends each boost separately and replays duplicate targets a
   assert.deepEqual(breakCost(a.breakQuote!, 2), { credits: 5, clicks: 0 })
   for (const invalid of [[], [3], [1, 1], [0, 1, 2]])
     assert.throws(() => select(g, invalid), InvalidBreak)
-  assert.throws(() => g.record('runner', a.key, { breakPlan: { ice: 'other', subs: [0] } }), InvalidBreak)
+  assert.throws(() => g.apply('runner', a.key, { breakPlan: { ice: 'other', subs: [0] } }), InvalidBreak)
   assert.deepEqual(g.project('runner'), v)
-  const input = select(g, [1, 2])
-  const restored = start()
-  restored.restoreMenu(restored.menu().reverse())
-  restored.resume('runner', input)
+  select(g, [1, 2])
+  let restored = reopen(g)
   for (const [resolved, credits] of [3, 1, 0].entries()) {
     assert.equal(g.project('runner').run!.credits, credits)
     assert.match(g.project('corp').prompt!, /meat damage/)
     assert.deepEqual(boosts(g, 'corp').map(b => b.to), [4, 5].slice(0, resolved))
     assert.deepEqual(breaks(g, 'corp'), [])
-    restored.resume('corp', g.record('corp', key(g, (a) => a.label === 'No', 'corp')))
+    for (const game of [g, restored]) game.apply('corp', key(game, a => a.label === 'No', 'corp'))
+    restored = reopen(restored)
   }
   assert.deepEqual(restored.frame(), g.frame())
   assert.deepEqual(g.run!.subs.map((s) => s.broken), [false, true, true])
@@ -146,8 +146,8 @@ test('Lobisomem must pay the selected credit amount plus one power counter for t
   for (let i = 0; i < 2; i++) g.apply('runner', key(g, (a) => a.dynamic === 'pump'))
   const costTwo = key(g, (a) => a.breakQuote?.exact === 2)
   const ice = g.run!.ice!.uid
-  assert.throws(() => g.record('runner', costTwo, { breakPlan: { ice, subs: [2] } }), InvalidBreak)
-  g.record('runner', costTwo, { breakPlan: { ice, subs: [1, 2] } })
+  assert.throws(() => g.apply('runner', costTwo, { breakPlan: { ice, subs: [2] } }), InvalidBreak)
+  g.apply('runner', costTwo, { breakPlan: { ice, subs: [1, 2] } })
   assert.deepEqual(g.run!.subs.map((s) => s.broken), [false, true, true])
   assert.equal(g.rig[0].counters.power, 0)
   assert.equal(g.runner.credits, 6)

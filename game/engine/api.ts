@@ -10,6 +10,14 @@ import type { Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
 import type { Viewer } from './projection.ts'
 import type { ChoiceTarget, RunChoice, TurnChoice } from './persistentChoices.ts'
+
+// Off-turn preferences apply after the outstanding decision.
+export type PendingTiming = {
+  side: Side
+  settings: Pick<View, 'holding' | 'manualFunding' | 'manualWindows' | 'stops' | 'prepared'>
+  forget?: Partial<Record<Side, Side[]>>
+}
+
 export type Piece = {
   uid: string
   id: string
@@ -137,7 +145,7 @@ export const sourcePiece = Symbol('sourcePiece')
 // Private rule identity, stripped alongside sourcePiece during projection.
 export const choiceValue = Symbol('choiceValue')
 // Human-readable menu text travels separately from the stable rule value.
-// The decimal string is the original replay identity. Keep the numeric
+// The decimal string is the rule identity. Keep the numeric
 // amount available in the deciding player's menu even if the label changes.
 export const amounts = (max: number, unit = '') =>
   Array.from({ length: max + 1 }, (_, n) => ({ value: String(n), ...labeled(msg('{0}', n + unit)), mode: n }))
@@ -151,9 +159,6 @@ export type Option = Omit<Action, 'key'> & {
   labelMessage: Message
   exec?: () => Flow
   breakSelected?: (subs: number[]) => Flow
-  // A prior recording may have collected this at its current amount.
-  // Keep the quote for replay, but offer it individually on the board.
-  variableIncome?: boolean
   [sourcePiece]?: Piece
   [choiceValue]?: string | number
 }
@@ -616,7 +621,6 @@ export interface Game {
   readonly publicFormat?: string
   readonly goal: number
   readonly heistEffects?: { extraAccess(g: Game, server: string): number }
-  readonly replayRule?: import('./replay.ts').HistoricalRule
   corp: PlayerState
   runner: PlayerState
   /** The card responsible for the currently resolving ability, including copied effects. */
@@ -656,7 +660,6 @@ export interface Game {
   boost(p: Piece, change: number | (() => void)): void
   groupBreakDeclines(side: Side): boolean
   manualTiming(side: Side): boolean
-  effectOrder(side: Side, smart: () => number | undefined, menu: () => Decision): number | undefined
   choiceMenu(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Decision
   pickMenu(side: Side, question: Message, list: Piece[], deck: boolean, optional: boolean, focus?: Piece, details?: PickDetails): Decision
   choose(side: Side, question: Message, options: RuleChoice[], focus?: Piece, publicPurpose?: Action['pickPurpose'], context?: Pick<Decision, 'traceBid' | 'psiBid' | 'funding'>): Offer<number>

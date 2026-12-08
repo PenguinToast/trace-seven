@@ -98,9 +98,9 @@ test('only committed decisions and the first result count across a rollback and 
   const peer = matchStore(db, 0, telemetry.gameplay)
   // A replica that cannot safely continue can still return a successful
   // read of the recording. This must be visible even without a command error.
-  const preview = await peer.read(() => peer.displayHead({ ...m, version: 'newer', rulesRelease: 1 }))
+  const preview = await peer.read(() => peer.head({ ...m, version: 'newer', rulesRelease: 1 }))
   assert.deepEqual(preview.frame.corp.actions, [])
-  const sync = () => peer.read(async () => peer.displayHead(await peer.get('matches', m.id)))
+  const sync = () => peer.read(async () => peer.head(await peer.get('matches', m.id)))
   await sync()
   await store.write(() => store.move(m, 'runner', 'hold'))
   await sync()

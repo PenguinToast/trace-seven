@@ -384,10 +384,8 @@ function* chooseMode(order: ModeOrder): Flow {
   const { g, p } = order
   const { step, limit, optional, available } = modeChoices(order)
   if (step > limit) return
-  if (step > 1 && !optional && available.length === 1) {
-    const forced = g.effectOrder(p.owner, () => 0, () => modeMenu(order))
-    if (forced !== undefined) return yield* takeMode(order, forced, true)
-  }
+  if (step > 1 && !optional && available.length === 1 && !g.manualTiming(p.owner))
+    return yield* takeMode(order, 0, true)
   return yield* modeQuestion(order)
 }
 

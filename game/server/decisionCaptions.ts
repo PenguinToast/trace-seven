@@ -1,23 +1,29 @@
 import type { Client } from 'pg'
-import { english, joinMessages, msg, validMessageData, type Message } from '../engine/messages.ts'
+import { cardName, joinMessages, msg, validMessageData, type Message } from '../engine/messages.ts'
 import { moveMessage, type PlaybackMove } from '../engine/playbackMove.ts'
-import { isStored, readStored } from './boardStorage.ts'
-type Details = {
-  labelMessage?: Message
-  input: { passOnApproach?: true; trashInstalled?: string[]; trashIce?: string[] }
-}
+import { readStored } from './boardStorage.ts'
+import { cards } from '../catalog.ts'
+import type { MovePlan, View } from '../types.ts'
 
-// The public move already describes the play. Only retain a private qualifier
-// when it records something deliberately left out of that representation.
-export function extraCaption(playback: PlaybackMove, move?: Details): Message | undefined {
-  if (!move || playback.kind === 'legacy' || playback.kind === 'private') return
-  if (playback.kind === 'preference') return move.labelMessage
-  if (move.input.passOnApproach) return msg('Pass if unchanged')
-  if (playback.kind === 'install' && (move.input.trashInstalled || move.input.trashIce)) {
-    // The second part records the original slots or an explicit keep-all.
-    const plan = move.labelMessage?.key === '@join' && move.labelMessage.args?.[1]
-    if (validMessageData(plan)) return plan
+// Retain only the private detail that the public move omits.
+export function extraCaption(playback: PlaybackMove, view: View, key: string, { passOnApproach, trashInstalled }: MovePlan) {
+  if (playback.kind === 'preference') {
+    if (key === 'windows') return msg('Change priority stops')
+    if (key === 'funding') return msg('Change credit sources')
+    if (key === 'hold') return msg('Change next priority stop')
+    return msg('Change window preference')
   }
+  if (passOnApproach) return msg('Pass if unchanged')
+  if (playback.kind !== 'install' || !trashInstalled) return
+  const install = view.actions.find(a => a.key === key)?.serverInstall
+  if (!install) return
+  const { server, zone } = install
+  const site = view.servers.find(s => s.id === server)!
+  const removed = site[zone].flatMap((f, i) => {
+    const title = f.title ?? cards[f.id ?? '']?.title
+    return trashInstalled.includes(f.uid) ? [msg('#{0} {1}', i + 1, title ? cardName(title) : msg('card'))] : []
+  })
+  return removed.length ? msg('Trash {0}', joinMessages(removed, ', ')) : msg(zone === 'ice' ? 'Keep all ice' : 'Keep all root cards')
 }
 
 export function decisionCaption(playback: PlaybackMove, detail?: Message): Message {
@@ -38,27 +44,16 @@ export function prunedCaption(label: string): Message | undefined {
   } catch { /* An older literal label can have the same prefix. */ }
 }
 
-// Both callers hold the match lock. Do not copy captions for pinned frames,
-// or inflate an entire abandoned match at once on a long rewind.
-export async function preserveDecisionCaptions(db: Client, id: string, afterOrRevisions: number | number[]) {
-  const range = typeof afterOrRevisions === 'number' ? 's.rev > $2' : 's.rev = ANY($2::int[])'
-  let after = -1
+// The caller holds the match lock. Never copy captions for pinned frames.
+export async function preserveDecisionCaptions(db: Client, id: string, after: number) {
   for (;;) {
-    const { rows }: { rows: { rev: number; key: string | null; frame: Buffer | null }[] } = await db.query(`
-      SELECT s.rev,s.key,CASE WHEN s.key IS NULL THEN s.frame END AS frame
-      FROM steps s JOIN decisions d USING(id,rev)
-      WHERE s.id=$1 AND ${range} AND s.rev>$3 AND s.reported IS NOT TRUE AND d.label IS NULL
-        AND (s.key IS NOT NULL OR octet_length(s.frame)>0)
-      ORDER BY s.rev LIMIT 128`, [id, afterOrRevisions, after])
-    const captions = rows.flatMap(({ rev, key, frame }) => {
-      if (frame && isStored(frame)) {
-        const saved = readStored(frame)
-        return [{ rev, label: prefix + JSON.stringify(decisionCaption(saved.playback, saved.caption)) }]
-      }
-      if (!key) return []
-      let move
-      try { move = JSON.parse(key) } catch { return [] } // Retired input without an indexed caption.
-      return validMessageData(move?.labelMessage) ? [{ rev, label: english(move.labelMessage) }] : []
+    const { rows } = await db.query<{ rev: number; frame: Buffer }>(`
+      SELECT s.rev,s.frame FROM steps s JOIN decisions d USING(id,rev)
+      WHERE s.id=$1 AND s.rev>$2 AND s.reported IS NOT TRUE AND d.label IS NULL AND octet_length(s.frame)>0
+      ORDER BY s.rev LIMIT 128`, [id, after])
+    const captions = rows.map(({ rev, frame }) => {
+      const saved = readStored(frame)
+      return { rev, label: prefix + JSON.stringify(decisionCaption(saved.playback, saved.caption)) }
     })
     if (captions.length) await db.query(`
       UPDATE decisions d SET label=c.label FROM unnest($2::int[], $3::text[]) AS c(rev,label)

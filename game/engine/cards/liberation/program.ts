@@ -106,8 +106,7 @@ export const programCards: Record<string, Definition> = {
     ...breaker('barrier', 1, 1, 1, 1),
     orderText: { encounter: msg('Spend 3 power counters to bypass this barrier.') },
     when: {
-      encounter: (g, p, t) => !!t && g.subtype(t, 'barrier') &&
-        (g.replayRule !== 'funded-curupira' || p.counters.power >= 3),
+      encounter: (g, _p, t) => !!t && g.subtype(t, 'barrier'),
       fullBreak: (g, p, t) => t === p,
     },
     on: {
