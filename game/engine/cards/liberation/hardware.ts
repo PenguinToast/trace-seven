@@ -46,6 +46,7 @@ const all = (g: Game) => ['hq', 'rd', 'archives'].every((s) => !!g.flags['succes
 
 export const hardwareCards: Record<string, Definition> = {
   solidarity_badge: {
+    ai: { clearTag: 'startPower' },
     turnLimits: [turnLimit('Power gain', g => g.flags.runnerTrash)],
     readsStackAtTurnStart: (_g, p) => p.counters.power > 0,
     when: { trash: firstTrash, turnStart: (g, p) => own(g) && p.counters.power > 0 },
@@ -65,6 +66,7 @@ export const hardwareCards: Record<string, Definition> = {
   },
   hermes: { mod: { mu }, on: { score: hermes, steal: hermes } },
   airbladex_jsrf_ed: {
+    ai: { preventRunNetWithPower: true },
     paidPrevention: true,
     install: place(3),
     when: {

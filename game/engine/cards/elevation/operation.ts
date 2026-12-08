@@ -49,6 +49,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   ip_enforcement: {
+    ai: { tagTarget: 'stolenAgenda' },
     variableCost: (g, p, mod) => ({
       max: Math.min(g.runner.tags, g.money(C, 'play', p) - mod),
       prompt: msg('Pay X credits and remove X tags'), purpose: 'recoverAgenda',

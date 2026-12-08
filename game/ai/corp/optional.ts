@@ -2,9 +2,15 @@ import type { CardHints } from '../../engine/api.ts'
 import type { Context } from '../context.ts'
 import { iceFee } from '../encounters.ts'
 import { isAgenda, plan, type Plan, skip } from '../shared.ts'
+import { buyTags, paidAmbush, shareIncome } from './pressure.ts'
 import { scoringDefense } from './defense.ts'
 
 export function corpOptional(x: Context, effect: NonNullable<CardHints['optional']>): Plan | undefined {
+  if (effect.kind === 'sharedIncome') return shareIncome(x, effect.amount)
+  if (effect.kind === 'ambush') return paidAmbush(x, effect)
+  if (effect.kind === 'terminalTags')
+    return buyTags(x, x.v.runner.tags ?? 0, effect.extra, x.v.corp.credits, effect.cost, true)
+      ? plan(5, 'Force costly clears or enable a stronger follow-up next turn.') : skip
   if (effect.kind === 'drain') {
     // Temporary run credits and hosted credits can't be drained.
     const loss = Math.min(effect.amount, x.v.runner.credits)

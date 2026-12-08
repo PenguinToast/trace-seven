@@ -19,6 +19,8 @@ const splitInstall = { from: 'hq', counters: 2, newRemotes: 2, delayed: true } a
 const hypoxiaDamage = 1
 const endOfLineDamage = 4
 
+const sharedIncome = { kind: 'sharedIncome', amount: 2 } as const
+
 export const operationCards: Record<string, Definition> = {
   big_deal: {
     play: function* (g, p) {
@@ -55,6 +57,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   trust_operation: {
+    ai: { tagTarget: 'resource' },
     canPlay: hasTag,
     play: function* (g) {
       return yield* trustTrashCardTarget({ g })
@@ -80,11 +83,13 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   nonequivalent_exchange: {
+    ai: { optional: sharedIncome },
     play: function* (g, p) {
       return yield* nonequivalentExchangeRule.resolve({ g, p }, g.gainFrom(p, 5))
     },
   },
   shipment_from_vladisibirsk: {
+    ai: { tagTarget: 'advanceAgenda' },
     canPlay: (g) => g.runner.tags >= 2,
     play: function* (g, p) {
       return yield* shipAdvancements({ g, p, remaining: 4 })
@@ -222,11 +227,11 @@ const trustOperationRule = cardRule('trust_operation',
   })
 
 const exchangeGainCreditsConfirm = ask({ card: 'nonequivalent_exchange', choose: 'give-credits-to-both-players' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Give both players {0} credits?', 2), p),
+  ({ g, p }: CardContext) => g.yes(C, msg('Give both players {0} credits?', sharedIncome.amount), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      g.gain(R, 2)
-      yield* g.gainFrom(p, 2)
+      g.gain(R, sharedIncome.amount)
+      yield* g.gainFrom(p, sharedIncome.amount)
     }
   })
 

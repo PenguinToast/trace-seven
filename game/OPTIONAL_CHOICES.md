@@ -2,6 +2,46 @@
 
 December 7, 2026 · [Policy](AI.md) · [Matched results and reproduction](CHECKS.md#optional-choices--december-7-2026)
 
+## Corp payments after the first audit
+
+[Matched results and reproduction](CHECKS.md#paid-traps-and-extra-tags--december-7-2026)
+
+The most frequent paid prompts hid two different choices. In the original 9,918 games, 603 of 604 threat bonus payments were Oppo Research. The other was Active Policing. The 1,002 asset payments were Byte, Cerebral Overwriter and Behold! Sixteen more offers came from two upgrades.
+
+### What if the Corp had kept the credits?
+
+Each replay used the original pilots. In the second run, the evaluator changed the **first** payment among those six cards to no, then let both pilots play normally. Each deal appears once. The 1,383 games below include only games reaching an offer. Later decisions, draws and prompts can change.
+
+| First offer | Games | Corp wins paying | Corp wins declining | Flatlines paying / declining |
+| --- | ---: | ---: | ---: | ---: |
+| Oppo Research | 504 | 308 | 307 | 66 / 48 |
+| Byte | 421 | 197 | 155 | 114 / 63 |
+| Cerebral Overwriter | 414 | 199 | 180 | 57 / 32 |
+| Behold! | 36 | 22 | 25 | 1 / 2 |
+| Mr. Hendrik | 6 | 4 | 3 | 1 / 0 |
+| Angelique Garza Correa | 2 | 1 | 1 | 0 / 0 |
+
+Paying for Oppo won 57 games that declining lost. Declining won 56 that paying lost. In 247 of the 504 pairs, both lines reached the next Corp action phase with at least one tag. A fixed damage operation often needed no additional tags. The extra tags could still matter for a per-tag hit, a cheaper score or a turn spent clearing.
+
+- In `optional-audit/adv-weyland/spar-criminal-steelskin_scarring/1`, the Corp had five credits and the Runner had two tags and no credits. The Runner took the same four actions either way and removed one tag. Buying the bonus left the Corp playing Trust Operation and taking two basic credits. Keeping the five let it use Spin Doctor and install Tree Line after Trust Operation. The revised Corp saved the money and won.
+- In `optional-audit/nrdb92328/spar-criminal/0`, Kikai had 13 credits and no damage operation in HQ. Passing let the Runner use Telework Contract and clear both tags. Paying left four tags and eight Corp credits. The next draw supplied Mindscaping, which hit a two-card grip for three. The pilot could count remaining copies but could not know that draw.
+
+### What changed across the original 9,918 deals?
+
+| Offer | Previously paid | Now paid | Now declined |
+| --- | ---: | ---: | ---: |
+| Oppo Research | 603 | 351 | 252 |
+| Behold! | 44 | 26 | 21 |
+| Byte | 437 | 431 | 8 |
+| Cerebral Overwriter | 521 | 509 | 13 |
+| Mr. Hendrik | 14 | 14 | 0 |
+| Angelique Garza Correa | 2 | 2 | 0 |
+| Nonequivalent Exchange, shared income | 83 | 78 | 5 |
+
+The new paths reach different numbers of prompts. Corp generic yes decisions fell from 21,519 of 32,154 to 19,727 of 32,041. Of those remaining, 5,933 were AU Co. spending power to filter R&D and 5,601 were Federal Fundraising offering to arrange R&D. The filter already checks deck size and HQ room. Federal Fundraising asks separately about drawing. One generic credit payment remained, Active Policing. This audit does not cover cards absent from the sample or decisions made by selecting a target or mode.
+
+## Original two-seat audit
+
 The old pilots chose the generic affirmative score in 74,596 of 89,744 yes/no decisions. The new pilots used it in 64,968 of 90,750 decisions. The paths diverge after a changed move, so the number of prompts changes too. Each comparison uses the same deals on both sides.
 
 | Sample | Deals | Runner generic yes before → after | Corp generic yes before → after |
@@ -19,9 +59,9 @@ The old pilots chose the generic affirmative score in 74,596 of 89,744 yes/no de
 
 First differences identify where the lines separated. Later choices and random draws can also change the result. These are offline Hard games, with neither a human opponent nor a representative tournament field.
 
-## Remaining generic acceptances
+## Generic acceptances before the Corp payment changes
 
-The tables cover every observed combination of deciding seat and prompt template that still selected the fallback in the two revised samples. The counts include prompts that passed a prior veto, such as optional Corp draws and Clearinghouse. A generic yes flags a decision for review. Free income and an extra access are often desirable. Paid trap activations, spending five for extra tags, installing a fetched card, losing clicks and paying run tolls deserve further review.
+The tables cover every observed combination of deciding seat and prompt template that still selected the fallback in the two revised samples. The counts include prompts that passed a prior veto, such as optional Corp draws and Clearinghouse. A generic yes flags a decision for review. Free income and an extra access are often desirable. The follow-up above covers the paid traps and extra tags. Installing a fetched card, losing clicks and paying run tolls remain candidates for review.
 
 These keys are the engine’s English message templates. Numbered slots stand for amounts, titles or other variable text. Grouping by template can combine several cards. The displayed focus may be the target. No policy reads this text. Cards absent from these games and choices made with a mode, target or pass instead of a boolean are outside this count.
 

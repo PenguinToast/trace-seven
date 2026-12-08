@@ -38,6 +38,7 @@ export const operationCards: Record<string, Definition> = {
   public_trail: { canPlay: (g) => !!g.flags.lastSuccess, play: tagUnless(8) },
   government_subsidy: opMoney(15),
   retribution: {
+    ai: { tagTarget: 'hardwareOrProgram' },
     canPlay: (g) => !!g.runner.tags,
     playWarning: g => g.rig.some(hwProg)
       ? undefined : msg('Nothing to trash'),

@@ -126,6 +126,7 @@ export const identityCards: Record<string, Definition> = {
     ),
   },
   sebastiao_souza_pessoa_activist_organizer: {
+    ai: { playsTagged: true },
     mod: { trashResource: (g, p, t) => +type(t, 'connection') },
     ...trigger(
       'tag',

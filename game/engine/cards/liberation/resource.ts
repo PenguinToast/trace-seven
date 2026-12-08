@@ -40,6 +40,7 @@ const alternateRAndD = (bonus: number): Effect =>
 
 export const resourceCards: Record<string, Definition> = {
   eru_ayase_pessoa: {
+    ai: { playsTagged: true },
     turnLimits: [turnLimit('Archives run')],
     breachPreview: { from: 'archives', breach: 'rd' },
     accessBonus: (g, _p, { success, server }) =>
@@ -65,6 +66,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   hannah_wheels_pilintra: {
+    ai: { clearTag: { clicks: 1, credits: 0 } },
     turnLimits: [turnLimit('Remote run')],
     abilities: both(
       abilityMode(
@@ -178,6 +180,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   friend_of_a_friend: {
+    ai: { clearTag: { clicks: -1, credits: 5 } },
     abilities: both(
       abilityMode(
         'remove-tag',
@@ -203,7 +206,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   manuel_lattes_de_moura: {
-    ai: { access: { when: 'tagged', cards: 1 } },
+    ai: { playsTagged: true, access: { when: 'tagged', cards: 1 } },
     accessBonus: (_g, _p, { tagged }) => Number(tagged),
     when: { breach: (g) => g.runner.tags > 0 && breachMain(g) },
     on: {

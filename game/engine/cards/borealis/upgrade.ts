@@ -49,6 +49,8 @@ const subChoices = (source: Piece, list: Subroutine[]) =>
     value: 'sub/' + source.uid + '/' + i, mode: i, ...labeled(joinMessages([msg('#{0}', i + 1), msg(s.label)])), subEffect: s.effect.subEffect,
   }))
 
+const hendrik = { kind: 'ambush', cost: 2, base: 1, core: true, preventWithClicks: true } as const
+
 export const upgradeCards: Record<string, Definition> = {
   mavirus: {
     rezBluff: { purge: true },
@@ -103,9 +105,10 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   mr_hendrik: {
+    ai: { optional: hendrik },
     when: { access: (_g, p) => p.zone === 'installed' },
     access: function* (g, p) {
-      if (g.money(C) < 2) return
+      if (g.money(C) < hendrik.cost) return
       return yield* hendrikPaymentConfirm({ g, p })
     },
   },
@@ -170,7 +173,7 @@ const vladisibirskMoveCountersTarget = ask({ card: 'vladisibirsk_city_grid', cho
 const mrHendrikRule = cardRule('mr_hendrik',
   function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks > 0) return yield* hendrikPreventConfirm({ g, p })
-    yield* g.damage(1, 'core', p)
+    yield* g.damage(hendrik.base, 'core', p)
   })
 
 const nanisivikRevealIceTarget = ask({ card: 'nanisivik_grid', choose: 'archives-ice-to-reveal' },
@@ -258,10 +261,10 @@ const hendrikPaymentConfirm = ask({ card: 'mr_hendrik', choose: 'pay-to-deal-cor
     prompt: msg('Pay 2₡ to do 1 core damage? {0}', g.runner.clicks
       ? msg('The Runner can lose all remaining clicks to prevent it.')
       : msg('The Runner has no clicks left.')),
-    yes: msg('Pay {0}₡', 2), no: msg('Skip damage'),
-  }, p),
+    yes: msg('Pay {0}₡', hendrik.cost), no: msg('Skip damage'),
+  }, p, 'optional'),
   function* ({ g, p }, pay): Flow {
-    if (pay) return yield* mrHendrikRule.resolve({ g, p }, g.fund(C, 2))
+    if (pay) return yield* mrHendrikRule.resolve({ g, p }, g.fund(C, hendrik.cost))
   })
 
 const hendrikPreventConfirm = ask({ card: 'mr_hendrik', choose: 'lose-clicks-to-prevent-core-damage' },
@@ -274,5 +277,5 @@ const hendrikPreventConfirm = ask({ card: 'mr_hendrik', choose: 'lose-clicks-to-
     if (prevent) {
       g.changeClicks('runner', -g.runner.clicks, p)
       prevented(g, p, L.text('Prevented {damage}', { damage: L.damage(1, 'core') }), R)
-    } else yield* g.damage(1, 'core', p)
+    } else yield* g.damage(hendrik.base, 'core', p)
   })
