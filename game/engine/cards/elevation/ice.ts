@@ -9,7 +9,6 @@ import {
   adv,
   advanceable,
   attacked,
-  chain,
   core,
   defenses,
   eligible,
@@ -59,9 +58,11 @@ export const iceCards: Record<string, Definition> = {
   empiricist: {
     subs: [
       function* (g, p) {
-        return yield* empiricistRule.resolve({ g, p }, g.draw('corp', 1))
+        return yield* empiricistRule.resolve({ g, p, arrow: 1 }, g.draw('corp', 1))
       },
-      chain({ print: 'empiricist', arrow: 2 }, net(1), tag()),
+      risk({ damage: 1, tag: true }, function* (g, p) {
+        return yield* empiricistRule.resolve({ g, p, arrow: 2 }, g.damage(1, 'net', p))
+      }),
       net(2),
     ],
   },
@@ -142,10 +143,10 @@ const mycowebChooseSubroutineTarget = ask({ card: 'mycoweb', choose: 'ice-for-su
     return yield* mycowebFireSubroutineChoice({ g, q })
   })
 
-const empiricistRule = cardRule('empiricist',
-  function* ({ g, p }: CardContext): Flow {
-    return yield* empiricistReturnCardTarget({ g, p })
-  })
+const empiricistRule = cardRule('empiricist', function* ({ g, p, arrow }: CardContext & { arrow: 1 | 2 }): Flow {
+  if (arrow === 1) return yield* empiricistReturnCardTarget({ g, p })
+  return yield* g.tag(1)
+})
 
 const mycowebInstallTarget = ask({ card: 'mycoweb', choose: 'install-ice-from-archives' },
   ({ g, p }: CardContext) => g.pick(

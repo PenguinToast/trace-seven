@@ -5,12 +5,11 @@ import { labeled, msg, type Message } from '../../messages.ts'
 import { conditional, risk } from '../../encounterData.ts'
 import { def } from '../../pieces.ts'
 import { choosePrints, orderAs } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
 import { actionChange, psi, resolveTrace, type TraceOrigin } from '../shared/events.ts'
 import {
   adv,
   bounce,
-  chain,
   core,
   counter,
   defenses,
@@ -86,25 +85,39 @@ const reveal: Effect = function* (g, p) {
   return yield* ashesIceRevealCard({ g, p })
 }
 
+// These printed abilities retain their own progress while an underlying
+// transaction is open. A copied arrow still belongs to its original print.
+const tyrRule = cardRule('tyr', function* ({ g }: CardContext & { arrow: 2 }): Flow {
+  g.gain('corp', 3)
+})
+
 const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
   return yield* saisentanRule.resolve({ damage: [], g, p }, g.damage(1, 'net', p))
 })
 
-const trace = (origin: TraceOrigin, base: number, consequence: Message, fx: Effect): Effect =>
-  risk(conditional(fx, 'conditional'), resolveTrace(origin, base, consequence, fx))
+const winchesterTraces = {
+  1: { consequenceMessage: msg('Trash 1 installed program'), success: trash('program') },
+  2: { consequenceMessage: msg('Trash 1 installed piece of hardware'), success: trash('hardware') },
+  3: { consequenceMessage: msg('End the run'), success: end },
+}
+const trebuchetTraces = {
+  2: { consequenceMessage: msg('Stop the Runner from stealing or trashing Corp cards this run'), success: lockAccess },
+}
+const trace = (origin: TraceOrigin, base: number, rule: TraceRule): Effect =>
+  risk(conditional(rule.success, 'conditional'), resolveTrace(origin, base))
 
 const winchester = [
   namedSub(['winchester', 'trash-program'], {
     ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')),
-    effect: trace({ print: 'winchester', arrow: 1 }, 4, msg('Trash 1 installed program'), trash('program')),
+    effect: trace({ print: 'winchester', arrow: 1 }, 4, winchesterTraces[1]),
   }),
   namedSub(['winchester', 'trash-hardware'], {
     ...labeled(msg('Trace[3]. If successful, trash 1 installed piece of hardware.')),
-    effect: trace({ print: 'winchester', arrow: 2 }, 3, msg('Trash 1 installed piece of hardware'), trash('hardware')),
+    effect: trace({ print: 'winchester', arrow: 2 }, 3, winchesterTraces[2]),
   }),
   namedSub(['winchester', 'end-run'], {
     native: false, ...labeled(msg('Trace[3]. If successful, end the run.')),
-    effect: trace({ print: 'winchester', arrow: 3 }, 3, msg('End the run'), end),
+    effect: trace({ print: 'winchester', arrow: 3 }, 3, winchesterTraces[3]),
   }),
 ]
 const winchesterPrinted = winchester.slice(0, 2)
@@ -159,12 +172,13 @@ export const iceCards: Record<string, Definition> = {
     subs: [end],
   },
   trebuchet: {
+    traces: trebuchetTraces,
     rez: function* (g) {
       yield* g.badPublicity(1)
     },
     subs: [
       trash(),
-      trace({ print: 'trebuchet', arrow: 2 }, 6, msg('Stop the Runner from stealing or trashing Corp cards this run'), lockAccess),
+      trace({ print: 'trebuchet', arrow: 2 }, 6, trebuchetTraces[2]),
     ],
   },
   rime: {
@@ -189,14 +203,21 @@ export const iceCards: Record<string, Definition> = {
         actionChange(g, p, 1)
       }),
     },
-    subs: [core(2), chain({ print: 'tyr', arrow: 2 }, trash(), gain(3)), end],
+    subs: [
+      core(2),
+      risk({ trash: true, credit: true }, function* (g, p) {
+        return yield* tyrRule.resolve({ g, p, arrow: 2 }, trash()(g, p))
+      }),
+      end,
+    ],
   },
   engram_flush: {
     choice: chosenType(msg('Each grip reveal on this ice lets the Corp trash 1 card of this type.')),
     encounter: chooseType('engram_flush'), subs: [reveal, reveal],
   },
   konjin: {
-    encounter: psi('konjin', { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice') }, konjinEncounterAfterPsi),
+    psi: { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice'), resolve: konjinEncounterAfterPsi },
+    encounter: psi('konjin'),
   },
   f2p: {
     iceBreakCost: 2,
@@ -241,6 +262,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   winchester: {
+    traces: winchesterTraces,
     previewSubs: winchester.map(s => s.effect),
     subs: (g, p) => p.server === 'hq' ? winchester : winchesterPrinted,
     printedSubs: () => winchesterPrinted,

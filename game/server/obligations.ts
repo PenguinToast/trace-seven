@@ -1,5 +1,7 @@
+import { allocatedBid, validatePrintedRules } from '../engine/cards/shared/printed.ts'
 import { projectDecision, type Ability, type Activity, type Owner, type Position } from '../engine/effects.ts'
 import { decisionKind, type Choice } from '../engine/decisionIdentity.ts'
+import { checkRelationships } from './resolutionChecks.ts'
 import { checkRezBoundary } from '../engine/rez.ts'
 import { basicSource } from '../engine/resources.ts'
 import { restoreReaction } from '../engine/reactions.ts'
@@ -32,7 +34,8 @@ function names(row: Data, saving: boolean) {
 
 // Each suspended psi payment has two commitments. Opening another
 // contest moves the prior pair into that contest only after its first bid.
-export function validateBoundary(game: Match, { choice, selection, active }: Position) {
+export function validateBoundary(game: Match, position: Position) {
+  const { choice, selection, active } = position
   validateSelection(choice, selection)
   let paying = false
   for (const { owner, state, control } of active) {
@@ -59,7 +62,9 @@ export function validateBoundary(game: Match, { choice, selection, active }: Pos
   expect(!loneBid || bidding, 'unfinished psi bid')
   expect(paying === (loneBid ? !!(selection as Data).outerBids : !!game.sealedBids), 'psi commitments')
   if (bidding && !loneBid) expect(!(selection as Data).outerBids, 'uncommitted psi bid')
-  checkRezBoundary({ choice, selection, active })
+  checkRezBoundary(position)
+  checkRelationships(game, position)
+  validatePrintedRules(position)
 }
 
 export function saveResolution(game: Match, encode: (value: object) => Data): ResolutionState {
@@ -71,6 +76,7 @@ export function saveResolution(game: Match, encode: (value: object) => Data): Re
     if ('mechanic' in owner) expect(owner.mechanic !== 'phase-analysis', 'analysis position')
     return { ...owner, progress: names(encode(state), true), ...(control && { control: encode(control) }) }
   })
+  if (allocatedBid(position) !== undefined) delete result.selection!.payment.amount
   // A later owner can reference a previously empty record.
   if (!Object.keys(result.selection!).length) delete result.selection
   for (const entry of result.active ?? []) if (!Object.keys(entry.progress!).length) delete entry.progress
@@ -130,6 +136,11 @@ export function loadResolution(game: Match, state: ResolutionState, read: (row: 
     return { owner, state: data, control: control === undefined ? undefined : controlOf(read(control), game) }
   })
   const position: Position = { choice, selection, active }
+  const bid = allocatedBid(position)
+  if (bid !== undefined) {
+    expect(!Object.hasOwn(selection.payment, 'amount'), 'duplicate bid amount')
+    selection.payment.amount = bid
+  }
   validateBoundary(game, position)
   game.restoreActivities(position)
   for (const entity of active) restoreReaction(entity)

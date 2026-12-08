@@ -16,7 +16,7 @@ import { lessons } from '../story/lessons.ts'
 import type { Action, Frame, Side, View } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
 import {
-  canRewindFree, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
+  canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, decode, IncompatibleHeist, restoreGame, type Move, type Step } from './recording.ts'
@@ -355,8 +355,8 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     // A backfill can replace a legacy chain without advancing the head.
     if (head && isStored(head.frame) !== bases.has(cached.game)) return
     if (cached.head === m.head) return cached.game
-    // A failed attempt can leave the coroutine partially advanced. Evict
-    // it first and replay from the opening if the saved head disagrees.
+    // A failed attempt can leave the cached game partially advanced.
+    // Evict first so a mismatch falls back to the saved parent chain.
     release(m.id)
     try {
       return await recover(m, head, cached)
@@ -405,16 +405,26 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     observations?.push(metrics => metrics.started(m, frame.corp))
     return m
   }
+  function checkTarget(m: Match, to: number, by: Side) {
+    const block = rewindRestriction(m)
+    check(!block, block)
+    check(Number.isSafeInteger(to) && to >= 0 && to < m.head, 'Choose an earlier decision on this timeline')
+    check(canRewindTo(m, to, by), 'You can only rewind your own moves since the last reveal or Corp decision.')
+  }
   async function rewind(m: Match, to: number, by: Side, count = 1) {
+    checkTarget(m, to, by)
+    // Refuse an incompatible or playback-only target before changing even
+    // the in-memory pointer, pending vote, or result on the current match.
+    const target = { ...m, head: to, revision: m.revision + 1, branch: m.branch + 1 }
+    release(m.id)
+    const game = await restore(target)
+    Object.assign(m, target)
     // An approval or an opponent's takeback cannot restore the right to
     // undo an earlier decision after seeing their response.
     if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
-    m.head = to
     delete m.pendingTiming
     delete m.nextAction
     if (m.lesson) m.lessonPos = (await timeline(m)).length - 1
-    m.revision++
-    m.branch++
     delete m.replayLinks
     delete m.rewind
     if (!m.room) {
@@ -426,16 +436,12 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       // instead of carrying information from the abandoned line forward.
       restoreCheckpoint(m, rows[0]?.memory)
     }
-    // Rebuild and verify the engine state before committing the pointer.
-    // Parent revisions only increase. Once recovery succeeds, no revision
-    // above this head can be reached again in play. Keep the parent/label
-    // index and any frames linked to a submitted bug report.
-    release(m.id)
-    const game = await restore(m)
     // The target frame may itself contain a prepared response. Clear it
     // on the new branch without changing the historical recovery digest.
     if (m.room && game.preparedSide)
       m.pendingTiming = { side: game.preparedSide, settings: { prepared: 'prepare/cancel' } }
+    // Parent revisions only increase. Keep the parent/label index and
+    // any frames linked to a submitted bug report on the abandoned line.
     await preserveDecisionCaptions(db, m.id, to)
     await db.query(`UPDATE steps SET frame=''::bytea,key=NULL
       WHERE id=$1 AND rev>$2 AND reported IS NOT TRUE AND octet_length(frame)>0`, [m.id, to])
@@ -647,16 +653,14 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
 
   async function requestRewind(m: Match, s: Side, to: number) {
     check(!m.rewind, 'Resolve the pending rewind first')
-    check(!m.heist || (!m.winner && !m.heistAbandoned), 'Completed Heist raids are final.')
-    check(Number.isSafeInteger(to) && to >= 0)
+    checkTarget(m, to, s)
     const path = await timeline(m)
     const target = path.find((d) => d.parent === to)
     check(target, 'Choose an earlier decision on this timeline')
     const back = path.length - path.indexOf(target)
     if (canRewindFree(m, s, to)) return rewind(m, to, s, back)
-    check(!m.heist, 'You can only rewind your own moves since the last reveal or Corp decision.')
     if (m.room) {
-      const records = await readRecordings(db, m.id, [to, target.rev])
+      const records = await readRecordings(db, m.id, [to, target.rev], { rewindTo: to })
       const frame = records.get(to)!.frame
       const before = frame.corp
       const server = before.servers.find((site) => site.id === before.run?.server)

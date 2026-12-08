@@ -26,6 +26,29 @@ import {
 const canPlayMeasuredResponse = (g: Game) => threat(g) >= 4 && !!g.flags.lastSuccess
 const preventionCost = 8
 
+const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', (g, p) => ({
+  'draw-and-shuffle': {
+    ...labeled(msg('Draw 1, then shuffle 1 from HQ into R&D')),
+    warning: drawWarning(g, 1),
+    effect: function* (g) {
+      return yield* keyPerformanceIndicatorsRule.resolve({ g }, g.draw(C, 1))
+    },
+  },
+  'install-ice-for-free': {
+    ...labeled(msg('Install ice from HQ for free')),
+    warning: () => g.corp.hand.some(t => ice(t) && g.canInstall(t, Infinity)) ? undefined : msg('No eligible ice'),
+    effect: function* (g) {
+      yield* kpiInstall({ g })
+    },
+  },
+  'place-1-advancement-counter': {
+    ...labeled(msg('Place 1 advancement')),
+    warning: () => g.installed(C).some(advanceable) ? undefined : msg('No target'),
+    effect: advance(1),
+  },
+  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
+}))
+
 export const operationCards: Record<string, Definition> = {
   nanomanagement: {
     play: function* (g, p) {
@@ -68,6 +91,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   key_performance_indicators: {
+    modes: keyPerformanceIndicatorsModes,
     play: function* (g, p) {
       yield* keyPerformanceIndicatorsModes(g, p, 2)
     },
@@ -251,29 +275,6 @@ const biggerPictureRule = cardRule('bigger_picture',
     g.gain(R, -5 * tagsRemoved)
     yield* g.gainFrom(p, before - g.runner.credits)
   })
-
-const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', (g, p) => ({
-  'draw-and-shuffle': {
-    ...labeled(msg('Draw 1, then shuffle 1 from HQ into R&D')),
-    warning: drawWarning(g, 1),
-    effect: function* (g) {
-      return yield* keyPerformanceIndicatorsRule.resolve({ g }, g.draw(C, 1))
-    },
-  },
-  'install-ice-for-free': {
-    ...labeled(msg('Install ice from HQ for free')),
-    warning: () => g.corp.hand.some(t => ice(t) && g.canInstall(t, Infinity)) ? undefined : msg('No eligible ice'),
-    effect: function* (g) {
-      yield* kpiInstall({ g })
-    },
-  },
-  'place-1-advancement-counter': {
-    ...labeled(msg('Place 1 advancement')),
-    warning: () => g.installed(C).some(advanceable) ? undefined : msg('No target'),
-    effect: advance(1),
-  },
-  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
-}))
 
 const measuredResponsePreventConfirm = ask({ card: 'measured_response', choose: 'pay-to-prevent-meat-damage' },
   ({ g, p }: CardContext) => g.yes(R, {

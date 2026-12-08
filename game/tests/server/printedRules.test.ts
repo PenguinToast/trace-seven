@@ -9,7 +9,8 @@ import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
-import { deal, restorePosition } from '../../server/recording.ts'
+import { registry } from '../../engine/api.ts'
+import { deal, restorePosition, restoreGame } from '../../server/recording.ts'
 import { add, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 const table: Match = {
@@ -58,6 +59,38 @@ test('two copies of a variable instruction remain independently breakable alongs
   const result = answerQuestion(decision, granted)
   assert.ok(result.done)
   assert.deepEqual(subs.map(s => s.broken), [false, true, false, false, false, true])
+})
+
+test('changing a Smart shortcut never skips a pending response or accepts an old key', async t => {
+  const game = deal(table)
+  install(game, 'self_modifying_code')
+  const print = registry.self_modifying_code
+  const original = print.smartStop
+  t.after(() => { print.smartStop = original })
+  print.smartStop = () => true
+  step(game, 'keep')
+  step(game, 'keep')
+  if (game.actingSeat === 'corp') step(game, 'continue')
+  const frame = game.frame(false)
+  assert.equal(frame.runner.window, 'start-window')
+  const pass = frame.runner.actions.find(a => a.keepTurnPass)
+  assert.ok(pass)
+  const { bytes } = archiveStep({ frame, menu: game.menu(), build: 'older-timing' }, { kind: 'opening' }, 0, undefined, game)
+  let calls = 0
+  print.smartStop = () => { calls++; return false }
+  const base = expandArchive(readStored(bytes), 0)
+  for (let i = 0; i < 2; i++) assert.deepEqual(restorePosition(base, table).menu(), game.menu())
+  assert.equal(calls, 0)
+  const restored = await restoreGame(table, [{ rev: 0, parent: -1, side: 'corp', key: null }],
+    async () => new Map([[0, { rev: 0, frame: bytes }]]), { verifyAll: true })
+  assert.equal(restored.actingSeat, 'runner')
+  assert.deepEqual(restored.menu(), game.menu())
+  const current = restored.project('runner')
+  assert.equal(current.window, frame.runner.window)
+  assert.ok(!current.actions.some(a => a.keepTurnPass))
+  assert.throws(() => restored.apply('runner', pass.key), /stale/)
+  restored.apply('runner', current.actions.find(a => a.kind === 'continue')!.key)
+  assert.equal(restored.actingSeat, 'corp')
 })
 
 test('a resumed turn-start order keeps the offered triggers and can enable another matched ability', () => {
@@ -118,6 +151,25 @@ test('Humanoid Resources owns only its direct installs across a nested A Teia ch
     invalid.state.engine!.resolution.active![0].progress!.installations = count
     assert.throws(() => restorePosition(invalid, match), /progress|install count/)
   }
+  // Each edited progress variant is valid on its own. Even a writer
+  // committing a fresh checksum must reject the wrong event or parent.
+  for (const progress of [{ cost: 'trash' }, { creditsGained: true }]) {
+    const invalid = structuredClone(base)
+    const parent = invalid.state.engine!.resolution.active![0]
+    parent.progress = { subject: parent.progress!.subject, ...progress }
+    assert.throws(() => restorePosition(invalid, match), /Humanoid Resources/)
+    const broken = restorePosition(base, match)
+    const owner = broken.decisionState().active[0]
+    const { p } = owner.state as { p: unknown }
+    owner.state = { g: broken, p, ...progress }
+    assert.throws(() => opening(broken), /Humanoid Resources/)
+  }
+  const orphaned = structuredClone(base)
+  orphaned.state.engine!.resolution.active!.shift()
+  assert.throws(() => restorePosition(orphaned, match), /Humanoid Resources/)
+  const repeated = structuredClone(base)
+  repeated.state.engine!.resolution.active!.unshift(structuredClone(active![0]))
+  assert.throws(() => restorePosition(repeated, match), /install count|Humanoid Resources/)
   for (const extra of [true, false]) {
     let restored = restorePosition(base, match)
     act(restored, extra ? 'select' : 'decline')
@@ -134,6 +186,35 @@ test('Humanoid Resources owns only its direct installs across a nested A Teia ch
     assert.equal(restored.corp.credits, credits + 4)
     assert.equal(restored.corp.discard.filter(p => p.id === 'hedge_fund').length, 1)
   }
+})
+
+test('a completed Red Level Clearance mode stays spent when an unresolved mode changes', t => {
+  const g = deal(table)
+  const op = add(g, 'red_level_clearance')
+  start(g)
+  step(g, 'play', op)
+  act(g, 'gain-2-credits')
+  const credits = g.corp.credits
+  const base = opening(g)
+  const invalid = structuredClone(base)
+  invalid.state.engine!.resolution.selection!.taken = ['unknown-mode']
+  assert.throws(() => restorePosition(invalid, table), /chosen modes/)
+
+  const modes = registry.red_level_clearance.modes!
+  const build = modes.build
+  t.after(() => { modes.build = build })
+  modes.build = (game, source) => {
+    const choices = build(game, source)
+    choices['gain-1-click'].effect = function* (game) { game.changeClicks('corp', 2, source) }
+    return choices
+  }
+  const restored = restorePosition(base, table)
+  assert.equal(restored.corp.credits, credits)
+  assert.ok(!restored.project('corp').actions.some(a => a.mode === 'gain-2-credits'))
+  const clicks = restored.corp.clicks
+  act(restored, 'gain-1-click')
+  assert.equal(restored.corp.clicks, clicks + 2)
+  assert.equal(restored.corp.credits, credits)
 })
 
 test('Mitosis remembers the first install and locks exactly the selected cards on either branch', () => {

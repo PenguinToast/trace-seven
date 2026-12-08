@@ -518,7 +518,7 @@ After a game update, new saves reopen at the decision you were making, even in t
 
 The local launcher needs the PostgreSQL command-line tools on the path and a regular Unix user. It uses peer authentication and a private Unix socket. The game connects as a non-superuser. The database keeps running after the game stops. Run `./postgres status` or `./postgres stop` inside `game`. Alternatively set `DATABASE_URL` to a dedicated PostgreSQL database where the game can create tables. `TEST_DATABASE_URL` can point tests at a separate database with permission to create temporary schemas. Standalone play takes an exclusive lock on the game schema.
 
-New matches use [v3 storage](REPLAY.md#what-ships-today). Existing matches keep their original format until the [one-time conversion](REPLAY.md#upgrading-stored-recordings) commits. Restoring a backup with live saves older than schema 4 still requires the pre-cleanup migration tools on an isolated copy first. Before serving a restored database, use `./with-bun npm run check:saves` to verify active games.
+New matches use [v3 storage](REPLAY.md#what-ships-today). Existing matches keep their original format until the [one-time conversion](REPLAY.md#upgrading-stored-recordings) commits. Restoring a backup with live saves older than schema 4 still requires the pre-cleanup migration tools on an isolated copy first. Before serving a restored database, use `./with-bun npm run check:saves` to verify active games and playable rewind targets.
 
 For a private backup of the launcher-managed cluster, use the following commands inside `game`. Keep a protected copy of the dump on a separate disk, outside `public`. It includes private hands, chat, hashed credentials and the state of recovery keys at backup time.
 
@@ -579,7 +579,7 @@ Card art uses the [shared catalog](cardStyles.ts). Register a stable style ID, a
 
 [Live recovery](REPLAY.md#resuming-a-live-match), playback and rewind share one PostgreSQL history. Revision zero stores the opening position. Each later step stores the move and changes from its parent, including what each viewer could see and the private state needed to keep playing. The server checks the position hash and restores the open decision, interrupted transactions and progress of active abilities. The installed rules build the legal choices and determine what happens when the player answers. If an update changes the offer, stale buttons stop working without rolling back a move.
 
-Run `./with-bun npm run check:saves` to [check unfinished matches](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
+Run `./with-bun npm run check:saves` to [check active games and playable rewind targets](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
 
 Replicas keep the latest position and live engine in memory. A replica one move behind advances from the head row. A cold replica applies the stored changes from the opening once. A rewind selects an earlier position on the branch. These operations require no historical input replay for v3 matches. A valid recording remains watchable even if the current build can no longer resume its active abilities.
 

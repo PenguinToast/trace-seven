@@ -47,6 +47,24 @@ const bringHomeBonus = threatOffer('bring_them_home', 'shuffle',
 const commandmentBonus = threatOffer('sudden_commandment', 'gainClick',
   ({ g, p }, payment) => suddenCommandmentRule.resolve({ action: 'payment', g, p }, payment))
 
+const mindscapingModes = defineModes('mindscaping', (g, p) => ({
+  'gain-4-credits-draw-2-return-1-to-r-d': {
+    ...labeled(msg('Gain 4₡, draw 2, then put 1 on top of R&D')),
+    warning: drawWarning(g, 2),
+    effect: function* (g) {
+      g.gain(C, 4)
+      return yield* mindscapingRule.resolve({ action: 'draw', g, p }, g.draw(C, 2))
+    },
+  },
+  'deal-net-damage-per-tag-up-to-3': {
+    ...labeled(msg('Deal {0} net damage', mindscapingDamage(g))),
+    warning: () => g.runner.tags ? undefined : msg('No tags'),
+    effect: function* (g, p) {
+      yield* g.damage(mindscapingDamage(g), 'net', p)
+    },
+  },
+}))
+
 export const operationCards: Record<string, Definition> = {
   greasing_the_palm: {
     play: function* (g, p) {
@@ -54,6 +72,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   mindscaping: {
+    modes: mindscapingModes,
     ai: { tagDamage: { max: mindscapingCap, perTag: true } },
     damageThreat: { requiresTag: true, applies: g => g.runner.hand.length < mindscapingDamage(g) },
     play: function* (g, p) {
@@ -353,24 +372,6 @@ const corporateHospitalityPlayTarget = ask({ card: 'corporate_hospitality', choo
   function* ({ g }, q): Flow {
     if (q) g.move(q, 'hand')
   })
-
-const mindscapingModes = defineModes('mindscaping', (g, p) => ({
-  'gain-4-credits-draw-2-return-1-to-r-d': {
-    ...labeled(msg('Gain 4₡, draw 2, then put 1 on top of R&D')),
-    warning: drawWarning(g, 2),
-    effect: function* (g) {
-      g.gain(C, 4)
-      return yield* mindscapingRule.resolve({ action: 'draw', g, p }, g.draw(C, 2))
-    },
-  },
-  'deal-net-damage-per-tag-up-to-3': {
-    ...labeled(msg('Deal {0} net damage', mindscapingDamage(g))),
-    warning: () => g.runner.tags ? undefined : msg('No tags'),
-    effect: function* (g, p) {
-      yield* g.damage(mindscapingDamage(g), 'net', p)
-    },
-  },
-}))
 
 const threatBenefits = {
   shuffle: msg('shuffle another card away'),

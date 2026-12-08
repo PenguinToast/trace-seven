@@ -211,6 +211,13 @@ function paymentMessage(side: Side, reason: FundingOptions['reason'], credits: L
   }
 }
 
+// The trigger window records whose bid actually caused this interruption.
+// This distinguishes a settled debit from an unfinished allocation even
+// when both players happened to commit the same price.
+export function bidPaymentEvent(contest: 'psi' | 'trace', side: Side) {
+  return contest + '-' + side + '-payment'
+}
+
 export class Payments {
   private events = new Set<PendingEvent>()
   private emptied = new Set<Piece>()
@@ -297,9 +304,9 @@ export class Payments {
     return batch
   }
 
-  *settle(g: Match): Flow {
+  *settle(g: Match, event = 'payment'): Flow {
     const batch = this.outcomes()
-    if (batch.length) return yield* g.triggers({ event: 'payment', batch })
+    if (batch.length) return yield* g.triggers({ event, batch })
   }
 
   // Additional play costs supply a checkpoint of their own. Include the
@@ -316,7 +323,11 @@ export class Payments {
   }
 
   *fund(g: Match, payment: Payment): Flow {
-    if (payment.amount <= 0) return
+    if (payment.amount <= 0) {
+      // A zero bid is a commitment even when no credit leaves the pool.
+      if (payment.receipt === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: 0 })
+      return
+    }
     return yield* Payments.allocate({ g, payment, assigned: [] })
   }
 
@@ -361,10 +372,13 @@ export class Payments {
     const corpEffect = payment.side === 'runner' && payment.causedBy === 'corp'
     if (corpEffect) corpDemand(g)
     g.payments.spend(g, payment, accounts)
+    if (payment.receipt === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: payment.amount })
     const demand = payment.stealFee && !corpEffect
     if (g.payments.pending) {
       if (payment.extraPlayCost) g.payments.playCost = g.payments.outcomes()
       else if (demand) return yield* Payments.stealFee.resolve({ g }, g.payments.settle(g))
+      else if (payment.receipt === 'psi' || payment.receipt === 'trace')
+        return yield* g.payments.settle(g, bidPaymentEvent(payment.receipt, payment.side))
       else return yield* g.payments.settle(g)
     }
     if (demand) corpDemand(g)

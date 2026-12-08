@@ -1,6 +1,6 @@
 import { Match as Game } from '../engine.ts'
 import { restoreEngine } from './engineState.ts'
-import { decode, expandArchive, isStored, offerFingerprint, readStored, verifyPosition, type ArchiveBase } from './boardStorage.ts'
+import { decode, expandArchive, isStored, offerFingerprint, readStored, type unpack, type Archived, type ArchiveBase } from './boardStorage.ts'
 export { decode, unpack } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { ReplayInput } from '../engine/replay.ts'
@@ -15,6 +15,12 @@ export type Step = { rev: number; parent: number; side: Side; key: string | null
 export type FrameRow = Pick<Step, 'rev' | 'frame'>
 export type Move = { labelMessage?: import('../engine/messages.ts').Message; key: string; input: ReplayInput; parentDigest?: string }
 export type Recording = { caption?: import('../engine/messages.ts').Message; playback?: PlaybackMove; frame: Frame; menu?: string[]; digest?: string; build?: string }
+
+// Bare recordings from before semantic choices could never be resumed.
+// A partly damaged private envelope must fail, even on a finished branch.
+export function legacyPlaybackOnly(source: ReturnType<typeof unpack>) {
+  return source.formatVersion === undefined && source.digest === undefined && source.menu === undefined
+}
 
 export function moveFrom(key: string | null): Move {
   check(typeof key === 'string', 'Missing saved decision')
@@ -71,6 +77,17 @@ export function restorePosition(base: ArchiveBase, m: Match): Game {
   return restoreEngine(base.state.engine, base.boards, m)
 }
 
+// Rewind targets and the live head must both project a complete legal
+// offer. A different build may issue fresh keys, even on an ancestor.
+export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived) {
+  const game = restorePosition(base, m)
+  if (stored.offer !== offerFingerprint(game.project(game.actingSeat, false, !!m.room), game.menu())) {
+    check(stored.build !== version)
+    game.reissueMenu(version)
+  }
+  return game
+}
+
 type RestoreOptions = {
   checkpoint?: Game
   base?: ArchiveBase
@@ -111,24 +128,13 @@ export async function restoreGame(
         const saved = readStored(row.frame)
         base = expandArchive(saved, d.rev, base)
         if (d.rev === m.head) stored = saved
-        else if (verifyAll) {
-          // Preflight must also catch a retired instruction on a rewind
-          // target, even if the current head no longer references it.
-          verifyPosition(base, saved)
-          const prior = restorePosition(base, m)
-          if (saved.build === version)
-            check(saved.offer === offerFingerprint(prior.project(prior.actingSeat, false), prior.menu()))
-        }
+        else if (verifyAll) restoreOffer(base, m, saved)
       } catch { throw mismatch(d.rev) }
     }
     try {
       check(base && base.rev === m.head && stored)
       // The destination verifies its hash when its boards are materialized.
-      const game = restorePosition(base, m)
-      if (stored.offer !== offerFingerprint(game.project(game.actingSeat, false), game.menu())) {
-        check(stored.build !== version)
-        game.reissueMenu(version)
-      }
+      const game = restoreOffer(base, m, stored)
       remember?.(game, base)
       return game
     } catch { throw mismatch(m.head) }
@@ -141,6 +147,7 @@ export async function restoreGame(
   } catch {
     throw mismatch(path[0].rev)
   }
+  const prior = verifyAll ? await load(path.slice(0, -1).map(d => d.rev)) : undefined
   // A warm engine receives just the missing moves. A cold path includes
   // the opening deal, already applied by deal() above.
   for (let i = checkpoint ? 0 : 1; i < path.length; i++) {
@@ -152,7 +159,16 @@ export async function restoreGame(
     } catch {
       throw mismatch(d.rev)
     }
-    if ((verifyAll || older) && !game.matchesRecoveryDigest(move.parentDigest)) throw mismatch(d.parent)
+    if (prior || older) {
+      try {
+        check(game.matchesRecoveryDigest(move.parentDigest))
+        if (prior) {
+          const saved = decode(prior.get(d.parent)!)
+          check(saved.digest === move.parentDigest || game.matchesRecoveryDigest(saved.digest))
+          restoreLegacyOffer(game, saved)
+        }
+      } catch { throw mismatch(d.parent) }
+    }
     try {
       game.resume(d.side, move.input)
     } catch {

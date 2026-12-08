@@ -6,6 +6,7 @@ import { mediaUrl } from './mediaUrl.ts'
 import type { Side } from './types.ts'
 
 export type Card = {
+  replayOnly?: true
   id: string
   code: string
   title: string
@@ -84,6 +85,23 @@ for (const card of heistCards) {
   const art = mediaUrl(card.art)
   Object.defineProperty(cards, card.id, { value: art === card.art ? card : { ...card, art } })
 }
+
+// A historical ID is permanent. If the catalog merges printings, point
+// the old ID at the surviving display card. If a print retires completely,
+// move its display record here. Neither case registers executable rules.
+type HistoricalPrint = string | Omit<Card, 'id' | 'formats' | 'copies'>
+const historical: Record<string, HistoricalPrint> = {}
+
+export function registerHistoricalPrint(catalog: Record<string, Card>, id: string, print: HistoricalPrint) {
+  const display = typeof print === 'string' ? catalog[print] : print
+  if (Object.hasOwn(catalog, id) || !display || display.replayOnly)
+    throw Error('Invalid historical printing ' + id)
+  // Replays retain the old ID in references and captions. Enumeration
+  // stays limited to playable cards, including for name-a-card abilities.
+  const value: Card = { ...display, id, replayOnly: true, formats: [], copies: 0 }
+  Object.defineProperty(catalog, id, { value, configurable: true })
+}
+for (const [id, print] of Object.entries(historical)) registerHistoricalPrint(cards, id, print)
 
 export function cardLegality(card: Card, format: string): 'legal' | 'banned' | 'outside' {
   if (bans[format]?.has(card.id)) return 'banned'

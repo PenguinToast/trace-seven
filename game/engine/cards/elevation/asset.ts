@@ -16,7 +16,6 @@ import {
   atStart,
   firstAgenda,
   gain,
-  install,
   own,
   paidTrap,
   plus,
@@ -62,9 +61,10 @@ export const assetCards: Record<string, Definition> = {
     ai: { accessDamage: byte, optional: byte },
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
-    access: paidTrap('byte', byte.cost, function* (g, p) {
+    access: paidTrap('byte', byte.cost),
+    ambush: function* (g, p) {
       return yield* byteRule.resolve({ g, p }, g.tag(byte.tags))
-    }),
+    },
   },
   phat_gioan_baotixita: {
     ai: { firstAgendaDamage },
@@ -119,7 +119,7 @@ export const assetCards: Record<string, Definition> = {
 type Humanoid = CardContext & (
   | { cost: 'trash' }
   | { creditsGained: true }
-  | { installations: number; accepted: boolean }
+  | { installations: 0 | 1 | 2 }
 )
 
 const humanoidResourcesRule = cardRule('humanoid_resources', function* (state: Humanoid): Flow {
@@ -128,16 +128,25 @@ const humanoidResourcesRule = cardRule('humanoid_resources', function* (state: H
     g.gain(C, 4)
     return yield* humanoidResourcesRule.resolve({ g, p, creditsGained: true }, g.draw(C, 3))
   }
-  const completed = 'installations' in state ? state.installations : 0
-  if (completed < 2 && (!('accepted' in state) || state.accepted))
-    return yield* humanoidResourcesRule.resolve({ g, p, installations: completed, accepted: false }, install(g, p))
-  return yield* humanoidOperationTarget({ g, p })
+  const installations = 'installations' in state ? state.installations : 0
+  if (installations === 2) return yield* humanoidOperationTarget({ g, p })
+  return yield* humanoidInstall({ g, p, installations })
 }, undefined, (state, event) => {
   if ('installations' in state && event.kind === 'installed') {
-    state.installations++
-    state.accepted = true
+    if (state.installations === 2) throw Error('Extra Humanoid Resources install')
+    state.installations = state.installations === 0 ? 1 : 2
   }
 })
+
+// A declined offer ends this part of the ability immediately. Only a
+// selected installation can be interrupted by costs or trigger windows.
+const humanoidInstall = ask({ card: 'humanoid_resources', choose: 'install' },
+  ({ g, p }: CardContext & { installations: 0 | 1 }) =>
+    g.pick(C, msg('Choose a card to install'), g.corp.hand.filter(t => g.canInstall(t)), true, p, { installDiscount: 0 }),
+  function* ({ g, p, installations }, card): Flow {
+    if (!card) return yield* humanoidOperationTarget({ g, p })
+    return yield* humanoidResourcesRule.resolve({ g, p, installations }, g.install(card))
+  })
 
 const ottoCampaignRule = cardRule('otto_campaign', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   g.changeClicks('corp', 2, p)

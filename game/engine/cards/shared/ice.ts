@@ -119,25 +119,6 @@ export const loseClickAndCredit = risk({ credit: true }, function* (g, p) {
   g.gain('runner', -Math.min(g.runner.credits, 1))
 })
 
-// The printed arrow identifies the rule even when a different piece fires
-// it. Only arrows whose first clause can be interrupted need an owner.
-type PrintedArrow =
-  | { print: 'empiricist' | 'tyr' | 'vicsek'; arrow: 2 }
-  | { print: 'tributary'; arrow: 1 }
-type Arrow = IceSource & { origin: PrintedArrow }
-const arrows = new Map<string, Effect>()
-const arrowKey = ({ print, arrow }: PrintedArrow) => print + '/' + arrow
-const compound = mechanic('compound-ice', ({ g, p, origin }: Arrow) => arrows.get(arrowKey(origin))!(g, p))
-
-export function chain(origin: PrintedArrow, first: Effect, second: Effect): Effect {
-  const key = arrowKey(origin)
-  if (arrows.has(key)) throw Error('Duplicate printed subroutine ' + key)
-  arrows.set(key, second)
-  return risk(combined([first, second]), function* (g, p) {
-    return yield* compound.resolve({ g, p, origin }, first(g, p))
-  })
-}
-
 export const when = (test: (g: Game, p: Piece) => boolean, fx: Effect): Effect =>
   orderAs((g, p) => {
     if (test(g, p)) return
@@ -236,18 +217,15 @@ const variableEnd = namedSub(['variable', 'end-run'], endInstruction)
 export const eSubs = (n: number) => Array.from({ length: n }, () => variableEnd)
 
 type TrashCost = IceSource & { print: 'anemone' | 'boto' | 'hafrun' }
-const trashAbilities = new Map<TrashCost['print'], Effect>()
-const trashCost = mechanic('ice-trash-cost', ({ g, p, print }: TrashCost) => trashAbilities.get(print)!(g, p))
+const trashCost = mechanic('ice-trash-cost', ({ g, p, print }: TrashCost) => registry[print].trashHQ!(g, p))
 
-export function trashHandFor(print: TrashCost['print'], prompt: Message, effect: Effect): Effect {
-  if (trashAbilities.has(print)) throw Error('Duplicate trash ability ' + print)
-  trashAbilities.set(print, effect)
+export function trashHandFor(print: TrashCost['print'], prompt: Message): Effect {
   const trashCard = reply(function* (data: IceSource, q?: Piece): Flow {
     if (q) return yield* trashCost.resolve({ ...data, print }, data.g.trash(q, false))
   })
   const choose = ask({ card: print, choose: 'trash-from-hq' }, ({ g, p }: IceSource) =>
     g.pick('corp', prompt, g.corp.hand, true, p, { purpose: 'trash' }), trashCard)
-  return risk(conditional(effect, 'conditional'), (g, p) => choose({ g, p }))
+  return (g, p) => choose({ g, p })
 }
 
 export function breaker(

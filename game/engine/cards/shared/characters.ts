@@ -39,9 +39,11 @@ export const trigger = (
 })
 
 type IdentityActivation = CardContext & { print: string; face: number }
-const paidIdentities = new Map<string, Effect>()
-const activation = mechanic('identity-ability', ({ g, p, print, face }: IdentityActivation) =>
-  paidIdentities.get(print + '/' + face)!(g, p))
+const activation = mechanic('identity-ability', ({ g, p, print, face }: IdentityActivation) => {
+  const ability = registry[print].paidIdentity
+  if (ability?.face !== face) throw Error('Missing printed identity ability')
+  return ability.effect(g, p)
+})
 
 // The same terms govern the UI, affordability and payment. Only a genuine
 // once-per-turn activation can be spent. An unavailable target is different.
@@ -54,11 +56,6 @@ export function identityAbility(
 ): Definition {
   const { oncePerTurn, face = 0, ...profile } = terms
   const { clickCost, creditCost } = profile
-  if (creditCost) {
-    const key = id + '/' + face
-    if (paidIdentities.has(key)) throw Error('Duplicate paid identity ability ' + key)
-    paidIdentities.set(key, fx)
-  }
   // Absent on another face is different from visible but unaffordable.
   const printed = (p: Piece) => (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)

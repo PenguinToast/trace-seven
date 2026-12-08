@@ -28,6 +28,23 @@ const runnerHasFaction = (g: Game) => !g.runner.identity.card.faction.startsWith
 
 const overwriter = { kind: 'ambush', base: 0, cost: 3, installedOnly: true, perAdvancement: true, core: true } as const
 
+const wallToWallModes = defineModes('wall_to_wall', (g, p) => ({
+  draw: { ...labeled(msg('Draw 1 card')), warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
+  gain: { ...labeled(msg('Gain 1₡')), effect: function* () { g.gain(C, 1) } },
+  ...(ice(g).length && {
+    advance: {
+      ...labeled(msg('Place 1 advancement on ice')),
+      effect: function* () {
+        return yield* wallToWallAdvanceTarget({ g, p })
+      },
+    },
+  }),
+  return: { ...labeled(msg('Return Wall to Wall to HQ')), effect: function* () { g.move(p, 'hand') } },
+}), {
+  first: count => count === 1 ? msg('Another asset is rezzed. Choose one effect.') : msg('Choose up to 3 different effects'),
+  optional: count => count > 1,
+})
+
 export const assetCards: Record<string, Definition> = {
   calvin_b4l3y: {
     ai: { optionalDraw: 2 },
@@ -119,9 +136,10 @@ export const assetCards: Record<string, Definition> = {
     ai: { accessDamage: overwriter, optional: overwriter },
     advanceable: true,
     when: { access: (g, p) => p.zone === 'installed' && (adv(p) > 0 || g.manualTiming(C)) },
-    access: paidTrap('cerebral_overwriter', overwriter.cost, function* (g, p) {
+    access: paidTrap('cerebral_overwriter', overwriter.cost),
+    ambush: function* (g, p) {
       yield* g.damage(adv(p), 'core', p)
-    }),
+    },
   },
   vaporframe_fabricator: {
     turnLimits: [turnLimit('Free install')],
@@ -152,10 +170,13 @@ export const assetCards: Record<string, Definition> = {
       return yield* pranaCondenserRule.resolve({ g, p, amount }, g.trash(p))
     }),
   },
-  wall_to_wall: atStart(function* (g, p) {
-    const count = g.activeCards(C).some((t) => t.card.type === 'asset' && t !== p) ? 1 : 3
-    yield* wallToWallModes(g, p, count)
-  }),
+  wall_to_wall: {
+    modes: wallToWallModes,
+    ...atStart(function* (g, p) {
+      const count = g.activeCards(C).some((t) => t.card.type === 'asset' && t !== p) ? 1 : 3
+      yield* wallToWallModes(g, p, count)
+    }),
+  },
 }
 
 const calvinDrawConfirm = ask({ card: 'calvin_b4l3y', choose: 'draw-cards' },
@@ -226,20 +247,3 @@ const vaporframeInstallServer = ask({ card: 'vaporframe_fabricator', choose: 'in
   function* ({ g, t }, destination): Flow {
     yield* g.install(t, destination, Infinity)
   })
-
-const wallToWallModes = defineModes('wall_to_wall', (g, p) => ({
-  draw: { ...labeled(msg('Draw 1 card')), warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
-  gain: { ...labeled(msg('Gain 1₡')), effect: function* () { g.gain(C, 1) } },
-  ...(ice(g).length && {
-    advance: {
-      ...labeled(msg('Place 1 advancement on ice')),
-      effect: function* () {
-        return yield* wallToWallAdvanceTarget({ g, p })
-      },
-    },
-  }),
-  return: { ...labeled(msg('Return Wall to Wall to HQ')), effect: function* () { g.move(p, 'hand') } },
-}), {
-  first: count => count === 1 ? msg('Another asset is rezzed. Choose one effect.') : msg('Choose up to 3 different effects'),
-  optional: count => count > 1,
-})

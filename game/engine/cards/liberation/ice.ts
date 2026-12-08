@@ -11,7 +11,6 @@ import type { CardContext, Definition, Effect, Flow, Game, Piece, RezPayment, Ru
 import {
   adv,
   attacked,
-  chain,
   click,
   core,
   defenses,
@@ -57,7 +56,7 @@ const onLiabilityChoice = ask({ mechanic: 'rez', choose: 'bad-publicity-or-remov
     return publishRez({ kind: answer === 1 ? 'remove-tag' : 'bad-publicity' })
   })
 
-const trashForEnd = trashHandFor('boto', msg('Trash a card from HQ to end the run'), end)
+const trashForEnd = risk({ end: 'conditional' }, trashHandFor('boto', msg('Trash a card from HQ to end the run')))
 
 const attini = (arrow: number) => payOr('attini', arrow, 2, 'net1')
 
@@ -177,7 +176,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   sorocaban_blade: { subs: ['resource', 'hardware', 'program'].map(sorocaban) },
-  boto: { strength: (g) => (threat(g) >= 4 ? 2 : 0), subs: [net(2), trashForEnd, trashForEnd] },
+  boto: { trashHQ: end, strength: (g) => (threat(g) >= 4 ? 2 : 0), subs: [net(2), trashForEnd, trashForEnd] },
   cloud_eater: {
     when: { encounterEnd: (g, p, t) => p === t },
 
@@ -204,9 +203,9 @@ export const iceCards: Record<string, Definition> = {
       },
     },
     subs: [
-      chain({ print: 'tributary', arrow: 1 }, mayDraw(), function* (g, p) {
-        return yield* tributarySubsTarget({ g, p })
-      }),
+      function* (g, p) {
+        return yield* tributaryRule.resolve({ g, p, arrow: 1 }, mayDraw()(g, p))
+      },
       upAll(2),
     ],
   },
@@ -354,6 +353,10 @@ const tributaryOnRunStartConfirm = ask({ card: 'tributary', choose: 'move-to-out
     p.server = destination.id
     run.position = destination.ice.length
   })
+
+const tributaryRule = cardRule('tributary', function* ({ g, p }: CardContext & { arrow: 1 }): Flow {
+  return yield* tributarySubsTarget({ g, p })
+})
 
 const tributarySubsTarget = ask({ card: 'tributary', choose: 'install-ice-from-hq' },
   ({ g, p }: CardContext) => g.pick(

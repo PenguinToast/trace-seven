@@ -66,7 +66,7 @@ export class PositionLinks {
     write: (p: Piece) => {
       const key = this.keys.get(p)
       if (key) return key
-      expect(p.uid && Object.hasOwn(cards, p.id) && p.card === cards[p.id], 'card')
+      expect(p.uid && Object.hasOwn(cards, p.id) && p.card === cards[p.id] && !p.card.replayOnly, 'card')
       let copy = p.uid
       for (let i = 1; this.copies.has(copy); i++) copy = p.uid + '@' + i
       this.keys.set(p, copy)
@@ -102,7 +102,7 @@ export class PositionLinks {
     for (const [key, value] of Object.entries(data)) {
       const { uid, host, ...fields } = card.read(value)
       expect(key && (uid === undefined ? !key.includes('@') : key.startsWith(uid + '@')), 'piece handle')
-      expect(Object.hasOwn(cards, fields.id), 'card print')
+      expect(Object.hasOwn(cards, fields.id) && !cards[fields.id].replayOnly, 'card print')
       this.copies.set(key, { ...fields, uid: uid ?? key, card: cards[fields.id] })
     }
     for (const [key, value] of Object.entries(data)) {
@@ -287,7 +287,7 @@ export class PositionLinks {
           result = Number(value)
           break
         case '$print':
-          expect(typeof value === 'string' && Object.hasOwn(cards, value), 'print')
+          expect(typeof value === 'string' && Object.hasOwn(cards, value) && !cards[value].replayOnly, 'print')
           result = cards[value]
           break
         case '$subroutine': result = arrow.read(value); break

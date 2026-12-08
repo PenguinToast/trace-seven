@@ -63,9 +63,10 @@ export const assetCards: Record<string, Definition> = {
     ai: { optional: behold },
     revealFromRD: true,
     when: { access: (_g, p) => p.zone !== 'discard' },
-    access: paidTrap('behold', behold.cost, function* (g) {
+    access: paidTrap('behold', behold.cost),
+    ambush: function* (g) {
       yield* g.tag(behold.tags)
-    }),
+    },
   },
   federal_fundraising: {
     ai: { optionalStartDraw: 'afterOrder' },

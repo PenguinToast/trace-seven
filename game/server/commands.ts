@@ -2,14 +2,14 @@ import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { playbackTape } from '../engine/playback.ts'
 import { compactTape } from '../engine/recordedMessages.ts'
-import { compactReplayVersion, playbackVersion, type PlaybackTape, type CompactTape, matchQueryLimit, movePrefix, replayExpired, rewindBlock, rival, type BoardPlan, type Tape } from '../protocol.ts'
+import { compactReplayVersion, playbackVersion, type PlaybackTape, type CompactTape, matchQueryLimit, movePrefix, replayExpired, rival, type BoardPlan, type Tape } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { LegacyBookmark } from './history.ts'
 import type { MatchStore } from './matchStore.ts'
-import { allowsSpectatorChat, brief, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
+import { allowsSpectatorChat, rewindRestriction, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, postRoomChat, voteRematch, type RoomUpdates } from './rooms.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { linkedPerspective, replayLink, setReplayLink } from './replayLinks.ts'
@@ -164,7 +164,7 @@ async function decide(
   if (m.winner) {
     check(op !== 'move' || (m.puzzle && p.key === 'undo'), 'The match is over')
     if (op !== 'answer' || p.agree === true) {
-      const block = rewindBlock(brief(m, side))
+      const block = rewindRestriction(m)
       check(!block, block)
       if (m.room) check((await store.get('rooms', m.room)).match === m.id, 'This room has moved on')
       // Leave space for a playable move after the proposal and acceptance.

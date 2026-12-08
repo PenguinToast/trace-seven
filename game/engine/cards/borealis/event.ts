@@ -35,6 +35,24 @@ const coreCost: Effect = function* (g, p) {
 
 const drawOnGripTrash = 2
 
+const intoTheDepthsModes = defineModes('into_the_depths', (g, p) => ({
+  'gain-4-credits': { ...labeled(msg('Gain 4₡')), effect: gain(R, 4) },
+  'install-a-program-from-the-stack': {
+    ...labeled(msg('Install a program from the stack')),
+    warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('Shuffle only'),
+    effect: function* (g) {
+      yield* depthsProgram({ g })
+    },
+  },
+  'charge-an-installed-card': {
+    ...labeled(msg('Charge · add 1 power counter')),
+    warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : msg('No card to charge'),
+    effect: chargeOne,
+  },
+}), {
+  first: passed => passed === 1 ? msg('Passed 1 ice. Choose one effect.') : msg('Passed {0} ice. Choose the first effect.', passed),
+})
+
 export const eventCards: Record<string, Definition> = {
   chastushka: {
     breachPreview: { from: 'hq' },
@@ -86,6 +104,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   into_the_depths: {
+    modes: intoTheDepthsModes,
     play: freeRun,
     when: { success: g => !!g.run?.flags.passed },
     on: {
@@ -230,24 +249,6 @@ const repriseRule = cardRule('reprise',
   function* ({ g, p }: CardContext): Flow {
     return yield* repriseRunConfirm({ g, p })
   })
-
-const intoTheDepthsModes = defineModes('into_the_depths', (g, p) => ({
-  'gain-4-credits': { ...labeled(msg('Gain 4₡')), effect: gain(R, 4) },
-  'install-a-program-from-the-stack': {
-    ...labeled(msg('Install a program from the stack')),
-    warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('Shuffle only'),
-    effect: function* (g) {
-      yield* depthsProgram({ g })
-    },
-  },
-  'charge-an-installed-card': {
-    ...labeled(msg('Charge · add 1 power counter')),
-    warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : msg('No card to charge'),
-    effect: chargeOne,
-  },
-}), {
-  first: passed => passed === 1 ? msg('Passed 1 ice. Choose one effect.') : msg('Passed {0} ice. Choose the first effect.', passed),
-})
 
 const riggingInstall = defineInstall('rigging_up', R, ({ g }) => ({
   cards: g.runner.hand.filter(hwProg), discount: 3, optional: false,

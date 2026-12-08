@@ -51,7 +51,7 @@ export type FundingOptions = {
   clicks?: number
   reason?: { strength: number } | 'run' | 'steal' | 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
   // Bids and break activations include the price in their own outcome.
-  receipt?: 'included'
+  receipt?: 'included' | 'psi' | 'trace'
 }
 export type Subroutine = { label: string; native?: boolean; origin?: 'run' | 'before'; effect: Effect }
 export type EncounterSub = Subroutine & {
@@ -394,7 +394,25 @@ export type CardHints = {
   stolenPoints?: { adjustment?: number; delayedOutsideArchives?: true }
 }
 
+// These terms belong to the printed ability. Both fresh play and a
+// restored transaction consult the same definition, including copies.
+export type TraceRule = { consequenceMessage: Message; success: Effect }
+export type CardModes = {
+  build: (g: Game, p: Piece) => Record<string, {
+    label: string; labelMessage: Message; effect: Effect; warning?: () => Message | undefined
+  }>
+  first?: (count: number) => Message
+  optional?: (count: number) => boolean
+  repeatAfterFirst?: (g: Game) => number
+}
+
 export type Definition = {
+  psi?: { match: Message; differ: Message; resolve: (source: CardContext, different: boolean) => Flow }
+  traces?: Partial<Record<number | 'play', TraceRule>>
+  modes?: CardModes
+  ambush?: Effect
+  trashHQ?: Effect
+  paidIdentity?: { face: number; effect: Effect }
   ai?: CardHints
   turnLimits?: AbilityLimit[]
   runLimits?: AbilityLimit[]

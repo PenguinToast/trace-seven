@@ -10,7 +10,7 @@ import { compactTape } from '../../engine/recordedMessages.ts'
 import { collectLog } from '../../logEvents.ts'
 import { adminReplay } from '../../server/adminPlayback.ts'
 import {
-  expandArchive, readRecordings, readStored, storageVersion, verifyPosition, type ArchiveBase,
+  archiveStep, expandArchive, readRecordings, readStored, storageVersion, verifyPosition, type ArchiveBase,
 } from '../../server/boardStorage.ts'
 import { backfillPlayback } from '../../server/backfillPlayback.ts'
 import { submitBugReport } from '../../server/bugReports.ts'
@@ -229,6 +229,27 @@ test('rewinding a reported live position preserves its original payload without 
   assert.equal(row.key, null)
   assert.equal(saved.base, 0)
   assert.deepEqual(await adminReplay(db, { match, report }, true), before)
+})
+
+test('a move and its immutable metadata must describe the verified position', () => {
+  const game = new Match('checksum', decks['starter-corp'], decks['starter-runner'])
+  const record = () => ({ frame: game.frame(false), menu: game.menu(), build: 'original' })
+  const { base } = archiveStep(record(), { kind: 'opening' }, 0, undefined, game)
+  game.apply('corp', game.project('corp').actions.find(a => a.kind === 'keep')!.key)
+  const { bytes } = archiveStep(record(), { kind: 'keep', actor: 'corp' }, 1, base, game)
+  const stored = readStored(bytes)
+  for (const change of [
+    { playback: { kind: 'mulligan' as const, actor: 'corp' as const } },
+    { build: 'different' }, { offer: 'a'.repeat(22) }, { reversible: !stored.reversible },
+    { caption: { key: 'Mulligan' } },
+  ]) {
+    const data = Buffer.concat([bytes.subarray(0, 3), deflateSync(JSON.stringify({ ...stored, ...change }))])
+    const changed = readStored(data)
+    const child = expandArchive(changed, 1, base)
+    assert.throws(() => verifyPosition(child, changed), /incomplete/)
+    assert.throws(() => child.boards, /incomplete/)
+  }
+  assert.throws(() => expandArchive(stored, 2, base).boards, /incomplete/)
 })
 
 test('a corrupt private position cannot be resumed or silently replaced from the deal', async t => {

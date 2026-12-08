@@ -52,11 +52,12 @@ export const upgradeCards: Record<string, Definition> = {
     on: { turnEnd: move },
   },
   adrian_seis: {
+    psi: { match: msg('Skip Adrian Seis'), differ: msg('Access only Adrian Seis'), resolve: adrianSeisOnSuccessAfterPsi },
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
     when: { turnEnd: own, success: attacks },
     on: {
       turnEnd: move,
-      success: psi('adrian_seis', { match: msg('Skip Adrian Seis'), differ: msg('Access only Adrian Seis') }, adrianSeisOnSuccessAfterPsi),
+      success: psi('adrian_seis'),
     },
   },
   daniela_jorge_inacio: {

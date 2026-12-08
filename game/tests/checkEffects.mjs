@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
 import { join, sep } from 'node:path'
 import ts from 'typescript'
 import '../engine.ts'
@@ -7,6 +8,19 @@ import '../registry.ts'
 import { cards } from '../catalog.ts'
 import { catalog } from '../engine/effects.ts'
 import { subroutineDefinitions } from '../engine/encounterSubs.ts'
+
+// Keep these outside the capture tool. A rule fix can update reviewed
+// outcomes without quietly replacing the old bytes under test.
+const reviewed = {
+  'recovery/positions.br': 'f260eaa1eb422fe8482945546dbde6fc11a4d2f5aa6bdf66e386423fd50ed20b',
+  'recovery/cases.json': '6c0454331c60a4d3c195fe953cfaca59f632a8df237c4fc8ed3bbdf944f1ce13',
+  'server/printIds.json': 'bafd13c3ea36c67e3609b51455dc7f96a216be4a1f52d155fb107484c13e54ca',
+}
+for (const [path, digest] of Object.entries(reviewed)) {
+  const bytes = readFileSync(new URL(path, import.meta.url))
+  if (createHash('sha256').update(bytes).digest('hex') !== digest)
+    throw Error('Review the compatibility change in tests/' + path + ' before updating its digest in checkEffects.mjs')
+}
 
 // We discard the iterator at a decision. A caller that still has work must
 // own the interrupted transaction. Only tail delegation can discard the caller.
@@ -121,6 +135,29 @@ function effectCall(node) {
   if (module === effects) return name
 }
 
+// A helper may construct an installed Definition, but it cannot privately
+// register how to finish a card. Inspect the value type, including aliases
+// and arrays of effects. Ordinary per-game collections stay local.
+function executable(type, seen = new Set()) {
+  if (seen.has(type)) return false
+  seen.add(type)
+  if (type.isUnionOrIntersection()) return type.types.some(t => executable(t, seen))
+  if (type.getCallSignatures().length) return true
+  if (!(type.flags & ts.TypeFlags.Object)) return false
+  if (checker.isArrayType(type) || checker.isTupleType(type))
+    return checker.getTypeArguments(type).some(t => executable(t, seen))
+  return type.getProperties().some(f => executable(checker.getTypeOfSymbol(f), seen))
+}
+function privateRegistry(node) {
+  const type = checker.getTypeAtLocation(node.name)
+  if (type.getCallSignatures().length) return false
+  if (['Map', 'WeakMap'].includes(type.symbol?.name))
+    return executable(checker.getTypeArguments(type)[1])
+  const values = type.getStringIndexType()
+  if (!values || values.symbol?.name === 'Definition' || values.aliasSymbol?.name === 'Definition') return false
+  return executable(values)
+}
+
 let count = 0, questions = 0
 for (const file of files) {
   if (file === join('engine', 'effects.ts')) continue
@@ -129,6 +166,15 @@ for (const file of files) {
   function reject(node, message) {
     const { line } = source.getLineAndCharacterOfPosition(node.getStart())
     errors.push(file + ':' + (line + 1) + ' ' + message)
+  }
+  if (file.startsWith(join('engine', 'cards') + sep) ||
+      file.startsWith('heist' + sep) && source.statements.some(statement => ts.isImportDeclaration(statement) &&
+        /\/engine\/effects\.ts$/.test(statement.moduleSpecifier.text))) {
+    for (const statement of source.statements) {
+      if (!ts.isVariableStatement(statement)) continue
+      for (const entry of statement.declarationList.declarations)
+        if (privateRegistry(entry)) reject(entry, 'Put interruptible rules on the printed Definition or a shared domain mechanic.')
+    }
   }
   function visit(node) {
     if (ts.isYieldExpression(node)) {

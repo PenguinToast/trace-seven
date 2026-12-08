@@ -34,14 +34,42 @@ const archiveInstall = { from: 'archives', counters: 2, trashFromHQ: true } as c
 const lockdown = (g: Game) => !g.activeCards(C).some((c) => c.card.subtypes.includes('lockdown'))
 const canPlayCompleteImage = (g: Game) => g.runner.points >= 3 && !!g.flags.lastSuccess
 
+const fullyOperationalModes = defineModes('fully_operational', (g, p) => ({
+  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
+  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
+}), {
+  first: () => msg('Choose once, then once per remote with ice and a card in its root'),
+  repeatAfterFirst: defended,
+})
+
+const redLevelClearanceModes = defineModes('red_level_clearance', (g, p) => ({
+  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
+  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
+  'gain-1-click': {
+    ...labeled(msg('Gain 1 click')),
+    effect: function* (g) {
+      g.changeClicks('corp', 1, p)
+    },
+  },
+  'install-a-non-agenda': {
+    ...labeled(msg('Install a non-agenda from HQ')),
+    warning: () => g.corp.hand.some(t => !agenda(t) && g.canInstall(t)) ? undefined : msg('Nothing to install'),
+    effect: function* (g) {
+      yield* redLevelInstall({ g })
+    },
+  },
+}))
+
 export const operationCards: Record<string, Definition> = {
   fully_operational: {
+    modes: fullyOperationalModes,
     ai: { protectedRemotePayoff: 'economy' },
     play: function* (g, p) {
       yield* fullyOperationalModes(g, p, 1)
     },
   },
   red_level_clearance: {
+    modes: redLevelClearanceModes,
     play: function* (g, p) {
       yield* redLevelClearanceModes(g, p, 2)
     },
@@ -76,9 +104,11 @@ export const operationCards: Record<string, Definition> = {
   },
   scapenet: {
     canPlay: (g) => !!g.flags.lastSuccess,
-    play: resolveTrace({ print: 'scapenet' }, 7, msg('Remove 1 installed chip or virtual card from the game'), scapenetChooseTarget),
+    traces: { play: { consequenceMessage: msg('Remove 1 installed chip or virtual card from the game'), success: scapenetChooseTarget } },
+    play: resolveTrace({ print: 'scapenet' }, 7),
   },
   hyoubu_precog_manifold: {
+    psi: { match: msg('Run continues'), differ: msg('End the run before access'), resolve: manifoldEndRun },
     choice: (g, p) => {
       const site = g.servers.find(s => p.marks[s.id])
       if (site) return { server: site.id, effect: msg('On success here, play a psi game. Different bids end the run.') }
@@ -89,7 +119,7 @@ export const operationCards: Record<string, Definition> = {
     },
     when: { success: (g, p) => !!p.marks[g.run!.server] },
     on: {
-      success: psi('hyoubu_precog_manifold', { match: msg('Run continues'), differ: msg('End the run before access') }, manifoldEndRun),
+      success: psi('hyoubu_precog_manifold'),
     },
   },
   kakurenbo: {
@@ -350,32 +380,6 @@ const reroutingPaymentConfirm = ask({ card: 'sync_rerouting', choose: 'pay-to-av
     if (pay) yield* g.fund(R, 4, { reason: 'avoidTag' })
     else yield* g.tag(1)
   })
-
-const fullyOperationalModes = defineModes('fully_operational', (g, p) => ({
-  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
-  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
-}), {
-  first: () => msg('Choose once, then once per remote with ice and a card in its root'),
-  repeatAfterFirst: defended,
-})
-
-const redLevelClearanceModes = defineModes('red_level_clearance', (g, p) => ({
-  'gain-2-credits': { ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
-  'draw-2-cards': { ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
-  'gain-1-click': {
-    ...labeled(msg('Gain 1 click')),
-    effect: function* (g) {
-      g.changeClicks('corp', 1, p)
-    },
-  },
-  'install-a-non-agenda': {
-    ...labeled(msg('Install a non-agenda from HQ')),
-    warning: () => g.corp.hand.some(t => !agenda(t) && g.canInstall(t)) ? undefined : msg('Nothing to install'),
-    effect: function* (g) {
-      yield* redLevelInstall({ g })
-    },
-  },
-}))
 
 const searchAgenda = defineSearch('digital_rights_management', C, () => ({ matches: agenda }))
 

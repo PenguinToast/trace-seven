@@ -250,6 +250,7 @@ export class Match implements Game {
   private program?: Flow
   private current!: Decision
   decisionState() { return positionAt(this.current) }
+  get actionInProgress() { return this.currentAction }
   private route?: TimingRoute
   get replayRule() { return this.route?.legacyRule }
   private order?: number[]

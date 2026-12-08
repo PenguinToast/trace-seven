@@ -7,7 +7,7 @@ import type { Memory } from '../ai.ts'
 import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Action, Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { canPrepare } from '../engine/timing.ts'
-import { defaultCardBack, isCardBack, rival, sides, retiredChapter, replayExpired } from '../protocol.ts'
+import { defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, replayExpired, rewindBlock } from '../protocol.ts'
 import type { BoardPlan, Brief, CardBack, RoomInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
@@ -107,6 +107,33 @@ export function restorePendingCaptions({ nextAction, rewind }: Match) {
 // proposals and previously abandoned moves can leave gaps between them.
 export function canRewindFree(m: Match, side: Side, to: number) {
   return !m.winner && !m.heistAbandoned && m.freeRewind?.by === side && to >= m.freeRewind.to
+}
+
+// These restrictions survive a restart. A room's current occupants, quotas
+// and consent are checked separately when an actual rewind is requested.
+export function rewindRestriction(m: Match) {
+  if (guestExpired(m)) return 'Table unavailable'
+  if (m.replayExpired) return 'The recording expired. The result is still in Match history.'
+  if (m.heistAbandoned) return 'Completed Heist raids are final.'
+  if (m.winner) return rewindBlock(brief(m, 'corp'))
+}
+
+// Caller checks the match restriction and that the revision is an ancestor.
+// In a Heist only the human Runner can take back a safe move.
+export function canRewindTo(m: Match, rev: number, by: Side = 'runner') {
+  return rev >= 0 && rev < m.head && (!m.heist || (by === 'runner' && canRewindFree(m, by, rev)))
+}
+
+// Only positions on the head's parent line can be played. A finished head
+// has no decision, but the players may still be able to reopen its parents.
+// A live Heist has a narrower window, ending at the last information reveal.
+export function playableHistory(m: Match) {
+  if (rewindRestriction(m)) return
+  const live = !m.winner
+  return {
+    live,
+    includes: (rev: number) => rev === m.head ? live : canRewindTo(m, rev),
+  }
 }
 
 export function seatOwners(rooms: Room[]) {
