@@ -1,15 +1,9 @@
-import { formatMessage } from './messageFormat.ts'
+import { cardReference } from '../catalog.ts'
+import { english, msg, named, type Message } from './messageFormat.ts'
 
-// Only public, already projected values belong here. Literal argument strings
-// (including player names) are never interpreted as templates or translated.
-export interface Message { key: string; args?: Record<string, Message | string | number> }
-type Slot = Message | string | number
+export { cardName, cardReference, type CardTitle } from '../catalog.ts'
+export { english, msg, named, type Message } from './messageFormat.ts'
 
-export function named(key: string, args: Record<string, Slot>): Message { return { key, args } }
-export function msg(key: string, ...args: Slot[]): Message {
-  return args.length ? named(key, Object.fromEntries(args.entries())) : { key }
-}
-export function cardName(title: string) { return msg('@card', title) }
 export function mentionsCard(message: Message | undefined, title: string): boolean {
   if (!message?.args) return false
   if (message.key === '@card') return message.args[0] === title
@@ -26,23 +20,6 @@ export function joinMessages(parts: readonly Message[], separator = ' · '): Mes
   return parts.length === 1 ? parts[0] : named('@join', { ...Object.fromEntries(parts.entries()), separator })
 }
 
-export function renderMessage(message: Message, lookup: (key: string) => string,
-  card: (title: string) => string, legacy: (text: string) => string = String): string {
-  const { key, args } = message
-  if (key === '@card') return card(String(args![0]))
-  if (key === '@legacy') return legacy(String(args![0]))
-  if (!args) return lookup(key)
-  const values: Record<string, string | number> = Object.create(null)
-  for (const [name, slot] of Object.entries(args))
-    values[name] = typeof slot === 'object' ? renderMessage(slot, lookup, card, legacy) : slot
-  if (key === '@join') {
-    const separator = String(values.separator)
-    delete values.separator
-    return Object.values(values).join(separator)
-  }
-  return formatMessage(lookup(key), values)
-}
-export function english(message: Message) { return renderMessage(message, String, String) }
 export function labeled(labelMessage: Message) { return { label: english(labelMessage), labelMessage } }
 export function appendLabel(option: { label: string; labelMessage?: Message }, part: Message, separator = ' · ') {
   if (!option.labelMessage) throw Error('Missing action message')
@@ -60,6 +37,8 @@ export function validMessageData(value: unknown): value is Message {
     if (args === undefined) return !key.startsWith('@') && !/\{\w+\}/.test(key)
     if (!args || typeof args !== 'object' || Array.isArray(args)) return false
     const keys = Object.keys(args)
+    if (key === '@card' && Object.hasOwn(args, 'id'))
+      return keys.every(k => k === '0' || k === 'id' || k === 'face') && !!cardReference(value as Message)
     if (key === '@card' || key === '@legacy') return keys.length === 1 && typeof args[0] === 'string'
     if (key === '@join') return typeof args.separator === 'string' && args.separator.length <= 16 &&
       keys.filter(k => k !== 'separator').every((k, i) => k === String(i) && valid(args[k], depth + 1))

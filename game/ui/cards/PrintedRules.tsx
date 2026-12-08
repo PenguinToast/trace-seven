@@ -15,7 +15,7 @@ export const PrintedRules = memo(function PrintedRules({ id, face, rules, englis
   id: string; face?: number; rules: string; english?: boolean
 }) {
   const language = useLanguage()
-  const { card, t } = language
+  const { card } = language
   const print = systemPrintingForId(id)
   if (print) return <SystemRules print={print} />
   // The ranges and glossary refer to English only. Keep symbols and
@@ -23,7 +23,7 @@ export const PrintedRules = memo(function PrintedRules({ id, face, rules, englis
   const original = cards[id]
   if (!english && original) {
     const local = card(original)
-    const translated = face ? local.faces[face - 1]?.text ?? t(rules) : local.text
+    const translated = face ? local.faces[face - 1]?.text ?? language.rules(rules) : local.text
     const source = face ? original.faces[face - 1]?.text ?? rules : original.text
     const lines = source.split('\n')
     if (translated !== source) return translated.split('\n').map((line, i) =>

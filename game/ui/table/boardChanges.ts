@@ -9,7 +9,7 @@ import { boardEvents, eventMessage } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
 import type { Advancement, BoardEvent, ClickChange, DamageHit, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
-import { identityName } from '../cards/names.ts'
+import { identityName, titleMessage } from '../cards/names.ts'
 import { extraPile, type extraPiles, pileName } from './piles.ts'
 import { subroutineChange, type SubroutineChange } from './subroutineChanges.ts'
 
@@ -72,7 +72,7 @@ function receipt(logMessage?: L.StructuredLog, fallback?: Message) {
   return logMessage ? { logMessage, label: logMessage.raw } : fallback && labeled(fallback)
 }
 
-const print = (id: string) => cardName(cards[id].title)
+const print = (id: string) => cardName(cards[id])
 const withSource = (message: Message, id?: string) => id ? join([message, print(id)]) : message
 const countCards = (n: number) => msg(n === 1 ? '{0} card' : '{0} cards', n)
 const clickAmount = (n: number) => named(Math.abs(n) === 1 ? '{n} click' : '{n} clicks', { n: signed(n) })
@@ -80,7 +80,7 @@ const clickAmount = (n: number) => named(Math.abs(n) === 1 ? '{n} click' : '{n} 
 export function runMessage(result: RunOutcome, previous: View, current: View) {
   const site = current.servers.find(s => s.id === result.server) ?? previous.servers.find(s => s.id === result.server)
   const source = result.sourceId && cards[result.sourceId]
-  const name = source && (source.type === 'identity' ? identityName(source.title) : source.title)
+  const name = source && (source.type === 'identity' ? identityName(source.title) : source)
   const summary = result.kind === 'success' ? msg('Run successful')
     : result.kind === 'jack' ? msg('Jacked out')
     : name ? msg('Stopped by {0}', cardName(name)) : msg('Run ended')
@@ -234,7 +234,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     }
     if (host && host.uid !== before?.host?.uid) {
       const name = title(host)
-      detail(msg('Hosted on {0}', name ? cardName(name) : msg('facedown card')), 'hosting', movedAt)
+      detail(msg('Hosted on {0}', name ? titleMessage(host) : msg('facedown card')), 'hosting', movedAt)
     }
     if (face.rezzed && !a?.rezzed) detail(msg('Rezzed'), 'power state', slot('rez'), true)
     if (a && !moved) {
@@ -309,8 +309,8 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const hidden = msg(area === 'ice' && !host ? 'Ice' : 'Facedown card')
       // Derezzing hides the new face, but the card that just powered down
       // was public. Don't transfer that name across a move or a later change.
-      const known = title(face) || (!moved && a?.rezzed && !face.rezzed && title(a))
-      const name = known ? cardName(known) : site && !moved ? join([hidden, serverName(site.label)]) : hidden
+      const known = title(face) ? face : !moved && a?.rezzed && !face.rezzed && title(a) ? a : undefined
+      const name = known ? titleMessage(known) : site && !moved ? join([hidden, serverName(site.label)]) : hidden
       // Keep individual losses in history. The sweep replaces only the
       // virus animation, so a simultaneous derez or other change still flashes.
       const swept = purged?.some(p => p.uid === face.uid) && counters.some(d => d.kind === 'virus' && d.amount < 0)
@@ -453,9 +453,9 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
         if (destination === 'discard') break
         const path = join([msg(pileName(side, from)), msg(pileName(side, destination))], ' → ')
         const cause = source ? cards[source] : undefined
-        const name = cause?.type === 'identity' ? identityName(cause.title) : cause?.title
+        const name = cause?.type === 'identity' ? identityName(cause.title) : cause
         changes.push({ side, target: destination,
-          ...labeled(cause ? join([cardName(cause.title), path]) : path),
+          ...labeled(cause ? join([cardName(cause), path]) : path),
           ...compact(name ? join([path, cardName(name)]) : path) })
         break
       }
@@ -645,7 +645,7 @@ function handLimitFeedback(previous: View, current: View, side: Side, events: Bo
     const combined = changes.length + Number(!!core) > 1
     for (const { id, uid, amount } of changes) {
       const card = cards[id]
-      const name = card.type === 'identity' ? identityName(card.title) : card.title
+      const name = card.type === 'identity' ? identityName(card.title) : card
       causes.push(combined ? msg('{0} {1}', cardName(name), signed(amount)) : cardName(name))
       if (!combined) handLimit.source = { id, uid }
     }

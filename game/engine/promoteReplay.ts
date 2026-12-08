@@ -6,10 +6,16 @@ import { legacyMessage, validMessage } from './legacyMessages.ts'
 import { visitCaptions } from './recordedMessages.ts'
 import { validLog } from './logMessages.ts'
 import { mappedReplayMessage } from './replayPhraseMap.ts'
-import { replaySelection } from './replaySelection.ts'
+import { fullyStructured, replaySelection } from './replaySelection.ts'
 
-function replayCaption(source: string, recorded = legacyMessage(source)): Message {
-  const mapped = mappedReplayMessage(recorded, 'caption')
+export function replayCaption(source: string, recorded = legacyMessage(source)): Message {
+  let mapped = mappedReplayMessage(recorded, 'caption')
+  // An early importer could keep the whole caption as one opaque leaf.
+  // Retry only marked captions, never a literal argument or a partial match.
+  if (mapped.key === '@legacy') {
+    const recovered = mappedReplayMessage(legacyMessage(source), 'caption')
+    if (fullyStructured(recovered)) mapped = recovered
+  }
   if (mapped === recorded || !validMessage(recorded, source)) return recorded
   if (!validMessage(mapped, source)) throw Error('Replay translation changed a recorded caption')
   return mapped

@@ -6,7 +6,7 @@ import { promptFields, hintFields, choiceValue, sourcePiece, registry, type Deci
 import type { Access, Match } from './match.ts'
 import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
-import { def, modifierSources, title } from './pieces.ts'
+import { def, modifierSources } from './pieces.ts'
 import { isVisible } from './projection.ts'
 
 export type BreachStep = {
@@ -209,7 +209,7 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
     ...(p.zone === 'discard' && p.faceup && p.card.type === 'agenda' && {
       pickVerb: archivesStealHint(g, p),
     }),
-    ...(isVisible('runner', p) ? { ...labeled(cardName(title(p))), id: p.id } : { ...labeled(g.hiddenMessage(p)) }),
+    ...(isVisible('runner', p) ? { ...labeled(cardName(p.card)), id: p.id } : { ...labeled(g.hiddenMessage(p)) }),
   }))
   if (hidden.length)
     options.push({
@@ -222,7 +222,7 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
     side: 'runner', phase: 'choice', options, priorAccess: priorView(priorAccess),
     ...promptFields(joinMessages([serverName(site.label), total
       ? msg('Choose access {0} of {1}', accessed + 1, total) : msg('Choose access {0}', accessed + 1)])),
-    ...hintFields(limited ? msg('{0} limits you to 1 other card.', cardName(title(limited))) : automaticHint(automatic.length)),
+    ...hintFields(limited ? msg('{0} limits you to 1 other card.', cardName(limited.card)) : automaticHint(automatic.length)),
   }
 }
 
@@ -301,7 +301,7 @@ function gripRestriction(g: Match, count: number, sources: Piece[]): Restriction
   return { reason: 'grip', sources: sources.map(p => p.id), count, short: g.runner.hand.length < count }
 }
 
-const printName = (id: string) => cardName(cards[id].title)
+const printName = (id: string) => cardName(cards[id])
 function restrictionHint(id: string, verb: 'steal' | 'trash', rule: Restriction) {
   const action = verb === 'steal' ? msg('steal') : msg('trash')
   switch (rule.reason) {
@@ -364,7 +364,7 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[]): Option[]
     ...basicAccess('steal'),
     creditCost: fee,
     poolAfter: poolAfter(g, 'runner', fee, available),
-    ...labeled(joinMessages([msg('Steal {0}', cardName(title(p))), ...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [msg(d.stealLabel)] : []), ...gripMessages(grip)])),
+    ...labeled(joinMessages([msg('Steal {0}', cardName(p.card)), ...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [msg(d.stealLabel)] : []), ...gripMessages(grip)])),
     exec: function* () {
       payGrip(g, grip, sources)
       return yield* g.payFee(fee, fees, 'steal')
@@ -387,7 +387,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
     const cost = Math.max(0, p.card.trash + g.mod('trashCost', p, undefined, card => fees.push(card)))
     const change = cost - p.card.trash
     if (change) {
-      const discounts = fees.map(t => cardName(title(t)))
+      const discounts = fees.map(t => cardName(t.card))
       if (g.heistEffects?.trashDiscount) discounts.push(msg(g.heistEffects.trashDiscount))
       notes.push(msg('{0} · {1}₡ to trash.', joinMessages(discounts, ', '), change > 0 ? '+' + change : change))
     }
@@ -476,7 +476,7 @@ function automaticAccess(g: Match, p: Piece): AccessResult | undefined {
   if (options.length !== 1 || options[0].exec) return
   if (p.card.type === 'agenda') g.report(
     { kind: 'run', side: 'runner', blockedSteal: p.id },
-    L.source(title(p), L.join(notes, ' ')),
+    L.source(p.card, L.join(notes, ' ')),
     'runner',
   )
   return restrictions.length ? { kind: 'blocked', restrictions } : { kind: 'left', zone: p.zone }
@@ -487,7 +487,7 @@ function accessMenu(g: Match, p: Piece, step?: BreachStep): Decision {
   const hint = automaticHint(step?.automaticCount)
   const hints = hint ? [...notes, hint] : notes
   return {
-    phase: 'access', side: 'runner', ...promptFields(msg('Access · {0}', cardName(title(p)))), focus: p, options, priorAccess: priorView(step?.breach.priorAccess),
+    phase: 'access', side: 'runner', ...promptFields(msg('Access · {0}', cardName(p.card))), focus: p, options, priorAccess: priorView(step?.breach.priorAccess),
     ...hintFields(hints.length ? joinMessages(hints, ' ') : undefined),
   }
 }
@@ -522,10 +522,10 @@ const onAccess = reply(function* (data: Accessing, answer: { decision: Decision;
     if (p.card.type === 'agenda') {
       if (!chosen.canSteal) {
         const { notes, restrictions } = accessChoices(g, p)
-        g.logSelection('runner', L.source(title(p), joinMessages(notes, ' ')))
+        g.logSelection('runner', L.source(p.card, joinMessages(notes, ' ')))
         return yield* complete(data, { kind: 'blocked', restrictions })
       }
-      g.logSelection('runner', L.runner(L.text('Runner declines to pay to steal {card}', { card: L.card(title(p)) })))
+      g.logSelection('runner', L.runner(L.text('Runner declines to pay to steal {card}', { card: L.card(p.card) })))
     }
     return yield* complete(data, { kind: 'left', zone: p.zone, root: g.servers.find(s => s.root.includes(p)) })
   }

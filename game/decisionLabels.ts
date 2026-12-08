@@ -95,7 +95,7 @@ export function priorityStep(v: View): PriorityStep | undefined {
       if (effect?.replacement && unbroken?.every(s => s.subEffect?.replacement === effect.replacement))
         return { phase, ...labeled(msg('Resolve {0}', live > 1 ? msg('{0} × {1}', live, msg(effect.replacement)) : msg(effect.replacement))), fires: true }
       if (!forced && live === 1 && effect?.end === 'run' && Object.keys(effect).length === 1)
-        return { phase, ...labeled(msg('Let {0} end the run', ice.id ? cardName(cards[ice.id].title) : msg('the ice'))), fires: true }
+        return { phase, ...labeled(msg('Let {0} end the run', ice.id ? cardName(cards[ice.id]) : msg('the ice'))), fires: true }
       return { phase, ...labeled(msg(live === 1 ? 'Let {0} subroutine fire' : 'Let {0} subroutines fire', live)), fires: true }
     }
     case 'movement':

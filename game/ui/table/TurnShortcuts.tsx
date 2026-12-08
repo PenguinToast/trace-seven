@@ -27,7 +27,7 @@ export function TurnShortcuts({ board, keyboard }: Props) {
   return (
     <Readout className="keepTurnPass" label={t('Keep my pass')} aria-haspopup={false} preferAbove
       {...keyboard.button('approachPass')} disabled={disabled} open={() => pressed(pass.key, false, { keepTurnPass: true })}
-      help={'Pass now and at future ' + capitalize(v.active) + ' turn starts while the opportunity stays the same. Cancel at the table anytime.'}>
+      help={<>{t('Pass now and at future {0} turn starts while the opportunity stays the same. Cancel at the table anytime.', { 0: t(capitalize(v.active)) })}</>}>
       {t('Keep my pass')}
     </Readout>
   )
@@ -63,10 +63,11 @@ export function KeptPasses({ board }: Pick<Props, 'board'>) {
   return <div className="keptPasses" role="group" aria-label={t('Remembered turn-start passes')}>
     <Glyph name="lock" /> {t('Pass at start')}
     {board.turnPasses!.map(side => {
-      const label = 'Stop passing at the start of ' + capitalize(side) + ' turns'
+      const name = t(capitalize(side))
+      const label = t('Stop passing at the start of {0} turns', { 0: name })
       return <button key={side} disabled={board.disabled} aria-label={label} title={label}
         data-action={'forget-turn/' + side} onClick={() => board.pressed('forget-turn/' + side)}>
-        {capitalize(side)} <Glyph name="close" />
+        {name} <Glyph name="close" />
       </button>
     })}
   </div>

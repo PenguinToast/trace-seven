@@ -10878,5 +10878,19 @@
   "Runner puts {card} on the bottom of {server}": "러너가 {card}을(를) {server} 맨 아래에 놓았습니다",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "이제 대전 기록에서 카드가 기록보관소에서 HQ로 돌아간 시점, 카운터를 놓은 효과, 추가 액세스를 얻은 시점을 확인할 수 있습니다.",
   "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "다시 연결한 후에도 이전 경기 로그를 펼쳐 지불 내역, 카드 뽑기, 아이스 돌파 세부 정보를 확인할 수 있습니다.",
-  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "양쪽 손패가 보이는 리플레이에서 대전을 한 수씩 살펴보며 게임판을 뒤집어 각 플레이어가 뽑은 카드를 확인할 수 있습니다."
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "양쪽 손패가 보이는 리플레이에서 대전을 한 수씩 살펴보며 게임판을 뒤집어 각 플레이어가 뽑은 카드를 확인할 수 있습니다.",
+  "Trash {0} cards from HQ": "HQ에서 카드 {0}장 폐기",
+  "Trash {0} cards from your grip": "자신의 그립에서 카드 {0}장 폐기",
+  "Trash up to {0} cards from your grip": "자신의 그립에서 카드 최대 {0}장 폐기",
+  "Trash any number of cards from your grip": "자신의 그립에서 원하는 만큼 카드 폐기",
+  "The Corp scored and gets {system} in the finale.": "기업이 득점했으므로 결전에서 {system} 획득이 확정되었습니다.",
+  "If the Corp wins this raid, it gets {system} in the finale.": "기업이 이번 습격에서 이기면 결전에서 {system} 획득이 확정됩니다.",
+  "If the Corp wins this raid or scores the project, it gets {system} in the finale.": "기업이 이번 습격에서 이기거나 프로젝트를 득점하면 결전에서 {system} 획득이 확정됩니다.",
+  "If the Corp wins this raid or scores the agenda, it gets {system} in the finale.": "기업이 이번 습격에서 이기거나 아젠다를 득점하면 결전에서 {system} 획득이 확정됩니다.",
+  "Clearer translations": "더 명확해진 번역",
+  "Card prompts, costs, Heist warnings and deck errors are easier to read in your language.": "선택한 언어로 카드 선택 안내, 비용, 강탈 경고, 덱 오류를 더 쉽게 읽을 수 있습니다.",
+  "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "조언과 리플레이에서 링크와 대전 기록의 세부 내용이 정확한 카드에 연결됩니다. 번역이 없으면 최신 영어 규칙이 표시됩니다.",
+  "Unknown card {0}.": "알 수 없는 카드: {0}.",
+  "Add a quantity before {0}": "{0} 앞에 수량을 입력하세요",
+  "Check the quantity for {0}.": "{0} 수량을 확인하세요."
 }

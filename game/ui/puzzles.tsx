@@ -208,7 +208,7 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
               </span>
               <strong>{t(p.title)}</strong>
               <span>{puzzleGoal(p, language)}</span>
-              <span className="puzzleCost"><span><Glyph name="click" /> {p.clicks} {t(p.clicks === 1 ? 'click' : 'clicks')}</span>
+              <span className="puzzleCost"><span><Glyph name="click" /> {language.quantity(p.clicks, 'click')}</span>
                 {status !== 'new' && <b>{status === 'solved' ? <Glyph name="check" /> : null}
                   {t(status === 'live' ? 'Resume' : statuses[status])}</b>}
                 <Glyph name="arrow" />

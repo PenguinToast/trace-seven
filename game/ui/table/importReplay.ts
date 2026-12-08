@@ -1,4 +1,4 @@
-import { restorePlayback } from '../../engine/playback.ts'
+import { restorePlayback, invalidPosition } from '../../engine/playback.ts'
 import { promoteDecisions, promoteView } from '../../engine/promoteReplay.ts'
 import { restoreDecisions, restoreView } from '../../engine/recordedMessages.ts'
 import { winLabels } from '../../outcomes.ts'
@@ -322,7 +322,7 @@ function readLegacy(data: unknown): Tape {
       if (!view(v, positionBudget())) throw Error()
       promoteView(v, true)
     } catch {
-      throw Error('Invalid position or unavailable card at move ' + i + '.')
+      throw invalidPosition(i)
     }
     if (tape.perspective !== 'omni' && (v.side !== tape.perspective || v.corp.deckOrder || v.runner.deckOrder ||
         (v.decision !== v.side && v.actions.length)))
@@ -340,13 +340,13 @@ function readLegacy(data: unknown): Tape {
 
 function readPlayback(data: PlaybackTape) {
   const tape = restorePlayback(data, (board, i) => {
-    if (!view(board, positionBudget(playbackVersion))) throw Error('Invalid position or unavailable card at move ' + i + '.')
+    if (!view(board, positionBudget(playbackVersion))) throw invalidPosition(i)
   })
   // The optional admin cursor belongs to a particular server report.
   delete tape.reportedMove
   if (!tape.decisions.every(text)) throw Error('This replay is missing positions or decisions.')
   for (const [i, v] of tape.views.entries()) {
-    if (!view(v, positionBudget())) throw Error('Invalid position or unavailable card at move ' + i + '.')
+    if (!view(v, positionBudget())) throw invalidPosition(i)
   }
   return tape
 }

@@ -1,9 +1,7 @@
-import { renderMessage, type Message } from '../../engine/messages.ts'
-import { choiceText, type ChoiceMessage } from '../../engine/gameplayMessages.ts'
-import { recordedChoice } from './gameplay.ts'
-import { translator, type Locale } from './messages.ts'
-import { actionCaption, cardLanguage } from './cards.ts'
-import { placeholders, proseTranslator, type Catalog } from './prose.ts'
+import type { Message } from '../../engine/messages.ts'
+import { formatMessage, translated, type Locale, type Translate } from './messages.ts'
+import { cardLanguage } from './cards.ts'
+import { messageParts, placeSlots } from './log.ts'
 import { text as expandSymbols } from '../symbols.ts'
 import { quantities } from './quantities.ts'
 import { common } from './common.ts'
@@ -14,56 +12,59 @@ import { table } from './table.ts'
 
 const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, Identity: common.identity }
 
+export type Catalog = Record<string, string>
+export const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()
+
 export function language(locale: Locale, catalog?: Catalog) {
-  const base = translator(locale, rows)
-  const { title, card, name, names } = cardLanguage(locale, (text, values) => t(text, values))
-  const prose = catalog ? proseTranslator(catalog, base, name) : base
-  const t: typeof base = (text, values) => {
-    const choice = recordedChoice(text)
-    return choice && locale !== 'en' ? choiceText(choice, prose, name) : prose(text, values)
+  // Reject damaged templates before substituting anything. A missing key
+  // stays literal, even if its wording resembles a command or a card.
+  const entries = new Map<string, string>()
+  if (locale !== 'en') {
+    function add(key: string, value: string) {
+      if (value && placeholders(key) === placeholders(value)) entries.set(key, value)
+    }
+    for (const [key, value] of Object.entries(catalog ?? {})) add(key, value)
+    const index = translated.indexOf(locale)
+    for (const [key, row] of Object.entries(rows)) add(key, row[index])
   }
-  const hasKey = (key: string) => Object.hasOwn(rows, key) || !!catalog && Object.hasOwn(catalog, key)
-  const known = (key: string) => hasKey(key) || !!recordedChoice(key)
-  // A short phrase can have several meanings. Look up the unambiguous
-  // phrase, keeping the original text in English and while a pack loads.
-  const phrase = (english: string, meaning?: string) => {
-    if (!meaning) return t(english)
-    if (locale === 'en' || !known(meaning)) return english
-    return t(meaning)
-  }
-  // Expand only markup in already translated text, without translating
-  // player names or captions a second time.
-  const { quantity, symbol } = quantities(locale, t, phrase)
-  const text = (display: string) => expandSymbols(display, symbol)
-  const caption = (value: string, id?: string, message?: ChoiceMessage) => {
-    if (locale === 'en') return value
-    // A condensed or annotated board label may differ from the original
-    // action. Never lose the added price, warning or copy number.
-    if (message && value === choiceText(message)) return choiceText(message, prose, name)
-    return actionCaption(value, id, t, card, names, known)
-  }
-  // Current game messages carry their own slots. Look up only the exact
-  // key, then insert each value once. Keep the legacy parser out of this path.
-  function exact(key: string) {
+  const hasKey = (key: string) => locale === 'en' ? Object.hasOwn(rows, key) : entries.has(key)
+  function exact(key: string, args?: Message['args']): string {
     if (locale === 'en') return key
-    if (key === 'runner' || key === 'corp') key = key === 'runner' ? 'Runner' : 'Corp'
-    if (key === 'Runner decision' || key === 'Corp decision') key = key.toLowerCase()
-    if (Object.hasOwn(rows, key)) return base(key)
-    if (catalog && Object.hasOwn(catalog, key))
-      return placeholders(key) === placeholders(catalog[key]) ? catalog[key] : key
-    const printed = '[subroutine] ' + key
-    if (catalog && Object.hasOwn(catalog, printed) && placeholders(key) === placeholders(catalog[printed]))
-      return catalog[printed].replace(/^\[subroutine\]\s*/, '')
-    return key
+    const target = quantityTemplate(key, args) ?? entries.get(key)
+    if (target !== undefined) return target
+    if (key === 'runner' || key === 'corp') return entries.get(key === 'runner' ? 'Runner' : 'Corp') ?? key
+    if (key === 'Runner decision' || key === 'Corp decision') return entries.get(key.toLowerCase()) ?? key
+    // Encounter menus omit the icon on the otherwise identical printed rule.
+    return entries.get('[subroutine] ' + key)?.replace(/^\[subroutine\]\s*/, '') ?? key
   }
-  const translate = (message: Message) => renderMessage(message, exact, title => name(title) ?? title, caption)
+  const t: Translate = (key, values) => formatMessage(exact(key, values), values)
+  // Rich UI slots (icons, emphasis, links) follow the same word order.
+  function inline<T>(key: string, values: Record<string, T>) {
+    const result: (string | T)[] = []
+    placeSlots(exact(key), text => result.push(text), slot =>
+      result.push(Object.hasOwn(values, slot) ? values[slot] : '{' + slot + '}'))
+    return result
+  }
+  const phrase = (english: string, meaning?: string) =>
+    meaning ? entries.get(meaning) ?? english : t(english)
+  const { quantity, symbol, quantityTemplate } = quantities(locale, t, phrase)
+  const text = (display: string) => expandSymbols(display, symbol)
+  // Card rules share individual lines across printings. A whole translation
+  // takes precedence, and only this source uses line-by-line lookup.
+  const rules = (key: string) => !hasKey(key) && key.includes('\n')
+    ? key.split('\n').map(line => t(line)).join('\n') : t(key)
+  const { title, card, name, names } = cardLanguage(locale, rules)
+  const parts = (message: Message, systems?: ReadonlyMap<string, string>) =>
+    messageParts(message, exact, title, name, systems)
+  const translate = (message: Message) => parts(message).map(part => part.text).join('')
+  const diagnostic = (error: string | Message) => typeof error === 'string' ? t(error) : translate(error)
   const label = (item: { label: string; labelMessage?: Message }) =>
-    item.labelMessage ? translate(item.labelMessage) : caption(item.label)
+    item.labelMessage ? translate(item.labelMessage) : item.label
   const and = new Intl.ListFormat(locale)
   const or = new Intl.ListFormat(locale, { type: 'disjunction' })
   const list = (items: string[], type: 'conjunction' | 'disjunction' = 'conjunction') =>
     (type === 'disjunction' ? or : and).format(items)
-  return { locale, t, known, hasKey, phrase, text, card, title, name, names, caption, translate, label, list, quantity, symbol }
+  return { locale, t, inline, hasKey, phrase, text, rules, card, title, name, names, parts, translate, diagnostic, label, list, quantity, symbol }
 }
 export type Language = ReturnType<typeof language>
 

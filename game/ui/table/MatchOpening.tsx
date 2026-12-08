@@ -1,3 +1,4 @@
+import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
@@ -72,21 +73,21 @@ function goalLine({ snap, chapter }: Props) {
   const { brief: b, view } = snap
   if (b.heist) {
     const site = raid(b.heist)
-    return site ? missionGoal(site) : goals[b.heist.job]
+    return msg(site ? missionGoal(site) : goals[b.heist.job])
   }
-  if (chapter && view.mission && !chapter.fullGame) return openingGoals[view.mission.id]
-  return 'First to ' + view[b.side].goal + ' agenda points.'
+  if (chapter && view.mission && !chapter.fullGame) return msg(openingGoals[view.mission.id])
+  return msg('First to {0} agenda points.', view[b.side].goal)
 }
 
 export function MatchOpening(context: Props) {
-  const { t, caption } = useLanguage()
+  const { t, translate } = useLanguage()
   const { snap, chapter, boundary: { style, ms, skip } } = context
   const { brief: b } = snap
   const root = useRef<HTMLDivElement>(null)
   const site = b.heist && raid(b.heist)
-  const heading = caption(boundaryHeading(b, chapter))
+  const heading = translate(boundaryHeading(b, chapter))
   const first = t(b.heist && b.heist.job !== 'hq' ? 'Runner goes first' : 'Corp goes first')
-  const goal = t(goalLine(context))
+  const goal = translate(goalLine(context))
   const cut = style === 'crosscut'
   useLayoutEffect(() => {
     const el = root.current!
@@ -128,7 +129,7 @@ export function MatchOpening(context: Props) {
       </div>
       <div className="cutShield" aria-hidden="true" onClick={skip} />
     </div> : <div className="openingSignal">
-      <small>{t(heistStage(b.heist!))} {t('· Security')} {levels[b.heist!.security - 1]}</small>
+      <small>{translate(heistStage(b.heist!))} {t('· Security')} {levels[b.heist!.security - 1]}</small>
       <strong>{site ? t(missionName(site)) : heading}</strong>
       <span>{goal} {first}.</span>
     </div>}

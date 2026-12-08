@@ -10879,5 +10879,19 @@
   "Runner puts {card} on the bottom of {server}": "潜袭者将{card}置于{server}底",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "对局日志现在会记录卡牌何时从档案库返回总部、哪些效果放置了指示物，以及你何时获得了额外读取机会。",
   "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "重新连接后，仍可展开先前的对局日志，查看付款、抽牌和破解防火墙的详情。",
-  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "在双方手牌都可见的回放中，逐步回看对局时，翻转牌桌即可查看任一方抽到的牌。"
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "在双方手牌都可见的回放中，逐步回看对局时，翻转牌桌即可查看任一方抽到的牌。",
+  "Trash {0} cards from HQ": "从总部销毁{0}张牌",
+  "Trash {0} cards from your grip": "从你的操控器销毁{0}张牌",
+  "Trash up to {0} cards from your grip": "从你的操控器销毁至多{0}张牌",
+  "Trash any number of cards from your grip": "从你的操控器销毁任意数量的牌",
+  "The Corp scored and gets {system} in the finale.": "公司已计分，将在决战中获得{system}。",
+  "If the Corp wins this raid, it gets {system} in the finale.": "若公司赢得本次突袭，将在决战中获得{system}。",
+  "If the Corp wins this raid or scores the project, it gets {system} in the finale.": "若公司赢得本次突袭或将该项目计分，将在决战中获得{system}。",
+  "If the Corp wins this raid or scores the agenda, it gets {system} in the finale.": "若公司赢得本次突袭或将该议案计分，将在决战中获得{system}。",
+  "Clearer translations": "翻译更清晰",
+  "Card prompts, costs, Heist warnings and deck errors are easier to read in your language.": "选牌提示、费用、劫案警告和牌组错误在所选语言下更易读。",
+  "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "在建议和回放中，链接和对局日志详情会对应到正确的卡牌。缺少译文时会显示现行英文规则。",
+  "Unknown card {0}.": "未知卡牌：{0}。",
+  "Add a quantity before {0}": "请在{0}前填写数量",
+  "Check the quantity for {0}.": "请检查{0}的数量。"
 }

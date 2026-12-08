@@ -10819,5 +10819,21 @@
   "Runner puts {card} on the bottom of {server}": "Runner legt {card} unter {server}",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Das Spielprotokoll zeigt jetzt, wann Karten aus den Archiven ins HQ zurückkehren, welche Effekte Marker platzieren und wann du zusätzliche Zugriffe erhältst.",
   "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Klappe nach dem erneuten Verbinden frühere Logeinträge auf, um Zahlungen, gezogene Karten und gebrochene Subroutinen zu sehen.",
-  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "Sind in der Wiederholung beide Hände sichtbar, kannst du das Spielfeld drehen und Zug für Zug nachsehen, welche Karten die jeweilige Seite gezogen hat."
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "Sind in der Wiederholung beide Hände sichtbar, kannst du das Spielfeld drehen und Zug für Zug nachsehen, welche Karten die jeweilige Seite gezogen hat.",
+  "Trash {0} cards from HQ": "{0} Karten aus dem HQ zerstören",
+  "Trash {0} cards from your grip": "{0} Karten aus deinem Griff zerstören",
+  "Trash up to {0} cards from your grip": "Bis zu {0} Karten aus deinem Griff zerstören",
+  "Trash any number of cards from your grip": "Beliebig viele Karten aus deinem Griff zerstören",
+  "The Corp scored and gets {system} in the finale.": "Der Konzern hat gewertet und erhält im Finale {system}.",
+  "If the Corp wins this raid, it gets {system} in the finale.": "Gewinnt der Konzern diesen Überfall, erhält er im Finale {system}.",
+  "If the Corp wins this raid or scores the project, it gets {system} in the finale.": "Gewinnt der Konzern diesen Überfall oder wertet er das Projekt, erhält er im Finale {system}.",
+  "If the Corp wins this raid or scores the agenda, it gets {system} in the finale.": "Gewinnt der Konzern diesen Überfall oder wertet er die Agenda, erhält er im Finale {system}.",
+  "Clearer translations": "Verständlichere Übersetzungen",
+  "Card prompts, costs, Heist warnings and deck errors are easier to read in your language.": "Kartenanweisungen, Kosten, Warnungen bei Raubzügen und Deckfehler sind in deiner Sprache leichter zu lesen.",
+  "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "In Tipps und Wiederholungen verweisen Links und Details im Spielprotokoll auf die richtigen Karten. Fehlt eine Übersetzung, siehst du die aktuellen englischen Regeln.",
+  "Unknown card {0}.": "Unbekannte Karte: {0}.",
+  "Add a quantity before {0}": "Gib vor {0} eine Anzahl an",
+  "Check the quantity for {0}.": "Prüfe die Anzahl von {0}.",
+  "Radio Hill": "Radio Hill",
+  "Journalist": "Journalist"
 }

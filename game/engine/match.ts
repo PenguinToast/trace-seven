@@ -466,7 +466,7 @@ export class Match implements Game {
     if (receipt) return
     const counter = L.counter(amount, 'advancement')
     const effect = isVisible('spectator', target)
-      ? L.text('Corp places {counter} on {card}', { counter, card: L.card(title(target)) })
+      ? L.text('Corp places {counter} on {card}', { counter, card: L.card(target.card) })
       : L.text('Corp places {counter} on a facedown card', { counter })
     // A moved counter can come from a different card than the ability moving it.
     const cause = this.effectSource ?? (source === 'pool' ? undefined : source)
@@ -540,8 +540,8 @@ export class Match implements Game {
     p.host = host
     if (!faceup) p.uid = this.uid()
     this.logBoard({ kind: 'move', uid: p.uid }, L.line(host.owner, 'other', faceup
-      ? L.text('{card} hosts {card2}', { card: L.card(title(host)), card2: L.card(title(p)) })
-      : L.text('{card} hosts a facedown card', { card: L.card(title(host)) })))
+      ? L.text('{card} hosts {card2}', { card: L.card(host.card), card2: L.card(p.card) })
+      : L.text('{card} hosts a facedown card', { card: L.card(host.card) })))
   }
   blankRoot(p: Piece) {
     return (
@@ -808,7 +808,7 @@ export class Match implements Game {
   ): Decision {
     const options: Option[] = list.map((p) => {
       if (!isVisible(side, p)) return { kind: 'select', ...labeled(this.hiddenMessage(p)), card: p.uid }
-      const a = action('select', cardName(title(p)), p)
+      const a = action('select', cardName(p.card), p)
       if (pickByTitle(this, p, focus, details)) a.pickByTitle = true
       decoratePick(this, a, p, details)
       if (details?.fromTop?.includes(p)) a.deckPosition = details.fromTop.indexOf(p) + 1
@@ -1123,7 +1123,7 @@ export class Match implements Game {
         const hand = m.fromHand && !m.damage && who === p.owner
         const context = hand ? [who === 'corp' ? L.text('From {server}', { server: L.msg('HQ') }) : L.msg('From grip'),
           ...this.resources.attribution()] : []
-        const line = L.event(p.faceup ? L.text('Trashed {card}', { card: L.card(title(p)) }) : L.msg('Trashed a facedown card'), ...context)
+        const line = L.event(p.faceup ? L.text('Trashed {card}', { card: L.card(p.card) }) : L.msg('Trashed a facedown card'), ...context)
         const entry = m.damage ? this.log(line) : this.transcript.trash(line, before, p)
         if (!m.damage) this.transcript.resolving(entry, this.resources.publicOrigin())
         this.resources.moved(p, entry)
@@ -1344,7 +1344,7 @@ export class Match implements Game {
     this.cascades.balance('tags', 'runner', this.runner.tags - n, this.runner.tags)
     this.mission?.begin()
     this.mission?.tagged(n)
-    const entry = this.log({ ...L.line('runner', 'tags', L.text('Runner takes {tags}', { tags: L.tags(n) }), announcedBy && L.card(title(announcedBy))), tagChange: 'gain' })
+    const entry = this.log({ ...L.line('runner', 'tags', L.text('Runner takes {tags}', { tags: L.tags(n) }), announcedBy && L.card(announcedBy.card)), tagChange: 'gain' })
     this.resources.record(entry, 'runner', 'tags', n, source && this.resources.cause(source))
     this.flags.tagged = (this.flags.tagged || 0) + 1
     if (!this.mission) return yield* this.emit('tag', source)
@@ -1358,7 +1358,7 @@ export class Match implements Game {
     this.flags.corpRemovedTag = +corp
     this.runner.tags -= n
     this.cascades.balance('tags', 'runner', this.runner.tags + n, this.runner.tags)
-    const via = source && !this.sourceAudience(source) && L.text(corp ? 'Corp uses {card}' : 'Runner uses {card}', { card: L.card(title(source)) })
+    const via = source && !this.sourceAudience(source) && L.text(corp ? 'Corp uses {card}' : 'Runner uses {card}', { card: L.card(source.card) })
     const paid = purpose === 'basic'
     const cost = paid && L.text('{clicks} and {credits}', { clicks: L.clicks(1), credits: L.credits(2) })
     const change = L.text(purpose === 'rez' ? (via ? 'removes {tags} to rez ice' : 'Corp removes {tags} to rez ice')
@@ -1486,7 +1486,7 @@ export class Match implements Game {
     const points = this.pointValue(p)
     this.report(
       { kind: event, side, id: p.id, uid: p.uid, from: source, points },
-      L.line(side, 'score', L.text(score ? 'Corp scores {card}' : 'Runner steals {card}', { card: L.card(title(p)) }), L.amount('points', L.points(points))),
+      L.line(side, 'score', L.text(score ? 'Corp scores {card}' : 'Runner steals {card}', { card: L.card(p.card) }), L.amount('points', L.points(points))),
     )
     this.check({ side, id: p.id, from: source, previous })
     if (score) this.heist?.checkAudit(this)
@@ -1509,7 +1509,7 @@ export class Match implements Game {
     const points = this.pointValue(p)
     this.report({ kind: 'addToScore', side, id: p.id, uid: p.uid, from, points },
       L.line(side, 'score', L.text(side === 'corp' ? 'Corp adds {card} to the score area' : 'Runner adds {card} to the score area',
-        { card: L.card(title(p)) }), L.amount('points', L.points(points))))
+        { card: L.card(p.card) }), L.amount('points', L.points(points))))
   }
   canScore(p: Piece): boolean {
     return (
@@ -1632,7 +1632,7 @@ export class Match implements Game {
     if (origin !== 'hand') p.marks.replay = 1
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
     const entry = this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin },
-      L.lower(L.line(p.owner, 'other', L.text(p.owner === 'corp' ? 'Corp plays {card}' : 'Runner plays {card}', { card: L.card(title(p)) }))))
+      L.lower(L.line(p.owner, 'other', L.text(p.owner === 'corp' ? 'Corp plays {card}' : 'Runner plays {card}', { card: L.card(p.card) }))))
     this.resources.claim(entry, 'play', p)
     this.resources.anchor(p, 'play', entry)
     if (sub(p, 'double')) this.flags.double = 1
@@ -2642,7 +2642,7 @@ export class Match implements Game {
     this.noteAccess(p, step?.breach.site.id)
     const audience = accessAudience(p)
     this.accessing = { piece: p, access, audience }
-    this.report({ kind: 'run', side: 'runner', access }, L.run(L.text('Access {card}', { card: L.card(title(p)) })), audience)
+    this.report({ kind: 'run', side: 'runner', access }, L.run(L.text('Access {card}', { card: L.card(p.card) })), audience)
     if (!isVisible('runner', p)) this.disclose()
     if (p.card.type === 'agenda' && run?.freeStealTitles?.delete(p.id)) {
       // The next matching access consumes the waiver even if stealing is prohibited.

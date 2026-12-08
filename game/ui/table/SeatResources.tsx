@@ -41,15 +41,15 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
   const available = menu.piles[side].size
 
   function handButton(compact: boolean) {
-    const over = p.handSize < 0 ? 'Below zero' : p.hand.length > p.handSize ? p.hand.length - p.handSize + ' over' : ''
+    const over = p.handSize < 0 ? t('Below zero') : p.hand.length > p.handSize ? t('{0} over', { 0: p.hand.length - p.handSize }) : ''
     return <Readout className={compact ? 'seatHand bare' : 'bare'} data-pile={compact ? undefined : 'hand'}
-      localizedLabel label={t(hand) + ' · ' + quantity(p.hand.length, 'card') + ' · ' + t('Limit') + ' ' + p.handSize + (over && ' · ' + t(over))}
+      localizedLabel label={t(hand) + ' · ' + quantity(p.hand.length, 'card') + ' · ' + t('Limit') + ' ' + p.handSize + (over && ' · ' + over)}
       help={runner
         ? 'The Runner’s hand. Discard down to the limit at turn’s end. Taking more damage than cards in the grip causes a flatline.'
         : 'The Corp’s hand. Discard down to the limit at turn’s end. A breach of HQ normally gives the Runner access to one random card from this hand.'}
       icon={handIcon} open={() => inspect({ title: hand, faces: p.hand, side })}>
       <Icon name={handIcon} />
-      <span className="handCount" data-over={over ? t(over) : undefined}>
+      <span className="handCount" data-over={over ? over : undefined}>
         {p.hand.length}/<span className="handLimit"><span>{p.handSize}</span></span>
       </span>
     </Readout>
@@ -72,8 +72,8 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
       <Readout className="clicks bare" data-label={t('Clicks')} icon="diamond" localizedLabel
         label={english ? p.clicks + (p.clicks === 1 ? ' click remaining' : ' clicks remaining')
           : t('{n} clicks left this turn', { n: p.clicks })}
-        help={'Each filled diamond is a click to spend on an action. The ' + (runner ? 'Runner' : 'Corp') +
-          ' normally gets ' + clicks + ' fresh clicks each turn. Unspent clicks expire.'}>
+        help={<>{t('Each filled diamond is a click to spend on an action. The {0} normally gets {1} fresh clicks each turn. Unspent clicks expire.',
+          { 0: t(runner ? 'Runner' : 'Corp'), 1: clicks })}</>}>
         <ClickPips remaining={p.clicks} total={clicks} />
       </Readout>
     </div>

@@ -11,11 +11,12 @@ import { artworkFor } from '../../ui/cards/artwork.ts'
 import { identityName } from '../../ui/cards/names.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
-import { proseTranslator, type Catalog } from '../../ui/i18n/prose.ts'
-import { language as createLanguage } from '../../ui/i18n/translator.ts'
+import { cardName, msg } from '../../engine/messages.ts'
+import { language as createLanguage, type Catalog } from '../../ui/i18n/translator.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
 import { text } from '../../ui/symbols.ts'
+import { changeClicks, gain } from '../../engine/logMessages.ts'
 
 function pack(locale: typeof translated[number]) {
   const catalog: Catalog = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
@@ -54,6 +55,22 @@ test('List counts follow the locale’s plural categories and counting words', (
   assert.equal(ru.quantity(12, 'card'), '12 карт')
   assert.equal(createLanguage('ko').quantity(3, 'deck'), '덱 3개')
   assert.equal(createLanguage('zh-Hant').quantity(2, 'identity'), '2個身分')
+})
+
+test('Recorded amounts, spoken symbols and puzzle costs agree on the numeric form', () => {
+  const ru = pack('ru')
+  const pl = pack('pl')
+  for (const [n, expected] of [[2, '2 клика'], [11, '11 кликов'], [21, '21 клик']] as const) {
+    const message = changeClicks('corp', n)
+    const log = displayLog({ kind: 'economy', message, raw: '' }, ru)
+    assert.equal(ru.quantity(n, 'click'), expected)
+    assert.equal(ru.text(n + '[click]'), expected)
+    assert.equal(log.find(p => p.kind === 'clicks')?.text, expected)
+    assert.equal(log.map(p => p.text).join(''), ru.translate(message))
+  }
+  assert.ok(pl.translate(gain('runner', 21)).includes('21 kredytów'))
+  assert.ok(pl.translate(gain('runner', 22)).includes('22 kredyty'))
+  assert.equal(pack('fr').quantity(0, 'click'), '0 clic')
 })
 
 test('Spoken symbols use the selected language without reinterpreting the surrounding caption', () => {
@@ -150,17 +167,32 @@ test('Printed titles, short references and alternate faces resolve without chang
   assert.equal(earth.faces[0].title, 'Earth Station: Ascending to Orbit')
 })
 
+test('A visible design wins over legacy Heist title lookup for both text and card links', () => {
+  const ja = pack('ja')
+  const upgrade = cards.heist_upgrade_afterimage
+  const systems = new Map([[upgrade.title, upgrade.id]])
+  for (const print of [upgrade, cards.afterimage]) {
+    const message = cardName(print)
+    const expected = { kind: 'card', id: print.id, text: ja.card(print).title }
+    assert.deepEqual(ja.parts(message), [expected])
+    assert.deepEqual(ja.parts(message, systems), [expected])
+    assert.equal(ja.translate(message), expected.text)
+  }
+  assert.equal(ja.parts(cardName('Afterimage'), systems)[0].id, upgrade.id)
+})
+
 test('The inspector keeps the printed name but identifies updated translations of older rules', () => {
   const zh = pack('zh-Hans')
-  const printing = cardLanguage('zh-Hans')
+  const printing = createLanguage('zh-Hans')
   for (const original of [cards.cerebral_overwriter, cards.colossus, cards.false_lead]) {
     const previous = printing.card(original)
     const current = zh.card(original)
     assert.equal(current.title, previous.title)
+    assert.equal(previous.text, original.text)
     assert.equal(previous.gameTranslation, false)
     assert.equal(current.gameTranslation, true)
     assert.notEqual(current.text, previous.text)
-    assert.equal(current.text, zh.t(original.text))
+    assert.equal(current.text, zh.rules(original.text))
   }
   assert.match(zh.card(cards.cerebral_overwriter).text, /推进.*\n.*已安装/)
   assert.equal(zh.card(cards.hedge_fund).gameTranslation, false)
@@ -182,15 +214,12 @@ test('Localized stock covers System Gateway in each language and resolves altern
 })
 
 test('Only known action slots are translated and localized words cannot become legacy credit symbols', () => {
-  const { caption: format, title } = pack('fr')
+  const { translate, t, title } = pack('fr')
   assert.equal(title({}), 'Face cachée')
-  assert.equal(format('Access End of the Line', 'end_of_the_line'), 'Accès Terminus')
-  assert.equal(format('Install Capacitor → Server 8 · 2₡', 'capacitor'), 'Installer Condensateur → Serveur 8 · 2₡')
-  assert.equal(pack('de').caption('Install Capacitor → HQ', 'capacitor'), 'Kondensator installieren → HQ')
-  assert.equal(format('Play Hedge Fund 5₡ · 2 clicks', 'hedge_fund'), "Jouer Fonds d'Investissement 5₡ · Clics 2")
-  assert.equal(format('Play Hedge Fund 5₡'), 'Play Hedge Fund 5₡')
-  assert.equal(format('Trash Hedge Fund at no cost', 'hedge_fund'), 'Trash Hedge Fund at no cost')
-  assert.equal(format('Install · X₡'), 'Installer · X₡')
+  assert.equal(translate(msg('Access {0}', cardName('End of the Line'))), 'Accès Terminus')
+  assert.equal(translate(msg('Play {0}', cardName('Hedge Fund'))), "Jouer Fonds d'Investissement")
+  assert.equal(t('Play Hedge Fund 5₡'), 'Play Hedge Fund 5₡')
+  assert.equal(translate(msg('@legacy', 'Play Hedge Fund 5₡')), 'Play Hedge Fund 5₡')
   assert.equal(text('+1 crédit · 2 crèdits · 3 cr'), '+1 crédit · 2 crèdits · 3 credits')
 })
 
@@ -214,13 +243,13 @@ test('Message arguments remain literal after reordering, including in the Englis
 })
 
 test('Multiline card rules retain blank lines and spaces while whole rulings take precedence', () => {
-  const { t } = createLanguage('fr', { 'First ': 'Un ', Second: 'Deux', 'First \nSecond': 'Ensemble' })
+  const { rules: t } = createLanguage('fr', { 'First ': 'Un ', Second: 'Deux', 'First \nSecond': 'Ensemble' })
   assert.equal(t('First \n\nSecond'), 'Un \n\nDeux')
   assert.equal(t('First \nSecond'), 'Ensemble')
 })
 
 test('A prompt can move amounts and targets but cannot drop, duplicate or invent a cost', () => {
-  const t = proseTranslator({
+  const { t } = createLanguage('fr', {
     'Pay {0}': 'Payer {0}',
     'Pay {0}₡ to rez {1}?': 'Activer {1} pour {0}₡ ?',
     'Pay {0}₡ · Breach {1} instead': 'Accéder à {1} à la place · Payer {0}₡',
@@ -230,13 +259,13 @@ test('A prompt can move amounts and targets but cannot drop, duplicate or invent
     'Pay {cost} to draw': 'Piocher',
     'Run {0}': 'Pirater {0}',
     'Install{0}': 'Installer{0}',
-  }, s => s === 'HQ' ? 'QG' : s)
+  })
   assert.equal(t('Pay {cost} to draw', { cost: '2₡' }), 'Pay 2₡ to draw')
   assert.equal(t('Spend {0} to bypass {1}', { 0: 3, 1: 1 }), 'Spend 3 to bypass 1')
-  assert.equal(t('Pay 12₡ to rez Brân 1.0?'), 'Activer Brân 1.0 pour 12₡ ?')
-  assert.equal(t('Pay 2₡ · Breach HQ instead'), 'Accéder à QG à la place · Payer 2₡')
-  assert.equal(t('Run HQ · Pay 1₡'), 'Pirater QG · Payer 1₡')
-  assert.equal(t('Install 2₡'), 'Installer 2₡')
+  assert.equal(t('Pay {0}₡ to rez {1}?', { 0: 12, 1: 'Brân 1.0' }), 'Activer Brân 1.0 pour 12₡ ?')
+  assert.equal(t('Pay {0}₡ · Breach {1} instead', { 0: 2, 1: 'QG' }), 'Accéder à QG à la place · Payer 2₡')
+  assert.equal(t('Run HQ · Pay 1₡'), 'Run HQ · Pay 1₡')
+  assert.equal(t('Install 2₡'), 'Install 2₡')
   assert.equal(t('Installed in HQ'), 'Installed in HQ')
   for (const source of ['Lose 2 to draw 3', 'Spend 3 to bypass 1', 'Remove 5', 'Missing effect 10₡'])
     assert.equal(t(source), source)
@@ -250,7 +279,7 @@ test('Each language keeps printed costs and public log links without revealing h
     const { t } = language
     const effect = 'Ice −1 strength · spend a virus'
     const automatic = displayLog(legacyLog(effect + ' · Tithe'), language)
-    assert.equal(automatic[0].text, t(effect))
+    assert.equal(automatic.slice(0, -1).map(p => p.text).join(''), t(effect) + ' · ')
     assert.equal(automatic.at(-1)?.id, 'tithe')
     const visible = displayLog(played, language)
     assert.equal(visible.find(p => p.kind === 'card')?.id, 'palisade')
@@ -266,7 +295,7 @@ test('Each language keeps printed costs and public log links without revealing h
       if (card.set === 'heist') continue
       for (const face of [card, ...card.faces]) {
         const label = locale + ' ' + face.title
-        const current = t(face.text)
+        const current = language.rules(face.text)
         assert.notEqual(current, face.text, label)
         assert.deepEqual(marks(current), marks(face.text), label)
         assert.equal(current.split('\n').length, face.text.split('\n').length, label)

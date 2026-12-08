@@ -62,8 +62,8 @@ function description(choice: SavedChoice): [Message, Message?] {
     case 'mute': return [msg('This resource has no abilities through the end of Corp turn {0}.', choice.turn)]
     case 'mainAccess': return [msg('Access 2 extra cards on the next breach of either server this turn.'), msg('HQ or R&D')]
     case 'bioroidLock': return [msg('The Runner can’t use paid abilities printed on bioroid ice this turn.'), msg('Bioroid')]
-    case 'protectCopies': return [msg('Copies of this card can’t be stolen or trashed this run.'), cardName(cards[choice.print].title)]
-    case 'freeSteal': return [msg('Steal the next copy accessed this run, ignoring all costs.'), cardName(cards[choice.print].title)]
+    case 'protectCopies': return [msg('Copies of this card can’t be stolen or trashed this run.'), cardName(cards[choice.print])]
+    case 'freeSteal': return [msg('Steal the next copy accessed this run, ignoring all costs.'), cardName(cards[choice.print])]
   }
 }
 

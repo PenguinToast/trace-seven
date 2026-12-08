@@ -8,12 +8,13 @@ import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import type { LocalizeCard } from './search.ts'
+import { errorMessage } from '../../engine/messageError.ts'
 import { importProblem } from './messages.ts'
 import './exchange.css'
 
 const maxLength = 256 * 1024
 const tooLarge = 'Choose a single deck under 256 KB.'
-const message = (e: unknown) => e instanceof AmbiguousCard ? e : e instanceof Error ? e.message : 'Couldn’t read this deck.'
+const message = (e: unknown) => e instanceof AmbiguousCard ? e : e instanceof Error ? errorMessage(e) : 'Couldn’t read this deck.'
 
 function Summary({ deck }: { deck: Deck }) {
   const cardArt = useCardArt()
@@ -54,7 +55,7 @@ export function ImportDeck({ initialFormat, load, focusField, close }: {
   const [input, edit] = useState('')
   const [sourceFile, setSourceFile] = useState<{ filename: string; deckName: string }>()
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | AmbiguousCard>('')
+  const [error, setError] = useState<ReturnType<typeof message>>('')
   const request = useRef<AbortController | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const field = useRef<HTMLTextAreaElement>(null)

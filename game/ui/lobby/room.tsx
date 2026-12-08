@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
-import { decks, fixedList, validate } from '../../catalog.ts'
+import { decks, fixedList, deckIssues } from '../../catalog.ts'
 import { defaultCardBack, rival, type RoomInfo, type SeatInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
+import { errorMessage } from '../../engine/messageError.ts'
+import type { Message } from '../../engine/messages.ts'
 import { rpc, type Connection } from '../client.ts'
 import type { Library } from '../deckPicker.tsx'
 import { FormatLabel, points } from '../formatRules.tsx'
@@ -86,10 +88,10 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
 type Props = { conn: Connection; nav: Navigation; room: RoomInfo; all: Library; backs: BackChoice; autoShareReplay: boolean; refresh: () => void }
 
 export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, refresh }: Props) {
-  const { t } = useLanguage()
+  const { t, translate, diagnostic } = useLanguage()
   const { name, field } = usePlayer(conn.user)
   const [busy, wait] = useState(false)
-  const [error, report] = useState('')
+  const [error, report] = useState<string | Message>('')
   const [closing, confirmClose] = useState(false)
   const [watching, watch] = useState(false)
   const disabled = !conn.online || busy
@@ -102,7 +104,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
   }, [opponent])
   const fixed = fixedList(r.format)
   const deck = r.deck ?? (r.side && fixed ? decks[r.format + '-' + r.side] : undefined)
-  const issues = deck ? validate({ ...deck, format: r.format }) : []
+  const issues = deck ? deckIssues({ ...deck, format: r.format }) : []
   const valid = deck && !issues.length
   const back = () => nav.go('lobby')
   async function send(op: 'join' | 'switch' | 'deck' | 'ready' | 'leave', fields: object = {}) {
@@ -113,7 +115,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
       await rpc(op, { room: r.id, ...fields })
       if (op === 'leave') back()
     } catch (e) {
-      report((e as Error).message)
+      report(errorMessage(e))
       if (op === 'join') refresh()
     } finally {
       wait(false)
@@ -171,10 +173,10 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
           <Glyph name="watch" />{t('Watch room')}
         </button>}
       </aside>
-      {error && <p role="alert">{t(error)}</p>}
+      {error && <p role="alert">{diagnostic(error)}</p>}
       {r.side ? <>
         {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
-        {issues.length > 0 && <p role="alert">{t('Choose a new deck.')} {issues.join(' ')}</p>}
+        {issues.length > 0 && <p role="alert">{t('Choose a new deck.')} {issues.map(translate).join(' ')}</p>}
         {(valid || ready) && <div className={'mpReady ' + first}>
           <span role="status">{status}<DecklistNote open={!!r.openDecklists} /></span>
           <button className={ready ? '' : 'primary'} disabled={disabled}

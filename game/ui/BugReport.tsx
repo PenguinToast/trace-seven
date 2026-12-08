@@ -2,6 +2,8 @@ import { useLanguage } from './i18n/language.tsx'
 import { useState } from 'react'
 import { bugTextLimit, type BugReport } from '../protocol.ts'
 import type { View } from '../types.ts'
+import { joinMessages, msg, type Message } from '../engine/messages.ts'
+import { errorMessage } from '../engine/messageError.ts'
 import { rpc } from './client.ts'
 import { sideName } from './playerName.ts'
 import { Glyph } from './icons.tsx'
@@ -16,15 +18,16 @@ export function ReportButton({ open }: { open: () => void }) {
 
 function positionLabel(position: NonNullable<BugReport['position']>, view: View) {
   const seat = position.perspective === 'omni' ? 'Both sides' : sideName(position.perspective)
-  const when = view.winner ? 'Final board' : view.turn ? 'Turn ' + view.turn : 'Opening hands'
-  return [seat, when, position.move === undefined ? 'Step ' + position.step : 'Replay move ' + position.move]
+  const when = view.winner ? msg('Final board') : view.turn ? msg('Turn {0}', view.turn) : msg('Opening hands')
+  const move = position.move === undefined ? msg('Step {0}', position.step) : msg('Replay move {0}', position.move)
+  return joinMessages([msg(seat), when, move])
 }
 
 export function ReportForm({ page, position, shown, online, close }: {
   page: BugReport['page']; position?: BugReport['position']; shown?: View
   online: boolean; close: () => void
 }) {
-  const { t } = useLanguage()
+  const { t, translate, diagnostic } = useLanguage()
   // Freeze the reference the player saw when opening this form. The opponent
   // can move while they type. Never serialize the view or the current URL.
   const [context] = useState(() => ({
@@ -36,7 +39,7 @@ export function ReportForm({ page, position, shown, online, close }: {
   const [link, attach] = useState(!!label)
   const [description, write] = useState('')
   const [sending, send] = useState(false)
-  const [error, fail] = useState('')
+  const [error, fail] = useState<string | Message>('')
   const [receipt, received] = useState('')
   const canSend = online && !sending && !!description.trim()
   async function submit() {
@@ -47,7 +50,7 @@ export function ReportForm({ page, position, shown, online, close }: {
       const report: BugReport = { ...context, description: description.trim(), position: link ? context.position : undefined }
       received(await rpc<string>('reportBug', report))
     } catch (error) {
-      fail((error as Error).message)
+      fail(errorMessage(error))
     } finally {
       send(false)
     }
@@ -66,13 +69,13 @@ export function ReportForm({ page, position, shown, online, close }: {
     </label>
     {label && <label className="linkPosition">
       <input type="checkbox" checked={link} disabled={sending} onChange={e => attach(e.target.checked)} />
-      <span>{t('Link this match position')}<span>{label.map(part => t(part)).join(' · ')}</span></span>
+      <span>{t('Link this match position')}<span>{translate(label)}</span></span>
     </label>}
     <p className="reportNote">{t('The server operator receives your report, page name, build and window size privately.')}
       {link && ' ' + t('They can look up the saved match, including hidden cards.')}
       {context.page === 'file' && ' ' + t('Your replay file stays on this device.')}
     </p>
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <p role="alert">{diagnostic(error)}</p>}
     {!online && <p role="status">{t('Reconnecting. Keep this form open to send your report.')}</p>}
     <div className="reportActions">
       {description.length > bugTextLimit - 300 && <small>{description.length} / {bugTextLimit}</small>}

@@ -57,10 +57,11 @@ export function ScoreArea({ side, controls, scores }: Props) {
         icon="points"
         className={'track bare' + (hasPlay ? ' scoreReady' : '')}
         aria-label={t('{0} · {1} of {2} agenda points', { 0: hint, 1: p.points, 2: p.goal })}
-        label={p.points + ' of ' + p.goal + ' agenda points'}
-        help={'The ' + (side === 'corp' ? 'Corp scores' : 'Runner steals') +
-          ' agendas. Reach ' + p.goal + ' points to win. Open to read cards or use abilities.' +
-          (pile.length > 1 ? ' Cards with ongoing effects come first. Each group is newest first.' : '')}
+        localizedLabel label={t('{0} of {1} agenda points', { 0: p.points, 1: p.goal })}
+        help={<>{t('The {0} agendas. Reach {1} points to win. Open to read cards or use abilities.{2}', {
+          0: t(side === 'corp' ? 'Corp scores' : 'Runner steals'), 1: p.goal,
+          2: pile.length > 1 ? ' ' + t('Cards with ongoing effects come first. Each group is newest first.') : '',
+        })}</>}
         open={() => controls.inspect({ title: label, faces: pile })}
       >
         <ScorePips points={p.points} goal={p.goal} />

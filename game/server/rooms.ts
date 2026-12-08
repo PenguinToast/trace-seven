@@ -1,3 +1,4 @@
+import { msg } from '../engine/messages.ts'
 import { decks, fixedList, formats, validate } from '../catalog.ts'
 import { rival, roomTitleLimit, tableName, type ChatEvent } from '../protocol.ts'
 import type { Side } from '../types.ts'
@@ -15,7 +16,7 @@ function newSeat(player: Seat, side: Side, format: string): Seat {
 export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   check(typeof p.format === 'string' && Object.hasOwn(formats, p.format))
   check(p.title === undefined || plain(p.title, roomTitleLimit),
-    'Use up to ' + roomTitleLimit + ' characters for the room name, without control characters.')
+    msg('Use up to {0} characters for the room name, without control characters.', roomTitleLimit))
   check(p.private === undefined || typeof p.private === 'boolean')
   check(p.openDecklists === undefined || typeof p.openDecklists === 'boolean')
   check(p.spectators === undefined || typeof p.spectators === 'boolean')

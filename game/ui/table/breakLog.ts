@@ -40,7 +40,7 @@ export function groupBreakLog(previous: View, current: View, lines: StructuredLo
       subs.some((s, i) => s.broken || s.fired || !hit.indices.includes(i))) return []
 
   const { source, ice } = hit
-  const name = cards[source.id].title
+  const name = cardName(cards[source.id])
   const payments = rows.filter(row => row.activations)
   const activations = payments.flatMap(row => row.activations ?? [])
   const last = result.logAt
@@ -76,8 +76,8 @@ export function groupBreakLog(previous: View, current: View, lines: StructuredLo
   if (from !== undefined && to !== undefined)
     add(joinMessages([msg('Strength {0}', msg('{0} → {1}', from, to)), msg('{0}₡', strength)]))
   add(joinMessages([msg('Break {0}', hit.indices.map(i => '#' + (i + 1)).join(', ')), msg('{0}₡', breaks)]))
-  if (payments.length && paymentReceipt({ ...payments[0], deltas: paid })) add(cardName(name), subtotal(paid))
-  const caption = line('runner', 'ice', msg('{0} fully breaks {1}', cardName(name), cardName(cards[ice.id].title)),
+  if (payments.length && paymentReceipt({ ...payments[0], deltas: paid })) add(name, subtotal(paid))
+  const caption = line('runner', 'ice', msg('{0} fully breaks {1}', name, cardName(cards[ice.id])),
     amount('credits', msg('{0}₡', total)))
   return [{ first, last, caption, original: lines.slice(first - 1 - end + lines.length, last - end + lines.length), replaced, details }]
 }

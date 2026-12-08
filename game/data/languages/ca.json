@@ -10825,5 +10825,20 @@
   "Runner puts {card} on the bottom of {server}": "El Runner posa {card} a sota de {server}",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "El registre de la partida ara mostra quan tornen cartes dels Arxius a HQ, quins efectes posen fitxes i quan obtens accessos addicionals.",
   "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Quan tornis a connectar-te, desplega les entrades anteriors del registre de la partida per veure els pagaments, els robatoris de cartes i les subrutines trencades.",
-  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "A les repeticions amb les dues mans visibles, gira el tauler per veure quines cartes ha robat cada jugador mentre repasses la partida pas a pas."
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "A les repeticions amb les dues mans visibles, gira el tauler per veure quines cartes ha robat cada jugador mentre repasses la partida pas a pas.",
+  "Trash {0} cards from HQ": "Destrueix {0} cartes d’HQ",
+  "Trash {0} cards from your grip": "Destrueix {0} cartes de la teva mà",
+  "Trash up to {0} cards from your grip": "Destrueix fins a {0} cartes de la teva mà",
+  "Trash any number of cards from your grip": "Destrueix tantes cartes de la teva mà com vulguis",
+  "The Corp scored and gets {system} in the finale.": "La Corp ha puntuat i rebrà {system} a la final.",
+  "If the Corp wins this raid, it gets {system} in the finale.": "Si la Corp guanya aquest assalt, rebrà {system} a la final.",
+  "If the Corp wins this raid or scores the project, it gets {system} in the finale.": "Si la Corp guanya aquest assalt o puntua el projecte, rebrà {system} a la final.",
+  "If the Corp wins this raid or scores the agenda, it gets {system} in the finale.": "Si la Corp guanya aquest assalt o puntua el projecte, rebrà {system} a la final.",
+  "Clearer translations": "Traduccions més clares",
+  "Card prompts, costs, Heist warnings and deck errors are easier to read in your language.": "Les instruccions de les cartes, els costos, els avisos dels cops i els errors de les baralles són més fàcils de llegir en la teva llengua.",
+  "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "Els enllaços i els detalls del registre de la partida corresponen a les cartes correctes als consells i a les repeticions. Si falta una traducció, veuràs les regles vigents en anglès.",
+  "Unknown card {0}.": "Carta desconeguda: {0}.",
+  "Add a quantity before {0}": "Indica una quantitat abans de {0}",
+  "Check the quantity for {0}.": "Comprova la quantitat de {0}.",
+  "Radio Hill": "Radio Hill"
 }

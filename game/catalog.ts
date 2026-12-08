@@ -1,3 +1,4 @@
+import { english, msg, named, type Message } from './engine/messageFormat.ts'
 import cardData from './data/cards.json' with { type: 'json' }
 import deckData from './data/decks.json' with { type: 'json' }
 import restrictionData from './data/banLists.json' with { type: 'json' }
@@ -55,16 +56,28 @@ export const formats: Record<string, string> = {
 }
 export const fixedList = (format: string) => format === 'starter' || format === 'boosted'
 
-type BanList = (typeof restrictionData)[keyof typeof restrictionData] & { restrictions: string[] }
+export const factions: Record<string, string> = {
+  anarch: 'Anarch',
+  criminal: 'Criminal',
+  shaper: 'Shaper',
+  haas_bioroid: 'Haas-Bioroid',
+  jinteki: 'Jinteki',
+  nbn: 'NBN',
+  weyland_consortium: 'Weyland',
+}
+
+type BanList = (typeof restrictionData)[keyof typeof restrictionData] & { heading: Message; restrictions: Message[] }
 export const banLists: Partial<Record<string, BanList>> = Object.create(null)
 const bans: Partial<Record<string, Set<string>>> = Object.create(null)
 for (const [format, list] of Object.entries(restrictionData)) {
   const cap = list.maxBigAgendas
+  const version = list.name.lastIndexOf(' ')
   banLists[format] = {
     ...list,
+    heading: msg('{0} {1}', msg(list.name.slice(0, version)), list.name.slice(version + 1)),
     restrictions: cap === null
       ? []
-      : [`${formats[format]} allows at most ${cap} agendas worth 3 or more printed points. Count every copy.`],
+      : [msg('{0} allows at most {1} agendas worth 3 or more printed points. Count every copy.', msg(formats[format]), cap)],
   }
   bans[format] = new Set(list.banned)
 }
@@ -102,6 +115,32 @@ export function registerHistoricalPrint(catalog: Record<string, Card>, id: strin
   Object.defineProperty(catalog, id, { value, configurable: true })
 }
 for (const [id, print] of Object.entries(historical)) registerHistoricalPrint(cards, id, print)
+
+export type CardTitle = { title: string; id: string; face?: number }
+// A system's agenda, upgrade and hardware share their title, sometimes
+// with a constructed card too. These public designs need disambiguation.
+// Keep ordinary printed titles in the original compact wire format.
+const sharedTitles = new Set(heistCards.map(c => c.title))
+export function cardName(card: string | CardTitle): Message {
+  if (typeof card === 'string') return msg('@card', card)
+  const { title, id, face } = card
+  if (!sharedTitles.has(title)) return msg('@card', title)
+  const message = named('@card', { 0: title, id, ...(face && { face }) })
+  if (!cardReference(message)) throw Error('Invalid public card reference')
+  return message
+}
+
+// Accept only a catalog design and face matching the title already
+// disclosed to this viewer. A private instance handle is never a design.
+export function cardReference(message: Message) {
+  const args = message.args
+  if (message.key !== '@card' || !args || typeof args.id !== 'string') return
+  const { id, face } = args
+  const card = cards[id]
+  if (!card || (face !== undefined && (typeof face !== 'number' || !Number.isInteger(face) || face < 0))) return
+  const print = face ? card.faces[face - 1] : card
+  if (print && print.title === args[0]) return { id, text: print.title, ...(face && { face }) }
+}
 
 export function cardLegality(card: Card, format: string): 'legal' | 'banned' | 'outside' {
   if (bans[format]?.has(card.id)) return 'banned'
@@ -146,19 +185,23 @@ export function deckStats(deck: Deck) {
 }
 
 export function validate(deck: Deck): string[] {
+  return deckIssues(deck).map(english)
+}
+
+export function deckIssues(deck: Deck): Message[] {
   if (!deck || typeof deck.name !== 'string' || !deck.name.trim() || deck.name.length > 120)
-    return ['Give the deck a name of 1 to 120 characters.']
+    return [msg('Give the deck a name of 1 to 120 characters.')]
   if (typeof deck.format !== 'string' || !Object.hasOwn(formats, deck.format))
-    return ['Choose a known format.']
-  if (deck.side !== 'runner' && deck.side !== 'corp') return ['Choose Runner or Corp.']
+    return [msg('Choose a known format.')]
+  if (deck.side !== 'runner' && deck.side !== 'corp') return [msg('Choose Runner or Corp.')]
   if (
     typeof deck.identity !== 'string' ||
     cards[deck.identity]?.type !== 'identity' ||
     cards[deck.identity].side !== deck.side
   )
-    return ['Choose an identity for your side.']
+    return [msg('Choose an identity for your side.')]
   if (!deck.cards || typeof deck.cards !== 'object' || Array.isArray(deck.cards))
-    return ['Submit a list of card quantities.']
+    return [msg('Submit a list of card quantities.')]
 
   const { format, side } = deck
   const id = cards[deck.identity]
@@ -169,17 +212,15 @@ export function validate(deck: Deck): string[] {
       entries.length === Object.keys(template.cards).length &&
       entries.every(([k, n]) => Object.hasOwn(template.cards, k) && template.cards[k] === n)
       ? []
-      : [
-          'Starter games require the exact NSG list. To customize it, choose System Gateway and a faction identity.',
-        ]
+      : [msg('Starter games require the exact NSG list. To customize it, choose System Gateway and a faction identity.')]
   }
 
-  const errors: string[] = []
+  const errors: Message[] = []
   const list = banLists[format]
   function checkCard(c: Card) {
     const status = cardLegality(c, format)
-    if (status === 'banned') errors.push(`${c.title} is banned by ${list!.name}.`)
-    if (status === 'outside') errors.push(`${c.title} is ineligible for ${formats[format]}.`)
+    if (status === 'banned') errors.push(msg('{0} is banned by {1}.', cardName(c), list!.heading))
+    if (status === 'outside') errors.push(msg('{0} is ineligible for {1}.', cardName(c), msg(formats[format])))
   }
   checkCard(id)
   let big = 0
@@ -187,29 +228,29 @@ export function validate(deck: Deck): string[] {
   for (const [key, n] of entries) {
     const c = cards[key]
     if (!c) {
-      errors.push(`Unknown card ${key}.`)
+      errors.push(msg('Unknown card {0}.', key))
       continue
     }
-    if (c.type === 'identity' || c.side !== side) errors.push(`Remove ${c.title} from your ${side} deck.`)
+    if (c.type === 'identity' || c.side !== side) errors.push(msg('Remove {0} from your {1} deck.', cardName(c), msg(side)))
     checkCard(c)
     const cap = copyLimit(id, c)
     if (!Number.isSafeInteger(n) || n < 1 || n > cap)
-      errors.push(`${c.title} requires a whole quantity of 1 to ${cap}, or remove it.`)
+      errors.push(msg('{0} requires a whole quantity of 1 to {1}, or remove it.', cardName(c), cap))
     if (c.type === 'agenda' && (c.points ?? 0) >= 3) big += n
     if (c.faction !== id.faction && c.influence === null) {
-      if (factionLocked(id, c)) errors.push(`${c.title} is faction-only.`)
+      if (factionLocked(id, c)) errors.push(msg('{0} is faction-only.', cardName(c)))
       else factionAgendas.set(c.faction, (factionAgendas.get(c.faction) ?? 0) + 1)
     }
   }
   for (const [faction, count] of factionAgendas)
-    if (count > 2) errors.push(`Ampère allows only two different ${faction.replaceAll('_', ' ')} agendas.`)
+    if (count > 2) errors.push(msg('Ampère allows only two different {0} agendas.', msg(factions[faction])))
   if (side === 'corp' && list?.maxBigAgendas != null && big > list.maxBigAgendas)
-    errors.push(`${list.restrictions[0]} You have ${big}.`)
+    errors.push(msg('{0} You have {1}.', list.restrictions[0], big))
   const { size, minimum, limit, influence, required, points } = deckStats(deck)
-  if (size < minimum) errors.push(`Add ${minimum - size} more cards to reach ${minimum}.`)
+  if (size < minimum) errors.push(msg('Add {0} more cards to reach {1}.', minimum - size, minimum))
   if (limit !== null && influence > limit)
-    errors.push(`Cut ${influence - limit} influence to stay within ${limit}.`)
+    errors.push(msg('Cut {0} influence to stay within {1}.', influence - limit, limit))
   if (side === 'corp' && (points < required || points > required + 1))
-    errors.push(`Include ${required} or ${required + 1} agenda points. You have ${points}.`)
+    errors.push(msg('Include {0} or {1} agenda points. You have {2}.', required, required + 1, points))
   return errors
 }

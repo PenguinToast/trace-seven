@@ -144,9 +144,9 @@ export function hostedInstallLabel(g: Game, host: Piece, discount: number, activ
   if (!choices.length) return joinMessages([msg('Pay {0}₡', activation), msg('No card can be installed now')])
   if (choices.length > 1) return joinMessages([msg('Install a hosted card'), price(msg('install cost'))])
   const [card] = choices
-  const option = action('select', cardName(title(card)), card)
+  const option = action('select', cardName(card.card), card)
   quoteInstall(g, option, card, discount)
-  return joinMessages([msg('Install {0}', cardName(title(card))),
+  return joinMessages([msg('Install {0}', cardName(card.card)),
     price(option.installCost === undefined ? msg('install cost') : msg('{0}₡', option.installCost))])
 }
 
@@ -238,7 +238,7 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 
 export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) => void) {
   if (side === 'runner') {
-    const a = action('play', msg('Install {0}', cardName(title(p))), p, () => g.install(p))
+    const a = action('play', msg('Install {0}', cardName(p.card)), p, () => g.install(p))
     const hosts = affordableHosts(g, p)
     const fee = installFee(g, p)
     if (hosts.length && fee) {
@@ -257,7 +257,7 @@ export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) =
   }
   for (const s of g.destinations(p)) {
     const fee = installFee(g, p, 0, s.id)
-    const a = priced(action('play', joinMessages([msg('Install {0}', cardName(title(p))), serverName(s.label)], ' → '), p, () => g.install(p, s.id), s.id), fee)
+    const a = priced(action('play', joinMessages([msg('Install {0}', cardName(p.card)), serverName(s.label)], ' → '), p, () => g.install(p, s.id), s.id), fee)
     quoteServerInstall(g, a, p, s.id, fee)
     add(a)
   }

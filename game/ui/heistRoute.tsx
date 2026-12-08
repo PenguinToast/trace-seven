@@ -17,7 +17,8 @@ import { raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
 import { finaleBudget } from '../heist/response.ts'
 import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
-import { network, serverName } from '../heist/contacts.ts'
+import { network } from '../heist/contacts.ts'
+import { raidServer } from './table/raidGoals.ts'
 import { boardRaid, prizeId, prizeLane, systemId, corpLanes } from '../heist/physical.ts'
 import { CardLink, HeistCard, lootSwap, useHeistText } from './heistCards.tsx'
 import { signaturesFor } from '../heist/roster.ts'
@@ -97,7 +98,7 @@ export function Network({ h, summary, compact }: { h: Heist; summary?: boolean; 
       const id = systemId(system, owned ? 'hardware' : 'upgrade')
       const index = active.filter(s => s.result !== 'stolen').findIndex(s => s.system === system)
       return <div className="raidSystem" key={system} data-side={owned ? 'runner' : 'corp'}>
-        <HeistCard id={id} note={owned ? t('Installed · Hardware') : t(serverName(corpLanes[index])) + ' · ' + t('Upgrade')}
+        <HeistCard id={id} note={owned ? t('Installed · Hardware') : raidServer(corpLanes[index], t) + ' · ' + t('Upgrade')}
           tipKey={compact ? (owned ? shortPower[system] : shortThreat[system]) : (owned ? systems[system].boon : systems[system].threat)} />
       </div>
     })}
@@ -209,7 +210,7 @@ function RaidTerms({ h, active, collection, borrow }: {
         <span><strong>{t('Optional · Audit project')}</strong>
           <span>{bonusText(site, t)} {payloadText(undefined, t)}.</span></span>
       </div> : <div className="raidSystem" data-side="runner">
-        <HeistCard id={prizeId(site)} note={t('Optional') + ' · ' + t(serverName(lane)) + ' · ' + t(remote ? 'Steal for hardware' : 'Trash for hardware')}
+        <HeistCard id={prizeId(site)} note={t('Optional') + ' · ' + raidServer(lane, t) + ' · ' + t(remote ? 'Steal for hardware' : 'Trash for hardware')}
           tipKey={boon} />
       </div>}
     </div>

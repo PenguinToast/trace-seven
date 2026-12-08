@@ -3,8 +3,7 @@ import ts from 'typescript'
 // TypeScript checks the input types of choose, yes, pick, action, report and
 // log. Also check the contents of the messages and the projection boundaries.
 // A string smuggled into msg() after interpolation still type-checks.
-export function checkGameplay(file: ts.SourceFile, problems: string[], keys: Map<string, string>) {
-  const path = file.fileName
+export function checkGameplay(path: string, file: ts.SourceFile, problems: string[], keys: Map<string, string>) {
   const producer = path === 'engine.ts' || path.startsWith('engine/') || path.startsWith('heist/') || path === 'server/history.ts'
   if (/\/(legacyMessages|legacyLog|promoteReplay)\.ts$/.test(path)) return
   const location = (n: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(n.getStart()).line + 1)
@@ -51,9 +50,9 @@ export function checkGameplay(file: ts.SourceFile, problems: string[], keys: Map
           issue(n, 'Do not parse gameplay prose at emission time')
       }
       const table = path.startsWith('ui/table/') || path.startsWith('ui/cards/')
-      if (table && first && /^(?:t|tr|caption|prose|recordedCaption|language\.t|language\.caption)$/.test(name)) {
+      if (table && first && /^(?:t|tr|prose|language\.t)$/.test(name)) {
         if (ts.isPropertyAccessExpression(first) && (['prompt', 'pickHint', 'triggerText', 'playWarning', 'pickVerb', 'consequence'].includes(first.name.text) ||
-            first.name.text === 'label' && (name.endsWith('caption') || ['a', 'action', 'choice', 'sub'].includes(first.expression.getText()))))
+            first.name.text === 'label' && ['a', 'action', 'choice', 'sub'].includes(first.expression.getText())))
           issue(first, 'Render the structured message instead of translating the assembled text')
         if (/\/(DecisionPanel|TracePanel|PsiPanel|Subroutines|TriggerQueue|FundingPanel|CardChooser|DeckOrder|PickProgress|DiscardHand|ServerInstall|PrepareResponse|Cascade|DamageFeedback)\.tsx$/.test(path))
           checkKey(first, undefined, false, false)

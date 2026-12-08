@@ -1,5 +1,6 @@
 import { cardName, joinMessages, msg, named, type Message } from './messages.ts'
 import { historicalLogPhrase, historicalLogTemplate } from './replayLogPhrases.ts'
+import { namedCard } from './logMessages.ts'
 import { historicalAction, legacyText } from './historicalActions.ts'
 
 // Public names used for Heist prizes, installed systems and their effects.
@@ -22,6 +23,11 @@ function reviewedPhrase(text: string, context: 'caption' | 'log', parent?: Messa
     || (slot === 'card' && (parent.key === 'Corp scores {card}' || parent.key === 'Runner steals {card}'))))
     return cardName(text)
   if (context === 'log') return historicalLogPhrase(text, parent, slot)
+  if (parent?.key === 'Play {0}' && slot === '0') {
+    const priced = /^(.+) (\d+)₡$/.exec(text)
+    if (priced && namedCard(priced[1]))
+      return joinMessages([cardName(priced[1]), msg('{0}₡', priced[2])], ' ')
+  }
   if (standalone && captions.has(text)) return msg(text)
   if (standalone && /^\d+$/.test(text)) return msg('{0}', text)
   if (standalone && /^#\d+$/.test(text)) return msg('#{0}', text.slice(1))

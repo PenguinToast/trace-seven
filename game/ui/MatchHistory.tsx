@@ -1,3 +1,4 @@
+import { errorMessage } from '../engine/messageError.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Pagination } from './Pagination.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
@@ -36,10 +37,10 @@ function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
 }
 
 function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
-  const { t } = useLanguage()
+  const { t, diagnostic } = useLanguage()
   const picker = useRef<HTMLInputElement>(null)
   const [busy, load] = useState(false)
-  const [error, report] = useState('')
+  const [error, report] = useState<ReturnType<typeof errorMessage>>('')
   return <>
     <button onClick={() => picker.current?.click()} disabled={busy} title={t('Open a .json or .json.gz replay on this device')}>
       <Glyph name="folder" /> {t(busy ? 'Opening replay…' : 'Import replay')}
@@ -52,10 +53,10 @@ function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
         report('')
         load(true)
         try { await open(file) }
-        catch (error) { report((error as Error).message) }
+        catch (error) { report(errorMessage(error)) }
         finally { load(false) }
       }} />
-    {error && <p role="alert">{t(error)}</p>}
+    {error && <p role="alert">{diagnostic(error)}</p>}
   </>
 }
 

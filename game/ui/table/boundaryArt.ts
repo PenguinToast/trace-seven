@@ -1,3 +1,4 @@
+import { joinMessages, msg } from '../../engine/messages.ts'
 import { type Artwork } from '../cards/artwork.ts'
 import type { Brief } from '../../protocol.ts'
 import { jobNames, raid, raidCount, type Heist } from '../../heist/model.ts'
@@ -22,12 +23,12 @@ export function identityArt(face: Face, cardArt: Artwork) {
 export const identityLabel = (face: Face) => identityName(title(face))
 
 export const heistStage = (h: Heist) =>
-  h.job === 'hq' ? 'Finale' : 'Raid ' + h.stage + ' / ' + raidCount(h)
+  h.job === 'hq' ? msg('Finale') : msg('Raid {0} / {1}', h.stage, raidCount(h))
 
 export function boundaryHeading(b: Brief, chapter?: Chapter) {
-  if (chapter) return 'Chapter ' + b.chapter + ' · ' + chapter.title
-  if (!b.heist) return b.room ? 'Multiplayer' : 'Skirmish'
+  if (chapter) return msg('Chapter {0} · {1}', b.chapter!, msg(chapter.title))
+  if (!b.heist) return msg(b.room ? 'Multiplayer' : 'Skirmish')
   const h = b.heist
   const site = raid(h)
-  return heistStage(h) + ' · ' + (site ? missionName(site) : jobNames[h.job])
+  return joinMessages([heistStage(h), msg(site ? missionName(site) : jobNames[h.job])])
 }

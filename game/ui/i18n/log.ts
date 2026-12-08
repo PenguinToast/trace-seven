@@ -1,53 +1,82 @@
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
-import type { Message } from '../../engine/messages.ts'
+import { cardReference, type Message } from '../../engine/messages.ts'
 import type { Language } from './translator.ts'
+
+export type MessagePart = LogPart & { server?: string }
 
 const emphasis = new Set<LogPart['kind']>(['server', 'credits', 'clicks', 'counter', 'tags', 'damage', 'points'])
 
-// Translate the template before placing its slots. A card title, number or
-// player-provided literal can never become a template or another card link.
-export function displayLog(entry: StructuredLog, language: { translate: Language['translate']; title: (part: LogPart) => string },
-  systems?: ReadonlyMap<string, string>): LogPart[] {
-  const parts: LogPart[] = []
-  const prose = (text: string) => { if (text) parts.push({ kind: 'text', text }) }
-  function append(message: Message) {
+// Walk the translated template once. Inserted labels and nodes are opaque.
+export function placeSlots(template: string, text: (part: string) => void, slot: (key: string) => void) {
+  let start = 0
+  for (const hit of template.matchAll(/\{(\w+)\}/g)) {
+    if (start < hit.index) text(template.slice(start, hit.index))
+    slot(hit[1])
+    start = hit.index + hit[0].length
+  }
+  if (start < template.length) text(template.slice(start))
+}
+
+// Plain labels, board links and log entries use the same localized slot order.
+// Keep disclosed references attached to their text. A literal argument never
+// goes through name lookup, even if it matches a card in the chosen language.
+export function messageParts(message: Message, lookup: (key: string, args?: Message['args']) => string,
+  title: (part: LogPart) => string, name: (canonical: string) => string | undefined,
+  systems?: ReadonlyMap<string, string>): MessagePart[] {
+  const parts: MessagePart[] = []
+  function prose(text: string, kind: LogPart['kind']) {
+    if (!text) return
+    const last = parts.at(-1)
+    if (last?.kind === kind && !last.server) last.text += text
+    else parts.push({ kind, text })
+  }
+  function append(message: Message, kind: LogPart['kind']) {
     const { key, args } = message
-    if (!args || key === '@legacy') return prose(language.translate(message))
+    if (!args) {
+      const text = lookup(key)
+      if (key === 'HQ' || key === 'R&D' || key === 'Archives') parts.push({ kind: 'server', server: key, text })
+      else prose(text, kind)
+      return
+    }
+    if (key === '@legacy') return prose(String(args[0]), kind)
     if (key === '@card') {
       const text = String(args[0])
       const system = systems?.get(text)
-      const part: LogPart | undefined = system ? { kind: 'card', id: system, text } : namedCard(text)
-      if (part) parts.push({ ...part, text: language.title(part) })
-      else prose(language.translate({ key: text }))
+      const ref = args.id !== undefined ? cardReference(message)
+        : system ? { id: system, text } : namedCard(text)
+      if (ref) {
+        const part: MessagePart = { ...ref, kind: 'card' }
+        part.text = title(part)
+        parts.push(part)
+      } else prose(name(text) ?? text, kind)
       return
     }
     if (key === '@join') {
       for (let i = 0; Object.hasOwn(args, i); i++) {
-        if (i) prose(String(args.separator))
-        append(args[i] as Message)
+        if (i) prose(String(args.separator), kind)
+        append(args[i] as Message, kind)
       }
       return
     }
-    let template = language.translate({ key })
-    // A corrupt or stale language pack must not drop a price or repeat a link.
-    const slots = new Set(Object.keys(args))
-    for (const hit of template.matchAll(/\{(\w+)\}/g)) {
-      if (!slots.delete(hit[1])) { template = key; break }
+    // The catalog has already checked that translations preserve every slot.
+    const template = lookup(key, args)
+    if (key === 'Server {n}' && /^\d+$/.test(String(args.n))) {
+      parts.push({ kind: 'server', server: 'Server ' + args.n, text: template.replace('{n}', String(args.n)) })
+      return
     }
-    if (slots.size) template = key
-    let start = 0
-    for (const hit of template.matchAll(/\{(\w+)\}/g)) {
-      prose(template.slice(start, hit.index))
-      const slot = args[hit[1]]
-      const kind = hit[1].replace(/\d+$/, '') as LogPart['kind']
-      if (typeof slot === 'object' && slot.key === '{counter}') append(slot)
-      else if (emphasis.has(kind)) parts.push({ kind, text: typeof slot === 'object' ? language.translate(slot) : String(slot) })
-      else if (typeof slot === 'object') append(slot)
-      else prose(String(slot))
-      start = hit.index + hit[0].length
-    }
-    prose(template.slice(start))
+    placeSlots(template, text => prose(text, kind), field => {
+      const slot = args[field]
+      const role = field.replace(/\d+$/, '') as LogPart['kind']
+      const style = emphasis.has(role) ? role : kind
+      if (typeof slot === 'object') append(slot, style)
+      else prose(slot === undefined ? '{' + field + '}' : String(slot), style)
+    })
   }
-  append(entry.message)
+  append(message, 'text')
   return parts
+}
+
+export function displayLog(entry: StructuredLog, language: Pick<Language, 'parts'>,
+  systems?: ReadonlyMap<string, string>) {
+  return language.parts(entry.message, systems)
 }

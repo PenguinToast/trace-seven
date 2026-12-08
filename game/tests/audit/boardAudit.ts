@@ -42,7 +42,7 @@ export function checkBoardDetails(previous: View, view: View, rows: ChangeRow[])
   for (const event of events) {
     if (event.kind !== 'trash') continue
     const line = eventMessage(view, event)!
-    const name = event.id ? msg('Trashed {0}', cardName(cards[event.id].title)) : line.message
+    const name = event.id ? msg('Trashed {0}', cardName(cards[event.id])) : line.message
     const detail = event.removed ? joinMessages([name, msg('Removed from game')]) : name
     const trash = rows.filter(r => r.logAt === event.at && r.side === event.side &&
       (r.logMessage || r.labelMessage?.key === detail.key) && !r.deltas.length)

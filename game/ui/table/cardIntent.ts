@@ -1,5 +1,5 @@
-import { cardName, english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
-import { title } from '../cards/names.ts'
+import { english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
+import { titleMessage } from '../cards/names.ts'
 import type { Action, BreakQuote, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
 import { abilityMessage, corpShortcut, isCardPick } from './board.ts'
@@ -134,7 +134,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   }
   if (only?.kind === 'trash-resource') return {
     badge: english(cardActionMessage(only)), badgeMessage: cardActionMessage(only), trash: true, ...describe(msg('{0} · Review before paying', joinMessages([
-      msg('Trash {0}', cardName(title(f))), named('{n} click', { n: 1 }), msg('{0}', priceLabel(only)),
+      msg('Trash {0}', titleMessage(f)), named('{n} click', { n: 1 }), msg('{0}', priceLabel(only)),
     ]))),
   }
   if (only?.kind === 'play' && !only.server && (ctx.inHand || ctx.fromPile)) {

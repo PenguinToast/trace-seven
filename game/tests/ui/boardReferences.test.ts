@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cardName, english, msg } from '../../engine/messages.ts'
+import { language } from '../../ui/i18n/translator.ts'
+import german from '../../data/languages/de.json' with { type: 'json' }
 import { boardReferences } from '../../ui/table/boardReferences.ts'
 import { activate, add, exercise, fixture, install, run } from '../rulings/corpRulingsHelpers.ts'
 
@@ -45,7 +48,7 @@ test('a lesson links full names and server numbers only where the seat can see t
   assert.deepEqual(mentions('runner'), publicNames)
   assert.deepEqual(mentions('corp'), [...publicNames, ['Tomorrow’s Headline', agenda.uid]])
   const fr = boardReferences(g.project('runner'), undefined, false, {
-    t: s => s.replace('Server', 'Serveur'),
+    translate: m => english(m).replace('Server', 'Serveur'),
     title: f => f.id === g.runner.identity.id ? 'Le Catalyseur' : 'Carte cachée',
   })
   assert.equal(fr.find('Le Catalyseur')?.copies[0].uid, g.runner.identity.uid)
@@ -68,4 +71,23 @@ test('localized instructions can touch a board name without matching inside othe
   assert.deepEqual(hits('corp'), ['HQ', 'Whitespace', 'Server 1'])
   activate(g, ice)
   assert.deepEqual(hits('runner'), hits('corp'))
+})
+
+test('identical printed names preserve structured links without guessing in prose or exposing hidden cards', () => {
+  const g = fixture()
+  const image = add(g, 'complete_image')
+  const picture = add(g, 'bigger_picture')
+  const de = language('de', german)
+  const refs = boardReferences(g.project('corp'), image.uid, false, de)
+  const other = boardReferences(g.project('runner'), undefined, false, de)
+  for (const p of [image, picture]) {
+    const action = msg('Play {0}', cardName(p.card))
+    const [part] = de.parts(action)
+    assert.equal(part.text, 'Gesamtbild')
+    assert.equal(refs.resolve(part)?.copies[0].uid, p.uid)
+    assert.equal(other.resolve(part), undefined)
+    assert.equal(refs.split(de.translate(action)).some(p => p.ref), false)
+  }
+  for (const part of de.parts(msg('Play {0}', image.card.title)))
+    assert.equal(refs.resolve(part), undefined)
 })

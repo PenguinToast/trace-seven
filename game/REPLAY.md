@@ -8,7 +8,7 @@ New finished views carry an optional `winCondition` code alongside the recorded 
 
 A new board with `receipts` links resource changes, board effects and fired ice instructions to the viewer’s own transcript. For example, two identical payments can belong to different actions. Playback cannot reconstruct that distinction from the balances alone. A number identifies a visible entry, while a separate resource change records why it has no parent. Private lines never advance another viewer’s count. Recovery reads the links from these same boards.
 
-The browser decides which entries to combine, how to label subtotals and which details to expand. These choices stay out of recordings. Older downloaded files remain readable. The database can backfill links on retained v3 recordings without changing any moves or rerunning the game during playback.
+The browser decides which entries to combine, how to label subtotals and which details to expand. These choices stay out of recordings. Older downloaded files remain readable. The log omits unlinked legacy resource details and shows unlinked ice instructions separately. The [match log audit](CHECKS.md#match-log-ownership-checks) checks attribution in new games.
 
 **Rejoining a table** · The [live log](ui/table/useLiveLog.ts) starts with the last 64 recorded steps and the preceding board for context. The [server](server/history.ts) checks the branch and viewer on every request and sends only that perspective, without moves, menus, decklists or deck order. The browser uses the same projection as replay and retains the resulting lines and details. It loads earlier pages when the full log opens or when the recent steps contain fewer than 12 lines. New moves append locally while history loads. If an update skips moves, the hidden log marks unread activity and suppresses the incomplete preview. In a replay with both hands visible, the selected seat determines which draws you can inspect throughout the log, including after a seek or board flip.
 
@@ -67,26 +67,7 @@ Each player has one link per game. Any signed-in player with it can watch and do
 
 The live match stores the seat and earliest eligible parent for an instant rewind. Each decision either extends that seat’s window, starts a new one for the other seat or closes it when information is revealed. The server checks the selected parent against the active branch. Reversing an opponent’s response by agreement or seeing them undo it cannot reopen your earlier window. The multiplayer notice contains only the initiating side, number of decisions, restored turn and branch. Neither the window nor the notice is part of an exported replay.
 
-## Backfilling v3 log attribution
-
-Run the [maintenance command](server/migrateReceipts.ts) after **every serving replica** supports the recording cache counter. Keep an untouched backup and test the dry run on a restored copy first. The command reads `DATABASE_URL` and is included in the game image. From the game directory, use the following sequence.
-
-1. Run `bun server/migrateReceipts.ts` to check all retained positions, including pinned forks. Review the proposed counts and investigate any blocked games before applying.
-2. Run `bun server/migrateReceipts.ts --apply` to commit each verified match atomically. A concurrent update makes that candidate stale. Rerun to retry it.
-3. Repeat the dry run and check that `changed`, `stale` and `blocked` are zero. Run `bun server/checkSaves.ts` to verify live and rewindable positions.
-
-The tool verifies each original checksum and audience mask. It tries legal choices from the stored parent and accepts links only when all matching choices agree in every recorded perspective. For discards, selections, ordering and installs it uses physical copies identified in the acting seat’s recorded move. An install with no removals may mean “keep everything” or may open a replacement prompt. The tool tries both when legal.
-
-Two historical differences are allowed only during this comparison. A Runner board may predate the list of successful central runs. A log template’s numeric `n` parameter may have been stored as the same decimal string, provided the template, remaining structure and rendered English still match. The tool keeps the original board, amounts, source identities, event order and transcript. Playback never needs these compatibility rules.
-
-Review the JSON summary after every pass, including reruns.
-
-- `upgraded` counts positions that gained attribution support. `attributed` counts numeric resource and ice instruction links across perspectives. `frames` also counts child deltas rebased onto an updated parent.
-- `skipped` groups positions by reason. A `preference` has no action to annotate. All other skips count toward `unresolved`. These include unsupported inputs, no matching choice, invalid plans, a different board, conflicting links or an incompatible rules position. Their original facts remain eligible for a future retry.
-- `expired` counts retained results whose recordings were intentionally removed. A missing active head, damaged frame or broken branch blocks the whole match. `blockedIds` identifies those matches without printing private positions. A stale candidate contributes no position totals.
-- Exit 0 means no outstanding gaps. Exit 1 means there are unresolved positions, blocked games or stale candidates. A partial apply can commit verified links and still exit 1. Compare the remaining reasons and counts with the approved preview. Repeating an unchanged run does not resolve historical differences. Exit 2 indicates a command or database failure.
-
-Only the changed frame bytes and a private `recordingEpoch` on the match are written. Replicas drop their cached game and incremental log bases when that counter changes. The migration retains original rule snapshots, history, branch IDs, report pins and access grants. Already cleared frames stay empty. An interrupted run can resume with the same command.
+A rewrite of retained frames must increment the match’s private `recordingEpoch` in the same transaction. This [invalidates cached games and log readers](tests/server/recordingEpoch.test.ts) even if the branch and head stay the same.
 
 ## Resuming a live match
 
@@ -244,7 +225,9 @@ The [v3 format](protocol.ts) pairs each play with its visible result. The header
 
 The [legacy reader](engine/promoteReplay.ts) fills missing messages from each perspective’s own text. Unknown wording survives once as an explicit `@legacy` message and may still appear in English. The compact reader rejects competing captions and checks the shape of message arguments before interpolation. Reading a saved position or importing an old file makes no persistent changes.
 
-The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. In a both-seats replay, the move identifies the acting player even when the board faces the other side. An abbreviated or ambiguous choice keeps its original wording. Re-export a downloaded tape to keep the upgraded messages in the file.
+The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) in previously promoted recordings. It uses the action or log entry where the words appeared. For example, it can translate an old breaker price written as “2 cr” while preserving that spelling in English. For a downloaded tape with a grouped decision, the reader uses only options visible to the acting player in the preceding recorded position. In a both-seats replay, the move identifies the acting player even when the board faces the other side. An abbreviated or ambiguous choice keeps its original wording. The v3 reader also upgrades marked historical captions on load, before rendering or seeking. Literal arguments are never reparsed. Re-export as JSON to keep the upgraded messages in the file. The original compressed server response, when offered, retains its original bytes.
+
+A card message normally carries the disclosed English title. Titles shared with Heist systems also carry the public catalog design and, where applicable, the face. The reader checks that they match the title and rejects extra fields such as copy handles. Older title-only messages remain readable, though a missing design can be ambiguous.
 
 When the server exports a selection or a trigger order, it preserves the whole recorded choice for viewers allowed to see it. The first action alone does not describe the move.
 
@@ -262,6 +245,8 @@ This build reads and writes only v3 positions. A fresh database needs no recordi
 The live database requires release 184 or later. These builds always write v3. Release 183 can start new games in v2 when it sees a replica without the old reader marker. Use it only for the [offline conversion](#upgrading-stored-recordings). All serving replicas still hold the shared PostgreSQL maintenance lock.
 
 The current server checks the saved position and pending rules in either direction across releases. Release numbers order deployments. A compatible rollback may advance the match using its installed rules, including any older behavior for unresolved effects. During overlap, either replica can handle a move. Run the [save preflight](#checking-an-update) on the target build and drain the outgoing build promptly when changing rules.
+
+Builds preceding the shared-title card messages can reject new positions and downloads that contain these slots. Refresh older browsers and use a build that accepts these slots for rollback after they have been written. The v3 format number alone does not establish compatibility.
 
 Release 184 accepts saves without a release number. A rollback to 184 can add `rulesRelease` again. Newer releases ignore that field.
 

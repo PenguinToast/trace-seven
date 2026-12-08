@@ -1,6 +1,4 @@
 import { joinMessages, msg, type Message } from '../../engine/messages.ts'
-import { displayLog } from '../i18n/log.ts'
-import { legacyLog } from '../../engine/legacyLog.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
@@ -38,7 +36,8 @@ function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined,
 function decision(p: HistoryPoint, side: Side, language: Language) {
   const { t } = language
   if (p.side === side) return richText(language.label(p))
-  return p.event ? richText(t('Result') + ' · ' + displayLog(p.eventMessage ?? legacyLog(p.event), language).map(part => part.text).join('')) : t('Decision hidden')
+  const event = p.eventMessage ? language.translate(p.eventMessage.message) : p.event
+  return event ? richText(t('Result') + ' · ' + event) : t('Decision hidden')
 }
 
 function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: Message }) {
@@ -128,7 +127,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     // remains actionable on reconnect even if detailed history fails to load.
     const parts = r.contextMessages
     const context = parts ? translate(at >= 0 ? parts.board : joinMessages([parts.distance, parts.board]))
-      : r.context && language.caption(r.context)
+      : r.context
     return (
       <section className="proposal">
         <div className="proposalReview">

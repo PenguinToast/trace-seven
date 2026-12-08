@@ -10824,5 +10824,21 @@
   "Runner puts {card} on the bottom of {server}": "Le Runner place {card} sous {server}",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Le journal de partie indique désormais quand des cartes reviennent des Archives au HQ, quels effets placent des pions et quand vous gagnez des accès supplémentaires.",
   "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Après la reconnexion, dépliez les entrées précédentes du journal de partie pour consulter les paiements, les pioches et les routines neutralisées.",
-  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "Dans les replays où les deux mains sont visibles, retournez le plateau pour examiner les cartes piochées par chaque joueur en parcourant la partie pas à pas."
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "Dans les replays où les deux mains sont visibles, retournez le plateau pour examiner les cartes piochées par chaque joueur en parcourant la partie pas à pas.",
+  "Trash {0} cards from HQ": "Effacer {0} cartes de HQ",
+  "Trash {0} cards from your grip": "Effacer {0} cartes de votre main",
+  "Trash up to {0} cards from your grip": "Effacer jusqu’à {0} cartes de votre main",
+  "Trash any number of cards from your grip": "Effacer autant de cartes de votre main que vous le souhaitez",
+  "The Corp scored and gets {system} in the finale.": "La Corpo a finalisé le projet et recevra {system} en finale.",
+  "If the Corp wins this raid, it gets {system} in the finale.": "Si la Corpo remporte ce raid, elle recevra {system} en finale.",
+  "If the Corp wins this raid or scores the project, it gets {system} in the finale.": "Si la Corpo remporte ce raid ou finalise le projet, elle recevra {system} en finale.",
+  "If the Corp wins this raid or scores the agenda, it gets {system} in the finale.": "Si la Corpo remporte ce raid ou finalise le projet, elle recevra {system} en finale.",
+  "Clearer translations": "Des traductions plus claires",
+  "Card prompts, costs, Heist warnings and deck errors are easier to read in your language.": "Les instructions des cartes, les coûts, les avertissements du casse et les erreurs de deck sont plus faciles à lire dans votre langue.",
+  "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "Dans les conseils et les rediffusions, les liens et les détails du journal de partie restent associés aux bonnes cartes. Si une traduction manque, les règles en vigueur s’affichent en anglais.",
+  "Unknown card {0}.": "Carte inconnue : {0}.",
+  "Add a quantity before {0}": "Indiquez une quantité avant {0}",
+  "Check the quantity for {0}.": "Vérifiez la quantité de {0}.",
+  "Radio Hill": "Radio Hill",
+  "Orbit": "Orbite"
 }

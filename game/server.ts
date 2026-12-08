@@ -454,6 +454,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     if (!invalid) report(e)
     send(ws, {
       id: requestId,
+      errorMessage: e instanceof Invalid ? e.detail : undefined,
       error: invalid ? e.message : 'Could not apply this decision. Reopen the saved board.',
     })
   } finally {

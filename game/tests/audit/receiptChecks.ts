@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { checkPool } from './creditAudit.ts'
 import { card, gain, type Message } from '../../engine/logMessages.ts'
 import type { Viewer } from '../../engine/projection.ts'
-import { boardEvents, logWindow, newLogMessages } from '../../logEvents.ts'
+import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import type { ResourceChange, View } from '../../types.ts'
 import type { ChangeRow } from '../../ui/table/changeSummary.ts'
 
@@ -54,9 +54,10 @@ function checkCounters(previous: View, view: View) {
 // edits the board directly, skips decisions or projects the same state twice.
 export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previous?: View) {
   assert.equal(view.receipts, true, 'A live game used legacy placement')
-  const count = view.logCount!
-  const lines = logWindow(view)
-  function parent(at: number) {
+  const { logCount: count, logMessages: lines } = view
+  assert.ok(lines && lines.length === view.log.length, 'Missing structured log')
+  assert.ok(count !== undefined && Number.isSafeInteger(count) && count >= lines.length, 'Invalid log count')
+  const parent = (at: number) => {
     assert.ok(Number.isSafeInteger(at) && at > 0 && at <= count, 'Invalid ' + viewer + ' log owner ' + at)
     // An interrupted resolution may point back beyond the rolling window.
     return lines[at - count + lines.length - 1]
@@ -96,7 +97,7 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
   if (previous) checkCounters(previous, view)
   for (const d of view.resources ?? []) {
     if (typeof d.owner !== 'number') {
-      assert.ok(d.owner, 'Unclassified resource change ' + JSON.stringify(d))
+      assert.ok(d.owner && d.owner !== 'legacy', 'Unclassified resource change ' + JSON.stringify(d))
       continue
     }
     const line = parent(d.owner)
@@ -122,8 +123,8 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
   }
   for (const [at, remainder] of payments) assert.equal(remainder, 0, 'Incorrect funding for ' + parent(at)?.raw)
   for (const cascade of view.cascades ?? []) {
-    if (cascade.owner === 'legacy') continue
-    const line = parent(cascade.owner!)
+    assert.ok(typeof cascade.owner === 'number', 'Missing ice instruction owner for ' + cascade.ice.id)
+    const line = parent(cascade.owner)
     if (line) assert.equal(line.kind, 'ice', 'Instruction attached to ' + line.raw)
   }
   for (const row of rows) {

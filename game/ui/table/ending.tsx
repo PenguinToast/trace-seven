@@ -103,32 +103,29 @@ function cause(v: View, language: Language, lesson?: Exercise): Cause {
     if (!hit) return { message: t('The Runner flatlined. This recording has no detailed outcome. Check the final moves in the match log.') }
     if (hit.kind === 'damage') {
       const cards = language.quantity(hit.grip, 'card')
-      // Keep the highlighted damage inside a sentence whose order the locale controls.
-      const hitText = (sentence: string) => {
-        const [before, after] = sentence.split('{damage}')
-        return <>{before}<b className="fatalAmount" data-damage={hit.type}>{language.translate(damage(hit.amount, hit.type))}</b>{after}</>
-      }
+      const { inline } = language
+      const amount = <b key="damage" className="fatalAmount" data-damage={hit.type}>{language.translate(damage(hit.amount, hit.type))}</b>
       if (lesson && hit.source === 'end_of_the_line') return {
         source: hit.source,
-        message: hitText(t('The Corp removed a tag to play this card. The Runner took {damage} with only {cards} in hand. That’s a flatline. The Corp wins immediately.', { cards })),
+        message: inline('The Corp removed a tag to play this card. The Runner took {damage} with only {cards} in hand. That’s a flatline. The Corp wins immediately.', { damage: amount, cards }),
       }
       if (hit.source === 'orbital_superiority' && hit.tags) {
         const tags = language.translate(tagCount(hit.tags))
-        const trigger = t(runner ? 'You had {tags} when the Corp scored this agenda, triggering {damage}.' :
-          'The Runner had {tags} when the Corp scored this agenda, triggering {damage}.', { tags })
+        const trigger = inline(runner ? 'You had {tags} when the Corp scored this agenda, triggering {damage}.' :
+          'The Runner had {tags} when the Corp scored this agenda, triggering {damage}.', { tags, damage: amount })
         return {
           source: hit.source,
-          message: <>{hitText(trigger)} {hit.grip
+          message: <>{trigger} {hit.grip
             ? t(runner ? 'Your grip held only {cards}.' : 'The Runner’s grip held only {cards}.', { cards })
             : t(runner ? 'Your grip was empty.' : 'The Runner’s grip was empty.')}</>,
         }
       }
       const fatal = hit.grip
-        ? t(runner ? 'You took {damage} with only {cards} in your grip.' : 'The Runner took {damage} with only {cards} in their grip.', { cards })
-        : t(runner ? 'You took {damage} with an empty grip.' : 'The Runner took {damage} with an empty grip.')
+        ? inline(runner ? 'You took {damage} with only {cards} in your grip.' : 'The Runner took {damage} with only {cards} in their grip.', { damage: amount, cards })
+        : inline(runner ? 'You took {damage} with an empty grip.' : 'The Runner took {damage} with an empty grip.', { damage: amount })
       return {
         source: hit.source,
-        message: <>{hitText(fatal)}{!hit.source && ' ' + t('This view doesn’t identify the source.')}</>,
+        message: <>{fatal}{!hit.source && ' ' + t('This view doesn’t identify the source.')}</>,
       }
     }
     if (hit.kind === 'handSize')

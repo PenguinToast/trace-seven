@@ -3,7 +3,7 @@ import { cards } from '../../catalog.ts'
 import { decisionMessage } from '../../decisionLabels.ts'
 import { cardName, english, joinMessages, mentionsCard, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
-import { identityName, title } from '../cards/names.ts'
+import { identityName, title, titleMessage } from '../cards/names.ts'
 import { isCardPick } from './board.ts'
 import { choiceLabels, pickCompletion, pickVerbMessage } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
@@ -70,7 +70,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     }
     const short = shortLabel(a)
     const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&
-      !mentionsCard(a.labelMessage, cards[a.id].title) ? cardName(cards[a.id].title) : undefined
+      !mentionsCard(a.labelMessage, cards[a.id].title) ? cardName(cards[a.id]) : undefined
     const move = a.dynamic === 'auto-pump-and-break'
       ? line(msg('Break all'), !!priceLabel(a) && msg('{0}', priceLabel(a))) : short ?? decisionMessage(v, a)
     const cost = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? clicks(a.clickCost) : undefined
@@ -80,7 +80,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       : [source && render(source), render(move), detail, cost && render(cost)].filter(Boolean).join(' · ')
     const spoken = a.accessSource ? [render(full(a)), detail].filter(Boolean).join(' · ')
       : (a.kind === 'expend' || a.answer !== undefined) && short ? render(short) : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
-      ? render(line(msg('Trash {0}', cardName(title(chosen))), clicks(1), msg('{0}', priceLabel(a))))
+      ? render(line(msg('Trash {0}', titleMessage(chosen)), clicks(1), msg('{0}', priceLabel(a))))
       : short && !detail && a.mode !== 'decline' ? render(line(isCardPick(a) && short, full(a), cost)) : label
     return { label, spoken }
   }

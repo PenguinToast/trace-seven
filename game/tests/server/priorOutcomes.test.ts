@@ -73,9 +73,16 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       delete change.activation
     }
     for (const cascade of restored.cascades ?? []) delete cascade.owner
-    hash.update(JSON.stringify([actor, menu, index, packBoard(restored)], (_key, value) =>
-      value && typeof value === 'object' && !Array.isArray(value)
-        ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value))
+    hash.update(JSON.stringify([actor, menu, index, packBoard(restored)], (_key, value) => {
+      // The Warehouse prize now names its public printing. Check it before
+      // comparing the title-only representation in the original oracle.
+      if (heist && value?.key === '@card' && value.args[0] === 'Switchboard') {
+        assert.deepEqual(value.args, { 0: 'Switchboard', id: 'heist_agenda_switchboard' })
+        value = { ...value, args: { 0: value.args[0] } }
+      }
+      return value && typeof value === 'object' && !Array.isArray(value)
+        ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value
+    }))
     game.apply(actor, game.wireKey(index))
     previous = actor
   }

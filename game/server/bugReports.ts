@@ -1,3 +1,4 @@
+import { msg } from '../engine/messages.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import type { Client } from 'pg'
 import { readStored } from './boardStorage.ts'
@@ -79,7 +80,7 @@ export async function submitBugReport(db: Client, owner: string, fields: Fields)
   check(build === undefined || (typeof build === 'string' && /^[0-9a-f]{64}$/.test(build)))
   check(typeof fields.description === 'string')
   const description = fields.description.trim().replace(/\r\n?/g, '\n')
-  check(description.length && description.length <= bugTextLimit, 'Enter a description of 1 to ' + bugTextLimit + ' characters.')
+  check(description.length && description.length <= bugTextLimit, msg('Enter a description of 1 to {0} characters.', bugTextLimit))
   check(plain(description, bugTextLimit, true), 'The description contains unsupported characters. Try typing it again.')
 
   // Serialize just this player's reports across pods. Use a distinct

@@ -7,7 +7,7 @@ import type { BreakPlan, BreakQuote } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece, Run, Value } from './api.ts'
 import { canBreak as canUseTool, choiceValue } from './api.ts'
-import { action, def, priced, title } from './pieces.ts'
+import { action, def, priced } from './pieces.ts'
 
 // Rank the private menu without deleting a legal activation.
 export function rankPumps(g: Game, all: Option[], encounter: boolean) {
@@ -372,7 +372,7 @@ export function breakers(g: Match): Option[] {
       const total = spend + Math.ceil(left / breaks) * breakCost
       if (left <= max && money >= total)
         opts.push({
-          ...priced(action('dynamic-ability', msg('Fully break {0}', cardName(title(ice))), p, quick), total),
+          ...priced(action('dynamic-ability', msg('Fully break {0}', cardName(ice.card)), p, quick), total),
           dynamic: 'auto-pump-and-break',
         })
       if (diff <= 0)

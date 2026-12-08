@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { registry } from '../../engine/api.ts'
+import { heistCards } from '../../heist/physical.ts'
 import { cards } from '../../catalog.ts'
 import { card, credits, msg, namedCard, type StructuredLog } from '../../engine/logMessages.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
@@ -116,16 +117,21 @@ export function checkPool(view: View, parent: (at: number) => StructuredLog | un
     assert.deepEqual(caption.amount, credits(Math.abs(d.amount)), error)
     if (caption.system) {
       assert.ok(typeof caption.source === 'object', error)
-      assert.deepEqual(caption.source, caption.source.key === '@card' ? card(d.source) : msg(d.source), error)
+      if (caption.source.key === '@card') {
+        const system = heistCards.find(c => c.title === d.source && c.id.startsWith(d.side === 'corp' ? 'heist_upgrade_' : 'heist_hardware_'))
+        assert.ok(system, error)
+        assert.equal(line.side, d.side, error)
+        assert.deepEqual(caption.source, card(system), error)
+      } else assert.deepEqual(caption.source, msg(d.source), error)
       assert.equal(d.sourceId, undefined, error)
       assert.deepEqual(d.sourceMessage, msg(d.source), error)
     } else {
       assert.equal(line.side, d.side, error)
       assert.equal(line.kind, 'economy', error)
       if (caption.source) {
-        assert.deepEqual(caption.source, card(d.source), error)
+        assert.ok(d.sourceId && cards[d.sourceId]?.title === d.source, error)
+        assert.deepEqual(caption.source, card(cards[d.sourceId]), error)
         assert.deepEqual(d.sourceMessage, caption.source, error)
-        assert.ok(d.sourceId && namedCard(d.source)?.id === d.sourceId, error)
       } else {
         assert.equal(d.amount, 1, error)
         assert.equal(d.source, 'Gain credit', error)

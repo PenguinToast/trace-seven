@@ -1,4 +1,4 @@
-import { cardName, english, joinMessages, msg, named, validMessageData, creditMessage, type Message } from './messages.ts'
+import { cardName, english, joinMessages, msg, named, validMessageData, creditMessage, type CardTitle, type Message } from './messages.ts'
 import { cards } from '../catalog.ts'
 import type { DamageType, Side } from '../types.ts'
 
@@ -23,8 +23,8 @@ export type StructuredLog = Omit<LogEvent, 'parts'> & {
   turn?: number
 }
 
-// Resolve links only from the printed name this seat already received. Never
-// use a card's present position, private handle or the other seat's view.
+// Unambiguous constructed titles and older records resolve by printed name.
+// Never use a private handle, current board position or another seat's view.
 const names = new Map<string, LogPart>()
 for (const card of Object.values(cards)) {
   names.set(card.title, { kind: 'card', text: card.title, id: card.id })
@@ -43,8 +43,8 @@ export const event = (...clauses: Clause[]) => line(undefined, 'other', ...claus
 export const corp = (...clauses: Clause[]) => line('corp', 'other', ...clauses)
 export const runner = (...clauses: Clause[]) => line('runner', 'other', ...clauses)
 export const run = (...clauses: Clause[]) => line('runner', 'run', ...clauses)
-export function source(title: string, ...clauses: Clause[]) {
-  const id = namedCard(title)?.id
+export function source(title: string | CardTitle, ...clauses: Clause[]) {
+  const id = typeof title === 'string' ? namedCard(title)?.id : title.id
   const c = id && cards[id]
   return line(c ? c.side : undefined, c && c.type === 'ice' ? 'ice' : 'other', cardName(title), ...clauses)
 }
@@ -67,7 +67,7 @@ export function amount(kind: 'credits' | 'points' | 'clicks' | 'counter', value:
     case 'counter': return named('{counter}', { counter: value })
   }
 }
-export const list = (titles: string[], separator = ', ') => joinMessages(titles.map(cardName), separator)
+export const list = (titles: (string | CardTitle)[], separator = ', ') => joinMessages(titles.map(cardName), separator)
 export const server = (site: { id: string; label: string }) =>
   site.id.startsWith('remote') ? named('Server {n}', { n: Number(site.id.slice(6)) }) : msg(site.label)
 export const credits = (n: number, stealth = false) => creditMessage(n, stealth ? 'stealth' : undefined)
@@ -97,8 +97,7 @@ export function changeClicks(side: Side, n: number, next = false) {
     : n > 0 ? 'Runner gains {clicks}' : 'Runner loses {clicks}', args)
 }
 
-// External tapes cannot supply arbitrary link IDs or faces. Only the public
-// name is carried over the wire, and the display resolves it from the catalog.
+// Explicit public card references must match a catalog title and face.
 export function validLog(value: unknown, raw: string): value is StructuredLog {
   if (!value || typeof value !== 'object') return false
   const entry = value as StructuredLog

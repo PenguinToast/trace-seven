@@ -9,7 +9,7 @@ import { breakers, outsidePumps, rankPumps, checkBreakerActivation } from './bre
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
 import type { Stop } from './timing.ts'
-import { action, def, priced, printed, title } from './pieces.ts'
+import { action, def, priced, printed } from './pieces.ts'
 import { canRez, rezFee } from './rez.ts'
 import { poolAfter } from './payments.ts'
 import { purge } from './purge.ts'
@@ -141,7 +141,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       const cost = g.playCost(p)
       if (g.canPlay(p)) {
         const clicks = 1 + g.extraClicks(p)
-        const play = priced(action('play', msg('Play {0}', cardName(title(p))), p, () => g.operation(p, cost)), d.variableCost ? null : cost)
+        const play = priced(action('play', msg('Play {0}', cardName(p.card)), p, () => g.operation(p, cost)), d.variableCost ? null : cost)
         if (d.play?.runTargets) play.runTargets = d.play.runTargets(g, clicks, cost, d.blanksIdentities)
         addPlay(play, clicks)
       }
@@ -176,7 +176,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       if (g.money(side, 'advance', p) >= 1)
         if (p.card.type === 'agenda' || def(p).advanceable)
           add(
-            priced(action('advance', msg('Advance {0}', cardName(title(p))), p, function* () {
+            priced(action('advance', msg('Advance {0}', cardName(p.card)), p, function* () {
               return yield* basicCost.resolve({ g, p, kind: 'advance' }, g.payments.advance(g, p))
             }), 1),
           )
@@ -184,7 +184,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       for (const p of g.rig.filter((t) => printed(t)?.type === 'resource')) {
         const trashFromHQ = g.mod('trashResource', p)
         if (pl.hand.length < trashFromHQ) continue
-        const trash = action('trash-resource', msg('Trash {0}', cardName(title(p))), p, function* () {
+        const trash = action('trash-resource', msg('Trash {0}', cardName(p.card)), p, function* () {
           return yield* basicCost.resolve({ g, p, kind: 'trash-resource' }, g.fund(side, 2, { receipt: 'included' }))
         })
         if (trashFromHQ) trash.trashFromHQ = trashFromHQ
@@ -209,7 +209,7 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
     if (!data.payer) throw Error('Missing advancement payment')
     p.marks.lastAdvance = g.serial
     g.placeAdvancement(p, 1, data.payer, 'included')
-    const entry = g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: 1 }, L.corp(p.rezzed ? L.text('Corp advances {card}', { card: L.card(title(p)) })
+    const entry = g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: 1 }, L.corp(p.rezzed ? L.text('Corp advances {card}', { card: L.card(p.card) })
       : L.text('Corp advances {server}', { server: g.hiddenMessage(p) })))
     g.resources.claim(entry, 'advance', p)
     return yield* g.emit('advance', p)
@@ -252,12 +252,12 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
           (phase === 'approach-ice' && g.run?.ice === p)) &&
         canRez(g, p)
       ) {
-        const rez = priced(action('rez', msg('Rez {0}', cardName(title(p))), p, () => g.rez(p)), rezFee(g, p))
+        const rez = priced(action('rez', msg('Rez {0}', cardName(p.card)), p, () => g.rez(p)), rezFee(g, p))
         rez[sourcePiece] = p
         all.push(rez)
       }
       if (allowScore && g.canScore(p))
-        all.push(action('score', msg('Score {0}', cardName(title(p))), p, () => g.agenda(p, 'corp')))
+        all.push(action('score', msg('Score {0}', cardName(p.card)), p, () => g.agenda(p, 'corp')))
     }
   for (const p of g.activeCards()) {
     for (const a of def(p).abilities?.(g, p, side, phase) ?? [])

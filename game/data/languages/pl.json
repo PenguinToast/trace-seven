@@ -10844,5 +10844,20 @@
   "Runner puts {card} on the bottom of {server}": "Runner kładzie {card} na spodzie {server}",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Dziennik gry pokazuje teraz, kiedy karty wracają z Archiwów do HQ, które efekty umieszczają znaczniki i kiedy zyskujesz dodatkowe dostępy.",
   "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Po ponownym połączeniu rozwiń wcześniejsze wpisy w dzienniku gry, aby zobaczyć płatności, dobieranie kart i złamane podprogramy.",
-  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "W powtórkach z widocznymi rękami obu graczy możesz obracać planszę i sprawdzać ruch po ruchu, jakie karty dobierał każdy z graczy."
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "W powtórkach z widocznymi rękami obu graczy możesz obracać planszę i sprawdzać ruch po ruchu, jakie karty dobierał każdy z graczy.",
+  "Trash {0} cards from HQ": "Skasuj karty z HQ (dokładnie {0})",
+  "Trash {0} cards from your grip": "Skasuj karty ze swojego gripu (dokładnie {0})",
+  "Trash up to {0} cards from your grip": "Skasuj do {0} kart ze swojego gripu",
+  "Trash any number of cards from your grip": "Skasuj dowolną liczbę kart ze swojego gripu",
+  "The Corp scored and gets {system} in the finale.": "Korp zapunktował i w finale otrzyma {system}.",
+  "If the Corp wins this raid, it gets {system} in the finale.": "Jeśli Korp wygra ten najazd, w finale otrzyma {system}.",
+  "If the Corp wins this raid or scores the project, it gets {system} in the finale.": "Jeśli Korp wygra ten najazd lub zapunktuje projekt, w finale otrzyma {system}.",
+  "If the Corp wins this raid or scores the agenda, it gets {system} in the finale.": "Jeśli Korp wygra ten najazd lub zapunktuje projekt, w finale otrzyma {system}.",
+  "Clearer translations": "Czytelniejsze tłumaczenia",
+  "Card prompts, costs, Heist warnings and deck errors are easier to read in your language.": "Polecenia podczas wybierania kart, koszty, ostrzeżenia w napadzie i błędy talii są czytelniejsze w wybranym języku.",
+  "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "W poradach i powtórkach odnośniki i szczegóły dziennika rozgrywki pozostają przypisane do właściwych kart. Jeśli brakuje tłumaczenia, zobaczysz aktualne zasady po angielsku.",
+  "Unknown card {0}.": "Nieznana karta: {0}.",
+  "Add a quantity before {0}": "Podaj liczbę kopii przed {0}",
+  "Check the quantity for {0}.": "Sprawdź liczbę kopii {0}.",
+  "Radio Hill": "Radio Hill"
 }

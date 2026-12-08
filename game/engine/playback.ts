@@ -1,10 +1,16 @@
+import { MessageError } from './messageError.ts'
 import { isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, type PlaybackTape, type Tape } from '../protocol.ts'
 import type { Face, Player, View } from '../types.ts'
 import { winLabels } from '../outcomes.ts'
 import { english, joinMessages, msg, type Message } from './messages.ts'
 import { moveMessage, validPlaybackMove, type PlaybackMove } from './playbackMove.ts'
 import { applyBoard, boardDelta, playbackFields as fields, type Board } from './playbackDelta.ts'
+import { promoteView, replayCaption } from './promoteReplay.ts'
 import { compactView, restoreView } from './recordedMessages.ts'
+
+export function invalidPosition(move: number) {
+  return new MessageError(msg('Invalid position or unavailable card at move {0}.', move))
+}
 
 const utf8 = new TextEncoder()
 
@@ -73,7 +79,7 @@ export function playbackWriter(
       const board = project()
       const entry = { move: visibleMove(move, perspective), board: boardDelta(previous, board) }
       bytes += utf8.encode(JSON.stringify(entry)).byteLength + 1
-      expanded += boardBytes(board)
+      expanded += utf8.encode(boardJSON(board)).byteLength
       if (bytes > maxReplayBytes || expanded > maxReplayBytes) throw tooLarge()
       tape.steps.push(entry)
       previous = board
@@ -83,8 +89,8 @@ export function playbackWriter(
   return { tape, append }
 }
 
-function boardBytes(board: Board) {
-  return utf8.encode(JSON.stringify({ ...board, actions: [] })).byteLength
+function boardJSON(board: Board) {
+  return JSON.stringify({ ...board, actions: [] })
 }
 
 export function playbackTape(tape: Tape): PlaybackTape {
@@ -127,24 +133,33 @@ export function restorePlayback(file: PlaybackTape, validateBoard?: (board: unkn
         (i === 0) !== (step.move.kind === 'opening') || step.move.kind === 'preference' ||
         (step.move.kind !== 'private' && visibleMove(step.move, perspective) !== step.move))
       throw Error('This replay is missing positions or decisions.')
-    const { board, move } = step
+    const { board } = step
+    let { move } = step
     let view: View
     try {
       previous = applyBoard(previous, board)
       const compact = { ...previous, actions: [] }
       validateBoard?.(compact, i)
-      remaining -= boardBytes(previous)
+      const encoded = boardJSON(previous)
+      remaining -= utf8.encode(encoded).byteLength
       if (remaining < 0) throw Error()
       // restoreView expands labels in place. The next patch must still
       // see compact values, including for unchanged nested card arrays.
       view = restoreView(structuredClone(compact))
+      // Reuse the size check to skip historical vocabulary on current
+      // boards. Never modify the compact board used by the next delta.
+      if (encoded.includes('"key":"@legacy"')) promoteView(view)
     } catch {
       if (remaining < 0) throw Error('Replay exceeds 32 MiB.')
-      throw Error('Invalid position or unavailable card at move ' + i + '.')
+      throw invalidPosition(i)
     }
     if (perspective !== 'omni' && (view.side !== perspective || view.corp.deckOrder || view.runner.deckOrder))
       throw Error('The positions do not match the replay perspective.')
     if (view.winCondition && !view.reason) view.reason = winLabels[view.winCondition]
+    if (move.kind === 'legacy') {
+      const message = replayCaption(english(move.message), move.message)
+      if (message !== move.message) move = { ...move, message }
+    }
     views.push(view)
     moves.push(move)
     decisionMessages.push(scopedMessage(move))

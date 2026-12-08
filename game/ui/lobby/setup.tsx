@@ -3,6 +3,8 @@ import { useLanguage } from '../i18n/language.tsx'
 import { fixedList } from '../../catalog.ts'
 import { roomTitleLimit, sides, tableName } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
+import type { Message } from '../../engine/messages.ts'
+import { errorMessage } from '../../engine/messageError.ts'
 import { rpc } from '../client.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { defaultFormat, FormatPicker } from '../formatRules.tsx'
@@ -35,7 +37,7 @@ export function CreateRoom({ user, close, enter, online }: {
   close: () => void
   enter: (room: string) => void
 }) {
-  const { t, locale } = useLanguage()
+  const { t, locale, diagnostic } = useLanguage()
   const { name, field } = usePlayer(user)
   const [title, setTitle] = useState('')
   const [side, choose] = useState<Side>('runner')
@@ -55,7 +57,7 @@ export function CreateRoom({ user, close, enter, online }: {
     if (next === 'off' || (next !== 'public' && publicFullInfo)) share('off')
   }
   const [busy, wait] = useState(false)
-  const [error, report] = useState('')
+  const [error, report] = useState<string | Message>('')
   async function create() {
     if (busy || !online) return
     wait(true)
@@ -64,7 +66,7 @@ export function CreateRoom({ user, close, enter, online }: {
         spectators: viewers !== 'off', publicSpectators: !isPublic && viewers === 'public',
         allowSpectatorChat, fullInfo: hidden !== 'off', publicFullInfo }))
     } catch (e) {
-      report((e as Error).message)
+      report(errorMessage(e))
       wait(false)
     }
   }
@@ -145,7 +147,7 @@ export function CreateRoom({ user, close, enter, online }: {
             {!allowSpectatorChat && <span>{t('Chat becomes players-only when the game starts.')}</span>}
           </div>}
         </div>
-        {error && <span role="alert">{t(error)}</span>}
+        {error && <span role="alert">{diagnostic(error)}</span>}
         <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
           {busy ? t('Creating room…') : t('Create as {side}', { side: t(sideName(side)) })} <Glyph name="arrow" />
         </button>

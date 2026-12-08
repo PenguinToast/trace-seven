@@ -10842,5 +10842,20 @@
   "Runner puts {card} on the bottom of {server}": "O Runner coloca {card} no fundo de {server}",
   "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "O registro da partida agora mostra quando as cartas voltam dos Arquivos para o HQ, quais efeitos colocam marcadores e quando você ganha acessos adicionais.",
   "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks.": "Após se reconectar, expanda as entradas anteriores do registro da partida para ver pagamentos, compras de cartas e sub-rotinas quebradas.",
-  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "Nos replays com as duas mãos visíveis, inverta o tabuleiro para conferir as cartas que cada jogador comprou ao rever a partida passo a passo."
+  "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match.": "Nos replays com as duas mãos visíveis, inverta o tabuleiro para conferir as cartas que cada jogador comprou ao rever a partida passo a passo.",
+  "Trash {0} cards from HQ": "Destruir {0} cartas do HQ",
+  "Trash {0} cards from your grip": "Destruir {0} cartas da sua mão",
+  "Trash up to {0} cards from your grip": "Destruir até {0} cartas da sua mão",
+  "Trash any number of cards from your grip": "Destruir quantas cartas quiser da sua mão",
+  "The Corp scored and gets {system} in the finale.": "A Corp pontuou e receberá {system} na final.",
+  "If the Corp wins this raid, it gets {system} in the finale.": "Se a Corp vencer esta incursão, receberá {system} na final.",
+  "If the Corp wins this raid or scores the project, it gets {system} in the finale.": "Se a Corp vencer esta incursão ou pontuar o projeto, receberá {system} na final.",
+  "If the Corp wins this raid or scores the agenda, it gets {system} in the finale.": "Se a Corp vencer esta incursão ou pontuar o projeto, receberá {system} na final.",
+  "Clearer translations": "Traduções mais claras",
+  "Card prompts, costs, Heist warnings and deck errors are easier to read in your language.": "As instruções das cartas, os custos, os avisos dos assaltos e os erros dos baralhos ficaram mais fáceis de ler no seu idioma.",
+  "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "Nas dicas e nos replays, os links e os detalhes do registro da partida continuam associados às cartas certas. Se faltar uma tradução, você verá as regras atuais em inglês.",
+  "Unknown card {0}.": "Carta desconhecida: {0}.",
+  "Add a quantity before {0}": "Indique a quantidade antes de {0}",
+  "Check the quantity for {0}.": "Verifique a quantidade de {0}.",
+  "Radio Hill": "Radio Hill"
 }

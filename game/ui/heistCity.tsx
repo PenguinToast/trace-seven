@@ -1,7 +1,8 @@
+import { raidServer } from './table/raidGoals.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import { useRef, useState } from 'react'
 import { Modal } from './shared.tsx'
-import { beacon, contactIds, network, outpost, serverName, type Contact } from '../heist/contacts.ts'
+import { beacon, contactIds, network, outpost, type Contact } from '../heist/contacts.ts'
 import { contacts, dealSites, featuredSignature, jobNames, recruited, signatures,
   type Collection, type Prep } from '../heist/model.ts'
 import { CardLink, useHeistText } from './heistCards.tsx'
@@ -67,7 +68,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
     .find(attempt => dealSites(attempt, signature, 3, c.citySeed).some(s => pick === 'journalist' ? s.audit : missing.includes(s.loot)))
   const job = pick === 'journalist' ? 'Audit trail' : jobNames[spec.job]
   const hit = pick === 'journalist' ? t('Steal the project, then finish both breaches.') :
-    t('Trash the upgrade in {server} and finish the job.', { server: t(serverName(spec.target)) })
+    t('Trash the upgrade in {server} and finish the job.', { server: raidServer(spec.target, t) })
   const goal = live ? t('Borrow {card} on any route. Only one lender supplies each heist.', { card: kitName(spec.card) }) :
     loan ? t(crew.length ? 'Earn the bonus with a different Runner to open the {facility}.' : 'Earn the bonus with two Runners to open the {facility}.', { facility: t(place.facility) }) :
     joined ? hit : pick === 'journalist' ? t('Publish a stolen project on the Audit trail to meet Vera.') :

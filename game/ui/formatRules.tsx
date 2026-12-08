@@ -1,4 +1,4 @@
-import type { Translate } from './i18n/messages.ts'
+import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useId, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -27,13 +27,13 @@ const summaries: Record<string, string> = {
 const boxes = ['system_gateway', 'core']
 const teaching = Object.keys(summaries).filter(fixedList)
 
-function rules(format: string, t: Translate) {
+function rules(format: string, { t, translate }: Language) {
   const pool = format === 'standard'
     ? 'The main tournament format. Includes the Startup sets plus Ashes, Borealis and Liberation.'
     : format === 'startup'
     ? 'The smaller tournament pool includes System Gateway, Elevation and Vantage Point.'
     : summaries[format]
-  return [pool, ...(banLists[format]?.restrictions ?? [])].map(value => t(value)).join(' ')
+  return [t(pool), ...(banLists[format]?.restrictions ?? []).map(translate)].join(' ')
 }
 
 type FormatChoice = {
@@ -45,7 +45,8 @@ type FormatChoice = {
 }
 
 export function FormatPicker({ format, original, includeFixed, onChange, describe }: FormatChoice) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const id = useId()
   const presets = teaching.filter(k => includeFixed || k === format || k === original)
   const [open, show] = useState(false)
@@ -60,7 +61,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
           onChange(id)
           show(false)
         }}>{t('Use')}</button>}
-      {!grouped && <p>{rules(id, t)}</p>}
+      {!grouped && <p>{rules(id, language)}</p>}
       <FormatRules format={id} />
     </section>
   }
@@ -74,7 +75,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
     </button> : <Readout className={onChange ? 'formatPicker' : 'bare formatLabel'}
       label={label + ' · ' + t(points(format))}
       aria-label={onChange ? t('Change format') + ' · ' + label : label + ' · ' + t('Compare formats')}
-      help={<>{rules(format, t)} {list && t('{n} cards banned.', { n: list.banned.length })}
+      help={<>{rules(format, language)} {list && t('{n} cards banned.', { n: list.banned.length })}
         <span className="formatHint">{t('Select to compare formats.')}</span></>}
       open={() => show(true)}>
       {onChange ? <><span>{label}</span><Glyph name="chevron" /></> : <>{label}<Glyph name="info" /></>}
@@ -119,13 +120,13 @@ export function LegalityBadge({ card, format }: { card: Card; format: string }) 
 }
 
 export function FormatRules({ format }: { format: string }) {
-  const { card: localize, t, locale } = useLanguage()
+  const { card: localize, t, translate, locale } = useLanguage()
   const list = banLists[format]
   const [open, setOpen] = useState(false)
   const [detail, pick] = useState('')
   if (!list) return null
   const view = t('View {n} banned cards', { n: list.banned.length })
-  const name = list.name.replace(/^(Standard Ban List|Startup Balance Update)/, t)
+  const name = translate(list.heading)
   const effective = locale === 'en' ? list.effective
     : new Date(list.effective).toLocaleDateString(locale, { dateStyle: 'medium', timeZone: 'UTC' })
   return (
@@ -140,7 +141,7 @@ export function FormatRules({ format }: { format: string }) {
             <small>{t('Effective {date}', { date: effective })}</small>
             <h2>{name}</h2>
             {list.restrictions.map((rule) => (
-              <p key={rule}>{t(rule)}</p>
+              <p key={rule.key}>{translate(rule)}</p>
             ))}
             <p>
               {t('These cards and identities are banned in {format}.', { format: t(formats[format]) })}{' '}

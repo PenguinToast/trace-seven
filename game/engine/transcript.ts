@@ -2,7 +2,7 @@ import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
 import type { BoardDetail, BoardReceipt, BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
 import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
-import { accessOrigin, title } from './pieces.ts'
+import { accessOrigin } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
 
 // A reference is local to this transcript. Only its viewer's ordinal is
@@ -12,7 +12,7 @@ export type LogRef = Readonly<Record<Viewer, number>>
 type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: string }
 
 function sourceName(source?: string) {
-  const name = source && cards[source]?.title
+  const name = source && cards[source]
   return name ? L.card(name) : undefined
 }
 
@@ -223,7 +223,7 @@ export class Transcript {
     const from = this.origin(pieces[0])
     if (!hideOrigin && (from === 'hand' || from === 'deck' || from === 'discard' || from === 'installed' || from === 'aside')
         && pieces.every(p => this.origin(p) === from)) event.from = from
-    const list = L.list(pieces.map(title))
+    const list = L.list(pieces.map(p => p.card))
     const shown = by ? L.line(side, 'other', L.text('{card} reveals {card2}', { card: L.card(by), card2: list }))
       : L.line(side, 'other', L.text(side === 'corp' ? 'Corp reveals {card}' : 'Runner reveals {card}', { card: list }))
     const entry = this.append(by || capitalized ? shown : L.lower(shown), undefined, event)
@@ -248,7 +248,7 @@ export class Transcript {
     const event = { kind: 'recover' as const, side, ...(source && { source }), ...(revealed && { revealed }) }
     const via = sourceName(source)
     for (const history of this.histories) {
-      const name = revealed || isVisible(history.viewer, card) ? L.card(title(card)) : L.msg('a facedown card')
+      const name = revealed || isVisible(history.viewer, card) ? L.card(card.card) : L.msg('a facedown card')
       const message = side === 'corp'
         ? L.text('Returned {card} from {server} to {server2}', { card: name, server: L.msg('Archives'), server2: L.msg('HQ') })
         : L.text('Returned {card} from the heap to the grip', { card: name })
@@ -268,7 +268,7 @@ export class Transcript {
       return
     }
     if (zone === 'scored' && destination === 'hand') {
-      const name = L.card(title(card))
+      const name = L.card(card.card)
       this.append(L.line(side, 'other', sourceName(source), side === 'corp'
         ? L.text('{card} returned to {server}', { card: name, server: L.msg('HQ') })
         : L.text('{card} returned to the grip', { card: name })))
@@ -336,9 +336,9 @@ export class Transcript {
       // The swap or batch shuffle already has a log entry.
       if (context) history.silent(event)
       else {
-        const via = source && source !== event.id && cards[source]?.title
+        const via = source && source !== event.id && cards[source]
         const ice = card.zone === 'installed' && card.card.type === 'ice'
-        const name = event.id ? L.card(card.card.title)
+        const name = event.id ? L.card(card.card)
           : ice ? L.msg(via ? 'unrezzed ice' : 'Unrezzed ice') : L.msg(via ? 'a facedown card' : 'A facedown card')
         const cause = via ? L.card(via) : undefined
         const message = side === 'corp'
@@ -361,7 +361,7 @@ export class Transcript {
     const text = L.event(L.text('Sabotage {n}', { n: lost.length }),
       !!hq && L.text('{n} from {server}', { n: hq, server: L.msg('HQ') }),
       !!rd && L.text('{n} from {server}', { n: rd, server: L.msg('R&D') }),
-      !!source && L.card(cards[source].title))
+      !!source && L.card(cards[source]))
     for (const history of this.histories)
       history.push(text, history.hasSeatView('corp') ? { ...event, ids } : event)
   }
@@ -384,7 +384,7 @@ export class Transcript {
 
   damage(amount: number, type: DamageType, cards: Piece[], origin?: Origin, fatal?: { grip: number; tags: number }, formula?: DamageFormula) {
     const text = L.line('runner', 'damage', L.text('Runner suffers {damage}', { damage: L.damage(amount, type) }),
-      origin && !origin.audience && L.card(origin.title))
+      origin && !origin.audience && L.card(origin))
     if (!amount) return this.append(text)
     const losses = Object.freeze(cards.map(({ id, uid }) => Object.freeze({ id, uid })))
     const publicLosses = Object.freeze(cards.map(({ id }) => Object.freeze({ id })))

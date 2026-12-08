@@ -93,6 +93,6 @@ export function ChatLog({ label, latest, activity, own, unread, read, children }
       }}>
       {children}
     </div>
-    {!!unread && <button className="chatJump" onClick={jump}>{t(unread + ' new')} <Icon name="down" /></button>}
+    {!!unread && <button className="chatJump" onClick={jump}>{t('{0} new', { 0: unread })} <Icon name="down" /></button>}
   </div>
 }

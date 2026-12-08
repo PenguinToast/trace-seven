@@ -5,8 +5,9 @@ import { boardReferences, type References } from './boardReferences.ts'
 import { peekBoard } from './focus.ts'
 import './references.css'
 
-function targets(table: HTMLElement, refs: References, name: string) {
-  const ref = refs.find(name)
+function targets(table: HTMLElement, refs: References, anchor: HTMLElement) {
+  const { cardRef, cardName } = anchor.dataset
+  const ref = cardRef ? refs.target(cardRef) : refs.find(cardName!)
   const find = (selector: string) => table.querySelector<HTMLElement>(selector)
   if (!ref) return []
   if (ref.server) return [find('[data-site="' + CSS.escape(ref.server) + '"]')]
@@ -21,18 +22,19 @@ function targets(table: HTMLElement, refs: References, name: string) {
 // This is a visual preview only. Never focus or click the board control,
 // or use the selection/drag state to lift a referenced card.
 export function useBoardReferences(desk: RefObject<HTMLElement | null>, view: View, selected?: string, openHands?: boolean) {
-  const { t, title } = useLanguage()
-  const refs = useMemo(() => boardReferences(view, selected, openHands, { t, title }), [view, selected, openHands, t, title])
+  const { translate, title } = useLanguage()
+  const refs = useMemo(() => boardReferences(view, selected, openHands, { translate, title }), [view, selected, openHands, translate, title])
   useLayoutEffect(() => {
     const panel = desk.current
     const table = panel?.closest<HTMLElement>('.table')
     if (!panel || !table) return
     let active: HTMLElement | undefined
+    let dismissOnTap: HTMLElement | undefined
     let lit: HTMLElement[] = []
     let restore: (() => void) | undefined
     let delay: number | undefined
     const source = (node: EventTarget | null) => node instanceof Element && !node.closest('dialog')
-      ? node.closest<HTMLElement>('[data-card-name]') : null
+      ? node.closest<HTMLElement>('[data-card-name], [data-card-ref]') : null
 
     function clear(returnToMove = true) {
       clearTimeout(delay)
@@ -48,7 +50,7 @@ export function useBoardReferences(desk: RefObject<HTMLElement | null>, view: Vi
       clear()
       active = anchor
       const locate = () => {
-        lit = targets(table, refs, anchor.dataset.cardName!).filter(el => el !== null)
+        lit = targets(table, refs, anchor).filter(el => el !== null)
         if (!lit.length) return
         anchor.setAttribute('data-locating', '')
         for (const el of lit) el.setAttribute('data-located', '')
@@ -80,8 +82,9 @@ export function useBoardReferences(desk: RefObject<HTMLElement | null>, view: Vi
     panel.addEventListener('click', e => {
       const button = source(e.target)
       if (!button) return
-      if (active === button && e instanceof PointerEvent && e.pointerType === 'touch') clear()
+      if (button === dismissOnTap && e.detail) clear()
       else show(button)
+      dismissOnTap = undefined
     }, { signal })
     window.addEventListener('keydown', e => {
       if (!active || e.key !== 'Escape') return
@@ -90,6 +93,9 @@ export function useBoardReferences(desk: RefObject<HTMLElement | null>, view: Vi
       e.stopPropagation()
     }, { capture: true, signal })
     window.addEventListener('pointerdown', e => {
+      // WebKit can deliver a mouse click after a touch. Remember whether
+      // this tap started on the active link before focus events change it.
+      dismissOnTap = e.pointerType === 'touch' && source(e.target) === active ? active : undefined
       if (active && source(e.target) !== active)
         clear(e.target instanceof Element && !!e.target.closest('.desk'))
     }, { capture: true, signal })

@@ -5,7 +5,6 @@ import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import { identityName, nameKey } from '../cards/names.ts'
 import type { Face } from '../../types.ts'
-import { namedCard } from '../table/logText.ts'
 import { formatMessage, type Locale, type Translate } from './messages.ts'
 
 export type LocalizedCard = Card & { alias?: string; gameTranslation?: boolean }
@@ -84,8 +83,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     const cached = cache.get(c)
     if (cached) return cached
     const row = fields?.[c.code]
-    const current = row?.text && !earlierRules.has(c.id) ? row.text : rules(c.text)
-    const text = current === c.text ? row?.text ?? current : current
+    const text = row?.text && !earlierRules.has(c.id) ? row.text : rules(c.text)
     const title = printed(c) ?? c.title
     const faces = c.faces.map((face, i) => ({
       ...face, title: printed(c, i + 1) ?? face.title, text: rules(face.text),
@@ -105,58 +103,4 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     return f.title && f.title !== c.title ? f.title : card(c).title
   }
   return { card, title, name, names }
-}
-
-// Format recognized UI captions only after the canonical command has been
-// selected. A name is replaceable only in a known slot for that visible card.
-// Unrecognized effects, including their costs and warnings, remain verbatim.
-export function actionCaption(value: string, id: string | undefined, t: Translate, localize: (c: Card) => Card,
-  names: (text: string) => string, known: (text: string) => boolean): string {
-  const c = id && cards[id]
-  if (c && value === c.title) return localize(c).title
-  // The board can add the source in front of a compound printed ability.
-  // Resolve its title separately and keep the entire ability together.
-  if (c && value.startsWith(c.title + ' · '))
-    return localize(c).title + ' · ' + actionCaption(value.slice(c.title.length + 3), id, t, localize, names, known)
-  if (known(value)) return names(t(value))
-  if (value.includes(' · ') && !(c && value.includes(c.title))) {
-    const whole = t(value)
-    if (whole !== value) return names(whole)
-  }
-  return value.split(' · ').map(part => {
-    if (c && part === c.title) return localize(c).title
-    if (known(part)) return names(t(part))
-    const clicks = /^(\d+)\s+clicks?$/.exec(part)
-    if (clicks) return t('Clicks') + ' ' + clicks[1]
-    const draw = /^Draw (\d+)(?: cards?)?$/.exec(part)
-    if (draw) return t('Draw') + ' ' + draw[1]
-    const pick = /^(Select|Shuffle|Discard|Trash) (\d+)$/.exec(part)
-    if (pick) return t(pick[1]) + ' ' + pick[2]
-    const more = /^Select (\d+) more$/.exec(part)
-    if (more) return t('Select {n} more', { n: more[1] })
-    const shuffle = /^Shuffle (\d+) from HQ into R&D$/.exec(part)
-    if (shuffle) return t('Shuffle {n} from HQ into R&D', { n: shuffle[1] })
-    const priced = /^(Play|Rez|Install|Advance|Trash|Break|Score|Steal)(?: (.+?))?( [0-9X]+₡)?$/.exec(part)
-    if (priced) {
-      const [, verb, target, cost] = priced
-      if (target && c && target === c.title) return t(verb) + ' ' + localize(c).title + (cost ?? '')
-      if (!target || /^[0-9X]+₡$/.test(target)) return t(verb) + part.slice(verb.length)
-      if (cost && namedCard(target)) return part
-    }
-    if (/^Run (HQ|R&D|Archives|Server \d+)$/.test(part)) return t('Run') + ' ' + t(part.slice(4))
-    if (!c || !part.includes(c.title)) return names(t(part))
-    // Keep the whole printed name in one slot. Otherwise a title such as
-    // “End of the Line” can match the progress caption “Access {0} of {1}”.
-    const values: Record<string, string> = {}
-    let index = 0
-    const template = part.replace(c.title, '{card}').replace(/\{card\}|\b\d+\b/g, value => {
-      values[index] = value === '{card}' ? localize(c).title : value
-      return '{' + index++ + '}'
-    })
-    const translated = t(template)
-    if (translated !== template) return formatMessage(translated, values)
-    // A complete question can mention the same card twice, or refer to
-    // several cards. Never infer a target or price for an unknown command.
-    return /[.?!]$/.test(part) ? names(t(part)) : part
-  }).join(' · ')
 }

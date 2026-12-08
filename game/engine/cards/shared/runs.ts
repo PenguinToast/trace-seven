@@ -23,8 +23,8 @@ const any = () => true
 export function bypass(g: Game, p: Piece, cost?: L.Message, detail?: BoardDetail) {
   const r = g.run!
   r.flags.bypass = 1
-  const ice = publicCard(r.ice) ? L.text('Bypassed {card}', { card: L.card(r.ice.card.title) }) : L.msg('Bypassed ice')
-  const via = publicCard(p) || (r.source === p && r.publicSource) ? L.card(p.card.title) : undefined
+  const ice = publicCard(r.ice) ? L.text('Bypassed {card}', { card: L.card(r.ice.card) }) : L.msg('Bypassed ice')
+  const via = publicCard(p) || (r.source === p && r.publicSource) ? L.card(p.card) : undefined
   return g.report({ kind: 'run', side: 'runner', bypass: true }, L.line('runner', 'ice', ice, via, cost), undefined, detail)
 }
 
@@ -43,7 +43,7 @@ export function replaceBreach(g: Game, p: Piece, target?: string, cost?: L.Messa
   }
   const effect = target ? L.text('Breach {server} instead of {server2}', { server: name(target), server2: name(r.server) })
     : L.text('Replaces the breach of {server}', { server: name(r.server) })
-  g.report({ kind: 'run', side: 'runner', replacement: r.replacement }, L.source(p.card.title, effect, cost))
+  g.report({ kind: 'run', side: 'runner', replacement: r.replacement }, L.source(p.card, effect, cost))
 }
 
 // Only account for public costs. makeRun still offers each payment.
@@ -108,7 +108,7 @@ const remoteTargets = (g: Game) => affordableSites(g, site => !central(site.id))
 const anotherRemote = chooseRun('second-remote', remoteTargets)
 const offerRemote = ask({ choose: 'second-remote-run' }, ({ g, p }: RunSource) => {
   const sites = remoteTargets(g)
-  const question = msg('Run a remote server? {0} has {1}₡ left.', cardName(p.card.title), p.counters.credit ?? 0)
+  const question = msg('Run a remote server? {0} has {1}₡ left.', cardName(p.card), p.counters.credit ?? 0)
   return g.yes('runner', {
     prompt: g.flags.freezePool ? joinMessages([question, msg('Your credit pool stays locked.')], ' ') : question,
     yes: sites.length === 1 ? msg('Run {0}', serverName(sites[0].label)) : msg('Choose remote'),

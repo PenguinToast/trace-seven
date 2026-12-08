@@ -237,8 +237,9 @@ export const choosePrint = { open:
     details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>
   }): Decision => {
     const options: Option[] = prints.map((print) => {
-      const { id, title } = 'uid' in print ? print.card : print
-      const option: Option = { kind: 'choice', ...labeled(cardName(title)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
+      const card = 'uid' in print ? print.card : print
+      const { id } = card
+      const option: Option = { kind: 'choice', ...labeled(cardName(card)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
       if ('uid' in print) {
         if (details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
         else if (!details?.fromTop && !details?.group && (print.zone === 'hand' || print.zone === 'deck'))

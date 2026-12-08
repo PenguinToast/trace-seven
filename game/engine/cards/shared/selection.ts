@@ -75,10 +75,14 @@ export function trashFromHand<D extends Source>(id: string, options: (data: D) =
     const { g, p } = data
     const { count, optional, hint } = options(data)
     const side = p.owner
-    const amount = count === Infinity ? msg('any number of') : optional ? msg('up to {0}', count) : count
+    const prompt = count === Infinity
+      ? msg(side === 'corp' ? 'Trash any number of cards from HQ' : 'Trash any number of cards from your grip')
+      : optional
+        ? msg(side === 'corp' ? 'Trash up to {0} cards from HQ' : 'Trash up to {0} cards from your grip', count)
+        : msg(side === 'corp' ? 'Trash {0} cards from HQ' : 'Trash {0} cards from your grip', count)
     return {
       side, count, optional, hint, focus: p, verb: 'Trash', purpose: 'trash', pieces: g[side].hand,
-      prompt: msg('Trash {0} cards from {1}', amount, side === 'corp' ? msg('HQ') : msg('your grip')),
+      prompt,
     }
   }, function* ({ g, p }, targets): Flow {
     publish({ kind: 'trashed', cards: targets })

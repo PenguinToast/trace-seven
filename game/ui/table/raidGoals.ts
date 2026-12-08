@@ -1,9 +1,9 @@
 import type { Translate } from '../i18n/messages.ts'
-import { serverName, theftTarget } from '../../heist/contacts.ts'
+import { theftTarget } from '../../heist/contacts.ts'
 import type { HeistView } from '../../heist/rules.ts'
 import { breachRoutes, deadline, raidGoal } from '../../heist/timing.ts'
 import { warehouseGuards } from '../../heist/plans.ts'
-import { central, centralIds } from '../../engine/state.ts'
+import { central, centralIds, serverLabel } from '../../engine/state.ts'
 import type { View } from '../../types.ts'
 
 // Evidence counts visits at this site, even before the choice to push.
@@ -15,8 +15,14 @@ export function bonusTargets(raid: HeistView) {
     : [theftTarget(raid.contract)]
 }
 
+export function raidServer(id: string, t: Translate) {
+  if (id === 'remote') return t('a remote')
+  if (id.startsWith('remote')) return t('Server {n}', { n: id.slice(6) })
+  return central(id) ? t(serverLabel(id)) : id
+}
+
 export function bonusGoal(view: View, t: Translate) {
-  const names = bonusTargets(view.heist!).map(id => t(view.servers.find(s => s.id === id)?.label ?? 'Server 1'))
+  const names = bonusTargets(view.heist!).map(id => raidServer(id, t))
   if (view.heist!.project) return names.length ? t('Steal the project from {server}', { server: names[0] }) : t('Find and steal the project')
   return names.length ? t('Breach {servers}', { servers: names.join(' ' + t('and') + ' ') }) : t('Both centrals breached')
 }
@@ -56,22 +62,22 @@ export function liveGoal(view: View, jeitinho: boolean, t: Translate) {
   if (pushing) return bonusGoal(view, t)
   if (view.heist!.project) {
     if (progress === 2) return t('Both centrals breached')
-    const missing = ['hq', 'rd'].filter(id => targets.includes(id)).map(id => t(serverName(id)))
+    const missing = ['hq', 'rd'].filter(id => targets.includes(id)).map(id => raidServer(id, t))
     return t('Breach {servers}', { servers: missing.join(' + ') }) + (view.heist!.project === 'stolen' ? ' · ' + t('Project stolen') : view.heist!.project === 'scored' ? ' · ' + t('Loot + credits') : '')
   }
   if (progress === raidGoal(job)) return t('Objective met')
   if (job === 'exchange') return t('HQ or R&D · {n} accesses', { n: progress + '/' + raidGoal(job) })
-  if (job === 'switchyard') return t('Breach {servers}', { servers: targets.map(id => t(serverName(id))).join(' + ') })
+  if (job === 'switchyard') return t('Breach {servers}', { servers: targets.map(id => raidServer(id, t)).join(' + ') })
   const route = breachRoutes[job]
   if (route) {
-    const remaining = route.slice(progress).map(id => t(id === 'remote' ? 'a remote' : serverName(id)))
+    const remaining = route.slice(progress).map(id => raidServer(id, t))
     const repeat = route.slice(0, progress).includes(route[progress])
     return t(repeat ? 'Breach {servers} again' : 'Breach {servers}', { servers: remaining.join(' → ') })
   }
   if (job === 'vault') {
     if (!progress) return t('Breach 2 different remotes')
     const hit = view.servers.find(s => !central(s.id) && !targets.includes(s.id))
-    return hit ? t(hit.label) + ' ✓ · ' + t('One more remote') : t('Breach another remote')
+    return hit ? raidServer(hit.id, t) + ' ✓ · ' + t('One more remote') : t('Breach another remote')
   }
   if (job === 'evidence') return t('Steal or trash') + ' · ' + progress + '/2'
   if (job === 'relay') return progress

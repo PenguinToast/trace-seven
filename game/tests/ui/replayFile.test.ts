@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { english, joinMessages, msg } from '../../engine/messages.ts'
+import { cardName, english, joinMessages, msg } from '../../engine/messages.ts'
 import type { PlaybackMove } from '../../engine/playbackMove.ts'
 import { compactTape } from '../../engine/recordedMessages.ts'
 import { gzipSync } from 'node:zlib'
@@ -899,6 +899,31 @@ test('reopening a promoted replay upgrades reviewed historical captions and logs
   const inconsistent = structuredClone(tape)
   inconsistent.decisions[1] = 'Keep'
   await assert.rejects(importReplay(json(inconsistent)), /positions or decisions/)
+})
+
+test('v3 reads recover marked historical plays and logs without rewriting literal slots or changing the actor', async () => {
+  const tape = recording('corp')
+  const view = tape.views[0]
+  const opaque = msg('@legacy', 'Play Hedge Fund 5₡')
+  const nested = msg('Play {0}', msg('@legacy', 'Hedge Fund 5₡'))
+  const unknown = msg('@legacy', 'Play an unfamiliar card 5₡')
+  const literal = msg('Play {0}', 'Hedge Fund 5₡')
+  view.log = ['Mission complete']
+  view.logMessages = [{ kind: 'other', raw: view.log[0], message: msg('@legacy', view.log[0]) }]
+  tape.moves = [{ kind: 'opening' }, ...[opaque, nested, unknown, literal].map(message =>
+    ({ kind: 'legacy', actor: 'corp', message }) as const), { kind: 'private', actor: 'runner' }]
+  tape.views = tape.moves.map(() => view)
+  const file = JSON.parse(await replayJSON(tape).text())
+  const { tape: restored } = await importReplay(json(file))
+  const recovered = msg('Play {0}', joinMessages([cardName('Hedge Fund'), msg('{0}₡', '5')], ' '))
+  for (const i of [1, 2]) {
+    assert.equal(restored.decisions[i], 'corp · Play Hedge Fund 5₡')
+    assert.deepEqual(restored.moves![i], { kind: 'legacy', actor: 'corp', message: recovered })
+  }
+  assert.deepEqual(restored.moves!.slice(3), tape.moves.slice(3))
+  assert.deepEqual(restored.views[0].logMessages![0].message, msg('Mission complete'))
+  assert.deepEqual((await openReplay(file)).tape, restored)
+  assert.deepEqual((await importReplay(replayJSON(restored))).tape, restored)
 })
 
 test('old multi-pick captions use only uniquely named options shown to the acting seat', async () => {

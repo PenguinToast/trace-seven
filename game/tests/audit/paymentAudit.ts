@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { cards, cardReference } from '../../catalog.ts'
 import { card, namedCard, type Message } from '../../engine/logMessages.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import type { Match } from '../../engine/match.ts'
@@ -101,7 +102,7 @@ export function checkPayments(previous: View, view: View, selected?: Action) {
       check(event.side, price(event.effectMessage), event.id)
     } else if (head.key === 'Corp rezzes {card} for {credits}' && (debits.length || selected?.kind === 'rez')) {
       check('corp', price(head))
-      for (const d of debits) assert.deepEqual(head.args?.card, card(d.source))
+      for (const d of debits) assert.deepEqual(head.args?.card, card(d.sourceId ? cards[d.sourceId] : d.source))
     } else if (head.key.startsWith('Corp advances ') && (debits.length || selected?.kind === 'advance')) {
       check('corp', 1)
     } else if (head.key === 'Runner removes {tags}' && (debits.length || selected?.kind === 'remove-tag')) {
@@ -115,7 +116,7 @@ export function checkPayments(previous: View, view: View, selected?: Action) {
       check(head.key.startsWith('Runner') ? 'runner' : 'corp', price(head))
       const source = clauses[1]?.key === '@card' && clauses[1].args?.[0]
       if (typeof source === 'string') for (const d of debits) {
-        if (d.sourceId) assert.equal(d.sourceId, namedCard(source)?.id, 'Wrong source on ' + line.raw)
+        if (d.sourceId) assert.equal(d.sourceId, (cardReference(clauses[1]) ?? namedCard(source))?.id, 'Wrong source on ' + line.raw)
       }
       const sources = clauses.filter(m => m.key.startsWith('{n} from '))
       if (sources.length || (!included && debits.some(d => d.kind !== 'credits'))) {

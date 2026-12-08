@@ -222,7 +222,7 @@ function destination(id: string): Message {
   }
 }
 function name(card: CardRef): Message {
-  if ('id' in card) return cardName(cards[card.id].title)
+  if ('id' in card) return cardName(cards[card.id])
   if ('server' in card) return joinMessages([destination(card.server),
     msg(card.zone === 'ice' ? 'ice {0}' : 'root {0}', card.position)])
   return msg('Facedown card')
