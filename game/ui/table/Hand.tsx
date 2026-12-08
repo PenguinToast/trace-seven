@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { Glyph } from '../icons.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import { handEdges } from './focus.ts'
+import { observeLayout } from './observeLayout.ts'
 import type { BoardControls } from './useTableControls.ts'
 
 export function Hand({ controls }: { controls: BoardControls }) {
@@ -19,12 +20,10 @@ export function Hand({ controls }: { controls: BoardControls }) {
       el.toggleAttribute('data-more-left', left)
       el.toggleAttribute('data-more-right', right)
     }
-    const observer = new ResizeObserver(edges)
-    observer.observe(el)
-    observer.observe(spread)
+    const stop = observeLayout(edges, el, spread)
     el.addEventListener('scroll', edges)
     return () => {
-      observer.disconnect()
+      stop()
       el.removeEventListener('scroll', edges)
     }
   }, [])

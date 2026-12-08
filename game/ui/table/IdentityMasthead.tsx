@@ -1,5 +1,6 @@
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef } from 'react'
+import { observeLayout } from './observeLayout.ts'
 import type { Face, Side } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
 import { CardTokens } from '../cards/CardTokens.tsx'
@@ -40,12 +41,9 @@ function FittedLabel({ wide, short }: { wide: string; short?: string }) {
     const line = ref.current
     const full = line?.firstElementChild
     if (!line || !full || !short || short === wide) return
-    const fit = () => line.toggleAttribute('data-short', full.getBoundingClientRect().width > line.clientWidth)
-    fit()
-    const observer = new ResizeObserver(fit)
-    observer.observe(line)
-    observer.observe(full)
-    return () => observer.disconnect()
+    return observeLayout(() => {
+      line.toggleAttribute('data-short', full.getBoundingClientRect().width > line.clientWidth)
+    }, line, full)
   }, [wide, short])
   if (!short || short === wide) return <>{wide}</>
   return <span className="seatFit" ref={ref}><span>{wide}</span><span>{short}</span></span>
