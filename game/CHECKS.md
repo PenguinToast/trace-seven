@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Grafana dashboard navigation · December 8, 2026
+
+- Both dashboard validators and all five publisher tests passed. Grafana 13.3.2 served the exact candidate definitions locally. The default views now contain 25 panel queries for Service health and eight for Gameplay and AI, down from 61 and 23 respectively.
+- All 87 panel queries executed against their production Prometheus sources in read-only checks. Operation histograms and yesterday’s live-row baseline were unavailable there. All 87 returned data in local synthetic checks. Verified 64 storage chart cases and eight table cases including stale, missing and failed probes, disk resizing and shrinking data.
+- Exercised both dashboards across all 68 emulated layouts above, including every Duo and short landscape size. Checked panel bounds, section toggles, sorting, legend selection, release selection and filtering operations down to history and back to all. A Chromium 568×320 tap to dismiss the filter reached the dashboard link. The retry passed with keyboard dismissal. Checked rotation, links, time ranges and Back and Forward in both browsers. Grafana emitted ResizeObserver warnings. No physical devices tested.
+- Build, static checks, all 12 language packs and release-note validation passed. Restarted the local game on 4310 and verified health, browser assets and WebSocket hello. No production changes.
+
 ## PostgreSQL storage from the home probe · December 8, 2026
 
 - Verified the dashboard queries against raw production Prometheus. The fresh sample covered 16 tables and their TOAST heaps. The 24-hour live-data series had no baseline yet. All 64 synthetic Prometheus checks passed, including missing, stale and failed probes, shrinking live data and disk resizes.

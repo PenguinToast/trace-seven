@@ -1,33 +1,33 @@
 # Trace Seven in Grafana
 
-The two admin dashboards link to each other and carry over the selected time range. [Production monitoring](../README.md#production-monitoring) covers collector setup and publishing.
+Each dashboard opens with a summary. Expand a section below it to load the detail panels. The links between dashboards preserve the time range. Release and operation filters apply only in Gameplay and AI. [Production monitoring](../README.md#production-monitoring) covers collector setup and publishing.
 
 ## Is the game working?
 
-Start with [Service health](https://grafana.home.penguintoast.net/d/trace7-overview). The first two rows show status at the **end** of the selected range. A green HTTPS probe alone says little about gameplay. Check that the public guest probe got a WebSocket hello from the expected release and both workloads are ready.
+Start with [Service health](https://grafana.home.penguintoast.net/d/trace7-overview). The first three rows show status at the **end** of the selected range. HTTP errors, queue p95 and command p95 cover the preceding five minutes. A green HTTPS probe alone says little about gameplay. Check that the public guest probe got a WebSocket hello from the expected release and both workloads are ready.
 
 | Symptom | Investigate |
 | --- | --- |
-| Unknown status or gaps | **Game telemetry** requires a connection sample from at least one replica within 90 seconds. **Gameplay feed** in Monitor collection checks for a fresh skirmish counter on every replica with fresh connection data. An idle replica still exports zero. Check Sample age by replica for missing pods. |
-| Moves feel slow | Compare queue wait and command p95. The two percentiles cannot be added. Open **WebSocket commands by operation** in Gameplay and AI to identify slow reads or writes and check their sample counts. If jobs are piling up, check which tasks occupy the queue. For slow bots compare think time with overall bot queue time. |
+| Unknown status or gaps | **Telemetry** requires a connection sample from at least one replica within 90 seconds. **Gameplay feed** under **Telemetry checks** checks for a fresh skirmish counter on every replica with fresh connection data. An idle replica still exports zero. Check **Public probes and rollout** for sample age by replica. Replica labels use the release number and first eight characters of the instance ID. |
+| Moves feel slow | Compare queue wait with **all commands** on the p95 chart and check the five-minute outcome counts alongside it. The percentiles cannot be added. Expand **Queue and connections** for backlog and occupancy. Follow **Gameplay, AI and operations** and expand **Command latency by operation** for individual reads and writes. |
 | Players cannot connect | Check upgrades before looking at hello outcomes. A refusal at the origin, rate or capacity check never becomes a command. The guest probe contributes regular upgrades and closes. |
 | Frequent disconnects | Compare closes with upgrades and rollout times. Look for hello or heartbeat timeouts, frame limits and send backpressure. An abnormal close alone does not identify the cause. |
 | A saved board opens without controls | Check **Save recovery** in Gameplay and AI for the serving release. Failed verification can leave a recording readable even when play cannot resume. |
 | Slow or restarting pods | Compare CPU use with the fraction of time all runnable tasks were stalled. Check memory against the container limit and recent OOM events. These panels cover game, proxy and database containers and omit source samples 90 seconds old or older. |
 | Problems after rollout | Compare Public release with the releases serving requests and sockets. Open sockets count connections, including spectators and extra tabs. |
-| Database size grows | Compare **Live data and database allocation** with **Storage growth · 24h**. Use **Allocation by game table** to identify growing files. |
+| Database size grows | Expand **PostgreSQL · storage and backups**. Compare **Database files and row storage** with **Storage change · 24h**. Sort **Table storage at range end** by **24h change** to find growing files. |
 | Low disk space or stale backups | Check PostgreSQL disk available and Time since verified backup. Disk samples expire after 15 minutes. |
 
-### Database and recovery
+### PostgreSQL storage and backups
 
 - **PostgreSQL disk available** and **Disk free** show the space available for writes on the volume. WAL and other files affect this headroom. Space PostgreSQL can reuse internally is already allocated on disk.
-- **Live data and database allocation** compares database files with estimated live rows, reusable space and dead tuples. Live replay steps are a subset of live game data. Each table and its out-of-line storage (TOAST) can reuse their own free space. Dead tuples are old row versions that vacuum can reclaim. Indexes, system catalogs and overhead also contribute to allocation.
-- **Storage growth · 24h** subtracts yesterday’s reading from each current reading. Disk consumed uses the drop in available bytes, so a positive value means less headroom. Missing endpoints and volume resizes leave gaps in the affected series. Allow a day of history for new metrics. A burst of WAL or a cleanup can make one day's change a poor forecast.
-- **Allocation by game table** includes indexes and TOAST. Database and table file sizes come from `trace7_postgres_bytes`. The database total excludes WAL and external backups.
+- **Database files and row storage** compares database files with estimated live rows, reusable space and dead tuples. Live replay steps are a subset of live game data. Each table and its out-of-line storage (TOAST) can reuse their own free space. Dead tuples are old row versions that vacuum can reclaim. Indexes, system catalogs and overhead also contribute to allocation.
+- **Storage change · 24h** subtracts yesterday’s reading from each current reading. Disk consumed uses the drop in available bytes, so a positive value means less headroom. Missing endpoints and volume resizes leave gaps in the affected series. Allow a day of history for new metrics. A burst of WAL or a cleanup can make one day's change a poor forecast.
+- **Table storage at range end** shows each table’s allocation and its change since yesterday, including indexes and TOAST. Live, reusable and dead bytes exclude indexes. File sizes come from `trace7_postgres_bytes`. The database total excludes WAL and external backups. A dash means the source lacks a measurement for that table. Move the range end to inspect an earlier snapshot.
 
 The [infrastructure sampler](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#investigate-postgresql-storage) runs [pgstattuple_approx](https://www.postgresql.org/docs/16/pgstattuple.html) every 15 minutes using the backup identity. The game needs no monitoring grants. The overview sums the `heap` and `toast` components of `trace7_postgres_pgstattuple_*` from `job="trace7-probes"`. The replay series filters to `table="steps"`. These measurements exclude indexes. Live and reusable estimates use the visibility and free space maps and can change after vacuum.
 
-If the estimates disappear, check `up{job="trace7-probes",cluster="trace7-production"}` and `trace7_postgres_pgstattuple_sample_fresh`. A failed scrape or a sample older than 35 minutes leaves a gap. Daily growth requires fresh readings at both ends. For longer trends, use the long-term Prometheus data source in Explore. It receives the probe metrics every five minutes.
+If the estimates disappear, look for **Storage sample** under **Telemetry checks**. In Explore, check `up{job="trace7-probes",cluster="trace7-production"}` and `trace7_postgres_pgstattuple_sample_fresh`. A failed scrape or a sample older than 35 minutes leaves a gap. Daily growth requires fresh readings at both ends. For longer trends, use the long-term Prometheus data source in Explore. It receives the probe metrics every five minutes.
 
 Every five minutes after cleanup, each instrumented game replica still reads database and table file sizes, including indexes. The exporter drops file sizes older than ten minutes. Panels take the maximum across replicas at each endpoint and exclude replica samples older than 90 seconds.
 
@@ -60,11 +60,11 @@ Production win rates reflect the people, decks and formats actually played. Play
 
 ### WebSocket commands by operation
 
-Compare **Operation p95 · 5m** with **Commands by operation · 5m** over the same interval and release. For rewind spikes, check `history` when a player opens the picker, `rewind` when a rewind is requested and `log` when the client loads the new branch. A `move` can also undo a decision. Compare `watch` and `replay` with engine restores to separate opening a board from watching a recording.
+Expand **Command latency by operation**. Use **Release** to choose builds and **Latency operations** to narrow just this section. Compare **Operation p95 · 5m** with **Samples by operation · 5m**. Both use the same rolling five minutes even when you zoom. For rewind spikes, select `history` when a player opens the picker, `rewind` when a rewind is requested and `log` when the client loads the new branch. A `move` can also undo a decision. Compare `watch` and `replay` with engine restores to separate opening a board from watching a recording.
 
 `trace7_websocket_operation_duration_seconds` covers the same dequeued work as the command histogram in Service health. Its `path` label comes from the server's command allowlist, plus `hello` and `invalid`. Requests that fail before command policy accepts an operation count as `invalid`. The histogram pools outcomes to keep the scrape small. Use Service health for the outcome breakdown by command kind.
 
-A single 1.9-second operation can yield a p95 of 2.45 seconds because Prometheus interpolates inside the 1.5–2.5 second bucket. For a sparse operation, divide the increase in `_sum` by the increase in `_count` over the same window to check the mean. An operation's first observation establishes its baseline and can be missing from both charts.
+A single 1.9-second operation can yield a p95 of 2.45 seconds because Prometheus interpolates inside the 1.5–2.5 second bucket. Zoom to the five minutes ending at the spike and compare **Samples**, **Mean** and **p95** in **Operations over the selected range**. The table recalculates over the entire selection. The highest finite bucket is 5 seconds per operation and 15 seconds for the service histogram, so the two estimates can differ. An operation’s first observation establishes its baseline and can be missing from the results.
 
 ### Save recovery
 
@@ -82,9 +82,9 @@ Counts use Prometheus [`increase`](https://prometheus.io/docs/prometheus/latest/
 
 Dashboard publication and game deployment run independently. A dashboard receipt confirms that Grafana serves the definitions. Update the [raw scrape](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/kubernetes/apps/prometheus/raw-prometheus.yml) before the [collector](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/kubernetes/otel-collector.yaml). The game owns metric types and bounded label values. The collector keeps a single list of game label names. New `trace7_` metrics can reuse them. Reserve `trace7_container_` and `trace7_postgres_filesystem_` for the worker and disk receivers. Size the scrape for overlapping releases because exceeding a scrape limit drops the entire response. Select a window covering the new release.
 
-1. Confirm the serving release, fresh connection samples and green Gameplay feed in Service health. Check upgrades and closes around a reconnect, and queue occupancy during play.
+1. Confirm the serving release, fresh connection samples and green Gameplay feed and Storage sample in Service health. Check upgrades and closes around a reconnect, and queue occupancy during play.
 2. In Gameplay and AI, select that release. After a few scrapes, start a skirmish, play a few turns and finish it. Check for a start, choices, AI timing and a first finish. Conceding should only add to the concession column in the AI results table.
-3. Reopen an active save and check Restore attempts. A warm replica can report only cache hits. A first rebuild needs another observation after the initial sample to show latency.
+3. Reopen an active save and check Restore attempts. Open its rewind picker several times across scrapes and check for `history` in the command section. A warm replica can report only cache hits. A first rebuild needs another observation after the initial sample to show latency.
 4. If the release is visible but no gameplay data arrives, inspect `trace7_matches_started_total{job="trace7-game",cluster="trace7-production"}` in Explore. Check the collector’s shared label list, the `service_version` label and the scrape sample count.
 
-The [dashboard definitions](dashboards/) are the source of truth. The provisioner accepts two dashboards with at most 48 panels each, including rows. Service health uses all 48. Each results table uses one instant query and Grafana’s [Grouping to matrix](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/query-transform-data/transform-data/#grouping-to-matrix) transformation. Keep one numeric value per row and column pair when editing a table.
+The [dashboard definitions](dashboards/) are the source of truth. The provisioner accepts two dashboards with at most 48 panels each, including rows. Service health uses 48 and Gameplay and AI uses 30. Keep each collapsed row’s panels inside its `panels` array. Each results table uses one instant query and Grafana’s [Grouping to matrix](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/query-transform-data/transform-data/#grouping-to-matrix) transformation. Keep one numeric value per row and column pair when editing a table.
