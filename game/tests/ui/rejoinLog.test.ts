@@ -4,7 +4,7 @@ import { packBoard } from '../../engine/playback.ts'
 import { boardDelta } from '../../engine/playbackDelta.ts'
 import { newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
-import { projectLogPage } from '../../ui/table/logHistory.ts'
+import { earlierReplaySteps, projectLogPage, projectStep } from '../../ui/table/logHistory.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { logRows } from '../../ui/table/breakLog.ts'
 import { fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -48,19 +48,63 @@ test('Rejoining after a later move restores campaign balances and only the visib
   }
 })
 
+test('Seeking past a draw and flipping the omniscient replay preserve the selected seat’s draw details', () => {
+  const g = fixture(true)
+  step(g, 'keep')
+  const before = g.project('omni')
+  step(g, 'keep')
+  const draw = g.project('omni')
+  step(g, 'credit')
+  const after = g.project('omni')
+  const tape = [before, draw, after]
+  for (const near of ['runner', 'corp', 'runner'] as const) {
+    const current = projectStep(before, { ...draw, side: near }, 1, 'replay').batch
+    const past = earlierReplaySteps(tape, 2, after.logCount!, near).find(b => b.step === 1)!
+    assert.deepEqual(past.rows, current.rows)
+    const dealt = past.rows.find(row => row.drawAt)!
+    assert.equal(dealt.faces?.length, near === 'corp' ? 1 : 0)
+    assert.ok(earlierReplaySteps(tape, 1, draw.logCount!, near).every(b => b.step < 1))
+  }
+})
+
 test('A break at the page boundary stays grouped with a separate refund after rejoining', () => {
   const g = fixture(true)
   g.active = 'runner'
   live(g, 'karuna', 'hq')
   install(g, 'bukhgalter')
   start(g)
+  const preRun = g.project('corp')
   g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
   const before = g.frame()
   g.apply('runner', before.runner.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+  // Skipping the encounter removes the context for grouping the break.
+  // Show only the unread marker until the player opens the recovered log.
+  const corp = g.project('corp')
+  assert.deepEqual(projectStep(preRun, corp, 7, 'live', false).incoming, [])
+  assert.deepEqual(projectStep(before.corp, corp, 7, 'live').incoming?.map(l => l.raw), [
+    'Bukhgalter fully breaks Karunā · 4₡', 'runner gains 2 credits · Bukhgalter',
+  ])
+  assert.equal(projectStep(before.runner, g.project('runner'), 7, 'live').incoming, undefined)
   for (const seat of ['corp', 'runner', 'spectator'] as const) {
     const { lines, history } = rejoin(before[seat]!, [g.project(seat)])
     assert.equal(history[0].breaks?.[0].caption.raw, 'Bukhgalter fully breaks Karunā · 4₡')
     assert.equal(lines.at(-1)?.raw, 'runner gains 2 credits · Bukhgalter')
     assert.equal(history[0].breaks?.[0].original.length, lines.length - 1)
   }
+})
+
+test('After choosing trigger order, each separate deposit still precedes its payout', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  for (let i = 0; i < 2; i++) install(g, 'side_hustle').counters.credit = 5
+  start(g)
+  step(g, 'run')
+  const before = g.project('runner')
+  g.apply('runner', before.actions[0].key)
+  const view = g.project('runner')
+  const { lines, history } = rejoin(before, [view])
+  const entries = logReceipts(lines, view.logCount, history.map(b => ({ ...b, rows: logRows(b) })))
+  const credits = [...entries].sort(([a], [b]) => a - b).flatMap(([, groups]) =>
+    groups.flatMap(r => r.rows.flatMap(row => row.deltas.map(d => d.amount))))
+  assert.deepEqual(credits, [1, 6, -6, 1, 6, -6])
 })

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
+import { registry } from '../../engine/api.ts'
+import { cards } from '../../catalog.ts'
 import { card, credits, msg, namedCard, type StructuredLog } from '../../engine/logMessages.ts'
-import { newLogMessages } from '../../logEvents.ts'
+import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import type { Face, ResourceChange, View } from '../../types.ts'
 
 // Inspect the structured message slots, including Heist rewards that put
@@ -19,12 +21,74 @@ function poolCaption({ message }: StructuredLog) {
   }
 }
 
-function held(view: View, id: string, uid?: string) {
-  function balance(total: number, face: Face): number {
-    const matches = face.id === id && (!uid || face.uid === uid)
-    return total + (matches ? face.counters?.credit ?? 0 : 0) + (face.hosted?.reduce(balance, 0) ?? 0)
+// Compare both boards even when no bank receipt survived. A load can cite
+// an installation or rez without a copy handle on the resource itself.
+function checkBanks(previous: View, view: View, parent: (at: number) => StructuredLog | undefined) {
+  const slots = new Map<string, { id?: string; delta: number }>()
+  function visit(face: Face, sign: number) {
+    const slot = slots.get(face.uid)
+    const amount = sign * (face.counters?.credit ?? 0)
+    if (slot) {
+      slot.delta += amount
+      slot.id ??= face.id
+    } else slots.set(face.uid, { id: face.id, delta: amount })
+    for (const child of face.hosted ?? []) visit(child, sign)
   }
-  return view.servers.reduce((n, s) => s.root.reduce(balance, s.ice.reduce(balance, n)), view.rig.reduce(balance, 0))
+  for (const board of [previous, view]) {
+    const sign = board === previous ? -1 : 1
+    for (const site of board.servers) for (const face of [...site.ice, ...site.root]) visit(face, sign)
+    for (const face of [...board.rig, ...board.runner.other, ...board.corp.other]) visit(face, sign)
+  }
+  const banks = (view.resources ?? []).filter(d => d.kind === 'storedCredits')
+  const actions = new Map<number, { id?: string; uid?: string; run?: boolean }>()
+  if (banks.some(d => d.amount > 0)) {
+    for (const e of boardEvents(previous, view)) {
+      if (e.kind === 'install' || e.kind === 'play') actions.set(e.at, e)
+      if (e.kind === 'run' && e.start) actions.set(e.at, { id: e.start.sourceId, uid: e.start.sourceUid, run: true })
+    }
+    for (const e of view.boardReceipts ?? []) {
+      if (e.kind === 'rez') actions.set(e.at, { id: slots.get(e.uid)?.id, uid: e.uid })
+      if (e.kind !== 'clicks' || e.amount >= 0) continue
+      const source = parent(e.at)?.message.args?.[1]
+      if (typeof source === 'object' && source.key === '@card')
+        actions.set(e.at, { id: namedCard(String(source.args?.[0]))?.id })
+    }
+  }
+  const byTitle = new Map<string, number>()
+  for (const d of banks) {
+    const id = namedCard(d.bank!)?.id
+    if (id) assert.equal(d.side, cards[id].side, 'Wrong account on ' + d.bank)
+    let uid = d.bankUid ?? d.sourceUid
+    if (d.amount > 0) {
+      assert.equal(d.sourceId, id, 'Wrong load source for ' + d.bank)
+      if (id) assert.equal(d.source, d.bank, 'Wrong load source for ' + d.bank)
+      const onRun = id && registry[id]?.on?.runStart
+      const action = typeof d.owner === 'number' && actions.get(d.owner)
+      if (action) {
+        // A run can also load a card other than the one initiating it.
+        if (!(action.run && onRun && id !== action.id)) {
+          assert.ok(id && id === action.id && (!uid || uid === action.uid), 'Misplaced load of ' + d.bank)
+          uid ??= action.uid
+        }
+      } else {
+        assert.equal(d.owner, 'bank', 'Misplaced load of ' + d.bank)
+        if (id && !banks.some(e => e !== d && e.bank === d.bank && e.amount > 0))
+          assert.ok(![...actions.values()].some(e => e.id === id || (e.run && onRun)), 'Detached load of ' + d.bank)
+      }
+    }
+    if (uid) {
+      const slot = slots.get(uid) ?? { id, delta: 0 }
+      assert.ok(!slot.id || slot.id === id, 'Incorrect held balance for ' + d.bank)
+      slot.delta -= d.amount
+      slots.set(uid, slot)
+    } else if (id) byTitle.set(id, (byTitle.get(id) ?? 0) - d.amount)
+  }
+  for (const { id, delta } of slots.values()) {
+    if (!id || !delta) continue
+    if (byTitle.has(id)) byTitle.set(id, byTitle.get(id)! + delta)
+    else assert.fail('Incorrect held balance for ' + id)
+  }
+  for (const [id, delta] of byTitle) assert.equal(delta, 0, 'Incorrect held balance for ' + id)
 }
 
 // Check the ledger against the transcript without using any UI placement.
@@ -85,9 +149,21 @@ export function checkPool(view: View, parent: (at: number) => StructuredLog | un
     const gain = typeof d.owner === 'number' && owners.get(d.owner)
     if (d.reason && gain) assert.fail('Payment or expiry attached to a pool change from ' + gain.source)
     if (d.kind !== 'storedCredits' || d.reason || d.amount >= 0) continue
+    const trash = d.sourceUid && view.events?.find(e => e.kind === 'trash' && e.uid === d.sourceUid &&
+      (!previous || e.at > previous.logCount!))
+    // Cashing out can trash a loaded bank before paying its balance. A
+    // withdrawal that empties the bank precedes its trash instead.
+    if (trash && d.owner === trash.at) {
+      assert.ok(![...owners.entries()].some(([at, g]) => at < trash.at && g.sourceUid === d.sourceUid &&
+        g.amount === -d.amount && !changes.some(e => e.owner === at && e.kind === 'storedCredits')),
+      'Orphaned withdrawal from ' + d.source)
+      continue
+    }
+    if (trash && gain) assert.ok(Number(d.owner) < trash.at, 'Misplaced bank clearance for ' + d.bank)
     if (!gain) {
       assert.ok(!d.sourceUid || ![...owners.values()].some(g => g.sourceUid === d.sourceUid && g.amount === -d.amount),
         'Orphaned withdrawal from ' + d.source)
+      if (d.sourceUid) assert.ok(!trash && (d.owner === 'bank' || d.owner === 'movement'), 'Misplaced bank clearance for ' + d.bank)
       continue
     }
     assert.ok(typeof d.owner === 'number' && d.owner > lastWithdrawal && gain.amount === -d.amount && gain.side === d.side &&
@@ -95,13 +171,5 @@ export function checkPool(view: View, parent: (at: number) => StructuredLog | un
       gain.source === d.source && d.bank === d.source, 'Mismatched payout from ' + d.source)
     lastWithdrawal = d.owner
   }
-  // A missing debit would leave no entry to inspect. Reconcile each
-  // visible copy, or the title total when deposits lack a copy handle.
-  if (previous) for (const d of owners.values()) {
-    if (!d.sourceUid || !d.sourceId) continue
-    const bank = changes.filter(e => e.kind === 'storedCredits' && e.bank === d.source)
-    const uid = bank.every(e => e.bankUid || e.sourceUid) ? d.sourceUid : undefined
-    const recorded = bank.reduce((n, e) => n + (!uid || (e.bankUid ?? e.sourceUid) === uid ? e.amount : 0), 0)
-    assert.equal(held(view, d.sourceId, uid) - held(previous, d.sourceId, uid), recorded, 'Incorrect held balance for ' + d.source)
-  }
+  if (previous) checkBanks(previous, view, parent)
 }

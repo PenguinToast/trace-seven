@@ -71,6 +71,7 @@ test('Campaign payouts require one matching reserve debit even if the card leave
   verify(before, g, ([debit, gain], check) => {
     assert.throws(() => check([gain]), /Incorrect held balance/)
     assert.throws(() => check([debit, debit, gain]), /Mismatched payout/)
+    assert.throws(() => check([{ ...debit, owner: Number(gain.owner) + 1 }, gain]), /Orphaned withdrawal/)
     assert.throws(() => check([debit, gain].map(d => ({ ...d, sourceUid: 'other' }))), /Incorrect held balance/)
     for (const patch of [{ amount: -2 }, { sourceUid: 'other' }, { bank: 'Daily Casts' }, { owner: 'bank' }] as const)
       assert.throws(() => check([{ ...debit, ...patch }, gain]), /Mismatched payout|Orphaned withdrawal/)
@@ -108,5 +109,54 @@ test('Two equal tag changes and bad publicity must keep their own announcements'
     assert.throws(() => check([last, bad, first]), /Misplaced tag/)
     assert.throws(() => check([first, { ...bad, owner: first.owner }, last]), /Misplaced tag/)
     assert.throws(() => check([first, last]), /Misplaced tag/)
+  })
+})
+
+test('Cashing out a loaded Harvester clears the bank on trash before paying the pool', () => {
+  const g = fixture(true)
+  const bank = live(g, 'cybersand_harvester')
+  bank.counters.credit = 3
+  start(g)
+  const before = g.frame()
+  step(g, 'ability', bank)
+  verify(before, g, ([clear, gain], check) => {
+    assert.ok(Number(clear.owner) < Number(gain.owner))
+    assert.throws(() => check([{ ...clear, owner: gain.owner }, gain]), /Misplaced bank clearance/)
+    assert.throws(() => check([gain]), /Incorrect held balance/)
+  })
+})
+
+test('A newly installed bank needs its entire load on the install even without a payout', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const contract = add(g, 'telework_contract')
+  start(g)
+  const before = g.frame()
+  step(g, 'play', contract)
+  verify(before, g, ([cost, load], check) => {
+    assert.equal(load.amount, 9)
+    assert.throws(() => check([cost]), /Incorrect held balance/)
+    assert.throws(() => check([cost, { ...load, amount: 8 }]), /Incorrect held balance/)
+    for (const owner of [1, 'bank'] as const)
+      assert.throws(() => check([cost, { ...load, owner }]), /load of Telework Contract/)
+  })
+})
+
+test('Side Hustle loads on install and shows the final run credit before its payout', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const hustle = add(g, 'side_hustle')
+  start(g)
+  const before = g.frame()
+  step(g, 'play', hustle)
+  verify(before, g, ([cost, load]) => assert.equal(load.owner, cost.owner))
+  hustle.counters.credit = 5
+  const installed = g.frame()
+  step(g, 'run')
+  verify(installed, g, ([load, gain, debit]) => {
+    assert.equal(load.amount, 1)
+    assert.ok(typeof load.owner === 'number' && load.owner < Number(gain.owner))
+    assert.equal(gain.amount, 6)
+    assert.equal(debit.owner, gain.owner)
   })
 })

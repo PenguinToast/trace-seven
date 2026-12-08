@@ -32,5 +32,12 @@
     "changes": [
       "After reconnecting, expand earlier match log entries to see payments, draws and ice breaks."
     ]
+  },
+  {
+    "id": "match-log-replay-draws",
+    "title": "Match log",
+    "changes": [
+      "In replays with both hands visible, flip the board to inspect either player’s draws as you step through the match."
+    ]
   }
 ]

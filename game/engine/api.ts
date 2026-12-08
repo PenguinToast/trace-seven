@@ -729,7 +729,7 @@ export interface Game {
   withdraw(card: Piece, amount: number, order?: 'poolFirst'): number
   changeClicks(side: Side, amount: number, source?: Piece, receipt?: 'included'): void
   spendClicks(side: Side, amount: number, source: Piece | Piece[]): void
-  store(card: Piece, amount: number, action?: 'install' | 'rez' | 'click' | 'play' | 'run'): number
+  store(card: Piece, amount: number, action?: 'install' | 'rez' | 'click' | 'play' | 'run' | 'runStart'): number
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, options?: FundingOptions): Flow

@@ -30,9 +30,21 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
       if (!part) parts.set(index, part = { step: batch.step, rows: [], standalone: false })
       return part
     }
-    for (const row of batch.rows.flatMap(details)) {
+    const rows = batch.rows.flatMap(details)
+    for (const [i, row] of rows.entries()) {
       const ordinal = row.logAt ?? row.drawAt
       if (ordinal === undefined || batch.logCount === undefined) {
+        // After a trigger-order prompt the run is on an earlier step.
+        // Keep a standalone deposit before the next payout in ledger
+        // order. The payout already has an owner and neither link changes.
+        const next = rows[i + 1]
+        if (row.standalone === 'bank' && row.deltas[0]?.amount > 0 && batch.logCount !== undefined &&
+            next?.logAt && next.deltas.some(d => d.kind === 'storedCredits' && d.amount < 0 && !d.reason) &&
+            next.deltas.some(d => d.kind === 'credits' && d.amount > 0)) {
+          const before = end - (batch.logCount - next.logAt) - 1
+          if (before >= 0) append(before, { step: batch.step, rows: [row], standalone: true })
+          continue
+        }
         // A silent movement or an inferred change is not a consequence
         // of an unrelated draw, even if that is the only visible line.
         separate.rows.push(row)

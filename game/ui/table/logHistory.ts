@@ -4,7 +4,7 @@ import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import { restoreView } from '../../engine/recordedMessages.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
-import { groupBreakLog } from './breakLog.ts'
+import { breakCaptions, groupBreakLog } from './breakLog.ts'
 import { summarizeChanges, type ChangeStep } from './changeSummary.ts'
 
 // Project an observed move once for both the board and the transcript.
@@ -19,24 +19,44 @@ export function projectStep(previous: View | undefined, view: View, step: number
     cascades: view.cascades?.filter(c => c.complete),
     breaks: previous && consecutive ? groupBreakLog(previous, view, lines, rows) : [],
   }
-  return { batch, previous, targets, lines }
+  const incoming = mode === 'live' && previous && view.phase !== 'mulligan'
+    ? opponentPreview(previous, view, batch, lines, consecutive) : undefined
+  return { batch, previous, targets, lines, incoming }
 }
 
-// Key by the actual perspective's tape. Keep only projected details and
-// release them with the tape. Seeking never consults a later position.
-const cache = new WeakMap<readonly View[], Map<number, ChangeStep>>()
-export function earlierReplaySteps(views: readonly View[], index: number, count: number) {
+// An empty preview lights the unread indicator without showing a partial
+// price or a stale result. The full log recovers skipped moves from history.
+function opponentPreview(previous: View, view: View, batch: ChangeStep, lines: StructuredLog[], consecutive: boolean) {
+  if (!consecutive) {
+    const clipped = (view.logCount ?? 0) - (previous.logCount ?? 0) > lines.length
+    return clipped || lines.some(l => l.turn === undefined && l.side !== view.side) ? [] : undefined
+  }
+  const captions = breakCaptions(batch.breaks ?? [])
+  const preview = lines.flatMap((line, i) => {
+    const at = (view.logCount ?? 0) - lines.length + i + 1
+    const group = captions.get(at)
+    return !group ? [line] : group.last === at ? [group.caption] : []
+  }).filter(line => line.turn === undefined && (line.side ?? previous.decision) !== view.side)
+  return preview.length ? preview : undefined
+}
+
+// Inspectable draw faces depend on the displayed seat. Key by that seat
+// within the authorized tape, including after an omniscient viewer flips.
+const cache = new WeakMap<readonly View[], Partial<Record<View['side'], Map<number, ChangeStep>>>>()
+export function earlierReplaySteps(views: readonly View[], index: number, count: number, near = views[index].side) {
   const earlier: ChangeStep[] = []
   const start = (views[index].logCount ?? 0) - count
-  let steps = cache.get(views)
-  if (!steps) cache.set(views, steps = new Map())
+  let seats = cache.get(views)
+  if (!seats) cache.set(views, seats = {})
+  const steps = seats[near] ??= new Map<number, ChangeStep>()
   for (let step = index - 1; step >= 0; step--) {
     const view = views[step]
     // Include silent decisions at the leading edge of the visible window.
     if (view.logCount === undefined || view.logCount < start) break
     let batch = steps.get(step)
     if (!batch) {
-      batch = projectStep(views[step - 1], view, step, 'replay').batch
+      const shown = view.side === near ? view : { ...view, side: near }
+      batch = projectStep(views[step - 1], shown, step, 'replay').batch
       steps.set(step, batch)
     }
     if (batch.rows.length || batch.cascades?.length || batch.breaks?.length) earlier.push(batch)
