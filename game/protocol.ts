@@ -84,6 +84,8 @@ export type RoomInfo = {
   title: string
   private: boolean
   status?: 'open' | 'preparing' | 'playing'
+  /** Both seats share starting card counts at the deal. */
+  openDecklists?: boolean
   /** Listing policy, independent of whether this address can be used to watch. */
   viewing?: 'off' | 'invite' | 'public'
   spectators?: boolean
@@ -238,6 +240,8 @@ export type Snapshot = {
   lessonBoard?: LessonFeature[]
   lessonWatch?: string
   decklist?: Record<string, number>
+  /** Starting counts for the opposing seat, never draw order or hidden locations. */
+  opponentDecklist?: Record<string, number>
   brief: Brief
   view: View
   undo: boolean

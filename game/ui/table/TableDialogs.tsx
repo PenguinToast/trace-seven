@@ -260,7 +260,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
       )}
       {(popup === 'rd' || popup === 'stack') && (
-        <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} />
+        <DeckInspector side={popup === 'rd' ? 'corp' : 'runner'} snap={snap} controls={controls.board} review={!!review} />
       )}
       {zone && (
         <Modal label={zoneTitle} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>

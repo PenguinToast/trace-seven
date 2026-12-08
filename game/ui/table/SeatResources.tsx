@@ -24,7 +24,7 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: BoardCont
   </div>
 }
 
-export function SeatResources({ side, controls }: { side: Side; controls: BoardControls }) {
+export function SeatResources({ side, controls, openList }: { side: Side; controls: BoardControls; openList: boolean }) {
   const { t, quantity, locale, text } = useLanguage()
   const english = locale === 'en'
   const { v, menu, zone, guidedPile, inspect, open } = controls
@@ -79,16 +79,16 @@ export function SeatResources({ side, controls }: { side: Side; controls: BoardC
     </div>
     <div className="zones">
       {handButton(false)}
-      <Readout className="bare" icon={deckIcon} data-pile="deck" localizedLabel
-        label={t(deck) + ' · ' + (english ? quantity(p.deck, 'card') + ' left' : t('{0} remaining', { 0: quantity(p.deck, 'card') }))}
-        help={runner
+      <Readout className={openList ? 'bare openList' : 'bare'} icon={deckIcon} data-pile="deck" localizedLabel
+        label={(openList ? t('View opponent decklist') + ' · ' : '') + t(deck) + ' · ' + (english ? quantity(p.deck, 'card') + ' left' : t('{0} remaining', { 0: quantity(p.deck, 'card') }))}
+        help={openList ? 'Select this counter to see the starting list and known card locations.' : runner
           ? 'The Runner’s deck. Draw from here into the grip. The Runner can keep playing with an empty stack.'
           : 'The Corp’s deck. The Corp draws a card at the start of each turn. If the Corp must draw from an empty R&D, the Runner wins.'}
         open={() => {
           if (!p.deckOrder) return open(runner ? 'stack' : 'rd')
           inspect(drawOrder(deck, p.deckOrder))
         }}>
-        <Icon name={deckIcon} />{p.deck}
+        <Icon name={deckIcon} />{p.deck}{openList && <Icon name="log" />}
       </Readout>
       <Readout className={'bare' + (available ? ' pileReady' : '')} icon={discardIcon} data-discard={side}
         localizedLabel label={t(discard) + ' · ' + quantity(p.discard.length, 'card') +

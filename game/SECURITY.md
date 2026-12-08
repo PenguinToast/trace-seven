@@ -134,6 +134,10 @@ UPDATE bug_reports SET resolved_at = now() WHERE id = 'TS-REPLACE_WITH_RECEIPT';
 
 A linked report preserves the available recorded path across future rewinds without copying the board or extending replay retention. Positions discarded before submission or migration may be unavailable. The inbox retains reports until an operator deletes them. A reporter hash links the report to the current account name and history. Keep reports and linked positions private, including when filing issues elsewhere.
 
+## Open decklists
+
+Multiplayer defaults to closed lists. An open room requires both seats to acknowledge the setting with their current viewing policy when they ready up. Only the two players receive opposing starting counts when the match begins. Every Skirmish player receives the bot’s starting counts. The server sends a sorted map of card IDs to quantities, without the custom deck name, deck order or private locations. The inspector derives locations from cards identified in the player’s current view. The setting grants no extra access to spectators, saved replays or lobby visitors.
+
 ## Live spectators
 
 The host chooses a viewing policy for ordinary spectators when creating a room. [Admin viewing](#admin-access) is independent of this policy. Both seats must accept it when they ready up. Watching requires the same server access as playing. Viewers cannot act, vote, inspect rewind requests or open seat replays.

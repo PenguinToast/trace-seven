@@ -281,6 +281,7 @@ test('a live Heist can return to the position after a draw but cannot rewind acr
   const { watch, stamp, move, history } = session(match)
   await move(runner, 'keep')
   const before = await watch(runner)
+  assert.equal(before.opponentDecklist, undefined)
   await move(runner, 'draw')
   const drawn = await watch(runner)
   assert.equal(drawn.view.runner.hand.length, before.view.runner.hand.length + 1)

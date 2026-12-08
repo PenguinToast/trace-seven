@@ -35,7 +35,7 @@ import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
 export type MatchStore = ReturnType<typeof matchStore>
 
 export type MatchOptions = Partial<Pick<Match,
-  'room' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' |
+  'room' | 'openDecklists' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' |
   'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup' | 'at'
 >>
 

@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-runner-hosted-programs'
+const notesId = 'open-decklists'
 const notes: ReleaseNotes = {
-  title: 'Hard Runner upgrades',
+  title: 'Open decklists',
   changes: [
-    'On Hard, Magdalene uses more of her end-of-turn discards to install programs and hardware.',
-    'The Runner can install breakers from Madani mid-run and use Khusyuk to look deeper into R&D.',
+    'Choose open decklists when creating a room. All Skirmish games use open decklists.',
+    'Select your opponent’s R&D or Stack counter to see their starting list and where known cards are now.',
   ],
 }
 

@@ -9,7 +9,7 @@ import { defaultFormat, FormatPicker } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { Modal } from '../shared.tsx'
 import { useStored } from '../storage.ts'
-import { fullInfoWarning } from './RoomSettings.tsx'
+import { DecklistNote, fullInfoWarning } from './RoomSettings.tsx'
 import { sideName } from '../playerName.ts'
 
 export function formatNote(format: string) {
@@ -35,11 +35,15 @@ export function CreateRoom({ user, close, enter, online }: {
   close: () => void
   enter: (room: string) => void
 }) {
-  const { t } = useLanguage()
+  const { t, locale } = useLanguage()
   const { name, field } = usePlayer(user)
   const [title, setTitle] = useState('')
   const [side, choose] = useState<Side>('runner')
   const [format, select] = useState(defaultFormat)
+  const [openDecklists, setOpenDecklists] = useState(false)
+  // The standalone “Open” translation is a verb (open an invite).
+  const closedLabel = locale === 'en' ? 'Closed' : t('Closed decklists')
+  const openLabel = locale === 'en' ? 'Open' : t('Open decklists')
   const [isPublic, setPublic] = useState(false)
   const [audience, allow] = useState<'off' | 'link' | 'public'>('off')
   const viewers = isPublic ? 'public' : audience
@@ -56,7 +60,7 @@ export function CreateRoom({ user, close, enter, online }: {
     if (busy || !online) return
     wait(true)
     try {
-      enter(await rpc<string>('room', { name, title, format, side, private: !isPublic,
+      enter(await rpc<string>('room', { name, title, format, side, openDecklists, private: !isPublic,
         spectators: viewers !== 'off', publicSpectators: !isPublic && viewers === 'public',
         allowSpectatorChat, fullInfo: hidden !== 'off', publicFullInfo }))
     } catch (e) {
@@ -86,6 +90,14 @@ export function CreateRoom({ user, close, enter, online }: {
           </ChoiceGroup>
         </div>
         <FormatPicker format={format} onChange={select} describe includeFixed />
+        <fieldset className="mpDecklists">
+          <legend>{t('Decklists')}</legend>
+          <ChoiceGroup value={openDecklists} className="mpPair">
+            <button aria-pressed={!openDecklists} onClick={() => setOpenDecklists(false)}>{closedLabel}</button>
+            <button aria-pressed={openDecklists} onClick={() => setOpenDecklists(true)}>{openLabel}</button>
+          </ChoiceGroup>
+          <div aria-live="polite"><DecklistNote open={openDecklists} /></div>
+        </fieldset>
         <fieldset>
           <legend>{t('Who can join')}</legend>
           <ChoiceGroup value={isPublic} className="mpPair">

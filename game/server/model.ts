@@ -18,16 +18,18 @@ import { chatLines, spectatorChatEnabled, type ChatMessage } from './chat.ts'
 
 // Publish only the requesting seat's fields in lobby, history and board views.
 export const id = () => randomBytes(18).toString('base64url')
+type ViewingConsent = 'board' | 'full' | 'publicBoard' | 'publicFull' | 'lobbyFull'
 export type Seat = {
   owner: string; name: string; account?: boolean; ready: boolean; deck?: Deck
   namesTable?: true
   cardBack?: CardBack
-  viewingConsent?: 'board' | 'full' | 'publicBoard' | 'publicFull' | 'lobbyFull'
+  viewingConsent?: ViewingConsent | `openDecklists:${ViewingConsent | 'off'}`
 }
 export type Room = {
   id: string
   title: string
   private: boolean
+  openDecklists?: boolean
   spectators?: boolean
   publicSpectators?: boolean
   fullInfo?: boolean
@@ -44,6 +46,7 @@ export type Room = {
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
   seats: Record<Side, Seat>
   head: number
+  openDecklists?: boolean
   spectators?: boolean
   listed?: boolean
   publicSpectators?: boolean
@@ -158,6 +161,10 @@ export function scopedPoint(point: HistoryPoint, s: Side): HistoryPoint {
 }
 export function isSolo(m: Match) {
   return !m.room && !!seat(m, 'AI')
+}
+export type PracticeMatch = Pick<Match, 'level' | 'chapter' | 'lesson' | 'puzzle' | 'heist' | 'seats' | 'room'>
+export function skirmishBot(m: PracticeMatch, side: Side) {
+  return !m.room && m.seats[side].owner === 'AI' && !m.chapter && !m.lesson && !m.puzzle && !m.heist
 }
 export function sharedReplay(m: Match) {
   if (m.heist && m.heist.job !== 'hq') return false
@@ -362,6 +369,7 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
   const info: RoomInfo = {
     id: masked ? privateRoomId(r.id) : r.id,
     title: r.title, format: r.format, private: r.private, status, identities, spectatorCount, seats: {},
+    openDecklists: r.openDecklists,
     viewing, fullInfo: !!(r.spectators && r.fullInfo),
     publicFullInfo: !!(viewing === 'public' && r.fullInfo && r.publicFullInfo),
     allowSpectatorChat: spectatorChatEnabled(r),
@@ -465,6 +473,9 @@ function legacyRewindContext(context?: string) {
 export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewers?: string[]): Snapshot {
   const lesson = guidedLesson(m)
   const other = rival(s)
+  // Keep the registered list separate from the engine, hints and replay frames.
+  // Canonical ordering also hides the order in which a custom deck was built.
+  const counts = (m.room ? m.openDecklists : skirmishBot(m, other)) && m.seats[other].deck?.cards
   const openHands = lesson?.openHands && m.runId === 'lessons' && !m.winner && m.seats[other].owner === 'AI'
   let view = liveTiming(m, seatView(prev.frame, s))
   // Only the learner sees the bot's hand. Leave the saved frame, bot view,
@@ -491,6 +502,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     lessonBoard: lesson?.openHands ? lesson.steps.slice(0, (m.lessonPos ?? 0) + 1).flatMap(step => step.reveal ?? []) : undefined,
     lessonWatch: openHands && view.decision === other ? lesson.steps[m.lessonPos ?? 0]?.watch : undefined,
     decklist: m.seats[s].deck?.cards,
+    opponentDecklist: counts ? Object.fromEntries(Object.keys(counts).sort().map(id => [id, counts[id]])) : undefined,
     undo: m.puzzle ? m.head > 0 : !r && canRewindFree(m, s, prev.parent),
     chat: m.room ? chatLines(m, m.seats[s].owner) : undefined,
     lastRewind: m.lastRewind,

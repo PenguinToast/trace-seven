@@ -3,11 +3,12 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
 import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
+import { matchStore } from '../../server/matchStore.ts'
 import { decks } from '../../catalog.ts'
 import { playbackBoard } from '../../engine/playback.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
-import { campaignId, compactReplayVersion, playbackVersion, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
+import { adaptiveLevel, campaignId, compactReplayVersion, playbackVersion, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
 import { collectLog } from '../../logEvents.ts'
 import { openReplay } from '../../ui/table/replayFile.ts'
 
@@ -64,6 +65,66 @@ test('room identities track deck changes and departing seats without publishing 
   assert.deepEqual((await listed()).identities, { corp: identities.corp })
   await corp.send('switch', { room })
   assert.equal((await listed()).identities, undefined)
+})
+
+test('open decklists require both seats and share only starting counts at the deal', async t => {
+  const { peer, db } = await localServer(t)
+  const corp = await peer('North'), runner = await peer('South'), viewer = await peer('East')
+  await optOutOfReplaySharing(db, corp, runner)
+  const setup = { format: 'standard', side: 'corp', spectators: true, fullInfo: true }
+  await assert.rejects(corp.send('room', { ...setup, openDecklists: 'yes' }))
+  const room = await corp.send('room', { ...setup, openDecklists: true })
+  await corp.send('deck', { room, deck: library.switchyard })
+  const invite = await runner.send('inspect', { room })
+  for (const info of [invite, runner.lobby().rooms[0]]) {
+    assert.equal(info.openDecklists, true)
+    assert.ok(!JSON.stringify(info).includes('"cards"'))
+  }
+  await runner.send('join', { room, side: 'runner' })
+  await runner.send('deck', { room, deck: library.nightshift })
+  const ready = { room, ready: true, spectators: true, fullInfo: true }
+  await assert.rejects(corp.send('ready', ready), /open decklists/)
+  const agree = { ...ready, openDecklists: true }
+  // A ready action from an older server acknowledged spectators alone.
+  const store = matchStore(db)
+  const old = await store.get('rooms', room)
+  Object.assign(old.seats.corp!, { ready: true, viewingConsent: 'full' })
+  await store.saveRoom(old)
+  await assert.rejects(runner.send('ready', agree), /opponent must review/)
+  await corp.send('ready', agree)
+  const waiting = await runner.send('inspect', { room })
+  assert.equal(waiting.match, undefined)
+  assert.ok(!JSON.stringify(waiting).includes('"above_the_law"'))
+  await runner.send('ready', agree)
+  const { match } = await corp.send('inspect', { room })
+  const { watch, move, stamp } = session(match)
+  const north = await watch(corp), south = await watch(runner)
+  assert.deepEqual(north.opponentDecklist, library.nightshift.cards)
+  assert.deepEqual(south.opponentDecklist, library.switchyard.cards)
+  assert.deepEqual(Object.keys(south.opponentDecklist!), Object.keys(library.switchyard.cards).sort())
+  assert.ok(!JSON.stringify(north).includes(library.nightshift.name))
+  for (const snap of [north, south]) {
+    const other = snap.view[rival(snap.brief.side)]
+    assert.ok(other.hand.every(f => !f.id))
+    assert.equal(other.deckOrder, undefined)
+    assert.ok(!('opponentDecklist' in snap.view))
+  }
+  for (const perspective of ['public', 'corp', 'runner', 'omni']) {
+    const board = await viewer.send('spectate', { match, perspective, watchKey: north.watchKey, fullKey: north.fullKey })
+    assert.equal(board.opponentDecklist, undefined)
+  }
+  await move(corp, 'concede')
+  await assert.rejects(runner.send('replay', { match, perspective: 'corp' }), /shared/)
+  const tape = await runner.send('replay', { match, perspective: 'runner' })
+  assert.ok(!JSON.stringify(tape).includes('opponentDecklist'))
+  for (const p of [corp, runner]) await p.send('rematch', stamp(await watch(p)))
+  assert.equal((await runner.send('inspect', { room })).openDecklists, true)
+  await assert.rejects(runner.send('ready', ready), /open decklists/)
+  await corp.send('deck', { room, deck: library.undertow })
+  for (const p of [corp, runner]) await p.send('ready', agree)
+  const next = await runner.send('inspect', { room })
+  assert.deepEqual((await session(next.match).watch(runner)).opponentDecklist, library.undertow.cards)
+  assert.deepEqual((await watch(runner)).opponentDecklist, library.switchyard.cards)
 })
 
 test('A waiting Standard table rechecks both decks without revealing private cards', async (t) => {
@@ -133,7 +194,9 @@ test(
     await assert.rejects(stranger.send('inspect', { room }), /Table unavailable/)
     await assert.rejects(stranger.send('watch', { match }))
     const { watch, stamp } = session(match)
-    const first = (await watch(a)).view
+    const opening = await watch(a)
+    assert.equal(opening.opponentDecklist, undefined)
+    const first = opening.view
     assert(first.runner.hand.every((f) => !f.id))
     const body = (s: Snapshot, key: string) => ({ ...stamp(s), key })
     const move = async (p: typeof a, kind: string, server?: string) => {
@@ -396,6 +459,7 @@ test(
     const match = await a.send('solo', { side: 'corp', chapter: 4, runId: 'practice', level: 1 })
     const opening = await session(match).watch(a)
     assert.equal(opening.view.mission?.id, 'line')
+    assert.equal(opening.opponentDecklist, undefined)
     assert.ok(opening.view.servers.some((s) => s.id === 'remote1' && s.ice.length))
 
     const ordinary = await a.send('solo', {
@@ -447,6 +511,7 @@ test(
     }
     const first = await runnerDecision(match)
     assert.equal(first.brief.lesson, 'runnerIntro')
+    assert.equal(first.opponentDecklist, undefined)
     assert.equal(first.instruction?.number, 1)
     assert.equal(first.openHands, true)
     assert.deepEqual(first.lessonBoard, [])
@@ -773,7 +838,8 @@ test(
     }
     const request = { side: 'corp', deck: decks.built, level: 1 }
     const match = await a.send('solo', { ...request, enemy: runner })
-    const view = (await session(match).watch(a)).view
+    const { view, opponentDecklist } = await session(match).watch(a)
+    assert.deepEqual(opponentDecklist, runner.cards)
     assert.equal(view.runner.identity.id, runner.identity)
     assert.equal(view.runner.goal, 7)
     for (const enemy of [
@@ -789,7 +855,12 @@ test(
     const selected = JSON.parse(String(data[0].data)).seats.runner.deck
     assert.deepEqual(selected.cards, runner.cards)
     assert.equal(selected.name, runner.name)
+    for (const level of [0, 2, adaptiveLevel]) {
+      const id = await a.send('solo', { ...request, enemy: runner, level })
+      assert.deepEqual((await session(id).watch(a)).opponentDecklist, runner.cards)
+    }
     const worlds = await a.send('solo', { side: 'runner', deck: runner, level: 1, enemy: 'nrdb92415' })
+    assert.deepEqual((await session(worlds).watch(a)).opponentDecklist, library.nrdb92415.cards)
     assert.equal(
       (await session(worlds).watch(a)).view.corp.identity.id,
       'epiphany_analytica_nations_undivided',
