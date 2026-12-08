@@ -84,6 +84,7 @@ const swapTargets = (g: Game, p: Piece) => {
 
 export const programCards: Record<string, Definition> = {
   chisel: {
+    ai: { virus: { weakensIce: true } },
     hostIce: true,
     mod: { strength: (g, p, t) => (t === p.host ? -(p.counters.virus || 0) : 0) },
     when: { encounter: hostedIce },

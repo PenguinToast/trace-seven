@@ -136,6 +136,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   business_as_usual: {
+    ai: { clearVirusTarget: true },
     play: function* (g, p) {
       return yield* businessAsUsualPlayChoice({ g, p })
     },
@@ -331,7 +332,7 @@ const businessAdvancements = selectCards('business_as_usual',
 
 const clearVirusesTarget = ask({ card: 'business_as_usual', choose: 'clear-virus-counters' },
   ({ g }: { g: Game }) => g.pick(
-    C, msg('Remove all virus counters from which card?'), virusTargets(g), false, undefined, { verb: 'Clear viruses' },
+    C, msg('Remove all virus counters from which card?'), virusTargets(g), false, undefined, { verb: 'Clear viruses', purpose: 'purge' },
   ),
   function* (_, q): Flow {
     if (q) delete q.counters.virus

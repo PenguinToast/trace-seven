@@ -5,6 +5,7 @@ import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
 import { has, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
 import { buyTags, clearWindow } from './pressure.ts'
+import { clearOne } from './purge.ts'
 import { protectedRemotes, recoverable, winsAfterHit } from './scoring.ts'
 
 export const economy = 'Use this card to get more out of each click.'
@@ -126,6 +127,7 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
   const style = m.corpStyle
   const grip = r.hand.length
   const money = c.credits
+  if (x.opponent?.list && cardHints[id]?.clearVirusTarget) return clearOne(x, installed)
   if (cardHints[id]?.scoreAsAgenda) return plan(26, 'Score the operation for extra agenda points.')
   if (cardHints[id]?.tagDamage && lethalTagDamage(x, f, 'now'))
     return plan(tagDamage(id, tags(x)) > grip ? 80 : 79, damage)

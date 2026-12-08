@@ -32,6 +32,8 @@ const swappable = (g: Game) =>
 const sting = { base: 1, perCorpCopy: true } as const
 const bellonaFee = 5
 
+const sandbox = { firstGain: 4 }
+
 export const agendaCards: Record<string, Definition> = {
   architect_deployment_test: {
     interrupted: (_, child) => !child.install,
@@ -158,13 +160,14 @@ export const agendaCards: Record<string, Definition> = {
     ),
   },
   cyberdex_sandbox: {
+    ai: { onPurge: sandbox },
     turnLimits: [turnLimit('Purge bonus', g => g.flags.purges)],
     scoreEffect: 'corp',
     when: { purge: (g, p) => (g.flags.purges ?? 0) <= 1 && once(g, p) },
     on: {
       purge: orderAs(agendaGainOrder, function* (g, p) {
         p.marks.used = g.serial
-        yield* g.gainFrom(p, 4)
+        yield* g.gainFrom(p, sandbox.firstGain)
       }),
     },
     score: function* (g, p) {

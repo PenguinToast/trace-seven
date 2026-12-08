@@ -31,6 +31,24 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Virus purges in Hard Skirmish · December 7, 2026
+
+In 3,762 games with virus decks, all 568 basic purges by the previous Corp came with at least three counters on Conduit. Only 29 also cleared Fermenter. Disabling the basic purge in the 333 games that used it cost 21 Corp wins and added 55 losses on R&D. In a separate 1,710-game comparison we forced the first available purge at two counters across all Fermenters. The Corp scored 150 fewer agendas, lost 37 more games on R&D and won 40 fewer games overall (813 to 773). These diagnostic runs used temporary decision logging and overrides.
+
+The [revised policy](AI.md#when-to-purge) won 1,943 vs 1,941 in the first sample and 1,048 vs 1,049 in 1,920 development games with additional purge tools. The [larger comparison](AI.md#comparing-purge-timing) used other seeds, held the Runner at `325490a7` and matched every deal and deck substitution. Each row counts the same games under both Corp policies.
+
+| Decks | Pairs | Previous Corp wins | New Corp wins | Gained | Lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 42 Corp × 34 Runner | 2,856 | 1,443 | 1,442 | 18 | 19 |
+| Both decks changed | 5,712 | 3,177 | 3,174 | 38 | 41 |
+| 5 Corp × 16 Runner with more virus interactions | 2,400 | 1,301 | 1,322 | 76 | 55 |
+
+The wider field lost four wins and the focused field gained 21. Across this mix the change was +0.15 percentage points (approximate paired 95% interval −0.13 to +0.44). The games show a change in timing, with no clear overall win-rate gain. Basic purges rose from 660 to 1,750. The Runner collected 39,624 credits from Fermenter, down from 40,416. In 213 pairs the first different recorded virus decision was a new basic purge with matching public conditions, a charged Fermenter and fewer than three Conduit counters. In 149 of those games the Runner previously cashed out that turn. After the purge it did so in zero. Other counters could be present.
+
+In `audit-virus/adv-jinteki/adv-anarch/2`, the Runner had zero credits on turn four. Without a purge, the Runner cashed out for eight and ran R&D twice. After the purge, it took two basic credits and skipped R&D. In `audit-virus/blackout/spar-anarch/5`, the Corp spent its turn denying two six-credit payouts and missed a chance to install Palisade and Embedded Reporting. The Corp won the original game by damage and lost the new one on R&D. The final result includes all later decisions in both games.
+
+The build, static checks and 2,452 tests passed, including seven [purge decisions](tests/ai/purge.test.ts). The What’s new dialog passed all 68 emulated configurations above, including short landscape phones and all ten iPhone Duo sizes. Checked guest and signed-in views, English and all 12 translations across the run, scrolling, rotation, dismissal, keyboard focus return and mixed input. No physical devices were tested. After restart, port 4310 returned a healthy response, matching manifest, script and stylesheet, and the new release over WebSocket.
+
 ## Production build inputs · December 7, 2026
 
 - Recreated the filtered source trees locally after release 182 failed. The static checks, browser build and 1,716 isolated Bun tests passed. The server suite now checks which Skirmish bots may read an opposing list. The AI suite checks how the bot uses that information.

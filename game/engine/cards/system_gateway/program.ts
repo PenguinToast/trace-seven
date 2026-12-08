@@ -32,10 +32,12 @@ const virusCard = (fx = virus): Definition => ({
 
 const botulus = { kind: 'break', amount: 1, counter: 'virus', cost: 1, target: 'host' } as const
 const leech = { kind: 'weaken', amount: 1, counter: 'virus', cost: 1 } as const
+const fermenter = { growth: 1, cashPerCounter: 2 }
+const tranquilizer = { growth: 1, derezAt: 3 }
 
 export const programCards: Record<string, Definition> = {
   botulus: {
-    ai: { discount: botulus },
+    ai: { discount: botulus, virus: { growth: 1 } },
     ...virusCard(),
     hostIce: true,
     abilities: toolBreak(
@@ -49,11 +51,12 @@ export const programCards: Record<string, Definition> = {
   buzzsaw: breaker('code gate', 3, 1, 1, 2),
   cleaver: breaker('barrier', 2, 1, 1, 2),
   fermenter: {
+    ai: { virus: fermenter },
     purgeBefore: { response: (_g, p) => p.counters.virus >= 2 },
     orderText: { turnStart: msg('Place 1 virus counter here.') },
     ...virusCard(),
     abilities: click('Trash · gain twice the virus count', msg('Cash out'), function* (g, p) {
-      const amount = (p.counters.virus || 0) * 2
+      const amount = (p.counters.virus || 0) * fermenter.cashPerCounter
       return yield* fermenterRule.resolve({ g, amount }, g.trash(p))
     }, undefined, { additionalCost: true }),
   },
@@ -82,12 +85,13 @@ export const programCards: Record<string, Definition> = {
   carmen: { ...breaker('sentry', 2, 3), cost: (g) => (g.flags.success ? -2 : 0) },
   marjanah: breaker('barrier', 1, 1, (g) => (g.flags.success ? 1 : 2)),
   tranquilizer: {
-    purgeBefore: { 'start-window': (_g, p) => p.counters.virus >= 2 && !!p.host?.rezzed },
+    ai: { virus: tranquilizer },
+    purgeBefore: { 'start-window': (_g, p) => p.counters.virus >= tranquilizer.derezAt - 1 && !!p.host?.rezzed },
     hostIce: true,
     ...virusCard(orderAs(
-      (_g, p) => (p.counters.virus || 0) < 2 || !p.host?.rezzed ? 'fixed' : undefined,
+      (_g, p) => (p.counters.virus || 0) < tranquilizer.derezAt - 1 || !p.host?.rezzed ? 'fixed' : undefined,
       function* (g, p) {
-        if (addCounters(g, p, 'virus') >= 3 && p.host?.rezzed) yield* derez(g, p.host)
+        if (addCounters(g, p, 'virus') >= tranquilizer.derezAt && p.host?.rezzed) yield* derez(g, p.host)
       },
     )),
   },

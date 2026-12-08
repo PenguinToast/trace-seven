@@ -9,6 +9,7 @@ import { corpInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
+import { basicPurge } from './purge.ts'
 import { assetAbility, rezAsset } from './rezAssets.ts'
 import { upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
 import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
@@ -89,6 +90,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
         return plan(9, 'Reach three advancements on Pharos with a single click.')
       return skip
     case 'purge': {
+      if (x.opponent?.list) return installed || a.emptyPurge ? skip : basicPurge(x)
       const conduit = v.rig.find((t) => t.id === 'conduit')
       const count = counters(conduit, 'virus')
       // Once Conduit sees five cards, prefer a purge to more income.

@@ -204,6 +204,10 @@ Use `recycleArchives` for an asset that removes itself to shuffle cards from Arc
 
 Use `iceRezModifier` for a signed change from a visible rig card, run source or active upgrade on this server. Set `subtype` when the modifier applies to only one ice type. Mark a purge on the attacked ice's first rez with `purgeOnRez`. `bypassIce` gives the maximum strength for a power counter and the threat threshold for removal.
 
+Describe virus counters with `virus`. Use `growth` for counters added at Runner turn start, `cashPerCounter` for a click to cash out, `derezAt` for a host derez threshold, `weakensIce` for one strength lost per counter, and `drawCost` for a turn-start draw paid from the rig. Breakers and multiaccess already use `discount` and `access`. Keep the timing rules in `purgeBefore` on the card.
+
+Use `onPurge` for a reaction even when the board has no counters. The first purge can pay `firstGain`, `trashHQ` gives the number of random cards lost from HQ, and `trashBypass` marks a bypass program that trashes itself. Use `clearVirusTarget` for an operation that can remove counters from one card. Give the target picker the `purge` purpose and leave full purge reactions out of the effect.
+
 Mark unconditional ice trash immunity with `untrashable` alongside the rules modifier. Both pilots use it when pricing visible ice removal.
 
 Use `discount.gripPump` for strength gained per card trashed from the grip, as on Audrey v2. The planner budgets those cards alongside the tool’s counters. Use `heapSwapDiscount` for the install discount on a program trade from the heap, as on Simulchip. An event that rewards successful runs on all three centrals can declare `allCentrals` as `'access'` (Deep Dive) or `'trash'` (Chain Reaction). The policy decides whether the remaining runs and the event fit this turn.
