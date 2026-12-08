@@ -31,6 +31,20 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Full recovery rerun and fresh seeds · December 7, 2026
+
+The stronger [recovery checks](fuzz.ts) passed on the first attempt for all 6,000 seeds at `8d68d1a4`. Repeated the [original seven groups](#cold-recovery-under-nested-effects--december-7-2026) with the same settings, then added 1,000,000 to each seed for the fresh games. Both sets used Bun with `NODE_ENV=production CHECK_CONTINUATIONS=1`. Checked the seed lists, exit codes, wins and frame counts for all 400 batches of 15.
+
+| Seeds | Games passed | Cold resumes | Replay frames | Reversed-menu reloads |
+| --- | ---: | ---: | ---: | ---: |
+| Original | 3,000 | 733,853 | 736,853 | 148 |
+| Fresh | 3,000 | 729,293 | 732,293 | 148 |
+| Total | 6,000 | 1,463,146 | 1,469,146 | 296 |
+
+Each set exported 1,000 games per perspective. At each decision the fuzzer compared the entire recaptured private position and checked the next answer against uninterrupted play. It verified the exported boards and moves through game end.
+
+The AI changed between runs. Separately, a temporary harness used the earlier engine and bots from `de5c65e8` to drive all 1,200 original AI games on the fixed engine. The current bots chose differently in 118 games. All 1,200 earlier paths passed the same recovery and playback checks, with matching recorded inputs, private state digests and winners. Combined with the 1,800 random games, they reproduced the earlier completed totals of 731,802 decisions and 734,802 frames. These extra runs reuse original seeds and are excluded from the table.
+
 ## Prometheus and Grafana · December 7, 2026
 
 - All 2,438 game tests, the build, static checks, five dashboard publisher tests and the home provisioner's validation passed. [Telemetry checks](tests/server/gameTelemetry.test.ts) covered real Bun exports, a read-only board on a replica with older rules, cache reuse, incremental recovery, rollback and first results. The local save check found 28 unchanged, 22 refreshed and zero blocked. The restarted server on port 4310 matched the built files and WebSocket hello.
@@ -42,7 +56,7 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 Ran [fuzz.ts](fuzz.ts) with `CHECK_CONTINUATIONS=1` and production settings. Each game uses sampled legal decks and compares a cold handoff at every decision against uninterrupted play. The playback check rotates Corp, Runner and omniscient perspectives between games and compares every exported board and move, including the terminal frame.
 
 - The initial run used `de5c65e8`. Random play used seeds 10001–10900, manual funding 20001–20750, Hard and Medium with manual funding 30001–30525 and 40001–40300, Easy 50001–50300, full timing windows 60001–60150 and Hard with manual funding and full windows 70001–70075.
-- Of 3,000 games, 2,998 completed on the first attempt. The two failed seeds and all five failures from the previous pass completed on the updated checkout. Another 300 fresh games passed against uninterrupted `de5c65e8` using `REFERENCE_GAME` (260 during the fixes and 40 on the final checkout). Across the 3,300 new seeds, counting successful runs once each, the checks covered 806,788 decisions, 810,088 replay frames and 162 additional reloads with reversed menus. The original 3,000-game sweep was not repeated in full.
+- Of 3,000 games, 2,998 completed on the first attempt. The two failed seeds and all five failures from the previous pass completed on the updated checkout. Another 300 fresh games passed against uninterrupted `de5c65e8` using `REFERENCE_GAME` (260 during the fixes and 40 on the final checkout). Across the 3,300 new seeds, counting successful runs once each, the checks covered 806,788 decisions, 810,088 replay frames and 162 additional reloads with reversed menus.
 - [Printed ability tests](tests/server/printedRules.test.ts) stop before and after Clearinghouse or Reaper Function deals damage. They distinguish reactions to paying a trash cost from reactions to damage. Both forks of Biawak’s nested Greenmail and Zwicky decision keep the forfeiture, payout, draw choice and discounted rez in order. Seeds 10109 and 50217 now also run in CI.
 - A separate [installation test](tests/server/position.test.ts) reproduced a lost reference in a legal Brân, A Teia and AMAZE Amusements game. The turn declaration preceded the run snapshot. Both now resolve to one installation, distinct from the discarded card. [Mandatory removals](tests/server/obligations.test.ts) and memory checks use their own matched windows. The fuzzer now compares the entire private position on recapture.
 - The frozen corpus retains its original expected outcomes. Five frames now distinguish damage from trash and one settlement sample uses the shared installation representation. No other samples changed.
