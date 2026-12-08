@@ -6,7 +6,7 @@ import type { PlaybackMove } from '../engine/playbackMove.ts'
 import { scenarioFor } from '../story/index.ts'
 import { findPuzzle } from '../puzzles/index.ts'
 import type { Side, Frame } from '../types.ts'
-import { releaseNumber, version } from '../version.ts'
+import { version } from '../version.ts'
 import type { Match } from './model.ts'
 import { check, Invalid } from './validation.ts'
 
@@ -48,17 +48,12 @@ export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived) {
   return game
 }
 
-export function restoreGame(
-  m: Match, path: Step[], base?: ArchiveBase, rulesRelease = releaseNumber,
-) {
-  // An older replica must not advance a newer rules release during rollout.
-  const older = m.version !== version
-  check(!older || (m.rulesRelease ?? 0) <= rulesRelease,
-    'This match uses a newer game release. Reconnect after the rollout to continue.')
-  const failure = older
+export function restoreGame(m: Match, path: Step[], base?: ArchiveBase) {
+  const differentBuild = m.version !== version
+  const failure = differentBuild
     ? 'This match used earlier rules and cannot resume. Start a new match or rewind to an earlier decision.'
     : 'Could not reproduce this save. The recorded match was preserved.'
-  const mismatch = (rev: number) => older && m.heist
+  const mismatch = (rev: number) => differentBuild && m.heist
     ? new IncompatibleHeist(rev) : new Invalid(failure + ' First mismatch at revision ' + rev + '.')
   check((base !== undefined || path[0]?.rev === 0) && path.at(-1)?.rev === m.head, failure)
   // Fold the missing deltas, then open only the destination's decision.

@@ -1,6 +1,5 @@
 import { pathToFileURL } from 'node:url'
 import pg from 'pg'
-import { releaseNumber, version } from '../version.ts'
 import { expandArchive, readStored, verifyPosition, type ArchiveBase } from './boardStorage.ts'
 import { matchHistory } from './history.ts'
 import { playableHistory, type Match } from './model.ts'
@@ -8,12 +7,11 @@ import { restoreOffer, type Step } from './recording.ts'
 import { check } from './validation.ts'
 
 // The terminal result is a recording. Verify every decision the player can
-// return to, using the same decision projection and version gate as play.
+// return to, using the same position and offer checks as live play.
 export async function checkLine(m: Match, line: Step[]) {
   const scope = playableHistory(m)
   if (!scope) return
   check(line[0]?.rev === 0 && line.at(-1)?.rev === m.head)
-  check(m.version === version || (m.rulesRelease ?? 0) <= releaseNumber)
   const path = scope.live ? line : line.slice(0, -1)
   if (!path.length) return
   let base: ArchiveBase | undefined

@@ -84,7 +84,7 @@ test('only committed decisions and the first result count across a rollback and 
   })
   const telemetry = createTelemetry({ OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: 'http://127.0.0.1:4318/v1/metrics' })
   t.after(() => telemetry.shutdown())
-  const store = matchStore(db, undefined, telemetry.gameplay)
+  const store = matchStore(db, telemetry.gameplay)
   const start = () => store.create({
     corp: { name: 'AI', owner: 'AI', ready: true, deck: { ...decks['starter-corp'], cards: { offworld_office: 15 } } },
     runner: { name: 'Player', owner: 'player', ready: true, deck: decks['starter-runner'] },
@@ -95,10 +95,10 @@ test('only committed decisions and the first result count across a rollback and 
     throw Error('No receipt')
   }), /No receipt/)
   const m = await store.write(start)
-  const peer = matchStore(db, 0, telemetry.gameplay)
+  const peer = matchStore(db, telemetry.gameplay)
   // A replica that cannot safely continue can still return a successful
   // read of the recording. This must be visible even without a command error.
-  const preview = await peer.read(() => peer.head({ ...m, version: 'newer', rulesRelease: 1 }))
+  const preview = await peer.read(() => peer.head({ ...m, seed: 'wrong-deal' }))
   assert.deepEqual(preview.frame.corp.actions, [])
   const sync = () => peer.read(async () => peer.head(await peer.get('matches', m.id)))
   await sync()
@@ -116,7 +116,7 @@ test('only committed decisions and the first result count across a rollback and 
     assert.equal(m.winner, 'runner')
   })
   await store.write(() => store.requestRewind(m, 'runner', 0))
-  const restarted = matchStore(db, undefined, telemetry.gameplay)
+  const restarted = matchStore(db, telemetry.gameplay)
   await restarted.write(async () => {
     const saved = await restarted.get('matches', m.id)
     await restarted.move(saved, 'runner', 'concede')

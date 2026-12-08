@@ -141,7 +141,7 @@ A helper refactor can split or inline a function without changing the position. 
 
 ### Checking an update
 
-From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games, and reports counts of unchanged, refreshed and blocked games. Use the candidate's release number for a numbered deployment. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
+From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games, and reports counts of unchanged, refreshed and blocked games. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
 
 Run `CHECK_CONTINUATIONS=1 BOT=hard MANUAL=1 ./with-bun bun --no-env-file fuzz.ts 20 301` to restore through the production codec at every decision and compare with uninterrupted play. The same check writes the actual play at each revision, including the terminal move. It exports and reopens the recorded board deltas, then compares every move and board against uninterrupted play. Seeds rotate through Corp, Runner and omniscient views. Omit `BOT` and `MANUAL` for randomized choices and automatic payments.
 
@@ -225,13 +225,15 @@ This build reads and writes only v3 positions. A fresh database needs no recordi
 1. Keep an untouched backup. Use the release 183 image with its original build and release number. Point `DATABASE_URL` at the restored database, with no serving replicas attached. The converter requires PostgreSQL schema migration 10. For live saves predating match schema 4, use their corresponding historical upgrade tools first.
 2. From the release 183 game directory, run `bun --no-env-file --no-install server/checkSaves.ts` and `bun --no-env-file --no-install server/backfillPlayback.ts --dry-run`. Resolve any blocked or invalid games. Review any playback-only positions, which can still be viewed but cannot become a live rewind target.
 3. Run `bun --no-env-file --no-install server/backfillPlayback.ts --apply` on that copy. Each match commits separately, including retained report branches. An interrupted conversion can be rerun. Pruned positions stay empty.
-4. Repeat the release 183 dry run and require zero `needsBackfill`, `busy` and `invalid`. Run the [save preflight](#checking-an-update) with the intended serving build and release number. Resolve any blocked games before admitting players.
+4. Repeat the release 183 dry run and require zero `needsBackfill`, `busy` and `invalid`. Run the [save preflight](#checking-an-update) with the intended serving build. Resolve any blocked games before admitting players.
 
 ### Rollback
 
 Release 183 (`1dba96b2`) is the first compatible fallback for the converted database. During a rolling update each replica still identifies itself as a v3 reader on the PostgreSQL session holding its shared maintenance lease. This keeps a concurrent release 183 replica from starting games in v2. Remove this marker once all serving and rollback builds write only v3.
 
-The release number also protects games advanced under newer rules. To resume those matches with earlier code, publish the compatible code under a new release number and verify the saves. Never point a pre-183 server at the converted database. Restoring an older backup loses play after that backup.
+The current server checks the saved position and pending rules in either direction across releases. Release numbers order deployments. A compatible rollback may advance the match using its installed rules, including any older behavior for unresolved effects. During overlap, either replica can handle a move. Run the [save preflight](#checking-an-update) on the target build and drain the outgoing build promptly when changing rules.
+
+Releases 183 and 184 still reject a different build’s games when the stored `rulesRelease` exceeds their own number. This field disappears on the next save by the current server. Untouched matches advanced on 184 can still trigger the original 183 guard. Prefer 184 for the first rollback, or republish compatible code with a fresh number if the target’s preflight rejects a higher number. Never point a pre-183 server at a v3 database.
 
 ### Production conversion scope · December 7, 2026
 
