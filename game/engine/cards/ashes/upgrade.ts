@@ -43,6 +43,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   increased_drop_rates: {
+    ai: { optional: { kind: 'tag', benefit: 'badPub' } },
     revealFromRD: true,
     access: function* (g, p) {
       return yield* dropRatesResolveCostConfirm({ g, p })
@@ -111,7 +112,7 @@ function* letheiaOfferRedirect({ g, p }: CardContext, answer: boolean): Flow {
 }
 
 const dropRatesResolveCostConfirm = ask({ card: 'increased_drop_rates', choose: 'take-tag-to-preserve-bad-publicity' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Take 1 tag to keep the Corp from removing 1 bad publicity?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Take 1 tag to keep the Corp from removing 1 bad publicity?'), p, 'optional'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.tag(1, true)
     else yield* g.badPublicity(-1)

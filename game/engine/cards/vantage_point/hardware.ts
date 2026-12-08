@@ -25,7 +25,7 @@ export const hardwareCards: Record<string, Definition> = {
     }),
   },
   rotary: {
-    ai: { access: { cards: 1 } },
+    ai: { optional: { kind: 'tag', benefit: 'access' }, access: { cards: 1 } },
     tagsBeforeAccess: () => true,
     accessBonus: () => 1,
     mod: { mu },
@@ -71,7 +71,13 @@ export const hardwareCards: Record<string, Definition> = {
 }
 
 const rotaryTag = ask({ card: 'rotary', choose: 'take-tag-for-extra-access', tags: 1, accesses: 1 },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Take 1 tag for an additional access?'), p),
+  ({ g, p }: CardContext) => {
+    // A redirected breach can be on a different server from the run.
+    const r = g.run!
+    const size = r.flags['breaching:hq'] ? g.corp.hand.length : g.corp.deck.length
+    const full = size <= 1 + r.extra + g.mod('access', undefined, 'runner') || g.mod('oneOtherAccess', undefined, 'corp')
+    return g.yes('runner', msg('Take 1 tag for an additional access?'), p, full ? 'accessLimit' : 'optional')
+  },
   function* ({ g }, answer): Flow {
     if (answer) {
       return yield* follow(g.tag(1), rotaryAccess, { g })

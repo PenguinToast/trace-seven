@@ -43,7 +43,7 @@ const source = optional(ref)
 const purpose = optional(oneOf('access', 'markIce', 'hostOnIce', 'host', 'install', 'replace', 'trash', 'discard',
   'recover', 'order', 'run', 'targetServer', 'mode', 'jackOut', 'fireSub', 'playOperation', 'moveUpgrade',
   'advance', 'removeAdvancement', 'derez', 'recycle', 'returnToDeck', 'draw', 'forfeit', 'psiBid',
-  'preventDamage', 'removeTags', 'recoverAgenda', 'purge'))
+  'preventDamage', 'removeTags', 'recoverAgenda', 'purge', 'optional', 'accessLimit'))
 const mode: Guard<string> = (x): x is string => typeof x === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(x) && !(x in Object.prototype)
 const cost = { credits: optional(count), clicks: optional(count) }
 const cardAction = { actor, card: ref, ...cost }

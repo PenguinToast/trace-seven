@@ -1,0 +1,124 @@
+# Optional choices in Hard self-play
+
+December 7, 2026 · [Policy](AI.md) · [Matched results and reproduction](CHECKS.md#optional-choices--december-7-2026)
+
+The old pilots chose the generic affirmative score in 74,596 of 89,744 yes/no decisions. The new pilots used it in 64,968 of 90,750 decisions. The paths diverge after a changed move, so the number of prompts changes too. Each comparison uses the same deals on both sides.
+
+| Sample | Deals | Runner generic yes before → after | Corp generic yes before → after |
+| --- | ---: | ---: | ---: |
+| Original lists | 3,306 | 17,933 → 14,925 | 6,904 → 6,940 |
+| Both lists changed | 6,612 | 35,188 → 28,524 | 14,571 → 14,579 |
+
+## What mattered
+
+- Carpe Diem pays out before the run decision. On changed lists the Runner took 1,552 runs and skipped 527. When that was the first changed answer, 48 losses became wins and 22 wins became losses.
+- Rotary asked for a tag 551 times in the original baseline, including 149 times with no clicks left. The revised Runner accepted 345 of 610 offers on the original lists. With both lists changed it accepted 491 of 941. The decision accounts for whether another card is reachable, the cost of clearing, the Runner’s tag strategy and the Corp’s known payoffs.
+- The Runner let Mystic Maemi go 49 times on changed lists. When that upkeep was the first changed answer the Runner gained 11 games and lost two. Paying a random grip card can put a surviving hand in damage range.
+- Lightning Laboratory spent its counter without a rez target and could derez its own active ice. With changed lists it now accepted 33 offers and declined 174. Only seven outcomes flipped when it was the first difference. The Corp gained four games and lost three.
+- Bypass results varied. When Curupira was the first difference on changed lists the Runner gained eight games and lost three. Afterimage lost four without a gain. A normal break quote can miss the value of passing ice before it fires an encounter ability. The sample is too small to conclude that every bypass card improved.
+
+First differences identify where the lines separated. Later choices and random draws can also change the result. These are offline Hard games, with neither a human opponent nor a representative tournament field.
+
+## Remaining generic acceptances
+
+The tables cover every observed combination of deciding seat and prompt template that still selected the fallback in the two revised samples. The counts include prompts that passed a prior veto, such as optional Corp draws and Clearinghouse. A generic yes flags a decision for review. Free income and an extra access are often desirable. Paid trap activations, spending five for extra tags, installing a fetched card, losing clicks and paying run tolls deserve further review.
+
+These keys are the engine’s English message templates. Numbered slots stand for amounts, titles or other variable text. Grouping by template can combine several cards. The displayed focus may be the target. No policy reads this text. Cards absent from these games and choices made with a mode, target or pass instead of a boolean are outside this count.
+
+### Runner
+
+| Prompt | Original lists | Both lists changed |
+| --- | ---: | ---: |
+| Use Zahya to gain {0}? Once per turn. | 4,899 | 10,243 |
+| Access 1 additional card this breach? | 2,240 | 4,196 |
+| Draw 1 card and sabotage 2? | 2,076 | 3,590 |
+| Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D. | 1,472 | 2,375 |
+| Install {0} now? | 1,409 | 2,432 |
+| Reveal {0} and add it to your grip? | 821 | 1,665 |
+| Place 1 virus on {0}? | 443 | 583 |
+| Draw 2 cards for trashing Steelskin Scarring? | 298 | 516 |
+| Spend 1 click and 2 credits to avoid 1 core damage? | 246 | 473 |
+| Host the top stack card on Bling? | 227 | 453 |
+| Remove {0} power counter to draw {1}? | 196 | 315 |
+| Gain 2₡ for trashing Strike Fund? | 188 | 294 |
+| Pay {0} for an extra access? | 142 | 161 |
+| Privately look at the top 2 cards of your stack? | 0 | 246 |
+| Pay {0} to run {1}? | 51 | 154 |
+| Spend 1 power counter to sabotage 1? | 58 | 134 |
+| Access an additional R&D card? | 58 | 98 |
+| Remove Capybara from the game to derez {0}? | 49 | 67 |
+| Search your stack for a {0} resource before revealing from your grip? | 0 | 114 |
+| Prevent 4 meat damage? You have {0} in grip. | 26 | 58 |
+| Host a random HQ card faceup on Détente? | 0 | 56 |
+| Charge {0}? | 14 | 40 |
+| Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D. | 0 | 47 |
+| Host {0} instead of accessing it? | 0 | 34 |
+| Composite prompt (joined messages) | 0 | 29 |
+| Install {0}? | 0 | 28 |
+| Prevent the encounter ability on {0}? {1} | 9 | 18 |
+| Draw {0} card? | 0 | 19 |
+| Gain 1 click from Pichação? | 3 | 15 |
+| Shuffle Direct Access into the stack? | 0 | 18 |
+| Pay 1 and trash Cupellation to access 2 more cards? | 0 | 13 |
+| Lose all remaining clicks to prevent 1 core damage? | 0 | 12 |
+| Spend 2 power counters to sabotage 3? | 0 | 6 |
+| Spend a click to deny the Corp an extra click? | 0 | 6 |
+| Trash to name an agenda? | 0 | 6 |
+| Gain 2 credits? | 0 | 5 |
+| Score Jeitinho as an assassination agenda? | 0 | 2 |
+| Trash Amelia Earhart to drain 10 credits? | 0 | 2 |
+| Spend {0} power counter to reorder the top {1} cards instead of breaching R&D? | 0 | 1 |
+
+### Corp
+
+| Prompt | Original lists | Both lists changed |
+| --- | ---: | ---: |
+| Spend 2 power to look at the top 3 cards of R&D? | 2,099 | 3,822 |
+| Look at and arrange the top 3 of R&D? | 2,071 | 3,591 |
+| Draw a card? | 540 | 1,142 |
+| Reveal for 2 credits? | 502 | 884 |
+| Draw {0} before your mandatory draw? | 442 | 779 |
+| Pay {0} to trigger {1}? | 321 | 681 |
+| Install {0} faceup? | 240 | 491 |
+| Draw {0} cards? | 161 | 507 |
+| Draw {0} card? | 155 | 506 |
+| Pay {0} credits to {1}? | 226 | 378 |
+| Reveal Stoke the Embers? | 120 | 157 |
+| Do 1 core damage? | 36 | 219 |
+| Purge virus counters? | 0 | 157 |
+| Make Tributary the first ice the Runner approaches on {0}? | 0 | 155 |
+| Put {0} on the bottom of R&D? | 0 | 105 |
+| Gain 2 credits? | 0 | 100 |
+| Prevent {0} to gain {1}₡ and add {2} power counter? | 0 | 97 |
+| Trash Gaslight to search for an operation? | 0 | 90 |
+| Add Descent to HQ? | 0 | 89 |
+| Search R&D for a non-agenda? | 24 | 63 |
+| Give both players {0} credits? | 0 | 83 |
+| Trash to do {0} net damage? | 0 | 73 |
+| Reveal the grip and trash {0} card? | 0 | 65 |
+| Search R&D for ice? | 0 | 54 |
+| Recover a card? | 0 | 50 |
+| Trash the top card of R&D to stop the Runner drawing 2? | 0 | 47 |
+| Give the Runner 2 credits to limit them to breaking 1 printed subroutine per encounter this run? | 0 | 37 |
+| Trash to gain {0} and drain {1}? | 0 | 26 |
+| Trash Mitra Aman for 3 credits and a possible swap? | 0 | 19 |
+| Remove an advancement to gain 4 and draw 1? | 0 | 17 |
+| Rez {0} for free? | 0 | 15 |
+| Pay 2₡ to do 1 core damage? {0} | 0 | 14 |
+| Search R&D to install and rez a card? | 0 | 13 |
+| Send the Runner back outside this server? They can jack out or approach again. | 0 | 8 |
+| Trash Clearinghouse to do {0} meat damage? | 0 | 8 |
+| {0} ({1} skips repeats during this break.) | 2 | 5 |
+| Search R&D for ice to install and rez? | 0 | 6 |
+| Remove 1 tag to place 1 advancement counter on {0}? | 0 | 4 |
+| Spend 1 agenda counter to {0}? | 0 | 4 |
+| Host 1 bad publicity, gain 3 and draw 1? | 0 | 3 |
+| Purge virus counters? Mavirus does 1 net damage either way. | 0 | 3 |
+| Trash {0} to resolve #{1} now? | 0 | 3 |
+| Do {0} meat damage? | 1 | 1 |
+| Pay 2₡ to do 2 meat damage? | 0 | 2 |
+| Remove 1 bad publicity? | 0 | 2 |
+| Remove an advancement to do 1 meat damage? | 0 | 1 |
+| Score {0}? | 0 | 1 |
+| The root is empty. Shred costs you no HQ cards. Let the run end? | 0 | 1 |
+| Threat 3 · {0}? | 0 | 1 |

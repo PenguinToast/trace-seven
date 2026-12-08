@@ -104,6 +104,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   lago_paranoa_shelter: {
+    ai: { optional: { kind: 'millToDraw', mill: 1 } },
     turnLimits: [turnLimit('Draw on root install', g => g.flags.installedRoot)],
     when: { install: (g, p, t) => t?.owner === C && !!t.server && !ice(t) && g.flags.installedRoot === 1 },
     on: {
@@ -344,7 +345,7 @@ const arruaceirasCrewAbilitiesAfterTrash = result({ card: 'arruaceiras_crew', do
 const ameliaEarhartOnTurnStartAfterTrash = result({ card: 'amelia_earhart', do: 'lose-credits', side: 'corp', amount: 10 })
 
 const shelterDiscardConfirm = ask({ card: 'lago_paranoa_shelter', choose: 'trash-top-of-stack-to-draw' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Trash the top of your stack to draw a card?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash the top of your stack to draw a card?'), p, 'optional'),
   function* ({ g }, accepted): Flow {
     if (accepted) return yield* follow(g.trash(g.runner.deck[0]), shelterDraw, { g })
   })

@@ -71,6 +71,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   backstitching: {
+    ai: { optional: { kind: 'bypass', cost: 'trash' } },
     when: { turnStart: own, encounter: (g) => !!g.flags['mark:' + g.run!.server] },
     on: {
       turnStart: identifyMark,
@@ -237,7 +238,7 @@ const twinningSpendForAccessChoice = ask({ card: 'the_twinning', choose: 'power-
   })
 
 const backstitchingTrashResourceConfirm = ask({ card: 'backstitching', choose: 'trash-to-bypass-ice' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Trash Backstitching to bypass?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash Backstitching to bypass?'), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) return yield* follow(g.trash(p), backstitchingBypass, { g, p })
   })

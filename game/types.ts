@@ -126,6 +126,7 @@ export type BreakQuote = {
   exact?: number
 }
 type ChoicePurpose =
+  | 'optional' | 'accessLimit'
   | 'access' | 'markIce' | 'hostOnIce' | 'host' | 'install' | 'replace' | 'trash' | 'discard'
   | 'recover' | 'order' | 'run' | 'targetServer' | 'mode' | 'jackOut' | 'fireSub'
   | 'playOperation' | 'moveUpgrade' | 'advance' | 'removeAdvancement' | 'derez'

@@ -97,6 +97,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   curupira: {
+    ai: { optional: { kind: 'bypass', cost: 'power' } },
     chargeBefore: (g, p, window) => window === 'approach-ice' && p.counters.power === 2 &&
       !!g.run?.ice && g.subtype(g.run.ice, 'barrier'),
     ...breaker('barrier', 1, 1, 1, 1),
@@ -116,6 +117,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   laser_pointer: {
+    ai: { optional: { kind: 'bypass', cost: 'trash' } },
     when: { encounter: (g, p, t) => is(t, 'ap') || is(t, 'destroyer') || is(t, 'observer') },
     on: {
       encounter: function* (g, p) {
@@ -249,6 +251,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   physarum_entangler: {
+    ai: { optional: { kind: 'bypass', cost: 'perSub' } },
     hostIce: true,
     needsEncounterCredits: (g, p, ice) =>
       p.host === ice && !g.subtype(ice, 'barrier') && money(g, p) < g.subs(ice).length,
@@ -347,7 +350,7 @@ const bannerAbilitiesExecAfterFund = after({ card: 'banner', do: 'prevent-end-ru
   })
 
 const curupiraOnEncounterConfirm = ask({ card: 'curupira', choose: 'spend-power-to-bypass' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Spend 3 power counters to bypass this barrier?'), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Spend 3 power counters to bypass this barrier?'), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       counter(p, 'power', -3)
@@ -356,7 +359,7 @@ const curupiraOnEncounterConfirm = ask({ card: 'curupira', choose: 'spend-power-
   })
 
 const laserPointerOnEncounterConfirm = ask({ card: 'laser_pointer', choose: 'trash-to-bypass' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Trash Laser Pointer to bypass this ice?'), p),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Trash Laser Pointer to bypass this ice?'), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       return yield* follow(g.trash(p), laserPointerOnEncounterAfterTrash, { g, p })
@@ -418,7 +421,7 @@ const malandragemOnEncounterChoice = ask({ card: 'malandragem', choose: 'bypass-
   })
 
 const physarumEntanglerOnEncounterConfirm = ask({ card: 'physarum_entangler', choose: 'pay-to-bypass' },
-  ({ g, p, cost, t }: { g: Game; p: Piece; cost: number; t: Piece | undefined }) => g.yes('runner', msg('Pay {0}₡ to bypass {1}?', cost, cardName(t!.card.title)), p),
+  ({ g, p, cost, t }: { g: Game; p: Piece; cost: number; t: Piece | undefined }) => g.yes('runner', msg('Pay {0}₡ to bypass {1}?', cost, cardName(t!.card.title)), p, 'optional'),
   function* ({ g, p, cost }, answer): Flow {
     if (answer) {
       return yield* follow(g.fund('runner', cost, { purpose: 'ability', target: p, receipt: 'included' }), physarumEntanglerOnEncounterAfterFund, { g, p, cost })

@@ -31,7 +31,8 @@ export function corpReview() {
       if (type === 'asset' && change.side === 'corp' && change.kind === 'credits')
         assetIncome += change.amount
     }
-    if (v.side === 'runner' && a.answer !== undefined && cardHints[v.focus?.id ?? '']?.upkeepTag) {
+    const cost = a.pickPurpose === 'optional' && cardHints[v.focus?.id ?? '']?.optional
+    if (cost && cost.kind === 'upkeep' && cost.cost === 'tag' && a.answer !== undefined) {
       upkeepOffers++
       if (a.answer) upkeepAccepted++
     }

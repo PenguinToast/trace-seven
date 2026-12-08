@@ -60,6 +60,7 @@ export const eventCards: Record<string, Definition> = {
     trash: trashHand('steelskin_scarring', msg('Draw 2 cards for trashing Steelskin Scarring?'), { type: 'draw', amount: drawOnGripTrash }),
   },
   carpe_diem: {
+    ai: { optionalRun: 'mark' },
     play: function* (g, p) {
       const markedServer = mark(g)
       g.gain(R, 4)
@@ -145,6 +146,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   reprise: {
+    ai: { optionalRun: 'any' },
     canPlay: (g) => !!g.flags.steal,
     play: function* (g, p) {
       return yield* repriseUninstallTarget({ g, p })
@@ -166,7 +168,7 @@ export const eventCards: Record<string, Definition> = {
 }
 
 const carpeDiemRunConfirm = ask({ card: 'carpe_diem', choose: 'run-mark' },
-  ({ g, p }: { g: Game; p: Piece; markedServer: string }) => g.yes(R, msg('Run your mark?'), p),
+  ({ g, p }: { g: Game; p: Piece; markedServer: string }) => g.yes(R, msg('Run your mark?'), p, 'run'),
   function* ({ g, p, markedServer }, answer): Flow {
     if (answer) yield* g.makeRun(markedServer, p)
   })
@@ -209,7 +211,7 @@ const sparkReturnCards = after({ card: 'spark_of_inspiration', do: 'shuffle-rema
   })
 
 const repriseRunConfirm = ask({ card: 'reprise', choose: 'make-run' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Run a server?'), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Run a server?'), p, 'run'),
   function* ({ g, p }, answer): Flow {
     if (answer) yield* run(g, p)
   })

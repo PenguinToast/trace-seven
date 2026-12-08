@@ -54,6 +54,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   s_dobrado: {
+    ai: { optional: { kind: 'bypass', cost: { clicks: 1 } } },
     runLimits: [
       runLimit('First ice bypass', encountersThisRun, isRunSource),
       runLimit('Second ice bypass', g => encountersThisRun(g) >= 2, (g, p) => isRunSource(g, p) && threat(g) >= 4),
@@ -353,7 +354,7 @@ const meetingReveal = selectCards('meeting_of_minds',
   })
 
 const sDobradoBypassConfirm = ask({ card: 's_dobrado', choose: 'spend-click-to-bypass' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Spend 1 click to bypass {0}?', cardName(g.run!.ice!.card.title)), p),
+  ({ g, p }: CardContext) => g.yes(R, msg('Spend 1 click to bypass {0}?', cardName(g.run!.ice!.card.title)), p, 'optional'),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     g.changeClicks(R, -1, p, 'included')
