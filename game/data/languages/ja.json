@@ -5314,6 +5314,7 @@
   "Replacing this link disables all earlier links you made for this replay, including links to other moves.": "このリンクを再発行すると、別の手順へのリンクも含め、このリプレイ用に作成した以前のリンクがすべて無効になります。",
   "Replay files take up less space and skip changes to timing settings.": "リプレイファイルの容量が小さくなり、一時停止のタイミング設定の変更は再生時にスキップされます。",
   "Replays now distinguish giving, taking and removing a tag.": "リプレイで、タグを与える、受ける、取り除くの違いが分かるようになりました。",
+  "Replays show which effect you chose on a revealed card, even when it stays facedown.": "リプレイでは、公開されたカードが裏向きのままでも、どの効果を選んだかが表示されます。",
   "Replay lesson {n}": "レッスン{n}をやり直す",
   "Replay link": "リプレイリンク",
   "Replay mission in practice": "練習で再挑戦",

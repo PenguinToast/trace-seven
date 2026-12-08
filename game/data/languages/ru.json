@@ -5279,6 +5279,7 @@
   "Replacing this link disables all earlier links you made for this replay, including links to other moves.": "При замене ссылки перестанут работать все созданные вами ранее ссылки на этот повтор, в том числе на другие действия.",
   "Replay files take up less space and skip changes to timing settings.": "Файлы повторов занимают меньше места, а изменения настроек пауз при просмотре пропускаются.",
   "Replays now distinguish giving, taking and removing a tag.": "Теперь в повторах видно, когда метку дают, получают или снимают.",
+  "Replays show which effect you chose on a revealed card, even when it stays facedown.": "В повторе видно, какой эффект раскрытой карты вы выбрали, даже если она осталась лежать рубашкой вверх.",
   "Replay lesson {n}": "Повторить урок {n}",
   "Replay link": "Ссылка на повтор",
   "Replay mission in practice": "Повторить миссию в тренировочном режиме",

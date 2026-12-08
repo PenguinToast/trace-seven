@@ -5329,6 +5329,7 @@
   "Replacing this link disables all earlier links you made for this replay, including links to other moves.": "更换此链接会使你先前为这场回放创建的所有链接失效，包括指向其他行动的链接。",
   "Replay files take up less space and skip changes to timing settings.": "回放文件占用的空间更少，播放时会跳过对暂停时机设置的更改。",
   "Replays now distinguish giving, taking and removing a tag.": "回放现在会区分给予、获得和移除锁定标记这三种操作。",
+  "Replays show which effect you chose on a revealed card, even when it stays facedown.": "回放会显示你在已展示的卡牌上选择了哪项效果，即使该牌仍为牌面朝下。",
   "Replay lesson {n}": "重玩第 {n} 课",
   "Replay link": "回放链接",
   "Replay mission in practice": "在练习模式重玩任务",

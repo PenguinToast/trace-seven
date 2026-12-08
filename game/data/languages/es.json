@@ -5261,6 +5261,7 @@
   "Replacing this link disables all earlier links you made for this replay, including links to other moves.": "Al sustituir este enlace se desactivarán todos los que creaste antes para esta repetición, incluidos los de otras jugadas.",
   "Replay files take up less space and skip changes to timing settings.": "Los archivos de repetición ocupan menos espacio y omiten los cambios en los ajustes de pausas.",
   "Replays now distinguish giving, taking and removing a tag.": "Las repeticiones ahora distinguen entre dar, recibir y eliminar una marca.",
+  "Replays show which effect you chose on a revealed card, even when it stays facedown.": "Las repeticiones muestran qué efecto elegiste en una carta revelada, aunque siga boca abajo.",
   "Replay lesson {n}": "Repetir lección {n}",
   "Replay link": "Enlace a la repetición",
   "Replay mission in practice": "Repetir misión en práctica",
