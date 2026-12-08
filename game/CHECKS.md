@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Magdalene in Hard Skirmish · December 7, 2026
+
+- [Matched self-play](bench/worlds2026/magdalene.md) covered every distinct Worlds cut and published Swiss pairing. Against the updated Corp, all five cut Magdalene lists improved over 7,000 deals, gaining 534 Runner wins in total. The two Swiss lists gained 74 wins over 1,272 deals. The separate controls include other Worlds identities, earlier decks and changes to both starting lists.
+- Replayed the original 2,100 Magdalene deals after the final cleanup. Winners, turn counts, action counts and completed identity installs matched the evaluated policy on every deal. Four deals with all four pilot combinations also reproduced the reported outcomes. The archived board-only holdout matched `bench/scores.json` byte for byte.
+- `npm run check`, the build with staged media and all 2,431 tests passed. Regression cases cover the actual discard and install, spare copies in hand, memory replacement, stacking discounts, damage risk, stored and installed breakers, and the cost choice for Khusyuk.
+- Opened and closed What’s new as a guest and signed in, checked both bullets and scrolling through the last item, and cycled through all 12 translations. Verified Escape and focus return on desktop. The [responsive checks](#responsive-ui-checks) passed in 68 emulated Chromium and WebKit configurations, including short landscape phones, every iPhone Duo layout, split panes, safe areas, mixed input and rotation on ordinary touch layouts. No physical devices were tested.
+- The local server on port 4310 passed its health check, served the exact built manifest, JavaScript and CSS, and sent the new release notes over the game connection.
+
 ## Worlds 2026 practice · December 7, 2026
 
 All 32 [top-cut registrations](bench/worlds2026/README.md#registered-pairs) imported with their published identities and card counts. All 29 distinct cut decks and 111 separate Swiss lists passed Standard validation and text export followed by re-import. The 32 registrations include three copies of the same Corp deck and two of the same Runner deck.

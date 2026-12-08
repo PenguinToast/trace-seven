@@ -6,10 +6,11 @@ import type { Context } from '../context.ts'
 import { backupDraw, dangerousAssets, systemReady, upgradeValue } from './systems.ts'
 import { cashEvents } from '../traits.ts'
 import { classes, encounterInstallCost, planBreak, price, subDanger, supports } from '../encounters.ts'
-import { discardInstallValue, setupReason, installValue } from './cards.ts'
+import { batchValue, discardInstallValue, setupReason, installValue } from './cards.ts'
+import { canRefreshIncome, programFits, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
-import { ambushBuffer, centralRisk, exposedAgenda, lethalTagOperation, responseRisk, runShield, stealFee, valuable, winningArchives } from './targets.ts'
+import { ambushBuffer, centralRisk, exposedAgenda, lethalTagOperation, matchingDepth, responseRisk, runShield, stealFee, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -181,6 +182,13 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
 }
 
 function installedValue(x: Context, a: Action, id: string) {
+  if (x.opponent?.list) {
+    const f = x.face(a.card)
+    // Trashing a host also loses the installed programs on it.
+    if (f?.hosted?.some(t => t.hostedState === 'installed' && classes[t.id!])) return 10
+    if (f && cardHints[id]?.powerIncome) return spentIncome(f) ? 0 : 7
+    if (cardHints[id]?.virus?.cashPerCounter && counters(f, 'virus') >= 2) return 7
+  }
   if (x.v.rig.some((t) => t.uid !== a.card && t.id === id)) return 1
   if (classes[id]) {
     const useful = x.v.servers.some((s) => s.ice.some((ice) => ice.id && supports(id, ice)))
@@ -194,8 +202,9 @@ function gripValue(x: Context, id: string, duplicate: boolean) {
   // Keep a payoff for the first affordable sweep. The run planner
   // still prices all three centrals and the event before committing.
   if (x.opponent?.list && cardHints[id]?.allCentrals === 'access' && !duplicate) return 8
+  if (x.opponent?.list && cardHints[id]?.matchCostLimit && !duplicate) return 8
   if (cashEvents.has(id)) return 7
-  if (duplicate) return 0
+  if (duplicate && !worthProgramDiscount(x, id)) return 0
   if (!classes[id]) return installValue(x, id)
   const current = x.face(x.v.run?.ice)
   if (current && supports(id, current)) return 15
@@ -234,15 +243,28 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
   if (!id || !cards[id] || cards[id].side !== 'runner') return
   if (a.pickPurpose === 'install' && lethalCore(r, id, r.hand.some(t => t.uid === a.card)))
     return plan(-200, 'Choose an install that leaves you enough cards to survive.')
+  if (a.pickPurpose === 'host' && x.opponent?.list && cardHints[v.focus?.id ?? '']?.hostDrawLimit) {
+    if (!r.deck) return skip
+    const spare = has(v.rig, id) || r.hand.some(t => t.id === id && t.uid !== a.card)
+    return plan(6 - gripValue(x, id, spare), 'Exchange a spare card and keep the tools needed for the next run.')
+  }
+  const batch = x.opponent?.list && cardHints[v.focus?.id ?? '']?.batchPrograms
+  if (batch && a.pickPurpose === 'host') {
+    if (r.hand.length <= 2 || has(v.focus?.hosted ?? [], id)) return skip
+    return plan(batchValue(x, id), 'Store a useful program and leave cards in the grip for damage.')
+  }
+  if (batch && a.pickPurpose === 'install' && !v.run)
+    return classes[id] ? skip : plan(batchValue(x, id), 'Save the breaker until you encounter its ice.')
   if (a.pickPurpose === 'install' && v.run?.ice &&
-      (v.focus?.id === 'arissana_rocha_nahu_street_artist' || v.focus?.id === 'self_modifying_code' || v.focus?.id === 'simulchip')) {
+      (batch || v.focus?.id === 'arissana_rocha_nahu_street_artist' ||
+       v.focus?.id === 'self_modifying_code' || v.focus?.id === 'simulchip')) {
     const ice = x.face(v.run.ice)
     if (ice) {
       const cost = encounterInstallCost(x, id, ice, x.server(v.run.server), a.installCost)
       if (cost <= r.credits + (v.run.credits ?? 0)) {
         // Arissana trashes ordinary programs. A trojan or a program
         // found with Self-modifying Code survives for the next run.
-        const temporary = v.focus.id === 'arissana_rocha_nahu_street_artist' &&
+        const temporary = v.focus?.id === 'arissana_rocha_nahu_street_artist' &&
           id !== 'self_modifying_code' && !cards[id].subtypes.includes('trojan')
         return plan(30 - 0.2 * cost - (temporary ? 0.6 : 0), 'Install an affordable answer, preferably one you can keep.')
       }
@@ -264,23 +286,30 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     const keep = installedValue(x, a, id)
     return plan(15 - keep, 'Keep the single copies that can get through known ice.')
   }
-  const duplicate = has(v.rig, id) || (!!f && !r.hand.includes(f) && has(r.hand, id))
+  // A spare in the grip does not replace a click-free install from the
+  // heap. Recheck the actual rig after all the discards have resolved.
+  const fromDiscard = a.pickPurpose === 'install' && x.opponent?.list && cardHints[v.focus?.id ?? '']?.discardInstall
+  const duplicate = fromDiscard ? (has(v.rig, id) || has(x.breakers, id)) && !canRefreshIncome(v, id)
+    : has(v.rig, id) || (!!f && !r.hand.includes(f) && has(r.hand, id))
   // All discards leave the grip together. Only the first selection
   // should nominate an install. Protect the other tools as usual.
   if (a.discardCount && a.discardCount === r.hand.length - r.handSize) {
     const value = discardInstallValue(x, id)
-    if (value >= 4) return plan(20 + value, 'Discard this card so you can install it without spending a click.')
+    if (value >= 4) return plan(20 + value + (cards[id].type === 'hardware' && value >= 5 ? 4 : 0),
+      'Discard this card so you can install it without spending a click.')
   }
   if (a.pickPurpose === 'discard' || a.pickPurpose === 'trash')
     return plan(
       20 - gripValue(x, id, duplicate) + (id === 'steelskin_scarring' || id === 'strike_fund' ? 2 : 0),
       'Keep scarce tools and income in your grip.',
     )
-  if ((a.pickPurpose === 'install' || a.pickPurpose === 'recover') && !installed)
-    return plan(
-      gripValue(x, id, duplicate) + Number(!duplicate),
-      'Prefer useful tools and breakers for the ice already on the table.',
-    )
+  if ((a.pickPurpose === 'install' || a.pickPurpose === 'recover') && !installed) {
+    if (fromDiscard && !programFits(v, id)) return skip
+    const value = gripValue(x, id, duplicate)
+    if (fromDiscard && cards[id].type === 'hardware' && value >= 5)
+      return plan(10 + value, 'Install the hardware now to save a click next turn.')
+    return plan(value + Number(!duplicate), 'Prefer useful tools and breakers for the ice already on the table.')
+  }
 }
 
 export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -300,6 +329,11 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  if (x.opponent?.list && a.pickPurpose === 'mode' && typeof a.mode === 'number' && !source) {
+    const limit = cardHints[v.runSource?.id ?? '']?.matchCostLimit
+    if (limit && v.actions.some(t => t.mode === 'unmatched'))
+      return plan(3 * matchingDepth(v, limit, a.mode), 'Choose the printed cost that reveals the most cards from R&D.')
+  }
   if (x.hard && a.pickPurpose === 'access' && f && v.corp.discard.some(t => t.uid === f.uid)) {
     const archives = x.server('archives')!
     const win = winningArchives(x, archives, [f], {

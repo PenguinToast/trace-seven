@@ -8,12 +8,12 @@ export const canRecharge = (x: Context) => x.v.heist?.job === 'hq' && x.v.runner
 
 // Damage resolves after the card leaves the grip, before Esa can draw.
 const otherCoreCosts: Record<string, number> = {
-  basilar_synthgland_2kvj: 2, begemot: 1, ghosttongue: 1, marrow: 1,
+  begemot: 1, ghosttongue: 1, marrow: 1,
   zenit_chip_jz_2mj: 1, running_hot: 1,
 }
 
 export function coreCost(id: string) {
-  return cardHints[id]?.access?.coreDamage ?? otherCoreCosts[id] ?? 0
+  return cardHints[id]?.access?.coreDamage ?? cardHints[id]?.extraClicks?.coreDamage ?? otherCoreCosts[id] ?? 0
 }
 
 export function lethalCore(r: Player, id: string, fromGrip: boolean) {

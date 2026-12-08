@@ -2,6 +2,8 @@
 
 Each matchup asks two questions. How well does Hard play this list, and how well does the other side respond to it? To isolate a change, keep the opposing pilot fixed and repeat the deal with the same starting decks and shuffle. Later draws can diverge as decisions change. The policies use card behavior and the two registered decklists. They never get a pilot name, tournament placement, hidden hand or shuffled order.
 
+The results below describe the original Worlds release (`92a13086`). The [Magdalene follow-up](magdalene.md) checks identity use, hosted programs and the different R&D plans against both versions of the Corp.
+
 ## Field
 
 The [official top 16](https://tournaments.nullsignal.games/tournaments/5132/standings) supplied 32 registrations. [The cut](cut.json) maps every placing to the [playable decks](../../data/worlds.json). They account for 1,519 cards excluding identities. All lists passed Standard validation. Three Corporation registrations share Crunchums’s list. Peter M and London share a Runner list. Counting each distinct deck once gives 14 Corps, 15 Runners and 210 matchups.

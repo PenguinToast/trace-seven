@@ -84,6 +84,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   madani: {
+    ai: { batchPrograms: true },
     turnLimits: [turnLimit('Hosted install')],
     responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, 0) }),
     smartStop: runnerTiming.installWindow,

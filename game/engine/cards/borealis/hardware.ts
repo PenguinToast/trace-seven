@@ -32,6 +32,7 @@ const hurt = (type: 'core' | 'meat', n = 1): Effect =>
 
 const marked = (g: Game) => !!g.flags['mark:' + g.run?.server]
 const wakeAccess = 3
+const extraClicks = { clicks: 1, coreDamage: 2 }
 
 const endurance = { kind: 'break', amount: 2, counter: 'power', cost: 2 } as const
 const poisonVial = { kind: 'break', amount: 2, counter: 'power', cost: 1, afterBreak: true } as const
@@ -136,5 +137,9 @@ export const hardwareCards: Record<string, Definition> = {
     },
     mod: { handSize: (g, p) => p.counters.power || 0 },
   },
-  basilar_synthgland_2kvj: { mod: { clicks: () => 1 }, install: hurt('core', 2) },
+  basilar_synthgland_2kvj: {
+    ai: { extraClicks },
+    mod: { clicks: () => extraClicks.clicks },
+    install: hurt('core', extraClicks.coreDamage),
+  },
 }

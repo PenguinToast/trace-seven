@@ -338,6 +338,8 @@ export type CardHints = {
   runIncome?: { funding?: number; success?: number; after?: number; perIce?: number }
   /** An installed run ability that breaches R&D through another central. */
   alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd'; bonus: number; threat?: number; clicks: number; tags?: number }
+  /** Inspect up to this many cards from R&D for matching positive install costs, then access one. */
+  matchCostLimit?: number
   allCentrals?: 'access' | 'trash'
   /** Tags delivered outside the printed ice subroutines. */
   runTag?: 'rez' | 'passWithoutDecoder'
@@ -390,6 +392,14 @@ export type CardHints = {
   drawRemainingClicks?: true
   /** At hand-size discard, install one of these types at normal cost. */
   discardInstall?: readonly string[]
+  /** Extra clicks on future turns, paid for with core damage on install. */
+  extraClicks?: { clicks: number; coreDamage: number }
+  /** This copy discounts the first program installed on each player's turn. */
+  firstProgramDiscount?: number
+  /** One click stores programs from the grip. Install one per turn at normal cost. */
+  batchPrograms?: true
+  /** Host one card to draw one. Trash to shuffle the stored cards back. */
+  hostDrawLimit?: number
   /** Power counters that can be cashed out without a click on the Runner's turn. */
   powerIncome?: { initial: number; gain: number }
   /** Ambush before a steal, or a trigger after a nonwinning steal. */

@@ -155,7 +155,8 @@ function targetValue(x: Context, s: Server, via: string) {
     if (via === 'conduit') reward += 0.8
     if (repeat) {
       // Conduit adds one fresh card each time. Ordinary R&D runs repeat the same card.
-      if (!mission && pile === 'rd' && !extra && !['trick_shot', 'finality', 'stargate'].includes(via))
+      if (!mission && pile === 'rd' && !extra && !(x.opponent?.list && cardHints[via]?.matchCostLimit) &&
+          !['trick_shot', 'finality', 'stargate'].includes(via))
         return
       reward = pile === 'rd' ? 4.2 : reward - count * (hard ? 2.7 : 2.3)
     }

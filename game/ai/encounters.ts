@@ -3,7 +3,8 @@ import { allocate, breakPool, type BreakPool, type Layer, type Quote, type Spend
 import { breakerRates, cardHints, icePreview } from '../registry.ts'
 import type { Face, Server, SubEffect, View } from '../types.ts'
 import type { Context } from './context.ts'
-import { counters, has, remote, spec, strength, subtypes, threat } from './shared.ts'
+import { programFits, programPrice } from './runner/programs.ts'
+import { counters, has, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
 
 // Both hints and bots estimate prices from public rates and use the
 // rules engine's exact quotes in an encounter.
@@ -41,9 +42,10 @@ export function supports(id: string, ice: Face) {
   )
 }
 export function activeBreakers(v: View) {
-  const tools = v.rig.filter((f) => classes[f.id || ''])
-  for (const s of v.servers)
-    for (const ice of s.ice) for (const f of ice.hosted || []) if (classes[f.id || '']) tools.push(f)
+  const tools: Face[] = []
+  visitRig(v, f => {
+    if (!f.suppressed && classes[f.id!]) tools.push(f)
+  })
   return tools
 }
 
@@ -315,6 +317,17 @@ export function heapSwapCost(source: string, program: Face) {
   return Math.max(0, (spec(program).cost ?? 0) - (cardHints[source]?.heapSwapDiscount ?? 0))
 }
 
+export function hostedBreakerCost(x: Context, host: Face, ice: Face, s?: Server) {
+  if (!x.opponent?.list || !cardHints[host.id!]?.batchPrograms || host.suppressed || host.turnLimits?.[0]?.used)
+    return Infinity
+  let best = Infinity
+  for (const t of host.hosted ?? []) {
+    if (t.hostedState !== 'held' || !t.id || !classes[t.id] || !programFits(x.v, t.id)) continue
+    best = Math.min(best, encounterInstallCost(x, t.id, ice, s, programPrice(x.v, t.id)))
+  }
+  return best
+}
+
 export function simulchipCost(x: Context, ice: Face, s?: Server) {
   let best = Infinity
   for (const f of x.v.runner.discard) {
@@ -375,6 +388,18 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   if (has(v.rig, 'simulchip') && (v.rig.some(f => spec(f).type === 'program') ||
       v.actions.some(a => a.kind === 'ability' && a.id === 'simulchip')))
     install = Math.min(install, simulchipCost(x, ice, s))
+  if (x.opponent?.list && !pool.usedHost) {
+    for (const t of v.rig) {
+      const cost = hostedBreakerCost(x, t, ice, s)
+      if (cost <= budget && cost < install) {
+        // One console, one paid install. A deeper layer must find
+        // another answer until we actually install the breaker.
+        pool.usedHost = true
+        install = cost
+        break
+      }
+    }
+  }
   if (Number.isFinite(install) && install <= budget) return { cost: install, clicks: 0, risk: 1, damage: 0 }
   if (!ice.id) return
   // A marked tool can stop the most dangerous subs even if the Runner

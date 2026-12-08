@@ -14,6 +14,22 @@ export type Plan = {
 export const plan = (score: number, reason: string): Plan => ({ score, reason })
 export const skip = plan(-100, 'Keep your resources for the next window.')
 export const spec = (c?: Face) => cards[c?.id ?? '']
+
+// The seat view nests installed cards under their host. A stored card
+// occupies the same space in the view but has no active text or cost.
+export function visitRig(v: View, visit: (card: Face, ice?: Face) => void) {
+  function installed(f: Face, ice?: Face) {
+    if (f.hostedState === 'held') return
+    visit(f, ice)
+    for (const child of f.hosted ?? [])
+      if (child.hostedState === 'installed') installed(child)
+  }
+  for (const f of v.rig) installed(f)
+  for (const s of v.servers)
+    for (const ice of s.ice)
+      for (const f of ice.hosted ?? []) installed(f, ice)
+}
+
 export const counters = (c?: Face, type = 'advancement') => c?.counters?.[type] ?? 0
 export function upkeepTag(f: Face) {
   const rule = cardHints[f.id!]?.optional

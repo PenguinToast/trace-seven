@@ -12,10 +12,11 @@ import { runAt } from '../shared/runs.ts'
 import { redirectRun } from '../../run.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
+const hostDrawLimit = 4
 const turnHand: Effect = orderAs(
-  (g, p) => g.hosted(p).length >= 4 || !g.runner.hand.length ? 'unavailable' : 'soloChoice',
+  (g, p) => g.hosted(p).length >= hostDrawLimit || !g.runner.hand.length ? 'unavailable' : 'soloChoice',
   function* (g, p) {
-    if (g.hosted(p).length >= 4) return
+    if (g.hosted(p).length >= hostDrawLimit) return
     return yield* readWriteHost({ g, p })
   },
 )
@@ -66,8 +67,9 @@ export const programCards: Record<string, Definition> = {
     },
   },
   read_write_share: {
+    ai: { hostDrawLimit },
     smartStop: runnerTiming.beforeStackDraw,
-    readsStackAtTurnStart: (g, p) => !!g.runner.hand.length && g.hosted(p).length < 4,
+    readsStackAtTurnStart: (g, p) => !!g.runner.hand.length && g.hosted(p).length < hostDrawLimit,
 
     install: turnHand,
     ...turn(turnHand),

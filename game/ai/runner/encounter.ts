@@ -2,7 +2,7 @@ import { cardHints } from '../../registry.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { arissanaCost, breakCost, classes, encounterInstallCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
+import { arissanaCost, breakCost, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { ambushBuffer, centralRisk, facingBangun, runFunding, runShield, successDraw } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, strength } from '../shared.ts'
 
@@ -131,6 +131,12 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   if (cardHints[id]?.discount?.kind === 'weaken' && has(v.rig, 'arruaceiras_crew') && strength(ice) > 0)
     return plan(20, lower)
   if (id === 'banner') return plan(8, protection)
+  if (a.abilityMode === 'install' && cardHints[id]?.batchPrograms) {
+    const budget = optionsBudget(v)
+    if (price(x, ice, s) > budget && hostedBreakerCost(x, b, ice, s) <= budget)
+      return plan(10, 'Install the stored breaker now and use its installation-turn bonus.')
+    return skip
+  }
   if (id === 'self_modifying_code' || id === 'simulchip' || id === 'arissana_rocha_nahu_street_artist') {
     const budget = optionsBudget(v)
     if (price(x, ice, s) <= budget) return

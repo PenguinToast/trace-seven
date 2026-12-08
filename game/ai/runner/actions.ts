@@ -1,4 +1,5 @@
 import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
 import { havenCards } from '../../heist/systems.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -166,6 +167,9 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
       if (x.opponent?.list && hand === r.handSize && money >= 3 &&
           r.hand.some(f => discardInstallValue(x, f.id!) >= 4))
         return plan(4.3, 'Draw a card and install a useful discard at the end of the turn.')
+      if (x.opponent?.list && hand === r.handSize && !r.tags && r.deck > 3 &&
+          !r.identity.suppressed && cardHints[r.identity.id!]?.discardInstall)
+        return plan(4.1, 'Cycle a full grip to find income or an install for the end of the turn.')
       const danger = hard && v.servers.some(s => {
         if (!remote(s)) return false
         if (x.opponent?.list) return hand < ambushBuffer(x, s) && hand < r.handSize

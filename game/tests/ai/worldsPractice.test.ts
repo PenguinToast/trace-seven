@@ -5,7 +5,7 @@ import { context } from '../../ai/context.ts'
 import { responseRisk } from '../../ai/runner/targets.ts'
 import type { Decision } from '../../engine/api.ts'
 import { registry } from '../../registry.ts'
-import { add, fixture, next, play, put } from '../rulings/rigCases.ts'
+import { add, fixture, next, play, put, rez, use } from '../rulings/rigCases.ts'
 
 type Game = ReturnType<typeof fixture>
 const kill = { public_trail: 1, end_of_the_line: 1, hedge_fund: 3 }
@@ -23,11 +23,11 @@ function pilot(g: Game, side: 'runner' | 'corp', opponent: Record<string, number
   }
 }
 
-function action(g: Game) {
+function action(g: Game, opponent: Record<string, number> = kill) {
   const side = 'runner'
   const options = [...g['basics'](side), ...g['paid'](side, 'action', false, false)]
   g['current'] = { side, phase: 'action', options }
-  return decide(g.project(side), 'hard', {}, kill).action
+  return decide(g.project(side), 'hard', {}, opponent).action
 }
 
 test('Ritual earns an opening click while a late copy waits for next turn', () => {
@@ -65,6 +65,135 @@ test('Magdalene can install a missing breaker at discard, but must be able to pa
     assert.equal(gauss.zone, credits === 2 ? 'installed' : 'hand')
     assert.equal(g.runner.credits, credits === 2 ? 0 : credits)
   }
+})
+
+test('Magdalene installs a discarded copy even when another stays in the grip', () => {
+  const g = fixture(undefined, magdalene)
+  add(g, 'simulchip')
+  add(g, 'simulchip')
+  for (let i = 0; i < 4; i++) add(g, 'pinhole_threading')
+  g.runner.credits = 1
+  g.runner.clicks = 0
+  play(g['discardPhase']('runner'), pilot(g, 'runner', kill))
+  assert.equal(g.rig.filter(t => t.id === 'simulchip').length, 1)
+  assert.equal(g.runner.hand.filter(t => t.id === 'simulchip').length, 1)
+  assert.equal(g.runner.credits, 0)
+})
+
+test('A live first-program discount lets Magdalene replace spent income at full memory', () => {
+  const g = fixture(undefined, magdalene)
+  put(g, 'dzmz_optimizer')
+  const spent = put(g, 'coalescence')
+  spent.counters.power = 0
+  while (g.memory() < g.maxMemory()) put(g, 'fermenter')
+  g.serial += 2
+  g.flags = {}
+  const missing = add(g, 'gauss')
+  for (let i = 0; i < 5; i++) add(g, 'pinhole_threading')
+  g.runner.clicks = 0
+  g.runner.credits = 1
+  play(g['discardPhase']('runner'), pilot(g, 'runner', kill))
+  assert.equal(missing.zone, 'installed')
+  assert.equal(spent.zone, 'discard')
+  assert.equal(g.runner.credits, 0)
+})
+
+test('A second program discount needs enough remaining programs that can still get cheaper', () => {
+  for (const card of ['fermenter', 'gauss']) {
+    const g = fixture(undefined, magdalene)
+    put(g, 'dzmz_optimizer')
+    g.runner.deck = []
+    for (let i = 0; i < 3; i++) add(g, card, 'deck')
+    add(g, 'deep_dive', 'deck')
+    add(g, 'dzmz_optimizer')
+    for (let i = 0; i < 5; i++) add(g, 'pinhole_threading')
+    g.runner.clicks = 0
+    const own = { dzmz_optimizer: 2, [card]: 3, deep_dive: 1, pinhole_threading: 5 }
+    play(g['discardPhase']('runner'), pilot(g, 'runner', kill, own))
+    assert.equal(g.rig.filter(t => t.id === 'dzmz_optimizer').length, card === 'gauss' ? 2 : 1)
+  }
+})
+
+test('Extra clicks are worth the core damage only with a sustainable grip', () => {
+  const g = fixture(undefined, magdalene)
+  const boost = add(g, 'basilar_synthgland_2kvj')
+  for (let i = 0; i < 3; i++) add(g, 'pinhole_threading')
+  const safe = { hedge_fund: 3 }
+  assert.equal(action(g, safe).card, boost.uid)
+  assert.notEqual(action(g).card, boost.uid)
+  g.runner.tags = 1
+  assert.notEqual(action(g, safe).card, boost.uid)
+  g.runner.tags = 0
+  g.runner.hand.pop()
+  assert.notEqual(action(g, safe).card, boost.uid)
+})
+
+test('Madani batches useful programs and keeps the stored breaker inactive until the encounter', () => {
+  const g = fixture(undefined, magdalene)
+  const console = put(g, 'madani')
+  put(g, 'dzmz_optimizer')
+  const wall = rez(g, 'palisade', 'rd')
+  const gauss = add(g, 'gauss'), income = add(g, 'coalescence')
+  add(g, 'pinhole_threading')
+  add(g, 'pinhole_threading')
+  const opponent = { palisade: 3, hedge_fund: 3 }
+  const choose = pilot(g, 'runner', opponent)
+  assert.equal(action(g, opponent).card, gauss.uid)
+  g.runner.credits = 4
+  assert.equal(action(g, opponent).abilityMode, 'host')
+  use(g, console, 'action', choose)
+  assert.equal(g.hosted(console).length, 2)
+  assert.equal(action(g, opponent).abilityMode, 'install')
+  use(g, console, 'paid', choose)
+  assert.equal(income.zone, 'installed')
+  assert.equal(gauss.zone, 'hosted')
+  assert.equal(context(g.project('runner'), 'hard', {}, kill).breakers.length, 0)
+  g.serial += 2
+  g.flags = {}
+  g.runner.credits = 2
+  const agenda = add(g, 'offworld_office', 'deck')
+  play(g.makeRun(wall.server!), choose)
+  assert.equal(gauss.zone, 'installed')
+  assert.equal(agenda.zone, 'scored')
+})
+
+test('An installed breaker on Muse covers ice, counts for Khusyuk and survives a program trade', () => {
+  const g = fixture(undefined, magdalene)
+  const opponent = { hedge_fund: 3, offworld_office: 1 }
+  const choose = pilot(g, 'runner', opponent)
+  put(g, 'dzmz_optimizer')
+  put(g, 'simulchip')
+  put(g, 'fermenter')
+  const gauss = add(g, 'gauss', 'deck')
+  const host = put(g, 'muse')
+  assert.equal(gauss.host, host)
+  const x = context(g.project('runner'), 'hard', {}, kill)
+  assert.ok(x.breakers.some(t => t.uid === gauss.uid))
+  const agenda = add(g, 'offworld_office', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  // Two one-credit cards. The third two-credit card is nested on Muse.
+  add(g, 'pinhole_threading')
+  add(g, 'pinhole_threading')
+  const search = add(g, 'khusyuk')
+  assert.equal(action(g, opponent).card, search.uid)
+  play(g.play(search), choose)
+  assert.equal(agenda.zone, 'scored')
+  const spent = put(g, 'coalescence')
+  spent.counters.power = 0
+  play(g.play(add(g, 'spec_work')), choose)
+  assert.equal(spent.zone, 'discard')
+  assert.equal(gauss.host, host)
+  assert.equal(gauss.zone, 'installed')
+})
+
+test('A grip filter keeps the only payoff for a central sweep', () => {
+  const g = fixture(undefined, magdalene)
+  const spare = add(g, 'pinhole_threading')
+  const payoff = add(g, 'deep_dive')
+  const host = put(g, 'read_write_share', undefined, pilot(g, 'runner', kill))
+  assert.equal(spare.host, host)
+  assert.equal(payoff.zone, 'hand')
 })
 
 test('The Runner reserves a Public Trail escape only for a live, affordable follow-up', () => {
