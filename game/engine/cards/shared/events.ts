@@ -1,4 +1,5 @@
 import { pickGroup } from './selection.ts'
+import { addCounters } from './counters.ts'
 import type { Activity } from '../../effects.ts'
 import type { Interruption } from '../../interruption.ts'
 import { bidPaymentEvent } from '../../payments.ts'
@@ -54,12 +55,6 @@ export const agenda = (p: Piece) => p.card.type === 'agenda'
 const root = (p: Piece) => ['asset', 'upgrade', 'agenda'].includes(p.card.type)
 
 export const ice = (p: Piece) => p.card.type === 'ice'
-
-export const bottom = (g: Game, q: Piece) => {
-  g.move(q, 'deck')
-  const deck = g[q.owner].deck
-  deck.push(deck.shift()!)
-}
 
 export function reveal(g: Game, list: Piece[]) {
   if (list.length) g.revealCards(g.active, list)
@@ -618,7 +613,7 @@ export const identifyMark = orderAs(
 )
 
 export const placePower: Effect = function* (g, p) {
-  counter(p, 1, 'power')
+  addCounters(g, p, 'power', 1, g.effectSource)
   if (registry[p.id].on?.powerAdded) return yield* g.emit('powerAdded', p)
 }
 

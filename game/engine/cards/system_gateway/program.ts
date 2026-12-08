@@ -1,5 +1,5 @@
+import { addCounters } from '../shared/counters.ts'
 import { ask, cardRule } from '../../effects.ts'
-import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Value } from '../../api.ts'
@@ -21,7 +21,7 @@ const breaker = (
 ): Definition => ({ breaker: { type, pumpCost, pump, breakCost, breaks, onBreak } })
 
 const virus: Effect = orderAs('fixed', function* (g, p) {
-  add(p, 'virus')
+  addCounters(g, p, 'virus')
 })
 
 const virusCard = (fx = virus): Definition => ({
@@ -87,7 +87,7 @@ export const programCards: Record<string, Definition> = {
     ...virusCard(orderAs(
       (_g, p) => (p.counters.virus || 0) < 2 || !p.host?.rezzed ? 'fixed' : undefined,
       function* (g, p) {
-        if (add(p, 'virus') >= 3 && p.host?.rezzed) yield* derez(g, p.host)
+        if (addCounters(g, p, 'virus') >= 3 && p.host?.rezzed) yield* derez(g, p.host)
       },
     )),
   },
@@ -129,8 +129,5 @@ const fermenterRule = cardRule('fermenter', function* ({ g, amount }: { g: Game;
 const conduitCounter = ask({ card: 'conduit', choose: 'add-virus-counter' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Add a virus counter to Conduit? Each counter adds 1 access when you use Conduit to run R&D.'), p),
   function* ({ g, p }, answer): Flow {
-    if (answer) {
-      const total = add(p, 'virus')
-      g.log(L.source('Conduit', L.text('{counter} ({n} total)', { counter: L.msg('+{0}', L.counter(1, 'virus')), n: total })))
-    }
+    if (answer) addCounters(g, p, 'virus')
   })

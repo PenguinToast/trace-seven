@@ -1,4 +1,5 @@
 import { ask } from '../../effects.ts'
+import { publicCard } from '../../projection.ts'
 import * as L from '../../logMessages.ts'
 import { english, labeled, msg, type Message } from '../../messages.ts'
 import { orderAs, registry } from '../../api.ts'
@@ -85,10 +86,19 @@ export function* free(g: Game, t: Piece) {
   return yield* g.installAndRez(t, Infinity, 'agenda')
 }
 
-export function* derez(g: Game, t: Piece) {
-  t.rezzed = false
-  g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(t.card.title) })))
-  yield* g.emit('derez', t)
+// Simultaneous derezzes all happen before their first reaction window.
+export function markDerezzed(g: Game, target: Piece, source?: Piece) {
+  if (!target.rezzed) return
+  target.rezzed = false
+  const card = L.card(target.card.title)
+  const via = source !== target && publicCard(source) && L.card(source.card.title)
+  g.log(source?.owner === 'runner' ? L.runner(L.text('{card} derezzed', { card }), via)
+    : L.corp(L.text('Corp derezzes {card}', { card }), via))
+}
+
+export function* derez(g: Game, target: Piece, source?: Piece) {
+  markDerezzed(g, target, source)
+  yield* g.emit('derez', target)
 }
 
 export const iceAt = (g: Game, id?: string) => g.servers.find((s) => s.id === id)?.ice || []
@@ -99,12 +109,5 @@ const sharedAdvanceResolveTarget = ask({ choose: 'advance-installed-card' },
     return g.pick('corp', msg('Place {0} advancement counters', n), pool, false, p, { purpose: 'advance' })
   },
   function* ({ g, p, n }, q): Flow {
-    if (q) {
-      g.placeAdvancement(q, n, p)
-      const counter = L.counter(n, 'advancement')
-      const visible = q.rezzed || q.faceup
-      const effect = visible ? L.text('Corp places {counter} on {card}', { counter, card: L.card(q.card.title) })
-        : L.text('Corp places {counter} on a facedown card', { counter })
-      g.log({ ...L.corp(effect), raw: 'Corp places ' + n + ' advancement on ' + (visible ? q.card.title : 'a facedown card') })
-    }
+    if (q) g.placeAdvancement(q, n, p)
   })

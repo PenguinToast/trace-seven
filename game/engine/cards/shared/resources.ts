@@ -1,3 +1,4 @@
+import { addCounters, setCounters } from './counters.ts'
 import { reply, ask } from '../../effects.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -46,12 +47,13 @@ export const ice = (p: Piece) => p.card.type === 'ice'
 export const equipment = (p: Piece) => ['program', 'hardware'].includes(p.card.type)
 
 export const earned: Effect = orderAs('fixed', function* (g, p) {
-  increase(p)
+  addCounters(g, p, 'power')
 })
 
 export const loaded = (n: number, key = 'credit'): Effect =>
   orderAs('fixed', function* (g, p) {
     if (key === 'credit') g.store(p, n - credit(p))
+    else if (key === 'power' && !n) setCounters(g, p, key, n)
     else p.counters[key] = n
   })
 
@@ -103,7 +105,7 @@ export const onStart = (fx: Effect): Definition => ({ when: { turnStart: own }, 
 export const addPowerOnce: Effect = orderAs((g, p) => once(g, p) ? 'fixed' : 'inert', function* (g, p) {
   if (once(g, p)) {
     used(g, p)
-    increase(p)
+    addCounters(g, p, 'power')
   }
 })
 

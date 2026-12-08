@@ -21,13 +21,12 @@ import {
   type,
 } from '../shared/characters.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
+import { placePower } from '../shared/events.ts'
 
 const bioroids = (g: Game) =>
   g.installed(C).filter((t) => t.rezzed && type(t, 'bioroid') && t.server === g.run?.server)
 
-const gainPower = orderAs('fixed', function* (g, p) {
-  increase(p)
-})
+const gainPower = orderAs('fixed', placePower)
 
 const cloneFilter = { look: 3, keep: 2 }
 

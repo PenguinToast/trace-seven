@@ -96,6 +96,7 @@ test('NRDB 395 · Divested Trust resolves before choosing the next access and re
     q = add(g, 'greenmail', 'discard')
   exercise(g.breach('archives'), (d) => pick(d, p.card.title, 'Yes'))
   assert.equal(p.zone, 'hand')
+  assert.ok(g.project('runner').log.includes('Divested Trust · Send a Message returned to HQ'))
   assert.equal(q.zone, 'scored')
   assert.equal(g.flags.steal, 2)
   exercise(g.access(p))

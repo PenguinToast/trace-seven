@@ -31,6 +31,15 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Precision Design and match log audit · December 7, 2026
+
+Reviewed Corp, Runner, identity and shared effects for outcomes that only animated or changed the board. The log now covers Archives recovery, card-driven advancement, charge and other counter changes, deliberate deck placements, extra accesses and derezzes. Public draw sources, Boomerang’s target and Thunderbolt’s bonus are searchable. Ordinary cleanup, private reordering, shuffles with mixed origins and declined recoveries do not get individual card entries.
+
+- All 2,444 Node tests and 1,716 Bun tests passed, along with the build, static checks and all 12 language packs. Local save preflight found 29 unchanged, 22 refreshed and none blocked.
+- Compared 36 games against `e84ffe1c` using seeds 378801–378836, the last 24 with manual funding and timing windows. All 18,410 decisions agreed on inputs, menus, private game state and boards outside the transcript. Cold recovery and playback matched uninterrupted play including the new log across 18,446 frames.
+- Compared the frozen outcomes with the prior engine at every step of the affected forks. In cases 7, 312, 317, 335, 336, 343 and 354, new lines aged earlier events out of the 18-line window. Checked that each changed event list was an exact suffix of its previous list and all other observations matched. Updated those answer digests and the review pin. The original serialized games and coverage are unchanged.
+- All 68 emulated layouts above passed the What’s new walkthrough. In imported Runner and Corp replays, checked the pending choice, stepping forward and back, card privacy, wrapping, rotation, inspecting linked cards, desktop hover and keyboard controls, and mixed inputs. English and all 12 translations were exercised across the matrix. All interaction assertions passed. WebKit reported a ResizeObserver warning during rotation on 951×620, 540×720, 720×540, 768×1024, 1024×768 and 1180×820. Reproduced it with the original replay without the new entry at 951×620, 540×720 and 768×1024. No physical devices were tested.
+
 ## What’s new after build 181 · December 7, 2026
 
 Compared the 44 commits from live build 181 (`0b3a7e5d`) through `6858cdd0` with the [upcoming release notes](server/releases.ts). A read-only ledger check confirmed the release ID was unused. The production build, static checks, 12 translation packs and all 11 initialization and release tests passed.

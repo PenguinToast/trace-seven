@@ -2,6 +2,7 @@ import type { CardContext } from '../../api.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, labeled, msg, type Message } from '../../messages.ts'
 import { registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { addCounters } from './counters.ts'
 
 export const C = 'corp'
 
@@ -23,7 +24,7 @@ export const gain = (n: number): Effect =>
   })
 
 export const power: Effect = orderAs('fixed', function* (g, p) {
-  plus(p)
+  addCounters(g, p, 'power')
 })
 
 export { once } from '../../turnLimits.ts'

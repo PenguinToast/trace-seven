@@ -17,6 +17,10 @@ test('Brasília and Thunderbolt stack in either order. The granted subroutine ex
     play(g.rez(ice), d => Math.max(0, d.options.findIndex(a => a.id === first || a.card === other.uid)))
     assert.ok(!other.rezzed)
     assert.equal(g.strength(ice), ice.card.strength! + 4)
+    assert.deepEqual(g.project('runner').log.filter(line => line.endsWith(' · ' + grid.card.title)), [
+      'Corp derezzes ' + other.card.title + ' · ' + grid.card.title,
+      ice.card.title + ' gains 3 strength this run · ' + grid.card.title,
+    ])
     play(g.trash(grid))
     g.flags.blank = 1
     const sub = g.subs(ice)[2]

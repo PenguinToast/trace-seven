@@ -1,3 +1,4 @@
+import { addCounters } from '../shared/counters.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import type { Side } from '../../../types.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -39,7 +40,7 @@ export const programCards: Record<string, Definition> = {
 
     on: {
       accessTrash: orderAs('fixed', function* (g, p) {
-        counter(p, 'virus', 1)
+        addCounters(g, p, 'virus')
       }),
     },
     abilities: alternatives(
@@ -113,7 +114,7 @@ export const programCards: Record<string, Definition> = {
         return yield* curupiraOnEncounterConfirm({ g, p })
       }),
       fullBreak: orderAs('fixed', function* (g, p) {
-        counter(p, 'power', 1)
+        addCounters(g, p, 'power')
       }),
     },
   },

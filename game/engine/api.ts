@@ -675,6 +675,8 @@ export interface Game {
   // private observation must still close the free rewind window.
   disclose(): void
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
+  attribution(): L.Message[]
+  hiddenMessage(p: Piece): L.Message
   log(text: L.StructuredLog, audience?: Side): void
   logSelection(side: Side, text: L.StructuredLog): void
   report(event: PlayEvent, text: L.StructuredLog, audience?: Side): void
@@ -687,7 +689,7 @@ export interface Game {
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, options?: FundingOptions): Flow
-  placeAdvancement(target: Piece, amount: number, source: Piece | 'pool'): void
+  placeAdvancement(target: Piece, amount: number, source: Piece | 'pool', receipt?: 'included'): void
   damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean): Flow
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow

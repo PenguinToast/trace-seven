@@ -1,3 +1,4 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
@@ -9,7 +10,6 @@ import { runLimit, isRunSource } from '../../runLimits.ts'
 import {
   C,
   R,
-  bottom,
   freeRun,
   gain,
   defineInstall,
@@ -154,7 +154,7 @@ const scroungeBottomCardTarget = ask({ card: 'scrounge', choose: 'program-for-bo
     { purpose: 'discard' },
   ),
   function* ({ g }, q): Flow {
-    if (q) bottom(g, q)
+    if (q) placeOnDeck(g, q, 'bottom')
   })
 
 const shredPaymentConfirm = ask({ card: 'shred', choose: 'reveal-and-trash-to-end-run' },

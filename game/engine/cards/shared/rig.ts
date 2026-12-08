@@ -1,3 +1,4 @@
+import { addCounters } from './counters.ts'
 import { ask } from '../../effects.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -27,14 +28,12 @@ export const earn = (n: number): Effect =>
     g.gain('runner', n)
   })
 
-export const place = (n: number, type = 'power'): Effect =>
+export const place = (n: number, type: 'power' | 'virus' = 'power'): Effect =>
   orderAs('fixed', function* (g, p) {
-    p.counters[type] = (p.counters[type] ?? 0) + n
+    addCounters(g, p, type, n)
   })
 
-export const increment: Effect = orderAs('fixed', function* (g, p) {
-  p.counters.power = (p.counters.power || 0) + 1
-})
+export const increment = place(1)
 
 export const oneCard: Effect = orderAs('runnerDraw', function* (g) {
   yield* g.draw('runner', 1)

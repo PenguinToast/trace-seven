@@ -75,12 +75,17 @@ test('Stegodon derezzes only off-server ice and penalizes breakers for that run 
 })
 
 test('Élivágar can derez an asset to disable its hand-size penalty', () => {
-  const g = fixture(), keeling = live(g, 'dr_vientiane_keeling')
+  const g = fixture(true), keeling = live(g, 'dr_vientiane_keeling')
   exercise(g.emit('turnStart'))
   assert.equal(g.handSize('runner'), 3)
   exercise(g.score(agenda(g, 'elivagar_bifurcation')), (d) => pick(d, keeling))
   assert.equal(keeling.rezzed, false)
   assert.equal(g.handSize('runner'), 5)
+  exercise(g.emit('turnStart'))
+  for (const seat of ['corp', 'runner', 'spectator'] as const) {
+    const counters = g.project(seat).log.filter(line => line.includes(keeling.card.title) && line.includes('power counter'))
+    assert.deepEqual(counters, [1, 2].map(n => `${keeling.card.title} · +1 power counter (${n} total)`))
+  }
 })
 
 test('Above the Law and SDS trash different installed card types without requiring tags', () => {

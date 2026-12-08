@@ -3,7 +3,8 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { preventScore } from '../shared/extras.ts'
+import { addCounters } from '../shared/counters.ts'
+import { markDerezzed, preventScore } from '../shared/extras.ts'
 import { printed } from '../../pieces.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -128,7 +129,7 @@ export const assetCards: Record<string, Definition> = {
           msg('Gain {0}', 3),
           1,
           function* (g, p) {
-            plus(p, 'power', -1)
+            addCounters(g, p, 'power', -1)
             g.gain(C, 3)
           },
           (g, p) => p.counters.power >= 1,
@@ -141,7 +142,7 @@ export const assetCards: Record<string, Definition> = {
           msg('Gain {0}', 6),
           1,
           function* (g, p) {
-            plus(p, 'power', -5)
+            addCounters(g, p, 'power', -5)
             g.gain(C, 6)
             return yield* workingPrototypeAbilitiesTarget({ g, p })
           },
@@ -395,8 +396,8 @@ const warmReceptionTarget = ask({ card: 'warm_reception', choose: 'derez-partner
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      p.rezzed = false
-      q.rezzed = false
+      markDerezzed(g, p)
+      markDerezzed(g, q)
       return yield* warmReceptionRule.resolve({ action: 'derez', g, q }, g.emit('derez', p))
     }
   })

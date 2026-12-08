@@ -528,6 +528,9 @@ test('A replay preserves an identity return from Archives without linking the fa
   const move = result.views[1].events!.find(e => e.kind === 'recover')!
   assert.equal(move.source, id.id)
   assert.equal('uid' in move || 'id' in move, false)
+  const entry = result.views[1].logMessages!.at(-1)!
+  assert.equal(entry.raw, id.card.title + ' · Returned a facedown card from Archives to HQ')
+  assert.ok(!JSON.stringify(entry).includes(archive.card.title))
   assert.ok(result.views[1].runner.identityAbility)
   assert.deepEqual(result.views[1].corp.identityAbility, undefined)
 })

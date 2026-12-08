@@ -3,7 +3,7 @@ import { cardName, labeled, msg } from '../../messages.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { gain, opMoney, source } from '../shared/gateway.ts'
-import { runEvent } from '../shared/runs.ts'
+import { grantAccess, runEvent } from '../shared/runs.ts'
 
 const overclock = { funding: 5 }
 
@@ -107,5 +107,5 @@ const vrcationRule = cardRule('vrcation', function* ({ g, p }: CardContext): Flo
   }, { owns: child => child.draw })
 
 const jailbreakRule = cardRule('jailbreak', function* ({ g }: { g: Game }): Flow {
-  g.run!.extra += 1
+  grantAccess(g)
 }, { owns: child => child.draw })

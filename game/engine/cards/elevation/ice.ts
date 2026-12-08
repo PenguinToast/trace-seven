@@ -1,3 +1,4 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { publish } from '../../effects.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -240,7 +241,7 @@ const empiricistReturnCardTarget = ask({ card: 'empiricist', choose: 'hq-card-fo
     { purpose: 'returnToDeck' },
   ),
   function* ({ g }, q): Flow {
-    if (q) g.move(q, 'deck')
+    if (q) placeOnDeck(g, q, 'top')
   })
 
 const biawakRule = cardRule('biawak', function* ({ cost }: { cost: number }): Flow<number> {

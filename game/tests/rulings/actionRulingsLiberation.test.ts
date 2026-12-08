@@ -411,6 +411,8 @@ test('NRDB 1015 1016 · Burner controls placement and order for both revealed ca
     const want = [c]
     for (const [i, q] of [b, a].entries()) how[i] ? want.push(q) : want.unshift(q)
     assert.deepEqual(g.corp.deck, want)
+    assert.deepEqual(g.project('corp').log.filter(line => line.startsWith('Runner puts')), how.map(bottom =>
+      bottom ? 'Runner puts a card on the bottom of R&D · Burner' : 'Runner puts a card on top of R&D · Burner'))
   }
 })
 test('NRDB 1017 · Spree moves only an installed trojan', () => {

@@ -1,3 +1,4 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -387,7 +388,7 @@ const otherEffectConfirm = ask({ card: 'business_as_usual', choose: 'use-other-e
 const mindscapingTarget = ask({ card: 'mindscaping', choose: 'card-for-top-of-rd' },
   ({ g }: { g: Game }) => g.pick(C, msg('Put on top of R&D'), g.corp.hand, false, undefined, { purpose: 'returnToDeck', verb: 'Put on top' }),
   function* ({ g }, q): Flow {
-    if (q) g.move(q, 'deck')
+    if (q) placeOnDeck(g, q, 'top')
   })
 
 const corporateHospitalityPlayTarget = ask({ card: 'corporate_hospitality', choose: 'card-to-recover' },

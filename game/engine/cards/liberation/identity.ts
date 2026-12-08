@@ -1,3 +1,4 @@
+import { grantAccess } from '../shared/runs.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -6,6 +7,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { risk } from '../../encounterData.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { preventScore } from '../shared/extras.ts'
+import { placePower } from '../shared/events.ts'
 import {
   C,
   R,
@@ -43,9 +45,7 @@ const nuvem: Effect = orderAs(g => g.corp.deck.length ? undefined : 'unavailable
   if (q) return yield* onNuvemConfirm({ g, q })
 })
 
-const epiphany: Effect = orderAs('fixed', function* (_g, p) {
-  increase(p)
-})
+const epiphany = orderAs('fixed', placePower)
 
 export const identityCards: Record<string, Definition> = {
   mercury_chrome_libertador: {
@@ -142,6 +142,7 @@ export const identityCards: Record<string, Definition> = {
     function* (g, p, t) {
       strengthen(g, t!, 1)
       grantSub(g, t!, thunderbolt)
+      g.log(L.source(p.card.title, L.card(t!.card.title), L.msg('+{0} strength', 1), L.msg('Extra subroutine')))
     },
     (g, p, t) => duringRun(g) && type(t, 'ice') && (type(t, 'ap') || type(t, 'destroyer')),
   ),
@@ -176,7 +177,7 @@ const mercuryChromeLibertadorConfirm = ask({ card: 'mercury_chrome_libertador', 
   function* ({ g, p }, answer): Flow {
     if (answer) {
       stamp(g, p)
-      g.run!.extra++
+      grantAccess(g)
     }
   })
 

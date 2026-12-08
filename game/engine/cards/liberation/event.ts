@@ -1,9 +1,11 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { choiceLabel } from '../../gameplayMessages.ts'
-import { bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
+import { grantAccess, bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
+import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
 import { publicCard } from '../../projection.ts'
 import { encountersThisRun, isRunSource, runLimit } from '../../runLimits.ts'
@@ -13,7 +15,6 @@ import {
   C,
   R,
   agenda,
-  bottom,
   centralSite,
   counter,
   draw,
@@ -265,7 +266,7 @@ export const eventCards: Record<string, Definition> = {
       runEnd: secondRemoteRun,
       success: orderAs('fixed', function* (g, p) {
         g.store(p, 2)
-        g.run!.extra++
+        grantAccess(g)
       }),
     },
   },
@@ -309,7 +310,7 @@ const eyeForAnEyeRule = cardRule('eye_for_an_eye', function* (state: EyeForAnEye
   switch (state.event) {
     case 'success': {
       const { g } = state
-      if (g.run?.server === 'hq') g.run.extra++
+      if (g.run?.server === 'hq') grantAccess(g)
       return
     }
     case 'access': {
@@ -357,8 +358,7 @@ const windowOfOpportunityOnRunStartTarget = ask({ card: 'window_of_opportunity',
   function* ({ g, p }, q): Flow {
     if (q) {
       p.marks[q.uid] = 1
-      q.rezzed = false
-      yield* g.emit('derez', q)
+      yield* derez(g, q, p)
     }
   })
 
@@ -457,8 +457,7 @@ const burnerPlacement = ask({ card: 'burner', choose: 'top-or-bottom-of-rd' },
         ? choiceLabel({ kind: 'placement', bottom: true, card: placed.piece.card.title }) : { ...labeled(msg('Bottom')) }) },
   ]),
   function* ({ g, list, q, placed }, toBottom): Flow {
-    if (toBottom) bottom(g, q)
-    else g.move(q, 'deck')
+    placeOnDeck(g, q, toBottom ? 'bottom' : 'top', 'runner')
     if (!list.length || placed) return
     return yield* chooseBurner({ g, list, placed: { piece: q, bottom: !!toBottom } })
   })

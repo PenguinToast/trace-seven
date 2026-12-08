@@ -2,6 +2,7 @@ import { publishRez } from '../../effects.ts'
 import { ask, reply, resolved, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
+import { addCounters } from '../shared/counters.ts'
 import { amounts } from '../shared/events.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, RezPayment } from '../../api.ts'
@@ -18,7 +19,6 @@ import {
   gain,
   own,
   paidTrap,
-  plus,
   power,
   runnerTrash,
 } from '../shared/assets.ts'
@@ -33,7 +33,7 @@ const phat: Effect = function* (g, p) {
 
 const phatDamage = reply(increaseDamage)
 function* increaseDamage({ g, p }: CardContext, n: number): Flow {
-  if (n) plus(p, 'power', -n)
+  if (n) addCounters(g, p, 'power', -n)
   yield* g.damage({ base: firstAgendaDamage.base, bonus: n, reason: 'power spent' }, 'net', p)
 }
 

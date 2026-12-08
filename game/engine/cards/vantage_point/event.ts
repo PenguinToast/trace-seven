@@ -1,7 +1,7 @@
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
-import { secondRemoteRun } from '../shared/runs.ts'
+import { grantAccess, secondRemoteRun } from '../shared/runs.ts'
 import { selectCards } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
@@ -65,7 +65,7 @@ export const eventCards: Record<string, Definition> = {
     when: { success: g => g.run?.server === 'hq' },
     on: {
       success: orderAs('fixed', function* (g) {
-        g.run!.extra += tailgateAccess
+        grantAccess(g, tailgateAccess)
       }),
     },
   },

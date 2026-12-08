@@ -14,6 +14,7 @@ const notes: ReleaseNotes = {
     'On Hard, the Runner saves up for expensive steals and weighs whether an extra access is worth taking a tag.',
     'On Easy and Medium, the Corp leaves room for its next draw. On Medium, the Corp can recover agendas from Archives and the Runner budgets for cards it has seen.',
     'When a card blocks your first run on a remote server, you can see why and continue playing.',
+    'The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.',
     'New games can resume mid-effect after an update. Changes to Smart timing apply to later decisions.',
     'Replays keep the original board and result even if card rules change. Older links still open at the right move.',
     'Replay moves show which effect you chose on a revealed card and distinguish giving, taking and removing tags.',

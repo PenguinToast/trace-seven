@@ -319,6 +319,8 @@ While your opponent plays, the decision panel shows the side and remaining click
 
 Open **Match log** or press **L** by default to see events in play order, search or select a turn. **Highlights** shows agenda events, damage, tags and results. **Full turn** shows the events around a search result or highlight. Hover over a card name for a preview or select it for rules. Consecutive identical events show a repeat count.
 
+Search for **Precision Design** to find cards returned from Archives to HQ. The Corp sees the card's name. The Runner and spectators see the name only if the card was public. Declining the return leaves no entry. You can also follow counter changes, extra accesses, derezzes and placements on top of or under a deck. An extra access can still be prevented or replaced.
+
 Search for **Manegarm Skunkworks** to see whether the Runner spent 2 clicks, paid 5 credits or had the run stopped. Split payments show the total and each contribution. A click spent voluntarily and a click lost to ice use different wording. Breaker boosts, paid breaks and refunds appear in order, even when the credit total ends up unchanged. Only the Runner sees the reason for leaving a hidden agenda in R&D.
 
 In Replay, the sidebar fills the available space with events through the selected move. Pause and scroll up to read earlier events. Moving to another step brings its latest event into view. The full Match log stops at the same move. Older recordings keep their original text and may omit events that exceeded their 18-line window in a single move or repeated without changing that window.

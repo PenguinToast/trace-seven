@@ -1,3 +1,6 @@
+import * as L from '../../logMessages.ts'
+import { publicCard } from '../../projection.ts'
+import { derez } from '../shared/extras.ts'
 import { expend } from '../shared/expend.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -159,8 +162,7 @@ const brasiliaGovernmentGridOnRezTarget = ask({ card: 'brasilia_government_grid'
   function* ({ g, p, t }, q): Flow {
     if (q && t) {
       used(g, p)
-      q.rezzed = false
-      return yield* brasiliaGovernmentGridRule.resolve({ g, p, t }, g.emit('derez', q))
+      return yield* brasiliaGovernmentGridRule.resolve({ g, p, t }, derez(g, q, p))
     }
   })
 
@@ -193,6 +195,8 @@ const brasiliaGovernmentGridRule = cardRule('brasilia_government_grid', function
     const key = 'strength:' + t.uid
     g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
     runChoice(g, p, { card: t, rule: 'strengthen' })
+    if (publicCard(t)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run',
+      { card: L.card(t.card.title), n: 3 }), publicCard(p) && L.card(p.card.title)))
   }, child => child.event === 'derez')
 
 const theHoloManRule = cardRule('the_holo_man', function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {

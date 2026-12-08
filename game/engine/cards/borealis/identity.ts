@@ -9,13 +9,12 @@ import {
   R,
   canAdvance,
   first,
-  increase,
   once,
   own,
   stamp,
   trigger,
 } from '../shared/characters.ts'
-import { charge, identifyMark, sabotage } from '../shared/events.ts'
+import { charge, identifyMark, placePower, sabotage } from '../shared/events.ts'
 
 export const identityCards: Record<string, Definition> = {
   esa_afontov_eco_insurrectionist: first(
@@ -74,9 +73,7 @@ export const identityCards: Record<string, Definition> = {
     mod: { goal: (g, p) => -(p.counters.power || 0) },
     ...trigger(
       'score',
-      function* (g, p) {
-        increase(p)
-      },
+      placePower,
       (g, p, t) => !!t && t.installed !== g.serial && t.marks.lastAdvance !== g.serial,
     ),
   },

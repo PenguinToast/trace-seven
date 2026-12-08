@@ -1,3 +1,5 @@
+import { addCounters } from '../shared/counters.ts'
+import { placeOnDeck } from '../shared/deck.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
@@ -48,7 +50,7 @@ const companion = (allowed: Definition['creditFor'], excess: Effect, cost?: 'tag
 const canSpendViruses = (g: Game) => g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) >= 2
 
 const nihilist = firstVirus('Virus counter gain', orderAs('fixed', function* (g, p) {
-  increase(p, 'virus', 2)
+  addCounters(g, p, 'virus', 2)
 }))
 
 export const resourceCards: Record<string, Definition> = {
@@ -351,10 +353,7 @@ const classActBottomCardTarget = ask({ card: 'the_class_act', choose: 'card-to-b
     })
   },
   function* ({ g }, q): Flow {
-    if (q) {
-      g.move(q, 'deck')
-      g.runner.deck.push(g.runner.deck.shift()!)
-    }
+    if (q) placeOnDeck(g, q, 'bottom')
   })
 
 const artistInstallTarget = ask({ card: 'the_artist', choose: 'equipment-to-install' },
@@ -407,6 +406,7 @@ const showdownResolveChallengeTarget = ask({ card: 'climactic_showdown', choose:
   function* ({ g, p }, q): Flow {
     if (q) return yield* g.trash(q)
     g.flags.nextMainAccess = (g.flags.nextMainAccess || 0) + 2
+    g.log(L.source(p.card.title, msg('HQ or R&D'), msg('Access 2 extra cards on the next breach of either server this turn.')))
     turnChoice(g, p, { rule: 'mainAccess' },
       g.serial, 'nextMainAccess')
   })

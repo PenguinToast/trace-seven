@@ -1,0 +1,19 @@
+import type { Game, Piece } from '../../api.ts'
+import * as L from '../../logMessages.ts'
+import { publicCard } from '../../projection.ts'
+
+// Describe a deliberate placement, not a shuffle or an ordering of private
+// cards. A prior reveal of several candidates doesn't identify the chosen one.
+export function placeOnDeck(g: Game, p: Piece, end: 'top' | 'bottom', actor = p.owner) {
+  const card = publicCard(p) ? L.card(p.card.title) : L.msg('a card')
+  g.move(p, 'deck')
+  const deck = g[p.owner].deck
+  if (end === 'bottom') deck.push(deck.shift()!)
+  const server = L.msg('R&D')
+  const effect = p.owner === 'runner'
+    ? L.text(end === 'top' ? 'Runner puts {card} on top of the stack' : 'Runner puts {card} on the bottom of the stack', { card })
+    : actor === 'corp'
+      ? L.text(end === 'top' ? 'Corp puts {card} on top of {server}' : 'Corp puts {card} on the bottom of {server}', { card, server })
+      : L.text(end === 'top' ? 'Runner puts {card} on top of {server}' : 'Runner puts {card} on the bottom of {server}', { card, server })
+  g.log(L.line(actor, 'other', effect, ...g.attribution()))
+}

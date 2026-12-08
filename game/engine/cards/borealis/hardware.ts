@@ -1,5 +1,6 @@
 import type { Definition, Effect, Game } from '../../api.ts'
 import { msg } from '../../messages.ts'
+import * as L from '../../logMessages.ts'
 import { orderAs } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -68,8 +69,10 @@ export const hardwareCards: Record<string, Definition> = {
       turnStart: identifyMark,
       success: orderAs('fixed', function* (g, p) {
         p.marks.used = g.serial
-        if (at('hq')(g)) g.run!.flags['bonus:hq'] = (g.run!.flags['bonus:hq'] || 0) + 1
-        else g.run!.flags[p.uid] = 1
+        if (at('hq')(g)) {
+          g.run!.flags['bonus:hq'] = (g.run!.flags['bonus:hq'] || 0) + 1
+          g.log(L.source(p.card.title, msg('Extra HQ access')))
+        } else g.run!.flags[p.uid] = 1
       }),
       runEnd: function* (g) {
         yield* g.breach('hq', 'off-run')
