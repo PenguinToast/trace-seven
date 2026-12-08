@@ -22,13 +22,15 @@ const grids = (g: Game) =>
 const installed = (_g: Game, p: Piece) => p.zone === 'installed'
 
 const pendingTags = (g: Game, p: Piece) => p.marks.scored === g.serial
+const stealClicks = 1
 
 export const agendaCards: Record<string, Definition> = {
   melies_city_luxury_line: {
-    canSteal: (g) => g.runner.clicks > 0,
+    ai: { stealCost: { clicks: stealClicks } },
+    canSteal: (g) => g.runner.clicks >= stealClicks,
     stealLabel: 'spend 1 click',
     beforeSteal: function* (g, p) {
-      g.spendClicks('runner', 1, p)
+      g.spendClicks('runner', stealClicks, p)
     },
     score: orderAs('fixed', function* (g) {
       g.changeClicks('corp', 1)

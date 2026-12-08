@@ -1,4 +1,5 @@
 import type { Action, Face } from '../../types.ts'
+import { cardHints } from '../../registry.ts'
 import type { Context } from '../context.ts'
 import { iceEffects, iceFee, planBreak } from '../encounters.ts'
 import { rezPrice, scoringDefense, serverDefense } from './defense.ts'
@@ -150,6 +151,14 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
     return plan(9.4, 'Draw for a score while the defended remotes are still paying.')
   if (x.strategy.expandRemotes && c.deck >= 4 && c.hand.length <= c.handSize && money >= 4)
     return plan(6, 'Look for the tools to turn established remotes into a score.')
+  // Drawing past the hand limit cannot dilute HQ after discard. Dig for
+  // a multiaccess answer only if there is a spare card and time to play it.
+  if (x.opponent?.list && c.hand.length >= c.handSize) {
+    const agendas = c.hand.filter(isAgenda).length
+    const canDig = (x.strategy.multiHQ || x.strategy.multiRD) &&
+      c.clicks > c.hand.length - c.handSize + 1 && agendas < c.handSize - 1
+    if (agendas * 2 >= c.handSize && !canDig) return skip
+  }
   let score = 0
   if (!c.deck) score = -100
   else if (!installed && !c.hand.some(isAgenda) && c.hand.length < c.handSize) score = fortress(x) ? 2.6 : 4.7
@@ -213,7 +222,7 @@ function rez(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
   }
   if (type !== 'ice' || v.phase !== 'approach-ice' || v.run?.ice !== f.uid) return skip
   if (hard && v.run.server === 'hq' && !v.corp.hand.some(isAgenda) && v.corp.credits < 6 &&
-      !x.strategy.hqIncome)
+      !x.strategy.hqIncome && !cardHints[v.runSource?.id ?? '']?.alternateAccess)
     return skip
   const site = x.server(v.run.server)
   const fee = rezPrice(a, f)

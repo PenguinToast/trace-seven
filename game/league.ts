@@ -7,7 +7,7 @@ import { remoteReview } from './bench/remoteReview.ts'
 import { corpReview } from './bench/corpReview.ts'
 import { Match } from './engine.ts'
 import { library as presets } from './lists.ts'
-import { damageLists } from './bench/damageLists.ts'
+import { accessLists, damageLists } from './bench/damageLists.ts'
 import { recoveryLists, scoringLists } from './bench/scoringLists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
 import { createHash } from 'node:crypto'
@@ -24,6 +24,7 @@ const library = recovery
       ...presets,
       ...(process.env.EXTRA_SCORING === '1' ? scoringLists() : {}),
       ...(process.env.EXTRA_DAMAGE === '1' ? damageLists() : {}),
+      ...(process.env.EXTRA_ACCESS === '1' ? accessLists() : {}),
     }
 const [mode = 'evaluate', prefix = 'dev', n = '10', ...variants] = process.argv.slice(2)
 const collect = mode === 'collect'

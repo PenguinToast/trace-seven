@@ -28,6 +28,7 @@ const swappable = (g: Game) =>
   g.installed('corp').filter((t) => t.server === g.run?.server && replacements(g, t).length)
 
 const sting = { base: 1, perCorpCopy: true } as const
+const bellonaFee = 5
 
 export const agendaCards: Record<string, Definition> = {
   architect_deployment_test: {
@@ -92,6 +93,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   sds_drone_deployment: {
+    ai: { stealCost: { trashProgram: true } },
     canSteal: (g) => programs(g).length > 0,
     stealLabel: 'trash 1 installed program',
     beforeSteal: function* (g, p) {
@@ -137,7 +139,7 @@ export const agendaCards: Record<string, Definition> = {
       once,
     ),
   },
-  bellona: { score: gain(5), stealFee: () => 5 },
+  bellona: { ai: { stealCost: { credits: bellonaFee } }, score: gain(5), stealFee: () => bellonaFee },
   transport_monopoly: {
     turnLimits: [agendaLimit('Prevent run success')],
     smartStop: ({ game, window }) =>

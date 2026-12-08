@@ -1,4 +1,5 @@
 import { cards } from '../../catalog.ts'
+import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price } from '../encounters.ts'
@@ -90,7 +91,8 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
   // run, or drawing against an ambush. Second steps model only basic actions.
   const events = ['', ...['overclock', 'tread_lightly', 'bravado'].filter((id) => has(v.runner.hand, id))]
   const more = x.hard && v.runner.clicks > 2 ? ['', 'credit', 'draw'] : ['']
-  const needProgram = targets.some(s => has(s.root, 'sds_drone_deployment')) && !installedProgram(v)
+  const needsProgram = (s: Server) => s.root.some(f => cardHints[f.id!]?.stealCost?.trashProgram)
+  const needProgram = targets.some(needsProgram) && !installedProgram(v)
   for (const step of preparationSteps(x, needProgram)) {
     const h = v.runner.hand.filter((f) => f !== step.use)
     if (step.draw) h.push({ uid: '' })
@@ -120,8 +122,8 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
                   ? 'Prepare to breach ' + s.label + ' for this objective.'
                   : step.draw
                     ? 'Draw before the run to survive damage from a possible ambush.'
-                    : step.install && needProgram && has(s.root, 'sds_drone_deployment')
-                      ? 'Install a program to pay the steal cost of SDS Drone Deployment.'
+                    : step.install && needProgram && needsProgram(s)
+                      ? 'Install a program to pay the agenda’s steal cost.'
                       : step.install?.id === 'gourmand'
                         ? 'Install Gourmand to trash the threat without spending credits.'
                         : step.install

@@ -329,7 +329,7 @@ export type CardHints = {
     | { kind: 'ambush'; cost: number; tags?: number; base?: number; perAdvancement?: true; core?: true; net?: true; preventWithClicks?: true }
   access?: AccessHint
   /** An installed run ability that breaches R&D through another central. */
-  alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd'; bonus: number; threat?: number }
+  alternateAccess?: { from: 'archives' | 'hq'; breach: 'rd'; bonus: number; threat?: number; clicks: number; tags?: number }
   allCentrals?: 'access' | 'trash'
   /** Tags delivered outside the printed ice subroutines. */
   runTag?: 'rez' | 'passWithoutDecoder'
@@ -379,6 +379,8 @@ export type CardHints = {
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
   stealDamage?: { base: number; perCorpCopy?: true }
+  /** Printed costs paid before a steal, including a winning one. */
+  stealCost?: { credits?: number; clicks?: number; trashProgram?: true }
   discount?: BreakDiscount
   /** Trade a program for one in the heap at this install discount. */
   heapSwapDiscount?: number

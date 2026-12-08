@@ -92,6 +92,28 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - In a disposable PostgreSQL match, the Corp’s 1-credit Konjin bid appended a 406-byte frame. A fresh store reopened the Runner’s bid without revealing the Corp’s amount or charging either player. Bidding 2 settled both payments once and moved the Runner to movement.
 - All 24 local active saves recovered. The read-only backfill planned 2,388 rows, including 893 playback-only positions, with zero invalid rows and a projected reduction of 4,689,379 frame bytes. The local database lacks the deployment migration registry, so this preview used the backfill function directly. No local history was rewritten.
 
+## Hard AI refinements · December 7, 2026
+
+[Scoring and stealing under pressure](AI.md#scoring-pressure-in-hard-skirmish) · [Decision tests](tests/ai/raceWindows.test.ts)
+
+In 6,612 development games the Corp often reached its last click with an already crowded HQ. Replacing just the final draw with a credit recovered only three of 57 selected Archives losses. An earlier attempt to install more aggressively scored 131 extra agendas but conceded 108 more wins on remotes and lost six net games against the first draw adjustment. The second pass required a funded score, a costly run and a steal that would leave the Runner short of victory.
+
+Of 248 times the Runner left Méliès City Luxury Line behind, 243 came with no click left to pay for the steal. In selected losses by points with both players at five or more, trying the skipped central instead of drawing, taking a credit or clearing a tag won 47 of 341 HQ replays and 52 of 307 R&D replays. Those groups overlap and include only prior losses. The second pass prices each possible winning steal after the run and checks whether the run actually accesses that pile.
+
+Each row compares one new Hard pilot against the same opponent as before. Both fresh batches used all 38 Corp and 29 Runner lists with identical shuffles and substitutions within each pair. The simulator recorded no errors.
+
+| Sample | Deals | Corp wins before → after | Recovered / lost | Runner wins before → after | Recovered / lost |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Original lists | 4,408 | 2,293 → 2,344 | 256 / 205 | 2,115 → 2,156 | 351 / 310 |
+| Both lists changed | 8,816 | 4,835 → 4,937 | 472 / 370 | 3,981 → 4,004 | 632 / 609 |
+| Combined | 13,224 | 7,128 → 7,281 | 728 / 575 | 6,096 → 6,160 | 983 / 919 |
+
+* The Corp gained 37 and 116 wins across the two batches. It scored 357 more agendas, ended 2,334 fewer turns flooded and lost 122 fewer games to Archives and 63 fewer to exhaustion. It spent 13,610 more clicks taking a credit and lost 75 more games on R&D.
+* The Runner gained 32 wins in each batch. Decisive steals moved toward R&D (+534) and HQ (+356), away from remotes (−599) and Archives (−178). Nightshift lost 16 net games. In a separate [alternate access sample](AI.md#testing-alternate-access) the Runner gained 35 wins in 2,280 games, from 954 to 989. Eru gained 39 in Advanced Anarch and lost ten in Docklands. The two Beatriz lists gained six combined.
+* Approximate 95% intervals from paired winner changes were +0.62 to +1.69 percentage points for the Corp and −0.16 to +1.13 for the Runner. These describe shuffle variation in this self-play pool. The Runner gain remains uncertain. Against the updated opponent in the first 6,612 deals, changing only the Corp gained 56 wins and changing only the Runner gained 13.
+* To reproduce, use the engine at `d05b387a` with these AI changes and set `BASELINE` to an unmodified copy of that revision’s `game/ai.ts`. Set `EXTRA_DAMAGE=1 EXTRA_SCORING=1 CORP_REVIEW=1`. Run `./with-bun bun league.ts evaluate two-pilots 2 baseline,baseline new,baseline baseline,new new,new`, then `two-pilots-mix 4` with `PERTURB=both`. Repeat as `repeat-pilots 2` and `repeat-pilots-mix 4` without `new,new`. Join by seed and compare the swaps. Use `EXTRA_ACCESS=1` and the four Runner lists in [the league instructions](AI.md#testing-alternate-access) for `central-shortcuts 15`.
+* The isolated build, static checks and all 2,421 Node tests passed. With the engine at `8072fa20`, the build, static checks and 2,422 Node tests passed. What’s new passed 68 Chromium and WebKit layouts, including short landscape, all ten iPhone Duo sizes, folds, safe areas and mixed input. Checked guest and signed-in text across English and all 12 translations, scrolling, rotation, dismissal and keyboard focus. Physical devices were not tested.
+
 ## Central defense and Moon Pool · December 7, 2026
 
 [Loss review and single-decision replays](OPTIONAL_CHOICES.md#central-defense-and-moon-pool). Both Hard pilots used the same engine at `c98a3f16`, with the new route hints in the candidate. Each pair shared a deal and deck substitutions. The first three samples repeat the previous draw audit. The fourth uses two new deals per pairing across 38 Corp and 29 Runner lists. Across all samples the simulator recorded no errors.

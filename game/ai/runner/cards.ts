@@ -21,6 +21,11 @@ export function installValue(x: Context, id: string): number {
     rig = v.rig
   if (!q) return 1
   if (q.unique && has(rig, id)) return -8
+  const route = x.opponent?.list && cardHints[id]?.alternateAccess
+  // A second approach matters most if we can install and take the open
+  // route this turn, before the Corp covers it.
+  if (route && v.runner.clicks > route.clicks && !x.server(route.from)?.ice.length &&
+      x.server(route.breach)?.ice.length && v.corp.deck) return 7.2
   if (q.subtypes.includes('console') && subtypes(v, 'console')) return -3
   if (id === 'muse' && v.runner.deck && v.runner.credits >= 4) return 6.9
   if (id === 'malandragem' && v.servers.some(s => s.ice.some(t =>
@@ -261,6 +266,7 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
   const { v } = x, r = v.runner
   const money = r.credits
   const id = f.id ?? ''
+  if (x.opponent?.list && cardHints[id]?.alternateAccess) return bestRun(x, id)
   switch (id) {
     case 'topan_ormas_leader':
       if (r.hand.length < 4 || r.credits >= 6 || r.tags || v.heist?.plan === 'damage') return skip
