@@ -2,6 +2,7 @@ import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
+import { addCounters } from '../shared/counters.ts'
 import { drawWarning, defineModes } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
@@ -20,7 +21,6 @@ import {
   once,
   own,
   paidTrap,
-  plus,
   power,
   runnerTrash,
 } from '../shared/assets.ts'
@@ -93,7 +93,7 @@ export const assetCards: Record<string, Definition> = {
       msg('Net damage'),
       1,
       function* (g, p) {
-        plus(p, 'power', -1)
+        addCounters(g, p, 'power', -1)
         yield* g.damage(1, 'net', p)
       },
       (g, p) => p.counters.power > 0,
@@ -237,7 +237,7 @@ const pranaPreventConfirm = ask({ card: 'prana_condenser', choose: 'prevent-net-
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     g.flags['damage:net']--
-    plus(p)
+    addCounters(g, p, 'power')
     g.gain(C, 3)
   })
 

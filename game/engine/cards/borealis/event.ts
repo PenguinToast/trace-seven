@@ -1,7 +1,8 @@
+import { addCounters } from '../shared/counters.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
-import { replaceBreach } from '../shared/runs.ts'
+import { grantAccess, replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import {
@@ -9,7 +10,6 @@ import {
   R,
   allCentrals,
   chargeOne,
-  counter,
   draw,
   freeRun,
   gain,
@@ -133,7 +133,7 @@ export const eventCards: Record<string, Definition> = {
     },
     on: {
       success: orderAs('fixed', function* (g) {
-        g.run!.extra += finalityAccess
+        grantAccess(g, finalityAccess)
       }),
     },
   },
@@ -149,7 +149,7 @@ export const eventCards: Record<string, Definition> = {
     play: freeRun,
     on: {
       fire: orderAs('fixed', function* (g, p) {
-        counter(p, 1, 'power')
+        addCounters(g, p, 'power')
       }),
       runEnd: orderAs((_g, p) => p.counters.power ? undefined : 'fixed', function* (g, p) {
         return yield* raindropsCutStoneRule.resolve({ g }, p.counters.power ? g.draw(R, p.counters.power) : resolved())

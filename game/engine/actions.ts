@@ -206,7 +206,7 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
   if (data.kind === 'advance') {
     if (!data.payer) throw Error('Missing advancement payment')
     p.marks.lastAdvance = g.serial
-    g.placeAdvancement(p, 1, data.payer)
+    g.placeAdvancement(p, 1, data.payer, 'included')
     g.log(L.corp(p.rezzed ? L.text('Corp advances {card}', { card: L.card(title(p)) })
       : L.text('Corp advances {server}', { server: g.hiddenMessage(p) })))
     return yield* g.emit('advance', p)

@@ -577,6 +577,8 @@ test('NRDB 870 910 912 · Mercury uses the breach server and one access across s
     })
   assert.equal(grants, 1)
   assert.equal(r.accessed, 3)
+  assert.deepEqual(g.project('corp').log.filter(line => line.includes('extra access')),
+    ['Runner gains 1 extra access · ' + id.card.title])
 })
 test('NRDB 907 908 1159 · R&D installs disclose depth and pay the ice install cost', () => {
   for (const ep of [true, false]) {

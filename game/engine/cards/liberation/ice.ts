@@ -1,4 +1,5 @@
 import { choiceLabels, liabilityLabels } from '../modeLabels.ts'
+import { derez } from '../shared/extras.ts'
 import { expend } from '../shared/expend.ts'
 import { publishRez } from '../../effects.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -167,12 +168,7 @@ export const iceCards: Record<string, Definition> = {
     rez: function* (g, p) {
       return yield* lycianMultiMunitionRezChoice({ g, p })
     },
-    on: {
-      turnEnd: function* (g, p) {
-        p.rezzed = false
-        yield* g.emit('derez', p)
-      },
-    },
+    on: { turnEnd: function* (g, p) { yield* derez(g, p) } },
     subs: [
       multi('code gate', loseClickAndCredit),
       multi('sentry', trashProgram),

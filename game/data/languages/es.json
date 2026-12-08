@@ -10765,5 +10765,17 @@
   "{0} prevented": "{0} de daño evitado",
   "{0} extra": "{0} de daño adicional",
   "{0} virus counter purged": "{0} ficha de virus purgada",
-  "{0} virus counters purged": "{0} fichas de virus purgadas"
+  "{0} virus counters purged": "{0} fichas de virus purgadas",
+  "Returned {card} from {server} to {server2}": "Devuelve {card} de {server} a {server2}",
+  "Returned {card} from the heap to the grip": "Devuelve {card} del montón a la mano del Runner",
+  "Runner places {counter} on {card}": "El Runner coloca {counter} en {card}",
+  "Runner gains {n} extra access": "El Runner obtiene {n} acceso adicional",
+  "Runner gains {n} extra accesses": "El Runner obtiene {n} accesos adicionales",
+  "Runner puts {card} on top of the stack": "El Runner pone {card} encima de la pila",
+  "Runner puts {card} on the bottom of the stack": "El Runner pone {card} debajo de la pila",
+  "Corp puts {card} on top of {server}": "La Corp pone {card} encima de {server}",
+  "Corp puts {card} on the bottom of {server}": "La Corp pone {card} debajo de {server}",
+  "Runner puts {card} on top of {server}": "El Runner pone {card} encima de {server}",
+  "Runner puts {card} on the bottom of {server}": "El Runner pone {card} debajo de {server}",
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "El registro de la partida ahora muestra cuándo vuelven cartas de Archivos a HQ, qué efectos colocan fichas y cuándo obtienes accesos adicionales."
 }

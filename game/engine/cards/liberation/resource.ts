@@ -26,7 +26,7 @@ import {
   threat,
   used,
 } from '../shared/resources.ts'
-import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
+import { grantAccess, replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { click } from '../shared/click.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
@@ -38,7 +38,7 @@ const hqAccess = { from: 'hq', breach: 'rd', bonus: 1, clicks: 2 } as const
 const alternateRAndD = (bonus: number): Effect =>
   function* (g, p) {
     replaceBreach(g, p, 'rd')
-    g.run!.extra += bonus
+    grantAccess(g, bonus)
     yield* g.breach('rd')
   }
 
@@ -65,7 +65,7 @@ export const resourceCards: Record<string, Definition> = {
     on: {
       replaceBreach: alternateRAndD(0),
       breach: orderAs('fixed', function* (g) {
-        g.run!.extra += archivesAccess.bonus
+        grantAccess(g, archivesAccess.bonus)
       }),
     },
   },
@@ -216,7 +216,7 @@ export const resourceCards: Record<string, Definition> = {
     when: { breach: (g) => g.runner.tags > 0 && breachMain(g) },
     on: {
       breach: orderAs('fixed', function* (g) {
-        g.run!.extra++
+        grantAccess(g)
       }),
     },
     mod: {
@@ -357,7 +357,7 @@ const ameliaEarhartOnTurnStartConfirm = ask({ card: 'amelia_earhart', choose: 't
 const prettyMaryDaSilvaOnAccessCountConfirm = ask({ card: 'pretty_mary_da_silva', choose: 'extra-rd-access' },
   ({ g, p }: CardContext) => g.yes(R, msg('Access an additional R&D card?'), p),
   function* ({ g }, answer): Flow {
-    if (answer) g.run!.extra++
+    if (answer) grantAccess(g)
   })
 
 const valentinaFerreiraCarvalhoInstallChoice = ask({ card: 'valentina_ferreira_carvalho', choose: 'gain-credits-or-remove-tag' },

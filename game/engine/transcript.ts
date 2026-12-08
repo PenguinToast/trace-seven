@@ -7,6 +7,11 @@ import { isVisible, type Viewer } from './projection.ts'
 
 type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: string }
 
+function sourceName(source?: string) {
+  const name = source && cards[source]?.title
+  return name ? L.card(name) : undefined
+}
+
 // Keep a rolling window and every entry from the latest decision. Events
 // and their prose share a seat-local ordinal so a private entry leaves
 // no gap in the other player's sequence.
@@ -125,7 +130,7 @@ export class Transcript {
     const count = uids.length
     const text = L.lower(L.line(side, 'other', L.text(side === 'corp'
       ? count === 1 ? 'Corp draws {n} card' : 'Corp draws {n} cards'
-      : count === 1 ? 'Runner draws {n} card' : 'Runner draws {n} cards', { n: count })))
+      : count === 1 ? 'Runner draws {n} card' : 'Runner draws {n} cards', { n: count }), sourceName(source)))
     const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source }) }
     const visible = { ...event, uids: Object.freeze(uids) }
     for (const history of this.histories)
@@ -156,12 +161,22 @@ export class Transcript {
 
   private transfer(move: TransferEvent) {
     const { handUid, ...publicMove } = move
-    const event = move.from === 'discard' && move.destination === 'hand'
-      ? { kind: 'recover' as const, side: move.side, ...(move.source && { source: move.source }),
-          ...(move.revealed && { revealed: move.revealed }) }
-      : publicMove
+    for (const history of this.histories)
+      history.silent(history.hasSeatView(move.side) && handUid ? move : publicMove)
+  }
+
+  // Use visibility in the discard pile, before the card gets a new private
+  // hand handle. The animation and its log entry belong to the same move.
+  private recover(card: Piece, handUid: string, source: string | undefined, revealed: boolean) {
+    const side = card.owner
+    const event = { kind: 'recover' as const, side, ...(source && { source }), ...(revealed && { revealed }) }
+    const via = sourceName(source)
     for (const history of this.histories) {
-      history.silent(history.hasSeatView(move.side) && handUid ? { ...event, handUid } : event)
+      const name = revealed || isVisible(history.viewer, card) ? L.card(title(card)) : L.msg('a facedown card')
+      const message = side === 'corp'
+        ? L.text('Returned {card} from {server} to {server2}', { card: name, server: L.msg('Archives'), server2: L.msg('HQ') })
+        : L.text('Returned {card} from the heap to the grip', { card: name })
+      history.push(L.line(side, 'other', via, message), history.hasSeatView(side) ? { ...event, handUid } : event)
     }
   }
 
@@ -176,13 +191,22 @@ export class Transcript {
       if (destination !== 'discard') this.returned(card, destination, nextUid, source, context)
       return
     }
+    if (zone === 'scored' && destination === 'hand') {
+      const name = L.card(title(card))
+      this.append(L.line(side, 'other', sourceName(source), side === 'corp'
+        ? L.text('{card} returned to {server}', { card: name, server: L.msg('HQ') })
+        : L.text('{card} returned to the grip', { card: name })))
+      return
+    }
     const from = destination === 'hand' ? this.origin(card) : zone
     if (from !== 'hand' && from !== 'discard' && from !== 'deck' && from !== 'aside') return
     const move: TransferEvent = { kind: 'transfer', side, from, destination }
     if (from === 'hand') move.handUid = card.uid
     if (destination === 'hand') {
+      const revealed = reveal?.card === card && reveal.event === this.seats.omni.events.at(-1)
+      if (from === 'discard') return this.recover(card, nextUid, source, revealed)
       move.handUid = nextUid
-      if (reveal?.card === card && reveal.event === this.seats.omni.events.at(-1)) move.revealed = true
+      if (revealed) move.revealed = true
     }
     if (source) move.source = source
     // A shuffle owns all cards put back as part of the same instruction.
@@ -201,9 +225,7 @@ export class Transcript {
       for (const history of this.histories) history.silent(event)
       return
     }
-    const who = source && cards[source]?.title
-    const actor = who ? L.card(who) : undefined
-    const text = shuffleMessage(side, batch, actor)
+    const text = shuffleMessage(side, batch, sourceName(source))
     this.append(L.line(side, 'other', text), undefined, batch.count ? { ...event, ...batch } : event)
   }
 

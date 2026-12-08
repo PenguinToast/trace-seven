@@ -10747,5 +10747,17 @@
   "{0} prevented": "{0} verhindert",
   "{0} extra": "{0} zusätzlich",
   "{0} virus counter purged": "{0} Virusmarker entfernt",
-  "{0} virus counters purged": "{0} Virusmarker entfernt"
+  "{0} virus counters purged": "{0} Virusmarker entfernt",
+  "Returned {card} from {server} to {server2}": "{card} zurückgelegt ({server} → {server2})",
+  "Returned {card} from the heap to the grip": "{card} aus der Ablage zurück auf die Hand des Runners genommen",
+  "Runner places {counter} on {card}": "Runner legt {counter} auf {card}",
+  "Runner gains {n} extra access": "Runner erhält {n} zusätzlichen Zugriff",
+  "Runner gains {n} extra accesses": "Runner erhält {n} zusätzliche Zugriffe",
+  "Runner puts {card} on top of the stack": "Runner legt {card} oben auf den Stapel",
+  "Runner puts {card} on the bottom of the stack": "Runner legt {card} unter den Stapel",
+  "Corp puts {card} on top of {server}": "Konzern legt {card} oben auf {server}",
+  "Corp puts {card} on the bottom of {server}": "Konzern legt {card} unter {server}",
+  "Runner puts {card} on top of {server}": "Runner legt {card} oben auf {server}",
+  "Runner puts {card} on the bottom of {server}": "Runner legt {card} unter {server}",
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Das Spielprotokoll zeigt jetzt, wann Karten aus den Archiven ins HQ zurückkehren, welche Effekte Marker platzieren und wann du zusätzliche Zugriffe erhältst."
 }

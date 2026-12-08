@@ -3,6 +3,7 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
+import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
 import { C, R, actionChange, advance, defineRDOrder, defended, hasTag, ice, defineInstall, cultivateSteps } from '../shared/events.ts'
 
@@ -111,10 +112,9 @@ const reallocRule = cardRule('realloc', function* (state: ReallocProgress): Flow
   switch (state.action) {
     case 'income': {
       const { ice, ...data } = state
-      ice.rezzed = false
-        const derez = data.g.emit('derez', ice)
-        if (!data.remaining.length) return yield* derez
-        return yield* reallocRule.resolve({ ...data, action: 'derez' }, derez)
+      const reactions = derez(data.g, ice, data.p)
+      if (!data.remaining.length) return yield* reactions
+      return yield* reallocRule.resolve({ ...data, action: 'derez' }, reactions)
     }
     case 'derez': {
       return yield* derezNext(state)

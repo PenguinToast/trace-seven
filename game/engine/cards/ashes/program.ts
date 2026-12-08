@@ -1,3 +1,4 @@
+import { addCounters } from '../shared/counters.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -89,7 +90,7 @@ export const programCards: Record<string, Definition> = {
     on: {
       encounter: function* (g, p, t) {
         if (!t) return
-        if (g.strength(t) > 0) p.counters.virus = (p.counters.virus || 0) + 1
+        if (g.strength(t) > 0) addCounters(g, p, 'virus')
         else if (!g.mod('cannotTrash', t)) yield* g.trash(t, true)
       },
     },

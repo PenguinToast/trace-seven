@@ -1,3 +1,4 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
@@ -7,6 +8,7 @@ import { approachServers } from '../../approach.ts'
 import { purge } from '../../purge.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
+import { addCounters, setCounters } from '../shared/counters.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, agendaGainOrder, agendaLimit, all, both, count, forfeit, free, gain, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
@@ -47,7 +49,7 @@ export const agendaCards: Record<string, Definition> = {
       g.servers.some(s => s.id === g.run!.server && (s.root.length || s.ice.length)),
 
     score: orderAs((_g, p) => p.marks.advanced > 3 ? 'fixed' : 'inert', function* (g, p) {
-      p.counters.agenda = Math.max(0, p.marks.advanced - 3)
+      setCounters(g, p, 'agenda', Math.max(0, p.marks.advanced - 3))
     }),
     abilities: paid(
       'Spend 1 agenda counter to swap with HQ',
@@ -118,7 +120,7 @@ export const agendaCards: Record<string, Definition> = {
     on: {
       // The last counter can award points and end the game before another ability resolves.
       turnStart: orderAs((_g, p) => p.counters.agenda > 1 ? 'fixed' : undefined, function* (g, p) {
-        p.counters.agenda--
+        addCounters(g, p, 'agenda', -1)
       }),
     },
   },
@@ -202,7 +204,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   megaprix_qualifier: {
     score: orderAs((g, p) => otherQualifier(g, p) ? undefined : 'noTargets', function* (g, p) {
-      if (otherQualifier(g, p)) p.counters.agenda = (p.counters.agenda || 0) + 1
+      if (otherQualifier(g, p)) addCounters(g, p, 'agenda')
     }),
     mod: { points: (g, p, t) => +(t === p && p.counters.agenda > 0) },
   },
@@ -270,7 +272,7 @@ const yagiSwapCardsTarget = ask({ card: 'project_yagi_uda', choose: 'replacement
 const sermonReturnCardTarget = ask({ card: 'flower_sermon', choose: 'card-to-top-of-rd' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Put on top of R&D'), g.corp.hand, false, p, { purpose: 'returnToDeck' }),
   function* ({ g }, t): Flow {
-    if (t) g.move(t, 'deck')
+    if (t) placeOnDeck(g, t, 'top')
   })
 
 type YagiReplacement = CardContext & { site: Site; row: 'ice' | 'root'; position: number }

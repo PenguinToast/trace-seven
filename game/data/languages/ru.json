@@ -10797,5 +10797,17 @@
   "{0} prevented": "Предотвращено · {0}",
   "{0} extra": "Дополнительно · {0}",
   "{0} virus counter purged": "Удалено жетонов вируса · {0}",
-  "{0} virus counters purged": "Удалено жетонов вируса · {0}"
+  "{0} virus counters purged": "Удалено жетонов вируса · {0}",
+  "Returned {card} from {server} to {server2}": "Возвращает {card} ({server} → {server2})",
+  "Returned {card} from the heap to the grip": "Возвращает {card} из сброса Раннера ему в руку",
+  "Runner places {counter} on {card}": "Раннер кладёт {counter} на {card}",
+  "Runner gains {n} extra access": "Раннер получает {n} дополнительный доступ",
+  "Runner gains {n} extra accesses": "Раннер получает дополнительные доступы ({n})",
+  "Runner puts {card} on top of the stack": "Раннер кладёт {card} на верх своей колоды",
+  "Runner puts {card} on the bottom of the stack": "Раннер кладёт {card} под свою колоду",
+  "Corp puts {card} on top of {server}": "Корп кладёт {card} на верх {server}",
+  "Corp puts {card} on the bottom of {server}": "Корп кладёт {card} под {server}",
+  "Runner puts {card} on top of {server}": "Раннер кладёт {card} на верх {server}",
+  "Runner puts {card} on the bottom of {server}": "Раннер кладёт {card} под {server}",
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "В журнале партии теперь видно, когда карты возвращаются из Архивов в HQ, какие эффекты добавляют жетоны и когда вы получаете дополнительные доступы."
 }

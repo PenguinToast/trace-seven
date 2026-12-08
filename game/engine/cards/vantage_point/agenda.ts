@@ -1,3 +1,4 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg, serverName } from '../../messages.ts'
@@ -200,8 +201,6 @@ const placeRevealedAgendaChoice = ask({ card: 'let_them_dream', choose: 'agenda-
     t,
   ),
   function* ({ g, t }, answer): Flow {
-    if (answer) {
-      g.move(t, 'deck')
-      g.corp.deck.push(g.corp.deck.shift()!)
-    } else g.move(t, 'hand')
+    if (answer) placeOnDeck(g, t, 'bottom')
+    else g.move(t, 'hand')
   })

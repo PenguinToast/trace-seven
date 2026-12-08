@@ -2,6 +2,7 @@ import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
+import { addCounters } from '../shared/counters.ts'
 import { amounts, psi } from '../shared/events.ts'
 import { click } from '../shared/click.ts'
 import { orderAs } from '../../api.ts'
@@ -59,7 +60,7 @@ export const upgradeCards: Record<string, Definition> = {
     when: { success: (g, p) => central(g.run!.server) && power(p) > 0 },
     on: {
       success: orderAs('fixed', function* (g, p) {
-        increase(p, 'power', -1)
+        addCounters(g, p, 'power', -1)
       }),
     },
   },

@@ -1,8 +1,9 @@
+import { addCounters } from '../shared/counters.ts'
 import { ask } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
 import { optionalWhen, type Definition, type Game, type Site, type Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { add, central, click, load, once, ownerTurn, source, take } from '../shared/gateway.ts'
+import { central, click, load, once, ownerTurn, source, take } from '../shared/gateway.ts'
 import { runEvent } from '../shared/runs.ts'
 
 const freshCentral = (s: Site, g: Game) => central(s.id) && !g.flags['ran:' + s.id]
@@ -50,6 +51,6 @@ export const resourceCards: Record<string, Definition> = {
 
 const cookbookCounterConfirm = ask({ card: 'cookbook', choose: 'add-virus-counter' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Place 1 virus on {0}?', cardName(t.card.title)), p),
-  function* ({ t }, place) {
-    if (place) add(t, 'virus')
+  function* ({ g, p, t }, place) {
+    if (place) addCounters(g, t, 'virus', 1, p)
   })

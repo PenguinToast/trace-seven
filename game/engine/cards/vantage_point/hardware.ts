@@ -1,3 +1,4 @@
+import { grantAccess } from '../shared/runs.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
@@ -96,7 +97,7 @@ const rotaryRule = cardRule('rotary', function* (state: RotaryProgress): Flow {
     }
     case 'tag': {
       const { g } = state
-      g.run!.extra += 1
+      grantAccess(g)
       return
     }
   }

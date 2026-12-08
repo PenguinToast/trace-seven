@@ -10807,5 +10807,17 @@
   "{0} prevented": "已防止的伤害{0}",
   "{0} extra": "额外伤害{0}",
   "{0} virus counter purged": "已清除{0}枚病毒指示物",
-  "{0} virus counters purged": "已清除{0}枚病毒指示物"
+  "{0} virus counters purged": "已清除{0}枚病毒指示物",
+  "Returned {card} from {server} to {server2}": "将{card}从{server}移回{server2}",
+  "Returned {card} from the heap to the grip": "将{card}从堆阵移回操控器",
+  "Runner places {counter} on {card}": "潜袭者在{card}上放置{counter}",
+  "Runner gains {n} extra access": "潜袭者获得{n}次额外读取机会",
+  "Runner gains {n} extra accesses": "潜袭者获得{n}次额外读取机会",
+  "Runner puts {card} on top of the stack": "潜袭者将{card}置于存储栈顶",
+  "Runner puts {card} on the bottom of the stack": "潜袭者将{card}置于存储栈底",
+  "Corp puts {card} on top of {server}": "公司将{card}置于{server}顶",
+  "Corp puts {card} on the bottom of {server}": "公司将{card}置于{server}底",
+  "Runner puts {card} on top of {server}": "潜袭者将{card}置于{server}顶",
+  "Runner puts {card} on the bottom of {server}": "潜袭者将{card}置于{server}底",
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "对局日志现在会记录卡牌何时从档案库返回总部、哪些效果放置了指示物，以及你何时获得了额外读取机会。"
 }

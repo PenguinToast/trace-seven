@@ -10655,7 +10655,7 @@
   "Trash · fire #{0}": "トラッシュ · #{0}を発動",
   "{0} random HQ card": "HQからランダムに{0}枚",
   "{0} random HQ cards": "HQからランダムに{0}枚",
-  "a card": "カードを1枚",
+  "a card": "カード1枚",
   "a facedown card": "裏向きのカード1枚",
   "Move a card to R&D · {0} of {1}": "カードをR&Dに移動 · {0}/{1}",
   "up to {0}": "最大{0}",
@@ -10788,5 +10788,17 @@
   "{0} prevented": "防止分{0}",
   "{0} extra": "追加分{0}",
   "{0} virus counter purged": "ウイルスカウンターを{0}個パージ",
-  "{0} virus counters purged": "ウイルスカウンターを{0}個パージ"
+  "{0} virus counters purged": "ウイルスカウンターを{0}個パージ",
+  "Returned {card} from {server} to {server2}": "{card}を{server}から{server2}に戻した",
+  "Returned {card} from the heap to the grip": "{card}をヒープからグリップに戻した",
+  "Runner places {counter} on {card}": "ランナーが{card}に{counter}を置いた",
+  "Runner gains {n} extra access": "ランナーのアクセス回数が{n}回増えた",
+  "Runner gains {n} extra accesses": "ランナーのアクセス回数が{n}回増えた",
+  "Runner puts {card} on top of the stack": "ランナーが{card}をスタックの一番上に置いた",
+  "Runner puts {card} on the bottom of the stack": "ランナーが{card}をスタックの一番下に置いた",
+  "Corp puts {card} on top of {server}": "コーポが{card}を{server}の一番上に置いた",
+  "Corp puts {card} on the bottom of {server}": "コーポが{card}を{server}の一番下に置いた",
+  "Runner puts {card} on top of {server}": "ランナーが{card}を{server}の一番上に置いた",
+  "Runner puts {card} on the bottom of {server}": "ランナーが{card}を{server}の一番下に置いた",
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "対戦ログで、カードがアーカイブからHQに戻ったタイミング、カウンターを置いた効果、アクセス回数が増えたタイミングを確認できるようになりました。"
 }

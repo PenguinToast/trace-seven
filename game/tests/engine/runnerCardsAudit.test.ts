@@ -34,6 +34,9 @@ test('Cookbook and a virus install trigger place counters in either resolution o
       })
       assert.ok(ordered)
       assert.equal(p.counters.virus, 3)
+      const lines = g.project('corp').log.filter(line => line.includes('virus counter'))
+      assert.equal(lines.length, 2)
+      assert.equal(lines[first === 'cookbook' ? 0 : 1], 'Cookbook · Runner places 1 virus counter on ' + p.card.title)
     }
   }
 })

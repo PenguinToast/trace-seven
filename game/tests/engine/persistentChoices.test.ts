@@ -14,6 +14,7 @@ test('Separate sources can choose the same hosted ice. Hiding a source removes o
   assert.equal(hidden.choices?.[0].card, ice.uid)
   assert.ok(!JSON.stringify(hidden.choices).includes(ice.id))
   assert.ok(!hidden.servers[0].ice[0].id)
+  assert.equal(hidden.log.at(-1), 'Boomerang targets HQ · ice 1')
 
   play(g.rez(ice))
   put(g, 'botulus')

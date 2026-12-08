@@ -10753,5 +10753,17 @@
   "{0} prevented": "{0} de dany evitat",
   "{0} extra": "{0} de dany extra",
   "{0} virus counter purged": "{0} fitxa de virus purgada",
-  "{0} virus counters purged": "{0} fitxes de virus purgades"
+  "{0} virus counters purged": "{0} fitxes de virus purgades",
+  "Returned {card} from {server} to {server2}": "Torna {card} de {server} a {server2}",
+  "Returned {card} from the heap to the grip": "Torna {card} del munt a la mà del Runner",
+  "Runner places {counter} on {card}": "El Runner posa {counter} a {card}",
+  "Runner gains {n} extra access": "El Runner obté {n} accés addicional",
+  "Runner gains {n} extra accesses": "El Runner obté {n} accessos addicionals",
+  "Runner puts {card} on top of the stack": "El Runner posa {card} a sobre de la pila",
+  "Runner puts {card} on the bottom of the stack": "El Runner posa {card} a sota de la pila",
+  "Corp puts {card} on top of {server}": "La Corp posa {card} a sobre de {server}",
+  "Corp puts {card} on the bottom of {server}": "La Corp posa {card} a sota de {server}",
+  "Runner puts {card} on top of {server}": "El Runner posa {card} a sobre de {server}",
+  "Runner puts {card} on the bottom of {server}": "El Runner posa {card} a sota de {server}",
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "El registre de la partida ara mostra quan tornen cartes dels Arxius a HQ, quins efectes posen fitxes i quan obtens accessos addicionals."
 }

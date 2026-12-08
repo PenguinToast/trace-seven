@@ -3,6 +3,7 @@ import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
+import { addCounters } from '../shared/counters.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
 import { beforeSteal } from '../shared/corpTiming.ts'
 
@@ -68,7 +69,7 @@ const nihiloAgentRule = cardRule('nihilo_agent', function* (state: NihiloAgentPr
     }
     case 'bad-publicity': {
       const { g, p } = state
-      if (plus(p, 'power', -1) <= 0) yield* g.trash(p)
+      if (addCounters(g, p, 'power', -1) <= 0) yield* g.trash(p)
       return
     }
   }

@@ -1,3 +1,4 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
@@ -11,7 +12,6 @@ import {
   C,
   R,
   additionalCost,
-  bottom,
   draw,
   gain,
   hwProg,
@@ -159,7 +159,7 @@ const blueberryDrawTarget = ask({ card: 'blueberry_diesel', choose: 'card-to-bot
     })
   },
   function* ({ g }, q): Flow {
-    if (q) bottom(g, q)
+    if (q) placeOnDeck(g, q, 'bottom')
     yield* g.draw(R, 2)
   })
 

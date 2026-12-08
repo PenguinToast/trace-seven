@@ -391,6 +391,7 @@ export class Match implements Game {
       extraPoints: 0,
     }
   }
+  attribution() { return this.resources.attribution() }
   log(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
     this.transcript.append(text, audience, event)
     if (audience || event?.kind === 'reveal') this.disclose()
@@ -431,10 +432,19 @@ export class Match implements Game {
     this.resources.record(p.owner, 'storedCredits', p.counters.credit - previous, this.resources.card(p), { bank: p })
     return p.counters.credit
   }
-  placeAdvancement(target: Piece, amount: number, source: Piece | 'pool') {
+  placeAdvancement(target: Piece, amount: number, source: Piece | 'pool', receipt?: 'included') {
     target.counters.advancement = (target.counters.advancement || 0) + amount
-    if (amount > 0 && target.zone === 'installed')
-      this.resources.placement(target.uid, amount, source)
+    if (amount <= 0 || target.zone !== 'installed') return
+    this.resources.placement(target.uid, amount, source)
+    if (receipt) return
+    const counter = L.counter(amount, 'advancement')
+    const effect = isVisible('spectator', target)
+      ? L.text('Corp places {counter} on {card}', { counter, card: L.card(title(target)) })
+      : L.text('Corp places {counter} on a facedown card', { counter })
+    // A moved counter can come from a different card than the ability moving it.
+    const cause = this.effectSource ?? (source === 'pool' ? undefined : source)
+    const via = cause && cause !== target ? this.resources.attribution(cause) : []
+    this.log(L.corp(effect, ...via))
   }
   gain(side: Side, n: number, source?: Piece | string) {
     gain(this, side, n, this.effectSide, source)

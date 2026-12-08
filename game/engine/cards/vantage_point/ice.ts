@@ -1,3 +1,5 @@
+import { addCounters } from '../shared/counters.ts'
+import { placeOnDeck } from '../shared/deck.ts'
 import { expend } from '../shared/expend.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -13,7 +15,6 @@ import {
   attacked,
   bounce,
   click,
-  counter,
   defenses,
   end,
   expel,
@@ -64,11 +65,6 @@ const tocsinIce = ask({ card: 'tocsin', choose: 'ice-to-reveal-from-rd' },
     if (subtype === 'barrier') return yield* searchSubtype({ g, p, subtype: 'sentry' })
     g.shuffle('corp')
   })
-
-const moveBottom = (g: Game, q: Piece) => {
-  g.move(q, 'deck')
-  g.corp.deck.push(g.corp.deck.shift()!)
-}
 
 export const iceCards: Record<string, Definition> = {
   ansel_2_0: {
@@ -135,7 +131,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       function* (g, p) {
-        counter(p, 'virus', 1)
+        addCounters(g, p, 'virus')
       },
       arrow(function* (g, p) {
         const options = g.corp.deck.slice(0, 4)
@@ -249,7 +245,7 @@ const ezamSwap = ask({ card: 'ezam', choose: 'swap-with-ice' },
 const ezamBottom = ask({ card: 'ezam', choose: 'move-top-card-to-bottom' },
   ({ g, q }: { g: Game; q: Piece }) => g.yes('corp', msg('Put {0} on the bottom of R&D?', cardName(q.card.title)), q),
   function* ({ g, q }, answer): Flow {
-    if (answer) moveBottom(g, q)
+    if (answer) placeOnDeck(g, q, 'bottom')
   })
 
 type KnowledgeSeekerProgress =
@@ -320,6 +316,5 @@ const letheDestination = ask({ card: 'lethe', choose: 'top-or-bottom-of-rd' },
     p,
   ),
   function* ({ g, q }, answer): Flow {
-    if (answer === 0) g.move(q, 'deck')
-    else moveBottom(g, q)
+    placeOnDeck(g, q, answer === 0 ? 'top' : 'bottom')
   })

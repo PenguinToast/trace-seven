@@ -52,12 +52,17 @@ test('NRDB 425, 424 · delayed agenda points do not award an early win', () => {
   assert.equal(g.winner, undefined)
   assert.throws(() => resolve(g.emit('turnStart')))
   assert.equal(g.winner, 'runner')
+  for (const side of ['corp', 'runner'] as const) {
+    const countdown = g.project(side).log.filter(line => line.includes(t.card.title) && line.includes('agenda counter'))
+    assert.deepEqual(countdown, [3, 2, 1, 0].map(n => `${t.card.title} · −1 agenda counter (${n} total)`))
+  }
   assert.deepEqual(awards(g, 'runner'), [['steal', t.uid, 'rd', 0]])
 
   const h = game()
   const immediate = make(h, 'project_vacheron', 'discard')
   resolve(h.access(immediate))
   assert.equal(h.runner.points, 3)
+  assert.ok(!h.project('runner').log.some(line => line.includes('agenda counter')))
   assert.deepEqual(awards(h, 'runner'), [['steal', immediate.uid, 'archives', 3]])
   const qualifier = make(h, 'megaprix_qualifier')
   resolve(h.access(qualifier))

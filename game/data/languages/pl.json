@@ -10772,5 +10772,17 @@
   "{0} prevented": "Zapobieżono · {0}",
   "{0} extra": "Dodatkowo · {0}",
   "{0} virus counter purged": "Usunięte znaczniki wirusa · {0}",
-  "{0} virus counters purged": "Usunięte znaczniki wirusa · {0}"
+  "{0} virus counters purged": "Usunięte znaczniki wirusa · {0}",
+  "Returned {card} from {server} to {server2}": "Przywraca {card} ({server} → {server2})",
+  "Returned {card} from the heap to the grip": "Przywraca {card} ze sterty na rękę Runnera",
+  "Runner places {counter} on {card}": "Runner umieszcza {counter} na {card}",
+  "Runner gains {n} extra access": "Runner zyskuje {n} dodatkowy dostęp",
+  "Runner gains {n} extra accesses": "Runner zyskuje dodatkowe dostępy ({n})",
+  "Runner puts {card} on top of the stack": "Runner kładzie {card} na wierzchu stosu",
+  "Runner puts {card} on the bottom of the stack": "Runner kładzie {card} na spodzie stosu",
+  "Corp puts {card} on top of {server}": "Korp kładzie {card} na wierzchu {server}",
+  "Corp puts {card} on the bottom of {server}": "Korp kładzie {card} na spodzie {server}",
+  "Runner puts {card} on top of {server}": "Runner kładzie {card} na wierzchu {server}",
+  "Runner puts {card} on the bottom of {server}": "Runner kładzie {card} na spodzie {server}",
+  "The match log now shows when cards return from Archives to HQ, which effects place counters and when you gain extra accesses.": "Dziennik gry pokazuje teraz, kiedy karty wracają z Archiwów do HQ, które efekty umieszczają znaczniki i kiedy zyskujesz dodatkowe dostępy."
 }

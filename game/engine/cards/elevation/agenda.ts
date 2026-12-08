@@ -1,3 +1,4 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { ask, reply, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg, type Message } from '../../messages.ts'
@@ -5,6 +6,7 @@ import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { redirectRun } from '../../run.ts'
+import { setCounters } from '../shared/counters.ts'
 import { firstInstalledCorpTrash } from '../shared/assets.ts'
 import { actionChange } from '../shared/events.ts'
 import { all, both, count, gain, iceAt, paid, preventScore } from '../shared/extras.ts'
@@ -23,7 +25,7 @@ function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effec
     ({ g, p }: CardContext) => g.yes('corp', msg('Spend 1 agenda counter to {0}?', benefit), p), spend)
   return {
     score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
-      p.counters.agenda = p.marks.excess * n
+      setCounters(g, p, 'agenda', p.marks.excess * n)
     }),
     when: { turnEnd: (g, p) => g.active === 'corp' && p.counters.agenda > 0 },
     on: {
@@ -144,7 +146,7 @@ const reportingRevealOperationTarget = ask({ card: 'embedded_reporting', choose:
     g.shuffle('corp')
     if (t) {
       g.revealCards('corp', [t])
-      g.move(t, 'deck')
+      placeOnDeck(g, t, 'top')
     }
   })
 

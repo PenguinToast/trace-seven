@@ -7,6 +7,13 @@ import { publicCard } from '../../projection.ts'
 import { runCosts } from '../../run.ts'
 import { central } from '../../state.ts'
 
+// An access bonus can be limited or replaced before the breach.
+export function grantAccess(g: Game, n = 1) {
+  if (!n) return
+  g.run!.extra += n
+  g.log(L.run(L.text(n === 1 ? 'Runner gains {n} extra access' : 'Runner gains {n} extra accesses', { n }), ...g.attribution()))
+}
+
 type Filter = (site: Site, g: Game) => boolean
 const any = () => true
 

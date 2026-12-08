@@ -52,6 +52,7 @@ test('Vic identifies the actual draw and tag removal without relabeling the cost
     for (const side of ['corp', 'runner'] as const) {
       const [cue] = cues(before[side], after[side])
       assert.equal(cue.id, vic)
+      assert.ok(after[side].log.includes('runner draws 1 card · ' + id.card.title))
       assert.deepEqual(cue.landings.map(v => v.label), tags ? ['−1 tag', 'Draw 1'] : ['Draw 1'])
       assert.equal(after[side].resources!.find(d => d.reason === 'paid')?.amount, -1)
       const a = before[side], b = after[side]
@@ -62,12 +63,15 @@ test('Vic identifies the actual draw and tag removal without relabeling the cost
   }
 })
 
-test('An Archives recovery points to HQ only when accepted and never links a hidden card to its new hand handle', () => {
-  for (const take of [true, false]) {
+test('Precision Design logs only an accepted return and uses the Archives visibility at that moment', () => {
+  const zh = language('zh-Hant', traditional)
+  for (const choice of ['faceup', 'facedown', 'decline']) {
+    const take = choice !== 'decline'
     const g = fixture(true)
-    identity(g, precision)
+    const id = identity(g, precision)
     const project = agenda(g, 'project_ingatan')
     const archive = add(g, 'hedge_fund', 'discard')
+    archive.faceup = choice === 'faceup'
     const old = archive.uid
     start(g)
     step(g, 'score', project)
@@ -75,16 +79,26 @@ test('An Archives recovery points to HQ only when accepted and never links a hid
     const a = g.project('corp').actions.find(a => take ? a.card === old : a.mode === 'decline')!
     g.apply('corp', a.key)
     const done = g.frame()
-    for (const seat of ['corp', 'runner', 'spectator'] as const) {
+    for (const seat of ['corp', 'runner', 'spectator', 'omni'] as const) {
       const events = boardEvents(waiting[seat]!, done[seat]!)
       const after = cues(waiting[seat]!, done[seat]!)
+      const returns = done[seat]!.logMessages!.filter(line => line.raw.includes(id.card.title))
+      assert.equal(returns.length, Number(take))
       if (!take) {
         assert.deepEqual(after, [])
+        assert.ok(!events.some(e => e.kind === 'recover'))
         continue
       }
+      const ownerView = seat === 'corp' || seat === 'omni'
+      const visible = ownerView || choice === 'faceup'
+      assert.equal(returns[0].raw, id.card.title + ' · Returned ' +
+        (visible ? archive.card.title : 'a facedown card') + ' from Archives to HQ')
+      assert.equal(zh.translate(returns[0].message), '哈斯生化: 精密設計 · 將' +
+        (visible ? '對沖基金' : '一張面朝下的牌') + '從檔案庫移回總部')
       const event = events.find(e => e.kind === 'recover')!
       const { at, offset, ...data } = event
-      assert.deepEqual(data, { kind: 'recover', side: 'corp', source: precision, ...(seat === 'corp' && { handUid: archive.uid }) })
+      assert.equal(at, waiting[seat]!.logCount! + 1)
+      assert.deepEqual(data, { kind: 'recover', side: 'corp', source: precision, ...(ownerView && { handUid: archive.uid }) })
       assert.deepEqual(after[0].landings, [{ side: 'corp', zone: 'hand', label: 'Archives → HQ' }])
       const rows = summarizeChanges(waiting[seat]!, done[seat]!).rows
       assert.equal(rows.filter(r => r.label.includes('HQ')).length, 1)

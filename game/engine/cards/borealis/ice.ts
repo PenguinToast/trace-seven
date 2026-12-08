@@ -8,6 +8,7 @@ import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
+import { addCounters } from '../shared/counters.ts'
 import {
   adv,
   advanceable,
@@ -45,7 +46,7 @@ export const iceCards: Record<string, Definition> = {
 
     on: {
       rez: orderAs((_g, _p, t) => is(t, 'harmonic') ? 'fixed' : 'inert', function* (g, p, t) {
-        if (is(t, 'harmonic')) counter(p, 'power', 1)
+        if (is(t, 'harmonic')) addCounters(g, p, 'power')
       }),
     },
     subs: (g, p) => eSubs(p.counters.power ?? 0),
@@ -101,7 +102,7 @@ export const iceCards: Record<string, Definition> = {
     }),
     on: {
       turnStart: orderAs(g => g.active === 'corp' ? 'fixed' : 'inert', function* (g, p) {
-        if (g.active === 'corp') counter(p, 'power', -1)
+        if (g.active === 'corp') addCounters(g, p, 'power', -1)
       }),
     },
     subs: (g, p) => [...eSubs(p.counters.power ?? 0), envelopmentTrash],

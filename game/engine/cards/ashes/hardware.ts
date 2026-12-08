@@ -1,8 +1,10 @@
+import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards } from '../shared/selection.ts'
 import { runChoice } from '../../persistentChoices.ts'
+import { publicCard } from '../../projection.ts'
 import { def, prevented, preventRunEnd } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
 import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
@@ -348,11 +350,15 @@ const gachaponRule = cardRule('gachapon', function* (state: GachaponProgress): F
 
 const boomerangMarkIceTarget = ask({ card: 'boomerang', choose: 'ice-to-mark' },
   ({ g, p }: CardContext) => g.pick('runner', msg('Mark ice for Boomerang'), ice(g), false, p, { purpose: 'markIce' }),
-  function* ({ p }, q): Flow {
+  function* ({ g, p }, q): Flow {
     // Resolving the install ability restricts use even when there was
     // no ice to choose. Turning faceup without installing is different.
     p.marks.chosen = 1
-    if (q) p.marks[q.uid] = 1
+    if (q) {
+      p.marks[q.uid] = 1
+      const effect = publicCard(q) ? L.card(q.card.title) : g.hiddenMessage(q)
+      g.log(L.runner(L.text('{card} targets {effect}', { card: L.card(p.card.title), effect })))
+    }
   })
 
 const boomerangRule = cardRule('boomerang', function* ({ g, p }: CardContext): Flow {
@@ -423,7 +429,7 @@ const bufferDriveReturnToTopTarget = ask({ card: 'buffer_drive', choose: 'heap-c
     { purpose: 'recover', verb: 'To top' },
   ),
   function* ({ g }, q): Flow {
-    if (q) g.move(q, 'deck')
+    if (q) placeOnDeck(g, q, 'top')
   })
 
 const bufferDriveReturnToBottomTarget = ask({ card: 'buffer_drive', choose: 'trashed-card-to-bottom-of-stack' },
@@ -442,10 +448,7 @@ const bufferDriveReturnToBottomTarget = ask({ card: 'buffer_drive', choose: 'tra
     )
   },
   function* ({ g }, q): Flow {
-    if (q) {
-      g.move(q, 'deck')
-      g.runner.deck.push(g.runner.deck.shift()!)
-    }
+    if (q) placeOnDeck(g, q, 'bottom')
   })
 
 const gachaponInstallTarget = ask({ card: 'gachapon', choose: 'set-aside-card-to-install' },
