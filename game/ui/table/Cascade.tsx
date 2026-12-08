@@ -106,7 +106,7 @@ export function useIceCascade(view: View, timeline: string) {
     const pulses: Animation[] = []
     for (const c of view.cascades ?? []) {
       const old = before.view.cascades?.find(x => x.seq === c.seq)
-      const rows = desk.current?.querySelectorAll('[data-cascade="' + c.seq + '"] [data-status] > i')
+      const rows = desk.current?.querySelectorAll('.task [data-cascade="' + c.seq + '"] [data-status] > i')
       rows?.forEach((light, i) => {
         const { status, effects, prevented } = c.rows[i]
         const previous = old?.rows[i]

@@ -12,7 +12,7 @@ import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
 import { TableDialogs } from './TableDialogs.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
-import { useChangeFeedback } from './ChangeFeedback.tsx'
+import { ChangeAnnouncement, useChangeFeedback } from './ChangeFeedback.tsx'
 import { useTableShortcuts } from './useTableShortcuts.ts'
 import { ShortcutDialog } from './Shortcuts.tsx'
 import { useTableControls, type TableProps } from './useTableControls.ts'
@@ -79,7 +79,8 @@ export function Table(match: TableProps) {
       </span>
       {(!match.boundary || review) && <VictoryPulse view={v} timeline={motion.timeline} />}
       {!covered && <DamageFeedback impact={impact} />}
-      <Players changes={changes} controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
+      <ChangeAnnouncement changes={changes} />
+      <Players controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
       <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
       <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />
       {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}

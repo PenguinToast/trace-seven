@@ -3,8 +3,7 @@ import { cards } from '../../catalog.ts'
 import { sides } from '../../protocol.ts'
 import { text } from '../symbols.ts'
 import { identityName } from '../cards/names.ts'
-import { awardMessage, type Award } from './agendaFeedback.ts'
-import { breakMessage } from './breakFeedback.ts'
+import type { Award } from './agendaFeedback.ts'
 import { boardChanges, type BoardChange } from './boardChanges.ts'
 import { discardName, extraPiles } from './piles.ts'
 import { cardName, english, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
@@ -27,6 +26,7 @@ export type ChangeRow = {
   prevention?: boolean
   psi?: BoardChange['psi']
   blockedSteal?: string
+  drawAt?: number
   faces?: Face[]
   revealed?: readonly string[]
   advanceSource?: string
@@ -34,26 +34,20 @@ export type ChangeRow = {
 }
 export type ChangeStep = {
   step: number
+  logCount?: number
+  newLines?: number
   turn: number
   rows: ChangeRow[]
   cascades?: View['cascades']
   mode: 'live' | 'replay' | 'history'
 }
 
-function latestForSeat(history: ChangeStep[], side: Side) {
-  return history.find(batch => batch.rows.some(row => row.side === side))
-}
-
-// Keep the 20 most recent changes plus either player's last change if
-// older. The same decision can explain both seats and belongs in the list once.
+// Keep only receipts observed from this perspective. The transcript itself
+// can be loaded independently, including turns before we joined.
 export function changeHistory(history: ChangeStep[], batch: ChangeStep) {
   const changed = batch.rows.length || batch.cascades?.length
   if (batch.mode !== 'live') return changed ? [batch] : []
-  if (!changed) return history
-  const all = [batch, ...history]
-  if (all.length <= 20) return all
-  const latest = sides.map(side => latestForSeat(all, side))
-  return all.filter((b, i) => i < 20 || latest.includes(b))
+  return changed ? [batch, ...history.slice(0, 19)] : history
 }
 
 // Consecutive payments can share a line, but never net gains against
@@ -206,7 +200,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // nested play repeats it, keep their destinations separate. Older
   // recordings without an ID keep both captions.
   const plays = targets.filter(t => t.played)
-  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, faces, revealed, advanceFrom, destination } of targets) {
+  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, faces, revealed, advanceFrom, destination } of targets) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && plays.filter(p => p.played === played).length === 1 &&
@@ -218,6 +212,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
     const row: ChangeRow = { side, label, labelMessage, compactLabel, compactMessage, deltas: [], break: hit, award, faces }
     // Reuse the same formatting as the match log for verbatim event lines.
     if (logMessage && !played) row.logMessage = logMessage
+    if (drawAt !== undefined) row.drawAt = drawAt
     if (revealed) row.revealed = revealed
     if (destination) {
       row.destination = destination
@@ -279,7 +274,7 @@ export function paymentReceipt({ deltas }: ChangeRow) {
 }
 
 // The ribbon can explain one split at a time. Keep distinct costs in
-// Recent changes instead of making them look like one larger payment.
+// the match log instead of making them look like one larger payment.
 export function paymentTally(rows: ChangeRow[]) {
   let tally: PaymentTally | undefined
   for (const row of rows) {
@@ -300,15 +295,6 @@ export function paymentTally(rows: ChangeRow[]) {
   return tally
 }
 
-export const isStatus = (d: ResourceChange) => d.kind === 'tags' || d.kind === 'badPub'
-
-// A payment can span several accounts before changing a status.
-export function compactDeltas(deltas: ResourceChange[]) {
-  if (deltas.length <= 2) return deltas
-  const status = deltas.findIndex(isStatus)
-  return [deltas[0], deltas[Math.max(status, 1)]]
-}
-
 export function describeChange(row: ChangeRow) {
   const names = row.revealed?.map(id => cards[id].title) ?? row.faces?.map(f => f.title ?? cards[f.id!].title) ?? []
   const parts = [text(row.label), ...names, ...row.deltas.map(d => signedResource(d))]
@@ -318,44 +304,3 @@ export function describeChange(row: ChangeRow) {
 
 export const destinationName = (row: ChangeRow) =>
   row.destination === 'removed' ? extraPiles.removed.title : discardName(row.side)
-
-// Both lines must describe one decision. An earlier payment beside a
-// later draw looks like the cost of drawing the card.
-export function seatSummary(history: ChangeStep[], side: Side) {
-  const batch = latestForSeat(history, side)
-  const rows = batch?.rows.filter(r => r.side === side) ?? []
-  // Several payouts can arrive in one update. Total only credits entering
-  // the pool. Preserve every transfer and card name in the expanded receipt.
-  if (rows.length > 2 && rows.every(r => !r.inferred && r.deltas.some(d => d.kind === 'credits') &&
-      r.deltas.every(d => !d.reason && ((d.kind === 'credits' && d.amount > 0) ||
-        (d.kind === 'storedCredits' && d.amount < 0))))) {
-    const amount = rows.flatMap(r => r.deltas).reduce((sum, d) => sum + (d.kind === 'credits' ? d.amount : 0), 0)
-    const income: ChangeRow = { side, ...labeled(msg('Income')), deltas: [{ side, amount, kind: 'credits', source: 'Income' }] }
-    const sources = new Map(rows.map(r => [r.label, r.labelMessage ?? msg(r.label)]))
-    const names: ChangeRow = { side, ...labeled(joinMessages([...sources.values()])), deltas: [] }
-    return { batch, rows, visible: [income, names], extra: 0 }
-  }
-  const named = rows.filter(r => !r.inferred)
-  // Two awards can offset each other. Show the individual values together
-  // so a payout doesn't conceal why the total changed by only one point.
-  const awards = named.filter(r => r.award)
-  const primary = (awards.length > 1 ? awards.at(-2) : undefined) ?? named.find(r => r.deltas.some(isStatus)) ??
-    named.findLast(r => r.bidResult || r.prevention || r.blockedSteal) ?? named[0] ?? rows[0]
-  const resolved = named.findLast(r => (r.break || r.bypass || r.award) && r !== primary)
-    ?? named.findLast(r => r.outcome && r !== primary)
-    ?? named.findLast(r => r.revealed && r !== primary)
-    ?? named.findLast(r => r.advanceSource && r !== primary)
-  // Give the blocked agenda and its cost both lines instead of repeating the access.
-  const second = primary?.blockedSteal ? undefined : resolved ?? named.find(r => r !== primary && r.deltas.length) ?? rows.find(r => r !== primary)
-  const visible = second ? [primary, second] : primary ? [primary] : []
-  if (second?.break && primary.deltas[0]?.sourceId === second.break.source.id)
-    visible[1] = { ...second, ...labeled(breakMessage(second.break, true)) }
-  for (const [i, row] of visible.entries()) {
-    if (row.award?.points === undefined) continue
-    const { id } = row.award
-    const paid = visible.some(r => r.deltas[0]?.sourceId === id)
-    const award = awardMessage(row.award)
-    visible[i] = { ...row, ...labeled(paid ? award : joinMessages([award, cardName(cards[id].title)])) }
-  }
-  return { batch, rows, visible, extra: rows.length - visible.length }
-}

@@ -122,7 +122,7 @@ export function showEffectRelays({ cues, rows, tags, badPub, pass }: Effects,
     if (document.querySelector('dialog[open]')) return
     const stops: (() => void)[] = []
     if (tally) {
-      const stop = showPaymentTally(mat, players, tally)
+      const stop = showPaymentTally(mat, tally)
       if (stop) stops.push(stop)
     }
     const statuses = { tags, badPub }
@@ -170,7 +170,7 @@ export function showEffectRelays({ cues, rows, tags, badPub, pass }: Effects,
       moves.push(last)
 
       // One caption and at most two routes per identity. All individual
-      // receipts, including aggregate payments, stay in Recent changes.
+      // receipts, including aggregate payments, stay in the match log.
       for (const [i, { box, label }] of destinations.entries()) {
         const tx = midX(box), ty = midY(box)
         const dx = tx - x, dy = ty - y

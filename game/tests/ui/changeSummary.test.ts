@@ -1,8 +1,9 @@
 import { cardName, msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardEvents } from '../../logEvents.ts'
-import { cardPayouts, changeHistory, paymentReceipt, paymentTally, runCreditChange, seatSummary, summarizeChanges, statusChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { logReceipts } from '../../ui/table/logReceipts.ts'
+import { boardEvents, logWindow } from '../../logEvents.ts'
+import { cardPayouts, changeHistory, paymentReceipt, paymentTally, runCreditChange, summarizeChanges, statusChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 test('The full-break reward names the exact breaker and stays separate from every activation cost', () => {
@@ -32,10 +33,7 @@ test('The full-break reward names the exact breaker and stays separate from ever
       assert.deepEqual(view.log.filter(line => line.includes(' gains ')), [
         'runner gains ' + reward + (reward === 1 ? ' credit' : ' credits') + ' · ' + chosen.card.title,
       ])
-      const renamed = rows.map(row => row.deltas.length ? { ...row, label: 'Previous printing' } : row)
-      const summary = seatSummary([{ step: 1, turn: view.turn, rows: renamed, mode: 'live' }], 'runner')
-      assert.ok(summary.visible[1].break)
-      assert.ok(!summary.visible[1].label.includes(chosen.card.title))
+      assert.ok(rows.some(row => row.break?.source.id === id))
     }
   }
 })
@@ -282,7 +280,7 @@ test('Tag removal keeps the basic payment separate from a refund, even across a 
   assert.equal(after.runner.credits, before.runner.credits)
   assert.equal(statusChange(before, after, 'tags')?.label, 'Last tag cleared')
   const { rows } = summarizeChanges(before, after)
-  const { visible } = seatSummary([{ step: 2, turn: after.turn, rows, mode: 'live' }], 'runner')
+  const visible = rows.filter(row => !row.inferred)
   assert.equal(visible[0].label, 'Remove tag')
   assert.deepEqual(visible[0].deltas.map(d => [d.kind, d.amount]), [['credits', -2], ['tags', -1]])
   assert.equal(visible[1].label, refund.card.title)
@@ -304,48 +302,53 @@ test('Tag totals distinguish partial removal from clearing and never attribute a
   assert.equal(statusChange(one, one, 'tags'), undefined)
 })
 
-test('A draw never inherits the credit change from an earlier action', () => {
-  const g = fixture()
+test('Identical consecutive draws keep their own private card links in a rolling or full log', () => {
+  const g = fixture(true)
   g.active = 'runner'
+  start(g)
+  const before = g.frame()
+  step(g, 'draw')
+  const first = g.frame()
+  step(g, 'draw')
+  const second = g.frame()
+  for (const side of ['runner', 'corp', 'spectator'] as const) {
+    const history = [second, first].map((frame, i): ChangeStep => ({
+      step: 2 - i, turn: frame[side]!.turn, logCount: frame[side]!.logCount, newLines: 1, mode: 'live',
+      rows: summarizeChanges((i ? before : first)[side]!, frame[side]!).rows,
+    }))
+    const view = second[side]!
+    const lines = logWindow(view)
+    const all = logReceipts(lines, view.logCount, history)
+    if (side !== 'runner') {
+      assert.equal(all.size, 0)
+      continue
+    }
+    for (const [i, frame] of [first, second].entries()) {
+      const receipt = all.get(lines.length - 1 + i)![0]
+      assert.equal(receipt.rows[0].faces![0].uid, frame.runner.runner.hand.at(-1)!.uid)
+    }
+    const tail = logReceipts(lines.slice(-1), view.logCount, history)
+    assert.deepEqual([...tail.keys()], [1])
+    assert.equal(tail.get(1)![0].step, 2)
+  }
+})
+
+test('Silent decisions stay in order at the same log position without repeating a basic credit', () => {
+  const g = fixture()
   start(g)
   const before = g.project('corp')
   step(g, 'credit')
-  const paid = g.project('corp')
-  step(g, 'draw')
-  const drawn = g.project('corp')
-  const history = [
-    { step: 2, turn: drawn.turn, rows: summarizeChanges(paid, drawn).rows, mode: 'live' as const },
-    { step: 1, turn: paid.turn, rows: summarizeChanges(before, paid).rows, mode: 'live' as const },
-  ]
-  const { visible } = seatSummary(history, 'runner')
-  assert.match(visible[0].label, /^Draws /)
-  assert.deepEqual(visible.flatMap(r => r.deltas), [])
-  assert.equal(history[1].rows[0].deltas[0].amount, 1)
-})
-
-test('Both seat summaries remain in Recent changes through a long sequence of one-sided decisions', () => {
-  const shared: ChangeStep = {
-    step: 1, turn: 1, mode: 'live',
-    rows: [
-      { side: 'corp', label: 'Rezzed Ping', deltas: [] },
-      { side: 'runner', label: 'Ping', deltas: [{ side: 'runner', source: 'Ping', kind: 'tags', amount: 1 }] },
-    ],
-  }
-  let history = changeHistory([], shared)
-  for (let step = 2; step <= 41; step++) {
-    history = changeHistory(history, { ...shared, step, rows: [shared.rows[0]] })
-  }
-  assert.equal(seatSummary(history, 'runner').batch, shared)
-  assert.equal(seatSummary(history, 'corp').batch?.step, 41)
-  assert.deepEqual(history.map(b => b.step), [...Array.from({ length: 20 }, (_, i) => 41 - i), 1])
-  assert.equal(changeHistory(history, { ...shared, step: 42, rows: [] }), history)
-
-  const next = { ...shared, step: 43 }
-  history = changeHistory(history, next)
-  assert.ok(!history.includes(shared))
-  assert.equal(history.filter(b => b === next).length, 1)
-  assert.equal(seatSummary(history, 'runner').batch, next)
-  assert.equal(seatSummary(history, 'corp').batch, next)
+  const view = g.project('corp')
+  const paid: ChangeStep = { step: 1, turn: 1, mode: 'live', logCount: view.logCount,
+    newLines: 1, rows: summarizeChanges(before, view).rows }
+  const silent: ChangeStep = { ...paid, newLines: 0, rows: [{ side: 'corp', label: 'Counter', deltas: [] }] }
+  let history = [paid]
+  for (let step = 2; step <= 3; step++) history = changeHistory(history, { ...silent, step })
+  const receipts = logReceipts(logWindow(view), view.logCount, history)
+  assert.deepEqual(receipts.get(view.log.length)?.map(r => [r.step, r.standalone]), [[2, true], [3, true]])
+  for (let step = 4; step <= 41; step++) history = changeHistory(history, { ...silent, step })
+  assert.deepEqual(history.map(b => b.step), Array.from({ length: 20 }, (_, i) => 41 - i))
+  assert.equal(changeHistory(history, { ...silent, step: 42, rows: [] }), history)
 })
 
 test('A fresh perspective or an earlier replay decision drops private draw details', () => {

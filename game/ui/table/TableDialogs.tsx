@@ -12,7 +12,7 @@ import { Modal, Details, richText, two } from '../shared.tsx'
 import { exercise } from '../../story/course.ts'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
 import { AbandonHeist, HeistObjective } from '../heist.tsx'
-import { ChoiceAgenda, CurrentResources, RecentChanges, type Feedback } from './ChangeFeedback.tsx'
+import { ChoiceAgenda, CurrentResources, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
@@ -222,7 +222,6 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
     <BoardCard key={f.uid} face={f} controls={controls.board} owner={zone?.side ?? zone?.discard} inZone />
   return (
     <>
-      {popup === 'changes' && <RecentChanges changes={changes} close={() => open('')} />}
       {popup === 'free' && (
         <Modal close={() => open('')}>
           <h2>{t('Take over now?')}</h2>
@@ -332,7 +331,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {popup === 'log' && (
-        <MatchLog key={b.branch} snap={snap} replay={review?.playback} close={() => open('')} />
+        <MatchLog key={b.branch} history={changes.history} snap={snap} replay={review?.playback} close={() => open('')} />
       )}
       {popup === 'abandon' && b.heist && match.navigation?.afterAbandon &&
         <AbandonHeist match={b} close={() => open('')} complete={match.navigation.afterAbandon} />}

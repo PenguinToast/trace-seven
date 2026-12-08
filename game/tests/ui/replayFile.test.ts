@@ -6,7 +6,7 @@ import { compactTape } from '../../engine/recordedMessages.ts'
 import { gzipSync } from 'node:zlib'
 import { compactReplayVersion, maxReplayBytes, playbackVersion, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
-import { seatSummary, statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
+import { statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { openReplay, replayJSON, replayOptions } from '../../ui/table/replayFile.ts'
 import { zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { boardEvents } from '../../logEvents.ts'
@@ -93,7 +93,7 @@ test('Word on the Street offsets a score without becoming a second scored agenda
     const [a, b] = tape.views
     const { rows } = summarizeChanges(a, b)
     assert.equal(b.corp.points - a.corp.points, 1)
-    const { visible } = seatSummary([{ step: 1, turn: b.turn, mode: 'replay', rows }], 'corp')
+    const visible = rows.filter(row => row.award)
     assert.deepEqual(visible.map(r => [r.award?.kind, r.award?.id, r.award?.points]), [
       ['addToScore', word.id, -1], ['score', office.id, 2],
     ])
@@ -448,8 +448,7 @@ test('S-Dobrado replays show the bypass even when the run starts and passes ice 
   assert.equal(after.run?.traversal?.bypassed, ice.uid)
   assert.deepEqual(after.runner.other.find(c => c.uid === event.uid)?.runLimits?.map(l => l.used), [true, false])
   const { rows } = summarizeChanges(before, after)
-  const summary = seatSummary([{ step: 1, turn: after.turn, rows, mode: 'replay' }], 'runner')
-  assert.ok(summary.visible.some(row => row.label === 'Bypassed Palisade · S-Dobrado'))
+  assert.ok(rows.some(row => row.label === 'Bypassed Palisade · S-Dobrado'))
 })
 
 test('Replays attribute purge losses separately to ice and its hosted program, even on a shared socket', async () => {

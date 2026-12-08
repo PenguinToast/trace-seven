@@ -96,7 +96,11 @@ async function crowded(width) {
     assert.match(await panel(corp), /7 payouts/i)
     await corp.click('[data-collect]')
     assert.equal(g.corp.credits, 22)
-    for (const s of [corp, runner]) assert.match(await s.p.locator('.pilot.corp .changes').innerText(), /\+15₡/)
+    for (const s of [corp, runner]) {
+      const payout = (await s.receipts()).at(-1)
+      const gains = [...payout.matchAll(/\+(\d+)₡/g)]
+      assert.equal(gains.reduce((sum, match) => sum + Number(match[1]), 0), 15)
+    }
     assert.equal(nico[0].counters.credit, 6)
     assert.equal(nico[2].zone, 'installed')
     assert.match(await panel(corp), /7 pending/i)

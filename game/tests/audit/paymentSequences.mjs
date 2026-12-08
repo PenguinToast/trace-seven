@@ -34,15 +34,13 @@ async function overclock(width) {
     assert.equal(g.runner.credits, 29)
     assert.equal(event.counters.credit, 4)
     for (const s of [runner, corp]) {
-      const changes = s.p.locator('.pilot.runner .changes')
-      assert.match(await changes.getAttribute('aria-description'), /−1 credit from run credits · −1 credit from Overclock/)
-      assert.equal(await changes.locator('.paymentAmount').innerText(), '−2₡')
+      const split = (await s.receipts()).at(-1)
+      assert.match(split, /−2₡ from Run 1₡ \+ Overclock 1₡/)
     }
     await runner.pick(a => a.kind === 'jack-out')
     assert.equal(event.zone, 'discard')
-    await runner.press('.pilot.runner .changes')
-    const details = await runner.p.locator('dialog[open]').innerText()
-    assert.match(details, /4 credits expired/)
+    const details = (await runner.receipts()).join('\n')
+    assert.match(details, /4₡ expired/)
     assert.match(details, /Run 1₡ \+ Overclock 1₡/)
   } finally { await t.close() }
 }

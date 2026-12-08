@@ -257,7 +257,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     </button>
   )
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
-  const log = <RecentLog view={v} heist={b.heist} open={() => open('log')} />
+  const log = <RecentLog history={changes.history} view={v} heist={b.heist} open={() => open('log')} />
   const showLog = !review?.playback && !puzzle && (!scripted || review) && (keepLog || (!focus && !funding))
   return (
     <aside ref={desk} className="desk" inert={covered}>
@@ -552,7 +552,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       </div>
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
+        {review.playback && <RecentLog history={changes.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}

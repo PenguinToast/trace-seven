@@ -1,10 +1,12 @@
 import { duration } from '../animationSpeed.ts'
+import type { Face } from '../../types.ts'
 import { counterStamp } from '../cards/CardTokens.tsx'
 import { showPurge } from './purgeMotion.ts'
 import { rootRevealAt } from './rootPower.ts'
 import type { BoardChange, CounterDelta } from './boardChanges.ts'
 import { boardSource, midX, midY, svgNS, trace, visibleBox } from './motionElements.ts'
 import { clearFlight } from './motionLifecycle.ts'
+import { pileAnchor } from './pileAnchor.ts'
 import './counterCircuit.css'
 
 type Stamp = { amount: number; repeats: number; at: number; el: HTMLElement }
@@ -48,19 +50,20 @@ function edges(layer: HTMLElement, kind: string, delay = 0, incoming?: 'left' | 
 
 type Source = NonNullable<BoardChange['advanceFrom']>
 
-function sourceBox(table: Element, source: Source) {
+function sourceBox(table: Element, source: Source, archives: Face[]) {
   if (source === 'pool') return visibleBox(table.querySelector('.pilot.corp .money'))
   const uid = CSS.escape(source.uid)
   const slot = visibleBox(boardSource(table, source.uid))
   if (slot) return slot
   const play = table.querySelector('.flash[data-play-uid="' + uid + '"]')
   if (play && Number(getComputedStyle(play).opacity) > .95) return visibleBox(play)
-  return visibleBox(table.querySelector('[data-advance-source="' + uid + '"]'))
+  // An operation can resolve before its target is chosen. Only start
+  // at Archives if the viewer can identify that exact copy there.
+  if (source.id && archives.some(f => f.uid === source.uid && f.id === source.id))
+    return pileAnchor(table, 'corp', 'discard')?.box
 }
 
-// Measure after Recent changes renders. An operation can already be in
-// Archives when its target is chosen, but its name is still on the rail.
-function advanceTrail(circuit: Circuit, source: Source) {
+function advanceTrail(circuit: Circuit, source: Source, archives: Face[]) {
   circuit.stopTrail?.()
   const frame = requestAnimationFrame(() => {
     const { layer } = circuit
@@ -68,7 +71,7 @@ function advanceTrail(circuit: Circuit, source: Source) {
     const card = layer.parentElement
     const to = visibleBox(card)
     if (!table || !to || !card || document.documentElement.classList.contains('still')) return
-    const from = sourceBox(table, source)
+    const from = sourceBox(table, source, archives)
     if (!from) return edges(layer, 'advancement')
 
     // Join the nearest edge clear of the inspect button. Ice mirrors
@@ -120,7 +123,7 @@ export class CounterMotion {
       return signed(stamp.amount, stamp.repeats)
   }
 
-  show(targets: BoardChange[]) {
+  show(targets: BoardChange[], archives: Face[]) {
     if (targets.length) {
       this.stopPurge?.()
       this.stopPurge = undefined
@@ -164,7 +167,7 @@ export class CounterMotion {
         this.active.set(uid, circuit)
       }
       const delay = rootPower && !rootPower.from.rezzed ? rootRevealAt : 0
-      if (advanceFrom) advanceTrail(circuit, advanceFrom)
+      if (advanceFrom) advanceTrail(circuit, advanceFrom, archives)
       else edges(circuit.layer, counters[0].kind, delay)
       for (const delta of counters) this.stamp(uid, circuit, delta, advanceFrom ? 175 : delay + 94)
     }
