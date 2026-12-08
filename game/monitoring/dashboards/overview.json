@@ -2234,7 +2234,7 @@
       "id": 112,
       "type": "timeseries",
       "title": "Live data and database allocation",
-      "description": "PostgreSQL estimates live rows and reusable space in game tables and their TOAST storage. Live replay steps are included in live game data. Database files also include indexes, catalogs and overhead. Reusable space belongs to individual tables and cannot be added to disk available.",
+      "description": "PostgreSQL samples game tables and their TOAST storage every 15 minutes. Live replay steps are part of live game data. Vacuum can reclaim dead tuples for reuse. Reusable space stays inside its relation. Database files also include indexes and catalogs.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -2255,22 +2255,29 @@
         },
         {
           "refId": "B",
-          "expr": "max(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} and (time() - timestamp(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"}) < 90))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
           "legendFormat": "Live game data",
           "instant": false,
           "range": true
         },
         {
           "refId": "C",
-          "expr": "max(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"steps\"} and (time() - timestamp(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"steps\"}) < 90))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\",table=\"steps\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
           "legendFormat": "Live replay steps",
           "instant": false,
           "range": true
         },
         {
           "refId": "D",
-          "expr": "max(trace7_postgres_reusable_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} and (time() - timestamp(trace7_postgres_reusable_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"}) < 90))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_free_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
           "legendFormat": "Reusable space",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "E",
+          "expr": "sum(trace7_postgres_pgstattuple_dead_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1))",
+          "legendFormat": "Dead tuples",
           "instant": false,
           "range": true
         }
@@ -2347,6 +2354,21 @@
                 }
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Dead tuples"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E56A6A"
+                }
+              }
+            ]
           }
         ]
       },
@@ -2387,7 +2409,7 @@
         },
         {
           "refId": "B",
-          "expr": "max(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} and (time() - timestamp(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"}) < 90)) - max(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} offset 1d and (time() - 86400 - timestamp(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} offset 1d) < 90))",
+          "expr": "sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)) - sum(trace7_postgres_pgstattuple_approx_live_tuple_bytes{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d and on(job,instance,cluster) (trace7_postgres_pgstattuple_sample_fresh{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d == 1) and on(job,instance,cluster) (up{job=\"trace7-probes\",cluster=\"trace7-production\"} offset 1d == 1))",
           "legendFormat": "Live game data",
           "instant": false,
           "range": true
