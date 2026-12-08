@@ -231,9 +231,26 @@ export function ambushBuffer(x: Context, s?: Server) {
   return damage
 }
 
-// Measured Response can punish even an untagged Runner after a successful run.
-// With closed lists the faction or a public copy supplies the evidence.
+const tagOperations = Object.keys(cardHints).filter(id => cardHints[id]?.tagDamage)
+const successTags = Object.keys(cardHints).filter(id => cardHints[id]?.avoidSuccessTag)
+
+export function lethalTagOperation(x: Context, grip: number, budget: number) {
+  const { opponent } = x
+  return !!opponent?.list && tagOperations.some(id => {
+    const hit = cardHints[id]!.tagDamage!
+    return !hit.onScore && grip < (hit.perTag ? 1 : hit.max) && opponent.possible(id) &&
+      (cards[id].cost ?? 0) <= budget
+  })
+}
+
+// A successful run can enable a tag and a damage operation in the
+// same Corp turn. Allow one credit click and one mandatory draw. Both
+// pieces must still be possible, even if the Runner is currently clean.
 export function responseRisk(x: Context, grip: number, credits: number, level = threat(x.v)) {
+  const { opponent, v: { corp: c } } = x
+  if (opponent?.list && c.deck && c.hand.length && successTags.some(id =>
+    credits < cardHints[id]!.avoidSuccessTag! && opponent.possible(id) &&
+    lethalTagOperation(x, grip, c.credits + 1 - (cards[id].cost ?? 0)))) return true
   return (
     x.hard && grip < 4 && credits < 8 && level >= 4 &&
     (x.opponent ? x.opponent.threat('measured_response')
@@ -246,8 +263,6 @@ export function tagPunishment({ v, opponent }: Context) {
   return v.corp.identity.id === 'au_co_the_gold_standard_in_clones' || spec(v.corp.identity)?.faction === 'weyland_consortium' ||
     has(v.corp.discard, 'end_of_the_line') || has(v.corp.discard, 'oppo_research')
 }
-
-const tagOperations = Object.keys(cardHints).filter(id => cardHints[id]?.tagDamage)
 
 // Estimate one hit. A scored agenda needs a viable scoring window.
 // A known installed copy is already outside the hidden pool.

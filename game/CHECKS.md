@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Worlds 2026 practice · December 7, 2026
+
+All 32 [top-cut registrations](bench/worlds2026/README.md#registered-pairs) imported with their published identities and card counts. All 29 distinct cut decks and 111 separate Swiss lists passed Standard validation and text export followed by re-import. The 32 registrations include three copies of the same Corp deck and two of the same Runner deck.
+
+[Matched self-play](bench/worlds2026/README.md#results-on-new-deals) used the same rules, lists and seeds for the previous and new pilots. On 6,300 fresh cut deals the Corp gained 151 wins and the Runner gained 157 with the opposing seat fixed. Changing both pilots moved the total by nine Corp wins in the other direction. The complete results include each deck on both sides of the matchup and the separate Swiss comparison.
+
+- `npm run check`, the build using the staged media manifest and all 2,424 tests passed. After dropping the already published virus highlights, the build, checks and 35 focused release, import and AI tests passed again. The archived board-only holdout still reproduces `bench/scores.json` byte for byte.
+- Two Playwright walkthroughs each passed 68 configurations using [the responsive matrix](#responsive-ui-checks). They covered Chromium and WebKit, short landscape phones, every iPhone Duo layout, split panes, safe areas, mixed pointers and rotation on ordinary touch layouts. No physical phones or folding devices were tested.
+- In the workshop, searched for Worlds 2026, checked both result pages and loaded AugustusCaesar’s Runner. From Test, filtered each seat to Worlds 2026, verified 15 Runner and 14 Corp choices, selected the shared Peter M and London Runner and laura_42’s Corp, expanded compact details and checked both lists and counts. Switched sides, selected Hard, checked the open-list notice and reached the opening hand.
+- Opened and dismissed What’s new as a guest and signed in, checked every bullet and the last item’s scroll position, and cycled through all 12 translations. Verified Escape and focus return on desktop. The local server served the updated manifest, JavaScript, CSS and release notes on port 4310.
+
 ## Virus purges in Hard Skirmish · December 7, 2026
 
 In 3,762 games with virus decks, all 568 basic purges by the previous Corp came with at least three counters on Conduit. Only 29 also cleared Fermenter. Disabling the basic purge in the 333 games that used it cost 21 Corp wins and added 55 losses on R&D. In a separate 1,710-game comparison we forced the first available purge at two counters across all Fermenters. The Corp scored 150 fewer agendas, lost 37 more games on R&D and won 40 fewer games overall (813 to 773). These diagnostic runs used temporary decision logging and overrides.

@@ -12,6 +12,15 @@ At Medium depth and above, the Corp checks its own income and advancement payoff
 
 ## Hard play under pressure
 
+### Worlds 2026 practice
+
+The [top-cut registrations and self-play report](bench/worlds2026/README.md) cover all 210 distinct pairings, with 111 separate published lists for testing. Pilot names, standings and deck IDs never enter a decision. The following changes use fixed Hard Skirmish's open lists.
+
+- A Corp that scores or earns credits from occupied, iced remotes can spend scarce ice building them after checking urgent central threats. While building the first three, it can recover missing ice from Archives. With two productive remotes and a low bank it can recover an income operation. At hand cleanup it protects the advancement payoff.
+- When the Runner is tagged, the Corp can trash a resource that repeatedly redirects a breach. It checks for remaining agendas and whether the approach is open before spending the click and credits.
+- The Runner plays draw events whose yield depends on remaining clicks early. It uses click-free credit counters and can install another copy after spending them if memory allows. A discard-install identity can draw beyond hand size to install a useful program or hardware during cleanup. The policy nominates one affordable card and protects the rest of the grip. It keeps a payoff like Deep Dive without committing to an unaffordable sweep.
+- A successful run can enable a tag and damage on the next Corp turn. The Runner budgets for a mandatory draw and one credit click. Both operations must still be possible. If the threat is live, the Runner can protect its grip or reserve the avoidance cost. At the actual tag choice it checks the remaining Corp clicks and credits again.
+
 ### When to purge
 
 In fixed Hard Skirmish the [Corp](ai/corp/purge.ts) prices the next run with and without the public virus counters. It checks the agendas at risk, how much ice it can afford to rez, the strongest visible R&D access and the cost of breaking through. A Leech counter can help on several possible runs but can only be spent once. Botulus gets a counter back at turn start, which can still cover a one-subroutine ice.
@@ -629,11 +638,13 @@ We compared Architect with its deliberate bluff enabled and disabled. Two 2025 W
 
 ## Learned model
 
-The model predicts whether a facedown remote contains an agenda. It has 18 public inputs, 16 ReLU units and a sigmoid output. Observations include ice, advancement, age since first seen, other remotes and publicly revealed assets. An opaque handle matches earlier observations. Its value never enters the model. Shuffling or renaming secret cards cannot change the prediction.
+The Runner estimates whether a facedown remote contains an agenda. Fixed Hard Skirmish uses [open-list weights](data/openBelief.json) when the opposing list is available. Six extra inputs describe the unaccounted shares of agendas, assets, upgrades and ambushes among possible root cards, the unaccounted agenda count and the Runner's cash. The [Worlds comparison](bench/worlds2026/README.md) separates the effect of those inputs from refitting on newer deals.
 
-Only the offline simulator uses the true type of a hidden card to create the training label. The learned model receives neither hidden labels nor a decklist. The separate Hard Skirmish policy uses registered counts. A learned score adjusts the Runner's preference for a server. It does not override legality or the separate estimate of lethal damage. The rest of the policy is hand-designed. Training used supervised learning on local self-play, with no human recordings, external model, GPU or online adaptation of weights.
+The original [board-only model](data/belief.json) still serves other modes. Both versions use 16 ReLU units and a sigmoid output. The original 18 inputs are public. Observations include ice, advancement, age since first seen, other remotes and publicly revealed assets. An opaque handle matches earlier observations. Its value never enters the model. Shuffling or renaming secret cards cannot change the prediction.
 
-The [training corpus](bench/fit.jsonl.gz) mixes two previous opponents and a development version of the new opponent. The six training Corps and six Runners played 3,888 games. Fit and early stopping used 20,979 and 5,000 observations respectively, split by whole deal. The [held-out corpus](bench/holdout.jsonl.gz) covers four different Corps and three different Runners across 1,296 games. The held-out lists were used in tactical development but were excluded from fitting and early stopping the network.
+Only the offline simulator uses the true type of a hidden card to create the training label. Neither model gets hidden labels during play. Only the open-list version receives aggregate counts from the registered list. A learned score adjusts the Runner's preference for a server. It does not override legality or the separate estimate of lethal damage. The rest of the policy is hand-designed. Training used supervised learning on local self-play, with no human recordings, external model, GPU or online adaptation of weights.
+
+The original [board-only training corpus](bench/fit.jsonl.gz) mixes two previous opponents and a development version of the new opponent. The six training Corps and six Runners played 3,888 games. Fit and early stopping used 20,979 and 5,000 observations respectively, split by whole deal. The [held-out corpus](bench/holdout.jsonl.gz) covers four different Corps and three different Runners across 1,296 games. The held-out lists were used in tactical development but were excluded from fitting and early stopping the network.
 
 On the 9,514 held-out observations, mean squared probability error fell from 0.14266 to **0.08878** against a comparator that groups remotes by protection and advancement. All four Corp groups improved. [Scores](bench/scores.json) include a constant-frequency baseline. Observations from the same game are related.
 

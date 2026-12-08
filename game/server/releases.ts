@@ -5,12 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'hard-virus-timing'
+const notesId = 'worlds-2026-practice'
 const notes: ReleaseNotes = {
-  title: 'Virus control',
+  title: 'Practice with Worlds decks',
   changes: [
-    'On Hard, the Corp may purge before you cash out Fermenter or use virus counters to get through ice.',
-    'It can use Mavirus or Business As Usual to clear counters without spending all three clicks.',
+    'In Skirmish, play with or against any of the 29 distinct decks from the 2026 Worlds top 16.',
+    'The Hard Runner plans installs for the end of the turn. The Hard Corp can cut off alternate routes into R&D.',
   ],
 }
 

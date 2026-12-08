@@ -6,6 +6,8 @@ import { shuffleIntoRD } from '../shared/selection.ts'
 import { hwProg } from '../shared/events.ts'
 import { gain, opMoney, tagUnless, trashRunner } from '../shared/gateway.ts'
 
+const avoidSuccessTag = 8
+
 export const operationCards: Record<string, Definition> = {
   seamless_launch: {
     playWarning: g => [...g.installed('corp'), ...g.rig].some(t => t.installed !== g.serial)
@@ -36,7 +38,10 @@ export const operationCards: Record<string, Definition> = {
       return yield* planogramOrder({ g, p })
     },
   },
-  public_trail: { canPlay: (g) => !!g.flags.lastSuccess, play: tagUnless(8) },
+  public_trail: {
+    ai: { avoidSuccessTag },
+    canPlay: (g) => !!g.flags.lastSuccess, play: tagUnless(avoidSuccessTag),
+  },
   government_subsidy: opMoney(15),
   retribution: {
     ai: { tagTarget: 'hardwareOrProgram' },

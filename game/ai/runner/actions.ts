@@ -4,7 +4,7 @@ import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { missionPreparation } from './mission.ts'
 import { prepAction } from './heist.ts'
-import { abilityValue, moneyGoal, moneyReason, playValue } from './cards.ts'
+import { abilityValue, discardInstallValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
 import { canRecharge } from './core.ts'
 import { run } from './runs.ts'
@@ -17,10 +17,10 @@ function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
   const r = x.v.runner, hand = r.hand.length, money = r.credits
   const id = f?.id ?? ''
   if (responseRisk(x, hand, money)) {
-    const why = 'After a successful run at threat 4, keep four cards or eight credits for Measured Response.'
+    const why = 'Keep enough cards or credits to survive the Corp’s response to a successful run.'
     if (a.kind === 'draw' && hand + r.deck >= 4 && r.handSize >= 4 && r.clicks <= 4 - hand)
       return plan(8, why)
-    if (a.kind === 'credit' && money === 7 && r.clicks === 1) return plan(8.1, why)
+    if (a.kind === 'credit' && r.clicks === 1 && !responseRisk(x, hand, money + 1)) return plan(8.1, why)
     if (a.kind === 'ability' && id === 'pennyshaver' && money + 1 + counters(f, 'credit') >= 8)
       return plan(9, why)
     return
@@ -29,7 +29,7 @@ function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
     a.kind === 'play' && r.clicks === 1 && cards[id]?.type !== 'event' &&
     responseRisk(x, hand - 1, money - (cards[id]?.cost ?? 0))
   )
-    return plan(-1, 'Keep this card and the credits to survive Measured Response.')
+    return plan(-1, 'Keep enough cards or credits to survive the Corp’s response to a successful run.')
 }
 
 function defendTags(x: Context, a: Action, f: Face | undefined, tags: number): Plan | undefined {
@@ -163,6 +163,9 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
         return plan(hand < 2 ? 10.1 : 6.6, 'Keep enough cards to survive damage from ice and agendas.')
       const pressure = drawForPressure(x)
       if (pressure) return pressure
+      if (x.opponent?.list && hand === r.handSize && money >= 3 &&
+          r.hand.some(f => discardInstallValue(x, f.id!) >= 4))
+        return plan(4.3, 'Draw a card and install a useful discard at the end of the turn.')
       const danger = hard && v.servers.some(s => {
         if (!remote(s)) return false
         if (x.opponent?.list) return hand < ambushBuffer(x, s) && hand < r.handSize

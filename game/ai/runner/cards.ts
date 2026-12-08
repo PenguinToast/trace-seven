@@ -21,6 +21,9 @@ export function installValue(x: Context, id: string): number {
     rig = v.rig
   if (!q) return 1
   if (q.unique && has(rig, id)) return -8
+  const income = x.opponent?.list && cardHints[id]?.powerIncome
+  if (income && income.initial * income.gain > (q.cost ?? 0))
+    return v.runner.credits < 8 ? 7.5 : 5.5
   const route = x.opponent?.list && cardHints[id]?.alternateAccess
   // A second approach matters most if we can install and take the open
   // route this turn, before the Corp covers it.
@@ -112,12 +115,37 @@ function installNow(x: Context, id: string) {
   return plan(value, setupReason)
 }
 
+// Overdrawing can save the install click. The discount is only on
+// clicks, so keep the credits, memory and damage buffer for the install.
+export function discardInstallValue(x: Context, id: string) {
+  const { runner: r, rig } = x.v
+  const types = x.opponent?.list && !r.identity.suppressed && cardHints[r.identity.id!]?.discardInstall
+  const card = cards[id]
+  if (!types || !types.includes(card.type) || has(rig, id) || card.subtypes.includes('trojan') ||
+      (card.cost ?? 0) > r.credits || (card.memory ?? 0) > (r.maxMemory ?? 4) - (r.memory ?? 0) ||
+      (card.subtypes.includes('console') && subtypes(x.v, 'console')) ||
+      delayCore(x, id) || lethalCore(r, id, true)) return 0
+  return classes[id] ? 6 : installValue(x, id)
+}
+
 export function playValue(x: Context, a: Action, id: string): Plan {
   const { v, m, easy, hard } = x
   const { runner: r, rig } = v
   const hand = r.hand.length, money = r.credits
   if (lethalCore(r, id, true)) return plan(-200, 'Draw first so you can survive the core damage.')
   if (delayCore(x, id)) return plan(-2, 'Save the core damage for a turn when it is worth losing hand size.')
+  if (x.opponent?.list && cardHints[id]?.drawRemainingClicks) {
+    const draw = Math.min(r.deck, r.clicks - 1)
+    if (draw < 2 || (hand > r.handSize && !cardHints[r.identity.id!]?.discardInstall)) return skip
+    return plan(draw >= 3 ? 9.5 : 6.6, 'Draw before spending the clicks that determine how many cards you get.')
+  }
+  if (x.opponent?.list && cardHints[id]?.powerIncome) {
+    // A spent copy can stay in play as material for a later trade.
+    // Never evict a working program just to raise money.
+    if (a.replaces?.length || (cards[id].memory ?? 0) > (r.maxMemory ?? 4) - (r.memory ?? 0) ||
+        rig.some(t => t.id === id && counters(t, 'power'))) return skip
+    return plan(installValue(x, id), economy)
+  }
   if (hard && id === 'self_modifying_code' && r.identity.id === 'arissana_rocha_nahu_street_artist' &&
       !has(rig, id) && !m.usedTools?.includes(r.identity.uid) && hand <= r.handSize)
     return plan(1.5, 'Keep Self-modifying Code in hand. Install it with Arissana during a run to save a click.')
@@ -307,9 +335,11 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
       !spec(t).subtypes.includes('trojan') && !has(v.rig, t.id) && installValue(x, t.id) >= 7)
       ? plan(4.9, setupReason) : skip
   }
+  if (x.opponent?.list && cardHints[id]?.powerIncome) return plan(15, economy)
   if (a.abilityMode === 'draw' || id === 'dr_nuka_vrolyck')
     return plan(
-      r.deck > 0 && r.hand.length < r.handSize ? 7 : -1,
+      r.deck > 0 && (r.hand.length < r.handSize ||
+        (r.hand.length === r.handSize && x.opponent?.list && cardHints[r.identity.id!]?.discardInstall)) ? 7 : -1,
       'Replace cards efficiently and leave room to survive damage.',
     )
   if (a.abilityMode === 'gain' || id === 'coalescence' || id === 'rent_rioters')

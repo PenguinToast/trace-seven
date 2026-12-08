@@ -16,7 +16,7 @@ function upkeep(x: Context, cost: 'grip' | 'tag' | 'credit') {
   if (cost === 'tag') return plan(-1, 'Let this card go instead of ending the turn with another tag.')
   if (cost === 'credit')
     return responseRisk(x, r.hand.length, r.credits - 1) && r.credits === 8
-      ? plan(-1, 'Keep enough credits to survive Measured Response.')
+      ? plan(-1, 'Keep enough cards or credits to survive the Corp’s response to a successful run.')
       : plan(5, 'Keep the hosted credits available for a successful run.')
 
   const grip = r.hand.length - 1

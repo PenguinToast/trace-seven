@@ -372,6 +372,8 @@ export type CardHints = {
   advancement?: 'grip' | 'discountPerTag'
   /** Damage from one operation or scored agenda while tagged. Per-tag effects cap at max. */
   tagDamage?: { max: number; perTag?: true; spendsTag?: true; onScore?: true }
+  /** Credits to avoid a tag from an operation enabled by a successful run. */
+  avoidSuccessTag?: number
   /** Damage on scoring, or from an asset on the first score or steal each turn. */
   scoreDamage?: { base: number; perRunnerCopy?: true }
   firstAgendaDamage?: { base: number; maxPower: number }
@@ -384,6 +386,12 @@ export type CardHints = {
   /** Cards drawn when trashed from the grip, or extra cards on the first basic draw. */
   drawOnGripTrash?: number
   extraBasicDraw?: number
+  /** Draw one card for each click left after playing this event. */
+  drawRemainingClicks?: true
+  /** At hand-size discard, install one of these types at normal cost. */
+  discardInstall?: readonly string[]
+  /** Power counters that can be cashed out without a click on the Runner's turn. */
+  powerIncome?: { initial: number; gain: number }
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
   stealDamage?: { base: number; perCorpCopy?: true }

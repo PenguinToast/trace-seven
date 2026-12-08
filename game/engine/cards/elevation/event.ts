@@ -108,6 +108,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   ritual: {
+    ai: { drawRemainingClicks: true },
     play: function* (g) {
       yield* g.draw(R, g.runner.clicks)
     },

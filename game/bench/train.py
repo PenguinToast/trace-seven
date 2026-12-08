@@ -11,6 +11,7 @@ import torch
 parser = argparse.ArgumentParser()
 parser.add_argument("data")
 parser.add_argument("output")
+parser.add_argument("--board-only", action="store_true", help="Compare the original 18 inputs on the same deals")
 args = parser.parse_args()
 torch.set_num_threads(1)
 torch.manual_seed(6)
@@ -21,10 +22,13 @@ games = 0
 with open(args.data) as feed:
     for line in feed:
         game = json.loads(line)
+        if game.get("split", "train") != "train":
+            raise ValueError("Do not fit on held-out Worlds lists")
         games += 1
         decks.add(game["c"])
         # The unit of splitting is an entire deal, never a decision.
-        (valid if game["i"] % 5 == 3 else fit).extend(game["rows"])
+        rows = game["rows"]
+        (valid if game["i"] % 5 == 3 else fit).extend([r[:19] for r in rows] if args.board_only else rows)
 print(f"Corp lists {sorted(decks)}, games {games}, fit {len(fit)}, validation {len(valid)}")
 data = torch.tensor(fit,dtype=torch.float32)
 check = torch.tensor(valid,dtype=torch.float32)
@@ -53,7 +57,7 @@ for y,*x in fit:
 prior=data[:,0].mean().item()
 rounded=lambda xs:[round(x,6) for x in xs]
 payload = dict(
-    format=1, bias=round(weights["2.bias"].item(),6),
+    format={19: 1, 25: 2}[data.shape[1]], bias=round(weights["2.bias"].item(),6),
     hidden=[rounded(w+[b]) for w,b in zip(weights["0.weight"].tolist(),weights["0.bias"].tolist())],
     out=rounded(weights["2.weight"].tolist()[0]),
     reference=rounded([(sum(ys)+prior)/(len(ys)+1) for ys in buckets]),

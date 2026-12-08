@@ -5,7 +5,7 @@ import type { Face, Server, View } from '../types.ts'
 import { runnerStyle } from './decks.ts'
 import { activeBreakers } from './encounters.ts'
 import type { Memory, Difficulty } from './memory.ts'
-import { features, probability } from './remoteBelief.ts'
+import { features, openFeatures, probability } from './remoteBelief.ts'
 
 function indexFaces(v: View) {
   const faces = new Map<string, Face>()
@@ -81,7 +81,7 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
     agendaProbability(s: Server) {
       const known = estimates?.get(s.id)
       if (known !== undefined) return known
-      const estimate = probability(features(v, s, m.seen))
+      const estimate = probability(opponent?.list ? openFeatures(v, s, m.seen, opponent) : features(v, s, m.seen))
       estimates ??= new Map()
       estimates.set(s.id, estimate)
       return estimate

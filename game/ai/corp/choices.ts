@@ -15,7 +15,7 @@ import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
 import { iceEffects } from '../encounters.ts'
-import { defaultServer, recoverable } from './scoring.ts'
+import { defaultServer, protectedRemotes, recoverable } from './scoring.ts'
 import { bioroidCost } from './leo.ts'
 import { bonusAction, mirrormorph } from './mirrormorph.ts'
 import { acceleration, lethalTagDamage } from './tactics.ts'
@@ -78,7 +78,10 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
     if (capacity && available.length > 1 && picked + c.discard.filter(isAgenda).length < capacity)
       return plan(24 + left(f), 'Keep a scoring target and recycle surplus agendas from Archives.')
   }
-  if (a.kind === 'discard' && f?.id && x.m.corpStyle?.fast)
+  // The end-of-turn picker emits selects. Keep one-turn scoring
+  // tools ahead of replaceable cards when expanding for a payoff.
+  if (f?.id && (a.kind === 'discard' && x.m.corpStyle?.fast ||
+      a.discardCount && x.opponent?.list && x.m.corpStyle?.horizontal))
     return plan(20 - keep(x, f), 'Keep scoring tools and agendas.')
   return (
     boardChoice(x, a, f) ??
@@ -92,7 +95,7 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
 function keep(x: Context, t: Face) {
   const id = t.id ?? ''
   if (isAgenda(t)) return 20
-  if (id === 'flood_the_market') return 10
+  if (cardHints[id]?.protectedRemotePayoff === 'advancement') return 10
   if (spec(t).unique && has(x.roots, id)) return 0
   if (['end_of_the_line', 'oppo_research', 'nanomanagement', 'the_holo_man'].includes(id)) return 8
   if (spec(t).subtypes.includes('transaction') || corpTraits.income.has(id)) return 6
@@ -102,7 +105,15 @@ function keep(x: Context, t: Face) {
 
 function recoveryPriority(x: Context, f: Face) {
   const { corp: c, servers } = x.v
-  if (f.id === 'flood_the_market' && !has(c.hand, f.id)) return 27
+  const payoff = cardHints[f.id!]?.protectedRemotePayoff
+  if (x.opponent?.list && x.m.corpStyle?.horizontal && c.discard.includes(f)) {
+    // Recovering the same operation every turn won't power it. Prefer
+    // a missing layer while building up, then use the board for income.
+    const built = protectedRemotes(x)
+    if (built < 3 && spec(f).type === 'ice' && !c.hand.some(t => spec(t).type === 'ice')) return 29
+    if (built >= 2 && c.credits < 6 && payoff === 'economy' && !has(c.hand, f.id!)) return 28
+  }
+  if (payoff === 'advancement' && !has(c.hand, f.id!)) return 27
   // Archive recoveries return the card to HQ. Deck searches also use
   // "recover" but have different costs and follow-up choices.
   if (!x.hard || !x.strategy.shared || !c.discard.includes(f)) return keep(x, f)

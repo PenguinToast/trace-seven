@@ -31,6 +31,7 @@ const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= bypassIce.powerLimit
 const audrey = { kind: 'break', amount: 2, counter: 'virus', gripPump: 3 } as const
 const cupellationAccess = { cards: 2, cost: 1 }
+const powerIncome = { initial: 2, gain: 2 }
 
 export const programCards: Record<string, Definition> = {
   audrey_v2: {
@@ -271,14 +272,15 @@ export const programCards: Record<string, Definition> = {
     },
   },
   coalescence: {
+    ai: { powerIncome },
     smartStop: runnerTiming.emergencyCredits,
 
-    install: place(2),
+    install: place(powerIncome.initial),
     abilities: paid(
       'Spend 1 power counter to gain 2 credits',
       function* (g, p) {
         spendPower(g, p, 1, 'gainCredits')
-        g.gain('runner', 2)
+        g.gain('runner', powerIncome.gain)
       },
       (g, p) => own(g) && p.counters.power > 0,
       'Gain 2₡',

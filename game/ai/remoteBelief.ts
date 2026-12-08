@@ -1,6 +1,8 @@
 import { cards } from '../catalog.ts'
 import model from '../data/belief.json' with { type: 'json' }
+import openModel from '../data/openBelief.json' with { type: 'json' }
 import type { Server, View } from '../types.ts'
+import type { Opponent } from './opponent.ts'
 
 export type Observed = Record<string, number>
 
@@ -45,15 +47,37 @@ export function features(v: View, s: Server, seen: Observed = {}) {
   ]
 }
 
+// A facedown root competes with the Corp's remaining assets and upgrades.
+// Only use the registered counts less cards accounted for by the Runner.
+export function openFeatures(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {
+  if (!opponent?.list) throw Error('Expected a registered opponent list')
+  let agendas = 0, assets = 0, upgrades = 0, traps = 0
+  for (const id in opponent.list) {
+    const card = cards[id], n = opponent.possible(id)
+    if (card.type === 'agenda') agendas += n
+    if (card.type === 'asset') assets += n
+    if (card.type === 'upgrade') upgrades += n
+    if (card.subtypes.includes('ambush')) traps += n
+  }
+  const roots = Math.max(1, agendas + assets + upgrades)
+  return [
+    ...features(v, s, seen),
+    agendas / roots, assets / roots, upgrades / roots, traps / roots,
+    Math.min(1, agendas / 12), Math.min(1, v.runner.credits / 12),
+  ]
+}
+
 // Small MLP fit using supervised targets from local simulations. Training
 // does not ship with the game. Only a few hundred scalar weights are needed.
 export function probability(x: number[]) {
-  let logit = model.bias
-  for (let i = 0; i < model.hidden.length; i++) {
-    const w = model.hidden[i]
+  const weights = x.length === model.hidden[0].length - 1 ? model : openModel
+  if (x.length + 1 !== weights.hidden[0].length) throw Error('Unexpected remote model inputs')
+  let logit = weights.bias
+  for (let i = 0; i < weights.hidden.length; i++) {
+    const w = weights.hidden[i]
     let z = w[x.length]
     for (let j = 0; j < x.length; j++) z += w[j] * x[j]
-    logit += model.out[i] * Math.max(0, z)
+    logit += weights.out[i] * Math.max(0, z)
   }
   return 1 / (1 + Math.exp(-logit))
 }
