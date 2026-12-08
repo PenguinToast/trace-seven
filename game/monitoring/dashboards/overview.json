@@ -24,19 +24,6 @@
   ],
   "panels": [
     {
-      "id": 20,
-      "type": "row",
-      "title": "Service status at end of range",
-      "collapsed": false,
-      "panels": [],
-      "gridPos": {
-        "x": 0,
-        "y": 0,
-        "w": 24,
-        "h": 1
-      }
-    },
-    {
       "id": 1,
       "type": "stat",
       "title": "Public HTTPS",
@@ -47,7 +34,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 1,
+        "y": 0,
         "w": 4,
         "h": 4
       },
@@ -112,7 +99,7 @@
       },
       "gridPos": {
         "x": 4,
-        "y": 1,
+        "y": 0,
         "w": 4,
         "h": 4
       },
@@ -177,7 +164,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 1,
+        "y": 0,
         "w": 4,
         "h": 4
       },
@@ -227,7 +214,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 1,
+        "y": 0,
         "w": 4,
         "h": 4
       },
@@ -292,7 +279,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 1,
+        "y": 0,
         "w": 4,
         "h": 4
       },
@@ -357,7 +344,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 1,
+        "y": 0,
         "w": 4,
         "h": 4
       },
@@ -422,7 +409,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 5,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -487,7 +474,7 @@
       },
       "gridPos": {
         "x": 4,
-        "y": 5,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -537,7 +524,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 5,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -603,7 +590,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 5,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -653,7 +640,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 5,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -703,7 +690,7 @@
       },
       "gridPos": {
         "x": 20,
-        "y": 5,
+        "y": 4,
         "w": 4,
         "h": 4
       },
@@ -766,7 +753,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 9,
+        "y": 8,
         "w": 24,
         "h": 1
       }
@@ -782,7 +769,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 10,
+        "y": 9,
         "w": 12,
         "h": 9
       },
@@ -890,7 +877,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 10,
+        "y": 9,
         "w": 12,
         "h": 9
       },
@@ -984,7 +971,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 19,
+        "y": 18,
         "w": 8,
         "h": 6
       },
@@ -1050,7 +1037,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 19,
+        "y": 18,
         "w": 8,
         "h": 6
       },
@@ -1138,7 +1125,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 19,
+        "y": 18,
         "w": 8,
         "h": 6
       },
@@ -1186,7 +1173,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 25,
+        "y": 24,
         "w": 24,
         "h": 1
       }
@@ -1202,7 +1189,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 26,
+        "y": 25,
         "w": 12,
         "h": 8
       },
@@ -1313,7 +1300,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 26,
+        "y": 25,
         "w": 12,
         "h": 8
       },
@@ -1386,7 +1373,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 34,
+        "y": 33,
         "w": 12,
         "h": 8
       },
@@ -1437,7 +1424,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 34,
+        "y": 33,
         "w": 12,
         "h": 8
       },
@@ -1487,7 +1474,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 42,
+        "y": 41,
         "w": 12,
         "h": 7
       },
@@ -1544,7 +1531,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 42,
+        "y": 41,
         "w": 12,
         "h": 7
       },
@@ -1594,7 +1581,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 48,
         "w": 12,
         "h": 8
       },
@@ -1651,7 +1638,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 49,
+        "y": 48,
         "w": 12,
         "h": 8
       },
@@ -1702,7 +1689,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 57,
+        "y": 56,
         "w": 12,
         "h": 8
       },
@@ -1752,7 +1739,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 57,
+        "y": 56,
         "w": 12,
         "h": 8
       },
@@ -1799,7 +1786,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 65,
+        "y": 64,
         "w": 24,
         "h": 1
       }
@@ -1815,7 +1802,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 65,
         "w": 8,
         "h": 8
       },
@@ -1865,7 +1852,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 66,
+        "y": 65,
         "w": 8,
         "h": 8
       },
@@ -1915,7 +1902,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 66,
+        "y": 65,
         "w": 8,
         "h": 8
       },
@@ -2041,7 +2028,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 74,
+        "y": 73,
         "w": 12,
         "h": 8
       },
@@ -2091,7 +2078,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 74,
+        "y": 73,
         "w": 12,
         "h": 8
       },
@@ -2141,7 +2128,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 82,
+        "y": 81,
         "w": 12,
         "h": 8
       },
@@ -2191,7 +2178,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 82,
+        "y": 81,
         "w": 12,
         "h": 8
       },
@@ -2238,25 +2225,266 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 90,
+        "y": 89,
         "w": 24,
         "h": 1
       }
     },
     {
-      "id": 12,
+      "id": 112,
       "type": "timeseries",
-      "title": "PostgreSQL disk available",
-      "description": "Mounted data filesystem. Samples expire after 15 minutes. Failed collector scrapes leave gaps.",
+      "title": "Live data and database allocation",
+      "description": "PostgreSQL estimates live rows and reusable space in game tables and their TOAST storage. Live replay steps are included in live game data. Database files also include indexes, catalogs and overhead. Reusable space belongs to individual tables and cannot be added to disk available.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
       },
       "gridPos": {
         "x": 0,
-        "y": 91,
+        "y": 90,
         "w": 12,
-        "h": 7
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"}) < 90))",
+          "legendFormat": "Database files",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} and (time() - timestamp(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"}) < 90))",
+          "legendFormat": "Live game data",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "max(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"steps\"} and (time() - timestamp(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"steps\"}) < 90))",
+          "legendFormat": "Live replay steps",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "D",
+          "expr": "max(trace7_postgres_reusable_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} and (time() - timestamp(trace7_postgres_reusable_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"}) < 90))",
+          "legendFormat": "Reusable space",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Database files"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#43A8DE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Live game data"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56B68B"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Live replay steps"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A68AE7"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Reusable space"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E5B44B"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 122,
+      "type": "timeseries",
+      "title": "Storage growth · 24h",
+      "description": "Net change since the same time yesterday. Live game data uses PostgreSQL estimates. Positive disk consumption means less space available for writes, including WAL. Negative values show shrinkage. Missing endpoints leave gaps. Disk changes are hidden across a resize.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 90,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"}) < 90)) - max(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"} offset 1d and (time() - 86400 - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"} offset 1d) < 90))",
+          "legendFormat": "Database files",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "max(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} and (time() - timestamp(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"}) < 90)) - max(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} offset 1d and (time() - 86400 - timestamp(trace7_postgres_live_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"game\"} offset 1d) < 90))",
+          "legendFormat": "Live game data",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "(max((last_over_time(trace7_postgres_filesystem_available_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m] offset 1d) and (last_over_time(trace7_postgres_filesystem_size_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m] offset 1d) > 0)) and (((time() - 86400 - last_over_time(trace7_postgres_filesystem_sample_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\"}[15m] offset 1d)) >= 0) < 900) and on(job,instance,cluster) (up{job=\"trace7-game\",cluster=\"trace7-production\"} offset 1d == 1)) - max((last_over_time(trace7_postgres_filesystem_available_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) and (last_over_time(trace7_postgres_filesystem_size_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m]) > 0)) and (((time() - last_over_time(trace7_postgres_filesystem_sample_timestamp_seconds{job=\"trace7-game\",cluster=\"trace7-production\"}[15m])) >= 0) < 900) and on(job,instance,cluster) (up{job=\"trace7-game\",cluster=\"trace7-production\"} == 1))) and (max(last_over_time(trace7_postgres_filesystem_size_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m])) == max(last_over_time(trace7_postgres_filesystem_size_bytes{job=\"trace7-game\",cluster=\"trace7-production\"}[15m] offset 1d)))",
+          "legendFormat": "Disk consumed",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Database files"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#43A8DE"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Live game data"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#56B68B"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Disk consumed"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "PostgreSQL disk available",
+      "description": "Space available for PostgreSQL writes on the mounted filesystem. Includes the impact of WAL and other files. Gaps indicate a failed scrape or a disk sample older than 15 minutes.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 98,
+        "w": 8,
+        "h": 8
       },
       "targets": [
         {
@@ -2310,6 +2538,56 @@
       }
     },
     {
+      "id": 113,
+      "type": "timeseries",
+      "title": "Allocation by game table",
+      "description": "File sizes including indexes, out-of-line values and reusable pages. Excludes system catalogs. Each replica measures the same database.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 98,
+        "w": 9,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (component) (trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component!~\"database|write_limit\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component!~\"database|write_limit\"}) < 90))",
+          "legendFormat": "{{component}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "id": 7,
       "type": "timeseries",
       "title": "Time since verified backup",
@@ -2319,10 +2597,10 @@
         "type": "prometheus"
       },
       "gridPos": {
-        "x": 12,
-        "y": 91,
-        "w": 12,
-        "h": 7
+        "x": 17,
+        "y": 98,
+        "w": 7,
+        "h": 8
       },
       "targets": [
         {
@@ -2362,106 +2640,6 @@
             ]
           }
         ]
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "placement": "bottom",
-          "displayMode": "list"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 112,
-      "type": "timeseries",
-      "title": "Database size",
-      "description": "Space allocated to the game database, including its tables and indexes. Sampled every five minutes.",
-      "datasource": {
-        "uid": "trace7-prometheus",
-        "type": "prometheus"
-      },
-      "gridPos": {
-        "x": 0,
-        "y": 98,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component=\"database\"}) < 90))",
-          "legendFormat": "Database",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "min": 0,
-          "custom": {
-            "lineWidth": 2,
-            "lineInterpolation": "stepAfter",
-            "fillOpacity": 5,
-            "spanNulls": false,
-            "showPoints": "auto"
-          }
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "showLegend": true,
-          "placement": "bottom",
-          "displayMode": "list"
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 113,
-      "type": "timeseries",
-      "title": "Storage by game table",
-      "description": "Allocated bytes including indexes and TOAST. Excludes system catalogs. Replicas measure the same database.",
-      "datasource": {
-        "uid": "trace7-prometheus",
-        "type": "prometheus"
-      },
-      "gridPos": {
-        "x": 12,
-        "y": 98,
-        "w": 12,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "max by (component) (trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component!~\"database|write_limit\"} and (time() - timestamp(trace7_postgres_bytes{job=\"trace7-game\",cluster=\"trace7-production\",component!~\"database|write_limit\"}) < 90))",
-          "legendFormat": "{{component}}",
-          "instant": false,
-          "range": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "bytes",
-          "min": 0,
-          "custom": {
-            "lineWidth": 2,
-            "lineInterpolation": "stepAfter",
-            "fillOpacity": 5,
-            "spanNulls": false,
-            "showPoints": "auto"
-          }
-        },
-        "overrides": []
       },
       "options": {
         "legend": {

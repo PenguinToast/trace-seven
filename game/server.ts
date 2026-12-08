@@ -14,7 +14,7 @@ import type { Side } from './types.ts'
 import { choose } from './ai.ts'
 import { policyRoll } from './policyRoll.ts'
 import { practiceOpponentList, skirmishBot } from './server/solo.ts'
-import { storageUsage } from './server/storageUsage.ts'
+import { liveStorageUsage, storageUsage } from './server/storageUsage.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { isAdmin } from './server/adminRole.ts'
@@ -514,7 +514,11 @@ function sweep(after?: string) {
 function sweepTemporary() {
   enqueue('maintenance', async () => {
     if (await store.write(() => sweepTransient(db))) sweepTemporary()
-    else if (telemetry.storage) telemetry.storage(await storageUsage(db))
+    else if (telemetry.storage) {
+      const sample = await storageUsage(db)
+      telemetry.storage(sample)
+      if (sample.estimates) void liveStorageUsage().then(telemetry.liveStorage).catch(report)
+    }
   })
 }
 sweepTemporary()
