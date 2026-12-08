@@ -3,7 +3,7 @@ import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
 import {
   accountSchema, adminSchema, attemptSchema, bugReportSchema, emailSchema, legacyBundleSchema, lobbyChatSchema, originalGameSchema,
-  releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, storageUpgradeSchema,
+  releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, storageUpgradeSchema,
 } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 
@@ -21,6 +21,7 @@ const migrations: Migration[] = [
   { sql: lobbyChatSchema, minimumRuntime: 1, online: true },
   { sql: replaySharingSchema, minimumRuntime: 1, online: true },
   { sql: reportPathSchema + adminSchema, minimumRuntime: 1, online: true },
+  { sql: releaseChangesSchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications']
@@ -52,6 +53,8 @@ async function runtimeGrants(db: pg.Client, role: string) {
        AND has_table_privilege($1::name, 'netrunner_migrations', 'SELECT')
        AND has_table_privilege($1::name, 'game_releases', 'SELECT')
        AND has_table_privilege($1::name, 'game_releases', 'INSERT')
+       AND has_table_privilege($1::name, 'game_release_changes', 'SELECT')
+       AND has_table_privilege($1::name, 'game_release_changes', 'INSERT')
        AND has_table_privilege($1::name, 'bug_reports', 'INSERT')
        AND has_column_privilege($1::name, 'bug_reports', 'reporter', 'SELECT')
        AND has_column_privilege($1::name, 'bug_reports', 'created_at', 'SELECT')
@@ -115,7 +118,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
       const { database, schema, role } = rows[0]
       await db.query(`GRANT CONNECT ON DATABASE ${database} TO ${role}`)
       await db.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`)
-      await db.query(`GRANT SELECT, INSERT ON game_releases TO ${role}`)
+      await db.query(`GRANT SELECT, INSERT ON game_releases, game_release_changes TO ${role}`)
       await db.query(`GRANT INSERT, SELECT(reporter,created_at) ON bug_reports TO ${role}`)
       await db.query(`GRANT SELECT, UPDATE(resolved_at) ON admin_reports TO ${role}`)
       await db.query(`GRANT SELECT ON admin_accounts TO ${role}`)

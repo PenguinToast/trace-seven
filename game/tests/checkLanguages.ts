@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { checkGameplay } from './checkGameplay.ts'
+import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
 import { translated } from '../ui/i18n/messages.ts'
 import { language } from '../ui/i18n/translator.ts'
 import type { Catalog } from '../ui/i18n/prose.ts'
@@ -60,13 +61,6 @@ function inspect(path: string) {
         } else message(node)
       } else message(node, true)
     }
-    if (ts.isVariableDeclaration(node) && node.type?.getText() === 'ReleaseNotes' && node.initializer) {
-      const release = (part: ts.Node) => {
-        if (ts.isStringLiteralLike(part)) message(part)
-        else ts.forEachChild(part, release)
-      }
-      release(node.initializer)
-    }
     ts.forEachChild(node, visit)
   }
   visit(file)
@@ -80,6 +74,8 @@ inspect('engine.ts')
 inspect('decisionLabels.ts')
 inspect('main.tsx')
 inspect('server.ts')
+for (const { id, title, changes } of releaseNotes)
+  for (const key of [title, ...changes]) keys.set(key, 'server/releaseNotes.json · ' + id)
 
 const slots = (s: string) => s.match(/\{\w+\}/g)?.sort().join()
 for (const locale of translated) {

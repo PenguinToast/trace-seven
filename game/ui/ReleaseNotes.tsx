@@ -44,7 +44,7 @@ function Highlights({ notes }: { notes: ReleaseNotes }) {
   if (!notes.changes.length) return <p>{t('No new release notes for this build.')}</p>
   return <>
     <h3>{t(notes.title)}</h3>
-    <ul>{notes.changes.map(change => <li key={change}>{t(change)}</li>)}</ul>
+    <ul>{notes.changes.map((change, index) => <li key={index}>{t(change)}</li>)}</ul>
   </>
 }
 
@@ -59,9 +59,10 @@ function EarlierBuild({ build }: { build: Release }) {
   </section>
 }
 
-function Notes({ info, offline, refresh }: { info: ReleaseInfo; offline: boolean; refresh: boolean }) {
+function Notes({ info, featured, offline, refresh }: { info: ReleaseInfo; featured?: Release; offline: boolean; refresh: boolean }) {
   const { t, phrase } = useLanguage()
-  const { live, earlier } = info
+  const { live } = info
+  const earlier = info.earlier.filter(build => build !== featured)
   return <article className="releaseNotes">
     <h2>{t('What’s new')}</h2>
     <div className="releaseStamp">
@@ -80,6 +81,7 @@ function Notes({ info, offline, refresh }: { info: ReleaseInfo; offline: boolean
       <button className="primary" onClick={() => location.reload()}>{t('Refresh game')}</button>
     </div>}
     <Highlights notes={live.notes} />
+    {featured && featured !== live && <EarlierBuild build={featured} />}
     {earlier.length > 0 && <details className="releaseHistory">
       <summary>{t('Earlier builds')}</summary>
       {earlier.map(build => <EarlierBuild key={build.number} build={build} />)}
@@ -92,14 +94,17 @@ export function BuildBadge({ info, online }: { info: ReleaseInfo; online: boolea
   const [open, setOpen] = useState(false)
   const [viewed, setViewed] = useState(() => Number(local.get(viewedKey)) || 0)
   const number = info.live.number
-  const unread = number > viewed
+  // A maintenance build can sit above highlights the player hasn't seen yet.
+  const featured = [info.live, ...info.earlier].find(build => build.notes.changes.length)
+  const highlighted = featured?.number ?? 0
+  const unread = highlighted > viewed
   const refresh = !!browserUpdate(info, online)
   useEffect(() => {
     if (!open || !unread) return
-    const latest = Math.max(number, Number(local.get(viewedKey)) || 0)
+    const latest = Math.max(highlighted, Number(local.get(viewedKey)) || 0)
     local.set(viewedKey, String(latest))
     setViewed(latest)
-  }, [open, unread, number])
+  }, [open, unread, highlighted])
   const status = t(refresh ? 'Refresh' : unread ? 'New' : 'Notes')
   const label = number ? t('What’s new in build {number}', { number }) : t('What’s new in the local build')
   return <>
@@ -110,7 +115,7 @@ export function BuildBadge({ info, online }: { info: ReleaseInfo; online: boolea
       <span className={'releaseStatus' + (refresh ? ' needsRefresh' : '')}>{status}</span>
     </button>
     {open && <Modal label={t('What’s new')} close={() => setOpen(false)}>
-      <Notes info={info} offline={!online} refresh={refresh} />
+      <Notes info={info} featured={featured} offline={!online} refresh={refresh} />
     </Modal>}
   </>
 }

@@ -80,7 +80,7 @@ test('legacy data is stamped once and unchanged releases preflight while the wri
     assert.equal((await db.query("SELECT to_regclass('netrunner_migrations') AS ledger")).rows[0].ledger, null)
     await db.query(`SELECT pg_advisory_unlock(${lock})`)
     await Promise.all([initializeDatabase(next, role), initializeDatabase(db, role)])
-    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '10')
+    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '11')
     assert.equal((await db.query("SELECT data FROM rooms WHERE id='live'")).rows[0].data, 'saved room')
 
     await db.query(`SELECT pg_advisory_lock(${lock})`)
@@ -141,10 +141,10 @@ test('rollback accepts a newer compatible schema, and rejects incompatible or ed
   const { db } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
-  await db.query("INSERT INTO netrunner_migrations VALUES (11, 1, 'next-release')")
+  await db.query("INSERT INTO netrunner_migrations VALUES (12, 1, 'next-release')")
   await initializeDatabase(db, role)
   await verifyRuntimeSchema(db)
-  await db.query('UPDATE netrunner_migrations SET minimum_runtime=11 WHERE version=11')
+  await db.query('UPDATE netrunner_migrations SET minimum_runtime=12 WHERE version=12')
   await assert.rejects(initializeDatabase(db, role), /newer game release/)
   await assert.rejects(verifyRuntimeSchema(db), /newer game release/)
   await db.query("UPDATE netrunner_migrations SET checksum='different' WHERE version=1")
@@ -163,36 +163,87 @@ test('serving and schema preflight no longer depend on the retired browser archi
   assert.equal((await db.query("SELECT to_regclass('release_bundles') AS archive")).rows[0].archive, null)
 })
 
-test('only serving builds enter the changelog and pod restarts preserve their first live time', async t => {
+test('skipped builds publish together once, including simultaneous binds, restarts and rollback', async t => {
   const { db, url } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
   assert.equal((await db.query('SELECT * FROM game_releases')).rowCount, 0)
-
   const replica = new pg.Client({ connectionString: url })
   await replica.connect()
   try {
-    const first = { number: 10, commit: 'a'.repeat(40), notes: { title: 'Controls', changes: ['New controls'] } }
-    const [a, b] = await Promise.all([recordRelease(db, first, 'controls'), recordRelease(replica, first, 'controls')])
+    const build = (number: number) => ({ number, commit: number.toString(16).padStart(40, '0') })
+    const controls = { id: 'controls', title: 'Controls', changes: ['New controls'] }
+    const ice = { id: 'ice', title: 'Ice', changes: ['Break ice', 'Boost strength'] }
+    const bids = { id: 'bids', title: 'Bids', changes: ['Smarter bids'] }
+    const entries = [controls, ice, bids]
+    const first = await recordRelease(db, build(192), [controls])
+    assert.deepEqual(first[0].notes, { title: 'Controls', changes: ['New controls'] })
+    const [a, b] = await Promise.all([recordRelease(db, build(196), entries), recordRelease(replica, build(196), entries)])
     assert.deepEqual(a, b)
+    assert.deepEqual(a.map(r => r.number), [196, 192])
+    assert.deepEqual(a[0].notes, { title: 'Highlights', changes: [...ice.changes, ...bids.changes] })
     assert.ok(Number.isSafeInteger(a[0].firstLive))
-    assert.deepEqual(await recordRelease(db, { ...first, notes: { title: 'Other notes', changes: [] } }, 'other'), a)
-    await assert.rejects(recordRelease(db, { ...first, commit: 'c'.repeat(40) }, 'controls'), /different commit/)
-    const next = { ...first, number: 12, commit: 'b'.repeat(40) }
-    const newer = await recordRelease(replica, next, 'controls')
-    assert.deepEqual(newer.map(r => r.number), [12, 10])
-    assert.deepEqual(newer[0].notes, { title: '', changes: [] })
-    assert.deepEqual(newer[1], a[0])
-    // A different edition can deliberately reuse wording. Reads return stored notes verbatim.
-    const edited = { title: 'More controls', changes: ['New controls', 'New shortcuts'] }
-    const [live] = await recordRelease(db, { ...next, number: 13, notes: edited }, 'shortcuts')
-    assert.deepEqual(live.notes, edited)
-    assert.deepEqual((await db.query('SELECT notes FROM game_releases WHERE number=12')).rows[0].notes, newer[0].notes)
-    // A restarting old pod cannot advertise the newer build as its own.
-    assert.deepEqual(await recordRelease(db, first, 'controls'), a)
+    assert.deepEqual(a[1], first[0])
+    const newer = { ...controls, id: 'more-controls' }
+    assert.deepEqual(await recordRelease(db, build(196), [...entries, newer]), a)
+    await assert.rejects(recordRelease(db, { ...build(196), commit: 'c'.repeat(40) }, entries), /different commit/)
+    assert.deepEqual(await recordRelease(db, build(192), [controls]), first)
+    const maintenance = await recordRelease(db, build(197), [controls])
+    assert.deepEqual(maintenance[0].notes, { title: '', changes: [] })
+    // Reusing wording with a new ID is deliberate. A restart cannot consume it.
+    const [next] = await recordRelease(db, build(198), [...entries, newer])
+    assert.deepEqual(next.notes, first[0].notes)
+    const mappings = await db.query('SELECT change_id, number::int FROM game_release_changes ORDER BY change_id')
+    assert.deepEqual(mappings.rows, [
+      { change_id: 'bids', number: 196 }, { change_id: 'controls', number: 192 },
+      { change_id: 'ice', number: 196 }, { change_id: 'more-controls', number: 198 },
+    ])
+    // Multiple versions can bind during a rolling deployment.
+    const same = [...entries, newer, { ...ice, id: 'other' }]
+    const releases = await Promise.all([recordRelease(db, build(199), same), recordRelease(replica, build(200), same)])
+    assert.deepEqual(releases.flatMap(history => history[0].notes.changes), ice.changes)
+    for (let i = 201; i <= 210; i++) await recordRelease(db, build(i), same)
+    const history = await recordRelease(db, build(210), same)
+    assert.equal(history.length, 8)
+    assert.deepEqual(history.at(-1)?.notes.changes, ice.changes)
   } finally {
     await replica.end()
   }
+})
+
+test('failed publication rolls back its build stamp and all change IDs', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  const entry = { id: 'draft', title: 'Draft', changes: ['A new deck'] }
+  const build = { number: 1, commit: 'a'.repeat(40) }
+  await assert.rejects(recordRelease(db, build, [entry, entry]), { code: '23505' })
+  assert.equal((await db.query('SELECT * FROM game_releases')).rowCount, 0)
+  assert.equal((await db.query('SELECT * FROM game_release_changes')).rowCount, 0)
+  const [retry] = await recordRelease(db, build, [entry])
+  assert.deepEqual(retry.notes.changes, entry.changes)
+})
+
+test('migration 11 honors legacy editions published before and during an upgrade', async t => {
+  const { db } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  await db.query('DROP TABLE game_release_changes; DELETE FROM netrunner_migrations WHERE version=11')
+  const legacy = async (number: number, id: string | null) => {
+    const notes = id ? { title: id, changes: [id] } : { title: '', changes: [] }
+    await db.query('INSERT INTO game_releases(number, commit_sha, notes, notes_id) VALUES ($1,$2,$3,$4)',
+      [number, 'a'.repeat(40), notes, id])
+  }
+  await legacy(191, 'old')
+  await legacy(192, null)
+  const before = await db.query('SELECT * FROM game_releases ORDER BY number')
+  await initializeDatabase(db, role)
+  assert.deepEqual((await db.query('SELECT * FROM game_releases ORDER BY number')).rows, before.rows)
+  assert.deepEqual((await db.query('SELECT * FROM game_release_changes')).rows, [{ change_id: 'old', number: '191' }])
+  await legacy(193, 'during')
+  const entries = ['old', 'during', 'fresh'].map(id => ({ id, title: id, changes: [id] }))
+  const [live] = await recordRelease(db, { number: 196, commit: 'b'.repeat(40) }, entries)
+  assert.deepEqual(live.notes, { title: 'fresh', changes: ['fresh'] })
 })
 
 test('migration 6 rewrites cumulative history once, including builds outside the visible window', async t => {
@@ -200,7 +251,7 @@ test('migration 6 rewrites cumulative history once, including builds outside the
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
   // Restore the pre-upgrade table and ledger in this disposable schema.
-  await db.query('ALTER TABLE game_releases DROP COLUMN notes_id; DELETE FROM netrunner_migrations WHERE version>=6')
+  await db.query('DROP TABLE game_release_changes; ALTER TABLE game_releases DROP COLUMN notes_id; DELETE FROM netrunner_migrations WHERE version>=6')
   const old = { title: 'Decks', changes: ['Saved decks'] }
   const cumulative = { title: 'Matches', changes: ['Resume', 'Saved decks', 'Replay', 'Resume'] }
   const seed = async (number: number, notes: typeof old) => {
@@ -220,9 +271,9 @@ test('migration 6 rewrites cumulative history once, including builds outside the
     ...Array(7).fill({ title: '', changes: [] }), { title: 'Cards', changes: ['New cards'] },
   ])
   const release = { number: 13, commit: 'f'.repeat(40), notes: { title: 'Preview', changes: ['New cards'] } }
-  const builds = await recordRelease(db, release, 'preview')
+  const builds = await recordRelease(db, release, [{ id: 'preview', ...release.notes }])
   assert.deepEqual(builds.map(b => b.number), [13, 12, 10, 9, 8, 7, 6, 5])
   assert.deepEqual(builds[0].notes, release.notes)
   await initializeDatabase(db, role)
-  assert.deepEqual(await recordRelease(db, release, 'preview'), builds)
+  assert.deepEqual(await recordRelease(db, release, [{ id: 'preview', ...release.notes }]), builds)
 })

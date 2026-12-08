@@ -50,6 +50,11 @@ jobs:
             /library/raw/netrunnerdb-rulings.json
             /reference/rulings-index.json
 
+      - name: Check append-only release notes
+        env:
+          GH_RELEASE_SOURCE_TOKEN: ${{ github.token }}
+        run: python3 -B game/deploy/check_release_notes.py
+
       - name: Test Kubernetes release client
         run: python3 -B -m unittest discover -s game/deploy -p 'test_*.py'
 

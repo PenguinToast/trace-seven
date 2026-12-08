@@ -71,6 +71,17 @@ export const releaseHistorySchema = `
   WHERE r.number = corrected.number AND r.notes IS DISTINCT FROM corrected.notes;
 `
 
+// Migration 11. A build can publish several changes. Keep notes_id for
+// older replicas and preserve every release exactly as it was served.
+export const releaseChangesSchema = `
+  CREATE TABLE game_release_changes (
+    change_id text PRIMARY KEY,
+    number bigint NOT NULL REFERENCES game_releases(number)
+  );
+  INSERT INTO game_release_changes(change_id, number)
+    SELECT notes_id, number FROM game_releases WHERE notes_id IS NOT NULL;
+`
+
 // Keep opt-outs independent of the profile JSON. During a rolling update
 // an older writer can replace the entire JSON document with fields it knows.
 export const replaySharingSchema = `
