@@ -27,6 +27,7 @@
     "bench/routeReview.ts",
     "bench/archetypes.ts",
     "bench/scouting.ts",
+    "bench/sweepWindows.ts",
     "story",
     "heist",
     "puzzles",

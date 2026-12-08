@@ -376,6 +376,8 @@ export type CardHints = {
   tagDamage?: { max: number; perTag?: true; spendsTag?: true; onScore?: true }
   /** Credits to avoid a tag from an operation enabled by a successful run. */
   avoidSuccessTag?: number
+  /** Damage after a successful run, once either side reaches the threat threshold. */
+  successDamage?: { threat: number; damage: number; preventCost: number }
   /** Damage on scoring, or from an asset on the first score or steal each turn. */
   scoreDamage?: { base: number; perRunnerCopy?: true }
   firstAgendaDamage?: { base: number; maxPower: number }
@@ -390,6 +392,8 @@ export type CardHints = {
   extraBasicDraw?: number
   /** Draw one card for each click left after playing this event. */
   drawRemainingClicks?: true
+  /** Immediate payout before any optional run. The extra click is lost only if still available. */
+  refill?: { credits?: number; draw?: number; loseClick?: boolean }
   /** At hand-size discard, install one of these types at normal cost. */
   discardInstall?: readonly string[]
   /** Extra clicks on future turns, paid for with core damage on install. */

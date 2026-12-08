@@ -29,6 +29,16 @@ Both seats use the public installation state at every difficulty. For example, a
 
 The Runner keeps the payoff that fits its own deck. Deep Dive needs a funded run at all three centrals. For Khusyuk the Runner counts faceup installed cards by printed cost, chooses the deepest legal search and values the chance to select one card. A previous ordinary run on R&D need not rule out a deeper search.
 
+### Deep Dive windows and damage after a run
+
+In open-list Hard Skirmish, the Runner prices all the unfinished centrals together. It reserves the event's click and credits, shares limited breaker discounts across servers and can count a safe pass or one mid-run install. It values the sweep more when either player has reached threat 4 or a spare click could buy another access. Even a known top card can make R&D worth visiting to complete the three runs.
+
+A successful run can finish between two decisions. The Runner uses the turn's success flag even if there was no access menu. It checks the opposing list and public copies for retaliation and estimates whether it can end the turn with enough cards or credits. The estimate splits the remaining clicks between basic draws and credits, respects the stack and hand limit, and counts the net payout of a proposed event. A tag from passing ice also matters if there is no time to clear it or survive the resulting damage.
+
+Some tags matter before access. If a rezzed card on another server can spend a predicted tag to end the run, the Runner avoids feeding it the same tag on every attempt. It can still go after the source itself or use a breaker that avoids the tag.
+
+The [window study](bench/worlds2026/deep-dive.md) explains the limits of the estimates. In league evaluation, `RUNNER_REVIEW=1` separates seeing the payoff in grip, having enough clicks, being offered the event and playing it. The offline `bench/sweepWindows.ts` check tries other run orders in actual matches. Its results are unavailable to both pilots.
+
 ### When to purge
 
 In fixed Hard Skirmish the [Corp](ai/corp/purge.ts) prices the next run with and without the public virus counters. It checks the agendas at risk, how much ice it can afford to rez, the strongest visible R&D access and the cost of breaking through. A Leech counter can help on several possible runs but can only be spent once. Botulus gets a counter back at turn start, which can still cover a one-subroutine ice.

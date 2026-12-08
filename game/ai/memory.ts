@@ -82,6 +82,9 @@ function beginTurn(view: View, m: Memory) {
 
 function observeRun(x: Context, m: Memory) {
   const view = x.v
+  // A successful run can finish between decisions, even on a remote.
+  // The next action still needs to account for the Corp's response.
+  if (x.opponent?.list && view.successfulRun) m.success = true
   // Bankhar replaces subs on the first ice encountered at the chosen
   // server this turn, even if we ended up breaking all of them.
   if (view.run?.phase === 'encounter-ice' && view.run.server === m.bankhar) m.bankhar = undefined

@@ -7,6 +7,9 @@ import { grantAccess, runEvent } from '../shared/runs.ts'
 
 const overclock = { funding: 5 }
 
+const commission = { credits: 5, loseClick: true }
+const vrcation = { draw: 4, loseClick: true }
+
 export const eventCards: Record<string, Definition> = {
   wildcat_strike: {
     play: function* (g, p) {
@@ -24,14 +27,16 @@ export const eventCards: Record<string, Definition> = {
     mod: { rezCost: (g, p, t) => (source(g, p) && t?.card.type === 'ice' ? 3 : 0) },
   },
   creative_commission: {
+    ai: { refill: commission },
     play: function* (g, p) {
-      g.gain('runner', 5)
+      g.gain('runner', commission.credits)
       if (g.runner.clicks) g.changeClicks('runner', -1, p)
     },
   },
   vrcation: {
+    ai: { refill: vrcation },
     play: function* (g, p) {
-      return yield* vrcationRule.resolve({ g, p }, g.draw('runner', 4))
+      return yield* vrcationRule.resolve({ g, p }, g.draw('runner', vrcation.draw))
     },
   },
   jailbreak: {

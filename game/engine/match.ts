@@ -2908,6 +2908,7 @@ export class Match implements Game {
       ...(includeDeck && viewer === side ? { decklist: this.lists[viewer] } : {}),
       ...(viewer === 'runner' && this.active === 'runner' && !this.heist && {
         centralRuns: centralIds.filter(id => this.flags['success:' + id]),
+        ...(this.flags.success && { successfulRun: true as const }),
       }),
       turn: this.turn,
       active: this.active,

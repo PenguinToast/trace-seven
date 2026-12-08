@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Deep Dive and damage in Hard Skirmish · December 8, 2026
+
+- The build with staged media, `npm run check`, all 23 focused Runner and tag-ice tests and all 2,439 game tests passed. The 1,296 archived board-only games reproduced `bench/scores.json` byte for byte.
+- The [paired self-play study](bench/worlds2026/deep-dive.md) checks alternative central runs in 726 Whiteblade111 losses and follows the first playable sequence to the end. It separates deaths by source for Peter M and London, then tests both lists on 2,800 fresh deals each. Over the two full Worlds fields the Runner gained 101 wins and took 142 fewer flatlines on 12,448 paired deals. The individual lists still have uncertain win-rate changes.
+- The revised Runner finished all 4,420 deals on earlier lists and variants with both decks modified. One earlier pilot stalled on a repeatable tag and end-the-run combination. Excluded that deal from the paired counts and checked that a decoder or a run on the asset’s own server still permits an approach.
+- All 68 [responsive configurations](#responsive-ui-checks) passed in emulated Chromium and WebKit, including short landscape phones, every iPhone Duo size, safe areas, folds and mixed input. Checked What’s new as a guest and signed in, English and all 12 translations, scrolling, dismissal, focus and rotation. Imported a replay with the run-success flag and one without it, stepped forward and back, rotated on touch screens, closed and reopened the importer and rejected an invalid flag. No physical devices were tested.
+- Restarted this checkout on port 4310. Verified health, byte-identical built manifest, script and stylesheet, matching game versions and the combined release notes over the game socket.
+
 ## Open decklists · December 7, 2026
 
 - The build with staged media, `npm run check`, a final type check and all 2,438 game tests passed in the shared checkout. Coverage includes both seats’ consent, rematches with a different deck, replay and spectator boundaries, all Skirmish levels, changing visibility, hosted cards, both score areas, set-aside cards, resolving cards and removal from the game.

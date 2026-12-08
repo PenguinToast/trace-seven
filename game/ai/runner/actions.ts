@@ -7,18 +7,39 @@ import { missionPreparation } from './mission.ts'
 import { prepAction } from './heist.ts'
 import { abilityValue, discardInstallValue, moneyGoal, moneyReason, playValue } from './cards.ts'
 import { duringRun } from './encounter.ts'
-import { canRecharge } from './core.ts'
+import { canRecharge, coreCost } from './core.ts'
 import { run } from './runs.ts'
 import { openTagDefense } from './tags.ts'
 import { drawForPressure } from './draw.ts'
-import { ambushBuffer, clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
+import { ambushBuffer, canRecover, clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
   const r = x.v.runner, hand = r.hand.length, money = r.credits
   const id = f?.id ?? ''
+  const why = 'Keep enough cards or credits to survive the Corp’s response to a successful run.'
+  if (x.opponent?.list && r.clicks > 0) {
+    const left = r.clicks - 1
+    if (a.kind === 'draw' || a.kind === 'credit') {
+      // Take the last chance to reach either defense, even if it takes
+      // several clicks. Spending one click twice would overstate safety.
+      if (!canRecover(x, hand, money, left)) {
+        if (a.kind === 'draw' && r.deck && canRecover(x, hand + 1, money, left, r.deck - 1)) return plan(12, why)
+        if (a.kind === 'credit' && canRecover(x, hand, money + 1, left)) return plan(11, why)
+      }
+    } else if (a.kind === 'play' && !cards[id].subtypes.includes('run') && !cardHints[id]?.allCentrals) {
+      // A payout can itself be the defense. Count the event leaving the
+      // grip, its actual price and any extra click before comparing.
+      const hint = cardHints[id], refill = hint?.refill
+      const draw = Math.min(r.deck, hint?.drawRemainingClicks ? left : refill?.draw ?? 0)
+      const cost = a.installCost ?? a.creditCost ?? cards[id].cost ?? 0
+      const cash = money - cost + (refill?.credits ?? 0)
+      const after = Math.max(0, left - Number(!!refill?.loseClick))
+      if (!canRecover(x, hand - 1 - coreCost(id) + draw, cash, after, r.deck - draw) &&
+          canRecover(x, hand, money, r.clicks)) return plan(-1, why)
+    }
+  }
   if (responseRisk(x, hand, money)) {
-    const why = 'Keep enough cards or credits to survive the Corp’s response to a successful run.'
     if (a.kind === 'draw' && hand + r.deck >= 4 && r.handSize >= 4 && r.clicks <= 4 - hand)
       return plan(8, why)
     if (a.kind === 'credit' && r.clicks === 1 && !responseRisk(x, hand, money + 1)) return plan(8.1, why)
@@ -30,7 +51,7 @@ function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
     a.kind === 'play' && r.clicks === 1 && cards[id]?.type !== 'event' &&
     responseRisk(x, hand - 1, money - (cards[id]?.cost ?? 0))
   )
-    return plan(-1, 'Keep enough cards or credits to survive the Corp’s response to a successful run.')
+    return plan(-1, why)
 }
 
 function defendTags(x: Context, a: Action, f: Face | undefined, tags: number): Plan | undefined {
