@@ -114,10 +114,9 @@ const charmOffensiveTrashCardTarget = ask({ card: 'charm_offensive', choose: 're
     if (q) yield* g.trashMany([q], R)
   })
 
-const scroungeRule = cardRule('scrounge',
-  function* ({ g }: { g: Game }): Flow {
+const scroungeRule = cardRule('scrounge', function* ({ g }: { g: Game }): Flow {
     return yield* scroungeBottomCardTarget({ g })
-  })
+  }, { owns: child => child.choice === 'install-card' || child.install })
 
 const lieLowResolveModeChoice = ask({ card: 'lie_low', choose: 'draw-or-remove-tags' },
   ({ g, p }: CardContext) => g.choose(
@@ -137,7 +136,7 @@ const lieLowResolveModeChoice = ask({ card: 'lie_low', choose: 'draw-or-remove-t
 
 const transferOfWealthRule = cardRule('transfer_of_wealth', function* ({ g, amount }: { g: Game; amount: number }): Flow {
   g.gain('runner', amount)
-})
+}, { owns: child => child.tag })
 
 const scroungeBottomCardTarget = ask({ card: 'scrounge', choose: 'program-for-bottom-of-stack' },
   ({ g }: { g: Game }) => g.pick(
@@ -178,7 +177,7 @@ const illuminationRule = cardRule('illumination', function* (state: { g: Game; r
   const { g, remaining } = state
   const installed = state.installed ?? undefined
   if (installed && remaining > 1) return yield* illuminationInstall(g, remaining - 1)
-}, undefined, (state, event) => {
+}, { owns: child => child.choice === 'install-card' || child.install }, undefined, (state, event) => {
   if (event.kind === 'installed') state.installed = event.card
 })
 

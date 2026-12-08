@@ -141,4 +141,4 @@ const shackletonDamage = ask({ card: 'shackleton_grid', choose: 'deal-damage' },
 
 const hypeMachineRule = cardRule('hype_machine', function* ({ g, p, target }: { g: Game; p: Piece; target: Piece }): Flow {
   g.placeAdvancement(target, 1, p)
-})
+}, { owns: child => child.trash })

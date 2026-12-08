@@ -138,10 +138,9 @@ const kimberliteTrashCorpCardTarget = ask({ card: 'kimberlite_field', choose: 'r
     return yield* kimberliteFieldRule.resolve({ g, p, q }, g.trash(q))
   })
 
-const kimberliteFieldRule = cardRule('kimberlite_field',
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
+const kimberliteFieldRule = cardRule('kimberlite_field', function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     return yield* kimberliteTrashRunnerCardTarget({ g, p, q })
-  })
+  }, child => child.trash)
 
 const kimberliteTrashRunnerCardTarget = ask({ card: 'kimberlite_field', choose: 'runner-card-to-trash' },
   ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.pick(

@@ -1,0 +1,203 @@
+import type { Activity, Position } from './effects.ts'
+import type { Piece } from './api.ts'
+import type { Allocation } from './payments.ts'
+import type { Match } from './match.ts'
+import { directReactionEvent } from './reactions.ts'
+
+// Inspect exactly one edge. An install during a reaction to an earlier
+// install belongs to that reaction, never to the interrupted operation.
+export class Interruption {
+  get parent(): Activity { return this.position.active[this.index] }
+  readonly child?: Activity
+  readonly event?: string
+  readonly mechanic?: string
+  readonly card?: string
+  readonly choice?: string
+  readonly selection
+  readonly funding?: Allocation['payment']
+  readonly source?: Piece
+
+  readonly game: Match
+  readonly position: Position
+  readonly index: number
+
+  constructor(game: Match, position: Position, index: number) {
+    this.game = game
+    this.position = position
+    this.index = index
+    const { active, choice, selection } = position
+    if (index + 1 < active.length) this.child = active[index + 1]
+    const next = this.child?.owner
+    if (next) {
+      if ('mechanic' in next) this.mechanic = next.mechanic
+      else this.card = next.card
+    } else {
+      this.choice = choice.choose
+      if (this.choice === 'funding-source') this.funding = (selection as Allocation).payment
+    }
+    this.selection = (this.child?.state ?? selection) as { p?: Piece; raid?: object; targets?: Piece[]; side?: string; window?: string; step?: object; state?: { window?: string; type?: string } }
+    this.event = directReactionEvent(this.child, position)
+    const source = this.parent?.control?.source
+    if (index === -1) this.source = game.actionInProgress?.target
+    else if (typeof source === 'object') this.source = source.card
+  }
+
+  pays(side?: string, target?: Piece, amount?: number, purpose?: string) {
+    if (!this.funding) return this.event === 'payment'
+    const fee = this.funding
+    return (!side || fee.side === side) && (!target || fee.target === target) &&
+      (amount === undefined || amount === fee.amount) && (!purpose || purpose === fee.purpose)
+  }
+
+  get exit() {
+    return !!this.game.raid && this.selection.raid === this.game.raid &&
+      this.choosing('extract', 'audit-reward', 'report-reward')
+  }
+  get controller() {
+    for (let i = this.index; i >= 0; i--) {
+      const side = this.position.active[i].control?.side
+      if (side) return side
+    }
+    return this.game.actionInProgress && this.game.active
+  }
+  get trigger() { return directReactionEvent(this.parent, this.position) }
+  get origin() {
+    const owner = this.parent?.owner
+    return !owner ? 'action' : 'mechanic' in owner ? owner.mechanic : owner.card
+  }
+  get ownChoice() {
+    return !this.child && !!this.position.choice.card && this.position.choice.card === this.source?.id
+  }
+  get paying() { return !!this.funding || this.event === 'payment' }
+  get trash() { return this.event === 'trash' }
+  get damage() { return this.mechanic === 'damage' || this.trash }
+  get tag() { return this.mechanic === 'tag' || this.mechanic === 'mission' || this.event === 'tag' }
+  get draw() { return this.mechanic === 'draw' || this.event === 'draw' }
+  get uninstall() { return this.mechanic === 'uninstall' || this.event === 'payment' }
+  get memory() { return this.choice === 'free-memory' || this.trash }
+  get placed() { return this.event === 'install' || this.choice === 'include-in-breach' }
+  get installing() {
+    return this.mechanic === 'installation' || this.choosing('install-destination', 'install-replacement',
+      'divide-install-discount', 'install-host', 'host-ice', 'trash-for-memory')
+  }
+  get install() { return this.placed || this.installing }
+  get rez() { return this.mechanic === 'rez' || this.event === 'rez' }
+  get agenda() { return this.mechanic === 'agenda' || this.mechanic === 'mission' || this.event === 'score' || this.event === 'steal' }
+  get access() { return this.mechanic === 'access' || this.mechanic === 'access-card' || this.choice === 'access-card' }
+  get breach() { return this.mechanic === 'breach' || this.choice === 'access-order' || this.access }
+  get running() {
+    return this.mechanic === 'run' || this.mechanic === 'encounter' || this.mechanic === 'subroutine' ||
+      this.mechanic === 'breach-server' || this.choosing('pay-run-toll', 'acknowledge-run-cost', 'jack-out')
+  }
+
+  choosing(...names: string[]) { return this.choice !== undefined && names.includes(this.choice) }
+  window(stop: string) {
+    if (this.choice === 'paid-ability') return this.selection.state?.window === stop
+    if (this.mechanic !== 'priority') return false
+    return (this.selection.state?.window ?? this.selection.window) === stop
+  }
+
+  // In shared printed decisions p is the acting piece. In an install,
+  // rez or access transaction p can instead be a different target.
+  get identifiesSource() {
+    return !!this.card || !this.child && !!this.position.choice.card ||
+      this.mechanic === 'card-modes' || this.mechanic === 'psi' || this.mechanic === 'trace' ||
+      this.choosing('card-mode', 'charge', 'draw', 'move-grid', 'advance-installed-card', 'install',
+        'install-corp-card', 'install-top-of-rd', 'place-advancement', 'recycle-card', 'return-to-grip',
+        'run-server', 'second-remote-run', 'spend-power-for-accesses', 'pay-to-avoid-tag', 'bid')
+  }
+
+  // A controlled ability can delegate its final operation to any ordinary
+  // mechanic. A nested printed ability still has to belong to its source.
+  get ability() {
+    if (!this.parent.control) return false
+    // A nested instance must be caused by an intervening operation.
+    // A second copy of the same transaction is never its own child.
+    if ('mechanic' in this.parent.owner && this.mechanic === this.parent.owner.mechanic) {
+      if (this.mechanic === 'trigger') {
+        const source = this.child?.control?.source
+        if (typeof source === 'object' && this.source === source.card &&
+            directReactionEvent(this.parent, this.position) === this.event) return false
+      } else if (this.mechanic === 'play') {
+        if (this.source === this.selection.p) return false
+      } else return false
+    }
+    if (this.source && this.identifiesSource) {
+      const print = this.card ?? (!this.child && this.position.choice.card)
+      if (print && print !== this.source.id) return false
+      if (this.selection.p && this.selection.p !== this.source) return false
+    }
+    return !this.choosing('action', 'mulligan', 'discard-to-hand-size') &&
+      !['turn-start', 'turn-end', 'action-phase', 'opening', 'phase-analysis'].includes(this.mechanic ?? '')
+  }
+}
+
+// Isolated rule tests can stop after one ability. Every position exposed
+// for play must also belong to an actual turn, opening, or click action.
+export function checkPlayable(game: Match) {
+  const position = game.decisionState()
+  const root = new Interruption(game, position, -1)
+  const action = game.actionInProgress
+  const phase = ['opening', 'turn-start', 'action-phase', 'turn-end']
+  const turn = phase.includes(root.mechanic ?? '') || root.choosing('mulligan', 'action', 'discard-to-hand-size')
+  if (turn === !!action) throw Error('Invalid active turn or action')
+  if (position.active.some(({ owner }, i) => i > 0 && 'mechanic' in owner && phase.includes(owner.mechanic)))
+    throw Error('Invalid nested turn')
+  for (let i = 0; i <= position.active.length; i++) {
+    const child = new Interruption(game, position, i - 1)
+    const required = enclosingRule(child)
+    if (required && required !== child.origin) throw Error('Invalid parent for ' + required)
+  }
+  if (!action) return
+  const { kind, target } = action
+  if (kind.startsWith('ability:')) {
+    if (root.card && root.card !== target?.id) throw Error('Invalid action source')
+    return
+  }
+  switch (kind) {
+    case 'event': case 'operation':
+      if ((root.mechanic === 'play' || root.choice === 'variable-cost') && target &&
+          target.card.type === kind && root.selection.p === target) return
+      break
+    case 'install':
+      if (root.install && (!root.installing || root.selection.p === target)) return
+      break
+    case 'credit': if (root.event === 'basicCredit') return; break
+    case 'draw': if (root.draw) return; break
+    case 'purge': if (root.event === 'purge') return; break
+    case 'run': if (root.running) return; break
+    case 'expend': return // The final printed effect can delegate to a shared rule.
+    case 'advance': case 'remove-tag': case 'trash-resource':
+      if (root.mechanic === 'basic-action' && Reflect.get(root.selection, 'kind') === kind ||
+          kind === 'advance' && root.event === 'advance' ||
+          kind === 'remove-tag' && root.event === 'removeTag' ||
+          kind === 'trash-resource' && (root.choice === 'trash-from-hq' || root.trash)) return
+  }
+  throw Error('Invalid action interruption')
+}
+
+// Interruptions with a unique cause cannot be delegated away. Inspect
+// recorded events only, without recomputing their triggers or priority.
+function enclosingRule(edge: Interruption) {
+  if (edge.choice === 'paid-ability' || edge.mechanic === 'priority') {
+    switch (edge.selection.state?.window ?? edge.selection.window) {
+      case 'start-window': return 'turn-start'
+      case 'end-window': return 'turn-end'
+      case 'response': return 'action-phase'
+      case 'encounter-ice': return 'encounter'
+      default: return 'run'
+    }
+  }
+  if (edge.choice === 'prevent-damage' || edge.mechanic === 'damage-prevention') return 'damage'
+  if (edge.choice === 'access-order' || edge.mechanic === 'breach' || edge.access && edge.selection.step)
+    return 'breach-server'
+  switch (edge.event) {
+    case 'beforeDraw': return 'draw'
+    case 'beforeTag': return 'tag'
+    case 'beforeTrace': return 'trace'
+    case 'tag': case 'score': case 'steal': return edge.game.missionActive ? 'mission' : undefined
+    case 'encounter': case 'encounterEnd': case 'bypass': return 'encounter'
+    case 'runStart': case 'runEnd': case 'beforeApproach': case 'approachIce': case 'passIce':
+    case 'approachServer': case 'success': case 'replaceBreach': return 'run'
+  }
+}

@@ -137,6 +137,7 @@ export const agendaCards: Record<string, Definition> = {
     }),
   },
   eminent_domain: {
+    interrupted: (_, child) => child.origin !== 'trigger' || !child.install,
     ...expend((g, p) => eminentDomainHandAbilitiesTarget({ g, p })),
     score: function* (g, p) {
       return yield* eminentDomainScoreConfirm({ g, p })
@@ -170,10 +171,9 @@ const liberationAgendaTakeTarget = ask({ card: 'the_basalt_spire', choose: 'reco
 
 const seeHowTheyRunPsi = psi('see_how_they_run')
 
-const seeHowTheyRunRule = cardRule('see_how_they_run',
-  function* ({ g, p }: CardContext): Flow {
+const seeHowTheyRunRule = cardRule('see_how_they_run', function* ({ g, p }: CardContext): Flow {
     return yield* seeHowTheyRunPsi(g, p)
-  })
+  }, child => child.tag)
 
 const salvoTestingOnScoreConfirm = ask({ card: 'salvo_testing', choose: 'deal-damage' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Do 1 core damage?'), p),
@@ -190,11 +190,10 @@ const stegodonMkIvOnRunStartTarget = ask({ card: 'stegodon_mk_iv', choose: 'dere
     }
   })
 
-const oracleThinktankRule = cardRule('oracle_thinktank',
-  function* ({ g, p }: CardContext): Flow {
+const oracleThinktankRule = cardRule('oracle_thinktank', function* ({ g, p }: CardContext): Flow {
     g.move(p, 'deck')
     g.shuffle('corp')
-  })
+  }, child => child.event === 'removeTag')
 
 const lightningLaboratoryOnRunStartConfirm = ask({ card: 'lightning_laboratory', choose: 'rez-ice-for-agenda-counter' },
   ({ g, p }: { g: Game; p: Piece; server: string }) => g.yes('corp', msg('Spend 1 counter to rez up to 2 ice for free? Derez 2 here at turn end.'), p, 'optional'),
@@ -222,7 +221,7 @@ const laboratoryDerez = selectCards('lightning_laboratory',
   }, 'derez-ice')
 
 type Laboratory = { g: Game; p: Piece; picked: Piece[] }
-const lightningLaboratoryRule = cardRule('lightning_laboratory', derezLaboratoryIce)
+const lightningLaboratoryRule = cardRule('lightning_laboratory', derezLaboratoryIce, child => child.event === 'derez')
 function* derezLaboratoryIce(data: Laboratory): Flow {
   const ice = data.picked.shift()
   if (ice) return yield* lightningLaboratoryRule.resolve(data, derez(data.g, ice))
@@ -251,10 +250,9 @@ const sisyphusTrashTarget = ask({ card: 'sisyphus_protocol', choose: 'trash-from
     return yield* sisyphusProtocolRule.resolve(data, data.g.trash(q!))
   })
 
-const sisyphusProtocolRule = cardRule('sisyphus_protocol',
-  function* ({ g, t }: Reencounter): Flow {
+const sisyphusProtocolRule = cardRule('sisyphus_protocol', function* ({ g, t }: Reencounter): Flow {
   if (t?.rezzed) return yield* g.encounterIce(t)
-})
+}, child => child.pays('corp', undefined, 1) || child.trash)
 
 const stokeRevealConfirm = ask({ card: 'stoke_the_embers', choose: 'reveal-installed-agenda' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Reveal Stoke the Embers?'), p),
@@ -280,7 +278,7 @@ const stokeTheEmbersRule = cardRule('stoke_the_embers', function* (state: StokeT
       return
     }
   }
-})
+}, { owns: child => child.choice === 'advance-installed-card' })
 
 const basaltRecoverConfirm = ask({ card: 'the_basalt_spire', choose: 'recover-card' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Recover a card?'), p),
@@ -316,10 +314,9 @@ const eminentDomainScoreConfirm = ask({ card: 'eminent_domain', choose: 'search-
     }
   })
 
-const theBasaltSpireRule = cardRule('the_basalt_spire',
-  function* ({ g, p }: CardContext): Flow {
+const theBasaltSpireRule = cardRule('the_basalt_spire', function* ({ g, p }: CardContext): Flow {
     yield* take(g, p)
-  })
+  }, child => child.trash)
 
 function* liberationAgendaBruiseAfterPsiDifferent({ g, p }: CardContext, different: boolean): Flow {
   yield* g.damage(bruiseDamage, different ? 'core' : 'net', p)
@@ -327,7 +324,7 @@ function* liberationAgendaBruiseAfterPsiDifferent({ g, p }: CardContext, differe
 
 const stegodonMkIvRule = cardRule('stegodon_mk_iv', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.gainFrom(p, 1)
-})
+}, child => child.event === 'derez')
 
 const laboratoryRez = selectCards('lightning_laboratory',
   ({ g, p }: CardContext) => ({
@@ -340,10 +337,9 @@ const laboratoryRez = selectCards('lightning_laboratory',
     yield* g.rezFreeGroup(picked)
   }, 'rez-ice')
 
-const kingmakingRule = cardRule('kingmaking',
-  function* ({ g, p }: CardContext): Flow {
+const kingmakingRule = cardRule('kingmaking', function* ({ g, p }: CardContext): Flow {
     return yield* kingmakingScoreTarget({ g, p })
-  })
+  }, child => child.draw)
 
 const eminentDomainScoreTarget = ask({ card: 'eminent_domain', choose: 'install-from-rd' },
   ({ g, p }: CardContext) => g.pick(

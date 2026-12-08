@@ -34,18 +34,18 @@ export async function checkLine(m: Match, line: Step[]) {
     }
     return result
   }
-  // Only genuinely pre-semantic recordings can lack an engine. A missing
-  // digest in a compact v2 position must never silently shorten preflight.
+  // Trim only a recording-only suffix. Every parent of a playable v2
+  // position must be verified. Decode those rows once in restoreGame.
+  while (!scope.live && path.length && legacyPlaybackOnly(unpack(path.at(-1)!))) path.pop()
   const rows = new Map<number, Step>()
   let head: number | undefined
   for (const step of path) {
-    if (!scope.live && legacyPlaybackOnly(unpack(step))) continue
     check(step.parent === (head ?? -1))
     rows.set(step.rev, step)
     head = step.rev
   }
   if (head === undefined) return
-  const game = await restoreGame({ ...m, head }, [...rows.values()], async () => rows, { verifyAll: true })
+  const game = await restoreGame({ ...m, head }, path, async () => rows, { verifyAll: true })
   return game.reissuedMenu ? 'refreshed' : 'unchanged'
 }
 

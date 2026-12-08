@@ -2,6 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { pathToFileURL } from 'node:url'
 import type pg from 'pg'
 import { compactFrame, restoreFrame } from '../engine/recordedMessages.ts'
+import { checkPlayable } from '../engine/interruption.ts'
 import { validPlaybackMove } from '../engine/playbackMove.ts'
 import type { Side } from '../types.ts'
 import { releaseNumber, version } from '../version.ts'
@@ -16,7 +17,10 @@ import { historicalMove } from './historicalMove.ts'
 import { promoteDecision } from './promoteReplays.ts'
 import { branchPath } from './history.ts'
 import { playableHistory, type Match } from './model.ts'
-import { deal, legacyPlaybackOnly, moveFrom, restoreOffer, restorePosition, type Move, type Recording } from './recording.ts'
+import {
+  checkLegacyOffer, deal, legacyPlaybackOnly, moveFrom, restoreLegacyOrder, restoreOffer, restorePosition,
+  type Move, type Recording,
+} from './recording.ts'
 import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 
 type Row = {
@@ -81,7 +85,9 @@ function replay(m: Match, prior: Parent | undefined, fork: boolean, side: Row['s
     if (fork) game.copyLegacyAnswers(prior.game)
     try { game.resume(side, move.input) } catch { return }
   }
-  if (game.winner === record.frame.corp.winner && game.matchesRecoveryDigest(record.digest)) return game
+  if (game.winner !== record.frame.corp.winner) return
+  restoreLegacyOrder(game, record.frame)
+  if (game.matchesRecoveryDigest(record.digest)) return game
 }
 
 async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof totals>) {
@@ -107,6 +113,7 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
   for (const row of rows) {
     const { rev, parent } = row
     const protectedRow = scope && path.has(rev)
+    const playable = protectedRow && scope.includes(rev)
     const prior = parents.get(parent)
     if (rev < 0 || (rev ? !prior || parent >= rev : parent !== -1))
       throw Error('Invalid recording ancestry')
@@ -131,7 +138,7 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
       // Reading the recorded board verifies the row, even for an archive
       // that can never return to play. A terminal head has no open decision.
       const winner = base.boards.corp.winner
-      if (protectedRow && scope.includes(rev) && (scope.live || !base.state.playbackOnly)) {
+      if (playable && (scope.live || !base.state.playbackOnly)) {
         const game = restoreOffer(base, match, stored)
         checkProgress(base, game)
       }
@@ -160,6 +167,10 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
     if (protectedRow && (scope.live || !historical) &&
         (!game || game.winner !== (rev === match.head ? match.winner : undefined)))
       throw Error('Cannot verify live save, rewind target or recorded result')
+    if (playable && game) {
+      checkPlayable(game)
+      checkLegacyOffer(game, record)
+    }
     const recordedOnly = !game && !record.frame.corp.winner
     if (recordedOnly) playbackOnly++
     const { bytes, base: expected } = archiveStep(record, playback, rev, prior?.base, game,
@@ -178,6 +189,7 @@ async function plan(snapshot: Snapshot, rows: Row[], stats: ReturnType<typeof to
       // Compare live controls and hidden state against the verified legacy
       // execution. Historical board facts may legitimately differ by build.
       restored = restorePosition(base, match)
+      if (playable) checkPlayable(restored)
       checkProgress(base, restored)
       restored.copyLegacyAnswers(game)
       const current = currentOffer(game, match)

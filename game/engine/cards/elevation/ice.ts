@@ -146,7 +146,10 @@ const mycowebChooseSubroutineTarget = ask({ card: 'mycoweb', choose: 'ice-for-su
 const empiricistRule = cardRule('empiricist', function* ({ g, p, arrow }: CardContext & { arrow: 1 | 2 }): Flow {
   if (arrow === 1) return yield* empiricistReturnCardTarget({ g, p })
   return yield* g.tag(1)
-})
+}, child =>
+  child.draw ? { arrow: 1 } :
+  child.damage ? { arrow: 2 } :
+  false)
 
 const mycowebInstallTarget = ask({ card: 'mycoweb', choose: 'install-ice-from-archives' },
   ({ g, p }: CardContext) => g.pick(
@@ -231,12 +234,11 @@ const empiricistReturnCardTarget = ask({ card: 'empiricist', choose: 'hq-card-fo
     if (q) g.move(q, 'deck')
   })
 
-const biawakRule = cardRule('biawak',
-  function* ({ cost }: { cost: number }): Flow<number> {
+const biawakRule = cardRule('biawak', function* ({ cost }: { cost: number }): Flow<number> {
     const reduced = Math.max(0, cost - 10)
     publish({ kind: 'rez-quote', cost: reduced })
     return reduced
-  })
+  }, child => child.event === 'forfeit')
 
 const trashOrEndNoTargetChoice = ask({ card: 'biawak', choose: 'end-run-or-decline-trash' },
   ({ g, p, type }: { g: Game; p: Piece; type: 'program' | 'resource' }) => g.choose(

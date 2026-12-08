@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import type { TestContext } from 'node:test'
 import { deflateSync } from 'node:zlib'
 import pg, { type Client } from 'pg'
 import { compactFrame } from '../../engine/recordedMessages.ts'
+import { stateDelta } from '../../engine/stateDelta.ts'
+import { expandArchive, readStored, verifyPosition, type ArchiveBase } from '../../server/boardStorage.ts'
 import { matchHistory } from '../../server/history.ts'
+import type { ResolutionState } from '../../server/obligations.ts'
 import type { Match } from '../../server/model.ts'
-import { deal, moveFrom } from '../../server/recording.ts'
+import { deal, moveFrom, type Step } from '../../server/recording.ts'
 import { registerRecordingReader } from '../../server/recordingRollout.ts'
 import type { Frame } from '../../types.ts'
 import { version } from '../../version.ts'
@@ -44,4 +48,25 @@ export async function getV2Head(db: Client, match: string, rev: number) {
 export async function storeV2Head(db: Client, match: string, rev: number) {
   const bytes = await getV2Head(db, match, rev)
   await db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [match, rev, bytes])
+}
+
+// Simulate a historical writer with a rule error. Preserve the real offer
+// and give the changed row a valid checksum so only domain checks catch it.
+export function withHistoricalResolution(
+  step: Pick<Step, 'rev' | 'frame'>, prior: ArchiveBase | undefined, change: (resolution: ResolutionState) => void,
+) {
+  const saved = readStored(step.frame)
+  const state = structuredClone(expandArchive(saved, step.rev, prior).state)
+  change(state.engine!.resolution)
+  const { hash, delta, ...header } = saved
+  const canonical = JSON.stringify({ ...header, rev: step.rev, state }, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value)
+  saved.hash = createHash('sha256').update(canonical).digest('base64url')
+  saved.delta = stateDelta(prior?.state, state)
+  const bytes = Buffer.concat([step.frame.subarray(0, 3), deflateSync(JSON.stringify(saved))])
+  const changed = readStored(bytes)
+  const base = expandArchive(changed, step.rev, prior)
+  verifyPosition(base, changed)
+  return { bytes, base }
 }

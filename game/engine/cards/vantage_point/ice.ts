@@ -270,7 +270,10 @@ const knowledgeSeekerRule = cardRule('knowledge_seeker', function* (state: Knowl
       return
     }
   }
-}, undefined, (state, event) => {
+}, child =>
+  child.event === 'purge' ? { action: 'purge' } :
+  child.choice === 'arrange-rd' ? { action: 'arrange' } :
+  false, undefined, (state, event) => {
   if (state.action === 'arrange' && event.kind === 'ordered') state.ordered = event.cards
 })
 
@@ -287,7 +290,10 @@ type Vicsek = { g: Game; arrow: 1; amount: number } | (CardContext & { arrow: 2 
 const vicsekRule = cardRule('vicsek', function* (state: Vicsek): Flow {
   if (state.arrow === 1) return yield* state.g.tag(state.amount)
   return yield* state.g.trash(state.p)
-})
+}, child =>
+  child.damage ? { arrow: 1 } :
+  child.tag ? { arrow: 2 } :
+  false)
 
 const letheCard = ask({ card: 'lethe', choose: 'move-from-archives-to-rd' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Move a card from Archives to R&D'), g.corp.discard, true, p),
@@ -299,7 +305,7 @@ const letheCard = ask({ card: 'lethe', choose: 'move-from-archives-to-rd' },
 
 const eventHorizonRule = cardRule('event_horizon', function* ({ g }: { g: Game }): Flow {
   g.endRun()
-})
+}, child => child.trash)
 
 const letheDestination = ask({ card: 'lethe', choose: 'top-or-bottom-of-rd' },
   ({ g, p }: { g: Game; p: Piece; q: Piece }) => g.choose(

@@ -1,4 +1,5 @@
-import { reply, domainQuestion, mechanic } from './effects.ts'
+import { reply, domainQuestion, mechanic, type Position } from './effects.ts'
+import type { Interruption } from './interruption.ts'
 import type { CascadeRow } from '../types.ts'
 import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -7,9 +8,9 @@ import type { Match } from './match.ts'
 import { def, encounterAbility, sub, title } from './pieces.ts'
 import { passIce } from './run.ts'
 import { bag, offRun } from './state.ts'
-import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
+import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub, subroutineDefinitions } from './encounterSubs.ts'
 import { isVisible } from './projection.ts'
-import type { Resolution } from './cascades.ts'
+import type { LiveCascadeRow, Resolution } from './cascades.ts'
 
 export function subs(g: Game, ice: Piece) {
   const base = iceSubs(g, ice)
@@ -127,7 +128,7 @@ function* finishBreak({ g, r, p, creditsPaid, indices }: Breaking): Flow {
   return yield* emitBreak({ g, r, p, full })
 }
 
-const breakEvent = mechanic('subroutine-break', emitBreak)
+const breakEvent = mechanic('subroutine-break', emitBreak, child => child.choosing('active-player-draw', 'inactive-player-draw') || child.draw || child.trash || child.paying)
 function* emitBreak({ g, r, p, full }: { g: Match; r: Run; p: Piece; full: boolean }): Flow {
   if (full) {
     return yield* g.triggers({
@@ -150,11 +151,107 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Encoun
   const resolution = encounter?.cascade ?? standalone
   const row = resolution?.resolve(s, instruction, r?.ice === ice ? r.flags.noEtr : undefined)
   const ability = g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, { row, blocksSpend, added })
-  const fired = encounter ? { ...encounter, row } : { g, standaloneIce: ice, standalone, row }
+  const arrow = row ? { row } : { instruction }
+  const fired = encounter ? { ...encounter, ...arrow } : { g, standaloneIce: ice, standalone, ...arrow }
   return yield* firing.resolve(fired, ability)
 }
 
-type Fired = Encounter & { standaloneIce?: Piece; standalone?: Resolution; row?: CascadeRow }
+type Fired = Encounter & { standaloneIce?: Piece; standalone?: Resolution; row?: CascadeRow; instruction?: Subroutine }
+
+let definitions: ReturnType<typeof subroutineDefinitions> | undefined
+
+// A copied or granted arrow is identified by the rule that supplied it,
+// independently of the ice that fired it. Never rebuild the list of subs.
+function checkFired(child: Interruption, state: Fired) {
+  const { row, instruction, standaloneIce, standalone, cascade } = state
+  if (!!row === !!instruction || standalone && !standaloneIce || cascade && standaloneIce) return false
+  const view = (standalone ?? cascade)?.view
+  if (!!view !== !!row || view && (view.complete || !view.rows.includes(row!) || row!.status !== 'resolving' ||
+      !!view.standalone !== !!standaloneIce)) return false
+  const fired = instruction ?? (row as LiveCascadeRow).instruction
+  const ref = (definitions ??= subroutineDefinitions()).get(fired instanceof EncounterRow ? fired.instruction : fired)
+  if (!ref) return false
+  const [print, arrow] = ref
+  const { control } = child.parent
+  if (!control) {
+    // A pending run stop has already left the ability's control.
+    const stop = child.child?.state as { event?: string; row?: CascadeRow; source?: Piece } | undefined
+    return child.mechanic === 'run-interrupt' && stop?.event === 'wouldEndRun' && stop.row === row &&
+      (!standaloneIce || stop.source === standaloneIce) && (!view || view.ice.id === stop.source?.id)
+  }
+  const source = control.source
+  if (!control.subroutine || control.side !== 'corp' || typeof source !== 'object' ||
+      standaloneIce && source.card !== standaloneIce ||
+      view && (view.ice.id !== source.card.id || source.slot && view.ice.uid !== source.slot)) return false
+  if (child.card && (child.card !== print || child.selection.p && child.selection.p !== source.card)) return false
+  if (child.mechanic === 'subroutine') {
+    const nested = child.child!.state as Fired
+    return print === 'mycoweb' && (arrow === 3 || arrow === 4) && !!nested.standaloneIce &&
+      nested.standaloneIce !== source.card
+  }
+  if (child.choice === 'pay-ice-toll')
+    return child.position.choice.card === print && child.position.choice.ordinal === arrow && child.selection.p === source.card
+  if (child.mechanic === 'ice-trash-cost')
+    return print === 'boto' && arrow !== 1 && Reflect.get(child.selection, 'print') === print && child.selection.p === source.card
+  if (child.mechanic === 'trace' || child.choice === 'bid' && child.position.choice.contest === 'trace') {
+    const origin = Reflect.get(child.selection, 'origin')
+    const number = print === 'winchester' ? [null, 'trash-program', 'trash-hardware', 'end-run'].indexOf(String(arrow)) : arrow
+    return origin?.print === print && origin.arrow === number && child.selection.p === source.card
+  }
+
+  // Compound arrows must own their unfinished consequence. A tail effect
+  // can run directly once that obligation has been discharged.
+  const owned = child.card === print
+  const numbered = owned && Reflect.get(child.selection, 'arrow') === arrow
+  switch (print) {
+    case 'tyr': return arrow === 2 ? numbered : arrow === 1 && child.damage
+    case 'tributary':
+      if (arrow === 1) return numbered || child.install ||
+        child.choosing('install-ice-from-hq', 'different-server') && child.selection.p === source.card
+      break
+    case 'empiricist':
+      if (arrow === 1) return numbered || child.choice === 'hq-card-for-top-of-rd' && child.selection.p === source.card
+      if (arrow === 2) return numbered || child.tag
+      break
+    case 'vicsek': return numbered || (arrow === 1 ? child.tag : child.trash)
+    case 'diviner': return arrow === 1 && owned
+    case 'karuna':
+      if (arrow === 1) return owned || child.choice === 'jack-out' && child.selection.p === source.card ||
+        child.mechanic === 'run-interrupt' && Reflect.get(child.selection, 'event') === 'jackOut'
+      break
+    case 'knowledge_seeker': return arrow === 2 && owned && Reflect.get(child.selection, 'action') === 'arrange'
+    case 'stick_and_poke': return owned || child.draw
+    case 'saisentan': return owned
+  }
+  if (child.choice && child.position.choice.card) {
+    if (child.position.choice.card !== print) return false
+    if (child.choice === 'trash-to-continue-run') return Reflect.get(child.selection, 'ice') === source.card
+    return !child.selection.p || child.selection.p === source.card
+  }
+  return !child.card && child.ability
+}
+
+// Compare open public rows with their private owners in causal order.
+// A dropped outer owner cannot be detected by inspecting its child alone.
+export function validateFiredParents(game: Match, { active }: Position) {
+  const open = game.cascades.pending
+  let seen = 0
+  for (const [index, { owner, state }] of active.entries()) {
+    if ('mechanic' in owner) {
+      if (owner.mechanic !== 'subroutine' && owner.mechanic !== 'encounter') continue
+      const { row, standalone, cascade } = state as Fired
+      const resolution = standalone ?? cascade
+      if (resolution && (open[seen++] !== resolution.view || !resolution.matches(row)))
+        throw Error('Invalid firing subroutine order or status')
+    } else if (['tyr', 'tributary', 'empiricist', 'vicsek', 'diviner', 'karuna', 'stick_and_poke', 'saisentan'].includes(owner.card) ||
+        owner.card === 'knowledge_seeker' && Reflect.get(state, 'action') === 'arrange') {
+      const parent = active[index - 1]?.owner
+      if (!parent || !('mechanic' in parent) || parent.mechanic !== 'subroutine')
+        throw Error('Missing firing subroutine')
+    }
+  }
+  if (seen !== open.length) throw Error('Missing firing subroutine')
+}
 
 function closeInstruction({ g, standalone, cascade, row }: Fired, aborted: boolean) {
   // Lethal damage still leaves its consequence in the public cascade.
@@ -171,9 +268,9 @@ const firing = mechanic('subroutine', function* (data: Fired): Flow {
   closeInstruction(data, false)
   if (g.run) g.run.flags.resolved = (g.run.flags.resolved || 0) + 1
   if (data.standaloneIce) return yield* g.emit('fire', data.standaloneIce)
-  const { standaloneIce, standalone, row, ...encounter } = data
+  const { standaloneIce, standalone, row, instruction, ...encounter } = data
   return yield* encounterTiming.resolve({ ...encounter, event: 'fire' }, g.emit('fire', g.run!.ice!))
-}, (data, aborted) => {
+}, (child, state) => checkFired(child, state), (data, aborted) => {
   if (aborted) closeInstruction(data, true)
 })
 
@@ -240,7 +337,8 @@ const encounterTiming = mechanic('encounter', function* (state: EncounterProgres
     case 'bypass': return yield* finishEncounter(encounter)
     case 'encounterEnd': return yield* leaveEncounter(encounter)
   }
-}, ({ g, cascade }, aborted) => {
+}, (child, state) =>
+  'window' in state ? child.window(state.window) : child.event === state.event, ({ g, cascade }, aborted) => {
   if (aborted) g.cascades.finish(cascade)
 })
 

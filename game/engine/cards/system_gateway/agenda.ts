@@ -62,10 +62,9 @@ const sendAMessageIce = ask({ card: 'send_a_message', choose: 'rez-ice-for-free'
     if (t) yield* g.rez(t, Infinity)
   })
 
-const longevitySerumRule = cardRule('longevity_serum',
-  function* ({ g, p }: CardContext): Flow {
+const longevitySerumRule = cardRule('longevity_serum', function* ({ g, p }: CardContext): Flow {
     yield* serumRecycle({ g, p })
-  })
+  }, { owns: child => child.choice === 'trash-from-hand' || child.trash })
 
 const superconductingHubDraw = ask({ card: 'superconducting_hub', choose: 'draw' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Draw {0} cards?', 2), p, 'draw'),

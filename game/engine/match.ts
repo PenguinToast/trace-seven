@@ -40,7 +40,10 @@ import {
   type Ability, type Offer, type Position, abilityFlow, mechanic, answerQuestion, ask,
   domainQuestion, publish, isolatedPhase, isolatedSeat, offer, positionAt, reply,
 } from './effects.ts'
-import { actionKind, basics, paidAbilities, sameAbility, windowAbilities } from './actions.ts'
+import {
+  actionKind, basics, paidAbilities, sameAbility, windowAbilities, checkActivation,
+  paidOrigin, priorityOrigin, type PriorityOrigin, type PaidOrigin,
+} from './actions.ts'
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
 import { turnPassQuote, type TurnPasses } from './turnPass.ts'
@@ -110,7 +113,7 @@ type PlayResolution =
 type PriorityResolution =
   | { state: PriorityWindow; run?: Run; interrupt: 'payment' }
   | PriorityWindow & { interrupt: 'fullBreak' }
-  | { state: PriorityWindow; quick: boolean; hardware: boolean; interrupt: 'ability' }
+  | { state: PriorityWindow; hardware?: true; interrupt: PriorityOrigin }
   | PriorityWindow & { interrupt: 'usedHardware' }
   | PriorityWindow & { interrupt: 'end-run' }
 type OpeningResolution =
@@ -126,7 +129,7 @@ type ActionPhaseResolution =
   | Table & { timing: 'payment' }
   | Table & { timing: 'response'; combined: boolean }
   | Table & { timing: 'action' }
-  | Table & { timing: 'paid-ability' }
+  | Table & { timing: PaidOrigin }
   | Table & { timing: 'memory' }
   | Table & { timing: 'heist' }
   | Table & { timing: 'actionEnd' }
@@ -152,6 +155,7 @@ type CardEffect = Table & { p: Piece }
 type Prevention = Table & {
   type: DamageType; pending: Map<Piece, Piece['marks']>; asked: Set<Piece>; side: Side; passes: number
 }
+type PreventionOffer = Prevention & { offered: Piece[] }
 type Damage = Table & {
   type: DamageType; previous: number; formula?: DamageFormula; origin?: Parameters<Transcript['damage']>[3]
 }
@@ -190,7 +194,7 @@ type PriorityMenu = {
   allPumps?: true
   pause?: { reason: NonNullable<Decision['pause']>['reason']; ability?: PaidAbility }
 }
-type PriorityPlay = { resolve: Flow; quick: boolean; hardware: boolean }
+type PriorityPlay = { resolve: Flow; origin: PriorityOrigin; hardware?: true }
 const Halt = Symbol('result')
 export { InvalidInstall }
 // Offline analysis starts at an action window, without a puzzle objective.
@@ -225,6 +229,7 @@ export class Match implements Game {
   private policies: Record<Side, Policies> = { corp: {}, runner: {} }
   private holds = { corp: false, runner: false }
   private declinedDuringBreak?: Set<string>
+  get hasBreakPlan() { return !!this.declinedDuringBreak }
   private selectedBreak?: () => Flow
   blockedIceSubtypes?: Set<string>
   turnChoices?: Game['turnChoices']
@@ -260,6 +265,8 @@ export class Match implements Game {
   get privateAccess() { return this.accessing?.audience === 'runner' }
   private mission?: Mission
   private heist?: HeistRules
+  get missionActive() { return !!this.mission }
+  get raid() { return this.heist }
   get heistEffects() { return this.heist?.effects }
   private objective?: Objective
   private accessedRoot?: string
@@ -809,7 +816,7 @@ export class Match implements Game {
         return yield* g.triggers(window)
       }
     }
-  })
+  }, (child, state) => state.cause === 'cost' ? child.event === 'payment' : child.draw)
   private *resolveWindow(window: ReactionWindow): Flow {
     if (++this.transitions > 512) throw Error('Excessive simultaneous ability resolutions · ' + window.event)
     return yield* resolveReactions(this, window, this.delayed)
@@ -992,7 +999,7 @@ export class Match implements Game {
         return yield* g.settleUninstall()
       }
     }
-  })
+  }, (child, state) => state.removal === 'hosted' ? child.trash : child.memory)
   private *checkUninstall(p: Piece): Flow {
     if (def(p).mod?.mu)
       return yield* Match.uninstallResolution.resolve({ g: this, removal: 'memory' }, enforceMemory(this))
@@ -1141,7 +1148,7 @@ export class Match implements Game {
         return yield* g.takeDraw(side, n)
       }
     }
-  })
+  }, child => child.event === 'beforeDraw')
   private exhausted(n: number): never {
     this.failedDraw = n
     this.finish('runner', 'exhaustion')
@@ -1183,16 +1190,18 @@ export class Match implements Game {
     while (state.passes < 2 && this.flags['damage:' + type] > 0) {
       const sources = this.preventionSources(state)
       if (sources.length === 1) return yield* this.applyPrevention(state, sources[0])
-      if (sources.length > 1) return yield* Match.choosePrevention(state)
+      if (sources.length > 1) return yield* Match.choosePrevention({ ...state, offered: sources })
       state.passes++
       state.side = other(state.side)
       asked.clear()
     }
   }
   private static readonly preventionPicked = reply(
-    (state: Prevention, p: Piece | undefined) => state.g.applyPrevention(state, p!))
+    ({ offered, ...state }: PreventionOffer, p: Piece | undefined) => state.g.applyPrevention(state, p!))
+  // Keep the actual offer until it is answered. A later priority pass can
+  // use updated prevention rules, but a read must never match them again.
   private static readonly choosePrevention = ask({ choose: 'prevent-damage' },
-    (state: Prevention) => state.g.pick(state.side, msg('Which damage prevention first?'), state.g.preventionSources(state)),
+    ({ g, side, offered }: PreventionOffer) => g.pick(side, msg('Which damage prevention first?'), offered),
     Match.preventionPicked)
   private *applyPrevention(state: Prevention, p: Piece): Flow {
     state.asked.add(p)
@@ -1215,7 +1224,8 @@ export class Match implements Game {
         g.check()
       }
       return g.offerPrevention(state)
-    })
+    }, (child, { state, p, before }) => before > 0 && state.asked.has(p) &&
+      child.source === p && child.parent.control?.side === state.side && child.ability)
   // Access can expose a facedown card to the Runner. The Corp cannot
   // see an unrevealed R&D access, even though it owns the card.
   sourceAudience(p: Piece): Side | 'omni' | undefined {
@@ -1250,7 +1260,9 @@ export class Match implements Game {
     this.incoming = { type, amount: n, id: origin?.id, audience }
     return yield* Match.damageResolution.resolve({ ...data, outer }, this.preventDamage(type))
   }
-  private static readonly damageResolution = mechanic('damage', (data: Damage & { outer?: Match['incoming'] }) => data.g.sufferDamage(data, false),
+  private static readonly damageResolution = mechanic('damage', (data: Damage & { outer?: Match['incoming'] }) => data.g.sufferDamage(data, false), (child, data) =>
+    child.choice === 'prevent-damage' ? Reflect.get(child.selection, 'type') === data.type :
+    child.mechanic === 'damage-prevention' && child.selection.state?.type === data.type,
     ({ g, outer }) => { g.incoming = outer })
   private *sufferDamage({ type, previous, origin, formula }: Damage, cost: boolean): Flow {
     const key = 'damage:' + type
@@ -1286,7 +1298,7 @@ export class Match implements Game {
     if (asCost) return yield* this.takeTags(source, announcedBy)
     return yield* Match.tagResolution.resolve({ g: this, source, announcedBy }, this.emit('beforeTag'))
   }
-  private static readonly tagResolution = mechanic('tag', ({ g, source, announcedBy }: Table & { source?: Piece; announcedBy?: Piece }) => g.takeTags(source, announcedBy))
+  private static readonly tagResolution = mechanic('tag', ({ g, source, announcedBy }: Table & { source?: Piece; announcedBy?: Piece }) => g.takeTags(source, announcedBy), child => child.event === 'beforeTag')
   private *takeTags(source?: Piece, announcedBy?: Piece): Flow {
     const n = this.flags.incomingTags
     if (n <= 0) return
@@ -1301,7 +1313,7 @@ export class Match implements Game {
     if (!this.mission) return yield* this.emit('tag', source)
     return yield* Match.missionResolution.resolve({ g: this }, this.emit('tag', source))
   }
-  private static readonly missionResolution = mechanic('mission', function* ({ g }: Table): Flow { g.mission?.resolve(g) });
+  private static readonly missionResolution = mechanic('mission', function* ({ g }: Table): Flow { g.mission?.resolve(g) }, child => child.event === 'tag' || child.event === 'score' || child.event === 'steal');
   *removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow {
     n = Math.min(n, this.runner.tags)
     if (n <= 0) return
@@ -1327,6 +1339,10 @@ export class Match implements Game {
     this.resources.record('corp', 'badPub', n, source && this.resources.card(source))
     this.log(L.corp(L.text(n > 0 ? 'Corp takes {counter}' : 'Corp removes {counter}',
       { counter: L.text('{n} bad publicity', { n: Math.abs(n) }) }), ...this.resources.attribution(source)))
+  }
+  // Only taking bad publicity opens a reaction window.
+  removeBadPublicity(n: number) {
+    if (n > 0) this.changeBadPublicity(-n)
   }
   *badPublicity(n: number): Flow {
     this.changeBadPublicity(n)
@@ -1382,7 +1398,10 @@ export class Match implements Game {
         return yield* g.agendaReactions(p, 'steal')
       }
     }
-  })
+  }, (child, state) =>
+    state.claiming === 'beforeScore' ? child.event === 'beforeScore' :
+    state.claiming === 'cost' ? child.ability :
+    state.claiming === 'heist' ? child.mechanic === 'backup' || child.draw : child.uninstall)
   private *agendaCost(p: Piece, side: Side, ignoreCosts: boolean): Flow {
     const score = side === 'corp'
     const counters = p.counters.advancement ?? 0
@@ -1559,7 +1578,10 @@ export class Match implements Game {
         return
       }
     }
-  })
+  }, (child, state) =>
+    state.playing === 'ability' || state.playing === 'additional-cost' ? child.ability :
+    state.playing === 'credits' ? child.paying :
+    state.playing === 'discard' ? child.trash : child.event === state.playing)
 
   private *finishOperationCost(data: Operation & { origin: string }): Flow {
     return yield* Match.playResolution.resolve({ ...data, playing: 'payment' }, this.payments.finishPlayCost(this))
@@ -1800,7 +1822,7 @@ export class Match implements Game {
         const { interrupt: _, ...state } = progress
         return yield* state.g.priority(state)
       }
-      case 'ability': {
+      case 'paid-ability': case 'score': case 'rez': case 'break': case 'planned-break': case 'pump': case 'stealth': {
         const { state, hardware } = progress
         if (hardware && state.g.run)
           return yield* Match.priorityResolution.resolve({ ...state, interrupt: 'usedHardware' }, state.g.emit('usedHardware'))
@@ -1817,8 +1839,13 @@ export class Match implements Game {
         return yield* state.g.priority(state)
       }
     }
+  }, (child, state) => {
+    if ('state' in state && state.interrupt !== 'payment')
+      return !!state.hardware === (child.source?.card.type === 'hardware') &&
+        checkActivation(child, state.state.side, state.interrupt)
+    return state.interrupt === 'end-run' ? child.mechanic === 'run-interrupt' : child.event === state.interrupt
   }, (progress) => {
-    if (progress.interrupt === 'ability' && progress.quick) progress.state.g.declinedDuringBreak = undefined
+    if (progress.interrupt === 'planned-break') progress.state.g.declinedDuringBreak = undefined
   })
 
   private *offerPriority(state: PriorityWindow, r?: Run): Flow<'combine' | undefined> {
@@ -1865,8 +1892,8 @@ export class Match implements Game {
     }
     state.runnerPassed = state.untouched = false
     if (state.offer) state.offer.declined = undefined
-    if (play.quick) this.declinedDuringBreak = new Set()
-    return yield* Match.priorityResolution.resolve({ state, quick: play.quick, hardware: play.hardware, interrupt: 'ability' }, play.resolve)
+    if (play.origin === 'planned-break') this.declinedDuringBreak = new Set()
+    return yield* Match.priorityResolution.resolve({ state, hardware: play.hardware, interrupt: play.origin }, play.resolve)
   }
 
   private *checkPriorityRun(state: PriorityWindow): Flow<'combine' | undefined> {
@@ -2026,8 +2053,8 @@ export class Match implements Game {
     this.selectedBreak = undefined
     return {
       resolve: this.controlled(side, exec, o[sourcePiece] ?? this.rig.find(p => p.uid === o.card)),
-      quick,
-      hardware: !!o.id && cards[o.id]?.type === 'hardware',
+      origin: priorityOrigin(o, quick),
+      hardware: o.id && cards[o.id]?.type === 'hardware' ? true : undefined,
     }
   }
   private *opening(setup?: MissionSetup): Flow {
@@ -2067,7 +2094,7 @@ export class Match implements Game {
         return yield* g.startTurn()
       }
     }
-  })
+  }, (child, state) => state.deal === 'setup' ? child.event === 'setup' : child.draw)
   private static readonly redraw = reply(function* (data: Mulligan, reset: number): Flow {
     const { g, side, fixed } = data
     if (!reset) {
@@ -2155,7 +2182,11 @@ export class Match implements Game {
         return yield* g.playActions()
       }
     }
-  })
+  }, (child, state) =>
+    state.timing === 'heist' ? child.exit :
+    state.timing === 'start-window' ? child.window(state.timing) :
+    state.timing === 'mandatory-draw' ? child.draw :
+    child.event === state.timing)
 
   private *match(setup?: MissionSetup, analysis?: AnalysisPosition): Flow {
     const position = analysis?.position ?? this.objective?.position
@@ -2228,7 +2259,7 @@ export class Match implements Game {
       case 'action': {
         return yield* Match.checkMemory({ g: progress.g })
       }
-      case 'paid-ability': {
+      case 'paid-ability': case 'score': case 'rez': {
         return yield* Match.checkMemory({ g: progress.g })
       }
       case 'memory': {
@@ -2247,7 +2278,13 @@ export class Match implements Game {
         return yield* g.discardPhase(g.active)
       }
     }
-  }, undefined, (progress, event) => {
+  }, (child, state) =>
+    state.timing === 'heist' ? child.exit :
+    state.timing === 'paid-ability' || state.timing === 'score' || state.timing === 'rez'
+      ? checkActivation(child, state.g.active, state.timing) :
+    state.timing === 'memory' ? child.memory :
+    state.timing === 'response' ? child.window('response') || child.choice === 'action' :
+    child.event === state.timing, undefined, (progress, event) => {
     if (progress.timing === 'response' && event.kind === 'combined-window') progress.combined = true
   })
 
@@ -2291,7 +2328,7 @@ export class Match implements Game {
       const source = o[sourcePiece] ?? basicSource(o.kind) ?? target ??
         pl.discard.find(p => p.uid === o.card) ?? pl.other.find(p => p.uid === o.card)
       const cost = o.kind === 'expend' ? 'expend' : undefined
-      if (paidOptions.has(o)) return yield* Match.actionPhaseResolution.resolve({ g, timing: 'paid-ability' }, g.controlled(side, o.exec!, source, cost))
+      if (paidOptions.has(o)) return yield* Match.actionPhaseResolution.resolve({ g, timing: paidOrigin(o) }, g.controlled(side, o.exec!, source, cost))
       const kind = actionKind(o)
       // Standalone phase analysis has its own native iterator and no match driver.
       if (isolatedSeat(g)) return yield* Match.phaseAnalysisResolution.resolve({ g, kind, target }, g.controlled(side, o.exec!, source, cost))
@@ -2307,7 +2344,7 @@ export class Match implements Game {
   private static readonly actionQuestion = domainQuestion({ choose: 'action' },
     ({ g, priority }: ActionOffer) => g.actionMenu(isolatedSeat(g) ?? g.active, !!priority, priority !== 'response'), Match.actionChoice, true)
 
-  private static readonly phaseAnalysisResolution = mechanic('phase-analysis', ({ g, ...action }: Table & ActiveAction) => g.finishAction(action))
+  private static readonly phaseAnalysisResolution = mechanic('phase-analysis', ({ g, ...action }: Table & ActiveAction) => g.finishAction(action), _child => false)
 
   private enterAction() {
     if (!this.currentAction) return
@@ -2412,7 +2449,10 @@ export class Match implements Game {
         return yield* g.changeSides(side)
       }
     }
-  })
+  }, (child, state) =>
+    state.timing === 'heist' ? child.mechanic === 'extraction' :
+    state.timing === 'end-window' ? child.window(state.timing) :
+    child.event === state.timing)
   private *endWindow(side: Side): Flow {
     return yield* Match.turnEndResolution.resolve({ g: this, side, timing: 'end-window' }, this.window('end-window'))
   }
@@ -2466,7 +2506,7 @@ export class Match implements Game {
         return
       }
     }
-  })
+  }, (child, state) => child.event === state.event)
   endRun() {
     if (!this.run) return
     // A prohibition on this ice's subroutines leaves other abilities,
@@ -2535,7 +2575,7 @@ export class Match implements Game {
       g.mission?.resolve(g)
       if (standalone) g.run = standalone.previousRun
       if (attacked) return yield* finishRun({ g, previousRun: attacked.previousRun })
-    });
+    }, child => child.breach);
   *access(p: Piece, scope?: BreachStep | { protectAgenda: Piece }): Flow {
     const step = scope && 'breach' in scope ? scope : undefined
     let protectedRun: Run | undefined
@@ -2584,7 +2624,8 @@ export class Match implements Game {
         return yield* g.finishAccess(data)
       }
     }
-  })
+  }, (child, state) =>
+    state.event === 'free-steal' ? child.agenda : child.event === state.event)
   private *revealAccess({ run, zone, access, ...data }: RevealAccess): Flow {
     const { p, step } = data
     this.noteAccess(p, step?.breach.site.id)

@@ -2,11 +2,38 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { brotliCompressSync, constants } from 'node:zlib'
-import { coverage, observe } from './continuation.mjs'
+import { complete, coverage, inputId, inventory, observe, openBoundary, position } from './continuation.mjs'
 import contracts from '../../server/progressContracts.json' with { type: 'json' }
 
-// Prefer a real nested decision over an isolated settlement. When several
-// rulings reach the same choice, prefer the smallest complete example.
+// Start at the captured Match.apply boundary and play without any further
+// saves. Freeze the actual input identities and uninterrupted outcomes.
+// The test will then force a cold handoff after every single decision.
+function forks(item) {
+  const { game } = openBoundary(item)
+  const paths = [], answers = []
+  for (const first of new Set([0, game.menu().length - 1])) {
+    const { game: g } = openBoundary(item)
+    const inputs = [], outcomes = []
+    for (let n = 0; n < 60; n++) {
+      const pass = g.project(g.actingSeat).actions.findIndex(o => o.kind === 'continue')
+      const index = n ? Math.max(0, pass) : first
+      inputs.push(inputId(g, index))
+      g.apply(g.actingSeat, g.wireKey(index))
+      outcomes.push(position(g))
+      if (complete(g)) break
+    }
+    assert.ok(complete(g), 'No return to the action phase')
+    paths.push(inputs)
+    answers.push(outcomes)
+  }
+  delete item.boundary
+  item.paths = paths
+  return answers
+}
+
+// Prefer a full uninterrupted history over a prepared match, then a
+// standalone rules decision, then an isolated settlement probe.
+const tier = item => item.line ? 0 : item.boundary ? 1 : item.settlement ? 3 : 2
 const dir = process.argv[2]
 const needed = new Set([...Object.keys(contracts.cards),
   ...Object.keys(contracts.mechanics).filter(m => m !== 'phase-analysis').map(m => '@' + m),
@@ -18,24 +45,27 @@ for (const f of readdirSync(dir).filter(f => f.endsWith('.jsonl')).sort()) {
   for (const line of readFileSync(join(dir, f), 'utf8').trim().split('\n').filter(Boolean))
     rows.push({ item: JSON.parse(line), source: f.slice(0, -6), size: line.length })
 }
-rows.sort((a, b) => +!!a.item.settlement - +!!b.item.settlement || a.size - b.size)
+rows.sort((a, b) => tier(a.item) - tier(b.item) || a.size - b.size)
 const errors = {}
 for (const { item, source } of rows) {
   let ids
   try {
+    if (item.boundary?.every(k => !needed.has(k))) continue
     ids = coverage(item)
     const keys = ids.map(id => id.replace(/^settle:/, ''))
     if (!item.line && keys.every(id => !needed.has(id))) continue
+    const reference = item.boundary && forks(item)
     const expected = observe(item)
+    if (reference) assert.deepEqual(expected.answers, reference, 'A cold successor changed the outcome')
     if (item.line) {
       assert.deepEqual(expected.answers, item.after, 'Cold saves diverged from uninterrupted ' + item.line)
       delete item.after
     }
     samples.push(item)
     manifest.push({ ids, source, expected })
-    if (!item.line) keys.forEach(k => needed.delete(k))
+    for (const key of expected.covered ?? keys) needed.delete(key)
   } catch (e) {
-    if (item.line) throw e
+    if (item.line || item.paths) throw e
     errors[ids?.join(' ') ?? source] = e.message
   }
 }
@@ -44,6 +74,13 @@ console.log([...needed].join(' '))
 writeFileSync(join(dir, 'errors.json'), JSON.stringify(errors, null, 2))
 if (needed.size) process.exitCode = 1
 else {
+  const report = inventory(manifest)
+  for (const [name, group] of Object.entries(report)) {
+    const counts = {}
+    for (const level of Object.values(group)) counts[level] = 1 + (counts[level] ?? 0)
+    console.log(name, counts)
+  }
+  writeFileSync(join(dir, 'coverage.json'), JSON.stringify(report, null, 2) + '\n')
   const data = brotliCompressSync(JSON.stringify(samples), { params: { [constants.BROTLI_PARAM_QUALITY]: 6 } })
   writeFileSync(join(dir, 'positions.br'), data)
   writeFileSync(join(dir, 'cases.json'), '[\n' + manifest.map(x => '  ' + JSON.stringify(x)).join(',\n') + '\n]\n')

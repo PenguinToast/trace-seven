@@ -100,7 +100,10 @@ const anoeticVoidRule = cardRule('anoetic_void', function* (state: AnoeticVoidPr
       return
     }
   }
-})
+}, { owns: child =>
+  child.paying ? { cost: 'credits' } :
+  child.choice === 'trash-from-hand' || child.trash ? { cost: 'trash' } :
+  false })
 
 const malapertReveal = ask({ card: 'malapert_data_vault', choose: 'non-agenda-to-reveal' },
   ({ g, p }: CardContext) => g.pick(

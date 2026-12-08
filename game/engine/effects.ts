@@ -1,3 +1,4 @@
+import type { Interruption } from './interruption.ts'
 import type { Decision, Flow, Run, Piece, RezPayment } from './api.ts'
 import type { Match } from './match.ts'
 import type { ResourceSource } from './resources.ts'
@@ -77,7 +78,15 @@ export type Settlement =
 export type Owner = { mechanic: string } | { card: string }
 export type Activity = { owner: Owner; state: object; control?: Ability }
 export type Position = { choice: Choice; selection: object; active: Activity[] }
+// Return facts implied by the interruption to omit them from storage.
+// In memory the same facts are checked against the actual transaction.
+type Boundary<S extends object> = (child: Interruption, state: NoInfer<S>) => boolean | object
+// When a printed ability always owns an operation, the same predicate
+// also rejects that operation directly under its controller (lost owner).
+type Owned = (child: Interruption) => boolean | object
 type Domain<S extends object, R> = {
+  owns?: Owned
+  allows: Boundary<S>
   settle: (state: S) => Flow<R>
   close?: (state: S, aborted: boolean) => void
   record?: (state: S, event: Settlement) => void
@@ -97,6 +106,21 @@ function domain(owner: Owner) {
   const rule = 'card' in owner ? prints.get(owner.card) : mechanics.get(owner.mechanic)
   if (!rule) throw Error('Unsupported active game rule')
   return rule
+}
+
+export function checkInterruption(child: Interruption, loading: boolean) {
+  const { owner, state } = child.parent
+  const implied = domain(owner).allows(child, state)
+  const name = 'card' in owner ? owner.card : owner.mechanic
+  if (!implied) throw Error('Invalid ' + name + ' progress at interruption')
+  if (implied === true) return []
+  const fields = Object.keys(implied)
+  for (const field of fields) {
+    if (loading ? Object.hasOwn(state, field) : Reflect.get(state, field) !== Reflect.get(implied, field))
+      throw Error('Invalid ' + name + ' progress at interruption')
+    if (loading) Reflect.set(state, field, Reflect.get(implied, field))
+  }
+  return fields
 }
 
 // Only synchronous execution has a current owner. Suspended generators
@@ -122,11 +146,11 @@ export function publishRez<T extends RezPayment>(payment: T): T {
 type Close<S> = (state: S, aborted: boolean) => void
 type RecordEvent<S> = (state: S, event: Settlement) => void
 function register<S extends object, R>(
-  owner: Owner, settle: (state: S) => Flow<R>, close?: Close<S>, record?: RecordEvent<S>,
+  owner: Owner, settle: (state: S) => Flow<R>, allows: Boundary<S>, close?: Close<S>, record?: RecordEvent<S>, owns?: Owned,
 ) {
   const [map, id] = 'card' in owner ? [prints, owner.card] : [mechanics, owner.mechanic]
   if (map.has(id)) throw Error('Duplicate domain rule: ' + id)
-  map.set(id, { settle, close, record })
+  map.set(id, { allows, settle, close, record, owns })
   return {
     *resolve(state: S, child: AbilityFlow<unknown>): Flow<R> {
       const owners = [...active, { owner, state, control: child.ability }]
@@ -144,12 +168,20 @@ function register<S extends object, R>(
 }
 
 export function mechanic<S extends object, R>(
-  name: string, settle: (state: S) => Flow<R>, close?: Close<S>, record?: RecordEvent<S>,
-) { return register({ mechanic: name }, settle, close, record) }
+  name: string, settle: (state: S) => Flow<R>, allows: Boundary<S>, close?: Close<S>, record?: RecordEvent<S>,
+) { return register({ mechanic: name }, settle, allows, close, record) }
 
 export function cardRule<S extends object, R>(
-  card: string, settle: (state: S) => Flow<R>, close?: Close<S>, record?: RecordEvent<S>,
-) { return register({ card }, settle, close, record) }
+  card: string, settle: (state: S) => Flow<R>, boundary: Boundary<S> | { owns: Owned; allows?: Boundary<S> },
+  close?: Close<S>, record?: RecordEvent<S>,
+) {
+  if (typeof boundary === 'function') return register({ card }, settle, boundary, close, record)
+  return register({ card }, settle, boundary.allows ?? boundary.owns, close, record, boundary.owns)
+}
+
+export function requiresProgress(print: string, child: Interruption) {
+  return !!prints.get(print)?.owns?.(child)
+}
 
 type Answer<D, A, T> = (data: D, result: A) => Flow<T>
 export function reply<D extends object, A, T>(answer: Answer<D, A, T>) { return answer }
@@ -211,13 +243,17 @@ function question(choice: Choice) {
   return rule
 }
 
+// Rebuild the offer alone when its active abilities are already entered.
+export function reprojectDecision(position: Position) {
+  return present(question(position.choice).build(position.selection), position)
+}
+
 export function projectDecision(position: Position) {
-  const rule = question(position.choice)
   for (const { owner, control } of position.active) {
     domain(owner)
     if (control) enter(control)
   }
-  return present(rule.build(position.selection), position)
+  return reprojectDecision(position)
 }
 
 export function settleActivity({ owner, state }: Activity): Flow<unknown> {

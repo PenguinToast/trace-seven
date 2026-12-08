@@ -28,11 +28,12 @@ const runnerHasFaction = (g: Game) => !g.runner.identity.card.faction.startsWith
 
 const overwriter = { kind: 'ambush', base: 0, cost: 3, installedOnly: true, perAdvancement: true, core: true } as const
 
-const wallToWallModes = defineModes('wall_to_wall', (g, p) => ({
-  draw: { ...labeled(msg('Draw 1 card')), warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
+const wallToWallModes = defineModes('wall_to_wall', 'turnStart', (g, p) => ({
+  draw: { during: child => child.draw, ...labeled(msg('Draw 1 card')), warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
   gain: { ...labeled(msg('Gain 1₡')), effect: function* () { g.gain(C, 1) } },
   ...(ice(g).length && {
     advance: {
+      during: child => child.choice === 'ice-to-advance',
       ...labeled(msg('Place 1 advancement on ice')),
       effect: function* () {
         return yield* wallToWallAdvanceTarget({ g, p })
@@ -193,7 +194,7 @@ const nanoetchingGainCreditsConfirm = ask({ card: 'nanoetching_matrix', choose: 
 
 const bassCh1r180g4Rule = cardRule('bass_ch1r180g4', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   g.changeClicks('corp', 2, p)
-})
+}, { owns: child => child.trash })
 
 const vaporframeChooseServerTarget = ask({ card: 'vaporframe_fabricator', choose: 'free-install-from-hq' },
   ({ g, p }: CardContext) => g.pick(
@@ -213,7 +214,7 @@ const vaporframeChooseServerTarget = ask({ card: 'vaporframe_fabricator', choose
 
 const pranaCondenserRule = cardRule('prana_condenser', function* ({ g, p, amount }: { g: Game; p: Piece; amount: number }): Flow {
   yield* g.damage(amount, 'net', p)
-})
+}, { owns: child => child.trash })
 
 const wallToWallAdvanceTarget = ask({ card: 'wall_to_wall', choose: 'ice-to-advance' },
   ({ g, p }: CardContext) => g.pick(C, msg('Place an advancement on ice'), ice(g), false, p, { purpose: 'advance' }),
@@ -224,7 +225,7 @@ const wallToWallAdvanceTarget = ask({ card: 'wall_to_wall', choose: 'ice-to-adva
 const removeBadPublicityConfirm = ask({ card: 'roughneck_repair_squad', choose: 'remove-bad-publicity' },
   ({ g, p }: CardContext) => g.yes(C, msg('Remove 1 bad publicity?'), p),
   function* ({ g }, accepted): Flow {
-    if (accepted) return yield* g.badPublicity(-1)
+    if (accepted) g.removeBadPublicity(1)
   })
 
 const pranaPreventConfirm = ask({ card: 'prana_condenser', choose: 'prevent-net-damage' },

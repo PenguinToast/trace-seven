@@ -151,7 +151,10 @@ const mavirusRule = cardRule('mavirus', function* (state: MavirusProgress): Flow
       return yield* mavirusDamage(state)
     }
   }
-})
+}, { owns: child => child.trash, allows: child =>
+  child.trash ? { action: 'trash' } :
+  child.event === 'purge' ? { action: 'purge' } :
+  false })
 
 const vladisibirskMoveCountersTarget = ask({ card: 'vladisibirsk_city_grid', choose: 'card-to-receive-advancements' },
   ({ g, p }: CardContext) => g.pick(
@@ -170,11 +173,10 @@ const vladisibirskMoveCountersTarget = ask({ card: 'vladisibirsk_city_grid', cho
     }
   })
 
-const mrHendrikRule = cardRule('mr_hendrik',
-  function* ({ g, p }: CardContext): Flow {
+const mrHendrikRule = cardRule('mr_hendrik', function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks > 0) return yield* hendrikPreventConfirm({ g, p })
     yield* g.damage(hendrik.base, 'core', p)
-  })
+  }, child => child.paying)
 
 const nanisivikRevealIceTarget = ask({ card: 'nanisivik_grid', choose: 'archives-ice-to-reveal' },
   ({ g, p }: CardContext) => g.pick(
@@ -230,7 +232,10 @@ const zatoCityGridRule = cardRule('zato_city_grid', function* (state: ZatoCityGr
       return
     }
   }
-})
+}, { owns: child =>
+  child.event === 'beforeEncounter' ? { event: 'beforeEncounter' } :
+  child.trash ? { event: 'trash' } :
+  false })
 
 const zatoTrashIceConfirm = ask({ card: 'zato_city_grid', choose: 'trash-ice-to-fire-subroutine' },
   ({ g, p, t, subroutineNumber }: { g: Game; p: Piece; t: Piece; subroutineNumber: number; sub: Subroutine }) => g.yes(C, {

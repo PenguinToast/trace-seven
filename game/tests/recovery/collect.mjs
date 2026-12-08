@@ -87,3 +87,20 @@ globalThis.observeSettlement = (owner, state) => {
     return { settlement: { owner, progress, image, facts: board?.state.facts } }
   })
 }
+
+// Only a completed Match.apply can supply a full gameplay fixture. Generator
+// rulings above can have no enclosing turn, even when a prompt looks identical.
+const apply = Match.prototype.apply
+Match.prototype.apply = function (...args) {
+  const result = apply.apply(this, args)
+  if (!this.winner && !this.program) {
+    const { choice, active } = this.decisionState()
+    const ids = [selectionKey(choice), ...active.map(a => key(a.owner))]
+    record(this, ids.map(k => 'match:' + k), () => {
+      const { bytes } = archiveStep({ frame: this.frame(false), menu: this.menu(), build: 'fixture-v3' },
+        { kind: 'opening' }, 0, undefined, this)
+      return { boundary: ids, frames: [bytes.toString('base64')] }
+    })
+  }
+  return result
+}

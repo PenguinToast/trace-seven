@@ -41,6 +41,13 @@ const byte = { kind: 'ambush', tags: 1, net: true, base: 3, cost: 4 } as const
 
 export const assetCards: Record<string, Definition> = {
   humanoid_resources: {
+    interrupted(p, child) {
+      if (child.origin !== 'action') return true
+      if (child.card === p.id || child.ownChoice) return child.selection.p === p
+      // Once both installs have settled, the operation owns its costs.
+      if (child.mechanic === 'play' || child.choice === 'variable-cost') return true
+      throw Error('Invalid Humanoid Resources action')
+    },
     abilities: ability('Trash · gain 4, draw 3, install and play', msg('Trash'), 3, function* (g, p) {
       return yield* humanoidResourcesRule.resolve({ g, p, cost: 'trash' }, g.trash(p))
     }),
@@ -131,6 +138,20 @@ const humanoidResourcesRule = cardRule('humanoid_resources', function* (state: H
   const installations = 'installations' in state ? state.installations : 0
   if (installations === 2) return yield* humanoidOperationTarget({ g, p })
   return yield* humanoidInstall({ g, p, installations })
+}, (child, state) => {
+  const action = child.game.actionInProgress
+  if (state.p.id !== 'humanoid_resources' || action?.target?.id === state.p.id &&
+      (child.index !== 0 || state.p !== action.target)) throw Error('Invalid Humanoid Resources source')
+  if ('cost' in state) {
+    if (!child.trash) throw Error('Invalid Humanoid Resources trash cost')
+    return true
+  }
+  if ('creditsGained' in state) {
+    if (!child.draw || child.selection.side && child.selection.side !== 'corp') throw Error('Invalid Humanoid Resources draw')
+    return true
+  }
+  if (child.placed ? state.installations > 0 : child.installing && state.installations < 2) return true
+  throw Error('Invalid Humanoid Resources direct install count')
 }, undefined, (state, event) => {
   if ('installations' in state && event.kind === 'installed') {
     if (state.installations === 2) throw Error('Extra Humanoid Resources install')
@@ -150,11 +171,11 @@ const humanoidInstall = ask({ card: 'humanoid_resources', choose: 'install' },
 
 const ottoCampaignRule = cardRule('otto_campaign', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   g.changeClicks('corp', 2, p)
-})
+}, { owns: child => child.trash })
 
 const byteRule = cardRule('byte', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.damage(byte.base, 'net', p)
-})
+}, { owns: child => child.tag })
 
 const idiosyncresisTrashAssetConfirm = ask({ card: 'idiosyncresis', choose: 'trash-to-gain-and-drain-credits' },
   ({ g, p, advancements }: { g: Game; p: Piece; advancements: number }) => g.yes(C, msg('Trash to gain {0} and drain {1}?', 3 * advancements, 2 * advancements), p),
@@ -164,7 +185,7 @@ const idiosyncresisTrashAssetConfirm = ask({ card: 'idiosyncresis', choose: 'tra
 
 const anthillExcavationContractRule = cardRule('anthill_excavation_contract', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('corp', 1)
-})
+}, { owns: child => child.trash })
 
 const plutusPayment = reply(payPlutus)
 function* payPlutus(data: CardContext, forfeit: boolean): Flow<RezPayment> {
@@ -196,11 +217,10 @@ const plutusPlayTransactionTarget = ask({ card: 'plutus', choose: 'play-transact
     if (q) yield* g.play(q, true)
   })
 
-const idiosyncresisRule = cardRule('idiosyncresis',
-  function* ({ g, advancements }: { g: Game; advancements: number }): Flow {
+const idiosyncresisRule = cardRule('idiosyncresis', function* ({ g, advancements }: { g: Game; advancements: number }): Flow {
     g.gain(C, advancements * 3)
     g.gain(R, -2 * advancements)
-  })
+  }, { owns: child => child.trash })
 
 const humanoidOperationTarget = ask({ card: 'humanoid_resources', choose: 'operation-from-hq' },
   ({ g, p }: CardContext) => g.pick(

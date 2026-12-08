@@ -59,7 +59,7 @@ const nihiloAgentRule = cardRule('nihilo_agent', function* (state: NihiloAgentPr
   switch (state.action) {
     case 'remove-tag': {
       const { g } = state
-      yield* g.badPublicity(-1)
+      g.removeBadPublicity(1)
       return
     }
     case 'give-tag': {
@@ -72,18 +72,17 @@ const nihiloAgentRule = cardRule('nihilo_agent', function* (state: NihiloAgentPr
       return
     }
   }
-})
+}, { owns: child =>
+  child.event === 'removeTag' ? { action: 'remove-tag' } :
+  child.tag ? { action: 'give-tag' } :
+  child.event === 'badPub' ? { action: 'bad-publicity' } :
+  false })
 
 const luanaCamposConfirm = ask({ card: 'luana_campos', choose: 'host-bad-publicity' },
   ({ g, p }: CardContext) => g.yes(C, msg('Host 1 bad publicity, gain 3 and draw 1?'), p, 'draw'),
   function* ({ g, p }, answer): Flow {
-    if (answer) {
-      return yield* luanaCamposRule.resolve({ g, p }, g.badPublicity(-1))
-    }
-  })
-
-const luanaCamposRule = cardRule('luana_campos',
-  function* ({ g, p }: CardContext): Flow {
+    if (!answer) return
+    g.removeBadPublicity(1)
     plus(p, 'hostedBadPub')
     g.gain(C, 3)
     yield* g.draw(C, 1)

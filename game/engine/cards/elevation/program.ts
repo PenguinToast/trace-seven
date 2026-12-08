@@ -65,4 +65,4 @@ const gourmandRule = cardRule('gourmand', function* (state: GourmandProgress): F
       return
     }
   }
-})
+}, { owns: child => child.trash })

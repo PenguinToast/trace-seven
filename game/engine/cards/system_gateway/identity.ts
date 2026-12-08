@@ -1,4 +1,4 @@
-import { ask, cardRule } from '../../effects.ts'
+import { ask } from '../../effects.ts'
 import { creditMessage, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, registry } from '../../api.ts'
@@ -28,8 +28,9 @@ export const identityCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Access trash bonus', g => g.flags.accessTrash)],
     when: { accessTrash: (g) => g.flags.accessTrash === 1 },
     on: {
-      accessTrash: orderAs('runnerDraw', function* (g, p) {
-        return yield* reneLoupArcemontPartyAnimalRule.resolve({ g }, gain(1)(g, p))
+      accessTrash: orderAs('runnerDraw', function* (g) {
+        g.gain('runner', 1)
+        yield* g.draw('runner', 1)
       }),
     },
   },
@@ -89,10 +90,6 @@ const swapFirstTarget = ask({ card: 'tao_salonga_telepresence_magician', choose:
   function* ({ g, p }, firstIce): Flow {
     if (firstIce) return yield* swapPartnerTarget({ g, p, firstIce })
   })
-
-const reneLoupArcemontPartyAnimalRule = cardRule('rene_loup_arcemont_party_animal', function* ({ g }: { g: Game }): Flow {
-  yield* g.draw('runner', 1)
-})
 
 const zahyaCredits = ask({ card: 'zahya_sadeghi_versatile_smuggler', choose: 'gain-access-credits' },
   ({ g, p, amount }: CardContext & { amount: number }) => g.yes('runner', msg('Use Zahya to gain {0}? Once per turn.', creditMessage(amount)), p),

@@ -12,8 +12,9 @@ import { subroutineDefinitions } from '../engine/encounterSubs.ts'
 // Keep these outside the capture tool. A rule fix can update reviewed
 // outcomes without quietly replacing the old bytes under test.
 const reviewed = {
-  'recovery/positions.br': 'f260eaa1eb422fe8482945546dbde6fc11a4d2f5aa6bdf66e386423fd50ed20b',
-  'recovery/cases.json': '6c0454331c60a4d3c195fe953cfaca59f632a8df237c4fc8ed3bbdf944f1ce13',
+  'recovery/coverage.json': 'ec4ea9da1a7392fdce11dad96c082d1bfc2b9cbc3fc89184eaee7e27a21a7892',
+  'recovery/positions.br': 'd14a5b4b2b6cbdefd377e856b785f8824cd93b8746786abd97cf740989402882',
+  'recovery/cases.json': 'c8b3f31a8e4e50b146108269636ba7a8768f40dc40002d0582ba8acd6311033a',
   'server/printIds.json': 'bafd13c3ea36c67e3609b51455dc7f96a216be4a1f52d155fb107484c13e54ca',
 }
 for (const [path, digest] of Object.entries(reviewed)) {
@@ -199,6 +200,11 @@ for (const file of files) {
         else data = checker.getTypeOfSymbol(signature.parameters[0])
       } else if (callee === 'cardRule' || callee === 'mechanic') {
         if (callee === 'mechanic' && printed) reject(node, 'Use the printed ability as the owner.')
+        const boundary = node.arguments[2]
+        const owns = boundary && ts.isObjectLiteralExpression(boundary)
+          ? boundary.properties.find(field => field.name?.getText() === 'owns')?.initializer : boundary
+        const [contract] = owns ? checker.getTypeAtLocation(owns).getCallSignatures() : []
+        if (!contract?.parameters.length) reject(node, 'Missing interruption contract')
         const [signature] = checker.getTypeAtLocation(node.arguments[1]).getCallSignatures()
         if (!signature?.parameters.length) reject(node, 'Missing typed domain state')
         else data = checker.getTypeOfSymbol(signature.parameters[0])

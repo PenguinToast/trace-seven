@@ -20,21 +20,19 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 
 A player can move to another server at any decision. Register a choice and its answer together with [`ask`](../effects.ts). The offer builder may read the game and project legal options. It must be safe to call repeatedly. Only the answer may mutate the game. Return a final action with `return yield* action`.
 
-When an ability can be interrupted and still has work of its own, give its print one `cardRule`. Describe what has actually happened in the game. The following excerpt from [Predictive Planogram](system_gateway/operation.ts) shows the two orders in which the Corp can take both benefits.
+When an ability can be interrupted and still has work of its own, give its print one `cardRule`. Describe what has actually happened in the game. For example, [Hansei Review](system_gateway/operation.ts) can stop when the Corp gains credits. After any reactions, the Corp must trash a card from HQ.
 
 ```ts
-type Progress =
-  | { g: Game; first: 'credits' }
-  | { g: Game; p: Piece; first: 'draw' }
-
-const planogram = cardRule('predictive_planogram', function* (state: Progress): Flow {
-  if (state.first === 'credits') return yield* state.g.draw('corp', 3)
-  return yield* state.g.gainFrom(state.p, 3)
-})
+const hanseiReviewRule = cardRule('hansei_review', function* ({ g, p }: CardContext): Flow {
+  return yield* hanseiTrash({ g, p })
+}, { owns: child => child.event === 'agendaOpCredit' })
 ```
 
-For credits first, call `planogram.resolve({ g, first: 'credits' }, gain(3)(g, p))`. The credits are already on the board when a reaction interrupts. Resolving that reaction returns control to the active card. The installed rule determines what remains. A changed draw rule can affect future draws. An actual draw already interrupted by The Class Act owns its established amount.
+Call `hanseiReviewRule.resolve({ g, p }, gain(10)(g, p))` when the operation takes effect. The credits are already on the board when a reaction interrupts. Only the trash choice remains after the reaction finishes.
 
+- Specify which direct child can interrupt each rule. A predicate checks the interruption. Use `owns` when the print must always enclose that interruption, so removing the owner also fails validation. Add a separate `allows` check when the answer depends on committed progress. A result object describes fields implied by the child. The writer checks and omits those fields and the reader restores them from the child. Keep these checks pure.
+- Two pauses can have the same child and different commitments. [Predictive Planogram](system_gateway/operation.ts) records whether a draw is the last benefit or the first of two. Only the latter can award credits afterward. A draw already interrupted by The Class Act owns its established amount.
+- Keep the identity of an offered copy when the player chooses incrementally. For example, [funding](../payments.ts) preserves zero allocations, the current account and the remaining source order. Never use an index in a fresh list of installed cards to identify an earlier choice.
 - Use a typed union for distinct abilities or commitments. Include the selected copy, installation, paid amount or other facts needed to distinguish them. Avoid a field for a helper name, next instruction or execution step.
 - A child can publish a fact to its direct owner when it commits. [Humanoid Resources](elevation/asset.ts) counts successful installs before their reactions. [Mitosis](borealis/operation.ts) remembers which copies it installed. A triggered install cannot count toward its grandparent.
 - For shared mechanics, use [installation](../install.ts), [funding](../payments.ts), [psi](shared/events.ts), [trace](shared/events.ts) or the appropriate existing domain. Preserve the printed ability identity when copying an effect.
@@ -43,7 +41,7 @@ For credits first, call `planogram.resolve({ g, first: 'credits' }, gain(3)(g, p
 
 An interrupted rule must survive replacing the helper that started it. For a compound subroutine, let the printed rule own the remaining work, as in [Tyr](ashes/ice.ts) and [Tributary](liberation/ice.ts). For a shared contest, put its consequences on the printed definition. Avoid registering handlers as a side effect of constructing an ability. Record a debit or installation as soon as it commits, before any reaction can open a choice. Only the direct owner receives that fact.
 
-Keep [frozen saves and their expected results](../../REPLAY.md#compatibility-fixtures) separate. Adding a question needs an interrupted example. A rule change can update the expected consequences of old answers while preserving the saved facts.
+Keep [frozen saves and their expected results](../../REPLAY.md#compatibility-fixtures) separate. For a new interruption, freeze a complete match that accepts the answer through `Match.apply` and reaches the next action or result. Review its [coverage level](../../tests/recovery/coverage.json). Isolated choices and synchronous settlements are tracked separately. A rule change can update the expected consequences of old answers while preserving the saved facts.
 
 ## Checking interactions
 

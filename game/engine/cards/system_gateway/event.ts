@@ -23,7 +23,8 @@ export const eventCards: Record<string, Definition> = {
   },
   creative_commission: {
     play: function* (g, p) {
-      return yield* creativeCommissionRule.resolve({ g, p }, gain(5)(g, p))
+      g.gain('runner', 5)
+      if (g.runner.clicks) g.changeClicks('runner', -1, p)
     },
   },
   vrcation: {
@@ -95,16 +96,10 @@ const mutualFavorInstall = ask({ card: 'mutual_favor', choose: 'install-or-add-t
     g.move(t, 'hand')
   })
 
-const creativeCommissionRule = cardRule('creative_commission',
-  function* ({ g, p }: CardContext): Flow {
+const vrcationRule = cardRule('vrcation', function* ({ g, p }: CardContext): Flow {
     if (g.runner.clicks) g.changeClicks('runner', -1, p)
-  })
-
-const vrcationRule = cardRule('vrcation',
-  function* ({ g, p }: CardContext): Flow {
-    if (g.runner.clicks) g.changeClicks('runner', -1, p)
-  })
+  }, { owns: child => child.draw })
 
 const jailbreakRule = cardRule('jailbreak', function* ({ g }: { g: Game }): Flow {
   g.run!.extra += 1
-})
+}, { owns: child => child.draw })

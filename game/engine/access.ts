@@ -101,7 +101,7 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
     }
   }
   return yield* nextAccess(breach)
-})
+}, (child, state) => child.event === ('event' in state ? state.event : 'archivesFlipped'))
 
 function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const { g, site, remaining: n, individualOrder, visited } = breach
@@ -588,4 +588,10 @@ const access = mechanic('access', function* (data: AccessProgress): Flow {
   if (p.host?.owner === 'runner')
     return yield* complete(data, { kind: 'hosted', host: p.host.id, paid })
   return yield* complete(data, { kind: 'accessed', paid })
-})
+}, (child, state) =>
+  'event' in state ? child.event === state.event :
+  state.method === 'tool' ? child.source === state.tool && child.ability :
+  !state.paid ? state.method === 'trash' ? child.pays('runner', state.p, undefined, 'trash') :
+    child.funding ? child.funding.stealFee === true && child.funding.side === 'runner' && child.funding.amount === state.creditCost :
+    child.controller === 'corp' ? child.event === 'payment' : child.mechanic === 'steal-fee' :
+  state.method === 'steal' ? child.agenda : child.trash)

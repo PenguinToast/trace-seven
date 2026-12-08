@@ -119,7 +119,10 @@ const reallocRule = cardRule('realloc', function* (state: ReallocProgress): Flow
       return yield* derezNext(state)
     }
   }
-})
+}, { owns: child =>
+  child.event === 'agendaOpCredit' ? { action: 'income' } :
+  child.event === 'derez' ? { action: 'derez' } :
+  false })
 
 const orderCultivatedCards = defineRDOrder('cultivate', C, {
   // Cultivate allows the Corp to stop for the last card in manual timing.
@@ -159,7 +162,7 @@ const scapegoatMode = ask({ card: 'scapegoat', choose: 'remove-bad-publicity-or-
   ),
   function* ({ g }, answer): Flow {
     if (answer) return yield* scapegoatCard({ g })
-    yield* g.badPublicity(-2)
+    g.removeBadPublicity(2)
   })
 
 const reanimationIce = ask({ card: 'reanimation_protocol', choose: 'ice-to-install-and-rez-from-archives' },
@@ -178,12 +181,11 @@ const reanimationIce = ask({ card: 'reanimation_protocol', choose: 'ice-to-insta
 
 const vultureFundRule = cardRule('vulture_fund', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.emit('agendaOpCredit', p)
-})
+}, { owns: child => child.event === 'badPub' })
 
-const caveatEmptorRule = cardRule('caveat_emptor',
-  function* ({ g, p, change }: CardContext & { change: number }): Flow {
+const caveatEmptorRule = cardRule('caveat_emptor', function* ({ g, p, change }: CardContext & { change: number }): Flow {
     actionChange(g, p, change)
-  })
+  }, { owns: child => child.event === 'agendaOpCredit' })
 
 type CultivateProgress =
   | Cultivate & { action: 'trash' }
@@ -201,17 +203,19 @@ const cultivateRule = cardRule('cultivate', function* (state: CultivateProgress)
       return
     }
   }
-}, undefined, (state, event) => {
+}, { owns: child =>
+  child.trash ? { action: 'trash' } :
+  child.choice === 'arrange-rd' ? { action: 'arrange' } :
+  false }, undefined, (state, event) => {
   if (state.action === 'arrange' && event.kind === 'ordered') state.ordered = event.cards
 })
 
-const unleashRule = cardRule('unleash',
-  function* ({ g, q }: { g: Game; q: Piece }): Flow {
+const unleashRule = cardRule('unleash', function* ({ g, q }: { g: Game; q: Piece }): Flow {
     const subs = g.subs(q)
     if (q.rezzed && subs.length) {
       return yield* unleashSub({ g, q })
     }
-  })
+  }, child => child.rez)
 
 const scapegoatCard = ask({ card: 'scapegoat', choose: 'runner-card-to-shuffle' },
   ({ g }: { g: Game }) => g.pick(C, msg('Shuffle a Runner card into the stack'), g.rig, false, undefined, { verb: 'Shuffle in' }),
@@ -221,10 +225,9 @@ const scapegoatCard = ask({ card: 'scapegoat', choose: 'runner-card-to-shuffle' 
     }
   })
 
-const reanimationProtocolRule = cardRule('reanimation_protocol',
-  function* ({ g, q }: { g: Game; q: Piece }): Flow {
+const reanimationProtocolRule = cardRule('reanimation_protocol', function* ({ g, q }: { g: Game; q: Piece }): Flow {
     if (q.rezzed && !q.card.subtypes.includes('liability')) yield* g.badPublicity(1)
-  })
+  }, { owns: child => child.mechanic === 'install-and-rez' })
 
 const cultivateHqCard = ask({ card: 'cultivate', choose: 'card-to-add-to-hq' },
   ({ g, topCards, discarded }: Cultivate) => {
@@ -256,7 +259,7 @@ const unleashSub = ask({ card: 'unleash', choose: 'subroutine-to-fire' },
 
 const scapegoatRule = cardRule('scapegoat', function* ({ g }: { g: Game }): Flow {
   g.shuffle('runner')
-})
+}, child => child.uninstall)
 
 const retirementInstall = defineInstall('retirement_plan', C, ({ g }) => ({
   cards: g.corp.discard.filter(c => c.card.type !== 'upgrade'), optional: false,

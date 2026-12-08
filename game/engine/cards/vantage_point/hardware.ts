@@ -100,7 +100,10 @@ const rotaryRule = cardRule('rotary', function* (state: RotaryProgress): Flow {
       return
     }
   }
-})
+}, { owns: child =>
+  child.paying ? { cost: 'credits' } :
+  child.tag ? { cost: 'tag' } :
+  false })
 
 const methuselahHardware = ask({ card: 'methuselah', choose: 'trash-hardware-for-hosted-credits' },
   ({ g, p }: CardContext) => g.pick(
@@ -119,4 +122,4 @@ const methuselahHardware = ask({ card: 'methuselah', choose: 'trash-hardware-for
 
 const methuselahRule = cardRule('methuselah', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   g.store(p, 2)
-})
+}, child => child.trash)

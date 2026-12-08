@@ -1,6 +1,8 @@
+import type { Match } from '../../match.ts'
+import { Interruption } from '../../interruption.ts'
 import { cards } from '../../../catalog.ts'
 import { registry, type Game, type Piece } from '../../api.ts'
-import type { Activity, Position } from '../../effects.ts'
+import { requiresProgress, type Activity, type Position } from '../../effects.ts'
 import { bidPaymentEvent, type Allocation } from '../../payments.ts'
 import { directReactionEvent } from '../../reactions.ts'
 import type { Side } from '../../../types.ts'
@@ -18,7 +20,7 @@ function checkModes({ g, copiedFrom, p, count, taken }: ModeOrder, resolving: bo
   const printed = modes.build(g, p)
   const limit = modes.repeatAfterFirst ? count : Math.min(count, Object.keys(printed).length)
   const first = resolving && modes.repeatAfterFirst && taken.length === 1
-  requireRule((first || taken.length < limit) && (!resolving || taken.length > 0) &&
+  requireRule((first || taken.length < limit || resolving && taken.length === limit) && (!resolving || taken.length > 0) &&
     taken.every(mode => Object.hasOwn(printed, mode)) &&
     (modes.repeatAfterFirst || new Set(taken).size === taken.length), 'chosen modes')
 }
@@ -79,7 +81,13 @@ function checkPayment(position: Position, child: Activity | undefined, kind: 'ps
     !payment.reason && !payment.extraPlayCost && payment.causedBy === controller, 'bid funding')
 }
 
-export function validatePrintedRules(position: Position) {
+export function validatePrintedRules(game: Match, position: Position) {
+  const action = game.actionInProgress
+  if (action?.kind.startsWith('ability:') && action.target) {
+    const source = action.target
+    const edge = new Interruption(game, position, -1)
+    requireRule(!requiresProgress(source.id, edge) && registry[source.id]?.interrupted?.(source, edge) !== false, 'action interruption')
+  }
   const { active, choice, selection } = position
   if (choice.card) {
     const print = registry[choice.card]
@@ -105,7 +113,25 @@ export function validatePrintedRules(position: Position) {
     const { owner, state } = active[i]
     if ('card' in owner) {
       requireRule(registry[owner.card], 'ability print')
+      const source = active[i - 1]?.control?.source
+      const subject = (state as { p?: Piece }).p
+      if (subject && typeof source === 'object') requireRule(subject === source.card, 'ability source')
       continue
+    }
+    const source = active[i].control?.source
+    // Ordinary access trash payments are attributed to the accessed card.
+    // Only a tool activation is an ability of that card.
+    const controlled = owner.mechanic === 'access' ? Reflect.get(state, 'method') === 'tool' :
+      ['action-phase', 'priority', 'play', 'trigger', 'damage-prevention'].includes(owner.mechanic)
+    if (controlled && typeof source === 'object') {
+      const edge = new Interruption(game, position, i)
+      const print = source.card.id
+      const modes = registry[print]?.modes
+      if (modes && (modes.event === 'play' ? edge.origin === 'play' : edge.trigger === modes.event))
+        requireRule((edge.choice === 'card-mode' || edge.mechanic === 'card-modes') &&
+          edge.selection.p === source.card, 'mode activation')
+      requireRule(!requiresProgress(print, edge), 'missing printed progress for ' + print)
+      requireRule(registry[print]?.interrupted?.(source.card, edge) !== false, 'ability interruption')
     }
     const child = active[i + 1]
     const allocating = !child && choice.choose === 'funding-source'

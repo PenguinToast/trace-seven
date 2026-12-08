@@ -119,6 +119,7 @@ COPY --link game/tests/rulings/corpRulingsHelpers.ts ./tests/rulings/
 # A complete Heist history cold-loads and plays 167 prefixes in one test.
 RUN bun test --no-env-file --no-install --isolate --timeout 30000 ./tests/server/position.test.ts \
     ./tests/server/priorOutcomes.test.ts ./tests/server/printedRules.test.ts \
+    ./tests/server/fundingRecovery.test.ts ./tests/server/decisionOrder.test.ts \
     ./tests/server/obligations.test.ts ./tests/server/continuations.test.ts ./tests/server/frozenPositions.test.ts
 # The network test opens compressed replies with the browser's replay decoder.
 COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts ./ui/table/

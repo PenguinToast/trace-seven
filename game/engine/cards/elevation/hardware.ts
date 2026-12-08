@@ -173,10 +173,9 @@ const detenteAccessConfirm = ask({ card: 'detente', choose: 'access-random-hq-ca
     if (answer) yield* g.access(g.corp.hand[g.random(g.corp.hand.length)])
   })
 
-const maglectricRapid748ModRule = cardRule('maglectric_rapid_748_mod',
-  function* ({ g, p }: CardContext): Flow {
+const maglectricRapid748ModRule = cardRule('maglectric_rapid_748_mod', function* ({ g, p }: CardContext): Flow {
     return yield* maglectricDerezTarget({ g, p })
-  })
+  }, child => child.trash)
 
 const maglectricDerezTarget = ask({ card: 'maglectric_rapid_748_mod', choose: 'rezzed-card' },
   ({ g, p }: CardContext) => g.pick(

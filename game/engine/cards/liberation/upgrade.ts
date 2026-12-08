@@ -79,6 +79,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   tucana: {
+    interrupted: (_, child) => !child.install,
     persistent: { on: ['steal', 'score'] },
     location: remote,
     when: { score: fromHere, steal: fromHere },
@@ -144,8 +145,7 @@ function* adrianSeisOnSuccessAfterPsi({ g, p }: CardContext, answer: boolean): F
   } else g.run!.flags['skip:' + p.uid] = 1
 }
 
-const angeliqueGarzaCorreaRule = cardRule('angelique_garza_correa',
-  ({ g, p }: CardContext) => g.damage(angelique.base, 'meat', p))
+const angeliqueGarzaCorreaRule = cardRule('angelique_garza_correa', ({ g, p }: CardContext) => g.damage(angelique.base, 'meat', p), child => child.paying)
 
 const brasiliaGovernmentGridOnRezTarget = ask({ card: 'brasilia_government_grid', choose: 'derez-to-strengthen-ice' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.pick(
@@ -189,17 +189,15 @@ const liberationUpgradeInstallRezTarget = ask({ card: 'tucana', choose: 'install
     yield* g.installAndRez(q, 3)
   })
 
-const brasiliaGovernmentGridRule = cardRule('brasilia_government_grid',
-  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
+const brasiliaGovernmentGridRule = cardRule('brasilia_government_grid', function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
     const key = 'strength:' + t.uid
     g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
     runChoice(g, p, { card: t, rule: 'strengthen' })
-  })
+  }, child => child.event === 'derez')
 
-const theHoloManRule = cardRule('the_holo_man',
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
+const theHoloManRule = cardRule('the_holo_man', function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
     g.placeAdvancement(q, g.flags.installedHQ ? 2 : 3, p)
-  })
+  }, child => child.pays('corp', undefined, 4))
 
 const angeliquePaymentConfirm = ask({ card: 'angelique_garza_correa', choose: 'pay-to-deal-meat-damage' },
   ({ g, p }: CardContext) => g.yes(C, {

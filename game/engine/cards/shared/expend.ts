@@ -9,7 +9,7 @@ const expending = mechanic('expend', function* ({ g, p, revealed }: Expenditure)
   if (revealed) return yield* registry[p.id].expend!(g, p)
   g.revealCards('corp', [p])
   return yield* expending.resolve({ g, p, revealed: true }, g.trash(p, true))
-})
+}, (child, state) => state.revealed ? child.trash : child.paying)
 
 export function expend(effect: Effect, options?: { label: Message; available: (g: Game) => boolean }): Definition {
   return {

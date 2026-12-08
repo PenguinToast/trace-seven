@@ -35,9 +35,10 @@ const coreCost: Effect = function* (g, p) {
 
 const drawOnGripTrash = 2
 
-const intoTheDepthsModes = defineModes('into_the_depths', (g, p) => ({
+const intoTheDepthsModes = defineModes('into_the_depths', 'success', (g, p) => ({
   'gain-4-credits': { ...labeled(msg('Gain 4₡')), effect: gain(R, 4) },
   'install-a-program-from-the-stack': {
+    during: child => child.install || child.choice === 'install-card',
     ...labeled(msg('Install a program from the stack')),
     warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('Shuffle only'),
     effect: function* (g) {
@@ -45,6 +46,7 @@ const intoTheDepthsModes = defineModes('into_the_depths', (g, p) => ({
     },
   },
   'charge-an-installed-card': {
+    during: child => child.choice === 'charge' || child.event === 'powerAdded',
     ...labeled(msg('Charge · add 1 power counter')),
     warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : msg('No card to charge'),
     effect: chargeOne,
@@ -97,6 +99,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   deep_dive: {
+    interrupted: (_, child) => !child.access,
     ai: { allCentrals: 'access' },
     canPlay: allCentrals,
     play: function* (g, p) {
@@ -208,7 +211,7 @@ const riggingUpRule = cardRule('rigging_up', function* (state: CardContext & { i
   const q = state.installed ?? undefined
   if (q && q.counters.power > 0)
     return yield* riggingChargeConfirm({ g, p, q })
-}, undefined, (state, event) => {
+}, { owns: child => child.choice === 'install-card' || child.install }, undefined, (state, event) => {
   if (event.kind === 'installed') state.installed = event.card
 })
 
@@ -220,7 +223,7 @@ const katorgaReturnCardTarget = ask({ card: 'katorga_breakout', choose: 'heap-ca
 
 const raindropsCutStoneRule = cardRule('raindrops_cut_stone', function* ({ g }: { g: Game }): Flow {
   g.gain('runner', 3)
-})
+}, { owns: child => child.draw })
 
 const repriseUninstallTarget = ask({ card: 'reprise', choose: 'corp-card-to-return-to-hq' },
   ({ g }: CardContext) => g.pick(R, msg('Return a Corp card to HQ'), g.installed(C)),
@@ -228,11 +231,10 @@ const repriseUninstallTarget = ask({ card: 'reprise', choose: 'corp-card-to-retu
     return yield* repriseRule.resolve({ g, p }, q ? g.uninstall(q, 'hand') : resolved())
   })
 
-const sparkOfInspirationRule = cardRule('spark_of_inspiration',
-  function* ({ g, set }: { g: Game; set: Piece[] }): Flow {
+const sparkOfInspirationRule = cardRule('spark_of_inspiration', function* ({ g, set }: { g: Game; set: Piece[] }): Flow {
     for (const t of set) if (t.zone === 'other') g.move(t, 'deck')
     if (set.length) g.shuffle(R)
-  })
+  }, { owns: child => child.choice === 'install-card' || child.install })
 
 const repriseRunConfirm = ask({ card: 'reprise', choose: 'make-run' },
   ({ g, p }: CardContext) => g.yes(R, msg('Run a server?'), p, 'run'),
@@ -245,10 +247,9 @@ const riggingChargeConfirm = ask({ card: 'rigging_up', choose: 'charge-installed
   function* ({ g, q }, charge): Flow {
     if (charge) yield* placePower(g, q)
   })
-const repriseRule = cardRule('reprise',
-  function* ({ g, p }: CardContext): Flow {
+const repriseRule = cardRule('reprise', function* ({ g, p }: CardContext): Flow {
     return yield* repriseRunConfirm({ g, p })
-  })
+  }, child => child.uninstall)
 
 const riggingInstall = defineInstall('rigging_up', R, ({ g }) => ({
   cards: g.runner.hand.filter(hwProg), discount: 3, optional: false,

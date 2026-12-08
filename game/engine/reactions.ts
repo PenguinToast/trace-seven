@@ -381,7 +381,7 @@ const simultaneous = mechanic('simultaneous', function* (
   { matched, conflicts }: { matched: Matched; conflicts?: Piece[] },
 ): Flow {
   return yield* removeConflicts(matched, conflicts)
-})
+}, child => child.memory && child.mechanic !== 'simultaneous')
 
 function* removeConflicts(matched: Matched, conflicts?: Piece[]): Flow {
   if (conflicts?.length) {
@@ -483,7 +483,7 @@ const encounterInterrupt = mechanic('encounter-ability', function* (
 ): Flow {
   if (reactions.g.run!.flags.preventEncounter) return yield* nextReaction(reactions)
   return yield* resolveAbility(reactions, pending)
-})
+}, child => child.event === 'beforeEncounter')
 
 function* resolveAbility(reactions: Reactions, entry: Pending): Flow {
   const { card, target } = entry
@@ -512,6 +512,7 @@ export function directReactionEvent(child: Activity | undefined, { choice, selec
   if (!('mechanic' in child.owner)) return
   const state = child.state
   switch (child.owner.mechanic) {
+    case 'encounter-ability': return 'encounter'
     case 'trigger': {
       const trigger = state as Trigger
       return 'remaining' in trigger ? trigger.remaining.event : trigger.event
@@ -553,6 +554,10 @@ const triggered = mechanic('trigger', function* (data: Trigger): Flow {
   }
   g.check()
   if ('remaining' in data) return yield* nextReaction(data.remaining)
+}, (child, state) => {
+  const side = child.parent.control?.side
+  return !!side && child.source?.owner === side && child.ability &&
+    (!('remaining' in state) || state.remaining.side === side)
 }, ({ g }) => { g.resolving = g.resolving!.parent })
 
 type InterruptedWindow = { g: Match } & ({ remaining: Reactions } | { event: string })
@@ -560,4 +565,4 @@ type InterruptedWindow = { g: Match } & ({ remaining: Reactions } | { event: str
 const interrupted = mechanic('reaction-window', function* (window: InterruptedWindow): Flow {
   window.g.check()
   if ('remaining' in window) return yield* nextReaction(window.remaining)
-})
+}, child => child.mechanic === 'run-interrupt')

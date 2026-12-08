@@ -76,9 +76,10 @@ test('partly resolved printed arrows survive a change to the code that starts th
     const base = expandArchive(readStored(bytes), 0)
     const owner = base.state.engine!.resolution.active!.at(-1)!
     assert.ok('card' in owner && owner.card === id)
-    assert.equal(owner.progress?.arrow, ordinal)
+    assert.equal(owner.progress?.arrow, undefined)
     t.mock.method(sub, 'effect', () => assert.fail('re-entered the original subroutine'))
     const restored = restorePosition(base, match)
+    assert.equal(Reflect.get(restored.decisionState().active.at(-1)!.state, 'arrow'), ordinal)
     const decision: Decision = Reflect.get(restored, 'current')
     if (id === 'tyr') {
       const credits = restored.corp.credits

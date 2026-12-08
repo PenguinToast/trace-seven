@@ -217,7 +217,7 @@ const variableEnd = namedSub(['variable', 'end-run'], endInstruction)
 export const eSubs = (n: number) => Array.from({ length: n }, () => variableEnd)
 
 type TrashCost = IceSource & { print: 'anemone' | 'boto' | 'hafrun' }
-const trashCost = mechanic('ice-trash-cost', ({ g, p, print }: TrashCost) => registry[print].trashHQ!(g, p))
+const trashCost = mechanic('ice-trash-cost', ({ g, p, print }: TrashCost) => registry[print].trashHQ!(g, p), child => child.trash)
 
 export function trashHandFor(print: TrashCost['print'], prompt: Message): Effect {
   const trashCard = reply(function* (data: IceSource, q?: Piece): Flow {
@@ -277,7 +277,7 @@ export const expel: Effect = function* (g, p) {
 }
 
 type Expel = { g: Game; p: Piece; hosted: Piece[] }
-const expulsion = mechanic('expel', expelHosted)
+const expulsion = mechanic('expel', expelHosted, child => child.trash)
 function* expelHosted(data: Expel): Flow {
   const { g, p, hosted } = data
   const t = hosted.shift()
@@ -431,7 +431,6 @@ const sharedBounceResolveTarget = ask({ choose: 'return-to-grip' },
     if (q) yield* g.uninstall(q, 'hand')
   })
 
-const stealthBoost = mechanic('stealth-boost',
-  function* ({ g, target, change }: { g: Game; target: Piece; change: StealthChange }): Flow {
+const stealthBoost = mechanic('stealth-boost', function* ({ g, target, change }: { g: Game; target: Piece; change: StealthChange }): Flow {
     g.boost(target, change)
-  })
+  }, child => child.paying)

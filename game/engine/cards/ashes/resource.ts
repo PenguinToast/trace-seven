@@ -391,13 +391,11 @@ const cafeHostTarget = ask({ card: 'paules_cafe', choose: 'equipment-to-host' },
     if (q) g.host(p, q)
   })
 
-const paulesCafeRule = cardRule('paules_cafe',
-  function* ({ g, p, discount }: { g: Game; p: Piece; discount: number }): Flow {
+const paulesCafeRule = cardRule('paules_cafe', function* ({ g, p, discount }: { g: Game; p: Piece; discount: number }): Flow {
     return yield* cafeInstallTarget({ g, p, discount })
-  })
+  }, child => child.paying)
 
-const dreamnetRule = cardRule('dreamnet',
-  function* ({ g }: { g: Game }): Flow {
+const dreamnetRule = cardRule('dreamnet', function* ({ g }: { g: Game }): Flow {
     const t = g.runner.identity
     if (
       link(g) >= 2 ||
@@ -405,7 +403,7 @@ const dreamnetRule = cardRule('dreamnet',
       (t.id === 'hoshiko_shiro_untold_protagonist' && t.marks.face)
     )
       g.gain(R, 1)
-  })
+  }, { owns: child => child.draw })
 
 const showdownResolveChallengeTarget = ask({ card: 'climactic_showdown', choose: 'protecting-ice-to-trash' },
   ({ g, p, site }: { g: Game; p: Piece; site: Site }) => g.pick(C, msg('Trash 1 ice protecting {0}?', serverName(site.label)), site.ice, true, p, {
@@ -441,7 +439,10 @@ const baklanBochkinRule = cardRule('baklan_bochkin', function* (state: BaklanBoc
       return
     }
   }
-})
+}, child =>
+  child.trash ? { cost: 'trash' } :
+  child.event === 'derez' ? { cost: 'derez' } :
+  false)
 
 const whistleblowerTrashResource = reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
   const q = cards[decision.options[index].id!]
@@ -470,14 +471,13 @@ const cafeInstallTarget = ask({ card: 'paules_cafe', choose: 'hosted-card-to-ins
     }
   })
 
-const whistleblowerRule = cardRule('whistleblower',
-  function* ({ g, p, q }: { g: Game; p: Piece; q: Card }): Flow {
+const whistleblowerRule = cardRule('whistleblower', function* ({ g, p, q }: { g: Game; p: Piece; q: Card }): Flow {
     const titles = g.run!.freeStealTitles ??= new Set()
     titles.add(q.id)
     runChoice(g, p, { rule: 'freeSteal', print: q.id },
       { freeSteal: q.id })
     g.log(L.runner(L.text('Runner names {card}', { card: L.card(q.title) })))
-  })
+  }, child => child.trash)
 
 const companionPaymentConfirm = ask({ card: 'fencer_fueno', choose: 'pay-credits-to-keep' },
   ({ g, p }: CardContext) => g.yes(R, msg('Pay {0} credit to keep {1}?', 1, cardName(p.card.title)), p, 'optional'),

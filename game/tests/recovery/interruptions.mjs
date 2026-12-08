@@ -6,7 +6,7 @@ import { decks } from '../../catalog.ts'
 import { planHeist } from '../../heist/model.ts'
 import { registry } from '../../registry.ts'
 import { positionAt } from '../../engine/effects.ts'
-import { stickAndPokeSub } from '../../engine/cards/vantage_point/resource.ts'
+import { subroutineDefinitions } from '../../engine/encounterSubs.ts'
 import { add, fixture, next, options, put, rez, run } from '../rulings/rigCases.ts'
 
 function interrupt(owner, flow, answer = next) {
@@ -77,7 +77,10 @@ for (const id of ['diviner', 'empiricist', 'stick_and_poke', 'hypoxia', 'bangun_
     rez(g, 'prana_condenser', 'new')
     const ice = rez(g, id === 'stick_and_poke' ? 'palisade' : id)
     run(g, ice).phase = 'encounter-ice'
-    interrupt(id, id === 'stick_and_poke' ? stickAndPokeSub(g, ice) : g.subs(ice)[id === 'empiricist' ? 1 : 0].effect(g, ice))
+    const sub = id === 'stick_and_poke'
+      ? [...subroutineDefinitions()].find(([, [source, name]]) => source === id && name === 'granted')[0]
+      : g.subs(ice)[id === 'empiricist' ? 1 : 0]
+    interrupt(id, g.fireSub(ice, sub))
   }
 }
 

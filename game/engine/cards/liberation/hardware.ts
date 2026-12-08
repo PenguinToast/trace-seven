@@ -250,7 +250,10 @@ const theWizardsChestRule = cardRule('the_wizards_chest', function* (state: TheW
       return
     }
   }
-})
+}, child =>
+  child.trash ? { action: 'trash' } :
+  child.install ? { action: 'install' } :
+  false)
 
 const alarmClockOnTurnStartConfirm = ask({ card: 'alarm_clock', choose: 'run-hq' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Run HQ?'), p, 'run'),
@@ -315,7 +318,11 @@ const cataloguerRule = cardRule('cataloguer', function* (state: CataloguerProgre
       return
     }
   }
-}, undefined, (state, event) => {
+}, { owns: child => child.choice === 'arrange-rd' || child.trash,
+    allows: (child, state) =>
+  state.ability === 'breach' && (child.trash) ||
+  state.ability === 'arrange' && (child.choice === 'arrange-rd') ||
+  state.ability === 'replace-breach' && (child.trash) }, undefined, (state, event) => {
   if (state.ability === 'arrange' && event.kind === 'ordered') state.ordered = event.cards
 })
 
@@ -339,7 +346,10 @@ const airbladexJsrfEdRule = cardRule('airbladex_jsrf_ed', function* (state: Airb
       return
     }
   }
-})
+}, child =>
+  child.event === 'usedHardware' ? { event: 'beforeDamage' } :
+  child.trash ? { event: 'beforeEncounter' } :
+  false)
 
 const chestTypes = ['hardware', 'program', 'resource']
 const theWizardsChestAbilitiesChoice = ask({ card: 'the_wizards_chest', choose: 'card-type' },
@@ -372,7 +382,7 @@ const theWizardsChestAbilitiesTarget = ask({ card: 'the_wizards_chest', choose: 
   })
 
 type Hermes = { g: Game; q: Piece; hosted: Piece[] }
-const hermesRule = cardRule('hermes', returnHermesHost)
+const hermesRule = cardRule('hermes', returnHermesHost, child => child.trash)
 function* returnHermesHost(data: Hermes): Flow {
   const card = data.hosted.shift()
   if (card) return yield* hermesRule.resolve(data, data.g.trash(card))

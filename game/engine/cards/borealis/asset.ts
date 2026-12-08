@@ -34,7 +34,8 @@ export const assetCards: Record<string, Definition> = {
       ? msg('1 net damage if resolved now. Gaining {0}₡ first stops the damage.', 4 - g.corp.credits)
       : msg('No damage above 4₡.')) },
     ...atStart(orderAs(g => g.corp.credits >= 4 ? { income: 1 } : undefined, function* (g, p) {
-      return yield* bladderwortRule.resolve({ g, p }, gain(1)(g, p))
+      g.gain(C, 1)
+      if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
     })),
   },
   moon_pool: {
@@ -158,15 +159,9 @@ const triesteMarkBioroidTarget = ask({ card: 'trieste_model_bioroids', choose: '
     if (t) p.marks['trieste:' + t.uid] = 1
   })
 
-const bladderwortRule = cardRule('bladderwort',
-  function* ({ g, p }: CardContext): Flow {
-    if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
-  })
-
-const moonPoolRule = cardRule('moon_pool',
-  function* ({ g, p }: CardContext): Flow {
+const moonPoolRule = cardRule('moon_pool', function* ({ g, p }: CardContext): Flow {
     return yield* moonPoolReveal({ g, p })
-  })
+  }, { owns: child => child.choice === 'trash-from-hand' || child.trash })
 
 const excavatorTrashCardTarget = ask({ card: 'svyatogor_excavator', choose: 'card-to-trash-for-credits' },
   ({ g, p }: CardContext) => g.pick(
@@ -214,10 +209,9 @@ const gaslightTrashAssetConfirm = ask({ card: 'gaslight', choose: 'trash-to-sear
     return yield* gaslightRule.resolve({ g, p }, g.trash(p))
   })
 
-const superdeepBoreholeRule = cardRule('superdeep_borehole',
-  function* ({ g, p }: CardContext): Flow {
+const superdeepBoreholeRule = cardRule('superdeep_borehole', function* ({ g, p }: CardContext): Flow {
     if (plus(p, 'badPub', -1) === 0) g.finish(C, 'superdeep_borehole')
-  })
+  }, { owns: child => child.event === 'badPub' })
 
 const veraTrashCardCard = ask({ card: 'vera_ivanovna_shuyskaya', choose: 'grip-card-to-trash' },
   ({ g, p }: CardContext) => choosePrints(C, msg('Trash {0} card', 1), g.runner.hand, p),
@@ -263,16 +257,15 @@ const moonPoolAdvanceTarget = ask({ card: 'moon_pool', choose: 'card-to-advance'
 
 const svyatogorExcavatorRule = cardRule('svyatogor_excavator', function* ({ g }: { g: Game }): Flow {
   g.gain('corp', 3)
-})
+}, { owns: child => child.trash })
 
 const reaperFunctionRule = cardRule('reaper_function', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.damage(2, 'net', p)
-})
+}, { owns: child => child.trash })
 
-const gaslightRule = cardRule('gaslight',
-  function* ({ g, p }: CardContext): Flow {
+const gaslightRule = cardRule('gaslight', function* ({ g, p }: CardContext): Flow {
     return yield* gaslightTakeOperationTarget({ g, p })
-  })
+  }, { owns: child => child.trash })
 
 const gaslightTakeOperationTarget = ask({ card: 'gaslight', choose: 'operation-to-reveal' },
   ({ g, p }: CardContext) => g.pick(

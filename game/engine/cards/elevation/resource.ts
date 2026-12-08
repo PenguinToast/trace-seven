@@ -30,7 +30,7 @@ const loadSide: Effect = orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined,
 
 const rentRiotersRule = cardRule('rent_rioters', function* ({ g }: { g: Game }): Flow {
   g.gain(R, 9)
-})
+}, child => child.trash)
 function* rentRioters(g: Game, p: Piece): Flow {
   return yield* rentRiotersRule.resolve({ g }, g.trash(p))
 }
@@ -87,7 +87,7 @@ export const resourceCards: Record<string, Definition> = {
 
 const sideHustleRule = cardRule('side_hustle', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('runner', 1)
-})
+}, child => child.trash)
 
 const cacophonySpendPowerConfirm = ask({ card: 'cacophony', choose: 'spend-power-to-sabotage' },
   ({ g, p }: CardContext) => g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p),
@@ -117,13 +117,11 @@ const knickknackTrashCardTarget = ask({ card: 'knickknack_obrian', choose: 'tras
     if (q) return yield* knickknackObrianRule.resolve({ g, q }, g.trash(q))
   })
 
-const fransofiaWardRule = cardRule('fransofia_ward',
-  function* ({ g, p }: CardContext): Flow {
+const fransofiaWardRule = cardRule('fransofia_ward', function* ({ g, p }: CardContext): Flow {
     bypass(g, p)
-  })
+  }, child => child.trash)
 
-const knickknackObrianRule = cardRule('knickknack_obrian',
-  function* ({ g, q }: { g: Game; q: Piece }): Flow {
+const knickknackObrianRule = cardRule('knickknack_obrian', function* ({ g, q }: { g: Game; q: Piece }): Flow {
     g.gain(R, q.card.cost || 0)
     yield* g.draw(R, 1)
-  })
+  }, child => child.trash)

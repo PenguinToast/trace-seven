@@ -243,7 +243,11 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
   if (event === 'success' && r.successful)
     return yield* runTiming.resolve({ ...run, event: 'replaceBreach' }, g.emit('replaceBreach', r.source))
   return yield* breachReachedServer(run)
-})
+}, (child, state) =>
+  'clickFees' in state ? child.paying :
+  'window' in state ? child.window(state.window) :
+  'heist' in state ? !!child.game.heistEffects && child.draw :
+  state.event === 'jackOut' ? child.mechanic === 'run-interrupt' : child.event === state.event)
 
 function* approachNext(path: Path): Flow {
   const { g } = path

@@ -1,8 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import contracts from '../../server/progressContracts.json' with { type: 'json' }
 import { decks } from '../../catalog.ts'
-import { registry } from '../../engine/api.ts'
 import { planHeist } from '../../heist/model.ts'
 import { backfillPlayback } from '../../server/backfillPlayback.ts'
 import { checkSaves } from '../../server/checkSaves.ts'
@@ -10,7 +8,7 @@ import { matchStore } from '../../server/matchStore.ts'
 import { deal } from '../../server/recording.ts'
 import { deflateSync } from 'node:zlib'
 import { archiveStep, readRecordings, readStored, unpack } from '../../server/boardStorage.ts'
-import { legacyOffer, legacyWriter } from './legacyRecording.ts'
+import { legacyOffer, legacyWriter, withHistoricalResolution } from './legacyRecording.ts'
 import { playableHistory, type Match } from '../../server/model.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
@@ -45,18 +43,10 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   // A known question and valid hash are insufficient if answering it
   // would require a pending effect that this build cannot resolve.
   const incompatible = await create()
-  const live = deal(incompatible)
-  const offer = await legacyOffer(db, incompatible.id, 0)
-  live.decisionState().active = [{ owner: { card: 'retired-card' }, state: {} }]
-  Object.assign(contracts.cards, { 'retired-card': {} })
-  Object.assign(registry, { 'retired-card': {} })
-  let unknown
-  try {
-    unknown = archiveStep(offer, { kind: 'opening' }, 0, undefined, live)
-  } finally {
-    Reflect.deleteProperty(contracts.cards, 'retired-card')
-    delete registry['retired-card']
-  }
+  const openingRow = async (m: Match) => (await db.query('SELECT rev,frame FROM steps WHERE id=$1 AND rev=0', [m.id])).rows[0]
+  const unknown = withHistoricalResolution(await openingRow(incompatible), undefined, resolution => {
+    resolution.active = [{ card: 'retired-card' }]
+  })
   await db.query('UPDATE steps SET frame=$2 WHERE id=$1 AND rev=0', [incompatible.id, unknown.bytes])
 
   // A clean child must not hide a retired ability on a rewind target.
@@ -64,11 +54,9 @@ test('save preflight checks active branches, counts changed offers and leaves ev
   const ancestor = await create()
   const originalGame = deal(ancestor)
   const opening = await legacyOffer(db, ancestor.id, 0)
-  originalGame.decisionState().active = [{ owner: { mechanic: 'retired' }, state: {} }]
-  Object.assign(contracts.mechanics, { retired: {} })
-  const prior = archiveStep(opening, { kind: 'opening' }, 0, undefined, originalGame)
-  Reflect.deleteProperty(contracts.mechanics, 'retired')
-  originalGame.decisionState().active = []
+  const prior = withHistoricalResolution(await openingRow(ancestor), undefined, resolution => {
+    resolution.active = [{ mechanic: 'retired' }]
+  })
   await store.move(ancestor, 'corp', 'hold')
   originalGame.apply('corp', 'hold')
   const next = archiveStep({ frame: originalGame.frame(false), menu: originalGame.menu(), build: opening.build },
@@ -184,7 +172,7 @@ test('only permanently closed games can have no retained history', async t => {
   await check(0)
 })
 
-test('pre-semantic recording gaps are explicit and never excuse a missing v2 digest', async t => {
+test('pre-semantic recording gaps are explicit and never excuse a damaged v2 offer', async t => {
   const { db, url } = await testDB(t)
   await db.query(gameSchema)
   const drain = await legacyWriter(t, db, url)
@@ -199,9 +187,11 @@ test('pre-semantic recording gaps are explicit and never excuse a missing v2 dig
   const replace = (value: object) => db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=0',
     [deflateSync(JSON.stringify(value)), m.id])
   const { rows: [opening] } = await db.query('SELECT frame FROM steps WHERE id=$1 AND rev=0', [m.id])
-  await replace({ ...unpack(opening), digest: undefined })
-  assert.equal((await checkSaves(db)).blocked, 1)
-  assert.equal((await backfillPlayback(db, { apply: true })).invalid, 1)
+  for (const field of ['digest', 'menu', 'build']) {
+    await replace({ ...unpack(opening), [field]: undefined })
+    assert.equal((await checkSaves(db)).blocked, 1)
+    assert.equal((await backfillPlayback(db, { apply: true })).invalid, 1)
+  }
   // A bare pre-envelope match is a recording without private rule state.
   await replace(frame)
   const last = (await readRecordings(db, m.id, [m.head])).get(m.head)!

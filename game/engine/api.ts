@@ -1,3 +1,4 @@
+import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
 import type { AccessHint } from './accessHints.ts'
 import { cardName, english, labeled, msg, type Message } from './messages.ts'
@@ -400,8 +401,10 @@ export type CardHints = {
 // restored transaction consult the same definition, including copies.
 export type TraceRule = { consequenceMessage: Message; success: Effect }
 export type CardModes = {
+  event: 'play' | 'turnStart' | 'install' | 'success' | 'tag'
   build: (g: Game, p: Piece) => Record<string, {
     label: string; labelMessage: Message; effect: Effect; warning?: () => Message | undefined
+    during?: (child: Interruption) => boolean
   }>
   first?: (count: number) => Message
   optional?: (count: number) => boolean
@@ -409,6 +412,9 @@ export type CardModes = {
 }
 
 export type Definition = {
+  // A printed ability can mandate its own progress before delegating
+  // the final part of its text to a shared operation.
+  interrupted?: (source: Piece, child: Interruption) => boolean
   psi?: { match: Message; differ: Message; resolve: (source: CardContext, different: boolean) => Flow }
   traces?: Partial<Record<number | 'play', TraceRule>>
   modes?: CardModes
@@ -620,6 +626,7 @@ export interface Game {
   printedLeft(ice: Piece, source: Piece): number
   removeTags(n: number, source?: Piece, purpose?: 'basic' | 'rez' | 'endRun'): Flow
   badPublicity(n: number): Flow
+  removeBadPublicity(n: number): void
   finish(side: Side, condition: WinCondition, detail?: L.Message): never
   memory(): number
   maxMemory(): number

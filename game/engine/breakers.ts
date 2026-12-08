@@ -1,3 +1,4 @@
+import type { Interruption } from './interruption.ts'
 import { mechanic } from './effects.ts'
 import type { Match } from './match.ts'
 import { InvalidBreak } from './errors.ts'
@@ -132,6 +133,31 @@ type BreakProgress =
   | (IceBreak & { kind: 'ice'; payment?: { batch?: Run['subs'] } })
   | (PlannedBreak & { kind: 'plan'; payment?: 'pump' | 'break' })
 
+// A payment always belongs to the activated breaker until it has been
+// debited and its reactions have finished. Only the last break in a plan
+// can pass directly to a target selection, on-break ability or reaction.
+export function checkBreakerActivation(child: Interruption, origin: 'pump' | 'stealth' | 'break' | 'planned-break') {
+  const { source, mechanic, selection } = child
+  if (origin === 'stealth') {
+    if (!source || mechanic !== 'stealth-boost') return false
+    const { change, target } = selection as { change: number; target: Piece }
+    return change < 0 ? target.card.type === 'ice' : target === source
+  }
+  if (mechanic === 'breaker') {
+    const cost = selection as BreakProgress
+    // Ice can supply its own break ability without being a Runner source.
+    if (cost.kind === 'ice') return !source && (origin === 'break' || origin === 'planned-break')
+    if (cost.p !== source) return false
+    if (cost.kind === 'pump') return origin === 'pump'
+    return cost.kind === 'plan' ? origin === 'planned-break' : origin === 'break' || origin === 'planned-break'
+  }
+  if (origin === 'pump')
+    return !!source && (!!child.card || child.ownChoice) && child.ability
+  if (child.event === 'break') return true
+  if (child.choice !== 'break-subroutine' && mechanic !== 'subroutine-break') return false
+  return source ? selection.p === source : selection.p?.card.type === 'ice'
+}
+
 const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
   switch (state.kind) {
     case 'pump': return state.g.boost(state.p, state.amount)
@@ -173,6 +199,20 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
       if (pending.length) return yield* breaker.resolve({ ...data, kind }, breaking)
       return yield* breaking
     }
+  }
+}, (child, state) => {
+  const breaking = child.mechanic === 'subroutine-break' || child.choice === 'break-subroutine' || child.event === 'break'
+  switch (state.kind) {
+    case 'pump': return child.pays('runner', state.p, undefined, 'ability')
+    case 'single':
+      return state.price ? child.pays('runner', state.p, state.price, 'ability') : child.trash || child.paying
+    case 'ice':
+      if (!state.payment) return !!state.pending?.length && breaking
+      return state.self < 0 ? child.event === 'iceBreakClick' : child.pays('runner', undefined, state.self)
+    case 'plan':
+      if (state.id !== state.p.id || !state.pending.length || new Set(state.pending).size !== state.pending.length) return false
+      if (!state.payment) return breaking
+      return child.pays('runner', state.p, state.payment === 'pump' ? state.pumpCost : state.breakCost, 'ability')
   }
 })
 

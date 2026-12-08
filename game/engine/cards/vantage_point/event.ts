@@ -36,7 +36,7 @@ export const eventCards: Record<string, Definition> = {
   take_a_dive: {
     when: { success: (g) => g.run?.server === 'rd' || g.run?.server === 'hq' },
     play: runOn('take_a_dive', main, {
-      runEnd: cardRule('take_a_dive', function* ({ g, p }: CardContext): Flow { remove(g, p) }),
+      runEnd: cardRule('take_a_dive', function* ({ g, p }: CardContext): Flow { remove(g, p) }, { owns: child => child.running }),
     }),
     on: {
       success: orderAs(g => g.run?.flags.resolved ? undefined : 'inert', function* (g) {
@@ -47,7 +47,7 @@ export const eventCards: Record<string, Definition> = {
   kompromat: {
     playWarning: g => g.servers.some(iced) ? undefined : msg('No server with ice'),
     play: runOn('kompromat', iced, {
-      runEnd: cardRule('kompromat', function* ({ g, p }: CardContext): Flow { remove(g, p) }),
+      runEnd: cardRule('kompromat', function* ({ g, p }: CardContext): Flow { remove(g, p) }, { owns: child => child.running }),
     }),
     on: {
       runEnd: orderAs(g => g.run?.successful ? undefined : 'inert', function* (g, p) {
@@ -77,7 +77,10 @@ export const eventCards: Record<string, Definition> = {
         g.flags.freezePool = 1
         g.store(p, 4)
       },
-      runEnd: cardRule('aircheck', function* ({ g }: CardContext): Flow { g.flags.freezePool = 0 }),
+      runEnd: cardRule('aircheck', function* ({ g }: CardContext): Flow { g.flags.freezePool = 0 }, {
+        owns: child => child.origin === 'play' && child.running,
+        allows: child => child.running,
+      }),
     }),
     when: { runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.run.successful && g.servers.some(remote) },
     on: {
@@ -133,14 +136,13 @@ const betaBuildRule = cardRule('beta_build', function* (state: CardContext & { i
   const q = state.installed ?? undefined
   if (q) q.marks['beta:' + p.uid] = 1
   yield* run(g, p)
-}, undefined, (state, event) => {
+}, { owns: child => child.choice === 'install-card' || child.install }, undefined, (state, event) => {
   if (event.kind === 'installed') state.installed = event.card
 })
 
-const chainReactionRule = cardRule('chain_reaction',
-  function* ({ g }: { g: Game }): Flow {
+const chainReactionRule = cardRule('chain_reaction', function* ({ g }: { g: Game }): Flow {
     return yield* chainTarget({ g })
-  })
+  }, child => child.trash)
 
 const chainTarget = ask({ card: 'chain_reaction', choose: 'runner-card-to-trash' },
   ({ g }: { g: Game }) => g.pick(C, msg('Trash an installed Runner card'), g.rig, false, undefined, { purpose: 'trash' }),

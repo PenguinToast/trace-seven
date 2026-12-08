@@ -195,7 +195,7 @@ export class Effects {
   }
   private static readonly backup = mechanic('backup', function* ({ g, effects }: { g: Match; effects: Effects }): Flow {
     return yield* effects.collectBackup(g)
-  })
+  }, child => child.damage)
   private *collectBackup(g: Match): Flow {
     if (this.trigger(g, 'backup', 'ordinal', L.text('Runner draws {n} cards', { n: backupCards }))) return yield* g.draw('runner', backupCards)
   }

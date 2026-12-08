@@ -84,10 +84,9 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const nicoCampaignRule = cardRule('nico_campaign',
-  function* ({ g, p }: CardContext): Flow {
+const nicoCampaignRule = cardRule('nico_campaign', function* ({ g, p }: CardContext): Flow {
     if (p.zone === 'discard') yield* g.draw('corp', 1)
-  })
+  }, { owns: child => child.trash })
 
 const clearinghouseTrash = ask({ card: 'clearinghouse', choose: 'trash-to-deal-damage' },
   ({ g, p, amount }: CardContext & { amount: number }) => g.yes('corp', msg('Trash Clearinghouse to do {0} meat damage?', amount), p),
@@ -99,6 +98,6 @@ const clearinghouseTrash = ask({ card: 'clearinghouse', choose: 'trash-to-deal-d
 
 const clearinghouseRule = cardRule('clearinghouse', function* ({ g, p, amount }: { g: Game; p: Piece; amount: number }): Flow {
   yield* g.damage(amount, 'meat', p)
-})
+}, { owns: child => child.trash })
 
 const spinRecycle = shuffleIntoRD('spin_doctor', 'discard', () => ({ count: recycleArchives.count, optional: true }))

@@ -1,10 +1,9 @@
-import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { cardRule } from '../../effects.ts'
+import type { Definition, Effect, Game } from '../../api.ts'
 import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { identifyMark, sabotage as doSabotage } from '../shared/events.ts'
+import { counter, identifyMark, sabotage as doSabotage } from '../shared/events.ts'
 import {
   at,
   central,
@@ -129,13 +128,10 @@ export const hardwareCards: Record<string, Definition> = {
   },
   hippocampic_mechanocytes: {
     install: function* (g, p) {
-      return yield* hippocampicMechanocytesRule.resolve({ g, p }, place(2)(g, p))
+      counter(p, 2, 'power')
+      yield* g.damage(1, 'meat', p)
     },
     mod: { handSize: (g, p) => p.counters.power || 0 },
   },
   basilar_synthgland_2kvj: { mod: { clicks: () => 1 }, install: hurt('core', 2) },
 }
-
-const hippocampicMechanocytesRule = cardRule('hippocampic_mechanocytes', function* ({ g, p }: { g: Game; p: Piece }): Flow {
-  yield* g.damage(1, 'meat', p)
-})

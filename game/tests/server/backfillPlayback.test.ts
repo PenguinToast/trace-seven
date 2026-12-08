@@ -6,19 +6,21 @@ import { decks } from '../../catalog.ts'
 import { Match as Engine } from '../../engine.ts'
 import { cardName, english, labeled, msg } from '../../engine/messages.ts'
 import type { ReplayInput } from '../../engine/replay.ts'
+import type { Allocation } from '../../engine/payments.ts'
 import { backfillPlayback } from '../../server/backfillPlayback.ts'
-import { expandArchive, isStored, offerFingerprint, readRecordings, readStored, verifyPosition } from '../../server/boardStorage.ts'
+import { expandArchive, isStored, offerFingerprint, readRecordings, readStored, verifyPosition, type ArchiveBase } from '../../server/boardStorage.ts'
 import { checkSaves } from '../../server/checkSaves.ts'
 import { historicalMove } from '../../server/historicalMove.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import type { Match } from '../../server/model.ts'
 import { promoteReplays } from '../../server/promoteReplays.ts'
-import { decode, type Step } from '../../server/recording.ts'
+import { decode, restoreGame, restoreLegacyOrder, type Step } from '../../server/recording.ts'
 import { registerRecordingReader } from '../../server/recordingRollout.ts'
 import { gameSchema } from '../../server/schema.ts'
-import { encode, getV2Head, legacyOffer, legacyWriter } from './legacyRecording.ts'
+import { encode, getV2Head, legacyOffer, legacyWriter, withHistoricalResolution } from './legacyRecording.ts'
 import { trackStepWrites } from './stepWrites.ts'
 import { testDB } from './testServer.ts'
+import { add, fixture, put, run } from '../rulings/rigCases.ts'
 
 async function archive(t: TestContext) {
   const { db, url } = await testDB(t)
@@ -69,6 +71,194 @@ test('a v2 match stays on the old writer until backfill commits, even after olde
   assert.equal(readStored(after.at(-1)!.frame).base, 2)
   assert.equal((await backfillPlayback(peer)).needsBackfill, 0)
 })
+
+async function interrupted(t: TestContext, print: 'tyr' | 'self_modifying_code') {
+  const { db, url } = await testDB(t)
+  await db.query(gameSchema)
+  const drain = await legacyWriter(t, db, url)
+  const store = matchStore(db)
+  const m = await store.create({
+    corp: { owner: 'c', name: 'Corp', ready: true, deck: {
+      ...decks['starter-corp'], cards: { tyr: 10, hedge_fund: 10 },
+    } },
+    runner: { owner: 'r', name: 'Runner', ready: true, deck: {
+      ...decks['starter-runner'], cards: { mantle: 10, self_modifying_code: 10 },
+    } },
+  }, 'Interrupted cost', { level: 1, seed: 'payment-1' })
+  const end = print === 'tyr' ? ['run', 'rez', 'continue'] : ['play/self_modifying_code', 'funding', 'ability/self_modifying_code']
+  for (const cmd of ['keep', 'keep', 'play/hedge_fund', 'play/tyr', 'credit', 'end-turn', 'play/mantle', 'play/mantle', ...end]) {
+    const { frame } = await store.head(m)
+    const side = frame.corp.decision
+    const [kind, id] = cmd.split('/')
+    const action = frame[side].actions.find(a => a.kind === kind && (!id || a.id === id) && (!a.server || a.server === 'hq'))
+    assert.ok(action || kind === 'funding', cmd)
+    await store.move(m, side, action?.key ?? kind)
+  }
+  await drain()
+  const steps = async () => (await db.query<Step>('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])).rows
+  return { m, db, steps, store }
+}
+
+test('a warm v2 writer rejects a contradictory cost before committing the next assignment', async t => {
+  const { m, store, steps } = await interrupted(t, 'self_modifying_code')
+  const before = await steps()
+  const first = (await store.head(m)).frame.runner.actions.find(a => a.mode === 1)!
+  const read = Engine.prototype.decisionState
+  const damaged = t.mock.method(Engine.prototype, 'decisionState', function(this: Engine) {
+    const position = read.call(this)
+    if (position.choice.choose === 'funding-source' && (position.selection as Allocation).assigned.length === 1)
+      Object.assign(position.active.at(-1)!.state, { cost: 'trash' })
+    return position
+  })
+  const pay = () => store.write(async () => store.move(await store.get('matches', m.id), 'runner', first.key))
+  try { await assert.rejects(pay(), /self_modifying_code|interruption/) } finally { damaged.mock.restore() }
+  assert.deepEqual(await steps(), before)
+  assert.equal((await store.get('matches', m.id)).head, m.head)
+  // The same worker must discard the failed engine and accept the same
+  // action once. A leaked decisions row would also break this retry.
+  await pay()
+  const after = await steps()
+  assert.equal(after.length, before.length + 1)
+  assert.equal(decode(after.at(-1)!).frame.runner.funding!.sources[0].assigned, 1)
+})
+
+test('legacy funding preserves the exact copy and zero assignment when credit sources change order', async t => {
+  const { db, m, steps, store } = await interrupted(t, 'self_modifying_code')
+  const funding = (await store.head(m)).frame.runner
+  const first = m.head
+  const zero = funding.actions.find(a => a.mode === 0)!
+  await store.move(m, 'runner', zero.key)
+  const partial = (await store.head(m)).frame.runner
+  const second = m.head
+  assert.equal(partial.funding!.sources[0].assigned, 0)
+  assert.notEqual(funding.focus!.uid, partial.focus!.uid)
+  const original = Engine.prototype.activeCards
+  t.mock.method(Engine.prototype, 'activeCards', function(this: Engine, ...args: Parameters<typeof original>) {
+    return original.apply(this, args).reverse()
+  })
+  assert.deepEqual(await checkSaves(db), { unchanged: 1, refreshed: 0, blocked: 0 })
+  const old = matchStore(db)
+  const head = await old.get('matches', m.id)
+  await old.move(head, 'runner', partial.actions.find(a => a.mode === 1)!.key)
+  const paid = (await old.head(head)).frame.runner
+  assert.equal(paid.runner.credits, funding.runner.credits - 1)
+  assert.equal((await backfillPlayback(db, { apply: true })).updated, (await steps()).length)
+  assert.equal((await backfillPlayback(db)).invalid, 0)
+  const current = matchStore(db)
+  const game = await current.get('matches', m.id)
+  assert.deepEqual((await current.displayHead(game)).frame.runner.actions, paid.actions)
+  for (const [to, view] of [[second, partial], [first, funding]] as const) {
+    await current.requestRewind(game, 'runner', to)
+    const now = (await current.displayHead(game)).frame.runner
+    assert.deepEqual(JSON.parse(JSON.stringify(now.funding)), view.funding)
+    assert.equal(now.focus!.uid, view.focus!.uid)
+    assert.deepEqual(JSON.parse(JSON.stringify(now.actions)), view.actions)
+  }
+})
+
+test('legacy prevention uses only the recorded copies in their original order', () => {
+  // Synthetic duplicate. The prevention hardware is unique in legal decks.
+  const game = fixture()
+  const shield = put(game, 'airbladex_jsrf_ed')
+  const copy = add(game, shield.id)
+  game.runner.hand.shift()
+  Object.assign(copy, { zone: 'installed', installed: game.serial, faceup: true, counters: { power: 2 } })
+  game.rig.push(copy)
+  add(game, 'sure_gamble')
+  run(game)
+  const step = game.damage(1).next()
+  assert.ok(!step.done)
+  Reflect.set(game, 'current', step.value)
+  game.transcript.endStep()
+  const original = game.frame(false)
+  const reversed = structuredClone(original)
+  reversed.runner.actions.reverse()
+  restoreLegacyOrder(game, reversed)
+  assert.deepEqual(game.project('runner').actions.map(a => a.card), [copy.uid, shield.uid])
+  restoreLegacyOrder(game, original)
+  assert.deepEqual(game.project('runner').actions, original.runner.actions)
+  reversed.runner.actions[0].card = shield.uid
+  assert.throws(() => restoreLegacyOrder(game, reversed))
+})
+
+for (const print of ['tyr', 'self_modifying_code'] as const)
+  test('historical ' + print + ' must have one consistent owner before a move, conversion or rerun', async t => {
+    const { m, db, steps } = await interrupted(t, print)
+    const old = await steps()
+    const { frame } = decode(old.at(-1)!)
+    const side = frame.corp.decision
+    const [first, second] = frame[side].actions
+    assert.equal(side, print === 'tyr' ? 'corp' : 'runner')
+    assert.ok(first && second)
+    async function blocked() {
+      const before = await steps()
+      assert.equal((await checkSaves(db)).blocked, 1)
+      const result = await backfillPlayback(db, { apply: true })
+      assert.equal(result.invalid, 1)
+      assert.equal(result.updated + result.playbackOnly, 0)
+      const lookup = new Map(before.map(row => [row.rev, row]))
+      await assert.rejects(restoreGame(m, before, async () => lookup), /reproduce|cannot resume/)
+      const cold = matchStore(db)
+      const fresh = await cold.get('matches', m.id)
+      await assert.rejects(cold.write(() => cold.move(fresh, side, first.key)), /reproduce|cannot resume|choose again/)
+      assert.equal((await cold.get('matches', m.id)).head, m.head)
+      assert.deepEqual(await steps(), before)
+    }
+    // The old format saved no private progress. Inject a faulty reconstruction
+    // at the actual interruption without changing a byte of the recorded match.
+    const read = Engine.prototype.decisionState
+    for (const fault of print === 'tyr' ? ['missing', 'duplicate'] : ['trash', 'missing-root']) {
+      const bad = t.mock.method(Engine.prototype, 'decisionState', function(this: Engine) {
+        const position = read.call(this)
+        const owner = position.active.at(-1)
+        if (!owner || !('card' in owner.owner) || owner.owner.card !== print) return position
+        const active = position.active.slice()
+        if (fault === 'missing-root') active.shift()
+        else if (fault === 'missing') active.pop()
+        else if (fault === 'duplicate') active.push(owner)
+        else active[active.length - 1] = { ...owner, state: { ...owner.state, cost: 'trash' } }
+        return { ...position, active }
+      })
+      try { await blocked() } finally { bad.mock.restore() }
+    }
+    assert.equal((await backfillPlayback(db, { apply: true })).updated, old.length)
+    const archive = await steps()
+    let prior: ArchiveBase | undefined
+    for (const row of archive.slice(0, -1)) prior = expandArchive(readStored(row.frame), row.rev, prior)
+    const head = archive.at(-1)!
+    const replace = (bytes: Uint8Array) => db.query('UPDATE steps SET frame=$3 WHERE id=$1 AND rev=$2', [m.id, m.head, bytes])
+    const faults = print === 'tyr' ? ['missing', 'duplicate'] as const : ['trash', 'credits', 'missing-root'] as const
+    for (const fault of faults) {
+      const changed = withHistoricalResolution(head, prior, ({ active }) => {
+        const owner = active!.at(-1)!
+        assert.ok('card' in owner && owner.card === print)
+        if (fault === 'missing-root') active!.shift()
+        else if (fault === 'missing') active!.pop()
+        else if (fault === 'duplicate') active!.push({ ...owner })
+        else owner.progress = { ...owner.progress, cost: fault }
+      })
+      await replace(changed.bytes)
+      await blocked()
+    }
+    await replace(head.frame)
+    assert.equal((await checkSaves(db)).blocked, 0)
+    assert.equal((await backfillPlayback(db)).invalid, 0)
+    const cold = matchStore(db)
+    const current = await cold.get('matches', m.id)
+    await cold.move(current, side, first.key)
+    const next = (await cold.displayHead(current)).frame[side]
+    if (print === 'tyr') {
+      assert.equal(next.corp.credits, frame.corp.corp.credits + 3)
+      assert.equal(next.rig.length, 1)
+      assert.equal(next.rig[0].uid, second.card)
+    } else {
+      const sources = frame.runner.funding!.sources
+      assert.equal(first.mode, 1)
+      assert.equal(next.funding!.sources[0].assigned, 1)
+      assert.equal(next.focus!.uid, sources[1].uid)
+      assert.equal(next.runner.credits, frame.runner.runner.credits)
+    }
+  })
 
 test('pre-localization Mitosis keeps its exact digest, both rewind targets and the scoring restriction', async t => {
   const { db, url } = await testDB(t)
@@ -468,30 +658,45 @@ test('text-only positions and indexed decisions go straight to the final payload
   assert.deepEqual((await steps()).slice(0, -1), after)
 })
 
-test('upgrading an older pending offer rejects its stale price even when menu identities match', async t => {
-  const { db, game, store, steps, historical, drain } = await archive(t)
-  await drain()
-  const { frame, menu, digest } = decode({ frame: await historical() })
-  const keep = frame.corp.actions.find(action => action.kind === 'keep')!
-  keep.creditCost = 3
-  game.version = 'earlier-engine'
-  await store.save(game)
-  await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [game.id, encode(frame, menu!, digest, game.version)])
-  assert.equal((await backfillPlayback(db, { apply: true })).updated, 1)
-  const converted = await steps()
-  const saved = readStored(converted[0].frame)
-  assert.equal(saved.offer, offerFingerprint(frame.corp, menu!))
-  assert.ok(!('menu' in saved || 'frame' in saved))
-  const fresh = matchStore(db)
-  const get = () => fresh.get('matches', game.id)
-  const actions = (await fresh.displayHead(await get())).frame.corp.actions
-  assert.ok(actions.every(action => action.key !== keep.key))
-  await assert.rejects(fresh.write(async () => fresh.move(await get(), 'corp', keep.key)), /choose again/)
-  assert.deepEqual(await steps(), converted)
-  const current = actions.find(action => action.kind === 'keep')!
-  await fresh.write(async () => fresh.move(await get(), 'corp', current.key))
-  assert.deepEqual((await steps())[0], converted[0])
-})
+for (const change of ['price', 'order'])
+  test('upgrading a pending offer with changed ' + change + ' rejects stale keys', async t => {
+    const { db, game, store, steps, historical, drain } = await archive(t)
+    await drain()
+    const { frame, menu, digest } = decode({ frame: await historical() })
+    const keep = frame.corp.actions.find(action => action.kind === 'keep')!
+    if (change === 'price') keep.creditCost = 3
+    else {
+      // Keep the original wire indices but exchange which choice each
+      // authorizes. Upgrading must never reinterpret an old Keep as Mulligan.
+      menu!.reverse()
+      for (const view of [frame.corp, frame.omni!]) {
+        const keys = view.actions.map(a => a.key)
+        view.actions.reverse().forEach((action, i) => { action.key = keys[i] })
+      }
+    }
+    game.version = 'earlier-engine'
+    await store.save(game)
+    await db.query('UPDATE steps SET frame=$2 WHERE id=$1', [game.id, encode(frame, menu!, digest, game.version)])
+    const prior = matchStore(db)
+    const legacy = (await prior.displayHead(await prior.get('matches', game.id))).frame.corp
+    if (change === 'order') assert.equal(legacy.actions.find(a => a.kind === 'keep')!.key, keep.key)
+    assert.equal((await backfillPlayback(db, { apply: true })).updated, 1)
+    assert.deepEqual(await checkSaves(db), { unchanged: 0, refreshed: 1, blocked: 0 })
+    assert.equal((await backfillPlayback(db)).invalid, 0)
+    const converted = await steps()
+    const saved = readStored(converted[0].frame)
+    assert.equal(saved.offer, offerFingerprint(frame.corp, menu!))
+    assert.ok(!('menu' in saved || 'frame' in saved))
+    const fresh = matchStore(db)
+    const get = () => fresh.get('matches', game.id)
+    const actions = (await fresh.displayHead(await get())).frame.corp.actions
+    assert.ok(actions.every(action => action.key !== keep.key))
+    await assert.rejects(fresh.write(async () => fresh.move(await get(), 'corp', keep.key)), /choose again/)
+    assert.deepEqual(await steps(), converted)
+    const current = actions.find(action => action.kind === 'keep')!
+    await fresh.write(async () => fresh.move(await get(), 'corp', current.key))
+    assert.deepEqual((await steps())[0], converted[0])
+  })
 
 test('backfill protects a live transcript, resumes the migrated state and never rewrites its ancestors', async t => {
   const { db, game, store, steps, drain } = await archive(t)

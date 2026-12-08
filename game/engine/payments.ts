@@ -131,14 +131,14 @@ function funding(g: Match, payment: Payment, accounts: Account[], current: Accou
 // The default spends run credits first, followed by the initiating event,
 // other eligible cards and finally the pool. Manual choices use the same
 // order, and each choice must leave enough to complete the payment.
-export type Allocation = {
-  g: Match; payment: Payment; assigned: Pick<Account, 'source' | 'used'>[]; advance?: true
+type Charge = { g: Match; payment: Payment; advance?: true }
+export type Allocation = Charge & {
+  assigned: Pick<Account, 'source' | 'used'>[]
+  remaining: Account['source'][]
 }
 
-// The debit is atomic. Until then all balances still come from the board.
-// Keep the player's commitments by source, even when zero was selected.
-function allocation({ g, payment, assigned }: Allocation) {
-  const { side, amount, purpose, target } = payment
+function paymentAccounts({ g, payment }: Charge) {
+  const { side, purpose, target } = payment
   const accounts: Account[] = []
   const temporary = runCredits(g, side, purpose)
   if (temporary) accounts.push({ source: 'run', total: temporary, used: 0 })
@@ -151,18 +151,54 @@ function allocation({ g, payment, assigned }: Allocation) {
   for (const p of sources) accounts.push({ source: p, total: p.counters.credit, used: 0 })
   const pool = poolCredits(g, side, purpose)
   if (pool) accounts.push({ source: 'pool', total: pool, used: 0 })
+  return accounts
+}
 
-  let owed = amount
-  for (const [i, { source, used }] of assigned.entries()) {
-    const account = accounts[i]
-    if (account?.source !== source || used < 0 || used > account.total || used > owed)
-      throw Error('Invalid funding commitment')
-    account.used = used
-    owed -= used
+// Only the source order and choices belong to this payment. Until its
+// atomic debit, balances and eligibility still come from the live board.
+// The unassigned suffix starts with the account the player is looking at.
+function allocation(data: Charge | Allocation) {
+  let accounts = paymentAccounts(data)
+  let owed = data.payment.amount
+  if (!Number.isSafeInteger(owed) || owed <= 0) throw Error('Invalid outstanding payment')
+  let available = accounts.reduce((sum, a) => sum + a.total, 0)
+  if ('assigned' in data) {
+    const { assigned, remaining } = data
+    const offered = accounts
+    const eligible = new Map(offered.map(a => [a.source, a]))
+    if (!remaining.length || assigned.length + remaining.length !== accounts.length || eligible.size !== accounts.length)
+      throw Error('Invalid funding sources')
+    const event = data.g.run?.source
+    const sources = [...assigned.map(a => a.source), ...remaining]
+    accounts = sources.map((source, i) => {
+      const account = eligible.get(source)
+      const expected = offered[i].source
+      // The run, its initiating event and the pool have fixed precedence.
+      // Other cards can be enumerated differently after an engine update.
+      if (!account || !Number.isSafeInteger(account.total) || account.total <= 0 ||
+          source !== expected && (typeof expected === 'string' ||
+          expected === event && event.card.type === 'event')) throw Error('Invalid funding source')
+      eligible.delete(source)
+      if (i < assigned.length) {
+        const { used } = assigned[i]
+        if (!Number.isSafeInteger(used) || used < 0 || used > account.total || used >= owed)
+          throw Error('Invalid funding commitment')
+        account.used = used
+        owed -= used
+        available -= account.total
+      }
+      return account
+    })
+    // A saved decision must offer at least two legal amounts. An exhausted
+    // account or a forced payment would have been settled automatically.
+    if (remaining.length < 2 || available <= owed) throw Error('Invalid funding decision')
   }
-  const available = accounts.slice(assigned.length).reduce((sum, a) => sum + a.total, 0)
   if (available < owed) throw Error('Unpayable cost')
   return { accounts, owed, available }
+}
+
+export function validateAllocation(data: Allocation) {
+  allocation(data)
 }
 
 function fundingMenu(data: Allocation) {
@@ -328,19 +364,17 @@ export class Payments {
       if (payment.receipt === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: 0 })
       return
     }
-    return yield* Payments.allocate({ g, payment, assigned: [] })
+    return yield* Payments.allocate({ g, payment })
   }
 
   *advance(g: Match, target: Piece): Flow {
     const payment: Payment = { side: 'corp', amount: 1, purpose: 'advance', target }
-    return yield* Payments.allocate({ g, payment, assigned: [], advance: true })
+    return yield* Payments.allocate({ g, payment, advance: true })
   }
 
-  private static allocate(data: Allocation & { advance: true }): Flow
-  private static allocate(data: Allocation & { advance?: undefined }): Flow
-  private static allocate(data: Allocation, answer: number): Flow
-  private static *allocate(data: Allocation, answer?: number): Flow {
-    const { g, payment, assigned } = data
+  private static *allocate(data: Charge | Allocation, answer?: number): Flow {
+    const { g, payment } = data
+    const assigned = 'assigned' in data ? data.assigned : []
     const { accounts, ...balance } = allocation(data)
     while (balance.owed > 0) {
       const a = accounts[assigned.length]
@@ -348,7 +382,9 @@ export class Payments {
       const min = Math.max(0, balance.owed - balance.available)
       const max = Math.min(balance.owed, a.total)
       if (answer === undefined && min < max && g.manualFunding[payment.side])
-        return yield* Payments.fundingSource(data)
+        return yield* Payments.fundingSource({
+          ...data, assigned, remaining: accounts.slice(assigned.length).map(account => account.source),
+        })
       a.used = max - (answer ?? 0)
       answer = undefined
       balance.owed -= a.used
@@ -385,6 +421,5 @@ export class Payments {
   }
   // A steal fee imposed on an ordinary access counts after payment. A
   // Corp effect that initiated the access already counted the same cost.
-  private static readonly stealFee = mechanic('steal-fee',
-    function* ({ g }: { g: Match }): Flow { corpDemand(g) })
+  private static readonly stealFee = mechanic('steal-fee', function* ({ g }: { g: Match }): Flow { corpDemand(g) }, child => child.event === 'payment')
 }

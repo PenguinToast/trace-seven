@@ -30,7 +30,8 @@ const combined = mechanic('install-and-rez', function* (data: CombinedInstall): 
   if (!free && g.abilitiesOf(p).additionalRezCost)
     return yield* confirmRez({ g, p, free, source })
   return yield* rezChoice({ g, p, free, source }, true)
-}, undefined, (data, event) => {
+}, (child, state) =>
+  'rezAccepted' in state ? child.rez : state.installed ? child.placed : child.installing, undefined, (data, event) => {
   if (event.kind === 'installed' && 'installed' in data && event.card === data.p)
     data.installed = true
 })
@@ -164,7 +165,8 @@ const placement = mechanic('installation', function* (data: Installation): Flow 
       if ('site' in data) return yield* placeCorpCard(data)
       return yield* placeRunnerCard(data)
   }
-})
+}, (child, state) =>
+  'event' in state ? !!child.game.heistEffects && child.draw : state.cost === 'credits' ? child.paying : child.trash)
 
 function* prepareCost(data: AtSite): Flow {
   const { g, p, site, discount, split } = data

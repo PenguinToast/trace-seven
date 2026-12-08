@@ -1,5 +1,10 @@
 import { Match as Game } from '../engine.ts'
+import { reprojectDecision, type Position } from '../engine/effects.ts'
+import { checkPlayable } from '../engine/interruption.ts'
+import type { Allocation } from '../engine/payments.ts'
+import type { Piece } from '../engine/api.ts'
 import { restoreEngine } from './engineState.ts'
+import { validateBoundary } from './obligations.ts'
 import { decode, expandArchive, isStored, offerFingerprint, readStored, type unpack, type Archived, type ArchiveBase } from './boardStorage.ts'
 export { decode, unpack } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
@@ -46,10 +51,55 @@ export class IncompatibleHeist extends Invalid {
   }
 }
 
-// A rewind or an off-turn setting can change the match version without
-// replacing this board. Only its producing build can establish that an
-// offer is old.
-function restoreLegacyOffer(game: Game, { frame, build, menu }: Recording) {
+// Bind the actual copies in the v2 source order before checking the digest
+// or resuming a child. Never create or drop a source.
+function orderedSources({ choice }: Position) {
+  return choice.choose === 'funding-source' || choice.choose === 'prevent-damage'
+}
+
+function sourceKey(source: Piece | 'pool' | 'run') {
+  return typeof source === 'string' ? source : 'card/' + source.uid
+}
+
+function reorder<T extends Piece | 'pool' | 'run'>(pieces: T[], keys: string[]) {
+  check(pieces.length === keys.length)
+  const available = new Map(pieces.map(p => [sourceKey(p), p]))
+  const ordered = keys.map(key => {
+    const source = available.get(key)
+    check(source)
+    available.delete(key)
+    return source
+  })
+  if (ordered.every((p, i) => p === pieces[i])) return false
+  pieces.splice(0, pieces.length, ...ordered)
+  return true
+}
+
+export function restoreLegacyOrder(game: Game, frame: Frame) {
+  if (game.winner) return
+  const position = game.decisionState()
+  if (!orderedSources(position)) return
+  const view = frame[game.actingSeat]
+  if (position.choice.choose === 'funding-source') {
+    const { payment, assigned, remaining } = position.selection as Allocation
+    const funding = view.funding
+    check(funding && payment.side === game.actingSeat && funding.cost === payment.amount)
+    const keys = funding.sources.map(({ kind, uid, assigned: used }, i) => {
+      const key = kind === 'card' ? 'card/' + uid : kind
+      const paid = assigned[i]
+      check(used === paid?.used && (!paid || key === sourceKey(paid.source)))
+      return key
+    })
+    if (!reorder(remaining, keys.slice(assigned.length))) return
+  } else {
+    const { offered } = position.selection as { offered: Piece[] }
+    if (!reorder(offered, view.actions.map(a => 'card/' + a.card))) return
+  }
+  Object.assign(game, { current: reprojectDecision(position) })
+}
+
+export function checkLegacyOffer(game: Game, record: Recording): asserts record is Recording & { menu: string[]; build: string } {
+  const { frame, build, menu } = record
   check(menu && typeof build === 'string' && build.length)
   const seat = game.actingSeat
   const saved = frame[seat]
@@ -57,7 +107,16 @@ function restoreLegacyOffer(game: Game, { frame, build, menu }: Recording) {
     Array.isArray(menu) && saved.actions.length === menu.length &&
     new Set(menu).size === menu.length && menu.every(id => typeof id === 'string') &&
     saved.actions.every((a, j) => a.key === game.wireKey(j)))
+}
 
+// A rewind or an off-turn setting can change the match version without
+// replacing this board. Only its producing build can establish that an
+// offer is old.
+function restoreLegacyOffer(game: Game, record: Recording) {
+  checkLegacyOffer(game, record)
+  const { frame, build, menu } = record
+  const seat = game.actingSeat
+  const saved = frame[seat]
   const canReissue = build !== version
   const available = new Set(game.menu())
   if (menu.length === available.size && menu.every(id => available.has(id))) {
@@ -81,6 +140,7 @@ export function restorePosition(base: ArchiveBase, m: Match): Game {
 // offer. A different build may issue fresh keys, even on an ancestor.
 export function restoreOffer(base: ArchiveBase, m: Match, stored: Archived) {
   const game = restorePosition(base, m)
+  checkPlayable(game)
   if (stored.offer !== offerFingerprint(game.project(game.actingSeat, false, !!m.room), game.menu())) {
     check(stored.build !== version)
     game.reissueMenu(version)
@@ -159,16 +219,28 @@ export async function restoreGame(
     } catch {
       throw mismatch(d.rev)
     }
-    if (prior || older) {
-      try {
-        check(game.matchesRecoveryDigest(move.parentDigest))
-        if (prior) {
-          const saved = decode(prior.get(d.parent)!)
-          check(saved.digest === move.parentDigest || game.matchesRecoveryDigest(saved.digest))
-          restoreLegacyOffer(game, saved)
-        }
-      } catch { throw mismatch(d.parent) }
-    }
+    try {
+      // A warm checkpoint already owns its source order. On a cold path
+      // the full preflight has the rows, and ordinary recovery only needs
+      // an intermediate frame for a pending funding or prevention question.
+      const position = game.decisionState()
+      let saved: Recording | undefined
+      if (prior || i > 0 && orderedSources(position)) {
+        const row = (prior ?? await load([d.parent])).get(d.parent)
+        check(row)
+        saved = decode(row)
+        restoreLegacyOrder(game, saved.frame)
+      }
+      // A matching digest and menu alone cannot prove the parent still
+      // owns the unpaid cost or unfinished effect.
+      checkPlayable(game)
+      validateBoundary(game, position)
+      if (prior || older) check(game.matchesRecoveryDigest(move.parentDigest))
+      if (prior) {
+        check(saved && (saved.digest === move.parentDigest || game.matchesRecoveryDigest(saved.digest)))
+        restoreLegacyOffer(game, saved)
+      }
+    } catch { throw mismatch(d.parent) }
     try {
       game.resume(d.side, move.input)
     } catch {
@@ -177,6 +249,11 @@ export async function restoreGame(
   }
   try {
     const saved = decode(head)
+    restoreLegacyOrder(game, saved.frame)
+    if (!game.winner) {
+      checkPlayable(game)
+      validateBoundary(game, game.decisionState())
+    }
     check(game.matchesRecoveryDigest(saved.digest))
     restoreLegacyOffer(game, saved)
   } catch { throw mismatch(m.head) }
