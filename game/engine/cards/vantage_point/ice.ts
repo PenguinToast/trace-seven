@@ -201,7 +201,7 @@ export const iceCards: Record<string, Definition> = {
         : [],
     subs: [payOr('event_horizon', 1, 3, 'trashProgram'), payEnd('event_horizon', 2, 3)],
   },
-  flywheel: { subs: [gainDraw, gainDraw] },
+  flywheel: { ai: { optionalDraw: 1 }, subs: [gainDraw, gainDraw] },
   tocsin: {
     ...expend(searchIce),
     subs: [loss(2), end, end],

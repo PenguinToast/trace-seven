@@ -158,6 +158,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [end],
   },
   unsmiling_tsarevna: {
+    ai: { optionalDraw: 2 },
     rez: when(attacked, function* (g, p) {
       return yield* tsarevnaRestrictBreaksConfirm({ g, p })
     }),
@@ -257,11 +258,12 @@ const vampyronassaDrawChoice = ask({ card: 'vampyronassa', choose: 'cards-to-dra
     'corp',
     msg('How many cards?'),
     [
-      { value: 'none', ...labeled(msg('None')) },
-      { value: 'draw-1', ...labeled(msg('Draw 1')) },
-      { value: 'draw-2', ...labeled(msg('Draw 2')) },
+      { value: 'none', mode: 0, ...labeled(msg('None')) },
+      { value: 'draw-1', mode: 1, ...labeled(msg('Draw 1')) },
+      { value: 'draw-2', mode: 2, ...labeled(msg('Draw 2')) },
     ],
     p,
+    'draw',
   ),
   function* ({ g }, n): Flow {
     if (n) yield* g.draw('corp', n)

@@ -8,6 +8,7 @@ import { iceThreat, protection, trap } from './defense.ts'
 import { advancedInstallChoice, strandedInstall } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
+import { research } from './research.ts'
 import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
@@ -26,6 +27,10 @@ const protect = 'Keep agendas out of exposed servers and Archives.'
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
+  if (x.strategy.planFromDeck && x.opponent?.list) {
+    const choice = research(x, a)
+    if (choice) return choice
+  }
   const install = advancedInstallChoice(x, a, f)
   if (install) return install
   const recovery = regenesisChoice(x, a, f)

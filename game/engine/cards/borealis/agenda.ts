@@ -50,6 +50,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   freedom_of_information: { ai: { advancement: 'discountPerTag' }, requirement: (g) => -g.runner.tags },
   post_truth_dividend: {
+    ai: { optionalDraw: 1 },
     score: function* (g, p) {
       return yield* postTruthDrawConfirm({ g, p })
     },

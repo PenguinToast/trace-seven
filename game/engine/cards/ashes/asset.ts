@@ -30,6 +30,7 @@ const overwriter = { kind: 'ambush', base: 0, cost: 3, installedOnly: true, perA
 
 export const assetCards: Record<string, Definition> = {
   calvin_b4l3y: {
+    ai: { optionalDraw: 2 },
     turnLimits: [turnLimit('Draw 2')],
     abilities: click(
       'Draw 2',

@@ -11,6 +11,7 @@ import * as corpTiming from '../shared/corpTiming.ts'
 import { advance, agendaLimit, both, count, derez, free, iceAt, installRez, isCorp, once, paid } from '../shared/extras.ts'
 
 const outsideHQBonus = { counters: 1, credits: 2 }
+const kingmakingPoints = 1
 
 const take: Effect = function* (g, p) {
   return yield* liberationAgendaTakeTarget({ g, p })
@@ -118,6 +119,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   kingmaking: {
+    ai: { drawForAgenda: kingmakingPoints },
     score: function* (g, p) {
       return yield* kingmakingScoreChoice({ g, p })
     },
@@ -358,7 +360,7 @@ const kingmakingScoreTarget = ask({ card: 'kingmaking', choose: 'agenda-for-scor
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Add an agenda to your score area'),
-    g.corp.hand.filter((t) => t.card.type === 'agenda' && (t.card.points ?? 0) <= 1),
+    g.corp.hand.filter((t) => t.card.type === 'agenda' && (t.card.points ?? 0) <= kingmakingPoints),
     true,
     p,
   ),
