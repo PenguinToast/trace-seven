@@ -35,33 +35,22 @@ test('many tabs share presence across pods until the last tab or listener leaves
   }
 })
 
-test('a rolling upgrade keeps old exclusive and new shared presence visible to each other', async t => {
+test('presence stays visible across a rollout with an existing shared lease', async t => {
   const { db, url } = await testDB(t)
   const { rows: [runtime] } = await db.query('SELECT current_schema() AS schema')
-  const prefix = clusterChannel(runtime.schema, 'game') + '\0presence\0guest:pilot\0'
-  const oldKeys = Array.from({ length: 8 }, (_, i) =>
-    createHash('sha256').update(prefix + i).digest().readBigInt64BE().toString())
-  const takeExclusive = async (i: number) =>
-    (await db.query('SELECT pg_try_advisory_lock($1::bigint) AS ok', [oldKeys[i]])).rows[0].ok
-  const releaseExclusive = (i: number) => db.query('SELECT pg_advisory_unlock($1::bigint)', [oldKeys[i]])
+  const owner = 'guest:pilot'
+  const prefix = clusterChannel(runtime.schema, 'game') + '\0presence\0' + owner + '\0'
+  const key = createHash('sha256').update(prefix + 0).digest().readBigInt64BE().toString()
   const next = await clusterEvents(db, () => {}, url)
   try {
-    for (let i = 0; i < 8; i++) assert.equal(await takeExclusive(i), true)
-    assert.ok((await next.present(['guest:pilot'])).has('guest:pilot'))
+    await db.query('SELECT pg_advisory_lock_shared($1::bigint)', [key])
+    assert.ok((await next.present([owner])).has(owner))
     const socket = {}
-    assert.equal(await next.join(socket, 'guest:pilot'), false) // all legacy keys are still held exclusively
-    await releaseExclusive(3)
-    assert.ok(await next.join(socket, 'guest:pilot'))
-    const tabs = Array.from({ length: 12 }, () => ({}))
-    for (const tab of tabs) assert.ok(await next.join(tab, 'guest:pilot'))
-    for (let i = 0; i < 8; i++) if (i !== 3) await releaseExclusive(i)
-    // Slot 3 remains locked by the new pod after the old sockets disappear.
-    assert.equal(await takeExclusive(3), false)
+    assert.ok(await next.join(socket, owner))
+    await db.query('SELECT pg_advisory_unlock_shared($1::bigint)', [key])
+    assert.equal((await db.query('SELECT pg_try_advisory_lock($1::bigint) AS ok', [key])).rows[0].ok, false)
     await next.leave(socket)
-    for (const tab of tabs) await next.leave(tab)
-    assert.deepEqual(await next.present(['guest:pilot']), new Set(['AI']))
-    assert.equal(await takeExclusive(3), true)
-    await releaseExclusive(3)
+    assert.deepEqual(await next.present([owner]), new Set(['AI']))
   } finally {
     await next.close()
   }

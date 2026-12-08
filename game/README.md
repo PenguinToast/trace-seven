@@ -752,7 +752,7 @@ Transactions lock the affected match or room. Each write and its retry receipt c
 
 The init container runs `bun --no-env-file --no-install server/initDatabase.ts` with the schema owner's `DATABASE_URL` and the existing login name in `GAME_RUNTIME_ROLE`. The game uses the runtime login's own `DATABASE_URL`. A current schema can be checked while the incumbent serves. The first migration from an unversioned installation needs a maintenance cutover with the old writer stopped. Schema changes that break compatibility also require a planned migration.
 
-Release 183 converted the production database to v3. Keep a [compatible rollback build](REPLAY.md#rollback) that understands the saved positions and active abilities. Run the target build’s save preflight before a rollback. Releases 183 and 184 still reject games marked with a higher release number by a different build.
+Use a [v3-only rollback build](REPLAY.md#rollback) from release 184 or later. Run its save preflight to check the active games and eligible rewinds before switching traffic.
 
 The [database initializer](server/initialize.ts) applies online migration 9 for the replay sharing preference and migration 10 for [admin access and reported positions](SECURITY.md#admin-access). Existing accounts with no preference share automatically at the end of their next multiplayer game.
 

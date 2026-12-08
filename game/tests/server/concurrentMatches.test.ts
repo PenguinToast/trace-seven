@@ -124,7 +124,7 @@ test('alternating replicas apply only state deltas and recover safely from forks
   await move(a) // discard the cached board that failed verification
 })
 
-test('a compatible rollback resumes a higher-numbered save and retires its release floor on write', async t => {
+test('a compatible rollback can resume another build’s save without stamping a release number', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
   const writer = matchStore(db)
@@ -132,14 +132,14 @@ test('a compatible rollback resumes a higher-numbered save and retires its relea
   const saved = async () => JSON.parse((await db.query('SELECT data FROM matches WHERE id=$1', [m.id])).rows[0].data)
   const opening = await saved()
   assert.ok(!('rulesRelease' in opening))
-  const marked = { ...opening, version: 'another-build', rulesRelease: Number.MAX_SAFE_INTEGER }
-  await db.query('UPDATE matches SET data=$2 WHERE id=$1', [m.id, JSON.stringify(marked)])
+  const previous = { ...opening, version: 'another-build' }
+  await db.query('UPDATE matches SET data=$2 WHERE id=$1', [m.id, JSON.stringify(previous)])
 
   const fallback = matchStore(db)
   const match = await fallback.get('matches', m.id)
   const keep = (await fallback.head(match)).frame.corp.actions.find(a => a.kind === 'keep')!
   assert.deepEqual(await checkSaves(db), { unchanged: 1, refreshed: 0, blocked: 0 })
-  assert.deepEqual(await saved(), marked)
+  assert.deepEqual(await saved(), previous)
   await fallback.write(() => fallback.move(match, 'corp', keep.key))
   const resumed = await saved()
   assert.equal(resumed.head, 1)
