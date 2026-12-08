@@ -1,4 +1,4 @@
-import { ask, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -42,7 +42,7 @@ export const hardwareCards: Record<string, Definition> = {
               kind: 'ability',
               ...labeled(msg('Trash Rotary · 1 click and 2 credits')),
               exec: function* () {
-                return yield* follow(g.fund(s, 2, { clicks: 1, reason: 'trash' }), trashRotary, { g, p })
+                return yield* rotaryRule.resolve({ cost: 'credits', g, p }, g.fund(s, 2, { clicks: 1, reason: 'trash' }))
               },
             },
           ]
@@ -70,7 +70,7 @@ export const hardwareCards: Record<string, Definition> = {
   },
 }
 
-const rotaryTag = ask({ card: 'rotary', choose: 'take-tag-for-extra-access', tags: 1, accesses: 1 },
+const rotaryTag = ask({ card: 'rotary', choose: 'take-tag-for-extra-access' },
   ({ g, p }: CardContext) => {
     // A redirected breach can be on a different server from the run.
     const r = g.run!
@@ -80,13 +80,29 @@ const rotaryTag = ask({ card: 'rotary', choose: 'take-tag-for-extra-access', tag
   },
   function* ({ g }, answer): Flow {
     if (answer) {
-      return yield* follow(g.tag(1), rotaryAccess, { g })
+      return yield* rotaryRule.resolve({ cost: 'tag', g }, g.tag(1))
     }
   })
 
-const trashRotary = result({ card: 'rotary', do: 'trash-self' })
+type RotaryProgress =
+  | { g: Game; p: Piece; cost: 'credits' }
+  | { g: Game; cost: 'tag' }
+const rotaryRule = cardRule('rotary', function* (state: RotaryProgress): Flow {
+  switch (state.cost) {
+    case 'credits': {
+      const { g, p } = state
+      yield* g.trash(p)
+      return
+    }
+    case 'tag': {
+      const { g } = state
+      g.run!.extra += 1
+      return
+    }
+  }
+})
 
-const methuselahHardware = ask({ card: 'methuselah', choose: 'trash-hardware-for-hosted-credits', credits: 2 },
+const methuselahHardware = ask({ card: 'methuselah', choose: 'trash-hardware-for-hosted-credits' },
   ({ g, p }: CardContext) => g.pick(
     'runner',
     msg('Trash a hardware from your grip for 2 hosted credits'),
@@ -97,10 +113,10 @@ const methuselahHardware = ask({ card: 'methuselah', choose: 'trash-hardware-for
   ),
   function* ({ g, p }, t): Flow {
     if (t) {
-      return yield* follow(g.trash(t), methuselahCredits, { g, p })
+      return yield* methuselahRule.resolve({ g, p }, g.trash(t))
     }
   })
 
-const rotaryAccess = result({ card: 'rotary', do: 'add-access', amount: 1 })
-
-const methuselahCredits = result({ card: 'methuselah', do: 'store-credits', amount: 2 })
+const methuselahRule = cardRule('methuselah', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  g.store(p, 2)
+})

@@ -1,4 +1,5 @@
-import { after, follow } from './effects.ts'
+import { mechanic, type Position } from './effects.ts'
+import type { Allocation } from './payments.ts'
 import { forfeit } from './cards/shared/extras.ts'
 import type { RezPayment } from './api.ts'
 import { msg } from './messages.ts'
@@ -43,11 +44,11 @@ export function* rezFreeGroup(g: Match, group: Piece[]): Flow {
 type FreeRez = { g: Match; group: Piece[]; outcomes: Occurrence[] }
 function* rezNext({ g, group, outcomes }: FreeRez): Flow {
   if (group.length) {
-    return yield* follow(rez(g, group[0], Infinity, outcomes), nextFreeRez, { g, group: group.slice(1), outcomes })
+    return yield* rezGroup.resolve({ g, group: group.slice(1), outcomes }, rez(g, group[0], Infinity, outcomes))
   }
   if (outcomes.length) yield* g.triggers({ event: 'rez', batch: outcomes })
 }
-const nextFreeRez = after({ do: 'rez-remaining-cards' }, rezNext)
+const rezGroup = mechanic('rez-group', rezNext)
 
 type Rez = { g: Match; p: Piece; batch?: Occurrence[] }
 type Price = Rez & { cost: number }
@@ -56,26 +57,28 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   if (!canRez(g, p, discount)) return
   const d = g.abilitiesOf(p)
   const cost = Math.max(0, rezFee(g, p) - discount)
-  const data = { g, p, batch, free: discount === Infinity }
-  if (d.payRez && !data.free) return yield* follow(d.payRez(g, p, cost), quotedRez, data)
-  return yield* quoteRez(data, cost)
+  const free = discount === Infinity
+  if (d.payRez && !free)
+    return yield* rezzing.resolve({ g, p, batch, payment: 'discount' }, d.payRez(g, p, cost))
+  return yield* quoteRez({ g, p, batch, cost }, free)
 }
 
-function* quoteRez({ g, p, batch, free }: Rez & { free: boolean }, cost: number): Flow {
+function* quoteRez(price: Price, free = false): Flow {
+  const { g, p, cost } = price
   if (cost < 0 || cost > g.money('corp', 'rez', p)) return
   const extra = g.abilitiesOf(p).additionalRezCost
-  if (extra && !free) return yield* follow(extra(g, p), chosenCost, { g, p, batch, cost })
-  return yield* fundRez({ g, p, batch, cost })
+  if (extra && !free)
+    return yield* rezzing.resolve({ ...price, payment: 'additional-cost' }, extra(g, p))
+  return yield* fundRez(price)
 }
-const quotedRez = after({ rez: 'discount' }, quoteRez)
 
 // CR 8.1.2e. Choose the additional cost first. Its reactions see the
 // credits paid and the card still facedown.
-function* fundRez(price: Price, extra?: RezPayment): Flow {
+function* fundRez(price: Price, extra: RezPayment | null = null): Flow {
   const { g, p, cost } = price
-  return yield* follow(g.fund('corp', cost, { purpose: 'rez', target: p }), paidRez, { price, extra })
+  const payment = g.fund('corp', cost, { purpose: 'rez', target: p })
+  return yield* rezzing.resolve({ ...price, payment: 'credits', extra }, payment)
 }
-const chosenCost = after({ rez: 'additional-cost' }, fundRez)
 
 function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
   switch (cost.kind) {
@@ -92,13 +95,54 @@ function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
   }
 }
 
-const paidRez = after({ rez: 'credits' }, function* ({ price, extra }: { price: Price; extra?: RezPayment }): Flow {
-  const { g, p } = price
-  if (extra) return yield* follow(g.controlled('corp', () => payExtra(g, p, extra), p, 'rez'), finishCost, price)
-  return yield* reveal(price)
-})
-const finishCost = after({ rez: 'payment-in-kind' }, function* (price: Price): Flow {
-  if (price.p.zone === 'installed' && !price.p.rezzed) yield* reveal(price)
+type RezProgress =
+  | (Rez & { payment: 'discount'; cost?: number })
+  | (Price & { payment: 'additional-cost'; extra?: RezPayment })
+  | (Price & { payment: 'credits'; extra: RezPayment | null })
+  | (Price & { payment: 'in-kind' })
+  | (Rez & { rezzed: true })
+
+// The open allocation and its parent must describe the same committed
+// price. Recomputing it here would apply today's discounts to a past quote.
+export function checkRezBoundary({ choice, selection, active }: Position) {
+  if (choice.choose !== 'funding-source') return
+  const { payment, advance } = selection as Allocation
+  const parent = active.at(-1)
+  const rez = parent && 'mechanic' in parent.owner && parent.owner.mechanic === 'rez'
+    ? parent.state as RezProgress : undefined
+  const funding = rez && 'payment' in rez && rez.payment === 'credits' ? rez : undefined
+  if (!funding && payment.purpose !== 'rez') return
+  if (!funding || advance || payment.purpose !== 'rez' || payment.side !== 'corp' ||
+      payment.target !== funding.p || payment.amount !== funding.cost || funding.extra === undefined ||
+      !Number.isSafeInteger(payment.amount) || payment.amount <= 0)
+    throw Error('Invalid rez funding commitment')
+}
+
+const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
+  const { g, p, batch } = state
+  if ('rezzed' in state) return yield* notifyRez({ g, p, batch })
+  const { cost } = state
+  if (cost === undefined) throw Error('Missing rez quote')
+  const price = { g, p, batch, cost }
+  switch (state.payment) {
+    case 'discount':
+      return yield* quoteRez(price)
+    case 'additional-cost':
+      if (!state.extra) throw Error('Missing additional rez cost')
+      return yield* fundRez(price, state.extra)
+    case 'credits': {
+      const { extra } = state
+      if (extra === null) return yield* reveal(price)
+      const payment = g.controlled('corp', () => payExtra(g, p, extra), p, 'rez')
+      return yield* rezzing.resolve({ ...price, payment: 'in-kind' }, payment)
+    }
+    case 'in-kind':
+      if (p.zone === 'installed' && !p.rezzed) return yield* reveal(price)
+  }
+}, undefined, (state, event) => {
+  if ('rezzed' in state) return
+  if (event.kind === 'rez-quote' && state.payment === 'discount') state.cost = event.cost
+  if (event.kind === 'rez-extra' && state.payment === 'additional-cost') state.extra = event.payment
 })
 
 function* reveal({ g, p, batch, cost }: Price): Flow {
@@ -116,10 +160,10 @@ function* reveal({ g, p, batch, cost }: Price): Flow {
   if (p.card.type === 'ice') g.heistEffects?.iceRezzed(g)
   g.disclose()
   if (p.card.unique)
-    return yield* follow(g.trashMany(
+    return yield* rezzing.resolve({ g, p, batch, rezzed: true }, g.trashMany(
       g.installed('corp').filter((t) => t !== p && t.rezzed && t.id === p.id),
       'game',
-    ), conflictsCleared, { g, p, batch })
+    ))
   return yield* notifyRez({ g, p, batch })
 }
 
@@ -128,4 +172,3 @@ function* notifyRez({ g, p, batch }: Rez): Flow {
   if (batch) batch.push(occurrence)
   else yield* g.triggers(occurrence)
 }
-const conflictsCleared = after({ rez: 'uniqueness' }, notifyRez)

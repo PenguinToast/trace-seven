@@ -1,4 +1,4 @@
-import { reply, type Ability, type PendingEffect, after, domainQuestion, follow } from './effects.ts'
+import { reply, type Activity, mechanic, domainQuestion } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
 import { rigCopies } from '../decisionLabels.ts'
@@ -372,12 +372,12 @@ export function* resolveReactions(g: Match, window: ReactionWindow, delayed: Pie
   if (event === 'trash' && batch?.some(o => o.target?.marks.fromInstalled && o.target.owner === 'runner') &&
       g.memory() > g.maxMemory()) {
     matched.changed = true
-    return yield* follow(enforceMemory(g), afterMemory, { matched, conflicts })
+    return yield* simultaneous.resolve({ matched, conflicts }, enforceMemory(g))
   }
   return yield* removeConflicts(matched, conflicts)
 }
 
-const afterMemory = after({ simultaneous: 'memory' }, function* (
+const simultaneous = mechanic('simultaneous', function* (
   { matched, conflicts }: { matched: Matched; conflicts?: Piece[] },
 ): Flow {
   return yield* removeConflicts(matched, conflicts)
@@ -386,12 +386,10 @@ const afterMemory = after({ simultaneous: 'memory' }, function* (
 function* removeConflicts(matched: Matched, conflicts?: Piece[]): Flow {
   if (conflicts?.length) {
     matched.changed = true
-    return yield* follow(matched.g.trashMany(conflicts, 'game'), afterConflicts, matched)
+    return yield* simultaneous.resolve({ matched }, matched.g.trashMany(conflicts, 'game'))
   }
   return yield* startReactions(matched)
 }
-
-const afterConflicts = after({ simultaneous: 'uniqueness' }, startReactions)
 
 type Reactions = Omit<Matched, 'queue'> & {
   side: Side
@@ -475,12 +473,12 @@ function* takeReaction(reactions: Reactions, index: number): Flow {
     // Interrupt the ice's own encounter instruction. An earlier bypass
     // may have closed the window before this ability ever triggered.
     g.run.flags.preventEncounter = 0
-    return yield* follow(g.emit('beforeEncounter', pending.card), afterInterrupt, { reactions, pending })
+    return yield* encounterInterrupt.resolve({ reactions, pending }, g.emit('beforeEncounter', pending.card))
   }
   return yield* resolveAbility(reactions, pending)
 }
 
-const afterInterrupt = after({ event: 'beforeEncounter' }, function* (
+const encounterInterrupt = mechanic('encounter-ability', function* (
   { reactions, pending }: { reactions: Reactions; pending: Pending },
 ): Flow {
   if (reactions.g.run!.flags.preventEncounter) return yield* nextReaction(reactions)
@@ -490,62 +488,52 @@ const afterInterrupt = after({ event: 'beforeEncounter' }, function* (
 function* resolveAbility(reactions: Reactions, entry: Pending): Flow {
   const { card, target } = entry
   const effect = matchedEffect(entry)
-  const { g, side, event, list, ordered, turnOrder } = reactions
-  const parent = g.resolving
-  g.resolving = {
-    // Capture visibility now. Later movement must not reveal an
-    // unrevealed R&D access or link a hidden card to an installed copy.
-    source: publicCard(card) ? card.id : undefined, activeCard: card,
-    owner: side, event, turnOrder, pending: ordered ? list : undefined, parent,
-  }
+  const { g, event, list, ordered, turnOrder } = reactions
   const ability = g.controlled(card.owner, () => effect(g, card, target), card)
-  const remaining = list.length || reactions.opposing.length ? reactions : undefined
-  return yield* follow(ability, afterAbility, { g, remaining })
+  const concealed = publicCard(card) ? undefined : true
+  const occurrence: Trigger = list.length || reactions.opposing.length
+    ? { g, concealed, remaining: reactions }
+    : { g, concealed, event, ordered, turnOrder }
+  enterReaction(occurrence, card, card.owner)
+  return yield* triggered.resolve(occurrence, ability)
 }
 
-type AfterAbility = { g: Match; remaining?: Reactions }
-const afterAbility = after({ trigger: true }, function* (data: AfterAbility): Flow {
-  return yield* follow(data.g.resolveEndRun(), afterRunCheck, data)
+// When siblings remain, the shared reaction window owns their order and
+// event. The last ability needs only the facts still visible while it resolves.
+type Trigger = { g: Match; concealed?: true } & (
+  | { remaining: Reactions }
+  | { event: string; ordered: boolean; turnOrder?: TurnOrder }
+)
+
+function enterReaction(data: Trigger, card: Piece, owner: Side) {
+  const { g, concealed } = data
+  const { event, ordered, turnOrder } = 'remaining' in data ? data.remaining : data
+  const list = 'remaining' in data ? data.remaining.list : []
+  g.resolving = {
+    event, owner, source: concealed ? undefined : card.id, activeCard: card,
+    parent: g.resolving, pending: ordered ? list : undefined, turnOrder,
+  }
+}
+
+export function restoreReaction({ owner, state, control }: Activity) {
+  if (!('mechanic' in owner) || owner.mechanic !== 'trigger') return
+  const data = state as Trigger
+  const source = control?.source
+  if (!source || typeof source === 'string' || !control.side || control.subroutine ||
+      ('remaining' in data && data.remaining.side !== control.side))
+    throw Error('Invalid active trigger')
+  enterReaction(data, source.card, control.side)
+}
+
+const triggered = mechanic('trigger', function* (data: Trigger): Flow {
+  const { g } = data
+  const remaining = 'remaining' in data ? data.remaining : undefined
+  if (g.run?.wouldEnd) return yield* interrupted.resolve({ g, remaining }, g.resolveEndRun())
+  g.check()
+  if (remaining) return yield* nextReaction(remaining)
 }, ({ g }) => { g.resolving = g.resolving!.parent })
 
-const afterRunCheck = after({ simultaneous: 'end-run' }, function* ({ g, remaining }: AfterAbility): Flow {
+const interrupted = mechanic('reaction-window', function* ({ g, remaining }: { g: Match; remaining?: Reactions }): Flow {
   g.check()
   if (remaining) return yield* nextReaction(remaining)
 })
-
-// A triggered ability owns the other abilities still due for this occurrence.
-// The source's visibility is fixed when it triggers. Neither its controller
-// nor the card's public name should be inferred from a later board view.
-type Trigger = Pick<Resolving, 'event' | 'pending' | 'turnOrder'> & {
-  from: Exclude<Ability['source'], string | undefined>
-  owner?: Side
-  concealed?: true
-  remaining?: Reactions
-}
-
-export function activeTrigger(current: Resolving, { data, ability }: PendingEffect): Trigger {
-  const from = ability?.source
-  if (!from || typeof from === 'string' || ability.side !== from.card.owner || ability.subroutine)
-    throw Error('Invalid trigger source')
-  const { event, pending, turnOrder, owner, source } = current
-  return {
-    event, from, pending, turnOrder, remaining: (data as AfterAbility).remaining,
-    owner: owner !== from.card.owner ? owner : undefined,
-    concealed: source === undefined || undefined,
-  }
-}
-
-// Both the live reaction and the restored one finish through the same
-// event rules. The save contains no return address for either operation.
-export function resumeTrigger(g: Match, active: Trigger): PendingEffect {
-  const { event, pending, turnOrder, remaining, from, concealed } = active
-  if (!event || !from?.card) throw Error('Invalid active trigger')
-  g.resolving = {
-    event, pending, turnOrder, owner: active.owner ?? from.card.owner,
-    source: concealed ? undefined : from.card.id, activeCard: from.card, parent: g.resolving,
-  }
-  return {
-    intent: afterAbility.intent,
-    data: { g, remaining }, ability: { g, side: from.card.owner, source: from },
-  }
-}

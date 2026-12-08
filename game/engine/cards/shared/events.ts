@@ -1,5 +1,5 @@
-import { installedCard, pickGroup } from './selection.ts'
-import { reply, after, ask, domainQuestion, follow } from '../../effects.ts'
+import { pickGroup } from './selection.ts'
+import { reply, ask, domainQuestion, mechanic, publish } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
@@ -122,7 +122,11 @@ export function defineRDOrder(
     })
 
   function* nextPosition(data: Arrangement): Flow<Piece[]> {
-    if (data.top.length - data.order.length <= (rule.includeLast ? 0 : 1)) return data.order.concat(unplaced(data))
+    if (data.top.length - data.order.length <= (rule.includeLast ? 0 : 1)) {
+      const cards = data.order.concat(unplaced(data))
+      publish({ kind: 'ordered', cards })
+      return cards
+    }
     return yield* selectPosition(data)
   }
   return (data: RDOrder) => nextPosition({ ...data, order: [] })
@@ -136,13 +140,13 @@ type Source = { g: Game; p: Piece; copiedFrom?: string }
 type PsiRule = { match: Message; differ: Message; resolve: (source: Source, different: boolean) => Flow }
 const psiRules = new Map<string, PsiRule>()
 type Psi = { g: Game; p?: Piece; copiedFrom?: string; outerBids?: Game['sealedBids'] }
-type Settlement = Source & { bids: NonNullable<Game['sealedBids']>; outerBids?: Game['sealedBids'] }
+type PsiPayment = Source & { corpPaid: boolean; outerBids?: Game['sealedBids'] }
 
 export function psi(id: string, stakes: Omit<PsiRule, 'resolve'>, resolve: PsiRule['resolve']): Effect {
   if (psiRules.has(id)) throw Error('Duplicate psi game for ' + id)
   psiRules.set(id, { ...stakes, resolve })
   return function* (g, p) {
-    return yield* askPsi({ g, p: p === g.effectSource ? undefined : p, copiedFrom: p.id !== id ? id : undefined, outerBids: g.sealedBids })
+    return yield* askPsi({ g, p: p === g.effectSource ? undefined : p, copiedFrom: p.id !== id ? id : undefined })
   }
 }
 
@@ -154,9 +158,9 @@ function psiSource({ g, p }: Psi) {
   return card
 }
 
-// An outer contest retains its own bids until the new Corp commits.
-// Compare the records themselves so that a bid of zero counts too.
-function bidder({ g, outerBids }: Psi) { return g.sealedBids === outerBids ? C : R }
+// A nested contest can interrupt payment only after both outer bids were
+// committed. A lone Corp bid (including zero) means the Runner is up.
+function bidder({ g }: Psi) { return g.sealedBids && g.sealedBids.runner === undefined ? R : C }
 
 const onPsiBid = reply(commitPsi)
 const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => {
@@ -183,27 +187,25 @@ function* askPsi(data: Psi): Flow {
 function* commitPsi(data: Psi, bid: number): Flow {
   const { g, copiedFrom, outerBids } = data
   if (bidder(data) === C) {
+    const outerBids = g.sealedBids
     g.sealedBids = { corp: bid }
-    return yield* askPsi(data)
+    return yield* askPsi({ ...data, outerBids })
   }
   const bids = g.sealedBids!
   bids.runner = bid
   g.disclose()
-  return yield* follow(g.fund(C, bids.corp, { receipt: 'included' }), corpPsiPaid, {
-    g, p: psiSource(data), copiedFrom, bids, outerBids,
-  })
+  return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, outerBids, corpPaid: false },
+    g.fund(C, bids.corp, { receipt: 'included' }))
 }
 
-function releaseBids({ g, outerBids }: Settlement) { g.sealedBids = outerBids }
-
-const corpPsiPaid = after({ contest: 'psi', payer: 'corp' }, function* (data: Settlement): Flow {
-  const { g, bids } = data
-  g.sealedBids = bids
-  return yield* follow(g.fund(R, bids.runner!, { receipt: 'included' }), runnerPsiPaid, data)
-}, releaseBids)
-
-const runnerPsiPaid = after({ contest: 'psi', payer: 'runner' }, function* (data: Settlement): Flow {
-  const { g, p, copiedFrom, bids: { corp, runner } } = data
+// Keep the current bids in one place, including during payment reactions.
+// A nested contest restores the enclosing contest's commitments on exit.
+const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
+  const { g, p, copiedFrom } = data
+  const { corp, runner } = g.sealedBids!
+  if (!data.corpPaid) return yield* psiGame.resolve({ ...data, corpPaid: true },
+    g.fund(R, runner!, { receipt: 'included' }))
+  g.sealedBids = data.outerBids
   const rule = psiRules.get(copiedFrom ?? p.id)!
   const effectMessage = corp === runner ? rule.match : rule.differ
   g.report(
@@ -212,7 +214,9 @@ const runnerPsiPaid = after({ contest: 'psi', payer: 'runner' }, function* (data
       L.text('Corp {credits} / Runner {credits2}', { credits: L.credits(corp), credits2: L.credits(runner!) })),
   )
   return yield* rule.resolve({ g, p }, corp !== runner)
-}, releaseBids)
+}, ({ g, outerBids }, aborted) => {
+  if (aborted) g.sealedBids = outerBids
+})
 
 type InstallOffer = {
   cards: Piece[]; discount?: number; optional?: boolean; server?: string; source?: Piece
@@ -226,7 +230,7 @@ export function defineInstall<D extends { g: Game }>(
   rule: InstallRule, side: Side, build: (data: D) => InstallOffer, search = false,
 ) {
   const source = typeof rule === 'string' ? { card: rule } : rule
-  const install = reply(function* (data: D, q?: Piece): Flow<Piece | undefined> {
+  const install = reply(function* (data: D, q?: Piece): Flow {
     const { g } = data
     const { server, discount = 0 } = build(data)
     // CR 8.7.2–3. Set aside the found card and shuffle before install costs
@@ -235,9 +239,9 @@ export function defineInstall<D extends { g: Game }>(
       if (q) g.move(q, 'other')
       g.shuffle(side)
     }
-    if (q) return yield* follow(g.install(q, server, discount), installedCard, { installed: q })
+    if (q) return yield* g.install(q, server, discount)
   })
-  return ask({ ...source, choose: 'install-card', side }, (data: D) => {
+  return ask({ ...source, choose: 'install-card' }, (data: D) => {
     const { g } = data
     const { cards, discount = 0, optional = true, server, source, prompt, hint, declineLabel } = build(data)
     const eligible = cards.filter(t => g.canInstall(t, discount) && (!server || g.destinations(t).some(s => s.id === server)))
@@ -266,7 +270,7 @@ export function rehostTrojan(p: Piece, host: Piece) {
 }
 
 type RemoteInstall = { g: Game; zone: 'hand' | 'discard' }
-export function* installRemote(g: Game, zone: RemoteInstall['zone'] = 'hand'): Flow<Piece | undefined> {
+export function* installRemote(g: Game, zone: RemoteInstall['zone'] = 'hand'): Flow {
   const data = { g, zone }
   return yield* chooseRemoteCard(data)
 }
@@ -277,7 +281,7 @@ const chooseRemoteCard = ask({ choose: 'install-in-remote' }, ({ g, zone }: Remo
   return g.pick(C, msg('Install in the root of a remote server?'), list, true, undefined,
     { installDiscount: 0, hint, declineLabel: 'Skip install' })
 },
-  function* ({ g }, q?: Piece): Flow<Piece | undefined> {
+  function* ({ g }, q?: Piece): Flow {
     if (!q) return
     const data = { g, q }
     return yield* chooseRemote(data)
@@ -285,8 +289,8 @@ const chooseRemoteCard = ask({ choose: 'install-in-remote' }, ({ g, zone }: Remo
 
 const chooseRemote = ask({ choose: 'remote-destination' }, ({ g, q }: { g: Game; q: Piece }) =>
   g.installDestination(q, msg('Choose a remote'), g.destinations(q).filter(s => !central.includes(s.id))),
-  function* ({ g, q }, server): Flow<Piece> {
-    return yield* follow(g.install(q, server), installedCard, { installed: q })
+  function* ({ g, q }, server): Flow {
+    return yield* g.install(q, server)
   })
 
 export const drawWarning = (g: Game, count: number) => () =>
@@ -369,10 +373,10 @@ function* takeMode(order: ModeOrder, selected: number, automatic = false): Flow 
   if (automatic) g.logSelection(p.owner, L.source(p.card.title, choice.labelMessage))
   if (step === limit && !(repeatAfterFirst && step === 1)) return yield* choice.effect(g, p)
   taken.push(mode)
-  return yield* follow(choice.effect(g, p), nextMode, order)
+  return yield* modes.resolve(order, choice.effect(g, p))
 }
 
-const nextMode = after({ do: 'choose-remaining-modes' }, function* (order: ModeOrder): Flow {
+const modes = mechanic('card-modes', function* (order: ModeOrder): Flow {
   const { repeatAfterFirst } = modeSets.get(order.copiedFrom ?? order.p.id)!
   if (repeatAfterFirst && order.taken.length === 1) order.count += repeatAfterFirst(order.g)
   return yield* chooseMode(order)
@@ -486,7 +490,7 @@ export function defineSearch<D extends { g: Game }>(id: string, side: Side,
     }
     return card
   })
-  return ask({ card: id, choose: 'search-deck', side }, (data: D) => {
+  return ask({ card: id, choose: 'search-deck' }, (data: D) => {
     const { matches, prompt, hint } = build(data)
     const { g } = data
     return g.pick(side, prompt ?? msg('Search for a card to reveal'), g[side].deck.filter(matches), true, undefined, {
@@ -516,10 +520,14 @@ const firstSetAside = ask({ choose: 'access-set-aside', ordinal: 1 }, ({ g, set,
   }),
   function* (data, q?: Piece): Flow {
     if (!q) return yield* offerSecond(data)
-    return yield* follow(data.g.access(q), afterFirstAccess, { ...data, first: q })
+    return yield* aside.resolve({ ...data, first: q, clicksSpent: 0 }, data.g.access(q))
   })
 
-const afterFirstAccess = after({ do: 'offer-second-access' }, offerSecond)
+const aside = mechanic('set-aside-access', function* ({ clicksSpent, ...cards }: SetAside & { clicksSpent: 0 | 1 }): Flow {
+  if (clicksSpent) return yield* shuffleBack(cards)
+  return yield* offerSecond(cards)
+})
+
 function* offerSecond(data: SetAside): Flow {
   if (data.secondAccess && data.g.runner.clicks > 0) return yield* secondSetAside(data)
   return yield* shuffleBack(data)
@@ -531,10 +539,9 @@ const secondSetAside = ask({ choose: 'access-set-aside', ordinal: 2 }, ({ g, set
   function* (data, extra?: Piece): Flow {
     if (!extra) return yield* shuffleBack(data)
     data.g.spendClicks(R, 1, data.secondAccess!)
-    return yield* follow(data.g.access(extra), afterSecondAccess, data)
+    return yield* aside.resolve({ ...data, clicksSpent: 1 }, data.g.access(extra))
   })
 
-const afterSecondAccess = after({ do: 'return-set-aside' }, shuffleBack)
 function* shuffleBack({ g, set }: SetAside): Flow {
   const rest = set.filter((t) => t.zone === 'other')
   if (rest.length) {
@@ -552,7 +559,7 @@ export function trashHand(id: string, prompt: Message, payout: TrashPayout): Eff
     if (payout.type === 'draw') return yield* g.draw(R, payout.amount)
     g.gain(R, payout.amount)
   })
-  const reward = ask({ card: id, choose: 'trash-reward', reward: payout.type, amount: payout.amount }, ({ g, p }: Source) => g.yes(R, prompt, p), onReward)
+  const reward = ask({ card: id, choose: 'trash-reward' }, ({ g, p }: Source) => g.yes(R, prompt, p), onReward)
   return function* (g, p) {
     if (!p.marks.trashedFromHandOrDeck) return
     const data = { g, p }
@@ -602,27 +609,25 @@ export const link = (g: Game) =>
 
 // A source can have several traces, including two with the same base.
 // The stakes stay fixed even when the Runner encounters a copied subroutine.
-export type TraceSuccess = 'trash-program' | 'trash-hardware' | 'end-run' | 'prevent-steal-and-trash' | 'remove-chip-or-virtual'
-type TraceSource = { g: Game; p: Piece; onSuccess: TraceSuccess }
+export type TraceOrigin = { print: 'winchester'; arrow: 1 | 2 | 3 } | { print: 'trebuchet'; arrow: 2 } | { print: 'scapenet' }
+type TraceSource = { g: Game; p: Piece; origin: TraceOrigin }
 type Trace = TraceSource & { base: number; corp?: number }
-type TracePayments = Trace & { corp: number; runner: number }
-const traces = new Map<TraceSuccess, { consequenceMessage: Message; success: Effect }>()
+type ActiveTrace = TraceSource | (Trace & { corp: number; runner?: number })
+const traces = new Map<string, { consequenceMessage: Message; success: Effect }>()
+const traceKey = (origin: TraceOrigin) => 'arrow' in origin ? origin.print + '/' + origin.arrow : origin.print
 
-export function resolveTrace(onSuccess: TraceSuccess, printed: number, consequenceMessage: Message, success: Effect): Effect {
-  if (traces.has(onSuccess)) throw Error('Duplicate trace consequence ' + onSuccess)
-  traces.set(onSuccess, { consequenceMessage, success })
+export function resolveTrace(origin: TraceOrigin, printed: number, consequenceMessage: Message, success: Effect): Effect {
+  const key = traceKey(origin)
+  if (traces.has(key)) throw Error('Duplicate printed trace ' + key)
+  traces.set(key, { consequenceMessage, success })
   return function* (g, p) {
     g.flags.trace = printed
-    return yield* follow(g.emit('beforeTrace', p), beforeTrace, { g, p, onSuccess })
+    return yield* tracing.resolve({ g, p, origin }, g.emit('beforeTrace', p))
   }
 }
 
-const beforeTrace = after({ event: 'beforeTrace' }, function* (source: TraceSource): Flow {
-  return yield* spendTrace({ ...source, base: source.g.flags.trace })
-})
-
-function traceInfo({ p, onSuccess, base }: Trace) {
-  const { consequenceMessage } = traces.get(onSuccess)!
+function traceInfo({ p, origin, base }: Trace) {
+  const { consequenceMessage } = traces.get(traceKey(origin))!
   return { id: p.id, uid: p.uid, base, consequence: english(consequenceMessage), consequenceMessage }
 }
 
@@ -651,12 +656,13 @@ function* spendTrace(data: Trace): Flow {
 
 function* commitTrace(data: Trace, bid: number): Flow {
   const { g, corp } = data
-  if (corp === undefined) return yield* follow(g.fund(C, bid, { receipt: 'included' }), corpTracePaid, { ...data, corp: bid })
-  return yield* follow(g.fund(R, bid, { receipt: 'included' }), runnerTracePaid, { ...data, corp, runner: bid })
+  if (corp === undefined) return yield* tracing.resolve({ ...data, corp: bid }, g.fund(C, bid, { receipt: 'included' }))
+  return yield* tracing.resolve({ ...data, corp, runner: bid }, g.fund(R, bid, { receipt: 'included' }))
 }
 
-const corpTracePaid = after({ contest: 'trace', payer: 'corp' }, spendTrace)
-const runnerTracePaid = after({ contest: 'trace', payer: 'runner' }, function* (data: TracePayments): Flow {
+const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
+  if (!('base' in data)) return yield* spendTrace({ ...data, base: data.g.flags.trace })
+  if (data.runner === undefined) return yield* spendTrace(data)
   const { g, p, base, corp, runner } = data
   const trace = traceInfo(data)
   // Payment can trigger reactions. Compare the strengths after they resolve.
@@ -670,5 +676,5 @@ const runnerTracePaid = after({ contest: 'trace', payer: 'runner' }, function* (
     L.source(p.card.title, L.text('Trace {n} vs link {n2}', { n: strength, n2: resistance }), outcome,
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
-  if (success) return yield* traces.get(data.onSuccess)!.success(g, p)
+  if (success) return yield* traces.get(traceKey(data.origin))!.success(g, p)
 })

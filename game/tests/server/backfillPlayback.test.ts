@@ -70,6 +70,99 @@ test('a v2 match stays on the old writer until backfill commits, even after olde
   assert.equal((await backfillPlayback(peer)).needsBackfill, 0)
 })
 
+test('pre-localization Mitosis keeps its exact digest, both rewind targets and the scoring restriction', async t => {
+  const { db, url } = await testDB(t)
+  await db.query(gameSchema)
+  const drain = await legacyWriter(t, db, url)
+  const store = matchStore(db)
+  const match = await store.create({
+    corp: { owner: 'C', name: 'Corp', ready: true, deck: {
+      ...decks['starter-corp'], cards: { mitosis: 8, nico_campaign: 8 },
+    } },
+    runner: { owner: 'AI', name: 'Runner', ready: true, deck: {
+      ...decks['starter-runner'], cards: { cleaver: 12 },
+    } },
+  }, 'Mitosis', { level: 1, seed: 'mitosis-upgrade' })
+  for (const cmd of ['keep', 'keep', 'play', 'select', 'decline', 'credit']) {
+    const { frame } = await store.head(match)
+    const side = frame.corp.decision
+    const a = frame[side].actions.find(a => (a.kind === cmd || a.mode === cmd) && (cmd !== 'play' || a.id === 'mitosis'))
+    assert.ok(a, cmd)
+    await store.move(match, side, a.key)
+  }
+  await drain()
+  // Pinned on release 164 (915893193), using only the synthetic decks
+  // above. Both digests bind the active "cannot score or rez" declaration.
+  const older = [
+    '2:9487e4978d978aa2202d596f359f3ef5f736965320aa2365a63dfc9cef089ffd',
+    '2:c295d44fba9f306f9f7d328956d8a70864bd27b62bfa815e6b3e9c47b278b2b2',
+  ]
+  const steps = async () => (await db.query<Step>('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [match.id])).rows
+  for (const { rev, frame, key } of (await steps()).slice(5)) {
+    const raw = JSON.parse(inflateSync(frame).toString())
+    assert.notEqual(raw.digest, older[rev - 5])
+    raw.digest = older[rev - 5]
+    const move = JSON.parse(key!)
+    if (rev === 6) move.parentDigest = older[0]
+    await db.query('UPDATE steps SET frame=$1,key=$2 WHERE id=$3 AND rev=$4',
+      [deflateSync(JSON.stringify(raw)), JSON.stringify(move), match.id, rev])
+  }
+  store.release(match.id)
+  assert.deepEqual(await checkSaves(db), { unchanged: 1, refreshed: 0, blocked: 0 })
+  const fresh = matchStore(db)
+  await fresh.move(await fresh.get('matches', match.id), 'corp', 'concede')
+  const saved = (await steps())[5].frame
+  const invalid = JSON.parse(inflateSync(saved).toString())
+  invalid.digest = older[1]
+  const replace = (bytes: Uint8Array) => db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=5', [bytes, match.id])
+  await replace(deflateSync(JSON.stringify(invalid)))
+  const before = await steps()
+  assert.equal((await backfillPlayback(db, { apply: true })).invalid, 1)
+  assert.deepEqual(await steps(), before)
+  await replace(saved)
+  // Simulate a codec that loses the install history while retaining the
+  // current selection. Its menu and the v2 digest alone still look valid.
+  const intact = await steps()
+  const read = Engine.prototype.decisionState
+  const missing = t.mock.method(Engine.prototype, 'decisionState', function(this: Engine) {
+    const position = read.call(this)
+    return { ...position, active: position.active.map(scope => {
+      if (!('card' in scope.owner) || scope.owner.card !== 'mitosis') return scope
+      const state = { ...scope.state }
+      Reflect.deleteProperty(state, 'targets')
+      return { ...scope, state }
+    }) }
+  })
+  assert.equal((await backfillPlayback(db, { apply: true })).invalid, 1)
+  missing.mock.restore()
+  assert.deepEqual(await steps(), intact)
+
+  // Every recorded input, even the final concession, must start at the
+  // independently restored parent. A v3 verification pass consumes none.
+  const parents = new Set<Engine>()
+  const resume = Engine.prototype.resume
+  const replay = t.mock.method(Engine.prototype, 'resume', function(this: Engine, ...args: Parameters<typeof resume>) {
+    parents.add(this)
+    return resume.apply(this, args)
+  })
+  const result = await backfillPlayback(db, { apply: true })
+  assert.equal(result.updated, 8)
+  assert.equal(result.invalid + result.playbackOnly, 0)
+  assert.equal((await backfillPlayback(db)).invalid, 0)
+  assert.equal(parents.size, 7)
+  assert.equal(replay.mock.callCount(), 7)
+  replay.mock.restore()
+  const opened = matchStore(db)
+  const game = await opened.get('matches', match.id)
+  await opened.requestRewind(game, 'corp', 5)
+  const { frame } = await opened.displayHead(game)
+  assert.equal(frame.corp.choices?.length, 1)
+  assert.equal(frame.corp.choices[0].id, 'mitosis')
+  assert.ok(!frame.corp.actions.some(a => a.kind === 'rez'))
+  await opened.move(game, 'corp', frame.corp.actions.find(a => a.kind === 'credit')!.key)
+  assert.equal((await opened.head(game)).frame.corp.corp.credits, frame.corp.corp.credits + 1)
+})
+
 test('conversion resumes a historical Sprint between its two individual moves into R&D', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
@@ -134,13 +227,13 @@ test('conversion resumes a historical Sprint between its two individual moves in
     assert.ok(!('turn' in image.resolution))
     assert.ok(!('resolving' in image.root))
     assert.equal(image.root.currentAction?.kind, rev < 3 ? undefined : 'operation')
-    assert.doesNotMatch(JSON.stringify(image.resolution), /"(prompt|label|choices|stage|question|menu|key|handler|rule|waiting|consequences|continuation|\$rule)":/)
+    assert.doesNotMatch(JSON.stringify(image.resolution), /"(prompt|label|choices|stage|question|menu|key|handler|waiting|consequences|continuation|effects|during|receipt|\$rule)":/)
   }
-  const { choice, facts } = base!.state.engine!.resolution
+  const { choice, selection } = base!.state.engine!.resolution
   assert.deepEqual(choice, { choose: 'recycle-card' })
   const returned = old.corp.deck.find(p => p.uid === 'N4rUdig4e8aUxP')
   assert.equal(returned?.id, 'palisade')
-  assert.deepEqual(facts!.targets, { $array: [{ $piece: returned!.uid }] })
+  assert.deepEqual(selection!.targets, [{ $piece: returned!.uid }])
   assert.equal(replay.mock.callCount(), inputs.length)
   const store = matchStore(db)
   const match = await store.get('matches', m.id)

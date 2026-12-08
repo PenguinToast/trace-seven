@@ -1,5 +1,5 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { ask, after, follow, resolved, result } from '../../effects.ts'
+import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -65,7 +65,7 @@ export const operationCards: Record<string, Definition> = {
   vulture_fund: {
     play: function* (g, p) {
       g.gain(C, 14)
-      return yield* follow(g.badPublicity(1), vultureCreditTrigger, { g, p })
+      return yield* vultureFundRule.resolve({ g, p }, g.badPublicity(1))
     },
   },
 }
@@ -81,7 +81,7 @@ const caveatReward = ask({ card: 'caveat_emptor', choose: 'credits-and-runner-cl
     p,
   ),
   function* ({ g, p }, more): Flow {
-    return yield* follow(g.gainFrom(p, more ? 10 : 6), caveatClicks, { g, p, change: more ? 1 : -1 })
+    return yield* caveatEmptorRule.resolve({ g, p, change: more ? 1 : -1 }, g.gainFrom(p, more ? 10 : 6))
   })
 
 type Realloc = { g: Game; p: Piece; remaining: Piece[] }
@@ -99,16 +99,26 @@ const reallocIce = selectCards('realloc',
 function* derezNext({ g, p, remaining }: Realloc): Flow {
   const [ice, ...rest] = remaining
   if (!ice) return
-  return yield* follow(g.gainFrom(p, ice.card.cost ?? 0), reallocDerez, { g, p, ice, remaining: rest })
+  return yield* reallocRule.resolve({ action: 'income', g, p, ice, remaining: rest }, g.gainFrom(p, ice.card.cost ?? 0))
 }
 
-const reallocDerez = after({ card: 'realloc', do: 'derez-ice' }, function* ({ ice, ...data }: Realloc & { ice: Piece }): Flow {
-  ice.rezzed = false
-  const derez = data.g.emit('derez', ice)
-  if (!data.remaining.length) return yield* derez
-  return yield* follow(derez, reallocRefund, data)
+type ReallocProgress =
+  | Realloc & { ice: Piece; action: 'income' }
+  | Realloc & { action: 'derez' }
+const reallocRule = cardRule('realloc', function* (state: ReallocProgress): Flow {
+  switch (state.action) {
+    case 'income': {
+      const { ice, ...data } = state
+      ice.rezzed = false
+        const derez = data.g.emit('derez', ice)
+        if (!data.remaining.length) return yield* derez
+        return yield* reallocRule.resolve({ ...data, action: 'derez' }, derez)
+    }
+    case 'derez': {
+      return yield* derezNext(state)
+    }
+  }
 })
-const reallocRefund = after({ card: 'realloc', do: 'refund-remaining-ice-and-derez' }, derezNext)
 
 const orderCultivatedCards = defineRDOrder('cultivate', C, {
   // Cultivate allows the Corp to stop for the last card in manual timing.
@@ -122,7 +132,7 @@ const cultivateTrash = ask({ card: 'cultivate', choose: 'card-to-trash-from-rd' 
     purpose: 'trash', fromTop: topCards, steps: cultivateSteps(topCards.length),
   }),
   function* ({ g, topCards }, discarded): Flow {
-    return yield* follow(discarded ? g.trash(discarded) : resolved(), cultivateAddToHq, { g, topCards, discarded })
+    return yield* cultivateRule.resolve({ action: 'trash', g, topCards, discarded }, discarded ? g.trash(discarded) : resolved())
   })
 
 const unleashRez = ask({ card: 'unleash', choose: 'ice-to-rez-for-free' },
@@ -133,7 +143,7 @@ const unleashRez = ask({ card: 'unleash', choose: 'ice-to-rez-for-free' },
   ),
   function* ({ g }, q): Flow {
     if (!q) return
-    return yield* follow(g.rez(q, Infinity), unleashFire, { g, q })
+    return yield* unleashRule.resolve({ g, q }, g.rez(q, Infinity))
   })
 
 const scapegoatMode = ask({ card: 'scapegoat', choose: 'remove-bad-publicity-or-shuffle-card' },
@@ -151,7 +161,7 @@ const scapegoatMode = ask({ card: 'scapegoat', choose: 'remove-bad-publicity-or-
     yield* g.badPublicity(-2)
   })
 
-const reanimationIce = ask({ card: 'reanimation_protocol', choose: 'ice-to-install-and-rez-from-archives', discount: 10 },
+const reanimationIce = ask({ card: 'reanimation_protocol', choose: 'ice-to-install-and-rez-from-archives' },
   ({ g }: { g: Game }) => g.pick(
     C,
     msg('Install and rez ice from Archives'),
@@ -162,22 +172,39 @@ const reanimationIce = ask({ card: 'reanimation_protocol', choose: 'ice-to-insta
   ),
   function* ({ g }, q): Flow {
     if (!q) return
-    return yield* follow(g.installAndRez(q, 10), reanimationPublicity, { g, q })
+    return yield* reanimationProtocolRule.resolve({ g, q }, g.installAndRez(q, 10))
   })
 
-const vultureCreditTrigger = result({ card: 'vulture_fund', do: 'trigger-operation-credit-gain' })
+const vultureFundRule = cardRule('vulture_fund', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  yield* g.emit('agendaOpCredit', p)
+})
 
-const caveatClicks = after({ card: 'caveat_emptor', do: 'adjust-next-turn-clicks', side: 'runner' },
+const caveatEmptorRule = cardRule('caveat_emptor',
   function* ({ g, p, change }: CardContext & { change: number }): Flow {
     actionChange(g, p, change)
   })
 
-const cultivateAddToHq = after({ card: 'cultivate', do: 'add-card-to-hq' },
-  function* ({ g, topCards, discarded }: Cultivate): Flow {
-    return yield* cultivateHqCard({ g, topCards, discarded })
-  })
+type CultivateProgress =
+  | Cultivate & { action: 'trash' }
+  | { g: Game; action: 'arrange'; ordered: Piece[] }
+const cultivateRule = cardRule('cultivate', function* (state: CultivateProgress): Flow {
+  switch (state.action) {
+    case 'trash': {
+      const { g, topCards, discarded } = state
+      return yield* cultivateHqCard({ g, topCards, discarded })
+    }
+    case 'arrange': {
+      const { g } = state
+      const order = state.ordered
+      for (const t of order.reverse()) g.move(t, 'deck')
+      return
+    }
+  }
+}, undefined, (state, event) => {
+  if (state.action === 'arrange' && event.kind === 'ordered') state.ordered = event.cards
+})
 
-const unleashFire = after({ card: 'unleash', do: 'fire-subroutine', optional: true },
+const unleashRule = cardRule('unleash',
   function* ({ g, q }: { g: Game; q: Piece }): Flow {
     const subs = g.subs(q)
     if (q.rezzed && subs.length) {
@@ -189,11 +216,11 @@ const scapegoatCard = ask({ card: 'scapegoat', choose: 'runner-card-to-shuffle' 
   ({ g }: { g: Game }) => g.pick(C, msg('Shuffle a Runner card into the stack'), g.rig, false, undefined, { verb: 'Shuffle in' }),
   function* ({ g }, q): Flow {
     if (q) {
-      return yield* follow(g.uninstall(q, 'deck'), scapegoatShuffle, { g })
+      return yield* scapegoatRule.resolve({ g }, g.uninstall(q, 'deck'))
     }
   })
 
-const reanimationPublicity = after({ card: 'reanimation_protocol', do: 'take-bad-publicity-for-rezzed-non-liability', amount: 1 },
+const reanimationProtocolRule = cardRule('reanimation_protocol',
   function* ({ g, q }: { g: Game; q: Piece }): Flow {
     if (q.rezzed && !q.card.subtypes.includes('liability')) yield* g.badPublicity(1)
   })
@@ -208,7 +235,7 @@ const cultivateHqCard = ask({ card: 'cultivate', choose: 'card-to-add-to-hq' },
   function* ({ g, topCards, discarded }, q): Flow {
     if (q) g.move(q, 'hand')
     const top = topCards.filter(t => t.zone === 'deck')
-    return yield* follow(orderCultivatedCards({ g, top, trashed: discarded?.id, added: q?.id }), cultivateOrder, { g })
+    return yield* cultivateRule.resolve({ action: 'arrange', ordered: [], g }, orderCultivatedCards({ g, top, trashed: discarded?.id, added: q?.id }))
   })
 
 const unleashSub = ask({ card: 'unleash', choose: 'subroutine-to-fire' },
@@ -226,12 +253,9 @@ const unleashSub = ask({ card: 'unleash', choose: 'subroutine-to-fire' },
     if (sub) return yield* g.fireSub(q, sub)
   })
 
-const scapegoatShuffle = result({ card: 'scapegoat', do: 'shuffle', side: 'runner' })
-
-const cultivateOrder = after({ card: 'cultivate', do: 'return-cards-to-rd-in-order' },
-  function* ({ g }: { g: Game }, order: Piece[]): Flow {
-    for (const t of order.reverse()) g.move(t, 'deck')
-  })
+const scapegoatRule = cardRule('scapegoat', function* ({ g }: { g: Game }): Flow {
+  g.shuffle('runner')
+})
 
 const retirementInstall = defineInstall('retirement_plan', C, ({ g }) => ({
   cards: g.corp.discard.filter(c => c.card.type !== 'upgrade'), optional: false,

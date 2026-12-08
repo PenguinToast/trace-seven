@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
@@ -126,7 +126,7 @@ const reducedServicePayChoice = ask({ card: 'reduced_service', choose: 'power-co
     p,
   ),
   function* ({ g, p }, amount): Flow {
-    return yield* follow(g.fund(C, amount), reducedServiceAddPower, { p, amount })
+    return yield* reducedServiceRule.resolve({ p, amount }, g.fund(C, amount))
   })
 
 const tranquilityResolveBonusChoice = ask({ card: 'tranquility_home_grid', choose: 'gain-credits-or-draw' },
@@ -155,7 +155,7 @@ const gankedTrashUpgradeTarget = ask({ card: 'ganked', choose: 'ice-to-encounter
       hint: msg('Choose rezzed ice protecting this server. The Runner encounters it immediately.') },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.trash(p, true), gankedEncounter, { g, target: q })
+    if (q) return yield* gankedRule.resolve({ g, target: q }, g.trash(p, true))
   })
 
 const laCostaAdvanceTarget = ask({ card: 'la_costa_grid', choose: 'root-card-to-advance' },
@@ -192,17 +192,19 @@ const letheiaTrashUpgradeConfirm = ask({ card: 'letheia_nisei', choose: 'trash-t
   function* ({ g, p }, answer): Flow {
     if (!answer) return
     const position = server(g, p)!.ice.length
-    return yield* follow(g.trash(p), letheiaMoveOutside, { g, position })
+    return yield* letheiaNiseiRule.resolve({ g, position }, g.trash(p))
   })
 
-const reducedServiceAddPower = after({ card: 'reduced_service', do: 'add-power-counters' },
+const reducedServiceRule = cardRule('reduced_service',
   function* ({ p, amount }: { p: Piece; amount: number }): Flow {
     increase(p, 'power', amount)
   })
 
-const gankedEncounter = result({ card: 'ganked', do: 'force-encounter' })
+const gankedRule = cardRule('ganked', function* ({ g, target }: { g: Game; target: Piece }): Flow {
+  yield* g.encounterIce(target)
+})
 
-const letheiaMoveOutside = after({ card: 'letheia_nisei', do: 'move-outside-and-offer-jack-out' },
+const letheiaNiseiRule = cardRule('letheia_nisei',
   function* ({ g, position }: { g: Game; position: number }): Flow {
     g.run!.position = position
     return yield* letheiaJackOutConfirm({ g })

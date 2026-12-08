@@ -1,12 +1,12 @@
 import { namedSub } from '../../encounterSubs.ts'
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
 import { conditional, risk } from '../../encounterData.ts'
 import { def } from '../../pieces.ts'
 import { choosePrints, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
-import { actionChange, psi, resolveTrace, type TraceSuccess } from '../shared/events.ts'
+import { actionChange, psi, resolveTrace, type TraceOrigin } from '../shared/events.ts'
 import {
   adv,
   bounce,
@@ -87,24 +87,24 @@ const reveal: Effect = function* (g, p) {
 }
 
 const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
-  return yield* follow(g.damage(1, 'net', p), ashesIceChosenDamageAfterDamageHit, { g, p })
+  return yield* saisentanRule.resolve({ damage: [], g, p }, g.damage(1, 'net', p))
 })
 
-const trace = (onSuccess: TraceSuccess, base: number, consequence: Message, fx: Effect): Effect =>
-  risk(conditional(fx, 'conditional'), resolveTrace(onSuccess, base, consequence, fx))
+const trace = (origin: TraceOrigin, base: number, consequence: Message, fx: Effect): Effect =>
+  risk(conditional(fx, 'conditional'), resolveTrace(origin, base, consequence, fx))
 
 const winchester = [
   namedSub(['winchester', 'trash-program'], {
     ...labeled(msg('Trace[4]. If successful, trash 1 installed program.')),
-    effect: trace('trash-program', 4, msg('Trash 1 installed program'), trash('program')),
+    effect: trace({ print: 'winchester', arrow: 1 }, 4, msg('Trash 1 installed program'), trash('program')),
   }),
   namedSub(['winchester', 'trash-hardware'], {
     ...labeled(msg('Trace[3]. If successful, trash 1 installed piece of hardware.')),
-    effect: trace('trash-hardware', 3, msg('Trash 1 installed piece of hardware'), trash('hardware')),
+    effect: trace({ print: 'winchester', arrow: 2 }, 3, msg('Trash 1 installed piece of hardware'), trash('hardware')),
   }),
   namedSub(['winchester', 'end-run'], {
     native: false, ...labeled(msg('Trace[3]. If successful, end the run.')),
-    effect: trace('end-run', 3, msg('End the run'), end),
+    effect: trace({ print: 'winchester', arrow: 3 }, 3, msg('End the run'), end),
   }),
 ]
 const winchesterPrinted = winchester.slice(0, 2)
@@ -139,7 +139,7 @@ export const iceCards: Record<string, Definition> = {
   },
   loot_box: {
     subs: [
-      payEnd(2),
+      payEnd('loot_box', 1, 2),
       risk({ selfTrash: true }, function* (g, p) {
         const cards = g.runner.deck.slice(0, 3)
         if (cards.length) {
@@ -164,7 +164,7 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       trash(),
-      trace('prevent-steal-and-trash', 6, msg('Stop the Runner from stealing or trashing Corp cards this run'), lockAccess),
+      trace({ print: 'trebuchet', arrow: 2 }, 6, msg('Stop the Runner from stealing or trashing Corp cards this run'), lockAccess),
     ],
   },
   rime: {
@@ -189,7 +189,7 @@ export const iceCards: Record<string, Definition> = {
         actionChange(g, p, 1)
       }),
     },
-    subs: [core(2), chain({ card: 'tyr', do: 'gain-credits', side: 'corp', amount: 3 }, trash()), end],
+    subs: [core(2), chain({ print: 'tyr', arrow: 2 }, trash(), gain(3)), end],
   },
   engram_flush: {
     choice: chosenType(msg('Each grip reveal on this ice lets the Corp trash 1 card of this type.')),
@@ -214,7 +214,7 @@ export const iceCards: Record<string, Definition> = {
         return yield* chargeGoldFarmer({ g, p, remaining: n - paid })
       },
     },
-    subs: [payEnd(3), payEnd(3)],
+    subs: [payEnd('gold_farmer', 1, 3), payEnd('gold_farmer', 2, 3)],
   },
   akhet: {
     advanceable: true,
@@ -258,10 +258,13 @@ const ashesIceRevealCard = ask({ card: 'engram_flush', choose: 'revealed-card-to
     if (q) yield* g.trash(q)
   })
 
-const ashesIceChosenDamageAfterDamageHit = after({ card: 'saisentan', do: 'deal-damage-if-type-matches', damageType: 'net', amount: 1 },
-  function* ({ g, p }: CardContext, hit: Piece[]): Flow {
-    if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
-  })
+const saisentanRule = cardRule('saisentan', function* (state: CardContext & { damage: Piece[] }): Flow {
+  const { g, p } = state
+  const hit = state.damage
+  if (hit.some((q) => is(q, chosen(g, p)))) yield* g.damage(1, 'net', p)
+}, undefined, (state, event) => {
+  if (event.kind === 'damage') state.damage = event.cards
+})
 
 const drafterSubsTarget = ask({ card: 'drafter', choose: 'archives-card-to-return-to-hq' },
   ({ g, p }: CardContext) => g.pick(
@@ -282,7 +285,7 @@ function* konjinEncounterAfterPsi({ g, p }: CardContext, answer: boolean): Flow 
   }
 }
 
-const akhetSubsTarget = ask({ card: 'akhet', choose: 'card-to-advance', amount: 1 },
+const akhetSubsTarget = ask({ card: 'akhet', choose: 'card-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Place 1 advancement counter'),
@@ -326,9 +329,9 @@ const lootBoxChoiceCard = ask({ card: 'loot_box', choose: 'stack-card-for-runner
   })
 
 function* chargeGoldFarmer({ g, p, remaining }: { g: Game; p: Piece; remaining: number }): Flow {
-  if (remaining > 0) return yield* follow(loss(1)(g, p), goldFarmerLoss, { g, p, remaining: remaining - 1 })
+  if (remaining > 0) return yield* goldFarmerRule.resolve({ g, p, remaining: remaining - 1 }, loss(1)(g, p))
 }
-const goldFarmerLoss = after({ card: 'gold_farmer', do: 'lose-credits-per-broken-subroutine', side: 'runner', amount: 1 }, chargeGoldFarmer)
+const goldFarmerRule = cardRule('gold_farmer', chargeGoldFarmer)
 
 type ColossusTargets = CardContext & { remaining: ('program' | 'resource')[]; targets: Piece[] }
 const colossusTrashTarget = ask({ card: 'colossus', choose: 'installed-card-to-trash' },

@@ -1,4 +1,4 @@
-import { reply, after, domainQuestion, follow } from './effects.ts'
+import { reply, mechanic, domainQuestion, publish } from './effects.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Funding, Side } from '../types.ts'
@@ -131,7 +131,7 @@ function funding(g: Match, payment: Payment, accounts: Account[], current: Accou
 // The default spends run credits first, followed by the initiating event,
 // other eligible cards and finally the pool. Manual choices use the same
 // order, and each choice must leave enough to complete the payment.
-type Allocation = {
+export type Allocation = {
   g: Match; payment: Payment; assigned: Pick<Account, 'source' | 'used'>[]; advance?: true
 }
 
@@ -320,15 +320,15 @@ export class Payments {
     return yield* Payments.allocate({ g, payment, assigned: [] })
   }
 
-  *advance(g: Match, target: Piece): Flow<Piece | 'pool'> {
+  *advance(g: Match, target: Piece): Flow {
     const payment: Payment = { side: 'corp', amount: 1, purpose: 'advance', target }
     return yield* Payments.allocate({ g, payment, assigned: [], advance: true })
   }
 
-  private static allocate(data: Allocation & { advance: true }): Flow<Piece | 'pool'>
+  private static allocate(data: Allocation & { advance: true }): Flow
   private static allocate(data: Allocation & { advance?: undefined }): Flow
-  private static allocate(data: Allocation, answer: number): Flow<void | Piece | 'pool'>
-  private static *allocate(data: Allocation, answer?: number): Flow<void | Piece | 'pool'> {
+  private static allocate(data: Allocation, answer: number): Flow
+  private static *allocate(data: Allocation, answer?: number): Flow {
     const { g, payment, assigned } = data
     const { accounts, ...balance } = allocation(data)
     while (balance.owed > 0) {
@@ -348,18 +348,14 @@ export class Payments {
     // The single credit comes from exactly one account. Keep just that
     // source through reactions, so the placement can credit its payer.
     const payer = accounts.find(a => a.used)!.source
-    return yield* follow(debit, Payments.advancePayer, { payer })
+    publish({ kind: 'advance-payer', payer: typeof payer === 'string' ? 'pool' : payer })
+    return yield* debit
   }
 
   private static readonly allocated = reply((data: Allocation, index: number) =>
     Payments.allocate(data, index))
 
   private static readonly fundingSource = domainQuestion({ choose: 'funding-source' }, fundingMenu, Payments.allocated)
-
-  private static readonly advancePayer = after({ receipt: 'advance' },
-    function* ({ payer }: { payer: Account['source'] }): Flow<Piece | 'pool'> {
-      return typeof payer === 'string' ? 'pool' : payer
-    })
 
   private static *debit(g: Match, payment: Payment, accounts: Account[]): Flow {
     const corpEffect = payment.side === 'runner' && payment.causedBy === 'corp'
@@ -368,13 +364,13 @@ export class Payments {
     const demand = payment.stealFee && !corpEffect
     if (g.payments.pending) {
       if (payment.extraPlayCost) g.payments.playCost = g.payments.outcomes()
-      else if (demand) return yield* follow(g.payments.settle(g), Payments.stealPaid, { g })
+      else if (demand) return yield* Payments.stealFee.resolve({ g }, g.payments.settle(g))
       else return yield* g.payments.settle(g)
     }
     if (demand) corpDemand(g)
   }
   // A steal fee imposed on an ordinary access counts after payment. A
   // Corp effect that initiated the access already counted the same cost.
-  private static readonly stealPaid = after({ do: 'count-corp-demand' },
+  private static readonly stealFee = mechanic('steal-fee',
     function* ({ g }: { g: Match }): Flow { corpDemand(g) })
 }

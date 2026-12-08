@@ -1,4 +1,4 @@
-import { reply, after, ask, follow } from '../engine/effects.ts'
+import { reply, mechanic, ask } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { cardName, labeled, msg, serverName as serverMessage, type Message } from '../engine/messages.ts'
 import { heistCardIds, prizeId, prizeLane } from './physical.ts'
@@ -460,10 +460,10 @@ export class HeistRules {
   }
   *endTurn(g: Game): Flow {
     this.effects?.endTurn(g)
-    if (this.job === 'evidence') return yield* follow(this.offerExit(g), HeistRules.afterExit, { g, raid: this })
+    if (this.job === 'evidence') return yield* HeistRules.extraction.resolve({ g, raid: this }, this.offerExit(g))
     this.finishTurn(g)
   }
-  private static readonly afterExit = after({ heist: 'extraction' }, function* ({ g, raid }: RaidChoice): Flow {
+  private static readonly extraction = mechanic('extraction', function* ({ g, raid }: RaidChoice): Flow {
     raid.finishTurn(g)
   })
   private finishTurn(g: Game) {

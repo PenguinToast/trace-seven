@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
 import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
@@ -151,7 +151,7 @@ const maglectricTrashHardwareConfirm = ask({ card: 'maglectric_rapid_748_mod', c
   ({ g, p }: CardContext) => g.yes('runner', msg('Trash this hardware to derez a Corp card?'), p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
-    return yield* follow(g.trash(p), maglectricChooseTarget, { g, p })
+    return yield* maglectricRapid748ModRule.resolve({ g, p }, g.trash(p))
   })
 
 const madaniInstallTarget = ask({ card: 'madani', choose: 'hosted-program-to-install' },
@@ -173,7 +173,7 @@ const detenteAccessConfirm = ask({ card: 'detente', choose: 'access-random-hq-ca
     if (answer) yield* g.access(g.corp.hand[g.random(g.corp.hand.length)])
   })
 
-const maglectricChooseTarget = after({ card: 'maglectric_rapid_748_mod', do: 'derez-corp-card' },
+const maglectricRapid748ModRule = cardRule('maglectric_rapid_748_mod',
   function* ({ g, p }: CardContext): Flow {
     return yield* maglectricDerezTarget({ g, p })
   })

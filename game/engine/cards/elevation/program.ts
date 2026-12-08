@@ -1,5 +1,5 @@
 import type { Definition, Flow, Game, Piece } from '../../api.ts'
-import { after, follow, result } from '../../effects.ts'
+import { cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { breaker, is as iceIs, tokenPump } from '../shared/ice.ts'
 import { extra, is, place } from '../shared/rig.ts'
@@ -17,7 +17,7 @@ export const programCards: Record<string, Definition> = {
               ...labeled(msg('Trash Gourmand to trash this card and draw 1')),
               pickVerb: 'Trash both · draw 1',
               exec: function* () {
-                return yield* follow(g.trash(p), gourmandTrashAccessedCard, { g, t })
+                return yield* gourmandRule.resolve({ cost: 'self', g, t }, g.trash(p))
               },
             },
           ],
@@ -50,9 +50,19 @@ export const programCards: Record<string, Definition> = {
   principia: { ...breaker('barrier', 1, 1, 2, 2), discountPerProgram: (q) => +iceIs(q, 'icebreaker') },
 }
 
-const gourmandTrashAccessedCard = after({ card: 'gourmand', do: 'trash-accessed-card' },
-  function* ({ g, t }: { g: Game; t: Piece }): Flow {
-    return yield* follow(g.trash(t, true), gourmandDraw, { g })
-  })
-
-const gourmandDraw = result({ card: 'gourmand', do: 'draw', side: 'runner', amount: 1 })
+type GourmandProgress =
+  | { g: Game; t: Piece; cost: 'self' }
+  | { g: Game; cost: 'accessed' }
+const gourmandRule = cardRule('gourmand', function* (state: GourmandProgress): Flow {
+  switch (state.cost) {
+    case 'self': {
+      const { g, t } = state
+      return yield* gourmandRule.resolve({ cost: 'accessed', g }, g.trash(t, true))
+    }
+    case 'accessed': {
+      const { g } = state
+      yield* g.draw('runner', 1)
+      return
+    }
+  }
+})

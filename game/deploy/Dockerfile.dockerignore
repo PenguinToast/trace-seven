@@ -13,10 +13,12 @@
 !game/engine/**/*.ts
 !game/server/**/*.ts
 !game/server/overdriveGlyphs.json
+!game/server/progressContracts.json
 !game/puzzles/**/*.ts
 !game/story/**/*.ts
 !game/tests/**/*.ts
 !game/tests/checkEffects.mjs
+!game/tests/checkProgressSchema.mjs
 !game/tests/rulings/*.json
 !game/ui/**/*.ts
 !game/ui/**/*.tsx

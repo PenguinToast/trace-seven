@@ -1,5 +1,6 @@
+import { publishRez } from '../../effects.ts'
 import { namedSub } from '../../encounterSubs.ts'
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
@@ -11,7 +12,6 @@ import {
   adv,
   advanceable,
   attacked,
-  chain,
   click,
   core,
   counter,
@@ -20,6 +20,7 @@ import {
   eligible,
   end,
   gain,
+  gainThen,
   is,
   loss,
   mayDraw,
@@ -68,8 +69,8 @@ export const iceCards: Record<string, Definition> = {
   },
   anemone: {
     rez: when(attacked, trashHandFor(
-      { card: 'anemone', do: 'deal-damage', damageType: 'net', amount: 2 },
-      msg('Trash a card from HQ to do 2 net damage'),
+      'anemone',
+      msg('Trash a card from HQ to do 2 net damage'), net(2),
     )),
     subs: [net(1)],
   },
@@ -128,13 +129,13 @@ export const iceCards: Record<string, Definition> = {
       risk({ credit: true }, function* (g, p) {
         yield* loss(harmonic(g).length)(g, p)
       }),
-      spendOr('end'),
+      spendOr('pulse', 'end'),
     ],
   },
   hafrun: {
     rez: when(
       attacked,
-      trashHandFor({ card: 'hafrun', do: 'prevent-breaking', duration: 'run' }, msg('Trash a card to disable a breaker during this run'), function* (g, p) {
+      trashHandFor('hafrun', msg('Trash a card to disable a breaker during this run'), function* (g, p) {
         return yield* hafrunBlockProgramTarget({ g, p })
       }),
     ),
@@ -167,7 +168,7 @@ export const iceCards: Record<string, Definition> = {
       return yield* anvilTrashCostTarget({ g, p })
     },
     subs: [
-      chain({ card: 'anvil', do: 'lose-credits', side: 'runner', amount: 1 }, gain(1)),
+      gainThen(1, loss(1)),
       risk({ trash: true }, function* (g, p) {
         return yield* anvilTrashTargetTarget({ g, p })
       }),
@@ -202,7 +203,7 @@ const waveChooseCardConfirm = ask({ card: 'wave', choose: 'search-rd-for-ice' },
     return yield* waveRevealTarget({ g, p })
   })
 
-const vasilisaPayTarget = ask({ card: 'vasilisa', choose: 'card-to-advance', cost: 1 },
+const vasilisaPayTarget = ask({ card: 'vasilisa', choose: 'card-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Pay {0} credit to place an advancement counter', 1),
@@ -212,7 +213,7 @@ const vasilisaPayTarget = ask({ card: 'vasilisa', choose: 'card-to-advance', cos
     { purpose: 'advance' },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.fund('corp', 1), vasilisaAdvance, { g, p, target: q })
+    if (q) return yield* vasilisaRule.resolve({ g, p, target: q }, g.fund('corp', 1))
   })
 
 const stavkaTrashCardTarget = ask({ card: 'stavka', choose: 'card-to-trash-for-strength' },
@@ -225,13 +226,13 @@ const stavkaTrashCardTarget = ask({ card: 'stavka', choose: 'card-to-trash-for-s
     { purpose: 'trash' },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.trash(q), stavkaBoost, { g, p })
+    if (q) return yield* stavkaRule.resolve({ g, p }, g.trash(q))
   })
 
 const bloopDerezCostTarget = ask({ card: 'bloop', choose: 'harmonic-ice-to-derez' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Derez another harmonic ice'), harmonic(g), false, p),
   function* (_, q): Flow<{ kind: 'derez'; card: Piece; }> {
-    return { kind: 'derez', card: q! }
+    return publishRez({ kind: 'derez', card: q! })
   })
 
 const hafrunBlockProgramTarget = ask({ card: 'hafrun', choose: 'card-to-prevent-from-breaking' },
@@ -251,7 +252,7 @@ const hafrunBlockProgramTarget = ask({ card: 'hafrun', choose: 'card-to-prevent-
     }
   })
 
-const vampyronassaDrawChoice = ask({ card: 'vampyronassa', choose: 'cards-to-draw', limit: 2 },
+const vampyronassaDrawChoice = ask({ card: 'vampyronassa', choose: 'cards-to-draw' },
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('How many cards?'),
@@ -306,7 +307,7 @@ const anvilTrashCostTarget = ask({ card: 'anvil', choose: 'card-to-trash-for-pro
     { purpose: 'trash' },
   ),
   function* ({ g, p }, q): Flow {
-    if (q) return yield* follow(g.trash(q), anvilBlockBreaks, { g, p })
+    if (q) return yield* anvilRule.resolve({ g, p }, g.trash(q))
   })
 
 const anvilTrashTargetTarget = ask({ card: 'anvil', choose: 'runner-card-to-trash' },
@@ -331,15 +332,17 @@ const waveRevealTarget = ask({ card: 'wave', choose: 'ice-to-reveal' },
     g.shuffle('corp')
   })
 
-const vasilisaAdvance = result({ card: 'vasilisa', do: 'place-advancement', amount: 1 })
+const vasilisaRule = cardRule('vasilisa', function* ({ g, p, target }: { g: Game; p: Piece; target: Piece }): Flow {
+  g.placeAdvancement(target, 1, p)
+})
 
-const stavkaBoost = after({ card: 'stavka', do: 'gain-strength', amount: 5, duration: 'run' },
+const stavkaRule = cardRule('stavka',
   function* ({ g, p }: CardContext): Flow {
     strengthen(g, p, 5)
     if (duringRun(g)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run', { card: L.card(p.card.title), n: 5 })))
   })
 
-const anvilBlockBreaks = after({ card: 'anvil', do: 'protect-printed-subroutines', duration: 'encounter' },
+const anvilRule = cardRule('anvil',
   function* ({ g, p }: CardContext): Flow {
     g.run!.boosts['printedLimit:' + p.uid] = 0
     g.log(L.source(p.card.title, L.msg('Runner can’t break printed subroutines this encounter')))

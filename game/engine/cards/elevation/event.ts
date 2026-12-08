@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
@@ -43,7 +43,7 @@ export const eventCards: Record<string, Definition> = {
   },
   scrounge: {
     play: function* (g) {
-      return yield* follow(scroungeInstall({ g }), scroungeChooseProgram, { g })
+      return yield* scroungeRule.resolve({ g }, scroungeInstall({ g }))
     },
   },
   shred: {
@@ -88,7 +88,7 @@ export const eventCards: Record<string, Definition> = {
       success: function* (g) {
         const loss = Math.min(3, g.corp.credits)
         g.gain(C, -loss)
-        return yield* follow(g.tag(1), transferGainCredits, { g, amount: 2 * loss })
+        return yield* transferOfWealthRule.resolve({ g, amount: 2 * loss }, g.tag(1))
       },
     },
   },
@@ -114,7 +114,7 @@ const charmOffensiveTrashCardTarget = ask({ card: 'charm_offensive', choose: 're
     if (q) yield* g.trashMany([q], R)
   })
 
-const scroungeChooseProgram = after({ card: 'scrounge', do: 'offer-program-recycling' },
+const scroungeRule = cardRule('scrounge',
   function* ({ g }: { g: Game }): Flow {
     return yield* scroungeBottomCardTarget({ g })
   })
@@ -135,7 +135,9 @@ const lieLowResolveModeChoice = ask({ card: 'lie_low', choose: 'draw-or-remove-t
     return yield* g.removeTags(0, p)
   })
 
-const transferGainCredits = result({ card: 'transfer_of_wealth', do: 'gain-credits', side: 'runner', amount: 'variable' })
+const transferOfWealthRule = cardRule('transfer_of_wealth', function* ({ g, amount }: { g: Game; amount: number }): Flow {
+  g.gain('runner', amount)
+})
 
 const scroungeBottomCardTarget = ask({ card: 'scrounge', choose: 'program-for-bottom-of-stack' },
   ({ g }: { g: Game }) => g.pick(
@@ -169,13 +171,16 @@ const shredPaymentConfirm = ask({ card: 'shred', choose: 'reveal-and-trash-to-en
   })
 
 function* illuminationInstall(g: Game, remaining: number): Flow {
-  return yield* follow(illuminationCard({ g }), illuminationInstalled, { g, remaining })
+  return yield* illuminationRule.resolve({ installed: null, g, remaining }, illuminationCard({ g }))
 }
 
-const illuminationInstalled = after({ card: 'illumination', do: 'offer-another-install' },
-  function* ({ g, remaining }: { g: Game; remaining: number }, installed?: Piece): Flow {
-    if (installed && remaining > 1) return yield* illuminationInstall(g, remaining - 1)
-  })
+const illuminationRule = cardRule('illumination', function* (state: { g: Game; remaining: number; installed: Piece | null }): Flow {
+  const { g, remaining } = state
+  const installed = state.installed ?? undefined
+  if (installed && remaining > 1) return yield* illuminationInstall(g, remaining - 1)
+}, undefined, (state, event) => {
+  if (event.kind === 'installed') state.installed = event.card
+})
 
 const lieLowAmount = ask({ card: 'lie_low', choose: 'tags-to-remove' },
   ({ g }: CardContext) => g.choose(R, msg('How many tags will you remove?'), amounts(Math.min(g.runner.tags, 2))),

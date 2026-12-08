@@ -1,4 +1,4 @@
-import { ask, after, follow, resolved, result } from '../../effects.ts'
+import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -16,7 +16,6 @@ import {
   breachMain,
   equipment,
   firstVirus,
-  gainNine,
   loaded,
   onStart,
   own,
@@ -34,6 +33,13 @@ const bankharTarget = (g: Game, p: Piece) => g.servers.find(s => bankharSite(g, 
 const lunchCredits = 3
 const twinningAccess = 2
 
+const environmentalTestingRule = cardRule('environmental_testing', function* ({ g }: { g: Game }): Flow {
+  g.gain(R, 9)
+})
+function* environmentalTesting(g: Game, p: Piece): Flow {
+  return yield* environmentalTestingRule.resolve({ g }, g.trash(p))
+}
+
 export const resourceCards: Record<string, Definition> = {
   avgustina_ivanovskaya: firstVirus('Sabotage', function* (g) {
     yield* sabotage(g, 1)
@@ -42,7 +48,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: ability(
       'Trash and suffer 1 core damage to run a remote',
       function* (g, p) {
-        return yield* follow(g.trash(p), lightTheFirePayDamage, { g, p })
+        return yield* lightTheFireRule.resolve({ cost: 'trash', g, p }, g.trash(p))
       },
       1,
       (g) => thereIsRemote(g),
@@ -95,7 +101,7 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'gain',
         ability(msg('Trash to gain {0} credits', lunchCredits), function* (g, p) {
-          return yield* follow(g.trash(p), lunchGainCredits, { g })
+          return yield* noFreeLunchRule.resolve({ ability: 'gain', g }, g.trash(p))
         }),
       ),
       abilityMode(
@@ -103,7 +109,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Trash to remove 1 tag',
           function* (g, p) {
-            return yield* follow(g.trash(p), lunchRemoveTag, { g, p })
+            return yield* noFreeLunchRule.resolve({ ability: 'remove-tag', g, p }, g.trash(p))
           },
           0,
           (g) => g.runner.tags > 0,
@@ -117,7 +123,7 @@ export const resourceCards: Record<string, Definition> = {
     // Only the fourth counter opens the self-trash and payout window.
     on: {
       install: orderAs((_g, p) => power(p) < 3 ? 'fixed' : undefined, placePower),
-      powerAdded: gainNine('environmental_testing'),
+      powerAdded: environmentalTesting,
     },
   },
   stoneship_chart_room: {
@@ -147,7 +153,7 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'draw',
         ability('Trash to draw 2 cards', function* (g, p) {
-          return yield* follow(g.trash(p), chartRoomDraw, { g })
+          return yield* stoneshipChartRoomRule.resolve({ ability: 'draw', g }, g.trash(p))
         }),
       ),
       abilityMode(
@@ -155,7 +161,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Trash to charge an installed card',
           function* (g, p) {
-            return yield* follow(g.trash(p), chartRoomCharge, { g, p })
+            return yield* stoneshipChartRoomRule.resolve({ ability: 'charge', g, p }, g.trash(p))
           },
           0,
           (g) => g.rig.some((q) => power(q) > 0),
@@ -210,7 +216,7 @@ export const resourceCards: Record<string, Definition> = {
       'Spend 1 click and 1 power to draw 3 cards',
       function* (g, p) {
         spendPower(g, p, 1, { draw: 3 })
-        return yield* follow(!power(p) ? g.trash(p) : resolved(), nukaDraw, { g })
+        return yield* drNukaVrolyckRule.resolve({ g }, !power(p) ? g.trash(p) : resolved())
       },
       1,
       (_g, p) => power(p) > 0,
@@ -218,10 +224,21 @@ export const resourceCards: Record<string, Definition> = {
   },
 }
 
-const lightTheFirePayDamage = after({ card: 'light_the_fire', do: 'pay-damage', damageType: 'core', amount: 1 },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(g.damage(1, 'core', p, true), lightTheFireChooseRemote, { g, p })
-  })
+type LightTheFireProgress =
+  | CardContext & { cost: 'trash' }
+  | CardContext & { cost: 'damage' }
+const lightTheFireRule = cardRule('light_the_fire', function* (state: LightTheFireProgress): Flow {
+  switch (state.cost) {
+    case 'trash': {
+      const { g, p } = state
+      return yield* lightTheFireRule.resolve({ cost: 'damage', g, p }, g.damage(1, 'core', p, true))
+    }
+    case 'damage': {
+      const { g, p } = state
+      return yield* lightTheFireRunChoice({ g, p })
+    }
+  }
+})
 
 const twinningSpendForAccessChoice = ask({ card: 'the_twinning', choose: 'power-counters-for-extra-access' },
   ({ g, p }: CardContext) => g.choose(
@@ -240,19 +257,44 @@ const twinningSpendForAccessChoice = ask({ card: 'the_twinning', choose: 'power-
 const backstitchingTrashResourceConfirm = ask({ card: 'backstitching', choose: 'trash-to-bypass-ice' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash Backstitching to bypass?'), p, 'optional'),
   function* ({ g, p }, answer): Flow {
-    if (answer) return yield* follow(g.trash(p), backstitchingBypass, { g, p })
+    if (answer) return yield* backstitchingRule.resolve({ g, p }, g.trash(p))
   })
 
-const lunchGainCredits = result({ card: 'no_free_lunch', do: 'gain-credits', side: 'runner', amount: lunchCredits })
+type NoFreeLunchProgress =
+  | { g: Game; ability: 'gain' }
+  | { g: Game; p: Piece; ability: 'remove-tag' }
+const noFreeLunchRule = cardRule('no_free_lunch', function* (state: NoFreeLunchProgress): Flow {
+  switch (state.ability) {
+    case 'gain': {
+      const { g } = state
+      g.gain('runner', lunchCredits)
+      return
+    }
+    case 'remove-tag': {
+      const { g, p } = state
+      yield* g.removeTags(1, p)
+      return
+    }
+  }
+})
 
-const lunchRemoveTag = result({ card: 'no_free_lunch', do: 'remove-tags', amount: 1 })
-
-const chartRoomDraw = result({ card: 'stoneship_chart_room', do: 'draw', side: 'runner', amount: 2 })
-
-const chartRoomCharge = after({ card: 'stoneship_chart_room', do: 'charge-card', amount: 1 },
-  function* ({ g, p }: CardContext): Flow {
-    yield* chargeOne(g, p)
-  })
+type StoneshipChartRoomProgress =
+  | { g: Game; ability: 'draw' }
+  | CardContext & { ability: 'charge' }
+const stoneshipChartRoomRule = cardRule('stoneship_chart_room', function* (state: StoneshipChartRoomProgress): Flow {
+  switch (state.ability) {
+    case 'draw': {
+      const { g } = state
+      yield* g.draw('runner', 2)
+      return
+    }
+    case 'charge': {
+      const { g, p } = state
+      yield* chargeOne(g, p)
+      return
+    }
+  }
+})
 
 const bankharMarkServerChoice = ask({ card: 'tsakhia_bankhar_gantulga', choose: 'server-to-replace-subroutines' },
   ({ g, p }: CardContext) => g.choose(
@@ -283,14 +325,11 @@ const pudlatTakeHostedTarget = ask({ card: 'asmund_pudlat', choose: 'hosted-card
     if (!g.hosted(p).length) yield* g.trash(p)
   })
 
-const nukaDraw = result({ card: 'dr_nuka_vrolyck', do: 'draw', side: 'runner', amount: 3 })
+const drNukaVrolyckRule = cardRule('dr_nuka_vrolyck', function* ({ g }: { g: Game }): Flow {
+  yield* g.draw('runner', 3)
+})
 
-const lightTheFireChooseRemote = after({ card: 'light_the_fire', do: 'run-remote-with-blank-root' },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* lightTheFireRunChoice({ g, p })
-  })
-
-const backstitchingBypass = after({ card: 'backstitching', do: 'bypass-ice' },
+const backstitchingRule = cardRule('backstitching',
   function* ({ g, p }: CardContext): Flow {
     bypass(g, p)
   })

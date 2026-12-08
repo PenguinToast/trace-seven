@@ -1,4 +1,4 @@
-import { ask, after, follow, resolved, result } from '../../effects.ts'
+import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
@@ -97,7 +97,7 @@ export const eventCards: Record<string, Definition> = {
   },
   rigging_up: {
     play: function* (g, p) {
-      return yield* follow(riggingInstall({ g }), riggingOfferCharge, { g, p })
+      return yield* riggingUpRule.resolve({ installed: null, g, p }, riggingInstall({ g }))
     },
   },
   finality: {
@@ -129,7 +129,7 @@ export const eventCards: Record<string, Definition> = {
         counter(p, 1, 'power')
       }),
       runEnd: orderAs((_g, p) => p.counters.power ? undefined : 'fixed', function* (g, p) {
-        return yield* follow(p.counters.power ? g.draw(R, p.counters.power) : resolved(), raindropsGainCredits, { g })
+        return yield* raindropsCutStoneRule.resolve({ g }, p.counters.power ? g.draw(R, p.counters.power) : resolved())
       }),
     },
   },
@@ -162,7 +162,7 @@ export const eventCards: Record<string, Definition> = {
         if (prog(q)) break
       }
       reveal(g, set)
-      return yield* follow(sparkInstall({ g, set }), sparkReturnCards, { g, set })
+      return yield* sparkOfInspirationRule.resolve({ g, set }, sparkInstall({ g, set }))
     },
   },
 }
@@ -184,11 +184,14 @@ const pinholeAccessTarget = ask({ card: 'pinhole_threading', choose: 'other-root
     if (q) yield* g.access(q, { protectAgenda: p })
   })
 
-const riggingOfferCharge = after({ card: 'rigging_up', do: 'offer-charge-if-powered' },
-  function* ({ g, p }: CardContext, q: Piece | undefined): Flow {
-    if (q && q.counters.power > 0)
-      return yield* riggingChargeConfirm({ g, p, q })
-  })
+const riggingUpRule = cardRule('rigging_up', function* (state: CardContext & { installed: Piece | null }): Flow {
+  const { g, p } = state
+  const q = state.installed ?? undefined
+  if (q && q.counters.power > 0)
+    return yield* riggingChargeConfirm({ g, p, q })
+}, undefined, (state, event) => {
+  if (event.kind === 'installed') state.installed = event.card
+})
 
 const katorgaReturnCardTarget = ask({ card: 'katorga_breakout', choose: 'heap-card-to-return-to-grip' },
   ({ g }: { g: Game }) => g.pick(R, msg('Return a card to the grip'), g.runner.discard, false, undefined, { purpose: 'recover' }),
@@ -196,15 +199,17 @@ const katorgaReturnCardTarget = ask({ card: 'katorga_breakout', choose: 'heap-ca
     if (q) g.move(q, 'hand')
   })
 
-const raindropsGainCredits = result({ card: 'raindrops_cut_stone', do: 'gain-credits', side: 'runner', amount: 3 })
+const raindropsCutStoneRule = cardRule('raindrops_cut_stone', function* ({ g }: { g: Game }): Flow {
+  g.gain('runner', 3)
+})
 
 const repriseUninstallTarget = ask({ card: 'reprise', choose: 'corp-card-to-return-to-hq' },
   ({ g }: CardContext) => g.pick(R, msg('Return a Corp card to HQ'), g.installed(C)),
   function* ({ g, p }, q): Flow {
-    return yield* follow(q ? g.uninstall(q, 'hand') : resolved(), repriseReturned, { g, p })
+    return yield* repriseRule.resolve({ g, p }, q ? g.uninstall(q, 'hand') : resolved())
   })
 
-const sparkReturnCards = after({ card: 'spark_of_inspiration', do: 'shuffle-remaining-cards-into-stack' },
+const sparkOfInspirationRule = cardRule('spark_of_inspiration',
   function* ({ g, set }: { g: Game; set: Piece[] }): Flow {
     for (const t of set) if (t.zone === 'other') g.move(t, 'deck')
     if (set.length) g.shuffle(R)
@@ -221,7 +226,7 @@ const riggingChargeConfirm = ask({ card: 'rigging_up', choose: 'charge-installed
   function* ({ g, q }, charge): Flow {
     if (charge) yield* placePower(g, q)
   })
-const repriseReturned = after({ card: 'reprise', do: 'offer-run' },
+const repriseRule = cardRule('reprise',
   function* ({ g, p }: CardContext): Flow {
     return yield* repriseRunConfirm({ g, p })
   })

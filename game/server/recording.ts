@@ -152,7 +152,7 @@ export async function restoreGame(
     } catch {
       throw mismatch(d.rev)
     }
-    if ((verifyAll || older) && game.recoveryDigest() !== move.parentDigest) throw mismatch(d.parent)
+    if ((verifyAll || older) && !game.matchesRecoveryDigest(move.parentDigest)) throw mismatch(d.parent)
     try {
       game.resume(d.side, move.input)
     } catch {
@@ -161,7 +161,7 @@ export async function restoreGame(
   }
   try {
     const saved = decode(head)
-    check(saved.digest === game.recoveryDigest())
+    check(game.matchesRecoveryDigest(saved.digest))
     restoreLegacyOffer(game, saved)
   } catch { throw mismatch(m.head) }
   return game

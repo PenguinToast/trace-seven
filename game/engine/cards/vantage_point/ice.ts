@@ -1,4 +1,5 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { expend } from '../shared/expend.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
@@ -16,8 +17,7 @@ import {
   defenses,
   end,
   expel,
-  expend,
-  gain,
+  gainThen,
   installFrom,
   lockAccess,
   is,
@@ -28,6 +28,7 @@ import {
   payEnd,
   payOr,
   purge,
+  selfTrash,
   swapIce,
   tag,
   trash,
@@ -38,7 +39,7 @@ const shuffleCard: Effect = function* (g, p) {
   return yield* sleipnirRecycle({ g, p })
 }
 
-const gainDraw = chain({ card: 'flywheel', do: 'draw', side: 'corp', amount: 1, optional: true }, gain(1), mayDraw())
+const gainDraw = gainThen(1, mayDraw())
 
 type Tocsin = { g: Game; p: Piece; subtype: 'barrier' | 'sentry' }
 const searchIce: Effect = (g, p) => searchSubtype({ g, p, subtype: 'barrier' })
@@ -129,7 +130,7 @@ export const iceCards: Record<string, Definition> = {
     on: {
       encounterEnd: oncePass(function* (g, p) {
         if (p.counters.virus >= 3) {
-          return yield* follow(purge(g, p), knowledgeSeekerDerez, { g, p })
+          return yield* knowledgeSeekerRule.resolve({ action: 'purge', g, p }, purge(g, p))
         }
       }),
     },
@@ -140,7 +141,7 @@ export const iceCards: Record<string, Definition> = {
       function* (g, p) {
         const options = g.corp.deck.slice(0, 4)
         g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(options.map((q) => q.card.title))), 'corp')
-        return yield* follow(orderKnowledgeSeeker({ g, top: options, source: p }), knowledgeSeekerOrder, { g })
+        return yield* knowledgeSeekerRule.resolve({ action: 'arrange', ordered: [], g }, orderKnowledgeSeeker({ g, top: options, source: p }))
       },
       end,
     ],
@@ -148,7 +149,7 @@ export const iceCards: Record<string, Definition> = {
   lionsmane: {
     subs: [
       net(2),
-      payOr(3, 'net2'),
+      payOr('lionsmane', 2, 3, 'net2'),
       risk({ damage: 2 }, function* (g, p) {
         return yield* lionsmaneJackOut({ g, p })
       }),
@@ -159,17 +160,17 @@ export const iceCards: Record<string, Definition> = {
       risk({ damagePerTag: true, tag: true }, function* (g, p) {
         const amount = g.runner.tags
         if (amount) {
-          return yield* follow(g.damage(amount, 'net', p), vicsekTags, { g, amount })
+          return yield* vicsekRule.resolve({ g, amount }, g.damage(amount, 'net', p))
         }
       }),
-      chain({ card: 'vicsek', do: 'trash-self' }, tag()),
+      chain({ print: 'vicsek', arrow: 2 }, tag(), selfTrash),
     ],
   },
   grubber: {
     rez: orderAs((_g, p) => central(p.server) ? undefined : 'noTargets', function* (g, p) {
       if (central(p.server)) yield* g.badPublicity(1)
     }),
-    subs: [payEnd(3), payEnd(3)],
+    subs: [payEnd('grubber', 1, 3), payEnd('grubber', 2, 3)],
   },
   lethe: {
     when: { bypass: (g, p, t) => p === t, fullBreak: (g, p) => g.run?.ice === p },
@@ -181,7 +182,7 @@ export const iceCards: Record<string, Definition> = {
       bounce,
     ],
   },
-  paywall: { encounter: loss(1), subs: [payEnd(1)] },
+  paywall: { encounter: loss(1), subs: [payEnd('paywall', 1, 1)] },
   event_horizon: {
     smartStop: corpTiming.endRunWindow,
 
@@ -193,16 +194,16 @@ export const iceCards: Record<string, Definition> = {
               ...labeled(msg('Trash Event Horizon to end the run')),
               card: p.uid,
               exec: function* () {
-                return yield* follow(g.trash(p), horizonEndRun, { g })
+                return yield* eventHorizonRule.resolve({ g }, g.trash(p))
               },
             },
           ]
         : [],
-    subs: [payOr(3, 'trashProgram'), payEnd(3)],
+    subs: [payOr('event_horizon', 1, 3, 'trashProgram'), payEnd('event_horizon', 2, 3)],
   },
   flywheel: { subs: [gainDraw, gainDraw] },
   tocsin: {
-    ...expend({ card: 'tocsin', do: 'search-rd-for-barrier-and-sentry' }, searchIce),
+    ...expend(searchIce),
     subs: [loss(2), end, end],
   },
 }
@@ -229,7 +230,7 @@ const anselHeap = ask({ card: 'ansel_2_0', choose: 'remove-card-from-heap' },
     if (t) yield* expel(g, t)
   })
 
-const ezamSwap = ask({ card: 'ezam', choose: 'swap-with-ice', clicks: 1 },
+const ezamSwap = ask({ card: 'ezam', choose: 'swap-with-ice' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Swap with which ice?'),
@@ -250,27 +251,41 @@ const ezamBottom = ask({ card: 'ezam', choose: 'move-top-card-to-bottom' },
     if (answer) moveBottom(g, q)
   })
 
-const knowledgeSeekerDerez = after({ card: 'knowledge_seeker', do: 'derez-self' },
-  function* ({ g, p }: CardContext): Flow {
-    p.rezzed = false
-    g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card('Knowledge Seeker') })))
-    yield* g.emit('derez', p)
-  })
+type KnowledgeSeekerProgress =
+  | CardContext & { action: 'purge' }
+  | { g: Game; action: 'arrange'; ordered: Piece[] }
+const knowledgeSeekerRule = cardRule('knowledge_seeker', function* (state: KnowledgeSeekerProgress): Flow {
+  switch (state.action) {
+    case 'purge': {
+      const { g, p } = state
+      p.rezzed = false
+      g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card('Knowledge Seeker') })))
+      yield* g.emit('derez', p)
+      return
+    }
+    case 'arrange': {
+      const { g } = state
+      const order = state.ordered
+      for (const q of order.reverse()) g.move(q, 'deck')
+      return
+    }
+  }
+}, undefined, (state, event) => {
+  if (state.action === 'arrange' && event.kind === 'ordered') state.ordered = event.cards
+})
 
 const orderKnowledgeSeeker = defineRDOrder('knowledge_seeker', 'corp')
-const knowledgeSeekerOrder = after({ card: 'knowledge_seeker', do: 'return-cards-to-rd-in-order' },
-  function* ({ g }: { g: Game }, order: Piece[]): Flow {
-    for (const q of order.reverse()) g.move(q, 'deck')
-  })
 
-const lionsmaneJackOut = ask({ card: 'lionsmane', choose: 'jack-out-or-suffer-damage', damageType: 'net', amount: 2 },
+const lionsmaneJackOut = ask({ card: 'lionsmane', choose: 'jack-out-or-suffer-damage' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Jack out to avoid 2 net damage?'), p, 'jackOut'),
   function* ({ g, p }, answer): Flow {
     if (answer) yield* g.jackOut()
     else yield* g.damage(2, 'net', p)
   })
 
-const vicsekTags = result({ card: 'vicsek', do: 'give-tags', amount: 'variable' })
+const vicsekRule = cardRule('vicsek', function* ({ g, amount }: { g: Game; amount: number }): Flow {
+  yield* g.tag(amount)
+})
 
 const letheCard = ask({ card: 'lethe', choose: 'move-from-archives-to-rd' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Move a card from Archives to R&D'), g.corp.discard, true, p),
@@ -280,7 +295,9 @@ const letheCard = ask({ card: 'lethe', choose: 'move-from-archives-to-rd' },
     }
   })
 
-const horizonEndRun = result({ card: 'event_horizon', do: 'end-run' })
+const eventHorizonRule = cardRule('event_horizon', function* ({ g }: { g: Game }): Flow {
+  g.endRun()
+})
 
 const letheDestination = ask({ card: 'lethe', choose: 'top-or-bottom-of-rd' },
   ({ g, p }: { g: Game; p: Piece; q: Piece }) => g.choose(

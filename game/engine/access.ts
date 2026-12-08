@@ -1,4 +1,4 @@
-import { reply, after, domainQuestion, follow } from './effects.ts'
+import { abilityFlow, reply, domainQuestion, mechanic } from './effects.ts'
 import { cards } from '../catalog.ts'
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -70,7 +70,7 @@ export function* breachCards(g: Match, server: string): Flow {
     r.extra += mainBonus
     delete g.flags.nextMainAccess
   }
-  return yield* follow(g.emit('breach'), afterBreach, { g, site })
+  return yield* breachTiming.resolve({ g, site, event: 'breach' }, g.emit('breach'))
 }
 
 type Breaching = { g: Match; site: Site }
@@ -78,31 +78,31 @@ type Breach = Breaching & {
   remaining: number; start: number; individualOrder?: boolean; visited: Set<string>; priorAccess?: PriorAccess
 }
 
-const afterBreach = after({ event: 'breach' }, function* (data: Breaching): Flow {
-  return yield* follow(data.g.emit('accessCount'), afterCount, data)
-})
+type BreachProgress = (Breaching & { event: 'breach' | 'accessCount' }) | Breach
 
-const afterCount = after({ event: 'accessCount' }, function* (data: Breaching): Flow {
-  const { g, site: { id: server } } = data
+const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
+  if ('visited' in data) return yield* nextAccess(data)
+  const { g, site, event } = data
+  if (event === 'breach') return yield* breachTiming.resolve({ g, site, event: 'accessCount' }, g.emit('accessCount'))
+  const server = site.id
   const r = g.run!
   const n = 1 + r.extra + g.mod('access', undefined, 'runner')
   const start = r.accessed
   // A migrated input can reopen the original Archives ordering for this
   // breach only, including when a player rewinds to the suspended question.
   const individualOrder = (server === 'archives' && g.replayRule === 'archives-order') || undefined
-  const breach: Breach = { ...data, remaining: n, start, individualOrder, visited: new Set() }
+  const breach: Breach = { g, site, remaining: n, start, individualOrder, visited: new Set() }
   if (server === 'archives') {
     g.flags.archivesFlipped = g.corp.discard.filter((c) => !c.faceup).length
     for (const p of g.corp.discard) p.faceup = true
     if (g.flags.archivesFlipped) {
       g.disclose()
-      return yield* follow(g.emit('archivesFlipped'), afterFlip, breach)
+      return yield* breachTiming.resolve(breach, g.emit('archivesFlipped'))
     }
   }
   return yield* nextAccess(breach)
 })
 
-const afterFlip = after({ event: 'archivesFlipped' }, nextAccess)
 function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const { g, site, remaining: n, individualOrder, visited } = breach
   const r = g.run!, server = site.id
@@ -370,7 +370,7 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[]): Option[]
     ...labeled(joinMessages([msg('Steal {0}', cardName(title(p))), ...(fee ? [msg('{0}₡', fee)] : []), ...(d.stealLabel ? [msg(d.stealLabel)] : []), ...gripMessages(grip)])),
     exec: function* () {
       payGrip(g, grip, sources)
-      return yield* follow(g.payFee(fee, fees, 'steal'), paidSteal, { g, p })
+      return yield* g.payFee(fee, fees, 'steal')
     },
   }
   return fee || grip || d.beforeSteal ? [steal, leave] : [steal]
@@ -405,7 +405,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
       exec: function* () {
         payGrip(g, grip, sources)
         if (bonus && r) r.flags.trashCredits -= bonus
-        return yield* follow(g.fund('runner', cost - bonus, { purpose: 'trash', target: p }), paidTrash, { g, p })
+        return yield* g.fund('runner', cost - bonus, { purpose: 'trash', target: p })
       },
     })
   }
@@ -535,43 +535,57 @@ const onAccess = reply(function* (data: Accessing, answer: { decision: Decision;
   // Keep the originating effect's attribution when paying an imposed fee.
   // Other access abilities and the ordinary trash are Runner instructions.
   const { tool, creditCost } = chosen
-  if (chosen.steal) return yield* follow(chosen.exec(), afterSteal, { ...data, creditCost })
-  return yield* follow(g.controlled('runner', chosen.exec, tool ?? p), afterTool, { ...data, tool, creditCost, from: p.zone })
+  if (chosen.steal)
+    return yield* access.resolve({ ...data, creditCost, method: 'steal', paid: false }, chosen.exec())
+  const from = p.zone
+  if (tool)
+    return yield* access.resolve({ ...data, creditCost, from, method: 'tool', tool }, g.controlled('runner', chosen.exec, tool))
+  const source = g.resources.card(p)
+  return yield* access.resolve({ ...data, creditCost, from, method: 'trash', paid: false, trashSource: source },
+    abilityFlow({ g, side: 'runner', source }, chosen.exec))
 })
 
 const chooseAccess = domainQuestion({ choose: 'access-card' }, ({ g, p, step }: Accessing) => accessMenu(g, p, step), onAccess, true)
 
-type Payment = { creditCost?: number | null; tool?: Piece }
 function receipt(result: Message, creditCost?: number | null) {
   return creditCost ? joinMessages([result, msg('paid {0}₡', creditCost)]) : result
 }
 
-const paidSteal = after({ do: 'steal-agenda' }, function* ({ g, p }: Access): Flow {
-  return yield* g.agenda(p, 'runner')
-})
+// The Runner's access owns the selected method, quote, and starting zone.
+// An installed source can be moved or hidden by a payment reaction. Keep
+// its original audience for both the payment and the trash itself.
+type AccessProgress = Accessing & { creditCost?: number | null } & (
+  | { method: 'steal'; paid: boolean }
+  | { method: 'trash'; from: Piece['zone']; paid: boolean; trashSource: ReturnType<Match['resources']['card']> }
+  | { method: 'tool'; from: Piece['zone']; tool: Piece }
+  | { event: 'accessTrash'; tool?: Piece }
+)
 
-const paidTrash = after({ do: 'trash-accessed-card' }, function* ({ g, p }: Access): Flow {
-  return yield* follow(g.trash(p, true), trashed, { g, p })
-})
-
-const trashed = after({ do: 'publish-access-cost' }, function* ({ g, p }: Access): Flow {
-  if (p.faceup) g.resources.publish(p, 'access')
-})
-
-const afterSteal = after({ access: 'steal' }, (data: Accessing & Payment) =>
-  complete(data, { kind: 'stolen', paid: data.creditCost || undefined }))
-
-type AccessAction = Accessing & Payment & { from: Piece['zone'] }
-const afterTool = after({ access: 'ability' }, function* (data: AccessAction): Flow {
-  const { g, p, creditCost, from } = data
-  if (from !== 'discard' && p.zone === 'discard') {
+const access = mechanic('access', function* (data: AccessProgress): Flow {
+  const { g, p, creditCost } = data
+  const paid = creditCost || undefined
+  if ('event' in data)
+    return yield* complete(data, { kind: 'trashed', tool: data.tool?.id, paid })
+  if (data.method === 'steal') {
+    if (!data.paid) return yield* access.resolve({ ...data, paid: true }, g.agenda(p, 'runner'))
+    return yield* complete(data, { kind: 'stolen', paid })
+  }
+  if (data.method === 'trash') {
+    if (!data.paid) {
+      const trash = abilityFlow({ g, side: 'runner', source: data.trashSource }, () => g.trash(p, true))
+      return yield* access.resolve({ ...data, paid: true }, trash)
+    }
+    if (p.faceup) g.resources.publish(p, 'access')
+  }
+  if (data.from !== 'discard' && p.zone === 'discard') {
     g.flags.accessTrash = (g.flags.accessTrash || 0) + 1
-    return yield* follow(g.emit('accessTrash', p), afterTrashEvent, data)
+    const { previous, source, protectedRun, step, batch } = data
+    return yield* access.resolve({
+      g, p, previous, source, protectedRun, step, batch, event: 'accessTrash', creditCost,
+      tool: data.method === 'tool' ? data.tool : undefined,
+    }, g.emit('accessTrash', p))
   }
   if (p.host?.owner === 'runner')
-    return yield* complete(data, { kind: 'hosted', host: p.host.id, paid: creditCost || undefined })
-  return yield* complete(data, { kind: 'accessed', paid: creditCost || undefined })
+    return yield* complete(data, { kind: 'hosted', host: p.host.id, paid })
+  return yield* complete(data, { kind: 'accessed', paid })
 })
-
-const afterTrashEvent = after({ event: 'accessTrash' }, (data: AccessAction) =>
-  complete(data, { kind: 'trashed', tool: data.tool?.id, paid: data.creditCost || undefined }))

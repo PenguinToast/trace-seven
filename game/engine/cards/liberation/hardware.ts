@@ -1,5 +1,5 @@
 import { encounterInstruction } from '../../encounterSubs.ts'
-import { ask, after, follow, resolved, result } from '../../effects.ts'
+import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
@@ -108,7 +108,7 @@ export const hardwareCards: Record<string, Definition> = {
     abilities: paid(
       'Trash to find and install a card for free',
       function* (g, p) {
-        return yield* follow(g.trash(p), theWizardsChestAbilitiesAfterTrash, { g, p })
+        return yield* theWizardsChestRule.resolve({ action: 'trash', g, p }, g.trash(p))
       },
       all,
       'Find card',
@@ -148,7 +148,7 @@ export const hardwareCards: Record<string, Definition> = {
       'Spend a power counter to breach R&D',
       msg('Breach R&D'),
       function* (g, p) {
-        return yield* follow(expend(g, p, 'breachRD'), cataloguerAbilitiesAfterExpend, { g })
+        return yield* cataloguerRule.resolve({ ability: 'breach', g }, expend(g, p, 'breachRD'))
       },
       (g) => !!g.flags['success:rd'],
       { additionalCost: true },
@@ -163,7 +163,7 @@ export const hardwareCards: Record<string, Definition> = {
   },
 }
 
-const liberationHardwareMayDrawConfirm = ask({ card: 'lilypad', choose: 'draw-on-install', side: 'runner', amount: 1 },
+const liberationHardwareMayDrawConfirm = ask({ card: 'lilypad', choose: 'draw-on-install' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Draw {0} card?', 1), p),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw('runner', 1)
@@ -220,10 +220,10 @@ const airbladexJsrfEdOnBeforeDamageChoice = ask({ card: 'airbladex_jsrf_ed', cho
   function* ({ g, p }, i): Flow {
     g.flags['damage:net'] -= i
     p.counters.power -= i
-    return yield* follow(i ? g.emit('usedHardware', p) : resolved(), airbladexJsrfEdOnBeforeDamageAfterEmit, { g, p })
+    return yield* airbladexJsrfEdRule.resolve({ event: 'beforeDamage', g, p }, i ? g.emit('usedHardware', p) : resolved())
   })
 
-const amanuensisOnRemoveTagConfirm = ask({ card: 'amanuensis', choose: 'spend-power-to-draw', cards: 2 },
+const amanuensisOnRemoveTagConfirm = ask({ card: 'amanuensis', choose: 'spend-power-to-draw' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Remove {0} power counter to draw {1}?', 1, 2), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -232,10 +232,23 @@ const amanuensisOnRemoveTagConfirm = ask({ card: 'amanuensis', choose: 'spend-po
     }
   })
 
-const theWizardsChestAbilitiesAfterTrash = after({ card: 'the_wizards_chest', do: 'find-two-of-one-card-type' },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* theWizardsChestAbilitiesChoice({ g, p })
-  })
+type TheWizardsChestProgress =
+  | CardContext & { action: 'trash' }
+  | { g: Game; held: Piece[]; q: Piece | undefined; action: 'install' }
+const theWizardsChestRule = cardRule('the_wizards_chest', function* (state: TheWizardsChestProgress): Flow {
+  switch (state.action) {
+    case 'trash': {
+      const { g, p } = state
+      return yield* theWizardsChestAbilitiesChoice({ g, p })
+    }
+    case 'install': {
+      const { g, held, q } = state
+      for (const t of held) if (t !== q) g.move(t, 'deck')
+      g.shuffle('runner')
+      return
+    }
+  }
+})
 
 const alarmClockOnTurnStartConfirm = ask({ card: 'alarm_clock', choose: 'run-hq' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Run HQ?'), p, 'run'),
@@ -243,7 +256,7 @@ const alarmClockOnTurnStartConfirm = ask({ card: 'alarm_clock', choose: 'run-hq'
     if (answer) yield* g.makeRun('hq', p)
   })
 
-const alarmClockOnEncounterConfirm = ask({ card: 'alarm_clock', choose: 'spend-clicks-to-bypass', clicks: 2 },
+const alarmClockOnEncounterConfirm = ask({ card: 'alarm_clock', choose: 'spend-clicks-to-bypass' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Spend 2 clicks to bypass {0}?', cardName(g.run!.ice!.card.title)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
@@ -276,23 +289,55 @@ const jeitinhoOnBypassConfirm = ask({ card: 'jeitinho', choose: 'install-from-he
     }
   })
 
-const cataloguerAbilitiesAfterExpend = result({ card: 'cataloguer', do: 'breach', server: 'rd' })
+type CataloguerProgress =
+  | { g: Game; ability: 'breach' }
+  | CardContext & { ability: 'replace-breach' }
+  | { g: Game; ability: 'arrange'; ordered: Piece[] }
+const cataloguerRule = cardRule('cataloguer', function* (state: CataloguerProgress): Flow {
+  switch (state.ability) {
+    case 'breach': {
+      const { g } = state
+      yield* g.breach('rd')
+      return
+    }
+    case 'replace-breach': {
+      const { g, p } = state
+      const top = g.corp.deck.slice(0, 4)
+      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top.map((t) => t.card.title))), 'runner')
+      return yield* cataloguerRule.resolve({ ability: 'arrange', ordered: [], g }, cataloguerOrder({ g, top, source: p }))
+    }
+    case 'arrange': {
+      const { g } = state
+      const result = state.ordered
+      for (const t of result.reverse()) g.move(t, 'deck')
+      return
+    }
+  }
+}, undefined, (state, event) => {
+  if (state.ability === 'arrange' && event.kind === 'ordered') state.ordered = event.cards
+})
 
 const cataloguerOrder = defineRDOrder('cataloguer', 'runner', {
   hint: () => msg('This replaces the breach. You won’t access these cards now.'),
 })
 
-const cataloguerOnReplaceBreachAfterExpend = after({ card: 'cataloguer', do: 'rearrange-top-of-rd', amount: 4 },
-  function* ({ g, p }: CardContext): Flow {
-    const top = g.corp.deck.slice(0, 4)
-    g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top.map((t) => t.card.title))), 'runner')
-    return yield* follow(cataloguerOrder({ g, top, source: p }), cataloguerOnReplaceBreachAfterArrangeRdResult, { g })
-  })
-
-const airbladexJsrfEdOnBeforeDamageAfterEmit = after({ card: 'airbladex_jsrf_ed', do: 'trash-if-out-of-power' },
-  function* ({ g, p }: CardContext): Flow {
-    if (!p.counters.power) yield* g.trash(p)
-  })
+type AirbladexJsrfEdProgress =
+  | CardContext & { event: 'beforeDamage' }
+  | { g: Game; event: 'beforeEncounter' }
+const airbladexJsrfEdRule = cardRule('airbladex_jsrf_ed', function* (state: AirbladexJsrfEdProgress): Flow {
+  switch (state.event) {
+    case 'beforeDamage': {
+      const { g, p } = state
+      if (!p.counters.power) yield* g.trash(p)
+      return
+    }
+    case 'beforeEncounter': {
+      const { g } = state
+      g.run!.flags.preventEncounter = 1
+      return
+    }
+  }
+})
 
 const chestTypes = ['hardware', 'program', 'resource']
 const theWizardsChestAbilitiesChoice = ask({ card: 'the_wizards_chest', choose: 'card-type' },
@@ -311,11 +356,6 @@ const theWizardsChestAbilitiesChoice = ask({ card: 'the_wizards_chest', choose: 
     return yield* theWizardsChestAbilitiesTarget({ g, p, held, type })
   })
 
-const cataloguerOnReplaceBreachAfterArrangeRdResult = after({ card: 'cataloguer', do: 'return-ordered-cards-to-rd' },
-  function* ({ g }: { g: Game }, result: Piece[]): Flow {
-    for (const t of result.reverse()) g.move(t, 'deck')
-  })
-
 const theWizardsChestAbilitiesTarget = ask({ card: 'the_wizards_chest', choose: 'install-for-free' },
   ({ g, p, held, type }: { g: Game; p: Piece; held: Piece[]; type: string }) => g.pick(
     'runner',
@@ -326,20 +366,14 @@ const theWizardsChestAbilitiesTarget = ask({ card: 'the_wizards_chest', choose: 
     { installDiscount: Infinity },
   ),
   function* ({ g, held }, q): Flow {
-    return yield* follow(q ? g.install(q, undefined, Infinity) : resolved(), theWizardsChestAbilitiesAfterInstall, { g, held, q })
-  })
-
-const theWizardsChestAbilitiesAfterInstall = after({ card: 'the_wizards_chest', do: 'shuffle-unused-cards-into-stack' },
-  function* ({ g, held, q }: { g: Game; held: Piece[]; q: Piece | undefined }): Flow {
-    for (const t of held) if (t !== q) g.move(t, 'deck')
-    g.shuffle('runner')
+    return yield* theWizardsChestRule.resolve({ action: 'install', g, held, q }, q ? g.install(q, undefined, Infinity) : resolved())
   })
 
 type Hermes = { g: Game; q: Piece; hosted: Piece[] }
-const hermesTrashed = after({ card: 'hermes', do: 'trash-hosted-and-return-host-to-hq' }, returnHermesHost)
+const hermesRule = cardRule('hermes', returnHermesHost)
 function* returnHermesHost(data: Hermes): Flow {
   const card = data.hosted.shift()
-  if (card) return yield* follow(data.g.trash(card), hermesTrashed, data)
+  if (card) return yield* hermesRule.resolve(data, data.g.trash(card))
   data.g.move(data.q, 'hand')
 }
 
@@ -354,12 +388,8 @@ const airbladePreventConfirm = ask({ card: 'airbladex_jsrf_ed', choose: 'prevent
   ): Flow {
     if (!accepted) return
     prevented(g, p, L.text('Prevented encounter ability on {card}', { card: L.card(t.card.title) }), p.owner, 'encounter')
-    return yield* follow(expend(g, p), airbladeSpent, { g })
+    return yield* airbladexJsrfEdRule.resolve({ event: 'beforeEncounter', g }, expend(g, p))
   })
-
-const airbladeSpent = after({ card: 'airbladex_jsrf_ed', do: 'prevent-encounter-ability' }, function* ({ g }: { g: Game }): Flow {
-  g.run!.flags.preventEncounter = 1
-})
 
 const cataloguerReorderConfirm = ask({ card: 'cataloguer', choose: 'replace-breach-with-rearrangement' },
   ({ g, p }: CardContext) => g.yes('runner', {
@@ -372,5 +402,5 @@ const cataloguerReorderConfirm = ask({ card: 'cataloguer', choose: 'replace-brea
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     replaceBreach(g, p, undefined, L.text('{counter} to reorder {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }))
-    return yield* follow(expend(g, p), cataloguerOnReplaceBreachAfterExpend, { g, p })
+    return yield* cataloguerRule.resolve({ ability: 'replace-breach', g, p }, expend(g, p))
   })

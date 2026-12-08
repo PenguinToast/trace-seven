@@ -20,11 +20,15 @@ const match: Match = {
   },
 }
 
-function checkCommittedBid(bytes: Buffer, contest: 'psi' | 'trace', amount: number) {
+function checkCommittedBid(bytes: Buffer, contest: 'psi' | 'trace', amount: number, actor: 'corp' | 'runner' = 'corp') {
   const raw = JSON.parse(inflateSync(bytes.subarray(3)).toString())
-  assert.ok(!('credits' in raw.playback))
-  assert.deepEqual(readStored(bytes).playback, { kind: 'bid', actor: 'corp', contest, credits: amount })
-  delete raw.delta.engine
+  assert.equal(raw.playback.credits, amount)
+  assert.equal(JSON.stringify(raw.delta.engine).split(JSON.stringify({ $bid: actor })).length - 1, 1)
+  assert.deepEqual(readStored(bytes).playback, { kind: 'bid', actor, contest, credits: amount })
+  raw.playback.actor = other(actor)
+  assert.throws(() => readStored(Buffer.concat([bytes.subarray(0, 3), deflateSync(JSON.stringify(raw))])), /incomplete/)
+  raw.playback.actor = actor
+  delete raw.playback.credits
   assert.throws(() => readStored(Buffer.concat([bytes.subarray(0, 3), deflateSync(JSON.stringify(raw))])), /incomplete/)
 }
 
@@ -85,15 +89,19 @@ test('a Konjin bid changes only the commitment, and the run finishes once after 
     const { root, resolution } = base.state.engine!
     assert.deepEqual(root.currentAction, { kind: 'run' })
     assert.equal(root.responseBaseline, undefined)
-    assert.equal(root.resolving, undefined)
+    assert.ok(!('resolving' in root))
     assert.deepEqual(root.sealedBids, { corp })
-    assert.deepEqual(resolution, {
-      choice: { choose: 'bid', contest: 'psi' },
-      during: {
-        trigger: { event: 'encounter', from: { $source: uid } },
-        occurrence: { first: true, passing: { $ref: root.servers.$array[0].$id } },
-      },
-    })
+    const premature = structuredClone(base)
+    premature.state.engine!.root.sealedBids!.runner = 1
+    assert.throws(() => restorePosition(premature, table), /psi commitments/)
+    const aliased = structuredClone(base)
+    aliased.state.engine!.resolution.choice = { choose: 'bid/psi' }
+    assert.throws(() => restorePosition(aliased, table), /decision identity/)
+    assert.deepEqual(resolution.choice, { choose: 'bid', contest: 'psi' })
+    assert.deepEqual(resolution.active?.map(scope => 'mechanic' in scope && scope.mechanic), ['encounter', 'trigger'])
+    assert.deepEqual(resolution.active?.[0].progress?.passing, { $server: 'hq' })
+    assert.equal(resolution.active?.[1].progress?.event, 'encounter')
+    assert.deepEqual(resolution.active?.[1].control?.source, { $source: uid })
     assert.doesNotMatch(JSON.stringify(saved.delta), /"resolution"|"currentAction"/)
     game = restorePosition(base, table)
     assert.equal(game.actingSeat, 'runner')
@@ -104,6 +112,54 @@ test('a Konjin bid changes only the commitment, and the run finishes once after 
     assert.equal(game.run, undefined)
     assert.equal(game.flags['action:run'], 1)
     assert.equal(game.flags.actions, 1)
+  }
+})
+
+test('a split Runner bid settles once after the Corp has paid, across both psi and trace', () => {
+  for (const [ice, contest] of [['konjin', 'psi'], ['winchester', 'trace']] as const) {
+    const table: Match = {
+      ...match,
+      seats: {
+        corp: { ...match.seats.corp, deck: { ...decks['starter-corp'], cards: { [ice]: 20 } } },
+        runner: { ...match.seats.runner, deck: { ...decks['starter-runner'], cards: { cleaver: 20 } } },
+      },
+    }
+    let game = deal(table)
+    const act = (kind: string, mode?: number) => {
+      const side = game.actingSeat
+      const action = game.project(side).actions.find(a => a.kind === kind &&
+        (!a.server || a.server === 'hq') && (mode === undefined || a.mode === mode))
+      assert.ok(action, kind)
+      game.apply(side, action.key)
+    }
+    for (const cmd of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn']) act(cmd)
+    game.corp.badPub = 1
+    game.manualFunding.runner = true
+    act('run')
+    act('rez')
+    if (contest === 'trace') act('continue')
+    const before = game.corp.credits
+    act('choice', 1)
+    const record = () => ({ frame: game.frame(false), menu: game.menu() })
+    const opening = archiveStep(record(), { kind: 'opening' }, 0, undefined, game)
+    act('choice', 2)
+    const { bytes } = archiveStep(record(), { kind: 'bid', contest, actor: 'runner', credits: 2 }, 1, opening.base, game)
+    checkCommittedBid(bytes, contest, 2, 'runner')
+    const row = readStored(bytes), base = expandArchive(row, 1, opening.base)
+    verifyPosition(base, row)
+    const funding = game.project('runner').funding
+    assert.ok(funding)
+    for (const runCredits of [1, 0]) {
+      game = restorePosition(base, table)
+      assert.deepEqual(game.project('runner').funding, funding)
+      assert.equal(game.project('corp').funding, undefined)
+      assert.ok(!game.project('corp').events?.some(e => e.kind === contest))
+      assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 1, 5, 1])
+      act('choice', runCredits)
+      assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 1, 3 + runCredits, 1 - runCredits])
+      assert.equal(game.project('runner').events?.filter(e => e.kind === contest).length, 1)
+      assert.equal(game.sealedBids, undefined)
+    }
   }
 })
 
@@ -137,9 +193,9 @@ test('cold recovery inside Konjin keeps the bid sealed and returns from nested i
       const waiting = decision.options[0].pickPurpose === 'psiBid' && decision.side === 'runner'
       const original = registry.konjin.encounter
       if (waiting) {
-        const { choice, effects } = base.state.engine!.resolution
+        const { choice, active } = base.state.engine!.resolution
         assert.deepEqual(choice, { choose: 'bid', contest: 'psi' })
-        assert.equal(effects, undefined)
+        assert.ok(active?.some(a => 'mechanic' in a && a.mechanic === 'encounter'))
         assert.deepEqual(base.state.engine!.root.sealedBids, { corp: 1 })
         registry.konjin.encounter = () => assert.fail('restarted Konjin')
       }
@@ -210,10 +266,10 @@ test('Winchester retains its printed trash effect across cold restores at both t
     base = expandArchive(stored, rev, base)
     verifyPosition(base, stored)
     if (rev < 2) {
-      const { choice, facts } = base.state.engine!.resolution
+      const { choice, selection } = base.state.engine!.resolution
       assert.deepEqual(choice, { choose: 'bid', contest: 'trace' })
-      assert.deepEqual(facts, {
-        onSuccess: 'trash-program', $subject: { $piece: game.run!.ice!.uid }, base: 4,
+      assert.deepEqual(selection, {
+        origin: { print: 'winchester', arrow: 1 }, subject: { $piece: game.run!.ice!.uid }, base: 4,
         ...(rev && { corp: 1 }),
       })
     }
@@ -229,7 +285,7 @@ test('Winchester retains its printed trash effect across cold restores at both t
 
 test('resuming an offered priority window skips the deal and any new Smart timing decision', t => {
   const original = deal(match)
-  assert.deepEqual(original.pendingEffects().map(e => e.intent), [{ choose: 'mulligan' }])
+  assert.deepEqual(original.decisionState().choice, { choose: 'mulligan' })
   for (const side of ['corp', 'runner'] as const) original.apply(side, 'windows')
   for (const side of ['corp', 'runner'] as const)
     original.apply(side, original.project(side).actions.find(a => a.kind === 'keep')!.key)
@@ -239,9 +295,11 @@ test('resuming an offered priority window skips the deal and any new Smart timin
   const base = expandArchive(readStored(bytes), 0)
   const { resolution } = base.state.engine!
   assert.deepEqual(resolution.choice, { choose: 'paid-ability' })
-  assert.equal(resolution.during, undefined)
-  assert.equal(resolution.effects, undefined)
-  assert.equal(JSON.stringify(resolution).match(/start-window/g)?.length, 1)
+  assert.deepEqual(resolution.active?.map(a => 'mechanic' in a && a.mechanic), ['turn-start'])
+  assert.equal(resolution.selection?.state.window, 'start-window')
+  const invalid = structuredClone(base)
+  invalid.state.engine!.resolution.selection!.state.passes = 2
+  assert.throws(() => restorePosition(invalid, match), /progress/)
   const rules = Game.prototype as unknown as { match(): never; priorityStep(): never }
   t.mock.method(rules, 'match', () => assert.fail('restarted the match'))
   const timing = t.mock.method(rules, 'priorityStep', () => assert.fail('reconsidered an offered window'))

@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -10,7 +10,6 @@ import {
   both,
   breachMain,
   earned,
-  gainNine,
   ice,
   increase,
   loaded,
@@ -30,7 +29,6 @@ import { replaceBreach, runAt, runOn } from '../shared/runs.ts'
 import { click } from '../shared/click.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const friendPayout = gainNine('friend_of_a_friend')
 const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g.subtype(t, 'virus'))
 
 const alternateRAndD = (bonus: number): Effect =>
@@ -50,7 +48,7 @@ export const resourceCards: Record<string, Definition> = {
       'Spend 1 click and take a tag to run Archives',
       function* (g, p) {
         used(g, p)
-        return yield* follow(g.tag(1, true), eruAyasePessoaAbilitiesAfterTag, { g, p })
+        return yield* eruAyasePessoaRule.resolve({ g, p }, g.tag(1, true))
       },
       1,
       once,
@@ -90,7 +88,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click and trash to gain 2 clicks and remove 1 tag',
           function* (g, p) {
-            return yield* follow(g.trash(p), hannahWheelsPilintraAbilitiesAfterTrash, { g, p })
+            return yield* hannahWheelsPilintraRule.resolve({ g, p }, g.trash(p))
           },
           1,
         ),
@@ -159,7 +157,7 @@ export const resourceCards: Record<string, Definition> = {
           'Take 1 tag to give the ice −2 strength',
           function* (g, p) {
             used(g, p)
-            return yield* follow(g.tag(1, true), arruaceirasCrewAbilitiesAfterTag, { g })
+            return yield* arruaceirasCrewRule.resolve({ cost: 'tag', g }, g.tag(1, true))
           },
           0,
           (g, p) => g.run?.phase === 'encounter-ice' && once(g, p),
@@ -171,7 +169,7 @@ export const resourceCards: Record<string, Definition> = {
           'Pay 2₡ · Trash Arruaceiras Crew and the encountered ice',
           function* (g, p) {
             const t = g.run!.ice!
-            return yield* follow(g.fund(R, 2), arruaceirasCrewAbilitiesAfterFund, { g, p, t })
+            return yield* arruaceirasCrewRule.resolve({ cost: 'credits', g, p, t }, g.fund(R, 2))
           },
           0,
           (g) => g.run?.phase === 'encounter-ice' && g.strength(g.run.ice!) <= 0 && g.money(R) >= 2,
@@ -186,7 +184,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click and trash to gain 5 credits and remove 1 tag',
           function* (g, p) {
-            return yield* follow(g.trash(p), friendOfAFriendAbilitiesAfterTrash, { g, p })
+            return yield* friendOfAFriendRule.resolve({ ability: 'remove-tag', g, p }, g.trash(p))
           },
           1,
         ),
@@ -196,7 +194,7 @@ export const resourceCards: Record<string, Definition> = {
         ability(
           'Spend 1 click and trash to gain 9 credits and take 1 tag',
           function* (g, p) {
-            return yield* follow(friendPayout(g, p), friendOfAFriendAbilitiesAfterGainNine, { g })
+            return yield* friendOfAFriendRule.resolve({ ability: 'take-tag', g }, g.trash(p))
           },
           1,
           (g) => !g.runner.tags,
@@ -267,9 +265,11 @@ export const resourceCards: Record<string, Definition> = {
   },
 }
 
-const eruAyasePessoaAbilitiesAfterTag = result({ card: 'eru_ayase_pessoa', do: 'run-server', server: 'archives' })
+const eruAyasePessoaRule = cardRule('eru_ayase_pessoa', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  yield* g.makeRun('archives', p)
+})
 
-const hannahWheelsPilintraAbilitiesAfterTrash = after({ card: 'hannah_wheels_pilintra', do: 'gain-clicks-and-remove-tag', side: 'runner', clicks: 2, tags: 1 },
+const hannahWheelsPilintraRule = cardRule('hannah_wheels_pilintra',
   function* ({ g, p }: CardContext): Flow {
     g.changeClicks('runner', 2, p)
     yield* g.removeTags(1, p)
@@ -286,35 +286,60 @@ const urbanArtVernissageTarget = ask({ card: 'urban_art_vernissage', choose: 're
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      return yield* follow(g.uninstall(q, 'hand'), urbanArtVernissageAfterUninstall, { g, p })
+      return yield* urbanArtVernissageRule.resolve({ g, p }, g.uninstall(q, 'hand'))
     }
   })
 
-const arruaceirasCrewAbilitiesAfterTag = after({ card: 'arruaceiras_crew', do: 'lower-ice-strength', amount: 2 },
-  function* ({ g }: { g: Game }): Flow {
-    const r = g.run!,
-      id = r.ice!.uid
-    r.boosts[id] = (r.boosts[id] || 0) - 2
-  })
+type ArruaceirasCrewProgress =
+  | { g: Game; cost: 'tag' }
+  | { g: Game; p: Piece; t: Piece; cost: 'credits' }
+  | { g: Game; target: Piece; cost: 'trash' }
+const arruaceirasCrewRule = cardRule('arruaceiras_crew', function* (state: ArruaceirasCrewProgress): Flow {
+  switch (state.cost) {
+    case 'tag': {
+      const { g } = state
+      const r = g.run!,
+        id = r.ice!.uid
+      r.boosts[id] = (r.boosts[id] || 0) - 2
+      return
+    }
+    case 'credits': {
+      const { g, p, t } = state
+      return yield* arruaceirasCrewRule.resolve({ cost: 'trash', g, target: t }, g.trash(p))
+    }
+    case 'trash': {
+      const { g, target } = state
+      yield* g.trash(target, true)
+      return
+    }
+  }
+})
 
-const arruaceirasCrewAbilitiesAfterFund = after({ card: 'arruaceiras_crew', do: 'trash-self-to-trash-ice' },
-  function* ({ g, p, t }: { g: Game; p: Piece; t: Piece }): Flow {
-    return yield* follow(g.trash(p), arruaceirasCrewAbilitiesAfterTrash, { g, target: t })
-  })
-
-const friendOfAFriendAbilitiesAfterTrash = after({ card: 'friend_of_a_friend', do: 'gain-credits-and-remove-tag', side: 'runner', credits: 5, tags: 1 },
-  function* ({ g, p }: CardContext): Flow {
-    g.gain(R, 5)
-    yield* g.removeTags(1, p)
-  })
-
-const friendOfAFriendAbilitiesAfterGainNine = result({ card: 'friend_of_a_friend', do: 'give-tags', amount: 1 })
+type FriendOfAFriendProgress =
+  | CardContext & { ability: 'remove-tag' }
+  | { g: Game; ability: 'take-tag' }
+const friendOfAFriendRule = cardRule('friend_of_a_friend', function* (state: FriendOfAFriendProgress): Flow {
+  switch (state.ability) {
+    case 'remove-tag': {
+      const { g, p } = state
+      g.gain(R, 5)
+      yield* g.removeTags(1, p)
+      return
+    }
+    case 'take-tag': {
+      const { g } = state
+      g.gain(R, 9)
+      yield* g.tag(1)
+      return
+    }
+  }
+})
 
 const ameliaEarhartOnTurnStartConfirm = ask({ card: 'amelia_earhart', choose: 'trash-to-drain-corp' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* follow(g.trash(p), ameliaEarhartOnTurnStartAfterTrash, { g })
+      return yield* ameliaEarhartRule.resolve({ g }, g.trash(p))
     }
   })
 
@@ -338,16 +363,20 @@ const valentinaFerreiraCarvalhoInstallChoice = ask({ card: 'valentina_ferreira_c
     if (answer === 1 && g.runner.tags) yield* g.removeTags(1, p)
   })
 
-const urbanArtVernissageAfterUninstall = result({ card: 'urban_art_vernissage', do: 'store-credits', amount: 2 })
+const urbanArtVernissageRule = cardRule('urban_art_vernissage', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  g.store(p, 2)
+})
 
-const arruaceirasCrewAbilitiesAfterTrash = result({ card: 'arruaceiras_crew', do: 'trash-faceup' })
-
-const ameliaEarhartOnTurnStartAfterTrash = result({ card: 'amelia_earhart', do: 'lose-credits', side: 'corp', amount: 10 })
+const ameliaEarhartRule = cardRule('amelia_earhart', function* ({ g }: { g: Game }): Flow {
+  g.gain('corp', -10)
+})
 
 const shelterDiscardConfirm = ask({ card: 'lago_paranoa_shelter', choose: 'trash-top-of-stack-to-draw' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash the top of your stack to draw a card?'), p, 'optional'),
   function* ({ g }, accepted): Flow {
-    if (accepted) return yield* follow(g.trash(g.runner.deck[0]), shelterDraw, { g })
+    if (accepted) return yield* lagoParanoaShelterRule.resolve({ g }, g.trash(g.runner.deck[0]))
   })
 
-const shelterDraw = result({ card: 'lago_paranoa_shelter', do: 'draw', side: 'runner', amount: 1 })
+const lagoParanoaShelterRule = cardRule('lago_paranoa_shelter', function* ({ g }: { g: Game }): Flow {
+  yield* g.draw('runner', 1)
+})

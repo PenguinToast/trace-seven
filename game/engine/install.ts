@@ -1,4 +1,4 @@
-import { reply, after, ask, domainQuestion, follow } from './effects.ts'
+import { reply, ask, domainQuestion, mechanic, publish } from './effects.ts'
 import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Flow, Piece, Site } from './api.ts'
@@ -13,34 +13,42 @@ const installOrigin = (g: Match, p: Piece) => ({
 })
 
 type Install = { g: Match; p: Piece }
-type InstallAndRez = Install & { free: boolean }
+type RezOffer = Install & { source?: 'agenda' }
+type InstallAndRez = RezOffer & { free: boolean }
 
-export function* installAndRez(g: Match, p: Piece, totalDiscount: number): Flow {
+export function* installAndRez(g: Match, p: Piece, totalDiscount: number, source?: 'agenda'): Flow {
   const free = totalDiscount === Infinity
-  return yield* follow(install(g, p, undefined, totalDiscount, undefined, !free), installedForRez, { g, p, free })
+  return yield* combined.resolve({ g, p, free, source, installed: false }, install(g, p, undefined, totalDiscount, undefined, !free))
 }
 
-const installedForRez = after({ do: 'rez-installed-card' }, function* (data: InstallAndRez): Flow {
-  const { g, p, free } = data
-  if (p.zone !== 'installed') return
+type CombinedInstall = (InstallAndRez & { installed: boolean }) | (RezOffer & { rezAccepted: true })
+
+const combined = mechanic('install-and-rez', function* (data: CombinedInstall): Flow {
+  if ('rezAccepted' in data) return yield* revealUnrezzed(data)
+  const { g, p, free, source, installed } = data
+  if (!installed || p.zone !== 'installed') return
   if (!free && g.abilitiesOf(p).additionalRezCost)
-    return yield* confirmRez(data)
-  return yield* rezChoice(data, true)
+    return yield* confirmRez({ g, p, free, source })
+  return yield* rezChoice({ g, p, free, source }, true)
+}, undefined, (data, event) => {
+  if (event.kind === 'installed' && 'installed' in data && event.card === data.p)
+    data.installed = true
 })
 
 const rezChoice = reply(function* (data: InstallAndRez, accepted: boolean): Flow {
   const { g, p, free } = data
-  if (accepted) return yield* follow(g.rez(p, free ? Infinity : p.marks.rezAllowance), rezResolved, { g, p })
+  if (accepted) return yield* combined.resolve({ g, p, source: data.source, rezAccepted: true }, g.rez(p, free ? Infinity : p.marks.rezAllowance))
   return yield* revealUnrezzed(data)
 })
 
 const confirmRez = ask({ choose: 'additional-rez-cost' },
   ({ g, p }: InstallAndRez) => g.yes('corp', msg('Pay the additional rez cost?'), p), rezChoice)
 
-function* revealUnrezzed({ g, p }: Install): Flow {
-  if (p.zone === 'installed' && !p.rezzed) g.revealCards('corp', [p])
+function* revealUnrezzed({ g, p, source }: RezOffer): Flow {
+  if (p.zone !== 'installed' || p.rezzed) return
+  if (source === 'agenda') g.log(L.event(L.msg('Cannot rez')))
+  g.revealCards('corp', [p])
 }
-const rezResolved = after({ do: 'reveal-if-unrezzed' }, revealUnrezzed)
 
 type CorpInstall = Install & { discount: number; position?: number; split: boolean; faceup: boolean }
 type AtSite = CorpInstall & { site: Site; nested: boolean }
@@ -128,12 +136,34 @@ function* replaceCards({ replacing, ...data }: Replacements): Flow {
     data.position = row.slice(0, position).filter(t => !replacing.includes(t)).length
   }
   g.flags.installTrash = (g.flags.installTrash ?? 0) + 1
-  return yield* follow(g.trashMany(replacing, 'corp'), replacedCards, data)
+  return yield* placement.resolve({ ...data, cost: 'replacement' }, g.trashMany(replacing, 'corp'))
 }
 
-const replacedCards = after({ install: 'corp', cost: 'replacement' }, (data: AtSite) => {
-  data.g.flags.installTrash--
-  return prepareCost(data)
+// Until the cost has settled, the reserved server and incoming card
+// belong to this installation. Once the fee is quoted we no longer need
+// the discount policy, host candidates or replacement list.
+type CorpPlacement = Pick<AtSite, 'g' | 'p' | 'site' | 'position' | 'faceup' | 'nested'>
+type RunnerPlacement = Pick<RunnerInstall, 'g' | 'p' | 'origin' | 'recurring'> & { fee: number }
+type Installation =
+  | (AtSite & { cost: 'replacement' })
+  | (RunnerInstall & { cost: 'memory' })
+  | (CorpPlacement & { cost: 'credits' })
+  | (RunnerPlacement & { cost: 'credits' })
+  | (Installed & { event: 'runnerInstall' })
+
+const placement = mechanic('installation', function* (data: Installation): Flow {
+  if ('event' in data) return yield* installTriggers(data)
+  switch (data.cost) {
+    case 'replacement': {
+      const { cost, ...reservation } = data
+      data.g.flags.installTrash--
+      return yield* prepareCost(reservation)
+    }
+    case 'memory': return yield* fundRunnerInstall(data)
+    case 'credits':
+      if ('site' in data) return yield* placeCorpCard(data)
+      return yield* placeRunnerCard(data)
+  }
 })
 
 function* prepareCost(data: AtSite): Flow {
@@ -181,10 +211,11 @@ function* fundCorpInstall(data: AtSite, discount: number): Flow {
   const { g, p, site } = data
   if (data.split) p.marks.rezAllowance = data.discount - discount
   const payment = g.fund('corp', installFee(g, p, discount, site.id), { purpose: 'install', target: p })
-  return yield* follow(payment, corpPaid, data)
+  const { position, faceup, nested } = data
+  return yield* placement.resolve({ g, p, site, position, faceup, nested, cost: 'credits' }, payment)
 }
 
-const corpPaid = after({ install: 'corp', cost: 'credits' }, function* ({ g, p, site, position, faceup, nested }: AtSite): Flow {
+function* placeCorpCard({ g, p, site, position, faceup, nested }: CorpPlacement): Flow {
   const ice = p.card.type === 'ice'
   const row = ice ? site.ice : site.root
   if (hqVisible(g, p)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(title(p)), server: L.msg('HQ') })))
@@ -206,7 +237,7 @@ const corpPaid = after({ install: 'corp', cost: 'credits' }, function* ({ g, p, 
   g.transcript.install(L.line('corp', ice ? 'ice' : 'other', L.text(ice ? 'Corp installs ice protecting {server}'
     : 'Corp installs a card in {server}', { server: L.server(site) })), p, origin)
   return yield* finishInstall(g, p)
-})
+}
 
 type RunnerInstall = Install & {
   discount: number; origin: ReturnType<typeof installOrigin>; hostIce?: boolean; recurring?: number
@@ -316,7 +347,7 @@ const chooseProgram = ask({ choose: 'trash-for-memory' }, (data: Programs) => {
 }, selectedProgram)
 
 function* trashPrograms({ replacing, ...data }: Programs): Flow {
-  if (replacing.length) return yield* follow(data.g.trashMany(replacing, 'runner'), programsTrashed, data)
+  if (replacing.length) return yield* placement.resolve({ ...data, cost: 'memory' }, data.g.trashMany(replacing, 'runner'))
   return yield* fundRunnerInstall(data)
 }
 
@@ -324,22 +355,21 @@ function* fundRunnerInstall(data: RunnerInstall): Flow {
   const { g, p, discount } = data
   const fee = installFee(g, p, discount)
   const payment = g.fund('runner', fee, { purpose: 'install', target: p })
-  return yield* follow(payment, runnerPaid, { ...data, fee })
+  const { origin, recurring } = data
+  return yield* placement.resolve({ g, p, fee, recurring, origin, cost: 'credits' }, payment)
 }
-const programsTrashed = after({ install: 'runner', cost: 'memory' }, fundRunnerInstall)
 
-const runnerPaid = after({ install: 'runner', cost: 'credits' },
-  function* ({ g, p, fee, recurring, origin }: RunnerInstall & { fee: number }): Flow {
-    const replacing = conflicts(g, p)
-    p.marks.installFee = fee
-    g.detach(p)
-    p.zone = 'installed'
-    p.faceup = true
-    g.rig.push(p)
-    if (recurring) g.store(p, recurring - (p.counters.credit || 0))
-    g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(title(p)) })), p, origin)
-    return yield* finishInstall(g, p, replacing)
-  })
+function* placeRunnerCard({ g, p, fee, recurring, origin }: RunnerPlacement): Flow {
+  const replacing = conflicts(g, p)
+  p.marks.installFee = fee
+  g.detach(p)
+  p.zone = 'installed'
+  p.faceup = true
+  g.rig.push(p)
+  if (recurring) g.store(p, recurring - (p.counters.credit || 0))
+  g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(title(p)) })), p, origin)
+  return yield* finishInstall(g, p, replacing)
+}
 
 // CR 8.8.4b. Replace a card in place. There is no install cost or
 // optional trash, but the incoming card still meets install triggers.
@@ -392,9 +422,12 @@ function* finishInstall(g: Match, p: Piece, conflicts?: Piece[]): Flow {
   if (sub(p, 'companion')) g.flags.companion = (g.flags.companion || 0) + 1
   p.installed = g.serial
   g.flags['install:' + p.card.type] = (g.flags['install:' + p.card.type] || 0) + 1
+  // Commit to the ability that installed this copy before its reactions
+  // can move it or independently install another card.
+  publish({ kind: 'installed', card: p })
   const data = { g, p, conflicts }
   if (p.owner === 'runner' && g.heistEffects)
-    return yield* follow(g.heistEffects.runnerInstall(g, p), runnerInstalled, data)
+    return yield* placement.resolve({ ...data, event: 'runnerInstall' }, g.heistEffects.runnerInstall(g, p))
   // CR 7.4.6a: decide before install reactions. This exclusion lasts
   // only for this breach, and the choice must not expose the new card.
   if (p.owner === 'corp' && p.card.type !== 'ice' && g.run?.flags['breaching:' + p.server]) {
@@ -418,4 +451,3 @@ const includeInBreach = ask({ choose: 'include-in-breach' }, ({ g, p }: Installe
 function installTriggers({ g, p, conflicts }: Installed) {
   return g.triggers({ event: 'install', target: p, intrinsic: g.abilitiesOf(p).install && true, conflicts })
 }
-const runnerInstalled = after({ install: 'runner', cost: 'uniqueness' }, installTriggers)

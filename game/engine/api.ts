@@ -553,6 +553,7 @@ export type Definition = {
   oncePerTrash?: boolean
   accessAbilities?: (g: Game, p: Piece, target: Piece) => Option[]
   discardAbilities?: (g: Game, p: Piece) => Option[]
+  expend?: Effect
   handAbilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
   identityAbility?: (g: Game, p: Piece) => View['corp']['identityAbility']
   abilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
@@ -639,7 +640,7 @@ export interface Game {
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, options?: FundingOptions): Flow
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool'): void
-  damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean): Flow<Piece[]>
+  damage(n: number | DamageFormula, type: DamageType, source: Piece, cost?: boolean): Flow
   tag(n: number, asCost?: boolean, source?: Piece): Flow
   uninstall(p: Piece, zone: 'hand' | 'deck' | 'discard' | 'other' | 'removed' | 'scored', side?: Side): Flow
   removeFromGame(p: Piece, text?: L.StructuredLog): void
@@ -650,7 +651,7 @@ export interface Game {
   random(n: number): number
   install(p: Piece, server?: string, discount?: number, position?: number): Flow
   swapCorpCard(old: Piece, next: Piece, from?: 'hq'): Flow
-  installAndRez(p: Piece, totalDiscount: number): Flow
+  installAndRez(p: Piece, totalDiscount: number, source?: 'agenda'): Flow
   canInstall(p: Piece, discount?: number): boolean
   rez(p: Piece, discount?: number): Flow
   rezFreeGroup(group: Piece[]): Flow

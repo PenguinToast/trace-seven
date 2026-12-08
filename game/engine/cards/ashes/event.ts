@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
@@ -86,10 +86,7 @@ export const eventCards: Record<string, Definition> = {
   direct_access: {
     blanksIdentities: true,
     play: runOn('direct_access', undefined, {
-      outcome: 'offer-shuffle-into-stack',
-      after: function* (g, p) {
-        return yield* directAccessShuffleBackConfirm({ g, p })
-      },
+      runEnd: cardRule('direct_access', (source: CardContext) => directAccessShuffleBackConfirm(source)),
     }),
   },
   rejig: {
@@ -138,7 +135,7 @@ const backupPlanRetryRunConfirm = ask({ card: 'always_have_a_backup_plan', choos
     if (answer) {
       p.marks.retry = 1
       if (last) last.marks['retry:' + p.uid] = 1
-      return yield* follow(g.makeRun(retry.id, p, { flags: { freeRun: 1 } }), backupPlanClearRetry, { p, last })
+      return yield* alwaysHaveABackupPlanRule.resolve({ p, last }, g.makeRun(retry.id, p, { flags: { freeRun: 1 } }))
     }
   })
 
@@ -216,7 +213,7 @@ const harmonyCards = selectCards('harmony_ar_therapy',
     remove(g, p)
   })
 
-const backupPlanClearRetry = after({ card: 'always_have_a_backup_plan', do: 'expire-retry-bypass' },
+const alwaysHaveABackupPlanRule = cardRule('always_have_a_backup_plan',
   function* ({ p, last }: { p: Piece; last: Piece | undefined }): Flow {
     if (last) delete last.marks['retry:' + p.uid]
   })

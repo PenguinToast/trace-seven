@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { answerQuestion } from '../../engine/effects.ts'
 import {
   add, exercise, fixture, identity, idx, install, live, pass, start, step,
 } from '../rulings/corpRulingsHelpers.ts'
@@ -41,6 +42,23 @@ test('Valentina pays the Runner for No Free Lunch during the Corp turn', () => {
   g.apply('runner', remove.key)
   assert.equal(g.runner.credits, v.runner.credits + 1)
   assert.ok(g.project('corp').log.includes('Runner uses No Free Lunch · removes 1 tag'))
+})
+
+test('untagged liability ice pays its automatic bad publicity before Editorial Division can interrupt', () => {
+  for (const id of ['piranhas', 'valentao']) {
+    const g = fixture()
+    const editor = identity(g, 'editorial_division_ad_nihilum')
+    const ice = install(g, id, 'rd')
+    g.corp.credits = 5
+    const pending = g.rez(ice).next()
+    assert.ok(!pending.done)
+    assert.equal(pending.value.focus, editor)
+    assert.deepEqual([g.corp.credits, g.corp.badPub, ice.rezzed], [0, 1, false])
+    const decline = pending.value.options.findIndex(o => o.answer === false)
+    assert.ok(decline >= 0)
+    assert.ok(answerQuestion(pending.value, decline).done)
+    assert.deepEqual([g.corp.credits, g.corp.badPub, ice.rezzed], [0, 1, true])
+  }
 })
 
 test('Synapse reacts after paying for liability ice while its identity is still hidden', () => {

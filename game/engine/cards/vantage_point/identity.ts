@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
@@ -13,10 +13,10 @@ export const identityCards: Record<string, Definition> = {
   virtual_intelligence_p_i_you_can_call_me_vic: {
     ...identityAbility(
       'virtual_intelligence_p_i_you_can_call_me_vic',
-      { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1, outcome: 'draw-and-remove-tag', oncePerTurn: true },
+      { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1, oncePerTurn: true },
       'Pay 1 · draw 1 and remove 1 tag',
       function* (g, p) {
-        return yield* follow(g.draw(R, 1), vicRemoveTag, { g, p })
+        return yield* virtualIntelligencePIYouCanCallMeVicRule.resolve({ g, p }, g.draw(R, 1))
       },
     ),
   },
@@ -65,13 +65,15 @@ export const identityCards: Record<string, Definition> = {
   }),
 }
 
-const vicRemoveTag = result({ card: 'virtual_intelligence_p_i_you_can_call_me_vic', do: 'remove-tags', amount: 1 })
+const virtualIntelligencePIYouCanCallMeVicRule = cardRule('virtual_intelligence_p_i_you_can_call_me_vic', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  yield* g.removeTags(1, p)
+})
 
 const meliesTrash = ask({ card: 'melies_u_only_the_brightest', choose: 'trash-top-card-of-rd' },
   ({ g, top }: { g: Game; p: Piece; top: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(top.card.title)), top),
   function* ({ g, p, top }, answer): Flow {
     if (answer) {
-      return yield* follow(g.trash(top), meliesRecover, { g, p })
+      return yield* meliesUOnlyTheBrightestRule.resolve({ g, p }, g.trash(top))
     }
   })
 
@@ -83,7 +85,7 @@ const editorialSearch = ask({ card: 'editorial_division_ad_nihilum', choose: 'se
     }
   })
 
-const meliesRecover = after({ card: 'melies_u_only_the_brightest', do: 'return-from-archives-to-hq', amount: 1 },
+const meliesUOnlyTheBrightestRule = cardRule('melies_u_only_the_brightest',
   function* ({ g, p }: CardContext): Flow {
     return yield* meliesRecoveryTarget({ g, p })
   })

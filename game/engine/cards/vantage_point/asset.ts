@@ -1,8 +1,8 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import type { CardContext, Definition, Flow, Game } from '../../api.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
-import type { CardContext, Definition, Flow } from '../../api.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
 import { beforeSteal } from '../shared/corpTiming.ts'
 
@@ -39,10 +39,10 @@ export const assetCards: Record<string, Definition> = {
     when: { turnStart: own, turnEnd: own },
     on: {
       turnStart: orderAs(g => g.runner.tags || g.corp.badPub ? undefined : 'noTargets', function* (g, p) {
-        return yield* follow(g.removeTags(1, p), nihiloRemovePublicity, { g })
+        return yield* nihiloAgentRule.resolve({ action: 'remove-tag', g }, g.removeTags(1, p))
       }),
       turnEnd: function* (g, p) {
-        return yield* follow(g.tag(1), nihiloTakePublicity, { g, p })
+        return yield* nihiloAgentRule.resolve({ action: 'give-tag', g, p }, g.tag(1))
       },
     },
   },
@@ -51,27 +51,38 @@ export const assetCards: Record<string, Definition> = {
   })),
 }
 
-const nihiloRemovePublicity = result({ card: 'nihilo_agent', do: 'remove-bad-publicity', amount: 1 })
+type NihiloAgentProgress =
+  | { g: Game; action: 'remove-tag' }
+  | CardContext & { action: 'give-tag' }
+  | CardContext & { action: 'bad-publicity' }
+const nihiloAgentRule = cardRule('nihilo_agent', function* (state: NihiloAgentProgress): Flow {
+  switch (state.action) {
+    case 'remove-tag': {
+      const { g } = state
+      yield* g.badPublicity(-1)
+      return
+    }
+    case 'give-tag': {
+      const { g, p } = state
+      return yield* nihiloAgentRule.resolve({ action: 'bad-publicity', g, p }, g.badPublicity(1))
+    }
+    case 'bad-publicity': {
+      const { g, p } = state
+      if (plus(p, 'power', -1) <= 0) yield* g.trash(p)
+      return
+    }
+  }
+})
 
-const nihiloTakePublicity = after({ card: 'nihilo_agent', do: 'take-bad-publicity', amount: 1 },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(g.badPublicity(1), nihiloDecay, { g, p })
-  })
-
-const luanaCamposConfirm = ask({ card: 'luana_campos', choose: 'host-bad-publicity', credits: 3, cards: 1 },
+const luanaCamposConfirm = ask({ card: 'luana_campos', choose: 'host-bad-publicity' },
   ({ g, p }: CardContext) => g.yes(C, msg('Host 1 bad publicity, gain 3 and draw 1?'), p, 'draw'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* follow(g.badPublicity(-1), luanaReward, { g, p })
+      return yield* luanaCamposRule.resolve({ g, p }, g.badPublicity(-1))
     }
   })
 
-const nihiloDecay = after({ card: 'nihilo_agent', do: 'remove-power-and-trash-if-empty', amount: 1 },
-  function* ({ g, p }: CardContext): Flow {
-    if (plus(p, 'power', -1) <= 0) yield* g.trash(p)
-  })
-
-const luanaReward = after({ card: 'luana_campos', do: 'host-bad-publicity-gain-and-draw', side: 'corp', credits: 3, cards: 1 },
+const luanaCamposRule = cardRule('luana_campos',
   function* ({ g, p }: CardContext): Flow {
     plus(p, 'hostedBadPub')
     g.gain(C, 3)

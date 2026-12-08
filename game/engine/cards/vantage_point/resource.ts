@@ -1,13 +1,13 @@
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { ask, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { C, R, own } from '../shared/resources.ts'
 
 export const stickAndPokeSub: Effect = risk({ damage: 1 }, function* (g, p) {
-  return yield* follow(g.damage(1, 'net', p), stickAndPokeDraw, { g })
+  return yield* stickAndPokeRule.resolve({ g }, g.damage(1, 'net', p))
 })
 
 const stickAndPoke = namedSub(['stick_and_poke', 'granted'], {
@@ -68,16 +68,18 @@ export const resourceCards: Record<string, Definition> = {
         p.marks.noForfeit = 1
       },
       score: function* (g, p) {
-        return yield* follow(g.trash(p), wordOnTheStreetReward, { g })
+        return yield* wordOnTheStreetRule.resolve({ g }, g.trash(p))
       },
     },
     mod: { points: (_g, p, t) => (p === t ? -1 : 0) },
   },
 }
 
-const stickAndPokeDraw = result({ card: 'stick_and_poke', do: 'draw', side: 'runner', amount: 1 })
+const stickAndPokeRule = cardRule('stick_and_poke', function* ({ g }: { g: Game }): Flow {
+  yield* g.draw('runner', 1)
+})
 
-const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag', cards: 2, tags: 1 },
+const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' },
   ({ g, p }: CardContext) => g.choose(
     R,
     cardName(p.card.title),
@@ -93,4 +95,7 @@ const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-rem
     else yield* g.draw(R, 2)
   })
 
-const wordOnTheStreetReward = result({ card: 'word_on_the_street', do: 'gain-credits-and-draw', side: 'runner', credits: 4, cards: 1 })
+const wordOnTheStreetRule = cardRule('word_on_the_street', function* ({ g }: { g: Game }): Flow {
+  g.gain('runner', 4)
+  yield* g.draw('runner', 1)
+})

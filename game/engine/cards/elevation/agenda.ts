@@ -1,4 +1,4 @@
-import { ask, after, reply, follow } from '../../effects.ts'
+import { ask, reply, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg, type Message } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -19,7 +19,7 @@ function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effec
     g.log(L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
     return yield* grant(g, p)
   })
-  const spendConfirm = ask({ card: id, choose: 'spend-agenda-counter', amount: 1 },
+  const spendConfirm = ask({ card: id, choose: 'spend-agenda-counter' },
     ({ g, p }: CardContext) => g.yes('corp', msg('Spend 1 agenda counter to {0}?', benefit), p), spend)
   return {
     score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
@@ -90,7 +90,7 @@ export const agendaCards: Record<string, Definition> = {
       'Spend 1 click and 1 agenda counter to draw 4 and shuffle cards into R&D',
       msg('Draw {0}', 4),
       function* (g, p) {
-        return yield* follow(g.draw('corp', 4), bigThingShuffleBack, { g, p })
+        return yield* nextBigThingRule.resolve({ g, p }, g.draw('corp', 4))
       },
       () => true,
       true,
@@ -107,7 +107,7 @@ export const agendaCards: Record<string, Definition> = {
   }),
 }
 
-const ingatanInstallTarget = ask({ card: 'project_ingatan', choose: 'install-from-archives', ignoreCosts: true },
+const ingatanInstallTarget = ask({ card: 'project_ingatan', choose: 'install-from-archives' },
   ({ g, p }: CardContext) => g.pick(
     'corp',
     msg('Install from Archives for free'),
@@ -120,7 +120,7 @@ const ingatanInstallTarget = ask({ card: 'project_ingatan', choose: 'install-fro
     if (t) yield* g.install(t, undefined, Infinity)
   })
 
-const sericultureAdvanceTarget = ask({ card: 'sericulture_expansion', choose: 'place-advancements', amount: 2, prohibitScoring: true },
+const sericultureAdvanceTarget = ask({ card: 'sericulture_expansion', choose: 'place-advancements' },
   ({ g, p }: CardContext) => g.pick('corp', msg('Place 2 advancement counters'), all(g), false, p, {
     purpose: 'advance', hint: msg('You can’t score the chosen card this turn.'),
   }),
@@ -148,7 +148,7 @@ const reportingRevealOperationTarget = ask({ card: 'embedded_reporting', choose:
     }
   })
 
-const bigThingShuffleBack = after({ card: 'next_big_thing', do: 'offer-hq-recycling' },
+const nextBigThingRule = cardRule('next_big_thing',
   function* ({ g, p }: CardContext): Flow {
     yield* bigThingRecycle({ g, p })
   })

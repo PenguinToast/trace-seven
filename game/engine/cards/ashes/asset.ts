@@ -1,4 +1,4 @@
-import { ask, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { drawWarning, defineModes } from '../shared/events.ts'
@@ -111,14 +111,14 @@ export const assetCards: Record<string, Definition> = {
   },
   bass_ch1r180g4: {
     abilities: ability('Trash · gain 2 clicks', msg('Trash'), 1, function* (g, p) {
-      return yield* follow(g.trash(p), bassGainClicks, { g, p })
+      return yield* bassCh1r180g4Rule.resolve({ g, p }, g.trash(p))
     }),
   },
   cerebral_overwriter: {
     ai: { accessDamage: overwriter },
     advanceable: true,
     when: { access: (g, p) => p.zone === 'installed' && (adv(p) > 0 || g.manualTiming(C)) },
-    access: paidTrap({ card: 'cerebral_overwriter', do: 'damage-per-advancement', damageType: 'core', amount: 1 }, overwriter.cost, function* (g, p) {
+    access: paidTrap('cerebral_overwriter', overwriter.cost, function* (g, p) {
       yield* g.damage(adv(p), 'core', p)
     }),
   },
@@ -148,7 +148,7 @@ export const assetCards: Record<string, Definition> = {
     },
     abilities: ability('Trash · deal net damage equal to power', msg('Trash'), 2, function* (g, p) {
       const amount = p.counters.power || 0
-      return yield* follow(g.trash(p), pranaDealDamage, { g, p, amount })
+      return yield* pranaCondenserRule.resolve({ g, p, amount }, g.trash(p))
     }),
   },
   wall_to_wall: atStart(function* (g, p) {
@@ -157,19 +157,21 @@ export const assetCards: Record<string, Definition> = {
   }),
 }
 
-const calvinDrawConfirm = ask({ card: 'calvin_b4l3y', choose: 'draw-cards', side: 'corp', amount: 2 },
+const calvinDrawConfirm = ask({ card: 'calvin_b4l3y', choose: 'draw-cards' },
   ({ g, p }: CardContext) => g.yes(C, msg('Draw {0} cards?', 2), p, 'draw'),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw(C, 2)
   })
 
-const nanoetchingGainCreditsConfirm = ask({ card: 'nanoetching_matrix', choose: 'gain-credits', side: 'corp', amount: 2 },
+const nanoetchingGainCreditsConfirm = ask({ card: 'nanoetching_matrix', choose: 'gain-credits' },
   ({ g, p }: CardContext) => g.yes(C, msg('Gain 2 credits?'), p),
   function* ({ g }, answer): Flow {
     if (answer) g.gain(C, 2)
   })
 
-const bassGainClicks = result({ card: 'bass_ch1r180g4', do: 'gain-clicks', side: 'corp', amount: 2 })
+const bassCh1r180g4Rule = cardRule('bass_ch1r180g4', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  g.changeClicks('corp', 2, p)
+})
 
 const vaporframeChooseServerTarget = ask({ card: 'vaporframe_fabricator', choose: 'free-install-from-hq' },
   ({ g, p }: CardContext) => g.pick(
@@ -187,7 +189,9 @@ const vaporframeChooseServerTarget = ask({ card: 'vaporframe_fabricator', choose
       return yield* vaporframeInstallServer({ g, p, t })
   })
 
-const pranaDealDamage = result({ card: 'prana_condenser', do: 'deal-damage', damageType: 'net', amount: 'variable' })
+const pranaCondenserRule = cardRule('prana_condenser', function* ({ g, p, amount }: { g: Game; p: Piece; amount: number }): Flow {
+  yield* g.damage(amount, 'net', p)
+})
 
 const wallToWallAdvanceTarget = ask({ card: 'wall_to_wall', choose: 'ice-to-advance' },
   ({ g, p }: CardContext) => g.pick(C, msg('Place an advancement on ice'), ice(g), false, p, { purpose: 'advance' }),

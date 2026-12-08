@@ -1,4 +1,4 @@
-import { reply, ask, after, follow } from '../../effects.ts'
+import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 export { centralIds as central } from '../../state.ts'
@@ -38,19 +38,27 @@ export const trigger = (
   when: { [event]: when },
 })
 
+type IdentityActivation = CardContext & { print: string; face: number }
+const paidIdentities = new Map<string, Effect>()
+const activation = mechanic('identity-ability', ({ g, p, print, face }: IdentityActivation) =>
+  paidIdentities.get(print + '/' + face)!(g, p))
+
 // The same terms govern the UI, affordability and payment. Only a genuine
 // once-per-turn activation can be spent. An unavailable target is different.
 export function identityAbility(
   id: string,
-  terms: { caption: string; clickCost: number; oncePerTurn?: boolean; face?: number } &
-    ({ creditCost: number; outcome: string } | { creditCost?: undefined; outcome?: undefined }),
+  terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean; face?: number },
   label: string,
   fx: Effect,
   test: (g: Game, p: Piece) => boolean = () => true,
 ): Definition {
-  const { oncePerTurn, face = 0, outcome, ...profile } = terms
-  const paid = outcome && after({ card: id, do: outcome }, ({ g, p }: CardContext) => fx(g, p))
+  const { oncePerTurn, face = 0, ...profile } = terms
   const { clickCost, creditCost } = profile
+  if (creditCost) {
+    const key = id + '/' + face
+    if (paidIdentities.has(key)) throw Error('Duplicate paid identity ability ' + key)
+    paidIdentities.set(key, fx)
+  }
   // Absent on another face is different from visible but unaffordable.
   const printed = (p: Piece) => (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
@@ -65,7 +73,8 @@ export function identityAbility(
         ...labeled(msg(label)),
         exec: function* () {
           stamp(g, p)
-          if (creditCost && paid) return yield* follow(g.fund(s, creditCost, { clicks: clickCost }), paid, { g, p })
+          if (creditCost) return yield* activation.resolve({ g, p, print: id, face },
+            g.fund(s, creditCost, { clicks: clickCost }))
           g.spendClicks(s, clickCost, p)
           return yield* fx(g, p)
         },

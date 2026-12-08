@@ -1,4 +1,4 @@
-import { after, follow } from './effects.ts'
+import { mechanic } from './effects.ts'
 import type { Match } from './match.ts'
 import { InvalidBreak } from './errors.ts'
 import { cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
@@ -42,10 +42,8 @@ export function canPumpToBreak(g: Game, p: Piece) {
 
 function* boostStrength(g: Game, p: Piece, fee: number, amount: number): Flow {
   const cost = g.fund('runner', fee, { purpose: 'ability', target: p, reason: { strength: amount } })
-  return yield* follow(cost, strengthPaid, { g, p, amount })
+  return yield* breaker.resolve({ kind: 'pump', g, p, amount }, cost)
 }
-const strengthPaid = after({ breaker: 'pump' },
-  function* ({ g, p, amount }: { g: Game; p: Piece; amount: number }): Flow { g.boost(p, amount) })
 
 export function outsidePumps(g: Game, all: boolean) {
   const options: Option[] = []
@@ -125,21 +123,57 @@ function available(g: Game, p: Piece, ice: Piece, selected: Run['subs']) {
 export type PerSubCost = 'power' | 'once-per-run' | 'flip-copy'
 type Activation = { g: Game; p: Piece; ice: Piece; per: number; batch?: Run['subs']; price: number }
 
-function* resolveBreak({ g, p, ice, per, batch, price }: Activation): Flow {
-  if (!batch || available(g, p, ice, batch)) return yield* g.breakSubs(p, per, batch, price)
-}
+// The activated ability owns the payment, the quoted strength changes
+// and the exact subroutines authorized by the Runner. Each reaction must
+// settle before any unused targets can be checked for a new activation.
+type BreakProgress =
+  | { kind: 'pump'; g: Game; p: Piece; amount: number }
+  | (Activation & { kind: 'single'; cost?: PerSubCost })
+  | (IceBreak & { kind: 'ice'; payment?: { batch?: Run['subs'] } })
+  | (PlannedBreak & { kind: 'plan'; payment?: 'pump' | 'break' })
 
-const breakPaid = after({ breaker: 'break' }, resolveBreak)
-const perSubPaid = after({ breaker: 'per-subroutine' }, (data: Activation & { cost: PerSubCost }) => {
-  const { g, p, cost } = data
-  switch (cost) {
-    case 'once-per-run': g.run!.flags[p.uid] = 1; break
-    case 'power':
-      if (p.zone !== 'discard') p.counters.power = Math.max(0, (p.counters.power ?? 0) - 1)
-      break
-    case 'flip-copy': g.hosted(p).find(t => t.id === p.id && t.faceup)!.faceup = false; break
+const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
+  switch (state.kind) {
+    case 'pump': return state.g.boost(state.p, state.amount)
+    case 'single': {
+      const { g, p, ice, per, batch, price, cost } = state
+      switch (cost) {
+        case 'once-per-run': g.run!.flags[p.uid] = 1; break
+        case 'power':
+          if (p.zone !== 'discard') p.counters.power = Math.max(0, (p.counters.power ?? 0) - 1)
+          break
+        case 'flip-copy': g.hosted(p).find(t => t.id === p.id && t.faceup)!.faceup = false; break
+      }
+      if (!batch || available(g, p, ice, batch)) return yield* g.breakSubs(p, per, batch, price)
+      return
+    }
+    case 'ice': {
+      const { kind, payment, ...data } = state
+      if (!payment) return yield* useIce(data)
+      const { g, ice, per, pending } = data
+      const { batch } = payment
+      if (batch && !available(g, ice, ice, batch)) {
+        if (pending?.length) return yield* useIce(data)
+        return
+      }
+      const breaking = g.breakSubs(ice, per, batch)
+      if (pending?.length) return yield* breaker.resolve({ ...data, kind }, breaking)
+      return yield* breaking
+    }
+    case 'plan': {
+      const { kind, payment, ...data } = state
+      const { g, p, ice, pending, breaks, breakCost } = data
+      if (!payment) return yield* plannedActivation(data)
+      if (payment === 'pump') {
+        g.boost(p, data.pump)
+        return yield* plannedBoost(data)
+      }
+      if (!available(g, p, ice, pending)) return
+      const breaking = g.breakSubs(p, breaks, pending.splice(0, breaks), breakCost)
+      if (pending.length) return yield* breaker.resolve({ ...data, kind }, breaking)
+      return yield* breaking
+    }
   }
-  return resolveBreak(data)
 })
 
 // The caller has checked the card's requirements. Both paths use its normal
@@ -153,9 +187,9 @@ export function singleBreak(
     const batch = subs?.map((i) => r.subs[i])
     if (perSub) {
       const cost = g.fund('runner', per, { purpose: 'ability', target: p, receipt: 'included' })
-      return yield* follow(cost, perSubPaid, { g, p, ice, per, batch, price: per, cost: pay })
+      return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: per, cost: pay }, cost)
     }
-    return yield* follow(pay(g, p), breakPaid, { g, p, ice, per, batch, price: 0 })
+    return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: 0 }, pay(g, p))
   }
   if (r.subs.length < 2) return { exec: use, breakCount: per }
   const breakQuote = quote(g, p, 1, 0, perSub ? per : 0, per)
@@ -192,21 +226,8 @@ function* useIce(data: IceBreak): Flow {
   const cost = self < 0
     ? g.emit('iceBreakClick', ice)
     : g.controlled('corp', () => g.fund('runner', self, { receipt: 'included' }), ice)
-  return yield* follow(cost, icePaid, { ...data, batch })
+  return yield* breaker.resolve({ ...data, kind: 'ice', payment: { batch } }, cost)
 }
-
-const icePaid = after({ breaker: 'ice' }, function* ({ batch, ...data }: IceBreak & { batch?: Run['subs'] }): Flow {
-  const { g, ice, per, pending } = data
-  if (batch && !available(g, ice, ice, batch)) {
-    if (pending?.length) return yield* useIce(data)
-    return
-  }
-  const breaking = g.breakSubs(ice, per, batch)
-  if (pending?.length) return yield* follow(breaking, nextIceBreak, data)
-  return yield* breaking
-})
-
-const nextIceBreak = after({ do: 'break-with-ice' }, useIce)
 
 // Resolve only the quoted activations, one at a time. A reaction can change
 // strength, prices, the abilities in play or even the subroutines themselves.
@@ -235,9 +256,9 @@ function* plannedBoost(data: PlannedBreak): Flow {
       Math.max(0, value(g, p, ice, b.pumpCost)) !== pumpCost ||
       g.money('runner', 'ability', p) < pumpCost) return
   data.times--
-  return yield* follow(boostStrength(g, p, pumpCost, pump), boosted, data)
+  const payment = g.fund('runner', pumpCost, { purpose: 'ability', target: p, reason: { strength: pump } })
+  return yield* breaker.resolve({ ...data, kind: 'plan', payment: 'pump' }, payment)
 }
-const boosted = after({ do: 'boost-to-ice-strength' }, plannedBoost)
 
 function* plannedActivation(data: PlannedBreak): Flow {
   const { g, p, ice, breaks, breakCost } = data
@@ -247,17 +268,8 @@ function* plannedActivation(data: PlannedBreak): Flow {
       Math.max(0, value(g, p, ice, b.breakCost)) !== breakCost ||
       g.money('runner', 'ability', p) < breakCost) return
   const cost = g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
-  return yield* follow(cost, activationPaid, data)
+  return yield* breaker.resolve({ ...data, kind: 'plan', payment: 'break' }, cost)
 }
-const nextActivation = after({ do: 'use-breaker' }, plannedActivation)
-
-const activationPaid = after({ breaker: 'batch' }, function* (data: PlannedBreak): Flow {
-  const { g, p, ice, pending, breaks, breakCost } = data
-  if (!available(g, p, ice, pending)) return
-  const breaking = g.breakSubs(p, breaks, pending.splice(0, breaks), breakCost)
-  if (pending.length) return yield* follow(breaking, nextActivation, data)
-  return yield* breaking
-})
 
 export function breakers(g: Match): Option[] {
   const r = g.run!,
@@ -331,7 +343,7 @@ export function breakers(g: Match): Option[] {
             p,
             function* () {
               const cost = g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
-              return yield* follow(cost, breakPaid, { g, p, ice, per: breaks, price: breakCost })
+              return yield* breaker.resolve({ kind: 'single', g, p, ice, per: breaks, price: breakCost }, cost)
             },
           ), breakCost),
           ...selective,

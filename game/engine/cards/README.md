@@ -16,34 +16,30 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 3. For a new set, add its ID to the cycle's `sets` array. For a new cycle, create its type files and `index.ts` and register it once in the [registry](../../registry.ts). Startup rejects duplicate IDs, overlapping sets and misplaced definitions. The build also checks for missing programs.
 4. Test the card in a real interaction. Run `npm run check`, `npm test` and `npm run build` from `game/`. Add ruling references to the cases that actually exercise them.
 
-## Pending effects
+## Active card abilities
 
-A match can move to another server at any decision. Register the offer and its answer together with [`ask`](../effects.ts) at module scope. Use the print ID and describe the actual choice or game change. Supply fixed terms once and pass only facts specific to the current position when invoking the rule.
+A player can move to another server at any decision. Register a choice and its answer together with [`ask`](../effects.ts). The offer builder may read the game and project legal options. It must be safe to call repeatedly. Only the answer may mutate the game. Return a final action with `return yield* action`.
+
+When an ability can be interrupted and still has work of its own, give its print one `cardRule`. Describe what has actually happened in the game. The following excerpt from [Predictive Planogram](system_gateway/operation.ts) shows the two orders in which the Corp can take both benefits.
 
 ```ts
-type Source = { g: Game; p: Piece }
+type Progress =
+  | { g: Game; first: 'credits' }
+  | { g: Game; p: Piece; first: 'draw' }
 
-const drawAfterTag = result({ card: 'example_card', do: 'draw', side: 'runner', amount: 1 })
-
-const offerDraw = ask({ card: 'example_card', choose: 'take-tag-to-draw' },
-  ({ g, p }: Source) => g.yes('runner', msg('Take 1 tag, then draw 1 card?'), p),
-  function* ({ g, p }, accepted): Flow {
-    if (accepted) return yield* follow(g.tag(1, false, p), drawAfterTag, { g })
-  })
-
-function* play(g: Game, p: Piece): Flow {
-  return yield* offerDraw({ g, p })
-}
+const planogram = cardRule('predictive_planogram', function* (state: Progress): Flow {
+  if (state.first === 'credits') return yield* state.g.draw('corp', 3)
+  return yield* state.g.gainFrom(state.p, 3)
+})
 ```
 
-The first question needs only the card copy and the match. If the Runner accepts and a prevention effect interrupts the tag, the draw is still due. `follow` records that work with `drawAfterTag`. The [interpreter](../instructions.ts) applies the saved draw amount. A separately named answer can use `reply`, which has no saved identity.
+For credits first, call `planogram.resolve({ g, first: 'credits' }, gain(3)(g, p))`. The credits are already on the board when a reaction interrupts. Resolving that reaction returns control to the active card. The installed rule determines what remains. A changed draw rule can affect future draws. An actual draw already interrupted by The Class Act owns its established amount.
 
-- **Offer builders** can read the board and construct choices, prices, prompts and hints. `g.pick`, `g.yes`, `g.choose`, `g.installDestination` and `choosePrints` return an `Offer`. Return it from the builder. Only the function returned by `ask` runs as a `Flow`. For a complete custom decision use `domainQuestion`.
-- **Recovery** runs the builder again. Keep it free of payments, random draws, disclosure, mutations and Smart timing decisions. Resolve those once before entering the question or in its answer. If the player has already seen a sample of cards, save the sampled copies. If the offer includes every installed program, derive those programs from the board.
-- **Further effects** can delegate their final action with `return yield*`. Use `follow` only when work remains after a child effect. Prefer `result` for a basic change. For a card-specific outcome use `after({ card, do: ... }, resolve)` with a literal description of what remains, such as `shuffle-hq-into-rd`. A chosen quantity belongs in the facts. A saved instruction must make sense without knowing the function that created it. Keep controller and source attribution on the owning ability. Never put a callback, generator, menu or localized message in the data.
-- **Shared rules** include [`selectCards`](shared/selection.ts) for a group of targets and [`defineModes`, `psi` and `resolveTrace`](shared/events.ts) for ordered abilities and contests. Name distinct outcomes when one card has several, such as [Winchester](ashes/ice.ts) trashing a program, trashing hardware or ending the run. Use the [transaction types](../intents.ts) for mechanics shared between cards.
-
-[Recovery](../../REPLAY.md#an-update-while-someone-is-choosing) covers schema compatibility. The [cold recovery tests](../../tests/server/continuations.test.ts) check both the saved facts and the outcome of answering after a restart.
+- Use a typed union for distinct abilities or commitments. Include the selected copy, installation, paid amount or other facts needed to distinguish them. Avoid a field for a helper name, next instruction or execution step.
+- A child can publish a fact to its direct owner when it commits. [Humanoid Resources](elevation/asset.ts) counts successful installs before their reactions. [Mitosis](borealis/operation.ts) remembers which copies it installed. A triggered install cannot count toward its grandparent.
+- For shared mechanics, use [installation](../install.ts), [funding](../payments.ts), [psi](shared/events.ts), [trace](shared/events.ts) or the appropriate existing domain. Preserve the printed ability identity when copying an effect.
+- Run `node --experimental-strip-types tests/checkProgressSchema.mjs --write` from `game/` after a data shape change. Review the contract diff and decide whether existing positions need a migration. CI checks the entire registry, rejects work after an interruptible delegation and exercises [historical outcomes](../../tests/server/priorOutcomes.test.ts).
+- Add a [cold recovery test](../../tests/server/printedRules.test.ts) for new interruptions. Check the outcome after answering, including declines and alternate targets. See [compatibility](../../REPLAY.md#an-update-while-someone-is-choosing) for changes to established costs or matched triggers.
 
 ## Checking interactions
 

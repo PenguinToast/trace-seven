@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { choosePrints, optionalWhen, orderAs } from '../../api.ts'
@@ -34,7 +34,7 @@ export const assetCards: Record<string, Definition> = {
       ? msg('1 net damage if resolved now. Gaining {0}₡ first stops the damage.', 4 - g.corp.credits)
       : msg('No damage above 4₡.')) },
     ...atStart(orderAs(g => g.corp.credits >= 4 ? { income: 1 } : undefined, function* (g, p) {
-      return yield* follow(gain(1)(g, p), bladderwortCheckDamage, { g, p })
+      return yield* bladderwortRule.resolve({ g, p }, gain(1)(g, p))
     })),
   },
   moon_pool: {
@@ -53,7 +53,7 @@ export const assetCards: Record<string, Definition> = {
 
     abilities: ability('Remove · recycle cards and advance', msg('Remove'), 0, function* (g, p) {
       g.removeFromGame(p)
-      return yield* follow(moonPoolTrash({ g, p }), moonPoolChooseFacedown, { g, p })
+      return yield* moonPoolRule.resolve({ g, p }, moonPoolTrash({ g, p }))
     }),
   },
   chekist_scion: {
@@ -133,7 +133,7 @@ export const assetCards: Record<string, Definition> = {
       plus(p, 'badPub', 6)
     }),
     ...atStart(function* (g, p) {
-      return yield* follow(g.badPublicity(1), boreholeCheckWin, { g, p })
+      return yield* superdeepBoreholeRule.resolve({ g, p }, g.badPublicity(1))
     }),
   },
 }
@@ -158,12 +158,12 @@ const triesteMarkBioroidTarget = ask({ card: 'trieste_model_bioroids', choose: '
     if (t) p.marks['trieste:' + t.uid] = 1
   })
 
-const bladderwortCheckDamage = after({ card: 'bladderwort', do: 'damage-if-credits-at-most', credits: 4, damageType: 'net', amount: 1 },
+const bladderwortRule = cardRule('bladderwort',
   function* ({ g, p }: CardContext): Flow {
     if (g.corp.credits <= 4) yield* g.damage(1, 'net', p)
   })
 
-const moonPoolChooseFacedown = after({ card: 'moon_pool', do: 'reveal-facedown-cards' },
+const moonPoolRule = cardRule('moon_pool',
   function* ({ g, p }: CardContext): Flow {
     return yield* moonPoolReveal({ g, p })
   })
@@ -178,7 +178,7 @@ const excavatorTrashCardTarget = ask({ card: 'svyatogor_excavator', choose: 'car
     { purpose: 'trash' },
   ),
   function* ({ g }, t): Flow {
-    if (t) return yield* follow(g.trash(t), excavatorGainCredits, { g })
+    if (t) return yield* svyatogorExcavatorRule.resolve({ g }, g.trash(t))
   })
 
 const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'negative-point-or-core-damage' },
@@ -204,17 +204,17 @@ const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'n
 const reaperTrashAssetConfirm = ask({ card: 'reaper_function', choose: 'trash-to-deal-net-damage' },
   ({ g, p }: CardContext) => g.yes(C, msg('Trash to do {0} net damage?', 2), p),
   function* ({ g, p }, answer): Flow {
-    if (answer) return yield* follow(g.trash(p), reaperDealDamage, { g, p })
+    if (answer) return yield* reaperFunctionRule.resolve({ g, p }, g.trash(p))
   })
 
 const gaslightTrashAssetConfirm = ask({ card: 'gaslight', choose: 'trash-to-search-for-operation' },
   ({ g, p }: CardContext) => g.yes(C, msg('Trash Gaslight to search for an operation?'), p),
   function* ({ g, p }, answer): Flow {
     if (!answer) return
-    return yield* follow(g.trash(p), gaslightFindOperation, { g, p })
+    return yield* gaslightRule.resolve({ g, p }, g.trash(p))
   })
 
-const boreholeCheckWin = after({ card: 'superdeep_borehole', do: 'remove-bad-publicity-counter-and-win-if-empty' },
+const superdeepBoreholeRule = cardRule('superdeep_borehole',
   function* ({ g, p }: CardContext): Flow {
     if (plus(p, 'badPub', -1) === 0) g.finish(C, 'superdeep_borehole')
   })
@@ -261,11 +261,15 @@ const moonPoolAdvanceTarget = ask({ card: 'moon_pool', choose: 'card-to-advance'
     if (remaining > 1) return yield* moonPoolCounter(g, p, agendas, remaining - 1)
   })
 
-const excavatorGainCredits = result({ card: 'svyatogor_excavator', do: 'gain-credits', side: 'corp', amount: 3 })
+const svyatogorExcavatorRule = cardRule('svyatogor_excavator', function* ({ g }: { g: Game }): Flow {
+  g.gain('corp', 3)
+})
 
-const reaperDealDamage = result({ card: 'reaper_function', do: 'deal-damage', damageType: 'net', amount: 2 })
+const reaperFunctionRule = cardRule('reaper_function', function* ({ g, p }: { g: Game; p: Piece }): Flow {
+  yield* g.damage(2, 'net', p)
+})
 
-const gaslightFindOperation = after({ card: 'gaslight', do: 'search-rd-for-operation' },
+const gaslightRule = cardRule('gaslight',
   function* ({ g, p }: CardContext): Flow {
     return yield* gaslightTakeOperationTarget({ g, p })
   })

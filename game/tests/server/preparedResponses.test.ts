@@ -95,7 +95,12 @@ test('preparing a rez is private across devices, restarts and opposing decisions
   const { rows } = await db.query('SELECT key FROM steps WHERE id=$1 AND rev=$2', [match, changed.step])
   assert.equal(rows[0].key, null)
   const { state } = await readArchiveBase(db, match, changed.step!)
-  assert.equal(state.engine?.root.prepared.side, 'corp')
+  const pending = state.engine?.root.prepared
+  assert.equal(pending?.side, 'corp')
+  assert.ok(typeof pending.choice === 'object')
+  assert.equal(pending.choice.kind, 'rez')
+  assert.equal(pending.choice.card, rez.card)
+  assert.equal(pending.choice.credits, rez.creditCost)
   assert.doesNotMatch(JSON.stringify(state), /prepare\//)
   noPlan((await watch(runner)).view)
   await assert.rejects(corp.send('move', plan), /board changed/)

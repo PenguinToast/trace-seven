@@ -1,8 +1,8 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
-import type { CardContext, Definition, Flow } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
 
@@ -18,7 +18,7 @@ export const assetCards: Record<string, Definition> = {
     when: { turnStart: ownerTurn },
     on: {
       turnStart: orderAs(campaignOrder(3, true), function* (g, p) {
-        return yield* follow(take(3, true)(g, p), nicoDraw, { g, p })
+        return yield* nicoCampaignRule.resolve({ g, p }, take(3, true)(g, p))
       }),
     },
   },
@@ -84,19 +84,21 @@ export const assetCards: Record<string, Definition> = {
   },
 }
 
-const nicoDraw = after({ card: 'nico_campaign', do: 'draw-if-trashed', side: 'corp', amount: 1 },
+const nicoCampaignRule = cardRule('nico_campaign',
   function* ({ g, p }: CardContext): Flow {
     if (p.zone === 'discard') yield* g.draw('corp', 1)
   })
 
-const clearinghouseTrash = ask({ card: 'clearinghouse', choose: 'trash-to-deal-damage', damageType: 'meat' },
+const clearinghouseTrash = ask({ card: 'clearinghouse', choose: 'trash-to-deal-damage' },
   ({ g, p, amount }: CardContext & { amount: number }) => g.yes('corp', msg('Trash Clearinghouse to do {0} meat damage?', amount), p),
   function* ({ g, p, amount }, answer): Flow {
     if (answer) {
-      return yield* follow(g.trash(p), clearinghouseDamage, { g, p, amount })
+      return yield* clearinghouseRule.resolve({ g, p, amount }, g.trash(p))
     }
   })
 
-const clearinghouseDamage = result({ card: 'clearinghouse', do: 'deal-damage', damageType: 'meat', amount: 'variable' })
+const clearinghouseRule = cardRule('clearinghouse', function* ({ g, p, amount }: { g: Game; p: Piece; amount: number }): Flow {
+  yield* g.damage(amount, 'meat', p)
+})
 
 const spinRecycle = shuffleIntoRD('spin_doctor', 'discard', () => ({ count: recycleArchives.count, optional: true }))

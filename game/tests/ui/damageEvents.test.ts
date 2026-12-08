@@ -22,7 +22,7 @@ test('Report only damage that survived prevention, independently of the log word
   const resolved = hit.next(0)
   assert.ok(resolved.done)
   const after = { ...g.project('runner'), log: [] }
-  const [card] = resolved.value
+  const card = g.runner.discard.at(-1)!
   const [receipt] = hits(interrupt, after)
   assert.equal(receipt.amount, 1)
   assert.equal(receipt.source, ice.id)
@@ -61,7 +61,8 @@ test('Keep duplicate losses in order even after a separate trash, a return to ha
   for (const card of g.runner.hand.slice()) g.move(card, 'deck')
   for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
   const before = g.frame()
-  const lost = exercise(g.damage(2, 'meat'))
+  exercise(g.damage(2, 'meat'))
+  const lost = g.runner.discard.slice(-2)
   const handles = lost.map(c => c.uid)
   exercise(g.trash(g.runner.hand[0]))
   add(g, 'conduit')
@@ -102,7 +103,8 @@ test('Only the last hit flatlines, and its concealed source is disclosed only to
   const hidden = add(g, 'neurospike')
   g.runner.hand.length = 1
   const before = g.frame()
-  const [lost] = exercise(g.damage(1, 'net'))
+  const [lost] = g.runner.hand
+  exercise(g.damage(1, 'net'))
   assert.throws(() => exercise(g.damage(1, 'net', hidden)))
   const after = g.frame()
   for (const side of ['runner', 'corp'] as const) {

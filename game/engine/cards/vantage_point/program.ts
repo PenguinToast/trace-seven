@@ -1,4 +1,4 @@
-import { ask, after, follow } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { choiceLabel, choiceText } from '../../gameplayMessages.ts'
@@ -42,7 +42,7 @@ export const programCards: Record<string, Definition> = {
               ...choiceLabel({ kind: 'lampades', cost, compact: false }),
               pickVerb: choiceText({ kind: 'lampades', cost, compact: true }),
               exec: function* () {
-                return yield* follow(g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' }), lampadesTrash, { g, p, cost, t })
+                return yield* lampadesRule.resolve({ g, p, cost, t }, g.fund('runner', cost, { purpose: 'stealth', target: p, receipt: 'included' }))
               },
             },
           ]
@@ -55,7 +55,7 @@ export const programCards: Record<string, Definition> = {
     abilities: click(
       'Run Archives · may redirect for 1 stealth credit',
       msg('Run Archives'),
-      runAt('archives', function* (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
+      runAt('archives', function (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
       (g, p) => once(g, p) && g.money('runner') >= g.runFee('archives'),
     ),
     when: { beforeApproach: (g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0 },
@@ -79,7 +79,7 @@ export const programCards: Record<string, Definition> = {
           q.host = undefined
           q.zone = 'aside'
         }
-        return yield* follow(g.trash(p), readWriteRecycle, { g, p, hostedCards })
+        return yield* readWriteShareRule.resolve({ g, p, hostedCards }, g.trash(p))
       },
       (g, p) => g.hosted(p).length > 0,
     ),
@@ -116,7 +116,7 @@ const readWriteHost = ask({ card: 'read_write_share', choose: 'host-card-from-gr
     }
   })
 
-const lampadesTrash = after({ card: 'lampades', do: 'spend-power-and-trash-accessed-card', power: 1 },
+const lampadesRule = cardRule('lampades',
   function* ({ g, p, cost, t }: { g: Game; p: Piece; cost: number | null; t: Piece }): Flow {
     p.counters.power--
     const counter = L.counter(1, 'power')
@@ -125,7 +125,7 @@ const lampadesTrash = after({ card: 'lampades', do: 'spend-power-and-trash-acces
     yield* g.trash(t, true)
   })
 
-const bakerDestination = ask({ card: 'baker', choose: 'redirect-server', stealthCredits: 1 },
+const bakerDestination = ask({ card: 'baker', choose: 'redirect-server' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
     msg('Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?'),
@@ -139,11 +139,11 @@ const bakerDestination = ask({ card: 'baker', choose: 'redirect-server', stealth
   ),
   function* ({ g, p }, i): Flow {
     if (i) {
-      return yield* follow(pay(g, p, 1, true), bakerRedirect, { g, server: i === 1 ? 'hq' : 'rd' })
+      return yield* bakerRule.resolve({ g, server: i === 1 ? 'hq' : 'rd' }, pay(g, p, 1, true))
     }
   })
 
-const readWriteRecycle = after({ card: 'read_write_share', do: 'shuffle-hosted-cards-into-stack' },
+const readWriteShareRule = cardRule('read_write_share',
   function* ({ g, p, hostedCards }: { g: Game; p: Piece; hostedCards: Piece[] }): Flow {
     g.log(L.runner(L.text(hostedCards.length === 1 ? '{card} shuffled {n} hosted card into the stack'
       : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p.card.title), n: hostedCards.length })))
@@ -166,7 +166,7 @@ const sipaSwap = ask({ card: 'sipa', choose: 'swap-with-outermost-ice' },
     }
   })
 
-const bakerRedirect = after({ card: 'baker', do: 'redirect-run', position: 'inside' },
+const bakerRule = cardRule('baker',
   function* ({ g, server }: { g: Game; server: 'hq' | 'rd' }): Flow {
     redirectRun(g, server, 'inside', L.run(L.text('{card} redirects the run to {server}',
       { card: L.card('Baker'), server: L.msg(server === 'hq' ? 'HQ' : 'R&D') })))

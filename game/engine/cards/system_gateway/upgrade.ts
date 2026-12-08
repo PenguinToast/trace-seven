@@ -1,4 +1,4 @@
-import { ask, after, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
@@ -53,7 +53,7 @@ function manegarmCosts(g: Game) {
   ]
 }
 
-const manegarmToll = ask({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pay-or-end-run', clicks: 2, credits: toll },
+const manegarmToll = ask({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pay-or-end-run' },
   ({ g, p }: CardContext) => {
     const labels = manegarmCosts(g)
     const prompt = labels.length === 1 ? msg('Manegarm Skunkworks requires 2 clicks or 5₡ to pass. You can’t pay either cost.') : msg('Pay to pass Manegarm Skunkworks?')
@@ -66,14 +66,14 @@ const manegarmToll = ask({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pa
     else g.endRun()
   })
 
-const anoeticCost = ask({ card: 'anoetic_void', choose: 'pay-and-trash-to-end-run', credits: 2, cards: 2 },
+const anoeticCost = ask({ card: 'anoetic_void', choose: 'pay-and-trash-to-end-run' },
   ({ g, p }: CardContext) => g.yes('corp', {
     prompt: msg('Pay 2₡ and trash 2 cards from HQ to end the run?'),
     yes: msg('Pay 2₡ and choose cards'), no: msg('Decline'),
   }, p),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      return yield* follow(g.fund('corp', 2), anoeticDiscard, { g, p })
+      return yield* anoeticVoidRule.resolve({ cost: 'credits', g, p }, g.fund('corp', 2))
     }
   })
 
@@ -85,10 +85,22 @@ const malapertSearch = ask({ card: 'malapert_data_vault', choose: 'search-rd' },
     }
   })
 
-const anoeticDiscard = after({ card: 'anoetic_void', do: 'trash-from-hq', amount: 2 },
-  function* ({ g, p }: CardContext): Flow {
-    return yield* follow(anoeticTrash({ g, p }), anoeticEndRun, { g })
-  })
+type AnoeticVoidProgress =
+  | CardContext & { cost: 'credits' }
+  | { g: Game; cost: 'trash' }
+const anoeticVoidRule = cardRule('anoetic_void', function* (state: AnoeticVoidProgress): Flow {
+  switch (state.cost) {
+    case 'credits': {
+      const { g, p } = state
+      return yield* anoeticVoidRule.resolve({ cost: 'trash', g }, anoeticTrash({ g, p }))
+    }
+    case 'trash': {
+      const { g } = state
+      g.endRun()
+      return
+    }
+  }
+})
 
 const malapertReveal = ask({ card: 'malapert_data_vault', choose: 'non-agenda-to-reveal' },
   ({ g, p }: CardContext) => g.pick(
@@ -105,8 +117,6 @@ const malapertReveal = ask({ card: 'malapert_data_vault', choose: 'non-agenda-to
     }
     g.shuffle('corp')
   })
-
-const anoeticEndRun = result({ card: 'anoetic_void', do: 'end-run' })
 
 const anoeticTrash = trashFromHand('anoetic_void', () => ({
   count: 2, hint: msg('You paid 2₡. Trash these cards to end the run.'),

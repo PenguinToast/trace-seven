@@ -1,4 +1,4 @@
-import { ask, follow, result } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { optionalWhen, orderAs } from '../../api.ts'
@@ -69,7 +69,7 @@ export const identityCards: Record<string, Definition> = {
     on: {
       // At zero, drawing before income also prevents the loss of a credit.
       turnStart: orderAs(g => g.runner.credits ? 'runnerDraw' : undefined, function* (g) {
-        return yield* follow(g.draw(R, 1), hoshikoLoseCredit, { g })
+        return yield* hoshikoShiroUntoldProtagonistRule.resolve({ g }, g.draw(R, 1))
       }),
       turnEnd: orderAs((g, p) => !!g.flags.accessed === !!p.marks.face ? 'noTargets' : 'fixed', function* (g, p) {
         if (!!g.flags.accessed !== !!p.marks.face) {
@@ -111,7 +111,7 @@ export const identityCards: Record<string, Definition> = {
   ),
 }
 
-const latDrawConfirm = ask({ card: 'lat_ethical_freelancer', choose: 'draw-cards', side: 'runner', amount: 1 },
+const latDrawConfirm = ask({ card: 'lat_ethical_freelancer', choose: 'draw-cards' },
   ({ g, p }: CardContext) => g.yes(R, msg('Draw a card?'), p),
   function* ({ g }, answer): Flow {
     if (answer) yield* g.draw(R, 1)
@@ -149,7 +149,9 @@ const hyoubuRevealChoice = ask({ card: 'hyoubu_institute_absolute_clarity', choo
     g.revealCards('corp', [t])
   })
 
-const hoshikoLoseCredit = result({ card: 'hoshiko_shiro_untold_protagonist', do: 'lose-credits', side: 'runner', amount: 1 })
+const hoshikoShiroUntoldProtagonistRule = cardRule('hoshiko_shiro_untold_protagonist', function* ({ g }: { g: Game }): Flow {
+  g.gain('runner', -1)
+})
 
 const stationRemotes = (g: Game) => g.servers.filter(s => !central.includes(s.id))
 const earthStationTrashRemotesChoice = ask({ card: 'earth_station_sea_headquarters', choose: 'remote-to-keep' },
