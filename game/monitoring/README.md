@@ -8,15 +8,25 @@ Start with [Service health](https://grafana.home.penguintoast.net/d/trace7-overv
 
 | Symptom | Investigate |
 | --- | --- |
-| Unknown status or gaps | Check Monitor collection for scrape and workload read failures. Game telemetry is recent when **at least one** replica reported within 90 seconds. Use Sample age by replica to find partial gaps. |
-| Moves feel slow | Compare queue and command p95. Rising queue wait means work is waiting to start. If write latency rises too, compare bot think time and unsuccessful commands. The two percentiles cannot be added. |
+| Unknown status or gaps | **Game telemetry** requires a connection sample from at least one replica within 90 seconds. **Gameplay feed** in Monitor collection checks for a fresh skirmish counter on every replica with fresh connection data. An idle replica still exports zero. Check Sample age by replica for missing pods. |
+| Moves feel slow | Compare queue wait and command p95. The two percentiles cannot be added. If jobs are piling up, check which tasks occupy the queue. For slow bots compare think time with overall bot queue time. |
+| Players cannot connect | Check upgrades before looking at hello outcomes. A refusal at the origin, rate or capacity check never becomes a command. The guest probe contributes regular upgrades and closes. |
+| Frequent disconnects | Compare closes with upgrades and rollout times. Look for hello or heartbeat timeouts, frame limits and send backpressure. An abnormal close alone does not identify the cause. |
+| A saved board opens without controls | Check **Save recovery** in Gameplay and AI for the serving release. Failed verification can leave a recording readable even when play cannot resume. |
+| Slow or restarting pods | Compare CPU use with the fraction of time all runnable tasks were stalled. Check memory against the container limit and recent OOM events. These panels cover game, proxy and database containers and omit source samples 90 seconds old or older. |
 | Problems after rollout | Compare Public release with the releases serving requests and sockets. Open sockets count connections, including spectators and extra tabs. |
 | Database size grows | Compare **Database size** with **Storage by game table** to see which tables account for the growth. Table sizes include indexes and large values. Expired data may leave reusable pages allocated. |
 | Low disk space or stale backups | Check PostgreSQL disk available and Time since verified backup. Disk samples expire after 15 minutes. |
 
 Every five minutes after cleanup, each instrumented replica reads PostgreSQL file sizes. `trace7_postgres_bytes` uses a fixed set of component labels for the database and game tables. Take the maximum by component because the pods share a database. Samples older than ten minutes drop out of the exporter. The panels also exclude replica series with no scrape in the last 90 seconds. Database size excludes WAL and backups. Use **PostgreSQL disk available** to see how much space is left for writes.
 
-HTTP errors turn amber at 1% and red at 5%. Disk free turns amber below 20% and red below 10%. Home Assistant sends push notifications for sustained critical conditions. The [critical notifications runbook](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#critical-notifications) lists the paging thresholds and delivery settings.
+The five-minute HTTP error percentage excludes health checks so probes cannot dilute player traffic. It includes 5xx responses and aborted requests, turns amber at 1% and red at 5%, and stays blank without traffic. The long-term HTTP rollups include probes. Disk free turns amber below 20% and red below 10%. Home Assistant sends push notifications for sustained critical conditions. The [critical notifications runbook](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#critical-notifications) lists the paging thresholds and delivery settings.
+
+### Live play
+
+- `trace7_websocket_upgrades_total` counts accepted and refused handshakes that reach the server. Capacity means all pending hello slots were occupied. Protocol includes interrupted handshakes. `trace7_websocket_closes_total` assigns one reason per accepted connection. Local limits and timeouts take priority over the observed close class. Close capacity refers to the per-socket or process frame limit. The server exports neither raw codes nor close text.
+- Each replica runs a single queue. The rate of `trace7_queue_busy_seconds_total` gives the fraction of wall time spent on commands, bots, cluster updates, presence or maintenance. It includes in-flight work and database waits. A bot's pacing timer runs outside the queue. `trace7_queue_waiting` excludes the running job and can miss short bursts.
+- `trace7_queue_errors_total` counts exceptions reaching the shared error handler. Commands and bot moves that handle their own failures appear in command outcomes and AI pauses instead.
 
 The final section uses long-term, five-minute service rollups. All other panels, including gameplay, depend on raw Prometheus retention.
 
@@ -31,10 +41,17 @@ The final section uses long-term, five-minute service rollups. All other panels,
 | Faction win rate | Corp wins divided by non-conceded finishes with both factions known. Skirmish pools difficulties and AI seats. Multiplayer has its own rows. |
 | Decisions and runs | Committed choices and run outcomes, including branches later rewound. Multiple choices can belong to a single click action. Remotes share one category. |
 | Match time and rounds | Wall time through first finish, including time offline, and Corp turns begun. Both include concessions. |
-| AI workload | Time spent choosing a move, including attempts that never commit. Excludes scripted openings, Adaptive's evaluation of the human, pacing, queue wait and storage. Pauses can also come from quota or database failures. |
+| AI workload | `trace7_ai_attempts_total` counts unscripted choices, including attempts that never commit. The separate think-time histogram excludes Adaptive's evaluation of the human, pacing, queue wait and storage. Pauses can also come from quota or database failures. |
+| First endings | Heist distinguishes project scored, job complete, bonus secured and lockdown. Older builds grouped these under alternate. |
 | Adaptive tiers | Number of decisions at each effective tier. Higher is stronger. A long game can contribute more decisions and span multiple tiers. |
 
 Production win rates reflect the people, decks and formats actually played. Player skill, repeated games by one player, rewinds, early concessions and small samples can all affect them. Use controlled self-play to investigate a suspected imbalance.
+
+### Save recovery
+
+`trace7_restores_total` counts live engine requests, including repeated reads, rewinds and attempts inside rolled-back transactions. One command may request the engine several times. A cached request reuses the exact head. Incremental recovery loads missing moves from a cached parent. Cold recovery starts at the opening. A successful cold retry after incremental verification fails counts once as fallback.
+
+Invalid covers failed verification and release incompatibility. Error covers unexpected exceptions. Neither outcome establishes data loss. `trace7_restore_duration_seconds` times only successful rebuilds, including the failed incremental work on a fallback. Exact cache hits stay out of the percentile.
 
 ### Missing data and estimates
 
@@ -44,10 +61,11 @@ Counts use Prometheus [`increase`](https://prometheus.io/docs/prometheus/latest/
 
 ## Verify after rollout
 
-Dashboard publication and game deployment run independently. A dashboard receipt confirms that Grafana serves the definitions. To check data flow, select a window covering the new release.
+Dashboard publication and game deployment run independently. A dashboard receipt confirms that Grafana serves the definitions. Update the [raw scrape](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/kubernetes/apps/prometheus/raw-prometheus.yml) before the [collector](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/kubernetes/otel-collector.yaml). Both filter metric names and labels. Size the scrape for overlapping releases because exceeding a scrape limit drops the entire response. Select a window covering the new release.
 
-1. Confirm the serving release and fresh connection samples in Service health.
+1. Confirm the serving release, fresh connection samples and green Gameplay feed in Service health. Check upgrades and closes around a reconnect, and queue occupancy during play.
 2. In Gameplay and AI, select that release. After a few scrapes, start a skirmish, play a few turns and finish it. Check for a start, choices, AI timing and a first finish. Conceding should only add to the concession column in the AI results table.
-3. If the release is visible but no gameplay data arrives, inspect `trace7_matches_started_total{job="trace7-game",cluster="trace7-production"}` in Explore. Check that the collector forwards the new instruments and the `service_version` label.
+3. Reopen an active save and check Restore attempts. A warm replica can report only cache hits. A first rebuild needs another observation after the initial sample to show latency.
+4. If the release is visible but no gameplay data arrives, inspect `trace7_matches_started_total{job="trace7-game",cluster="trace7-production"}` in Explore. Check both allowlists and the `service_version` label.
 
-The [dashboard definitions](dashboards/) are the source of truth. Each results table uses one instant query and Grafana’s [Grouping to matrix](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/query-transform-data/transform-data/#grouping-to-matrix) transformation. Keep one numeric value per row and column pair when editing a table.
+The [dashboard definitions](dashboards/) are the source of truth. The provisioner accepts two dashboards with at most 48 panels each, including rows. Service health uses all 48. Each results table uses one instant query and Grafana’s [Grouping to matrix](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/query-transform-data/transform-data/#grouping-to-matrix) transformation. Keep one numeric value per row and column pair when editing a table.

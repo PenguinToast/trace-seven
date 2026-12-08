@@ -21,7 +21,7 @@ import { adminSnapshot } from './server/adminPlayback.ts'
 import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
-import { createTelemetry, type CommandKind, type CommandOutcome } from './server/telemetry.ts'
+import { createTelemetry, type CommandKind, type CommandOutcome, type QueueWork } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
 import { chatLines, postLobbyChat, readLobbyChat, spectatorChatEnabled } from './server/chat.ts'
@@ -244,8 +244,8 @@ async function spectatorRoomChanged(room: string, seatedOwner?: string) {
   await cluster.audience.update(connections.values(), seated)
 }
 let tail = Promise.resolve()
-function enqueue(fn: () => Promise<void>) {
-  if (!stopping) tail = tail.then(fn).catch(report)
+function enqueue(work: QueueWork, fn: () => Promise<void>) {
+  if (!stopping) tail = tail.then(telemetry.queued(work, fn)).catch(report)
 }
 function schedule(m: Match, prev: Head) {
   if (m.room || m.winner || timers.has(m.id) || store.botErrors.has(m.id)) return
@@ -255,7 +255,7 @@ function schedule(m: Match, prev: Head) {
   if (!player || prev.frame[s].decision !== s) return
   const pace = opponentDelay(player.speed, m.revision, prev.frame[human])
   timers.add(m.id)
-  setTimeout(() => enqueue(() => playBot(m, s)), Number(process.env.AI_DELAY ?? pace))
+  setTimeout(() => enqueue('bot', () => playBot(m, s)), Number(process.env.AI_DELAY ?? pace))
 }
 
 async function playBot(scheduled: Match, side: Side) {
@@ -461,7 +461,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
 
 const cluster = await clusterEvents(db, change => {
   if (!connections.size) return
-  enqueue(async () => {
+  enqueue('cluster', async () => {
     if (change.audienceEvent) {
       const { room, match } = change.audienceEvent
       const event = change.sync ? undefined : change.audienceEvent
@@ -481,18 +481,18 @@ const cluster = await clusterEvents(db, change => {
 // PostgreSQL releases the presence locks of a crashed pod, even though the
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
 const presenceCheck = setInterval(() => {
-  if (connections.size && trackedRoomOwners.length) enqueue(refreshPresence)
-  enqueue(cluster.audience.prune)
+  if (connections.size && trackedRoomOwners.length) enqueue('presence', refreshPresence)
+  enqueue('presence', cluster.audience.prune)
 }, 10000).unref()
 let release: ReleaseInfo
 const stopListening = await listen(port, {
   async onBound() { release = await servingRelease(multiActive ? db : undefined) },
-  http: auth.http, enqueue, message, telemetry,
+  http: auth.http, enqueue: fn => enqueue('command', fn), message, telemetry,
   authenticated: ws => connections.has(ws),
   close(ws) {
     const player = connections.get(ws)
     if (!connections.delete(ws)) return
-    enqueue(async () => {
+    enqueue('presence', async () => {
       if (player?.following || player?.spectatorRoom) await cluster.audience.update(connections.values())
       await cluster.leave(ws)
       if (player?.user) await refreshPresence()
@@ -502,13 +502,13 @@ const stopListening = await listen(port, {
 
 // Share the serialized game connection but let live decisions run between batches.
 function sweep(after?: string) {
-  enqueue(async () => {
+  enqueue('maintenance', async () => {
     const next = await store.write(() => sweepReplays(db, after))
     if (next) sweep(next)
   })
 }
 function sweepTemporary() {
-  enqueue(async () => {
+  enqueue('maintenance', async () => {
     if (await store.write(() => sweepTransient(db))) sweepTemporary()
     else if (telemetry.storage) telemetry.storage(await storageUsage(db))
   })

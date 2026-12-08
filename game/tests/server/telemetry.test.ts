@@ -4,7 +4,7 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { AggregationTemporality, DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
-import { createTelemetry, type HttpRoute } from '../../server/telemetry.ts'
+import { createTelemetry, type CloseReason, type HttpRoute } from '../../server/telemetry.ts'
 
 test('the OTLP batch uses bounded labels, per-pod identity and cumulative second buckets', async t => {
   const batches: ResourceMetrics[] = []
@@ -21,13 +21,21 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   telemetry.http('GET', 'api', 200, 15)
   telemetry.http('test-secret', '/account?token=test-secret' as HttpRoute, 0, 10)
   telemetry.http('GET', 'health', 200, NaN)
-  telemetry.socketOpened()
-  telemetry.socketOpened()
-  telemetry.socketClosed()
+  telemetry.socketUpgrade('origin')
+  telemetry.socketUpgrade('accepted')
+  telemetry.socketUpgrade('accepted')
+  telemetry.socketUpgrade('accepted')
+  telemetry.socketClosed('capacity')
+  telemetry.socketClosed('test-secret' as CloseReason)
   telemetry.storage!({ bytes: 9000, sizes: { steps: 8123, receipts: 0, accounts: null, 'test-secret': 7 } })
   telemetry.queueWait(25)
   telemetry.command('write', 'ok', 550)
   telemetry.command('write', 'ok', 150)
+  // A failed maintenance job must propagate to the queue's normal handler.
+  // The next job is waiting and has consumed no queue time yet.
+  const failed = telemetry.queued('maintenance', async () => { throw Error('test-secret') })
+  telemetry.queued('bot', async () => {})
+  await assert.rejects(failed(), /test-secret/)
   await telemetry.shutdown()
   await telemetry.shutdown()
 
@@ -58,9 +66,26 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
     { method: 'other', route: 'other', status_class: 'aborted' })
   const sockets = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_connections')
   assert.equal(sockets?.dataPoints[0].value, 1)
+  const upgrades = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_upgrades_total')
+  assert.ok(upgrades?.dataPointType === DataPointType.SUM)
+  assert.equal(upgrades.dataPoints.find(p => p.attributes.outcome === 'accepted')?.value, 3)
+  assert.equal(upgrades.dataPoints.find(p => p.attributes.outcome === 'origin')?.value, 1)
+  const closes = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_closes_total')
+  assert.ok(closes?.dataPointType === DataPointType.SUM)
+  assert.equal(closes.dataPoints.find(p => p.attributes.reason === 'capacity')?.value, 1)
+  assert.equal(closes.dataPoints.find(p => p.attributes.reason === 'other')?.value, 1)
+  assert.equal(closes.dataPoints.find(p => p.attributes.reason === 'heartbeat_timeout')?.value, 0)
   const queue = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_queue_wait_seconds')
   assert.ok(queue?.dataPointType === DataPointType.HISTOGRAM)
   assert.equal(queue.dataPoints[0].value.sum, 0.025)
+  assert.equal(metrics.find(m => m.descriptor.name === 'trace7_queue_waiting')?.dataPoints[0].value, 1)
+  const busy = metrics.find(m => m.descriptor.name === 'trace7_queue_busy_seconds_total')
+  assert.ok(busy?.dataPointType === DataPointType.SUM)
+  assert.equal(busy.dataPoints.find(p => p.attributes.work === 'bot')?.value, 0)
+  assert.ok(busy.dataPoints.some(p => p.attributes.work === 'maintenance' && p.value > 0))
+  const errors = metrics.find(m => m.descriptor.name === 'trace7_queue_errors_total')
+  assert.ok(errors?.dataPointType === DataPointType.SUM)
+  assert.deepEqual(errors.dataPoints.filter(p => p.value).map(p => p.attributes.work), ['maintenance'])
   const command = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_command_duration_seconds')
   assert.ok(command?.dataPointType === DataPointType.HISTOGRAM)
   assert.equal(command.aggregationTemporality, AggregationTemporality.CUMULATIVE)

@@ -709,8 +709,8 @@ The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. T
 
 | Dashboard | Definition | Coverage |
 | --- | --- | --- |
-| [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, rollout, HTTP, WebSocket commands and queues, PostgreSQL and backups |
-| [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers and errors |
+| [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, rollout, HTTP, WebSocket admission and disconnects, queue load, container pressure, PostgreSQL and backups |
+| [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers, errors and save recovery |
 
 Edit these JSON files to change a panel or its Prometheus query. Preserve each dashboard's `uid` so bookmarks keep working. The raw and long-term Prometheus datasource UIDs are `trace7-prometheus` and `trace7-prometheus-longterm`.
 
@@ -722,9 +722,9 @@ Set `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` to the collector's full `/v1/metrics` 
 
 The game records HTTP duration by route group, method and status class, plus open WebSockets, command queue wait and command duration by operation category and outcome. Use the queue histogram to distinguish a slow command from time spent waiting behind earlier work. The socket gauge counts connections, so a player with two tabs can appear twice. Metrics use fixed categories and omit player identifiers, request URLs, OAuth parameters and command contents.
 
-Game counters record activity after the database commits. Balance panels count only the first result and separate concessions from played outcomes. Timings for AI decisions exclude scripted choices and animation delays. See the [monitoring guide](monitoring/README.md) for panel definitions, sampling limits and rollout checks.
+Match activity counts after the database commits. Balance panels count only the first result and separate concessions from played outcomes. AI and restore attempts include work that never commits. Timings for AI decisions exclude scripted choices and animation delays. See the [monitoring guide](monitoring/README.md) for panel definitions, sampling limits and rollout checks.
 
-Home Prometheus initiates the scrape through the firewalled DOKS API using a dedicated read-only identity for the collector's metrics Service. The home infrastructure project manages the collector, scrape jobs, Grafana, its private route and its datasources.
+Home Prometheus initiates the scrape through the firewalled DOKS API using a dedicated read-only identity for the collector's metrics Service. When adding instruments or labels, update both the raw Prometheus and collector allowlists in the [home infrastructure project](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#where-samples-come-from). A successful scrape can still omit filtered series.
 
 ### Registry retention
 
