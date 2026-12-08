@@ -229,17 +229,17 @@ This build reads and writes only v3 positions. A fresh database needs no recordi
 
 ### Rollback
 
-Release 183 (`1dba96b2`) is the first compatible fallback for the converted database. During a rolling update each replica still identifies itself as a v3 reader on the PostgreSQL session holding its shared maintenance lease. This keeps a concurrent release 183 replica from starting games in v2. Remove this marker once all serving and rollback builds write only v3.
+The live database requires release 184 or later. These builds always write v3. Release 183 can start new games in v2 when it sees a replica without the old reader marker. Use it only for the [offline conversion](#upgrading-stored-recordings). All serving replicas still hold the shared PostgreSQL maintenance lock.
 
 The current server checks the saved position and pending rules in either direction across releases. Release numbers order deployments. A compatible rollback may advance the match using its installed rules, including any older behavior for unresolved effects. During overlap, either replica can handle a move. Run the [save preflight](#checking-an-update) on the target build and drain the outgoing build promptly when changing rules.
 
-Releases 183 and 184 still reject a different build’s games when the stored `rulesRelease` exceeds their own number. This field disappears on the next save by the current server. Untouched matches advanced on 184 can still trigger the original 183 guard. Prefer 184 for the first rollback, or republish compatible code with a fresh number if the target’s preflight rejects a higher number. Never point a pre-183 server at a v3 database.
+Release 184 accepts saves without a release number. A rollback to 184 can add `rulesRelease` again. Newer releases ignore that field.
 
 ### Production conversion scope · December 7, 2026
 
 Release 183 converted all 22,547 retained positions across 322 games after a successful test restore. The 751 already pruned rows stayed empty. The combined size of frames, input keys and indexed captions fell from 77,647,940 to 19,381,384 bytes. This measures payloads only. PostgreSQL can reuse freed space after vacuum.
 
-All 87 live games and 216 finished games with eligible rewinds passed preflight. The remaining 19 games had no available rewind. The rehearsal checked 20,398 eligible ancestors. After conversion 141 of the 303 playable branches would issue fresh choice keys at one or more positions. No game was blocked or reduced to playback only. A second full scan found no remaining conversions or invalid positions.
+All 87 live games and 216 finished games with eligible rewinds passed preflight. The remaining 19 games had no available rewind. The rehearsal checked 20,398 eligible ancestors. After conversion 141 of the 303 playable branches would issue fresh choice keys at one or more positions. No game was blocked or reduced to playback only. A second full scan found no remaining conversions or invalid positions. Once 184 became the rollback build, we removed `rulesRelease` from all 322 match headers without reordering deck keys or rewriting recorded positions.
 
 ## Compression
 

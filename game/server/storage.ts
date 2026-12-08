@@ -40,9 +40,6 @@ export async function openReplica() {
   if (!publicOrigin) throw Error('A replicated game requires PUBLIC_ORIGIN')
   const { db } = await connect()
   try {
-    // Release 183 will write v2 deals if a concurrent schema lease lacks
-    // this marker. Take it first until 183 leaves the rollback window.
-    await db.query("SELECT pg_advisory_lock_shared(hashtext('netrunner-recording-v3'), hashtext(current_schema()))")
     const { rows } = await db.query('SELECT pg_try_advisory_lock_shared(' + schemaLock + ') AS acquired')
     if (!rows[0].acquired) throw Error('An exclusive Netrunner writer or migration is still active')
     await verifyRuntimeSchema(db)
