@@ -78,6 +78,11 @@ test('one opening plus one delta per move preserves every perspective across res
   let base: ArchiveBase | undefined
   t.mock.method(Match.prototype, 'resume', () => assert.fail('v3 ran a historical input'))
   t.mock.method(Match.prototype, 'record', () => assert.fail('v3 generated a recovery input'))
+  const apply = Match.prototype.apply
+  t.mock.method(Match.prototype, 'apply', function(this: Match, ...args: Parameters<typeof apply>) {
+    if (this !== oracle) assert.throws(() => this.recoveryDigest(), /Missing v2 answer history/)
+    return apply.apply(this, args)
+  })
   for (let i = 0; ; i++) {
     const frame = oracle.frame(false)
     positions.push(frame)

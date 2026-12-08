@@ -1,10 +1,10 @@
-import { choiceText, lycianSets } from '../../engine/gameplayMessages.ts'
+import { choiceText, primaryIceSets } from '../../engine/gameplayMessages.ts'
 import { recordedChoice } from '../../engine/legacyMessages.ts'
 import type { Translate } from './messages.ts'
 
 export { recordedChoice }
 const subtypeLists = new Map<string, readonly string[]>()
-for (const types of lycianSets) subtypeLists.set(types.join(', '), types)
+for (const types of primaryIceSets) subtypeLists.set(types.join(', '), types)
 
 // A menu may put the choice between a source and an explanation. Resolve
 // it before a generic capture treats the list as an opaque card name.

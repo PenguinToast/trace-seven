@@ -322,7 +322,7 @@ test('a suspended Piranhas rez requires the quote and the additional cost before
   assert.throws(() => restorePosition(missingOwner, table), /rez funding/)
   const wrongPrice = structuredClone(base)
   wrongPrice.state.engine!.resolution.active![0].progress!.cost = 4
-  assert.throws(() => restorePosition(wrongPrice, table), /rez funding/)
+  assert.throws(() => restorePosition(wrongPrice, table), /rez progress/)
 
   const restored = restorePosition(base, table)
   assert.equal(restored.corp.badPub, 0)
@@ -441,6 +441,52 @@ test('a compound arrow needs exactly one matching printed ability under the actu
     game.decisionState().active.splice(1, 1)
     assert.throws(() => opening(game), /subroutine/, id)
   }
+})
+
+test('a copied Týr arrow cannot acquire a different trash choice or turn optional', t => {
+  const g = deal(table)
+  const ice = live(g, 'palisade', 'rd')
+  const origin = live(g, 'tyr', 'hq')
+  const breaker = install(g, 'cleaver')
+  g.active = 'runner'
+  g.run = createRun('rd', { ice, phase: 'encounter-ice', position: 1 })
+  const arrow = g.subs(origin)[1]
+  const target = g.fireSub(ice, arrow).next()
+  assert.ok(!target.done)
+  Reflect.set(g, 'current', target.value)
+  g.transcript.endStep()
+  const base = opening(g)
+  const { choice, selection } = base.state.engine!.resolution
+  assert.deepEqual(choice, { mechanic: 'ice', choose: 'trash-runner-card', cardType: 'any' })
+  assert.deepEqual(Object.keys(selection!), ['subject'])
+  // All of these choices can pick Cleaver. A matching menu alone cannot
+  // tell us whether an old offer can safely finish this arrow.
+  for (const replacement of [
+    { card: 'ballista', choose: 'trash-runner-card' },
+    { ...choice, cardType: 'program' },
+  ]) {
+    const wrong = structuredClone(base)
+    wrong.state.engine!.resolution.choice = replacement
+    assert.throws(() => restorePosition(wrong, table), /tyr progress/)
+    const game = restorePosition(base, table)
+    game.decisionState().choice = replacement
+    assert.throws(() => opening(game), /tyr progress/)
+  }
+  const optional = structuredClone(base)
+  optional.state.engine!.resolution.selection!.optional = true
+  assert.throws(() => restorePosition(optional, table), /Invalid/)
+  Object.assign(g.decisionState().selection, { optional: true })
+  assert.throws(() => opening(g), /Invalid/)
+
+  t.mock.method(arrow, 'effect', () => assert.fail('restarted the copied subroutine'))
+  const restored = restorePosition(base, table)
+  const before = restored.corp.credits
+  const decision: Decision = Reflect.get(restored, 'current')
+  assert.deepEqual(decision.options.map(o => o.card), [breaker.uid])
+  assert.ok(answerQuestion(decision, 0).done)
+  assert.equal(restored.runner.discard.at(-1)?.uid, breaker.uid)
+  assert.equal(restored.corp.credits, before + 3)
+  assert.equal(restored.cascades.project()![0].ice.id, ice.id)
 })
 
 test('Mycoweb can fire Týr during its own subroutine, with both rows settling once', () => {

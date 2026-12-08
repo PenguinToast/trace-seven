@@ -2,7 +2,7 @@ import { pickGroup } from './selection.ts'
 import { reply, ask, domainQuestion, mechanic, publish } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
-import { printed } from '../../pieces.ts'
+import { printed, reverseIdentity } from '../../pieces.ts'
 import { centralIds as central, other } from '../../state.ts'
 import type { Side } from '../../../types.ts'
 import { amounts, choiceValue, choosePrints, orderAs, promptFields, registry } from '../../api.ts'
@@ -92,7 +92,7 @@ export function cultivateSteps(count: number, trashed?: string, added?: string) 
 // Order and revealed cards are facts. The printed ability determines how
 // they are presented, when the ordering ends and when to move the cards.
 export function defineRDOrder(
-  card: 'federal_fundraising' | 'cataloguer' | 'knowledge_seeker' | 'cultivate',
+  card: string,
   side: Side, rule: ArrangementRule = {},
 ) {
   const unplaced = ({ top, order }: Arrangement) => top.filter(p => !order.includes(p))
@@ -191,7 +191,7 @@ function* commitPsi(data: Psi, bid: number): Flow {
   bids.runner = bid
   g.disclose()
   return yield* psiGame.resolve({ g, p: psiSource(data), copiedFrom, outerBids, paid: 'neither' },
-    g.fund(C, bids.corp, { receipt: 'psi' }))
+    g.fund(C, bids.corp, { purpose: 'psi' }))
 }
 
 // Keep the current bids in one place, including during payment reactions.
@@ -201,7 +201,7 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
   const { corp, runner } = g.sealedBids!
   if (data.paid === 'neither') throw Error('Missing Corp bid payment')
   if (data.paid === 'corp') return yield* psiGame.resolve(data,
-    g.fund(R, runner!, { receipt: 'psi' }))
+    g.fund(R, runner!, { purpose: 'psi' }))
   g.sealedBids = data.outerBids
   const rule = registry[copiedFrom ?? p.id].psi!
   const effectMessage = corp === runner ? rule.match : rule.differ
@@ -313,12 +313,26 @@ export function defineModes(id: string, event: CardModes['event'], build: CardMo
 }
 
 function modeChoices({ g, p, copiedFrom, taken, count }: ModeOrder) {
-  const { build, repeatAfterFirst, first, optional } = registry[copiedFrom ?? p.id].modes!
+  const rule = registry[copiedFrom ?? p.id]?.modes
+  if (!rule?.build) throw Error('Invalid saved printed modes')
+  const { build, repeatAfterFirst, first, optional } = rule
   const choices = build(g, p)
   const modes = Object.keys(choices)
   const available = modes.filter(mode => repeatAfterFirst || !taken.includes(mode))
   const limit = repeatAfterFirst ? count : Math.min(count, modes.length)
   return { choices, modes, available, limit, step: taken.length + 1, repeatAfterFirst, first, optional: optional?.(count) }
+}
+
+// Both the open choice and an interrupted benefit use the same printed
+// names and limit as live play. Only a benefit can occupy the last slot.
+export function checkModes(order: ModeOrder, resolving: boolean) {
+  const { taken } = order
+  const { choices, limit, repeatAfterFirst } = modeChoices(order)
+  if (taken.length > limit || (resolving ? !taken.length : taken.length === limit) ||
+      taken.some(mode => !Object.hasOwn(choices, mode)) ||
+      (!repeatAfterFirst && new Set(taken).size !== taken.length))
+    throw Error('Invalid saved chosen modes')
+  return choices
 }
 
 function modeMenu(order: ModeOrder): Decision {
@@ -378,10 +392,9 @@ const modes = mechanic('card-modes', function* (order: ModeOrder): Flow {
   const { repeatAfterFirst } = registry[order.copiedFrom ?? order.p.id].modes!
   if (repeatAfterFirst && order.taken.length === 1) order.count += repeatAfterFirst(order.g)
   if (order.taken.length < order.count) return yield* chooseMode(order)
-}, (child, { g, p, copiedFrom, taken }) => {
-  const current = taken.at(-1)
-  const modes = registry[copiedFrom ?? p.id]?.modes
-  return !!current && !!modes?.build(g, p)[current]?.during?.(child)
+}, (child, order) => {
+  const choices = checkModes(order, true)
+  return !!choices[order.taken.at(-1)!].during?.(child)
 })
 
 export const draw = (side: Side, n: number): Effect =>
@@ -605,13 +618,11 @@ export const charge = chargeCard(true)
 export const chargeOne = chargeCard(false)
 
 export const link = (g: Game) =>
-  g.runner.identity.card.link +
-  g.mod('link', undefined, R) +
-  (g.runner.identity.id === 'hoshiko_shiro_untold_protagonist' && g.runner.identity.marks.face ? 1 : 0)
+  (reverseIdentity(g.runner.identity) ?? g.runner.identity.card).link + g.mod('link', undefined, R)
 
 // A source can have several traces, including two with the same base.
 // The stakes stay fixed even when the Runner encounters a copied subroutine.
-export type TraceOrigin = { print: 'winchester'; arrow: 1 | 2 | 3 } | { print: 'trebuchet'; arrow: 2 } | { print: 'scapenet' }
+export type TraceOrigin = { print: string; arrow: number } | { print: string }
 type TraceSource = { g: Game; p: Piece; origin: TraceOrigin }
 export type Trace = TraceSource & { base: number; corp?: number }
 export type ActiveTrace = TraceSource | (Trace & { corp: number; runner?: number })
@@ -658,8 +669,8 @@ function* spendTrace(data: Trace): Flow {
 
 function* commitTrace(data: Trace, bid: number): Flow {
   const { g, corp } = data
-  if (corp === undefined) return yield* tracing.resolve({ ...data, corp: bid }, g.fund(C, bid, { receipt: 'trace' }))
-  return yield* tracing.resolve({ ...data, corp, runner: bid }, g.fund(R, bid, { receipt: 'trace' }))
+  if (corp === undefined) return yield* tracing.resolve({ ...data, corp: bid }, g.fund(C, bid, { purpose: 'trace' }))
+  return yield* tracing.resolve({ ...data, corp, runner: bid }, g.fund(R, bid, { purpose: 'trace' }))
 }
 
 const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {

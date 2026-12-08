@@ -1,8 +1,8 @@
-import { reply, mechanic, domainQuestion, publish } from './effects.ts'
+import { reply, mechanic, domainQuestion, publish, type Owner } from './effects.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Funding, Side } from '../types.ts'
-import { duringRun, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
+import { duringRun, type CostReason, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
 import { def, modifierSources, sub, title } from './pieces.ts'
 import { attribution } from './resources.ts'
@@ -90,14 +90,16 @@ export function* gainFrom(g: Match, source: Piece, n: number): Flow {
     return yield* g.emit('agendaOpCredit', source)
 }
 
-type Payment = Omit<FundingOptions, 'purpose'> & {
-  side: Side
-  amount: number
-  purpose: string
-  causedBy?: Side
-  extraPlayCost?: boolean
-  stealFee?: boolean
-  fees?: Piece[]
+type Payment =
+  | ({ side: Side; amount: number } & FundingOptions)
+  | { side: 'runner'; amount: number; purpose: 'steal' | 'run'; fees: Piece[] }
+  | { side: 'corp'; amount: 1; purpose: 'advance'; target: Piece }
+
+// Bids, fees and ordinary costs all use unrestricted credits. Retain the
+// credit restriction in semantic menu keys so historical offers still match.
+function creditTerms(payment: Payment) {
+  if ('target' in payment) return { purpose: payment.purpose, target: payment.target }
+  return { purpose: '', fees: 'fees' in payment ? payment.fees : undefined }
 }
 
 type Account = { source: 'run' | 'pool' | Piece; total: number; used: number }
@@ -105,9 +107,10 @@ type Account = { source: 'run' | 'pool' | Piece; total: number; used: number }
 // Only the paying seat sees this snapshot. Never put the private handle
 // of a card accessed from HQ or R&D in payment context.
 function funding(g: Match, payment: Payment, accounts: Account[], current: Account): Funding {
-  const { side, amount, purpose, target, fees, stealFee } = payment
+  const { side, amount } = payment
+  const { purpose, target, fees } = creditTerms(payment)
   const cause = g.resources.costMessage(side, purpose, target, fees)
-  const verb = stealFee ? 'Steal cost' : fees ? 'Run cost'
+  const verb = payment.purpose === 'steal' ? 'Steal cost' : fees ? 'Run cost'
     : purpose === 'trash' ? 'Trash' : purpose === 'install' ? 'Install'
     : purpose === 'rez' ? 'Rez' : purpose === 'play' ? 'Play' : undefined
   const reasonMessage = verb ? cause && cause.key !== verb ? L.join([msg(verb), cause]) : msg(verb)
@@ -131,14 +134,15 @@ function funding(g: Match, payment: Payment, accounts: Account[], current: Accou
 // The default spends run credits first, followed by the initiating event,
 // other eligible cards and finally the pool. Manual choices use the same
 // order, and each choice must leave enough to complete the payment.
-type Charge = { g: Match; payment: Payment; advance?: true }
+type Charge = { g: Match; payment: Payment }
 export type Allocation = Charge & {
   assigned: Pick<Account, 'source' | 'used'>[]
   remaining: Account['source'][]
 }
 
 function paymentAccounts({ g, payment }: Charge) {
-  const { side, purpose, target } = payment
+  const { side } = payment
+  const { purpose, target } = creditTerms(payment)
   const accounts: Account[] = []
   const temporary = runCredits(g, side, purpose)
   if (temporary) accounts.push({ source: 'run', total: temporary, used: 0 })
@@ -197,14 +201,26 @@ function allocation(data: Charge | Allocation) {
   return { accounts, owed, available }
 }
 
-export function validateAllocation(data: Allocation) {
+// These costs always belong to the transaction that quoted them. Its
+// own interruption rule checks the target and any already-established price.
+const paymentOwner: Partial<Record<NonNullable<Payment['purpose']>, string>> = {
+  advance: 'basic-action', install: 'installation', play: 'play', rez: 'rez',
+  run: 'run', steal: 'access', trash: 'access',
+}
+
+export function validateAllocation(data: Allocation, owner?: Owner) {
+  const purpose = data.payment.purpose
+  const required = purpose && paymentOwner[purpose]
+  if (required && (!owner || !('mechanic' in owner) || owner.mechanic !== required))
+    throw Error('Invalid ' + purpose + ' funding owner')
   allocation(data)
 }
 
 function fundingMenu(data: Allocation) {
   const { g, payment, assigned } = data
   const { accounts, owed, available } = allocation(data)
-  const { side, purpose, target } = payment
+  const { side } = payment
+  const { purpose, target } = creditTerms(payment)
   const a = accounts[assigned.length]
   const card = typeof a.source === 'string' ? undefined : a.source
   const label = card ? cardName(title(card)) : msg(a.source === 'run' ? 'Run credits' : 'Credit pool')
@@ -227,7 +243,7 @@ function fundingMenu(data: Allocation) {
 // occurrences here too. Collect them in order before granting priority.
 type PendingEvent = 'usedHardware' | 'badPub' | 'spendOutside' | 'spendInstalled'
 
-function paymentMessage(side: Side, reason: FundingOptions['reason'], credits: L.Message, count?: number) {
+function paymentMessage(side: Side, reason: CostReason | { strength: number } | 'run' | 'steal' | undefined, credits: L.Message, count?: number) {
   const clicks = L.clicks(count ?? 0)
   if (typeof reason === 'object') return L.text('Runner pays {credits} for +{n} strength', { credits, n: reason.strength })
   switch (reason) {
@@ -274,12 +290,15 @@ export class Payments {
   }
 
   private spend(g: Match, payment: Payment, accounts: Account[]) {
-    const { side, amount, purpose, target, fees, stealFee, clicks } = payment
+    const { side, amount } = payment
+    const { purpose, target, fees } = creditTerms(payment)
     const cause = g.resources.payment(purpose, target, fees)
     // A card's separate demands need their own receipt. Ordinary plays,
     // installs and rez costs already have an action entry. Keep the total
     // together even when a player allocates it across several accounts.
-    const receipt = !payment.receipt && (!purpose || purpose === 'trash' || purpose === 'ability' || purpose === 'stealth')
+    const receipt = 'fees' in payment || payment.purpose === 'trash' ||
+      (!payment.purpose || payment.purpose === 'cost' || payment.purpose === 'ability' || payment.purpose === 'stealth') &&
+        !payment.receipt
     const funds: L.Message[] = []
     let outside = false, installed = false, companion = false
     for (const { source, used } of accounts) {
@@ -311,12 +330,13 @@ export class Payments {
       }
     }
     if (receipt) {
-      const reason = payment.reason ?? (stealFee ? 'steal' : fees ? 'run' : purpose === 'trash' ? 'trash' : undefined)
+      const reason = 'fees' in payment ? payment.purpose : payment.purpose === 'trash' ? 'trash' :
+        'reason' in payment ? payment.reason : undefined
       const credits = L.credits(amount, purpose === 'stealth')
       const entry = (paid: L.Message, viewer?: Side) =>
         L.lower(L.line(side, 'economy', paid, ...attribution(cause, viewer), ...funds))
-      const paid = paymentMessage(side, reason, credits, clicks)
-      if ((stealFee || purpose === 'trash') && g.privateAccess)
+      const paid = paymentMessage(side, reason, credits, 'clicks' in payment ? payment.clicks : undefined)
+      if ((payment.purpose === 'steal' || purpose === 'trash') && g.privateAccess)
         g.transcript.accessPayment(entry(L.text('Runner pays {credits} on access', { credits })), entry(paid, 'runner'))
       else g.log(entry(paid))
     }
@@ -361,7 +381,7 @@ export class Payments {
   *fund(g: Match, payment: Payment): Flow {
     if (payment.amount <= 0) {
       // A zero bid is a commitment even when no credit leaves the pool.
-      if (payment.receipt === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: 0 })
+      if (payment.purpose === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: 0 })
       return
     }
     return yield* Payments.allocate({ g, payment })
@@ -369,7 +389,7 @@ export class Payments {
 
   *advance(g: Match, target: Piece): Flow {
     const payment: Payment = { side: 'corp', amount: 1, purpose: 'advance', target }
-    return yield* Payments.allocate({ g, payment, advance: true })
+    return yield* Payments.allocate({ g, payment })
   }
 
   private static *allocate(data: Charge | Allocation, answer?: number): Flow {
@@ -391,7 +411,7 @@ export class Payments {
       assigned.push({ source: a.source, used: a.used })
     }
     const debit = Payments.debit(g, payment, accounts)
-    if (!data.advance) return yield* debit
+    if (payment.purpose !== 'advance') return yield* debit
     // The single credit comes from exactly one account. Keep just that
     // source through reactions, so the placement can credit its payer.
     const payer = accounts.find(a => a.used)!.source
@@ -405,16 +425,18 @@ export class Payments {
   private static readonly fundingSource = domainQuestion({ choose: 'funding-source' }, fundingMenu, Payments.allocated)
 
   private static *debit(g: Match, payment: Payment, accounts: Account[]): Flow {
-    const corpEffect = payment.side === 'runner' && payment.causedBy === 'corp'
+    // No ability can intervene between allocation and debit. A restored
+    // allocation runs under the same controller as its enclosing effect.
+    const corpEffect = payment.side === 'runner' && g.effectController === 'corp'
     if (corpEffect) corpDemand(g)
     g.payments.spend(g, payment, accounts)
-    if (payment.receipt === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: payment.amount })
-    const demand = payment.stealFee && !corpEffect
+    if (payment.purpose === 'psi') publish({ kind: 'psi-debit', side: payment.side, amount: payment.amount })
+    const demand = payment.purpose === 'steal' && !corpEffect
     if (g.payments.pending) {
-      if (payment.extraPlayCost) g.payments.playCost = g.payments.outcomes()
+      if (payment.purpose === 'play' && def(payment.target).payExtra) g.payments.playCost = g.payments.outcomes()
       else if (demand) return yield* Payments.stealFee.resolve({ g }, g.payments.settle(g))
-      else if (payment.receipt === 'psi' || payment.receipt === 'trace')
-        return yield* g.payments.settle(g, bidPaymentEvent(payment.receipt, payment.side))
+      else if (payment.purpose === 'psi' || payment.purpose === 'trace')
+        return yield* g.payments.settle(g, bidPaymentEvent(payment.purpose, payment.side))
       else return yield* g.payments.settle(g)
     }
     if (demand) corpDemand(g)

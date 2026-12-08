@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { act } from '../rulings/actionCases.ts'
 import { add, fixture, label, next, options, play, put, rez, use } from '../rulings/rigCases.ts'
 import { registry } from '../../registry.ts'
+import { link } from '../../engine/cards/shared/events.ts'
 
 test('Earth Station changes which server is taxed until the Runner succeeds on HQ', () => {
   const g = fixture('earth_station_sea_headquarters')
@@ -48,6 +49,9 @@ test('Hoshiko flips on access, draws for a credit next turn, and flips back with
   const id = g.runner.identity
   play(g.makeRun('rd'))
   play(g.emit('turnEnd'))
+  assert.equal(link(g), 1)
+  assert.ok(g.subtype(id, 'digital'))
+  assert.ok(!g.subtype(id, 'natural'))
   assert.ok(id.marks.face)
   assert.equal(g.runner.credits, 32)
   g.flags.accessed = 0
@@ -55,6 +59,9 @@ test('Hoshiko flips on access, draws for a credit next turn, and flips back with
   assert.equal(g.runner.hand.length, 1)
   assert.equal(g.runner.credits, 31)
   play(g.emit('turnEnd'))
+  assert.equal(link(g), 0)
+  assert.ok(g.subtype(id, 'natural'))
+  assert.ok(!g.subtype(id, 'digital'))
   assert.ok(!id.marks.face)
 })
 

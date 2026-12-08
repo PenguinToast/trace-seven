@@ -13,6 +13,7 @@ const printed = new WeakMap<Effect[], Subroutine[]>()
 
 export function namedSub(ref: readonly [source: string, instruction: string], sub: Subroutine) {
   if (named.has(sub)) throw Error('Subroutine already named')
+  sub.during ??= sub.effect.during
   named.set(sub, ref)
   return sub
 }
@@ -26,7 +27,7 @@ function printedRows(card: Card, effects: Effect[]) {
   const labels = card.text.split('\n')
     .filter(line => line.startsWith(arrow))
     .map(line => line.slice(arrow.length).trim())
-  const rows = effects.map((effect, i) => ({ label: labels[i] ?? 'Subroutine ' + (i + 1), effect }))
+  const rows = effects.map((effect, i) => ({ label: labels[i] ?? 'Subroutine ' + (i + 1), effect, during: effect.during }))
   printed.set(effects, rows)
   return rows
 }
@@ -73,10 +74,6 @@ export function settleSub(row: EncounterSub, replacement?: Subroutine, noEnd?: n
 export function liveInstruction(row: EncounterSub, replacement?: Subroutine, noEnd?: number) {
   if (row.broken || row.fired) return { instruction: row.settled?.replacement ?? row, noEnd: row.settled?.noEnd }
   return { instruction: replacement ?? row, noEnd }
-}
-
-export function encounterInstruction({ index, sub }: NonNullable<Run['encounterInstruction']>) {
-  return joinMessages([msg('ZATO City Grid lets the Corp trash this ice to fire #{0}', index + 1), msg(sub.label)])
 }
 
 // Preview and resolution consult the same live sources. Never replace the

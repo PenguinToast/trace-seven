@@ -4,7 +4,7 @@ import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { attacked, central, gain, tag, tagUnless, trashRunner } from '../shared/gateway.ts'
-import { eligible, end, lockAccess, net, trash } from '../shared/ice.ts'
+import { arrow, eligible, end, lockAccess, net, trash } from '../shared/ice.ts'
 
 const bran: Effect = function* (g, p) {
   if (p.zone !== 'installed') return
@@ -15,7 +15,7 @@ export const iceCards: Record<string, Definition> = {
   ansel_1_0: {
     iceBreakCost: -1,
     subs: [
-      trash(),
+      trash,
       function* (g, p) {
         return yield* anselInstall({ g, p })
       },
@@ -25,16 +25,17 @@ export const iceCards: Record<string, Definition> = {
   bran_1_0: { subs: [bran, end, end], iceBreakCost: -1 },
   diviner: {
     subs: [
-      risk({ damage: 1, end: 'conditional' }, function* (g, p) {
+      arrow(risk({ damage: 1, end: 'conditional' }, function* (g, p) {
         return yield* divinerRule.resolve({ damage: [], g }, g.damage(1, 'net', p))
-      }),
+      }), child => !!child.card),
     ],
   },
   karuna: {
     subs: [
-      risk({ damage: 2 }, function* (g, p) {
+      arrow(risk({ damage: 2 }, function* (g, p) {
         return yield* karunaRule.resolve({ g, p }, g.damage(2, 'net', p))
-      }),
+      }), child => !!child.card || child.choice === 'jack-out' ||
+        child.mechanic === 'run-interrupt' && Reflect.get(child.selection, 'event') === 'jackOut'),
       net(2),
     ],
   },
@@ -110,14 +111,14 @@ const divinerRule = cardRule('diviner', function* (state: { g: Game; damage: Pie
   const answer = state.damage
   const [lost] = answer
   if ((lost?.card.cost ?? 0) % 2) g.endRun()
-}, child => child.damage, undefined, (state, event) => {
+}, child => child.firing && child.damage, undefined, (state, event) => {
   if (event.kind === 'damage') state.damage = event.cards
 })
 
 const karunaRule = cardRule('karuna', function* ({ g, p }: CardContext): Flow {
     if (!g.run) return
     return yield* leaveKarunaConfirm({ g, p })
-  }, child => child.damage)
+  }, child => child.firing && child.damage)
 
 const leaveKarunaConfirm = ask({ card: 'karuna', choose: 'jack-out' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Jack out before the next subroutine?'), p, 'jackOut'),

@@ -7,7 +7,7 @@ import { registry } from '../../registry.ts'
 import { createRun } from '../../engine/state.ts'
 import { responseKey } from '../../engine/priority.ts'
 import { choiceValue } from '../../engine/api.ts'
-import { runState, stateDigest } from '../../engine/recovery.ts'
+import { runState, stateDigest } from '../../engine/legacy/recovery.ts'
 import { restoreReaction } from '../../engine/reactions.ts'
 
 test('schema 4 mulligans and automatic start windows still reach their original positions', () => {

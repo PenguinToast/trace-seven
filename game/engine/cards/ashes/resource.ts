@@ -397,12 +397,7 @@ const paulesCafeRule = cardRule('paules_cafe', function* ({ g, p, discount }: { 
 
 const dreamnetRule = cardRule('dreamnet', function* ({ g }: { g: Game }): Flow {
     const t = g.runner.identity
-    if (
-      link(g) >= 2 ||
-      g.subtype(t, 'digital') ||
-      (t.id === 'hoshiko_shiro_untold_protagonist' && t.marks.face)
-    )
-      g.gain(R, 1)
+    if (link(g) >= 2 || g.subtype(t, 'digital')) g.gain(R, 1)
   }, { owns: child => child.draw })
 
 const showdownResolveChallengeTarget = ask({ card: 'climactic_showdown', choose: 'protecting-ice-to-trash' },

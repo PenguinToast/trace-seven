@@ -26,6 +26,9 @@ test('every registered decision, ability and mechanic has reviewed recovery cove
   assert.deepEqual(cases.flatMap(c => c.expected.line ?? []).sort(), ['installs', 'psi', 'smc', 'trace', 'tributary', 'tyr', 'warehouse'])
   for (const id of ['tyr', 'tributary', 'self_modifying_code', 'humanoid_resources']) assert.equal(actual.abilities[id], 'history')
   for (const id of ['psi', 'trace', 'encounter', 'subroutine']) assert.equal(actual.mechanics[id], 'history')
+  for (const [id, level] of Object.entries(actual.decisions)) {
+    if (id.startsWith('@ice/trash-runner-card/')) assert.ok(level === 'history' || level === 'match', id)
+  }
   // Any printed progress observed at a nested decision must be exercised
   // through the enclosing match, even when another sample settles it inline.
   for (const [id, level] of Object.entries(actual.abilities)) assert.notEqual(level, 'isolated', id)

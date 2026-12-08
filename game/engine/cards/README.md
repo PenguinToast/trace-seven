@@ -18,6 +18,8 @@ Use the canonical ID, type and set from the [catalog](../../data/cards.json). A 
 
 ## Active card abilities
 
+The [game entry point](../../engine.ts) loads the packs through [registry.ts](../../registry.ts). Core mechanics read installed definitions and [shared indexes](../ruleIndex.ts). Keep print IDs, printed wording and exceptions in the card modules. The core must load without importing a pack.
+
 A player can move to another server at any decision. Register a choice and its answer together with [`ask`](../effects.ts). The offer builder may read the game and project legal options. It must be safe to call repeatedly. Only the answer may mutate the game. Return a final action with `return yield* action`.
 
 When an ability can be interrupted and still has work of its own, give its print one `cardRule`. Describe what has actually happened in the game. For example, [Hansei Review](system_gateway/operation.ts) can stop when the Corp gains credits. After any reactions, the Corp must trash a card from HQ.
@@ -32,6 +34,8 @@ Call `hanseiReviewRule.resolve({ g, p }, gain(10)(g, p))` when the operation tak
 
 - Specify which direct child can interrupt each rule. A predicate checks the interruption. Use `owns` when the print must always enclose that interruption, so removing the owner also fails validation. Add a separate `allows` check when the answer depends on committed progress. A result object describes fields implied by the child. The writer checks and omits those fields and the reader restores them from the child. Keep these checks pure.
 - Two pauses can have the same child and different commitments. [Predictive Planogram](system_gateway/operation.ts) records whether a draw is the last benefit or the first of two. Only the latter can award credits afterward. A draw already interrupted by The Class Act owns its established amount.
+- Declare an interruptible subroutine with [`arrow`](shared/ice.ts) when its direct child has special restrictions. Use the same choice definition to offer and check the interruption. For example, [Týr](ashes/ice.ts) accepts a mandatory trash and awards credits after it finishes. A copy uses the original arrow’s restrictions and the firing ice as its source. The encounter handles the row and firing order.
+- Use the [funding options](../api.ts) for the cost being paid. Keep the amount and allocations with the payment. The enclosing effect supplies the controller at debit. Run and steal fees carry their own payment terms.
 - Keep the identity of an offered copy when the player chooses incrementally. For example, [funding](../payments.ts) preserves zero allocations, the current account and the remaining source order. Never use an index in a fresh list of installed cards to identify an earlier choice.
 - Use a typed union for distinct abilities or commitments. Include the selected copy, installation, paid amount or other facts needed to distinguish them. Avoid a field for a helper name, next instruction or execution step.
 - A child can publish a fact to its direct owner when it commits. [Humanoid Resources](elevation/asset.ts) counts successful installs before their reactions. [Mitosis](borealis/operation.ts) remembers which copies it installed. A triggered install cannot count toward its grandparent.

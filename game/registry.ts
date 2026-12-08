@@ -1,3 +1,4 @@
+import { ruleIndex } from './engine/ruleIndex.ts'
 import { systemPrintings } from './heist/physical.ts'
 import { systemDefinition } from './heist/systemLimits.ts'
 import { encounterData } from './engine/encounterData.ts'
@@ -39,17 +40,6 @@ export const { icePreview, breakerRates } = encounterData(cards, registry)
 const assetsOn = (event: 'turnStart' | 'turnEnd' | 'rez') =>
   Object.keys(registry).filter(id => cards[id].type === 'asset' && registry[id].on?.[event])
 export const assetTriggers = { turnStart: assetsOn('turnStart'), turnEnd: assetsOn('turnEnd'), rez: assetsOn('rez') }
-// Index possible defenses by window, independently of what is installed.
-const defenses = Object.entries(registry).flatMap(([id, d]) =>
-  d.rezBluff ? [{ card: cards[id], ...d.rezBluff }] : [])
-export const rezBluffs = {
-  beforeApproach: defenses.filter(d => d.beforeApproach).map(d => d.card),
-  beforeSteal: defenses.filter(d => d.beforeSteal).map(d => d.card),
-  purge: defenses.filter(d => d.purge).map(d => d.card),
-  atIce: defenses.flatMap(d => d.atIce ? [{ card: d.card, ...d.atIce }] : []),
-  afterDiscard: defenses.flatMap(d => d.afterDiscard ?? []),
-}
+export const { rezBluffs, discardEvents } = ruleIndex()
 export const advanceable = new Set(Object.keys(registry).filter(id => registry[id].advanceable))
 export const supported = new Set(Object.keys(registry))
-// Most checkpoints never need to search either discard pile.
-export const discardEvents = new Set(Object.values(registry).flatMap((d) => d.discardTriggers ?? []))

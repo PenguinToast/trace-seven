@@ -18,7 +18,8 @@ import type { StructuredLog } from '../engine/logMessages.ts'
 import { canViewReplay, maxReplayBytes, replayFormatVersion, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { MovePlan, Side, Frame, View } from '../types.ts'
 import { brief, canRewindFree, matchBacks, privateBoard, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
-import { decode, moveFrom, unpack, type FrameRow, type Recording, type Step } from './recording.ts'
+import { moveFrom } from './legacy/recording.ts'
+import { decode, unpack, type FrameRow, type Recording, type Step } from './recording.ts'
 import { check, Invalid } from './validation.ts'
 
 // Old URLs counted every entry on the selected branch, including changes

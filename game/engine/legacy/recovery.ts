@@ -1,11 +1,14 @@
+// Temporary v2 digest compatibility for conversion, overlap writers and
+// differential tests. None of these projections are used to load v3 state.
 import { createHash } from 'node:crypto'
-import { cards } from '../catalog.ts'
-import { Effects as HeistEffects } from '../heist/effects.ts'
-import type { Decision, Run, Site, Subroutine } from './api.ts'
-import { describeChoice } from './persistentChoices.ts'
-import { EncounterRow, encounterInstruction } from './encounterSubs.ts'
-import { TurnOrder } from './turnOrder.ts'
-import { resolvingTrigger, type Resolving } from './reactions.ts'
+import { cards } from '../../catalog.ts'
+import { Effects as HeistEffects } from '../../heist/effects.ts'
+import type { Decision, Run, Site, Subroutine } from '../api.ts'
+import { describeChoice } from '../persistentChoices.ts'
+import { EncounterRow } from '../encounterSubs.ts'
+import { joinMessages, msg } from '../messages.ts'
+import { TurnOrder } from '../turnOrder.ts'
+import { resolvingTrigger, type Resolving } from '../reactions.ts'
 
 // Most decision fields are instructions for drawing a prompt. Keep the
 // actual selections and costs, independent of their captions. New scalar
@@ -28,10 +31,10 @@ function instruction(sub: Subroutine & { settled?: unknown }) {
   // V2 expanded each instruction into the active encounter row.
   if (sub instanceof EncounterRow) {
     const { instruction, native, broken, fired, by } = sub
-    const { label, ...rule } = instruction
+    const { label, during, ...rule } = instruction
     return { ...rule, native, broken, fired, by }
   }
-  const { label, settled, ...rule } = sub
+  const { label, during, settled, ...rule } = sub
   return rule
 }
 
@@ -64,7 +67,10 @@ export function runState(run: Run, resolving?: Resolving) {
     protectedAccess: run.protectedAccess && { ...run.protectedAccess, source: cards[run.protectedAccess.source].title },
     protectedTitles: run.protectedTitles && new Map([...run.protectedTitles].map(([id, source]) => [id, cards[source].title])),
     wouldEnd: wouldEnd && pendingEnd(wouldEnd),
-    encounterInstruction: declared && encounterInstruction(declared),
+    // The old digest included this exact message, independent of today's wording.
+    encounterInstruction: declared && joinMessages([
+      msg('ZATO City Grid lets the Corp trash this ice to fire #{0}', declared.index + 1), msg(declared.sub.label),
+    ]),
     subs: subs.map(instruction),
     beforeSubs: beforeSubs?.map(instruction),
     gainedSubs: gainedSubs && Object.fromEntries(Object.entries(gainedSubs).map(([id, rows]) => [id, rows.map(instruction)])),

@@ -8,6 +8,7 @@ import { choosePrints, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
 import { actionChange, psi, resolveTrace, type TraceOrigin } from '../shared/events.ts'
 import {
+  arrow,
   adv,
   bounce,
   core,
@@ -24,6 +25,8 @@ import {
   payEnd,
   tag,
   trash,
+  trashProgram,
+  trashHardware,
   trashNonSpecialist,
 } from '../shared/ice.ts'
 
@@ -90,22 +93,28 @@ const reveal: Effect = function* (g, p) {
 const tyrRule = cardRule('tyr', function* ({ g }: CardContext & { arrow: 2 }): Flow {
   g.gain('corp', 3)
 }, (child, state) =>
-  (child.choice === 'trash-runner-card' && child.selection.p === state.p || child.trash) && { arrow: 2 })
+  child.firing && trash.during(child, state.p) && { arrow: 2 })
 
-const chosenDamage: Effect = risk({ damage: 2 }, function* (g, p) {
+const chosenDamage = arrow(risk({ damage: 2 }, function* (g, p) {
   return yield* saisentanRule.resolve({ damage: [], g, p }, g.damage(1, 'net', p))
-})
+}), child => !!child.card)
 
 const winchesterTraces = {
-  1: { consequenceMessage: msg('Trash 1 installed program'), success: trash('program') },
-  2: { consequenceMessage: msg('Trash 1 installed piece of hardware'), success: trash('hardware') },
+  1: { consequenceMessage: msg('Trash 1 installed program'), success: trashProgram },
+  2: { consequenceMessage: msg('Trash 1 installed piece of hardware'), success: trashHardware },
   3: { consequenceMessage: msg('End the run'), success: end },
 }
 const trebuchetTraces = {
   2: { consequenceMessage: msg('Stop the Runner from stealing or trashing Corp cards this run'), success: lockAccess },
 }
-const trace = (origin: TraceOrigin, base: number, rule: TraceRule): Effect =>
-  risk(conditional(rule.success, 'conditional'), resolveTrace(origin, base))
+const trace = (origin: Extract<TraceOrigin, { arrow: number }>, base: number, rule: TraceRule) =>
+  arrow(risk(conditional(rule.success, 'conditional'), resolveTrace(origin, base)), (child, ice) => {
+    if (child.mechanic === 'trace' || child.choice === 'bid' && child.position.choice.contest === 'trace') {
+      const saved = Reflect.get(child.selection, 'origin')
+      return saved?.print === origin.print && saved.arrow === origin.arrow && child.selection.p === ice
+    }
+    return !!rule.success.during?.(child, ice)
+  })
 
 const winchester = [
   namedSub(['winchester', 'trash-program'], {
@@ -178,7 +187,7 @@ export const iceCards: Record<string, Definition> = {
       yield* g.badPublicity(1)
     },
     subs: [
-      trash(),
+      trash,
       trace({ print: 'trebuchet', arrow: 2 }, 6, trebuchetTraces[2]),
     ],
   },
@@ -206,9 +215,9 @@ export const iceCards: Record<string, Definition> = {
     },
     subs: [
       core(2),
-      risk({ trash: true, credit: true }, function* (g, p) {
-        return yield* tyrRule.resolve({ g, p, arrow: 2 }, trash()(g, p))
-      }),
+      arrow(risk({ trash: true, credit: true }, function* (g, p) {
+        return yield* tyrRule.resolve({ g, p, arrow: 2 }, trash(g, p))
+      }), child => !!child.card),
       end,
     ],
   },
@@ -291,7 +300,7 @@ const saisentanRule = cardRule('saisentan', function* (state: Saisentan): Flow {
   const { g, p } = state
   const matched = state.damage.find(q => is(q, chosen(g, p)))
   if (matched) return yield* saisentanRule.resolve({ g, p, matched }, g.damage(1, 'net', p))
-}, child => child.damage, undefined, (state, event) => {
+}, child => child.firing && child.damage, undefined, (state, event) => {
   if (event.kind === 'damage' && 'damage' in state) state.damage = event.cards
 })
 

@@ -162,7 +162,7 @@ test('a split Runner bid settles once after the Corp has paid, across both psi a
     const table: Match = {
       ...match,
       seats: {
-        corp: { ...match.seats.corp, deck: { ...decks['starter-corp'], cards: { [ice]: 20 } } },
+        corp: { ...match.seats.corp, deck: { ...decks['starter-corp'], identity: 'gamenet_where_dreams_are_real', cards: { [ice]: 20 } } },
         runner: { ...match.seats.runner, deck: { ...decks['starter-runner'], cards: { cleaver: 20 } } },
       },
     }
@@ -202,12 +202,12 @@ test('a split Runner bid settles once after the Corp has paid, across both psi a
     }
     const allocation = game.decisionState().selection as Allocation
     const payment = base.state.engine!.resolution.selection!.payment
-    assert.equal(payment.receipt, contest)
+    assert.equal(payment.purpose, contest)
     assert.ok(!Object.hasOwn(payment, 'amount'))
-    for (const alteration of [{ side: 'corp' }, { amount: 1 }, { receipt: 'included' }, { causedBy: 'runner' }]) {
+    for (const alteration of [{ side: 'corp' }, { amount: 1 }, { purpose: 'cost' }, { causedBy: 'runner' }]) {
       const invalid = structuredClone(base)
       Object.assign(invalid.state.engine!.resolution.selection!.payment, alteration)
-      assert.throws(() => restorePosition(invalid, table), /bid funding|duplicate bid|contest funding/)
+      assert.throws(() => restorePosition(invalid, table), /bid funding|duplicate bid|contest funding|progress for \/funding-source/)
     }
     const invalid = structuredClone(base)
     const progress = invalid.state.engine!.resolution.active!.at(-1)!.progress!
@@ -225,8 +225,9 @@ test('a split Runner bid settles once after the Corp has paid, across both psi a
       assert.equal(game.project('corp').funding, undefined)
       assert.ok(!game.project('corp').events?.some(e => e.kind === contest))
       assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 2, 5, 1])
+      // The contest belongs to the Corp. GameNET collects once at debit, including after a cold load.
       act('choice', runCredits)
-      assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 2, 3 + runCredits, 1 - runCredits])
+      assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 1, 3 + runCredits, 1 - runCredits])
       assert.equal(game.project('runner').events?.filter(e => e.kind === contest).length, 1)
       assert.equal(game.sealedBids, undefined)
     }
@@ -244,11 +245,11 @@ test('a split Runner bid settles once after the Corp has paid, across both psi a
     else delete pending.progress!.runner
     assert.throws(() => restorePosition(corrupt, table), /payment reaction/)
     game = restorePosition(interrupted.base, table)
-    assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 2, 4, 0])
+    assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 1, 4, 0])
     const decline = game.project('corp').actions.find(a => a.label === 'No')
     assert.ok(decline)
     game.apply('corp', decline.key)
-    assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 2, 4, 0])
+    assert.deepEqual([game.corp.credits, game.runner.credits, game.run?.credits], [before - 1, 4, 0])
     assert.equal(game.project('runner').events?.filter(e => e.kind === contest).length, 1)
     assert.equal(game.sealedBids, undefined)
   }

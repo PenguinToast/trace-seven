@@ -7,9 +7,9 @@ export const iceKinds = [
   'barrier', 'code gate', 'sentry', 'bioroid', 'ap', 'destroyer',
   'observer', 'harmonic', 'mythic', 'trap', 'tracer',
 ] as const
-export const lycianKinds = ['barrier', 'sentry', 'code gate'] as const
-export const lycianSets = Array.from({ length: (1 << lycianKinds.length) - 1 },
-  (_, i) => lycianKinds.filter((_, bit) => (1 + i) & (1 << bit)))
+export const primaryIceKinds = ['barrier', 'sentry', 'code gate'] as const
+export const primaryIceSets = Array.from({ length: (1 << primaryIceKinds.length) - 1 },
+  (_, i) => primaryIceKinds.filter((_, bit) => (1 + i) & (1 << bit)))
 export const stealthChanges = [2, 3, -3] as const
 export type StealthChange = typeof stealthChanges[number]
 export const pumpCounters = ['power', 'virus'] as const
@@ -19,11 +19,10 @@ export type TrashType = typeof trashTypes[number]
 type IceKind = typeof iceKinds[number]
 export type ChoiceMessage =
   | { kind: 'iceType'; type: IceKind; present: boolean }
-  | { kind: 'iceTypes'; types: readonly (typeof lycianKinds[number])[] }
+  | { kind: 'iceTypes'; types: readonly (typeof primaryIceKinds[number])[] }
   | { kind: 'stealth'; change: StealthChange }
   | { kind: 'counterPump'; type: PumpCounter }
   | { kind: 'placement'; bottom: boolean; card: string }
-  | { kind: 'lampades'; cost: number; compact: boolean }
   | { kind: 'noTarget'; type: TrashType }
 
 // The same functions produce the English labels stored in historical
@@ -38,13 +37,6 @@ export function choiceAsMessage(message: ChoiceMessage): Message {
     case 'noTarget': return msg('Trash 1 installed {0} · No target', msg(message.type))
     case 'placement':
       return msg(message.bottom ? 'Bottom · below {0}' : 'Top · above {0}', cardName(message.card))
-    case 'lampades': {
-      if (message.compact) return msg('Trash · 1 power + {0}₡ stealth', message.cost)
-      const credits = creditMessage(message.cost, 'stealth')
-      const counter = named('{n} power counter', { n: 1 })
-      return joinMessages([named('Trash with {card}', { card: cardName('Lampades') }),
-        named('{counter} and {credits}', { counter, credits })])
-    }
     case 'counterPump':
     case 'stealth': {
       const credits = message.kind === 'stealth' ? creditMessage(1, 'stealth')
@@ -56,8 +48,8 @@ export function choiceAsMessage(message: ChoiceMessage): Message {
   }
 }
 
-export function choiceText(message: ChoiceMessage, t: Translate = formatMessage, name?: (s: string) => string | undefined) {
-  return renderMessage(choiceAsMessage(message), key => t(key), title => name?.(title) ?? title)
+export function choiceText(message: ChoiceMessage | Message, t: Translate = formatMessage, name?: (s: string) => string | undefined) {
+  return renderMessage('key' in message ? message : choiceAsMessage(message), key => t(key), title => name?.(title) ?? title)
 }
 
 export function choiceLabel(message: ChoiceMessage) {

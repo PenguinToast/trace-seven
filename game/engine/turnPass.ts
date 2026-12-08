@@ -4,7 +4,7 @@ import type { Side } from '../types.ts'
 import { sourcePiece, type Game, type Option } from './api.ts'
 import { pricedChoice } from './choices.ts'
 import { def } from './pieces.ts'
-import { newlyFundedDamage } from './cards/shared/runnerTiming.ts'
+import { newlyFundedDamage } from './damageThreats.ts'
 
 export type TurnPasses = Partial<Record<Side, Partial<Record<Side, string>>>>
 

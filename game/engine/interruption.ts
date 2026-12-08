@@ -42,10 +42,10 @@ export class Interruption {
     else if (typeof source === 'object') this.source = source.card
   }
 
-  pays(side?: string, target?: Piece, amount?: number, purpose?: string) {
+  pays(side?: string, target?: Piece, amount?: number, purpose?: Allocation['payment']['purpose']) {
     if (!this.funding) return this.event === 'payment'
     const fee = this.funding
-    return (!side || fee.side === side) && (!target || fee.target === target) &&
+    return (!side || fee.side === side) && (!target || 'target' in fee && fee.target === target) &&
       (amount === undefined || amount === fee.amount) && (!purpose || purpose === fee.purpose)
   }
 
@@ -65,6 +65,7 @@ export class Interruption {
     const owner = this.parent?.owner
     return !owner ? 'action' : 'mechanic' in owner ? owner.mechanic : owner.card
   }
+  get firing() { return !!this.position.active[this.index - 1]?.control?.subroutine }
   get ownChoice() {
     return !this.child && !!this.position.choice.card && this.position.choice.card === this.source?.id
   }
@@ -100,7 +101,7 @@ export class Interruption {
   // In shared printed decisions p is the acting piece. In an install,
   // rez or access transaction p can instead be a different target.
   get identifiesSource() {
-    return !!this.card || !this.child && !!this.position.choice.card ||
+    return !!this.card || !this.child && (!!this.position.choice.card || this.position.choice.mechanic === 'ice') ||
       this.mechanic === 'card-modes' || this.mechanic === 'psi' || this.mechanic === 'trace' ||
       this.choosing('card-mode', 'charge', 'draw', 'move-grid', 'advance-installed-card', 'install',
         'install-corp-card', 'install-top-of-rd', 'place-advancement', 'recycle-card', 'return-to-grip',

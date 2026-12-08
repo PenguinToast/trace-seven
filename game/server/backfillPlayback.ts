@@ -17,10 +17,8 @@ import { historicalMove } from './historicalMove.ts'
 import { promoteDecision } from './promoteReplays.ts'
 import { branchPath } from './history.ts'
 import { playableHistory, type Match } from './model.ts'
-import {
-  checkLegacyOffer, deal, legacyPlaybackOnly, moveFrom, restoreLegacyOrder, restoreOffer, restorePosition,
-  type Move, type Recording,
-} from './recording.ts'
+import { checkLegacyOffer, legacyPlaybackOnly, moveFrom, restoreLegacyOrder } from './legacy/recording.ts'
+import { deal, restoreOffer, restorePosition, type Move, type Recording } from './recording.ts'
 import { runRecordingMaintenance, withRecordingLock } from './recordingMaintenance.ts'
 
 type Row = {

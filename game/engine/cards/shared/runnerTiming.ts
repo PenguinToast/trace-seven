@@ -1,39 +1,8 @@
 import { def, encounterAbility } from '../../pieces.ts'
 import { accessRoots, approachServers } from '../../approach.ts'
 import { needsAccessCredits } from './accessTiming.ts'
-import { registry, type Definition, type Game, type Piece, type SmartContext } from '../../api.ts'
-import { cards } from '../../../catalog.ts'
-
-// The registry is populated after the packs load. Index their public
-// damage conditions once, without inspecting any of the cards in HQ.
-type Threat = NonNullable<Definition['damageThreat']> & { cost: number }
-let threats: Threat[] | undefined
-function damageOperations() {
-  return threats ??= Object.entries(registry).flatMap(([id, d]) =>
-    d.damageThreat ? [{ ...d.damageThreat, cost: cards[id].cost! }] : [])
-}
-
-// Only renew a declined draw or tag removal if the newly funded threat
-// is one this response could address.
-export function newlyFundedDamage(g: Game, before: number, canDraw: boolean) {
-  if (!g.corp.clicks || !g.corp.hand.length || g.corp.credits <= before) return false
-  return damageOperations().some(({ cost, applies, requiresTag, preventCost }) =>
-    before < cost && cost <= g.corp.credits &&
-    (requiresTag ? g.runner.tags > 0 : canDraw) && applies(g) &&
-    (!preventCost || g.money('runner') < preventCost))
-}
-
-// There is no paid window during the operation itself.
-export function damageShortfall(g: Game) {
-  if (g.active !== 'corp' || !g.corp.clicks || !g.corp.hand.length || g.flags.freezePool || g.flags.noSpend)
-    return 0
-  let price = 0
-  for (const { cost, applies, preventCost, requiresTag } of damageOperations()) {
-    if (preventCost && cost <= g.corp.credits && (!requiresTag || g.runner.tags) && applies(g))
-      price = Math.max(price, preventCost)
-  }
-  return price ? Math.max(0, price - g.money('runner')) : 0
-}
+import { registry, type Game, type Piece, type SmartContext } from '../../api.ts'
+export { damageShortfall } from '../../damageThreats.ts'
 
 // Smart passes are visible to both seats. Don't look at facedown ice,
 // unknown accesses or the order of the stack to predict a useful play.

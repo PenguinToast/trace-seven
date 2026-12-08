@@ -4,8 +4,9 @@ import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { choiceLabel, type TrashType } from '../../gameplayMessages.ts'
 import { risk } from '../../encounterData.ts'
-import { forfeit } from '../shared/extras.ts'
+import { forfeit } from '../../agenda.ts'
 import {
+  arrow,
   adv,
   advanceable,
   attacked,
@@ -22,7 +23,8 @@ import {
   selfTrash,
   tag,
   threat,
-  trash,
+  trashProgram,
+  mayTrashTrojan,
   when,
 } from '../shared/ice.ts'
 
@@ -40,16 +42,21 @@ const trashOrEnd = (type: TrashType): Effect =>
     return yield* trashOrEndResolveTarget({ g, p, type })
   })
 
-const resolveOther = (kind: string): Effect =>
-  function* (g, p) {
-    return yield* mycowebChooseSubroutineTarget({ g, p, kind })
-  }
+const resolveOther = (kind: string) => arrow(
+  (g, p) => mycowebChooseSubroutineTarget({ g, p, kind }),
+  (child, ice) => {
+    if (child.choice === 'ice-for-subroutine') return Reflect.get(child.selection, 'kind') === kind
+    if (child.choice === 'subroutine-to-fire') return true
+    const other = Reflect.get(child.selection, 'standaloneIce')
+    return child.mechanic === 'subroutine' && !!other && other !== ice
+  },
+)
 
 export const iceCards: Record<string, Definition> = {
   bumi_1_0: {
     iceBreakCost: -1,
-    rez: when(attacked, trash('trojan', true)),
-    subs: [trash('program'), core()],
+    rez: when(attacked, mayTrashTrojan),
+    subs: [trashProgram, core()],
   },
   scatter_field: {
     strength: (g, p) => (g.servers.find((s) => s.id === p.server)?.ice.length === 1 ? 4 : 0),
@@ -57,12 +64,12 @@ export const iceCards: Record<string, Definition> = {
   },
   empiricist: {
     subs: [
-      function* (g, p) {
+      arrow(function* (g, p) {
         return yield* empiricistRule.resolve({ g, p, arrow: 1 }, g.draw('corp', 1))
-      },
-      risk({ damage: 1, tag: true }, function* (g, p) {
+      }, child => !!child.card || child.choice === 'hq-card-for-top-of-rd'),
+      arrow(risk({ damage: 1, tag: true }, function* (g, p) {
         return yield* empiricistRule.resolve({ g, p, arrow: 2 }, g.damage(1, 'net', p))
-      }),
+      }), child => !!child.card || child.tag),
       net(2),
     ],
   },
@@ -147,6 +154,7 @@ const empiricistRule = cardRule('empiricist', function* ({ g, p, arrow }: CardCo
   if (arrow === 1) return yield* empiricistReturnCardTarget({ g, p })
   return yield* g.tag(1)
 }, child =>
+  !child.firing ? false :
   child.draw ? { arrow: 1 } :
   child.damage ? { arrow: 2 } :
   false)

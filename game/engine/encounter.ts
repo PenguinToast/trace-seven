@@ -169,7 +169,8 @@ function checkFired(child: Interruption, state: Fired) {
   if (!!view !== !!row || view && (view.complete || !view.rows.includes(row!) || row!.status !== 'resolving' ||
       !!view.standalone !== !!standaloneIce)) return false
   const fired = instruction ?? (row as LiveCascadeRow).instruction
-  const ref = (definitions ??= subroutineDefinitions()).get(fired instanceof EncounterRow ? fired.instruction : fired)
+  const rule = fired instanceof EncounterRow ? fired.instruction : fired
+  const ref = (definitions ??= subroutineDefinitions()).get(rule)
   if (!ref) return false
   const [print, arrow] = ref
   const { control } = child.parent
@@ -183,52 +184,13 @@ function checkFired(child: Interruption, state: Fired) {
   if (!control.subroutine || control.side !== 'corp' || typeof source !== 'object' ||
       standaloneIce && source.card !== standaloneIce ||
       view && (view.ice.id !== source.card.id || source.slot && view.ice.uid !== source.slot)) return false
-  if (child.card && (child.card !== print || child.selection.p && child.selection.p !== source.card)) return false
-  if (child.mechanic === 'subroutine') {
-    const nested = child.child!.state as Fired
-    return print === 'mycoweb' && (arrow === 3 || arrow === 4) && !!nested.standaloneIce &&
-      nested.standaloneIce !== source.card
-  }
-  if (child.choice === 'pay-ice-toll')
-    return child.position.choice.card === print && child.position.choice.ordinal === arrow && child.selection.p === source.card
-  if (child.mechanic === 'ice-trash-cost')
-    return print === 'boto' && arrow !== 1 && Reflect.get(child.selection, 'print') === print && child.selection.p === source.card
-  if (child.mechanic === 'trace' || child.choice === 'bid' && child.position.choice.contest === 'trace') {
-    const origin = Reflect.get(child.selection, 'origin')
-    const number = print === 'winchester' ? [null, 'trash-program', 'trash-hardware', 'end-run'].indexOf(String(arrow)) : arrow
-    return origin?.print === print && origin.arrow === number && child.selection.p === source.card
-  }
-
-  // Compound arrows must own their unfinished consequence. A tail effect
-  // can run directly once that obligation has been discharged.
-  const owned = child.card === print
-  const numbered = owned && Reflect.get(child.selection, 'arrow') === arrow
-  switch (print) {
-    case 'tyr': return arrow === 2 ? numbered : arrow === 1 && child.damage
-    case 'tributary':
-      if (arrow === 1) return numbered || child.install ||
-        child.choosing('install-ice-from-hq', 'different-server') && child.selection.p === source.card
-      break
-    case 'empiricist':
-      if (arrow === 1) return numbered || child.choice === 'hq-card-for-top-of-rd' && child.selection.p === source.card
-      if (arrow === 2) return numbered || child.tag
-      break
-    case 'vicsek': return numbered || (arrow === 1 ? child.tag : child.trash)
-    case 'diviner': return arrow === 1 && owned
-    case 'karuna':
-      if (arrow === 1) return owned || child.choice === 'jack-out' && child.selection.p === source.card ||
-        child.mechanic === 'run-interrupt' && Reflect.get(child.selection, 'event') === 'jackOut'
-      break
-    case 'knowledge_seeker': return arrow === 2 && owned && Reflect.get(child.selection, 'action') === 'arrange'
-    case 'stick_and_poke': return owned || child.draw
-    case 'saisentan': return owned
-  }
-  if (child.choice && child.position.choice.card) {
-    if (child.position.choice.card !== print) return false
-    if (child.choice === 'trash-to-continue-run') return Reflect.get(child.selection, 'ice') === source.card
-    return !child.selection.p || child.selection.p === source.card
-  }
-  return !child.card && child.ability
+  // A compound ability belongs to the printed instruction even when
+  // another ice fired it. The physical source is always the firing ice.
+  const owner = child.child ? child.card : child.position.choice.card
+  if (owner && (owner !== print || child.selection.p && child.selection.p !== source.card)) return false
+  if (child.card && 'arrow' in child.selection && child.selection.arrow !== arrow) return false
+  if (rule.during) return rule.during(child, source.card)
+  return !child.card && (!!owner || child.ability)
 }
 
 // Compare open public rows with their private owners in causal order.
@@ -236,19 +198,12 @@ function checkFired(child: Interruption, state: Fired) {
 export function validateFiredParents(game: Match, { active }: Position) {
   const open = game.cascades.pending
   let seen = 0
-  for (const [index, { owner, state }] of active.entries()) {
-    if ('mechanic' in owner) {
-      if (owner.mechanic !== 'subroutine' && owner.mechanic !== 'encounter') continue
-      const { row, standalone, cascade } = state as Fired
-      const resolution = standalone ?? cascade
-      if (resolution && (open[seen++] !== resolution.view || !resolution.matches(row)))
-        throw Error('Invalid firing subroutine order or status')
-    } else if (['tyr', 'tributary', 'empiricist', 'vicsek', 'diviner', 'karuna', 'stick_and_poke', 'saisentan'].includes(owner.card) ||
-        owner.card === 'knowledge_seeker' && Reflect.get(state, 'action') === 'arrange') {
-      const parent = active[index - 1]?.owner
-      if (!parent || !('mechanic' in parent) || parent.mechanic !== 'subroutine')
-        throw Error('Missing firing subroutine')
-    }
+  for (const { owner, state } of active) {
+    if (!('mechanic' in owner) || (owner.mechanic !== 'subroutine' && owner.mechanic !== 'encounter')) continue
+    const { row, standalone, cascade } = state as Fired
+    const resolution = standalone ?? cascade
+    if (resolution && (open[seen++] !== resolution.view || !resolution.matches(row)))
+      throw Error('Invalid firing subroutine order or status')
   }
   if (seen !== open.length) throw Error('Missing firing subroutine')
 }
