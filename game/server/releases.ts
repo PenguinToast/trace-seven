@@ -5,14 +5,12 @@ import { releaseNumber } from '../version.ts'
 
 // Assign a new ID and replace the highlights when publishing player-facing
 // changes. Rebuilding the same edition only adds a build stamp.
-const notesId = 'open-decklists-and-deep-dive'
+const notesId = 'match-log-details'
 const notes: ReleaseNotes = {
-  title: 'Open decklists and Deep Dive',
+  title: 'Match log',
   changes: [
-    'Choose open decklists when creating a room. All Skirmish games use open decklists.',
-    'Select your opponent’s R&D or Stack counter to see their starting list and where known cards are now.',
-    'The Hard Runner can plan runs on all three centrals and save a click for a second access with Deep Dive.',
-    'After a successful run, the Runner can draw cards or save credits to survive the Corp’s response.',
+    'See payments, refunds and card movements together in the match log.',
+    'Select a card you drew to read it again. Your opponent only sees the count.',
   ],
 }
 

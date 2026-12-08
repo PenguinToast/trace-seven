@@ -29,7 +29,7 @@ export function hostArrivals(before: View, after: View, cardArt: Artwork, from: 
   const stops: (() => void)[] = []
   for (const root of next) {
     // One flight per tab, even if an effect hosts a whole group. All
-    // of the cards are already inspectable and in Recent changes.
+    // of the cards are already inspectable and in the match log.
     const row = hostedRows(root).findLast(r => previous.get(r.face.uid) !== r.parent.uid)
     if (!row) continue
     const tab = document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(root.uid) + '"] ~ .hostTab')

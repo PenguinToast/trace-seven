@@ -9,7 +9,7 @@ We set up positions in the engine and played through the animated Chromium table
 - When a card opens a Smart timing window, review the specific ability that caused the pause. Other legal plays are still available. Passing describes the next step, including when you can still jack out. The opponent sees the stage of the run.
 - The Corp sees a shortfall when ice costs too much to rez. A pause at a facedown card can be necessary even with nothing to rez. The Corp gets an explanation. Giving the Runner the same waiting message either way helps preserve the bluff.
 - Program choices show breaker types alongside the current rezzed ice and its strength. A rapid second tap landing on a breaker as the install picker closes offers a review before spending.
-- Secret bids explain the stakes. Once both bids resolve, Recent changes shows both amounts, even for a pair of zeros.
+- Secret bids explain the stakes. Once both bids resolve, the match log shows both amounts, even for a pair of zeros.
 - Access shows the actual location, progress when known, alternative tools, additional costs and restrictions. The Runner can tell a second copy from the previous access. In Archives a missed steal leaves a private explanation without another confirmation. Public access effects can identify the card to the waiting player. Unrevealed R&D titles stay private.
 
 ## When a pause helps
@@ -99,7 +99,7 @@ Jinteki offers [Corp auto-pass for the run](https://github.com/mtgred/netrunner/
 
 - Tether names the action on the rig card and briefly connects it to the ice. It leaves out the trail when either endpoint is offscreen. A matching breaker type is a guide. Strength, costs and special restrictions still matter.
 - Echo keeps the access scan and moves the previous card into a private result for the next access in the same breach. Route adds the destination and pool balance after a known payment. Hosted or temporary credits can make that balance uncertain. A crowded short landscape panel offers **Read** to show the rules.
-- Duet reveals both secret bids with the outcome. On Konjin, the next choice itself explains the extra encounter. ZATO still declares the subroutine before the opportunity to interrupt and the decision to trash the ice. Urtica Cipher and Phật Gioan Baotixita show the counter bonus and any adjustment to damage in the damage cue and Recent changes.
+- Duet reveals both secret bids with the outcome. On Konjin, the next choice itself explains the extra encounter. ZATO still declares the subroutine before the opportunity to interrupt and the decision to trash the ice. Urtica Cipher and Phật Gioan Baotixita show the counter bonus and any adjustment to damage in the damage cue and match log.
 
 The updated walks check the actual payments, the Runner’s view of consecutive copies, and both an equal pair of zero bids and an unequal pair on Adrian Seis. The engine check compares the entire Runner and public views for different secret Corp bids. See [test results](CHECKS.md).
 
@@ -134,4 +134,4 @@ WINDOWS=1 MANUAL=1 node --experimental-strip-types tests/audit/interactionRoutes
 
 The [two-seat sequences](tests/audit/runSequences.mjs) repeat Simulchip into Saci before rez, a Self-modifying Code install during an encounter, a Gourmand trash followed by two costly Bellonas, and both Adrian Seis outcomes. They run at 1440 × 900, 390 × 844 and 568 × 320. The remaining browser paths above were exploratory. [Timing](tests/ui/prioritySteps.test.ts) and [access](tests/engine/decisionMetadata.test.ts) regressions also check the private data sent to each seat.
 
-Long private reveals can still be abbreviated in compact Recent changes. Expand them for the complete text. These checks don't measure player comprehension, cover every combination or simulate network latency.
+Open **Match log** to review the full list of cards in a recent private reveal from the seat that saw it. These checks don't measure player comprehension, cover every combination or simulate network latency.

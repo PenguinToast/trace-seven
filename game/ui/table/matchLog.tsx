@@ -20,9 +20,14 @@ import { useCardArt } from '../cards/artwork.ts'
 import { fullArt, previewTranslation } from '../cards/cardArt.ts'
 import { systemPrintingForId } from '../cards/systemArt.ts'
 import { SystemRules } from '../cards/SystemRules.tsx'
+import { FullChange } from './ChangeFeedback.tsx'
+import { IceCascade } from './Cascade.tsx'
+import { receiptFaces, receiptText } from './feedbackText.ts'
+import { describeChange, type ChangeStep } from './changeSummary.ts'
+import { logReceipts, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { raw: string; event: LogEvent; display: LogPart[]; count: number }
+type Entry = { raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -39,24 +44,37 @@ function systemNames(heist?: Heist) {
   return new Map(ids.map(id => [cards[id].title, id]))
 }
 
-function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, heist?: Heist): Group[] {
+function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], logCount?: number, heist?: Heist): Group[] {
   const systems = systemNames(heist)
   const groups: Group[] = []
   let group: Group = { turn: partial ? undefined : 0, entries: [] }
-  for (const entry of lines) {
+  const receipts = logReceipts(lines, logCount, history)
+  function addReceipts(at: number) {
+    for (const receipt of receipts.get(at) ?? []) {
+      const prev = group.entries.at(-1)
+      if (at && !receipt.standalone && prev && !prev.receipt) prev.receipt = receipt
+      else group.entries.push({
+        raw: '', display: [], count: 1, receipt,
+        event: { kind: 'other', parts: [] },
+      })
+    }
+  }
+  addReceipts(0)
+  for (const [index, entry] of lines.entries()) {
     const { raw, turn, side } = entry
     if (turn !== undefined) {
       if (group.entries.length) groups.push(group)
       group = { turn, side, entries: [] }
     } else {
       const prev = group.entries.at(-1)
-      if (prev?.raw === raw) prev.count++
+      if (prev?.raw === raw && !prev.receipt && !receipts.has(index + 1)) prev.count++
       else {
         const display = displayLog(entry, language, systems)
         const event = { kind: entry.kind, tagChange: entry.tagChange, side, parts: display }
         group.entries.push({ raw, event, display, count: 1 })
       }
     }
+    addReceipts(index + 1)
   }
   if (group.entries.length || group.side) groups.push(group)
   return groups
@@ -110,7 +128,7 @@ const Entries = memo(function Entries({
         </h3>
       )}
       <ol>
-        {entries.map(({ event, display, count }, i) => (
+        {entries.map(({ event, display, count, receipt }, i) => (
           <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} data-tags={event.tagChange} key={i}>
             {display.map((p, j) => {
               if (p.kind === 'card' && p.id) {
@@ -151,6 +169,13 @@ const Entries = memo(function Entries({
                 ×{count}
               </span>
             )}
+            {receipt && <div className="eventReceipt">
+              {receipt.cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
+              {receipt.rows.map((row, j) => (
+                <FullChange key={j} row={row} inspect={inspect} inline
+                  mentioned={event.side === row.side ? display : undefined} />
+              ))}
+            </div>}
           </li>
         ))}
       </ol>
@@ -160,7 +185,7 @@ const Entries = memo(function Entries({
 
 const replayBatch = 32
 
-export function RecentLog({ view, heist, replay, open }: { view: View; heist?: Heist; replay?: Playback; open: () => void }) {
+export function RecentLog({ view, history, heist, replay, open }: { view: View; history: ChangeStep[]; heist?: Heist; replay?: Playback; open: () => void }) {
   const language = useLanguage()
   const { t } = language
   const art = useLogArt()
@@ -174,10 +199,10 @@ export function RecentLog({ view, heist, replay, open }: { view: View; heist?: H
   const [extra, setExtra] = useState(0)
   const rows = initialRows + extra
   const { groups, more } = useMemo(() => {
-    if (!replay) return { groups: groupsOf(language, logWindow(view).slice(-12), true, heist), more: false }
+    if (!replay) return { groups: groupsOf(language, logWindow(view).slice(-12), true, history, view.logCount, heist), more: false }
     const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
-    return { groups: groupsOf(language, tail.lines, true, heist), more: tail.more }
-  }, [view.log, view.logMessages, replay?.tape.views, replay?.index, rows, heist, language])
+    return { groups: groupsOf(language, tail.lines, true, history, view.logCount, heist), more: tail.more }
+  }, [view.log, view.logMessages, view.logCount, history, replay?.tape.views, replay?.index, rows, heist, language])
 
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
@@ -248,11 +273,11 @@ function useEvents({ brief, view, perspective, admin }: Snapshot, replay?: Playb
       live = false
     }
   }, [match, branch, revision, tape, retry])
-  const full = tape ?? (failed ? undefined : history?.lines)
+  const full = tape ?? (failed || history?.revision !== revision ? undefined : history.lines)
   return { lines: full ?? logWindow(view), partial: !full, failed, retry: () => again((n) => n + 1) }
 }
 
-export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Playback; close: () => void }) {
+export function MatchLog({ snap, history, replay, close }: { snap: Snapshot; history: ChangeStep[]; replay?: Playback; close: () => void }) {
   const language = useLanguage()
   const { t, title, card } = language
   const { lines, partial, failed, retry } = useEvents(snap, replay)
@@ -264,7 +289,8 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
   const [detail, inspect] = useState<LogPart>()
   const [away, setAway] = useState(false)
   const stream = useRef<HTMLDivElement>(null)
-  const groups = useMemo(() => groupsOf(language, lines, partial, snap.brief.heist), [language, lines, partial, snap.brief.heist])
+  const groups = useMemo(() => groupsOf(language, lines, partial, history, snap.view.logCount, snap.brief.heist),
+    [language, lines, partial, history, snap.view.logCount, snap.brief.heist])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
   // A partial log can also contain events from an unidentified earlier turn.
   const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)
@@ -278,10 +304,11 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
       .map((g) => ({
         ...g,
         entries: g.entries.filter(
-          ({ raw, event, display }) =>
+          ({ raw, event, display, receipt }) =>
             (!only || highlights.has(event.kind)) &&
             (!term || fold(text(raw)).includes(term) ||
               fold(language.text(display.map(p => p.text).join(''))).includes(localTerm) ||
+              receipt?.rows.some(row => fold(describeChange(row)).includes(term) || fold(receiptText(row, language)).includes(localTerm)) ||
               event.parts.some(p => p.id && !p.face && fold(card(cards[p.id]).alias ?? '').includes(term))),
         ),
       }))
@@ -291,11 +318,14 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
     for (let i = filtered.length - 1; i >= 0; --i) {
       const { entries } = filtered[i]
       for (let j = entries.length - 1; j >= 0; --j) {
+        const faces = entries[j].receipt?.rows.flatMap(row => receiptFaces(row) ?? [])
+        const face = faces?.findLast(f => f.id)
+        if (face?.id) return { kind: 'card', id: face.id, face: face.face, text: title(face) } as LogPart
         const card = entries[j].event.parts.findLast((part) => part.id)
         if (card) return card
       }
     }
-  }, [filtered])
+  }, [filtered, title])
   const showing = hover || latest
   const print = showing?.id && systemPrintingForId(showing.id)
   const translated = showing && previewTranslation(art(showing), language)
@@ -320,10 +350,10 @@ export function MatchLog({ snap, replay, close }: { snap: Snapshot; replay?: Pla
     preview(undefined)
     if (turn) stream.current!.scrollTop = 0
     else bottom()
-  }, [turn, term, only, partial])
+  }, [turn, term, only, partial, failed])
   useLayoutEffect(() => {
     if (!turn && !away) bottom()
-  }, [lines])
+  }, [lines, history])
   return (
     <Modal close={close} wide>
       <section className="matchEvents">

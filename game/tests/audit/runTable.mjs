@@ -15,13 +15,22 @@ export async function runTable(g, width = 1440, height = width === 1440 ? 900 : 
     const control = target => typeof target === 'string' ? p.locator(target) : target
     seats[side] = {
       p, view, errors, sent, press: target => press(control(target)),
+      async receipts() {
+        await this.press(p.locator('.desk .compactLog:visible, .desk .logLink:visible').first())
+        const log = p.locator('.matchEvents')
+        await log.waitFor()
+        const receipts = await log.locator('.eventReceipt').allInnerTexts()
+        await p.keyboard.press('Escape')
+        await log.waitFor({ state: 'hidden' })
+        return receipts
+      },
       async show() {
         await p.evaluate(s => window.show(s.view, s.id, s.revision), {view: view(), id, revision})
       },
       async update() {
         const moves = await sent()
         assert.equal(moves.length, 1)
-        g.record(side, moves[0].key, moves[0].plan)
+        g.apply(side, moves[0].key, moves[0].plan)
         await show()
       },
       async click(target) {

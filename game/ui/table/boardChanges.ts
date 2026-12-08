@@ -42,6 +42,7 @@ export type BoardChange = {
   psi?: Extract<BoardEvent, { kind: 'psi' }>
   blockedSteal?: string
   award?: Award
+  drawAt?: number
   faces?: Face[]
   revealed?: readonly string[]
   counters?: CounterDelta[]
@@ -379,7 +380,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
       case 'draw':
         toHand[event.side] += event.count
         changes.push({
-          side: event.side, target: 'hand', faces: drawnCards(event, current),
+          side: event.side, target: 'hand', drawAt: event.at, faces: drawnCards(event, current),
           ...labeled(withSource(join([msg('Draws'), countCards(event.count)], ' '), event.source)),
         })
         pulse('deck')

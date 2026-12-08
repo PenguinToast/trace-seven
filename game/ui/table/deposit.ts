@@ -47,7 +47,7 @@ function branch(box: DOMRect, to: Point, beside: boolean, lane: number) {
     ' L' + (x + dx + Math.sign(dx) * elbow) + ' ' + to.y + end
 }
 
-// Resolve the visible counters and fallback receipt before adding any paint.
+// An offscreen payout joins at the edge of the playmat.
 export function depositLayout(table: Element, pool: Anchor, deposits: CardPayout[], origins: ReadonlyMap<string, DOMRect>) {
   const arena = table.querySelector('.arena')!
   const seat = pool.el.closest('.pilot')!
@@ -65,15 +65,6 @@ export function depositLayout(table: Element, pool: Anchor, deposits: CardPayout
     if (sources.length === 6) break
   }
   const anchors = sources.map(s => s.el)
-  if (!anchors.length) {
-    const line = seat.querySelector('[data-credit-source="' + CSS.escape(deposits[0].uid) + '"]')
-    const box = visibleBox(line)
-    if (line && box) {
-      join.x = box.left
-      join.y = midY(box)
-      anchors.push(line)
-    }
-  }
   return { seat, row, beside, money, room, join, sources, anchors, pool: pool.box, deposits }
 }
 

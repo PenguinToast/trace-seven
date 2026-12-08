@@ -54,7 +54,7 @@ export function animatePointChange(table: Element, side: View['side'], before: n
 }
 
 // Stagger arrivals within one beat. Only the last arrival on each track
-// lights the change in the total. All entries stay in Recent changes.
+// lights the change in the total. All entries stay in the match log.
 export function animateAgendas(awards: Award[], previous: View, events: BoardEvent[], positions: Map<string, DOMRect>,
   cardArt: Artwork, advance?: string) {
   const table = document.querySelector('.table')

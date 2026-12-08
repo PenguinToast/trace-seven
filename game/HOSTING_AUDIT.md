@@ -12,7 +12,7 @@ In a compact search for two different titles, the first card stays in its slot m
 
 Automatic payments take temporary run credits first, then credits on the initiating event, other eligible cards and finally the pool. **Match → Choose credit sources manually** asks only where there’s a choice. The panel identifies the cost, amounts already assigned, the current card and what each amount leaves to pay. When there are more than nine amounts, the two extremes are visible and **Other amounts** opens the rest. Cards keep their credits until the whole cost is assigned.
 
-Both seats see a receipt after settlement. The engine captures public paying cards before they move and masks private costs. On tight layouts, **split** beside a cost means several balances paid. Open **Recent changes** for the breakdown. Controls and readouts remain available with reduced motion. Old recordings may lack the payment details or the distinction between installed and uninstalled cards.
+Both seats see a receipt after settlement. The engine captures public paying cards before they move and masks private costs. Open **Match log** to see the total and each contribution when several balances paid together. Controls and readouts remain available with reduced motion. Old recordings may lack the payment details or the distinction between installed and uninstalled cards.
 
 ## Positions played
 

@@ -10,7 +10,6 @@ import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { HeistTracker } from '../heist.tsx'
 import { useFaceArt } from './presentation.ts'
 import { identityMove } from './commandLabels.ts'
-import { SeatChanges, type Feedback } from './ChangeFeedback.tsx'
 import { ExtraPiles, SeatResources } from './SeatResources.tsx'
 import { SeatStats } from './SeatStats.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
@@ -25,7 +24,6 @@ type Props = {
   match: SeatMatch
   covered: boolean
   hitRevision?: number
-  changes: Feedback
 }
 
 // Portrait taps always inspect. A separate, stable button can spend the
@@ -75,7 +73,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   )
 }
 
-export function Players({ controls, match, covered, changes, hitRevision }: Props) {
+export function Players({ controls, match, covered, hitRevision }: Props) {
   const { t } = useLanguage()
   const { v, select, open } = controls
   const { snap: { brief: b }, chapter } = match
@@ -111,8 +109,6 @@ export function Players({ controls, match, covered, changes, hitRevision }: Prop
         {!intro && <div className="seatInfo">
           <SeatStats player={p} side={s} />
           <ExtraPiles side={s} controls={controls} />
-          <SeatChanges side={s} hint={match.review ? undefined : player ? 'card' : 'identity'}
-            changes={changes} open={() => open('changes')} />
         </div>}
       </section>
     )

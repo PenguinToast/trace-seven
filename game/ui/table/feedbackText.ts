@@ -1,9 +1,10 @@
+import type { Face } from '../../types.ts'
 import { msg } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { displayLog } from '../i18n/log.ts'
 import { identityName } from '../cards/names.ts'
 import { cards } from '../../catalog.ts'
-import { describeChange, destinationName, signedResource, type ChangeRow } from './changeSummary.ts'
+import { describeChange, destinationName, paymentReceipt, signedResource, type ChangeRow } from './changeSummary.ts'
 
 // Receipts are built from the public projection. Keep them in their original
 // form in history so they can be redisplayed when the language changes.
@@ -42,4 +43,28 @@ export function changeDescription(row: ChangeRow, language: Language) {
   const parts = [changeLabel(row, language), ...faces, ...row.deltas.map(d => resourceLabel(d, false, language))]
   if (row.destination) parts.push(language.t(destinationName(row)))
   return language.text(parts.join(' · '))
+}
+
+export function receiptFaces(row: ChangeRow): Face[] | undefined {
+  const award = row.award
+  if (award?.points !== undefined) return [{ id: award.id, uid: award.uid ?? '' }]
+  return row.revealed?.map((id, i) => ({ id, uid: 'reveal-' + i })) ?? row.faces
+}
+
+export function paymentText(row: ChangeRow, language: Language) {
+  const payment = paymentReceipt(row)
+  if (!payment) return
+  const { shares, total } = payment
+  const names = shares.length === 1 ? language.translate(shares[0].message)
+    : shares.map(s => language.translate(s.message) + ' ' + s.amount + '₡').join(' + ')
+  return { amount: '−' + total + '₡', from: language.t('from') + ' ' + names }
+}
+
+// Search both printed names and the localized, compact amounts shown on screen.
+export function receiptText(row: ChangeRow, language: Language) {
+  const payment = paymentText(row, language)
+  const parts = [changeDescription(row, language), ...(receiptFaces(row)?.map(language.title) ?? [])]
+  if (payment) parts.push(payment.amount, payment.from)
+  for (const d of row.deltas) if (!payment || d.reason !== 'paid') parts.push(resourceLabel(d, true, language))
+  return language.text(parts.join(' '))
 }

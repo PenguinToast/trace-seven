@@ -19,7 +19,6 @@ const local = {
   removed: '[data-pile=removed]',
   other: '[data-pile=other]',
   score: '.track',
-  purge: '.seatChanges',
 }
 const central = { hand: 'hq', deck: 'rd', discard: 'archives' }
 
@@ -77,7 +76,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
       const face = '[data-uid="' + CSS.escape(uid) + '"]'
       add(mat, hosted ? face + ', ' + face + ' ~ .hostTab' : face)
     } else if (target === 'server' && server) add(mat, '[data-site="' + CSS.escape(server) + '"] .sitename')
-    else if (target === 'run') add(mat, '.divider > small')
+    else if (target === 'run' || target === 'purge') add(mat, '.divider > small')
     else if (target === 'mission') add(mat, '.objectiveTrack:not(:has(.objectiveRoute))')
     else if (target !== 'card' && target !== 'server') {
       add(seat[side], local[target], target === 'removed' ? '#d0b1ff' : undefined)

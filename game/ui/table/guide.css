@@ -353,7 +353,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   .guided .desk .task .sub { font-size: 14px; margin-block: 2px; }
 }
 /* Keep the discard choices clear as the last click draws a new hand.
-   The play is already identified in the Runner's recent changes. */
+   The match log identifies the play. */
 .table[data-lesson]:has(.discardHand) > .flash[data-compact] { visibility: hidden; }
 @media (max-height: 350px) and (orientation: landscape) {
   .table[data-lesson]:has(.discardHand) .players .objectiveTrack { display: none; }

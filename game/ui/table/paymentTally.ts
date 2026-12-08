@@ -7,29 +7,27 @@ import './paymentTally.css'
 
 // Leave the original caption in the layout. A long payment must never
 // push the ice, rig or next action out from under a player's pointer.
-export function showPaymentTally(mat: Element, players: Element, tally: PaymentTally) {
+export function showPaymentTally(mat: Element, tally: PaymentTally) {
   const arena = mat.querySelector('.arena')
   const ribbon = arena?.querySelector('.divider')
   const caption = ribbon?.querySelector(':scope > small')
   if (!arena || !ribbon || !caption || ribbon.querySelector('.outcomeCaption, :focus-visible')) return
   const layer = document.createElement('div')
   layer.className = 'paymentTally ' + tally.side
-  layer.setAttribute('aria-hidden', 'true') // Both seat readouts already announce the receipt.
+  layer.setAttribute('aria-hidden', 'true')
   const moves: Animation[] = []
   const labels: HTMLElement[] = []
   const ms = duration(840)
-  // On short screens play can pan the entire ribbon out of the mat.
-  // Borrow the Recent changes row without scrolling away from the action.
+  // Keep the tally at the nearest visible edge when the ribbon scrolls
+  // away. Leave player controls and the decision panel unobstructed.
   const box = arena.getBoundingClientRect()
   const y = midY(ribbon.getBoundingClientRect())
   if (y < box.top + 21 || y > box.bottom - 21) {
-    const rect = players.getBoundingClientRect()
-    const row = players.querySelector('.pilot.' + tally.side + ' .seatChanges')!
-    const top = Math.min(row.getBoundingClientRect().top, rect.bottom - 30)
+    if (box.height < 42) return
     layer.classList.add('docked')
-    layer.style.left = rect.left + 'px'
-    layer.style.width = rect.width + 'px'
-    layer.style.top = Math.max(rect.top, top) + 'px'
+    layer.style.left = box.left + 'px'
+    layer.style.width = box.width + 'px'
+    layer.style.top = (y < box.top + 21 ? box.top : box.bottom - 42) + 'px'
     mat.append(layer)
   } else {
     ribbon.append(layer)
@@ -63,5 +61,5 @@ export function showPaymentTally(mat: Element, players: Element, tally: PaymentT
     { opacity: 1, scale: '1', offset: .8, easing: 'ease-in' },
     { opacity: 0, scale: '.88 .33' },
   ], ms))
-  return clearFlight(layer, moves, ribbon, players)
+  return clearFlight(layer, moves, ribbon)
 }

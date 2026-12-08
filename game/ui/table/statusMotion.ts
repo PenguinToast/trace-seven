@@ -76,8 +76,7 @@ export function animateStatus({ layer, moves }: { layer: HTMLElement; moves: Ani
     { opacity: 0, scale: .25 }, { opacity: .95, scale: .62, offset: .18 }, { opacity: 0, scale: 1.8 },
   ], 398, at + 35)
 
-  // If the stat row is full, light the actual receipt instead of covering
-  // a pile, a click or the first server with a second copy of the text.
+  // On a full row rely on the pulse and reticle at the stat itself.
   const delay = clearing ? 48 : travel - 10
   if (space > 60 && !seat.querySelector('.extraPiles')) {
     const badge = part('statusResult')
@@ -101,9 +100,5 @@ export function animateStatus({ layer, moves }: { layer: HTMLElement; moves: Ani
     }
     badge.remove()
   }
-  const line = seat.querySelector('.changeLine:has(.changeDelta[data-kind=' + kind + '])')
-  if (!line) return clearing ? halo : brackets
-  const pulse = boardFlash(line, { color, delay, ms: 640, peak: .18 })
-  moves.push(pulse)
-  return pulse
+  return clearing ? halo : brackets
 }

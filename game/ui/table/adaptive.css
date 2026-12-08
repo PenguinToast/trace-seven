@@ -147,14 +147,14 @@
 }
 
 /* Share the rows between seats so a long identity or a counter
-   doesn't misalign the two scores, credit pools or receipts. */
+   doesn't misalign the two scores or credit pools. */
 @media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
        (max-height: 650px), (vertical-viewport-segments: 2) {
   .tablePage .table { --h: clamp(81px, min(12dvh, 22vw), 100px); }
   .tablePage .table .players { row-gap: 0; }
   .tablePage .players .pilot {
     display: grid;
-    grid-row: 1 / span 6;
+    grid-row: 1 / span 5;
     grid-template-rows: subgrid;
     align-items: center;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -201,13 +201,13 @@
   .pilot .seatHand { display: flex; min-height: 25px; padding: 0 2px; font: 15px cond; gap: 2px; }
   .seatHand svg { width: 15px; height: 15px; }
   .pilot .clicks { font-size: 12px; letter-spacing: 1px; overflow-wrap: anywhere; }
-  .pilot .zones { grid-row: 5; }
+  .pilot .zones { grid-row: 4; }
   .table .players .zones button { min-height: 35px; }
   .pilot .seatInfo { display: contents; container-type: normal; }
-  .extraPiles { grid-row: 6; grid-column: 1 / -1; }
+  .extraPiles { grid-row: 5; grid-column: 1 / -1; }
   .pilot .extraPiles button { min-height: 32px; }
-  /* A playable discard gets the temporary pile slot beside the receipt.
-     Revealing all three piles here would push the entire board down. */
+  /* A playable discard takes priority over other piles. Leave the row
+     empty when there is nothing to show so the mat can use the space. */
   .players:not([data-expanded]) {
     .pilot :is(.extraPiles, .zones) {
       grid-row: 4;
@@ -227,10 +227,6 @@
     .zones:has(.pileReady, [data-guide]) ~ .seatInfo .extraPiles,
     .extraPiles button ~ button,
     .corp .zones .readyPileName { display: none; }
-    .pilot:has(.extraPiles, .zones .pileReady, .zones [data-guide]) .seatChanges {
-      margin-right: 47px;
-      .changeMore { display: none; }
-    }
   }
   .players[data-expanded] .extraPiles button span { display: inline; }
   .players[data-expanded] .seatHand { display: none; }
@@ -311,20 +307,19 @@
   .tablePage .table .desk { margin-top: var(--crease); max-height: 100%; }
   .tablePage .table .players { --tablet-scores: 0; max-height: calc(env(viewport-segment-height 0 0) * .43); }
 }
+/* A temporary pile can share the compact panel with an identity action.
+   Let both fit before scrolling, even in short landscape or on a small phone. */
+@media (max-height: 425px) and (orientation: landscape), (max-height: 620px) and (orientation: portrait) {
+  .tablePage .table .players:not([data-expanded]):has(.extraPiles, .pileReady, .zones [data-guide]) {
+    max-height: max(180px, calc(var(--mat-height) * .34));
+  }
+}
 /* At very short heights, give the decision the whole scrollport.
    Secondary tools follow it instead of covering the confirmation. */
 @media (max-height: 365px) and (orientation: landscape) {
-  /* A paid identity adds a persistent row. Let its receipt fit on a
-     short phone before switching to a scrollport for the full piles. */
   .tablePage .table .players:has(.identityAbility, .identityAbilityStatus) {
     max-height: min(190px, calc(var(--mat-height) * .60));
   }
-  /* Replay keeps the top navigation. Fit the extra line of change history
-     in its shorter rail without making the player scroll a few pixels. */
-  .tablePage .table.replay .players:not([data-expanded]) {
-    max-height: calc(var(--mat-height) * .53);
-  }
-  /* Keep the pile counts legible below recent changes on short phones. */
   .tablePage .table .players[data-expanded]:not(:has(.identityAbility, .identityAbilityStatus)) {
     max-height: clamp(calc(var(--mat-height) * .48), 170px, calc(var(--mat-height) * .55));
   }
