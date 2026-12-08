@@ -1,7 +1,7 @@
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
-import type { Opponent } from '../opponent.ts'
+import { gripChance, type Opponent } from '../opponent.ts'
 import type { Context } from '../context.ts'
 import { afterRunIncome, publicRunCredits } from '../runEconomy.ts'
 import { isAgenda, left, spec, stealValue } from '../shared.ts'
@@ -25,9 +25,7 @@ function runRebate(x: Context, opponent: NonNullable<Opponent>, s: Server, toll:
     copies += n
   }
   if (!copies) return 0
-  let miss = 1
-  for (let i = 1; i <= runner.hand.length; i++) miss *= Math.max(0, 1 - copies / (runner.deck + i))
-  return (1 - miss) * savings / copies
+  return gripChance(runner, copies) * savings / copies
 }
 
 // A contest can cost a setup turn even when the remote isn't safe.

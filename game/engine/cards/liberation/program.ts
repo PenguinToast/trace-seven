@@ -26,6 +26,7 @@ import { poolAfter } from '../../payments.ts'
 // Strength is checked when the instruction resolves. Chisel or Devil Charm
 // can put ice in range after the encounter has begun (CR 9.6.5d).
 const bypassIce = { powerLimit: 3, removeAtThreat: 4 }
+const heliamphora = { trashHQ: 2 }
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= bypassIce.powerLimit
 const audrey = { kind: 'break', amount: 2, counter: 'virus', gripPump: 3 } as const
@@ -189,6 +190,7 @@ export const programCards: Record<string, Definition> = {
     3,
   ),
   heliamphora: {
+    ai: { onPurge: heliamphora },
     when: {
       beforeArchivesAccess: (g, p, t) =>
         !!t && p.marks.breach !== g.serial * 10000 + g.flags['breach:archives'],
@@ -201,7 +203,7 @@ export const programCards: Record<string, Definition> = {
       purge: function* (g, p) {
         const hand = g.corp.hand.slice(),
           chosen: Piece[] = []
-        while (chosen.length < 2 && hand.length) chosen.push(hand.splice(g.random(hand.length), 1)[0])
+        while (chosen.length < heliamphora.trashHQ && hand.length) chosen.push(hand.splice(g.random(hand.length), 1)[0])
         return yield* heliamphoraRule.resolve({ g, p }, g.trashMany(chosen, 'corp'))
       },
     },
@@ -253,7 +255,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   physarum_entangler: {
-    ai: { optional: { kind: 'bypass', cost: 'perSub' } },
+    ai: { optional: { kind: 'bypass', cost: 'perSub' }, onPurge: { trashBypass: true } },
     hostIce: true,
     needsEncounterCredits: (g, p, ice) =>
       p.host === ice && !g.subtype(ice, 'barrier') && money(g, p) < g.subs(ice).length,

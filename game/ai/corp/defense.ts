@@ -3,6 +3,7 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
+import { gripChance } from '../opponent.ts'
 import { classes, encounterInstallCost, heapSwapCost, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
 import { counters, isAgenda, spec, threat } from '../shared.ts'
 
@@ -244,7 +245,5 @@ export function gripAnswerRisk(x: Context, ice: Face, s: Server) {
     if (!classes[id] && cardHints[id]?.discount?.target !== 'host') continue
     if (encounterInstallCost(x, id, ice, s) <= runner.credits + 2) copies += x.opponent.possible(id)
   }
-  let miss = 1
-  for (let i = 1; i <= runner.hand.length; i++) miss *= Math.max(0, 1 - copies / (runner.deck + i))
-  return 1 - miss
+  return gripChance(runner, copies)
 }

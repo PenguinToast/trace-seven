@@ -175,6 +175,7 @@ export const iceCards: Record<string, Definition> = {
   },
   afshar: { maxPrintedBreak: (g, p) => (p.server === 'hq' ? 1 : Infinity), subs: [loss(2), end] },
   sandstone: {
+    ai: { virus: { weakensIce: true } },
     strength: (g, p) => -(p.counters.virus ?? 0),
     encounter: function* (g, p) {
       counter(p, 'virus', 1)

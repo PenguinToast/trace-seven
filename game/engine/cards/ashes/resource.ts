@@ -47,7 +47,8 @@ const companion = (allowed: Definition['creditFor'], excess: Effect, cost?: 'tag
   on: { turnStart: startCredit, steal: startCredit, turnEnd: excess },
 })
 
-const canSpendViruses = (g: Game) => g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) >= 2
+const nihilistDraw = { drawCost: 2 }
+const canSpendViruses = (g: Game) => g.rig.reduce((sum, t) => sum + (t.counters.virus || 0), 0) >= nihilistDraw.drawCost
 
 const nihilist = firstVirus('Virus counter gain', orderAs('fixed', function* (g, p) {
   addCounters(g, p, 'virus', 2)
@@ -67,6 +68,7 @@ export const resourceCards: Record<string, Definition> = {
     return yield* companionPaymentConfirm({ g, p })
   }, 'credit'),
   the_nihilist: {
+    ai: { virus: nihilistDraw },
     turnLimits: nihilist.turnLimits,
     purgeBefore: { 'start-window': canSpendViruses },
     readsStackAtTurnStart: canSpendViruses,
@@ -291,7 +293,7 @@ const nihilistPayVirusesConfirm = ask({ card: 'the_nihilist', choose: 'spend-vir
     yes: msg('Spend 2 counters'), no: msg('Keep counters'),
   }, p),
   function* ({ g, p }, answer): Flow {
-    if (answer) return yield* nihilistSpend(g, p, 2)
+    if (answer) return yield* nihilistSpend(g, p, nihilistDraw.drawCost)
   })
 
 function* nihilistSpend(g: Game, p: Piece, remaining: number): Flow {

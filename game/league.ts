@@ -9,6 +9,7 @@ import { Match } from './engine.ts'
 import { library as presets } from './lists.ts'
 import { accessLists, damageLists } from './bench/damageLists.ts'
 import { recoveryLists, scoringLists } from './bench/scoringLists.ts'
+import { virusLists } from './bench/virusLists.ts'
 import { cards, validate, type Deck } from './catalog.ts'
 import { createHash } from 'node:crypto'
 import { choose, decide, type Memory } from './ai.ts'
@@ -23,6 +24,7 @@ const library = recovery
   : {
       ...presets,
       ...(process.env.EXTRA_SCORING === '1' ? scoringLists() : {}),
+      ...(process.env.EXTRA_VIRUS === '1' ? virusLists() : {}),
       ...(process.env.EXTRA_DAMAGE === '1' ? damageLists() : {}),
       ...(process.env.EXTRA_ACCESS === '1' ? accessLists() : {}),
     }

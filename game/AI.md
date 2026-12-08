@@ -12,6 +12,14 @@ At Medium depth and above, the Corp checks its own income and advancement payoff
 
 ## Hard play under pressure
 
+### When to purge
+
+In fixed Hard Skirmish the [Corp](ai/corp/purge.ts) prices the next run with and without the public virus counters. It checks the agendas at risk, how much ice it can afford to rez, the strongest visible R&D access and the cost of breaking through. A Leech counter can help on several possible runs but can only be spent once. Botulus gets a counter back at turn start, which can still cover a one-subroutine ice.
+
+Fermenter costs a click to cash out. Hard compares its payout with a basic credit, including the counter that grows after a purge. It discounts lost income when the Runner is already rich or could plausibly play a replacement from the registered deck. Even a smaller payout matters if it would put a winning steal within reach. The estimate uses public grip and stack sizes and unaccounted copies. It never reads the grip.
+
+The Corp keeps a live score ahead of a three-click purge. It can use Mavirus before a cash-out or a turn-start effect, and checks which defenses it could still afford. A full purge can pay out Cyberdex Sandbox, trash Physarum Entangler or lose cards from HQ to Heliamphora. Business As Usual clears just one card and triggers none of those effects. See the [decision tests](tests/ai/purge.test.ts) for examples.
+
 ### Scoring pressure in Hard Skirmish
 
 [Remote contests and matched games](CHECKS.md#contesting-the-scoring-remote--december-7-2026) · [Decision tests](tests/ai/contest.test.ts)
@@ -181,6 +189,21 @@ PERTURB=both ./with-bun bun league.ts evaluate lane-remix 6 baseline,baseline ne
 ```
 
 `remotes.choices` counts ordinary remote ice placements with an agenda in HQ and multiple legal options. `missedStops` counts those where another option on that server would stop the projected run with the credits available immediately. It cannot say whether a different server, later income or a more expensive ice would win the game. See the [paired results](CHECKS.md#remote-defense-and-hq-recovery--december-7-2026).
+
+### Comparing purge timing
+
+From `game/`, freeze the old Runner and compare the two Corp policies on the same deals. [Nine additional lists](bench/virusLists.ts) put the purge tools and their targets in the league when `EXTRA_VIRUS=1`. The first two runs cover 42 Corp and 34 Runner lists. The last repeats 80 matchups with a higher concentration of viruses and purge effects. Pair the winners by seed and verify the substitutions match. Use `SHARDS` and zero-based `SHARD` to split the same runs across workers.
+
+```sh
+previous=$(mktemp -d)
+git -C .. archive 325490a7 game ':!game/public' | tar -x -C "$previous"
+export BASELINE="$previous/game/ai.ts" EXTRA_SCORING=1 EXTRA_DAMAGE=1 EXTRA_VIRUS=1 CORP_REVIEW=1
+./with-bun bun league.ts evaluate reload-virus 2 baseline,baseline new,baseline > /tmp/purge.jsonl
+PERTURB=both ./with-bun bun league.ts evaluate reload-virus-mix 4 baseline,baseline new,baseline > /tmp/purge-mix.jsonl
+CORP=mavirus-jinteki,mavirus-hb,sandbox-hb,knowledge-jinteki,adv-weyland \
+RUNNER=conduit,spar-anarch,spar-shaper,adv-anarch,adv-criminal,adv-shaper,snowmelt,depthsounder,nrdb99237,nrdb98898,nrdb92519,heliamphora-shaper,nihilist-anarch,hantu-anarch,chisel-anarch,tranquilizer-criminal \
+./with-bun bun league.ts evaluate restart-virus 30 baseline,baseline new,baseline > /tmp/purge-tools.jsonl
+```
 
 ### Replaying the contest comparison
 

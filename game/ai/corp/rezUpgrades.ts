@@ -5,6 +5,7 @@ import { iceEffects, iceFee, price } from '../encounters.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec, threat } from '../shared.ts'
 import { rezPrice, serverDefense } from './defense.ts'
 import { missionAction } from './mission.ts'
+import { paidPurge } from './purge.ts'
 import { seisPriority } from './install.ts'
 import { canFeedRegenesis } from './regenesis.ts'
 import type { ScoringPosition } from './scoring.ts'
@@ -116,7 +117,8 @@ const score = 'Rez before scoring to collect the agenda trigger.'
 const access = 'Use the upgrade now that the Runner has committed to this server.'
 const purge = 'Remove the virus counters before the Runner can spend them.'
 
-function purgeNow(x: Context) {
+function purgeNow(x: Context, f: Face, cost = 0) {
+  if (x.opponent?.list) return paidPurge(x, installedAt(x, f), cost)
   return (x.v.window === 'initiation' || approaching(x)) &&
     x.v.rig.some(t => counters(t, 'virus') >= 3 && (t.id !== 'conduit' || x.v.run?.server === 'rd'))
 }
@@ -130,7 +132,7 @@ export function upgradeAbility(x: Context, f: Face): Plan {
     case 'perfect_recall':
       return recallTarget(x) ? plan(14, 'Reveal an agenda from HQ to prevent stealing its copies.') : skip
     case 'mavirus':
-      return purgeNow(x) ? plan(15, purge) : skip
+      return purgeNow(x, f) ? plan(15, purge) : skip
     case 'cold_site_server':
       return installedAt(x, f)?.root.some(isAgenda) && counters(f, 'power') < 3
         ? plan(8, 'Charge an extra click and credit to run on the agenda.') : skip
@@ -185,7 +187,7 @@ export function rezUpgrade(x: Context, position: ScoringPosition, f: Face): Plan
       return end && stealRisk(x, s) && serviceCounters(x, s, bank) > 0
         ? plan(7, 'Set the run cost before the Runner can initiate a run.') : skip
     case 'mavirus':
-      if (purgeNow(x)) return plan(15, purge)
+      if (purgeNow(x, f, fee)) return plan(15, purge)
       break
   }
 

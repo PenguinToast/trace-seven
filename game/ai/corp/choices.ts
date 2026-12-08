@@ -10,6 +10,7 @@ import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
 import { recyclingPlan } from './recyclePlan.ts'
 import { research } from './research.ts'
+import { clearOne, counterValue, virusValue } from './purge.ts'
 import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
@@ -29,6 +30,20 @@ const protect = 'Keep agendas out of exposed servers and Archives.'
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
   if (x.strategy.planFromDeck && x.opponent?.list) {
+    if (a.pickPurpose === 'purge') {
+      if (a.answer !== undefined) {
+        // Take a free purge even when the remaining counters only buy
+        // future options. Heliamphora can make that exchange costly.
+        const { value, penalty } = virusValue(x)
+        const accept = !penalty || value > 0
+        return plan(a.answer === accept ? 10 : 0, accept
+          ? 'Clear the viruses while the purge costs no clicks.'
+          : 'Avoid a purge that costs more than it prevents.')
+      }
+      if (f) return plan(counterValue(x, f), 'Remove the counters that matter most next turn.')
+    }
+    if (a.pickPurpose === 'mode' && cardHints[x.v.focus?.id ?? '']?.clearVirusTarget && a.mode === 'remove-virus')
+      return clearOne(x, x.roots.find(isAgenda))
     const choice = research(x, a)
     if (choice) return choice
   }

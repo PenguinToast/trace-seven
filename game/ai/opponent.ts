@@ -8,6 +8,14 @@ export type Observations = Record<string, number>
 // projection and rewindable observations. They contain no zone or order data.
 export type OpponentList = Readonly<Record<string, number>>
 
+// Unaccounted copies are split between the grip and stack. Sample
+// without replacement, never consulting the identities of hidden cards.
+export function gripChance(runner: View['runner'], copies: number) {
+  let miss = 1
+  for (let i = 1; i <= runner.hand.length; i++) miss *= Math.max(0, 1 - copies / (runner.deck + i))
+  return 1 - miss
+}
+
 // A copy can move between piles, return to a hidden zone and acquire a new
 // handle. Keep the largest simultaneous count for each print, never a sum
 // over decisions. Accessing the same HQ card again proves nothing new.

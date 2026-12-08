@@ -394,6 +394,11 @@ export type CardHints = {
   /** Active in the rig, as the current run source or rezzed in this server. */
   iceRezModifier?: { amount: number; subtype?: string }
   purgeOnRez?: true
+  /** Virus counters that change value before the Runner's first click. */
+  virus?: { growth?: number; cashPerCounter?: number; derezAt?: number; weakensIce?: true; drawCost?: number }
+  /** These effects fire only on a full purge, even with no counters. */
+  onPurge?: { firstGain: number } | { trashHQ: number } | { trashBypass: true }
+  clearVirusTarget?: true
   bypassIce?: { powerLimit: number; removeAtThreat: number }
   scoreAsAgenda?: number
   /** Operation scales with each remote with both ice and a card in its root. */
