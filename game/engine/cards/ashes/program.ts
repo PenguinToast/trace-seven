@@ -133,7 +133,7 @@ export const programCards: Record<string, Definition> = {
       ),
     ),
   },
-  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak('Refund', earn(2, 'refund')) },
+  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak('Refund', earn(2)) },
   gauss: { ...breaker('barrier', 1, 1, 2, 2), strength: (g, p) => (currentTurn(g, p) ? 3 : 0) },
   pelangi: {
     turnLimits: [turnLimit('Add ice subtype')],
@@ -167,7 +167,7 @@ export const programCards: Record<string, Definition> = {
       }),
     },
   },
-  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreak('Refund', earn(1, 'refund')) },
+  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreak('Refund', earn(1)) },
   cordyceps: {
     turnLimits: [turnLimit('Ice swap')],
     install: place(2, 'virus'),
@@ -260,7 +260,7 @@ const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' 
     encounter['type:' + iceKinds[i] + ':' + target.uid] = 1
     runChoice(g, p, { card: target, rule: 'iceType', subtype: iceKinds[i] },
       { encounter })
-    g.log(L.line('corp', 'ice', L.text('{card} gains {types} this encounter',
+    g.logBoard({ kind: 'subtype', uid: target.uid }, L.line('corp', 'ice', L.text('{card} gains {types} this encounter',
       { card: L.card(target.card.title), types: L.msg(iceKinds[i]) }), L.card(p.card.title), L.amount('counter', L.counter(1, 'virus'))))
   })
 

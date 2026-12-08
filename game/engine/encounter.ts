@@ -123,7 +123,7 @@ function* finishBreak({ g, r, p, creditsPaid, indices }: Breaking): Flow {
           { credits: L.credits(cost), n: broken }), result ? L.card(title(ice)) : L.msg('ice'))
   g.report({ kind: 'run', side: 'runner', break: result }, text)
   if (cost && cost < 0) g.transcript.detail({ kind: 'clicks', side: 'runner', amount: cost })
-  if (creditsPaid || (cost && cost > 0)) g.resources.claim('included', p === ice ? undefined : p, 'break')
+  if (creditsPaid || (cost && cost > 0)) g.resources.claim('break', p === ice ? undefined : p)
   const full = !r.boosts.fullyBroken && allBroken
   if (full) r.boosts.fullyBroken = 1
   const onBreak = def(p).breaker?.onBreak

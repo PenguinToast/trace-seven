@@ -96,8 +96,8 @@ test('A full break explains each actual Makler cost before its once-per-turn ref
       const { log } = view
       const boost = at(view, 'runner pays 2 credits for +2 strength · Makler')
       const hit = at(view, 'Makler breaks 1 subroutine · 2 credits')
-      assert.deepEqual(view.resources!.slice(first ? -3 : -2).map(d => [d.owner, d.activation]),
-        [[boost, 'boost'], [hit, 'break'], ...(first ? [[at(view, 'runner gains 1 credit · Makler'), 'refund']] : [])])
+      assert.deepEqual(view.resources!.slice(first ? -3 : -2).map(d => d.owner),
+        [boost, hit, ...(first ? [at(view, 'runner gains 1 credit · Makler')] : [])])
       assert.deepEqual(log.slice(log.lastIndexOf('Encounter Palisade') + 1, log.lastIndexOf('Successful run on Server 1')), [
         'runner pays 2 credits for +2 strength · Makler',
         'Makler breaks 1 subroutine · 2 credits',
@@ -154,7 +154,7 @@ test('Hedge Fund reports both the cost and payout to both seats, once', () => {
   step(g, 'credit')
   const credit = g.project('runner')
   assert.deepEqual(credit.resources, [
-    { owner: at(credit, 'corp gains 1 credit'), activation: 'credit', side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit') },
+    { owner: at(credit, 'corp gains 1 credit'), side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit') },
   ])
   assert.equal(payout.resources.length, 2)
 })

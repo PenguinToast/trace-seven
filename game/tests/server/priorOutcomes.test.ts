@@ -60,6 +60,13 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     delete restored.receipts
     delete restored.boardReceipts
     delete restored.runner.memorySources
+    restored.events = restored.events?.map(event => {
+      if (event.kind === 'play' || event.kind === 'purge') return { ...event, clickCost: undefined }
+      if (event.kind === 'resolve') return { ...event, owner: undefined }
+      if (event.kind === 'transfer') return { ...event, revealAt: undefined }
+      if (event.kind === 'run' && event.boost) return { ...event, boost: { ...event.boost, paymentAt: undefined } }
+      return event
+    })
     for (const change of restored.resources ?? []) {
       delete change.owner
       delete change.fundingAt

@@ -1,4 +1,3 @@
-import { cards } from '../../catalog.ts'
 import { cardName, joinMessages, labeled, msg } from '../../engine/messages.ts'
 import type { StructuredLog } from '../../engine/logMessages.ts'
 import type { ChangeRow, ChangeStep } from './changeSummary.ts'
@@ -9,15 +8,10 @@ export type Receipt = Pick<ChangeStep, 'step' | 'rows' | 'cascades'> & { standal
 // belongs to the play or payment, even if the same card later pays out.
 function details(row: ChangeRow): ChangeRow[] {
   if (row.drawAt !== undefined && !row.faces?.length) return []
-  const cost = row.activations && row.activations.length > 1
-    ? { ...row, ...labeled(joinMessages([row.labelMessage ?? cardName(row.label), msg('Total paid')])) }
-    : row
-  const split = row.costAt !== row.logAt && row.deltas.some(d => d.reason === 'paid') &&
-    (row.costAt !== undefined || row.deltas.some(d => d.kind === 'credits' && !d.reason))
-  if (!split) return row.captioned ? [] : [cost]
-  const payment = { ...cost, logAt: row.costAt, deltas: row.deltas.filter(d => d.reason === 'paid') }
-  if (row.captioned) return [payment]
-  return [payment, { ...row, destination: undefined, deltas: row.deltas.filter(d => d.reason !== 'paid') }]
+  // A legacy balance can still animate, but has no verified caption.
+  if (row.captioned || row.standalone === 'legacy') return []
+  if (!row.activations || row.activations.length < 2) return [row]
+  return [{ ...row, ...labeled(joinMessages([row.labelMessage ?? cardName(row.label), msg('Total paid')])) }]
 }
 
 // Ordinals belong to the viewer. Work backwards from the same position for
@@ -52,14 +46,7 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
       at(index).rows.push(row)
     }
     for (const cascade of batch.cascades ?? []) {
-      let ordinal = typeof cascade.owner === 'number' ? cascade.owner : undefined
-      // Older recordings predate seat-local instruction ownership.
-      if (cascade.owner === undefined) {
-        const fired = cascade.rows.findLast(r => r.status === 'fired' || r.status === 'resolving')
-        const caption = fired && cards[cascade.ice.id]?.title + ' · ' + fired.label
-        const matches = batch.rows.filter(r => r.logAt && r.logMessage?.kind === 'ice' && r.logMessage.raw === caption)
-        if (matches.length === 1) ordinal = matches[0].logAt
-      }
+      const ordinal = typeof cascade.owner === 'number' ? cascade.owner : undefined
       const index = ordinal && batch.logCount !== undefined ? end - (batch.logCount - ordinal) : undefined
       if (index !== undefined && (index <= 0 || index > end)) continue
       const part = index === undefined ? separate : at(index)

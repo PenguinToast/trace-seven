@@ -26,7 +26,6 @@ export function bypass(g: Game, p: Piece, cost?: L.Message, detail?: BoardDetail
   const ice = publicCard(r.ice) ? L.text('Bypassed {card}', { card: L.card(r.ice.card.title) }) : L.msg('Bypassed ice')
   const via = publicCard(p) || (r.source === p && r.publicSource) ? L.card(p.card.title) : undefined
   g.report({ kind: 'run', side: 'runner', bypass: true }, L.line('runner', 'ice', ice, via, cost), undefined, detail)
-  if (cost) g.claimPayment(p)
 }
 
 // Record the public source only once its replacement is committed. An

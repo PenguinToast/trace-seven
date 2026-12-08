@@ -42,6 +42,7 @@ export function branchPath<T extends Pick<Step, 'rev' | 'parent'>>(rows: T[], he
 type EventLog = {
   read: ReturnType<typeof recordingReader>
   branch: number
+  recordingEpoch?: number
   head: number
   last?: Pick<View, 'log' | 'logCount'>
   entries: StructuredLog[]
@@ -91,8 +92,8 @@ export function matchHistory(db: Client) {
   async function eventLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, path?: Decision[]) {
     const key = m.id + '/' + side
     let cached = logs.get(key)
-    if (cached?.branch !== m.branch || cached.head > revision) {
-      cached = { branch: m.branch, head: -1, entries: [], firstEvent: new Map(),
+    if (cached?.branch !== m.branch || cached.recordingEpoch !== m.recordingEpoch || cached.head > revision) {
+      cached = { branch: m.branch, recordingEpoch: m.recordingEpoch, head: -1, entries: [], firstEvent: new Map(),
         moveCaptions: new Map(), read: recordingReader(db, m.id) }
     }
     logs.delete(key)

@@ -52,15 +52,15 @@ export function poolAfter(g: Game, side: Side, cost: number, available: number, 
     return available - cost
 }
 
-function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string, receipt?: 'credit' | 'system' | 'refund') {
+function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string, receipt?: 'included') {
   const change = g.resources.poolChange(side, amount, source)
   if (!change) return
-  if (receipt === 'credit' || receipt === 'system') return change.announce(receipt)
+  if (receipt) return change.announce()
   const { name } = change
   if (name) {
     g.log(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))))
     g.transcript.resolving(g.resources.publicOrigin(typeof source === 'object' ? source : undefined))
-    return change.announce(receipt)
+    return change.announce()
   }
 }
 
@@ -80,7 +80,7 @@ function corpDemand(g: Match) {
   if (duringRun(g)) modifierCredits(g, 'corpDemand')
 }
 
-export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: 'credit' | 'system' | 'refund') {
+export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: 'included') {
   if (n < 0 && side === 'runner') {
     if (g.flags.freezePool) return
     if (g.runner.credits && causedBy === 'corp') corpDemand(g)
@@ -346,13 +346,12 @@ export class Payments {
       else g.log(entry(paid))
       charge.announce(typeof reason === 'object')
       if ('clicks' in payment && payment.clicks) g.transcript.detail({ kind: 'clicks', side, amount: -payment.clicks })
-      if (typeof reason === 'object' && target) g.transcript.detail({ kind: 'boost', uid: target.uid })
     } else {
       switch (payment.purpose) {
         case 'install': case 'rez': case 'play': case 'advance': charge.defer(payment.purpose, payment.target); break
         case 'psi': case 'trace': charge.defer(payment.purpose); break
-        case 'ability': case 'stealth': charge.defer('included', payment.target); break
-        case 'cost': case undefined: charge.defer('included'); break
+        case 'ability': case 'stealth': charge.included(payment.target); break
+        case 'cost': case undefined: charge.included(); break
         default: throw Error('Missing payment receipt')
       }
     }

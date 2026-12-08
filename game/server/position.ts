@@ -97,6 +97,7 @@ function transcript(boards: Boards): Codec<Wire<typeof history>> {
     read(input) {
       const offsets = history.read(input)
       const result = new Transcript(offsets.spectator !== undefined)
+      result.hasReceipts = boards.corp?.receipts === true
       for (const h of Reflect.get(result, 'histories') as History[]) {
         const source = boards[h.viewer]
         expect(source, 'history for ' + h.viewer)

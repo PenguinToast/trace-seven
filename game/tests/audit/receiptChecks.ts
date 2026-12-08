@@ -30,19 +30,37 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[]) {
     return lines[at - count + lines.length - 1]
   }
   const draws = new Set<number>()
-  for (const event of view.events ?? []) if (event.kind === 'draw') {
-    draws.add(event.at)
-    if (viewer !== 'omni' && viewer !== event.side) assert.equal(event.uids, undefined, 'Private draw exposed')
-  }
-  for (const fact of view.boardReceipts ?? []) {
-    parent(fact.at)
-    if (fact.kind === 'transfer') {
-      assert.ok(view.events?.some(e => e.kind === 'reveal' && e.at === fact.at), 'Missing reveal')
-      assert.ok(view.events?.some(e => e.kind === 'transfer' && e.side === fact.side &&
-        e.at === fact.eventAt && e.offset === fact.offset && e.revealed), 'Missing revealed transfer')
+  for (const event of view.events ?? []) {
+    if (event.kind === 'draw') {
+      draws.add(event.at)
+      if (viewer !== 'omni' && viewer !== event.side) assert.equal(event.uids, undefined, 'Private draw exposed')
+    }
+    if (event.kind === 'transfer' && event.revealed) {
+      const at = event.revealAt ?? event.at
+      assert.ok(at <= event.at)
+      if (parent(at)) assert.ok(view.events?.some(e => e.kind === 'reveal' && e.at === at), 'Missing reveal')
+      if (viewer !== 'omni' && viewer !== event.side) assert.equal(event.handUid, undefined, 'Private transfer exposed')
+    }
+    if (event.kind === 'resolve' && event.owner !== undefined) {
+      assert.ok(event.offset && event.owner <= event.at)
+      parent(event.owner)
+    }
+    if (event.kind === 'run' && event.boost?.paymentAt !== undefined) {
+      assert.ok(event.boost.paymentAt < event.at)
+      const line = parent(event.boost.paymentAt)
+      if (line) assert.equal(line.kind, 'economy', 'Boost attached to ' + line.raw)
+    }
+    if ((event.kind === 'play' || event.kind === 'purge') && event.clickCost !== undefined) {
+      assert.ok(event.clickCost > 0)
+      parent(event.at)
     }
   }
+  for (const fact of view.boardReceipts ?? []) {
+    const line = parent(fact.at)
+    if (line && fact.kind === 'subtype') assert.equal(line.kind, 'ice', 'Subtype attached to ' + line.raw)
+  }
   const payments = new Map<number, number>()
+  let lastGain = 0
   for (const d of view.resources ?? []) {
     if (typeof d.owner !== 'number') {
       assert.ok(d.owner, 'Unclassified resource change ' + JSON.stringify(d))
@@ -62,8 +80,15 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[]) {
     if (d.kind === 'tags') assert.equal(line.tagChange, d.amount > 0 ? 'gain' : 'loss', line.raw)
     const head = line.message.key === '@join' ? line.message.args?.[0] : line.message
     if (typeof head !== 'object') continue
-    if (d.kind === 'credits' && !d.reason && line.kind === 'economy')
+    if (d.kind === 'credits' && !d.reason && line.kind === 'economy') {
       assert.deepEqual(head, gain(d.side, d.amount), 'Incorrect pool change on ' + line.raw)
+      // Ordinary gains announce synchronously. Equal titles and amounts
+      // still require one caption per payout, in ledger order.
+      if (d.amount > 0) {
+        assert.ok(d.owner > lastGain, 'Duplicate or reordered gain on ' + line.raw)
+        lastGain = d.owner
+      }
+    }
     if (d.kind === 'storedCredits' && !d.reason && d.amount < 0 && /^(Runner|Corp) gains \{credits\}/.test(head.key))
       assert.ok(view.resources?.some(g => g.owner === d.owner && g.kind === 'credits' && g.amount === -d.amount &&
         g.side === d.side && g.sourceUid === d.sourceUid), 'Mismatched payout from ' + d.source)
@@ -96,7 +121,11 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[]) {
     }
     if (row.inferred) assert.equal(at, undefined, 'Inferred balance attached to an action')
     else for (const delta of row.deltas) {
-      assert.equal(!!row.captioned, ['credit', 'system', 'refund'].includes(delta.activation ?? ''), 'Resource hidden by a different caption')
+      if (row.captioned) {
+        assert.ok(at && delta.kind === 'credits' && delta.amount > 0 && !delta.reason, 'Hidden payment or transfer')
+        if (delta.sourceId) assert.ok(view.events?.some(e => e.kind === 'run' && e.break?.full &&
+          e.break.source.uid === delta.sourceUid && e.at < at), 'Hidden gain without its full break')
+      }
       assert.equal(at ?? row.standalone, delta.owner, 'Misplaced resource change ' + row.label)
     }
   }

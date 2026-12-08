@@ -522,11 +522,29 @@ test('A revealed transfer follows the exact reveal across a private line and a l
   exercise(g.draw('corp', 1))
   for (const viewer of ['runner', 'corp', 'omni', 'spectator'] as const) {
     const prior = before[viewer]!, view = g.project(viewer)
-    const transfer = view.boardReceipts!.find(r => r.kind === 'transfer')!
-    assert.equal(transfer.at, prior.logCount! + 1)
-    assert.equal(transfer.eventAt - transfer.at, viewer === 'corp' || viewer === 'omni' ? 1 : 0)
-    assert.ok(!JSON.stringify(transfer).includes(card.uid))
+    const transfer = view.events!.find(r => r.kind === 'transfer' && r.revealed)!
+    assert.ok(transfer.kind === 'transfer')
+    const reveal = prior.logCount! + 1
+    const privateView = viewer === 'corp' || viewer === 'omni'
+    assert.equal(transfer.at, reveal + Number(privateView))
+    assert.equal(transfer.revealAt, privateView ? reveal : undefined)
+    assert.equal(transfer.handUid, privateView ? card.uid : undefined)
     const hand = boardChanges(prior, view).filter(c => c.label && c.target === 'hand')
-    assert.deepEqual(hand.map(c => c.logAt), [transfer.at, view.logCount])
+    assert.deepEqual(hand.map(c => c.logAt), [reveal, view.logCount])
+  }
+})
+
+test('A recording without board owners keeps a counter standalone even when the caption matches', () => {
+  const g = fixture(true)
+  const leech = install(g, 'leech')
+  const before = g.frame()
+  addCounters(g, leech, 'virus')
+  for (const viewer of ['runner', 'corp', 'omni', 'spectator'] as const) {
+    const recorded = g.project(viewer)
+    const old = { ...recorded, receipts: undefined, boardReceipts: undefined }
+    const counter = boardChanges(before[viewer]!, old).find(c => c.uid === leech.uid && c.label)!
+    assert.equal(counter.standalone, 'counter')
+    assert.equal(counter.logAt, undefined)
+    assert.ok(!counter.captioned)
   }
 })

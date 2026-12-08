@@ -1,11 +1,11 @@
-import { appendLabel, cardName, english, joinMessages as join, labeled, mentionsCard, msg, named, serverName, type Message } from '../../engine/messages.ts'
+import { appendLabel, cardName, english, joinMessages as join, labeled, msg, named, serverName, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { agendaPointMessage, type Award } from './agendaFeedback.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
 import { drawnCards } from './drawFeedback.ts'
 import { breakMessage, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
-import { boardEvents, eventMessage, newLogMessages } from '../../logEvents.ts'
+import { boardEvents, eventMessage } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
 import type { Advancement, BoardEvent, ClickChange, DamageHit, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
@@ -161,37 +161,8 @@ function counterMessage({ kind, amount }: CounterDelta) {
   }
 }
 
-// Earlier recordings only have prose for these actions.
-function counterAction(message: Message, name: string, unit: Message) {
-  if (message.key !== '@join') return
-  const action = message.args?.[0], source = message.args?.[1]
-  if (typeof action !== 'object' || typeof source !== 'object' || source.key !== '@card' || source.args?.[0] !== name) return
-  const value = action.args?.counter
-  if (typeof value === 'object' && value.key === unit.key && value.args?.n === unit.args?.n) return action
-}
-
 function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>,
-    events: BoardEvent[], lines: L.StructuredLog[], boosted?: string) {
-  function unique(match: (line: L.StructuredLog) => boolean) {
-    const i = lines.findIndex(match)
-    if (i >= 0 && i === lines.findLastIndex(match) && current.logCount !== undefined)
-      return current.logCount - lines.length + i + 1
-  }
-  // A caption naming one printing can match two different copies. If
-  // both changed by that amount, neither slot can safely claim the line.
-  const counterClaims = new Map<number, BoardChange>()
-  function claim(card: BoardChange, at: number | undefined, captioned = false) {
-    if (at === undefined) return
-    const other = counterClaims.get(at)
-    if (other) {
-      delete other.logAt
-      delete other.captioned
-      return
-    }
-    counterClaims.set(at, card)
-    card.logAt = at
-    if (captioned) card.captioned = true
-  }
+    events: BoardEvent[], boosted?: string) {
   const facts = current.boardReceipts?.filter(r => r.at > (previous.logCount ?? 0))
   const old = locations(previous)
   const leavingEncounter = previous.run?.phase === 'encounter-ice' &&
@@ -248,7 +219,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       details.push(message)
       owners.push({ message, at, covered, reason })
     }
-    const slot = (kind: 'rez' | 'derez' | 'move' | 'boost' | 'flip') =>
+    const slot = (kind: 'rez' | 'derez' | 'move' | 'boost' | 'flip' | 'subtype') =>
       facts?.findLast(r => r.kind === kind && r.uid === uid)?.at
     const install = moved && events.findLast(e => e.kind === 'install' && !e.offset && e.uid === uid)
     const swap = moved && events.findLast(e => e.kind === 'iceSwap' && (e.first === uid || e.second === uid))
@@ -274,7 +245,11 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       if (a.strength !== undefined && face.strength !== undefined && a.strength !== face.strength) {
         const finish = leavingEncounter && face.strength < a.strength
           ? changes.findLast(c => c.break?.full && c.break.source.uid === uid) : undefined
-        const boost = face.strength > a.strength ? slot('boost') : undefined
+        const pump = face.strength > a.strength && events.findLast(e => e.kind === 'run' && e.boost?.source === uid)
+        // Free boosts can share an ordinal with an unrelated prior entry.
+        const payment = pump && pump.kind === 'run' && (pump.boost?.paymentAt ?? pump.at)
+        const boost = payment && current.resources?.some(d => d.owner === payment && d.reason === 'paid' && d.sourceId === face.id)
+          ? payment : face.strength > a.strength ? slot('boost') : undefined
         const counter = facts?.filter(r => r.kind === 'counter' && r.uid === uid)
         const owner = boost ?? finish?.logAt ?? (counter?.length === 1 ? counter[0].at : undefined)
         detail(msg('{0} strength', signed(face.strength - a.strength)), 'strength modifier', owner)
@@ -287,7 +262,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       if (site && a.advancement !== undefined && face.advancement !== undefined && a.advancement !== face.advancement)
         detail(msg('Needs {0} advancements', face.advancement), 'advancement requirement')
       if (face.iceTypes && a.iceTypes && differs(a.iceTypes, face.iceTypes))
-        detail(face.iceTypes.length ? join(face.iceTypes.map(type => msg(type)), ' / ') : msg('Ice types removed'), 'ice types')
+        detail(face.iceTypes.length ? join(face.iceTypes.map(type => msg(type)), ' / ') : msg('Ice types removed'), 'ice types', slot('subtype'))
     }
     // Counters normally clear on leaving play. Don't describe that reset
     // as an activation or a payment by the former card.
@@ -342,7 +317,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
       const label = details.length ? join([name, ...details]) : undefined
       const card = pulse(spot, edit?.source && label ? join([cardName(edit.source), label], ' → ') : label, moved, remaining)
-      if (current.receipts && owners.length) {
+      if (owners.length) {
         const groups = new Map<number | string, typeof owners>()
         for (const item of owners) {
           const key = item.at ?? item.reason
@@ -366,54 +341,6 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
           if (group.some(item => item.reason === 'counter')) part.advanceFrom = card.advanceFrom
           return part
         })
-      } else if (!current.receipts && moved) {
-        const install = events.find(e => e.kind === 'install' && !e.offset && e.uid === uid)
-        if (install) {
-          card.logAt = install.at
-          if (!known && !host && details.length === 1) card.captioned = true
-        }
-      } else if (!current.receipts && known && !!a?.rezzed !== !!face.rezzed) {
-        const key = face.rezzed ? 'Corp rezzes {card} for {credits}' : 'Corp derezzes {card}'
-        card.logAt = unique(line => {
-          const head = line.message.key === '@join' ? line.message.args?.[0] : line.message
-          return typeof head === 'object' && head.key === key && mentionsCard(head, known)
-        })
-        if (card.logAt && details.length === 1) card.captioned = true
-      } else if (!current.receipts && card.advanceFrom) {
-        const amount = counters.find(c => c.kind === 'advancement')!.amount
-        const via = card.advanceFrom !== 'pool' && card.advanceFrom.id && cards[card.advanceFrom.id]?.title
-        const unit = L.counter(amount, 'advancement')
-        claim(card, unique(({ message }) => {
-          if (amount === 1 && (message.key === 'Corp advances {server}' ||
-              message.key === 'Corp advances {card}' && !!known && mentionsCard(message, known))) return true
-          if (!via) return false
-          const action = counterAction(message, via, unit)
-          return action?.key === 'Corp places {counter} on a facedown card' ||
-            action?.key === 'Corp places {counter} on {card}' && !!known && mentionsCard(action, known)
-        }))
-      } else if (!current.receipts && known && counters.length === 1) {
-        const { kind, amount } = counters[0]
-        if (kind === 'power' || kind === 'virus' || kind === 'agenda') {
-          const unit = L.counter(Math.abs(amount), kind)
-          const counter = msg(amount > 0 ? '+{0}' : '−{0}', unit)
-          const caption = L.source(known, named('{counter} ({n} total)', { counter, n: face.counters?.[kind] ?? 0 }))
-          claim(card, unique(({ raw, message }) => {
-            if (raw === caption.raw) return true
-            if (amount >= 0) return false
-            const action = counterAction(message, known, unit)
-            return !!action?.key.startsWith(side === 'runner' ? 'Runner spends ' : 'Corp spends ')
-          }), details.length === 1)
-        }
-      }
-      if (!current.receipts && known && a?.strength !== face.strength) {
-        const boost = events.findLast(e => e.kind === 'run' && e.boost?.source === uid)
-        const caption = boost && current.logCount !== undefined && lines[boost.at - current.logCount + lines.length - 1]
-        if (boost && caption && caption.kind === 'economy' && mentionsCard(caption.message, known))
-          card.logAt = boost.at
-        else if (!boost && leavingEncounter && a?.strength !== undefined && face.strength !== undefined && face.strength < a.strength) {
-          const finish = changes.findLast(c => c.break?.full && c.break.source.uid === uid)
-          if (finish?.break && old.get(finish.break.ice.uid)?.face.subs?.some(s => s.broken)) card.logAt = finish.logAt
-        }
       }
       if (suppressionChanged) card.suppression = face.suppressed ? 'off' : 'on'
       if (edit) card.subroutines = edit
@@ -462,8 +389,8 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
   const toDeck = { corp: 0, runner: 0 }
   const plays = new Map<string, BoardChange>()
   let boosted: string | undefined
-  const events = groupBreaks(boardEvents(previous, current))
-  for (const event of events) {
+  const events = boardEvents(previous, current)
+  for (const event of groupBreaks(events)) {
     const first = changes.length
     const logMessage = eventMessage(current, event)
     if (event.boosts) boosted = event.boosts[0].source
@@ -571,21 +498,10 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
           play.destination = destination
           play.target = destination
           plays.delete(uid)
-        } else if (current.receipts) {
-          const anchor = current.boardReceipts?.findLast(r => r.kind === 'resolve' && r.uid === uid)
-          changes.push({ side, target: destination, uid, ...labeled(print(id)), destination,
-            ...(anchor && { logAt: anchor.at }) })
         } else {
-          // A paused play can resolve silently after its final instruction.
-          // Only follow an explicit source clause in this decision, never
-          // the name of a target, draw or card played on a previous step.
-          const index = event.at - (current.logCount ?? 0) + current.log.length - 1
-          const message = current.logMessages?.[index]?.message
-          const attributed = event.at > (previous.logCount ?? Infinity) && message?.key === '@join' &&
-            Object.entries(message.args ?? {}).some(([slot, part]) => slot !== '0' && typeof part === 'object' &&
-              part.key === '@card' && part.args?.[0] === cards[id].title)
+          const owner = event.owner ?? current.boardReceipts?.findLast(r => r.kind === 'resolve' && r.uid === uid)?.at
           changes.push({ side, target: destination, uid, ...labeled(print(id)), destination,
-            ...(attributed && { logAt: event.at }) })
+            ...(owner && { logAt: owner }) })
         }
         break
       }
@@ -679,12 +595,13 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
       const change = changes[i]
       if (!change.label) continue
       if (!event.offset) change.logAt = event.at
-      else if (!change.logAt && current.receipts) {
+      else if (!change.logAt) {
         // A reveal records the copy entering the hand, independently of
         // whether the viewer was allowed to see its new hand handle.
         if (event.kind === 'transfer' && event.revealed) {
-          change.logAt = current.boardReceipts?.find(r => r.kind === 'transfer' && r.side === side &&
-            r.eventAt === event.at && r.offset === event.offset)?.at
+          change.logAt = event.revealAt ?? current.boardReceipts?.find(r => r.kind === 'transfer' && r.side === side &&
+            r.eventAt === event.at && r.offset === event.offset)?.at ??
+            events.find(e => e.kind === 'reveal' && e.at === event.at)?.at
         }
         if (event.kind === 'return') change.logAt = current.boardReceipts?.find(r =>
           r.kind === 'move' && r.uid === event.uid && r.at > (previous.logCount ?? 0))?.at
@@ -782,8 +699,7 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
   const changes: BoardChange[] = []
   const now = locations(current)
   const { toHand, toDeck, boosted, events } = resolvedChanges(previous, current, changes, now)
-  const lines = newLogMessages(previous, current)
-  cardChanges(previous, current, changes, now, events, lines, boosted)
+  cardChanges(previous, current, changes, now, events, boosted)
   const nextTurn = previous.turn !== current.turn || previous.active !== current.active
   for (const side of sides) {
     const before = previous[side]
@@ -792,10 +708,13 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       side, target, ...(message && { ...labeled(message), standalone: target + ' balance' }),
     })
     const clicks = clickFeedback(previous, current, side, nextTurn)
-    if (current.receipts && clicks?.label) {
+    if (clicks?.label) {
       const facts = current.boardReceipts?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
-        r.side === side && r.at > (previous.logCount ?? 0) ? [r] : [])
-      if (clicks.clicks && facts?.length && facts.reduce((sum, r) => sum + r.amount, 0) === clicks.clicks.to - clicks.clicks.from) {
+        r.side === side && r.at > (previous.logCount ?? 0) ? [r] : []) ?? []
+      for (const event of events) if ((event.kind === 'play' || event.kind === 'purge') && event.side === side && event.clickCost)
+        facts.push({ kind: 'clickCost', side, at: event.at, amount: -event.clickCost })
+      facts.sort((a, b) => a.at - b.at)
+      if (clicks.clicks && facts.length && facts.reduce((sum, r) => sum + r.amount, 0) === clicks.clicks.to - clicks.clicks.from) {
         // A Double and an ability it triggers can both change the click
         // balance. Preserve each caption even with just one path on the mat.
         if (facts.length === 1) {
@@ -805,23 +724,12 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
           side, target: 'clicks', ...labeled(clickAmount(f.amount)), logAt: f.at, captioned: f.kind === 'clicks',
         }))
       } else if (nextTurn && !clicks.clicks) {
+        const lines = current.logMessages ?? []
         const turn = lines.findLastIndex(l => l.turn === current.turn && l.side === side)
-        if (turn >= 0 && current.logCount) clicks.logAt = current.logCount - lines.length + turn + 1
+        const at = (current.logCount ?? 0) - lines.length + turn + 1
+        if (turn >= 0 && previous.logCount !== undefined && at > previous.logCount) clicks.logAt = at
         else clicks.standalone = 'click refresh'
       } else clicks.standalone = 'click balance'
-    } else if (clicks?.label && clicks.clicks && (clicks.clicks.effects?.length ?? 1) === 1) {
-      const { from, to, effects } = clicks.clicks
-      const source = effects?.[0].source
-      const delta = to - from
-      const spent = side === 'runner' ? 'Runner spends {clicks}' : 'Corp spends {clicks}'
-      const changed = L.changeClicks(side, delta).key
-      if (lines.some(({ message }) => {
-        const head = message.key === '@join' ? message.args?.[0] : message
-        if (typeof head !== 'object' || (head.key !== changed && !(delta < 0 && head.key.startsWith(spent)))) return false
-        const amount = head.args?.clicks
-        return typeof amount === 'object' && amount.args?.n === Math.abs(delta) &&
-          (!source || mentionsCard(message, cards[source.id].title))
-      })) clicks.captioned = true
     }
     if (clicks) changes.push(clicks)
     // Card searches and older recordings can change counts without a receipt.

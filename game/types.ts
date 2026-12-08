@@ -267,6 +267,8 @@ export type BreakerBoost = Readonly<{
   from: number
   to: number
   matched?: number
+  // Omitted when the payment and boost share a viewer-local ordinal.
+  paymentAt?: number
 }>
 // One resolved activation. Indices refer to the encounter at the time
 // of the break, even if a reaction changes the ice or ends the run.
@@ -368,6 +370,8 @@ export type TransferEvent = {
   source?: string
   // The preceding public reveal showed exactly this card entering hand.
   revealed?: true
+  // Only needed when another line intervened for this viewer.
+  revealAt?: number
 }
 // Neither bid is revealed until both players commit. Public funds are
 // quoted before payment, including any run credits and restrictions.
@@ -411,8 +415,8 @@ export type PlayEvent =
   | { kind: 'prevent'; side: Side; id: string; uid: string; effect: string; effectMessage?: Message; intercept?: 'endRun' | 'encounter' }
   | { kind: 'psi'; id: string; uid: string; corp: number; runner: number; effect?: string; effectMessage?: Message }
   | (TraceBid & { kind: 'trace'; corp: number; runner: number; success: boolean })
-  | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string }
-  | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed' }
+  | { kind: 'play'; side: Side; id: string; uid?: string; zone?: string; clickCost?: number }
+  | { kind: 'resolve'; side: Side; id: string; uid: string; destination: 'discard' | 'removed'; owner?: number }
   | { kind: 'forfeit'; side: Side; id: string; uid?: string }
   | { kind: 'remove'; side: Side; id?: string; uid?: string; zone?: string; from?: string }
   // The now-public handle, source server and value on entry. Older
@@ -425,7 +429,7 @@ export type PlayEvent =
   | RevealEvent
   | { kind: 'aside'; side: Side; from?: 'deck' }
   | ShuffleEvent
-  | { kind: 'purge'; side: Side; removed?: VirusRemoval[] }
+  | { kind: 'purge'; side: Side; removed?: VirusRemoval[]; clickCost?: number }
   | { kind: 'iceSwap'; side: Side; first: string; second: string }
   | { kind: 'run'; side: Side; start?: RunStart; redirect?: RunRedirect; replacement?: BreachReplacement; outcome?: RunOutcome; boost?: BreakerBoost; break?: SubroutineBreak; bypass?: boolean; access?: CardAccess; blockedSteal?: string }
   | { kind: 'successfulRun'; remote: boolean; outcome?: RunOutcome }
@@ -436,16 +440,21 @@ export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number }>
 // Public board facts that share a caption with an action. Use public slots
 // rather than printed IDs. The transcript assigns at independently per viewer.
 export type BoardDetail =
-  | { kind: 'rez' | 'derez' | 'boost' | 'move' | 'flip' | 'resolve'; uid: string }
+  | { kind: 'rez' | 'derez' | 'move' | 'flip' | 'subtype'; uid: string }
   | { kind: 'counter'; uid: string; counter: 'power' | 'virus' | 'agenda' | 'advancement'; amount: number }
-  | { kind: 'clicks' | 'clickCost'; side: Side; amount: number }
+  | { kind: 'clicks'; side: Side; amount: number }
   | { kind: 'mark'; server: string }
+// Older views stored these alongside their corresponding events.
+type LegacyBoardDetail =
+  | { kind: 'boost' | 'resolve'; uid: string }
+  | { kind: 'clickCost'; side: Side; amount: number }
   | { kind: 'transfer'; side: Side; eventAt: number; offset: number }
-export type BoardReceipt = Readonly<BoardDetail & { at: number }>
+export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number }>
 
 export type ResourceChange = {
   // Numeric owners are visible transcript ordinals. Earlier tapes have no owner.
   owner?: number | 'unannounced' | 'bank' | 'movement' | 'payment' | 'legacy'
+  // Earlier recordings classified presentation in the engine.
   activation?: 'boost' | 'break' | 'refund' | 'credit' | 'system'
   fundingAt?: number
   side: Side

@@ -474,7 +474,7 @@ export class HeistRules {
     }
     if (this.rule === 'surveillance' && !g.flags.success) {
       g.log(L.event(L.msg('Surveillance'), L.gain('corp', 2)))
-      g.gain('corp', 2, undefined, 'system')
+      g.gain('corp', 2, undefined, 'included')
     }
     const due = deadline({ job: this.job, edition: this.edition, pushDeadline: this.pushDeadline })
     if (due !== undefined && g.turn >= due) g.finish('corp', 'lockdown')

@@ -24,7 +24,8 @@ import { FullChange, type ReceiptLink } from './ChangeFeedback.tsx'
 import { IceCascade } from './Cascade.tsx'
 import { receiptFaces, receiptText } from './feedbackText.ts'
 import { describeChange, type ChangeStep } from './changeSummary.ts'
-import { breakCaptions, logRows, replayBreaks } from './breakLog.ts'
+import { breakCaptions, logRows } from './breakLog.ts'
+import { earlierReplaySteps } from './logHistory.ts'
 import { logReceipts, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
@@ -46,7 +47,12 @@ function systemNames(heist?: Heist) {
 }
 
 function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], logCount?: number, heist?: Heist, replay?: Playback): Group[] {
-  if (replay) history = [...history, ...replayBreaks(replay.tape.views, replay.index, lines.length)]
+  if (replay) history = [...history, ...earlierReplaySteps(replay.tape.views, replay.index, lines.length)]
+  else if (partial && logCount !== undefined) {
+    const start = logCount - lines.length
+    const past = history.findIndex(batch => batch.logCount !== undefined && batch.logCount < start)
+    if (past >= 0) history = history.slice(0, past)
+  }
   const systems = systemNames(heist)
   const groups: Group[] = []
   let group: Group = { turn: partial ? undefined : 0, entries: [] }

@@ -318,7 +318,7 @@ const lycianMultiMunitionRezChoice = ask({ card: 'lycian_multi_munition', choose
   ),
   function* ({ g, p }, answer): Flow {
     const types = primaryIceSets[answer]
-    g.log(L.line('corp', 'ice', L.text('{card} gains {types}', { card: L.card(p.card.title), types: L.join(types.map(type => L.msg(type)), ', ') })))
+    g.logBoard({ kind: 'subtype', uid: p.uid }, L.line('corp', 'ice', L.text('{card} gains {types}', { card: L.card(p.card.title), types: L.join(types.map(type => L.msg(type)), ', ') })))
     for (const name of primaryIceKinds) p.marks['gained:' + name] = Number(types.includes(name))
   })
 

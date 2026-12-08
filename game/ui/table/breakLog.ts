@@ -1,9 +1,8 @@
 import { cards } from '../../catalog.ts'
 import { amount, line, type StructuredLog } from '../../engine/logMessages.ts'
 import { cardName, joinMessages, labeled, msg, type Message } from '../../engine/messages.ts'
-import { newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
-import { paymentReceipt, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { paymentReceipt, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 
 export type BreakLog = {
   first: number
@@ -12,11 +11,6 @@ export type BreakLog = {
   original: StructuredLog[]
   replaced: ChangeRow[]
   details: ChangeRow[]
-}
-
-function slot(message: Message | undefined, name: string | number) {
-  const value = message?.args?.[name]
-  return typeof value === 'object' ? value : undefined
 }
 
 // Subtotals are a display projection. Keep all individual account debits
@@ -52,22 +46,10 @@ export function groupBreakLog(previous: View, current: View, lines: StructuredLo
   const last = result.logAt
   let first = activations[0]?.at
   if (!first || first <= end - lines.length || activations.at(-1)?.at !== last) return []
-  const at = (n: number) => lines[n - 1 - end + lines.length]
   // Card-funded breaks can log a separate withdrawal immediately before
   // the activation. Only a recorded debit from that bank may fill a gap.
   const paid = payments.flatMap(row => row.deltas.filter(d => d.reason === 'paid'))
-  const banks = new Map<string, number>()
-  for (const d of paid) if (d.bank) banks.set(d.bank, (banks.get(d.bank) ?? 0) - d.amount)
-  function withdrawal(n: number) {
-    if (current.receipts) return paid.some(d => d.fundingAt === n)
-    const entry = at(n)
-    if (entry?.kind !== 'economy' || entry.message.key !== 'Spent {credits} from {card}') return false
-    const name = slot(entry.message, 'card')?.args?.[0]
-    const cost = slot(entry.message, 'credits')?.args?.n
-    if (typeof name !== 'string' || typeof cost !== 'number' || cost <= 0 || cost > (banks.get(name) ?? 0)) return false
-    banks.set(name, banks.get(name)! - cost)
-    return true
-  }
+  const withdrawal = (n: number) => paid.some(d => d.fundingAt === n)
   while (withdrawal(first - 1)) first--
   let cursor = activations[0].at
   let strength = 0, breaks = 0, from: number | undefined, to: number | undefined
@@ -106,8 +88,8 @@ function consecutiveBreaks(rows: ChangeRow[]) {
   const result: ChangeRow[] = []
   for (const row of rows) {
     const prior = result.at(-1)
-    if (row.activations && prior?.activations && prior.deltas[0].activation === 'break' &&
-        row.deltas[0].activation === 'break' && row.logAt === prior.logAt! + 1) {
+    if (row.activations && prior?.activations && prior.activations.every(a => !a.boost) &&
+        row.activations.every(a => !a.boost) && row.logAt === prior.logAt! + 1) {
       result[result.length - 1] = {
         ...row, activations: [...prior.activations, ...row.activations],
         deltas: subtotal([...prior.deltas, ...row.deltas]),
@@ -128,30 +110,4 @@ export function breakCaptions(breaks: BreakLog[]) {
   const captions = new Map<number, BreakLog>()
   for (const group of breaks) for (let at = group.first; at <= group.last; at++) captions.set(at, group)
   return captions
-}
-
-// Replay seeks can skip arbitrary decisions. Rebuild only visible earlier
-// breaks from the two projections that recorded them, once per tape frame.
-const replayCache = new WeakMap<View, { previous: View; batch?: ChangeStep }>()
-export function replayBreaks(views: readonly View[], index: number, count: number) {
-  const earlier: ChangeStep[] = []
-  const start = (views[index].logCount ?? 0) - count
-  for (let step = index - 1; step > 0; step--) {
-    const view = views[step], previous = views[step - 1]
-    if (view.logCount === undefined || view.logCount <= start) break
-    if (!view.events?.some(e => e.at > (previous.logCount ?? 0) && e.kind === 'run' && e.break?.full)) continue
-    let cached = replayCache.get(view)
-    if (cached?.previous !== previous) {
-      const before = previous.side === view.side ? previous : { ...previous, side: view.side }
-      const lines = newLogMessages(before, view)
-      const breaks = groupBreakLog(before, view, lines, summarizeChanges(before, view).rows)
-      cached = { previous }
-      if (breaks.length) cached.batch = {
-        step, turn: view.turn, mode: 'replay', rows: [], logCount: view.logCount, newLines: lines.length, breaks,
-      }
-      replayCache.set(view, cached)
-    }
-    if (cached.batch) earlier.push(cached.batch)
-  }
-  return earlier
 }

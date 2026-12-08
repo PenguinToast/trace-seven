@@ -46,6 +46,8 @@ export type Room = {
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
   seats: Record<Side, Seat>
   head: number
+  // Invalidate cached delta bases after an in-place recording migration.
+  recordingEpoch?: number
   openDecklists?: boolean
   spectators?: boolean
   listed?: boolean

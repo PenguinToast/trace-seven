@@ -1,4 +1,5 @@
-import { breakCaptions, groupBreakLog } from './breakLog.ts'
+import { breakCaptions } from './breakLog.ts'
+import { projectStep } from './logHistory.ts'
 import type { Language } from '../i18n/translator.ts'
 import { changeDescription, changeLabel, paymentText, receiptFaces, resourceLabel } from './feedbackText.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -10,10 +11,10 @@ import type { View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
-import { boardEvents, newLogMessages } from '../../logEvents.ts'
+import { boardEvents } from '../../logEvents.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { richText } from '../shared.tsx'
-import { cardPayouts, changeHistory, destinationName, runCreditChange, summarizeChanges, statusChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, destinationName, runCreditChange, statusChange, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardMessage } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -34,15 +35,13 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const { scope, tape, step, view } = position
   const advancing = before && before.scope === scope && before.tape === tape && step > before.step
   // A seek still explains the selected move, but only forward play animates it.
-  let previous = tape ? tape.views[step - 1] : advancing ? before.view : undefined
-  if (previous && tape?.perspective === 'omni' && previous.side !== view.side)
-    previous = { ...previous, side: view.side }
-  const { rows, targets } = summarizeChanges(previous, view)
-  const cascades = view.cascades?.filter(c => c.complete)
   const mode = tape ? 'replay' : advancing ? 'live' : 'history'
-  const lines = previous ? newLogMessages(previous, view) : []
-  const breaks = previous && (tape || (before && step === before.step + 1)) ? groupBreakLog(previous, view, lines, rows) : []
-  const captions = breakCaptions(breaks)
+  const { batch, previous, targets, lines } = projectStep(
+    tape ? tape.views[step - 1] : advancing ? before.view : undefined, view, step, mode,
+    !!tape || !!before && step === before.step + 1,
+  )
+  const { rows } = batch
+  const captions = breakCaptions(batch.breaks ?? [])
   const incoming = mode === 'live' && previous && view.phase !== 'mulligan'
     ? lines.flatMap((line, i) => {
         const at = (view.logCount ?? 0) - lines.length + i + 1
@@ -50,10 +49,7 @@ function stepChanges(position: Position, language: Language, before?: Position &
         return !group ? [line] : group.last === at ? [group.caption] : []
       }).filter(line => line.turn === undefined && (line.side ?? previous.decision) !== view.side)
     : undefined
-  const history = changeHistory(before?.history ?? [], {
-    step, turn: view.turn, rows, cascades, mode, logCount: view.logCount,
-    newLines: lines.length, breaks,
-  })
+  const history = changeHistory(before?.history ?? [], batch)
   const from = advancing && !view.winner ? previous : undefined
   const events = from ? boardEvents(from, view) : []
   const cues = from ? identityCues(from, view, events, rows, language) : []

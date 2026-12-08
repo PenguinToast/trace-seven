@@ -1,20 +1,17 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { checkOwners } from '../audit/receiptChecks.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
 import { card, corp } from '../../engine/logMessages.ts'
 import type { View } from '../../types.ts'
 import { changeHistory, paymentReceipt, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
-import { breakCaptions, groupBreakLog, logRows, replayBreaks } from '../../ui/table/breakLog.ts'
+import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
+import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { add, exercise, fixture, identity, idx, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function receipts(view: View, previous?: View, mode: ChangeStep['mode'] = 'live', lines = logWindow(view)) {
-  const added = previous ? newLogMessages(previous, view) : []
-  const rows = summarizeChanges(previous, view).rows
-  const batch: ChangeStep = {
-    step: 1, turn: view.turn, mode, logCount: view.logCount, newLines: added.length,
-    rows, breaks: previous ? groupBreakLog(previous, view, added, rows) : [], cascades: view.cascades?.filter(c => c.complete),
-  }
+  const { batch } = projectStep(previous, view, 1, mode)
   return logReceipts(lines, view.logCount, [{ ...batch, rows: logRows(batch) }])
 }
 
@@ -45,6 +42,58 @@ test('Nico Campaign payouts stay on their own copies across trash, private draws
         assert.deepEqual(tail.get(1)?.[0].rows.map(row => row.faces?.[0].uid), [view.corp.hand.at(-1)?.uid])
       } else assert.equal(tail.size, 0)
     }
+  }
+})
+
+test('The audit rejects swapped or combined ownership even for two identical campaign payouts', () => {
+  const g = fixture(true)
+  live(g, 'nico_campaign').counters.credit = 3
+  live(g, 'nico_campaign')
+  step(g, 'keep')
+  const before = g.project('corp')
+  step(g, 'keep')
+  const view = g.project('corp')
+  const owners = view.resources!.filter(d => d.kind === 'credits' && d.amount === 3).map(d => d.owner)
+  assert.equal(owners.length, 2)
+  const [a, b] = owners
+  const verify = (v: View) => checkOwners('corp', v, summarizeChanges(before, v).rows)
+  verify(view)
+  for (const first of [a, b]) {
+    const resources = view.resources!.map(d => ({
+      ...d, owner: d.owner === a ? first : d.owner === b ? a : d.owner,
+    }))
+    assert.throws(() => verify({ ...view, resources }), /Duplicate or reordered gain/)
+  }
+})
+
+test('Seeking preserves campaign payouts and private draw details only within their visible window', () => {
+  const g = fixture(true)
+  live(g, 'nico_campaign').counters.credit = 3
+  step(g, 'keep')
+  const before = g.frame()
+  step(g, 'keep')
+  const payout = g.frame()
+  step(g, 'credit')
+  const after = g.frame()
+  for (const side of ['corp', 'runner', 'spectator'] as const) {
+    const tape = [before[side]!, payout[side]!, after[side]!]
+    const lines = logWindow(tape[2])
+    const at = lines.findIndex(m => m.raw === 'corp gains 3 credits · Nico Campaign')
+    assert.ok(at >= 0)
+    const seek = (start: number) => {
+      const tail = lines.slice(start)
+      const history = earlierReplaySteps(tape, 2, tail.length)
+      return logReceipts(tail, tape[2].logCount, history.map(b => ({ ...b, rows: logRows(b) })))
+    }
+    for (const start of [0, at]) {
+      const visible = seek(start)
+      assert.deepEqual(visible.get(at - start + 1)?.[0].rows[0].deltas.map(d => d.amount), [-3, 3])
+      const faces = [...visible.values()].flat(2).flatMap(r => r.rows.flatMap(row => row.faces ?? []))
+      if (side === 'corp') assert.ok(faces.some(face => face.uid === tape[1].corp.hand.at(-1)?.uid))
+      else assert.deepEqual(faces, [])
+    }
+    assert.equal(seek(lines.length - 1).size, 0)
+    assert.ok(earlierReplaySteps(tape, 1, lines.length).every(batch => batch.step < 1))
   }
 })
 
@@ -338,13 +387,13 @@ test('A full break owns its gross costs and the first-break gain stays visible a
     assert.deepEqual(tail.get(1)?.[0].rows, group.details)
     assert.equal(receipts(view, previous, 'live', lines.slice(-1)).size, 0)
     const tape = [previous, view, g.project(seat)]
-    assert.equal(replayBreaks(tape, 2, 12)[0]?.breaks?.[0].caption.raw, group.caption.raw)
-    assert.equal(replayBreaks(tape, 1, 12).length, 0)
+    assert.equal(earlierReplaySteps(tape, 2, 12)[0]?.breaks?.[0].caption.raw, group.caption.raw)
+    assert.ok(earlierReplaySteps(tape, 1, 12).every(b => !b.breaks?.length))
     const batch: ChangeStep = { step: 1, mode: 'live', turn: view.turn, logCount: view.logCount, newLines: lines.length, rows, breaks }
     let history = [batch]
     for (let step = 2; step <= 22; step++) history = changeHistory(history, { ...batch, step, breaks: [] })
-    assert.deepEqual(history.at(-1)?.rows, [])
-    assert.deepEqual(logRows(history.at(-1)!), group.details)
+    assert.equal(history.at(-1), batch)
+    assert.deepEqual(logRows(history.at(-1)!).slice(-group.details.length), group.details)
     assert.deepEqual(groupBreakLog(previous, view, lines.slice(1), rows), [])
     assert.deepEqual(groupBreakLog(previous, view, lines, summarizeChanges(previous, { ...view, resources: [] }).rows), [])
   }

@@ -246,7 +246,6 @@ const gameOverRule = cardRule('game_over', function* (state: GameOverProgress): 
       const { q, cost: _, ...payment } = state
       payment.spared.push(q)
       prevented(payment.g, payment.p, L.text('Runner saved {card} for {credits}', { card: L.card(q.card.title), credits: L.credits(3) }), R)
-      payment.g.claimPayment()
       return yield* saveGameOverCards(payment)
     }
     case 'trash': {

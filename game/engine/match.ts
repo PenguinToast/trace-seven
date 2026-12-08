@@ -381,6 +381,7 @@ export class Match implements Game {
   attribution() { return this.resources.attribution() }
   log(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
     this.transcript.append(text, audience, event)
+    if (!audience) this.resources.publicResult()
     if (audience || event?.kind === 'reveal') this.disclose()
   }
   logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog) {
@@ -424,9 +425,6 @@ export class Match implements Game {
   money(side: Side, purpose = '', target?: Piece): number {
     return money(this, side, purpose, target)
   }
-  claimPayment(target?: Piece) {
-    this.resources.claim('included', target)
-  }
   // Both sides of a transfer share the payout's caption. Preserve the
   // physical ledger order even if the bank leaves play immediately.
   withdraw(p: Piece, requested: number, order?: 'poolFirst') {
@@ -464,7 +462,7 @@ export class Match implements Game {
     const via = cause && cause !== target ? this.resources.attribution(cause) : []
     this.logBoard({ kind: 'counter', uid: target.uid, counter: 'advancement', amount }, L.corp(effect, ...via))
   }
-  gain(side: Side, n: number, source?: Piece | string, receipt?: 'credit' | 'system' | 'refund') {
+  gain(side: Side, n: number, source?: Piece | string, receipt?: 'included') {
     gain(this, side, n, this.effectSide, source, receipt)
   }
   changeClicks(side: Side, amount: number, source: Piece | null = this.effectSource ?? null, receipt?: 'included') {
@@ -612,7 +610,7 @@ export class Match implements Game {
       const to = this.strength(p), target = this.strength(ice)
       if (to <= from) return
       const matched = from < target && to >= target && canPumpToBreak(this, p)
-      this.transcript.boost({ source: p.uid, ice: ice.uid, from, to, ...(matched && { matched: target }) })
+      this.transcript.boost({ source: p.uid, ice: ice.uid, from, to, ...(matched && { matched: target }) }, this.resources.boostPayment())
     }
     // Otherwise the modifier expires at the next checkpoint (CR 3.9.5d).
   }
@@ -1360,7 +1358,6 @@ export class Match implements Game {
       : via ? 'removes {tags}' : corp ? 'Corp removes {tags}' : 'Runner removes {tags}', { tags: L.tags(n) })
     this.log({ ...L.line(corp ? 'corp' : 'runner', 'tags', via, change, cost), tagChange: 'loss' })
     this.resources.record(this.transcript.mark(), 'runner', 'tags', -n, source && this.resources.cause(source))
-    if (paid) this.claimPayment()
     this.flags.removedTags = (this.flags.removedTags || 0) + 1
     return yield* this.emit('removeTag')
   }
@@ -2918,6 +2915,10 @@ export class Match implements Game {
     const clickChanges = this.resources.clickChanges()
     const advancements = this.resources.advancements(viewer)
     const cascades = this.cascades.project(viewer)
+    if (!this.transcript.hasReceipts) {
+      for (const entry of resources ?? []) delete entry.owner
+      for (const entry of cascades ?? []) delete entry.owner
+    }
     const responses = offerResponses && viewer === side ? this.responseOptions(side) : undefined
     const next = viewer === side ? this.nextClicks(side) : undefined
     const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
@@ -2945,7 +2946,7 @@ export class Match implements Game {
       ...(plan?.prepared && { prepared: plan.prepared }),
       ...(d.window === 'response' && this.responseRequest && { responding: this.responseRequest.side }),
       ...(choices && { choices }),
-      receipts: true,
+      ...(this.transcript.hasReceipts && { receipts: true }),
       ...(resources ? { resources } : {}),
       ...(boardReceipts && { boardReceipts }),
       ...(clickChanges && { clickChanges }),
