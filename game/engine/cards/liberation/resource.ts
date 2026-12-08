@@ -31,8 +31,8 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g.subtype(t, 'virus'))
 
-const archivesAccess = { from: 'archives', breach: 'rd', bonus: 1, threat: 3 } as const
-const hqAccess = { from: 'hq', breach: 'rd', bonus: 1 } as const
+const archivesAccess = { from: 'archives', breach: 'rd', bonus: 1, threat: 3, clicks: 1, tags: 1 } as const
+const hqAccess = { from: 'hq', breach: 'rd', bonus: 1, clicks: 2 } as const
 
 const alternateRAndD = (bonus: number): Effect =>
   function* (g, p) {
@@ -52,13 +52,13 @@ export const resourceCards: Record<string, Definition> = {
       'Spend 1 click and take a tag to run Archives',
       function* (g, p) {
         used(g, p)
-        return yield* eruAyasePessoaRule.resolve({ g, p }, g.tag(1, true))
+        return yield* eruAyasePessoaRule.resolve({ g, p }, g.tag(archivesAccess.tags, true))
       },
-      1,
+      archivesAccess.clicks,
       once,
     ),
     when: {
-      replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === 'archives',
+      replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === archivesAccess.from,
       breach: (g) => threat(g) >= archivesAccess.threat && g.run?.server === archivesAccess.from && !!g.run.flags['breaching:rd'],
     },
     on: {
@@ -137,10 +137,10 @@ export const resourceCards: Record<string, Definition> = {
       success === hqAccess.from && server === hqAccess.breach && g.run?.source === p ? hqAccess.bonus : 0,
     abilities: ability(
       'Spend 2 clicks to run HQ and breach R&D',
-      runAt('hq'),
-      2,
+      runAt(hqAccess.from),
+      hqAccess.clicks,
     ),
-    when: { replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === 'hq' },
+    when: { replaceBreach: (g, p) => ownRun(g, p) && g.run?.server === hqAccess.from },
     on: { replaceBreach: alternateRAndD(hqAccess.bonus) },
   },
   urban_art_vernissage: {
@@ -273,7 +273,7 @@ export const resourceCards: Record<string, Definition> = {
 }
 
 const eruAyasePessoaRule = cardRule('eru_ayase_pessoa', function* ({ g, p }: { g: Game; p: Piece }): Flow {
-  yield* g.makeRun('archives', p)
+  yield* g.makeRun(archivesAccess.from, p)
 }, child => child.tag)
 
 const hannahWheelsPilintraRule = cardRule('hannah_wheels_pilintra', function* ({ g, p }: CardContext): Flow {

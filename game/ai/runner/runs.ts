@@ -11,10 +11,10 @@ import { uncoveredIceShare } from './ice.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge, coreCost } from './core.ts'
 import {
-  ambushBuffer, bypassCount, centralBonus, centralRisk, exposedAgenda, facingBangun, magistrateCost,
-  responseRisk, runBonus, runClicks, runFunding, runShield, successDraw, suitable, valuable, winningArchives,
+  ambushBuffer, bypassCount, centralBonus, centralRisk, clicksToClear, closingPressure, exposedAgenda, facingBangun, magistrateCost,
+  responseRisk, runBonus, runClicks, runFunding, runShield, successDraw, suitable, tagDamage, valuable, winningArchives,
 } from './targets.ts'
-import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec, threat } from '../shared.ts'
 
 const incomeAssets = new Set(['nico_campaign', 'regolith_mining_license', 'public_health_portal', 'bladderwort'])
 
@@ -102,13 +102,20 @@ function targetValue(x: Context, s: Server, via: string) {
   const grip = r.hand.length - (event && v.phase === 'action' ? 1 + coreCost(via) : 0)
   const shield = runShield(x)
   const atAccess = grip + shield + successDraw(x)
+  // Charge for the ice on the approached server, but value the pile
+  // actually breached. A run through an empty HQ can still reach R&D.
+  const alternate = x.opponent?.list && cardHints[via]?.alternateAccess
+  const pile = alternate?.breach ?? s.id
   const count = m.runs?.[s.id] ?? 0
-  const freshTop = hard && s.id === 'rd' && m.freshRD
-  const repeat = count > 0 && (easy || m.reached?.[s.id]) && !freshTop
+  const freshTop = hard && pile === 'rd' && m.freshRD
+  const repeat = alternate ? m.freshRD === false
+    : (x.opponent?.list && pile === 'rd' && m.freshRD === false) ||
+      (count > 0 && (easy || m.reached?.[s.id]) && !freshTop)
   const unknown = s.root.filter((card) => !card.id && !m.checked?.includes(card.uid))
   const sequence = sweep(x, s, via)
   const first = !Object.values(m.runs ?? {}).some(Boolean)
-  const extra = extraAccesses(x, via) + (v.heist?.systems?.repeatTargets?.includes(s.id) ? afterimageAccess : 0)
+  const extra = alternate ? (threat(v) >= (alternate.threat ?? 0) ? alternate.bonus : 0)
+    : extraAccesses(x, via) + (v.heist?.systems?.repeatTargets?.includes(s.id) ? afterimageAccess : 0)
   const lone = remote(s) && s.root.length === 1 ? s.root[0] : undefined
   const hostile = v.heist?.systems && dangerousAssets.has(lone?.id ?? '')
   const asset = hard && v.heist?.job === 'hq' && (hostile || incomeAssets.has(lone?.id ?? '')) ? lone : undefined
@@ -130,26 +137,27 @@ function targetValue(x: Context, s: Server, via: string) {
   let reward: number,
     reason: string,
     risk = 0
-  if (s.id === 'rd' || s.id === 'hq') {
+  if (pile === 'rd' || pile === 'hq') {
     const matchPoint = r.points >= r.goal - 2 || c.points >= c.goal - 2
     const stable = grip >= 2 && !(r.credits < 5 && has(r.hand, 'sure_gamble'))
     // A finale's short decks and installed systems give early accesses
     // unusually high value. Ordinary matches can spend longer on setup.
     const pressure = hard && v.heist?.job === 'hq' && v.heist.systems && (matchPoint || stable)
-    const emptyHQ = s.id === 'hq' && !c.hand.length
+    const emptyHQ = pile === 'hq' && !c.hand.length
     const buildsWake = emptyHQ && pressure && !repeat &&
       systemReady(v, 'switchboard') && v.rig.some(f => f.id === 'wake_implant_v2a_jrj' && counters(f, 'power') < 3)
-    if (!mission && !sequence && (s.id === 'rd' ? !c.deck : emptyHQ && !buildsWake)) return
-    reward = (hard ? 3.65 : 4.3) + (s.id === 'rd' ? 0.25 : 0)
-    if (s.id === 'hq' && has(v.rig, 'docklands_pass') && !repeat) reward += 1.8
+    if (!mission && !sequence && (pile === 'rd' ? !c.deck : emptyHQ && !buildsWake)) return
+    reward = (hard ? 3.65 : 4.3) + (pile === 'rd' ? 0.25 : 0)
+    if (pile === 'hq' && has(v.rig, 'docklands_pass') && !repeat) reward += 1.8
     if (extra) reward += (hard ? 1.45 : 1.9) * Math.min(3, extra)
     if (via === 'conduit') reward += 0.8
     if (repeat) {
       // Conduit adds one fresh card each time. Ordinary R&D runs repeat the same card.
-      if (!mission && s.id === 'rd' && !extra && !['trick_shot', 'finality', 'stargate'].includes(via))
+      if (!mission && pile === 'rd' && !extra && !['trick_shot', 'finality', 'stargate'].includes(via))
         return
-      reward = s.id === 'rd' ? 4.2 : reward - count * (hard ? 2.7 : 2.3)
+      reward = pile === 'rd' ? 4.2 : reward - count * (hard ? 2.7 : 2.3)
     }
+    if (alternate) risk += alternate.clicks - 1
     if (pressure && !emptyHQ) {
       // Central accesses are most valuable before the Corp layers ice.
       // HQ randomizes every breach, while a second plain R&D access
@@ -161,7 +169,7 @@ function targetValue(x: Context, s: Server, via: string) {
     if (buildsWake) reward = 2.5
     if (first && r.identity.id === 'zahya_sadeghi_versatile_smuggler') reward += 0.75
     reason =
-      s.id === 'rd'
+      pile === 'rd'
         ? 'Get to R&D before the Corp draws its next agenda.'
         : 'HQ can hold agendas the Corp cannot safely install.'
     if (extra) reason = 'Several accesses in one breach improve your chance of finding an agenda.'
@@ -169,7 +177,7 @@ function targetValue(x: Context, s: Server, via: string) {
     if (freshTop) reason = 'The top card left R&D. Breach again to see a fresh card.'
   } else if (s.id === 'archives') {
     if (repeat && !mission) return
-    reward = ['maintenance_access', 'privileged_access', 'eru_ayase_pessoa'].includes(via)
+    reward = ['maintenance_access', 'privileged_access'].includes(via) || cardHints[via]?.alternateAccess
       ? 0.4
       : c.discard.some(isAgenda)
         ? 18
@@ -447,6 +455,11 @@ export function run(x: Context, s: Server, via = ''): Plan {
     hand: buffer, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
     afterRun: via === 'bravado' ? 6 + s.ice.length : 0,
   }
+  const tags = x.opponent?.list && cardHints[via]?.alternateAccess?.tags
+  if (tags && clicksToClear((r.tags ?? 0) + tags, budget.credits) > clicks) {
+    if (buffer + Math.min(clicks, r.deck) < tagDamage(x, (r.tags ?? 0) + tags)) return skip
+    if (x.opponent?.tagPlan) risk += 3
+  }
   const steal = installed ? exposedAgenda(x, s, installed, budget)
     : usesAccessHistory(x) && !via && s.id === 'archives' ? winningArchives(x, s, c.discard, budget) : undefined
   if (installed && (via === 'pinhole_threading' || !steal)) return skip
@@ -481,6 +494,15 @@ export function run(x: Context, s: Server, via = ''): Plan {
   if (hard && via === 'conduit' && extra < c.deck && cost < (repeat ? 6 : 3)) {
     reward += repeat ? Math.min(3, 6 - cost) : 3 - cost
     reason = 'Run through Conduit to dig deeper into R&D before the Corp can purge.'
+  }
+  // Spend more of the bank on fresh accesses in a close race. The run
+  // must still be affordable and the usual damage checks still apply.
+  if (!repeat && !remote(s)) {
+    const pressure = closingPressure(x, s, via, budget)
+    if (pressure) {
+      reward += pressure * (2.5 + Math.min(0.6 * tax, 3))
+      reason = 'Contest a central while the next agenda could decide the game.'
+    }
   }
   return plan(reward - risk - tax, reason)
 }

@@ -116,7 +116,10 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
   if ((a.kind === 'ability' && a.id === 'arissana_rocha_nahu_street_artist') ||
       (a.answer && (view.focus?.id === 'mercury_chrome_libertador' || view.focus?.id === esa)))
     (m.usedTools ??= []).push(view.runner.identity.uid)
-  if (view.phase === 'access' && view.run?.server === 'rd' && a.access && view.focus &&
+  // R&D can be breached on a successful run on a different server.
+  // Keep the original success for effects that count successful runs.
+  const from = x.opponent?.list && view.accessing?.from || view.run?.server
+  if (view.phase === 'access' && from === 'rd' && a.access && view.focus &&
       !x.roots.some(f => f.uid === view.focus!.uid)) {
     // The first retained card stays on top even if a later access in
     // this multiaccess breach trashes or steals a deeper card.

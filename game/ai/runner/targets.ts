@@ -19,11 +19,10 @@ const fixed: Record<string, string> = {
   charm_offensive: 'archives',
   privileged_access: 'archives',
   maintenance_access: 'archives',
-  eru_ayase_pessoa: 'archives',
 }
 export function runTarget(id: string) {
-  const hint = cardHints[id]?.access
-  return hint?.when === 'source' ? hint.server : fixed[id]
+  const hint = cardHints[id]
+  return hint?.access?.when === 'source' ? hint.access.server : hint?.alternateAccess?.from ?? fixed[id]
 }
 export function suitable(x: Context, id: string, s: Server) {
   const target = runTarget(id)
@@ -43,7 +42,8 @@ function swiftRefund(v: View, via: string) {
 
 // By the target choice both the play cost and Swift's refund have resolved.
 export function runClicks(v: View, via: string) {
-  return v.runner.clicks - Number(v.phase === 'action' && !swiftRefund(v, via))
+  if (v.phase !== 'action' || swiftRefund(v, via)) return v.runner.clicks
+  return v.runner.clicks - (cardHints[via]?.alternateAccess?.clicks ?? 1)
 }
 
 export function bypassCount(v: View, via: string) {
@@ -54,9 +54,11 @@ export function bypassCount(v: View, via: string) {
 export function centralBonus(x: Context, s: Server, via: string) {
   const { v, m } = x,
     rig = v.rig
+  const alternate = cardHints[via]?.alternateAccess
+  const pile = x.opponent?.list && alternate ? alternate.breach : s.id
   const redirect =
     via === 'maintenance_access' || (via === 'baker' && bank(v, 'mantle') + bank(v, 'trickster_taka') > 0)
-  if (s.id === 'archives' && !redirect && via !== 'eru_ayase_pessoa') {
+  if (s.id === 'archives' && !redirect && !alternate) {
     const unseen = v.corp.discard.filter((f) => !f.id).length
     return unseen ? Math.min(unseen, 4) * 0.55 + (x.runnerStyle().sabotage ? 0.9 : 0) : 0
   }
@@ -64,12 +66,12 @@ export function centralBonus(x: Context, s: Server, via: string) {
   let access = 0
   if (
     has(rig, 'manuel_lattes_de_moura') &&
-    (v.runner.tags || ['transfer_of_wealth', 'eye_for_an_eye', 'eru_ayase_pessoa'].includes(via))
+    (v.runner.tags || alternate?.tags || ['transfer_of_wealth', 'eye_for_an_eye'].includes(via))
   )
     access++
-  if (has(rig, 'mu_safecracker') && bank(v, 'mantle') >= (s.id === 'rd' ? 2 : 1)) access++
+  if (pile === s.id && has(rig, 'mu_safecracker') && bank(v, 'mantle') >= (s.id === 'rd' ? 2 : 1)) access++
   if (
-    s.id === 'rd' &&
+    pile === 'rd' &&
     counters(
       rig.find((t) => t.id === 'devadatta_drone'),
       'power',
@@ -90,7 +92,7 @@ export function centralBonus(x: Context, s: Server, via: string) {
   const refund = s.marked && v.runner.identity.id === 'nyusha_sable_sintashta_symphonic_prodigy' && !m.reached?.[s.id]
   let bonus = access * 1.5 + (refund ? 2.7 : s.marked ? 0.45 : 0)
   if (redirect) bonus += via === 'baker' ? 3.9 : 2.8
-  if (s.id === 'rd' && x.runnerStyle().rd) bonus += 0.45
+  if (pile === 'rd' && x.runnerStyle().rd) bonus += 0.45
   if (!m.success && !x.easy && v.runner.identity.id === 'hoshiko_shiro_untold_protagonist')
     bonus += v.runner.clicks === 1 ? 4.5 : 2.2
   // Keep early clicks available for the second central or piece of evidence.
@@ -135,7 +137,7 @@ export function runBonus(x: Context, s: Server, id: string) {
     case 'privileged_access':
       return (x.runnerStyle().tags ? 2 : 0) + (r.discard.some((f) => spec(f)?.type === 'resource') ? 4 : 0)
     case 'eru_ayase_pessoa':
-      return (threat(v) >= 3 ? 5.4 : 4) + (m.reached?.rd ? -3 : 0)
+      return x.opponent?.list ? 0 : (threat(v) >= 3 ? 5.4 : 4) + (m.reached?.rd ? -3 : 0)
     case 'hannah_wheels_pilintra':
       return 2.2
     case 'debbie_downtown_moreira':
@@ -303,7 +305,7 @@ export function centralRisk(x: Context, s: Server, grip: number, via: string): '
   const jinteki = spec(c.identity)?.faction === 'jinteki'
   if (remote(s) || !r.deck || (!x.opponent?.list && !jinteki && !backupDamage(x.v))) return
   if (via === 'stargate' || via === 'chastushka' || via === 'pinhole_threading') return
-  const archives = s.id === 'archives' && via !== 'eru_ayase_pessoa' && via !== 'maintenance_access'
+  const archives = s.id === 'archives' && !cardHints[via]?.alternateAccess && via !== 'maintenance_access'
   if (archives && !c.discard.some(f => !f.id || isAgenda(f))) return
   const draws = via === 'bahia_bands' ? 2 : Number(via === 'jailbreak')
   const drawn = Math.min(draws + successDraw(x), r.deck)
@@ -342,12 +344,45 @@ export function magistrateCost(x: Context) {
 }
 
 // Before the next card is revealed, only reserve the fee common to all agendas.
-export function stealFee(x: Context, agenda?: Face) {
+export function stealFee(x: Context, advancement = 0) {
   const cordon = x.v.corp.other.some(f => f.id === 'napd_cordon' && f.otherZone === 'resolving')
-  return magistrateCost(x) + (cordon ? 4 + 2 * counters(agenda) : 0) + (agenda?.id === 'bellona' ? 5 : 0)
+  return magistrateCost(x) + (cordon ? 4 + 2 * advancement : 0)
 }
 
 type StealBudget = { hand: number; clicks: number; credits: number; runCredits: number; afterRun: number }
+
+function paySteal(x: Context, budget: StealBudget, id: string, fee: number) {
+  const cost = cardHints[id]?.stealCost
+  if (cost?.trashProgram && !installedProgram(x.v)) return
+  const clicks = budget.clicks - (cost?.clicks ?? 0)
+  const cash = budget.credits - Math.max(0, fee + (cost?.credits ?? 0) - budget.runCredits)
+  if (clicks >= 0 && cash >= 0) return { clicks, cash }
+}
+
+// Conditional on finding an agenda. A steal can win immediately, while
+// the Corp would still need a scoring window. No guess at HQ or R&D order.
+export function closingPressure(x: Context, s: Server, via: string, budget: StealBudget) {
+  const { opponent, v: { corp, runner } } = x
+  const hint = cardHints[via]
+  if (!opponent?.list || hint?.skipsCentralAccess) return 0
+  const pile = hint?.alternateAccess?.breach ?? s.id
+  if (pile === 'hq' ? !corp.hand.length : pile !== 'rd' || !corp.deck) return 0
+  const fee = stealFee(x)
+  let total = 0, steals = 0, scores = 0
+  for (const id in opponent.list) {
+    const card = cards[id]
+    if (card.type !== 'agenda') continue
+    const copies = opponent.possible(id)
+    total += copies
+    if (!copies || !paySteal(x, budget, id, fee)) continue
+    if (runner.points + stealValue(id) >= runner.goal) steals += copies
+    if (corp.points + (card.points ?? 0) >= corp.goal) scores += copies
+  }
+  if (!total) return 0
+  // With no winning steal, an unchecked, advanced remote is more urgent.
+  if (!steals && x.roots.some(f => !f.id && counters(f) && !x.m.checked?.includes(f.uid))) return 0
+  return Math.max(steals, scores * 0.6) / total
+}
 
 // Check each visible prize separately. A program, click or credit cost
 // can put one winning agenda out of reach while leaving another live.
@@ -363,11 +398,11 @@ export function winningArchives(x: Context, s: Server, candidates: Face[], budge
 // steal. Tag cleanup and a potential Corp counterattack come afterwards.
 export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: StealBudget) {
   const { v } = x, { corp: c, runner: r } = v
-  if (agenda.id === 'sds_drone_deployment' && !installedProgram(v)) return
-  const clicks = budget.clicks - Number(agenda.id === 'melies_city_luxury_line')
-  const cash = budget.credits - Math.max(0, stealFee(x, agenda) - budget.runCredits)
+  const payment = paySteal(x, budget, agenda.id!, stealFee(x, counters(agenda)))
+  if (!payment) return
+  const { clicks, cash } = payment
   let hand = budget.hand - ambushBuffer(x, s) - (has(s.root, 'daniela_jorge_inacio') ? 2 : 0)
-  if (clicks < 0 || cash < 0 || hand < 0) return
+  if (hand < 0) return
 
   const points = stealValue(agenda.id!, s.id === 'archives')
   const total = r.points + points

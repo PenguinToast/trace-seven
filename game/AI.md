@@ -12,6 +12,18 @@ At Medium depth and above, the Corp checks its own income and advancement payoff
 
 ## Hard play under pressure
 
+### Scoring pressure in Hard Skirmish
+
+Once agendas take up at least half of HQ’s capacity and the hand is full, another basic draw usually forces a discard. The [Corp](ai/corp/actions.ts) can still dig against visible multiaccess if it has spare cards and enough clicks to use the answer. Specific plans such as a damage sequence keep their priority. Decks with fewer assets save ice for scoring once the advancement payoff is gone, unless they have an income operation ready or need money and have no agenda in hand.
+
+With three or more agendas and at least ten credits, the Corp can [start a score](ai/corp/scoring.ts) behind a tax of four or more even if the Runner has a way through. It first checks that the steal would leave the Runner short of victory and that it can still finish after paying for defense. If it has to advertise the score by advancing now, it wants a tax of at least six or a run that leaves the Runner at most one credit.
+
+The [Runner](ai/runner/targets.ts) estimates what fraction of the remaining agenda copies would win immediately on a steal, conditional on finding one. It subtracts publicly accounted copies and budgets for printed steal costs after paying for the run. It also counts agendas the Corp could score to win, with less weight because the Corp still needs a scoring window. An unchecked advanced card takes precedence over this second consideration. The bonus applies to fresh HQ or R&D access. A mandatory replacement that only trashes or reveals cards gets no such bonus.
+
+With Beatriz or Eru, the Runner prices the ice on the approached server and the accesses in R&D separately. It checks the activation clicks, extra access threshold and exposure to tag punishment. A retained top card limits the value of a second R&D breach while the successful run still counts for the original central.
+
+### Defending a score
+
 Before committing to an agenda, fixed Hard Skirmish [compares scoring with defending a central](ai/corp/tempo.ts). Ordinary installs, same-turn acceleration, operations that install with counters and operations that score themselves use the same comparison. Reclaiming a stolen agenda also raises the number of points the Runner needs to win. It projects the agenda, operation, accelerator and planned covering ice leaving their current zones, then reserves mandatory advances and tool costs. R&D uses the original count of known cards outside the deck. Recovering a card subtracts just that copy from Archives.
 
 The Corp keeps an immediate winning score. Otherwise it checks whether a winning steal is possible on a reachable central. A credit can keep a stop affordable. If the conditional win chance is at least 75%, or an install short of victory concentrates HQ to at least a 50% chance of hitting an agenda, it can spend the click on a legal, affordable layer that actually stops the projected run. An ordinary nonwinning steal alone does not justify delaying the score. The policy leaves paid choices and follow-up advances alone. It does not guarantee the Runner will choose that central or model the next turn's draws.
@@ -177,6 +189,15 @@ With `CORP_REVIEW=1`, compare `review.upkeepOffers` and `review.upkeepAccepted` 
 `review.lastTagHit` records the first operation in a game that spends the final tag against a grip at least as large as its printed hit. It records the starting grip, whether a late upkeep tag was plausible, and basic draws and clears on the following Runner turn. The optional `next` field gives the tag count, grip and presence of another copy in HQ at the next Corp action. A missing next action can mean the game ended first. An operation in HQ may still be unaffordable.
 
 Set `EXTRA_DAMAGE=1` to add [14 validated Runner variants](bench/damageLists.ts) to the ordinary league. The substitutions move tag costs, self-tag runs and recovery effects between decks. Use the same prefixes, opponents and perturbations on both policies. Compare the whole sample before conditioning on which games fired a hit.
+
+### Testing alternate access
+
+Set `EXTRA_ACCESS=1` to exercise alternate R&D routes. This includes the same two Eru variants as `EXTRA_DAMAGE` plus two Shaper decks with Beatriz. Enabling both flags still counts each list once. To compare just these four variants against a fixed Corp, set `BASELINE` to the previous pilot’s absolute `game/ai.ts` path and run from `game/`.
+
+```sh
+RUNNER=spar-shaper-beatriz_friere_gonzalez,adv-shaper-beatriz_friere_gonzalez,docklands-eru_ayase_pessoa,adv-anarch-eru_ayase_pessoa \
+  EXTRA_ACCESS=1 EXTRA_SCORING=1 CORP_REVIEW=1 ./with-bun bun league.ts evaluate central-shortcuts 15 baseline,baseline baseline,new
+```
 
 ### Reviewing Corp losses
 

@@ -3,19 +3,23 @@ import type { Opponent } from '../opponent.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { cardHints } from '../../registry.ts'
-import { has, remote, spec } from '../shared.ts'
+import { has, isAgenda, remote, spec } from '../shared.ts'
 
 const remoteIncome = Object.keys(cardHints).filter(id => cardHints[id]?.protectedRemotePayoff === 'economy')
 const remoteAdvance = Object.keys(cardHints).filter(id => cardHints[id]?.protectedRemotePayoff === 'advancement')
 
 // Recheck each decision. Returning an operation from Archives or losing a
 // productive remote can make it worthwhile to spread out again.
-function expandRemotes(v: View) {
+function expandRemotes(v: View, reserveIce: boolean) {
+  const c = v.corp
+  if (remoteAdvance.some(id => (v.decklist?.[id] ?? 0) >
+    c.discard.filter(f => f.id === id).length + c.other.filter(f => f.id === id).length)) return true
   // Three occupied, iced remotes already give an income operation four
-  // payouts. Keep expanding beyond that only for a possible score.
-  if (v.servers.filter(s => remote(s) && s.ice.length && s.root.length).length < 3) return true
-  return remoteAdvance.some(id => (v.decklist?.[id] ?? 0) >
-    v.corp.discard.filter(f => f.id === id).length + v.corp.other.filter(f => f.id === id).length)
+  // payouts. A list with fewer assets needs the spare ice for its scoring
+  // server. Expand for income in hand or while still building the bank.
+  if (v.servers.filter(s => remote(s) && s.ice.length && s.root.length).length >= 3) return false
+  return !reserveIce || remoteIncome.some(id => has(c.hand, id)) ||
+    (c.credits < 8 && !c.hand.some(isAgenda))
 }
 
 // Select the rules once per decision. New tactics belong to ordinary play
@@ -50,7 +54,7 @@ export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?
   // and enough credits for the operation. The first ice installs free.
   return {
     shared, breach, conserve, planFromDeck,
-    expandRemotes: style?.horizontal && (!planFromDeck || expandRemotes(v)),
+    expandRemotes: style?.horizontal && (!planFromDeck || expandRemotes(v, !!opponent?.list && !style.swarm)),
     reserveRoom: shared && !remoteIncome.some(id => v.decklist?.[id]),
     prepareIncome: planFromDeck && v.corp.clicks >= 2 &&
       v.corp.hand.some(f => remoteIncome.includes(f.id!) && (spec(f).cost ?? 0) <= v.corp.credits),
