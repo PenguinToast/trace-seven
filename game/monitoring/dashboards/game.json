@@ -15,9 +15,23 @@
   },
   "links": [
     {
-      "title": "Service health",
+      "title": "Health",
       "type": "link",
       "url": "/d/trace7-overview",
+      "keepTime": true,
+      "icon": "dashboard"
+    },
+    {
+      "title": "Commands",
+      "type": "link",
+      "url": "/d/trace7-commands",
+      "keepTime": true,
+      "icon": "dashboard"
+    },
+    {
+      "title": "PostgreSQL",
+      "type": "link",
+      "url": "/d/trace7-postgres",
       "keepTime": true,
       "icon": "dashboard"
     }
@@ -538,637 +552,6 @@
       }
     },
     {
-      "id": 46,
-      "type": "row",
-      "title": "Command latency by operation",
-      "collapsed": true,
-      "panels": [
-        {
-          "id": 47,
-          "type": "timeseries",
-          "title": "Operation p95 · 5m",
-          "description": "Time after leaving the queue. Compare each spike with the count and mean. The highest finite bucket is 5 seconds for operations and 15 seconds for command kinds. Idle windows leave gaps.",
-          "datasource": {
-            "uid": "trace7-prometheus",
-            "type": "prometheus"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 15,
-            "w": 12,
-            "h": 10
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le, path) (rate(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m]))) >= 0",
-              "legendFormat": "{{path}}",
-              "instant": false,
-              "range": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "min": 0,
-              "custom": {
-                "lineWidth": 2,
-                "lineInterpolation": "linear",
-                "fillOpacity": 0,
-                "spanNulls": false,
-                "showPoints": "auto"
-              }
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "history"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#FF9830"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "rewind"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#B18CE8"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "log"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#43A8DE"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "move"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#56B68B"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "watch"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#F2495C"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "replay"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#F2CC0C"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "hello"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#8F9EAD"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          "options": {
-            "legend": {
-              "showLegend": true,
-              "placement": "bottom",
-              "displayMode": "list"
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          }
-        },
-        {
-          "id": 48,
-          "type": "timeseries",
-          "title": "Samples by operation · 5m",
-          "description": "Estimated observations behind each p95. A new operation needs a baseline scrape before its first increase appears. An empty window has no estimate.",
-          "datasource": {
-            "uid": "trace7-prometheus",
-            "type": "prometheus"
-          },
-          "gridPos": {
-            "x": 12,
-            "y": 15,
-            "w": 12,
-            "h": 10
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m])) > 0",
-              "legendFormat": "{{path}}",
-              "instant": false,
-              "range": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "min": 0,
-              "custom": {
-                "lineWidth": 2,
-                "lineInterpolation": "linear",
-                "fillOpacity": 0,
-                "spanNulls": false,
-                "showPoints": "auto"
-              },
-              "decimals": 0
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "history"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#FF9830"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "rewind"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#B18CE8"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "log"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#43A8DE"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "move"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#56B68B"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "watch"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#F2495C"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "replay"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#F2CC0C"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "hello"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#8F9EAD"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          "options": {
-            "legend": {
-              "showLegend": true,
-              "placement": "bottom",
-              "displayMode": "list"
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          }
-        },
-        {
-          "id": 49,
-          "type": "table",
-          "title": "Operations over the selected range",
-          "description": "Sort by p95 to find slow operations. Compare the mean and sample count when traffic is sparse. Zoom in to recompute the whole table for a spike. The charts above always use five-minute windows.",
-          "datasource": {
-            "uid": "trace7-prometheus",
-            "type": "prometheus"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 25,
-            "w": 24,
-            "h": 9
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "label_replace((sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range])) > 0), \"stat\", \"Samples\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (path) (increase(trace7_websocket_operation_duration_seconds_sum{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range])) / (sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range])) > 0)), \"stat\", \"Mean\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, path) (rate(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range]))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")",
-              "legendFormat": "",
-              "instant": true,
-              "range": false,
-              "format": "table"
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "decimals": 2,
-              "noValue": "—",
-              "custom": {
-                "align": "auto",
-                "minWidth": 90
-              }
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byRegexp",
-                  "options": "^path.*"
-                },
-                "properties": [
-                  {
-                    "id": "displayName",
-                    "value": "Operation"
-                  },
-                  {
-                    "id": "custom.filterable",
-                    "value": true
-                  },
-                  {
-                    "id": "custom.minWidth",
-                    "value": 180
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "Samples"
-                },
-                "properties": [
-                  {
-                    "id": "unit",
-                    "value": "short"
-                  },
-                  {
-                    "id": "decimals",
-                    "value": 0
-                  }
-                ]
-              }
-            ]
-          },
-          "options": {
-            "sortBy": [
-              {
-                "displayName": "p95",
-                "desc": true
-              }
-            ]
-          },
-          "transformations": [
-            {
-              "id": "groupingToMatrix",
-              "options": {
-                "rowField": "path",
-                "columnField": "stat",
-                "valueField": "Value",
-                "emptyValue": "null"
-              }
-            }
-          ]
-        }
-      ],
-      "gridPos": {
-        "x": 0,
-        "y": 14,
-        "w": 24,
-        "h": 1
-      }
-    },
-    {
-      "id": 42,
-      "type": "row",
-      "title": "Save recovery",
-      "collapsed": true,
-      "panels": [
-        {
-          "id": 43,
-          "type": "bargauge",
-          "title": "Restore attempts",
-          "description": "Counts attempts, including repeated reads of the same board. Cached reuses the current engine. Incremental applies missing moves. Cold rebuilds from the opening. Fallback retries a rejected incremental restore from the opening.",
-          "datasource": {
-            "uid": "trace7-prometheus",
-            "type": "prometheus"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 16,
-            "w": 8,
-            "h": 8
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "sort_desc(sum by (outcome) (increase(trace7_restores_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])))",
-              "legendFormat": "{{outcome}}",
-              "instant": true,
-              "range": false
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "none",
-              "min": 0,
-              "decimals": 0,
-              "color": {
-                "mode": "fixed",
-                "fixedColor": "#A68AE7"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "orientation": "horizontal",
-            "displayMode": "basic",
-            "showUnfilled": false,
-            "valueMode": "text",
-            "reduceOptions": {
-              "calcs": [
-                "last"
-              ],
-              "values": false,
-              "fields": ""
-            }
-          }
-        },
-        {
-          "id": 45,
-          "type": "timeseries",
-          "title": "Rebuild p95 · 5m",
-          "description": "Time to rebuild a live engine, including loading missing rows and any failed incremental attempt. Excludes exact cache hits and failed restores.",
-          "datasource": {
-            "uid": "trace7-prometheus",
-            "type": "prometheus"
-          },
-          "gridPos": {
-            "x": 8,
-            "y": 16,
-            "w": 8,
-            "h": 8
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le, path) (rate(trace7_restore_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])))",
-              "legendFormat": "{{path}}",
-              "instant": false,
-              "range": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "s",
-              "min": 0,
-              "custom": {
-                "lineWidth": 2,
-                "lineInterpolation": "linear",
-                "fillOpacity": 5,
-                "spanNulls": false,
-                "showPoints": "auto"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "showLegend": true,
-              "placement": "bottom",
-              "displayMode": "list"
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          }
-        },
-        {
-          "id": 44,
-          "type": "timeseries",
-          "title": "Restore problems/min · 5m",
-          "description": "Invalid includes incompatible releases and failed verification. A recording may still open read-only. Error covers unexpected failures. Fallback counts successful cold retries only.",
-          "datasource": {
-            "uid": "trace7-prometheus",
-            "type": "prometheus"
-          },
-          "gridPos": {
-            "x": 16,
-            "y": 16,
-            "w": 8,
-            "h": 8
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "60 * sum by (outcome) (rate(trace7_restores_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",outcome=~\"invalid|error|fallback\"}[5m]))",
-              "legendFormat": "{{outcome}}",
-              "instant": false,
-              "range": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "min": 0,
-              "custom": {
-                "lineWidth": 2,
-                "lineInterpolation": "linear",
-                "fillOpacity": 5,
-                "spanNulls": false,
-                "showPoints": "auto"
-              }
-            },
-            "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "error"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#E56675"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "invalid"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#F09656"
-                    }
-                  }
-                ]
-              },
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "fallback"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#A68AE7"
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          "options": {
-            "legend": {
-              "showLegend": true,
-              "placement": "bottom",
-              "displayMode": "list"
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
-            }
-          }
-        }
-      ],
-      "gridPos": {
-        "x": 0,
-        "y": 15,
-        "w": 24,
-        "h": 1
-      }
-    },
-    {
       "id": 35,
       "type": "row",
       "title": "Match endings and runs",
@@ -1185,7 +568,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 17,
+            "y": 15,
             "w": 8,
             "h": 8
           },
@@ -1235,7 +618,7 @@
           },
           "gridPos": {
             "x": 8,
-            "y": 17,
+            "y": 15,
             "w": 8,
             "h": 8
           },
@@ -1285,7 +668,7 @@
           },
           "gridPos": {
             "x": 16,
-            "y": 17,
+            "y": 15,
             "w": 8,
             "h": 8
           },
@@ -1335,7 +718,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 25,
+            "y": 23,
             "w": 24,
             "h": 9
           },
@@ -1446,7 +829,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 16,
+        "y": 14,
         "w": 24,
         "h": 1
       }
@@ -1468,7 +851,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 18,
+            "y": 16,
             "w": 24,
             "h": 9
           },
@@ -1562,7 +945,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 27,
+            "y": 25,
             "w": 24,
             "h": 10
           },
@@ -1648,7 +1031,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 17,
+        "y": 15,
         "w": 24,
         "h": 1
       }
@@ -1663,14 +1046,14 @@
           "id": 31,
           "type": "timeseries",
           "title": "AI think time p95 · 5m",
-          "description": "Time spent choosing a move. Excludes scripted openings, pacing, observer evaluation, queue wait and storage. Compare spikes with queue wait in Service health.",
+          "description": "Time spent choosing a move. Excludes scripted openings, pacing, observer evaluation, queue wait and storage. Compare with bot queue occupancy in Commands.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
           },
           "gridPos": {
             "x": 0,
-            "y": 19,
+            "y": 17,
             "w": 12,
             "h": 9
           },
@@ -1720,7 +1103,7 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 19,
+            "y": 17,
             "w": 12,
             "h": 9
           },
@@ -1814,7 +1197,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 28,
+            "y": 26,
             "w": 12,
             "h": 7
           },
@@ -1864,7 +1247,7 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 28,
+            "y": 26,
             "w": 12,
             "h": 7
           },
@@ -1906,13 +1289,13 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 16,
         "w": 24,
         "h": 1
       }
     }
   ],
-  "description": "Estimated activity across the selected releases. Expand a section to investigate command latency, save recovery, match results or bot performance. Concessions are excluded from win rates.",
+  "description": "Match activity, first results and bot performance for the selected releases. Compare sample sizes before drawing conclusions about balance. Concessions are excluded from win rates.",
   "templating": {
     "list": [
       {
@@ -1926,26 +1309,6 @@
         "query": "label_values(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}, service_version)",
         "refresh": 2,
         "sort": 4,
-        "includeAll": true,
-        "multi": true,
-        "allValue": ".*",
-        "current": {
-          "text": "All",
-          "value": "$__all"
-        },
-        "options": []
-      },
-      {
-        "name": "operation",
-        "label": "Latency operations",
-        "type": "query",
-        "datasource": {
-          "uid": "trace7-prometheus",
-          "type": "prometheus"
-        },
-        "query": "label_values(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}, path)",
-        "refresh": 2,
-        "sort": 1,
         "includeAll": true,
         "multi": true,
         "allValue": ".*",

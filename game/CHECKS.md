@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Four Grafana dashboards · December 8, 2026
+
+- Validated Service health, Commands and recovery, PostgreSQL and Gameplay and AI with the directory publisher, all 13 publisher tests and the deployed provisioner’s validator. Grafana 13.3.2 served matching definitions locally. Checked all 97 panel queries against the production raw and long-term Prometheus sources read-only. Operation histograms and the prior day’s live-row baseline were still unavailable. All queries returned synthetic data locally. The PostgreSQL charts, table, summary and timeline passed 104 fixture checks.
+- Walked all four dashboards in all 68 emulated layouts above, including short landscape phones and all Duo sizes. Checked the release and operation filters, legend toggles, table sorting, sections and panel bounds. Chromium and WebKit followed all 12 directed links with the time range intact and passed rotation, Back, Forward and reload. The long-term row showed its empty state in the layout matrix. Both browsers separately rendered its four charts with an aligned five-minute sample.
+- Chromium 1280×720 passed in isolation after a timeout during parallel testing. WebKit reload passed after waiting for the destination to render. Grafana emitted ResizeObserver warnings. No physical devices tested.
+- The build, static checks, language checks and release-note validation passed. Verified health, assets and WebSocket hello after restarting the local game on 4310. No production changes.
+
 ## Grafana dashboard navigation · December 8, 2026
 
 - Both dashboard validators and all five publisher tests passed. Grafana 13.3.2 served the exact candidate definitions locally. The default views now contain 25 panel queries for Service health and eight for Gameplay and AI, down from 61 and 23 respectively.
