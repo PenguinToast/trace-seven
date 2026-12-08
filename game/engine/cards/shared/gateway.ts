@@ -70,7 +70,7 @@ export const load = (n: number): Effect =>
     g.store(p, n)
   })
 
-export const opMoney = (n: number): Definition => ({ play: gain(n) })
+export const opMoney = (n: number): Definition => ({ ai: { refill: { credits: n } }, play: gain(n) })
 
 export function trashRunner(id: string, types: string[], optional = false): Effect {
   const matches = (p: Piece) => types.includes(printed(p)?.type ?? '')

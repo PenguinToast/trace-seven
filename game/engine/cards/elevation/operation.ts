@@ -24,8 +24,9 @@ import {
   types,
 } from '../shared/events.ts'
 
-const canPlayMeasuredResponse = (g: Game) => threat(g) >= 4 && !!g.flags.lastSuccess
-const preventionCost = 8
+const successDamage = { threat: 4, damage: 4, preventCost: 8 }
+const canPlayMeasuredResponse = (g: Game) => threat(g) >= successDamage.threat && !!g.flags.lastSuccess
+const preventionCost = successDamage.preventCost
 
 const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 'play', (g, p) => ({
   'draw-and-shuffle': {
@@ -101,14 +102,15 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   measured_response: {
+    ai: { successDamage },
     canPlay: canPlayMeasuredResponse,
     damageThreat: {
-      applies: g => canPlayMeasuredResponse(g) && g.runner.hand.length < 4,
+      applies: g => canPlayMeasuredResponse(g) && g.runner.hand.length < successDamage.damage,
       preventCost: preventionCost,
     },
     play: function* (g, p) {
       if (g.money(R) >= preventionCost) return yield* measuredResponsePreventConfirm({ g, p })
-      yield* g.damage(4, 'meat', p)
+      yield* g.damage(successDamage.damage, 'meat', p)
     },
   },
   petty_cash: {
@@ -286,15 +288,15 @@ const biggerPictureRule = cardRule('bigger_picture', function* ({ g, p, tagsRemo
 const measuredResponsePreventConfirm = ask({ card: 'measured_response', choose: 'pay-to-prevent-meat-damage' },
   ({ g, p }: CardContext) => g.yes(R, {
     prompt: msg('Prevent 4 meat damage? You have {0} in grip.', g.runner.hand.length),
-    yes: msg('Pay {0}₡', preventionCost), no: g.runner.hand.length < 4 ? msg('Take 4 · flatline') : msg('Take {0}', 4),
+    yes: msg('Pay {0}₡', preventionCost), no: g.runner.hand.length < successDamage.damage ? msg('Take 4 · flatline') : msg('Take {0}', successDamage.damage),
   }, p),
   function* ({ g, p }, pay): Flow {
     if (pay) return yield* measuredResponseRule.resolve({ g, p }, g.fund(R, preventionCost))
-    yield* g.damage(4, 'meat', p)
+    yield* g.damage(successDamage.damage, 'meat', p)
   })
 
 const measuredResponseRule = cardRule('measured_response', function* ({ g, p }: CardContext): Flow {
-    prevented(g, p, L.text('Prevented {damage}', { damage: L.damage(4, 'meat') }), R)
+    prevented(g, p, L.text('Prevented {damage}', { damage: L.damage(successDamage.damage, 'meat') }), R)
   }, child => child.paying)
 
 type TouchUps = { g: Game; type: string; chosen: Piece[] }

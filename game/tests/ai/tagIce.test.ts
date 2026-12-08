@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { serverDefense } from '../../ai/corp/defense.ts'
 import { observeDecision } from '../../ai/memory.ts'
-import { fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { run } from '../../ai/runner/runs.ts'
+import { skip } from '../../ai/shared.ts'
+import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 
 test('Only a decoder prevents the pass tag even when another program can break for free', () => {
   const g = fixture()
@@ -39,6 +41,25 @@ test('A tag can buy a second run only if the tag spender is funded on another se
   assert.equal(backed.paid, 3)
   put(g, 'buzzsaw')
   assert.equal(quote('rd', 3).paid, 2)
+})
+
+test('A visible tag spender can stop every pass-tag run except an attack on its own server', () => {
+  const g = fixture()
+  const source = put(g, 'b_1001', 'new')
+  rez(g, 'virtual_service_agent', 'hq')
+  rez(g, 'virtual_service_agent', source.server!)
+  add(g, 'hedge_fund')
+  g.runner.credits = 12
+  function quote(server: string) {
+    const x = observeDecision(g.project('runner'), 'hard', {}, { b_1001: 1, virtual_service_agent: 2, hedge_fund: 9 })
+    return run(x, x.server(server)!)
+  }
+  assert.notEqual(quote('hq'), skip)
+  play(g.rez(source, Infinity))
+  assert.equal(quote('hq'), skip)
+  assert.notEqual(quote(source.server!), skip)
+  put(g, 'buzzsaw')
+  assert.notEqual(quote('hq'), skip)
 })
 
 test('A rez tag pays for a stop only on the first approach, even with a fracter installed', () => {

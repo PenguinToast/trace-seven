@@ -505,6 +505,8 @@ export type View = {
   decklist?: Record<string, number>
   // Successful centrals this turn, including a run without an access menu.
   centralRuns?: string[]
+  /** Includes a successful remote even when no access decision followed. */
+  successfulRun?: true
   turn: number
   active: Side
   decision: Side

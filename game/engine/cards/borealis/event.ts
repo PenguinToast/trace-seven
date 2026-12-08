@@ -35,6 +35,8 @@ const coreCost: Effect = function* (g, p) {
 }
 
 const drawOnGripTrash = 2
+const steelskin = { draw: 3 }
+const carpeDiem = { credits: 4 }
 
 const intoTheDepthsModes = defineModes('into_the_depths', 'success', (g, p) => ({
   'gain-4-credits': { ...labeled(msg('Gain 4₡')), effect: gain(R, 4) },
@@ -75,16 +77,16 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   steelskin_scarring: {
-    ai: { drawOnGripTrash },
+    ai: { drawOnGripTrash, refill: steelskin },
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
-    play: draw(R, 3),
+    play: draw(R, steelskin.draw),
     trash: trashHand('steelskin_scarring', msg('Draw 2 cards for trashing Steelskin Scarring?'), { type: 'draw', amount: drawOnGripTrash }),
   },
   carpe_diem: {
-    ai: { optionalRun: 'mark' },
+    ai: { optionalRun: 'mark', refill: carpeDiem },
     play: function* (g, p) {
       const markedServer = mark(g)
-      g.gain(R, 4)
+      g.gain(R, carpeDiem.credits)
       return yield* carpeDiemRunConfirm({ g, p, markedServer })
     },
   },

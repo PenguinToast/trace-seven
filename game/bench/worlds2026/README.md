@@ -2,7 +2,7 @@
 
 Each matchup asks two questions. How well does Hard play this list, and how well does the other side respond to it? To isolate a change, keep the opposing pilot fixed and repeat the deal with the same starting decks and shuffle. Later draws can diverge as decisions change. The policies use card behavior and the two registered decklists. They never get a pilot name, tournament placement, hidden hand or shuffled order.
 
-The results below describe the original Worlds release (`92a13086`). The [Magdalene follow-up](magdalene.md) checks identity use, hosted programs and the different R&D plans against both versions of the Corp.
+The results below describe the original Worlds release (`92a13086`). The [Magdalene follow-up](magdalene.md) checks identity use, hosted programs and the different R&D plans against both versions of the Corp. The [Deep Dive study](deep-dive.md) replays missed opportunities and checks how the Runner survives successful runs.
 
 ## Field
 

@@ -256,6 +256,7 @@ export function ambushBuffer(x: Context, s?: Server) {
 
 const tagOperations = Object.keys(cardHints).filter(id => cardHints[id]?.tagDamage)
 const successTags = Object.keys(cardHints).filter(id => cardHints[id]?.avoidSuccessTag)
+const successHits = Object.keys(cardHints).filter(id => cardHints[id]?.successDamage)
 
 export function lethalTagOperation(x: Context, grip: number, budget: number) {
   const { opponent } = x
@@ -274,11 +275,22 @@ export function responseRisk(x: Context, grip: number, credits: number, level = 
   if (opponent?.list && c.deck && c.hand.length && successTags.some(id =>
     credits < cardHints[id]!.avoidSuccessTag! && opponent.possible(id) &&
     lethalTagOperation(x, grip, c.credits + 1 - (cards[id].cost ?? 0)))) return true
-  return (
-    x.hard && grip < 4 && credits < 8 && level >= 4 &&
-    (x.opponent ? x.opponent.threat('measured_response')
-      : spec(x.v.corp.identity)?.faction === 'weyland_consortium' || has(x.v.corp.discard, 'measured_response'))
-  )
+  return x.hard && successHits.some(id => {
+    const hit = cardHints[id]!.successDamage!
+    return grip < hit.damage && credits < hit.preventCost && level >= hit.threat &&
+      (opponent ? opponent.threat(id) : spec(c.identity)?.faction === cards[id].faction || has(c.discard, id))
+  })
+}
+
+// Divide the remaining clicks between basic draws and credits. A card
+// above the hand limit won't survive the discard phase. Run credits
+// expire even earlier, before the Corp can play a response.
+export function canRecover(x: Context, hand: number, credits: number, clicks: number, deck = x.v.runner.deck) {
+  const limit = x.v.runner.handSize
+  const draws = Math.max(0, Math.min(clicks, deck, limit - hand))
+  for (let n = 0; n <= draws; n++)
+    if (!responseRisk(x, Math.min(limit, hand + n), credits + clicks - n)) return true
+  return false
 }
 
 export function tagPunishment({ v, opponent }: Context) {

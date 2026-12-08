@@ -196,6 +196,87 @@ test('A grip filter keeps the only payoff for a central sweep', () => {
   assert.equal(payoff.zone, 'hand')
 })
 
+test('A fifth click funds two Deep Dive accesses through a breaker waiting on Madani', () => {
+  const g = fixture()
+  const host = put(g, 'madani')
+  g.host(host, add(g, 'gauss'))
+  rez(g, 'palisade', 'hq')
+  add(g, 'hedge_fund')
+  const first = add(g, 'offworld_office', 'deck')
+  const second = add(g, 'superconducting_hub', 'deck')
+  add(g, 'hedge_fund', 'deck')
+  add(g, 'deep_dive')
+  add(g, 'dr_nuka_vrolyck')
+  add(g, 'pinhole_threading')
+  const own = { deep_dive: 1, gauss: 1, madani: 1, dr_nuka_vrolyck: 1, pinhole_threading: 1 }
+  const choose = pilot(g, 'runner', { palisade: 1, hedge_fund: 3, offworld_office: 1, superconducting_hub: 1 }, own)
+  const pick = () => {
+    const options = [...g['basics']('runner'), ...g['paid']('runner', 'action', false, false)]
+    return options[choose({ side: 'runner', phase: 'action', options })]
+  }
+  g.runner.clicks = 5
+  g.runner.credits = 2
+  assert.notEqual(pick().kind, 'run')
+  g.runner.credits = 7
+  for (let i = 0; i < 3; i++) {
+    const attempt = pick()
+    assert.equal(attempt.kind, 'run')
+    play(attempt.exec!(), choose)
+  }
+  assert.equal(g.runner.clicks, 2)
+  const event = pick()
+  assert.equal(event.id, 'deep_dive')
+  play(event.exec!(), choose)
+  assert.ok(g.runner.scored.includes(first) && g.runner.scored.includes(second))
+  assert.equal(g.runner.clicks, 0)
+})
+
+test('An automatic Archives success still exposes a last-click install or income event to damage', () => {
+  const g = fixture()
+  g.corp.extraPoints = 4
+  g.check()
+  play(g.makeRun('archives'))
+  const commission = add(g, 'creative_commission')
+  for (let i = 0; i < 2; i++) add(g, 'pinhole_threading')
+  const list = { measured_response: 1 }
+  g.runner.clicks = 1
+  g.runner.credits = 3
+  assert.equal(action(g, list).kind, 'draw')
+  assert.equal(action(g, { hedge_fund: 3 }).card, commission.uid)
+  add(g, 'dr_nuka_vrolyck')
+  assert.notEqual(action(g, list).kind, 'play')
+  g.runner.credits = 4
+  assert.equal(action(g, list).card, commission.uid)
+})
+
+test('Bank the prevention cost over two clicks when the stack cannot refill the grip', () => {
+  const g = fixture()
+  g.runner.extraPoints = 4
+  g.check()
+  play(g.makeRun('archives'))
+  add(g, 'daily_casts')
+  g.runner.deck.length = 1
+  g.runner.clicks = 2
+  g.runner.credits = 6
+  assert.equal(action(g, { measured_response: 1 }).kind, 'credit')
+})
+
+test('Khusyuk allows time to clear a lethal pass tag before committing to R&D', () => {
+  const g = fixture()
+  rez(g, 'virtual_service_agent', 'rd')
+  for (let i = 0; i < 3; i++) put(g, 'dzmz_optimizer')
+  const search = add(g, 'khusyuk')
+  add(g, 'pinhole_threading')
+  add(g, 'pinhole_threading')
+  g.runner.credits = 8
+  const list = { virtual_service_agent: 1, end_of_the_line: 2 }
+  g.runner.clicks = 1
+  assert.notEqual(action(g, list).card, search.uid)
+  assert.equal(action(g, { virtual_service_agent: 1 }).card, search.uid)
+  g.runner.clicks = 2
+  assert.equal(action(g, list).card, search.uid)
+})
+
 test('The Runner reserves a Public Trail escape only for a live, affordable follow-up', () => {
   const g = fixture()
   add(g, 'hedge_fund')

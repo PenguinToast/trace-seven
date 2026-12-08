@@ -376,7 +376,10 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
   }
 }
 
-type Passage = { cost: number; clicks: number; risk: number; damage: number; used?: Spend }
+type Passage = {
+  cost: number; clicks: number; risk: number; damage: number; used?: Spend
+  tags?: number; install?: boolean
+}
 
 export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x)): Passage | undefined {
   const { v } = x
@@ -400,7 +403,8 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
       }
     }
   }
-  if (Number.isFinite(install) && install <= budget) return { cost: install, clicks: 0, risk: 1, damage: 0 }
+  if (Number.isFinite(install) && install <= budget)
+    return { cost: install, clicks: 0, risk: 1, damage: 0, install: true }
   if (!ice.id) return
   // A marked tool can stop the most dangerous subs even if the Runner
   // cannot afford the rest. Include any remaining tax or live stop.
@@ -418,11 +422,11 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
   }
   if (effects.some(fx => subDanger(fx) >= 12 && !(fx?.end === 'unless' && fx.damage))) return
   const damage = effects.reduce((n, fx) => n + (fx?.damagePerTag ? v.runner.tags ?? 0 : fx?.damage ?? 0), 0)
-  const tag = effects.some(fx => fx?.tag)
+  const tags = effects.filter(fx => fx?.tag).length
   return {
     cost: loss,
     clicks: 0,
-    risk: 0.5 * effects.length + 1.1 * damage + (tag && !x.runnerStyle().tags ? 1.8 : 0),
-    damage,
+    risk: 0.5 * effects.length + 1.1 * damage + (tags && !x.runnerStyle().tags ? 1.8 : 0),
+    damage, tags,
   }
 }

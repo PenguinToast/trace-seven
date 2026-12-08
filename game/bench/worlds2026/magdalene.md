@@ -2,6 +2,8 @@
 
 December 7, 2026 · [Worlds field and original comparison](README.md)
 
+The [follow-up on Deep Dive and damage](deep-dive.md) replays the 726 Whiteblade111 losses without the event and the extra flatlines on Peter M and London’s shared list.
+
 We replayed the losses with the Hard pilots that shipped after the Worlds import, then compared changes using the same opening deals. In the [original report](README.md#runner-lists), each new pilot faced the *previous* opposing pilot. Here the starting point is the released pair (`3c796813`). This accounts for the different totals on the same seeds.
 
 ## Did the identity work?

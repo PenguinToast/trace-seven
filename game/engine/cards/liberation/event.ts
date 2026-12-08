@@ -85,10 +85,13 @@ const privilegedAccessModes = defineModes('privileged_access', 'tag', (g, p) => 
   first: () => msg('Choose the order. You can skip either install.'),
 })
 
+const strikeFund = { credits: 4 }
+
 export const eventCards: Record<string, Definition> = {
   strike_fund: {
+    ai: { refill: strikeFund },
     when: { selfTrash: (_g, p) => !!p.marks.trashedFromHandOrDeck },
-    play: gain(R, 4),
+    play: gain(R, strikeFund.credits),
     trash: trashHand('strike_fund', msg('Gain 2₡ for trashing Strike Fund?'), { type: 'gain', amount: 2 }),
   },
   the_price: {
