@@ -279,8 +279,9 @@ async function playBot(scheduled: Match, side: Side) {
       if (key === undefined) {
         const started = performance.now()
         try {
-          const list = practiceOpponentList(current, side)
-          key = choose(view, tier, current.memory, list, skirmishBot(current, side), list && policyRoll(current.seed, view))
+          const practice = skirmishBot(current, side)
+          const roll = practice ? policyRoll(current.seed, view) : undefined
+          key = choose(view, tier, current.memory, practiceOpponentList(current, side), practice, roll)
         } finally {
           telemetry.gameplay?.thought(current, side, performance.now() - started)
         }

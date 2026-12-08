@@ -10,15 +10,17 @@ At Medium depth and above, the Corp checks its own income and advancement payoff
 
 [Adaptive](ADAPTIVE.md) uses the tactics for its current depth. Intro and Intro+ keep their original priorities. The server checks the match type separately from the difficulty so the new Skirmish rules stay out of campaign games, lessons, puzzles, heists, human hints and the skill observer.
 
-## Hard play under pressure
-
 ### Psi games and close decisions
 
-Fixed Hard Skirmish prices both outcomes of a psi game for every affordable pair of bids. It checks the credits left for the steal, a repeat encounter, an exposed tag or a follow-up damage operation. A forced win or a certain block takes priority. Otherwise each pilot uses the [worst opposing reply](ai/psi.ts) to choose a mixture of bids. A cheap predictable bid can still be right when both outcomes are equivalent. The estimates use only the seat’s evidence and the public spending limits before either side pays.
+Every Skirmish difficulty prices both outcomes of a psi game for each affordable pair of bids. The pilots check the credits left for the steal, a repeat encounter, an exposed tag or a follow-up damage operation. A forced win or a certain block takes priority. Otherwise each pilot uses the [worst opposing reply](ai/psi.ts) to choose a mixture of bids. A cheap predictable bid can still be right when both outcomes are equivalent. Both pilots use the public spending limits before either side pays. Only fixed Hard gets the opposing starting list.
 
-During ordinary actions, Hard can vary a run between centrals or between unadvanced, unknown remotes. The Corp can vary ice placements or where to put the same asset. The [selector](ai/variation.ts) takes only comparable plays within 0.35 points of the best, with a top score from 2 through 12. It counts duplicate copies once and keeps the existing checks for urgent defense and run preparation. It never mixes a scoring play with a setup action.
+Both outcomes of See How They Run deal one damage. The extra value of core damage comes from reducing the hand limit. It matters more with a small limit or when the Runner would lose the last spare card above a tag punishment. The Corp checks its own operations and allows two credit clicks before the next hit. The Runner uses its estimate of the threat. A live first-core trigger can reverse the trade, since Esa can draw and sabotage after surviving the hit. The Corp reserves the credits for an immediate damage finish before mixing bids.
 
-The server derives one private sample per eligible decision. Repeating that decision after a rewind gives the same answer. This leaves the engine’s draws, access order and random damage on their own stream. For [paired practice games](bench/worlds2026/psi.md), use the same `AI_SALT` across pilots or leave it unset. Change it between experiments to vary decisions on the same deal. Hints, the skill observer and other difficulties keep their previous behavior.
+Each difficulty uses its own scores for ordinary actions. The Runner can vary a run between centrals or between unadvanced, unknown remotes. The Corp can vary ice placements or where to put the same asset. The [selector](ai/variation.ts) takes only comparable plays within 0.35 points of the best, with a top score from 2 through 12. It counts duplicate copies once and keeps the existing checks for urgent defense and run preparation. It never mixes a scoring play with a setup action.
+
+The server derives one private sample per eligible decision. Repeating that decision after a rewind gives the same answer. This leaves the engine’s draws, access order and random damage on their own stream. Hints, the skill observer and games outside Skirmish get no random sample. For [paired practice games](bench/worlds2026/psi-losses.md), use the same `AI_SALT` across pilots or leave it unset. Change it between experiments to vary decisions on the same deal.
+
+## Hard play under pressure
 
 ### Worlds 2026 practice
 

@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { choose } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { varyPlay } from '../../ai/variation.ts'
-import { fixture, put } from '../rulings/rigCases.ts'
+import { add, fixture, put } from '../rulings/rigCases.ts'
 
 function option(server: string, score: number, id?: string, card?: string) {
   const action = { key: [server, card].join('/'), kind: id ? 'play' : 'run', label: '', server, id, card }
@@ -35,4 +36,19 @@ test('A speculative run may switch between unknown roots, never away from a reme
   assert.equal(pick(0.99, { [a.uid]: a.id }), first)
   a.counters.advancement = 1
   assert.equal(pick(0.99), first)
+})
+
+test('Closed-list Skirmish pilots vary tied runs without changing unseeded or scripted play', () => {
+  const g = fixture()
+  const servers = [put(g, 'offworld_office', 'new').server, put(g, 'spin_doctor', 'new').server]
+  for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  const options = [...g['basics']('runner')].filter(a => a.kind === 'run' && servers.includes(a.server))
+  g['current'] = { side: 'runner', phase: 'action', options }
+  const v = g.project('runner')
+  for (const tier of [0, 0.5, 1, 1.5, 2]) {
+    const pick = (roll?: number, practice = true) => choose(v, tier, {}, undefined, practice, roll)
+    assert.notEqual(pick(0), pick(0.99))
+    assert.equal(pick(), pick(0))
+    assert.equal(pick(0, false), pick(0.99, false))
+  }
 })

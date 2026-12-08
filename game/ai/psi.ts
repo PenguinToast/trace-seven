@@ -5,7 +5,7 @@ import type { Context } from './context.ts'
 import { breakPool, spend } from './breakDiscounts.ts'
 import { agendaRisk, centralAccesses } from './corp/agendaRisk.ts'
 import { iceThreat } from './corp/defense.ts'
-import { lethalTagDamage } from './corp/tactics.ts'
+import { lethalTagDamage, tagDamage as operationDamage } from './corp/tactics.ts'
 import { iceEffects, planBreak } from './encounters.ts'
 import { clicksToClear, paySteal, stealFee, tagDamage } from './runner/targets.ts'
 import { counters, isAgenda, plan, remote, spec, stealValue, threat } from './shared.ts'
@@ -138,9 +138,24 @@ function price(pool: number, available: number, bid: number) {
   return 0.2 * (bid - cash) + 0.6 * cash + Math.max(0, Math.min(3, pool) - (pool - cash))
 }
 
+// The same card leaves the grip either way. The extra value is the
+// smaller hand limit, especially if it costs the Runner their last spare
+// card against a damage operation. A live first-core reward can reverse it.
+function coreSwing(x: Context) {
+  const { runner: r, corp: c, side } = x.v
+  if (!r.hand.length) return 0
+  const tags = r.tags ?? 0
+  const hit = side === 'runner' ? tagDamage(x, tags) : Math.max(0, ...c.hand.map(f =>
+    (spec(f).cost ?? 0) <= c.credits + 2 ? operationDamage(f.id!, tags) : 0))
+  const loss = r.handSize <= 2 ? 8 : r.handSize <= 3 || hit >= r.handSize - 1 ? 3 : 1
+  const reward = cardHints[r.identity.id!]?.firstCore
+  if (!reward || r.identity.suppressed || r.identity.turnLimits?.[0]?.used) return loss
+  return loss - Math.min(r.deck, reward.draw) - Math.min(c.deck + c.hand.length, reward.sabotage)
+}
+
 export function psiBid(x: Context, roll?: number) {
   const { v } = x, { psiBid: bid, corp: c, runner: r } = v
-  if (!bid || !x.opponent?.list) return
+  if (!bid || !x.skirmish) return
   const effect = cardHints[bid.copiedFrom ?? bid.id]?.psi
   if (!effect) return
   let choices = v.actions.filter((a): a is Action & { mode: number } => a.pickPurpose === 'psiBid' && typeof a.mode === 'number')
@@ -149,16 +164,13 @@ export function psiBid(x: Context, roll?: number) {
   const corp = v.side === 'corp'
   const opposing = [0, 1, 2].filter(n => n <= (corp ? funds.runner : funds.corp))
   const site = x.server(v.run?.server)
+  const core = effect === 'coreInsteadOfNet' ? coreSwing(x) : undefined
   // Each entry is the Runner's payoff at that remaining budget. Keep
   // a certain win distinct from even a very valuable speculative access.
   type Outcome = number | 'win' | 'flatline'
   const stakes = [0, 1, 2].map<{ match: Outcome; differ: Outcome }>(n => {
     const credits = Math.max(0, funds.runner - n)
-    if (effect === 'coreInsteadOfNet') {
-      // Both hits trash a card. Only the lasting hand-size loss differs.
-      const core = !r.hand.length ? 0 : r.handSize <= 2 ? 8 : 3
-      return { match: 0, differ: -core }
-    }
+    if (core !== undefined) return { match: 0, differ: -core }
     if (!site) return { match: 0, differ: 0 }
     const prize = access(x, site, credits)
     if (effect === 'endRun') return { match: prize, differ: 0 }

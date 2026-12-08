@@ -139,21 +139,21 @@ type OptionalChoice = {
 }
 
 function policy(name: string, i: number, v: View, memory: Memory, opposingDeck: Deck, roll?: number, tier?: number, optional?: OptionalChoice[]) {
-  if (tier !== undefined) return (name === 'adaptive' ? choose : baseline!)(v, tier, memory)
+  if (tier !== undefined) return (name === 'adaptive' ? choose : baseline!)(v, tier, memory, undefined, true, roll)
   if (name === 'baseline-easy' || name === 'baseline-medium')
-    return baseline!(v, name === 'baseline-easy' ? 'easy' : 'medium', memory)
+    return baseline!(v, name === 'baseline-easy' ? 'easy' : 'medium', memory, undefined, true, roll)
   if (name === 'mix' || name === 'baseline-mix')
     name = ['old', 'guard', name === 'mix' ? 'new' : 'baseline'][i % 3]
   if (name === 'baseline') return baseline!(v, 'hard', memory, opposingDeck.cards, true, roll)
   // Retain public scouting while withholding the list on just this seat.
-  if (name === 'closed') return choose(v, 'hard', memory)
+  if (name === 'closed') return choose(v, 'hard', memory, undefined, true, roll)
   if (name === 'guard') return guarded(v, 'hard', memory)
   if (name === 'old') return old(v, 'medium', memory)
   if (name === 'safe') {
     memory.disableBluff = true
     name = 'new'
   }
-  if (name === 'easy' || name === 'medium') return choose(v, name, memory)
+  if (name === 'easy' || name === 'medium') return choose(v, name, memory, undefined, true, roll)
   if (name !== 'new') {
     memory.beliefWeight = Number(name)
     if (!Number.isFinite(memory.beliefWeight)) throw Error('Unknown policy ' + name)

@@ -150,6 +150,51 @@ test('A broke Corp lets the Runner choose which side of Adrian Seis to access', 
   assert.deepEqual(attack(false), [1])
 })
 
+test('Every Skirmish tier mixes bids for a possible game-winning steal from HQ', () => {
+  const g = fixture()
+  const source = rez(g, 'adrian_seis', 'hq')
+  add(g, 'offworld_office')
+  g.runner.extraPoints = g.goal - 2
+  g.corp.credits = 5
+  g.check()
+  run(g, undefined, 'hq')
+  const next = contest(g, source)
+  const corp = next(), runner = next(1)
+  for (const v of [corp, runner]) {
+    const tiers = v.side === 'corp' ? [-1, -0.5, 0, 0.5, 1, 1.5, 2] : [0, 0.5, 1, 1.5, 2]
+    for (const tier of tiers) {
+      const modes = [0, 0.5, 0.999].map(roll => decide(v, tier, {}, undefined, true, roll).action.mode)
+      assert.deepEqual(modes, [0, 1, 2])
+    }
+    assert.deepEqual(bids(v), [0, 1, 2])
+    assert.equal(choose(v, 1, {}, undefined, false, 0), choose(v, 1, {}, undefined, false, 0.999))
+  }
+})
+
+test('A core hit is worth more near a damage threshold and can give the Runner a live reward', () => {
+  function score(limit: number, credits: number, threat = false, esa?: 'ready' | 'used') {
+    const g = fixture(undefined, esa && 'esa_afontov_eco_insurrectionist')
+    const agenda = add(g, 'see_how_they_run')
+    g.addToScore(agenda, 'corp')
+    g.active = 'corp'
+    g.corp.clicks = 0
+    g.corp.credits = credits
+    g.runner.credits = 0
+    g.runner.tags = 1
+    g.runner.core = 5 - limit
+    add(g, 'sure_gamble')
+    if (threat) add(g, 'end_of_the_line')
+    if (esa === 'used') g.runner.identity.marks.used = g.serial
+    return bids(contest(g, agenda)())
+  }
+  assert.deepEqual(score(5, 2), [0])
+  assert.deepEqual(score(3, 2), [1])
+  assert.deepEqual(score(4, 2, true), [1])
+  assert.deepEqual(score(5, 10), [1])
+  assert.deepEqual(score(5, 10, false, 'ready'), [0])
+  assert.deepEqual(score(5, 10, false, 'used'), [1])
+})
+
 test('A redirect needs real resistance. Konjin picks the stopping ice even when a cheap encounter comes first', () => {
   for (const id of ['letheia_nisei', 'konjin']) for (const defended of [false, true]) {
     const g = fixture()

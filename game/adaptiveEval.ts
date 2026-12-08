@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { choose, type Memory } from './ai.ts'
 import type { Skill } from './ai/adaptive.ts'
 import { Match } from './engine.ts'
+import { policyRoll } from './policyRoll.ts'
 import { constructedPairs, library, sparringPool } from './lists.ts'
 import { levels, sides } from './protocol.ts'
 import type { Side } from './types.ts'
@@ -41,9 +42,10 @@ for (const side of sides) for (const level of levels) {
         for (let decision = 0; !g.winner; decision++) {
           if (decision === 4000) throw Error('Stalled ' + seed)
           const s = g.actingSeat, v = g.project(s)
+          const roll = policyRoll(seed, v, process.env.AI_SALT)
           const key = s === side
-            ? proxy(v, level, memory[s])
-            : opponent(v, state.tier, memory[s])
+            ? proxy(v, level, memory[s], undefined, true, roll)
+            : opponent(v, state.tier, memory[s], undefined, true, roll)
           g.apply(s, key)
           if (bot === 'adaptive') {
             if (s === side) policy.observePlayer(state, v, key)
