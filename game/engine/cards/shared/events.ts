@@ -193,13 +193,17 @@ const onPsiBid = reply(commitPsi)
 const psiBid = domainQuestion({ choose: 'bid', contest: 'psi' }, (data: Psi) => {
   const { g, copiedFrom } = data, p = psiSource(data), side = bidder(data)
   const stakes = psiRule(copiedFrom ?? p.id)
+  // The first bid is sealed. Neither player has paid yet. Use the
+  // same public credit sources and restrictions as the legal menu.
+  const available = { corp: g.money(C), runner: g.money(R) }
   const psiBid = { id: p.id, uid: p.uid, match: english(stakes.match), differ: english(stakes.differ),
+    available, ...(copiedFrom && { copiedFrom }),
     matchMessage: stakes.match, differMessage: stakes.differ }
   const prompt = msg('Psi game · Matching bids · {0} · Different bids · {1}', stakes.match, stakes.differ)
   // Keep the original source and amount identities in saved choices.
   const agenda = p.card.type === 'agenda'
   const focus = agenda || p.card.type === 'ice' ? p : undefined
-  const choices = amounts(Math.min(g.money(side), 2), '₡')
+  const choices = amounts(Math.min(available[side], 2), '₡')
   return g.choiceMenu(side, prompt, agenda ? choices.map(c => ({ ...c, value: c.mode })) : choices,
     focus, 'psiBid', { psiBid })
 }, onPsiBid)

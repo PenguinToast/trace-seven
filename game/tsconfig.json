@@ -24,6 +24,7 @@
     "ui",
     "ai",
     "bench/paired.ts",
+    "bench/psiGames.ts",
     "bench/routeReview.ts",
     "bench/archetypes.ts",
     "bench/scouting.ts",

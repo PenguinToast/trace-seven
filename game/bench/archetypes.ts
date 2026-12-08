@@ -10,6 +10,7 @@ import type { choose, Memory } from '../ai.ts'
 import { observeDecision, rememberAction } from '../ai/memory.ts'
 import { corpStrategy } from '../ai/corp/strategy.ts'
 import { rank } from '../ai/policy.ts'
+import { policyRoll } from '../policyRoll.ts'
 import { decks, group, probes } from './probes.ts'
 import { Match } from '../engine.ts'
 import type { Side } from '../types.ts'
@@ -46,9 +47,10 @@ function compare(corp: string, runner: string) {
         if (step >= 4000) throw Error('Stall ' + seed + ' ' + control)
         const side = g.actingSeat, v = g.project(side), m = memory[side]
         const list = decks[side === 'corp' ? runner : corp].cards
+        const roll = policyRoll(seed, v, process.env.AI_SALT)
         const select = () => {
           if (baseline && (control || side !== seat)) {
-            const key = baseline(v, 'hard', m, list)
+            const key = baseline(v, 'hard', m, list, true, roll)
             return v.actions.find(a => a.key === key)!
           }
           const x = observeDecision(v, 'hard', m, list)
@@ -67,7 +69,7 @@ function compare(corp: string, runner: string) {
             const style = side === 'corp' ? m.corpStyle! : x.runnerStyle()
             flags[side] = Object.entries(style).filter(([, value]) => value === true).map(([k]) => k)
           }
-          const a = rank(x)!.action
+          const a = rank(x, undefined, roll)!.action
           rememberAction(x, a, m)
           return a
         }

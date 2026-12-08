@@ -12,6 +12,14 @@ At Medium depth and above, the Corp checks its own income and advancement payoff
 
 ## Hard play under pressure
 
+### Psi games and close decisions
+
+Fixed Hard Skirmish prices both outcomes of a psi game for every affordable pair of bids. It checks the credits left for the steal, a repeat encounter, an exposed tag or a follow-up damage operation. A forced win or a certain block takes priority. Otherwise each pilot uses the [worst opposing reply](ai/psi.ts) to choose a mixture of bids. A cheap predictable bid can still be right when both outcomes are equivalent. The estimates use only the seat’s evidence and the public spending limits before either side pays.
+
+During ordinary actions, Hard can vary a run between centrals or between unadvanced, unknown remotes. The Corp can vary ice placements or where to put the same asset. The [selector](ai/variation.ts) takes only comparable plays within 0.35 points of the best, with a top score from 2 through 12. It counts duplicate copies once and keeps the existing checks for urgent defense and run preparation. It never mixes a scoring play with a setup action.
+
+The server derives one private sample per eligible decision. Repeating that decision after a rewind gives the same answer. This leaves the engine’s draws, access order and random damage on their own stream. For [paired practice games](bench/worlds2026/psi.md), use the same `AI_SALT` across pilots or leave it unset. Change it between experiments to vary decisions on the same deal. Hints, the skill observer and other difficulties keep their previous behavior.
+
 ### Worlds 2026 practice
 
 The [top-cut registrations and self-play report](bench/worlds2026/README.md) cover all 210 distinct pairings, with 111 separate published lists for testing. Pilot names, standings and deck IDs never enter a decision. The following changes use fixed Hard Skirmish's open lists.

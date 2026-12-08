@@ -12,34 +12,36 @@ function combinations(n: number, k: number) {
   return count
 }
 
-function remaining(v: View) {
+function remaining(v: View, affordable?: (id: string) => boolean) {
   const pool = remainingDeck(v)
   if (!pool) return
   const points: number[] = []
   for (const [id, count] of Object.entries(pool)) {
-    if (cards[id]?.type === 'agenda')
+    if (cards[id]?.type === 'agenda' && (!affordable || affordable(id)))
       for (let i = 0; i < count; i++) points.push(stealValue(id))
   }
   return points
 }
 
-// Conditional on a normal breach and the Runner taking every agenda.
+// Conditional on a normal breach and the Runner taking every eligible agenda.
+// In a payment window an unaffordable card still occupies a draw.
 // Count unordered samples without replacement. Several smaller agendas
 // can combine for the win even when none wins on its own.
-export function agendaRisk(v: View, s: Server, accesses: number, removed?: Face) {
+export function agendaRisk(v: View, s: Server, accesses: number, removed?: Face, affordable?: (id: string) => boolean) {
   if (v.side !== 'corp') return
   const need = v.runner.goal - v.runner.points
   const value = (f: Face) => stealValue(f.id!, s.id === 'archives')
+  const eligible = (f: Face) => isAgenda(f) && (!affordable || affordable(f.id!))
   if (s.id !== 'hq' && s.id !== 'rd') {
     const exposed = s.id === 'archives' ? [...s.root, ...v.corp.discard] : s.root
-    const agendas = exposed.filter(isAgenda)
+    const agendas = exposed.filter(eligible)
     return { hit: Number(agendas.length > 0), win: Number(agendas.reduce((n, f) => n + value(f), 0) >= need) }
   }
   const hand = v.corp.hand.filter(f => f.uid !== removed?.uid)
   const size = s.id === 'hq' ? hand.length : v.corp.deck
   const draws = Math.min(size, accesses)
   if (!draws) return { hit: 0, win: 0 }
-  const points = s.id === 'hq' ? hand.filter(isAgenda).map(value) : remaining(v)
+  const points = s.id === 'hq' ? hand.filter(eligible).map(value) : remaining(v, affordable)
   if (!points) return
   const blanks = size - points.length
   const total = combinations(size, draws)

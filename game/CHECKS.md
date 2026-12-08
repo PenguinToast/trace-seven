@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Psi games and varied Hard decisions · December 8, 2026
+
+- The build with staged media, `npm run check`, all 37 focused checks and all 2,453 game tests passed with isolated PostgreSQL. The 1,296 archived evaluations reproduced `bench/scores.json` byte for byte.
+- The [self-play study](bench/worlds2026/psi.md) covers 9,298 paired Worlds deals, 3,360 psi-focused deals and 2,100 fresh lockdown comparisons. Twelve salted league games repeated exactly. The run reviewer reproduced the five qualifying losses. Changing only the salt changed the length or winner of ten games.
+- All 68 [responsive configurations](#responsive-ui-checks) passed in emulated Chromium and WebKit, including short landscape phones, every iPhone Duo size, posture and safe area, and mixed mouse and touch. Opened, scrolled and dismissed What’s new as a guest and signed in across English and all 12 translations. Imported a sealed Adrian Seis decision and a legacy version without the new budget, stepped both ways and closed each replay. Rotating the current replay kept its position. A malformed budget was rejected.
+- During rotation, eight WebKit layouts initially reported a resize loop. The run marker now coalesces measurements after resize notifications. The full rerun passed without page errors. From both seats the marker and stops aligned on both ice, the approach and the server after forward and backward replay steps and rotation. No physical devices were tested.
+
 ## Expandable match log and opponent previews · December 8, 2026
 
 - In the same 390×844 position, Nico Campaign’s held credits now appear under the 3-credit gain, before the mandatory draw. Tapping the caption expanded just that entry and tapping the name opened the card. Compared two preview positions. The lower one covered the hand, so the game uses the top edge with a close button. Checked that repeated actions share a count, rotating to a visible log clears the preview and changing branches clears unread events.

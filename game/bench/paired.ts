@@ -18,6 +18,7 @@ import { planBreak } from '../ai/encounters.ts'
 import { observeDecision, rememberAction } from '../ai/memory.ts'
 import { isAgenda, remote } from '../ai/shared.ts'
 import { rank } from '../ai/policy.ts'
+import { policyRoll } from '../policyRoll.ts'
 import { cards } from '../catalog.ts'
 import { scoringLists, substitutePlaysets } from './scoringLists.ts'
 import { Match } from '../engine.ts'
@@ -160,11 +161,12 @@ function compare(c: string, r: string, seat: Side, opponent: Difficulty) {
           game.apply(side, actual.key)
           continue
         }
-        const key = policy(v, level, memory[side], level === 'hard' ? list : undefined)
+        const roll = policyRoll(seed, v, process.env.AI_SALT)
+        const key = policy(v, level, memory[side], level === 'hard' ? list : undefined, true, roll)
         if (!candidate && side === seat) {
           const x = observeDecision(v, 'hard', shadow, list)
           const actual = v.actions.find(a => a.key === key)!
-          const proposed = rank(x)!.action
+          const proposed = rank(x, undefined, roll)!.action
           const groups = opportunities(x, actual)
           // Seeing the list must not count as observing copies in play.
           if (x.opponent) {

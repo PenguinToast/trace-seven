@@ -1,0 +1,207 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { choose, decide } from '../../ai.ts'
+import { psiMix } from '../../ai/psi.ts'
+import { cards } from '../../catalog.ts'
+import type { Decision, Piece } from '../../engine/api.ts'
+import { psi } from '../../engine/cards/shared/events.ts'
+import { policyRoll } from '../../policyRoll.ts'
+import type { View } from '../../types.ts'
+import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
+
+type Game = ReturnType<typeof fixture>
+
+function project(g: Game, d: Decision) {
+  const previous = g['current']
+  g['current'] = d
+  const view = g.project(d.side)
+  g['current'] = previous
+  return view
+}
+
+// Project the actual sealed menus, including forced bids and payment restrictions.
+function contest(g: Game, source: Piece) {
+  const game = psi(source.id)(g, source)
+  return (reply = 0) => {
+    const d = game.next(reply)
+    assert.ok(!d.done)
+    return project(g, d.value)
+  }
+}
+
+function pick(v: View, roll: number) {
+  return decide(v, 'hard', {}, v.side === 'runner' ? { bellona: 1, adrian_seis: 1 } : { sure_gamble: 3 }, true, roll).action
+}
+
+function bids(v: View) {
+  return [...new Set([0, 0.25, 0.5, 0.75, 0.99999].map(roll => pick(v, roll).mode))]
+}
+
+test('The mixed bid maximizes the worst reply, including asymmetric stakes and restricted budgets', () => {
+  assert.deepEqual(psiMix([[1, 0], [0, 3]]), [0.75, 0.25])
+  assert.deepEqual(psiMix([[0, 1], [1, 0], [1, 1]]), [0, 0, 1])
+  assert.deepEqual(psiMix([[1, 0, 0], [0, 1, 0], [0, 0, 1]]), [1 / 3, 1 / 3, 1 / 3])
+})
+
+function vault(credits: number, temporary = 0) {
+  const g = fixture()
+  const agenda = put(g, 'bellona', 'new')
+  agenda.faceup = true
+  const source = rez(g, 'adrian_seis', agenda.server)
+  g.runner.credits = credits
+  g.runner.extraPoints = g.goal - 3
+  g.check()
+  run(g, undefined, agenda.server).credits = temporary
+  return { g, next: contest(g, source) }
+}
+
+test('Seis blocks the last affordable winning bid. Run credits can reopen the whole contest', () => {
+  const five = vault(5)
+  assert.deepEqual(bids(five.next()), [1])
+  assert.deepEqual(bids(five.next(1)), [0])
+  const six = vault(5, 1)
+  assert.deepEqual(bids(six.next()), [2])
+  const runner = six.next(2)
+  assert.equal(runner.psiBid?.available?.runner, 6)
+  assert.ok(!bids(runner).includes(2))
+  const seven = vault(5, 2)
+  assert.deepEqual(bids(seven.next()), [0, 1, 2])
+  assert.deepEqual(bids(seven.next()), [0, 1, 2])
+})
+
+test('The Corp forces a miss on the winning HQ card at minimum cost, but will not defend an unaffordable steal', () => {
+  function defend(id: string, credits: number) {
+    const g = fixture()
+    add(g, id)
+    const lockdown = add(g, 'hyoubu_precog_manifold')
+    g.move(lockdown, 'other')
+    lockdown.marks.resolving = 1
+    g.runner.credits = credits
+    g.runner.extraPoints = g.goal - 2
+    g.check()
+    run(g)
+    return bids(contest(g, lockdown)())
+  }
+  assert.deepEqual(defend('offworld_office', 0), [1])
+  assert.deepEqual(defend('offworld_office', 1), [2])
+  assert.deepEqual(defend('bellona', 1), [0])
+})
+
+test('A last-click psi lockdown protects only an exposed game point with money left for a bid', () => {
+  function mark(where: 'hq' | 'remote', points: 'corp' | 'runner' | 'neither', bank = 6, guarded = false) {
+    const g = fixture()
+    g.active = 'corp'
+    const source = add(g, 'hyoubu_precog_manifold')
+    const target = where === 'hq' ? add(g, 'offworld_office') : put(g, 'offworld_office', 'new')
+    if (target.server) target.counters.advancement = 2
+    if (guarded) rez(g, 'palisade', target.server)
+    if (points !== 'neither') g[points].extraPoints = g.goal - 2
+    g.check()
+    g.corp.clicks = 1
+    g.corp.credits = bank
+    const choose = (d: Decision) => {
+      const v = project(g, d)
+      return v.actions.findIndex(a => a.key === pick(v, 0).key)
+    }
+    const options = [...g['basics']('corp')]
+    const action = options[choose({ side: 'corp', phase: 'action', options })]
+    if (action.card !== source.uid) return false
+    play(action.exec!(), choose)
+    return !!source.marks[target.server ?? 'hq']
+  }
+  assert.ok(mark('hq', 'runner'))
+  assert.ok(mark('remote', 'runner'))
+  assert.ok(mark('remote', 'corp'))
+  assert.ok(!mark('remote', 'neither'))
+  assert.ok(!mark('remote', 'runner', 6, true))
+  assert.ok(!mark('hq', 'runner', 0))
+})
+
+test('A sealed bid cannot change the other pilot’s roll. Repeating a decision never draws engine randomness', () => {
+  const project = (first: number) => {
+    const { g, next } = vault(7)
+    next()
+    const v = next(first)
+    const roll = policyRoll('same-deal', v)
+    const chooseBid = () => choose(v, 'hard', {}, { bellona: 1, adrian_seis: 1 }, true, policyRoll('same-deal', v))
+    const key = chooseBid()
+    assert.equal(chooseBid(), key)
+    const varied = new Set(Array.from({ length: 40 }, (_, i) => pick(v, policyRoll('same-deal', v, String(i))!).mode))
+    assert.equal(varied.size, 3)
+    return [roll, v.actions.find(a => a.key === key)!.mode, g.random(100000)]
+  }
+  assert.deepEqual(project(0), project(2))
+  assert.equal(project(1)[2], vault(7).g.random(100000))
+})
+
+test('A broke Corp lets the Runner choose which side of Adrian Seis to access', () => {
+  function attack(prize: boolean) {
+    const g = fixture()
+    const source = rez(g, 'adrian_seis', 'new')
+    if (prize) put(g, 'offworld_office', source.server).faceup = true
+    g.runner.credits = cards.adrian_seis.trash! + 1
+    g.corp.credits = 0
+    run(g, undefined, source.server)
+    const next = contest(g, source)
+    next()
+    return bids(next())
+  }
+  assert.deepEqual(attack(true), [0])
+  assert.deepEqual(attack(false), [1])
+})
+
+test('A redirect needs real resistance. Konjin picks the stopping ice even when a cheap encounter comes first', () => {
+  for (const id of ['letheia_nisei', 'konjin']) for (const defended of [false, true]) {
+    const g = fixture()
+    const target = put(g, 'offworld_office', 'new')
+    const source = rez(g, id, target.server)
+    const site = id === 'konjin' ? 'rd' : target.server
+    if (defended) {
+      add(g, 'sure_gamble')
+      rez(g, 'tithe', site)
+      rez(g, 'palisade', site)
+    }
+    g.runner.extraPoints = g.goal - 2
+    g.runner.credits = 0
+    g.check()
+    run(g, undefined, target.server)
+    const next = contest(g, source)
+    assert.deepEqual(bids(next()), [defended ? 1 : 0])
+    next(1)
+    if (id === 'letheia_nisei') assert.equal(pick(next(), 0).answer, defended)
+    else if (defended) assert.equal(pick(next(), 0).id, 'palisade')
+  }
+})
+
+test('Konjin can threaten a flatline on an empty server before the Runner can jack out', () => {
+  const g = fixture()
+  const source = rez(g, 'konjin', 'archives')
+  rez(g, 'palisade', 'hq')
+  rez(g, 'tithe', 'rd')
+  g.runner.credits = 1
+  run(g, source)
+  const next = contest(g, source)
+  assert.deepEqual(bids(next()), [2])
+  next(2)
+  assert.equal(pick(next(), 0).id, 'tithe')
+})
+
+test('See How They Run avoids funding a core hit when both outcomes already win, or the follow-up needs every credit', () => {
+  const price = cards.end_of_the_line.cost!
+  function score(hand: number, credits: number) {
+    const g = fixture()
+    const agenda = add(g, 'see_how_they_run')
+    g.addToScore(agenda, 'corp')
+    add(g, 'end_of_the_line')
+    g.active = 'corp'
+    g.corp.credits = credits
+    g.corp.clicks = 1
+    g.runner.tags = 1
+    for (let i = 0; i < hand; i++) add(g, 'sure_gamble')
+    return bids(contest(g, agenda)())
+  }
+  assert.deepEqual(score(0, price + 2), [0])
+  assert.deepEqual(score(4, price), [0])
+  assert.ok(score(4, price + 2).length > 1)
+  assert.ok(score(5, price).length > 1)
+})

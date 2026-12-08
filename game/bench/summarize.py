@@ -13,6 +13,8 @@ variants=set()
 for line in open(sys.argv[1]):
     result=json.loads(line)
     key, policy = result["seed"], result["variant"]
+    if deals[key] and result.get("aiSalt", "") != next(iter(deals[key].values())).get("aiSalt", ""):
+        raise ValueError("different AI salts for one deal")
     assert policy not in deals[key]
     deals[key][policy]=result
     variants.add(policy)

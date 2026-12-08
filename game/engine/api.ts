@@ -319,6 +319,8 @@ export type BreakDiscount = {
   gripPump?: number
 }
 export type CardHints = {
+  /** What a different bid buys, before paying for either secret bid. */
+  psi?: 'endRun' | 'accessOnlySource' | 'repeatIce' | 'forceEncounter' | 'coreInsteadOfNet'
   /** Where a yes/no run offer can go after resolving the preceding effect. */
   optionalRun?: 'mark' | 'any' | 'hq'
   /** Only for the marked yes/no prompt, where focus is the effect's source. */

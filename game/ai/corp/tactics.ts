@@ -1,10 +1,11 @@
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
-import type { Face } from '../../types.ts'
+import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
 import { has, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
 import { buyTags, clearWindow } from './pressure.ts'
+import { scoringDefense } from './defense.ts'
 import { clearOne } from './purge.ts'
 import { protectedRemotes, recoverable, winsAfterHit } from './scoring.ts'
 
@@ -118,6 +119,22 @@ export function setupDamage(x: Context, action: 'credit' | 'draw') {
     (cards[id].cost ?? 0) <= c.credits + c.clicks - 2)
 }
 
+// Rank the same destination before playing the lockdown and when the
+// engine asks for its server. The operation has left HQ at that prompt.
+export function psiCover(x: Context, site: Server, operation?: Face) {
+  const risk = x.strategy.breach(site, operation)
+  if (!risk?.hit) return 0
+  const { corp: c, runner: r } = x.v
+  const bank = c.credits - (spec(operation)?.cost ?? 0)
+  const guard = scoringDefense(x, site, bank)
+  const reserve = bank - guard.paid
+  if (guard.stop || guard.tax > r.credits + 2 || reserve < 1) return 0
+  const finish = site.root.some(t => isAgenda(t) && c.points + (spec(t).points ?? 0) >= c.goal &&
+    left(t) <= 3 && left(t) < reserve)
+  if (!finish && risk.win < 0.25) return 0
+  return 6 + 3 * risk.win + (finish ? 3 : 0) - Math.min(2, guard.tax / 3)
+}
+
 // Score the operation once higher-priority agendas and mission objectives
 // have had a chance to claim it. No assumed access to the Runner’s hand.
 export function playOperation(x: Context, f: Face, installed?: Face): Plan {
@@ -127,6 +144,11 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
   const style = m.corpStyle
   const grip = r.hand.length
   const money = c.credits
+  if (x.opponent?.list && cardHints[id]?.psi === 'endRun' && spec(f).subtypes.includes('lockdown')) {
+    if (c.clicks !== 1) return skip
+    const score = Math.max(...v.servers.map(s => psiCover(x, s, f)))
+    return score ? plan(score, 'Protect the server that benefits most.') : skip
+  }
   if (x.opponent?.list && cardHints[id]?.clearVirusTarget) return clearOne(x, installed)
   if (cardHints[id]?.scoreAsAgenda) return plan(26, 'Score the operation for extra agenda points.')
   if (cardHints[id]?.tagDamage && lethalTagDamage(x, f, 'now'))

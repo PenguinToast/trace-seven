@@ -227,6 +227,7 @@ export const iceCards: Record<string, Definition> = {
     encounter: chooseType('engram_flush'), subs: [reveal, reveal],
   },
   konjin: {
+    ai: { psi: 'forceEncounter' },
     psi: { match: msg('Continue this encounter'), differ: msg('Corp may force an encounter with another rezzed ice'), resolve: konjinEncounterAfterPsi },
     encounter: psi('konjin'),
   },
