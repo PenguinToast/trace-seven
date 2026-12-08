@@ -37,6 +37,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - A temporary PostgreSQL 14 cluster with synthetic TOAST data verified allocation without the optional function, live and reusable estimates with a sample operator wrapper, restricted runtime access, smaller live estimates after replacing large frames, and a schema-only dump and restore. Production PostgreSQL 16 still needs the operator setup and live verification.
 - Grafana 13.3.2 and Prometheus 3.16.0 returned expected synthetic values for all ten storage and backup queries across two replicas and a day of history. All 68 emulated layouts passed in Chromium and WebKit, including short landscape, every Duo size, folds, safe areas and mixed inputs. Checked panel bounds, legend isolation and restoration, keyboard input and a separate WebKit rotation. Four startup cases needed retries and Grafana emitted seven ResizeObserver warnings. No physical device checks.
 
+## Completed message migration · December 8, 2026
+
+After release 197 was ready and the previous replica had drained, the converter updated 223 production matches, including 1,995 retained frames, 751 rewind labels and 55 results. No match was stale or blocked. Games continued during the scan. Verification found zero remaining changes across 634 matches and 50,004 retained frames. All 604 eligible games passed the save preflight. The number that would refresh a choice menu was 143 in both checks. The production proxy returned HTTP 200 and both containers stayed ready.
+
+The local repair recovered the Mayfly choice from the Runner’s sole matching install option. The recorded result was a pending memory decision before payment. The message migration then updated 39 local matches, including 215 frames, 29 labels and 35 results. The repeat preview was clean across 74 matches. All 64 eligible games passed. Both migrations had verified private backups of the three affected tables.
+
+With the historical server readers removed, all 3,000 local frames verified, 222 logs loaded and 222 exports reopened in the file importer. The server dependency graph excludes the historical phrase maps, English parsers and frozen vocabulary. The full suite passed 2,518 tests. The build, release history and 12 language packs passed.
+
+The replay fixture passed all 68 emulated layouts in Chromium and WebKit, including mixed inputs. It exercised file import, navigation, log links, card inspection and switching between German and English. One Chromium test server at 951×585 read an incomplete manifest during the build and passed on retry. The walkthrough used synthetic replies and emulated devices.
+
 ## Card identity, replay schema and message migration · December 8, 2026
 
 Chromium and WebKit walkthroughs passed all 68 emulated layouts above. They included short landscape phones, every Duo size, both hinge orientations, safe areas and mixed inputs.
@@ -47,7 +57,7 @@ Chromium and WebKit walkthroughs passed all 68 emulated layouts above. They incl
 
 These checks used local components, recordings and controlled replies. They covered representative interactions. They did not exercise every animation or live multiplayer transition, physical devices or native-speaker review.
 
-A read-only production snapshot at 22:10 UTC contained 619 matches, 48,693 retained positions and 1,396 pruned positions. Preview and apply in temporary local tables agreed on 220 matches, 1,907 frames, 751 rewind labels and 55 results. A repeat preview had zero changes, stale matches or blockers. All 1,857 seat and omniscient exports encoded, and 45,787 playable positions reopened. The 3,077 choices refreshed by this build also refreshed before conversion. No caption key or print was missing. Pinned forks and concurrent edits were covered by [local tests](tests/server/migrateMessages.test.ts).
+A read-only production snapshot at 22:10 UTC contained 619 matches, 48,693 retained positions and 1,396 pruned positions. Preview and apply in temporary local tables agreed on 220 matches, 1,907 frames, 751 rewind labels and 55 results. A repeat preview had zero changes, stale matches or blockers. All 1,857 seat and omniscient exports encoded, and 45,787 playable positions reopened. The 3,077 choices refreshed by this build also refreshed before conversion. No caption key or print was missing. Pinned forks and concurrent edits were covered by [migration tests in release 197](https://github.com/PenguinToast/trace-seven/blob/44aefa2ecf4d0253bcf3e6ee4476621378c5bca8/game/tests/server/migrateMessages.test.ts).
 
 The full suite passed 2,522 tests. The gameplay audit covered 44,182 decisions and 176,728 projections in 176 games. The separate development database preview found one old Mayfly install with only a display caption. The converter refuses to invent move facts. All 64 eligible local games passed the save preflight. Neither database was migrated.
 

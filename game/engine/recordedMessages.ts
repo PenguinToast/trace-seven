@@ -104,8 +104,6 @@ const stripCaption: Caption = (row, _, key) => {
   if (clean !== row[key]) Object.assign(row, { [key]: clean })
 }
 
-export function stripActionMessages(action: Action) { actionCaptions(action, stripCaption) }
-
 export function stripViewMessages(view: View) {
   visitCaptions(view, stripCaption)
   if (view.logMessages) view.logMessages = view.logMessages.map(readLogEntry)

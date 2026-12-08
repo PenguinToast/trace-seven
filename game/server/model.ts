@@ -1,6 +1,5 @@
-import { english, joinMessages, msg, recordedMessage, serverName } from '../engine/messages.ts'
-import { legacyMessage } from '../engine/legacyMessages.ts'
-import { compactAction, restoreAction, stripActionMessages } from '../engine/recordedMessages.ts'
+import { english, joinMessages, msg, recordedMessage, serverName, type Message } from '../engine/messages.ts'
+import { compactAction, restoreAction } from '../engine/recordedMessages.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
@@ -43,6 +42,7 @@ export type Room = {
   // Use a distinct storage field so earlier seat-only chat stays private.
   messages?: ChatMessage[]
 }
+type RecordedPoint = HistoryPoint & { labelMessage: Message }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
   seats: Record<Side, Seat>
   head: number
@@ -72,7 +72,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   messages?: ChatMessage[]
   pendingTiming?: import('../engine/api.ts').PendingTiming
   nextAction?: { side: Side; action: Action; quote: string; plan: BoardPlan }
-  rewind?: Rewind & { count?: number }
+  rewind?: Required<Rewind> & { count: number; point: RecordedPoint }
   // Earliest eligible parent on the active branch. Never project the
   // opponent's private history or the reason their window ended.
   freeRewind?: { by: Side; to: number }
@@ -88,25 +88,20 @@ export function storedMatch(m: Match) {
   if (!nextAction && !rewind) return m
   return {
     ...m,
-    nextAction: nextAction?.action.labelMessage ? { ...nextAction, action: compactAction(nextAction.action) } : nextAction,
+    nextAction: nextAction && { ...nextAction, action: compactAction(nextAction.action) },
     rewind: rewind && {
       ...rewind,
-      context: rewind.contextMessages ? undefined : rewind.context,
-      point: rewind.point.labelMessage ? { ...rewind.point, label: undefined } : rewind.point,
+      context: undefined,
+      point: { ...rewind.point, label: undefined },
     },
   }
 }
 
 export function restorePendingCaptions({ nextAction, rewind }: Match) {
-  if (nextAction) {
-    if (nextAction.action.label === undefined) nextAction.action = restoreAction(nextAction.action)
-    else stripActionMessages(nextAction.action)
-  }
-  if (rewind?.point.labelMessage) {
+  if (nextAction) nextAction.action = restoreAction(nextAction.action)
+  if (rewind) {
     rewind.point.labelMessage = recordedMessage(rewind.point.labelMessage)
     rewind.point.label = english(rewind.point.labelMessage)
-  }
-  if (rewind?.contextMessages) {
     const distance = recordedMessage(rewind.contextMessages.distance)
     const board = recordedMessage(rewind.contextMessages.board)
     rewind.contextMessages = { distance, board }
@@ -162,11 +157,11 @@ function seatBack(s: Seat) {
 export function matchBacks(m: Match): TableBacks {
   return { corp: seatBack(m.seats.corp), runner: seatBack(m.seats.runner) }
 }
-export function scopedPoint(point: HistoryPoint, s: Side): HistoryPoint {
+export function scopedPoint(point: RecordedPoint, s: Side): HistoryPoint {
   const { rev, side, turn, phase } = point
   const label = side === s ? point.label : side === 'corp' ? 'Corp decision' : 'Runner decision'
   // Even the acting player may not see an event from the other player's log.
-  return { rev, side, turn, phase, label, labelMessage: side === s ? point.labelMessage ?? legacyMessage(label) : msg(label) }
+  return { rev, side, turn, phase, label, labelMessage: side === s ? point.labelMessage : msg(label) }
 }
 export function isSolo(m: Match) {
   return !m.room && !!seat(m, 'AI')
@@ -256,8 +251,7 @@ export function liveTiming(m: Match, board: View): View {
     const { responses, ...rest } = view
     return withoutPreparation(rest)
   }
-  const action = m.nextAction?.side === board.side ? m.nextAction.action : undefined
-  const queued = action && !action.labelMessage ? { ...action, labelMessage: legacyMessage(action.label) } : action
+  const queued = m.nextAction?.side === board.side ? m.nextAction.action : undefined
   if (!m.room) {
     const { responses, ...rest } = view
     return withoutResponsePlan(queued ? { ...rest, nextAction: queued } : rest)
@@ -472,13 +466,6 @@ export function rewindContext(back: number, site: string | undefined, corp: numb
   return { context: english(joinMessages([distance, board])), contextMessages: { distance, board } }
 }
 
-// Only previously saved proposals lack message metadata. Preserve the original
-// snapshot, never fill gaps from the current board or from another seat.
-function legacyRewindContext(context?: string) {
-  const match = context?.match(/^(\d+) decisions? back · (?:Run on (.+?) · )?Corp (\d+)₡ · Runner (\d+)₡$/)
-  if (match) return rewindContext(+match[1], match[2], +match[3], +match[4]).contextMessages
-}
-
 export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewers?: string[]): Snapshot {
   const lesson = guidedLesson(m)
   const other = rival(s)
@@ -517,7 +504,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     lastRewind: m.lastRewind,
     rewind: r && {
       by: r.by, to: r.to, proposal: r.proposal, point: scopedPoint(r.point, s),
-      context: r.context, contextMessages: r.contextMessages ?? legacyRewindContext(r.context),
+      context: r.context, contextMessages: r.contextMessages,
     },
     botError,
   }
