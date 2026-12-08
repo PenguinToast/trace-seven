@@ -1,3 +1,4 @@
+import type { LogRef } from './transcript.ts'
 import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
 import type { AccessHint } from './accessHints.ts'
@@ -715,13 +716,16 @@ export interface Game {
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
   attribution(): L.Message[]
   hiddenMessage(p: Piece): L.Message
+  log(text: L.StructuredLog): LogRef
   log(text: L.StructuredLog, audience?: Side): void
-  logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog): void
+  claimPayment(entry: LogRef): void
+  logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog): LogRef
   logSelection(side: Side, text: L.StructuredLog): void
+  report(event: PlayEvent, text: L.StructuredLog, audience?: undefined, detail?: BoardDetail): LogRef
   report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
-  gain(side: Side, n: number, source?: Piece | string, receipt?: 'included'): void
+  gain(side: Side, n: number, source?: Piece | string, receipt?: LogRef): void
   withdraw(card: Piece, amount: number, order?: 'poolFirst'): number
   changeClicks(side: Side, amount: number, source?: Piece, receipt?: 'included'): void
   spendClicks(side: Side, amount: number, source: Piece | Piece[]): void

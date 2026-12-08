@@ -1,3 +1,4 @@
+import type { LogRef } from './transcript.ts'
 import { currentActivity, settlingActivity, type Activity } from './effects.ts'
 import * as L from './logMessages.ts'
 import { systemSources } from '../heist/systems.ts'
@@ -26,10 +27,9 @@ type CardName = { card: Piece; audience?: Seat; cost?: HiddenCost; slot?: string
 export type ResourceSource = AbilityName | CardName
 type Name = string | CardName
 type Cause = Name | Name[]
-type Mark = Record<Viewer, number>
-type Owner = Exclude<ResourceChange['owner'], number | undefined> | Mark
+type Owner = Exclude<ResourceChange['owner'], number | undefined> | LogRef
 type Entry = Omit<ResourceChange, 'source' | 'bank' | 'owner' | 'fundingAt'> & {
-  source: Cause; bank?: Name; owner: Owner; funding?: Mark
+  source: Cause; bank?: Name; owner: Owner; funding?: LogRef
 }
 export type Charge = 'install' | 'rez' | 'play' | 'advance' | 'psi' | 'trace' | 'break'
 type Pending = { purpose: Charge; card?: Piece; entries: Entry[] }
@@ -93,14 +93,14 @@ export class Resources {
   // Only the current decision can claim an unannounced debit. If the
   // game pauses first, its bank line or standalone payment is final.
   private launches = new Map<Piece, Entry>()
-  private ends = new WeakMap<Run, Mark>()
+  private ends = new WeakMap<Run, LogRef>()
   private pending: Pending[] = []
   private included = new Map<Activity, Entry[]>()
-  private boosts = new Map<Activity, Mark>()
-  private anchors = new Map<Piece, Partial<Record<BankAction, Mark>>>()
-  private board: Pick<Match, 'sourceAudience' | 'transcript'>
+  private boosts = new Map<Activity, LogRef>()
+  private anchors = new Map<Piece, Partial<Record<BankAction, LogRef>>>()
+  private board: Pick<Match, 'sourceAudience'>
 
-  constructor(board: Pick<Match, 'sourceAudience' | 'transcript'>) {
+  constructor(board: Pick<Match, 'sourceAudience'>) {
     this.board = board
   }
 
@@ -211,23 +211,23 @@ export class Resources {
     this.launches.set(card, entry)
   }
 
-  started(card: Piece) {
+  started(card: Piece, owner: LogRef) {
     const entry = this.launches.get(card)
-    if (entry) entry.owner = this.board.transcript.mark()
+    if (entry) entry.owner = owner
     this.launches.delete(card)
   }
 
-  endRun(run: Run) {
-    this.ends.set(run, this.board.transcript.mark())
+  endRun(run: Run, owner: LogRef) {
+    this.ends.set(run, owner)
   }
 
   expire(run: Run) {
     this.record(this.ends.get(run) ?? 'unannounced', 'runner', 'runCredits', -run.credits, 'Run ends', { reason: 'expired' })
   }
 
-  anchor(card: Piece, action: BankAction) {
+  anchor(card: Piece, action: BankAction, owner: LogRef) {
     const anchors = this.anchors.get(card) ?? {}
-    anchors[action] = this.board.transcript.mark()
+    anchors[action] = owner
     this.anchors.set(card, anchors)
   }
 
@@ -237,22 +237,25 @@ export class Resources {
 
   // The payer can be an entirely different card. Match the transaction
   // target by object identity, including across an install changing its uid.
-  claim(purpose: Charge, card?: Piece) {
+  claim(owner: LogRef, purpose: Charge, card?: Piece) {
     const index = this.pending.findLastIndex(p => p.purpose === purpose && p.card === card)
     if (index < 0) return
     const [charge] = this.pending.splice(index, 1)
-    const owner = this.board.transcript.mark()
     for (const entry of charge.entries) entry.owner = owner
   }
 
-  // The first public result of the action owns its included cost. Neither
-  // a private choice nor an intervening payment trigger can claim it.
-  publicResult() {
+  // At a decision boundary only a suspended rule can still owe a caption.
+  get pendingPaymentResults() {
+    return this.included.keys()
+  }
+
+  // Only the resolving action can attach its own included cost. A pause
+  // may have already published that payment in the preceding decision.
+  claimIncluded(owner: LogRef) {
     const action = settlingActivity()
     const entries = action && this.included.get(action)
     if (!entries) return
     this.included.delete(action)
-    const owner = this.board.transcript.mark()
     for (const entry of entries) entry.owner = owner
   }
 
@@ -270,10 +273,9 @@ export class Resources {
           bank: typeof payer === 'object' ? payer : undefined, reason: 'paid',
         })!
         entries.push(entry)
-        return () => { entry.funding = entry.owner = this.board.transcript.mark() }
+        return (owner: LogRef) => { entry.funding = entry.owner = owner }
       },
-      announce: (boost: boolean) => {
-        const owner = this.board.transcript.mark()
+      announce: (owner: LogRef, boost: boolean) => {
         for (const entry of entries) entry.owner = owner
         const action = currentActivity()
         if (boost && action) this.boosts.set(action, owner)
@@ -283,15 +285,18 @@ export class Resources {
         // Breaking can resolve through another choice of subroutines.
         if (action && 'mechanic' in action.owner && action.owner.mechanic === 'breaker')
           this.pending.push({ entries, purpose: 'break', card })
-        else if (action) this.included.set(action, entries)
+        else if (action) {
+          if (this.included.has(action)) throw Error('Unclaimed included payment')
+          this.included.set(action, entries)
+        }
       },
       defer: (purpose: Charge, card?: Piece) => this.pending.push({ entries, purpose, card }),
     }
   }
 
-  moved(card: Piece) {
+  moved(card: Piece, owner: LogRef) {
     const entry = this.entries.findLast(e => e.owner === 'movement' && singleCard(e.bank)?.card === card)
-    if (entry) entry.owner = this.board.transcript.mark()
+    if (entry) entry.owner = owner
   }
 
   record(owner: Owner, side: Side, kind: ResourceChange['kind'], amount: number, source?: Cause,
@@ -320,9 +325,9 @@ export class Resources {
     this.entries.push(entry)
     return {
       name: visible && title(visible.card),
-      announce: () => {
-        entry.owner = this.board.transcript.mark()
-        return entry.owner
+      announce: (owner: LogRef) => {
+        entry.owner = owner
+        return owner
       },
     }
   }
@@ -352,11 +357,12 @@ export class Resources {
     for (const [i, { owner, fundingAt }] of changes.entries()) {
       const entry = this.entries[i]
       if (!entry) continue
+      const restore = (ref: LogRef | undefined, at: number) =>
+        ({ ...(ref ?? { corp: 0, runner: 0, omni: 0, spectator: 0 }), [viewer]: at })
       if (typeof owner === 'number') {
-        if (!entry.owner) entry.owner = { corp: 0, runner: 0, omni: 0, spectator: 0 }
-        if (typeof entry.owner === 'object') entry.owner[viewer] = owner
+        if (!entry.owner || typeof entry.owner === 'object') entry.owner = restore(entry.owner, owner)
       } else entry.owner = owner ?? 'legacy'
-      if (fundingAt) (entry.funding ??= { corp: 0, runner: 0, omni: 0, spectator: 0 })[viewer] = fundingAt
+      if (fundingAt) entry.funding = restore(entry.funding, fundingAt)
     }
   }
 

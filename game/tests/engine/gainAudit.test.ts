@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { decks } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
+import { corp, msg } from '../../engine/logMessages.ts'
+import { firstHeist } from '../../heist/model.ts'
+import type { Frame, ResourceChange } from '../../types.ts'
+import { summarizeChanges } from '../../ui/table/changeSummary.ts'
+import { checkOwners } from '../audit/receiptChecks.ts'
+import { add, exercise, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+// Rebuild the summary from each damaged ledger. Agreement between the
+// summary and the ledger alone would accept all of these corruptions.
+function verify(before: Frame, g: Match, test: (
+  changes: ResourceChange[], check: (changes: ResourceChange[]) => void,
+) => void) {
+  for (const viewer of ['corp', 'runner', 'omni', 'spectator'] as const) {
+    const view = g.project(viewer)
+    const previous = { ...before[viewer]!, side: view.side }
+    const check = (resources: ResourceChange[]) => {
+      const copy = { ...view, resources }
+      checkOwners(viewer, copy, summarizeChanges(previous, copy).rows, previous)
+    }
+    check(view.resources!)
+    test(view.resources!, check)
+  }
+}
+
+test('Hedge Fund needs one gain on its own caption, separate from the play and its payment', () => {
+  const g = fixture(true)
+  const hedge = add(g, 'hedge_fund')
+  start(g)
+  const before = g.frame()
+  step(g, 'play', hedge)
+  verify(before, g, ([cost, gain], check) => {
+    assert.deepEqual([cost.amount, gain.amount], [-5, 9])
+    for (const owner of [cost.owner, 3, 'unannounced', 'payment'] as const)
+      assert.throws(() => check([cost, { ...gain, owner }]), /pool change|Pool change/)
+    assert.throws(() => check([cost]), /Missing pool change/)
+    assert.throws(() => check([cost, gain, gain]), /Duplicate or reordered gain/)
+    for (const patch of [{ amount: 4 }, { amount: -9 }, { sourceId: 'sure_gamble' }, { source: 'Sure Gamble' }])
+      assert.throws(() => check([cost, { ...gain, ...patch }]), /Incorrect pool change/)
+  })
+})
+
+test('A loss and a gain from different cards retain their order across private log lines', () => {
+  const g = fixture(true)
+  const ice = live(g, 'palisade', 'hq')
+  const program = install(g, 'makler')
+  start(g)
+  const before = g.frame()
+  g.resources.reset()
+  g.gain('runner', -2, ice)
+  g.log(corp(msg('Card ability')), 'corp')
+  g.gain('runner', 2, program)
+  verify(before, g, ([loss, gain], check) => {
+    assert.deepEqual([loss.amount, gain.amount], [-2, 2])
+    assert.throws(() => check([gain]), /Missing pool change/)
+    assert.throws(() => check([gain, loss]), /Duplicate or reordered gain/)
+    assert.throws(() => check([{ ...loss, side: 'corp' }, gain]), /Incorrect pool change/)
+    assert.throws(() => check([{ ...loss, source: gain.source }, gain]), /Incorrect pool change/)
+  })
+})
+
+test('Campaign payouts require one matching reserve debit even if the card leaves play', () => {
+  const g = fixture(true)
+  live(g, 'nico_campaign').counters.credit = 3
+  step(g, 'keep')
+  const before = g.frame()
+  step(g, 'keep')
+  verify(before, g, ([debit, gain], check) => {
+    assert.throws(() => check([gain]), /Incorrect held balance/)
+    assert.throws(() => check([debit, debit, gain]), /Mismatched payout/)
+    assert.throws(() => check([debit, gain].map(d => ({ ...d, sourceUid: 'other' }))), /Incorrect held balance/)
+    for (const patch of [{ amount: -2 }, { sourceUid: 'other' }, { bank: 'Daily Casts' }, { owner: 'bank' }] as const)
+      assert.throws(() => check([{ ...debit, ...patch }, gain]), /Mismatched payout|Orphaned withdrawal/)
+  })
+})
+
+test('Surveillance credits belong to the system even when the Runner ends the turn', () => {
+  const heist = { ...firstHeist('docklands_pass', 2, 'surveillance', 'warehouse', 2), job: 'hq' } as const
+  const g = new Match('rules', decks['starter-corp'], decks['starter-runner'], { heist, setup: {} }, undefined, true)
+  start(g)
+  while (g.active === 'corp') {
+    const view = g.project(g.actingSeat)
+    const action = view.actions.find(a => ['credit', 'end-turn', 'continue'].includes(a.kind)) ?? view.actions[0]
+    g.apply(view.side, action.key)
+  }
+  while (g.runner.clicks) step(g, 'credit')
+  const before = g.frame()
+  step(g, 'end-turn')
+  verify(before, g, ([reward], check) => {
+    assert.deepEqual([reward.side, reward.amount, reward.source], ['corp', 2, 'Surveillance'])
+    assert.throws(() => check([{ ...reward, source: 'End turn' }]), /Incorrect pool change/)
+    assert.throws(() => check([]), /Missing pool change/)
+  })
+})
+
+test('Two equal tag changes and bad publicity must keep their own announcements', () => {
+  const g = fixture(true)
+  start(g)
+  const before = g.frame()
+  g.resources.reset()
+  exercise(g.tag(1))
+  exercise(g.badPublicity(1))
+  exercise(g.tag(1))
+  verify(before, g, ([first, bad, last], check) => {
+    assert.throws(() => check([last, bad, first]), /Misplaced tag/)
+    assert.throws(() => check([first, { ...bad, owner: first.owner }, last]), /Misplaced tag/)
+    assert.throws(() => check([first, last]), /Misplaced tag/)
+  })
+})

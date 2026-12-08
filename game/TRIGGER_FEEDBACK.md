@@ -6,6 +6,8 @@ Makler spends 2 credits to break Palisade and earns 1 back on its first full bre
 
 Use the normal `gain` or `gainFrom` engine helpers for card effects. The ledger records the amount that actually changed, including losses limited by available credits. The same path handles credit modifiers such as GameNET. A public card source produces one match log entry with the recipient, amount and inspectable name. Avoid adding a separate log line in the card definition.
 
+Use `g.withdraw` for payouts from a card. It links the decrease on the card and the increase in the pool to the same entry. If a combined reward already announces the gain, pass its public log reference to `g.gain` along with the source. The reference holds the position for each viewer, so an intervening private line cannot shift the link. Replays keep the existing per-viewer positions.
+
 An installed, public source gets an optional `ResourceChange.sourceUid` for payouts and withdrawals. The engine captures the slot and visibility when the ability starts so a zone change cannot identify a new hidden copy. A payment's `bankUid` still identifies the account that funded it. Older replays without a source slot retain their receipts and never guess the copy from the title.
 
 ## What players see

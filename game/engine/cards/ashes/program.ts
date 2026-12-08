@@ -309,7 +309,8 @@ const selfModifyingCodeRule = cardRule('self_modifying_code', function* (state: 
     child.trash ? { cost: 'trash' } : false))
 
 const afterimageRule = cardRule('afterimage', function* ({ g, p }: CardContext): Flow {
-    bypass(g, p, L.amount('credits', L.credits(2, true)))
+    const entry = bypass(g, p, L.amount('credits', L.credits(2, true)))
+    g.claimPayment(entry)
   }, { owns: child => child.pays('runner', child.source, 2, 'stealth'),
     allows: (child, state) => child.pays('runner', state.p, 2, 'stealth') })
 

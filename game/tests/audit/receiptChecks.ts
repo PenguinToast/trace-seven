@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
-import { card, gain } from '../../engine/logMessages.ts'
+import { checkPool } from './creditAudit.ts'
+import { card, gain, type Message } from '../../engine/logMessages.ts'
 import type { Viewer } from '../../engine/projection.ts'
-import { logWindow } from '../../logEvents.ts'
+import { boardEvents, logWindow, newLogMessages } from '../../logEvents.ts'
 import type { ResourceChange, View } from '../../types.ts'
 import type { ChangeRow } from '../../ui/table/changeSummary.ts'
 
@@ -18,9 +19,40 @@ export function ledger(changes: ResourceChange[], grouped?: Map<number, number>)
   return totals
 }
 
+// Compare in emission order so equal changes cannot be swapped or
+// combined. An action can both remove a tag and spend credits.
+function checkCounters(previous: View, view: View) {
+  const expected: unknown[] = []
+  const events = boardEvents(previous, view)
+  for (const [i, line] of newLogMessages(previous, view).entries()) {
+    const at = previous.logCount! + i + 1
+    const parts = line.message.key === '@join'
+      ? Object.values(line.message.args!).filter((m): m is Message => typeof m === 'object')
+      : [line.message]
+    if (line.tagChange) {
+      const tags = parts.find(m => m.args?.tags)?.args?.tags
+      assert.ok(typeof tags === 'object' && typeof tags.args?.n === 'number', line.raw)
+      expected.push([at, 'runner', 'tags', line.tagChange === 'gain' ? tags.args.n : -tags.args.n])
+    }
+    const counter = parts[0].args?.counter
+    if (typeof counter === 'object' && counter.key === '{n} bad publicity') {
+      assert.ok(typeof counter.args?.n === 'number', line.raw)
+      expected.push([at, 'corp', 'badPub', parts[0].key === 'Corp takes {counter}' ? counter.args.n : -counter.args.n])
+    }
+    const event = events.find(e => !e.offset && e.at === at)
+    if (event?.kind === 'run' && event.start?.badPub)
+      expected.push([at, 'runner', 'runCredits', event.start.badPub])
+    const grant = parts.find(m => m.key === '{credits} for this run')?.args?.credits
+    if (typeof grant === 'object') expected.push([at, 'runner', 'runCredits', grant.args?.n])
+  }
+  const recorded = (view.resources ?? []).filter(d => d.kind === 'tags' || d.kind === 'badPub' ||
+    (d.kind === 'runCredits' && !d.reason))
+  assert.deepEqual(recorded.map(d => [d.owner, d.side, d.kind, d.amount]), expected, 'Misplaced tag, bad publicity or run credit')
+}
+
 // Run for every live projection seen by the rules suite, even if the fixture
 // edits the board directly, skips decisions or projects the same state twice.
-export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[]) {
+export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previous?: View) {
   assert.equal(view.receipts, true, 'A live game used legacy placement')
   const count = view.logCount!
   const lines = logWindow(view)
@@ -60,13 +92,11 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[]) {
     if (line && fact.kind === 'subtype') assert.equal(line.kind, 'ice', 'Subtype attached to ' + line.raw)
   }
   const payments = new Map<number, number>()
-  let lastGain = 0
+  checkPool(view, parent, previous)
+  if (previous) checkCounters(previous, view)
   for (const d of view.resources ?? []) {
     if (typeof d.owner !== 'number') {
       assert.ok(d.owner, 'Unclassified resource change ' + JSON.stringify(d))
-      if (d.owner === 'bank' && d.amount < 0 && d.sourceUid)
-        assert.ok(!view.resources?.some(g => g.sourceUid === d.sourceUid && g.kind === 'credits' &&
-          g.amount === -d.amount && typeof g.owner === 'number'), 'Orphaned withdrawal from ' + d.source)
       continue
     }
     const line = parent(d.owner)
@@ -80,18 +110,6 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[]) {
     if (d.kind === 'tags') assert.equal(line.tagChange, d.amount > 0 ? 'gain' : 'loss', line.raw)
     const head = line.message.key === '@join' ? line.message.args?.[0] : line.message
     if (typeof head !== 'object') continue
-    if (d.kind === 'credits' && !d.reason && line.kind === 'economy') {
-      assert.deepEqual(head, gain(d.side, d.amount), 'Incorrect pool change on ' + line.raw)
-      // Ordinary gains announce synchronously. Equal titles and amounts
-      // still require one caption per payout, in ledger order.
-      if (d.amount > 0) {
-        assert.ok(d.owner > lastGain, 'Duplicate or reordered gain on ' + line.raw)
-        lastGain = d.owner
-      }
-    }
-    if (d.kind === 'storedCredits' && !d.reason && d.amount < 0 && /^(Runner|Corp) gains \{credits\}/.test(head.key))
-      assert.ok(view.resources?.some(g => g.owner === d.owner && g.kind === 'credits' && g.amount === -d.amount &&
-        g.side === d.side && g.sourceUid === d.sourceUid), 'Mismatched payout from ' + d.source)
     if (d.reason !== 'paid') continue
     assert.doesNotMatch(head.key, /^(Runner|Corp) (gains|loses) \{credits\}/, 'Payment attached to ' + line.raw)
     if (/^(Runner|Corp) (pays|spends|rezzes) /.test(head.key)) {

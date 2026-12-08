@@ -1,4 +1,5 @@
 import test from 'node:test'
+import * as L from '../../engine/logMessages.ts'
 import assert from 'node:assert/strict'
 import { add, fixture, label, next, options, play, put, rez, run, use } from '../rulings/rigCases.ts'
 
@@ -167,6 +168,35 @@ test('Afterimage owns the bypass payment across The Twinning’s intervening gai
     assert.match(at(payment.fundingAt! + 1), /^The Twinning/)
     assert.equal(at(Number(payment.owner)), 'Bypassed Lethe · Afterimage · 2 stealth credits')
   }
+})
+
+test('An included cost follows its declared result across earlier and later announcements', () => {
+  const g = fixture()
+  const ice = rez(g, 'lethe')
+  put(g, 'afterimage')
+  put(g, 'penumbral_toolkit')
+  run(g, ice)
+  // Insert lines inside the settling rule itself, where both a first-result
+  // policy and a lookup of the latest line would pick the wrong entry.
+  const report = g.report.bind(g)
+  g.report = ((event, text, audience, detail) => {
+    if (event.kind !== 'run' || !event.bypass) return report(event, text, audience, detail)
+    g.log(L.run(L.msg('Encounter ice')))
+    g.log(L.runner(L.msg('Pass priority')), 'runner')
+    const entry = report(event, text, audience, detail)
+    g.log(L.run(L.msg('Pass priority')))
+    return entry
+  }) as typeof g.report
+  play(g.encounterIce(ice))
+  const owners = new Set<number>()
+  for (const viewer of ['corp', 'runner', 'omni'] as const) {
+    const v = g.project(viewer)
+    const debit = v.resources!.find(d => d.reason === 'paid')!
+    const bypass = v.events!.find(e => e.kind === 'run' && e.bypass)!
+    assert.equal(debit.owner, bypass.at)
+    owners.add(bypass.at)
+  }
+  assert.equal(owners.size, 2, 'the private line advances only the Runner and omniscient transcripts')
 })
 
 test('Afterimage bypasses Lethe with stealth credits but does not avoid its tag', () => {

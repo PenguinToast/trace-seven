@@ -8,12 +8,14 @@ import type { Message } from '../engine/messages.ts'
 
 if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { Match } = await import('../engine.ts')
+  const { checkPaymentClaims } = await import('./audit/paymentAudit.ts')
   const { validateBoundary } = await import('../server/obligations.ts')
   // Exercise real argument shapes too. TypeScript permits surplus fields
   // when a caller passes an existing object into a narrower rule.
   const apply = Match.prototype.apply
   Match.prototype.apply = function (...args) {
     const result = apply.apply(this, args)
+    checkPaymentClaims(this)
     if (!this.winner) validateBoundary(this, this.decisionState())
     return result
   }

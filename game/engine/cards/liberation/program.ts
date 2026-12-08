@@ -345,9 +345,10 @@ const audreyV2AbilitiesExecTarget = ask({ card: 'audrey_v2', choose: 'grip-card-
 const bannerRule = cardRule('banner', function* ({ g, p }: CardContext): Flow {
     g.run!.flags.noEtr = 1
     const ice = g.run!.ice
-    g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
+    const entry = g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
       publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice.card.title) })
         : L.msg('This ice’s subroutines can’t end the run this encounter')))
+    g.claimPayment(entry)
     const encounter = g.run!.boosts
     runChoice(g, p, { card: g.run!.ice!, rule: 'noEnd' },
       { encounter, noEtr: true })
@@ -403,7 +404,8 @@ const cupellationRule = cardRule('cupellation', function* (state: CupellationPro
     }
     case 'breach': {
       const { g, p, cards, cost } = state
-      g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
+      const entry = g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
+      g.claimPayment(entry)
       return yield* cupellationRule.resolve({ payment: 'hardware', g, cards }, g.trash(p))
     }
     case 'hardware': {
@@ -500,7 +502,8 @@ const umbrellaDrawConfirm = ask({ card: 'umbrella', choose: 'inactive-player-dra
   })
 
 const physarumEntanglerRule = cardRule('physarum_entangler', function* ({ g, p, cost }: { g: Game; p: Piece; cost: number }): Flow {
-    bypass(g, p, cost ? L.amount('credits', L.credits(cost)) : undefined)
+    const entry = bypass(g, p, cost ? L.amount('credits', L.credits(cost)) : undefined)
+    if (cost) g.claimPayment(entry)
   }, (child, state) => child.pays('runner', state.p, state.cost, 'ability'))
 
 const museInstallTarget = ask({ card: 'muse', choose: 'non-daemon-program' },
