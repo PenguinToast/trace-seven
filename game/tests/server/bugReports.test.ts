@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test from 'node:test'
-import { msg } from '../../engine/messages.ts'
 import { bugTextLimit, type BugReport } from '../../protocol.ts'
-import { prunedCaption } from '../../server/decisionCaptions.ts'
 import { releaseNumber, version } from '../../version.ts'
 import { accountNodes } from './publicServer.ts'
 import { localServer, optOutOfReplaySharing, session, verifiedSignup } from './testServer.ts'
@@ -54,8 +52,7 @@ test('private reports point to the displayed decision across rewinds without cop
   assert.equal(previous.rows[0].context.position.revision, old.step)
   const compact = await db.query(`SELECT octet_length(frame) AS bytes, key, memory, label
     FROM steps JOIN decisions USING(id,rev) WHERE id=$1 AND rev=$2`, [match, old.step])
-  assert.deepEqual(compact.rows.map(row => ({ ...row, label: prunedCaption(row.label) })),
-    [{ bytes: 0, key: null, memory: null, label: msg('Concede') }])
+  assert.deepEqual(compact.rows, [{ bytes: 0, key: null, memory: null, label: 'message:{"key":"Concede"}' }])
   assert.deepEqual(await watch(corp), now)
   assert.equal(JSON.stringify(await watch(runner)).includes(description), false)
 })

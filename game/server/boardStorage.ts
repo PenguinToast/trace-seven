@@ -108,7 +108,9 @@ export function archiveBase(frame: Frame, rev: number): ArchiveBase {
 
 export function archiveStep(record: { frame: Frame; menu?: string[]; build?: string; caption?: Message }, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
   const { frame, menu, build, caption } = record
-  check(validPlaybackMove(playback) && (caption === undefined || validMessageData(caption)), broken)
+  // Only an imported file can lack move facts.
+  check(validPlaybackMove(playback) && playback.kind !== 'legacy' &&
+    (caption === undefined || validMessageData(caption)), broken)
   check((rev === 0) === (playback.kind === 'opening') &&
     (rev === 0 ? !previous : previous && previous.rev < rev), broken)
   const base = archiveBase(frame, rev)

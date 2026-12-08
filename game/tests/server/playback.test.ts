@@ -279,6 +279,7 @@ test('a newer archive verifies its original metadata while exposing only known f
   resumed.apply('corp', resumed.project('corp').actions.find(a => a.kind === 'keep')!.key)
   const record = { frame: resumed.frame(false), menu: resumed.menu() }
   const keep = { kind: 'keep', actor: 'corp' } as const
+  assert.throws(() => archiveStep(record, { kind: 'legacy', actor: 'corp', message: { key: 'Keep' } }, 1, base, resumed))
   assert.throws(() => archiveStep({ ...record, caption: header.caption }, keep, 1, base, resumed))
   const child = archiveStep(record, keep, 1, base, resumed)
   const next = readStored(child.bytes)

@@ -1,6 +1,8 @@
 import type { BoardEvent, Side, View } from './types.ts'
 import type { StructuredLog } from './engine/logMessages.ts'
 import { legacyLog } from './engine/legacyLog.ts'
+import { firstNewLine } from './engine/logWindow.ts'
+export { boardEvents } from './engine/logWindow.ts'
 
 // The public log and exported replays store turn dividers as plain lines.
 export const turnHeader = (turn: number, side: Side) => `Turn ${turn} · ${side}`
@@ -16,25 +18,12 @@ export function logWindow(view: Window): StructuredLog[] {
   return view.logMessages ?? view.log.map(legacyLog)
 }
 export function newLogMessages(previous: Window | undefined, current: Window) {
-  const n = newEvents(previous, current).length
+  const n = current.log.length - firstNewLine(previous, current)
   return n ? logWindow(current).slice(-n) : []
 }
 
-// Compare consecutive frames of the same branch and perspective.
 export function newEvents(previous: Window | undefined, current: Window): string[] {
-  if (!previous) return current.log
-  const { log, logCount } = current
-  if (logCount !== undefined && previous.logCount !== undefined) {
-    const added = logCount - previous.logCount
-    return added > 0 ? log.slice(-added) : []
-  }
-  // Legacy tapes only kept a rolling window. Prefer the largest overlap.
-  // Completely identical windows are indistinguishable from a silent step.
-  const prev = previous.log
-  let shared = Math.min(prev.length, log.length)
-  while (shared && !log.slice(0, shared).every((entry, i) => entry === prev[prev.length - shared + i]))
-    shared--
-  return log.slice(shared)
+  return previous ? current.log.slice(firstNewLine(previous, current)) : current.log
 }
 
 export function collectLog(views: Iterable<Window>, structured: true): StructuredLog[]
@@ -67,16 +56,6 @@ export function replayLogTail(views: readonly Window[], index: number, rows: num
     }
   }
   return { lines: lines.reverse(), more: false }
-}
-
-// Recover events across a missed frame while they are still in the window.
-// An older recording without structured events can still display the log.
-export function boardEvents(previous: View, current: View): BoardEvent[] {
-  const since = previous.logCount
-  if (previous.side !== current.side || since === undefined || !current.events) return []
-  const last = previous.events?.at(-1)
-  const offset = last?.at === since ? last.offset ?? 0 : 0
-  return current.events.filter(e => e.at > since || (e.at === since && (e.offset ?? 0) > offset))
 }
 
 export function eventCaption(view: View, event: BoardEvent) {

@@ -542,7 +542,7 @@ After a game update, new saves reopen at the decision you were making, even in t
 
 The local launcher needs the PostgreSQL command-line tools on the path and a regular Unix user. It uses peer authentication and a private Unix socket. The game connects as a non-superuser. The database keeps running after the game stops. Run `./postgres status` or `./postgres stop` inside `game`. Alternatively set `DATABASE_URL` to a dedicated PostgreSQL database where the game can create tables. `TEST_DATABASE_URL` can point tests at a separate database with permission to create temporary schemas. Standalone play takes an exclusive lock on the game schema.
 
-All stored matches require [v3 storage](REPLAY.md#what-ships-today). For a pre-v3 backup, [convert an isolated restored copy with release 183](REPLAY.md#upgrading-stored-recordings) before starting this build. Run `./with-bun npm run check:saves` to verify active games and playable rewind targets on any restored database.
+All stored matches require [v3 storage](REPLAY.md#what-ships-today). For a pre-v3 backup, [convert an isolated restored copy with release 183](REPLAY.md#upgrading-stored-recordings) before starting this build. For backups preceding the message migration, [convert the v3 recordings with release 197](REPLAY.md#migrating-v3-messages). Run `./with-bun npm run check:saves` to verify active games and playable rewind targets on any restored database.
 
 For a private backup of the launcher-managed cluster, use the following commands inside `game`. Keep a protected copy of the dump on a separate disk, outside `public`. It includes private hands, chat, hashed credentials and the state of recovery keys at backup time.
 

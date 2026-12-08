@@ -7,7 +7,7 @@ import { readPlaybackMove } from '../engine/playbackMove.ts'
 import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
 import { expandArchive, recordingReader, readStored, type ArchiveBase } from './boardStorage.ts'
 import { decisionCaption } from './decisionCaptions.ts'
-import { newLogMessages } from '../logEvents.ts'
+import { firstNewLine } from '../engine/logWindow.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
 import { canViewReplay, maxReplayBytes, replayFormatVersion, type LogPage, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { Side, Frame, View } from '../types.ts'
@@ -59,12 +59,12 @@ function recordedDecision({ playback, caption }: Recording, side: Side): Message
 
 // Converted recordings can predate the turn/phase index. The target is
 // always the parent of the selected move.
-function decisionPoint({ parent: rev, side, turn, phase }: Decision, caption: Message, before?: Frame): HistoryPoint {
+function decisionPoint({ parent: rev, side, turn, phase }: Decision, caption: Message, before?: Frame) {
   const view = before && seatView(before, side)
   return { rev, side, turn: turn ?? view!.turn, phase: phase ?? view!.phase, ...labeled(caption) }
 }
 
-export function historyPoint(d: Decision, before: Frame, after: Recording): HistoryPoint {
+export function historyPoint(d: Decision, before: Frame, after: Recording) {
   return decisionPoint(d, recordedDecision(after, d.side), before)
 }
 
@@ -119,10 +119,10 @@ export function matchHistory(db: Client) {
           if (playback.kind !== 'opening' && (side === 'corp' || side === 'runner'))
             cached.moveCaptions.set(rev, playback.actor === side ? decisionCaption(playback, record.caption) : msg('Decision'))
           const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
-          check(view, 'Public log unavailable')
+          check(view?.logMessages, 'Public log unavailable')
           const { log, logCount } = view
           const current = { log, logCount }
-          const added = newLogMessages(cached.last, view)
+          const added = view.logMessages.slice(firstNewLine(cached.last, current))
           for (const entry of added) cached.entries.push(entry)
           // Don't attribute the next turn's mandatory draw to the preceding decision.
           if (added.length && added[0].turn === undefined) cached.firstEvent.set(rev, added[0])

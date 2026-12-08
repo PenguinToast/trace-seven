@@ -1,8 +1,8 @@
-import { winCondition, type WinCondition } from '../outcomes.ts'
+import type { WinCondition } from '../outcomes.ts'
 import type { MeterProvider } from '@opentelemetry/sdk-metrics'
 import { cards } from '../catalog.ts'
 import { centralIds } from '../engine/state.ts'
-import { boardEvents } from '../logEvents.ts'
+import { boardEvents } from '../engine/logWindow.ts'
 import { levels, sides } from '../protocol.ts'
 import type { Side, View } from '../types.ts'
 import type { Match } from './model.ts'
@@ -114,7 +114,7 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
     const mode = modeOf(m)
     const ai_side = sides.find(s => actorOf(m, s) === 'ai') ?? 'none'
     const difficulty = difficultyOf(m)
-    const reason = reasonOf(winCondition(view))
+    const reason = reasonOf(view.winCondition)
     const finish = reason === 'concession' ? 'conceded' : 'played'
     finished.add(1, { mode, difficulty, ai_side, winner, finish })
     endings.add(1, { mode, reason })

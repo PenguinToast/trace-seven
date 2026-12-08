@@ -6,7 +6,7 @@ import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
-import { boardEvents, logWindow } from '../logEvents.ts'
+import { boardEvents } from '../engine/logWindow.ts'
 import { concede } from '../engine/logMessages.ts'
 import { canRecord, checkRevision } from './limits.ts'
 import { guestExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
@@ -194,10 +194,11 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   async function concedeIncompatible(m: Match) {
     const { frame } = await head(m)
     function end(v: View): View {
+      check(v.logMessages, 'This recording is incomplete.')
       const { side, turn, active, heist, corp, runner, servers, rig } = v
       return { side, turn, active, heist, corp, runner, servers, rig, actions: [],
         decision: 'corp', phase: 'finished', winner: 'corp', winCondition: 'concession', reason: winLabels.concession,
-        log: [...v.log, 'runner concedes'], logMessages: [...logWindow(v), concede('runner')],
+        log: [...v.log, 'runner concedes'], logMessages: [...v.logMessages, concede('runner')],
         logCount: v.logCount === undefined ? undefined : v.logCount + 1 }
     }
     const finished = { corp: end(frame.corp), runner: end(frame.runner), reversible: false,
@@ -650,7 +651,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (agree) {
       check(m.rewind.by !== s, 'Only the other player can approve a rewind')
       const { by, to, count } = m.rewind
-      await rewind(m, to, by, count ?? (await timeline(m)).filter(d => d.rev > to).length)
+      await rewind(m, to, by, count)
     } else {
       delete m.rewind
       m.revision++

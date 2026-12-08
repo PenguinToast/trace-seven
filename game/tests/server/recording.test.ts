@@ -2,9 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { Match as Game } from '../../engine.ts'
-import { brief, lessonStep, seatView, snapshot, type Match } from '../../server/model.ts'
+import { brief, lessonStep, rewindContext, seatView, snapshot, type Match } from '../../server/model.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
-import { prunedCaption } from '../../server/decisionCaptions.ts'
+import { labeled, msg } from '../../engine/messages.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
@@ -88,8 +88,8 @@ test('recorded seats keep their own decisions private until each side shares', (
     seats: { corp: seat('corp'), runner: seat('runner') },
     shares: [], votes: [], version: 'test', memory: {}, seed: 'private',
     rewind: {
-      by: 'corp', proposal: 'request', to: 0,
-      point: { rev: 0, turn: 1, phase: 'action', side: 'corp', label: 'Install ice', event: 'Private log entry' },
+      by: 'corp', proposal: 'request', to: 0, count: 1, ...rewindContext(1, undefined, 5, 5),
+      point: { rev: 0, turn: 1, phase: 'action', side: 'corp', ...labeled(msg('Install ice')), event: 'Private log entry' },
     },
   }
   const frame = deal(m).frame()
@@ -97,6 +97,7 @@ test('recorded seats keep their own decisions private until each side shares', (
   assert.equal(snapshot(m, 'corp', head).rewind?.point.label, 'Install ice')
   const runner = snapshot(m, 'runner', head)
   assert.equal(runner.rewind?.point.label, 'Corp decision')
+  assert.deepEqual(runner.rewind?.point.labelMessage, msg('Corp decision'))
   assert.equal(runner.rewind?.point.event, undefined)
   assert.equal(runner.view.corp.deckOrder, undefined)
   assert.equal(runner.view.actions.length, 0)
@@ -268,7 +269,7 @@ test('both seats must approve reopening a result and consent to sharing the new 
     FROM steps s JOIN decisions d USING(id,rev) WHERE s.id=$1 AND s.rev=$2`, [match, result.step])
   assert.equal(pruned.key, null)
   assert.equal(pruned.frame.length, 0)
-  assert.deepEqual(prunedCaption(pruned.label), { key: 'Concede' })
+  assert.equal(pruned.label, 'message:{"key":"Concede"}')
   const resumed = await watch(corp)
   assert.deepEqual(resumed.view, before.view)
   assert.equal(resumed.brief.winner, undefined)

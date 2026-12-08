@@ -1,5 +1,5 @@
 import type { Client } from 'pg'
-import { cardAlias, cardName, joinMessages, msg, readMessageData, recordedMessage, type Message } from '../engine/messages.ts'
+import { cardAlias, cardName, joinMessages, msg, recordedMessage, type Message } from '../engine/messages.ts'
 import { moveMessage, readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { readStored } from './boardStorage.ts'
 import { cards } from '../catalog.ts'
@@ -27,22 +27,13 @@ export function extraCaption(playback: PlaybackMove, view: View, key: string, { 
 }
 
 export function decisionCaption(playback: PlaybackMove, detail?: Message): Message {
-  if (!detail || playback.kind === 'private' || playback.kind === 'legacy') return moveMessage(playback)
+  if (!detail || playback.kind === 'private') return moveMessage(playback)
   if (playback.kind === 'preference') return detail
   const move = playback.kind === 'install' ? { ...playback, removed: undefined } : playback
   return joinMessages([moveMessage(move), detail])
 }
 
-// The rewind index outlives a discarded frame. A tagged message in its
-// existing text column distinguishes new captions from plain legacy labels.
-export const captionPrefix = 'message:'
-export function prunedCaption(label: string): Message | undefined {
-  if (!label.startsWith(captionPrefix)) return
-  try {
-    return readMessageData(JSON.parse(label.slice(captionPrefix.length)))
-  } catch { /* An older literal label can have the same prefix. */ }
-}
-
+// The rewind index keeps the tagged message after the frame is discarded.
 // The caller holds the match lock. Never copy captions for pinned frames.
 export async function preserveDecisionCaptions(db: Client, id: string, after: number) {
   for (;;) {
@@ -52,7 +43,7 @@ export async function preserveDecisionCaptions(db: Client, id: string, after: nu
       ORDER BY s.rev LIMIT 128`, [id, after])
     const captions = rows.map(({ rev, frame }) => {
       const saved = readStored(frame)
-      return { rev, label: captionPrefix + JSON.stringify(decisionCaption(readPlaybackMove(saved.playback), saved.caption && recordedMessage(saved.caption))) }
+      return { rev, label: 'message:' + JSON.stringify(decisionCaption(readPlaybackMove(saved.playback), saved.caption && recordedMessage(saved.caption))) }
     })
     if (captions.length) await db.query(`
       UPDATE decisions d SET label=c.label FROM unnest($2::int[], $3::text[]) AS c(rev,label)
