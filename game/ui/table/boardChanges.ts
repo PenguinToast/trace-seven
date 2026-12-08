@@ -1,11 +1,11 @@
-import { appendLabel, cardName, english, joinMessages as join, labeled, msg, named, serverName, type Message } from '../../engine/messages.ts'
+import { appendLabel, cardName, english, joinMessages as join, labeled, mentionsCard, msg, named, serverName, type Message } from '../../engine/messages.ts'
 import * as L from '../../engine/logMessages.ts'
 import { agendaPointMessage, type Award } from './agendaFeedback.ts'
 import { damageCalculationMessage } from './damageCalculation.ts'
 import { drawnCards } from './drawFeedback.ts'
 import { breakMessage, groupBreaks } from './breakFeedback.ts'
 import { cards } from '../../catalog.ts'
-import { boardEvents, eventMessage } from '../../logEvents.ts'
+import { boardEvents, eventMessage, newLogMessages } from '../../logEvents.ts'
 import { sides } from '../../protocol.ts'
 import type { Advancement, BoardEvent, ClickChange, DamageHit, Face, RunOutcome, Server, Side, SubroutineBreak, View, VirusRemoval } from '../../types.ts'
 import { cardStats } from '../cards/cardStats.ts'
@@ -44,6 +44,7 @@ export type BoardChange = {
   award?: Award
   drawAt?: number
   logAt?: number
+  captioned?: boolean
   faces?: Face[]
   revealed?: readonly string[]
   counters?: CounterDelta[]
@@ -156,7 +157,36 @@ function counterMessage({ kind, amount }: CounterDelta) {
   }
 }
 
-function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>, boosted?: string) {
+function counterAction(message: Message, name: string, unit: Message) {
+  if (message.key !== '@join') return
+  const action = message.args?.[0], source = message.args?.[1]
+  if (typeof action !== 'object' || typeof source !== 'object' || source.key !== '@card' || source.args?.[0] !== name) return
+  const value = action.args?.counter
+  if (typeof value === 'object' && value.key === unit.key && value.args?.n === unit.args?.n) return action
+}
+
+function cardChanges(previous: View, current: View, changes: BoardChange[], now: Map<string, Spot>,
+    events: BoardEvent[], lines: L.StructuredLog[], boosted?: string) {
+  function unique(match: (line: L.StructuredLog) => boolean) {
+    const i = lines.findIndex(match)
+    if (i >= 0 && i === lines.findLastIndex(match) && current.logCount !== undefined)
+      return current.logCount - lines.length + i + 1
+  }
+  // A caption naming one printing can match two different copies. If
+  // both changed by that amount, neither slot can safely claim the line.
+  const counterClaims = new Map<number, BoardChange>()
+  function claim(card: BoardChange, at: number | undefined, captioned = false) {
+    if (at === undefined) return
+    const other = counterClaims.get(at)
+    if (other) {
+      delete other.logAt
+      delete other.captioned
+      return
+    }
+    counterClaims.set(at, card)
+    card.logAt = at
+    if (captioned) card.captioned = true
+  }
   const old = locations(previous)
   const leavingEncounter = previous.run?.phase === 'encounter-ice' &&
     (current.run?.phase !== 'encounter-ice' || current.run.ice !== previous.run.ice)
@@ -267,6 +297,57 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
       const label = details.length ? join([name, ...details]) : undefined
       const card = pulse(spot, edit?.source && label ? join([cardName(edit.source), label], ' → ') : label, moved, remaining)
+      // Board deltas can span several log entries. Link an install by its
+      // public slot, and named actions only when the match is unambiguous.
+      if (moved) {
+        const install = events.find(e => e.kind === 'install' && !e.offset && e.uid === uid)
+        if (install) {
+          card.logAt = install.at
+          if (!known && !host && details.length === 1) card.captioned = true
+        }
+      } else if (known && !!a?.rezzed !== !!face.rezzed) {
+        const key = face.rezzed ? 'Corp rezzes {card} for {credits}' : 'Corp derezzes {card}'
+        card.logAt = unique(line => {
+          const head = line.message.key === '@join' ? line.message.args?.[0] : line.message
+          return typeof head === 'object' && head.key === key && mentionsCard(head, known)
+        })
+        if (card.logAt && details.length === 1) card.captioned = true
+      } else if (card.advanceFrom) {
+        const amount = counters.find(c => c.kind === 'advancement')!.amount
+        const via = card.advanceFrom !== 'pool' && card.advanceFrom.id && cards[card.advanceFrom.id]?.title
+        const unit = L.counter(amount, 'advancement')
+        claim(card, unique(({ message }) => {
+          if (amount === 1 && (message.key === 'Corp advances {server}' ||
+              message.key === 'Corp advances {card}' && !!known && mentionsCard(message, known))) return true
+          if (!via) return false
+          const action = counterAction(message, via, unit)
+          return action?.key === 'Corp places {counter} on a facedown card' ||
+            action?.key === 'Corp places {counter} on {card}' && !!known && mentionsCard(action, known)
+        }))
+      } else if (known && counters.length === 1) {
+        const { kind, amount } = counters[0]
+        if (kind === 'power' || kind === 'virus' || kind === 'agenda') {
+          const unit = L.counter(Math.abs(amount), kind)
+          const counter = msg(amount > 0 ? '+{0}' : '−{0}', unit)
+          const caption = L.source(known, named('{counter} ({n} total)', { counter, n: face.counters?.[kind] ?? 0 }))
+          claim(card, unique(({ raw, message }) => {
+            if (raw === caption.raw) return true
+            if (amount >= 0) return false
+            const action = counterAction(message, known, unit)
+            return !!action?.key.startsWith(side === 'runner' ? 'Runner spends ' : 'Corp spends ')
+          }), details.length === 1)
+        }
+      }
+      if (known && a?.strength !== face.strength) {
+        const boost = events.findLast(e => e.kind === 'run' && e.boost?.source === uid)
+        const caption = boost && current.logCount !== undefined && lines[boost.at - current.logCount + lines.length - 1]
+        if (boost && caption && caption.kind === 'economy' && mentionsCard(caption.message, known))
+          card.logAt = boost.at
+        else if (!boost && leavingEncounter && a?.strength !== undefined && face.strength !== undefined && face.strength < a.strength) {
+          const finish = changes.findLast(c => c.break?.full && c.break.source.uid === uid)
+          if (finish?.break && old.get(finish.break.ice.uid)?.face.subs?.some(s => s.broken)) card.logAt = finish.logAt
+        }
+      }
       if (suppressionChanged) card.suppression = face.suppressed ? 'off' : 'on'
       if (edit) card.subroutines = edit
       if (strength) card.strength = strength
@@ -418,7 +499,18 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
           play.destination = destination
           play.target = destination
           plays.delete(uid)
-        } else changes.push({ side, target: destination, ...labeled(print(id)), destination })
+        } else {
+          // A paused play can resolve silently after its final instruction.
+          // Only follow an explicit source clause in this decision, never
+          // the name of a target, draw or card played on a previous step.
+          const index = event.at - (current.logCount ?? 0) + current.log.length - 1
+          const message = current.logMessages?.[index]?.message
+          const attributed = event.at > (previous.logCount ?? Infinity) && message?.key === '@join' &&
+            Object.entries(message.args ?? {}).some(([slot, part]) => slot !== '0' && typeof part === 'object' &&
+              part.key === '@card' && part.args?.[0] === cards[id].title)
+          changes.push({ side, target: destination, uid, ...labeled(print(id)), destination,
+            ...(attributed && { logAt: event.at }) })
+        }
         break
       }
       case 'install':
@@ -588,13 +680,28 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
   const changes: BoardChange[] = []
   const now = locations(current)
   const { toHand, toDeck, boosted, events } = resolvedChanges(previous, current, changes, now)
-  cardChanges(previous, current, changes, now, boosted)
+  const lines = newLogMessages(previous, current)
+  cardChanges(previous, current, changes, now, events, lines, boosted)
   const nextTurn = previous.turn !== current.turn || previous.active !== current.active
   for (const side of sides) {
     const before = previous[side]
     const after = current[side]
     const pulse = (target: Target, message?: Message) => changes.push({ side, target, ...(message && labeled(message)) })
     const clicks = clickFeedback(previous, current, side, nextTurn)
+    if (clicks?.label && clicks.clicks && (clicks.clicks.effects?.length ?? 1) === 1) {
+      const { from, to, effects } = clicks.clicks
+      const source = effects?.[0].source
+      const delta = to - from
+      const spent = side === 'runner' ? 'Runner spends {clicks}' : 'Corp spends {clicks}'
+      const changed = L.changeClicks(side, delta).key
+      if (lines.some(({ message }) => {
+        const head = message.key === '@join' ? message.args?.[0] : message
+        if (typeof head !== 'object' || (head.key !== changed && !(delta < 0 && head.key.startsWith(spent)))) return false
+        const amount = head.args?.clicks
+        return typeof amount === 'object' && amount.args?.n === Math.abs(delta) &&
+          (!source || mentionsCard(message, cards[source.id].title))
+      })) clicks.captioned = true
+    }
     if (clicks) changes.push(clicks)
     // Card searches and older recordings can change counts without a receipt.
     // Report the net changes without guessing the card or its origin.

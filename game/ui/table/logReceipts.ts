@@ -1,7 +1,24 @@
+import { cards } from '../../catalog.ts'
+import { cardName, joinMessages, labeled, msg } from '../../engine/messages.ts'
 import type { StructuredLog } from '../../engine/logMessages.ts'
 import type { ChangeRow, ChangeStep } from './changeSummary.ts'
 
 export type Receipt = Pick<ChangeStep, 'step' | 'rows' | 'cascades'> & { standalone: boolean }
+
+// Keep the effect cue together on the board. In the transcript a cost
+// belongs to the play or payment, even if the same card later pays out.
+function details(row: ChangeRow): ChangeRow[] {
+  if (row.drawAt !== undefined && !row.faces?.length) return []
+  const cost = row.activations && row.activations.length > 1
+    ? { ...row, ...labeled(joinMessages([row.labelMessage ?? cardName(row.label), msg('Total paid')])) }
+    : row
+  const split = row.costAt !== row.logAt && row.deltas.some(d => d.reason === 'paid') &&
+    (row.costAt !== undefined || row.deltas.some(d => d.kind === 'credits' && !d.reason))
+  if (!split) return row.captioned ? [] : [cost]
+  const payment = { ...cost, logAt: row.costAt, deltas: row.deltas.filter(d => d.reason === 'paid') }
+  if (row.captioned) return [payment]
+  return [payment, { ...row, destination: undefined, deltas: row.deltas.filter(d => d.reason !== 'paid') }]
+}
 
 // Ordinals belong to the viewer. Work backwards from the same position for
 // a short ribbon, a partial transcript, and a fully loaded match log.
@@ -12,41 +29,48 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
     const end = lines.length - newer
     const added = batch.newLines ?? 0
     if (end < 0 || end > lines.length || (!end && added)) continue
-    const messages = lines.slice(Math.max(0, end - added), end)
-    const parts = new Map<number, ChangeRow[]>()
-    const separate: ChangeRow[] = []
-    for (const row of batch.rows) {
-      // A draw's caption already includes the count and source. Only the
-      // drawing player's projection supplies links, even for repeated draws.
-      if (row.drawAt !== undefined && !row.faces?.length) continue
-      if (!row.destination && !row.faces?.length && !row.revealed && !row.award) {
-        if (!row.deltas.length && messages.some(m => m.raw === row.label ||
-          m.raw.toLowerCase() === row.side + ' ' + row.label.toLowerCase())) continue
-        if (row.label === 'Gain credit' && row.deltas.length === 1 && row.deltas[0].amount === 1 &&
-            messages.some(m => m.raw === row.side + ' gains 1 credit')) continue
-      }
-      // A change without a known cause can span several events. Give it
-      // its own line so it cannot look like part of a later draw.
+    const parts = new Map<number, Receipt>()
+    const separate: Receipt = { step: batch.step, rows: [], standalone: true }
+    function at(index: number) {
+      let part = parts.get(index)
+      if (!part) parts.set(index, part = { step: batch.step, rows: [], standalone: false })
+      return part
+    }
+    for (const row of batch.rows.flatMap(details)) {
       const ordinal = row.logAt ?? row.drawAt
-      if (ordinal === undefined && (added !== 1 || row.inferred)) {
-        separate.push(row)
+      if (ordinal === undefined || batch.logCount === undefined) {
+        // A silent movement or an inferred change is not a consequence
+        // of an unrelated draw, even if that is the only visible line.
+        separate.rows.push(row)
         continue
       }
-      const at = ordinal !== undefined && batch.logCount !== undefined
-        ? end - (batch.logCount - ordinal) : end
-      if (at <= 0 || at > end) continue
-      const rows = parts.get(at) ?? []
-      rows.push(row)
-      parts.set(at, rows)
+      const index = end - (batch.logCount - ordinal)
+      if (index <= 0 || index > end) continue
+      const line = lines[index - 1]
+      if (!row.destination && !row.faces?.length && !row.revealed && !row.award && !row.deltas.length &&
+          (line.raw === row.label || line.raw.toLowerCase() === row.side + ' ' + row.label.toLowerCase())) continue
+      at(index).rows.push(row)
     }
-    function append(at: number, rows: ChangeRow[], standalone: boolean) {
-      const list = receipts.get(at) ?? []
-      const cascades = at === end && (!standalone || !parts.has(end)) ? batch.cascades : undefined
-      list.push({ step: batch.step, rows, cascades, standalone })
-      receipts.set(at, list)
+    // Only a matching instruction can carry an ice's resolution. Its
+    // last effect might have triggered a draw, a refund or another ice.
+    for (const cascade of batch.cascades ?? []) {
+      const fired = cascade.rows.findLast(r => r.status === 'fired' || r.status === 'resolving')
+      const caption = fired && cards[cascade.ice.id]?.title + ' · ' + fired.label
+      const matches = batch.rows.filter(r => r.logAt && r.logMessage?.kind === 'ice' && r.logMessage.raw === caption)
+      const ordinal = matches.length === 1 ? matches[0].logAt : undefined
+      const index = ordinal && batch.logCount !== undefined ? end - (batch.logCount - ordinal) : undefined
+      if (index !== undefined && (index <= 0 || index > end)) continue
+      const part = index === undefined ? separate : at(index)
+      const cascades = part.cascades ??= []
+      cascades.push(cascade)
     }
-    for (const [at, rows] of parts) append(at, rows, false)
-    if (separate.length || (batch.cascades?.length && !parts.has(end))) append(end, separate, true)
+    function append(index: number, receipt: Receipt) {
+      const list = receipts.get(index) ?? []
+      list.push(receipt)
+      receipts.set(index, list)
+    }
+    for (const [index, part] of parts) append(index, part)
+    if (separate.rows.length || separate.cascades?.length) append(end, separate)
   }
   return receipts
 }

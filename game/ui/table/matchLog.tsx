@@ -20,14 +20,15 @@ import { useCardArt } from '../cards/artwork.ts'
 import { fullArt, previewTranslation } from '../cards/cardArt.ts'
 import { systemPrintingForId } from '../cards/systemArt.ts'
 import { SystemRules } from '../cards/SystemRules.tsx'
-import { FullChange } from './ChangeFeedback.tsx'
+import { FullChange, type ReceiptLink } from './ChangeFeedback.tsx'
 import { IceCascade } from './Cascade.tsx'
 import { receiptFaces, receiptText } from './feedbackText.ts'
 import { describeChange, type ChangeStep } from './changeSummary.ts'
+import { breakCaptions, logRows, replayBreaks } from './breakLog.ts'
 import { logReceipts, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { at?: number; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
+type Entry = { at?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -44,11 +45,13 @@ function systemNames(heist?: Heist) {
   return new Map(ids.map(id => [cards[id].title, id]))
 }
 
-function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], logCount?: number, heist?: Heist): Group[] {
+function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], logCount?: number, heist?: Heist, replay?: Playback): Group[] {
+  if (replay) history = [...history, ...replayBreaks(replay.tape.views, replay.index, lines.length)]
   const systems = systemNames(heist)
   const groups: Group[] = []
   let group: Group = { turn: partial ? undefined : 0, entries: [] }
-  const receipts = logReceipts(lines, logCount, history)
+  const captions = breakCaptions(history.flatMap(batch => batch.breaks ?? []))
+  const receipts = logReceipts(lines, logCount, history.map(batch => ({ ...batch, rows: logRows(batch) })))
   function addReceipts(at: number) {
     for (const receipt of receipts.get(at) ?? []) {
       const prev = group.entries.at(-1)
@@ -60,7 +63,11 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
     }
   }
   addReceipts(0)
-  for (const [index, entry] of lines.entries()) {
+  for (const [index, line] of lines.entries()) {
+    const ordinal = (logCount ?? lines.length) - lines.length + index + 1
+    const summary = captions.get(ordinal)
+    if (summary && ordinal !== summary.last) continue
+    const entry = summary?.caption ?? line
     const { raw, turn, side } = entry
     if (turn !== undefined) {
       if (group.entries.length) groups.push(group)
@@ -71,7 +78,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       else {
         const display = displayLog(entry, language, systems)
         const event = { kind: entry.kind, tagChange: entry.tagChange, side, parts: display }
-        group.entries.push({ at: (logCount ?? lines.length) - lines.length + index, raw, event, display, count: 1 })
+        group.entries.push({ at: ordinal - 1, original: summary?.original, raw, event, display, count: 1 })
       }
     }
     addReceipts(index + 1)
@@ -98,10 +105,10 @@ function Inspect({ part, close }: { part: LogPart; close: () => void }) {
 
 // Keep the disclosure and card links separate so a tap on a title
 // always inspects the card, including when it is the entire caption.
-function EventLine({ entry, expanded, inspect, children }: {
+function EventLine({ entry, expanded, link, children }: {
   entry: Entry
   expanded: boolean
-  inspect: (part: LogPart) => void
+  link: ReceiptLink
   children: React.ReactNode
 }) {
   const { event, display, receipt } = entry
@@ -134,7 +141,7 @@ function EventLine({ entry, expanded, inspect, children }: {
     {receipt && (!expandable || open) && <div className="eventReceipt">
       {receipt.cascades?.map(c => <IceCascade key={c.seq} cascade={c} />)}
       {receipt.rows.map((row, j) => (
-        <FullChange key={j} row={row} inspect={inspect} inline
+        <FullChange key={j} row={row} link={link} inline
           mentioned={event.side === row.side ? display : undefined} />
       ))}
     </div>}
@@ -161,6 +168,33 @@ const Entries = memo(function Entries({
   const language = useLanguage()
   const { title, t, locale } = language
   const art = useLogArt()
+  function cardLink(p: LogPart, className: string, key?: string | number) {
+    if (!p.id || !cards[p.id]) return <span key={key}>{p.text}</span>
+    const image = art(p)
+    const withNotes = systemPrintingForId(p.id) || previewTranslation(image, language)
+    return (
+      <button
+        key={key}
+        className={className}
+        data-preview={image}
+        data-custom-hover={withNotes ? undefined : true}
+        aria-haspopup="dialog"
+        aria-label={t('Inspect') + ' ' + title(p)}
+        onPointerEnter={(e) => {
+          if (e.pointerType === 'mouse') preview(compact && withNotes ? undefined : p)
+        }}
+        onFocus={(e) => {
+          if (e.currentTarget.matches(':focus-visible')) preview(p)
+        }}
+        onPointerLeave={compact ? () => preview() : undefined}
+        onBlur={compact ? () => preview() : undefined}
+        onClick={() => inspect(p)}
+      >
+        {title(p)}
+      </button>
+    )
+  }
+  const receiptLink: ReceiptLink = (part, key) => cardLink(part, 'card-mention', key)
   return groups.map(({ turn, side, entries }, group) => (
     <section className="eventGroup" key={group}>
       {turn !== undefined && (
@@ -177,33 +211,9 @@ const Entries = memo(function Entries({
       <ol>
         {entries.map((entry, i) => (
           <EventLine key={entry.at === undefined ? 'silent-' + i : entry.at + '/' + entry.receipt?.step + '/' + detailed}
-            entry={entry} expanded={detailed} inspect={inspect}>
+            entry={entry} expanded={detailed} link={receiptLink}>
             {entry.display.map((p, j) => {
-              if (p.kind === 'card' && p.id) {
-                const image = art(p)
-                const withNotes = systemPrintingForId(p.id) || previewTranslation(image, language)
-                return (
-                  <button
-                    key={j}
-                    className="eventCard"
-                    data-preview={image}
-                    data-custom-hover={withNotes ? undefined : true}
-                    aria-haspopup="dialog"
-                    aria-label={t('Inspect') + ' ' + title(p)}
-                    onPointerEnter={(e) => {
-                      if (e.pointerType === 'mouse') preview(compact && withNotes ? undefined : p)
-                    }}
-                    onFocus={(e) => {
-                      if (e.currentTarget.matches(':focus-visible')) preview(p)
-                    }}
-                    onPointerLeave={compact ? () => preview() : undefined}
-                    onBlur={compact ? () => preview() : undefined}
-                    onClick={() => inspect(p)}
-                  >
-                    {title(p)}
-                  </button>
-                )
-              }
+              if (p.kind === 'card' && p.id) return cardLink(p, 'eventCard', j)
               return p.kind === 'text' ? (
                 renderPart(p.text)
               ) : (
@@ -242,7 +252,7 @@ export function RecentLog({ view, history, heist, replay, open, detailed, unread
   const { groups, more } = useMemo(() => {
     if (!replay) return { groups: groupsOf(language, logWindow(view).slice(-12), true, history, view.logCount, heist), more: false }
     const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
-    return { groups: groupsOf(language, tail.lines, true, history, view.logCount, heist), more: tail.more }
+    return { groups: groupsOf(language, tail.lines, true, history, view.logCount, heist, replay), more: tail.more }
   }, [view.log, view.logMessages, view.logCount, history, replay?.tape.views, replay?.index, rows, heist, language])
 
   // Zero is the newest end of this column-reverse scrollport.
@@ -330,8 +340,8 @@ export function MatchLog({ snap, history, replay, close, detailed, setDetailed }
   const [detail, inspect] = useState<LogPart>()
   const [away, setAway] = useState(false)
   const stream = useRef<HTMLDivElement>(null)
-  const groups = useMemo(() => groupsOf(language, lines, partial, history, snap.view.logCount, snap.brief.heist),
-    [language, lines, partial, history, snap.view.logCount, snap.brief.heist])
+  const groups = useMemo(() => groupsOf(language, lines, partial, history, snap.view.logCount, snap.brief.heist, replay),
+    [language, lines, partial, history, snap.view.logCount, snap.brief.heist, replay?.tape.views, replay?.index])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
   // A partial log can also contain events from an unidentified earlier turn.
   const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)
@@ -345,10 +355,12 @@ export function MatchLog({ snap, history, replay, close, detailed, setDetailed }
       .map((g) => ({
         ...g,
         entries: g.entries.filter(
-          ({ raw, event, display, receipt }) =>
+          ({ raw, original, event, display, receipt }) =>
             (!only || highlights.has(event.kind)) &&
             (!term || fold(text(raw)).includes(term) ||
               fold(language.text(display.map(p => p.text).join(''))).includes(localTerm) ||
+              original?.some(line => fold(text(line.raw)).includes(term) ||
+                fold(language.text(language.translate(line.message))).includes(localTerm)) ||
               receipt?.rows.some(row => fold(describeChange(row)).includes(term) || fold(receiptText(row, language)).includes(localTerm)) ||
               event.parts.some(p => p.id && !p.face && fold(card(cards[p.id]).alias ?? '').includes(term))),
         ),

@@ -15,10 +15,14 @@ export async function runTable(g, width = 1440, height = width === 1440 ? 900 : 
     const control = target => typeof target === 'string' ? p.locator(target) : target
     seats[side] = {
       p, view, errors, sent, press: target => press(control(target)),
-      async receipts() {
+      async openLog() {
         await this.press(p.locator('.desk .compactLog:visible, .desk .logLink:visible').first())
         const log = p.locator('.matchEvents')
         await log.waitFor()
+        return log
+      },
+      async receipts() {
+        const log = await this.openLog()
         const details = log.locator('.eventDetailMode')
         if (await details.getAttribute('aria-pressed') === 'false') await this.press(details)
         const receipts = await log.locator('.eventReceipt').allInnerTexts()

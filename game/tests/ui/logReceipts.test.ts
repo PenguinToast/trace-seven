@@ -1,17 +1,20 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { logWindow, newEvents } from '../../logEvents.ts'
+import { logWindow, newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
-import { paymentReceipt, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { changeHistory, paymentReceipt, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { breakCaptions, groupBreakLog, logRows, replayBreaks } from '../../ui/table/breakLog.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
-import { exercise, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, identity, idx, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function receipts(view: View, previous?: View, mode: ChangeStep['mode'] = 'live', lines = logWindow(view)) {
+  const added = previous ? newLogMessages(previous, view) : []
+  const rows = summarizeChanges(previous, view).rows
   const batch: ChangeStep = {
-    step: 1, turn: view.turn, mode, logCount: view.logCount, newLines: previous ? newEvents(previous, view).length : 0,
-    rows: summarizeChanges(previous, view).rows,
+    step: 1, turn: view.turn, mode, logCount: view.logCount, newLines: added.length,
+    rows, breaks: previous ? groupBreakLog(previous, view, added, rows) : [], cascades: view.cascades?.filter(c => c.complete),
   }
-  return logReceipts(lines, view.logCount, [batch])
+  return logReceipts(lines, view.logCount, [{ ...batch, rows: logRows(batch) }])
 }
 
 test('Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw', () => {
@@ -65,7 +68,7 @@ test('A split payment stays on the payment line when a different effect follows'
     const row = all.get(paid)![0].rows[0]
     assert.deepEqual(paymentReceipt(row)?.shares.map(s => [s.name, s.amount]), [['Run', 1], ['Cezve', 2], ['Pool', 1]])
     assert.ok(paid < view.log.length)
-    assert.equal(all.get(view.log.length)?.[0].rows.length, seat === 'runner' ? 1 : undefined)
+    assert.equal(all.get(view.log.length)?.filter(r => !r.standalone)[0]?.rows.length, seat === 'runner' ? 1 : undefined)
   }
 })
 
@@ -87,4 +90,279 @@ test('Pool losses and emptied banks follow the matching source and the exact tra
     assert.deepEqual(all.get(trash)?.[0].rows.map(r => [r.side, r.deltas[0].amount]), [['corp', -6]])
     assert.equal(all.get(view.log.length)?.length, seat === 'corp' ? 1 : undefined)
   }
+})
+
+test('Play costs and destinations stay with the play when the same card pays out', () => {
+  const g = fixture(true)
+  const card = add(g, 'hedge_fund')
+  start(g)
+  const before = g.frame()
+  step(g, 'play', card)
+  for (const seat of ['runner', 'corp', 'spectator'] as const) {
+    const view = g.project(seat)
+    const all = receipts(view, before[seat])
+    const play = all.get(view.log.length - 1)![0].rows
+    const gain = all.get(view.log.length)![0].rows
+    assert.deepEqual(play.map(r => [r.destination, r.deltas.map(d => d.amount)]), [['discard', [-5]]])
+    assert.deepEqual(gain.map(r => [r.destination, r.deltas.map(d => d.amount)]), [[undefined, [9]]])
+    const tail = receipts(view, before[seat], 'replay', logWindow(view).slice(-1))
+    assert.deepEqual(tail.get(1)?.[0].rows, gain)
+  }
+})
+
+test('Tag removal and a refund stay separate, as do repeated gains from the same source', () => {
+  const g = fixture(true)
+  const card = install(g, 'valentina_ferreira_carvalho')
+  g.runner.tags = 1
+  g.active = 'runner'
+  start(g)
+  const before = g.project('corp')
+  step(g, 'remove-tag')
+  g.gain('runner', 2, card)
+  const view = g.project('corp')
+  const all = receipts(view, before)
+  assert.deepEqual([...all].sort(([a], [b]) => a - b).map(([, groups]) =>
+    groups.flatMap(group => group.rows.flatMap(row => row.deltas.map(d => [d.kind, d.amount])))),
+    [[['credits', -2], ['tags', -1]], [['credits', 1]], [['credits', 2]]])
+})
+
+test('Combined run taxes and private access payments match the caption received by each seat', () => {
+  const g = fixture(true)
+  identity(g, 'earth_station_sea_headquarters')
+  live(g, 'reduced_service', 'hq').counters.power = 1
+  g.active = 'runner'
+  start(g)
+  const before = g.project('runner')
+  g.apply('runner', before.actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const after = g.project('runner')
+  const tax = receipts(after, before).get(after.log.length - 1)![0]
+  assert.deepEqual(tax.rows.map(r => [r.label, r.deltas[0].amount]), [['Earth Station: SEA Headquarters + Reduced Service', -3]])
+
+  const game = fixture(true)
+  const agenda = add(game, 'bellona', 'deck')
+  game.active = 'runner'
+  run(game).credits = 1
+  const initial = game.frame()
+  exercise(game.access(agenda), d => d.side === 'runner' ? idx(d, /^Steal/) : pass(d))
+  for (const seat of ['runner', 'corp', 'spectator'] as const) {
+    const view = game.project(seat)
+    const at = view.log.findIndex(line => line.includes('pays 5 credits')) + 1
+    assert.equal(view.log[at - 1].includes('Bellona'), seat === 'runner')
+    const payment = receipts(view, initial[seat]).get(at)![0]
+    assert.equal(payment.standalone, false)
+    assert.deepEqual(payment.rows[0].deltas.map(d => d.amount), [-1, -4])
+  }
+})
+
+test('Secret installs and public rez costs stay on their own lines before later draws', () => {
+  const g = fixture(true)
+  install(g, 'whitespace', 'rd')
+  const ice = add(g, 'ping', 'discard')
+  ice.faceup = true
+  const before = g.frame()
+  exercise(g.install(ice, 'rd'), pass)
+  exercise(g.draw('corp', 1))
+  const installed = g.frame()
+  for (const seat of ['runner', 'corp', 'spectator'] as const) {
+    const view = installed[seat]!
+    const all = receipts(view, before[seat])
+    const cost = all.get(view.log.length - 1)![0]
+    assert.deepEqual(cost.rows[0].deltas.map(d => d.amount), [-1])
+    assert.equal(JSON.stringify(cost).includes('Ping'), seat === 'corp')
+    assert.equal(all.get(view.log.length)?.length, seat === 'corp' ? 1 : undefined)
+  }
+  g.resources.reset()
+  exercise(g.rez(ice))
+  exercise(g.draw('corp', 1))
+  const after = g.project('runner')
+  const all = receipts(after, installed.runner)
+  const at = after.log.findIndex(line => line.includes('rezzes Ping')) + 1
+  assert.deepEqual(all.get(at)?.[0].rows.map(r => r.label), ['Ping'])
+  assert.equal(all.size, 1)
+})
+
+test('A cascade follows its last fired instruction, even when its final gain is the only line still visible', () => {
+  const g = fixture(true)
+  live(g, 'tithe', 'rd')
+  g.active = 'runner'
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  const before = g.project('runner')
+  step(g, 'continue')
+  const view = g.project('runner')
+  const all = receipts(view, before)
+  assert.equal(all.get(view.log.length - 1)?.[0].cascades?.[0].ice.id, 'tithe')
+  const tail = receipts(view, before, 'replay', logWindow(view).slice(-1))
+  assert.deepEqual(tail.get(1), all.get(view.log.length))
+  assert.equal(tail.get(1)?.[0].cascades, undefined)
+})
+
+test('Manual boost and bank-only payments remain attached before choosing the subroutine', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const card = add(g, 'overclock')
+  live(g, 'karuna', 'hq')
+  install(g, 'bukhgalter')
+  start(g)
+  step(g, 'play', card)
+  const choose = (label: string) => g.apply('runner', g.project('runner').actions.find(a => a.label.startsWith(label))!.key)
+  choose('HQ')
+  for (const label of ['+1 strength', '+1 strength', 'Break 1']) {
+    const before = g.project('runner')
+    choose(label)
+    const after = g.project('runner')
+    const all = receipts(after, before)
+    const parts = all.get(after.log.length)!
+    assert.deepEqual(parts.map(p => p.standalone), [false])
+    assert.deepEqual(parts[0].rows.flatMap(r => r.deltas.map(d => [d.bank, d.amount])), [['Overclock', -1]])
+  }
+})
+
+test('Interleaved break payments keep equal totals with their own funding, even across reactions', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  live(g, 'ansel_1_0', 'hq')
+  for (const id of ['echelon', 'cleaver', 'marjanah', 'trickster_taka', 'keiko', 'the_twinning']) install(g, id)
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const before = g.project('runner')
+  g.apply('runner', before.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+  const view = g.project('runner')
+  assert.deepEqual(groupBreakLog(before, view, newLogMessages(before, view), summarizeChanges(before, view).rows), [])
+  const all = receipts(view, before)
+  const boost = view.log.findIndex(s => s.includes('for +2 strength · Echelon')) + 1
+  const deltas = (n: number) => all.get(n)?.flatMap(r => r.rows.flatMap(row => row.deltas.map(d => [d.bank, d.amount])))
+  assert.deepEqual(deltas(boost), [['Trickster Taka', -1], [undefined, -2]])
+  assert.deepEqual(deltas(boost + 1), [[undefined, 1]])
+  assert.deepEqual(deltas(view.log.length), [[undefined, -3]])
+  assert.equal(all.get(view.log.length)?.[0].rows[0].label, 'Echelon · Total paid')
+  assert.equal(all.size, 3)
+})
+
+test('A silent break cannot reuse a prior boost on join. The final manual break leaves a separate refund', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  live(g, 'karuna', 'hq')
+  install(g, 'bukhgalter')
+  start(g)
+  const choose = (label: string) => g.apply('runner', g.project('runner').actions.find(a => a.label.startsWith(label))!.key)
+  choose('Run HQ')
+  choose('+1 strength')
+  choose('+1 strength')
+  const boost = g.project('runner')
+  choose('Break 1')
+  const choosing = g.project('runner')
+  assert.equal(choosing.logCount, boost.logCount)
+  assert.equal(receipts(choosing, undefined, 'history').get(choosing.log.length)?.[0].standalone, true)
+  choose('↳ ')
+  const before = g.project('runner')
+  choose('Break 1')
+  const view = g.project('runner')
+  const all = receipts(view, before)
+  assert.equal(view.log.at(-1), 'runner gains 2 credits · Bukhgalter')
+  assert.deepEqual(all.get(view.log.length - 1)?.[0].rows.flatMap(row => row.deltas.map(d => d.amount)), [-1])
+  assert.equal(all.get(view.log.length), undefined)
+})
+
+test('Run expiry and the exact event leaving play belong to jack out, without guessing from nearby gains', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const event = add(g, 'overclock')
+  live(g, 'palisade', 'hq')
+  install(g, 'cleaver')
+  start(g)
+  step(g, 'play', event)
+  g.apply('runner', g.project('runner').actions.find(a => a.label === 'HQ')!.key)
+  g.apply('runner', g.project('runner').actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+  const before = g.project('runner')
+  step(g, 'jack-out')
+  const view = g.project('runner')
+  const all = receipts(view, before)
+  const result = all.get(view.log.length)!
+  assert.deepEqual(result.map(r => r.standalone), [false])
+  assert.deepEqual(result[0].rows.flatMap(r => r.deltas.map(d => [d.reason, d.amount])), [['expired', -4]])
+  assert.deepEqual(result[0].rows.filter(r => r.destination).map(r => r.label), ['Overclock'])
+})
+
+test('A full break owns its gross costs and the first-break gain stays visible after it', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  live(g, 'karuna', 'hq')
+  install(g, 'bukhgalter')
+  install(g, 'cezve')
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  const before = g.frame()
+  g.apply('runner', before.runner.actions.find(a => a.dynamic === 'auto-pump-and-break')!.key)
+  const after = g.frame()
+  step(g, 'jack-out')
+  for (const seat of ['corp', 'runner', 'spectator'] as const) {
+    const previous = before[seat]!, view = after[seat]!
+    const lines = newLogMessages(previous, view)
+    const rows = summarizeChanges(previous, view).rows
+    const breaks = groupBreakLog(previous, view, lines, rows)
+    assert.equal(breaks.length, 1)
+    const [group] = breaks
+    assert.equal(group.caption.raw, 'Bukhgalter fully breaks Karunā · 4₡')
+    assert.deepEqual(group.original, lines.slice(0, -1))
+    assert.equal(lines.at(-1)?.raw, 'runner gains 2 credits · Bukhgalter')
+    assert.equal(breakCaptions(breaks).has(view.logCount!), false)
+    assert.deepEqual(group.details.map(row => row.label), ['Strength 1 → 3 · 2₡', 'Break #1, #2 · 2₡', 'Bukhgalter'])
+    assert.deepEqual(group.details.flatMap(row => row.deltas.map(d => [d.bank, d.amount])), [['Cezve', -2], [undefined, -2]])
+    const tail = receipts(view, previous, 'live', lines.slice(-2))
+    assert.deepEqual([...tail.keys()], [1])
+    assert.deepEqual(tail.get(1)?.[0].rows, group.details)
+    assert.equal(receipts(view, previous, 'live', lines.slice(-1)).size, 0)
+    const tape = [previous, view, g.project(seat)]
+    assert.equal(replayBreaks(tape, 2, 12)[0]?.breaks?.[0].caption.raw, group.caption.raw)
+    assert.equal(replayBreaks(tape, 1, 12).length, 0)
+    const batch: ChangeStep = { step: 1, mode: 'live', turn: view.turn, logCount: view.logCount, newLines: lines.length, rows, breaks }
+    let history = [batch]
+    for (let step = 2; step <= 22; step++) history = changeHistory(history, { ...batch, step, breaks: [] })
+    assert.deepEqual(history.at(-1)?.rows, [])
+    assert.deepEqual(logRows(history.at(-1)!), group.details)
+    assert.deepEqual(groupBreakLog(previous, view, lines.slice(1), rows), [])
+    assert.deepEqual(groupBreakLog(previous, view, lines, summarizeChanges(previous, { ...view, resources: [] }).rows), [])
+  }
+})
+
+test('Loading a bank and withdrawing from it in one decision keeps each side of the transfer together', () => {
+  for (const id of ['anthill_excavation_contract', 'pennyshaver']) {
+    const g = fixture(true)
+    const corp = id === 'anthill_excavation_contract'
+    g.active = corp ? 'corp' : 'runner'
+    const card = install(g, id, corp ? 'new' : undefined)
+    if (corp) {
+      step(g, 'keep')
+      step(g, 'keep')
+    } else {
+      start(g)
+      card.counters.credit = 2
+    }
+    const before = g.frame()
+    step(g, corp ? 'rez' : 'ability', card)
+    for (const seat of ['corp', 'runner', 'spectator'] as const) {
+      const view = g.project(seat)
+      const all = receipts(view, before[seat])
+      const first = before[seat]!.log.length + 1
+      const deltas = (at: number) => all.get(at)?.flatMap(group => group.rows.flatMap(r => r.deltas.map(d => d.amount)))
+      assert.deepEqual(deltas(first), corp ? [-3, 8] : [1])
+      assert.deepEqual(deltas(first + 1), corp ? [4, -4] : [-3, 3])
+      assert.ok([...all.values()].flat().every(group => !group.standalone))
+    }
+  }
+})
+
+test('A paused operation can finish on a named effect without moving the destination to a later draw', () => {
+  const g = fixture(true)
+  const card = add(g, 'predictive_planogram')
+  start(g)
+  step(g, 'play', card)
+  const before = g.frame()
+  step(g, 'choice')
+  const view = g.project('runner')
+  const parts = receipts(view, before.runner).get(view.log.length)!
+  assert.equal(view.log.at(-1), 'corp gains 3 credits · Predictive Planogram')
+  assert.deepEqual(parts.map(p => p.standalone), [false])
+  assert.deepEqual(parts[0].rows.map(row => row.destination), [undefined, 'discard'])
 })

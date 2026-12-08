@@ -2,6 +2,13 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const table = messages({
+  'Total paid': ['Total pagat','Insgesamt bezahlt','Total pagado','Total payé','Totale pagato','支払合計','총 지불액','Zapłacono łącznie','Total pago','Всего уплачено','支付总计','支付總計'],
+  '{0} fully breaks {1}': [
+    '{0} trenca totes les subrutines de {1}', '{0} bricht alle Subroutinen von {1}', '{0} rompe todas las subrutinas de {1}',
+    '{0} neutralise toutes les routines de {1}', '{0} infrange tutte le subroutine di {1}', '{0}が{1}の全サブルーチンをブレイク',
+    '{0}이(가) {1}의 모든 서브루틴을 깹니다', '{0} łamie wszystkie podprogramy {1}', '{0} quebra todas as sub-rotinas de {1}',
+    '{0} взламывает все подпрограммы {1}', '{0}破解了{1}的所有子进程', '{0}破解了{1}的所有子程序',
+  ],
   'Starting list': ['Llista inicial','Startdeckliste','Lista inicial','Liste de départ','Lista iniziale','開始時のデッキリスト','시작 덱 목록','Początkowy skład talii','Lista inicial','Исходный список','初始牌表','初始牌表'],
   'View opponent decklist': [
     'Mostra la llista del rival','Gegnerische Deckliste ansehen','Ver la lista rival','Voir la liste adverse','Vedi la lista avversaria',
