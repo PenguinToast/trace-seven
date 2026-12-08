@@ -22,6 +22,8 @@ class DashboardContractTests(unittest.TestCase):
             dashboard = json.loads(game.read_text(encoding="utf-8"))
             for changes, error in [
                 ({"uid": "another-uid"}, "existing dashboard UID"),
+                ({"panels": [{"id": 1, "type": "row", "panels": [{"id": i} for i in range(2, 50)]}]},
+                 "48-panel limit"),
                 ({"panels": [{"id": 1, "targets": [{"datasource": {"type": "prometheus", "uid": "typo"}}]}]},
                  "Unknown datasource"),
             ]:

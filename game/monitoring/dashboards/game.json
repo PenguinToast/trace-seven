@@ -616,7 +616,7 @@
       "id": 32,
       "type": "table",
       "title": "Bot workload and failures",
-      "description": "Think attempts are measured even if the chosen move is never committed. Pauses include storage and quota failures.",
+      "description": "Attempts count unscripted choices even when the move never commits. Timing needs two histogram samples. Pauses can include storage and quota failures.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -630,7 +630,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "label_join(\nlabel_replace((sum by (side, difficulty) (increase(trace7_ai_think_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0), \"stat\", \"Attempts\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, side, difficulty) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (side, difficulty) (increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0) or (0 * (sum by (side, difficulty) (increase(trace7_ai_think_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0))), \"stat\", \"Pauses\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"side\", \"difficulty\")",
+          "expr": "label_join(\nlabel_replace((sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0), \"stat\", \"Attempts\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, side, difficulty) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (side, difficulty) (increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0) or (0 * (sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0))), \"stat\", \"Pauses\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"side\", \"difficulty\")",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -1012,7 +1012,7 @@
       "id": 38,
       "type": "bargauge",
       "title": "First endings",
-      "description": "Includes concessions and objectives from scripted modes. Exhaustion means the Corp could not draw from R&D.",
+      "description": "First results including concessions and scripted objectives. Heist separates job completion, bonus secured, project scored and lockdown. Exhaustion means the Corp could not draw from R&D.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -1276,6 +1276,215 @@
           }
         }
       ]
+    },
+    {
+      "id": 42,
+      "type": "row",
+      "title": "Save recovery · Live engine requests",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 64,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 43,
+      "type": "bargauge",
+      "title": "Restore attempts",
+      "description": "Counts attempts, including repeated reads of the same board. Cached reuses the current engine. Incremental applies missing moves. Cold rebuilds from the opening. Fallback retries a rejected incremental restore from the opening.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 65,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sort_desc(sum by (outcome) (increase(trace7_restores_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])))",
+          "legendFormat": "{{outcome}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#A68AE7"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": false,
+        "valueMode": "text",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      }
+    },
+    {
+      "id": 44,
+      "type": "timeseries",
+      "title": "Restore problems per minute",
+      "description": "Invalid includes incompatible releases and failed verification. A recording may still open read-only. Error covers unexpected failures. Fallback counts successful cold retries only.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 65,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "60 * sum by (outcome) (rate(trace7_restores_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",outcome=~\"invalid|error|fallback\"}[$__rate_interval]))",
+          "legendFormat": "{{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "error"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#E56675"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "invalid"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F09656"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "fallback"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#A68AE7"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 45,
+      "type": "timeseries",
+      "title": "Rebuild time · p95",
+      "description": "Time to rebuild a live engine, including loading missing rows and any failed incremental attempt. Excludes exact cache hits and failed restores.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 65,
+        "w": 8,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, path) (rate(trace7_restore_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__rate_interval])))",
+          "legendFormat": "{{path}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
     }
   ],
   "description": "Production games at the selected releases. Totals estimate events observed within the selected range. Balance results exclude scripted modes and concessions.",

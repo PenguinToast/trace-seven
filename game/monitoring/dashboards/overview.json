@@ -530,7 +530,7 @@
       "id": 23,
       "type": "stat",
       "title": "HTTP errors · 5m",
-      "description": "Share of observed requests aborted or returning 5xx, including static files. No traffic leaves this blank.",
+      "description": "Share of non-health HTTP requests aborted or returning 5xx, including static files. No traffic leaves this blank.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -544,7 +544,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",status_class=~\"5xx|aborted\"}[5m])) or (0 * sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])))) / (sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])) > 0)",
+          "expr": "(sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\",status_class=~\"5xx|aborted\"}[5m])) or (0 * sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\"}[5m])))) / (sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\"}[5m])) > 0)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -784,7 +784,7 @@
         "x": 0,
         "y": 10,
         "w": 12,
-        "h": 8
+        "h": 9
       },
       "targets": [
         {
@@ -883,7 +883,7 @@
       "id": 9,
       "type": "state-timeline",
       "title": "Monitor collection",
-      "description": "Scrape success by job and Kubernetes workload reads. A failed check can hide the corresponding serving signal.",
+      "description": "Scrapes, workload checks and gameplay coverage. Gameplay requires a fresh match counter from every replica reporting fresh sockets, even when no matches have started. Missing socket samples leave a gap.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -892,7 +892,7 @@
         "x": 12,
         "y": 10,
         "w": 12,
-        "h": 8
+        "h": 9
       },
       "targets": [
         {
@@ -906,6 +906,13 @@
           "refId": "B",
           "expr": "trace7_workload_probe_up{job=\"trace7-probes\",cluster=\"trace7-production\"}",
           "legendFormat": "{{workload}} API read",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "min(((0 * (trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"} and (time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90)) + 1) and on(service_instance_id, service_version) (time() - timestamp(trace7_matches_started_total{job=\"trace7-game\",cluster=\"trace7-production\",mode=\"skirmish\"}) < 90)) or (0 * (trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"} and (time() - timestamp(trace7_websocket_connections{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90))))",
+          "legendFormat": "Gameplay feed",
           "instant": false,
           "range": true
         }
@@ -977,9 +984,9 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 18,
+        "y": 19,
         "w": 8,
-        "h": 7
+        "h": 6
       },
       "targets": [
         {
@@ -1043,9 +1050,9 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 18,
+        "y": 19,
         "w": 8,
-        "h": 7
+        "h": 6
       },
       "targets": [
         {
@@ -1131,9 +1138,9 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 18,
+        "y": 19,
         "w": 8,
-        "h": 7
+        "h": 6
       },
       "targets": [
         {
@@ -1472,8 +1479,8 @@
     {
       "id": 28,
       "type": "timeseries",
-      "title": "Unsuccessful commands",
-      "description": "Commands that failed, were rejected or lost the connection, grouped by operation.",
+      "title": "Unsuccessful commands and queue errors",
+      "description": "WebSocket outcomes other than success, plus jobs that escaped to the queue error handler. Handled command and bot failures stay in their own metrics.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -1489,6 +1496,13 @@
           "refId": "A",
           "expr": "sum by (kind, outcome) (rate(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",outcome!=\"ok\"}[$__rate_interval]))",
           "legendFormat": "{{kind}} · {{outcome}}",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (work) (rate(trace7_queue_errors_total{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])) > 0",
+          "legendFormat": "queue · {{work}}",
           "instant": false,
           "range": true
         }
@@ -1570,14 +1584,222 @@
       }
     },
     {
+      "id": 114,
+      "type": "timeseries",
+      "title": "Queue time by task",
+      "description": "Fraction of each replica’s serialized queue occupied by each type of work, including database waits. Total approaches 100% as the queue saturates.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "rate(trace7_queue_busy_seconds_total{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])",
+          "legendFormat": "{{work}} · release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "sum by (service_instance_id, service_version) (rate(trace7_queue_busy_seconds_total{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "total · release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 115,
+      "type": "timeseries",
+      "title": "Waiting jobs by replica",
+      "description": "Sampled backlog across commands, bots, cluster events, presence and maintenance. Excludes the running job. Brief bursts may fall between samples.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 49,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\"} and (time() - timestamp(trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\"}) < 90))",
+          "legendFormat": "release {{service_version}} · {{service_instance_id}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "stepAfter",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 116,
+      "type": "timeseries",
+      "title": "WebSocket upgrades per minute",
+      "description": "Counts requests reaching the upgrade handler before hello. Capacity means the pending handshake slots are full. Protocol includes malformed or interrupted handshakes.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "60 * sum by (outcome) (rate(trace7_websocket_upgrades_total{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "{{outcome}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 117,
+      "type": "timeseries",
+      "title": "WebSocket closes per minute",
+      "description": "One close per accepted socket. Local timeouts, throttling, frame limits and send backpressure take precedence over the observed close code. Includes probes and extra tabs.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 57,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "60 * sum by (reason) (rate(trace7_websocket_closes_total{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+          "legendFormat": "{{reason}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "id": 32,
       "type": "row",
-      "title": "HTTP requests",
+      "title": "HTTP and container resources",
       "collapsed": false,
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 49,
+        "y": 65,
         "w": 24,
         "h": 1
       }
@@ -1593,7 +1815,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 50,
+        "y": 66,
         "w": 8,
         "h": 8
       },
@@ -1643,7 +1865,7 @@
       },
       "gridPos": {
         "x": 8,
-        "y": 50,
+        "y": 66,
         "w": 8,
         "h": 8
       },
@@ -1693,7 +1915,7 @@
       },
       "gridPos": {
         "x": 16,
-        "y": 50,
+        "y": 66,
         "w": 8,
         "h": 8
       },
@@ -1809,6 +2031,206 @@
       }
     },
     {
+      "id": 118,
+      "type": "timeseries",
+      "title": "CPU use · cores",
+      "description": "Average CPU cores used over three minutes. A value of 1 means one full core. Only source samples under 90 seconds old are shown.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 74,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(rate(trace7_container_cpu_usage_seconds_total{job=\"trace7-resources\",cluster=\"trace7-production\"}[3m])) and ((time() - trace7_container_sample_timestamp_seconds{job=\"trace7-resources\",cluster=\"trace7-production\"} >= 0) < 90)",
+          "legendFormat": "{{pod}} · {{container}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 119,
+      "type": "timeseries",
+      "title": "CPU stalls",
+      "description": "Fraction of the last three minutes with all runnable tasks in a container waiting for CPU. Sustained values above 20% for 15 minutes trigger the CPU alert.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 74,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(rate(trace7_container_cpu_stalled_seconds_total{job=\"trace7-resources\",cluster=\"trace7-production\"}[3m])) and ((time() - trace7_container_sample_timestamp_seconds{job=\"trace7-resources\",cluster=\"trace7-production\"} >= 0) < 90)",
+          "legendFormat": "{{pod}} · {{container}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 120,
+      "type": "timeseries",
+      "title": "Memory working set vs limit",
+      "description": "Working set divided by the container memory limit. Sustained values above 95% for 20 minutes trigger the memory alert.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 82,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(trace7_container_memory_working_set_bytes{job=\"trace7-resources\",cluster=\"trace7-production\"} / (trace7_container_memory_limit_bytes{job=\"trace7-resources\",cluster=\"trace7-production\"} > 0)) and ((time() - trace7_container_sample_timestamp_seconds{job=\"trace7-resources\",cluster=\"trace7-production\"} >= 0) < 90)",
+          "legendFormat": "{{pod}} · {{container}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 121,
+      "type": "timeseries",
+      "title": "Out-of-memory events · 5m",
+      "description": "Estimated cgroup OOM events over the preceding five minutes. Check memory pressure and workload readiness around a spike. A gap means no recent resource sample.",
+      "datasource": {
+        "uid": "trace7-prometheus",
+        "type": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 82,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(increase(trace7_container_oom_events_total{job=\"trace7-resources\",cluster=\"trace7-production\"}[5m])) and ((time() - trace7_container_sample_timestamp_seconds{job=\"trace7-resources\",cluster=\"trace7-production\"} >= 0) < 90)",
+          "legendFormat": "{{pod}} · {{container}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "lineWidth": 2,
+            "lineInterpolation": "linear",
+            "fillOpacity": 5,
+            "spanNulls": false,
+            "showPoints": "auto"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "placement": "bottom",
+          "displayMode": "list"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
       "id": 33,
       "type": "row",
       "title": "Database and recovery",
@@ -1816,7 +2238,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 58,
+        "y": 90,
         "w": 24,
         "h": 1
       }
@@ -1832,7 +2254,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 59,
+        "y": 91,
         "w": 12,
         "h": 7
       },
@@ -1898,7 +2320,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 59,
+        "y": 91,
         "w": 12,
         "h": 7
       },
@@ -1964,7 +2386,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 66,
+        "y": 98,
         "w": 12,
         "h": 8
       },
@@ -2014,7 +2436,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 66,
+        "y": 98,
         "w": 12,
         "h": 8
       },
@@ -2061,7 +2483,7 @@
       "panels": [],
       "gridPos": {
         "x": 0,
-        "y": 74,
+        "y": 106,
         "w": 24,
         "h": 1
       }
@@ -2077,7 +2499,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 75,
+        "y": 107,
         "w": 12,
         "h": 7
       },
@@ -2166,7 +2588,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 75,
+        "y": 107,
         "w": 12,
         "h": 7
       },
@@ -2254,7 +2676,7 @@
       },
       "gridPos": {
         "x": 0,
-        "y": 82,
+        "y": 114,
         "w": 12,
         "h": 7
       },
@@ -2304,7 +2726,7 @@
       },
       "gridPos": {
         "x": 12,
-        "y": 82,
+        "y": 114,
         "w": 12,
         "h": 7
       },
@@ -2344,5 +2766,5 @@
       }
     }
   ],
-  "description": "Start with public reachability and readiness. Compare the serving release, collector health and queue wait before diagnosing a slow game."
+  "description": "Check public reachability, rollout and collection first. Compare queue occupancy, WebSocket churn and container pressure. Open Gameplay and AI to investigate save recovery by release."
 }

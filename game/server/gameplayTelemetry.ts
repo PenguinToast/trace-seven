@@ -13,12 +13,15 @@ const modes = {
   heist: levels, puzzle: ['hard'], multiplayer: ['none'],
 }
 const reasons = ['points', 'flatline', 'exhaustion', 'concession', 'mission', 'puzzle', 'alternate'] as const
+const heistReasons = ['project_scored', 'job_complete', 'bonus_secured', 'lockdown'] as const
+const restores = ['cached', 'incremental', 'cold', 'fallback', 'invalid', 'error'] as const
+export type RestoreOutcome = (typeof restores)[number]
 const modeOf = (m: Match): keyof typeof modes =>
   m.room ? 'multiplayer' : m.puzzle ? 'puzzle' : m.lesson || m.runId === 'lessons' ? 'lesson'
     : m.heist ? 'heist' : m.chapter ? 'campaign' : 'skirmish'
 const difficultyOf = (m: Match) => soloDifficulties[m.level ?? -1] ?? 'none'
 const actorOf = (m: Match, side: Side) => m.seats[side].owner === 'AI' ? 'ai' : 'human'
-function reasonOf(reason?: WinCondition): typeof reasons[number] {
+function reasonOf(reason?: WinCondition): typeof reasons[number] | typeof heistReasons[number] {
   switch (reason) {
     case 'points':
     case 'flatline':
@@ -30,6 +33,10 @@ function reasonOf(reason?: WinCondition): typeof reasons[number] {
     case 'missionComplete':
     case 'missionBreach':
     case 'missionDeadline': return 'mission'
+    case 'projectScored': return 'project_scored'
+    case 'jobComplete': return 'job_complete'
+    case 'bonusSecured': return 'bonus_secured'
+    case 'lockdown': return 'lockdown'
     default: return 'alternate'
   }
 }
@@ -44,6 +51,14 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
   const runs = meter.createCounter('trace7_runs_total')
   const rewinds = meter.createCounter('trace7_rewinds_total')
   const errors = meter.createCounter('trace7_ai_errors_total')
+  const attempts = meter.createCounter('trace7_ai_attempts_total')
+  const restored = meter.createCounter('trace7_restores_total', {
+    description: 'Live engine restore attempts, including exact cache hits and failed verification.',
+  })
+  const recovery = meter.createHistogram('trace7_restore_duration_seconds', {
+    description: 'Successful live engine rebuilds including storage and any failed incremental attempt.', unit: 's',
+    advice: { explicitBucketBoundaries: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15] },
+  })
   const adaptive = meter.createCounter('trace7_adaptive_decisions_total')
   const duration = meter.createHistogram('trace7_match_duration_seconds', {
     description: 'Wall time from deal to first finish, including time away from the table.', unit: 's',
@@ -63,6 +78,8 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
   // Histograms stay empty until measured. Keep matchups separate from the
   // difficulty and ending counters to avoid multiplying their cardinality.
   const factions = { corp: new Set<string>(), runner: new Set<string>() }
+  for (const outcome of restores) restored.add(0, { outcome })
+  for (const reason of heistReasons) endings.add(0, { mode: 'heist', reason })
   for (const c of Object.values(cards)) if (c.type === 'identity') factions[c.side].add(c.faction)
   for (const [mode, difficulties] of Object.entries(modes)) {
     started.add(0, { mode })
@@ -83,7 +100,10 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
     }
   }
   for (const side of sides) {
-    for (const difficulty of soloDifficulties) errors.add(0, { difficulty, side })
+    for (const difficulty of soloDifficulties) {
+      errors.add(0, { difficulty, side })
+      attempts.add(0, { difficulty, side })
+    }
     for (let tier = side === 'corp' ? -1 : 0; tier <= 2; tier += 0.5)
       adaptive.add(0, { side, tier: String(tier) })
   }
@@ -122,7 +142,13 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
       firstResult(m, after)
     },
     rewound(m: Match) { rewinds.add(1, { mode: modeOf(m) }) },
+    restored(outcome: RestoreOutcome, ms: number) {
+      restored.add(1, { outcome })
+      if (outcome === 'incremental' || outcome === 'cold' || outcome === 'fallback')
+        recovery.record(ms / 1000, { path: outcome })
+    },
     thought(m: Match, side: Side, ms: number) {
+      attempts.add(1, { difficulty: difficultyOf(m), side })
       think.record(ms / 1000, { difficulty: difficultyOf(m), side })
       if (m.adaptive) adaptive.add(1, { side, tier: String(m.adaptive.tier) })
     },

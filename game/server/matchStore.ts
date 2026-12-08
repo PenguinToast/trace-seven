@@ -33,7 +33,7 @@ import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, identifier, Invalid, roomUnavailable } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
-import type { GameplayTelemetry } from './gameplayTelemetry.ts'
+import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 
@@ -354,7 +354,7 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
       remember: (game, base) => bases.set(game, base),
     })
   }
-  async function resumeCached(m: Match, head?: Step) {
+  function cachedEngine(m: Match, head?: Step) {
     const cached = live.get(m.id)
     if (!cached || cached.branch !== m.branch || cached.head > m.head) return
     // An older build normally requires full verification. A v3 projection
@@ -363,18 +363,39 @@ export function matchStore(db: Client, rulesRelease = releaseNumber, gameplay?: 
     if (!!m.spectators !== cached.game.spectators) return
     // A backfill can replace a legacy chain without advancing the head.
     if (head && isStored(head.frame) !== bases.has(cached.game)) return
-    if (cached.head === m.head) return cached.game
-    // A failed attempt can leave the cached game partially advanced.
-    // Evict first so a mismatch falls back to the saved parent chain.
-    release(m.id)
-    try {
-      return await recover(m, head, cached)
-    } catch (error) {
-      if (!(error instanceof Invalid)) throw error
-    }
+    return cached
   }
   async function restore(m: Match, head?: Step) {
-    const game = await resumeCached(m, head) ?? await recover(m, head)
+    const started = performance.now()
+    const cached = cachedEngine(m, head)
+    let outcome: RestoreOutcome
+    let game: Game
+    try {
+      if (!cached) {
+        game = await recover(m, head)
+        outcome = 'cold'
+      } else if (cached.head === m.head) {
+        game = cached.game
+        outcome = 'cached'
+      } else {
+        // A failed attempt can leave the cached game partially advanced.
+        // Evict first so a mismatch falls back to the saved parent chain.
+        release(m.id)
+        try {
+          game = await recover(m, head, cached)
+          outcome = 'incremental'
+        } catch (error) {
+          if (!(error instanceof Invalid)) throw error
+          game = await recover(m, head)
+          outcome = 'fallback'
+        }
+      }
+    } catch (error) {
+      // A caller can still display a read-only recording after an Invalid.
+      gameplay?.restored(error instanceof Invalid ? 'invalid' : 'error', 0)
+      throw error
+    }
+    gameplay?.restored(outcome, performance.now() - started)
     // Persist only when the move or accepted rewind commits.
     m.version = version
     m.rulesRelease = Math.max(m.rulesRelease ?? 0, rulesRelease)

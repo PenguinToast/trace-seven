@@ -8,16 +8,26 @@ import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
 const routes = ['health', 'api', 'asset', 'other'] as const
 const kinds = ['hello', 'read', 'write', 'invalid'] as const
 const outcomes = ['ok', 'rejected', 'error', 'disconnected'] as const
+const jobs = ['command', 'bot', 'cluster', 'presence', 'maintenance'] as const
+export type QueueWork = (typeof jobs)[number]
+type Job = () => Promise<void>
+const upgrades = ['accepted', 'unavailable', 'origin', 'capacity', 'rate_limit', 'protocol'] as const
+const closeReasons = [
+  'normal', 'restart', 'session', 'policy', 'retry', 'abnormal', 'other',
+  'hello_timeout', 'heartbeat_timeout', 'rate_limit', 'capacity', 'backpressure', 'protocol',
+] as const
+export type CloseReason = (typeof closeReasons)[number]
 export type HttpRoute = (typeof routes)[number]
 export type CommandKind = (typeof kinds)[number]
 export type CommandOutcome = (typeof outcomes)[number]
 
 export interface GameTelemetry {
   gameplay?: GameplayTelemetry
+  queued(work: QueueWork, run: Job): Job
   storage?(sample: Awaited<ReturnType<typeof storageUsage>>): void
   http(method: string | undefined, route: HttpRoute, status: number, durationMs: number): void
-  socketOpened(): void
-  socketClosed(): void
+  socketUpgrade(outcome: (typeof upgrades)[number]): void
+  socketClosed(reason: CloseReason): void
   queueWait(durationMs: number): void
   command(kind: CommandKind, outcome: CommandOutcome, durationMs: number): void
   shutdown(): Promise<void>
@@ -25,8 +35,50 @@ export interface GameTelemetry {
 
 const noop = () => {}
 const disabled: GameTelemetry = {
-  http: noop, socketOpened: noop, socketClosed: noop, queueWait: noop, command: noop,
+  queued: (_, run) => run,
+  http: noop, socketUpgrade: noop, socketClosed: noop, queueWait: noop, command: noop,
   async shutdown() {},
+}
+
+// All these jobs share one promise chain per process. Include the in-flight
+// portion at collection time so a stalled job is visible before it finishes.
+function queueMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
+  let waiting = 0
+  let running: { work: QueueWork; start: number } | undefined
+  const elapsed = new Map(jobs.map(work => [work, 0]))
+  const errors = meter.createCounter('trace7_queue_errors_total', {
+    description: 'Jobs that reached the shared queue error handler.',
+  })
+  for (const work of jobs) errors.add(0, { work })
+  meter.createObservableGauge('trace7_queue_waiting', {
+    description: 'Queued game jobs excluding the one in progress.',
+  }).addCallback(observer => observer.observe(waiting))
+  meter.createObservableCounter('trace7_queue_busy_seconds_total', {
+    unit: 's', description: 'Wall time occupying the serialized game queue, including I/O.',
+  }).addCallback(observer => {
+    const now = performance.now()
+    for (const [work, ms] of elapsed) {
+      const active = running?.work === work ? now - running.start : 0
+      observer.observe((ms + active) / 1000, { work })
+    }
+  })
+  return (work: QueueWork, run: Job): Job => {
+    waiting++
+    return async () => {
+      waiting--
+      const start = performance.now()
+      running = { work, start }
+      try {
+        await run()
+      } catch (error) {
+        errors.add(1, { work })
+        throw error
+      } finally {
+        elapsed.set(work, elapsed.get(work)! + (performance.now() - start))
+        running = undefined
+      }
+    }
+  }
 }
 
 // The socket count is observable even on an idle pod. Latency instruments only
@@ -75,6 +127,14 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
   const command = meter.createHistogram('trace7_websocket_command_duration_seconds', {
     ...duration, description: 'Time spent handling a dequeued game frame.',
   })
+  const handshakes = meter.createCounter('trace7_websocket_upgrades_total', {
+    description: 'HTTP upgrades accepted or refused before the game hello.',
+  })
+  const closes = meter.createCounter('trace7_websocket_closes_total', {
+    description: 'Accepted WebSockets closed by local cause or observed close class.',
+  })
+  for (const outcome of upgrades) handshakes.add(0, { outcome })
+  for (const reason of closeReasons) closes.add(0, { reason })
   let sockets = 0
   meter.createObservableGauge('trace7_websocket_connections', {
     description: 'Currently open game WebSocket connections on this process.',
@@ -97,6 +157,7 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
   let stopping: Promise<void> | undefined
   return {
     gameplay: gameplayMetrics(meter),
+    queued: queueMetrics(meter),
     storage(sample) { storage = { ...sample, at: performance.now() } },
     http(method, route, status, ms) {
       if (!Number.isFinite(ms) || ms < 0) return
@@ -108,8 +169,14 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
         status_class: statusClass,
       })
     },
-    socketOpened() { sockets++ },
-    socketClosed() { sockets = Math.max(0, sockets - 1) },
+    socketUpgrade(outcome) {
+      if (outcome === 'accepted') sockets++
+      handshakes.add(1, { outcome: upgrades.includes(outcome) ? outcome : 'protocol' })
+    },
+    socketClosed(reason) {
+      sockets = Math.max(0, sockets - 1)
+      closes.add(1, { reason: closeReasons.includes(reason) ? reason : 'other' })
+    },
     queueWait(ms) {
       if (Number.isFinite(ms) && ms >= 0) wait.record(ms / 1000)
     },

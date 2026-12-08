@@ -63,7 +63,9 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   const exported = Buffer.concat(exports)
   for (const field of ['trace7_http_request_duration_seconds', 'api', '2xx', 'trace7_websocket_connections',
     'trace7_websocket_queue_wait_seconds', 'trace7_websocket_command_duration_seconds',
-    'trace7_ai_think_seconds', 'trace7_match_duration_seconds',
+    'trace7_websocket_upgrades_total', 'trace7_websocket_closes_total',
+    'trace7_queue_busy_seconds_total', 'trace7_queue_waiting', 'trace7_restores_total',
+    'trace7_ai_think_seconds', 'trace7_ai_attempts_total', 'trace7_match_duration_seconds',
     'hello', 'read', 'write', 'invalid', 'rejected']) {
     assert.ok(exported.includes(field), `Missing OTLP field: ${field}`)
   }
@@ -93,9 +95,17 @@ test('only committed decisions and the first result count across a rollback and 
     throw Error('No receipt')
   }), /No receipt/)
   const m = await store.write(start)
+  const peer = matchStore(db, 0, telemetry.gameplay)
+  // A replica that cannot safely continue can still return a successful
+  // read of the recording. This must be visible even without a command error.
+  const preview = await peer.read(() => peer.displayHead({ ...m, version: 'newer', rulesRelease: 1 }))
+  assert.deepEqual(preview.frame.corp.actions, [])
+  const sync = () => peer.read(async () => peer.displayHead(await peer.get('matches', m.id)))
+  await sync()
+  await store.write(() => store.move(m, 'runner', 'hold'))
+  await sync()
   await store.write(async () => {
     // Timing controls change the saved revision but aren't game choices.
-    await store.move(m, 'runner', 'hold')
     await store.move(m, 'runner', 'hold')
     const attack = ['run', 'continue', 'choice']
     for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select', ...attack, ...attack, ...attack]) {
@@ -120,6 +130,15 @@ test('only committed decisions and the first result count across a rollback and 
     return metric.dataPoints.filter(p => p.value).map(p => ({ ...p.attributes, count: p.value }))
   }
   const mode = 'skirmish'
+  const restores = metrics.find(metric => metric.descriptor.name === 'trace7_restores_total')
+  assert.ok(restores?.dataPointType === DataPointType.SUM)
+  const counts = Object.fromEntries(restores.dataPoints.map(p => [String(p.attributes.outcome), p.value]))
+  assert.ok(counts.cached > 0 && counts.cold > 0 && counts.invalid > 0)
+  assert.equal(counts.incremental, 1)
+  assert.equal(counts.error, 0)
+  const recovery = metrics.find(metric => metric.descriptor.name === 'trace7_restore_duration_seconds')
+  assert.ok(recovery?.dataPointType === DataPointType.HISTOGRAM)
+  assert.deepEqual(new Set(recovery.dataPoints.map(p => p.attributes.path)), new Set(['cold', 'incremental']))
   assert.deepEqual(recorded('matches_started'), [{ mode, count: 1 }])
   assert.deepEqual(recorded('rewinds'), [{ mode, count: 1 }])
   assert.deepEqual(recorded('matches_finished'), [{

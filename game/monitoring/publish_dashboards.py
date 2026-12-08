@@ -67,7 +67,10 @@ def read_dashboards(directory=DASHBOARDS):
                 raise ValueError(f"Expected the existing dashboard UID {expected_uid!r}")
             if not dashboard["title"].strip() or not isinstance(dashboard["panels"], list) or not dashboard["panels"]:
                 raise ValueError("Expected a dashboard title and panels")
-            check_panels(dashboard["panels"], set())
+            ids = set()
+            check_panels(dashboard["panels"], ids)
+            if len(ids) > 48:
+                raise ValueError("Dashboard exceeds the provisioner's 48-panel limit including rows")
         except (ValueError, KeyError, TypeError, AttributeError) as error:
             raise ValueError(f"{filename}: {error}") from error
         files[filename] = source

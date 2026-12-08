@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Prometheus and Grafana · December 7, 2026
+
+- All 2,438 game tests, the build, static checks, five dashboard publisher tests and the home provisioner's validation passed. [Telemetry checks](tests/server/gameTelemetry.test.ts) covered real Bun exports, a read-only board on a replica with older rules, cache reuse, incremental recovery, rollback and first results. The local save check found 28 unchanged, 22 refreshed and zero blocked. The restarted server on port 4310 matched the built files and WebSocket hello.
+- Evaluated all 75 dashboard queries with a local Prometheus engine against 598 synthetic series and empty storage. Checked counter resets, a stale replica, single-release filtering and unique table cells. Live read-only queries returned resource samples for the game, proxy and database. The new Gameplay feed check detected the existing collector filter despite a healthy scrape.
+- Local Grafana 13.3.2 served both dashboards with synthetic Prometheus data. All 68 emulated layouts above passed checks for the changed panels, horizontal bounds, a filtered release and toggling the fallback legend. Separately, changed the release and followed both dashboard links with the selected time range in desktop Chromium and short landscape WebKit, including rotation in WebKit. Grafana logged six ResizeObserver warnings during the layout run. No physical device checks or production changes.
+
 ## Cold recovery under nested effects · December 7, 2026
 
 Ran [fuzz.ts](fuzz.ts) with `CHECK_CONTINUATIONS=1` and production settings. Each game uses sampled legal decks and compares a cold handoff at every decision against uninterrupted play. The playback check rotates Corp, Runner and omniscient perspectives between games and compares every exported board and move, including the terminal frame.

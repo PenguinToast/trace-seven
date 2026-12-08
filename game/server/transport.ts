@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { WebSocket, WebSocketServer } from 'ws'
 import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
 import { isAssetPath, securityHeaders, serveAsset } from './files.ts'
-import type { GameTelemetry } from './telemetry.ts'
+import type { CloseReason, GameTelemetry } from './telemetry.ts'
 
 // Keep the accounting itself bounded. Expired buckets are at the front;
 // active clients keep their budget even if they reconnect or open more tabs.
@@ -20,6 +20,31 @@ export function budget(burst: number, perSecond: number) {
     clients.delete(key)
     clients.set(key, { at: now, tokens: tokens - cost })
     return true
+  }
+}
+
+// A forced termination usually surfaces as 1006. Keep its cause until the
+// single close event, and never export the peer's free-form code or text.
+const forced = new WeakMap<WebSocket, CloseReason>()
+function terminate(ws: WebSocket, reason: CloseReason) {
+  if (ws.readyState === WebSocket.OPEN) forced.set(ws, reason)
+  ws.terminate()
+}
+function closeClass(code: number): CloseReason {
+  switch (code) {
+    case 1000:
+    case 1001:
+    case 1005: return 'normal'
+    case 1006: return 'abnormal'
+    case 1008: return 'policy'
+    case 1012: return 'restart'
+    case 1013: return 'retry'
+    case 4001: return 'session'
+    case 1002:
+    case 1003:
+    case 1007:
+    case 1009: return 'protocol'
+    default: return 'other'
   }
 }
 
@@ -54,7 +79,7 @@ export function send(ws: WebSocket, value: unknown) {
   if (!socketActive(ws)) return
   // One replay can be large. Don't retain more tapes for slow readers.
   if (size + ws.bufferedAmount > 40 * MiB || size + sending > 72 * MiB) {
-    ws.terminate()
+    terminate(ws, 'backpressure')
     return
   }
   sending += size
@@ -144,50 +169,60 @@ export async function listen(port: number, handlers: Handlers) {
   })
   server.on('upgrade', (req, socket, head) => {
     if (!accepting) {
+      handlers.telemetry.socketUpgrade('unavailable')
       socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
       return
     }
     const origin = accountOrigin(req)
     if (req.url !== '/' || !origin || req.headers.origin !== origin) {
+      handlers.telemetry.socketUpgrade('origin')
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return
     }
     const address = clientAddress(req)
     // Limit the cost of new handshakes without counting established players
     // against other players on this pod or sharing the same network.
-    if (awaitingHello.size >= 16 || !upgrades(address)) {
+    const full = awaitingHello.size >= 16
+    if (full || !upgrades(address)) {
+      handlers.telemetry.socketUpgrade(full ? 'capacity' : 'rate_limit')
       socket.end('HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return
     }
-    sockets.handleUpgrade(req, socket, head, ws => accept(ws, req, address))
+    // Leave ws in charge of malformed handshakes and its HTTP error response.
+    const failed = () => handlers.telemetry.socketUpgrade('protocol')
+    socket.once('close', failed)
+    sockets.handleUpgrade(req, socket, head, ws => {
+      socket.off('close', failed)
+      accept(ws, req, address)
+    })
   })
 
   let queued = 0
   function accept(ws: WebSocket, req: IncomingMessage, address: string) {
-    handlers.telemetry.socketOpened()
+    handlers.telemetry.socketUpgrade('accepted')
     awaitingHello.add(ws)
     let pending = 0
     let alive = true
     const hello = setTimeout(() => {
-      if (!handlers.authenticated(ws)) ws.terminate()
+      if (!handlers.authenticated(ws)) terminate(ws, 'hello_timeout')
     }, 10000)
     const heartbeat = setInterval(() => {
-      if (!alive) return ws.terminate()
+      if (!alive) return terminate(ws, 'heartbeat_timeout')
       alive = false
       ws.ping()
     }, 30000)
     ws.on('pong', () => {
       // One reply to our own heartbeat is expected from each live socket.
       // Only unsolicited control frames consume the shared message budget.
-      if (alive && !messages(address)) return ws.terminate()
+      if (alive && !messages(address)) return terminate(ws, 'rate_limit')
       alive = true
     })
     ws.on('ping', () => {
-      if (!messages(address)) ws.terminate()
+      if (!messages(address)) terminate(ws, 'rate_limit')
     })
     ws.on('error', () => ws.terminate())
-    ws.on('close', () => {
-      handlers.telemetry.socketClosed()
+    ws.on('close', code => {
+      handlers.telemetry.socketClosed(forced.get(ws) ?? closeClass(code))
       clearTimeout(hello)
       clearInterval(heartbeat)
       awaitingHello.delete(ws)
@@ -195,7 +230,9 @@ export async function listen(port: number, handlers: Handlers) {
     })
     ws.on('message', (raw, binary) => {
       if (!accepting || ws.readyState !== WebSocket.OPEN) return
-      if (binary || pending >= 12 || queued >= 128 || !messages(address)) {
+      const full = pending >= 12 || queued >= 128
+      if (binary || full || !messages(address)) {
+        forced.set(ws, binary ? 'protocol' : full ? 'capacity' : 'rate_limit')
         ws.close(1008, 'Invalid or excessive requests')
         return
       }
@@ -235,7 +272,10 @@ export async function listen(port: number, handlers: Handlers) {
     await Promise.all([gameQueue, ...accountRequests])
     // Send replies for accepted moves before asking players to reconnect.
     const seatsClosed = new Promise<void>(resolve => sockets.close(() => resolve()))
-    for (const ws of sockets.clients) ws.close(1012, 'Server restarting')
+    for (const ws of sockets.clients) {
+      if (ws.readyState === WebSocket.OPEN) forced.set(ws, 'restart')
+      ws.close(1012, 'Server restarting')
+    }
     await Promise.all([closed, seatsClosed])
   }
 }
