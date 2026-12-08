@@ -40,6 +40,8 @@ export function restoreBoard(
   // sample or a timing decision. Every input to play has a named owner.
   const game: Game = Object.create(Game.prototype)
   links.loadCards(image.pieces)
+  links.index(image.root.turnChoices)
+  links.index(image.root.turnOrders)
   links.index(image.root.run)
   links.index(image.root.cascades)
   loadPosition(game, image.root, boards, links, match)

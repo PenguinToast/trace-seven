@@ -74,21 +74,26 @@ test('a v2 match stays on the old writer until backfill commits, even after olde
   assert.equal((await backfillPlayback(peer)).needsBackfill, 0)
 })
 
-async function interrupted(t: TestContext, print: 'tyr' | 'self_modifying_code') {
+async function interrupted(t: TestContext, print: 'tyr' | 'konjin' | 'self_modifying_code') {
   const { db, url } = await testDB(t)
   await db.query(gameSchema)
   const drain = await legacyWriter(t, db, url)
   const store = matchStore(db)
+  const ice = print === 'konjin' ? print : 'tyr'
   const m = await store.create({
     corp: { owner: 'c', name: 'Corp', ready: true, deck: {
-      ...decks['starter-corp'], cards: { tyr: 10, hedge_fund: 10 },
+      ...decks['starter-corp'], cards: { [ice]: 10, hedge_fund: 10 },
     } },
     runner: { owner: 'r', name: 'Runner', ready: true, deck: {
       ...decks['starter-runner'], cards: { mantle: 10, self_modifying_code: 10 },
     } },
   }, 'Interrupted cost', { level: 1, seed: 'payment-1' })
-  const end = print === 'tyr' ? ['run', 'rez', 'continue'] : ['play/self_modifying_code', 'funding', 'ability/self_modifying_code']
-  for (const cmd of ['keep', 'keep', 'play/hedge_fund', 'play/tyr', 'credit', 'end-turn', 'play/mantle', 'play/mantle', ...end]) {
+  const end = {
+    tyr: ['run', 'rez', 'continue'],
+    konjin: ['run', 'rez'],
+    self_modifying_code: ['play/self_modifying_code', 'funding', 'ability/self_modifying_code'],
+  }[print]
+  for (const cmd of ['keep', 'keep', 'play/hedge_fund', 'play/' + ice, 'credit', 'end-turn', 'play/mantle', 'play/mantle', ...end]) {
     const { frame } = await store.head(m)
     const side = frame.corp.decision
     const [kind, id] = cmd.split('/')
@@ -100,6 +105,33 @@ async function interrupted(t: TestContext, print: 'tyr' | 'self_modifying_code')
   const steps = async () => (await db.query<Step>('SELECT * FROM steps WHERE id=$1 ORDER BY rev', [m.id])).rows
   return { m, db, url, steps, store }
 }
+
+test('converting a sealed zero bid preserves seat privacy and resumes at the Runner bid', async t => {
+  const { m, db, steps, store } = await interrupted(t, 'konjin')
+  const bid = (await store.head(m)).frame.corp.actions.find(a => a.mode === 0)!
+  await store.move(m, 'corp', bid.key)
+  const before = (await store.head(m)).frame.runner
+  const legacy = await steps()
+  assert.ok(!isStored(legacy.at(-1)!.frame))
+  const playback = async (seat: 'corp' | 'runner') =>
+    (await store.playback({ ...m, winner: 'corp' }, seat, seat)).steps.at(-1)!.move
+  const actor = await playback('corp')
+  assert.equal(actor.kind, 'bid')
+  assert.equal(actor.credits, 0)
+  assert.deepEqual(await playback('runner'), { kind: 'private', actor: 'corp' })
+  assert.equal((await backfillPlayback(db, { apply: true })).updated, legacy.length)
+  assert.equal((await backfillPlayback(db, { apply: true })).updated, 0)
+  assert.deepEqual(await playback('corp'), actor)
+  assert.deepEqual(await playback('runner'), { kind: 'private', actor: 'corp' })
+  const cold = matchStore(db)
+  const game = await cold.get('matches', m.id)
+  const handoff = (await cold.displayHead(game)).frame.runner
+  assert.deepEqual(handoff.actions, before.actions)
+  await cold.move(game, 'runner', handoff.actions.find(a => a.mode === 1)!.key)
+  const after = (await cold.head(game)).frame.runner
+  assert.deepEqual(after.events?.flatMap(e => e.kind === 'psi' ? [[e.corp, e.runner]] : []), [[0, 1]])
+  assert.equal(after.runner.credits, before.runner.credits - 1)
+})
 
 test('cold conversion and preflight allow a rewind into Týr after the game ends', async t => {
   const { m, db, url, steps, store } = await interrupted(t, 'tyr')

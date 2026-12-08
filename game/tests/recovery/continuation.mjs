@@ -27,7 +27,7 @@ function match({ seed, lists, job, intel, spectators }) {
     heist: job && { job }, setup: { heistIntel: intel }, room: spectators, spectators }
 }
 
-function decision(item) {
+export function decision(item) {
   let base
   for (const [rev, bytes] of item.frames.entries()) {
     const stored = readStored(Buffer.from(bytes, 'base64'))

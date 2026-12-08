@@ -1,6 +1,6 @@
 import { cards } from '../catalog.ts'
 import { raidChoices } from '../heist/playback.ts'
-import { printedMode } from './cards/modeLabels.ts'
+import { printedMode, recordedMode } from './cards/modeLabels.ts'
 import type { Action, Face, MovePlan, Side, View } from '../types.ts'
 import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, iceKinds, pumpCounters, stealthChanges } from './gameplayMessages.ts'
@@ -97,7 +97,9 @@ function visible(view: View, key?: string, id?: string): CardRef {
       for (const [i, face] of site[zone].entries()) {
         const card = find(face)
         if (card?.id) return { id: card.id, uid: card.uid }
-        if (face.uid === key) return { server: site.id, zone, position: i + 1 }
+        // A private reveal identifies the print for this decision only.
+        // The server slot still conceals the physical copy on the board.
+        if (face.uid === key) return id ? { id } : { server: site.id, zone, position: i + 1 }
       }
     }
     for (const p of [view.corp, view.runner]) {
@@ -207,7 +209,7 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   const value = typeof a.mode === 'string' && /^\d{1,6}$/.test(a.mode) ? Number(a.mode) : a.mode ?? choice
   return { kind: 'choice', actor, source, purpose: a.pickPurpose, answer: a.answer,
     server: destination ?? (server(value) ? value : a.pickPurpose === 'access' ? view.run?.server : undefined),
-    mode: mode(value) && !server(value) ? value : undefined, amount: count(value) ? value : undefined, ...quote }
+    mode: mode(value) && !server(value) ? recordedMode(view, value) : undefined, amount: count(value) ? value : undefined, ...quote }
 }
 
 function destination(id: string): Message {

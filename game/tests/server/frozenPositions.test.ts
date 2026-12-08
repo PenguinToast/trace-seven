@@ -4,7 +4,11 @@ import { readFileSync } from 'node:fs'
 import { brotliDecompressSync } from 'node:zlib'
 import { catalog } from '../../engine/effects.ts'
 import { selectionKey } from '../../engine/decisionIdentity.ts'
-import { coverage, inventory, observe, rejectInvalidChildren } from '../recovery/continuation.mjs'
+import { english } from '../../engine/messages.ts'
+import { moveMessage, playedMove } from '../../engine/playbackMove.ts'
+import { visibleMove } from '../../engine/playback.ts'
+import { historicalMove } from '../../server/historicalMove.ts'
+import { coverage, decision, inventory, observe, rejectInvalidChildren } from '../recovery/continuation.mjs'
 
 // Only successor deltas use today's writer. Each starting position comes
 // from reviewed release bytes, independently of any earlier answer here.
@@ -82,3 +86,39 @@ for (const [title, indices] of Object.entries({
     test(title + ' ' + (offset + 1) + '–' + (offset + chunk.length), () => chunk.forEach(verify))
   }
 }
+
+test('live and historical choices use the private reveal without tracking a facedown copy', () => {
+  for (const [id, option, mode, caption] of [
+    ['nightmare_archive/negative-point-or-core-damage', 'score', 'score', 'Nightmare Archive · Add to score area · −1 point'],
+    ['nightmare_archive/negative-point-or-core-damage', 'damage', 'damage', 'Nightmare Archive · Suffer 1 core damage'],
+    ['business_as_usual/advance-or-clear-virus-counters', 'remove-virus', 'remove-virus-none',
+      'Business As Usual · Remove virus counters (none on the board)'],
+  ]) {
+    const game = decision(samples[cases.findIndex(row => row.ids[0] === id)])
+    const frame = game.frame(false), actor = game.actingSeat, menu = game.menu()
+    const view = frame[actor], index = view.actions.findIndex(a => a.mode === option)
+    const action = view.actions[index], key = action.key
+    action.label = 'An obsolete translation'
+    delete action.labelMessage
+    const move = playedMove(view, key, {}, actor, game.playbackMode(actor, key))
+    assert.ok(move.kind === 'choice' && move.mode === mode)
+    assert.equal(english(moveMessage(move)), caption)
+    const input = { choice: menu[index], route: [] }
+    assert.deepEqual(historicalMove({ frame, menu },
+      { rev: 1, side: actor, key: JSON.stringify({ key, input }), label: null }), move)
+    assert.deepEqual(visibleMove(move, actor === 'corp' ? 'runner' : 'corp'), { kind: 'private', actor })
+    if (option === 'remove-virus') {
+      const host = view.servers.flatMap(site => site.root)[0] ?? view.rig[0]
+      host.hosted = [{ uid: 'installed', hostedState: 'installed', counters: { virus: 1 } }]
+      assert.equal(english(moveMessage(playedMove(view, key))), 'Business As Usual · Remove all virus counters from 1 card')
+    } else {
+      assert.deepEqual(move.source, { id: 'nightmare_archive' })
+      const focus = view.focus!
+      assert.ok(focus.facedown)
+      delete focus.id
+      const hidden = playedMove(view, key)
+      assert.ok(hidden.kind === 'choice')
+      assert.deepEqual(hidden.source, { server: 'remote2', zone: 'root', position: 1 })
+    }
+  }
+})

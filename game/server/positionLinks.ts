@@ -114,12 +114,19 @@ export class PositionLinks {
   readonly marks: Codec<{ $installation: string } | { retired: Record<string, number> }> = {
     write: marks => {
       const key = this.installations.get(marks)
-      return key ? { $installation: key } : { retired: flags.write(marks) }
+      if (key) return { $installation: key }
+      // After uninstall, multiple declarations and the encounter can
+      // still refer to the same installation. Keep that ownership link.
+      flags.write(marks)
+      return { retired: this.write(marks) }
     },
     read: value => {
       record(value)
       expect(Object.keys(value).length === 1, 'installation')
-      return value.retired ? flags.read(value.retired) : this.piece.read(value.$installation).marks
+      if (!value.retired) return this.piece.read(value.$installation).marks
+      const marks = this.read(value.retired)
+      flags.read(marks)
+      return marks
     },
   }
 

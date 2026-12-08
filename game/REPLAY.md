@@ -90,7 +90,7 @@ Here is the resolution and part of the root from the [Konjin test](tests/server/
 }
 ```
 
-Only the Corp has committed, so the Runner bids next. The row stores the number once in its move and a private `{"$bid":"corp"}` reference in the delta. The [archive adapter](server/committedBid.ts) expands the reference before checking the position hash. The Runner’s view keeps that commitment private. Zero is a committed bid. An absent Corp bid means the Corp is still choosing.
+Only the Corp has committed, so the Runner bids next. The move records `credits: 1` for authorized playback. The open contest separately records `corp: 1` in its private state. Both values are plain numbers. Reading the delta never requires interpreting the move. Across the seven frozen bid rows, ordinary numbers also compressed slightly better than cross-references. The Runner’s view keeps that commitment private. Zero is a committed bid. An absent Corp bid means the Corp is still choosing.
 
 Once both sides commit, the [psi contest](engine/cards/shared/events.ts) owns the amounts and identifies the payer. A funding choice means that player still owes the bid. A payment reaction means the credits have already left their accounts. Split funding stores only the assignments and remaining sources. Both psi and trace derive the amount, side and purpose from the enclosing contest. A nested contest owns its own bids, so closing it requires no transfer back to its parent.
 
@@ -113,7 +113,7 @@ This is the complete resolution in the [Humanoid Resources test](tests/server/pr
 
 The direct install succeeded before its reactions began. A Teia owns any extra install. Once that reaction settles, the [Humanoid Resources rule](engine/cards/elevation/asset.ts) checks its own count and offers the second install. Declining ends the installs. The rule then offers an operation. Those future choices come from the installed card text and implementation. The position contains no list of later operations, return addresses, menus or suspended iterators.
 
-The [engine](engine/effects.ts) executes these rules synchronously until the next decision or terminal result. When a child completes, the innermost active domain rule uses its own progress to settle. Any new interruption must resolve first. Shared mutable values use local ownership links only when more than one record needs the same value. The checked-in [contracts](server/progressContracts.json) describe the allowed data shapes. They contain no executable rules.
+The [engine](engine/effects.ts) executes these rules synchronously until the next decision or terminal result. When a child completes, the innermost active domain rule uses its own progress to settle. Any new interruption must resolve first. Shared mutable values use local ownership links only when more than one record needs the same value. If an encounter and a lingering effect refer to the same installation after the ice is trashed, they still share that retired installation. A later install of that card has a new identity. The checked-in [contracts](server/progressContracts.json) describe the allowed data shapes. They contain no executable rules.
 
 The database payload and portable download each use version 3. The private engine image has a separate schema. The [match version](version.ts) retains its schema 4 prefix and build ID until legacy conversion and rollout are complete.
 
@@ -139,7 +139,7 @@ A helper refactor can split or inline a function without changing the position. 
 
 From the game directory, run `./with-bun npm run check:saves` against the checkout database, or supply `DATABASE_URL` for a restored copy. The [preflight](server/checkSaves.ts) reads small batches in read-only transactions, checks the live head and each eligible rewind ancestor, including those of finished games, and reports counts of unchanged, refreshed and blocked games. Use the candidate's release number for a numbered deployment. Exit 1 means at least one game is blocked. Exit 2 means the check could not run. This is an explicit check, separate from server startup.
 
-Run `CHECK_CONTINUATIONS=1 BOT=hard MANUAL=1 ./with-bun bun --no-env-file fuzz.ts 20 301` to restore through the production codec at every decision and compare with uninterrupted play. Omit `BOT` and `MANUAL` for randomized choices and automatic payments.
+Run `CHECK_CONTINUATIONS=1 BOT=hard MANUAL=1 ./with-bun bun --no-env-file fuzz.ts 20 301` to restore through the production codec at every decision and compare with uninterrupted play. The same check writes the actual play at each revision, including the terminal move. It exports and reopens the recorded board deltas, then compares every move and board against uninterrupted play. Seeds rotate through Corp, Runner and omniscient views. Omit `BOT` and `MANUAL` for randomized choices and automatic payments.
 
 To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trusted prior game directory and run `./with-bun node --experimental-strip-types fuzz.ts 200 1`. This [sampler](fuzz.ts) compares both schema 4 engines’ private digests, moves, menus and views. It also replays every twentieth game with reversed menus and checks every decision. Review intentional differences and exercise both sides of a changed rule in a focused test.
 
@@ -188,7 +188,7 @@ Match history shows 30 results per page, newest start first, with the match ID b
 
 The [archive reader](server/matchArchive.ts) checks the player's current row ownership and PostgreSQL row version on every request. It caches up to 8,192 seat-specific summaries per server process and fetches changed match rows in batches. The cache contains no private decks or frames. Search and sorting run on the server across that player's summaries, so cost can still grow with lifetime history. The browser receives only the requested page.
 
-[Replay descriptions](engine/playbackMove.ts) use the visible source, action kind and mode. For example, the same `tag` mode can give, take or remove a tag. The [card descriptions](engine/cards/modeLabels.ts) and [Heist descriptions](heist/playback.ts) contain presentation data only. Retain the labels for historical prints when retiring their executable rules. A hidden source cannot supply a private card-specific description.
+[Replay descriptions](engine/playbackMove.ts) use the visible source, action kind and mode. For example, the same `tag` mode can give, take or remove a tag. The [card descriptions](engine/cards/modeLabels.ts) and [Heist descriptions](heist/playback.ts) contain presentation data only. Retain the labels for historical prints when retiring their executable rules. A server slot normally identifies a hidden card. When the acting seat sees its print during access, the move can name the card without retaining its physical handle. Other seats still receive a private decision. For Business As Usual, the visible counters at the time of the choice distinguish a selection with no eligible target. Live recording and conversion use the same projection.
 
 ## Portable file format
 
@@ -220,7 +220,7 @@ When the server exports a selection or a trigger order, it preserves the whole r
 
 ### Production conversion scope · December 7, 2026
 
-The release candidate read small repeatable-read pages from production while play continued. All 22,547 retained frames across 322 games were compact v2. Another 751 step rows had already been pruned. One worker imported storage first (158 games and 11,339 frames). The other imported the migration first (164 games and 11,208 frames). The highest rules release in match metadata was 181.
+The release candidate read small repeatable-read pages from production while play continued. All 22,547 retained frames across 322 games were compact v2. Another 751 step rows had already been pruned. One worker imported storage first. The other imported the migration first. The highest rules release in match metadata was 181.
 
 | Match class | Games | Preflight |
 | --- | ---: | --- |
@@ -230,11 +230,13 @@ The release candidate read small repeatable-read pages from production while pla
 | Completed Heist | 15 | Playback |
 | Abandoned Heist | 1 | Playback |
 
-The candidate checked the original branches, applied the converter’s plan to in-memory copies, checked the resulting v3 branches and planned a second conversion. All 87 live heads and 20,398 eligible ancestors passed. No game was blocked or demoted to playback only. The second pass proposed zero updates. Encoded frames, input keys and decision labels totaled 77,647,940 bytes before conversion and 19,306,806 bytes afterward, a 75.1% reduction. This excludes database indexes, page overhead and write-ahead logs.
+The candidate checked the original branches, applied the converter’s plan to in-memory copies, checked the resulting v3 branches and planned a second conversion. All 87 live heads and 20,398 eligible ancestors passed. No game was blocked or demoted to playback only. The second pass proposed zero updates. Encoded frames, input keys and decision labels totaled 77,647,940 bytes before conversion and 19,304,392 bytes afterward, a 75.1% reduction. This excludes database indexes, page overhead and write-ahead logs.
 
 Before conversion, preflight found refreshed offers on 19 live and nine finished branches. After conversion, 141 of 303 playable branches would refresh keys at one or more decisions, including 109 finished games. Only 19 live heads would refresh, with no changes to the acting seat, choice identities or order. Of the 3,018 refreshed ancestors, 16 included changed choice sets. Fresh keys reject clicks on obsolete offers.
 
-After tightening the missing-source check, a second read-only scan found four pending psi decisions in one finished game. All four had physical sources. That game passed both preflights, conversion of all 133 frames and a repeat run. The scan contained no copied psi bids, retained off-branch or reported frames, pending split funding or multi-source damage prevention. Local tests cover those cases, legacy formats, rollback and intervening writes. No production writes or deployment occurred. The rolling scan did not exercise production locks. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
+All 204 moves with an explicitly revealed focus over a hidden server slot kept the visible print. These included three Nightmare Archive choices without a physical handle. All four Business As Usual offers had no viruses, but the Corp chose advancement each time. Four psi moves yielded two pending numeric commitments, both matching the move. No trace bids were recorded.
+
+Local tests cover choosing virus removal with no target, traces, nested console replacement, shared references to retired installations, copied psi games, split funding, damage prevention, reported forks, rollback and intervening writes. No production writes or deployment occurred. The rolling scan did not exercise production locks. For a rollout rehearsal, set `GAME_RELEASE_NUMBER` and `DATABASE_URL` on an isolated restored copy. Run the candidate preflight and dry run, apply there, then repeat both read checks. Require zero blocked, invalid, busy or outstanding rows before proceeding. Recheck the current corpus at rollout.
 
 ### Deployment order
 

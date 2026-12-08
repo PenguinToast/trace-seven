@@ -11,6 +11,7 @@ import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
 import { legacyMessage } from '../../engine/legacyMessages.ts'
 import { mappedReplayMessage } from '../../engine/replayPhraseMap.ts'
+import { moveMessage } from '../../engine/playbackMove.ts'
 import { translated } from '../../ui/i18n/messages.ts'
 import { language } from '../../ui/i18n/translator.ts'
 import { breakerPairs } from '../../ui/table/breakerPairs.ts'
@@ -24,6 +25,14 @@ for (const locale of translated) {
   test(locale + ' renders recovered historical replay wording from translated keys', () => {
     const pack = JSON.parse(readFileSync(new URL('../../data/languages/' + locale + '.json', import.meta.url), 'utf8'))
     const lang = language(locale, pack)
+    for (const [id, mode, label] of [
+      ['nightmare_archive', 'score', 'Add to score area · −1 point'],
+      ['nightmare_archive', 'damage', 'Suffer 1 core damage'],
+      ['business_as_usual', 'remove-virus-none', 'Remove virus counters (none on the board)'],
+    ]) {
+      const message = moveMessage({ kind: 'choice', actor: id === 'nightmare_archive' ? 'runner' : 'corp', source: { id }, mode })
+      assert.ok(lang.translate(message).endsWith(' · ' + pack[label]), id + ' ' + mode)
+    }
     const move = mappedReplayMessage(msg('@legacy', 'Mulligan'), 'caption')
     assert.ok(lang.hasKey('Mulligan'))
     assert.deepEqual(move, msg('Mulligan'))
