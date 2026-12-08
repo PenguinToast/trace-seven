@@ -1,7 +1,7 @@
 import type { Action, Face, Player, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { decisionMessage } from '../../decisionLabels.ts'
-import { cardName, english, joinMessages, mentionsCard, msg, named, type Message } from '../../engine/messages.ts'
+import { cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
 import { isCardPick } from './board.ts'
@@ -70,7 +70,8 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     }
     const short = shortLabel(a)
     const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&
-      !mentionsCard(a.labelMessage, cards[a.id].title) ? cardName(cards[a.id]) : undefined
+      !cardMention(a.labelMessage, cards[a.id])
+      ? a.card === owner.identity.uid ? titleMessage(owner.identity) : cardName(cards[a.id]) : undefined
     const move = a.dynamic === 'auto-pump-and-break'
       ? line(msg('Break all'), !!priceLabel(a) && msg('{0}', priceLabel(a))) : short ?? decisionMessage(v, a)
     const cost = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? clicks(a.clickCost) : undefined

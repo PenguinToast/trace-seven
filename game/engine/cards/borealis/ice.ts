@@ -189,7 +189,7 @@ const hakarlDerezTarget = ask({ card: 'hakarl_1_0', choose: 'card-to-derez-for-b
       blocked.add('bioroid')
       const effect = 'The Runner can’t use paid abilities printed on bioroid ice this turn.'
       turnChoice(g, p, { rule: 'bioroidLock' })
-      g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title), L.msg(effect)))
+      g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q) }), L.card(p), L.msg(effect)))
       yield* g.emit('derez', q)
     }
   })
@@ -245,8 +245,8 @@ const hafrunBlockProgramTarget = ask({ card: 'hafrun', choose: 'card-to-prevent-
     if (q) {
       g.run!.flags['noBreak' + q.uid] = 1
       runChoice(g, p, { card: q, rule: 'breakLock' })
-      const target = publicCard(q) ? L.card(q.card.title) : L.msg('A facedown card')
-      g.log(L.source(p.card.title, target, L.msg('Can’t break subroutines this run')))
+      const target = publicCard(q) ? L.card(q) : L.msg('A facedown card')
+      g.log(L.source(p, target, L.msg('Can’t break subroutines this run')))
     }
   })
 
@@ -282,7 +282,7 @@ const klevetnikMuteTarget = ask({ card: 'klevetnik', choose: 'resource-to-blank'
         card: t, rule: 'mute', turn: g.turn + 1,
       }, t.marks.muted)
       g.log(L.line(t.owner, 'other', L.text('{card} loses its abilities until the end of the next Corp turn',
-        { card: L.card(t.card.title) }), L.card(p.card.title)))
+        { card: L.card(t) }), L.card(p)))
     }
   })
 
@@ -292,7 +292,7 @@ const tsarevnaRestrictBreaksConfirm = ask({ card: 'unsmiling_tsarevna', choose: 
     if (answer) {
       g.gain('runner', 2)
       g.run!.flags['printedLimit:' + p.uid] = 1
-      g.log(L.source(p.card.title, L.text('Runner can break only {n} printed subroutine per encounter this run', { n: 1 })))
+      g.log(L.source(p, L.text('Runner can break only {n} printed subroutine per encounter this run', { n: 1 })))
     }
   })
 
@@ -337,12 +337,12 @@ const vasilisaRule = cardRule('vasilisa', function* ({ g, p, target }: { g: Game
 
 const stavkaRule = cardRule('stavka', function* ({ g, p }: CardContext): Flow {
     strengthen(g, p, 5)
-    if (duringRun(g)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run', { card: L.card(p.card.title), n: 5 })))
+    if (duringRun(g)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run', { card: L.card(p), n: 5 })))
   }, { owns: child => child.trash })
 
 const anvilRule = cardRule('anvil', function* ({ g, p }: CardContext): Flow {
     g.run!.boosts['printedLimit:' + p.uid] = 0
-    g.log(L.source(p.card.title, L.msg('Runner can’t break printed subroutines this encounter')))
+    g.log(L.source(p, L.msg('Runner can’t break printed subroutines this encounter')))
   }, child => child.trash)
 
 const removeAdvancementConfirm = ask({ card: 'mestnichestvo', choose: 'spend-advancement-to-drain-credits' },
@@ -350,6 +350,6 @@ const removeAdvancementConfirm = ask({ card: 'mestnichestvo', choose: 'spend-adv
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     counter(p, 'advancement', -1)
-    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: -1 }, L.corp(L.text('Corp removes {counter}', { counter: L.counter(1, 'advancement') }), L.card(p.card.title)))
+    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: -1 }, L.corp(L.text('Corp removes {counter}', { counter: L.counter(1, 'advancement') }), L.card(p)))
     yield* loss(3)(g, p)
   })

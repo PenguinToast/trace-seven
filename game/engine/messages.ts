@@ -1,14 +1,23 @@
-import { cardReference } from '../catalog.ts'
+import { cardReference, type Card } from '../catalog.ts'
 import { english, msg, named, type Message } from './messageFormat.ts'
 
-export { cardName, cardReference, type CardTitle } from '../catalog.ts'
+export { activePrint, cardAlias, cardName, cardReference, type NamedCard, type CardTitle } from '../catalog.ts'
 export { english, msg, named, type Message } from './messageFormat.ts'
 
-export function mentionsCard(message: Message | undefined, title: string): boolean {
-  if (!message?.args) return false
-  if (message.key === '@card') return message.args[0] === title
-  return Object.values(message.args).some(value => typeof value === 'object' && mentionsCard(value, title))
+// Reuse the printed face disclosed in the original event, even after a flip.
+export function cardMention(message: Message | undefined, card: Card): Message | undefined {
+  if (!message?.args) return
+  if (message.key === '@card') {
+    const { id, 0: title } = message.args
+    if (id !== undefined ? id === card.id : title === card.title || card.faces.some(f => f.title === title)) return message
+    return
+  }
+  for (const arg of Object.values(message.args)) {
+    const found = typeof arg === 'object' && cardMention(arg, card)
+    if (found) return found
+  }
 }
+
 export function serverName(label: string) {
   return label.startsWith('Server ') ? named('Server {n}', { n: label.slice(7) }) : msg(label)
 }
@@ -26,25 +35,67 @@ export function appendLabel(option: { label: string; labelMessage?: Message }, p
   Object.assign(option, labeled(joinMessages([option.labelMessage, part], separator)))
 }
 
-// Check imported data before recursion or interpolation. A slot may occur
-// only as often as it does in the source, so nesting cannot amplify input.
-export function validMessageData(value: unknown): value is Message {
+// Read only the fields we understand. Message envelopes and named card
+// metadata can grow. Template arguments and positional slots are exact:
+// dropping one could change the caption, including which card it identifies.
+// Return the input unchanged when it already satisfies the writer's schema.
+export function readMessageData(value: unknown): Message | undefined {
   let remaining = 2048
-  function valid(value: unknown, depth: number): value is Message {
-    if (!value || typeof value !== 'object' || Array.isArray(value) || depth > 24 || --remaining < 0) return false
-    const { key, args } = value as Message
-    if (typeof key !== 'string' || Object.keys(value).some(k => k !== 'key' && k !== 'args')) return false
-    if (args === undefined) return !key.startsWith('@') && !/\{\w+\}/.test(key)
-    if (!args || typeof args !== 'object' || Array.isArray(args)) return false
+  function read(value: unknown, depth: number): Message | undefined {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || depth > 24 || --remaining < 0) return
+    const input = value as Message
+    const { key, args } = input
+    if (typeof key !== 'string') return
+    const extra = Object.keys(input).some(k => k !== 'key' && k !== 'args')
+    if (args === undefined) {
+      if (!key.startsWith('@') && !/\{\w+\}/.test(key)) return extra ? { key } : input
+      return
+    }
+    if (!args || typeof args !== 'object' || Array.isArray(args)) return
+    let clean = args
     const keys = Object.keys(args)
-    if (key === '@card' && Object.hasOwn(args, 'id'))
-      return keys.every(k => k === '0' || k === 'id' || k === 'face') && !!cardReference(value as Message)
-    if (key === '@card' || key === '@legacy') return keys.length === 1 && typeof args[0] === 'string'
-    if (key === '@join') return typeof args.separator === 'string' && args.separator.length <= 16 &&
-      keys.filter(k => k !== 'separator').every((k, i) => k === String(i) && valid(args[k], depth + 1))
-    const slots = Array.from(key.matchAll(/\{(\w+)\}/g), m => m[1])
-    return !key.startsWith('@') && slots.length === keys.length && new Set(slots).size === keys.length &&
-      slots.every(k => Object.hasOwn(args, k) && (typeof args[k] === 'string' || Number.isFinite(args[k]) || valid(args[k], depth + 1)))
+    if (key === '@card') {
+      if (typeof args[0] !== 'string' || (Object.hasOwn(args, 'id') ? !cardReference(input) : Object.hasOwn(args, 'face'))) return
+      for (const k of keys) {
+        if (k === '0' || k === 'id' || k === 'face') continue
+        if (/^\d+$/.test(k)) return
+        if (clean === args) clean = { ...args }
+        delete clean[k]
+      }
+    } else if (key === '@legacy') {
+      if (keys.length !== 1 || typeof args[0] !== 'string') return
+    } else {
+      const join = key === '@join'
+      if (join) {
+        if (typeof args.separator !== 'string' || args.separator.length > 16 ||
+            !keys.filter(k => k !== 'separator').every((k, i) => k === String(i))) return
+      } else {
+        const slots = Array.from(key.matchAll(/\{(\w+)\}/g), m => m[1])
+        if (key.startsWith('@') || slots.length !== keys.length || new Set(slots).size !== keys.length ||
+            !slots.every(k => Object.hasOwn(args, k))) return
+      }
+      for (const k of keys) {
+        const slot = args[k]
+        if (join ? k === 'separator' : typeof slot === 'string' || Number.isFinite(slot)) continue
+        const part = read(slot, depth + 1)
+        if (!part) return
+        if (part !== slot) {
+          if (clean === args) clean = { ...args }
+          clean[k] = part
+        }
+      }
+    }
+    return extra || clean !== args ? { key, args: clean } : input
   }
-  return valid(value, 0)
+  return read(value, 0)
+}
+
+export function validMessageData(value: unknown): value is Message {
+  return value !== undefined && readMessageData(value) === value
+}
+
+export function recordedMessage(value: unknown): Message {
+  const message = readMessageData(value)
+  if (!message) throw Error('Invalid recorded message')
+  return message
 }

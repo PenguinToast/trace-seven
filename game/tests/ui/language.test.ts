@@ -11,7 +11,7 @@ import { artworkFor } from '../../ui/cards/artwork.ts'
 import { identityName } from '../../ui/cards/names.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
-import { cardName, msg } from '../../engine/messages.ts'
+import { cardAlias, cardName, msg } from '../../engine/messages.ts'
 import { language as createLanguage, type Catalog } from '../../ui/i18n/translator.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
@@ -64,6 +64,7 @@ test('Recorded amounts, spoken symbols and puzzle costs agree on the numeric for
     const message = changeClicks('corp', n)
     const log = displayLog({ kind: 'economy', message, raw: '' }, ru)
     assert.equal(ru.quantity(n, 'click'), expected)
+    assert.equal(ru.inline('{n} clicks', { n }).join(''), expected)
     assert.equal(ru.text(n + '[click]'), expected)
     assert.equal(log.find(p => p.kind === 'clicks')?.text, expected)
     assert.equal(log.map(p => p.text).join(''), ru.translate(message))
@@ -178,7 +179,7 @@ test('A visible design wins over legacy Heist title lookup for both text and car
     assert.deepEqual(ja.parts(message, systems), [expected])
     assert.equal(ja.translate(message), expected.text)
   }
-  assert.equal(ja.parts(cardName('Afterimage'), systems)[0].id, upgrade.id)
+  assert.equal(ja.parts(cardAlias('Afterimage'), systems)[0].id, upgrade.id)
 })
 
 test('The inspector keeps the printed name but identifies updated translations of older rules', () => {
@@ -216,8 +217,8 @@ test('Localized stock covers System Gateway in each language and resolves altern
 test('Only known action slots are translated and localized words cannot become legacy credit symbols', () => {
   const { translate, t, title } = pack('fr')
   assert.equal(title({}), 'Face cachée')
-  assert.equal(translate(msg('Access {0}', cardName('End of the Line'))), 'Accès Terminus')
-  assert.equal(translate(msg('Play {0}', cardName('Hedge Fund'))), "Jouer Fonds d'Investissement")
+  assert.equal(translate(msg('Access {0}', cardAlias('End of the Line'))), 'Accès Terminus')
+  assert.equal(translate(msg('Play {0}', cardAlias('Hedge Fund'))), "Jouer Fonds d'Investissement")
   assert.equal(t('Play Hedge Fund 5₡'), 'Play Hedge Fund 5₡')
   assert.equal(translate(msg('@legacy', 'Play Hedge Fund 5₡')), 'Play Hedge Fund 5₡')
   assert.equal(text('+1 crédit · 2 crèdits · 3 cr'), '+1 crédit · 2 crèdits · 3 credits')

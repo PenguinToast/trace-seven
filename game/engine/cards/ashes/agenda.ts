@@ -39,7 +39,7 @@ export const agendaCards: Record<string, Definition> = {
     interrupted: (_, child) => !child.install,
     score: function* (g, p) {
       const top = g.corp.deck.slice(0, 5)
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top.map((t) => t.card.title), ' / ')), 'corp')
+      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top, ' / ')), 'corp')
       return yield* architectInstallFreeTarget({ g, p })
     },
   },
@@ -233,7 +233,7 @@ const yagiChooseReplacementTarget = ask({ card: 'project_yagi_uda', choose: 'car
   })
 
 const sdsPayStealCostTarget = ask({ card: 'sds_drone_deployment', choose: 'program-as-steal-cost' },
-  ({ g, p }: CardContext) => g.pick('runner', msg('Trash 1 installed program to steal {0}', cardName(p.card.title)), programs(g), false, p, { purpose: 'trash' }),
+  ({ g, p }: CardContext) => g.pick('runner', msg('Trash 1 installed program to steal {0}', cardName(p)), programs(g), false, p, { purpose: 'trash' }),
   function* ({ g }, answer): Flow {
     yield* g.trash(answer!)
   })
@@ -263,7 +263,7 @@ const yagiSwapCardsTarget = ask({ card: 'project_yagi_uda', choose: 'replacement
     const slot = outgoing.card.type === 'ice' ? msg('ice {0}', site.ice.indexOf(outgoing) + 1) : msg('root {0}', site.root.indexOf(outgoing) + 1)
     return g.pick('corp', msg('Choose a replacement from HQ'), replacements(g, outgoing), false, p, {
       verb: 'Swap in',
-      hint: msg('Replace {0} in {1} · {2}.', cardName(outgoing.card.title), serverName(site.label), slot),
+      hint: msg('Replace {0} in {1} · {2}.', cardName(outgoing), serverName(site.label), slot),
     })
   },
   function* ({ g, p, outgoing, site }, answer): Flow {
@@ -291,7 +291,7 @@ const yagiJackOutConfirm = ask({ card: 'project_yagi_uda', choose: 'jack-out' },
   })
 
 const divestTrustConfirm = ask({ card: 'divested_trust', choose: 'forfeit-agenda' },
-  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('corp', msg('Forfeit Divested Trust to recover {0}?', cardName(t.card.title)), p, 'forfeit'),
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('corp', msg('Forfeit Divested Trust to recover {0}?', cardName(t)), p, 'forfeit'),
   function* (data, accepted): Flow {
     if (accepted) return yield* divestedTrustRule.resolve(data, forfeit(data.g, data.p))
   })

@@ -1,4 +1,5 @@
-import { motionCard, motionText } from './motionText.ts'
+import { cardAlias } from '../../engine/messages.ts'
+import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import { identityName } from '../cards/names.ts'
 import type { statusChange } from './changeSummary.ts'
@@ -83,7 +84,7 @@ export function animateStatus({ layer, moves }: { layer: HTMLElement; moves: Ani
     if (change.source) {
       const name = document.createElement('span')
       const { source, sourceMessage, identity } = change.source
-      const title = sourceMessage ? motionText(sourceMessage) : motionCard(source)
+      const title = motionText(sourceMessage ?? cardAlias(source))
       name.textContent = identity ? identityName(title, source) : title
       badge.append(name)
     }

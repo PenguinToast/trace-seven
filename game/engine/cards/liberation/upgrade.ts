@@ -154,7 +154,7 @@ const angeliqueGarzaCorreaRule = cardRule('angelique_garza_correa', ({ g, p }: C
 const brasiliaGovernmentGridOnRezTarget = ask({ card: 'brasilia_government_grid', choose: 'derez-to-strengthen-ice' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.pick(
     C,
-    msg('Derez another ice to give {0} +3 strength for this run?', cardName(t!.card.title)),
+    msg('Derez another ice to give {0} +3 strength for this run?', cardName(t!)),
     otherRezzedIce(g, t),
     true,
     p,
@@ -197,7 +197,7 @@ const brasiliaGovernmentGridRule = cardRule('brasilia_government_grid', function
     g.run!.flags[key] = (g.run!.flags[key] ?? 0) + 3
     runChoice(g, p, { card: t, rule: 'strengthen' })
     if (publicCard(t)) g.log(L.line('corp', 'ice', L.text('{card} gains {n} strength this run',
-      { card: L.card(t.card.title), n: 3 }), publicCard(p) && L.card(p.card.title)))
+      { card: L.card(t), n: 3 }), publicCard(p) && L.card(p)))
   }, child => child.event === 'derez')
 
 const theHoloManRule = cardRule('the_holo_man', function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {

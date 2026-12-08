@@ -59,7 +59,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   const image = document.createElement('img')
   image.src = cardArt(cards[play.id].art)
   const title = document.createElement('strong')
-  title.textContent = motionCard(cards[play.id].title)
+  title.textContent = motionCard(cards[play.id])
   card.append(image)
   tile.append(card, title)
   table.append(tile)

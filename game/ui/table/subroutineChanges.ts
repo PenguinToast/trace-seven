@@ -1,11 +1,11 @@
 import { english, joinMessages, msg, type Message } from '../../engine/messages.ts'
 import type { Face } from '../../types.ts'
-import { title } from '../cards/names.ts'
+import { titleMessage } from '../cards/names.ts'
 
 type Rows = NonNullable<Face['subs']>
 export type SubroutineChange = {
-  ice: string
-  source?: string
+  ice: Message
+  source?: Message
   removed: { index: number; label: string; labelMessage: Message }[]
   incoming: number[]
   shifted: number[]
@@ -48,7 +48,7 @@ export function subroutineChange(before: Face, after: Face, expiring: boolean): 
   // Restoring the printed list after a run or encounter is routine.
   // Suppression can itself take away the final row and advance the run.
   if (expiring && (old || !next)) return
-  const source = old && !next ? title(old) : next && !old ? title(next) : undefined
+  const source = old && !next ? titleMessage(old) : next && !old ? titleMessage(next) : undefined
   const { removed, incoming, shifted } = align(before.subs, after.subs)
   const delta = after.subs.length - before.subs.length
   const count = delta ? Math.abs(delta) : incoming.length
@@ -60,7 +60,7 @@ export function subroutineChange(before: Face, after: Face, expiring: boolean): 
   const captionMessage = !delta ? msg('{0} changed', subs)
     : rewrites ? joinMessages([subs, msg('{0} changed', rewrites)]) : subs
   return {
-    ice: title(after), source, removed, incoming, shifted, caption: english(captionMessage), captionMessage,
+    ice: titleMessage(after), source, removed, incoming, shifted, caption: english(captionMessage), captionMessage,
     repeated: repeated?.label, repeatedMessage: repeated && (repeated.labelMessage ?? msg('@legacy', repeated.label)),
   }
 }

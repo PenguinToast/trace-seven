@@ -54,7 +54,7 @@ export type Site = { id: string; label: string; ice: Piece[]; root: Piece[] }
 export type ReturnContext = 'privateSwap' | 'hqSwap' | 'hostedShuffle'
 export type MoveContext = ReturnContext | 'draw' | 'trash' | 'shuffle'
 export type ShuffleBatch = { from: 'hand' | 'discard'; count: number }
-export type RevealOptions = { by?: string; capitalized?: boolean; hideOrigin?: boolean }
+export type RevealOptions = { by?: Piece; capitalized?: boolean; hideOrigin?: boolean }
 export type CostReason = 'trash' | 'expend' | 'avoidTag' | 'avoidCore' | 'giveTags' | 'removeClick' | 'gainClick' | 'shuffle'
 export type FundingOptions =
   | { purpose?: 'cost'; clicks?: number; reason?: CostReason; receipt?: 'included' }
@@ -237,9 +237,8 @@ export const choosePrint = { open:
     details?: Pick<PickDetails, 'fromTop' | 'progress' | 'group' | 'steps' | 'hint'>
   }): Decision => {
     const options: Option[] = prints.map((print) => {
-      const card = 'uid' in print ? print.card : print
-      const { id } = card
-      const option: Option = { kind: 'choice', ...labeled(cardName(card)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
+      const { id } = print
+      const option: Option = { kind: 'choice', ...labeled(cardName(print)), id, cardPick: true, [choiceValue]: 'uid' in print ? print.uid : id }
       if ('uid' in print) {
         if (details?.fromTop?.includes(print)) option.deckPosition = details.fromTop.indexOf(print) + 1
         else if (!details?.fromTop && !details?.group && (print.zone === 'hand' || print.zone === 'deck'))

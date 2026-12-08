@@ -3,6 +3,7 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { english, joinMessages, labeled, msg, type Message } from '../engine/messages.ts'
 import { boardDelta, type Board } from '../engine/playbackDelta.ts'
+import { readPlaybackMove } from '../engine/playbackMove.ts'
 import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
 import { expandArchive, recordingReader, readStored, type ArchiveBase } from './boardStorage.ts'
 import { decisionCaption } from './decisionCaptions.ts'
@@ -248,7 +249,7 @@ export function matchHistory(db: Client) {
         const saved = readStored(step.frame)
         check(d.rev === 0 ? d.parent === -1 : saved.base === d.parent, 'This recording is incomplete.')
         base = expandArchive(saved, d.rev, base)
-        const move = saved.playback
+        const move = readPlaybackMove(saved.playback)
         check(d.rev === 0 ? move.kind === 'opening'
           : move.kind !== 'opening' && move.actor === d.side, 'This recording is incomplete.')
         writer.append(move, () => {

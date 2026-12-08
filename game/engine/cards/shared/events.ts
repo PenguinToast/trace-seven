@@ -33,7 +33,7 @@ export const counter = (p: Piece, n: number, key: string) => {
 }
 
 export const remove = (g: Game, p: Piece) => {
-  g.removeFromGame(p, L.line(p.owner, 'other', L.text('{card} leaves the game', { card: L.card(p.card.title) })))
+  g.removeFromGame(p, L.line(p.owner, 'other', L.text('{card} leaves the game', { card: L.card(p) })))
 }
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
@@ -232,7 +232,7 @@ const psiGame = mechanic('psi', function* (data: PsiPayment): Flow {
   const effectMessage = corp === runner ? rule.match : rule.differ
   g.report(
     { kind: 'psi', id: p.id, uid: p.uid, corp, runner, effect: english(effectMessage), effectMessage },
-    L.source(p.card.title, L.msg(corp === runner ? 'Psi bids match' : 'Psi bids differ'),
+    L.source(p, L.msg(corp === runner ? 'Psi bids match' : 'Psi bids differ'),
       L.text('Corp {credits} / Runner {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
   return yield* rule.resolve({ g, p }, corp !== runner)
@@ -399,7 +399,7 @@ function* takeMode(order: ModeOrder, selected: number, automatic = false): Flow 
   const mode = available[selected]
   if (!mode) return
   const choice = choices[mode]
-  if (automatic) g.logSelection(p.owner, L.source(p.card.title, choice.labelMessage))
+  if (automatic) g.logSelection(p.owner, L.source(p, choice.labelMessage))
   // A reaction to the last mode must remain distinguishable from a
   // reaction to the same mode chosen first. Keep the actual choices.
   taken.push(mode)
@@ -464,7 +464,7 @@ export const advance = (amount: number): Effect =>
 
 export const actionChange = (g: Game, p: Piece, n: number) => {
   g.flags.nextClicks = (g.flags.nextClicks || 0) + n
-  g.log(L.lower(L.line(other(g.active), 'economy', L.changeClicks(other(g.active), n, true), L.card(p.card.title))))
+  g.log(L.lower(L.line(other(g.active), 'economy', L.changeClicks(other(g.active), n, true), L.card(p))))
 }
 
 export function* sabotage(g: Game, amount: number, detonating?: Piece): Flow {
@@ -539,7 +539,7 @@ export function* setAsideAccess(g: Game, n: number, secondAccess?: Piece): Flow 
     g.move(q, 'other')
     q.marks.setAsideRD = 1
   }
-  if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck' }, L.event(L.msg('Set aside faceup'), L.list(set.map(q => q.card.title))))
+  if (set.length) g.report({ kind: 'aside', side: set[0].owner, from: 'deck' }, L.event(L.msg('Set aside faceup'), L.list(set)))
   const data = { g, set, secondAccess }
   if (g.run?.flags.onlyAccess) return yield* offerSecond(data)
   return yield* firstSetAside(data)
@@ -710,7 +710,7 @@ const tracing = mechanic('trace', function* (data: ActiveTrace): Flow {
   const outcome = success ? L.msg('Trace successful') : strength === resistance ? L.join([L.msg('Tie'), L.msg('Runner evades')]) : L.msg('Runner evades')
   g.report(
     { kind: 'trace', ...trace, link: finalLink, corp, runner, success },
-    L.source(p.card.title, L.text('Trace {n} vs link {n2}', { n: strength, n2: resistance }), outcome,
+    L.source(p, L.text('Trace {n} vs link {n2}', { n: strength, n2: resistance }), outcome,
       L.text('Corp paid {credits} / Runner paid {credits2}', { credits: L.credits(corp), credits2: L.credits(runner) })),
   )
   if (success) return yield* traceRule(data.origin).success(g, p)

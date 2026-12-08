@@ -1,7 +1,7 @@
 // Migration boundary for historical, string-only transcripts. Never called
 // when recording a new match or rendering a structured log.
 import { cards } from '../catalog.ts'
-import { cardName, joinMessages, msg, named, type Message } from './messages.ts'
+import { cardAlias, joinMessages, msg, named, type Message } from './messages.ts'
 import { namedCard, validLog, type LogPart, type LogEvent, type StructuredLog } from './logMessages.ts'
 import { legacyMessage, recordedChoice } from './legacyMessages.ts'
 import { gainedTypes, iceKinds, primaryIceSets } from './gameplayMessages.ts'
@@ -163,12 +163,12 @@ function legacyClause(parts: LogPart[]): Message {
   for (let i = 0; i < parts.length; i++) {
     const part = parts[i]
     if (part.kind === 'card') {
-      const list = [cardName(part.text)]
+      const list = [cardAlias(part.text)]
       const separator = parts[i + 1]?.text
       if (separator === ', ' || separator === ' / ') {
         while (parts[i + 1]?.text === separator && parts[i + 2]?.kind === 'card') {
           i += 2
-          list.push(cardName(parts[i].text))
+          list.push(cardAlias(parts[i].text))
         }
       }
       key += slot('card', joinMessages(list, separator))

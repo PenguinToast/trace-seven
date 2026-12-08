@@ -313,14 +313,14 @@ const bankharMarkServerChoice = ask({ card: 'tsakhia_bankhar_gantulga', choose: 
     const s = g.servers[answer]
     if (s) {
       p.marks['bankhar:' + s.id] = g.serial
-      g.log(L.source('Bankhar', L.text('{server}', { server: L.server(s) })))
+      g.log(L.source(p, L.text('{server}', { server: L.server(s) })))
     }
   })
 
 const pudlatTakeHostedTarget = ask({ card: 'asmund_pudlat', choose: 'hosted-card-to-return-to-grip' },
   ({ g, p }: CardContext) => g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {
     verb: 'To grip', declineLabel: 'Leave hosted',
-    hint: g.hosted(p).length === 1 ? msg('Taking the last card trashes {0}.', cardName(p.card.title)) : undefined,
+    hint: g.hosted(p).length === 1 ? msg('Taking the last card trashes {0}.', cardName(p)) : undefined,
   }),
   function* ({ g, p }, q): Flow {
     if (q) g.move(q, 'hand')
@@ -359,10 +359,10 @@ function* findPudlatCard(g: Game, p: Piece, found: Piece[]): Flow {
 const hostPudlatCardsTarget = ask({ card: 'asmund_pudlat', choose: 'virus-or-weapon-to-host' },
   ({ g, p, found }: { g: Game; p: Piece; found: Piece[] }) => {
     const options = g.runner.deck.filter((t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !found.some((o) => o.id === t.id))
-    return g.pick(R, msg('Host a virus or weapon on {0}?', cardName(p.card.title)), options, true, undefined, {
+    return g.pick(R, msg('Host a virus or weapon on {0}?', cardName(p)), options, true, undefined, {
       purpose: 'host',
       declineLabel: found.length ? 'Keep 1' : 'Host none',
-      hint: found.length ? msg('Already chosen · {0}', cardName(found[0].card.title)) : msg('Choose up to 2 different titles. You can take 1 into your grip each turn.'),
+      hint: found.length ? msg('Already chosen · {0}', cardName(found[0])) : msg('Choose up to 2 different titles. You can take 1 into your grip each turn.'),
     })
   },
   function* ({ g, p, found }, selected?: Piece): Flow {

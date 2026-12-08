@@ -303,7 +303,7 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
     if (card.zone === 'installed' && list.some(o => o.card !== card && o.card.id === card.id)) {
       if (card.owner === 'corp') appendLabel(option, g.hiddenMessage(card))
       else if (card.host) {
-        const host = isVisible(d.side, card.host) ? cardName(card.host.card) : g.hiddenMessage(card.host)
+        const host = isVisible(d.side, card.host) ? cardName(card.host) : g.hiddenMessage(card.host)
         appendLabel(option, msg('on {0} · {1}', host, g.hosted(card.host).indexOf(card) + 1))
       } else {
         copies ??= rigCopies(g.rig.filter(p => !p.host))
@@ -312,7 +312,7 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
       }
     }
     if (grouped && target && list.some(o => o !== p && o.card === card) && isVisible(d.side, target))
-      appendLabel(option, cardName(target.card))
+      appendLabel(option, cardName(target))
     const hint = orderHint(g, p)
     if (hint === 'runnerDraw') draws++
     if (!grouped && option.trigger === 'turnStart' && typeof hint === 'object') {
@@ -334,18 +334,18 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
     const before = g.activeCards('runner').find(p => def(p).on?.beforeDraw &&
       def(p).couldReact?.beforeDraw?.(g, p, g.runner.identity))
     const text = before && def(before).orderText?.beforeDraw
-    if (before && text) Object.assign(d, hintFields(joinMessages([cardName(before.card), typeof text === 'function' ? text(g, before) : text])))
+    if (before && text) Object.assign(d, hintFields(joinMessages([cardName(before), typeof text === 'function' ? text(g, before) : text])))
   }
   if (d.options.every(a => a.trigger === 'wouldEndRun'))
     Object.assign(d, hintFields(list[0].target
-      ? msg('Only one can prevent this {0} effect.', cardName(list[0].target.card))
+      ? msg('Only one can prevent this {0} effect.', cardName(list[0].target))
       : msg('Only one can prevent this stop.')))
   return d
 }
 
 function reactionMenu(side: Side, list: Pending[]): Decision {
   const options = list.map(({ card, target, trigger, intrinsic }) => ({
-    ...action('choice', cardName(card.card), card), pickPurpose: 'order' as const,
+    ...action('choice', cardName(card), card), pickPurpose: 'order' as const,
     trigger, [sourcePiece]: card,
     [choiceValue]: JSON.stringify([intrinsic ? trigger : 'on/' + trigger, target?.uid]),
   }))

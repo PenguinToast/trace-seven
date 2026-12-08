@@ -1,4 +1,4 @@
-import { cardName, joinMessages, labeled, msg } from '../../engine/messages.ts'
+import { cardAlias, joinMessages, labeled, msg } from '../../engine/messages.ts'
 import type { StructuredLog } from '../../engine/logMessages.ts'
 import type { ChangeRow, ChangeStep } from './changeSummary.ts'
 
@@ -11,7 +11,7 @@ function details(row: ChangeRow): ChangeRow[] {
   // A legacy balance can still animate, but has no verified caption.
   if (row.captioned || row.standalone === 'legacy') return []
   if (!row.activations || row.activations.length < 2) return [row]
-  return [{ ...row, ...labeled(joinMessages([row.labelMessage ?? cardName(row.label), msg('Total paid')])) }]
+  return [{ ...row, ...labeled(joinMessages([row.labelMessage ?? cardAlias(row.label), msg('Total paid')])) }]
 }
 
 // Ordinals belong to the viewer. Work backwards from the same position for

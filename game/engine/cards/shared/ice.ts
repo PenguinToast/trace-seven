@@ -194,7 +194,7 @@ type CreditToll = IceSource & { n: number }
 export function payOr(card: string, ordinal: number, n: number, penalty: Penalty): Effect {
   const { effect, label } = penalties[penalty]
   const toll = ask({ card, choose: 'pay-ice-toll', ordinal },
-    ({ g, p, n }: CreditToll) => g.choose('runner', cardName(p.card.title), [
+    ({ g, p, n }: CreditToll) => g.choose('runner', cardName(p), [
       { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(n))), creditCost: n },
       { value: 'resolve', ...labeled(label), subEffect: effect.subEffect },
     ], p, 'mode'),
@@ -217,7 +217,7 @@ export const payEnd = (card: string, ordinal: number, n: number) => payOr(card, 
 export function spendOr(card: string, penalty: Penalty): Effect {
   const { effect, label } = penalties[penalty]
   const toll = ask({ card, choose: 'spend-clicks-on-ice' },
-    ({ g, p }: IceSource) => g.choose('runner', cardName(p.card.title), [
+    ({ g, p }: IceSource) => g.choose('runner', cardName(p), [
       { value: 'spend', ...labeled(msg('Spend 1 click')), clickCost: 1 },
       { value: 'resolve', ...labeled(label), subEffect: effect.subEffect },
     ], p, 'mode'),
@@ -316,7 +316,7 @@ function* expelHosted(data: Expel): Flow {
   const { g, p, hosted } = data
   const t = hosted.shift()
   if (t) return yield* expulsion.resolve(data, g.trash(t))
-  g.removeFromGame(p, L.event(L.text('Removed {card} from the game', { card: L.card(p.card.title) })))
+  g.removeFromGame(p, L.event(L.text('Removed {card} from the game', { card: L.card(p) })))
 }
 
 // CR 9.10.1. A run-long effect survives derezzing or blanking its

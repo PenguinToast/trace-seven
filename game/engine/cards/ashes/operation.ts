@@ -245,7 +245,7 @@ const gameOverRule = cardRule('game_over', function* (state: GameOverProgress): 
     case 'payment': {
       const { q, cost: _, ...payment } = state
       payment.spared.push(q)
-      const entry = prevented(payment.g, payment.p, L.text('Runner saved {card} for {credits}', { card: L.card(q.card.title), credits: L.credits(3) }), R)
+      const entry = prevented(payment.g, payment.p, L.text('Runner saved {card} for {credits}', { card: L.card(q), credits: L.credits(3) }), R)
       payment.g.claimPayment(entry)
       return yield* saveGameOverCards(payment)
     }
@@ -383,7 +383,7 @@ function* nameRunnerCard(g: Game, p: Piece): Flow {
 
 const completeImageName = reply(function* ({ g, p }: CardContext, { decision, index }: { decision: Decision; index: number }): Flow {
   const namedCard = decision.options[index].id!
-  g.log(L.corp(L.text('Corp names {card}', { card: L.card(cards[namedCard].title) })))
+  g.log(L.corp(L.text('Corp names {card}', { card: L.card(cards[namedCard]) })))
   return yield* completeImageRule.resolve({ damage: [], g, p, namedCard }, g.damage(1, 'net', p))
 })
 

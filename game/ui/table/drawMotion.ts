@@ -1,5 +1,6 @@
 import { msg } from '../../engine/messages.ts'
-import { motionCard } from './motionText.ts'
+import { titleMessage } from '../cards/names.ts'
+import { motionText } from './motionText.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight, handLanding } from './cardFlight.ts'
 import { spreadLayout, spreadShade } from './cardSpread.ts'
@@ -129,10 +130,10 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
     piece.append(back)
     layer.append(piece)
     if (face) {
-      const { title, art } = spec(face)!
+      const printed = spec(face)!
       const front = document.createElement('div')
       front.className = 'drawFront'
-      front.style.backgroundImage = 'url(' + cardArt(art) + ')'
+      front.style.backgroundImage = 'url(' + cardArt(printed.art) + ')'
       piece.append(front)
       const edge = spread ? 113 : 130
       fx(back, [{ opacity: 1 }, { opacity: 1, transform: 'rotateY(-90deg)' }], 70, edge - 70)
@@ -140,7 +141,7 @@ function fly(table: HTMLElement, draw: Draw, cardArt: Artwork, wait: number, fro
       if (preview) {
         const label = document.createElement('span')
         label.className = 'drawCaption'
-        label.textContent = motionCard(title)
+        label.textContent = motionText(titleMessage(face))
         piece.append(label)
         fx(label, [
           { opacity: 0 }, { opacity: 1, offset: .12 }, { opacity: 1, offset: .88 }, { opacity: 0 },

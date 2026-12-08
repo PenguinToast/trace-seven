@@ -5,7 +5,7 @@ import * as L from './logMessages.ts'
 import type { Funding, Side } from '../types.ts'
 import { duringRun, type CostReason, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
-import { def, modifierSources, sub, title } from './pieces.ts'
+import { def, modifierSources, sub } from './pieces.ts'
 import { attribution } from './resources.ts'
 import type { ReactionWindow } from './reactions.ts'
 import type { Occurrence } from './state.ts'
@@ -231,7 +231,7 @@ function fundingMenu(data: Allocation) {
   const { purpose, target } = creditTerms(payment)
   const a = accounts[assigned.length]
   const card = typeof a.source === 'string' ? undefined : a.source
-  const label = card ? cardName(card.card) : msg(a.source === 'run' ? 'Run credits' : 'Credit pool')
+  const label = card ? cardName(card) : msg(a.source === 'run' ? 'Run credits' : 'Credit pool')
   const min = Math.max(0, owed - (available - a.total))
   const max = Math.min(owed, a.total)
   const numbers = Array.from({ length: max - min + 1 }, (_, i) => max - i)
@@ -326,11 +326,11 @@ export class Payments {
         }
         if (!source.counters.credit && def(source).empty) this.emptied.add(source)
         if (sub(source, 'companion')) companion = true
-        const card = L.card(source.card)
+        const card = L.card(source)
         if (receipt) funds.push(L.text('{n} from {card}', { n: used, card }))
         else {
           const entry = g.log({ ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),
-            raw: 'Spent ' + used + ' from ' + title(source) })
+            raw: 'Spent ' + used + ' from ' + L.english(card) })
           announcedBank(entry)
         }
       }

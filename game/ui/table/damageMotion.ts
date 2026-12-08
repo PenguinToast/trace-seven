@@ -134,7 +134,7 @@ export function animateDamage(hits: DamageHit[], previous: View, view: View, pos
       ], 633, delay + 133)
       const label = part('shockTitle', { x, y: top - 6 }, hit)
       label.style.maxWidth = cell - 4 + 'px'
-      label.textContent = motionCard(cards[face.id!].title)
+      label.textContent = motionCard(cards[face.id!])
       fx(label, [{ opacity: 0 }, { opacity: 1, offset: .22 }, { opacity: 1, offset: .8 }, { opacity: 0 }], 376, delay + 171)
     }
     const count = hits.reduce((n, hit) => n + hit.lost.length, 0)

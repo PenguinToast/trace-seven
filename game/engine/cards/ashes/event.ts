@@ -1,3 +1,4 @@
+import { cards } from '../../../catalog.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -61,7 +62,7 @@ export const eventCards: Record<string, Definition> = {
   blueberry_diesel: {
     play: function* (g, p) {
       const list = g.runner.deck.slice(0, 2)
-      if (list.length) g.log(L.event(L.msg('Top of stack'), L.list(list.map((c) => c.card.title))), R)
+      if (list.length) g.log(L.event(L.msg('Top of stack'), L.list(list)), R)
       return yield* blueberryDrawTarget({ g, p })
     },
   },
@@ -142,7 +143,7 @@ const backupPlanRetryRunConfirm = ask({ card: 'always_have_a_backup_plan', choos
   ({ g, p, last, retry }: { g: Game; p: Piece; last: Piece | undefined; retry: Site }) => {
     const question = msg('Run {0} again for free?', serverName(retry.label))
     const prompt = last?.rezzed
-      ? joinMessages([question, msg('Bypass {0} if you encounter it again.', cardName(last.card.title))], ' ') : question
+      ? joinMessages([question, msg('Bypass {0} if you encounter it again.', cardName(last))], ' ') : question
     return g.yes(R, prompt, p)
   },
   function* ({ g, p, last, retry }, answer): Flow {
@@ -189,7 +190,7 @@ const khusyukAccessChoice = ask({ card: 'khusyuk', choose: 'printed-cost-to-matc
   function* ({ g }, selected): Flow {
     const cost = khusyukCosts(g)[selected]
     if (cost) yield* setAsideAccess(g, cost.count)
-    else g.log(L.source('Khusyuk', L.msg('No matching cost chosen. No cards accessed.')))
+    else g.log(L.source(cards.khusyuk, L.msg('No matching cost chosen. No cards accessed.')))
   })
 
 const directAccessShuffleBackConfirm = ask({ card: 'direct_access', choose: 'shuffle-into-stack' },

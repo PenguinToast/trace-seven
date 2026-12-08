@@ -129,7 +129,7 @@ function animateAgenda(table: Element, mat: DOMRect, award: Award, previous: Vie
   const label = document.createElement('div')
   const verb = document.createElement('span')
   verb.textContent = motionText(awardMessage(award))
-  label.append(verb, motionCard(cards[award.id].title))
+  label.append(verb, motionCard(cards[award.id]))
   const foil = document.createElement('i')
   front.append(foil, label)
   layer.append(svg, back, front)

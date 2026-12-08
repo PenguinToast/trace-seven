@@ -1,5 +1,5 @@
 import { namedCard } from './logMessages.ts'
-import { cardName, creditMessage, joinMessages, msg, type Message } from './messages.ts'
+import { cardAlias, creditMessage, joinMessages, msg, type Message } from './messages.ts'
 
 type Slot = Message | string | number
 const oldCard = msg('{0} card', 'a')
@@ -53,7 +53,7 @@ export function historicalAction(node: Message): Message | undefined {
       const head = legacyText(first), tail = legacyText(second)
       if (!head?.startsWith('· ') || !tail) return
       const title = head.slice(2) + ' of ' + tail
-      if (namedCard(title)) return msg('Access · {0}', cardName(title))
+      if (namedCard(title)) return msg('Access · {0}', cardAlias(title))
       return
     }
     case 'Pay {0} credits to {1}?': {
@@ -61,7 +61,7 @@ export function historicalAction(node: Message): Message | undefined {
       if (!target?.startsWith('trigger ')) return
       const title = target.slice('trigger '.length)
       if (typeof first === 'string' && trapPrices.get(title) === first)
-        return msg('Pay {0} to trigger {1}?', creditMessage(Number(first)), cardName(title))
+        return msg('Pay {0} to trigger {1}?', creditMessage(Number(first)), cardAlias(title))
       return
     }
     case '{0} net damage': {

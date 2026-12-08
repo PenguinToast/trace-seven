@@ -123,7 +123,7 @@ const gameDragonHostBreakerTarget = ask({ card: 'gamedragon_pro', choose: 'icebr
     g.rig.filter(t => newHost(p, t)),
     true,
     p,
-    { verb: 'Host on', declineLabel: p.host ? msg('Keep on {0}', cardName(p.host.card.title)) : 'Decline' },
+    { verb: 'Host on', declineLabel: p.host ? msg('Keep on {0}', cardName(p.host)) : 'Decline' },
   ),
   function* ({ p }, q): Flow {
     if (q) p.host = q

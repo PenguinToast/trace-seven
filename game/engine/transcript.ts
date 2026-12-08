@@ -1,5 +1,4 @@
 import * as L from './logMessages.ts'
-import { cards } from '../catalog.ts'
 import type { BoardDetail, BoardReceipt, BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
 import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
 import { accessOrigin } from './pieces.ts'
@@ -11,9 +10,8 @@ export type LogRef = Readonly<Record<Viewer, number>>
 
 type Origin = { id: string; title: string; audience?: Side | 'omni'; slot?: string }
 
-function sourceName(source?: string) {
-  const name = source && cards[source]
-  return name ? L.card(name) : undefined
+function sourceName(source?: Piece) {
+  return source && L.card(source)
 }
 
 // Keep a rolling window and every entry from the latest decision. Events
@@ -198,12 +196,12 @@ export class Transcript {
     }
   }
 
-  draw(side: Side, uids: string[], source?: string) {
+  draw(side: Side, uids: string[], source?: Piece) {
     const count = uids.length
     const text = L.lower(L.line(side, 'other', L.text(side === 'corp'
       ? count === 1 ? 'Corp draws {n} card' : 'Corp draws {n} cards'
       : count === 1 ? 'Runner draws {n} card' : 'Runner draws {n} cards', { n: count }), sourceName(source)))
-    const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source }) }
+    const event: DrawEvent = { kind: 'draw', side, count, ...(source && { source: source.id }) }
     const visible = { ...event, uids: Object.freeze(uids) }
     for (const history of this.histories)
       history.push(text, history.hasSeatView(side) ? visible : event)
@@ -216,14 +214,14 @@ export class Transcript {
     return card.zone === 'other' ? (this.searched?.has(card) ? 'deck' : 'aside') : card.zone
   }
 
-  reveal(side: Side, pieces: Piece[], source?: string, { by, capitalized, hideOrigin }: RevealOptions = {}) {
+  reveal(side: Side, pieces: Piece[], source?: Piece, { by, capitalized, hideOrigin }: RevealOptions = {}) {
     const ids = Object.freeze(pieces.map(p => p.id))
     const event: RevealEvent = { kind: 'reveal', side, ids }
-    if (source) event.source = source
+    if (source) event.source = source.id
     const from = this.origin(pieces[0])
     if (!hideOrigin && (from === 'hand' || from === 'deck' || from === 'discard' || from === 'installed' || from === 'aside')
         && pieces.every(p => this.origin(p) === from)) event.from = from
-    const list = L.list(pieces.map(p => p.card))
+    const list = L.list(pieces)
     const shown = by ? L.line(side, 'other', L.text('{card} reveals {card2}', { card: L.card(by), card2: list }))
       : L.line(side, 'other', L.text(side === 'corp' ? 'Corp reveals {card}' : 'Runner reveals {card}', { card: list }))
     const entry = this.append(by || capitalized ? shown : L.lower(shown), undefined, event)
@@ -243,12 +241,12 @@ export class Transcript {
 
   // Use visibility in the discard pile, before the card gets a new private
   // hand handle. The animation and its log entry belong to the same move.
-  private recover(card: Piece, handUid: string, source: string | undefined, revealed: boolean) {
+  private recover(card: Piece, handUid: string, source: Piece | undefined, revealed: boolean) {
     const side = card.owner
-    const event = { kind: 'recover' as const, side, ...(source && { source }), ...(revealed && { revealed }) }
+    const event = { kind: 'recover' as const, side, ...(source && { source: source.id }), ...(revealed && { revealed }) }
     const via = sourceName(source)
     for (const history of this.histories) {
-      const name = revealed || isVisible(history.viewer, card) ? L.card(card.card) : L.msg('a facedown card')
+      const name = revealed || isVisible(history.viewer, card) ? L.card(card) : L.msg('a facedown card')
       const message = side === 'corp'
         ? L.text('Returned {card} from {server} to {server2}', { card: name, server: L.msg('Archives'), server2: L.msg('HQ') })
         : L.text('Returned {card} from the heap to the grip', { card: name })
@@ -256,7 +254,7 @@ export class Transcript {
     }
   }
 
-  moved(card: Piece, destination: string, nextUid: string, source?: string, context?: ReturnContext) {
+  moved(card: Piece, destination: string, nextUid: string, source?: Piece, context?: ReturnContext) {
     const { owner: side, zone } = card
     const reveal = this.singleReveal
     this.singleReveal = undefined
@@ -268,7 +266,7 @@ export class Transcript {
       return
     }
     if (zone === 'scored' && destination === 'hand') {
-      const name = L.card(card.card)
+      const name = L.card(card)
       this.append(L.line(side, 'other', sourceName(source), side === 'corp'
         ? L.text('{card} returned to {server}', { card: name, server: L.msg('HQ') })
         : L.text('{card} returned to the grip', { card: name })))
@@ -284,17 +282,17 @@ export class Transcript {
       move.handUid = nextUid
       if (revealed) move.revealed = true
     }
-    if (source) move.source = source
+    if (source) move.source = source.id
     // A shuffle owns all cards put back as part of the same instruction.
     // Do not publish individual origins before we know that choice is public.
     if (move.destination === 'deck') this.placements.push(move)
     else this.transfer(move, move.revealed ? reveal?.at : undefined)
   }
 
-  shuffle(side: Side, source?: string, batch?: ShuffleBatch | 'opening') {
+  shuffle(side: Side, source?: Piece, batch?: ShuffleBatch | 'opening') {
     if (this.placements.length) this.placements = this.placements.filter(m => m.side !== side)
     if (batch === 'opening') return
-    const event = { kind: 'shuffle' as const, side, ...(source && { source }) }
+    const event = { kind: 'shuffle' as const, side, ...(source && { source: source.id }) }
     // Searches, returns from play and mixed/private origins only announce
     // the shuffle. Never infer which pile supplied a card from a count delta.
     if (!batch) {
@@ -322,7 +320,7 @@ export class Transcript {
     return this.mark()
   }
 
-  private returned(card: Piece, destination: 'hand' | 'deck', nextUid: string, source?: string, context?: ReturnContext) {
+  private returned(card: Piece, destination: 'hand' | 'deck', nextUid: string, source?: Piece, context?: ReturnContext) {
     const { owner: side, uid } = card
     const pile = destination === 'hand' ? (side === 'corp' ? 'HQ' : 'the grip') : (side === 'corp' ? 'R&D' : 'the stack')
     for (const history of this.histories) {
@@ -330,15 +328,15 @@ export class Transcript {
       const privateView = history.hasSeatView(side)
       if (context === 'privateSwap' && !privateView) continue
       const event: ReturnEvent = { kind: 'return', side, uid, destination }
-      if (source) event.source = source
+      if (source) event.source = source.id
       if (isVisible(viewer, card)) event.id = card.id
       if (destination === 'hand' && privateView) event.handUid = nextUid
       // The swap or batch shuffle already has a log entry.
       if (context) history.silent(event)
       else {
-        const via = source && source !== event.id && cards[source]
+        const via = source && source.id !== event.id && source
         const ice = card.zone === 'installed' && card.card.type === 'ice'
-        const name = event.id ? L.card(card.card)
+        const name = event.id ? L.card(card)
           : ice ? L.msg(via ? 'unrezzed ice' : 'Unrezzed ice') : L.msg(via ? 'a facedown card' : 'A facedown card')
         const cause = via ? L.card(via) : undefined
         const message = side === 'corp'
@@ -352,16 +350,16 @@ export class Transcript {
     }
   }
 
-  sabotage(lost: Piece[], source?: string) {
+  sabotage(lost: Piece[], source?: Piece) {
     if (!lost.length) return
     const hq = lost.filter(p => p.marks.fromHand).length, rd = lost.length - hq
     const event: SabotageEvent = { kind: 'sabotage', side: 'corp', hq, rd }
-    if (source) event.source = source
+    if (source) event.source = source.id
     const ids = Object.freeze(lost.map(p => p.id))
     const text = L.event(L.text('Sabotage {n}', { n: lost.length }),
       !!hq && L.text('{n} from {server}', { n: hq, server: L.msg('HQ') }),
       !!rd && L.text('{n} from {server}', { n: rd, server: L.msg('R&D') }),
-      !!source && L.card(cards[source]))
+      sourceName(source))
     for (const history of this.histories)
       history.push(text, history.hasSeatView('corp') ? { ...event, ids } : event)
   }

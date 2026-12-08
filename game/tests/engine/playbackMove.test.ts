@@ -112,3 +112,17 @@ test('a hidden or unrelated source cannot borrow a printed replay description', 
   assert.equal(english(moveMessage({ ...pump, kind: 'ability', credits: 2 })), 'Pressure Spike · +9 strength · 2₡')
   assert.equal(english(moveMessage({ ...pump, kind: 'choice' })), 'Pressure Spike · Decision')
 })
+
+test('a replay names the identity face visible when the ability was chosen', () => {
+  const view = fixture().project('corp')
+  const id = 'earth_station_sea_headquarters'
+  const identity = view.corp.identity
+  Object.assign(identity, { id, face: 1 })
+  view.actions = [{ key: 'one', kind: 'ability', card: identity.uid, id, label: 'Flip' }]
+  const move = playedMove(view, 'one')
+  identity.face = 0
+  assert.ok(validPlaybackMove(move))
+  assert.match(english(moveMessage(move)), /Earth Station: Ascending to Orbit/)
+  assert.equal(validPlaybackMove({ ...move, source: { id, face: 2 } }), false)
+  assert.equal(validPlaybackMove({ ...move, source: { hidden: true, face: 1 } }), false)
+})

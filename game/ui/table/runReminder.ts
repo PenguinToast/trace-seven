@@ -1,3 +1,4 @@
+import { cards } from '../../catalog.ts'
 import { cardName, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
 import type { Face, View } from '../../types.ts'
 
@@ -33,7 +34,7 @@ const reminders: Record<string, Message> = {
   pinhole_threading: msg('Access 1 in another root · Cannot steal or trash agendas'),
   privileged_access: msg('Instead of breaching Archives, take 1 tag · May install from heap'),
   raindrops_cut_stone: msg('At run end, draw 1 per power counter · Gain 3₡'),
-  red_team: msg('On success, take 3₡ from {0}', cardName('Red Team')),
+  red_team: msg('On success, take 3₡ from {0}', cardName(cards.red_team)),
   s_dobrado: msg('Bypass the first ice you encounter'),
   shred: msg('First Corp stop · Reveal and trash 1 random HQ card per root card or the run continues'),
   spree: msg('Spend power counters to host trojans on ice'),
@@ -95,7 +96,7 @@ export function runReminder(v: View, { id, uid }: NonNullable<View['runSource']>
       return v.servers.find(s => s.id === v.run?.server)?.ice.length
         ? msg('Redirected from Archives · Already past the ice') : msg('Redirected from Archives')
     case 'shred':
-      if (v.run?.preventedStop) return msg('First stop prevented · {0} won’t apply again this run', cardName('Shred'))
+      if (v.run?.preventedStop) return msg('First stop prevented · {0} won’t apply again this run', cardName(cards.shred))
       return reminders[id]
     case 'bahia_bands': {
       const held = face?.counters?.credit

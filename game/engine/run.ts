@@ -39,7 +39,7 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
   if (kind === 'jack') {
     const site = g.servers.find(s => s.id === r.server)
     text = L.run(site ? L.text('Runner jacks out of {server}', { server: L.server(site) }) : L.msg('Runner jacks out'))
-  } else if (source) text = L.line(source.owner, 'run', L.text('{card} ends the run', { card: L.card(source.card) }))
+  } else if (source) text = L.line(source.owner, 'run', L.text('{card} ends the run', { card: L.card(source) }))
   const entry = g.report({ kind: 'run', side: 'runner', outcome }, text)
   ending(g, r, entry)
   r.flags.reportedStop = 1
@@ -147,7 +147,7 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
     ...(g.corp.badPub && { badPub: g.corp.badPub }),
     ...(publicSource && { sourceUid: source.uid, sourceId: source.id }),
   })
-  const via = publicSource && L.card(source.card)
+  const via = publicSource && L.card(source)
   const entry = g.report({ kind: 'run', side: 'runner', start }, L.run(L.text('Runner runs {server}', { server: L.server(site) }), via))
   g.resources.started(r, entry)
   if (g.corp.badPub) g.resources.record(entry, 'runner', 'runCredits', g.corp.badPub, 'Bad publicity')

@@ -6,7 +6,7 @@ import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts
 import type { Piece, Run } from './api.ts'
 import type { Match } from './match.ts'
 import { publicCard, type Viewer } from './projection.ts'
-import { title } from './pieces.ts'
+import { activePrint, type CardTitle } from './messages.ts'
 
 const costs = {
   access: 'Access', install: 'Install', score: 'Score', rez: 'Rez', expend: 'Expend', play: 'Play', bank: 'Facedown card',
@@ -25,7 +25,7 @@ export function basicSource(kind: string) {
 type Seat = Side | 'omni'
 type CardName = { card: Piece; audience?: Seat; cost?: HiddenCost; slot?: string }
 export type ResourceSource = AbilityName | CardName
-type Name = string | CardName
+type Name = string | (CardName & { print?: CardTitle })
 type Cause = Name | Name[]
 type Owner = Exclude<ResourceChange['owner'], number | undefined> | LogRef
 type Entry = Omit<ResourceChange, 'source' | 'bank' | 'owner' | 'fundingAt'> & {
@@ -46,31 +46,34 @@ function disclosed(name: CardName, viewer: Viewer) {
   return viewer === 'omni' || !name.audience || name.audience === viewer
 }
 
-function label(name: Name, viewer: Viewer) {
-  if (typeof name === 'string') return name
-  return disclosed(name, viewer) ? title(name.card) : name.cost ? costs[name.cost] : 'Card ability'
+// Receipts project later. An identity can flip again in the same input.
+function snapshot(name: Name): Name {
+  return typeof name === 'object' && name.card.card.faces.length
+    ? { ...name, print: activePrint(name.card) } : name
 }
 
 // Mask before deduplicating. A payer may know a fee without learning
-// how many hidden cards caused it. Reuse this projection for the prompt.
-function causeMessage(source: Cause, viewer: Viewer) {
+// how many hidden cards caused it. Distinct public designs can share a title.
+function causeParts(source: Cause, viewer: Viewer) {
   const visible = new Map<string, L.Message>()
   for (const name of Array.isArray(source) ? source : [source]) {
-    const text = label(name, viewer)
-    visible.set(text, typeof name === 'object' && disclosed(name, viewer) ? L.card(name.card.card) : L.msg(text))
+    if (typeof name === 'object' && disclosed(name, viewer)) {
+      const print = name.print ?? activePrint(name.card)
+      visible.set('card:' + print.id + ':' + (print.face ?? 0), L.card(print))
+    } else {
+      const text = typeof name === 'string' ? name : name.cost ? costs[name.cost] : 'Card ability'
+      visible.set(text, L.msg(text))
+    }
   }
-  return L.join([...visible.values()], ' + ')
+  return [...visible.values()]
 }
 
-// Match log text is shared with spectators. Reuse the original visibility
-// snapshot, even if the card has moved or changed face during resolution.
+function causeMessage(source: Cause, viewer: Viewer) {
+  return L.join(causeParts(source, viewer), ' + ')
+}
+
 export function attribution(cause?: Cause, viewer: Viewer = 'spectator') {
-  if (!cause) return []
-  const names = new Set<string>()
-  for (const name of Array.isArray(cause) ? cause : [cause]) {
-    if (typeof name !== 'string' && disclosed(name, viewer)) names.add(title(name.card))
-  }
-  return [...names].map(L.card)
+  return cause ? causeParts(cause, viewer).filter(m => m.key === '@card') : []
 }
 
 function singleCard(cause?: Cause) {
@@ -318,9 +321,10 @@ export class Resources {
     // also contribute to the temporary balance when loaded or cleared.
     const bankUid = publicCard(bank) && (reason === 'paid' || bank.card.type === 'event') ? bank.uid : undefined
     const sourceUid = !reason && amount < 0 ? account?.slot : undefined
+    const cause = source ?? this.current ?? account ?? 'Card ability'
     const entry: Entry = {
-      owner, side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability',
-      bank: account, bankUid, sourceUid, reason,
+      owner, side, kind, amount, source: Array.isArray(cause) ? cause.map(snapshot) : snapshot(cause),
+      bank: account && snapshot(account), bankUid, sourceUid, reason,
     }
     this.entries.push(entry)
     return entry
@@ -330,12 +334,12 @@ export class Resources {
   // can trash its source, expose it or move it into a private zone mid-flow.
   poolChange(side: Side, amount: number, from?: Piece | string) {
     if (!amount) return
-    const source = typeof from === 'object' ? this.cause(from) : from ?? this.current ?? 'Card ability'
+    const source = snapshot(typeof from === 'object' ? this.cause(from) : from ?? this.current ?? 'Card ability')
     const visible = typeof source === 'object' && !source.audience ? source : undefined
     const entry: Entry = { side, kind: 'credits', amount, source, sourceUid: amount > 0 ? visible?.slot : undefined, owner: 'unannounced' }
     this.entries.push(entry)
     return {
-      name: visible?.card.card,
+      name: visible && (visible.print ?? activePrint(visible.card)),
       announce: (owner: LogRef) => {
         entry.owner = owner
         return owner

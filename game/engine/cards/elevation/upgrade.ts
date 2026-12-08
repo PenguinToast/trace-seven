@@ -61,7 +61,7 @@ const merciaB4ll4rdRule = cardRule('mercia_b4ll4rd', function* ({ g, p, q }: { g
 const mitraSwapIceTarget = ask({ card: 'mitra_aman', choose: 'replacement-ice' },
   ({ g, old }: { g: Game; old: Piece }) => g.pick(
     C,
-    msg('Replace {0}?', cardName(old.card.title)),
+    msg('Replace {0}?', cardName(old)),
     [...g.corp.hand, ...g.corp.discard].filter(ice),
     true,
     undefined,

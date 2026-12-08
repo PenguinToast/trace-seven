@@ -72,7 +72,7 @@ export const paid =
               const counter = L.counter(1, 'agenda')
               const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 } as const
               g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
-                : L.text('Corp spends {counter}', { counter }), L.card(p.card.title)))
+                : L.text('Corp spends {counter}', { counter }), L.card(p)))
               yield* fn(g, p)
             },
           },
@@ -91,8 +91,8 @@ export function* free(g: Game, t: Piece) {
 export function markDerezzed(g: Game, target: Piece, source?: Piece) {
   if (!target.rezzed) return
   target.rezzed = false
-  const card = L.card(target.card.title)
-  const via = source !== target && publicCard(source) && L.card(source.card.title)
+  const card = L.card(target)
+  const via = source !== target && publicCard(source) && L.card(source)
   g.logBoard({ kind: 'derez', uid: target.uid }, source?.owner === 'runner' ? L.runner(L.text('{card} derezzed', { card }), via)
     : L.corp(L.text('Corp derezzes {card}', { card }), via))
 }

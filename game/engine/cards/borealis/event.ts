@@ -246,7 +246,7 @@ const repriseRunConfirm = ask({ card: 'reprise', choose: 'make-run' },
   })
 
 const riggingChargeConfirm = ask({ card: 'rigging_up', choose: 'charge-installed-card' },
-  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(R, msg('Charge {0}?', cardName(q.card.title)), p),
+  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(R, msg('Charge {0}?', cardName(q)), p),
   function* ({ g, q }, charge): Flow {
     if (charge) yield* placePower(g, q)
   })

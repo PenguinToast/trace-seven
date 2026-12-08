@@ -10842,5 +10842,20 @@
   "Unknown card {0}.": "Carta sconosciuta: {0}.",
   "Add a quantity before {0}": "Indica una quantità prima di {0}",
   "Check the quantity for {0}.": "Controlla la quantità di {0}.",
-  "Radio Hill": "Radio Hill"
+  "Radio Hill": "Radio Hill",
+  "Save this deck as a draft anytime. To play it in {format}, fix the following.": "Puoi sempre salvare questo mazzo come bozza. Per giocarlo nel formato {format}, correggi i seguenti problemi.",
+  "This deck is ready to play in {format}.": "Questo mazzo è pronto per il formato {format}.",
+  "Your identity requires at least {minimum} cards and has unlimited influence.": "La tua identità richiede almeno {minimum} carte e non ha limiti di influenza.",
+  "Your identity requires at least {minimum} cards and allows {limit} influence.": "La tua identità richiede almeno {minimum} carte e ha un limite di influenza pari a {limit}.",
+  "A deck of {size} cards needs {min} or {max} agenda points.": "Un mazzo di {size} carte richiede {min} o {max} punti obiettivo.",
+  "{ice} in the finale · −{n} strength if raided, +{n} if skipped.": "{ice} nella finale · forza −{n} se compi l’incursione, +{n} se la salti.",
+  "The Corp has no credits to rez Manegarm again. DreamNet supplies the second card you need for Daniela.": "La Corp non ha crediti per riattivare Manegarm Skunkworks. DreamNet ti fornisce la seconda carta necessaria per pagare il costo di Daniela Jorge Inácio.",
+  "Run HQ. Trash Maglectric Rapid (748 Mod) to derez Manegarm Skunkworks. Draw Sure Gamble with DreamNet and leave Hedge Fund.": "Fai un’incursione nell’HQ. Elimina Maglectric Rapid (748 Mod) per disattivare Manegarm Skunkworks. Pesca Sure Gamble con DreamNet e lascia Hedge Fund dov’è.",
+  "Use the ability on Slash and Burn Agriculture in HQ. Save an unused action for MirrorMorph.": "Usa la capacità di Slash and Burn Agriculture dall’HQ. Tieni da parte per MirrorMorph un’azione che non hai ancora compiuto.",
+  "Installing, advancing, using an expendable card and activating The Holo Man are four distinct actions. MirrorMorph lets you take all four in three clicks.": "Installare, avanzare, usare una carta consumabile e attivare la capacità di The Holo Man sono quattro azioni diverse. MirrorMorph ti permette di compierle tutte in tre clic.",
+  "Choose to take a different action with MirrorMorph. Pay 4 credits to use The Holo Man, then score Send a Message.": "Con MirrorMorph scegli di compiere un’azione diversa. Paga 4 crediti per usare The Holo Man, poi riscuoti Send a Message.",
+  "Translations and replays": "Traduzioni e replay",
+  "Read deck requirements, Heist warnings and more puzzle tips in your language.": "Leggi i requisiti dei mazzi, gli avvisi del Colpo e altri suggerimenti per le sfide nella tua lingua.",
+  "Card links show the correct Heist system or active identity.": "I collegamenti alle carte mostrano il sistema del Colpo corretto o l’identità attiva.",
+  "Replays can open even when they include extra details from a newer version.": "Puoi aprire i replay anche se contengono dati aggiuntivi di una versione più recente."
 }

@@ -1,3 +1,4 @@
+import { cards } from '../../../catalog.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -122,7 +123,7 @@ const lampadesRule = cardRule('lampades', function* ({ g, p, cost, t }: { g: Gam
     p.counters.power--
     const counter = L.counter(1, 'power')
     const entry = g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.runner(cost ? L.text('Runner spends {counter} and {credits}', { counter, credits: L.credits(cost, true) })
-      : L.text('Runner spends {counter}', { counter }), L.card(p.card.title)))
+      : L.text('Runner spends {counter}', { counter }), L.card(p)))
     if (cost) g.claimPayment(entry)
     yield* g.trash(t, true)
   }, { owns: child => child.pays('runner', child.source, undefined, 'stealth'),
@@ -148,7 +149,7 @@ const bakerDestination = ask({ card: 'baker', choose: 'redirect-server' },
 
 const readWriteShareRule = cardRule('read_write_share', function* ({ g, p, hostedCards }: { g: Game; p: Piece; hostedCards: Piece[] }): Flow {
     g.logBoard(hostedCards.map(q => ({ kind: 'move', uid: q.uid })), L.runner(L.text(hostedCards.length === 1 ? '{card} shuffled {n} hosted card into the stack'
-      : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p.card.title), n: hostedCards.length })))
+      : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p), n: hostedCards.length })))
     for (const q of hostedCards) g.move(q, 'deck', q.owner, 'hostedShuffle')
     g.shuffle('runner')
   }, child => child.trash)
@@ -170,5 +171,5 @@ const sipaSwap = ask({ card: 'sipa', choose: 'swap-with-outermost-ice' },
 
 const bakerRule = cardRule('baker', function* ({ g, server }: { g: Game; server: 'hq' | 'rd' }): Flow {
     redirectRun(g, server, 'inside', L.run(L.text('{card} redirects the run to {server}',
-      { card: L.card('Baker'), server: L.msg(server === 'hq' ? 'HQ' : 'R&D') })))
+      { card: L.card(cards.baker), server: L.msg(server === 'hq' ? 'HQ' : 'R&D') })))
   }, { owns: child => child.paying })

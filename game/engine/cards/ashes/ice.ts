@@ -68,7 +68,7 @@ function chooseType(card: 'saisentan' | 'engram_flush'): Effect {
       const boosts = g.run!.boosts
       for (const { value } of runnerTypes) delete boosts[typeKey(p, value)]
       boosts[typeKey(p, type.value)] = 1
-      g.log(L.corp(L.msg('Corp chooses {0}', type.labelMessage), L.card(p.card.title)))
+      g.log(L.corp(L.msg('Corp chooses {0}', type.labelMessage), L.card(p)))
     })
   return function* (g, p) {
     return yield* select({ g, p })

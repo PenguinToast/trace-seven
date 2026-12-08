@@ -1,5 +1,5 @@
-import { cardName, msg } from '../../engine/messages.ts'
-import { cards } from '../../catalog.ts'
+import { cardAlias, cardName, msg } from '../../engine/messages.ts'
+import { cards, printedFace } from '../../catalog.ts'
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import type { Face } from '../../types.ts'
 
@@ -7,11 +7,9 @@ export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedo
 // The seat projection decides which public design and face may be named.
 export function titleMessage(f: Face) {
   const card = f.id && cards[f.id]
-  if (!card) return f.title ? cardName(f.title) : msg('Facedown')
-  const face = f.face && card.faces[f.face - 1]
-  const title = face ? face.title : card.title
-  if (f.title && f.title !== title) return cardName(f.title)
-  return cardName({ id: card.id, title, face: face ? f.face : undefined })
+  if (!card) return f.title ? cardAlias(f.title) : msg('Facedown')
+  const print = printedFace(card, f.face)
+  return f.title && f.title !== print.title ? cardAlias(f.title) : cardName(print)
 }
 
 // A parent corporation's name identifies the faction. Its subtitle

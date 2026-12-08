@@ -266,5 +266,5 @@ const worldTreeRule = cardRule('world_tree', (state: WorldTree) => replaceWorldT
 
 const replaceWorldTreeCard = searchAndInstall('world_tree', ({ g, p, type, old }: WorldTree) => ({
   cards: g.runner.deck.filter(t => type === t.card.type), discount: 3, source: p,
-  prompt: msg('Replace {0} for 3₡ less', cardName(old.card.title)),
+  prompt: msg('Replace {0} for 3₡ less', cardName(old)),
 }))

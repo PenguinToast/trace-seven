@@ -3,7 +3,6 @@ import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
-import { choiceLabel } from '../../gameplayMessages.ts'
 import { grantAccess, bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -301,7 +300,7 @@ const chrysopoeianSkimmingPlayTarget = ask({ card: 'chrysopoeian_skimming', choo
     } else
       g.report(
         { kind: 'reveal', side: R },
-        L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(g.corp.deck.slice(0, 3).map(c => c.card.title))),
+        L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(g.corp.deck.slice(0, 3))),
         R,
       )
   })
@@ -328,7 +327,7 @@ const eyeForAnEyeRule = cardRule('eye_for_an_eye', function* (state: EyeForAnEye
   false)
 
 const eyeForAnEyeAccessAbilitiesExecTarget = ask({ card: 'eye_for_an_eye', choose: 'trash-from-grip' },
-  ({ g, t }: { g: Game; t: Piece }) => g.pick(R, msg('Trash 1 from your grip to trash {0}', cardName(t.card.title)), g.runner.hand, false, undefined, { purpose: 'trash' }),
+  ({ g, t }: { g: Game; t: Piece }) => g.pick(R, msg('Trash 1 from your grip to trash {0}', cardName(t)), g.runner.hand, false, undefined, { purpose: 'trash' }),
   function* ({ g, t }, q): Flow {
     if (q) {
       return yield* eyeForAnEyeRule.resolve({ event: 'access', g, target: t }, g.trash(q))
@@ -394,15 +393,15 @@ const meetingOfMindsPlayConfirm = ask({ card: 'meeting_of_minds', choose: 'searc
   })
 
 const spreeAbilitiesExecTargetPrompt = ask({ card: 'spree', choose: 'host-ice' },
-  ({ g, q }: { g: Game; p: Piece; q: Piece }) => g.pick(R, msg('Host {0} on which ice?', cardName(q.card.title)), site(g)!.ice,
+  ({ g, q }: { g: Game; p: Piece; q: Piece }) => g.pick(R, msg('Host {0} on which ice?', cardName(q)), site(g)!.ice,
     false, undefined, { purpose: 'hostOnIce' }),
   function* ({ g, p, q }, host): Flow {
     if (host) {
       rehostTrojan(q, host)
-      const trojan = publicCard(q) ? L.card(q.card.title) : L.msg('a trojan')
-      const ice = publicCard(host) ? L.card(host.card.title) : L.msg('ice on {0}', L.server(site(g)!))
+      const trojan = publicCard(q) ? L.card(q) : L.msg('a trojan')
+      const ice = publicCard(host) ? L.card(host) : L.msg('ice on {0}', L.server(site(g)!))
       g.logBoard({ kind: 'move', uid: q.uid }, L.runner(L.text('Runner spends {counter} to move {card} to {card2}',
-        { counter: L.counter(1, 'power'), card: trojan, card2: ice }), L.card(p.card.title)))
+        { counter: L.counter(1, 'power'), card: trojan, card2: ice }), L.card(p)))
     }
   })
 
@@ -423,7 +422,7 @@ const meetingReveal = selectCards('meeting_of_minds',
   })
 
 const sDobradoBypassConfirm = ask({ card: 's_dobrado', choose: 'spend-click-to-bypass' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Spend 1 click to bypass {0}?', cardName(g.run!.ice!.card.title)), p, 'optional'),
+  ({ g, p }: CardContext) => g.yes(R, msg('Spend 1 click to bypass {0}?', cardName(g.run!.ice!)), p, 'optional'),
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     g.changeClicks(R, -1, p, 'included')
@@ -431,7 +430,7 @@ const sDobradoBypassConfirm = ask({ card: 's_dobrado', choose: 'spend-click-to-b
   })
 
 const windowRezConfirm = ask({ card: 'window_of_opportunity', choose: 'rez-for-free' },
-  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Rez {0} for free?', cardName(q.card.title)), p),
+  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Rez {0} for free?', cardName(q)), p),
   function* ({ g, q }, accepted): Flow {
     if (accepted) yield* g.rez(q, Infinity)
   })
@@ -443,8 +442,8 @@ const chooseBurner = ask({ card: 'burner', choose: 'card-to-place-in-rd' },
   ({ placed, list }: Burner) => {
     const total = placed ? 2 : Math.min(2, list.length)
     const hint = !placed ? msg('Choose a card, then put it on top or bottom. Any card left over stays in HQ.')
-      : placed.bottom ? msg('{0} is on the bottom of R&D.', cardName(placed.piece.card.title))
-        : msg('{0} is on the top of R&D.', cardName(placed.piece.card.title))
+      : placed.bottom ? msg('{0} is on the bottom of R&D.', cardName(placed.piece))
+        : msg('{0} is on the top of R&D.', cardName(placed.piece))
     return choosePrints(R, msg('Move a card to R&D · {0} of {1}', placed ? 2 : 1, total), list, undefined, undefined, { hint })
   },
   function* (data, index): Flow {
@@ -453,11 +452,11 @@ const chooseBurner = ask({ card: 'burner', choose: 'card-to-place-in-rd' },
   })
 
 const burnerPlacement = ask({ card: 'burner', choose: 'top-or-bottom-of-rd' },
-  ({ g, q, placed }: Placement) => g.choose(R, msg('Where in R&D should {0} go?', cardName(q.card.title)), [
+  ({ g, q, placed }: Placement) => g.choose(R, msg('Where in R&D should {0} go?', cardName(q)), [
     { value: 'top', ...(placed && !placed.bottom
-        ? choiceLabel({ kind: 'placement', bottom: false, card: placed.piece.card.title }) : { ...labeled(msg('Top')) }) },
+        ? labeled(msg('Top · above {0}', cardName(placed.piece))) : { ...labeled(msg('Top')) }) },
     { value: 'bottom', ...(placed?.bottom
-        ? choiceLabel({ kind: 'placement', bottom: true, card: placed.piece.card.title }) : { ...labeled(msg('Bottom')) }) },
+        ? labeled(msg('Bottom · below {0}', cardName(placed.piece))) : { ...labeled(msg('Bottom')) }) },
   ]),
   function* ({ g, list, q, placed }, toBottom): Flow {
     placeOnDeck(g, q, toBottom ? 'bottom' : 'top', 'runner')

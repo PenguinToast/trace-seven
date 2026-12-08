@@ -123,7 +123,7 @@ export function flashReveals(
     if (multi) {
       const name = document.createElement('span')
       name.className = 'drawCaption'
-      name.textContent = motionCard(cards[id].title)
+      name.textContent = motionCard(cards[id])
       piece.append(name)
       fx(name, [{ opacity: 0 }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .89 }, { opacity: 0 }],
         leave - start - 158, start + 166)

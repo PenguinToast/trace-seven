@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards, decks } from '../../catalog.ts'
 import { compactLog, restoreLog, source } from '../../engine/logMessages.ts'
-import { cardName, validMessageData } from '../../engine/messages.ts'
+import { cardMention, cardName, validMessageData } from '../../engine/messages.ts'
 import { Match } from '../../engine.ts'
 import { planHeist, type Heist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
@@ -209,4 +209,20 @@ test('The Corp’s Afterimage stays distinct from the Runner program in public l
   }
   for (const ref of [{ id: 'hedge_fund' }, { id: 'afterimage', face: 1 }, { id: 'afterimage', uid: 'copy' }])
     assert.equal(validMessageData({ key: '@card', args: { 0: 'Afterimage', ...ref } }), false)
+})
+
+test('Eye for an Eye identifies the same public upgrade during access and payment', () => {
+  const g = finale('lost', 'afterimage')
+  let prompts = 0
+  exercise(g.play(add(g, 'eye_for_an_eye')), d => {
+    if (d.prompt?.includes('Afterimage')) {
+      prompts++
+      const upgrade = cards.heist_upgrade_afterimage
+      assert.deepEqual(cardMention(d.promptMessage, upgrade), cardName(upgrade))
+      assert.equal(cardMention(d.promptMessage, cards.afterimage), undefined)
+    }
+    const choice = d.options.findIndex(o => o.label.includes('Afterimage') || o.label.includes('Trash a card from'))
+    return choice >= 0 ? choice : pass(d)
+  })
+  assert.equal(prompts, 2)
 })

@@ -77,5 +77,5 @@ const pantographTarget = ask({ card: 'pantograph', choose: 'install-from-grip' }
   })
 
 const carnivoreTrash = trashFromHand('carnivore', ({ target }: { g: Game; p: Piece; target: Piece }) => ({
-  count: 2, hint: msg('Pay this cost to trash {0}.', cardName(target.card.title)),
+  count: 2, hint: msg('Pay this cost to trash {0}.', cardName(target)),
 }))

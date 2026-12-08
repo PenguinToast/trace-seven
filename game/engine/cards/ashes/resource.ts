@@ -123,7 +123,7 @@ export const resourceCards: Record<string, Definition> = {
       beforeDraw: function* (g, p) {
         used(g, p)
         const options = g.runner.deck.slice(0, g.flags.drawing + 1)
-        if (options.length) g.log(L.event(L.msg('Top of stack'), L.list(options.map((q) => q.card.title))), R)
+        if (options.length) g.log(L.event(L.msg('Top of stack'), L.list(options)), R)
         return yield* classActBottomCardTarget({ g, p })
       },
     },
@@ -305,7 +305,7 @@ const nihilistCounterTarget = ask({ card: 'the_nihilist', choose: 'virus-counter
   function* ({ g, p, remaining }, q?: Piece): Flow {
     if (q) increase(q, 'virus', -1)
     if (remaining > 1) return yield* nihilistSpend(g, p, remaining - 1)
-    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'virus', amount: -2 }, L.runner(L.text('Runner spends {counter} to draw {n} cards', { counter: L.counter(2, 'virus'), n: 2 }), L.card(p.card.title)))
+    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'virus', amount: -2 }, L.runner(L.text('Runner spends {counter} to draw {n} cards', { counter: L.counter(2, 'virus'), n: 2 }), L.card(p)))
     if (!g.corp.deck.length) return yield* g.draw(R, 2)
     return yield* nihilistDrawConfirm({ g, p })
   })
@@ -317,7 +317,7 @@ const nihilistDrawConfirm = ask({ card: 'the_nihilist', choose: 'trash-from-rd-t
   }, p),
   function* ({ g, p }, prevent): Flow {
     if (!prevent) return yield* g.draw(R, 2)
-    g.log(L.corp(L.text('Corp trashes the top card of {server} to stop the draw', { server: L.msg('R&D') }), L.card(p.card.title)))
+    g.log(L.corp(L.text('Corp trashes the top card of {server} to stop the draw', { server: L.msg('R&D') }), L.card(p)))
     yield* g.trash(g.corp.deck[0])
   })
 
@@ -384,7 +384,7 @@ const paladinTrashCardTarget = ask({ card: 'paladin_poemu', choose: 'installed-c
   })
 
 const cafeHostTarget = ask({ card: 'paules_cafe', choose: 'equipment-to-host' },
-  ({ g, p }: CardContext) => g.pick(R, msg('Host equipment on {0}', cardName(p.card.title)), g.runner.hand.filter(equipment), false, undefined, {
+  ({ g, p }: CardContext) => g.pick(R, msg('Host equipment on {0}', cardName(p)), g.runner.hand.filter(equipment), false, undefined, {
     purpose: 'host', hint: msg('It stays uninstalled until you pay to install it.'),
   }),
   function* ({ g, p }, q): Flow {
@@ -407,7 +407,7 @@ const showdownResolveChallengeTarget = ask({ card: 'climactic_showdown', choose:
   function* ({ g, p }, q): Flow {
     if (q) return yield* g.trash(q)
     g.flags.nextMainAccess = (g.flags.nextMainAccess || 0) + 2
-    g.log(L.source(p.card.title, msg('HQ or R&D'), msg('Access 2 extra cards on the next breach of either server this turn.')))
+    g.log(L.source(p, msg('HQ or R&D'), msg('Access 2 extra cards on the next breach of either server this turn.')))
     turnChoice(g, p, { rule: 'mainAccess' },
       g.serial, 'nextMainAccess')
   })
@@ -420,8 +420,8 @@ const baklanBochkinRule = cardRule('baklan_bochkin', function* (state: BaklanBoc
     case 'trash': {
       const { g, p, t, spentPower } = state
       const derez = g.strength(t) <= spentPower
-      const outcome = derez ? L.text('Derezzed {card}', { card: publicCard(t) ? L.card(t.card.title) : L.msg('ice') }) : L.msg('No derez')
-      g.logBoard(derez && publicCard(t) ? [{ kind: 'derez', uid: t.uid }] : [], L.runner(L.text('Runner spends {counter}', { counter: L.counter(spentPower, 'power') }), L.card(p.card.title), outcome))
+      const outcome = derez ? L.text('Derezzed {card}', { card: publicCard(t) ? L.card(t) : L.msg('ice') }) : L.msg('No derez')
+      g.logBoard(derez && publicCard(t) ? [{ kind: 'derez', uid: t.uid }] : [], L.runner(L.text('Runner spends {counter}', { counter: L.counter(spentPower, 'power') }), L.card(p), outcome))
       if (derez) {
         t.rezzed = false
         return yield* baklanBochkinRule.resolve({ cost: 'derez', g }, g.emit('derez', t))
@@ -472,11 +472,11 @@ const whistleblowerRule = cardRule('whistleblower', function* ({ g, p, q }: { g:
     titles.add(q.id)
     runChoice(g, p, { rule: 'freeSteal', print: q.id },
       { freeSteal: q.id })
-    g.log(L.runner(L.text('Runner names {card}', { card: L.card(q.title) })))
+    g.log(L.runner(L.text('Runner names {card}', { card: L.card(q) })))
   }, child => child.trash)
 
 const companionPaymentConfirm = ask({ card: 'fencer_fueno', choose: 'pay-credits-to-keep' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Pay {0} credit to keep {1}?', 1, cardName(p.card.title)), p, 'optional'),
+  ({ g, p }: CardContext) => g.yes(R, msg('Pay {0} credit to keep {1}?', 1, cardName(p)), p, 'optional'),
   function* ({ g, p }, pay): Flow {
     if (pay) yield* g.fund(R, 1)
     else yield* g.trash(p)

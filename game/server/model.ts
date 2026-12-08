@@ -1,6 +1,6 @@
-import { english, joinMessages, msg, serverName } from '../engine/messages.ts'
+import { english, joinMessages, msg, recordedMessage, serverName } from '../engine/messages.ts'
 import { legacyMessage } from '../engine/legacyMessages.ts'
-import { compactAction, restoreAction } from '../engine/recordedMessages.ts'
+import { compactAction, restoreAction, stripActionMessages } from '../engine/recordedMessages.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
 import type { Memory } from '../ai.ts'
@@ -98,11 +98,18 @@ export function storedMatch(m: Match) {
 }
 
 export function restorePendingCaptions({ nextAction, rewind }: Match) {
-  if (nextAction && nextAction.action.label === undefined)
-    nextAction.action = restoreAction(nextAction.action)
-  if (rewind?.point.labelMessage) rewind.point.label = english(rewind.point.labelMessage)
+  if (nextAction) {
+    if (nextAction.action.label === undefined) nextAction.action = restoreAction(nextAction.action)
+    else stripActionMessages(nextAction.action)
+  }
+  if (rewind?.point.labelMessage) {
+    rewind.point.labelMessage = recordedMessage(rewind.point.labelMessage)
+    rewind.point.label = english(rewind.point.labelMessage)
+  }
   if (rewind?.contextMessages) {
-    const { distance, board } = rewind.contextMessages
+    const distance = recordedMessage(rewind.contextMessages.distance)
+    const board = recordedMessage(rewind.contextMessages.board)
+    rewind.contextMessages = { distance, board }
     rewind.context = english(joinMessages([distance, board]))
   }
 }

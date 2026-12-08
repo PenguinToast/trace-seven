@@ -82,7 +82,7 @@ function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
   switch (cost.kind) {
     case 'derez':
       cost.card.rezzed = false
-      g.logBoard({ kind: 'derez', uid: cost.card.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(cost.card.card) })))
+      g.logBoard({ kind: 'derez', uid: cost.card.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(cost.card) })))
       return yield* g.emit('derez', cost.card)
     case 'forfeit': return yield* forfeit(g, cost.card)
     case 'reveal-trash':
@@ -152,7 +152,7 @@ function* reveal({ g, p, batch, cost }: Price): Flow {
   p.rezzed = true
   g.resources.publish(p, 'rez')
   const entry = g.logBoard({ kind: 'rez', uid: p.uid }, L.line('corp', p.card.type === 'ice' ? 'ice' : 'other', L.text('Corp rezzes {card} for {credits}',
-    { card: L.card(p.card), credits: L.credits(cost) })))
+    { card: L.card(p), credits: L.credits(cost) })))
   g.resources.claim(entry, 'rez', p)
   g.resources.anchor(p, 'rez', entry)
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)), 'rez')

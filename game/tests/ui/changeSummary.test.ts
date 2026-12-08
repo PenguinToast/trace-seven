@@ -1,4 +1,4 @@
-import { cardName, msg } from '../../engine/messages.ts'
+import { cardAlias, cardName, msg } from '../../engine/messages.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
@@ -32,7 +32,7 @@ test('The full-break reward names the exact breaker and stays separate from ever
       assert.deepEqual(deltas.filter(d => !d.reason).map(d => [d.amount, d.owner]), [[reward, view.logCount]])
       assert.ok(debits.every(d => typeof d.owner === 'number' && d.owner < view.logCount!))
       assert.deepEqual(cardPayouts(rows), {
-        gains: [{ side: 'runner', source: chosen.card.title, uid: chosen.uid, amount: reward }], deposits: [],
+        gains: [{ side: 'runner', source: cardName(chosen), uid: chosen.uid, amount: reward }], deposits: [],
       })
       assert.deepEqual(view.log.filter(line => line.includes(' gains ')), [
         'runner gains ' + reward + (reward === 1 ? ' credit' : ' credits') + ' · ' + chosen.card.title,
@@ -53,8 +53,8 @@ test('Each installed copy pays once even when withdrawals and other income resol
   const { gains, deposits } = cardPayouts(rows)
   assert.deepEqual(gains, [])
   assert.deepEqual(deposits, [
-    ...copies.map(p => ({ side: 'runner', source: p.card.title, uid: p.uid, amount: 1 })),
-    { side: 'runner', source: daily.card.title, uid: daily.uid, amount: 2 },
+    ...copies.map(p => ({ side: 'runner', source: cardName(p), uid: p.uid, amount: 1 })),
+    { side: 'runner', source: cardName(daily), uid: daily.uid, amount: 2 },
   ])
   assert.equal(rows.filter(r => r.label === 'Daily Casts').length, 1)
 
@@ -65,7 +65,7 @@ test('Each installed copy pays once even when withdrawals and other income resol
   assert.deepEqual(payouts.flatMap(row => row.deltas).filter(d => d.kind === 'credits').map(d => d.sourceUid),
     campaigns.map(p => p.uid))
   assert.deepEqual(cardPayouts(payouts), {
-    gains: [], deposits: campaigns.map(p => ({ side: 'corp', source: p.card.title, uid: p.uid, amount: 3 })),
+    gains: [], deposits: campaigns.map(p => ({ side: 'corp', source: cardName(p), uid: p.uid, amount: 3 })),
   })
 })
 
@@ -83,7 +83,7 @@ test('A withdrawal is the amount actually taken, even if counters did not change
       const after = g.project(seat)
       const { rows } = summarizeChanges(before[seat], after)
       assert.deepEqual(cardPayouts(rows), {
-        gains: [], deposits: [{ side: 'runner', source: card.card.title, uid, amount }],
+        gains: [], deposits: [{ side: 'runner', source: cardName(card), uid, amount }],
       })
       const legacy = after.resources!.map(r => ({ ...r, sourceUid: undefined }))
       assert.deepEqual(cardPayouts(summarizeChanges(before[seat], { ...after, resources: legacy }).rows).deposits, [])
@@ -191,8 +191,8 @@ test('Both seats can account for a split Funhouse payment, including two Cezves'
       total: 4,
       shares: [
         { name: 'Run', message: msg('Run'), amount: 1 },
-        { name: 'Cezve #1', message: msg('{0} #{1}', cardName('Cezve'), 1), amount: 1 },
-        { name: 'Cezve #2', message: msg('{0} #{1}', cardName('Cezve'), 2), amount: 1 },
+        { name: 'Cezve #1', message: msg('{0} #{1}', cardAlias('Cezve'), 1), amount: 1 },
+        { name: 'Cezve #2', message: msg('{0} #{1}', cardAlias('Cezve'), 2), amount: 1 },
         { name: 'Pool', message: msg('Pool'), amount: 1 },
       ],
     })
@@ -222,7 +222,7 @@ test('Manual installation funding stays private until settlement and never ident
     const { rows } = summarizeChanges(pending, g.project(side))
     assert.equal(rows.find(r => r.deltas.length)?.label, side === 'corp' ? 'Whitespace' : 'Install')
     assert.deepEqual(paymentTally(rows), {
-      side: 'corp', shares: [{ name: 'Cybersand Harvester', message: cardName('Cybersand Harvester'), amount: 1 }, { name: 'Pool', message: msg('Pool'), amount: 1 }],
+      side: 'corp', shares: [{ name: 'Cybersand Harvester', message: cardAlias('Cybersand Harvester'), amount: 1 }, { name: 'Pool', message: msg('Pool'), amount: 1 }],
     })
   }
 })
@@ -241,7 +241,7 @@ test('A fully broken Karuna shows the split cost before Bukhgalter refunds credi
   assert.equal(after.runner.credits, before.runner.credits)
   const { rows } = summarizeChanges(before, after)
   assert.deepEqual(paymentTally(rows), {
-    side: 'runner', shares: [{ name: 'Cezve', message: cardName('Cezve'), amount: 2 }, { name: 'Pool', message: msg('Pool'), amount: 2 }],
+    side: 'runner', shares: [{ name: 'Cezve', message: cardAlias('Cezve'), amount: 2 }, { name: 'Pool', message: msg('Pool'), amount: 2 }],
   })
   const { gains, deposits } = cardPayouts(rows)
   assert.equal(gains[0].amount, 2)

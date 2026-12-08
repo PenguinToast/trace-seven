@@ -367,7 +367,7 @@ const valentinaFerreiraCarvalhoInstallChoice = ask({ card: 'valentina_ferreira_c
       ...(g.runner.tags ? [{ value: 'remove-tag', ...labeled(msg('Remove 1 tag')) }] : []),
       { value: 'decline', ...labeled(msg('Decline')) },
     ]
-    return g.choose(R, cardName(p.card.title), choices, p)
+    return g.choose(R, cardName(p), choices, p)
   },
   function* ({ g, p }, answer): Flow {
     if (answer === 0) g.gain(R, 2)

@@ -122,7 +122,7 @@ export const identityCards: Record<string, Definition> = {
       'Spend power · install from top 3 of R&D',
       function* (g, p) {
         increase(p, 'power', -1)
-        g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
+        g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }), L.card(p)))
         yield* topInstall(true)(g, p)
       },
       (g, p) => p.counters.power > 0,
@@ -142,7 +142,7 @@ export const identityCards: Record<string, Definition> = {
     function* (g, p, t) {
       strengthen(g, t!, 1)
       grantSub(g, t!, thunderbolt)
-      g.log(L.source(p.card.title, L.card(t!.card.title), L.msg('+{0} strength', 1), L.msg('Extra subroutine')))
+      g.log(L.source(p, L.card(t!), L.msg('+{0} strength', 1), L.msg('Extra subroutine')))
     },
     (g, p, t) => duringRun(g) && type(t, 'ice') && (type(t, 'ap') || type(t, 'destroyer')),
   ),
@@ -241,7 +241,7 @@ const aTeiaIpRecoveryRule = cardRule('a_teia_ip_recovery', function* ({ g, p, q 
   }, child => child.install)
 
 const onNuvemConfirm = ask({ card: 'nuvem_sa_law_of_the_land', choose: 'trash-top-of-rd' },
-  ({ g, q }: { g: Game; q: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(q.card.title)), q),
+  ({ g, q }: { g: Game; q: Piece }) => g.yes(C, msg('Trash {0} from R&D?', cardName(q)), q),
   function* ({ g, q }, accepted): Flow {
     if (accepted) return yield* g.trash(q)
   })

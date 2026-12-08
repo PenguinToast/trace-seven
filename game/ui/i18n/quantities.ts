@@ -1,4 +1,3 @@
-import type { Message } from '../../engine/messages.ts'
 import { symbolWords, type GameSymbol } from '../symbols.ts'
 import type { Locale, Translate } from './messages.ts'
 
@@ -72,7 +71,7 @@ export function quantities(locale: Locale, t: Translate, phrase: (english: strin
     if (locale === 'pl' || locale === 'ru')
       return amounts[locale][unit][form === 'one' ? 0 : form === 'few' ? 1 : 2]
   }
-  function quantityTemplate(key: string, args?: Message['args']) {
+  function quantityTemplate(key: string, args?: Record<string, unknown>) {
     if (locale === 'en' || !args) return
     const amount = amountKeys.get(key)
     if (!amount) return

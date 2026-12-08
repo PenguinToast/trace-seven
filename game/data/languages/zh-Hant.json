@@ -10893,5 +10893,20 @@
   "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "在建議和重播中，連結和對局紀錄的詳細資訊會對應到正確的卡牌。缺少譯文時會顯示現行英文規則。",
   "Unknown card {0}.": "未知卡牌：{0}。",
   "Add a quantity before {0}": "請在{0}前填寫數量",
-  "Check the quantity for {0}.": "請檢查{0}的數量。"
+  "Check the quantity for {0}.": "請檢查{0}的數量。",
+  "Save this deck as a draft anytime. To play it in {format}, fix the following.": "你可以隨時將這副牌組儲存為草稿。要在{format}賽制中使用，請先解決以下問題。",
+  "This deck is ready to play in {format}.": "這副牌組已可用於{format}賽制。",
+  "Your identity requires at least {minimum} cards and has unlimited influence.": "你的身分要求牌組至少有{minimum}張牌，影響力無上限。",
+  "Your identity requires at least {minimum} cards and allows {limit} influence.": "你的身分要求牌組至少有{minimum}張牌，影響力上限為{limit}。",
+  "A deck of {size} cards needs {min} or {max} agenda points.": "牌組有{size}張牌時，議案總分必須為{min}或{max}分。",
+  "{ice} in the finale · −{n} strength if raided, +{n} if skipped.": "最終戰中，若突襲此地，{ice}的強度−{n}，若跳過，強度+{n}。",
+  "The Corp has no credits to rez Manegarm again. DreamNet supplies the second card you need for Daniela.": "公司沒有信用點再次啟動《Manegarm Skunkworks》。透過《DreamNet》可以抽到支付《Daniela Jorge Inácio》費用所需的第二張牌。",
+  "Run HQ. Trash Maglectric Rapid (748 Mod) to derez Manegarm Skunkworks. Draw Sure Gamble with DreamNet and leave Hedge Fund.": "潛襲總部。銷毀《Maglectric Rapid (748 Mod)》來關閉《Manegarm Skunkworks》。用《DreamNet》抽取《Sure Gamble》，不處理《Hedge Fund》。",
+  "Use the ability on Slash and Burn Agriculture in HQ. Save an unused action for MirrorMorph.": "使用總部中《Slash and Burn Agriculture》的能力。為《MirrorMorph》留一個尚未執行過的行動。",
+  "Installing, advancing, using an expendable card and activating The Holo Man are four distinct actions. MirrorMorph lets you take all four in three clicks.": "安裝、推進、使用可耗用的牌和發動《The Holo Man》的能力是四種不同的行動。利用《MirrorMorph》只需三個時點就能執行全部四種行動。",
+  "Choose to take a different action with MirrorMorph. Pay 4 credits to use The Holo Man, then score Send a Message.": "用《MirrorMorph》選擇執行一個不同的行動。支付4信用點使用《The Holo Man》，然後將《Send a Message》計分。",
+  "Translations and replays": "翻譯與回放",
+  "Read deck requirements, Heist warnings and more puzzle tips in your language.": "現在可以用所選語言閱讀牌組要求、劫案警告和更多謎題提示。",
+  "Card links show the correct Heist system or active identity.": "卡牌連結會顯示對應的劫案系統或目前生效的身分。",
+  "Replays can open even when they include extra details from a newer version.": "即使回放含有較新版本加入的資訊，也能開啟。"
 }

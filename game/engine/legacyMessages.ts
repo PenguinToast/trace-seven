@@ -4,7 +4,7 @@ import vocabulary from '../data/legacyMessages.json' with { type: 'json' }
 import {
   choiceAsMessage, iceKinds, primaryIceSets, pumpCounters, stealthChanges, trashTypes, type ChoiceMessage,
 } from './gameplayMessages.ts'
-import { cardName, english, joinMessages, msg, named, validMessageData, type Message } from './messages.ts'
+import { cardAlias, english, joinMessages, msg, named, validMessageData, type Message } from './messages.ts'
 
 const titles = new Set<string>()
 const exact = new Set<string>()
@@ -95,7 +95,7 @@ function captures(text: string, { chunks, slots }: Template) {
 function convert(text: string, depth: number): Message {
   const choice = recordedChoice(text)
   if (choice) return choice
-  if (titles.has(text)) return cardName(text)
+  if (titles.has(text)) return cardAlias(text)
   if (exact.has(text)) return msg(text)
   if (depth >= 6 || text.length > 4096) return msg('@legacy', text)
   const numbered = /^#(\d+) (.+)$/.exec(text)
@@ -117,9 +117,9 @@ function convert(text: string, depth: number): Message {
     for (let i = 0; i < words.length; i++) {
       const pair = words[i] + ', ' + words[i + 1]
       if (titles.has(pair)) {
-        list.push(cardName(pair))
+        list.push(cardAlias(pair))
         i++
-      } else if (titles.has(words[i])) list.push(cardName(words[i]))
+      } else if (titles.has(words[i])) list.push(cardAlias(words[i]))
       else break
       if (i === words.length - 1) return joinMessages(list, ', ')
     }

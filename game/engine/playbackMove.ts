@@ -1,16 +1,16 @@
-import { cards } from '../catalog.ts'
+import { cards, printedFace } from '../catalog.ts'
 import { raidChoices } from '../heist/playback.ts'
 import { printedMode, recordedMode } from './cards/modeLabels.ts'
 import type { Action, Face, MovePlan, Side, View } from '../types.ts'
 import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, iceKinds, pumpCounters, stealthChanges } from './gameplayMessages.ts'
-import { cardName, english, joinMessages, msg, named, validMessageData, type Message } from './messages.ts'
+import { cardName, english, joinMessages, msg, named, recordedMessage, validMessageData, type Message } from './messages.ts'
 import { parseStop } from './timing.ts'
 
 // The format describes the chosen play. All identifiers come from the
 // acting seat's projection, never from a recovery option or its wire key.
 // A face-down target can be identified by its public slot, not its print.
-type CardRef = { id: string; uid?: string } | { server: string; zone: 'ice' | 'root'; position: number } | { hidden: true }
+type CardRef = { id: string; uid?: string; face?: number } | { server: string; zone: 'ice' | 'root'; position: number } | { hidden: true }
 type Guard<T = unknown> = (value: unknown) => value is T
 type Fields = Record<string, Guard>
 type Value<G> = G extends Guard<infer T> ? T : never
@@ -37,9 +37,16 @@ const count: Guard<number> = (x): x is number => typeof x === 'number' && Number
 const uid: Guard<string> = (x): x is string => typeof x === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/.test(x) && !(x in Object.prototype)
 const print: Guard<string> = (x): x is string => typeof x === 'string' && Object.hasOwn(cards, x)
 const server: Guard<string> = (x): x is string => typeof x === 'string' && /^(hq|rd|archives|remote[1-9]\d{0,5}|new)$/.test(x)
-const ref: Guard<CardRef> = (x): x is CardRef => exact(x, { id: print, uid: optional(uid) }) ||
-  exact(x, { server, zone: oneOf('ice', 'root'), position: count }) ||
-  exact(x, { hidden: (flag): flag is true => flag === true })
+const references: Fields[] = [
+  { id: print, uid: optional(uid), face: optional(count) },
+  { server, zone: oneOf('ice', 'root'), position: count },
+  { hidden: (flag): flag is true => flag === true },
+]
+const ref: Guard<CardRef> = (x): x is CardRef => {
+  if (!references.some(fields => exact(x, fields))) return false
+  const card = x as CardRef
+  return !('id' in card) || card.face === undefined || !!cards[card.id].faces[card.face - 1]
+}
 const actor = oneOf('corp', 'runner')
 const source = optional(ref)
 const purpose = optional(oneOf('access', 'markIce', 'hostOnIce', 'host', 'install', 'replace', 'trash', 'discard',
@@ -54,7 +61,7 @@ const message: Guard<Message> = (x): x is Message => validMessageData(x) && engl
 const strength: Guard<typeof stealthChanges[number]> = (x): x is typeof stealthChanges[number] => stealthChanges.some(n => n === x)
 
 // These allowlists serve as both the on-disk union and the file reader.
-// Unknown fields are rejected, including on individual targets and costs.
+// Writers and the selected move variant always require an exact match.
 const facts = {
   opening: {}, private: { actor }, legacy: { actor, message }, preference: { actor },
   concede: { actor }, respond: { actor }, 'cancel-order': { actor },
@@ -90,6 +97,30 @@ export function validPlaybackMove(value: unknown): value is PlaybackMove {
   return exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })
 }
 
+// Discard additions only. Keep fields known on *any* variant so a hidden
+// target with an id or a private move with a card still fails validation.
+const moveKeys = new Set(['kind', 'menu', ...Object.values(facts).flatMap(Object.keys)])
+const refKeys = new Set(references.flatMap(Object.keys))
+function knownReference(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  return Object.fromEntries(Object.entries(value).filter(([key]) => refKeys.has(key)))
+}
+
+export function readPlaybackMove(value: unknown): PlaybackMove {
+  if (validPlaybackMove(value)) return value
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    const move = Object.fromEntries(Object.entries(value).filter(([key]) => moveKeys.has(key)))
+    // The only structured fields are a legacy caption and card references.
+    for (const [key, field] of Object.entries(move)) {
+      if (key === 'message') move[key] = recordedMessage(field)
+      else if (Array.isArray(field) && field.length <= 512) move[key] = field.map(knownReference)
+      else move[key] = knownReference(field)
+    }
+    if (validPlaybackMove(move)) return move
+  }
+  throw Error('This replay is missing positions or decisions.')
+}
+
 function visible(view: View, key?: string, id?: string): CardRef {
   if (key) {
     const find = (card: Face): Face | undefined => card.uid === key ? card : card.hosted?.map(find).find(Boolean)
@@ -105,7 +136,7 @@ function visible(view: View, key?: string, id?: string): CardRef {
     for (const p of [view.corp, view.runner]) {
       for (const card of [p.identity, ...p.hand, ...p.scored, ...p.discard, ...p.other]) {
         const found = find(card)
-        if (found?.id) return { id: found.id, uid: found.uid }
+        if (found?.id) return { id: found.id, uid: found.uid, ...(found === p.identity && found.face && { face: found.face }) }
       }
     }
     for (const card of view.rig) {
@@ -222,7 +253,7 @@ function destination(id: string): Message {
   }
 }
 function name(card: CardRef): Message {
-  if ('id' in card) return cardName(cards[card.id])
+  if ('id' in card) return cardName(printedFace(cards[card.id], card.face))
   if ('server' in card) return joinMessages([destination(card.server),
     msg(card.zone === 'ice' ? 'ice {0}' : 'root {0}', card.position)])
   return msg('Facedown card')

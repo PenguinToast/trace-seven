@@ -18,7 +18,7 @@ export function expend(effect: Effect, options?: { label: Message; available: (g
       if (side !== 'corp' || phase !== 'action' || !g.corp.clicks || (options && !options.available(g))) return []
       const agenda = p.card.type === 'agenda'
       if ((agenda ? g.corp.credits : g.money(side)) < 1) return []
-      const title = cardName(p.card.title)
+      const title = cardName(p)
       const label = options?.label ?? (agenda
         ? joinMessages([msg('Reveal and trash {0}', title), msg('{0}₡', 1)])
         : msg('Expend {0} for 1 credit', title))

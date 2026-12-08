@@ -1,7 +1,7 @@
 import { cards } from '../catalog.ts'
 import { validMessage } from './legacyMessages.ts'
 import { namedCard } from './logMessages.ts'
-import { cardName, joinMessages, msg, named, type Message } from './messages.ts'
+import { cardAlias, joinMessages, msg, named, type Message } from './messages.ts'
 import { recordedWinMessage, winLabels } from '../outcomes.ts'
 
 // Frozen titles from the public puzzle catalog. A title in another field
@@ -38,7 +38,7 @@ export function historicalLogPhrase(text: string, parent?: Message, slot?: strin
       const amount = gain[2]
       const phrase = amount === '1' ? msg('gain 1 credits')
         : named('gain {credits}', { credits: named('{n} credits', { n: amount }) })
-      return joinMessages([cardName(gain[1]), phrase])
+      return joinMessages([cardAlias(gain[1]), phrase])
     }
     return recordedWinMessage(text)
   }
@@ -60,10 +60,10 @@ export function historicalLogPhrase(text: string, parent?: Message, slot?: strin
   if (slot === '1' && text === 'Bankhar' && first.key === '@card' &&
       typeof first.args?.[0] === 'string' && validMessage(parent.args[2], '1 net damage instead.')) {
     const id = namedCard(first.args[0])?.id
-    if (id && cards[id].type === 'ice') return cardName(text)
+    if (id && cards[id].type === 'ice') return cardAlias(text)
   }
   if (slot === '0') {
     if (text === 'Mark' || text === 'Faceup' || text === 'Runner swaps ice') return msg(text)
-    if (text === 'Bankhar') return cardName(text)
+    if (text === 'Bankhar') return cardAlias(text)
   }
 }

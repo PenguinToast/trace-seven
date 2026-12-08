@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
-import { validMessageData, type Message } from '../engine/messages.ts'
+import { readMessageData, type Message } from '../engine/messages.ts'
 import { errorMessage, MessageError } from '../engine/messageError.ts'
 import { heistEdition } from '../heist/model.ts'
 import { useAnimationSpeed } from './animationSpeed.ts'
@@ -186,8 +186,8 @@ export function useConnection({ session, check: changed }: SessionControl) {
         if (msg.games) setLobby(l => ({ ...l, games: msg.games }))
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
-        const error = msg.error && (validMessageData(msg.errorMessage)
-          ? new MessageError(msg.errorMessage) : Error(msg.error))
+        const diagnostic = msg.error && readMessageData(msg.errorMessage)
+        const error = msg.error && (diagnostic ? new MessageError(diagnostic) : Error(msg.error))
         if (job) {
           pending.delete(msg.id)
           error ? job.reject(error) : job.resolve(msg.value)

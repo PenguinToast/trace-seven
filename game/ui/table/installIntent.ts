@@ -1,5 +1,6 @@
 import type { Action, View } from '../../types.ts'
-import { cardName, creditMessage, english, joinMessages, labeled, msg, serverName as serverMessage, type Message } from '../../engine/messages.ts'
+import { titleMessage } from '../cards/names.ts'
+import { cardAlias, creditMessage, english, joinMessages, labeled, msg, serverName as serverMessage, type Message } from '../../engine/messages.ts'
 import { isCardPick } from './board.ts'
 
 export function serverName(view: View, id: string) {
@@ -38,10 +39,15 @@ export function installIntent(view: View, action: Action | undefined, edit = fal
     true,
   )
   if (plan.required?.length) {
+    const root = view.servers.find(s => s.id === server)?.root
+    const replaced = action.replaces?.map((title, i) => {
+      const face = root?.find(f => f.uid === plan.required![i])
+      return face?.id ? titleMessage(face) : cardAlias(title)
+    })
     const review = msg('Review the required replacement at {0}', name)
     return intent(
       msg(pick ? 'Replace…' : 'Replace installed\nroot card…'),
-      action.replaces?.length ? joinMessages([review, joinMessages(action.replaces.map(cardName), ', ')]) : review,
+      replaced?.length ? joinMessages([review, joinMessages(replaced, ', ')]) : review,
       true,
     )
   }

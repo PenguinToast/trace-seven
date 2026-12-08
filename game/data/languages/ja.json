@@ -10874,5 +10874,20 @@
   "Card links and match log details stay with the right cards in advice and replays. If a translation is missing, you see the current English rules.": "アドバイスやリプレイでは、リンクと対戦ログの詳細が正しいカードに対応するようになりました。翻訳がない場合は、最新の英語のルールが表示されます。",
   "Unknown card {0}.": "不明なカード：{0}。",
   "Add a quantity before {0}": "{0}の前に枚数を入力してください",
-  "Check the quantity for {0}.": "{0}の枚数を確認してください。"
+  "Check the quantity for {0}.": "{0}の枚数を確認してください。",
+  "Save this deck as a draft anytime. To play it in {format}, fix the following.": "このデッキはいつでも下書きとして保存できます。{format}で使うには、以下の問題を修正してください。",
+  "This deck is ready to play in {format}.": "このデッキは{format}で使用できます。",
+  "Your identity requires at least {minimum} cards and has unlimited influence.": "このIDのデッキは{minimum}枚以上必要です。影響値に上限はありません。",
+  "Your identity requires at least {minimum} cards and allows {limit} influence.": "このIDのデッキは{minimum}枚以上必要です。影響値の上限は{limit}です。",
+  "A deck of {size} cards needs {min} or {max} agenda points.": "{size}枚のデッキに必要な計画書ポイントは{min}点または{max}点です。",
+  "{ice} in the finale · −{n} strength if raided, +{n} if skipped.": "最終戦での{ice}の強度は、襲撃すると−{n}、見送ると+{n}。",
+  "The Corp has no credits to rez Manegarm again. DreamNet supplies the second card you need for Daniela.": "コーポには「Manegarm Skunkworks」を再びレゾするクレジットがありません。「Daniela Jorge Inácio」のコストを支払うのに必要な2枚目のカードは「DreamNet」で引けます。",
+  "Run HQ. Trash Maglectric Rapid (748 Mod) to derez Manegarm Skunkworks. Draw Sure Gamble with DreamNet and leave Hedge Fund.": "HQにランします。「Maglectric Rapid (748 Mod)」をトラッシュして「Manegarm Skunkworks」をデレゾします。「DreamNet」で「Sure Gamble」を引き、「Hedge Fund」はそのままにします。",
+  "Use the ability on Slash and Burn Agriculture in HQ. Save an unused action for MirrorMorph.": "HQにある「Slash and Burn Agriculture」の能力を使います。「MirrorMorph」のために、まだ取っていないアクションを1つ残しておきましょう。",
+  "Installing, advancing, using an expendable card and activating The Holo Man are four distinct actions. MirrorMorph lets you take all four in three clicks.": "インストール、アドバンス、消尽可能カードの使用、「The Holo Man」の能力の使用は、それぞれ別のアクションです。「MirrorMorph」なら3クリックで4つすべてを実行できます。",
+  "Choose to take a different action with MirrorMorph. Pay 4 credits to use The Holo Man, then score Send a Message.": "「MirrorMorph」で別のアクションを取ることを選びます。4クレジットを支払って「The Holo Man」の能力を使い、「Send a Message」を得点します。",
+  "Translations and replays": "翻訳とリプレイ",
+  "Read deck requirements, Heist warnings and more puzzle tips in your language.": "デッキ構築の条件、強奪の警告、これまで未翻訳だったパズルのヒントを選択した言語で読めます。",
+  "Card links show the correct Heist system or active identity.": "カードのリンクから、強奪の該当システムや現在有効なIDを確認できます。",
+  "Replays can open even when they include extra details from a newer version.": "新しいバージョンで追加された情報を含むリプレイも開けます。"
 }

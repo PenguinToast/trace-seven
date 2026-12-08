@@ -159,9 +159,9 @@ export const hardwareCards: Record<string, Definition> = {
       const card = ice(g).find(t => p.marks[t.uid])
       if (!card) return
       if (g.mod('preventBreak', card))
-        return { card, effect: msg('Still linked. {0} can’t break this ice while it’s protected from Runner cards.', cardName('Boomerang')) }
+        return { card, effect: msg('Still linked. {0} can’t break this ice while it’s protected from Runner cards.', cardName(p)) }
       if (g.run?.flags['noBreak' + p.uid] || g.mod('nonBreaker', p))
-        return { card, effect: msg('Still linked. {0} can’t break subroutines right now.', cardName('Boomerang')) }
+        return { card, effect: msg('Still linked. {0} can’t break subroutines right now.', cardName(p)) }
       return { card, effect: msg('Trash to break up to 2 subroutines on this ice.') }
     },
     playWarning: g => ice(g).length ? undefined : msg('No ice to choose'),
@@ -234,7 +234,7 @@ export const hardwareCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      (g, p) => joinMessages([msg(g.flags.trashedProgram ? 'Trash {0}' : 'Trash {0} and a program', cardName(p.card.title)),
+      (g, p) => joinMessages([msg(g.flags.trashedProgram ? 'Trash {0}' : 'Trash {0} and a program', cardName(p)),
         msg('Install from heap for {0}₡ less', heapSwapDiscount)]),
       function* (g, p) {
         if (!g.flags.trashedProgram) {
@@ -356,8 +356,8 @@ const boomerangMarkIceTarget = ask({ card: 'boomerang', choose: 'ice-to-mark' },
     p.marks.chosen = 1
     if (q) {
       p.marks[q.uid] = 1
-      const effect = publicCard(q) ? L.card(q.card.title) : g.hiddenMessage(q)
-      g.log(L.runner(L.text('{card} targets {effect}', { card: L.card(p.card.title), effect })))
+      const effect = publicCard(q) ? L.card(q) : g.hiddenMessage(q)
+      g.log(L.runner(L.text('{card} targets {effect}', { card: L.card(p), effect })))
     }
   })
 
@@ -392,7 +392,7 @@ const qLoopLookAtStackConfirm = ask({ card: 'prognostic_q_loop', choose: 'inspec
     if (answer)
       g.report(
         { kind: 'reveal', side: 'runner' },
-        L.event(L.msg('Top of stack'), L.list(g.runner.deck.slice(0, 2).map(q => q.card.title))),
+        L.event(L.msg('Top of stack'), L.list(g.runner.deck.slice(0, 2))),
         'runner',
       )
   })
@@ -476,7 +476,7 @@ function* chooseGachaponCards({ g, p, setAside }: CardContext & { setAside: Piec
 }
 
 const muSafecrackerRule = cardRule('mu_safecracker', function* ({ g, p, stealthCost }: { g: Game; p: Piece; stealthCost: 1 | 2 }): Flow {
-    const entry = g.log(L.line('runner', 'economy', accessBonus(g, 1, L.credits(stealthCost, true)), L.card(p.card.title)))
+    const entry = g.log(L.line('runner', 'economy', accessBonus(g, 1, L.credits(stealthCost, true)), L.card(p)))
     g.claimPayment(entry)
     const key = 'bonus:' + g.run!.server
     g.run!.flags[key] = (g.run!.flags[key] || 0) + 1
@@ -519,7 +519,7 @@ type Hardware = CardContext
 const selectSwitchTarget = ask({ card: 'flip_switch', choose: 'copy-to-trash-for-trace' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
     const question = msg('Trash Flip Switch to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace)
-    const prompt = t ? joinMessages([cardName(t.card.title), question]) : question
+    const prompt = t ? joinMessages([cardName(t), question]) : question
     return g.pick('runner', prompt, switches(g), true, p,
       { purpose: 'trash', verb: 'Trash', declineLabel: 'Keep all' })
   },
@@ -530,7 +530,7 @@ const selectSwitchTarget = ask({ card: 'flip_switch', choose: 'copy-to-trash-for
 const confirmSwitchConfirm = ask({ card: 'flip_switch', choose: 'trash-to-reduce-trace' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
     const question = msg('Trash Flip Switch to reduce base trace {0} to 0? The Corp can still boost it.', g.flags.trace)
-    const prompt = t ? joinMessages([cardName(t.card.title), question]) : question
+    const prompt = t ? joinMessages([cardName(t), question]) : question
     return g.yes('runner', { prompt, yes: msg('Trash Flip Switch'), no: msg('Keep it') }, p)
   },
   function* ({ g, p }, accepted): Flow {
@@ -539,7 +539,7 @@ const confirmSwitchConfirm = ask({ card: 'flip_switch', choose: 'trash-to-reduce
 
 const removeLuckyCharmConfirm = ask({ card: 'lucky_charm', choose: 'prevent-run-end' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.yes('runner', {
-    prompt: msg('{0} would end the run. Remove Lucky Charm from the game to stop this effect only?', t ? cardName(t.card.title) : msg('The Corp')),
+    prompt: msg('{0} would end the run. Remove Lucky Charm from the game to stop this effect only?', t ? cardName(t) : msg('The Corp')),
     yes: msg('Remove · continue'), no: msg('Keep Lucky Charm'),
   }, p),
   function* ({ g, p, t }, accepted): Flow {
@@ -574,7 +574,7 @@ function* trashSimulchip({ g, p }: Hardware): Flow {
 
 const installRevealedConfirm = ask({ card: 'prognostic_q_loop', choose: 'install-revealed-card' },
   ({ g, q }: { g: Game; q: Piece }) => g.yes('runner', {
-    prompt: msg('Install {0}?', cardName(q.card.title)),
+    prompt: msg('Install {0}?', cardName(q)),
     yes: msg('Install · {0}₡', installFee(g, q)),
     no: msg('Keep on top'),
   }, q),

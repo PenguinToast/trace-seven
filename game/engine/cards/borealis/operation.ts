@@ -296,7 +296,7 @@ function* shipAdvancements(data: Shipment): Flow {
 }
 
 const bigDealScoreConfirm = ask({ card: 'big_deal', choose: 'score-agenda' },
-  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Score {0}?', cardName(q.card.title)), p),
+  ({ g, p, q }: { g: Game; p: Piece; q: Piece }) => g.yes(C, msg('Score {0}?', cardName(q)), p),
   function* ({ g, p, q }, score): Flow {
     return yield* bigDealRule.resolve({ g, p }, score ? g.score(q) : resolved())
   })
@@ -306,7 +306,7 @@ const mitosisCard = defineInstall('mitosis', C, ({ g, targets }: { g: Game; targ
   cards: g.corp.hand, server: 'new',
   prompt: targets.length ? msg('Install a second card from HQ?') : msg('Install up to {0} cards from HQ', 2),
   hint: joinMessages([
-    ...(targets.length ? [msg('Installed {0}.', cardName(targets[0].card.title))] : []),
+    ...(targets.length ? [msg('Installed {0}.', cardName(targets[0]))] : []),
     msg('Once you finish, each gets {0} advancement counters. You can’t score or rez them this turn.', 2),
   ], ' '),
   declineLabel: targets.length ? 'Finish with 1' : 'Install none',

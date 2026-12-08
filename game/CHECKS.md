@@ -31,6 +31,20 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Card identity, replay schema and message migration · December 8, 2026
+
+Chromium and WebKit walkthroughs passed all 68 emulated layouts above. They included short landscape phones, every Duo size, both hinge orientations, safe areas and mixed inputs.
+
+- Rotated English and all 12 translations across layouts. Opened What’s new, inspected legal and invalid deck budgets including unlimited influence, read raid warnings, revealed puzzle hints and solutions, inspected linked cards and watched the solutions win.
+- Imported a Japanese replay with an Eye for an Eye payment. Checked Afterimage as an agenda, upgrade and program, derezzed Capacitor and the reverse face of Gemilang. Opened previews by pointer or touch, inspected details and checked viewport bounds. One WebKit account request warning at 385×571 cleared on retry.
+- Imported a gzip file and simulated a newer server reply. Changed language, inspected the card, navigated moves and opened the log. Downloaded JSON and gzip and checked that both kept the played design and excluded unknown fields. Three early taps timed out before layout settled. Both complete runs passed after waiting for layout.
+
+These checks used local components, recordings and controlled replies. They covered representative interactions. They did not exercise every animation or live multiplayer transition, physical devices or native-speaker review.
+
+A read-only production snapshot at 22:10 UTC contained 619 matches, 48,693 retained positions and 1,396 pruned positions. Preview and apply in temporary local tables agreed on 220 matches, 1,907 frames, 751 rewind labels and 55 results. A repeat preview had zero changes, stale matches or blockers. All 1,857 seat and omniscient exports encoded, and 45,787 playable positions reopened. The 3,077 choices refreshed by this build also refreshed before conversion. No caption key or print was missing. Pinned forks and concurrent edits were covered by [local tests](tests/server/migrateMessages.test.ts).
+
+The full suite passed 2,522 tests. The gameplay audit covered 44,182 decisions and 176,728 projections in 176 games. The separate development database preview found one old Mayfly install with only a display caption. The converter refuses to invent move facts. All 64 eligible local games passed the save preflight. Neither database was migrated.
+
 ## Translated decisions, rules and replays · December 8, 2026
 
 Walkthroughs in Chromium and WebKit covered all 68 emulated layouts above, including both mixed-input profiles, short landscape, hinges, safe areas and all iPhone Duo sizes. The numeric and board checks distributed the 12 packs across layouts. German and Japanese examples exercised ambiguous titles and missing translations.

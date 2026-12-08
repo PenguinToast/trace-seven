@@ -10840,5 +10840,20 @@
   "Unknown card {0}.": "Carta desconeguda: {0}.",
   "Add a quantity before {0}": "Indica una quantitat abans de {0}",
   "Check the quantity for {0}.": "Comprova la quantitat de {0}.",
-  "Radio Hill": "Radio Hill"
+  "Radio Hill": "Radio Hill",
+  "Save this deck as a draft anytime. To play it in {format}, fix the following.": "Pots desar aquesta baralla com a esborrany en qualsevol moment. Per jugar-hi en el format {format}, corregeix aquests problemes.",
+  "This deck is ready to play in {format}.": "Aquesta baralla ja es pot jugar en el format {format}.",
+  "Your identity requires at least {minimum} cards and has unlimited influence.": "La teva identitat requereix almenys {minimum} cartes i té influència il·limitada.",
+  "Your identity requires at least {minimum} cards and allows {limit} influence.": "La teva identitat requereix almenys {minimum} cartes i permet fins a {limit} d’influència.",
+  "A deck of {size} cards needs {min} or {max} agenda points.": "Una baralla de {size} cartes necessita {min} o {max} punts de projecte.",
+  "{ice} in the finale · −{n} strength if raided, +{n} if skipped.": "{ice} al final · força −{n} si fas l’assalt, +{n} si te’l saltes.",
+  "The Corp has no credits to rez Manegarm again. DreamNet supplies the second card you need for Daniela.": "La Corp no té crèdits per tornar a activar Manegarm Skunkworks. DreamNet et dona la segona carta que necessites per pagar Daniela Jorge Inácio.",
+  "Run HQ. Trash Maglectric Rapid (748 Mod) to derez Manegarm Skunkworks. Draw Sure Gamble with DreamNet and leave Hedge Fund.": "Fes una incursió a HQ. Destrueix Maglectric Rapid (748 Mod) per desactivar Manegarm Skunkworks. Roba Sure Gamble amb DreamNet i deixa Hedge Fund on és.",
+  "Use the ability on Slash and Burn Agriculture in HQ. Save an unused action for MirrorMorph.": "Fes servir la capacitat de Slash and Burn Agriculture des de HQ. Reserva per a MirrorMorph una acció que encara no hagis fet.",
+  "Installing, advancing, using an expendable card and activating The Holo Man are four distinct actions. MirrorMorph lets you take all four in three clicks.": "Instal·lar, avançar, utilitzar una carta consumible i activar la capacitat de The Holo Man són quatre accions diferents. MirrorMorph et permet fer-les totes amb tres clics.",
+  "Choose to take a different action with MirrorMorph. Pay 4 credits to use The Holo Man, then score Send a Message.": "Tria fer una acció diferent amb MirrorMorph. Paga 4 crèdits per fer servir The Holo Man i després puntua Send a Message.",
+  "Translations and replays": "Traduccions i repeticions",
+  "Read deck requirements, Heist warnings and more puzzle tips in your language.": "Llegeix els requisits de les baralles, els avisos del Cop i més pistes dels reptes en la teva llengua.",
+  "Card links show the correct Heist system or active identity.": "Els enllaços a les cartes mostren el sistema del Cop o la identitat activa que correspon.",
+  "Replays can open even when they include extra details from a newer version.": "Pots obrir repeticions encara que incloguin dades addicionals d’una versió més recent."
 }

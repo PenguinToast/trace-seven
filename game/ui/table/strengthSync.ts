@@ -72,7 +72,7 @@ export function animateBoost(boosts: BreakerBoost[], view: View, moves: Animatio
     const arena = target.closest('.arena')!.getBoundingClientRect()
     dock = part(target, 'syncTool')
     if ((edge ?? target.getBoundingClientRect()).bottom + 38 > arena.bottom) dock.classList.add('above')
-    part(dock, 'syncName').textContent = motionCard(card.title ?? cards[card.id].title)
+    part(dock, 'syncName').textContent = motionCard(cards[card.id])
     badge = part(dock, 'syncBadge')
   }
 

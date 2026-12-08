@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { checkPool } from './creditAudit.ts'
-import { card, gain, type Message } from '../../engine/logMessages.ts'
+import { gain, type Message } from '../../engine/logMessages.ts'
 import type { Viewer } from '../../engine/projection.ts'
 import { boardEvents, newLogMessages } from '../../logEvents.ts'
 import type { ResourceChange, View } from '../../types.ts'
@@ -147,7 +147,7 @@ export function checkOwners(viewer: Viewer, view: View, rows: ChangeRow[], previ
           assert.ok(line && line.side === delta.side && line.kind === 'economy', 'Hidden gain without its caption')
           assert.equal(line.message.key, '@join')
           assert.deepEqual(line.message.args?.[0], gain(delta.side, delta.amount), 'Wrong refund amount')
-          assert.deepEqual(line.message.args?.[1], card(delta.source), 'Wrong refund source')
+          assert.deepEqual(line.message.args?.[1], delta.sourceMessage, 'Wrong refund source')
           const prior = view.events?.find(e => e.at === at - 1 && !e.offset)
           assert.ok(prior?.kind === 'run' && prior.break?.full, 'Hidden gain without its full break')
           assert.deepEqual(prior.break.source, { id: delta.sourceId, uid: delta.sourceUid }, 'Wrong breaker copy')

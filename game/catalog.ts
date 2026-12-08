@@ -117,13 +117,23 @@ export function registerHistoricalPrint(catalog: Record<string, Card>, id: strin
 for (const [id, print] of Object.entries(historical)) registerHistoricalPrint(cards, id, print)
 
 export type CardTitle = { title: string; id: string; face?: number }
+type ActiveCard = { card: Card; marks: Record<string, number> }
+export type NamedCard = CardTitle | ActiveCard
+export function printedFace(card: Card, face?: number): CardTitle {
+  const reverse = face && card.faces[face - 1]
+  return reverse ? { id: card.id, title: reverse.title, face } : card
+}
+export const activePrint = (piece: ActiveCard) => printedFace(piece.card, piece.marks.face)
+
+// Historical titles and deliberately abbreviated names have no design.
+export const cardAlias = (text: string): Message => msg('@card', text)
+
 // A system's agenda, upgrade and hardware share their title, sometimes
 // with a constructed card too. These public designs need disambiguation.
 // Keep ordinary printed titles in the original compact wire format.
 const sharedTitles = new Set(heistCards.map(c => c.title))
-export function cardName(card: string | CardTitle): Message {
-  if (typeof card === 'string') return msg('@card', card)
-  const { title, id, face } = card
+export function cardName(card: NamedCard): Message {
+  const { title, id, face } = 'card' in card ? activePrint(card) : card
   if (!sharedTitles.has(title)) return msg('@card', title)
   const message = named('@card', { 0: title, id, ...(face && { face }) })
   if (!cardReference(message)) throw Error('Invalid public card reference')

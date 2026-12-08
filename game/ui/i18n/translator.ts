@@ -28,7 +28,7 @@ export function language(locale: Locale, catalog?: Catalog) {
     for (const [key, row] of Object.entries(rows)) add(key, row[index])
   }
   const hasKey = (key: string) => locale === 'en' ? Object.hasOwn(rows, key) : entries.has(key)
-  function exact(key: string, args?: Message['args']): string {
+  function exact(key: string, args?: Record<string, unknown>): string {
     if (locale === 'en') return key
     const target = quantityTemplate(key, args) ?? entries.get(key)
     if (target !== undefined) return target
@@ -41,7 +41,7 @@ export function language(locale: Locale, catalog?: Catalog) {
   // Rich UI slots (icons, emphasis, links) follow the same word order.
   function inline<T>(key: string, values: Record<string, T>) {
     const result: (string | T)[] = []
-    placeSlots(exact(key), text => result.push(text), slot =>
+    placeSlots(exact(key, values), text => result.push(text), slot =>
       result.push(Object.hasOwn(values, slot) ? values[slot] : '{' + slot + '}'))
     return result
   }

@@ -180,7 +180,7 @@ const excavatorTrashCardTarget = ask({ card: 'svyatogor_excavator', choose: 'car
 const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'negative-point-or-core-damage' },
   ({ g, p }: CardContext) => g.choose(
     R,
-    cardName(p.card.title),
+    cardName(p),
     [
       { value: 'score', ...labeled(choiceLabels.nightmare_archive.score) },
       { value: 'damage', ...labeled(choiceLabels.nightmare_archive.damage), subEffect: { core: true, damage: 1 } },

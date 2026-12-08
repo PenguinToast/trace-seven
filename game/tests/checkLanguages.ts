@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { checkGameplay } from './checkGameplay.ts'
+import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
 import { translated } from '../ui/i18n/messages.ts'
 import { language, placeholders, type Catalog } from '../ui/i18n/translator.ts'
@@ -96,6 +97,8 @@ function inspect(path: string) {
 }
 
 for (const path of paths) inspect(path)
+for (const { id, title, goal, intel, insight, hints, solution } of puzzles)
+  for (const key of [title, goal, intel, insight, ...hints, ...solution]) keys.set(key, 'puzzle · ' + id)
 for (const { id, title, changes } of releaseNotes)
   for (const key of [title, ...changes]) keys.set(key, 'server/releaseNotes.json · ' + id)
 

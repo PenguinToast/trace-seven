@@ -101,7 +101,7 @@ const mutualFavorBreaker = ask({ card: 'mutual_favor', choose: 'icebreaker-from-
   })
 
 const mutualFavorInstall = ask({ card: 'mutual_favor', choose: 'install-or-add-to-grip' },
-  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Install {0} now?', cardName(t.card.title)), p),
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', msg('Install {0} now?', cardName(t)), p),
   function* ({ g, t }, install): Flow {
     if (install) return yield* g.install(t)
     g.move(t, 'hand')

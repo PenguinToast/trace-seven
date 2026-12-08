@@ -200,7 +200,7 @@ const solidarityBadgeOnTurnStartChoice = ask({ card: 'solidarity_badge', choose:
   })
 
 const capybaraOnBypassConfirm = ask({ card: 'capybara', choose: 'remove-to-derez-ice' },
-  ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.yes('runner', msg('Remove Capybara from the game to derez {0}?', cardName(t!.card.title)), p),
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => g.yes('runner', msg('Remove Capybara from the game to derez {0}?', cardName(t!)), p),
   function* ({ g, p, t }, answer): Flow {
     if (answer) {
       g.run!.flags['bypassedRezzed:' + t!.uid] = 1
@@ -262,7 +262,7 @@ const alarmClockOnTurnStartConfirm = ask({ card: 'alarm_clock', choose: 'run-hq'
   })
 
 const alarmClockOnEncounterConfirm = ask({ card: 'alarm_clock', choose: 'spend-clicks-to-bypass' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Spend 2 clicks to bypass {0}?', cardName(g.run!.ice!.card.title)), p, 'optional'),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Spend 2 clicks to bypass {0}?', cardName(g.run!.ice!)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       g.changeClicks('runner', -2, p, 'included')
@@ -275,7 +275,7 @@ const jeitinhoOnTurnEndConfirm = ask({ card: 'jeitinho', choose: 'score-as-agend
   function* ({ g, p }, answer): Flow {
     if (answer) {
       g.move(p, 'scored')
-      g.report({ kind: 'score', side: 'runner', id: p.id, uid: p.uid, points: 0 }, L.line('runner', 'score', L.text('Runner scores {card}', { card: L.card('Jeitinho') })))
+      g.report({ kind: 'score', side: 'runner', id: p.id, uid: p.uid, points: 0 }, L.line('runner', 'score', L.text('Runner scores {card}', { card: L.card(p) })))
       if (g.runner.scored.filter((t) => is(t, 'assassination') || t.id === 'jeitinho').length >= 3)
         g.finish('runner', 'jeitinho')
     }
@@ -308,7 +308,7 @@ const cataloguerRule = cardRule('cataloguer', function* (state: CataloguerProgre
     case 'replace-breach': {
       const { g, p } = state
       const top = g.corp.deck.slice(0, 4)
-      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top.map((t) => t.card.title))), 'runner')
+      g.log(L.event(L.text('Top of {server}', { server: L.msg('R&D') }), L.list(top)), 'runner')
       return yield* cataloguerRule.resolve({ ability: 'arrange', ordered: [], g }, cataloguerOrder({ g, top, source: p }))
     }
     case 'arrange': {
@@ -391,7 +391,7 @@ function* returnHermesHost(data: Hermes): Flow {
 
 const airbladePreventConfirm = ask({ card: 'airbladex_jsrf_ed', choose: 'prevent-encounter-ability' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('runner', {
-    prompt: msg('Prevent the encounter ability on {0}? {1}', cardName(t!.card.title), g.run?.encounterInstruction ? encounterInstruction(g.run.encounterInstruction) : msg('This does not break subroutines.')),
+    prompt: msg('Prevent the encounter ability on {0}? {1}', cardName(t!), g.run?.encounterInstruction ? encounterInstruction(g.run.encounterInstruction) : msg('This does not break subroutines.')),
     yes: p.counters.power === 1 ? msg('Spend last power · trash') : msg('Spend 1 power'),
     no: msg('Let it resolve'),
   }, p),
@@ -399,14 +399,14 @@ const airbladePreventConfirm = ask({ card: 'airbladex_jsrf_ed', choose: 'prevent
     { g, p, t }, accepted,
   ): Flow {
     if (!accepted) return
-    prevented(g, p, L.text('Prevented encounter ability on {card}', { card: L.card(t.card.title) }), p.owner, 'encounter')
+    prevented(g, p, L.text('Prevented encounter ability on {card}', { card: L.card(t) }), p.owner, 'encounter')
     return yield* airbladexJsrfEdRule.resolve({ event: 'beforeEncounter', g }, expend(g, p))
   })
 
 const cataloguerReorderConfirm = ask({ card: 'cataloguer', choose: 'replace-breach-with-rearrangement' },
   ({ g, p }: CardContext) => g.yes('runner', {
     prompt: p.counters.power === 1
-      ? msg('Spend {0} power counter to reorder the top {1} cards instead of breaching R&D? Spending the last counter trashes {2}.', 1, 4, cardName(p.card.title))
+      ? msg('Spend {0} power counter to reorder the top {1} cards instead of breaching R&D? Spending the last counter trashes {2}.', 1, 4, cardName(p))
       : msg('Spend {0} power counter to reorder the top {1} cards instead of breaching R&D?', 1, 4),
     yes: msg('Reorder R&D'),
     no: msg('Keep breach'),

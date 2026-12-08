@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { cardName, english, joinMessages, msg } from '../../engine/messages.ts'
+import { cardAlias, english, joinMessages, msg } from '../../engine/messages.ts'
 import type { PlaybackMove } from '../../engine/playbackMove.ts'
 import { compactTape } from '../../engine/recordedMessages.ts'
 import { gzipSync } from 'node:zlib'
 import { compactReplayVersion, maxReplayBytes, playbackVersion, replayFormatVersion, type Tape } from '../../protocol.ts'
 import { importReplay } from '../../ui/table/importReplay.ts'
 import { statusChange, summarizeChanges } from '../../ui/table/changeSummary.ts'
-import { openReplay, replayJSON, replayOptions } from '../../ui/table/replayFile.ts'
+import { expandReplay, openReplay, replayJSON, replayOptions } from '../../ui/table/replayFile.ts'
 import { zoneMoves } from '../../ui/table/zoneMoves.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
@@ -584,7 +584,7 @@ test('JSON and gzip downloads preserve the recorded perspective, damage, and bot
     const { tape, gzip } = await openReplay({ encoding: 'gzip', data: gzipSync(current).toString('base64') })
     assert.ok(gzip)
     assert.deepEqual((await openReplay(JSON.parse(current))).tape, tape)
-    for (const file of [replayJSON(tape), gzip]) {
+    for (const file of [replayJSON(tape), await gzip()]) {
       const { tape: restored } = await importReplay(file)
       assert.deepEqual(restored, tape)
       assert.deepEqual(restored.cardBacks, previous.tape.cardBacks)
@@ -716,8 +716,10 @@ test('old replies and files promote only visible text and cannot re-export stale
   await invalid(t => { t.decisionMessages![1] = msg('Opening deal') })
   await invalid(t => { t.views[0].actions[0].labelMessage = msg('Mulligan') })
   await invalid(t => { t.views[0].logMessages!.reverse() })
-  await invalid(t => { Object.assign(t.views[0].logMessages![0], { secret: 'do not export' }) })
-  await invalid(t => { Object.assign(t.views[0].promptMessage!, { secret: 'do not export' }) })
+  const newer = structuredClone(promoted)
+  Object.assign(newer.views[0].logMessages![0], { secret: 'do not export' })
+  Object.assign(newer.views[0].promptMessage!, { secret: 'do not export' })
+  assert.deepEqual((await importReplay(json(newer))).tape, promoted)
 })
 
 test('Compact imports bound the board before regeneration and validate each restored caption', async () => {
@@ -739,6 +741,42 @@ test('Compact imports bound the board before regeneration and validate each rest
   await assert.rejects(importReplay(json({ ...compact, decisionMessages: [] })), /positions or decisions/)
   await assert.rejects(importReplay(json({ ...compact, decisionMessages: [msg('Missing {0}'), msg('Turn')] })), /positions or decisions/)
   await assert.rejects(importReplay(json({ ...compact, decisions: tape.decisions })), /header/)
+})
+
+test('future replay metadata is ignored by both readers and absent from JSON and gzip downloads', async () => {
+  const { tape } = await importReplay(json(recording('corp')))
+  tape.moves = [{ kind: 'opening' }, { kind: 'select', actor: 'corp', targets: [{ id: 'karuna' }, { hidden: true }] }]
+  const slot = { key: '@card', args: { 0: 'Karunā', id: 'karuna' } }
+  const message = msg('Play {0}', slot)
+  tape.views[0].log = [english(message)]
+  tape.views[0].logMessages = [{ kind: 'other', raw: english(message), message }]
+  const file = JSON.parse(await replayJSON(tape).text())
+  const newer = structuredClone(file)
+  const [opening, step] = newer.steps
+  const saved = opening.board.logMessages[0]
+  for (const field of [newer, newer.cardBacks, opening, opening.board.corp.identity, step.move,
+    ...step.move.targets, saved, saved.message, saved.message.args[0], saved.message.args[0].args])
+    field.futureDetail = { secret: 'private' }
+  const bytes = gzipSync(JSON.stringify(newer))
+  const received = await openReplay({ encoding: 'gzip', data: bytes.toString('base64') })
+  assert.deepEqual(JSON.parse(await expandReplay(await received.gzip!())), file)
+  for (const restored of [received, await importReplay(json(newer))]) {
+    assert.ok(!JSON.stringify(restored.tape).includes('futureDetail'))
+    assert.deepEqual(JSON.parse(await replayJSON(restored.tape).text()), file)
+  }
+  for (const move of [
+    { ...step.move, kind: 'unrecognized' },
+    { ...step.move, kind: 'private' },
+    { ...step.move, targets: [{ id: 'karuna', hidden: true }] },
+  ]) await assert.rejects(importReplay(json({ ...newer, steps: [opening, { ...step, move }] })))
+  for (const invalid of [
+    { ...message, args: { 0: slot, extra: 'unexpected argument' } },
+    { ...slot, args: { ...slot.args, 1: 'extra title' } },
+    { ...slot, args: { ...slot.args, id: 'hedge_fund' } },
+  ]) {
+    saved.message = invalid
+    await assert.rejects(importReplay(json(newer)), /move 0/)
+  }
 })
 
 test('Playback files validate semantic moves, private perspectives and bounded boards before re-export', async () => {
@@ -915,14 +953,17 @@ test('v3 reads recover marked historical plays and logs without rewriting litera
   tape.views = tape.moves.map(() => view)
   const file = JSON.parse(await replayJSON(tape).text())
   const { tape: restored } = await importReplay(json(file))
-  const recovered = msg('Play {0}', joinMessages([cardName('Hedge Fund'), msg('{0}₡', '5')], ' '))
+  const recovered = msg('Play {0}', joinMessages([cardAlias('Hedge Fund'), msg('{0}₡', '5')], ' '))
   for (const i of [1, 2]) {
     assert.equal(restored.decisions[i], 'corp · Play Hedge Fund 5₡')
     assert.deepEqual(restored.moves![i], { kind: 'legacy', actor: 'corp', message: recovered })
   }
   assert.deepEqual(restored.moves!.slice(3), tape.moves.slice(3))
   assert.deepEqual(restored.views[0].logMessages![0].message, msg('Mission complete'))
-  assert.deepEqual((await openReplay(file)).tape, restored)
+  const live = (await openReplay(file)).tape
+  assert.deepEqual(live.moves, tape.moves)
+  assert.deepEqual(live.decisions, restored.decisions)
+  assert.equal(live.views[0].logMessages![0].message.key, '@legacy')
   assert.deepEqual((await importReplay(replayJSON(restored))).tape, restored)
 })
 
