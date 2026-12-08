@@ -9,8 +9,8 @@ import type { View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
-import { boardEvents, newEvents } from '../../logEvents.ts'
-import { namedCard, type LogPart } from '../../engine/logMessages.ts'
+import { boardEvents, newLogMessages } from '../../logEvents.ts'
+import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { useFaceArt } from './presentation.ts'
 import { richText } from '../shared.tsx'
 import { cardPayouts, changeHistory, destinationName, runCreditChange, summarizeChanges, statusChange, type ChangeRow, type ChangeStep } from './changeSummary.ts'
@@ -26,7 +26,7 @@ import { showEffectRelays } from './effectRelay.ts'
 import type { useTableMotion } from './motion.tsx'
 import './changes.css'
 
-export type Feedback = { history: ChangeStep[] }
+export type Feedback = { history: ChangeStep[]; incoming?: StructuredLog[] }
 
 type Position = { scope: string; tape?: Playback['tape']; step: number; view: View }
 
@@ -40,9 +40,13 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const { rows, targets } = summarizeChanges(previous, view)
   const cascades = view.cascades?.filter(c => c.complete)
   const mode = tape ? 'replay' : advancing ? 'live' : 'history'
+  const lines = previous ? newLogMessages(previous, view) : []
+  const incoming = mode === 'live' && previous && view.phase !== 'mulligan'
+    ? lines.filter(line => line.turn === undefined && (line.side ?? previous.decision) !== view.side)
+    : undefined
   const history = changeHistory(before?.history ?? [], {
     step, turn: view.turn, rows, cascades, mode, logCount: view.logCount,
-    newLines: previous ? newEvents(previous, view).length : 0,
+    newLines: lines.length,
   })
   const from = advancing && !view.winner ? previous : undefined
   const events = from ? boardEvents(from, view) : []
@@ -50,7 +54,7 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const tags = from && statusChange(from, view, 'tags', language.translate)
   const badPub = from && statusChange(from, view, 'badPub', language.translate)
   const pass = from && runCreditChange(from, view, events)
-  return { ...position, advancing, targets, rows, cues, tags, badPub, pass, history }
+  return { ...position, incoming, advancing, targets, rows, cues, tags, badPub, pass, history }
 }
 
 export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useTableMotion>, replay?: Playback): Feedback {
@@ -132,7 +136,7 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)
     } else counters.clear()
   }, [frame])
-  return { history: frame.history }
+  return { history: frame.history, incoming: frame.incoming }
 }
 
 function Deltas({ row, concise }: { row: ChangeRow; concise?: boolean }) {

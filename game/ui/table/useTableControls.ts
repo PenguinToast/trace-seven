@@ -61,6 +61,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [advice, setAdvice] = useState<ReturnType<typeof recommend>>()
   const [drag, setDrag] = useState('')
   const [quick, setQuick] = useStored('quickPlay', true)
+  const [detailedLog, setDetailedLog] = useStored('detailedLog', false)
   const [stackCopies, setStackCopies] = useStored('stackCopies', true)
   const [replace, setReplace] = useState<Action>()
   const keyboardMove = useRef(false)
@@ -348,7 +349,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted },
-    options: { advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies },
+    options: { detailedLog, setDetailedLog, advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies },
     picker: { picks, picking, decisionId, eligible, showPicks },
     popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back,
   }

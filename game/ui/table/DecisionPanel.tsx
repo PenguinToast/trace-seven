@@ -44,6 +44,7 @@ import { TurnJump } from './BoardJumps.tsx'
 import { LessonReading } from './ReadingButton.tsx'
 import { Readout } from './Readout.tsx'
 import { Icon, richText, title as printedTitle } from '../shared.tsx'
+import { LogRecap, useLogRecap } from './LogRecap.tsx'
 import { RecentLog } from './matchLog.tsx'
 import { TableTalk, useChatDock } from './tableTalk.tsx'
 import { ViewerCount } from './ViewingLinks.tsx'
@@ -70,7 +71,7 @@ type Props = {
   keyboard: TableShortcuts
   match: TableProps
   changes: Feedback
-  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
+  controls: Pick<TableControls, 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
 }
 
 export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
@@ -250,17 +251,21 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     runContinues={!!v.run?.preventedStop && !!v.run.traversal && v.run.phase !== 'run-end' && !v.winner}
     alsoFired={v.cascades?.filter(c => c !== cascade && c.standalone && c.complete)}
     inspect={cascadeFocus ? () => open('detail') : undefined} />
+  const showLog = !review?.playback && !puzzle && (!scripted || review) && (keepLog || (!focus && !funding))
+  const recap = useLogRecap(desk, review || snap.spectator || scripted || v.winner ? undefined : changes.incoming,
+    controls.board.timeline, controls.popup === 'log' || !!v.winner,
+    dockChat ? 'chat' : !showLog ? 'hidden' : keepLog ? 'solo' : 'inline')
   const compactLog = !review && (
-    <button className="bare compactLog" aria-haspopup="dialog" aria-label={t('Match log')}
+    <button className="bare compactLog" data-unread={!!recap.lines || undefined} aria-haspopup="dialog" aria-label={t('Match log')}
       title={t('Match log')} aria-keyshortcuts={keyboard.binding('log')} onClick={() => open('log')}>
       <Icon name="log" />
     </button>
   )
   if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
-  const log = <RecentLog history={changes.history} view={v} heist={b.heist} open={() => open('log')} />
-  const showLog = !review?.playback && !puzzle && (!scripted || review) && (keepLog || (!focus && !funding))
+  const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.history} view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
+      {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
       {puzzle}
       {dockChat
         ? <div className="deskFeeds">{log}<div className="chatDock" ref={chat.attach} /></div>
@@ -552,7 +557,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       </div>
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog history={changes.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
+        {review.playback && <RecentLog detailed={controls.options.detailedLog} history={changes.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}

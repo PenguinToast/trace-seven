@@ -43,6 +43,7 @@ export type BoardChange = {
   blockedSteal?: string
   award?: Award
   drawAt?: number
+  logAt?: number
   faces?: Face[]
   revealed?: readonly string[]
   counters?: CounterDelta[]
@@ -310,6 +311,7 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
   let boosted: string | undefined
   const events = groupBreaks(boardEvents(previous, current))
   for (const event of events) {
+    const first = changes.length
     const logMessage = eventMessage(current, event)
     if (event.boosts) boosted = event.boosts[0].source
     const side = 'side' in event ? event.side : 'runner'
@@ -502,6 +504,11 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
           changes.push({ side: event.side, target: 'run', ...receipt(logMessage), bypass: true })
         else fromLog('run')
         break
+    }
+    // Silent movements share the previous ordinal but have no caption of
+    // their own. Only link details to a line this event actually emitted.
+    if (!event.offset) for (let i = first; i < changes.length; i++) {
+      if (changes[i].label) changes[i].logAt = event.at
     }
   }
   return { toHand, toDeck, boosted, events }

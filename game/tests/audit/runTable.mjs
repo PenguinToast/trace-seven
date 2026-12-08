@@ -19,6 +19,8 @@ export async function runTable(g, width = 1440, height = width === 1440 ? 900 : 
         await this.press(p.locator('.desk .compactLog:visible, .desk .logLink:visible').first())
         const log = p.locator('.matchEvents')
         await log.waitFor()
+        const details = log.locator('.eventDetailMode')
+        if (await details.getAttribute('aria-pressed') === 'false') await this.press(details)
         const receipts = await log.locator('.eventReceipt').allInnerTexts()
         await p.keyboard.press('Escape')
         await log.waitFor({ state: 'hidden' })
