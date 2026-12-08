@@ -633,7 +633,7 @@
       "id": 25,
       "type": "stat",
       "title": "Command p95 · 5m",
-      "description": "Time handling a command after queuing.",
+      "description": "Time handling a command after queuing. See Gameplay and AI for the five-minute p95 and sample count by operation.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -1293,7 +1293,7 @@
       "id": 108,
       "type": "timeseries",
       "title": "Queue and command p95",
-      "description": "Queue wait pools commands. Execution is grouped by command kind. The percentiles are independent.",
+      "description": "Queue wait pools commands. Execution is grouped by command kind. The percentiles are independent. Open Gameplay and AI for the breakdown by operation.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"

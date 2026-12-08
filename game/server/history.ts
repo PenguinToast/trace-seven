@@ -4,8 +4,8 @@ import { gzip } from 'node:zlib'
 import { english, joinMessages, labeled, msg, type Message } from '../engine/messages.ts'
 import { boardDelta, type Board } from '../engine/playbackDelta.ts'
 import { readPlaybackMove } from '../engine/playbackMove.ts'
-import { packBoard, playbackBoard, playbackWriter } from '../engine/playback.ts'
-import { expandArchive, recordingReader, readStored, type ArchiveBase } from './boardStorage.ts'
+import { playbackBoard, playbackWriter } from '../engine/playback.ts'
+import { expandArchive, logReader, recordingReader, readStored, type ArchiveBase } from './boardStorage.ts'
 import { decisionCaption } from './decisionCaptions.ts'
 import { firstNewLine } from '../engine/logWindow.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
@@ -41,15 +41,20 @@ export function branchPath<T extends Pick<Step, 'rev' | 'parent'>>(rows: T[], he
   }).reverse()
 }
 
+type LogStep = {
+  rev: number
+  end: number
+  width: number
+  logCount?: number
+  caption?: Message
+  firstEvent?: StructuredLog
+}
 type EventLog = {
-  read: ReturnType<typeof recordingReader>
+  read: ReturnType<typeof logReader>
   branch: number
   recordingEpoch?: number
-  head: number
-  last?: Pick<View, 'log' | 'logCount'>
   entries: StructuredLog[]
-  firstEvent: Map<number, StructuredLog>
-  moveCaptions: Map<number, Message>
+  steps: LogStep[]
 }
 
 function recordedDecision({ playback, caption }: Recording, side: Side): Message {
@@ -94,41 +99,48 @@ export function matchHistory(db: Client) {
   async function eventLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, path?: Decision[]) {
     const key = m.id + '/' + side
     let cached = logs.get(key)
-    if (cached?.branch !== m.branch || cached.recordingEpoch !== m.recordingEpoch || cached.head > revision) {
-      cached = { branch: m.branch, recordingEpoch: m.recordingEpoch, head: -1, entries: [], firstEvent: new Map(),
-        moveCaptions: new Map(), read: recordingReader(db, m.id) }
-    }
     logs.delete(key)
+    if (!cached || cached.recordingEpoch !== m.recordingEpoch)
+      cached = { branch: m.branch, recordingEpoch: m.recordingEpoch, entries: [], steps: [], read: logReader(db, m.id, side) }
+
+    // A caption-only client following the same branch only needs new links.
+    const { steps, entries } = cached
     const through = Math.min(revision, m.head)
-    if (cached.head < through) {
-      const after = cached.head
-      // Fetch links for just the unseen suffix of an open log.
-      const line = path ?? branchPath((await db.query<Pick<Decision, 'rev' | 'parent'>>(
-        'SELECT rev,parent FROM steps WHERE id=$1 AND rev>$2 AND rev<=$3 ORDER BY rev DESC',
-        [m.id, after, m.head],
-      )).rows, m.head)
-      const revisions = line.filter(d => after < d.rev && d.rev <= through).map(d => d.rev)
-      for (let i = 0; i < revisions.length; i += 128) {
-        const batch = revisions.slice(i, i + 128)
-        const rows = await cached.read(batch)
-        for (const rev of batch) {
-          const record = rows.get(rev)!
-          const { frame, playback } = record
-          // Reuse the same read for the rewind index. Keep private choices
-          // only in the actor's cache, never in the other seat's log.
-          if (playback.kind !== 'opening' && (side === 'corp' || side === 'runner'))
-            cached.moveCaptions.set(rev, playback.actor === side ? decisionCaption(playback, record.caption) : msg('Decision'))
-          const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
-          check(view?.logMessages, 'Public log unavailable')
-          const { log, logCount } = view
-          const current = { log, logCount }
-          const added = view.logMessages.slice(firstNewLine(cached.last, current))
-          for (const entry of added) cached.entries.push(entry)
-          // Don't attribute the next turn's mandatory draw to the preceding decision.
-          if (added.length && added[0].turn === undefined) cached.firstEvent.set(rev, added[0])
-          cached.last = current
-          cached.head = rev
-        }
+    const head = steps.at(-1)?.rev ?? -1
+    const after = !path && cached.branch === m.branch && head <= through ? head : -1
+    const line = path ?? (after === through ? [] : branchPath((await db.query<Pick<Decision, 'rev' | 'parent'>>(
+      'SELECT rev,parent FROM steps WHERE id=$1 AND rev>$2 AND rev<=$3 ORDER BY rev DESC',
+      [m.id, after, m.head],
+    )).rows, m.head).filter(d => d.rev <= through))
+
+    // Several rewinds can occur between requests. Revisions are immutable
+    // within an epoch, so a matching revision identifies the shared prefix.
+    if (after === -1) {
+      const before = steps.length
+      while (steps.length && steps.at(-1)!.rev !== line[steps.length - 1]?.rev) steps.pop()
+      if (steps.length !== before) cached.read = logReader(db, m.id, side)
+    }
+    cached.branch = m.branch
+    const last = steps.at(-1)
+    entries.length = last?.end ?? 0
+    const player = side === 'corp' || side === 'runner'
+    let previous = last && { logCount: last.logCount, log: entries.slice(last.end - last.width).map(e => e.raw) }
+    for (let i = after === -1 ? steps.length : 0; i < line.length; i += 128) {
+      const batch = line.slice(i, i + 128).map(d => d.rev)
+      const rows = await cached.read(batch)
+      for (const rev of batch) {
+        const { board, messages, playback, caption } = rows.get(rev)!
+        if (player) check(board.side === side && !board.corp.deckOrder && !board.runner.deckOrder, 'Seat view unavailable')
+        const current = { log: messages.map(e => e.raw), logCount: board.logCount }
+        const added = messages.slice(firstNewLine(previous, current))
+        for (const entry of added) entries.push(entry)
+        // Only retain the actor's private choices. A mandatory turn draw
+        // belongs to the new turn, not the preceding decision.
+        steps.push({ rev, end: entries.length, width: messages.length, logCount: board.logCount,
+          caption: player && playback.kind !== 'opening'
+            ? playback.actor === side ? decisionCaption(playback, caption) : msg('Decision') : undefined,
+          firstEvent: added[0]?.turn === undefined ? added[0] : undefined })
+        previous = current
       }
     }
     logs.set(key, cached)
@@ -137,14 +149,14 @@ export function matchHistory(db: Client) {
   }
   async function matchLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, structured = false) {
     const { entries } = await eventLog(m, side, revision)
-    return structured ? entries : entries.map(entry => entry.raw)
+    return structured ? entries.slice() : entries.map(entry => entry.raw)
   }
 
   // Load the live ribbon from the tail, then stream the missing prefix
   // forward only when the full log opens. Keep a single parent per reader
   // so a long match needn't be replayed from the opening for every page.
   const readers = new Map<string, {
-    branch: number; epoch?: number; read: ReturnType<typeof recordingReader>
+    branch: number; epoch?: number; read: ReturnType<typeof logReader>
     last: NonNullable<LogPage['previous']>
   }>()
   async function logPage(m: Match, side: Side | 'spectator' | 'omni', through: number, after?: number): Promise<LogPage> {
@@ -156,7 +168,7 @@ export function matchHistory(db: Client) {
     readers.delete(key)
     const cursor = cached && cached.branch === m.branch && cached.epoch === m.recordingEpoch &&
       cached.last.step === path[start].parent ? cached : undefined
-    const read = cursor?.read ?? recordingReader(db, m.id)
+    const read = cursor?.read ?? logReader(db, m.id, side)
     const page: LogPage = { previous: cursor?.last, steps: [] }
     let previous: Board | undefined = cursor?.last.board
     const end = Math.min(path.length, start + 1024)
@@ -167,12 +179,11 @@ export function matchHistory(db: Client) {
       if (i === start && start && !cursor) steps.unshift(path[start].parent)
       const records = await read(steps)
       for (const step of steps) {
-        const { frame } = records.get(step)!
-        const view = side === 'spectator' || side === 'omni' ? frame[side] : seatView(frame, side)
-        check(view, 'Public log unavailable')
-        // Strip menus and plans with the same allowlist as playback. This
-        // feed also needs no move, selected choice, deck order or decklist.
-        const board = packBoard(view)
+        // The stored board is already compact. Keep the playback allowlist
+        // and seat-specific masking without expanding and repacking captions.
+        const raw = records.get(step)!.board
+        const view = { ...raw, actions: [], log: [] } as View
+        const board = playbackBoard(side === 'spectator' || side === 'omni' ? view : privateBoard(view, side))
         delete board.choices
         delete board.decklist
         delete board.corp.deckOrder
@@ -197,20 +208,19 @@ export function matchHistory(db: Client) {
 
   async function history(m: Match, s: Side) {
     const fullPath = await timeline(m)
-    const { firstEvent, moveCaptions } = await eventLog(m, s, m.head, fullPath)
-    const path = fullPath.slice(1)
+    const { steps } = await eventLog(m, s, m.head, fullPath)
     const history: HistoryPoint[] = []
     const read = recordingReader(db, m.id)
-    for (let i = 0; i < path.length; i += 128) {
-      const batch = path.slice(i, i + 128)
+    for (let i = 1; i < fullPath.length; i += 128) {
+      const batch = fullPath.slice(i, i + 128)
       const parents = await read(batch.filter(d => d.turn == null || d.phase == null).map(d => d.parent))
-      for (const d of batch) {
-        const caption = moveCaptions.get(d.rev)
+      for (const [j, d] of batch.entries()) {
+        const { caption, firstEvent } = steps[i + j]
         check(caption, 'This recording is incomplete.')
         const entry = scopedPoint(decisionPoint(d, caption, parents.get(d.parent)?.frame), s)
         // Mask the opponent's decision first, then attach only what *this* seat saw.
         if (d.side !== s) {
-          entry.eventMessage = firstEvent.get(d.rev)
+          entry.eventMessage = firstEvent
           entry.event = entry.eventMessage?.raw
         }
         else if (canRewindFree(m, s, entry.rev)) entry.free = true

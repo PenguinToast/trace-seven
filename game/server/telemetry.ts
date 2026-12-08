@@ -2,11 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
+import type { commandPolicy } from './commands.ts'
 import { storageTables, type liveStorageUsage, type storageUsage } from './storageUsage.ts'
 import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
 
 const routes = ['health', 'api', 'asset', 'other'] as const
-const kinds = ['hello', 'read', 'write', 'invalid'] as const
 const outcomes = ['ok', 'rejected', 'error', 'disconnected'] as const
 const jobs = ['command', 'bot', 'cluster', 'presence', 'maintenance'] as const
 export type QueueWork = (typeof jobs)[number]
@@ -18,7 +18,7 @@ const closeReasons = [
 ] as const
 export type CloseReason = (typeof closeReasons)[number]
 export type HttpRoute = (typeof routes)[number]
-export type CommandKind = (typeof kinds)[number]
+export type MeasuredCommand = 'hello' | 'invalid' | ReturnType<typeof commandPolicy>
 export type CommandOutcome = (typeof outcomes)[number]
 
 export interface GameTelemetry {
@@ -30,7 +30,7 @@ export interface GameTelemetry {
   socketUpgrade(outcome: (typeof upgrades)[number]): void
   socketClosed(reason: CloseReason): void
   queueWait(durationMs: number): void
-  command(kind: CommandKind, outcome: CommandOutcome, durationMs: number): void
+  command(request: MeasuredCommand, outcome: CommandOutcome, durationMs: number): void
   shutdown(): Promise<void>
 }
 
@@ -128,6 +128,12 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
   const command = meter.createHistogram('trace7_websocket_command_duration_seconds', {
     ...duration, description: 'Time spent handling a dequeued game frame.',
   })
+  // Keep the outcome breakdown on the coarse histogram. Crossing every
+  // operation with outcomes would exceed the production scrape budget.
+  const operation = meter.createHistogram('trace7_websocket_operation_duration_seconds', {
+    unit: 's', description: 'Time spent handling a dequeued command by validated operation.',
+    advice: { explicitBucketBoundaries: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2.5, 5] },
+  })
   const handshakes = meter.createCounter('trace7_websocket_upgrades_total', {
     description: 'HTTP upgrades accepted or refused before the game hello.',
   })
@@ -196,11 +202,13 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
     queueWait(ms) {
       if (Number.isFinite(ms) && ms >= 0) wait.record(ms / 1000)
     },
-    command(kind, outcome, ms) {
-      if (Number.isFinite(ms) && ms >= 0) command.record(ms / 1000, {
-        kind: kinds.includes(kind) ? kind : 'invalid',
-        outcome: outcomes.includes(outcome) ? outcome : 'error',
-      })
+    command(request, outcome, ms) {
+      if (!Number.isFinite(ms) || ms < 0) return
+      // The dispatcher passes the allowlisted policy, never the raw wire operation.
+      const kind = typeof request === 'string' ? request : request.access
+      const path = typeof request === 'string' ? request : request.op
+      command.record(ms / 1000, { kind, outcome: outcomes.includes(outcome) ? outcome : 'error' })
+      operation.record(ms / 1000, { path })
     },
     shutdown() {
       // Readiness and graceful socket drain take priority over a final batch.
