@@ -41,6 +41,9 @@ COPY --link --exclude=public --exclude=deploy --exclude=server --exclude=server.
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
 FROM source AS checked
+# Exercise complete matches before packaging. Keep this layer independent
+# of server changes and the browser build.
+RUN npm run audit:log
 COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
 COPY --link game/tests/server/ ./tests/server/

@@ -256,7 +256,7 @@ const knowledgeSeekerRule = cardRule('knowledge_seeker', function* (state: Knowl
     case 'purge': {
       const { g, p } = state
       p.rezzed = false
-      g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card('Knowledge Seeker') })))
+      g.logBoard({ kind: 'derez', uid: p.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card('Knowledge Seeker') })))
       yield* g.emit('derez', p)
       return
     }

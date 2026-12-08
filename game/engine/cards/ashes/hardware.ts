@@ -477,6 +477,7 @@ function* chooseGachaponCards({ g, p, setAside }: CardContext & { setAside: Piec
 
 const muSafecrackerRule = cardRule('mu_safecracker', function* ({ g, p, stealthCost }: { g: Game; p: Piece; stealthCost: 1 | 2 }): Flow {
     g.log(L.line('runner', 'economy', accessBonus(g, 1, L.credits(stealthCost, true)), L.card(p.card.title)))
+    g.claimPayment(p)
     const key = 'bonus:' + g.run!.server
     g.run!.flags[key] = (g.run!.flags[key] || 0) + 1
   }, { owns: child => child.pays('runner', child.source, undefined, 'stealth'),

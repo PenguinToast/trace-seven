@@ -56,18 +56,13 @@ export const click = (
 
 export const take = (n: number, empty = false): Effect =>
   orderAs((g, p) => empty && (p.counters.credit || 0) <= n ? undefined : gainOrder(g, p), function* (g, p) {
-    const amount = Math.min(n, p.counters.credit || 0)
-    g.store(p, -amount)
-    if (!empty) return yield* gain(amount)(g, p)
-    // Empty campaigns are assets or resources. Their income cannot
-    // trigger the agenda/operation credit window.
-    g.gain(p.owner, amount, p.owner === 'corp' ? p : undefined)
-    if (!p.counters.credit) return yield* g.trash(p)
+    const left = g.withdraw(p, n)
+    if (empty && !left) return yield* g.trash(p)
   })
 
-export const load = (n: number): Effect =>
+export const load = (n: number, action?: 'install' | 'rez' | 'click'): Effect =>
   orderAs('fixed', function* (g, p) {
-    g.store(p, n)
+    g.store(p, n, action)
   })
 
 export const opMoney = (n: number): Definition => ({ ai: { refill: { credits: n } }, play: gain(n) })

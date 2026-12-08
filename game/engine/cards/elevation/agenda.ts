@@ -18,7 +18,7 @@ function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effec
   const spend = reply(function* ({ g, p }: CardContext, accepted: boolean): Flow {
     if (!accepted) return
     p.counters.agenda--
-    g.log(L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
+    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 }, L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
     return yield* grant(g, p)
   })
   const spendConfirm = ask({ card: id, choose: 'spend-agenda-counter' },

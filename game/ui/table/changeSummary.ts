@@ -21,6 +21,7 @@ export type ChangeRow = {
   compactMessage?: BoardChange['compactMessage']
   deltas: ResourceChange[]
   inferred?: boolean
+  standalone?: string
   break?: SubroutineBreak
   bypass?: boolean
   award?: Award
@@ -85,8 +86,14 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
   const rows: ChangeRow[] = []
   function append(r: ResourceChange, inferred = false) {
     let row = rows.at(-1)
+    // One caption can have many accounts. Never combine two actions
+    // simply because the same copy paid the same amount twice.
+    const first = row?.deltas[0]
+    const sameOwner = current.receipts && !inferred && typeof r.owner === 'number' &&
+      r.owner === first?.owner
     if (!row || !!row.inferred !== inferred || row.side !== r.side || row.label !== r.source ||
         row.deltas[0]?.sourceId !== r.sourceId || row.deltas[0]?.identity !== r.identity ||
+        (current.receipts ? !sameOwner :
         (r.reason === 'paid' && row.deltas.at(-1)?.reason !== 'paid') ||
         (!r.reason && r.kind !== 'storedCredits' && row.deltas.some(d => !d.reason && d.kind !== 'storedCredits')) ||
         // Loading a bank and paying out from it can happen in one step,
@@ -95,10 +102,19 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
         (r.kind === 'storedCredits' && !r.reason && r.amount < 0 && row.deltas.some(d => d.kind === r.kind && !d.reason)) ||
         (r.reason === 'paid' && row.deltas.some(d => d.kind === 'credits' || (d.kind === r.kind && d.bankUid === r.bankUid)) &&
           !targets.some(t => t.break && t.break.source.id === r.sourceId)) ||
-        (r.sourceUid && row.deltas.some(d => d.sourceUid && d.sourceUid !== r.sourceUid))) {
+        (r.sourceUid && row.deltas.some(d => d.sourceUid && d.sourceUid !== r.sourceUid)))) {
       const labelMessage = r.sourceMessage ?? (r.sourceId ? cardName(r.source) : msg(r.source))
       row = { side: r.side, label: r.source, labelMessage, deltas: [] }
-      if (inferred) row.inferred = true
+      if (inferred) {
+        row.inferred = true
+        row.standalone = 'balance'
+      } else if (current.receipts) {
+        if (typeof r.owner === 'number') {
+          row.logAt = r.owner
+          if (r.reason === 'paid') row.costAt = r.owner
+          if (r.activation === 'credit' || r.activation === 'system' || r.activation === 'refund') row.captioned = true
+        } else row.standalone = r.owner
+      }
       if (r.identity) {
         row.compactLabel = identityName(r.source)
         row.compactMessage = cardName(row.compactLabel)
@@ -113,7 +129,8 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
   }
   for (const r of missing) append(r, true)
   for (const r of receipts) append(r)
-  if (rows.length && current.logCount !== undefined)
+  if (current.receipts && previous) activationRows(rows, boardEvents(previous, current), targets)
+  else if (!current.receipts && rows.length && current.logCount !== undefined)
     locateResources(rows, newLogMessages(previous, current), current.logCount, previous && boardEvents(previous, current), targets)
   const board = previous ?? current
   let places: ReturnType<typeof cardLocations> | undefined
@@ -130,6 +147,27 @@ function resourceRows(previous: View | undefined, current: View, targets: BoardC
   return rows
 }
 
+// Only compact exactly the activations resolved by this breaker on this
+// ice. The debit already owns its line even if a trigger delays the boost.
+function activationRows(rows: ChangeRow[], events: BoardEvent[], targets: BoardChange[]) {
+  const hit = targets.find(t => t.break)?.break
+  if (!hit) return
+  const payments = rows.filter(r => r.deltas[0]?.activation === 'boost' || r.deltas[0]?.activation === 'break')
+  const resolved = events.flatMap(e => e.kind === 'run' && (e.boost || e.break) ? [e] : [])
+  if (payments.length !== resolved.length) return
+  const activations: Activation[] = []
+  for (const [i, row] of payments.entries()) {
+    const { boost, break: broken, at } = resolved[i]
+    const debit = row.deltas[0]
+    if (!row.logAt || !row.deltas.every(d => d.reason === 'paid' && d.sourceId === hit.source.id)) return
+    if (boost ? debit.activation !== 'boost' || boost.source !== hit.source.uid || boost.ice !== hit.ice.uid :
+        debit.activation !== 'break' || at !== row.logAt || broken?.source.uid !== hit.source.uid || broken.ice.uid !== hit.ice.uid) return
+    activations.push({ at: row.logAt, cost: row.deltas.reduce((n, d) => n - d.amount, 0), boost })
+  }
+  for (const [i, row] of payments.entries()) row.activations = [activations[i]]
+}
+
+// Only pre-ownership recordings need the following caption matching.
 // A payment lists the causes before its funding sources. A bank that
 // paid the cost must never become the reason for the cost.
 function clauses(message: Message): Message[] {
@@ -398,7 +436,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
   // final access. A triggered gain or trash at that point is incidental.
   let ended: number | undefined
   const source = previous?.runSource
-  if (previous?.run && !current.run && current.logCount !== undefined) {
+  if (!current.receipts && previous?.run && !current.run && current.logCount !== undefined) {
     const lines = newLogMessages(previous, current)
     const end = lines.findLastIndex(l => l.kind === 'run' && (l.message.key === 'Run ends' || l.message.key === 'Run ends · successful'))
     ended = end >= 0 ? current.logCount - lines.length + end + 1 : targets.findLast(t => t.outcome && t.outcome.kind !== 'success')?.logAt
@@ -407,11 +445,13 @@ export function summarizeChanges(previous: View | undefined, current: View) {
         row.logAt = ended
     }
   }
-  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, captioned, faces, revealed, advanceFrom, destination, uid } of targets) {
+  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, captioned, faces, revealed, advanceFrom, destination, uid, standalone } of targets.flatMap(t => t.parts ?? [t])) {
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
-    const paid = played && plays.filter(p => p.played === played).length === 1 &&
-      rows.find(r => r.side === side && r.deltas[0]?.sourceId === played)
+    const paid = played && (current.receipts
+      ? logAt && rows.find(r => r.side === side && r.logAt === logAt && r.deltas.some(d => d.reason === 'paid'))
+      : plays.filter(p => p.played === played).length === 1 &&
+        rows.find(r => r.side === side && r.deltas[0]?.sourceId === played))
     if (paid) {
       if (destination) paid.destination = destination
       if (logAt !== undefined) {
@@ -423,6 +463,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
     const row: ChangeRow = { side, label, labelMessage, compactLabel, compactMessage, deltas: [], break: hit, award, faces }
     // Reuse the same formatting as the match log for verbatim event lines.
     if (logMessage && !played) row.logMessage = logMessage
+    if (standalone) row.standalone = standalone
     if (captioned) row.captioned = true
     if (drawAt !== undefined) row.drawAt = drawAt
     if (logAt !== undefined) row.logAt = logAt
@@ -491,6 +532,13 @@ export function paymentReceipt({ deltas }: ChangeRow) {
 // the match log instead of making them look like one larger payment.
 export function paymentTally(rows: ChangeRow[]) {
   let tally: PaymentTally | undefined
+  const payments = rows.filter(row => row.activations)
+  // The board can animate one total for a shortcut. Keep the underlying
+  // payments separate in the transcript, even when they share a bank.
+  if (payments.length > 1) rows = [
+    ...rows.filter(row => !row.activations),
+    { ...payments[0], deltas: payments.flatMap(r => r.deltas) },
+  ]
   for (const row of rows) {
     if (row.outcome) return // The run result owns the ribbon.
     const receipt = paymentReceipt(row)

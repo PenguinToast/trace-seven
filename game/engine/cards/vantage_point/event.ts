@@ -75,7 +75,7 @@ export const eventCards: Record<string, Definition> = {
       budget: 4,
       before: function (g, p) {
         g.flags.freezePool = 1
-        g.store(p, 4)
+        g.store(p, 4, 'play')
       },
       runEnd: cardRule('aircheck', function* ({ g }: CardContext): Flow { g.flags.freezePool = 0 }, {
         owns: child => child.origin === 'play' && child.running,
@@ -126,7 +126,7 @@ const kompromatDerez = ask({ card: 'kompromat', choose: 'derez-ice-or-take-bad-p
   function* ({ g, p }, q): Flow {
     if (q) {
       q.rezzed = false
-      g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title)))
+      g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title)))
       yield* g.emit('derez', q)
     } else yield* g.badPublicity(1)
   })

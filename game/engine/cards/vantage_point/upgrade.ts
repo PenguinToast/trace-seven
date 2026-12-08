@@ -55,7 +55,7 @@ export const upgradeCards: Record<string, Definition> = {
       'Spend 1 power to end this run',
       function* (g, p) {
         increase(p, 'power', -1)
-        g.log(L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'power') }), L.card(p.card.title)))
+        g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'power') }), L.card(p.card.title)))
         g.endRun()
       },
       0,
@@ -105,7 +105,7 @@ const recallCard = ask({ card: 'perfect_recall', choose: 'hq-card-to-protect' },
   function* ({ g, p }, q): Flow {
     if (q) {
       increase(p, 'power', -1)
-      g.log(L.corp(L.text('Corp spends {counter} to protect copies of the revealed card', { counter: L.counter(1, 'power') }), L.card(p.card.title)))
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter} to protect copies of the revealed card', { counter: L.counter(1, 'power') }), L.card(p.card.title)))
       g.revealCards(C, [q])
       const titles = g.run!.protectedTitles ??= new Map()
       titles.set(q.id, p.id)

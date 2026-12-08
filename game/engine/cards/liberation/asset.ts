@@ -182,7 +182,7 @@ export const assetCards: Record<string, Definition> = {
       g.store(p, 3)
     })),
     abilities: ability('Return to HQ · take all credits and install', msg('Return'), 1, function* (g, p) {
-      g.gain(C, p.counters.credit || 0)
+      g.withdraw(p, p.counters.credit || 0, 'poolFirst')
       g.move(p, 'hand')
       yield* install(g, p)
     }),

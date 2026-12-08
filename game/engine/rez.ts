@@ -83,7 +83,7 @@ function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
   switch (cost.kind) {
     case 'derez':
       cost.card.rezzed = false
-      g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(cost.card.card.title) })))
+      g.logBoard({ kind: 'derez', uid: cost.card.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(cost.card.card.title) })))
       return yield* g.emit('derez', cost.card)
     case 'forfeit': return yield* forfeit(g, cost.card)
     case 'reveal-trash':
@@ -152,9 +152,11 @@ function* reveal({ g, p, batch, cost }: Price): Flow {
   if (prefix) for (const key of Object.keys(p.marks)) if (key.startsWith(prefix)) delete p.marks[key]
   p.rezzed = true
   g.resources.publish(p, 'rez')
-  if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)))
-  g.log(L.line('corp', p.card.type === 'ice' ? 'ice' : 'other', L.text('Corp rezzes {card} for {credits}',
+  g.logBoard({ kind: 'rez', uid: p.uid }, L.line('corp', p.card.type === 'ice' ? 'ice' : 'other', L.text('Corp rezzes {card} for {credits}',
     { card: L.card(title(p)), credits: L.credits(cost) })))
+  g.resources.claim('rez', p)
+  g.resources.anchor(p, 'rez')
+  if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)), 'rez')
   if (p.card.type === 'ice') g.heistEffects?.iceRezzed(g)
   g.disclose()
   if (p.card.unique)

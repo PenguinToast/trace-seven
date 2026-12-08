@@ -121,8 +121,9 @@ const readWriteHost = ask({ card: 'read_write_share', choose: 'host-card-from-gr
 const lampadesRule = cardRule('lampades', function* ({ g, p, cost, t }: { g: Game; p: Piece; cost: number | null; t: Piece }): Flow {
     p.counters.power--
     const counter = L.counter(1, 'power')
-    g.log(L.runner(cost ? L.text('Runner spends {counter} and {credits}', { counter, credits: L.credits(cost, true) })
+    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.runner(cost ? L.text('Runner spends {counter} and {credits}', { counter, credits: L.credits(cost, true) })
       : L.text('Runner spends {counter}', { counter }), L.card(p.card.title)))
+    if (cost) g.claimPayment(p)
     yield* g.trash(t, true)
   }, { owns: child => child.pays('runner', child.source, undefined, 'stealth'),
     allows: (child, state) => state.cost !== null && child.pays('runner', state.p, state.cost, 'stealth') })
@@ -146,7 +147,7 @@ const bakerDestination = ask({ card: 'baker', choose: 'redirect-server' },
   })
 
 const readWriteShareRule = cardRule('read_write_share', function* ({ g, p, hostedCards }: { g: Game; p: Piece; hostedCards: Piece[] }): Flow {
-    g.log(L.runner(L.text(hostedCards.length === 1 ? '{card} shuffled {n} hosted card into the stack'
+    g.logBoard(hostedCards.map(q => ({ kind: 'move', uid: q.uid })), L.runner(L.text(hostedCards.length === 1 ? '{card} shuffled {n} hosted card into the stack'
       : '{card} shuffled {n} hosted cards into the stack', { card: L.card(p.card.title), n: hostedCards.length })))
     for (const q of hostedCards) g.move(q, 'deck', q.owner, 'hostedShuffle')
     g.shuffle('runner')

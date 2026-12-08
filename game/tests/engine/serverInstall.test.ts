@@ -86,6 +86,8 @@ test('A swap gives the Runner a new slot without identifying the incoming copy o
   assert.equal(returned?.handUid, ice.uid)
   assert.ok(returned?.offset)
   assert.ok(!runner.events!.some(e => e.kind === 'return'))
+  assert.ok(corp.boardReceipts?.some(e => e.kind === 'move' && e.uid === slot))
+  assert.ok(!runner.boardReceipts?.some(e => 'uid' in e && [old, slot, ice.uid].includes(e.uid)))
   const owner = corp.events!.filter(e => e.kind === 'install').at(-1)!
   assert.equal(owner.zone, 'hand')
   assert.equal(owner.handUid, old)

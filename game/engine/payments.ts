@@ -52,9 +52,16 @@ export function poolAfter(g: Game, side: Side, cost: number, available: number, 
     return available - cost
 }
 
-function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string) {
-  const name = g.resources.poolChange(side, amount, source)
-  if (name) g.log(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))))
+function reportPoolChange(g: Match, side: Side, amount: number, source?: Piece | string, receipt?: 'credit' | 'system' | 'refund') {
+  const change = g.resources.poolChange(side, amount, source)
+  if (!change) return
+  if (receipt === 'credit' || receipt === 'system') return change.announce(receipt)
+  const { name } = change
+  if (name) {
+    g.log(L.lower(L.line(side, 'economy', L.gain(side, amount), L.card(name))))
+    g.transcript.resolving(g.resources.publicOrigin(typeof source === 'object' ? source : undefined))
+    return change.announce(receipt)
+  }
 }
 
 // These modifiers grant credits of their own, even while a different
@@ -73,7 +80,7 @@ function corpDemand(g: Match) {
   if (duringRun(g)) modifierCredits(g, 'corpDemand')
 }
 
-export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string) {
+export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: Piece | string, receipt?: 'credit' | 'system' | 'refund') {
   if (n < 0 && side === 'runner') {
     if (g.flags.freezePool) return
     if (g.runner.credits && causedBy === 'corp') corpDemand(g)
@@ -81,7 +88,7 @@ export function gain(g: Match, side: Side, n: number, causedBy?: Side, source?: 
   const previous = g[side].credits
   g[side].credits = Math.max(0, previous + n)
   g.cascades.balance('credits', side, previous, g[side].credits)
-  reportPoolChange(g, side, g[side].credits - previous, source)
+  return reportPoolChange(g, side, g[side].credits - previous, source, receipt)
 }
 
 export function* gainFrom(g: Match, source: Piece, n: number): Flow {
@@ -293,11 +300,12 @@ export class Payments {
     const receipt = 'fees' in payment || payment.purpose === 'trash' ||
       (!payment.purpose || payment.purpose === 'cost' || payment.purpose === 'ability' || payment.purpose === 'stealth') &&
         !payment.receipt
+    const charge = g.resources.paymentEntries()
     const funds: L.Message[] = []
     let outside = false, installed = false, companion = false
     for (const { source, used } of accounts) {
       if (!used) continue
-      g.resources.spent(side, used, cause, source)
+      const announcedBank = charge.spend(side, used, cause, source)
       if (source === 'pool') {
         if (funds.length) funds.push(L.text('{n} from pool', { n: used }))
         g[side].credits -= used
@@ -319,8 +327,11 @@ export class Payments {
         if (sub(source, 'companion')) companion = true
         const card = L.card(title(source))
         if (receipt) funds.push(L.text('{n} from {card}', { n: used, card }))
-        else g.log({ ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),
-          raw: 'Spent ' + used + ' from ' + title(source) })
+        else {
+          g.log({ ...L.line(undefined, 'economy', L.text('Spent {credits} from {card}', { credits: L.credits(used), card })),
+            raw: 'Spent ' + used + ' from ' + title(source) })
+          announcedBank()
+        }
       }
     }
     if (receipt) {
@@ -333,6 +344,17 @@ export class Payments {
       if ((payment.purpose === 'steal' || purpose === 'trash') && g.privateAccess)
         g.transcript.accessPayment(entry(L.text('Runner pays {credits} on access', { credits })), entry(paid, 'runner'))
       else g.log(entry(paid))
+      charge.announce(typeof reason === 'object')
+      if ('clicks' in payment && payment.clicks) g.transcript.detail({ kind: 'clicks', side, amount: -payment.clicks })
+      if (typeof reason === 'object' && target) g.transcript.detail({ kind: 'boost', uid: target.uid })
+    } else {
+      switch (payment.purpose) {
+        case 'install': case 'rez': case 'play': case 'advance': charge.defer(payment.purpose, payment.target); break
+        case 'psi': case 'trace': charge.defer(payment.purpose); break
+        case 'ability': case 'stealth': charge.defer('included', payment.target); break
+        case 'cost': case undefined: charge.defer('included'); break
+        default: throw Error('Missing payment receipt')
+      }
     }
     if (outside) this.note('spendOutside')
     if (installed) {

@@ -605,7 +605,7 @@ export function mark(g: Game) {
   if (existing) return existing
   const s = g.servers[g.random(3)]
   g.flags['mark:' + s.id] = 1
-  g.log(L.event(L.msg('Mark'), L.text('{server}', { server: L.server(s) })))
+  g.logBoard({ kind: 'mark', server: s.id }, L.event(L.msg('Mark'), L.text('{server}', { server: L.server(s) })))
   return s.id
 }
 

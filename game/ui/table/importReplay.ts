@@ -13,7 +13,7 @@ import {
   compactReplayVersion, defaultCardBack, isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion,
   type CompactTape, type PlaybackTape, type Tape,
 } from '../../protocol.ts'
-import type { Action, BoardEvent, Face, Player, View } from '../../types.ts'
+import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, View } from '../../types.ts'
 import { checkReplayVersion, expandReplay, type ReplayFile } from './replayFile.ts'
 
 // Files contain projected boards only. Validate before passing them to the
@@ -34,6 +34,8 @@ const token = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_.-]{1,128}$/
 const card = (v: unknown) => typeof v === 'string' && Object.hasOwn(cards, v)
 const integer = (v: unknown) => Number.isSafeInteger(v) && Math.abs(v as number) <= 1_000_000
 const count = (v: unknown) => integer(v) && (v as number) >= 0
+const ordinal = (v: unknown) => count(v) && v !== 0
+const nonzero = (v: unknown) => integer(v) && v !== 0
 // Clicks and agenda goals create one DOM node per unit.
 const pips = (v: unknown) => integer(v) && Math.abs(v as number) <= 128
 const bool = (v: unknown) => typeof v === 'boolean'
@@ -81,6 +83,7 @@ const player = shape({
   hand: faces, discard: faces, scored: faces, other: faces, deck: count, deckOrder: opt(list(card)),
   credits: integer, points: integer, goal: pips, clicks: pips, handSize: integer,
   handSizeSources: opt(list(shape({ id: card, uid: token, amount: integer }))),
+  memorySources: opt(list(shape({ uid: token, amount: integer }))),
   memory: opt(integer), maxMemory: opt(integer), tags: opt(integer), badPub: opt(integer),
   playedDouble: opt(bool), playedRunEvent: opt(bool),
 } satisfies Fields<Player>)
@@ -162,8 +165,20 @@ function byKind(variants: Record<string, Rule>): Rule {
   return (v, budget) => object(v) && typeof v.kind === 'string' && Object.hasOwn(variants, v.kind) && variants[v.kind](v, budget)
 }
 const balance = shape({ kind: token, side, before: integer, after: integer })
+const resourceReasons = {
+  unannounced: true, bank: true, movement: true, payment: true, legacy: true,
+} satisfies Record<Extract<ResourceChange['owner'], string>, true>
+const slotReceipt = shape({ kind: token, at: ordinal, uid: token })
+const boardReceipt = byKind({
+  rez: slotReceipt, derez: slotReceipt, boost: slotReceipt, move: slotReceipt, flip: slotReceipt, resolve: slotReceipt,
+  counter: shape({ kind: token, at: ordinal, uid: token, counter: oneOf('power', 'virus', 'agenda', 'advancement'), amount: nonzero }),
+  clicks: shape({ kind: token, at: ordinal, side, amount: nonzero }),
+  clickCost: shape({ kind: token, at: ordinal, side, amount: v => pips(v) && Number(v) < 0 }),
+  mark: shape({ kind: token, at: ordinal, server: token }),
+  transfer: shape({ kind: token, at: ordinal, side, eventAt: ordinal, offset: ordinal }),
+} satisfies Record<BoardReceipt['kind'], Rule>)
 const cascade = shape({
-  seq: count, ice: piece, complete: bool, standalone: opt(bool),
+  seq: count, ice: piece, complete: bool, standalone: opt(bool), owner: opt(v => ordinal(v) || v === 'legacy'),
   rows: list(shape({
     label: caption, labelMessage: opt(object), status: oneOf('live', 'broken', 'resolving', 'fired', 'skipped'),
     prevented: opt(list(byKind({
@@ -178,7 +193,7 @@ const cascade = shape({
 })
 const placement = shape({ uid: token, id: opt(card) })
 const traversal = shape({ iceAhead: count, reached: bool, bypassed: opt(token) })
-const view = shape({
+const viewShape = shape({
   side, active: side, decision: side, turn: count, phase: text, corp: player, runner: player, rig: faces,
   servers: list(shape({ id: token, marked: opt(bool), label: text, ice: faces, root: faces })),
   actions: list(action, 4096), log: expanded(list(text, 1024)), logMessages: opt(list(object, 1024)), logCount: opt(count), events: opt(list(byKind(events), 2048)),
@@ -237,11 +252,14 @@ const view = shape({
     scouted: opt(list(oneOf('hq', 'rd'), 2)),
     centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   } satisfies Fields<HeistView>)),
+  receipts: opt(v => v === true), boardReceipts: opt(list(boardReceipt)),
   resources: opt(list(shape({
+    owner: opt(v => ordinal(v) || (typeof v === 'string' && Object.hasOwn(resourceReasons, v))),
+    activation: opt(oneOf('boost', 'break', 'refund', 'credit', 'system')), fundingAt: opt(ordinal),
     side, kind: oneOf('credits', 'runCredits', 'storedCredits', 'tags', 'badPub'), amount: integer, source: caption,
     sourceId: opt(card), sourceUid: opt(token), bank: opt(text), sourceMessage: opt(object), bankMessage: opt(object),
     reason: opt(oneOf('paid', 'expired')), bankUid: opt(token), identity: opt(card),
-  }))),
+  } satisfies Fields<ResourceChange>))),
   clickChanges: opt(list(shape({ side, before: pips, amount: pips, source: opt(shape({ uid: token, id: card })) }))),
   advancements: opt(list(shape({ uid: token, amount: count, source: opt((v, budget) => v === 'pool' || placement(v, budget)) }))),
   cascades: opt(list(cascade)), agendaWin: opt(shape({ source: card, from: opt(token), previous: integer })),
@@ -251,6 +269,20 @@ const view = shape({
     handSize: shape({ kind: token, limit: integer }),
   })),
 } satisfies Fields<Omit<View, 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction'>>)
+
+// A resumed instruction may belong to a line before the rolling window.
+// Reject future lines, and missing owners on boards declaring full receipts.
+const view: Rule = (value, budget) => {
+  if (!viewShape(value, budget)) return false
+  const { receipts, logCount, resources, cascades, boardReceipts } = value as View
+  const visible = (at: number) => logCount !== undefined && at <= logCount
+  const owned = ({ owner }: { owner?: string | number }) =>
+    typeof owner === 'number' ? visible(owner) : owner !== undefined || !receipts
+  return (!receipts || logCount !== undefined) &&
+    !resources?.some(r => !owned(r) || (r.fundingAt !== undefined && !visible(r.fundingAt))) &&
+    !cascades?.some(c => !owned(c)) && !boardReceipts?.some(r =>
+      !visible(r.at) || (r.kind === 'transfer' && (r.eventAt < r.at || !visible(r.eventAt))))
+}
 
 const legacyEnvelope = shape({
   formatVersion: opt(count), version: text, perspective: oneOf('corp', 'runner', 'omni'), branch: count,

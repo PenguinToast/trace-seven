@@ -87,6 +87,7 @@ export type Player = {
   handSize: number
   // Public modifiers only. Core damage has its own resolution event.
   handSizeSources?: { id: string; uid: string; amount: number }[]
+  memorySources?: { uid: string; amount: number }[]
   memory?: number
   maxMemory?: number
   tags?: number
@@ -432,7 +433,21 @@ export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | Sabotag
 // Ordinals count only this viewer's log entries. An offset orders silent
 // movements after that line. They have no caption, even across decisions.
 export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number }>
+// Public board facts that share a caption with an action. Use public slots
+// rather than printed IDs. The transcript assigns at independently per viewer.
+export type BoardDetail =
+  | { kind: 'rez' | 'derez' | 'boost' | 'move' | 'flip' | 'resolve'; uid: string }
+  | { kind: 'counter'; uid: string; counter: 'power' | 'virus' | 'agenda' | 'advancement'; amount: number }
+  | { kind: 'clicks' | 'clickCost'; side: Side; amount: number }
+  | { kind: 'mark'; server: string }
+  | { kind: 'transfer'; side: Side; eventAt: number; offset: number }
+export type BoardReceipt = Readonly<BoardDetail & { at: number }>
+
 export type ResourceChange = {
+  // Numeric owners are visible transcript ordinals. Earlier tapes have no owner.
+  owner?: number | 'unannounced' | 'bank' | 'movement' | 'payment' | 'legacy'
+  activation?: 'boost' | 'break' | 'refund' | 'credit' | 'system'
+  fundingAt?: number
   side: Side
   kind: 'credits' | 'runCredits' | 'storedCredits' | 'tags' | 'badPub'
   amount: number
@@ -477,6 +492,9 @@ export type CascadeRow = {
 }
 export type Cascade = {
   seq: number
+  // Last instruction actually fired, in this viewer's transcript. A
+  // pre-receipt save can resume in the middle of an instruction.
+  owner?: number | 'legacy'
   ice: { uid: string; id: string }
   rows: CascadeRow[]
   complete: boolean
@@ -497,7 +515,9 @@ export type PersistentChoice = {
 export type View = {
   choices?: PersistentChoice[]
   // Signed changes from this decision, with seat-visible causes only.
+  receipts?: true
   resources?: ResourceChange[]
+  boardReceipts?: BoardReceipt[]
   clickChanges?: ClickChange[]
   advancements?: Advancement[]
   cascades?: Cascade[]

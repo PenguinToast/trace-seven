@@ -21,6 +21,7 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { promoteView } = await import('../engine/promoteReplay.ts')
   const { validMessage } = await import('../engine/legacyMessages.ts')
   const { summarizeChanges } = await import('../ui/table/changeSummary.ts')
+  const { checkOwners } = await import('./audit/receiptChecks.ts')
   const { translated } = await import('../ui/i18n/messages.ts')
   const { language } = await import('../ui/i18n/translator.ts')
   const builtIn = language('en')
@@ -61,15 +62,14 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
     const before = seats.get(args[0])
     seats.set(args[0], view)
     previous.set(this, seats)
-    if (before) {
-      const { targets, rows } = summarizeChanges(before, view)
-      for (const row of [...targets, ...rows]) {
-        if (row.logMessage) {
-          assert.equal(row.logMessage.raw, row.label)
-          check(row.logMessage.message)
-        } else caption(row.label, row.labelMessage)
-        caption(row.compactLabel, row.compactMessage)
-      }
+    const { targets, rows } = summarizeChanges(before, view)
+    checkOwners(args[0], view, rows)
+    for (const row of [...targets, ...rows]) {
+      if (row.logMessage) {
+        assert.equal(row.logMessage.raw, row.label)
+        check(row.logMessage.message)
+      } else caption(row.label, row.labelMessage)
+      caption(row.compactLabel, row.compactMessage)
     }
     return view
   }

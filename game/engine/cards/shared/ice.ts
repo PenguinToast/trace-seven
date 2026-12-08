@@ -43,7 +43,7 @@ export function swapIce(g: Game, first: Piece, second: Piece, side: 'runner' | '
   first.server = b.site?.id
   second.server = a.site?.id
   if (!a.site || !b.site) {
-    g.log(L.runner(L.msg('Runner swaps hosted ice')))
+    g.logBoard([{ kind: 'move', uid: first.uid }, { kind: 'move', uid: second.uid }], L.runner(L.msg('Runner swaps hosted ice')))
     return
   }
   const r = g.run

@@ -189,7 +189,7 @@ const hakarlDerezTarget = ask({ card: 'hakarl_1_0', choose: 'card-to-derez-for-b
       blocked.add('bioroid')
       const effect = 'The Runner can’t use paid abilities printed on bioroid ice this turn.'
       turnChoice(g, p, { rule: 'bioroidLock' })
-      g.log(L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title), L.msg(effect)))
+      g.logBoard({ kind: 'derez', uid: q.uid }, L.corp(L.text('Corp derezzes {card}', { card: L.card(q.card.title) }), L.card(p.card.title), L.msg(effect)))
       yield* g.emit('derez', q)
     }
   })
@@ -350,6 +350,6 @@ const removeAdvancementConfirm = ask({ card: 'mestnichestvo', choose: 'spend-adv
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     counter(p, 'advancement', -1)
-    g.log(L.corp(L.text('Corp removes {counter}', { counter: L.counter(1, 'advancement') }), L.card(p.card.title)))
+    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: -1 }, L.corp(L.text('Corp removes {counter}', { counter: L.counter(1, 'advancement') }), L.card(p.card.title)))
     yield* loss(3)(g, p)
   })

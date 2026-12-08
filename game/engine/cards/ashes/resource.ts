@@ -233,8 +233,7 @@ export const resourceCards: Record<string, Definition> = {
     install: loaded(8),
     ...onStart(orderAs(campaignOrder(2), function* (g, p) {
       const n = Math.min(credit(p), 2)
-      g.gain(R, n)
-      g.store(p, -n)
+      g.withdraw(p, n, 'poolFirst')
       if (!credit(p)) yield* g.trash(p)
     })),
   },
@@ -306,7 +305,7 @@ const nihilistCounterTarget = ask({ card: 'the_nihilist', choose: 'virus-counter
   function* ({ g, p, remaining }, q?: Piece): Flow {
     if (q) increase(q, 'virus', -1)
     if (remaining > 1) return yield* nihilistSpend(g, p, remaining - 1)
-    g.log(L.runner(L.text('Runner spends {counter} to draw {n} cards', { counter: L.counter(2, 'virus'), n: 2 }), L.card(p.card.title)))
+    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'virus', amount: -2 }, L.runner(L.text('Runner spends {counter} to draw {n} cards', { counter: L.counter(2, 'virus'), n: 2 }), L.card(p.card.title)))
     if (!g.corp.deck.length) return yield* g.draw(R, 2)
     return yield* nihilistDrawConfirm({ g, p })
   })
@@ -422,7 +421,7 @@ const baklanBochkinRule = cardRule('baklan_bochkin', function* (state: BaklanBoc
       const { g, p, t, spentPower } = state
       const derez = g.strength(t) <= spentPower
       const outcome = derez ? L.text('Derezzed {card}', { card: publicCard(t) ? L.card(t.card.title) : L.msg('ice') }) : L.msg('No derez')
-      g.log(L.runner(L.text('Runner spends {counter}', { counter: L.counter(spentPower, 'power') }), L.card(p.card.title), outcome))
+      g.logBoard(derez && publicCard(t) ? [{ kind: 'derez', uid: t.uid }] : [], L.runner(L.text('Runner spends {counter}', { counter: L.counter(spentPower, 'power') }), L.card(p.card.title), outcome))
       if (derez) {
         t.rezzed = false
         return yield* baklanBochkinRule.resolve({ cost: 'derez', g }, g.emit('derez', t))

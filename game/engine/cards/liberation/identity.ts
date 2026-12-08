@@ -122,7 +122,7 @@ export const identityCards: Record<string, Definition> = {
       'Spend power · install from top 3 of R&D',
       function* (g, p) {
         increase(p, 'power', -1)
-        g.log(L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
+        g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
         yield* topInstall(true)(g, p)
       },
       (g, p) => p.counters.power > 0,

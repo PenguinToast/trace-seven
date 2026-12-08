@@ -70,7 +70,8 @@ export const paid =
               p.marks.used = g.serial
               if (click) g.changeClicks('corp', -1, p, 'included')
               const counter = L.counter(1, 'agenda')
-              g.log(L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
+              const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 } as const
+              g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
                 : L.text('Corp spends {counter}', { counter }), L.card(p.card.title)))
               yield* fn(g, p)
             },
@@ -92,7 +93,7 @@ export function markDerezzed(g: Game, target: Piece, source?: Piece) {
   target.rezzed = false
   const card = L.card(target.card.title)
   const via = source !== target && publicCard(source) && L.card(source.card.title)
-  g.log(source?.owner === 'runner' ? L.runner(L.text('{card} derezzed', { card }), via)
+  g.logBoard({ kind: 'derez', uid: target.uid }, source?.owner === 'runner' ? L.runner(L.text('{card} derezzed', { card }), via)
     : L.corp(L.text('Corp derezzes {card}', { card }), via))
 }
 

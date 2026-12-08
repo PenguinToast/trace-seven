@@ -166,7 +166,7 @@ export const eventCards: Record<string, Definition> = {
         reveal(g, [q])
         g.move(q, 'hand')
       }
-      g.store(p, q?.card.cost ?? 0)
+      g.store(p, q?.card.cost ?? 0, 'play')
       yield* run(g, p)
     },
   },

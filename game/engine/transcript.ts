@@ -1,6 +1,6 @@
 import * as L from './logMessages.ts'
 import { cards } from '../catalog.ts'
-import type { BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
+import type { BoardDetail, BoardReceipt, BoardEvent, BreakerBoost, DamageFormula, DamageType, DrawEvent, InstallEvent, PlayEvent, ReturnEvent, RevealEvent, SabotageEvent, SeatEvent, Side, TransferEvent, TrashEvent, View } from '../types.ts'
 import type { Piece, ReturnContext, RevealOptions, ShuffleBatch } from './api.ts'
 import { accessOrigin, title } from './pieces.ts'
 import { isVisible, type Viewer } from './projection.ts'
@@ -22,6 +22,7 @@ export class History {
   }
   logMessages: L.StructuredLog[] = []
   events: BoardEvent[] = []
+  boardReceipts: BoardReceipt[] = []
   count = 0
   previous = 0
   private offset = 0
@@ -39,7 +40,9 @@ export class History {
   }
 
   silent(event: SeatEvent) {
-    this.events.push(Object.freeze({ ...event, at: this.count, offset: ++this.offset }))
+    const entry = Object.freeze({ ...event, at: this.count, offset: ++this.offset })
+    this.events.push(entry)
+    return entry
   }
 
   endStep() {
@@ -84,14 +87,24 @@ export class Transcript {
   private publicHistory?: History
   private histories = Object.values(this.seats)
   private placements: TransferEvent[] = []
+  private resolutions?: Map<string, Record<Viewer, number>>
+  basicCost?: { side: Side; amount: number; kind: 'purge' | 'play'; uid?: string }
+  breakCost?: Extract<BoardDetail, { kind: 'counter' }>
   private searched?: Set<Piece>
-  private singleReveal?: { card: Piece; event: BoardEvent }
+  private singleReveal?: { card: Piece; event: BoardEvent; at: Record<Viewer, number> }
 
   constructor(spectators = false) {
     if (spectators) {
       this.publicHistory = new History('spectator')
       this.histories.push(this.publicHistory)
     }
+  }
+
+  // Capture immediately after a public entry (including access payments
+  // with different wording per seat). No global line number crosses the wire.
+  mark(): Record<Viewer, number> {
+    const { corp, runner, omni } = this.seats
+    return { corp: corp.count, runner: runner.count, omni: omni.count, spectator: this.publicHistory?.count ?? 0 }
   }
 
   // A saved position may predate the room closing to spectators.
@@ -106,6 +119,39 @@ export class Transcript {
     if (audience !== 'corp') this.seats.runner.push(text, event)
     this.seats.omni.push(text, event)
     if (!audience) this.publicHistory?.push(text, event)
+    if (!audience && event?.kind === 'run' && event.break && this.breakCost?.uid === event.break.source.uid) {
+      this.detail(this.breakCost)
+      this.breakCost = undefined
+    }
+    const cost = this.basicCost
+    if (!audience && cost && event?.kind === cost.kind && (event.kind === 'purge' || event.uid === cost.uid)) {
+      this.detail({ kind: 'clickCost', side: cost.side, amount: cost.amount })
+      this.basicCost = undefined
+    }
+  }
+
+  resetDetails() {
+    for (const history of this.histories) history.boardReceipts.length = 0
+    this.resolutions = undefined
+    this.basicCost = undefined
+    // If the player paused to choose targets, the debit is already a
+    // standalone detail on that earlier frame. Do not charge it twice.
+    this.breakCost = undefined
+  }
+
+  // A public effect emits its caption and records these facts together,
+  // before a nested trigger can add lines or move the target.
+  detail(detail: BoardDetail, audience?: Side) {
+    for (const history of this.histories) {
+      if (audience && !history.hasSeatView(audience)) continue
+      history.boardReceipts.push(Object.freeze({ ...detail, at: history.count }))
+    }
+  }
+
+  // A resumed operation may finish on an effect of its own. Never attach
+  // cleanup to an intervening card's effect or an earlier decision's cost.
+  resolving(source?: Piece) {
+    if (source?.marks.resolving) (this.resolutions ??= new Map()).set(source.uid, this.mark())
   }
 
   // A payment is public even when an interrupt happens before the card
@@ -118,7 +164,16 @@ export class Transcript {
   // Ordinary event/operation cleanup needs no second line in the log.
   movement(event: Extract<PlayEvent, { kind: 'resolve' | 'remove' }>, text?: L.StructuredLog) {
     if (text) this.append(text, undefined, event)
-    else for (const history of this.histories) history.silent(event)
+    else for (const history of this.histories) {
+      history.silent(event)
+      if (event.kind !== 'resolve') continue
+      const play = history.events.findLast(e => e.kind === 'play' && e.uid === event.uid)
+      // An immediate cleanup already shares the typed play event. For
+      // paused plays, prefer their own final effect to the original play.
+      if (play && play.at > history.previous) continue
+      const at = this.resolutions?.get(event.uid)?.[history.viewer] ?? play?.at
+      if (at) history.boardReceipts.push(Object.freeze({ kind: 'resolve', uid: event.uid, at }))
+    }
   }
 
   boost(change: BreakerBoost) {
@@ -156,13 +211,17 @@ export class Transcript {
     this.append(by || capitalized ? shown : L.lower(shown), undefined, event)
     // Only the server may match a revealed copy to its next move. A
     // title match could leak a private selection among several copies.
-    this.singleReveal = pieces.length === 1 ? { card: pieces[0], event: this.seats.omni.events.at(-1)! } : undefined
+    this.singleReveal = pieces.length === 1 ? { card: pieces[0], event: this.seats.omni.events.at(-1)!, at: this.mark() } : undefined
   }
 
-  private transfer(move: TransferEvent) {
+  private transfer(move: TransferEvent, reveal?: Record<Viewer, number>) {
     const { handUid, ...publicMove } = move
-    for (const history of this.histories)
-      history.silent(history.hasSeatView(move.side) && handUid ? move : publicMove)
+    for (const history of this.histories) {
+      const { at, offset } = history.silent(history.hasSeatView(move.side) && handUid ? move : publicMove)
+      if (reveal) history.boardReceipts.push(Object.freeze({
+        kind: 'transfer', side: move.side, at: reveal[history.viewer], eventAt: at, offset,
+      }))
+    }
   }
 
   // Use visibility in the discard pile, before the card gets a new private
@@ -212,7 +271,7 @@ export class Transcript {
     // A shuffle owns all cards put back as part of the same instruction.
     // Do not publish individual origins before we know that choice is public.
     if (move.destination === 'deck') this.placements.push(move)
-    else this.transfer(move)
+    else this.transfer(move, move.revealed ? reveal?.at : undefined)
   }
 
   shuffle(side: Side, source?: string, batch?: ShuffleBatch | 'opening') {
@@ -340,9 +399,10 @@ export class Transcript {
   project(viewer: Viewer) {
     const history = viewer === 'spectator' ? this.publicHistory : this.seats[viewer]
     if (!history) throw Error('Public history is unavailable')
-    const { count, logMessages, events, fatal } = history
+    const { count, logMessages, events, fatal, boardReceipts } = history
     return {
       log: logMessages.map(m => m.raw), logMessages: logMessages.slice(), logCount: count, events: events.length ? events.slice() : undefined,
+      boardReceipts: boardReceipts.length ? boardReceipts.slice() : undefined,
       flatline: fatal && { ...fatal },
     }
   }

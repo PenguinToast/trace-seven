@@ -57,7 +57,7 @@ export const programCards: Record<string, Definition> = {
           (g, p) => p.counters.power > 0,
           abilityLabels.revolver.power,
           function* (g, p) {
-            counter(p, 'power', -1)
+            g.spendBreakCounter(p, 'power')
           },
         ),
       ),

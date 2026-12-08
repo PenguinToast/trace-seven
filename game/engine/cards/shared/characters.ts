@@ -24,7 +24,7 @@ export const stamp = (g: Game, p: Piece) => (p.marks.used = g.serial)
 
 export const flip = (g: Game, p: Piece) => {
   p.marks.face = +!p.marks.face
-  g.log(L.event(L.msg('Identity'), L.card(p.marks.face ? p.card.faces[0].title : p.card.title)))
+  g.logBoard({ kind: 'flip', uid: p.uid }, L.event(L.msg('Identity'), L.card(p.marks.face ? p.card.faces[0].title : p.card.title)))
 }
 
 export const trigger = (

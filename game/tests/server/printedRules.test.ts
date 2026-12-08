@@ -572,8 +572,11 @@ test('Mycoweb can fire Týr during its own subroutine, with both rows settling o
   assert.throws(() => restorePosition(wrong, table), /subroutine/)
   const restored = restorePosition(base, table)
   const credits = restored.corp.credits
+  const open = game.cascades.project('runner')!
+  assert.ok(open[0].owner && open[1].owner && open[0].owner < open[1].owner)
   assert.ok(answerQuestion(Reflect.get(restored, 'current'), 0).done)
   assert.equal(restored.corp.credits, credits + 3)
+  assert.deepEqual(restored.cascades.project('runner')?.map(c => c.owner), [open[1].owner, open[0].owner])
   assert.deepEqual(restored.cascades.project()?.map(c => [c.ice.id, c.rows[0].status, c.complete]),
     [['tyr', 'fired', true], ['mycoweb', 'fired', true]])
 })

@@ -53,7 +53,7 @@ export const identityCards: Record<string, Definition> = {
       success: function* (g, p) {
         p.marks.face = p.marks.secret || 1
         g.disclose()
-        g.log(L.event(L.text('Méliès flips to {card}', { card: L.card(p.card.faces[p.marks.face - 1].title) })))
+        g.logBoard({ kind: 'flip', uid: p.uid }, L.event(L.text('Méliès flips to {card}', { card: L.card(p.card.faces[p.marks.face - 1].title) })))
         if (g.run!.server !== central[p.marks.face - 1] || !g.corp.deck.length) return
         const top = g.corp.deck[0]
         return yield* meliesTrash({ g, p, top })

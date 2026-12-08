@@ -59,7 +59,7 @@ const bahiaBandsModes = defineModes('bahia_bands', 'success', (g, p) => ({
   'get-4-credits-for-trashing': {
     ...labeled(choiceLabels.bahia_bands['get-4-credits-for-trashing']),
     effect: function* (g, p) {
-      g.store(p, 4)
+      g.store(p, 4, 'play')
     },
   },
 }))
@@ -260,7 +260,7 @@ export const eventCards: Record<string, Definition> = {
     ai: { access: { server: 'rd', when: 'source', cards: 1 } },
     accessBonus: (_g, p, { success }) => success === 'rd' && !p.marks.again ? 1 : 0,
     creditFor: duringRun,
-    play: runAt('rd', function (g, p) { g.store(p, 4) }),
+    play: runAt('rd', function (g, p) { g.store(p, 4, 'play') }),
     when: {
       runEnd: (g, p) => g.run?.source === p && !p.marks.again && g.servers.some(remote),
       success: (g, p) => !p.marks.again && g.run?.server === 'rd',
@@ -401,7 +401,7 @@ const spreeAbilitiesExecTargetPrompt = ask({ card: 'spree', choose: 'host-ice' }
       rehostTrojan(q, host)
       const trojan = publicCard(q) ? L.card(q.card.title) : L.msg('a trojan')
       const ice = publicCard(host) ? L.card(host.card.title) : L.msg('ice on {0}', L.server(site(g)!))
-      g.log(L.runner(L.text('Runner spends {counter} to move {card} to {card2}',
+      g.logBoard({ kind: 'move', uid: q.uid }, L.runner(L.text('Runner spends {counter} to move {card} to {card2}',
         { counter: L.counter(1, 'power'), card: trojan, card2: ice }), L.card(p.card.title)))
     }
   })
@@ -427,7 +427,7 @@ const sDobradoBypassConfirm = ask({ card: 's_dobrado', choose: 'spend-click-to-b
   function* ({ g, p }, accepted): Flow {
     if (!accepted) return
     g.changeClicks(R, -1, p, 'included')
-    bypass(g, p, L.amount('clicks', L.clicks(1)))
+    bypass(g, p, L.amount('clicks', L.clicks(1)), { kind: 'clicks', side: 'runner', amount: -1 })
   })
 
 const windowRezConfirm = ask({ card: 'window_of_opportunity', choose: 'rez-for-free' },

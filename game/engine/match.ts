@@ -15,7 +15,7 @@ import { selectSetup } from '../story/setup.ts'
 import { parseStop, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
-import type { Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
+import type { BoardDetail, Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
 import type {
   Game,
   PendingTiming,
@@ -383,13 +383,24 @@ export class Match implements Game {
     this.transcript.append(text, audience, event)
     if (audience || event?.kind === 'reveal') this.disclose()
   }
+  logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog) {
+    this.log(text)
+    this.transcript.resolving(this.resources.publicOrigin())
+    if (Array.isArray(detail)) for (const item of detail) this.transcript.detail(item)
+    else this.transcript.detail(detail)
+  }
   // Smart timing reports a forced selection to its owner. That reminder
   // of an existing choice is different from a private peek or scout report.
   logSelection(side: Side, text: L.StructuredLog) {
     this.transcript.append(text, side)
   }
-  report(event: PlayEvent, text: L.StructuredLog, audience?: Side) {
+  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail) {
     this.log(text, audience, event)
+    if (detail && !audience) this.transcript.detail(detail)
+    if (event.kind === 'psi' || event.kind === 'trace') {
+      if (event.runner) this.resources.claim(event.kind)
+      if (event.corp) this.resources.claim(event.kind)
+    }
   }
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions) {
     if (!pieces.length) return
@@ -413,10 +424,30 @@ export class Match implements Game {
   money(side: Side, purpose = '', target?: Piece): number {
     return money(this, side, purpose, target)
   }
-  store(p: Piece, n: number) {
+  claimPayment(target?: Piece) {
+    this.resources.claim('included', target)
+  }
+  // Both sides of a transfer share the payout's caption. Preserve the
+  // physical ledger order even if the bank leaves play immediately.
+  withdraw(p: Piece, requested: number, order?: 'poolFirst') {
+    const amount = Math.min(requested, p.counters.credit || 0)
+    if (!amount) return p.counters.credit || 0
+    const debit = () => {
+      p.counters.credit -= amount
+      return this.resources.record('bank', p.owner, 'storedCredits', -amount, this.resources.card(p), { bank: p })!
+    }
+    const entry = !order && debit()
+    const owner = gain(this, p.owner, amount, this.effectSide, p)
+    const withdrawal = entry || debit()
+    if (owner) withdrawal.owner = owner
+    return p.counters.credit
+  }
+  store(p: Piece, n: number, action?: 'install' | 'rez' | 'click' | 'play' | 'run') {
     const previous = p.counters.credit || 0
     p.counters.credit = Math.max(0, previous + n)
-    this.resources.record(p.owner, 'storedCredits', p.counters.credit - previous, this.resources.card(p), { bank: p })
+    const owner = action === 'run' ? 'bank' : this.resources.bankOwner(p, action)
+    const entry = this.resources.record(owner, p.owner, 'storedCredits', p.counters.credit - previous, this.resources.card(p), { bank: p })
+    if (action === 'run' && entry) this.resources.launch(p, entry)
     return p.counters.credit
   }
   placeAdvancement(target: Piece, amount: number, source: Piece | 'pool', receipt?: 'included') {
@@ -431,10 +462,10 @@ export class Match implements Game {
     // A moved counter can come from a different card than the ability moving it.
     const cause = this.effectSource ?? (source === 'pool' ? undefined : source)
     const via = cause && cause !== target ? this.resources.attribution(cause) : []
-    this.log(L.corp(effect, ...via))
+    this.logBoard({ kind: 'counter', uid: target.uid, counter: 'advancement', amount }, L.corp(effect, ...via))
   }
-  gain(side: Side, n: number, source?: Piece | string) {
-    gain(this, side, n, this.effectSide, source)
+  gain(side: Side, n: number, source?: Piece | string, receipt?: 'credit' | 'system' | 'refund') {
+    gain(this, side, n, this.effectSide, source, receipt)
   }
   changeClicks(side: Side, amount: number, source: Piece | null = this.effectSource ?? null, receipt?: 'included') {
     if (!amount) return
@@ -443,14 +474,15 @@ export class Match implements Game {
     if (side === 'runner' && amount > 0 && duringRun(this))
       this.flags.gainedRunClick = (this.flags.gainedRunClick || 0) + 1
     if (!receipt)
-      this.log(L.lower(L.line(side, 'economy', L.changeClicks(side, amount), ...this.resources.attribution(source ?? undefined))))
+      this.logBoard({ kind: 'clicks', side, amount }, L.lower(L.line(side, 'economy', L.changeClicks(side, amount), ...this.resources.attribution(source ?? undefined))))
   }
   spendClicks(side: Side, amount: number, source: Piece | Piece[]) {
     if (!amount) return
     const card = Array.isArray(source) ? (source.length === 1 ? source[0] : null) : source
     this.changeClicks(side, -amount, card, 'included')
-    this.log(L.lower(L.line(side, 'economy', L.text(side === 'corp' ? 'Corp spends {clicks}' : 'Runner spends {clicks}',
+    this.logBoard({ kind: 'clicks', side, amount: -amount }, L.lower(L.line(side, 'economy', L.text(side === 'corp' ? 'Corp spends {clicks}' : 'Runner spends {clicks}',
       { clicks: L.clicks(amount) }), ...this.resources.attribution(source))))
+    if (card) this.resources.anchor(card, 'click')
   }
   gainFrom(source: Piece, n: number): Flow {
     return gainFrom(this, source, n)
@@ -498,7 +530,7 @@ export class Match implements Game {
     p.faceup = faceup
     p.host = host
     if (!faceup) p.uid = this.uid()
-    this.log(L.line(host.owner, 'other', faceup
+    this.logBoard({ kind: 'move', uid: p.uid }, L.line(host.owner, 'other', faceup
       ? L.text('{card} hosts {card2}', { card: L.card(title(host)), card2: L.card(title(p)) })
       : L.text('{card} hosts a facedown card', { card: L.card(title(host)) })))
   }
@@ -556,6 +588,13 @@ export class Match implements Game {
     }
     return total
   }
+  spendBreakCounter(p: Piece, counter: 'power' | 'virus', n = 1) {
+    if (p.zone === 'discard') return
+    const spent = Math.min(n, p.counters[counter] ?? 0)
+    if (!spent) return
+    p.counters[counter] -= spent
+    this.transcript.breakCost = { kind: 'counter', uid: p.uid, counter, amount: -spent }
+  }
   boost(p: Piece, change: number | (() => void)) {
     const r = this.run
     const ice = r?.phase === 'encounter-ice' ? r.ice : undefined
@@ -600,8 +639,8 @@ export class Match implements Game {
   memory() {
     return this.rig.reduce((sum, p) => sum + (printed(p)?.memory ?? 0), 0)
   }
-  maxMemory() {
-    return 4 + this.mod('mu', undefined, 'runner')
+  maxMemory(contribute?: ModifierObserver) {
+    return 4 + this.mod('mu', undefined, 'runner', contribute)
   }
   advancement(p: Piece) {
     return Math.max(
@@ -918,7 +957,7 @@ export class Match implements Game {
       this.disclose()
     if (p.counters.credit && (origin !== 'scored' || zone !== 'scored')) {
       const expiry = p.card.type === 'event' && p.marks.resolving ? this.resources.card(p) : undefined
-      this.resources.record(p.owner, 'storedCredits', -p.counters.credit, expiry, {
+      this.resources.record(expiry ? this.resources.bankOwner(p, 'expire') : 'movement', p.owner, 'storedCredits', -p.counters.credit, expiry, {
         bank: p, reason: expiry ? 'expired' : undefined,
       })
     }
@@ -1077,7 +1116,11 @@ export class Match implements Game {
           ...this.resources.attribution()] : []
         const line = L.event(p.faceup ? L.text('Trashed {card}', { card: L.card(title(p)) }) : L.msg('Trashed a facedown card'), ...context)
         if (m.damage) this.log(line) // Already part of the damage receipt.
-        else this.transcript.trash(line, before, p)
+        else {
+          this.transcript.trash(line, before, p)
+          this.transcript.resolving(this.resources.publicOrigin())
+        }
+        this.resources.moved(p)
       }
       const intrinsic = d.when?.selfTrash?.(this, p) === false ? undefined : d.trash && true
       receipts.push({ event: 'trash', target: p, intrinsic })
@@ -1107,6 +1150,7 @@ export class Match implements Game {
       uids.push(card.uid)
     }
     this.transcript.draw(side, uids, this.resources.publicSource)
+    this.transcript.resolving(this.resources.publicOrigin())
   }
   *drawTogether(): Flow {
     return yield* this.beforeSharedDraw(this.active)
@@ -1292,10 +1336,10 @@ export class Match implements Game {
     this.flags.beforeTags = this.runner.tags + this.mod('additionalTags')
     this.runner.tags += n
     this.cascades.balance('tags', 'runner', this.runner.tags - n, this.runner.tags)
-    this.resources.record('runner', 'tags', n, source && this.resources.cause(source))
     this.mission?.begin()
     this.mission?.tagged(n)
     this.log({ ...L.line('runner', 'tags', L.text('Runner takes {tags}', { tags: L.tags(n) }), announcedBy && L.card(title(announcedBy))), tagChange: 'gain' })
+    this.resources.record(this.transcript.mark(), 'runner', 'tags', n, source && this.resources.cause(source))
     this.flags.tagged = (this.flags.tagged || 0) + 1
     if (!this.mission) return yield* this.emit('tag', source)
     return yield* Match.missionResolution.resolve({ g: this }, this.emit('tag', source))
@@ -1308,7 +1352,6 @@ export class Match implements Game {
     this.flags.corpRemovedTag = +corp
     this.runner.tags -= n
     this.cascades.balance('tags', 'runner', this.runner.tags + n, this.runner.tags)
-    this.resources.record('runner', 'tags', -n, source && this.resources.cause(source))
     const via = source && !this.sourceAudience(source) && L.text(corp ? 'Corp uses {card}' : 'Runner uses {card}', { card: L.card(title(source)) })
     const paid = purpose === 'basic'
     const cost = paid && L.text('{clicks} and {credits}', { clicks: L.clicks(1), credits: L.credits(2) })
@@ -1316,6 +1359,8 @@ export class Match implements Game {
       : purpose === 'endRun' ? (via ? 'removes {tags} to end the run' : 'Corp removes {tags} to end the run')
       : via ? 'removes {tags}' : corp ? 'Corp removes {tags}' : 'Runner removes {tags}', { tags: L.tags(n) })
     this.log({ ...L.line(corp ? 'corp' : 'runner', 'tags', via, change, cost), tagChange: 'loss' })
+    this.resources.record(this.transcript.mark(), 'runner', 'tags', -n, source && this.resources.cause(source))
+    if (paid) this.claimPayment()
     this.flags.removedTags = (this.flags.removedTags || 0) + 1
     return yield* this.emit('removeTag')
   }
@@ -1323,9 +1368,9 @@ export class Match implements Game {
     n = Math.max(-this.corp.badPub, n)
     if (!n) return
     this.corp.badPub += n
-    this.resources.record('corp', 'badPub', n, source && this.resources.card(source))
     this.log(L.corp(L.text(n > 0 ? 'Corp takes {counter}' : 'Corp removes {counter}',
       { counter: L.text('{n} bad publicity', { n: Math.abs(n) }) }), ...this.resources.attribution(source)))
+    this.resources.record(this.transcript.mark(), 'corp', 'badPub', n, source && this.resources.card(source))
   }
   // Only taking bad publicity opens a reaction window.
   removeBadPublicity(n: number) {
@@ -1582,6 +1627,8 @@ export class Match implements Game {
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
     this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin },
       L.lower(L.line(p.owner, 'other', L.text(p.owner === 'corp' ? 'Corp plays {card}' : 'Runner plays {card}', { card: L.card(title(p)) }))))
+    this.resources.claim('play', p)
+    this.resources.anchor(p, 'play')
     if (sub(p, 'double')) this.flags.double = 1
     this.flags['played:' + p.card.type] = (this.flags['played:' + p.card.type] || 0) + 1
     return yield* Match.playResolution.resolve({ g: this, p, removeAfter, playing: 'played' }, this.emit('played', p))
@@ -2736,6 +2783,7 @@ export class Match implements Game {
     }
     if (control(key)) {
       this.resources.reset()
+      this.transcript.resetDetails()
       this.cascades.reset(key === 'concede')
     }
     if (key === 'concede') {
@@ -2786,6 +2834,7 @@ export class Match implements Game {
       if (this.prepared) this.prepared = afterDecision(this.prepared, d, option)
       this.pendingApproach = undefined
       this.resources.reset()
+      this.transcript.resetDetails()
       this.cascades.reset()
       if (picks) {
         for (let step = 0; ; step++) {
@@ -2864,11 +2913,11 @@ export class Match implements Game {
     const active = this.activeCards()
     const { face, pile, player } = boardView(this, viewer, active)
     const choices = choiceView(this, viewer, active)
-    const { log, logMessages, logCount, events, flatline } = this.transcript.project(viewer)
+    const { log, logMessages, logCount, events, boardReceipts, flatline } = this.transcript.project(viewer)
     const resources = this.resources.project(viewer)
     const clickChanges = this.resources.clickChanges()
     const advancements = this.resources.advancements(viewer)
-    const cascades = this.cascades.project()
+    const cascades = this.cascades.project(viewer)
     const responses = offerResponses && viewer === side ? this.responseOptions(side) : undefined
     const next = viewer === side ? this.nextClicks(side) : undefined
     const plan = offerResponses && viewer === side && d.side !== side ? this.preparation(side) : undefined
@@ -2896,7 +2945,9 @@ export class Match implements Game {
       ...(plan?.prepared && { prepared: plan.prepared }),
       ...(d.window === 'response' && this.responseRequest && { responding: this.responseRequest.side }),
       ...(choices && { choices }),
+      receipts: true,
       ...(resources ? { resources } : {}),
+      ...(boardReceipts && { boardReceipts }),
       ...(clickChanges && { clickChanges }),
       ...(advancements ? { advancements } : {}),
       ...(cascades ? { cascades } : {}),

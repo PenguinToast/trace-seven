@@ -43,7 +43,7 @@ export const programCards: Record<string, Definition> = {
     abilities: toolBreak(
       'Break 1 · spend a virus', botulus.amount, '1 virus',
       function* (g, p) {
-        add(p, botulus.counter, -botulus.cost)
+        g.spendBreakCounter(p, botulus.counter, botulus.cost)
       },
       (g, p) => g.run?.ice === p.host && p.counters.virus >= botulus.cost,
     ),
