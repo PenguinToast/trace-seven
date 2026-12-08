@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
 import { add, fixture, next, play, put } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function turn(credits: number, tags: number, grip: number, hand: string[], clicks = 3, draw?: string) {
   const g = fixture()
@@ -20,10 +21,7 @@ function pilot(g: ReturnType<typeof fixture>, cards: string[], opponent: Record<
   const actions: string[] = []
   const drive = () => play(g['actionPhase']('corp', g.corp), d => {
     if (d.side !== 'corp') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const v = g.project('corp')
-    g['current'] = previous
+    const v = decisionView(g, d)
     v.decklist = { hedge_fund: 8 }
     for (const id of cards) v.decklist[id] = (v.decklist[id] ?? 0) + 1
     const key = choose(v, 'hard', memory, opponent)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { corpExpert } from '../../puzzles/corpExpert.ts'
-import { move, start } from './play.ts'
+import { move, start, decline, yes } from './play.ts'
 
 function closingBell() {
   const g = start(corpExpert.find((p) => p.id === 'closing-bell')!)
@@ -11,9 +11,9 @@ function closingBell() {
   move(g, 'select', 'send_a_message') // Trash from HQ.
   move(g, 'select', 'send_a_message') // Install from Archives.
   move(g, 'choice', undefined, 'remote2')
-  move(g, /^Decline$/)
+  move(g, decline)
   move(g, /^Gain 2 credits$/)
-  move(g, /^Yes$/)
+  move(g, yes)
   move(g, 'rez', 'the_holo_man')
   move(g, 'ability', 'the_holo_man')
   move(g, 'select', 'send_a_message')
@@ -73,7 +73,7 @@ function geometricSeries() {
 
 function fetchVicsek(g: ReturnType<typeof start>) {
   move(g, 'score', 'freedom_of_information')
-  move(g, /^Yes$/)
+  move(g, yes)
   move(g, 'select', 'vicsek')
 }
 

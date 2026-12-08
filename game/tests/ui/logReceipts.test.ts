@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { checkOwners } from '../audit/receiptChecks.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
-import { cardAlias } from '../../engine/messages.ts'
+import { cardAlias, msg } from '../../engine/messages.ts'
 import { card, corp, gain, line } from '../../engine/logMessages.ts'
 import type { View } from '../../types.ts'
-import { changeHistory, paymentReceipt, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { cardPayouts, changeHistory, paymentReceipt, paymentTally, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
@@ -415,6 +415,13 @@ test('A full break owns its gross costs and the first-break gain stays visible a
     const previous = before[seat]!, view = after[seat]!
     const lines = newLogMessages(previous, view)
     const rows = summarizeChanges(previous, view).rows
+    assert.equal(view.runner.credits, previous.runner.credits)
+    assert.deepEqual(paymentTally(rows), {
+      side: 'runner', shares: [{ name: 'Cezve', message: cardAlias('Cezve'), amount: 2 }, { name: 'Pool', message: msg('Pool'), amount: 2 }],
+    })
+    const { gains, deposits } = cardPayouts(rows)
+    assert.deepEqual(gains.map(d => d.amount), [2])
+    assert.deepEqual(deposits, [])
     const breaks = groupBreakLog(previous, view, lines, rows)
     assert.equal(breaks.length, 1)
     const [group] = breaks

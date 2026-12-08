@@ -1,23 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { choose, type Memory } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { serverDefense } from '../../ai/corp/defense.ts'
 import { planBreak } from '../../ai/encounters.ts'
-import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
-
-function attack(g: ReturnType<typeof fixture>) {
-  const memory: Memory = {}
-  play(g.makeRun('rd'), d => {
-    if (d.side === 'corp') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const view = g.project('runner')
-    g['current'] = previous
-    const key = choose(view, 'hard', memory)
-    return view.actions.findIndex(a => a.key === key)
-  })
-}
+import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
 
 test('Use Leech to save a grip card, then finish Pharos with the already pumped Audrey', () => {
   const g = fixture()
@@ -37,7 +24,7 @@ test('Use Leech to save a grip card, then finish Pharos with the already pumped 
     assert.equal(quote.used[leech.uid], 2)
     assert.equal(quote.used[audrey.uid], 2)
   }
-  attack(g)
+  play(g.makeRun('rd'), hardPilot(g, 'runner'))
   assert.ok(g.runner.scored.includes(prize))
   assert.equal(g.runner.credits, 5)
   assert.equal(g.runner.hand.length, 4)

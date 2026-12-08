@@ -4,14 +4,14 @@ import { decide } from '../../ai.ts'
 import { registry } from '../../registry.ts'
 import type { Flow } from '../../engine/api.ts'
 import { add, fixture, put, run } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 // Resolve the card up to its real payment prompt. Keep the grip hidden
 // and supply both lists separately, just as in an open-list match.
 function accepts(g: ReturnType<typeof fixture>, effect: Flow, runner: Record<string, number> = { sure_gamble: 8 }) {
   const prompt = effect.next()
   assert.ok(!prompt.done)
-  g['current'] = prompt.value
-  const v = g.project('corp')
+  const v = decisionView(g, prompt.value)
   v.decklist = {}
   for (const t of [...g.corp.deck, ...g.corp.hand, ...g.corp.discard, ...g.runner.scored, ...g.servers.flatMap(s => [...s.root, ...s.ice])])
     v.decklist[t.id] = (v.decklist[t.id] ?? 0) + 1
@@ -95,4 +95,28 @@ test('Nonequivalent Exchange keeps its first payout when the second funds a comp
   assert.equal(share(4, false), false)
   assert.equal(share(4, true), true)
   assert.equal(share(6, false), true)
+})
+
+test('Hard counts the full HQ payment before using a tag to trash a resource', () => {
+  const g = fixture(undefined, 'sebastiao_souza_pessoa_activist_organizer')
+  put(g, 'manuel_lattes_de_moura')
+  g.active = 'corp'
+  g.corp.clicks = 1
+  g.corp.deck.splice(5)
+  g.runner.tags = 1
+  g.addToScore(add(g, 'send_a_message'), 'runner')
+  g.check()
+  add(g, 'send_a_message')
+  add(g, 'seamless_launch')
+  function decision() {
+    g['current'] = { side: 'corp', phase: 'action', options: g['basics']('corp') }
+    const v = g.project('corp')
+    const trash = v.actions.find(a => a.kind === 'trash-resource')!
+    assert.equal(trash.trashFromHQ, 2)
+    assert.equal(g.project('runner').actions.length, 0)
+    return decide(v, 'hard', {}, { manuel_lattes_de_moura: 1 }).action === trash
+  }
+  assert.equal(decision(), false)
+  add(g, 'seamless_launch')
+  assert.equal(decision(), true)
 })

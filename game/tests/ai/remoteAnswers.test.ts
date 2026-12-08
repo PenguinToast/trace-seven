@@ -4,6 +4,7 @@ import { choose, type Memory } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { scoringDefense } from '../../ai/corp/defense.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 // Compare the Corp's forecast with a real attempt at the same remote.
 // Force only the target. Each pilot makes its own rez and encounter choices.
@@ -17,10 +18,7 @@ function checkStop(g: ReturnType<typeof fixture>, server: string, rig: Record<st
   const forecast = scoringDefense(x, x.server(server)!, g.corp.credits)
   const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
   play(g.makeRun(server), d => {
-    const previous = g['current']
-    g['current'] = d
-    const v = g.project(d.side)
-    g['current'] = previous
+    const v = decisionView(g, d)
     if (d.side === 'runner') v.decklist = list
     const key = choose(v, 'hard', memory[d.side], d.side === 'corp' ? list : undefined)
     return v.actions.findIndex(a => a.key === key)

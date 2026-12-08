@@ -8,16 +8,9 @@ import { psi } from '../../engine/cards/shared/events.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import type { View } from '../../types.ts'
 import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 type Game = ReturnType<typeof fixture>
-
-function project(g: Game, d: Decision) {
-  const previous = g['current']
-  g['current'] = d
-  const view = g.project(d.side)
-  g['current'] = previous
-  return view
-}
 
 // Project the actual sealed menus, including forced bids and payment restrictions.
 function contest(g: Game, source: Piece) {
@@ -25,7 +18,7 @@ function contest(g: Game, source: Piece) {
   return (reply = 0) => {
     const d = game.next(reply)
     assert.ok(!d.done)
-    return project(g, d.value)
+    return decisionView(g, d.value)
   }
 }
 
@@ -100,7 +93,7 @@ test('A last-click psi lockdown protects only an exposed game point with money l
     g.corp.clicks = 1
     g.corp.credits = bank
     const choose = (d: Decision) => {
-      const v = project(g, d)
+      const v = decisionView(g, d)
       return v.actions.findIndex(a => a.key === pick(v, 0).key)
     }
     const options = [...g['basics']('corp')]

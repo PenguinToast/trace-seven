@@ -3,6 +3,8 @@ import test from 'node:test'
 import * as L from '../../engine/logMessages.ts'
 import { addCounters } from '../../engine/cards/shared/counters.ts'
 import { derez } from '../../engine/cards/shared/extras.ts'
+import { boardEvents } from '../../logEvents.ts'
+import { tableSounds } from '../../ui/audio/table.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
 import { add, activate, exercise, fixture, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -379,7 +381,7 @@ test('Seamless Launch identifies its target without revealing it or taking credi
   assert.equal(missed?.advanceFrom, undefined)
 })
 
-test('A shortcut can leave the encounter before either seat sees the individual breaks', () => {
+test('Both seats see and hear one full break even if the shortcut leaves the encounter', () => {
   const g = fixture()
   const ice = live(g, 'whitespace', 'rd')
   const unity = install(g, 'unity')
@@ -392,7 +394,9 @@ test('A shortcut can leave the encounter before either seat sees the individual 
   r.subs = []
   r.ice = undefined
   for (const side of ['corp', 'runner'] as const) {
-    const changes = boardChanges(before[side], g.project(side)).filter(c => c.break)
+    const previous = before[side], view = g.project(side)
+    assert.deepEqual(tableSounds(previous, view, boardEvents(previous, view)), [{ cue: 'break', count: 2 }])
+    const changes = boardChanges(previous, view).filter(c => c.break)
     assert.deepEqual(changes.map(c => c.break?.indices), [[0, 1]])
     assert.equal(changes[0].break?.full, true)
     assert.equal(changes[0].break?.source.uid, unity.uid)

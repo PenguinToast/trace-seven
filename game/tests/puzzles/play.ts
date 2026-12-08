@@ -20,6 +20,11 @@ export function start(p: Puzzle, spectators = false) {
   respond(g)
   return g
 }
+export const yes = (a: Action) => a.answer === true
+export const decline = (a: Action) => a.answer === false || a.mode === 'decline'
+export const steal = (a: Action) => a.access === 'steal'
+export const leave = (a: Action) => a.access === 'leave'
+
 export function move(
   g: Match,
   action: string | RegExp | ((a: Action, v: View) => boolean),
@@ -29,7 +34,7 @@ export function move(
   const { player } = attempts.get(g)!
   const v = g.project(player)
   const a = v.actions.find((a) =>
-    (!card || a.id === card) && (!server || a.server === server) &&
+    (!card || (a.access === 'steal' ? v.focus?.id : a.id) === card) && (!server || a.server === server) &&
     (typeof action === 'string' ? a.kind === action : action instanceof RegExp ? action.test(a.label) : action(a, v)),
   )
   if (!a) throw Error('Missing ' + action + ' ' + (card ?? '') + ' in ' + (v.prompt || v.phase) + '\n' +

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
 import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function advance(credits: number, clicks = 3, active = false) {
   const g = fixture()
@@ -16,10 +17,7 @@ function advance(credits: number, clicks = 3, active = false) {
   const keys: string[] = []
   play(g['actionPhase']('corp', g.corp), d => {
     if (d.side !== 'corp') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const v = g.project('corp')
-    g['current'] = previous
+    const v = decisionView(g, d)
     const key = choose(v, 'hard', memory, { sure_gamble: 3 })
     const i = v.actions.findIndex(a => a.key === key)
     keys.push(v.actions[i].kind)
@@ -46,10 +44,7 @@ test('Optional start draws share the space left in HQ after reserving the mandat
     const m: Memory = {}
     play(g['beginTurn']('corp', g.corp), d => {
       if (d.side !== 'corp') return next(d)
-      const previous = g['current']
-      g['current'] = d
-      const v = g.project('corp')
-      g['current'] = previous
+      const v = decisionView(g, d)
       const key = choose(v, level, m, level === 'hard' ? { sure_gamble: 3 } : undefined)
       return v.actions.findIndex(a => a.key === key)
     })

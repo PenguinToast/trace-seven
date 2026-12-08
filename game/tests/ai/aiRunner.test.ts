@@ -8,16 +8,14 @@ import { library } from '../../lists.ts'
 import { firstHeist, planHeist } from '../../heist/model.ts'
 import { centralCredits, expressCredits, perimeterCredits, type System } from '../../heist/systems.ts'
 import { HeistRules } from '../../heist/rules.ts'
+import { decisionView } from './pilot.ts'
 
 // Drive real options from the rules engine, including choices that do
 // not have a "fully break" shortcut. The policy sees only its own view.
 function policy(g: Match, deck: string | Record<string, number>, memory: Memory = {}, level: Difficulty = 'hard') {
   return (d: Decision) => {
     if (d.side === 'corp') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const view = g.project('runner')
-    g['current'] = previous
+    const view = decisionView(g, d)
     // These outcome checks exercise the same decisions after UI copy changes.
     view.prompt = undefined
     for (const a of view.actions) a.label = 'Choose'

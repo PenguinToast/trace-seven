@@ -80,7 +80,7 @@ test('legacy data is stamped once and unchanged releases preflight while the wri
     assert.equal((await db.query("SELECT to_regclass('netrunner_migrations') AS ledger")).rows[0].ledger, null)
     await db.query(`SELECT pg_advisory_unlock(${lock})`)
     await Promise.all([initializeDatabase(next, role), initializeDatabase(db, role)])
-    assert.equal((await db.query('SELECT count(*) FROM netrunner_migrations')).rows[0].count, '11')
+    await verifyRuntimeSchema(db)
     assert.equal((await db.query("SELECT data FROM rooms WHERE id='live'")).rows[0].data, 'saved room')
 
     await db.query(`SELECT pg_advisory_lock(${lock})`)
@@ -141,10 +141,11 @@ test('rollback accepts a newer compatible schema, and rejects incompatible or ed
   const { db } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
-  await db.query("INSERT INTO netrunner_migrations VALUES (12, 1, 'next-release')")
+  await db.query(`INSERT INTO netrunner_migrations
+    SELECT version + 1, minimum_runtime, 'next-release' FROM netrunner_migrations ORDER BY version DESC LIMIT 1`)
   await initializeDatabase(db, role)
   await verifyRuntimeSchema(db)
-  await db.query('UPDATE netrunner_migrations SET minimum_runtime=12 WHERE version=12')
+  await db.query("UPDATE netrunner_migrations SET minimum_runtime=version WHERE checksum='next-release'")
   await assert.rejects(initializeDatabase(db, role), /newer game release/)
   await assert.rejects(verifyRuntimeSchema(db), /newer game release/)
   await db.query("UPDATE netrunner_migrations SET checksum='different' WHERE version=1")
@@ -228,7 +229,7 @@ test('migration 11 honors legacy editions published before and during an upgrade
   const { db } = await testDB(t)
   const role = (await db.query('SELECT current_user AS role')).rows[0].role
   await initializeDatabase(db, role)
-  await db.query('DROP TABLE game_release_changes; DELETE FROM netrunner_migrations WHERE version=11')
+  await db.query('DROP TABLE game_release_changes; DELETE FROM netrunner_migrations WHERE version>=11')
   const legacy = async (number: number, id: string | null) => {
     const notes = id ? { title: id, changes: [id] } : { title: '', changes: [] }
     await db.query('INSERT INTO game_releases(number, commit_sha, notes, notes_id) VALUES ($1,$2,$3,$4)',

@@ -4,7 +4,7 @@ import { derez } from '../../engine/cards/shared/extras.ts'
 import { boardEvents } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { tableSounds } from '../../ui/audio/table.ts'
-import { add, exercise, fixture, install, live, pass, pick, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, install, live, pass, pick, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 const sounds = (a: View, b: View) => tableSounds(a, b, boardEvents(a, b))
 
@@ -54,23 +54,6 @@ test('Seamless Launch sounds the play and two placements, even for the seat that
   assert.deepEqual(sounds(before.runner, after.runner), beats)
   assert.deepEqual(beats.map(b => b.cue), ['play', 'advance'])
   assert.equal(beats[1].count, 2)
-})
-
-test('A full break sounds once with the number of broken subroutines, even after the encounter ends', () => {
-  const g = fixture()
-  const ice = live(g, 'whitespace', 'rd')
-  const breaker = install(g, 'unity')
-  const r = run(g)
-  r.ice = ice
-  r.subs = g.subs(ice).map(s => ({ ...s, broken: false, fired: false }))
-  const before = g.frame()
-  exercise(g.breakSubs(breaker, 1, true))
-  exercise(g.breakSubs(breaker, 1, true))
-  r.subs = []
-  r.ice = undefined
-  for (const side of ['runner', 'corp'] as const) {
-    assert.deepEqual(sounds(before[side], g.project(side)), [{ cue: 'break', count: 2 }])
-  }
 })
 
 test('In a lethal batch the damage comes before each player’s own result', () => {

@@ -1,8 +1,11 @@
 // Small positions drive the native engine through the same effects and decision windows as a match.
 import assert from 'node:assert/strict'
+import { after } from 'node:test'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { Match } from '../../engine.ts'
 import { cards, decks, type Card } from '../../catalog.ts'
+import { add, exercise } from './corpRulingsHelpers.ts'
+import { createRun } from '../../engine/state.ts'
 import { registry } from '../../registry.ts'
 import type { Definition, Piece, Decision, Flow, Run } from '../../engine/api.ts'
 
@@ -13,35 +16,10 @@ export function next(d: Decision) {
   return pass >= 0 ? pass : /Trash an existing/.test(d.prompt ?? '') ? label(d, /^Decline$/) : 0
 }
 export function play<T>(flow: Flow<T>, answer: Answer = next): T {
-  let step = flow.next(),
-    n = 0
-  while (!step.done) {
-    const d = step.value
-    assert.ok(++n < 150, 'Stalled at ' + d.prompt)
-    const i = answer(d)
-    assert.ok(d.options[i], d.prompt + ' · ' + d.options.map((o) => o.label).join(', '))
-    step = flow.next(i)
-  }
-  return step.value
+  return exercise(flow, answer)
 }
+export { add }
 let uid = 0
-export function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
-  const card = cards[id]
-  const p: Piece = {
-    id,
-    card,
-    uid: 'test' + ++uid,
-    zone,
-    counters: {},
-    marks: {},
-    owner: card.side,
-    installed: -1,
-    rezzed: false,
-    faceup: false,
-  }
-  g[p.owner][zone].unshift(p)
-  return p
-}
 export function fixture(corp?: string, runner?: string) {
   const m = new Match('rig-rulings', decks['starter-corp'], decks['starter-runner'])
   m.turn = 1
@@ -71,29 +49,24 @@ export function rez(g: Match, id: string, server = 'hq', answer: Answer = next) 
   assert.ok(p.rezzed, id)
   return p
 }
-// Fixtures for effects of cards absent from the NSG pool. No production data is changed.
+// Out-of-pool fixtures belong to the current test only.
 export function mock(base: string, def: Definition, changes: Partial<Card> = {}) {
   const id = 'fixture' + ++uid
   registry[id] = def
   cards[id] = { ...cards[base], ...changes, id }
+  after(() => {
+    delete registry[id]
+    delete cards[id]
+  })
   return id
 }
 export function run(g: Match, ice?: Piece, server = 'hq'): Run {
-  return (g.run = {
+  return (g.run = createRun(ice?.server ?? server, {
     ice,
-    server: ice?.server ?? server,
     phase: 'approach-ice',
     position: 1,
-    credits: 0,
-    extra: 0,
-    flags: {},
-    boosts: {},
-    successful: false,
-    ended: false,
-    accessed: 0,
-    stolen: 0,
     subs: ice ? g.subs(ice).map(s => new EncounterRow(s)) : [],
-  })
+  }))
 }
 export const options = (g: Match, p: Piece, phase = 'action', side = p.owner) =>
   registry[p.id].abilities?.(g, p, side, phase) ?? []

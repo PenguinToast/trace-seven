@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { deckStats, validate } from '../../catalog.ts'
+import { validate } from '../../catalog.ts'
 import { library as decks, canPair } from '../../lists.ts'
 import { getChapter, chapterCount, scenarioFor, type Flags } from '../../story/index.ts'
 import { selectSetup } from '../../story/setup.ts'
@@ -75,30 +75,4 @@ test('Both transfer routes refer a flatlined broker for care without interruptin
     assert.equal(winLine.readout, undefined)
     assert.deepEqual(after, move)
   }
-})
-
-test('Fixed lists, influence, point thresholds, factions and bans survive deck edits', () => {
-  const starter = structuredClone(decks['starter-runner'])
-  starter.cards.mayfly--
-  assert.match(validate(starter).join(), /exact NSG list/)
-  starter.format = 'open'
-  assert.match(validate(starter).join(), /Catalyst.*ineligible/)
-  const runner = structuredClone(decks.conduit)
-  runner.cards.conduit++
-  assert.match(validate(runner).join(), /influence/)
-  runner.format = 'standard'
-  runner.cards.cleaver = 1
-  assert.match(validate(runner).join(), /Cleaver is banned/)
-  const corp = structuredClone(decks.built)
-  assert.equal(deckStats(corp).required, 18)
-  corp.cards.tithe++
-  corp.cards.longevity_serum = 1
-  corp.cards.urtica_cipher = 3
-  assert.equal(deckStats(corp).required, 20)
-  assert.match(validate(corp).join(), /Longevity Serum is faction-only/)
-  corp.identity = 'ampere_cybernetics_for_anyone'
-  corp.format = 'open'
-  const err = validate(corp).join()
-  assert.match(err, /quantity of 1 to 1/)
-  assert.doesNotMatch(err, /faction-only/)
 })

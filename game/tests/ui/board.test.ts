@@ -201,20 +201,27 @@ test('A mixed-zone choice offers every eligible copy while a hand-only choice st
 test('Choosing an agenda keeps both the install destination and the expend ability', () => {
   const g = fixture()
   const agenda = add(g, 'slash_and_burn_agriculture')
+  install(g, 'urtica_cipher', 'new')
   start(g)
   const v = g.project('corp')
   const chosen = v.corp.hand.find((f) => f.uid === agenda.uid)!
   const menu = board(v, v.actions, chosen)
-  const install = menu.targets.get('new')
-  assert.ok(install)
-  assert.equal(install.card, chosen.uid)
-  assert.ok(menu.primary.some((a) => a.card === chosen.uid && a.kind === 'expend'))
+  const plays = board(v, v.actions).plays.get(chosen.uid)!
+  const intent = cardIntent(v, chosen, plays, { quick: true, inHand: true })!
+  assert.equal(intent.action, undefined)
+  assert.equal(intent.badge, 'Install / Expend')
+  assert.equal(menu.targets.size, 2)
+  const destination = menu.targets.get('new')!
+  assert.equal(destination.card, chosen.uid)
+  const expend = menu.primary.find(a => a.card === chosen.uid && a.kind === 'expend')!
 
   // A lesson restricted to one option must still check the full menu for competing costs.
-  const alternate = { ...install, key: 'alternate', label: 'Install with a different cost' }
+  const alternate = { ...destination, key: 'alternate', label: 'Install with a different cost' }
   const guided = board({ ...v, actions: [...v.actions, alternate] }, [alternate], chosen)
   assert.equal(guided.targets.has('new'), false)
   assert.deepEqual(guided.primary, [alternate])
+  g.apply('corp', expend.key)
+  assert.equal(agenda.zone, 'discard')
 })
 
 test('Both Nico Campaigns remain explicit choices when a final payout would exhaust R&D', () => {

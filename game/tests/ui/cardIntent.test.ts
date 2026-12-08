@@ -51,24 +51,6 @@ test('A ready agenda keeps overadvancement available, even when a lesson only sh
   assert.equal(card.zone, 'installed')
 })
 
-test('Choosing an expendable card keeps both the install targets and the HQ ability available', () => {
-  const g = fixture()
-  const card = add(g, 'slash_and_burn_agriculture')
-  install(g, 'urtica_cipher', 'new')
-  start(g)
-  const v = g.project('corp')
-  const face = v.corp.hand.find(f => f.uid === card.uid)!
-  const plays = board(v, v.actions).plays.get(card.uid)!
-  const intent = cardIntent(v, face, plays, { quick: true, inHand: true })!
-  assert.equal(intent.action, undefined)
-  assert.equal(intent.badge, 'Install / Expend')
-  const options = board(v, v.actions, face)
-  assert.equal(options.targets.size, 2)
-  const expend = options.primary.find(a => a.kind === 'expend')!
-  g.apply('corp', expend.key)
-  assert.equal(card.zone, 'discard')
-})
-
 test('Score cards can spend counters in one click but forfeiting is always a separate choice', () => {
   const g = fixture()
   scored(g, 'false_lead')

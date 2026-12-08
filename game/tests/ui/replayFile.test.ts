@@ -13,19 +13,26 @@ import { boardEvents } from '../../logEvents.ts'
 import { sabotage } from '../../engine/cards/shared/events.ts'
 import { add, agenda, exercise, fixture, identity, install, live, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
-function recording(perspective: Tape['perspective']): Tape {
+function recording(perspective: Tape['perspective'], views: Tape['views'], decisions = ['Opening deal', 'Decision']): Tape {
+  return {
+    formatVersion: replayFormatVersion, version: 'earlier-rules', branch: 2, perspective,
+    cardBacks: { corp: 'Orbit', runner: 'Koi' }, decisions, views,
+  }
+}
+
+function flatline(perspective: Tape['perspective']) {
   const g = fixture()
   const ice = live(g, 'karuna', 'hq')
   const before = g.project(perspective)
   assert.throws(() => exercise(g.damage(8, 'net', ice)))
-  return {
-    formatVersion: replayFormatVersion, version: 'earlier-rules', branch: 2, perspective,
-    cardBacks: { corp: 'Orbit', runner: 'Koi' },
-    decisions: ['Opening deal', 'corp · Fire subroutines'],
-    views: [before, g.project(perspective)],
-  }
+  assert.equal(g.winner, 'corp')
+  return recording(perspective, [before, g.project(perspective)], ['Opening deal', 'corp · Fire subroutines'])
 }
 const json = (value: unknown) => new Blob([JSON.stringify(value)])
+
+async function replayViews(perspective: Tape['perspective'], views: Tape['views'], decisions?: string[]) {
+  return (await importReplay(json(recording(perspective, views, decisions)))).tape.views
+}
 
 test('Replays retain each of The Artist’s limits independently and accept older boards without them', async () => {
   const g = fixture(true)
@@ -35,7 +42,7 @@ test('Replays retain each of The Artist’s limits independently and accept olde
   const before = g.frame()
   use(g, artist)
   for (const seat of ['runner', 'corp'] as const) {
-    const file = { ...recording(seat), views: [before[seat], g.project(seat)] }
+    const file = recording(seat, [before[seat], g.project(seat)])
     const { tape } = await importReplay(json(file))
     assert.deepEqual(tape.views.map(v => v.rig[0].turnLimits?.map(t => t.used)), [[false, false], [true, false]])
     for (const v of file.views) delete v.rig[0].turnLimits
@@ -61,11 +68,10 @@ test('Direct Access disables both identities from server selection through the f
   assert.equal(shuffle.runner.run, undefined)
   g.apply('runner', g.project('runner').actions.find(a => a.answer)!.key)
   for (const seat of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(seat),
-      decisions: ['Ready', 'Play', 'Run HQ', 'Resolve ice', 'Shuffle'],
-      views: [before[seat], choose[seat], encounter[seat], shuffle[seat], g.project(seat)],
-    }))
-    const views = tape.views
+    const views = await replayViews(seat,
+      [before[seat], choose[seat], encounter[seat], shuffle[seat], g.project(seat)],
+      ['Ready', 'Play', 'Run HQ', 'Resolve ice', 'Shuffle'],
+    )
     for (const side of ['runner', 'corp'] as const) {
       const disabled = { source: event.id, until: 'event' }
       assert.deepEqual(views.map(v => v[side].identity.suppressed), [undefined, disabled, disabled, disabled, undefined])
@@ -89,8 +95,7 @@ test('Word on the Street offsets a score without becoming a second scored agenda
   assert.equal(g.flags.score, 1)
   assert.equal(g.flags.scoredPoints, 2)
   for (const seat of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], g.project(seat)] }))
-    const [a, b] = tape.views
+    const [a, b] = await replayViews(seat, [before[seat], g.project(seat)])
     const { rows } = summarizeChanges(a, b)
     assert.equal(b.corp.points - a.corp.points, 1)
     const visible = rows.filter(row => row.award)
@@ -109,8 +114,7 @@ test('A negative score from R&D publishes the chosen card without counting it as
   assert.ok(!JSON.stringify(before).includes(trap.id))
   exercise(g.access(trap), () => 0)
   g.check()
-  const { tape } = await importReplay(json({ ...recording('runner'), views: [before, g.project('runner')] }))
-  const [a, b] = tape.views
+  const [a, b] = await replayViews('runner', [before, g.project('runner')])
   const awards = summarizeChanges(a, b).rows.flatMap(row => row.award ?? [])
   assert.deepEqual(awards.map(e => [e.kind, e.side, e.from, e.id, e.uid, e.points]), [
     ['addToScore', 'runner', 'rd', trap.id, b.runner.scored[0].uid, -1],
@@ -128,8 +132,7 @@ test('Nihilo Agent gives and clears both statuses with one public source, includ
     const before = g.frame()
     exercise(g.emit(clear ? 'turnStart' : 'turnEnd'))
     for (const seat of ['runner', 'corp'] as const) {
-      const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], g.project(seat)] }))
-      const [a, b] = tape.views
+      const [a, b] = await replayViews(seat, [before[seat], g.project(seat)])
       for (const kind of ['tags', 'badPub'] as const) {
         const change = statusChange(a, b, kind)
         assert.equal(change?.amount, clear ? -1 : 1)
@@ -149,8 +152,7 @@ test('A Running Hot replay separates the action cost from three new clicks, even
   const before = g.frame()
   step(g, 'play', event)
   for (const seat of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], g.project(seat)] }))
-    const [a, b] = tape.views
+    const [a, b] = await replayViews(seat, [before[seat], g.project(seat)])
     const clicks = summarizeChanges(a, b).targets.find(t => t.clicks)
     assert.deepEqual(clicks?.clicks, {
       from: 4, to: 6, effects: [
@@ -180,8 +182,7 @@ test('Both replay seats keep the right copy’s temporary strength after Fully b
   const before = g.frame()
   g.apply('runner', before.runner.actions.find(a => a.card === tool.uid && a.dynamic === 'auto-pump-and-break')!.key)
   for (const seat of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], g.project(seat)] }))
-    const [a, b] = tape.views
+    const [a, b] = await replayViews(seat, [before[seat], g.project(seat)])
     assert.equal(b.rig.find(f => f.uid === tool.uid)!.strength, 1)
     const boosts = boardEvents(a, b).flatMap(e => e.kind === 'run' && e.boost ? [e.boost] : [])
     assert.deepEqual(boosts, [1, 2, 3].map(from => ({
@@ -211,9 +212,10 @@ test('Magdalene’s discard resolves in pick order before the install, once per 
   step(g, 'select', b)
   const installed = g.frame()
   for (const seat of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(seat), decisions: ['Hand', 'Discard two', 'Install Cezve'],
-      views: [before[seat], offered[seat], installed[seat]] }))
-    const [from, choice, after] = tape.views
+    const [from, choice, after] = await replayViews(seat,
+      [before[seat], offered[seat], installed[seat]],
+      ['Hand', 'Discard two', 'Install Cezve'],
+    )
     const first = zoneMoves(boardEvents(from, choice), from, choice)
     assert.deepEqual(first.discards.map(m => m.uid), seat === 'runner' ? chosen : [undefined, undefined])
     assert.deepEqual(first.transfers, [])
@@ -232,8 +234,7 @@ test('Sabotage records the actual split once and keeps the trashed cards private
   const after = g.frame()
   const ids = [a.id, c.id, b.id]
   for (const seat of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(seat), views: [before[seat], after[seat]] }))
-    const [from, to] = tape.views
+    const [from, to] = await replayViews(seat, [before[seat], after[seat]])
     const [event] = boardEvents(from, to)
     assert.deepEqual(boardEvents(from, to), [{
       kind: 'sabotage', side: 'corp', hq: 1, rd: 2, at: event.at, ...(seat === 'corp' && { ids }),
@@ -259,8 +260,8 @@ test('Runner replays preserve Sprint’s HQ shuffle without linking either card 
   step(g, 'select', b)
   const after = g.project('runner')
   const replay = async () => {
-    const { tape } = await importReplay(json({ ...recording('runner'), views: [before, after] }))
-    return tape.views[1].events!.find(e => e.kind === 'shuffle')!
+    const [, view] = await replayViews('runner', [before, after])
+    return view.events!.find(e => e.kind === 'shuffle')!
   }
   const shuffle = await replay()
   assert.deepEqual(shuffle, { kind: 'shuffle', side: 'corp', source: sprint.id, from: 'hand', count: 2, at: shuffle.at })
@@ -276,8 +277,8 @@ test('F2P replays follow the bounced program to its new grip slot even with an i
   const uid = program.uid
   const before = g.project('runner')
   exercise(g.fireSub(ice, g.subs(ice)[0]), d => pick(d, program))
-  const { tape } = await importReplay(json({ ...recording('runner'), views: [before, g.project('runner')] }))
-  const event = tape.views[1].events!.find(e => e.kind === 'return')
+  const [, view] = await replayViews('runner', [before, g.project('runner')])
+  const event = view.events!.find(e => e.kind === 'return')
   assert.equal(event?.source, 'f2p')
   assert.equal(event?.uid, uid)
   assert.equal(event?.handUid, program.uid)
@@ -294,8 +295,7 @@ test('Mutual Favor replays separate the search shuffle from the card added to th
   const before = g.frame()
   exercise(g.operation(event, 0), d => pick(d, found))
   for (const side of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(side), views: [before[side], g.project(side)] }))
-    const [a, b] = tape.views
+    const [a, b] = await replayViews(side, [before[side], g.project(side)])
     const events = boardEvents(a, b)
     assert.equal(events.filter(e => e.kind === 'shuffle').length, 1)
     const { transfers: moves, reveals } = zoneMoves(events, a, b)
@@ -310,7 +310,7 @@ test('Mutual Favor replays separate the search shuffle from the card added to th
 })
 
 test('Earlier reveal logs remain readable without synthesizing public cards from a private peek', async () => {
-  const recordingBeforeReveals = recording('runner')
+  const recordingBeforeReveals = flatline('runner')
   const view = recordingBeforeReveals.views[1]
   view.events = [{ kind: 'reveal', side: 'runner', at: view.logCount! }]
   const { tape } = await importReplay(json(recordingBeforeReveals))
@@ -328,8 +328,7 @@ test('Ezam swaps two slots on the same server without revealing the other ice in
   g.corp.clicks = 3
   const before = g.project('runner')
   use(g, ezam, d => pick(d, hidden))
-  const { tape } = await importReplay(json({ ...recording('runner'), views: [before, g.project('runner')] }))
-  const [a, b] = tape.views
+  const [a, b] = await replayViews('runner', [before, g.project('runner')])
   const ice = b.servers.find(s => s.id === 'rd')!.ice
   assert.equal(b.corp.clicks, 2)
   assert.deepEqual(ice.map(f => f.uid), [hidden.uid, ezam.uid])
@@ -354,9 +353,10 @@ test('AirbladeX replays distinguish an interrupted encounter from later damage p
   for (let i = 0; i < 2; i++) g.apply('runner', g.project('runner').actions.find(a => a.mode === 1)!.key)
   assert.equal(shield.zone, 'discard')
   for (const seat of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(seat), decisions: ['Approach', 'Prevent encounter', 'Resolve ice'],
-      views: [before[seat], encounter[seat], g.project(seat)] }))
-    const [a, b, c] = tape.views
+    const [a, b, c] = await replayViews(seat,
+      [before[seat], encounter[seat], g.project(seat)],
+      ['Approach', 'Prevent encounter', 'Resolve ice'],
+    )
     assert.ok(boardEvents(a, b).some(e => e.kind === 'prevent' && e.intercept === 'encounter'))
     assert.equal(b.cascades, undefined)
     assert.ok(!boardEvents(b, c).some(e => e.kind === 'prevent' && e.intercept))
@@ -377,7 +377,7 @@ test('Replay receipt owners must refer to existing lines in that perspective', a
   const before = g.project('runner')
   step(g, 'continue')
   const after = g.project('runner')
-  const file = { ...recording('runner'), views: [before, after] }
+  const file = recording('runner', [before, after])
   const cascade = after.cascades![0], gain = after.resources!.find(r => r.amount === 1)!
   const parsed = (await importReplay(json(file))).tape.views[1]
   assert.equal(parsed.receipts, true)
@@ -416,10 +416,10 @@ test('Beatriz replays keep the HQ success and publish the R&D total only once WA
 
   const route = { server: 'hq', target: 'rd', source: { id: beatriz.id, uid: beatriz.uid } }
   for (const seat of ['runner', 'corp'] as const) {
-    const { tape } = await importReplay(json({ ...recording(seat),
-      decisions: ['Approach HQ', 'Offer WAKE', 'Spend 1', 'Leave card'],
-      views: [before[seat], offer[seat], first[seat], second[seat]] }))
-    const [approach, pending, one, two] = tape.views
+    const [approach, pending, one, two] = await replayViews(seat,
+      [before[seat], offer[seat], first[seat], second[seat]],
+      ['Approach HQ', 'Offer WAKE', 'Spend 1', 'Leave card'],
+    )
     const success = boardEvents(approach, pending)
     assert.ok(success.some(e => e.kind === 'successfulRun' && e.outcome?.server === 'hq'))
     assert.deepEqual(success.flatMap(e => e.kind === 'run' && e.replacement ? [e.replacement] : []), [route])
@@ -450,8 +450,7 @@ test('Maintenance Access replays retain the redirect past ice even when the empt
     return 0
   })
   views.push(g.project('runner'))
-  const { tape } = await importReplay(json({ ...recording('runner'), views }))
-  const [before, after] = tape.views
+  const [before, after] = await replayViews('runner', views)
   assert.equal(before.run?.server, 'archives')
   assert.equal(after.run, undefined)
   const events = boardEvents(before, after)
@@ -472,8 +471,7 @@ test('S-Dobrado replays show the bypass even when the run starts and passes ice 
     views.push(g.project('runner'))
     return pick(d, 'HQ', 'Jack out')
   })
-  const { tape } = await importReplay(json({ ...recording('runner'), views }))
-  const [before, after] = tape.views
+  const [before, after] = await replayViews('runner', views)
   assert.equal(before.run, undefined)
   assert.equal(after.run?.traversal?.bypassed, ice.uid)
   assert.deepEqual(after.runner.other.find(c => c.uid === event.uid)?.runLimits?.map(l => l.used), [true, false])
@@ -493,8 +491,8 @@ test('Replays attribute purge losses separately to ice and its hosted program, e
   step(g, 'purge')
   const after = g.project('runner')
   const replay = async () => {
-    const { tape } = await importReplay(json({ ...recording('runner'), views: [before, after] }))
-    return summarizeChanges(tape.views[0], tape.views[1]).targets
+    const [a, b] = await replayViews('runner', [before, after])
+    return summarizeChanges(a, b).targets
   }
   const targets = await replay()
   assert.deepEqual(targets.find(t => t.purge)?.purge, [{ uid: ice.uid, amount: 2 }, { uid: bot.uid, amount: 3 }])
@@ -515,11 +513,8 @@ test('Replay receipts follow the played card across title changes without guessi
   step(g, 'play', hedge)
   const after = g.project('runner')
   const rows = async () => {
-    const { tape } = await importReplay(json({
-      formatVersion: replayFormatVersion, version: 'earlier-rules', branch: 0, perspective: 'runner',
-      views: [before, after], decisions: ['Opening deal', 'corp decision'],
-    }))
-    return summarizeChanges(tape.views[0], tape.views[1]).rows
+    const [a, b] = await replayViews('runner', [before, after], ['Opening deal', 'corp decision'])
+    return summarizeChanges(a, b).rows
   }
   for (const receipt of after.resources!) {
     delete receipt.sourceMessage
@@ -554,9 +549,7 @@ test('A replay preserves an identity return from Archives without linking the fa
   step(g, 'score', office)
   const pending = g.project('runner')
   step(g, 'select', archive)
-  const tape = recording('runner')
-  tape.views = [pending, g.project('runner')]
-  tape.decisions = ['Score', 'Return']
+  const tape = recording('runner', [pending, g.project('runner')], ['Score', 'Return'])
   const result = (await importReplay(json(tape))).tape
   const move = result.views[1].events!.find(e => e.kind === 'recover')!
   assert.equal(move.source, id.id)
@@ -572,7 +565,7 @@ test('JSON and gzip downloads preserve the recorded perspective, damage, and bot
   assert.equal(replayOptions.formatVersion, playbackVersion)
   for (const p of ['corp', 'runner', 'omni'] as const) {
     const raw = JSON.stringify({
-      ...recording(p), decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
+      ...flatline(p), decisionMessages: [msg('Opening deal'), joinMessages([msg('corp'), msg('Fire subroutines')])],
     })
     const previous = await openReplay({ encoding: 'gzip', data: gzipSync(raw).toString('base64') })
     assert.equal(previous.gzip, undefined)
@@ -597,7 +590,7 @@ test('JSON and gzip downloads preserve the recorded perspective, damage, and bot
 })
 
 test('Imported raid replays preserve the edition and the moment a push starts the deadline', async () => {
-  const tape = recording('runner')
+  const tape = flatline('runner')
   const raid = { edition: 10, job: 'lab' as const, progress: 2, targets: ['remote1'], pushing: false, bonus: false, intel: [] }
   tape.views[0].heist = raid
   tape.views[1].heist = { ...raid, pushing: true, pushDeadline: 6 }
@@ -610,7 +603,7 @@ test('Imported raid replays preserve the edition and the moment a push starts th
 })
 
 test('Legacy files upgrade without re-exporting extra data or the original compressed bytes', async () => {
-  const tape = recording('runner')
+  const tape = flatline('runner')
   const raw = JSON.stringify({ ...tape, formatVersion: undefined, cardBacks: undefined, seed: 'private' })
   const file = await importReplay(new Blob([new Uint8Array(gzipSync(raw))]))
   assert.equal(file.tape.formatVersion, replayFormatVersion)
@@ -634,7 +627,7 @@ test('An install preview preserves the printed name of the card being replaced',
 })
 
 test('Reject unsupported versions, mislabeled perspectives and invalid board data before playback', async () => {
-  const tape = recording('corp')
+  const tape = flatline('corp')
   await assert.rejects(importReplay(json({ ...tape, formatVersion: playbackVersion + 1 })), /version/)
   await assert.rejects(importReplay(json({ ...tape, decisions: [] })), /positions or decisions/)
   await assert.rejects(importReplay(json({ ...tape, perspective: 'runner' })), /perspective/)
@@ -656,7 +649,7 @@ test('Bound both file size and expanded gzip size before parsing boards', async 
 })
 
 test('A small replay cannot expand into an unbounded series of large positions', async () => {
-  const { tape } = await importReplay(json(recording('runner')))
+  const { tape } = await importReplay(json(flatline('runner')))
   const file = JSON.parse(await replayJSON(tape).text())
   const opening = file.steps[0]
   // Each position is just over one MiB in UTF-8, but would count as
@@ -669,7 +662,7 @@ test('A small replay cannot expand into an unbounded series of large positions',
 })
 
 test('old replies and files promote only visible text and cannot re-export stale bytes or forged captions', async () => {
-  const tape = recording('corp')
+  const tape = flatline('corp')
   const v = tape.views[0]
   v.decision = 'corp'
   v.actions = [{ key: '1', kind: 'keep', label: 'Keep' }]
@@ -723,7 +716,7 @@ test('old replies and files promote only visible text and cannot re-export stale
 })
 
 test('Compact imports bound the board before regeneration and validate each restored caption', async () => {
-  const { tape } = await importReplay(json(recording('corp')))
+  const { tape } = await importReplay(json(flatline('corp')))
   const compact = JSON.parse(JSON.stringify(compactTape(tape)))
   assert.equal(compact.formatVersion, compactReplayVersion)
   const [first] = compact.views
@@ -744,7 +737,7 @@ test('Compact imports bound the board before regeneration and validate each rest
 })
 
 test('future replay metadata is ignored by both readers and absent from JSON and gzip downloads', async () => {
-  const { tape } = await importReplay(json(recording('corp')))
+  const { tape } = await importReplay(json(flatline('corp')))
   tape.moves = [{ kind: 'opening' }, { kind: 'select', actor: 'corp', targets: [{ id: 'karuna' }, { hidden: true }] }]
   const slot = { key: '@card', args: { 0: 'Karunā', id: 'karuna' } }
   const message = msg('Play {0}', slot)
@@ -780,7 +773,7 @@ test('future replay metadata is ignored by both readers and absent from JSON and
 })
 
 test('Playback files validate semantic moves, private perspectives and bounded boards before re-export', async () => {
-  const { tape } = await importReplay(json(recording('runner')))
+  const { tape } = await importReplay(json(flatline('runner')))
   tape.moves = [{ kind: 'opening' }, { kind: 'private', actor: 'corp' }]
   const file = JSON.parse(await replayJSON(tape).text())
   assert.deepEqual(file.steps.map((s: { move: unknown }) => s.move), tape.moves)
@@ -824,7 +817,7 @@ test('Playback files validate semantic moves, private perspectives and bounded b
 })
 
 test('A semantic selection survives changed display wording and menu order in a downloaded replay', async () => {
-  const { tape } = await importReplay(json(recording('corp')))
+  const { tape } = await importReplay(json(flatline('corp')))
   const selection: PlaybackMove = {
     kind: 'select', actor: 'corp', purpose: 'trash',
     targets: [{ id: 'hedge_fund' }, { id: 'sure_gamble' }],
@@ -846,7 +839,7 @@ test('A semantic selection survives changed display wording and menu order in a 
 })
 
 test('Playback patches preserve earlier boards while rolling the visible log forward', async () => {
-  const { tape } = await importReplay(json(recording('corp')))
+  const { tape } = await importReplay(json(flatline('corp')))
   const first = tape.views[0]
   first.focus = first.corp.identity
   const log = (raw: string) => ({ kind: 'other' as const, message: msg(raw), raw })
@@ -903,7 +896,7 @@ test('Playback patches preserve earlier boards while rolling the visible log for
 })
 
 test('reopening a promoted replay upgrades reviewed historical captions and logs while keeping literal arguments', async () => {
-  const { tape } = await importReplay(json(recording('corp')))
+  const { tape } = await importReplay(json(flatline('corp')))
   const v = tape.views[0]
   v.decision = 'corp'
   v.actions = [{ key: '1', kind: 'keep', label: 'Mulligan', labelMessage: msg('@legacy', 'Mulligan') }]
@@ -940,7 +933,7 @@ test('reopening a promoted replay upgrades reviewed historical captions and logs
 })
 
 test('v3 reads recover marked historical plays and logs without rewriting literal slots or changing the actor', async () => {
-  const tape = recording('corp')
+  const tape = flatline('corp')
   const view = tape.views[0]
   const opaque = msg('@legacy', 'Play Hedge Fund 5₡')
   const nested = msg('Play {0}', msg('@legacy', 'Hedge Fund 5₡'))
@@ -968,7 +961,7 @@ test('v3 reads recover marked historical plays and logs without rewriting litera
 })
 
 test('old multi-pick captions use only uniquely named options shown to the acting seat', async () => {
-  const file = recording('corp')
+  const file = flatline('corp')
   const own = file.views[0]
   own.decision = own.side = 'corp'
   own.pickGroup = { commit: 'Trash' }

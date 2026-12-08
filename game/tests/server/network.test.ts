@@ -157,7 +157,7 @@ test(
     const { peer, restart } = await localServer(t)
 
     let a = await peer('a')
-    const others = await Promise.all(['b', 'c'].map(peer))
+    const others = [await peer('b'), await peer('c')]
     const title = 'Late night draft'
     const room = await a.send('room', { format: 'starter', side: 'corp', private: true, title })
     const invite = await others[0].send('inspect', { room })
@@ -235,7 +235,9 @@ test(
     assert.ok(runnerLog.some((entry) => entry.startsWith('Access ')))
     assert.ok(!(await log(a)).some((entry) => entry.startsWith('Access ')))
     await restart()
-    ;[a, b, stranger] = await Promise.all([a, b, stranger].map((p) => peer(p.token)))
+    a = await peer(a.token)
+    b = await peer(b.token)
+    stranger = await peer(stranger.token)
     assert.deepEqual(await watch(b), before)
     // The same listing survives restart without disclosing private access.
     await assert.rejects(stranger.send('inspect', { room }), /Table unavailable/)
@@ -643,7 +645,7 @@ test(
   { timeout: 20000 },
   async (t) => {
     const { peer, restart } = await localServer(t)
-    let [a, b, c] = await Promise.all(['a', 'b', 'c'].map(peer))
+    let [a, b, c] = [await peer('a'), await peer('b'), await peer('c')]
     const room = await a.send('room', { side: 'corp', format: 'starter', private: true })
     await b.send('join', { room, side: 'runner' })
     for (const [p, deck] of [
@@ -711,7 +713,8 @@ test(
     await assert.rejects(move(b, 'credit'))
     await assert.rejects(b.send('rewind', { ...stamp(pending), to: 0 }))
     await restart()
-    ;[a, b] = await Promise.all(['a', 'b'].map(peer))
+    a = await peer('a')
+    b = await peer('b')
     assert.deepEqual(await watch(b), pending)
     await b.send('chat', { match, text: 'OK' })
     const answered = await Promise.allSettled([b.send('answer', approval), b.send('answer', approval)])

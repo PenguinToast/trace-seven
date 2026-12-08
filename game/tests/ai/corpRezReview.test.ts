@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function firstAction(m: ReturnType<typeof fixture>, credits: number, listed: string) {
   m.active = 'corp'
@@ -59,10 +60,7 @@ test('Hard reserves the visible rez surcharge before committing to install and a
 function runRemote(m: ReturnType<typeof fixture>, server: string, list: Record<string, number>) {
   const memory: Memory = {}, runner: Memory = {}
   play(m.makeRun(server), d => {
-    const saved = m['current']
-    m['current'] = d
-    const v = m.project(d.side)
-    m['current'] = saved
+    const v = decisionView(m, d)
     const key = d.side === 'runner' ? choose(v, 'hard', runner) : choose(v, 'hard', memory, list)
     return v.actions.findIndex(a => a.key === key)
   })

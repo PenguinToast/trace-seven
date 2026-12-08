@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
 import { add, fixture, next, play, put } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function turn(g: ReturnType<typeof fixture>, credits: number, clicks = 3, list: Record<string, number> = { sure_gamble: 3 },
   level: 'easy' | 'medium' | 'hard' | number = 'hard', skirmish = true) {
@@ -12,10 +13,7 @@ function turn(g: ReturnType<typeof fixture>, credits: number, clicks = 3, list: 
   const actions: string[] = []
   play(g['actionPhase']('corp', g.corp), d => {
     if (d.side !== 'corp') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const v = g.project('corp')
-    g['current'] = previous
+    const v = decisionView(g, d)
     const key = choose(v, level, memory, level === 'hard' ? list : undefined, skirmish)
     const i = v.actions.findIndex(a => a.key === key)
     const action = v.actions[i]
@@ -271,4 +269,25 @@ test('Reclaiming a stolen point can remove the threat of a winning Archives brea
   assert.equal(turn(g, 12)[0], 'play ip_enforcement')
   assert.ok(g.corp.scored.includes(target))
   assert.equal(g.runner.points, 4)
+})
+
+test('Hard installs Moon Pool to finish an agenda without replacing another asset', () => {
+  function attempt(credits: number, facedown = true, clicks = 3) {
+    const g = fixture()
+    const engine = put(g, 'phat_gioan_baotixita', 'new')
+    const target = add(g, 'longevity_serum')
+    const pool = add(g, 'moon_pool')
+    add(g, 'fujii_asset_retrieval')
+    add(g, 'fujii_asset_retrieval', 'discard').faceup = !facedown
+    const actions = turn(g, credits, clicks)
+    if (target.zone === 'scored') {
+      assert.equal(engine.zone, 'installed')
+      assert.ok(actions.includes('ability ' + pool.id))
+    }
+    return target.zone
+  }
+  assert.equal(attempt(4), 'scored')
+  assert.equal(attempt(3), 'hand')
+  assert.equal(attempt(4, false), 'hand')
+  assert.equal(attempt(4, true, 2), 'hand')
 })

@@ -7,18 +7,12 @@ import type { Match } from '../../engine.ts'
 import { context } from '../../ai/context.ts'
 import { openIce } from '../../ai/encounters.ts'
 import { playValue } from '../../ai/runner/cards.ts'
+import { decisionView } from './pilot.ts'
 
 // Restrict the policy to legal click actions and the deciding seat's projection.
 function think(m: Match, side: Side, memory: Memory = {}, level: Difficulty = 'hard') {
-  const v: View = {
-    ...m.project(side),
-    side,
-    decision: side,
-    active: side,
-    phase: 'action',
-    prompt: undefined,
-    actions: m['basics'](side).map(({ exec, ...a }, i) => ({ ...a, key: String(i) })),
-  }
+  const v = decisionView(m, { side, phase: 'action', options: m['basics'](side) })
+  v.active = side
   const key = choose(v, level, { turn: v.turn, ...memory })
   return v.actions.find((a) => a.key === key)!
 }
@@ -140,15 +134,9 @@ test('Do not spend the remote reserve on R&D when Tread Lightly raises the quote
   const attack = run(m, ice)
   m.corp.credits = 6
   function decision() {
-    const v = m.project('corp')
-    v.decision = 'corp'
-    v.prompt = undefined
-    v.phase = 'approach-ice'
-    v.actions = m['paid']('corp', 'approach-ice', true, false).map(({ exec, ...a }, i) => ({
-      ...a,
-      label: 'Activate',
-      key: String(i),
-    }))
+    const options = m['paid']('corp', 'approach-ice', true, false)
+    const v = decisionView(m, { side: 'corp', phase: 'approach-ice', options })
+    for (const a of v.actions) a.label = 'Activate'
     v.actions.push({ kind: 'continue', key: 'pass', label: 'Leave unrezzed' })
     const key = choose(v, 'hard', {})
     return v.actions.find((a) => a.key === key)?.kind
@@ -166,10 +154,7 @@ function encounterWithoutLabels(m: Match) {
   const played: View['actions'] = []
   const memory: Memory = {}
   play(m.encounterIce(m.run!.ice!), d => {
-    const prev = m['current']
-    m['current'] = d
-    const v = m.project(d.side)
-    m['current'] = prev
+    const v = decisionView(m, d)
     v.prompt = undefined
     for (const a of v.actions) a.label = 'Use'
     for (const server of v.servers)

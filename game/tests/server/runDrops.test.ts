@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { movePrefix } from '../../protocol.ts'
 import { decks } from '../../catalog.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { localServer, session } from './testServer.ts'
+import { localServer, peerSeat, session } from './testServer.ts'
 
 test('a grouped Business As Usual pick resumes as one move and can rewind to a different selection', async t => {
   const { peer, restart } = await localServer(t)
@@ -81,11 +81,10 @@ test('Conduit goes directly to R&D, and dropping an event on a taxed server stil
   assert(after.view.rig.some(f => f.uid === ability.card))
 
   const store = matchStore(db)
-  const { runner } = (await store.get('matches', before.brief.id)).seats
   const corp = { ...decks['starter-corp'], identity: 'earth_station_sea_headquarters' }
   const match = await store.create({
     corp: { name: 'Corp', owner: 'AI', ready: true, deck: corp },
-    runner: { ...runner, deck: { ...decks['starter-runner'], cards: { jailbreak: 8 } } },
+    runner: { ...peerSeat(player.token), deck: { ...decks['starter-runner'], cards: { jailbreak: 8 } } },
   }, 'Toll', { seed: 'toll' })
   for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select']) {
     const v = (await store.head(match)).frame.omni!
@@ -110,11 +109,9 @@ test('Dropping Tranquilizer on unrezzed ice selects the exact host without revea
   const { peer, db } = await localServer(t)
   const player = await peer('a')
   const store = matchStore(db)
-  const id = await player.send('solo', { puzzle: 'third-from-the-top' })
-  const { runner } = (await store.get('matches', id)).seats
   const match = await store.create({
     corp: { name: 'Corp', owner: 'AI', ready: true, deck: { ...decks['starter-corp'], cards: { palisade: 8 } } },
-    runner: { ...runner, deck: { ...decks['starter-runner'], cards: { tranquilizer: 8 } } },
+    runner: { ...peerSeat(player.token), deck: { ...decks['starter-runner'], cards: { tranquilizer: 8 } } },
   }, 'Host', { seed: 'host' })
   for (const kind of ['keep', 'keep', 'play', 'play', 'credit', 'end-turn']) {
     const v = (await store.head(match)).frame.omni!
@@ -152,11 +149,9 @@ test('A rig drop quotes the discount and records a reversible choice of host', a
   const { peer, db } = await localServer(t)
   const player = await peer('a')
   const store = matchStore(db)
-  const id = await player.send('solo', { puzzle: 'third-from-the-top' })
-  const { runner } = (await store.get('matches', id)).seats
   const match = await store.create({
     corp: { name: 'Corp', owner: 'AI', ready: true, deck: decks['starter-corp'] },
-    runner: { ...runner, deck: { ...decks['starter-runner'], cards: { hackerspace: 4, dr_nuka_vrolyck: 4 } } },
+    runner: { ...peerSeat(player.token), deck: { ...decks['starter-runner'], cards: { hackerspace: 4, dr_nuka_vrolyck: 4 } } },
   }, 'Host', { seed: 'rig-host' })
   for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select', 'play']) {
     const v = (await store.head(match)).frame.omni!

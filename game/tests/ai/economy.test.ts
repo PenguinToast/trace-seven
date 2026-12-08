@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose } from '../../ai.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 // Swap the descriptions on two modes. Submit the AI's wire key to the
 // corresponding legal effect and check the actual payment and outcome.
@@ -9,11 +10,11 @@ function activate(g: ReturnType<typeof fixture>, id: string) {
   const side = g.active
   const options = g['paid'](side, 'action', true, true).filter(a => a.id === id)
   assert.equal(options.length, 2)
-  const actions = options.map(({ exec, ...a }, i) => ({
-    ...a, label: options[1 - i].label, key: String(i),
-  }))
-  const view = { ...g.project(side), decklist: undefined, decision: side, phase: 'action', actions }
-  play(options[Number(choose(view, 'hard', {}))].exec!())
+  const view = decisionView(g, { side, phase: 'action', options })
+  delete view.decklist
+  for (const [i, a] of view.actions.entries()) a.label = options[1 - i].label
+  const key = choose(view, 'hard', {})
+  play(options[view.actions.findIndex(a => a.key === key)].exec!())
 }
 
 test('A tag deck cashes out Friend of a Friend for nine credits and a tag', () => {
@@ -46,9 +47,10 @@ test('The Corp recognizes the large payout on Vulture Fund and takes its bad pub
   const fund = add(g, 'vulture_fund')
   g.corp.credits = 7
   const options = g['basics']('corp')
-  const actions = options.map(({ exec, ...a }, i) => ({ ...a, label: '', key: String(i) }))
-  const view = { ...g.project('corp'), decision: g.active, phase: 'action', actions }
-  play(options[Number(choose(view, 'hard', {}))].exec!())
+  const view = decisionView(g, { side: 'corp', phase: 'action', options })
+  for (const a of view.actions) a.label = ''
+  const key = choose(view, 'hard', {})
+  play(options[view.actions.findIndex(a => a.key === key)].exec!())
   assert.ok(g.corp.discard.includes(fund))
   assert.equal(g.corp.credits, 14)
   assert.equal(g.corp.badPub, 1)

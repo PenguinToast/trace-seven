@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { choose, type Memory } from '../../ai.ts'
 import { Match } from '../../engine.ts'
 import { library } from '../../lists.ts'
-import { fire, next, play, run, type Answer } from '../rulings/rigCases.ts'
+import { fire, play, run } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
 
 // Draw the position from registered copies so both lists and the unseen counts agree.
 function position(corp: typeof library[string], runner = library['adv-criminal']) {
@@ -27,16 +27,7 @@ function position(corp: typeof library[string], runner = library['adv-criminal']
     play(g.rez(p, Infinity))
     return p
   }
-  const memory: Memory = {}
-  const pilot: Answer = d => {
-    if (d.side !== 'corp') return next(d)
-    const previous = g['current']
-    g['current'] = d
-    const view = g.project('corp')
-    g['current'] = previous
-    const key = choose(view, 'hard', memory, runner.cards)
-    return view.actions.findIndex(a => a.key === key)
-  }
+  const pilot = hardPilot(g, 'corp', runner.cards)
   return { g, clear, take, top, activate, pilot }
 }
 

@@ -8,7 +8,7 @@ import { deal } from '../../server/recording.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
-test('a recording rewrite refreshes the cached log and the base for the next move at the same revision', async t => {
+test('a recording rewrite refreshes both log readers and the base for the next move at the same revision', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)
   const warm = matchStore(db)
@@ -17,6 +17,7 @@ test('a recording rewrite refreshes the cached log and the base for the next mov
   const before = (await warm.head(m)).frame.corp
   const keep = before.actions.find(a => a.kind === 'keep')!.key
   assert.deepEqual(await warm.matchLog(m, 'corp', m.head), before.log)
+  const page = await warm.logPage(m, 'corp', m.head)
 
   // Change the visible history without advancing the branch, head or offer.
   const game = deal(m)
@@ -33,6 +34,9 @@ test('a recording rewrite refreshes the cached log and the base for the next mov
 
   await warm.write(async () => {
     const active = await warm.get('matches', m.id)
+    const updated = await warm.logPage(active, 'corp', active.head)
+    assert.notDeepEqual(updated, page)
+    assert.deepEqual(updated, await matchStore(db).logPage(active, 'corp', active.head))
     assert.deepEqual(await warm.matchLog(active, 'corp', active.head), expected)
     assert.deepEqual((await warm.head(active)).frame.corp.log, expected)
     await warm.move(active, 'corp', keep)

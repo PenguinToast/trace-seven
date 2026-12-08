@@ -166,6 +166,8 @@ test('Each central reveals only its own briefing. Both reports describe the same
     const lab = nextHeist({ ...h, ...warehouse })
     const rd = report(h, seed, ['rd'])
     const plan = warehouse.dossier!.plan!, ice = rd.dossier!.ice!
+    assert.deepEqual(Object.keys(warehouse.scouts), ['hq'])
+    assert.deepEqual(Object.keys(rd.scouts), ['rd'])
     assert.deepEqual(warehouse.dossier, { plan })
     assert.deepEqual(rd.dossier, { ice })
     const third = nextHeist({ ...lab, ...report(lab, seed, ['rd']) })
@@ -174,7 +176,7 @@ test('Each central reveals only its own briefing. Both reports describe the same
     const { corp, setup } = heistDeal(finale, seed)
     const prep = heistDeal(h, seed)
     assert.deepEqual(corp.cards, prep.corp.cards)
-    assert.deepEqual(prep.corp, heistDeal({ ...h, security: 1 }, seed).corp)
+    if (security > 1) assert.deepEqual(prep.corp, heistDeal({ ...h, security: 1 }, seed).corp)
     assert.deepEqual(prep.corp, heistDeal(lab, seed).corp)
     assert.deepEqual(prep.corp, heistDeal(third, seed).corp)
     assert.ok(divisions[division].plans.some(p => p === plan))

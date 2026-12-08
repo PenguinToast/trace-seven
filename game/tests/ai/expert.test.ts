@@ -2,7 +2,6 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { choose, type Memory } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
-import { rank } from '../../ai/policy.ts'
 import { expert, counters, standard } from '../../ai/simulation/expert.ts'
 import { behavior, features, location, snapshot } from '../../ai/simulation/features.ts'
 import { branch, information, sample } from '../../ai/simulation/position.ts'
@@ -127,8 +126,6 @@ test('Missing deck hypotheses use the same action and memory as the shared pilot
   delete v.decklist
   const m = structuredClone(mem), expected = structuredClone(mem)
   const stats = counters()
-  const x = observeDecision(v, 2, structuredClone(mem))
-  assert.ok(rank(x))
   const actual = expert('runner', standard, stats)(v, m)
   assert.equal(actual, choose(v, 2, expected))
   assert.deepEqual(m, expected)

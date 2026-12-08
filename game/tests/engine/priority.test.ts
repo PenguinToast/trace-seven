@@ -3,40 +3,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { cards, decks } from '../../catalog.ts'
-import type { Piece, Flow } from '../../engine/api.ts'
+import type { Flow } from '../../engine/api.ts'
+import { decline, exercise, install as place } from '../rulings/corpRulingsHelpers.ts'
 import type { Side } from '../../types.ts'
 import { stops, type Stop } from '../../engine/timing.ts'
 
 const fixture = () => new Match('windows', decks['starter-corp'], decks['starter-runner'])
-function finish(flow: Flow) {
-  let n = flow.next()
-  while (!n.done)
-    n = flow.next(
-      Math.max(
-        0,
-        n.value.options.findIndex((a) => a.label === 'Decline'),
-      ),
-    )
-}
-let seq = 0
-function place(m: Match, id: string, location?: string) {
-  const card = cards[id]
-  const p: Piece = {
-    id,
-    uid: String(++seq),
-    zone: 'hand',
-    faceup: false,
-    rezzed: false,
-    counters: {},
-    marks: {},
-    installed: -1,
-    owner: card.side,
-    card,
-  }
-  m[p.owner].hand.push(p)
-  finish(m.install(p, location, Infinity))
-  return p
-}
+const finish = (flow: Flow) => exercise(flow, decline)
 const decision = (m: Match) => m.project(m.project('corp').decision)
 function act(m: Match, kind: string, id?: string) {
   const { actions, side, phase } = decision(m)

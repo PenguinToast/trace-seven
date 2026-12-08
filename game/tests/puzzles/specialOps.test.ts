@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { specialOps } from '../../puzzles/specialOps.ts'
-import { move, start } from './play.ts'
+import { move, start, leave } from './play.ts'
 
 const deal = (id: string) => start(specialOps.find(p => p.id === id)!)
 
@@ -55,7 +55,7 @@ test('Controlled Burn counts the installed upgrade, the ice and all three cards 
     move(g, 'play', 'charm_offensive')
     move(g, 'continue')
     move(g, 'choice', 'the_red_room')
-    move(g, useGourmand ? /Gourmand/ : /Leave/)
+    move(g, useGourmand ? /Gourmand/ : leave)
     move(g, 'select', 'pharos')
     move(g, 'ability', 'light_the_fire')
     if (!useGourmand) {

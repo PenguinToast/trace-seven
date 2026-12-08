@@ -4,6 +4,7 @@ import { choose } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { run } from '../../ai/runner/runs.ts'
 import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 test('Hard tutors for the opposing ice mix but takes a breaker for a known stop first', () => {
   function fetch(list: Record<string, number>, exposed = false) {
@@ -15,8 +16,7 @@ test('Hard tutors for the opposing ice mix but takes a breaker for a known stop 
     const event = g['basics']('runner').find(a => a.id === 'mutual_favor')!
     play(event.exec!(), d => {
       if (d.side !== 'runner') return next(d)
-      g['current'] = d
-      const v = g.project('runner')
+      const v = decisionView(g, d)
       const key = choose(v, 'hard', {}, list)
       return v.actions.findIndex(a => a.key === key)
     })

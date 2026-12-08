@@ -4,7 +4,7 @@
 const permissions = ['canPlay', 'canScore', 'canRez', 'canSteal', 'location']
 const values = [
   'strength', 'requirement', 'cost', 'discountPerProgram', 'hostDiscount', 'runClicks',
-  'runCost', 'stealFee', 'rezDiscount', 'creditFor', 'rezAsNonIce', 'blocksSubSpending', 'playWarning',
+  'runCost', 'runRestriction', 'stealFee', 'rezDiscount', 'creditFor', 'rezAsNonIce', 'blocksSubSpending', 'playWarning',
 ]
 const limits = ['maxBreak', 'maxPrintedBreak']
 const properties = [

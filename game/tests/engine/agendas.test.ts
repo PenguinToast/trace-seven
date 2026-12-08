@@ -1,39 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
-import { cards, decks } from '../../catalog.ts'
+import { decks } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
-import type { Piece, Flow, Decision } from '../../engine/api.ts'
+import type { Decision } from '../../engine/api.ts'
+import { add as make, exercise as resolve } from '../rulings/corpRulingsHelpers.ts'
 
-function game() {
-  const g = new Match('scoring', decks.built, decks.docklands)
-  return g
-}
-function make(g: Match, id: string, zone: 'deck' | 'hand' | 'discard' = 'hand') {
-  const t: Piece = {
-    uid: id,
-    owner: 'corp',
-    card: cards[id],
-    id,
-    zone,
-    marks: {},
-    counters: {},
-    installed: -1,
-    faceup: false,
-    rezzed: false,
-  }
-  g.corp[zone].unshift(t)
-  return t
-}
-function resolve(flow: Flow, decision: (d: Decision) => number = () => 0) {
-  let step = flow.next()
-  for (let i = 0; !step.done; i++) {
-    assert(i < 40, 'resolution stalled')
-    const n = decision(step.value)
-    assert(step.value.options[n])
-    step = flow.next(n)
-  }
-}
+const game = () => new Match('scoring', decks.built, decks.docklands)
+
 function awards(g: Match, side: 'corp' | 'runner') {
   return (g.project(side).events ?? []).flatMap(e =>
     e.kind === 'score' || e.kind === 'steal' ? [[e.kind, e.uid, e.from, e.points]] : [])

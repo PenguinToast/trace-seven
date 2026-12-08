@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards } from '../../catalog.ts'
+import { canRez } from '../../engine/rez.ts'
 import { registry } from '../../registry.ts'
 import { breakers } from '../../engine/breakers.ts'
 import { add, fixture, label, next, play, put, rez, run } from '../rulings/rigCases.ts'
@@ -148,6 +149,7 @@ test('Encounter type declarations identify the actual choice before any subrouti
 test('Bloop distinguishes ignoring all costs from ignoring only the credit cost', () => {
   const g = fixture()
   const ice = put(g, 'bloop', 'rd')
+  assert.equal(canRez(g, ice, 999), false)
   play(g.rez(ice, 999))
   assert.equal(ice.rezzed, false)
   play(g.rez(ice, Infinity))
