@@ -465,6 +465,9 @@ export type Definition = {
   trashHQ?: Effect
   paidIdentity?: { face: number; effect: Effect }
   ai?: CardHints
+  // Static, public reminders for both seats. For a chosen server, slot 0
+  // of the trigger takes its public name once the choice is visible.
+  lockdown?: { scope: 'all' | 'protected' | 'chosen' | 'none'; trigger: Message; warning: Message }
   turnLimits?: AbilityLimit[]
   runLimits?: AbilityLimit[]
   // Identities that count the first matching occurrence with a use stamp

@@ -40,6 +40,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - All 54 payment, reaction and prevention scenarios passed. The 21 additional run scenarios passed after allowing a Runner pass before rez in a disposable copy of that walkthrough. The checked-in run fixture still assumes the Corp acts first.
 - The staged-media build, `npm run check`, all 12 language packs and all 2,465 tests passed with isolated PostgreSQL. Restarted the checkout server on port 4310 and verified health, script, stylesheet, manifest, matching browser and game versions and the Breaking ice release over WebSocket.
 
+## Corp lockdowns · December 8, 2026
+
+- Both seats passed all 68 [responsive configurations](#responsive-ui-checks) in Chromium and WebKit across the initial runs and retries. Used the built table with engine projections and real mouse, keyboard and touch input. Checked the operation reveal and hold, docking, both card inspectors, rotation, run controls, Hyoubu’s server choice, replay seeks, interrupted playback, reduced motion and expiry. Covered short landscape phones, all ten iPhone Duo sizes, folds, safe areas and mixed input. Retried timing checks after browser timeouts.
+- Checked each warning and its diamonds for all five cards. Also stepped through the flip, hold, dock alignment, pointer cancellation and departure to Archives for every card in both seats at 568×320 and 1440×900 in both browsers. [Rules and projection tests](tests/ui/lockdown.test.ts) cover new servers, changes in ice protection, the chosen server disappearing, hidden agendas and expiry at the next Corp turn. On short screens the rule scrolls with the servers and the dock stays in view.
+- What’s new passed all 68 layouts. Checked 1,320 localized board states and 264 inspector openings across 12 translations and 11 compact browser configurations. The screens were emulated. No physical devices were tested.
+- The staged-media build, `npm run check` and all 2,472 tests passed in an isolated checkout. Verified the local server on port 4310, its health response, hashed bundles, manifest and WebSocket release.
+
 ## Psi games and varied Hard decisions · December 8, 2026
 
 - The build with staged media, `npm run check`, all 37 focused checks and all 2,453 game tests passed with isolated PostgreSQL. The 1,296 archived evaluations reproduced `bench/scores.json` byte for byte.

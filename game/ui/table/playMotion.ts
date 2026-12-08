@@ -6,11 +6,12 @@ import { cards } from '../../catalog.ts'
 import { duration } from '../animationSpeed.ts'
 import { cardFlight } from './cardFlight.ts'
 import { midX, midY, previousFace, visibleBox } from './motionElements.ts'
-import { trackFlight } from './motionLifecycle.ts'
+import { afterBoardScroll, trackFlight } from './motionLifecycle.ts'
 import { departureBox, smallCard } from './pileAnchor.ts'
 import { landCards } from './playLanding.ts'
 import { isAward } from './agendaFeedback.ts'
 import { relayArrival, relayBox } from './runUplink.ts'
+import { dockLockdown } from './lockdownMotion.ts'
 import './playMotion.css'
 
 type Play = Extract<BoardEvent, { kind: 'play' }>
@@ -95,6 +96,7 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
   const dy = from ? midY(from) - tile.offsetTop : 38
   const scale = hidden ? .22 : .8
   const holdTime = relay ? relayArrival + 80 : 830
+  const docked = !relay && play.side === 'corp' && dockLockdown(tile, card, title, moves, holdTime)
   const hold = tile.animate(relay ? [
     { opacity: .5, transform: `translate(${dx}px,${dy}px) scale(${scale}) rotate(${hidden ? 11 : -5}deg)`, easing: 'ease-out' },
     { opacity: 1, transform: `translateY(${opponent ? '-' : ''}38%) scale(1)`, offset: .55, easing: 'ease-in-out' },
@@ -115,9 +117,9 @@ function reveal(table: Element, before: View, play: Play, from: DOMRect | undefi
       121 * flip, 165 * flip, 'ease-out')
     fx(title, [{ opacity: 0 }, { opacity: 1 }], 105, 165)
   }
-  if (!relay) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
+  if (!relay && !docked) moves.push(tile.animate([{}, { opacity: 0, transform: 'translateY(-12px) scale(.93)' }],
     { delay: duration(holdTime), duration: duration(250), easing: 'ease', fill: 'forwards' }))
-  const stop = trackFlight(moves, () => tile.remove(), [table], relay ? hold : moves.at(-1))
+  const stop = trackFlight(moves, () => tile.remove(), [table], relay ? hold : undefined)
 
   let batch: Resolution[] | undefined
   let landing: (() => void) | undefined
@@ -173,7 +175,7 @@ export class PlayMotion {
   // The latest play owns the spotlight. Never infer cleanup from a
   // title or count: another copy or another pile can change mid-effect.
   update(before: View, after: View, events: BoardEvent[], positions: Map<string, DOMRect>, busy: boolean, cardArt: Artwork, hand?: DOMRect) {
-    const table = document.querySelector('.table')!
+    const table = document.querySelector<HTMLElement>('.table')!
     const beforeRelay = this.relay
     const play = events.findLast(e => e.kind === 'play')
     const resolutions = events.filter(e => e.kind === 'resolve')
@@ -214,8 +216,15 @@ export class PlayMotion {
         // After a choice or an interruption the spotlight may be gone.
         const anchor = relay ? beforeRelay.box : identityBox(table, side)
         const box = anchor && smallCard(anchor)
-        const origins = group.map(face => ({ box, face }))
-        this.stops.push(landCards(table, side, destination, origins, cardArt, { delay }))
+        const origins = group.map(face => {
+          const dock = before[side].other.some(f => f.uid === face.uid && f.otherZone === 'resolving') && positions.get(face.uid)
+          return { box: dock ? smallCard(dock) : box, face }
+        })
+        // Removing the dock can scroll Archives on a short mat. Measure
+        // the landing after that scroll, keeping the old dock as origin.
+        const land = () => landCards(table, side, destination, origins, cardArt, { delay })
+        const stop = origins.some(o => o.box !== box) ? afterBoardScroll(table, land) : land()
+        if (stop) this.stops.push(stop)
       }
       const batch = removed.filter(e => e.side === side)
       if (!batch.length) continue

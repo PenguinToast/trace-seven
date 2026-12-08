@@ -18,6 +18,7 @@ import { DiscardHand } from './DiscardHand.tsx'
 import { Hand } from './Hand.tsx'
 import { RunTracer } from './RunTracer.tsx'
 import { ServerMark } from './ServerMark.tsx'
+import { LockdownPlate } from './LockdownPlate.tsx'
 import { useServerMotion } from './serverMotion.ts'
 import { ServerFlights } from './serverFlights.ts'
 import { ServerTabs, destinationLabel, serverStatus } from './ServerTabs.tsx'
@@ -69,6 +70,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           const available = archives && !dest && menu.piles.corp.size > 0
           const central = centrals[s.id]
           const group = controls.links.groups.get('server:' + s.id)
+          const affected = controls.lockdown?.servers.has(s.id)
           const publicZone = s.id === 'hq' ? v.corp.hand : archives ? v.corp.discard : undefined
           const count = s.id === 'rd' ? v.corp.deck : (publicZone ?? s.root).length
           const zoneLabel = central && phrase(central.zone, archives ? 'Discard pile' : undefined)
@@ -98,6 +100,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             <section
               key={s.id}
               data-site={s.id}
+              data-lockdown={affected || undefined}
               data-choice-end={group?.key}
               data-copy-group={size > 1 ? (index === 0 ? 'first' : index + 1 === size ? 'last' : 'middle') : undefined}
               data-copy-strip={index + 1 < size || undefined}
@@ -128,6 +131,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                 {...control(dest)}
                 data-discard={archives && !dest ? 'corp' : undefined}
                 aria-haspopup={!dest || install?.dialog ? 'dialog' : undefined}
+                aria-details={affected ? 'lockdown-effect' : undefined}
                 {...here(guide?.server === s.id || (!zone && available && guidedPile === 'corp'))}
                 aria-label={
                   dest
@@ -175,6 +179,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
               <ServerTabs controls={controls} name={s.label} dest={dest} install={install} compact={size > 1}
                 pile={available} status={status} />
+              {affected && <i className="lockdownPin" aria-hidden />}
               <span className="siteFrame" aria-hidden="true" />
               {central && <span className="siteRim" aria-hidden="true" />}
             </section>
@@ -237,6 +242,8 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   const hostPlay = hostDrop(play, taught)
   const copies = rigCopies(v.rig)
   const corp = <Servers controls={controls} intro={intro} play={play} />
+  const { lockdown } = controls
+  const warning = lockdown && <LockdownPlate key={lockdown.face.uid} lockdown={lockdown} warning />
   const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (
     <div className="rig">
       {side === 'runner' && play && <PlayTarget action={play} />}
@@ -253,7 +260,8 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
       )}
     </div>
   )
-  return (
+  return <>
+    {lockdown && <LockdownPlate key={lockdown.face.uid} lockdown={lockdown} covered={covered} />}
     <main
       className="arena"
       inert={covered}
@@ -276,11 +284,13 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
       onFocusCapture={e => { if (e.target.matches(':focus-visible')) e.currentTarget.dataset.lift = 'focus' }}
     >
       {side === 'runner' ? corp : rig}
+      {side === 'runner' && warning}
       <TurnRibbon controls={controls} stage={stage} handOnly={!!intro && !intro.includes('hq')} />
+      {side === 'corp' && warning}
       {side === 'runner' ? rig : corp}
       {controls.discard
         ? <DiscardHand key={controls.decisionId} controls={controls} />
         : <Hand controls={controls} />}
     </main>
-  )
+  </>
 }

@@ -45,6 +45,9 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
   }),
 )
 export const { icePreview, breakerRates } = encounterData(cards, registry)
+export const lockdowns: Record<string, Definition['lockdown']> = Object.fromEntries(
+  Object.entries(registry).flatMap(([id, d]) => d.lockdown ? [[id, d.lockdown]] : []),
+)
 // Public triggers help both bots and browser hints recognize asset engines.
 const assetsOn = (event: 'turnStart' | 'turnEnd' | 'rez') =>
   Object.keys(registry).filter(id => cards[id].type === 'asset' && registry[id].on?.[event])
