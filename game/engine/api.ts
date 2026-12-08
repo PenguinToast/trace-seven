@@ -5,7 +5,7 @@ import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Card } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
-import type { Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
+import type { BoardDetail, Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
 import type { Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
 import type { Viewer } from './projection.ts'
@@ -673,7 +673,7 @@ export interface Game {
   removeBadPublicity(n: number): void
   finish(side: Side, condition: WinCondition, detail?: L.Message): never
   memory(): number
-  maxMemory(): number
+  maxMemory(contribute?: ModifierObserver): number
   handSize(side: Side, contribute?: ModifierObserver): number
   destinations(p: Piece): { id: string; label: string }[]
   runFee(server: string): number
@@ -684,6 +684,7 @@ export interface Game {
   installed(side: Side): Piece[]
   activeCards(side?: Side): Piece[]
   strength(p: Piece): number
+  spendBreakCounter(p: Piece, counter: 'power' | 'virus', n?: number): void
   // A number grants temporary strength. A card can instead pay for a
   // lasting change to the counter its strength depends on.
   boost(p: Piece, change: number | (() => void)): void
@@ -715,14 +716,17 @@ export interface Game {
   attribution(): L.Message[]
   hiddenMessage(p: Piece): L.Message
   log(text: L.StructuredLog, audience?: Side): void
+  logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog): void
   logSelection(side: Side, text: L.StructuredLog): void
-  report(event: PlayEvent, text: L.StructuredLog, audience?: Side): void
+  report(event: PlayEvent, text: L.StructuredLog, audience?: Side, detail?: BoardDetail): void
   drawTogether(): Flow
   draw(side: Side, n: number): Flow
-  gain(side: Side, n: number, source?: Piece | string): void
+  gain(side: Side, n: number, source?: Piece | string, receipt?: 'credit' | 'system' | 'refund'): void
+  claimPayment(target?: Piece): void
+  withdraw(card: Piece, amount: number, order?: 'poolFirst'): number
   changeClicks(side: Side, amount: number, source?: Piece, receipt?: 'included'): void
   spendClicks(side: Side, amount: number, source: Piece | Piece[]): void
-  store(card: Piece, amount: number): number
+  store(card: Piece, amount: number, action?: 'install' | 'rez' | 'click' | 'play' | 'run'): number
   gainFrom(source: Piece, n: number): Flow
   money(side: Side, purpose?: string, target?: Piece): number
   fund(side: Side, n: number, options?: FundingOptions): Flow

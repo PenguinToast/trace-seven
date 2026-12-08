@@ -54,11 +54,10 @@ export const assetCards: Record<string, Definition> = {
   },
   otto_campaign: {
     rez: orderAs('fixed', function* (g, p) {
-      g.store(p, 6)
+      g.store(p, 6, 'rez')
     }),
     ...atStart(orderAs(campaignOrder(2), function* (g, p) {
-      g.gain(C, Math.min(2, p.counters.credit))
-      if (g.store(p, -2) <= 0) {
+      if (g.withdraw(p, 2, 'poolFirst') <= 0) {
         return yield* ottoCampaignRule.resolve({ g, p }, g.trash(p))
       }
     })),
@@ -98,11 +97,10 @@ export const assetCards: Record<string, Definition> = {
   },
   anthill_excavation_contract: {
     rez: orderAs('fixed', function* (g, p) {
-      g.store(p, 8)
+      g.store(p, 8, 'rez')
     }),
     ...atStart(orderAs((_g, p) => p.counters.credit > 4 ? 'corpDraw' : undefined, function* (g, p) {
-      g.gain(C, Math.min(p.counters.credit, 4))
-      return yield* anthillExcavationContractRule.resolve({ g }, g.store(p, -4) <= 0 ? g.trash(p) : resolved())
+      return yield* anthillExcavationContractRule.resolve({ g }, g.withdraw(p, 4, 'poolFirst') <= 0 ? g.trash(p) : resolved())
     })),
     ai: { deferredIncome: true },
   },

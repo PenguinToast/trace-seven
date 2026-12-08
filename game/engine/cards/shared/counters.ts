@@ -13,13 +13,14 @@ export function addCounters(g: Game, target: Piece, type: Counter, amount = 1, s
   target.counters[type] = total
   if (before === total || !publicCard(target)) return total
   const counter = L.counter(Math.abs(total - before), type)
+  const detail = { kind: 'counter', uid: target.uid, counter: type, amount: total - before } as const
   if (target !== source && publicCard(source) && total > before) {
     const card = L.card(target.card.title)
-    g.log(L.source(source.card.title, L.text(source.owner === 'runner'
+    g.logBoard(detail, L.source(source.card.title, L.text(source.owner === 'runner'
       ? 'Runner places {counter} on {card}' : 'Corp places {counter} on {card}', { counter, card })))
   } else {
     const change = L.msg(total > before ? '+{0}' : '−{0}', counter)
-    g.log(L.source(target.card.title, L.text('{counter} ({n} total)', { counter: change, n: total })))
+    g.logBoard(detail, L.source(target.card.title, L.text('{counter} ({n} total)', { counter: change, n: total })))
   }
   return total
 }

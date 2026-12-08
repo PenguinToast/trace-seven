@@ -1,9 +1,18 @@
 import { cardName, joinMessages, msg } from '../../engine/messages.ts'
+import type { View } from '../../types.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   add, exercise, fixture, identity, idx, install, live, pass, run, standIn, start, step,
 } from '../rulings/corpRulingsHelpers.ts'
+
+// Match an expected public or seat-private caption, including when two
+// payments have identical wording or the rolling window has advanced.
+function at(view: View, line: string, first = false) {
+  const i = first ? view.log.indexOf(line) : view.log.lastIndexOf(line)
+  assert.notEqual(i, -1, line)
+  return view.logCount! - view.log.length + i + 1
+}
 
 test('Manegarm charges only the selected cost and names the outcome before the breach for every viewer', () => {
   for (const [choice, clicks, credits, receipt] of [
@@ -83,7 +92,12 @@ test('A full break explains each actual Makler cost before its once-per-turn ref
     })
     assert.equal(g.runner.credits, before - (first ? 3 : 4))
     for (const seat of ['runner', 'corp', 'spectator'] as const) {
-      const { log } = g.project(seat)
+      const view = g.project(seat)
+      const { log } = view
+      const boost = at(view, 'runner pays 2 credits for +2 strength · Makler')
+      const hit = at(view, 'Makler breaks 1 subroutine · 2 credits')
+      assert.deepEqual(view.resources!.slice(first ? -3 : -2).map(d => [d.owner, d.activation]),
+        [[boost, 'boost'], [hit, 'break'], ...(first ? [[at(view, 'runner gains 1 credit · Makler'), 'refund']] : [])])
       assert.deepEqual(log.slice(log.lastIndexOf('Encounter Palisade') + 1, log.lastIndexOf('Successful run on Server 1')), [
         'runner pays 2 credits for +2 strength · Makler',
         'Makler breaks 1 subroutine · 2 credits',
@@ -132,14 +146,15 @@ test('Hedge Fund reports both the cost and payout to both seats, once', () => {
   step(g, 'play', hedge)
   const payout = g.project('runner')
   assert.deepEqual(payout.resources, [
-    { side: 'corp', kind: 'credits', reason: 'paid', amount: -5, source: 'Hedge Fund', sourceMessage: cardName('Hedge Fund'), sourceId: hedge.id },
-    { side: 'corp', kind: 'credits', amount: 9, source: 'Hedge Fund', sourceMessage: cardName('Hedge Fund'), sourceId: hedge.id },
+    { owner: at(payout, 'corp plays Hedge Fund'), side: 'corp', kind: 'credits', reason: 'paid', amount: -5, source: 'Hedge Fund', sourceMessage: cardName('Hedge Fund'), sourceId: hedge.id },
+    { owner: at(payout, 'corp gains 9 credits · Hedge Fund'), side: 'corp', kind: 'credits', amount: 9, source: 'Hedge Fund', sourceMessage: cardName('Hedge Fund'), sourceId: hedge.id },
   ])
   assert.deepEqual(g.project('corp').resources, payout.resources)
   assert.deepEqual(payout.log.filter(line => line.includes('gains 9 credits')), ['corp gains 9 credits · Hedge Fund'])
   step(g, 'credit')
-  assert.deepEqual(g.project('runner').resources, [
-    { side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit') },
+  const credit = g.project('runner')
+  assert.deepEqual(credit.resources, [
+    { owner: at(credit, 'corp gains 1 credit'), activation: 'credit', side: 'corp', kind: 'credits', amount: 1, source: 'Gain credit', sourceMessage: msg('Gain credit') },
   ])
   assert.equal(payout.resources.length, 2)
 })
@@ -155,23 +170,27 @@ test('Paying Funhouse from three accounts identifies the ice, the bank and GameN
   const choose = (label: string) =>
     g.apply('runner', g.project('runner').actions.find(a => a.label === label)!.key)
   choose('Run R&D')
-  assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'runCredits', amount: 1, source: 'Bad publicity', sourceMessage: msg('Bad publicity') },
+  const opened = g.project('runner')
+  assert.deepEqual(opened.resources, [
+    { owner: at(opened, 'Runner runs R&D'), side: 'runner', kind: 'runCredits', amount: 1, source: 'Bad publicity', sourceMessage: msg('Bad publicity') },
   ])
   choose('Take 1 tag')
-  assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'tags', amount: 1, source: 'Funhouse', sourceMessage: cardName('Funhouse'), sourceId: 'funhouse', sourceUid: ice.uid },
+  const tagged = g.project('runner')
+  assert.deepEqual(tagged.resources, [
+    { owner: at(tagged, 'Runner takes 1 tag · Funhouse'), side: 'runner', kind: 'tags', amount: 1, source: 'Funhouse', sourceMessage: cardName('Funhouse'), sourceId: 'funhouse', sourceUid: ice.uid },
   ])
   step(g, 'continue')
   choose('Pay 4 credits')
-  const changes = g.project('corp').resources!
+  const view = g.project('corp')
+  const changes = view.resources!
+  const paid = at(view, 'runner pays 4 credits to avoid 1 tag · Funhouse · 1 from run credits · 2 from Cezve · 1 from pool')
   assert.deepEqual(changes.filter(e => e.side === 'runner'), [
-    { side: 'runner', kind: 'runCredits', reason: 'paid', amount: -1, source: 'Funhouse', sourceMessage: cardName('Funhouse'), sourceId: 'funhouse' },
-    { side: 'runner', kind: 'storedCredits', reason: 'paid', amount: -2, source: 'Funhouse', sourceMessage: cardName('Funhouse'), sourceId: 'funhouse', bank: bank.card.title, bankMessage: cardName(bank.card.title), bankUid: bank.uid },
-    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: 'Funhouse', sourceMessage: cardName('Funhouse'), sourceId: 'funhouse' },
+    { owner: paid, side: 'runner', kind: 'runCredits', reason: 'paid', amount: -1, source: 'Funhouse', sourceMessage: cardName('Funhouse'), sourceId: 'funhouse' },
+    { owner: paid, side: 'runner', kind: 'storedCredits', reason: 'paid', amount: -2, source: 'Funhouse', sourceMessage: cardName('Funhouse'), sourceId: 'funhouse', bank: bank.card.title, bankMessage: cardName(bank.card.title), bankUid: bank.uid },
+    { owner: paid, side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: 'Funhouse', sourceMessage: cardName('Funhouse'), sourceId: 'funhouse' },
   ])
   assert.deepEqual(changes.filter(e => e.side === 'corp'), [
-    { side: 'corp', kind: 'credits', amount: 1, source: id.card.title, sourceMessage: cardName(id.card.title), sourceId: id.id, identity: id.id },
+    { owner: at(view, 'corp gains 1 credit · ' + id.card.title), side: 'corp', kind: 'credits', amount: 1, source: id.card.title, sourceMessage: cardName(id.card.title), sourceId: id.id, identity: id.id },
   ])
   assert.ok(g.project('runner').log.includes('corp gains 1 credit · ' + id.card.title))
   assert.equal(g.runner.tags, 1)
@@ -183,10 +202,11 @@ test('Whitespace only reports credits actually lost, separately from unused run 
   g.corp.badPub = 2
   g.runner.credits = 1
   exercise(g.makeRun('rd'), pass)
-  assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'runCredits', amount: 2, source: 'Bad publicity', sourceMessage: msg('Bad publicity') },
-    { side: 'runner', kind: 'credits', amount: -1, source: 'Whitespace', sourceMessage: cardName('Whitespace'), sourceId: 'whitespace' },
-    { side: 'runner', kind: 'runCredits', amount: -2, source: 'Run ends', sourceMessage: msg('Run ends'), reason: 'expired' },
+  const view = g.project('runner')
+  assert.deepEqual(view.resources, [
+    { owner: at(view, 'Runner runs R&D'), side: 'runner', kind: 'runCredits', amount: 2, source: 'Bad publicity', sourceMessage: msg('Bad publicity') },
+    { owner: at(view, 'runner loses 1 credit · Whitespace'), side: 'runner', kind: 'credits', amount: -1, source: 'Whitespace', sourceMessage: cardName('Whitespace'), sourceId: 'whitespace' },
+    { owner: at(view, 'Whitespace ends the run'), side: 'runner', kind: 'runCredits', amount: -2, source: 'Run ends', sourceMessage: msg('Run ends'), reason: 'expired' },
   ])
   assert.ok(g.project('runner').log.includes('runner loses 1 credit · Whitespace'))
 })
@@ -201,8 +221,10 @@ test('The cost to run HQ names both cards imposing it and excludes taxes on othe
   start(g)
   const hq = g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!
   g.apply('runner', hq.key)
-  assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'credits', reason: 'paid', amount: -3, source: id.card.title + ' + ' + tax.card.title, sourceMessage: joinMessages([cardName(id.card.title), cardName(tax.card.title)], ' + ') },
+  const view = g.project('runner')
+  const cost = at(view, 'runner pays 3 credits to run · ' + id.card.title + ' · ' + tax.card.title)
+  assert.deepEqual(view.resources, [
+    { owner: cost, side: 'runner', kind: 'credits', reason: 'paid', amount: -3, source: id.card.title + ' + ' + tax.card.title, sourceMessage: joinMessages([cardName(id.card.title), cardName(tax.card.title)], ' + ') },
   ])
 })
 
@@ -213,10 +235,12 @@ test('Removing a tag separates the basic action from Valentina’s triggered ref
   g.active = 'runner'
   start(g)
   step(g, 'remove-tag')
-  assert.deepEqual(g.project('corp').resources, [
-    { side: 'runner', kind: 'credits', reason: 'paid', amount: -2, source: 'Remove tag', sourceMessage: msg('Remove tag') },
-    { side: 'runner', kind: 'tags', amount: -1, source: 'Remove tag', sourceMessage: msg('Remove tag') },
-    { side: 'runner', kind: 'credits', amount: 1, source: valentina.card.title, sourceMessage: cardName(valentina.card.title), sourceId: valentina.id, sourceUid: valentina.uid },
+  const view = g.project('corp')
+  const removed = at(view, 'Runner removes 1 tag · 1 click and 2 credits')
+  assert.deepEqual(view.resources, [
+    { owner: removed, side: 'runner', kind: 'credits', reason: 'paid', amount: -2, source: 'Remove tag', sourceMessage: msg('Remove tag') },
+    { owner: removed, side: 'runner', kind: 'tags', amount: -1, source: 'Remove tag', sourceMessage: msg('Remove tag') },
+    { owner: at(view, 'runner gains 1 credit · ' + valentina.card.title), side: 'runner', kind: 'credits', amount: 1, source: valentina.card.title, sourceMessage: cardName(valentina.card.title), sourceId: valentina.id, sourceUid: valentina.uid },
   ])
   assert.ok(g.project('runner').log.includes('runner gains 1 credit · ' + valentina.card.title))
 })
@@ -233,10 +257,13 @@ test('A tag prevention payment keeps its source and only surviving tags count', 
   })
   exercise(g.operation(op, 0), pass)
   exercise(g.tag(1), pass)
-  assert.deepEqual(g.project('runner').resources, [
-    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title, sourceMessage: cardName(id.card.title), sourceId: id.id, identity: id.id },
-    { side: 'runner', kind: 'tags', amount: 1, source: op.card.title, sourceMessage: cardName(op.card.title), sourceId: op.id },
-    { side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title, sourceMessage: cardName(id.card.title), sourceId: id.id, identity: id.id },
+  const view = g.project('runner')
+  const paid = 'runner pays 1 credit · ' + id.card.title
+  assert.notEqual(at(view, paid, true), at(view, paid))
+  assert.deepEqual(view.resources, [
+    { owner: at(view, paid, true), side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title, sourceMessage: cardName(id.card.title), sourceId: id.id, identity: id.id },
+    { owner: at(view, 'Runner takes 1 tag · Oppo Research'), side: 'runner', kind: 'tags', amount: 1, source: op.card.title, sourceMessage: cardName(op.card.title), sourceId: op.id },
+    { owner: at(view, paid), side: 'runner', kind: 'credits', reason: 'paid', amount: -1, source: id.card.title, sourceMessage: cardName(id.card.title), sourceId: id.id, identity: id.id },
   ])
 })
 
@@ -249,9 +276,11 @@ test('The last Telework Contract withdrawal survives the card leaving the rig', 
   start(g)
   step(g, 'ability', p)
   assert.equal(p.zone, 'discard')
-  assert.deepEqual(g.project('corp').resources, [
-    { side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, sourceMessage: cardName(p.card.title), sourceId: p.id, bank: p.card.title, bankMessage: cardName(p.card.title), sourceUid },
-    { side: 'runner', kind: 'credits', amount: 3, source: p.card.title, sourceMessage: cardName(p.card.title), sourceId: p.id, sourceUid },
+  const view = g.project('corp')
+  const payout = at(view, 'runner gains 3 credits · Telework Contract')
+  assert.deepEqual(view.resources, [
+    { owner: payout, side: 'runner', kind: 'storedCredits', amount: -3, source: p.card.title, sourceMessage: cardName(p.card.title), sourceId: p.id, bank: p.card.title, bankMessage: cardName(p.card.title), sourceUid },
+    { owner: payout, side: 'runner', kind: 'credits', amount: 3, source: p.card.title, sourceMessage: cardName(p.card.title), sourceId: p.id, sourceUid },
   ])
 })
 
@@ -282,12 +311,14 @@ test('The install fee for a second ice does not identify it, even when it came f
   exercise(g.install(ice, 'rd'), pass)
   assert.equal(ice.faceup, false)
   for (const seat of ['runner', 'spectator'] as const) {
-    assert.deepEqual(g.project(seat).resources, [
-      { side: 'corp', kind: 'credits', reason: 'paid', amount: -1, source: 'Install', sourceMessage: msg('Install') },
+    const view = g.project(seat)
+    assert.deepEqual(view.resources, [
+      { owner: at(view, 'Corp installs ice protecting R&D'), side: 'corp', kind: 'credits', reason: 'paid', amount: -1, source: 'Install', sourceMessage: msg('Install') },
     ])
   }
-  assert.deepEqual(g.project('corp').resources, [
-    { side: 'corp', kind: 'credits', reason: 'paid', amount: -1, source: ice.card.title, sourceMessage: cardName(ice.card.title), sourceId: ice.id },
+  const own = g.project('corp')
+  assert.deepEqual(own.resources, [
+    { owner: at(own, 'Corp installs ice protecting R&D'), side: 'corp', kind: 'credits', reason: 'paid', amount: -1, source: ice.card.title, sourceMessage: cardName(ice.card.title), sourceId: ice.id },
   ])
 })
 
@@ -302,10 +333,11 @@ test('A Synapse interrupt before rez hides the ice paying the tag and credit cos
     if (d.focus === ice) return idx(d, 'Remove 1 tag')
     assert.equal(d.focus, id)
     assert.equal(ice.rezzed, false)
-    const own = g.project('corp').resources!
+    const view = g.project('corp')
+    const own = view.resources!
     assert.deepEqual(own, [
-      { side: 'corp', kind: 'credits', reason: 'paid', amount: -5, source: ice.card.title, sourceMessage: cardName(ice.card.title), sourceId: ice.id },
-      { side: 'runner', kind: 'tags', amount: -1, source: ice.card.title, sourceMessage: cardName(ice.card.title), sourceId: ice.id },
+      { owner: 'payment', side: 'corp', kind: 'credits', reason: 'paid', amount: -5, source: ice.card.title, sourceMessage: cardName(ice.card.title), sourceId: ice.id },
+      { owner: at(view, 'Corp removes 1 tag to rez ice'), side: 'runner', kind: 'tags', amount: -1, source: ice.card.title, sourceMessage: cardName(ice.card.title), sourceId: ice.id },
     ])
     assert.deepEqual(g.project('runner').resources, own.map(({ sourceId, ...e }) => ({ ...e, source: 'Rez', sourceMessage: msg('Rez') })))
     interrupted = true
@@ -325,12 +357,19 @@ test('Paying a steal cost before a Shackleton interrupt keeps the R&D access pri
     if (d.side === 'runner') return idx(d, /^Steal/)
     assert.equal(d.focus, grid)
     assert.equal(agenda.zone, 'deck')
-    const own = g.project('runner').resources!
+    const view = g.project('runner')
+    const paid = at(view, 'runner pays 5 credits to steal · Bellona · 1 from run credits · 4 from pool')
+    const own = view.resources!
     assert.deepEqual(own, [
-      { side: 'runner', kind: 'runCredits', reason: 'paid', amount: -1, source: agenda.card.title, sourceMessage: cardName(agenda.card.title), sourceId: agenda.id },
-      { side: 'runner', kind: 'credits', reason: 'paid', amount: -4, source: agenda.card.title, sourceMessage: cardName(agenda.card.title), sourceId: agenda.id },
+      { owner: paid, side: 'runner', kind: 'runCredits', reason: 'paid', amount: -1, source: agenda.card.title, sourceMessage: cardName(agenda.card.title), sourceId: agenda.id },
+      { owner: paid, side: 'runner', kind: 'credits', reason: 'paid', amount: -4, source: agenda.card.title, sourceMessage: cardName(agenda.card.title), sourceId: agenda.id },
     ])
-    assert.deepEqual(g.project('corp').resources, own.map(({ sourceId, ...e }) => ({ ...e, source: 'Access', sourceMessage: msg('Access') })))
+    const corp = g.project('corp')
+    const publicCost = at(corp, 'runner pays 5 credits on access · 1 from run credits · 4 from pool')
+    assert.notEqual(publicCost, paid)
+    assert.deepEqual(corp.resources, own.map(({ sourceId, ...e }) => ({
+      ...e, owner: publicCost, source: 'Access', sourceMessage: msg('Access'),
+    })))
     for (const seat of ['runner', 'corp', 'spectator', 'omni'] as const) {
       const detail = seat === 'runner' || seat === 'omni' ? 'to steal · Bellona' : 'on access'
       const log = g.project(seat).log

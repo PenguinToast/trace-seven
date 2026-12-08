@@ -45,6 +45,10 @@ export type BoardChange = {
   drawAt?: number
   logAt?: number
   captioned?: boolean
+  standalone?: string
+  // Keep one board animation when an install, a rez and an ability all
+  // changed the same card. Each log detail still belongs to its own line.
+  parts?: BoardChange[]
   faces?: Face[]
   revealed?: readonly string[]
   counters?: CounterDelta[]
@@ -71,7 +75,7 @@ function receipt(logMessage?: L.StructuredLog, fallback?: Message) {
 const print = (id: string) => cardName(cards[id].title)
 const withSource = (message: Message, id?: string) => id ? join([message, print(id)]) : message
 const countCards = (n: number) => msg(n === 1 ? '{0} card' : '{0} cards', n)
-const clicks = (n: number) => named(Math.abs(n) === 1 ? '{n} click' : '{n} clicks', { n: signed(n) })
+const clickAmount = (n: number) => named(Math.abs(n) === 1 ? '{n} click' : '{n} clicks', { n: signed(n) })
 
 export function runMessage(result: RunOutcome, previous: View, current: View) {
   const site = current.servers.find(s => s.id === result.server) ?? previous.servers.find(s => s.id === result.server)
@@ -157,6 +161,7 @@ function counterMessage({ kind, amount }: CounterDelta) {
   }
 }
 
+// Earlier recordings only have prose for these actions.
 function counterAction(message: Message, name: string, unit: Message) {
   if (message.key !== '@join') return
   const action = message.args?.[0], source = message.args?.[1]
@@ -187,6 +192,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     card.logAt = at
     if (captioned) card.captioned = true
   }
+  const facts = current.boardReceipts?.filter(r => r.at > (previous.logCount ?? 0))
   const old = locations(previous)
   const leavingEncounter = previous.run?.phase === 'encounter-ice' &&
     (current.run?.phase !== 'encounter-ice' || current.run.ice !== previous.run.ice)
@@ -237,23 +243,41 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     if (moved && before) pulse(before, undefined, true)
     const a = before?.face
     const details: Message[] = []
+    const owners: { message: Message; at?: number; covered: boolean; reason: string }[] = []
+    const detail = (message: Message, reason: string, at?: number, covered = false) => {
+      details.push(message)
+      owners.push({ message, at, covered, reason })
+    }
+    const slot = (kind: 'rez' | 'derez' | 'move' | 'boost' | 'flip') =>
+      facts?.findLast(r => r.kind === kind && r.uid === uid)?.at
+    const install = moved && events.findLast(e => e.kind === 'install' && !e.offset && e.uid === uid)
+    const swap = moved && events.findLast(e => e.kind === 'iceSwap' && (e.first === uid || e.second === uid))
+    const movedAt = (install && install.at) || (swap && swap.at) || slot('move')
+    const entered = moved && events.findLast(e => (e.kind === 'score' || e.kind === 'steal' || e.kind === 'addToScore' || e.kind === 'play') && e.uid === uid)
+    const initial = (entered && entered.at) || slot('rez') || movedAt
     let strength: StrengthChange | undefined
     if (moved && !host && site) {
       const destination = serverName(site.label)
-      details.push(before?.site ? join([msg('Moved to'), destination], ' ') : join([msg('Installed'), destination]))
+      detail(before?.site ? join([msg('Moved to'), destination], ' ') : join([msg('Installed'), destination]),
+        'relocation', movedAt, !!install && install.kind === 'install' && !install.id)
     }
     if (host && host.uid !== before?.host?.uid) {
       const name = title(host)
-      details.push(msg('Hosted on {0}', name ? cardName(name) : msg('facedown card')))
+      detail(msg('Hosted on {0}', name ? cardName(name) : msg('facedown card')), 'hosting', movedAt)
     }
-    if (face.rezzed && !a?.rezzed) details.push(msg('Rezzed'))
+    if (face.rezzed && !a?.rezzed) detail(msg('Rezzed'), 'power state', slot('rez'), true)
     if (a && !moved) {
-      if (a.rezzed && !face.rezzed) details.push(msg('Derezzed'))
-      else if ((a.face ?? 0) !== (face.face ?? 0)) details.push(msg('Flipped'))
+      if (a.rezzed && !face.rezzed) detail(msg('Derezzed'), 'power state', slot('derez'), true)
+      else if ((a.face ?? 0) !== (face.face ?? 0)) detail(msg('Flipped'), 'face change', slot('flip'), true)
       else if (a.rezzed === face.rezzed && (a.id !== face.id || a.facedown !== face.facedown))
-        details.push(msg(!face.id || face.facedown ? 'Facedown' : 'Faceup'))
+        detail(msg(!face.id || face.facedown ? 'Facedown' : 'Faceup'), 'visibility', slot('flip'))
       if (a.strength !== undefined && face.strength !== undefined && a.strength !== face.strength) {
-        details.push(msg('{0} strength', signed(face.strength - a.strength)))
+        const finish = leavingEncounter && face.strength < a.strength
+          ? changes.findLast(c => c.break?.full && c.break.source.uid === uid) : undefined
+        const boost = face.strength > a.strength ? slot('boost') : undefined
+        const counter = facts?.filter(r => r.kind === 'counter' && r.uid === uid)
+        const owner = boost ?? finish?.logAt ?? (counter?.length === 1 ? counter[0].at : undefined)
+        detail(msg('{0} strength', signed(face.strength - a.strength)), 'strength modifier', owner)
         // A breaker activation has its own step-by-step roll. Expiring
         // temporary modifiers as we pass the ice isn't another activation.
         if (!host && !leavingEncounter && uid !== boosted && a.id && a.id === face.id &&
@@ -261,15 +285,32 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
           strength = { from: a.strength, to: face.strength }
       }
       if (site && a.advancement !== undefined && face.advancement !== undefined && a.advancement !== face.advancement)
-        details.push(msg('Needs {0} advancements', face.advancement))
+        detail(msg('Needs {0} advancements', face.advancement), 'advancement requirement')
       if (face.iceTypes && a.iceTypes && differs(a.iceTypes, face.iceTypes))
-        details.push(face.iceTypes.length ? join(face.iceTypes.map(type => msg(type)), ' / ') : msg('Ice types removed'))
+        detail(face.iceTypes.length ? join(face.iceTypes.map(type => msg(type)), ' / ') : msg('Ice types removed'), 'ice types')
     }
     // Counters normally clear on leaving play. Don't describe that reset
     // as an activation or a payment by the former card.
     const counters = counterDeltas(area === before?.area ? a : undefined, face)
-    for (const delta of counters)
-      if (delta.kind !== 'credit' || !current.resources) details.push(counterMessage(delta))
+    for (const delta of counters) {
+      if (delta.kind === 'credit' && current.resources) continue
+      // Net counter motion is useful on the board. The transcript keeps
+      // separate changes even on two identical copies or repeated use of one.
+      const receipts = facts?.flatMap(r => r.kind === 'counter' && r.uid === uid && r.counter === delta.kind ? [r] : [])
+      if (receipts?.length && receipts.reduce((n, r) => n + r.amount, 0) === delta.amount) {
+        details.push(counterMessage(delta))
+        for (const r of receipts) owners.push({
+          message: counterMessage({ kind: r.counter, amount: r.amount }), at: r.at,
+          covered: r.counter !== 'advancement' &&
+            !events.some(e => e.kind === 'run' && e.break?.source.uid === uid && e.at === r.at),
+          reason: 'counter',
+        })
+      } else {
+        const purge = delta.kind === 'virus' && events.find(e => e.kind === 'purge' &&
+          e.removed?.some(c => c.uid === uid && c.amount === -delta.amount))
+        detail(counterMessage(delta), 'counter', (purge && purge.at) || (delta.amount > 0 ? initial : undefined))
+      }
+    }
     const subsChanged = a?.subs?.length !== face.subs?.length || face.subs?.some((s, i) => {
       const t = a?.subs?.[i]
       return s.label !== t?.label || s.broken !== t.broken || s.fired !== t.fired
@@ -281,8 +322,12 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       ? subroutineChange(a, face, expiring)
       : undefined
     if (edit) {
-      details.push(edit.captionMessage)
-      if (edit.repeatedMessage) details.push(edit.repeatedMessage)
+      const source = a?.hosted?.find(f => f.suppressesHost) ?? face.hosted?.find(f => f.suppressesHost)
+      const suppression = source && events.find(e => (e.kind === 'install' || e.kind === 'trash') && e.uid === source.uid)
+      const removed = facts?.filter(r => r.kind === 'counter' && r.uid === uid && r.amount === -edit.removed.length)
+      const at = suppression?.at ?? (removed?.length === 1 ? removed[0].at : undefined)
+      detail(edit.captionMessage, 'subroutine changes', at)
+      if (edit.repeatedMessage) detail(edit.repeatedMessage, 'subroutine changes', at)
     }
     const suppressionChanged = !moved && !host && !!a?.suppressed !== !!face.suppressed
     if (moved || details.length || subsChanged || counters.length || suppressionChanged) {
@@ -297,22 +342,44 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
       const remaining = swept ? counters.filter(d => d.kind !== 'virus') : counters
       const label = details.length ? join([name, ...details]) : undefined
       const card = pulse(spot, edit?.source && label ? join([cardName(edit.source), label], ' → ') : label, moved, remaining)
-      // Board deltas can span several log entries. Link an install by its
-      // public slot, and named actions only when the match is unambiguous.
-      if (moved) {
+      if (current.receipts && owners.length) {
+        const groups = new Map<number | string, typeof owners>()
+        for (const item of owners) {
+          const key = item.at ?? item.reason
+          const group = groups.get(key) ?? []
+          group.push(item)
+          groups.set(key, group)
+        }
+        const assign = (row: BoardChange, group: typeof owners) => {
+          const { at, reason } = group[0]
+          if (at === undefined) row.standalone = reason
+          else {
+            row.logAt = at
+            if (group.every(item => item.covered)) row.captioned = true
+          }
+          return row
+        }
+        if (groups.size === 1) assign(card, owners)
+        else card.parts = [...groups.values()].map(group => {
+          const text = join([name, ...group.map(item => item.message)])
+          const part = assign({ side, target: 'card', uid: spot.surface, ...labeled(text) }, group)
+          if (group.some(item => item.reason === 'counter')) part.advanceFrom = card.advanceFrom
+          return part
+        })
+      } else if (!current.receipts && moved) {
         const install = events.find(e => e.kind === 'install' && !e.offset && e.uid === uid)
         if (install) {
           card.logAt = install.at
           if (!known && !host && details.length === 1) card.captioned = true
         }
-      } else if (known && !!a?.rezzed !== !!face.rezzed) {
+      } else if (!current.receipts && known && !!a?.rezzed !== !!face.rezzed) {
         const key = face.rezzed ? 'Corp rezzes {card} for {credits}' : 'Corp derezzes {card}'
         card.logAt = unique(line => {
           const head = line.message.key === '@join' ? line.message.args?.[0] : line.message
           return typeof head === 'object' && head.key === key && mentionsCard(head, known)
         })
         if (card.logAt && details.length === 1) card.captioned = true
-      } else if (card.advanceFrom) {
+      } else if (!current.receipts && card.advanceFrom) {
         const amount = counters.find(c => c.kind === 'advancement')!.amount
         const via = card.advanceFrom !== 'pool' && card.advanceFrom.id && cards[card.advanceFrom.id]?.title
         const unit = L.counter(amount, 'advancement')
@@ -324,7 +391,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
           return action?.key === 'Corp places {counter} on a facedown card' ||
             action?.key === 'Corp places {counter} on {card}' && !!known && mentionsCard(action, known)
         }))
-      } else if (known && counters.length === 1) {
+      } else if (!current.receipts && known && counters.length === 1) {
         const { kind, amount } = counters[0]
         if (kind === 'power' || kind === 'virus' || kind === 'agenda') {
           const unit = L.counter(Math.abs(amount), kind)
@@ -338,7 +405,7 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
           }), details.length === 1)
         }
       }
-      if (known && a?.strength !== face.strength) {
+      if (!current.receipts && known && a?.strength !== face.strength) {
         const boost = events.findLast(e => e.kind === 'run' && e.boost?.source === uid)
         const caption = boost && current.logCount !== undefined && lines[boost.at - current.logCount + lines.length - 1]
         if (boost && caption && caption.kind === 'economy' && mentionsCard(caption.message, known))
@@ -368,7 +435,9 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     // Identification is once per turn, even if the same central was
     // marked last turn and the intervening clear wasn't displayed.
     if (site.marked && (!a?.marked || previous.turn !== current.turn || previous.active !== current.active)) {
-      changes.push({ side: 'runner', target: 'mark', server: site.id, ...labeled(msg('Marked {0}', serverName(site.label))) })
+      const at = facts?.findLast(r => r.kind === 'mark' && r.server === site.id)?.at
+      changes.push({ side: 'runner', target: 'mark', server: site.id, ...labeled(msg('Marked {0}', serverName(site.label))),
+        ...(at ? { logAt: at, captioned: true } : { standalone: 'mark' }) })
     }
     // Compare only surviving ice; installing or removing inner ice shifts
     // indices without swapping the surviving pieces.
@@ -377,7 +446,10 @@ function cardChanges(previous: View, current: View, changes: BoardChange[], now:
     const kept = site.ice.filter(f => protects(old.get(f.uid)))
     const swapped = kept.filter((f, i) => f.uid !== was[i]?.uid)
     if (swapped.length) {
-      changes.push({ side: 'corp', target: 'server', server: site.id, ...labeled(msg('Ice reordered · {0}', serverName(site.label))) })
+      const swap = events.findLast(e => e.kind === 'iceSwap' && swapped.length === 2 &&
+        swapped.every(f => f.uid === e.first || f.uid === e.second))
+      changes.push({ side: 'corp', target: 'server', server: site.id, ...labeled(msg('Ice reordered · {0}', serverName(site.label))),
+        ...(swap ? { logAt: swap.at, captioned: true } : { standalone: 'ice order' }) })
       for (const f of swapped) changes.push({ side: 'corp', target: 'card', uid: f.uid })
     }
   }
@@ -499,6 +571,10 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
           play.destination = destination
           play.target = destination
           plays.delete(uid)
+        } else if (current.receipts) {
+          const anchor = current.boardReceipts?.findLast(r => r.kind === 'resolve' && r.uid === uid)
+          changes.push({ side, target: destination, uid, ...labeled(print(id)), destination,
+            ...(anchor && { logAt: anchor.at }) })
         } else {
           // A paused play can resolve silently after its final instruction.
           // Only follow an explicit source clause in this decision, never
@@ -599,11 +675,37 @@ function resolvedChanges(previous: View, current: View, changes: BoardChange[], 
     }
     // Silent movements share the previous ordinal but have no caption of
     // their own. Only link details to a line this event actually emitted.
-    if (!event.offset) for (let i = first; i < changes.length; i++) {
-      if (changes[i].label) changes[i].logAt = event.at
+    for (let i = first; i < changes.length; i++) {
+      const change = changes[i]
+      if (!change.label) continue
+      if (!event.offset) change.logAt = event.at
+      else if (!change.logAt && current.receipts) {
+        // A reveal records the copy entering the hand, independently of
+        // whether the viewer was allowed to see its new hand handle.
+        if (event.kind === 'transfer' && event.revealed) {
+          change.logAt = current.boardReceipts?.find(r => r.kind === 'transfer' && r.side === side &&
+            r.eventAt === event.at && r.offset === event.offset)?.at
+        }
+        if (event.kind === 'return') change.logAt = current.boardReceipts?.find(r =>
+          r.kind === 'move' && r.uid === event.uid && r.at > (previous.logCount ?? 0))?.at
+        if (!change.logAt) change.standalone = 'silent ' + event.kind
+      }
     }
   }
   return { toHand, toDeck, boosted, events }
+}
+
+// A limit can also change with the passage of time or several simultaneous
+// modifiers. Only a single recorded change on the contributing slot owns it.
+function modifierOwner(uid: string, events: BoardEvent[], current: View, previous: View) {
+  const change = events.filter(e => !e.offset && (
+    ((e.kind === 'trash' || e.kind === 'install' || e.kind === 'return' || e.kind === 'remove' ||
+      e.kind === 'addToScore' || e.kind === 'score' || e.kind === 'steal' || e.kind === 'forfeit') && e.uid === uid) ||
+    (e.kind === 'damage' && e.type === 'core' && e.sourceUid === uid)))
+  if (change.length === 1) return change[0].at
+  const facts = current.boardReceipts?.filter(r => (r.kind === 'counter' || r.kind === 'rez' || r.kind === 'derez') &&
+    r.uid === uid && r.at > (previous.logCount ?? 0))
+  if (facts?.length === 1) return facts[0].at
 }
 
 function handLimitFeedback(previous: View, current: View, side: Side, events: BoardEvent[]): BoardChange {
@@ -658,7 +760,7 @@ function clickFeedback(previous: View, current: View, side: Side, nextTurn: bool
     // A skipped decision can have the right net delta by coincidence.
     // Show a card route only for a continuous history of this balance.
     if (complete && count === to) {
-      const label = join(steps.map(c => withSource(clicks(c.amount), c.source?.id)), ' → ')
+      const label = join(steps.map(c => withSource(clickAmount(c.amount), c.source?.id)), ' → ')
       const short = msg('{0} clicks', steps.map(c => signed(c.amount)).join(' → '))
       return { side, target: 'clicks', clicks: { from: start, to, effects: steps }, ...labeled(label), ...compact(short) }
     }
@@ -671,7 +773,7 @@ function clickFeedback(previous: View, current: View, side: Side, nextTurn: bool
   const delta = to - from
   const routine = delta === -1 && previous.phase === 'action' && previous.active === side
   return { side, target: 'clicks', clicks: { from, to },
-    ...(!routine && labeled(clicks(delta))) }
+    ...(!routine && labeled(clickAmount(delta))) }
 }
 
 export function boardChanges(previous: View, current: View): BoardChange[] {
@@ -686,9 +788,28 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
   for (const side of sides) {
     const before = previous[side]
     const after = current[side]
-    const pulse = (target: Target, message?: Message) => changes.push({ side, target, ...(message && labeled(message)) })
+    const pulse = (target: Target, message?: Message) => changes.push({
+      side, target, ...(message && { ...labeled(message), standalone: target + ' balance' }),
+    })
     const clicks = clickFeedback(previous, current, side, nextTurn)
-    if (clicks?.label && clicks.clicks && (clicks.clicks.effects?.length ?? 1) === 1) {
+    if (current.receipts && clicks?.label) {
+      const facts = current.boardReceipts?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
+        r.side === side && r.at > (previous.logCount ?? 0) ? [r] : [])
+      if (clicks.clicks && facts?.length && facts.reduce((sum, r) => sum + r.amount, 0) === clicks.clicks.to - clicks.clicks.from) {
+        // A Double and an ability it triggers can both change the click
+        // balance. Preserve each caption even with just one path on the mat.
+        if (facts.length === 1) {
+          clicks.logAt = facts[0].at
+          if (facts[0].kind === 'clicks') clicks.captioned = true
+        } else clicks.parts = facts.map(f => ({
+          side, target: 'clicks', ...labeled(clickAmount(f.amount)), logAt: f.at, captioned: f.kind === 'clicks',
+        }))
+      } else if (nextTurn && !clicks.clicks) {
+        const turn = lines.findLastIndex(l => l.turn === current.turn && l.side === side)
+        if (turn >= 0 && current.logCount) clicks.logAt = current.logCount - lines.length + turn + 1
+        else clicks.standalone = 'click refresh'
+      } else clicks.standalone = 'click balance'
+    } else if (clicks?.label && clicks.clicks && (clicks.clicks.effects?.length ?? 1) === 1) {
       const { from, to, effects } = clicks.clicks
       const source = effects?.[0].source
       const delta = to - from
@@ -709,7 +830,16 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
     const deck = after.deck - before.deck
     if (hand) pulse('hand', hand > toHand[side] ? msg('{0} {1}', msg(side === 'corp' ? 'HQ' : 'Grip'), signed(hand)) : undefined)
     if (deck) pulse('deck', deck > toDeck[side] ? msg('{0} {1}', msg(side === 'corp' ? 'R&D' : 'Stack'), signed(deck)) : undefined)
-    if (before.handSize !== after.handSize) changes.push(handLimitFeedback(previous, current, side, events))
+    if (before.handSize !== after.handSize) {
+      const limit = handLimitFeedback(previous, current, side, events)
+      const uid = limit.handLimit?.source?.uid
+      const core = events.filter(e => e.kind === 'damage' && e.type === 'core' &&
+        side === 'runner' && e.amount === before.handSize - after.handSize)
+      if (core.length === 1 && !before.handSizeSources?.length && !after.handSizeSources?.length) limit.logAt = core[0].at
+      else if (uid) limit.logAt = modifierOwner(uid, events, current, previous)
+      if (!limit.logAt) limit.standalone = 'hand limit'
+      changes.push(limit)
+    }
     let points = after.points - before.points
     const scores = changes.filter((c): c is BoardChange & { label: string } =>
       c.side === side && c.target === 'score' && !!c.label)
@@ -731,8 +861,18 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       // Losing a console can fill the last unit, or put the rig over its
       // limit and force a trash. Only the first case just ran out of room.
       const filled = from < oldLimit && to === limit && limit > 0
-      changes.push({ side, target: 'memory', memory: { from, to, oldLimit, limit, filled },
-        ...(oldLimit !== limit && labeled(msg('Memory limit {0}', limit))) })
+      const memory: BoardChange = { side, target: 'memory', memory: { from, to, oldLimit, limit, filled } }
+      if (oldLimit !== limit) {
+        Object.assign(memory, labeled(msg('Memory limit {0}', limit)))
+        const delta = new Map<string, number>()
+        for (const m of before.memorySources ?? []) delta.set(m.uid, -m.amount)
+        for (const m of after.memorySources ?? []) delta.set(m.uid, (delta.get(m.uid) ?? 0) + m.amount)
+        const changed = [...delta].filter(([, amount]) => amount)
+        if (changed.length === 1 && changed[0][1] === limit - oldLimit)
+          memory.logAt = modifierOwner(changed[0][0], events, current, previous)
+        if (!memory.logAt) memory.standalone = 'memory limit'
+      }
+      changes.push(memory)
     }
   }
   if (nextTurn) changes.push({ side: current.active, target: 'turn' })
@@ -744,6 +884,6 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
   }
   if (differs(previous.mission?.progress, current.mission?.progress) ||
       differs(previous.mission?.targets, current.mission?.targets))
-    changes.push({ side: current.side, target: 'mission', ...labeled(msg('Objective updated')) })
+    changes.push({ side: current.side, target: 'mission', ...labeled(msg('Objective updated')), standalone: 'mission' })
   return changes
 }

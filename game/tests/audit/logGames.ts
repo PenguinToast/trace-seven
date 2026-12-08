@@ -1,0 +1,184 @@
+// Run against real consecutive decisions. Rule fixtures may edit balances
+// directly or skip projections, so only this pass requires complete ledgers.
+import assert from 'node:assert/strict'
+import { choose, type Memory } from '../../ai.ts'
+import { worlds2026 } from '../../bench/worlds2026.ts'
+import { Match } from '../../engine.ts'
+import { canPair, library } from '../../lists.ts'
+import { boardEvents, logWindow, newLogMessages } from '../../logEvents.ts'
+import { policyRoll } from '../../policyRoll.ts'
+import type { BoardDetail, BoardEvent, ResourceChange, View } from '../../types.ts'
+import { groupBreakLog, logRows, replayBreaks, type BreakLog } from '../../ui/table/breakLog.ts'
+import { summarizeChanges, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { logReceipts } from '../../ui/table/logReceipts.ts'
+import { checkOwners, ledger } from './receiptChecks.ts'
+
+const decks = { ...library, ...worlds2026().decks }
+const corp = Object.keys(decks).filter(id => decks[id].side === 'corp')
+const runner = Object.keys(decks).filter(id => decks[id].side === 'runner')
+const played = new Set<string>()
+const viewers = ['corp', 'runner', 'spectator', 'omni'] as const
+const coverage = new Map(viewers.map(viewer => [viewer, {
+  events: new Set<BoardEvent['kind']>(), resources: new Set<ResourceChange['kind']>(), facts: new Set<BoardDetail['kind']>(),
+}]))
+let decisions = 0, details = 0, breaks = 0
+
+function inspections(rows: ChangeRow[]) {
+  return rows.flatMap(r => [
+    ...(r.faces?.map(f => 'face ' + f.uid) ?? []),
+    ...(r.revealed?.map(id => 'reveal ' + id) ?? []),
+    ...(r.award ? ['award ' + r.award.id] : []),
+    ...(r.destination ? [r.side + ' ' + r.destination + ' ' + r.label] : []),
+  ]).sort()
+}
+
+function checkDisplay(view: View, batch: ChangeStep, lines: ReturnType<typeof logWindow>) {
+  const display = { ...batch, rows: logRows(batch) }
+  const receipts = logReceipts(lines, view.logCount, [display])
+  const rendered = [...receipts.values()].flat()
+  const shown = rendered.flatMap(receipt => receipt.rows)
+  const expected = batch.rows.flatMap(row => row.captioned ? [] : row.deltas)
+  const actual = shown.flatMap(row => row.deltas)
+  // Subtotals collapse individual activations in the display only. Their
+  // raw owners and amounts were already checked against the engine.
+  const grouped = new Map<number, number>()
+  for (const row of display.rows) for (const activation of row.activations ?? [])
+    grouped.set(activation.at, row.logAt!)
+  for (const group of batch.breaks ?? []) {
+    // Hidden activations cannot have any visible rows of their own.
+    for (let at = group.first; at < group.last; at++) assert.ok(!receipts.has(at))
+    const paid = group.replaced.flatMap(row => row.deltas.filter(d => d.reason === 'paid'))
+    for (const d of paid) if (typeof d.owner === 'number') grouped.set(d.owner, group.last)
+    const total = paid.reduce((n, d) => n - d.amount, 0)
+    assert.ok(group.caption.raw.endsWith(' · ' + total + '₡'), 'Wrong break total ' + group.caption.raw)
+    assert.ok(group.details.every(row => row.logAt === group.last && shown.includes(row)))
+    // A purely pool-funded break quotes the entire price in the headline.
+    if (paid.every(d => d.kind === 'credits') && !group.details.some(r => r.deltas.length)) actual.push(...paid)
+  }
+  assert.deepEqual(ledger(actual, grouped), ledger(expected, grouped), 'Lost or duplicated detail after grouping')
+  assert.deepEqual(inspections(shown), inspections(batch.rows), 'Lost or duplicated card detail')
+  assert.deepEqual(rendered.flatMap(r => r.cascades?.map(c => c.seq) ?? []).sort(),
+    batch.cascades?.map(c => c.seq).sort() ?? [], 'Lost or duplicated ice resolution')
+  for (const [at, groups] of receipts) for (const group of groups) {
+    for (const row of group.rows) assert.equal(row.logAt ?? row.drawAt, group.standalone ? undefined : at)
+    for (const cascade of group.cascades ?? []) assert.equal(cascade.owner, at)
+  }
+  // A clipped parent must hide its details, never move them onto a neighbor.
+  const offset = Math.max(0, lines.length - 12)
+  if (offset) {
+    const compact = logReceipts(lines.slice(offset), view.logCount, [display])
+    for (const [at, group] of receipts) if (at > offset) assert.deepEqual(compact.get(at - offset), group)
+    for (const at of compact.keys()) assert.ok(receipts.has(at + offset))
+  }
+}
+
+function game(c: string, r: string, index: number) {
+  const seed = 'receipts/' + c + '/' + r + '/' + index
+  const g = new Match(seed, decks[c], decks[r], undefined, undefined, true)
+  const memory: Record<'corp' | 'runner', Memory> = { corp: {}, runner: {} }
+  let previous = g.frame()
+  const lines = new Map(viewers.map(v => [v, logWindow(previous[v]!).slice()]))
+  const tape = [previous.omni!], summaries: BreakLog[] = []
+  for (let step = 1; !g.winner; step++) {
+    assert.ok(step <= 2200, 'Stalled game ' + seed)
+    const side = g.actingSeat, turn = previous[side]
+    const opponent = decks[side === 'corp' ? r : c]
+    const key = choose(turn, 'hard', memory[side], opponent.cards, true, policyRoll(seed, turn))
+    g.apply(side, key)
+    const frame = g.frame()
+    for (const viewer of viewers) {
+      const view = frame[viewer]!
+      const prior = previous[viewer]!
+      const before = prior.side === view.side ? prior : { ...prior, side: view.side }
+      try {
+        const added = newLogMessages(before, view)
+        const all = lines.get(viewer)!
+        all.push(...added)
+        assert.equal(all.length, view.logCount)
+        const { rows } = summarizeChanges(before, view)
+        checkOwners(viewer, view, rows)
+        assert.ok(!rows.some(r => r.inferred), 'Unrecorded pool, tag or bad publicity change')
+        const grouped = groupBreakLog(before, view, added, rows)
+        const cascades = view.cascades?.filter(c => c.complete)
+        if (rows.length || cascades?.length) checkDisplay(view, {
+          mode: viewer === 'omni' ? 'replay' : 'live', step, turn: view.turn, rows, cascades,
+          logCount: view.logCount, newLines: added.length, breaks: grouped,
+        }, all)
+        details += rows.length
+        const { events, resources, facts } = coverage.get(viewer)!
+        for (const d of view.resources ?? []) {
+          assert.notEqual(d.owner, 'legacy', 'New game used a legacy resource')
+          resources.add(d.kind)
+        }
+        for (const e of boardEvents(before, view)) events.add(e.kind)
+        for (const fact of view.boardReceipts ?? []) {
+          facts.add(fact.kind)
+          if (!('uid' in fact)) continue
+          // Compare against real private handles. A spectator's projected
+          // hand has placeholders and cannot catch an accidental leak.
+          for (const side of ['corp', 'runner'] as const) {
+            assert.ok(!g[side].deck.some(p => p.uid === fact.uid), 'Detail exposed a deck handle')
+            if (viewer !== 'omni' && viewer !== side)
+              assert.ok(!g[side].hand.some(p => p.uid === fact.uid), 'Detail exposed an opposing hand handle')
+          }
+        }
+        if (viewer === 'omni') {
+          tape.push(view)
+          summaries.push(...grouped)
+          breaks += grouped.length
+        }
+      } catch (error) {
+        throw new Error([seed, 'step ' + step, viewer, turn.actions.find(a => a.key === key)?.label,
+          ...view.log.slice(-4)].join(' · '), { cause: error })
+      }
+    }
+    decisions++
+    previous = frame
+  }
+  // Seek backwards from the final position so cached summaries also see
+  // the original viewer changes, clipped windows and multiple encounters.
+  for (const index of [tape.length - 1, Math.floor(tape.length / 2)]) {
+    const end = tape[index].logCount!
+    const earlier = replayBreaks(tape, index, end).reverse().flatMap(b => b.breaks ?? [])
+    assert.deepEqual(earlier, summaries.filter(b => b.last <= tape[index - 1].logCount!))
+  }
+  played.add(c)
+  played.add(r)
+}
+
+// Preserve the two original seeded rounds. Rotate opponents within each
+// compatible pool, then deal any new Corp lists the stride missed.
+let games = 0
+for (let round = 0; round < 2; round++) {
+  let constructed = 0
+  for (const r of runner) {
+    const pool = corp.filter(c => canPair(decks[c], decks[r]))
+    const c = pool.length === 1 ? pool[0] : pool[((constructed++ + round * runner.length) * 37 + round * 7) % pool.length]
+    game(c, r, games++)
+  }
+}
+for (const c of corp) if (!played.has(c)) game(c, runner.find(r => canPair(decks[c], decks[r]))!, games++)
+assert.equal(played.size, Object.keys(decks).length)
+// These lists are exhaustive at compile time and exercised at runtime.
+// Keep events and board details distinct even when they share a name.
+const eventKinds: Record<BoardEvent['kind'], true> = {
+  recover: true, transfer: true, prevent: true, psi: true, trace: true, play: true, resolve: true,
+  forfeit: true, remove: true, score: true, steal: true, addToScore: true, discard: true, mulligan: true,
+  reveal: true, aside: true, shuffle: true, purge: true, iceSwap: true, run: true, successfulRun: true,
+  damage: true, draw: true, trash: true, sabotage: true, install: true, return: true,
+}
+const detailKinds: Record<BoardDetail['kind'], true> = {
+  boost: true, clicks: true, clickCost: true, counter: true, derez: true, flip: true, mark: true,
+  move: true, resolve: true, rez: true, transfer: true,
+}
+const resourceKinds: Record<ResourceChange['kind'], true> = {
+  credits: true, storedCredits: true, runCredits: true, badPub: true, tags: true,
+}
+for (const [viewer, { events, resources, facts }] of coverage) {
+  assert.deepEqual(events, new Set(Object.keys(eventKinds)), viewer + ' event coverage')
+  assert.deepEqual(resources, new Set(Object.keys(resourceKinds)), viewer + ' resource coverage')
+  assert.deepEqual(facts, new Set(Object.keys(detailKinds)), viewer + ' board detail coverage')
+}
+console.log({ games, decks: played.size, decisions, projections: decisions * viewers.length, details, breaks,
+  boardEvents: Object.keys(eventKinds).length, boardDetails: Object.keys(detailKinds).length,
+  resources: Object.keys(resourceKinds).length })

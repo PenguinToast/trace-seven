@@ -19,6 +19,19 @@ function slot(message: Message | undefined, name: string | number) {
   return typeof value === 'object' ? value : undefined
 }
 
+// Subtotals are a display projection. Keep all individual account debits
+// and action ordinals intact in the source rows and in the replay.
+function subtotal(paid: ChangeRow['deltas']) {
+  const result: ChangeRow['deltas'] = []
+  for (const debit of paid) {
+    const previous = result.at(-1)
+    if (previous && previous.kind === debit.kind && previous.bankUid === debit.bankUid &&
+        previous.bank === debit.bank && previous.sourceId === debit.sourceId) previous.amount += debit.amount
+    else result.push({ ...debit })
+  }
+  return result
+}
+
 // Board events identify the pieces and targets, but skip ordinary log lines.
 // Require a continuous series of priced activations in this decision and
 // reconcile it with the actual payment before replacing any of the lines.
@@ -46,6 +59,7 @@ export function groupBreakLog(previous: View, current: View, lines: StructuredLo
   const banks = new Map<string, number>()
   for (const d of paid) if (d.bank) banks.set(d.bank, (banks.get(d.bank) ?? 0) - d.amount)
   function withdrawal(n: number) {
+    if (current.receipts) return paid.some(d => d.fundingAt === n)
     const entry = at(n)
     if (entry?.kind !== 'economy' || entry.message.key !== 'Spent {credits} from {card}') return false
     const name = slot(entry.message, 'card')?.args?.[0]
@@ -80,15 +94,32 @@ export function groupBreakLog(previous: View, current: View, lines: StructuredLo
   if (from !== undefined && to !== undefined)
     add(joinMessages([msg('Strength {0}', msg('{0} → {1}', from, to)), msg('{0}₡', strength)]))
   add(joinMessages([msg('Break {0}', hit.indices.map(i => '#' + (i + 1)).join(', ')), msg('{0}₡', breaks)]))
-  if (payments.length && paymentReceipt({ ...payments[0], deltas: paid })) add(cardName(name), paid)
+  if (payments.length && paymentReceipt({ ...payments[0], deltas: paid })) add(cardName(name), subtotal(paid))
   const caption = line('runner', 'ice', msg('{0} fully breaks {1}', cardName(name), cardName(cards[ice.id].title)),
     amount('credits', msg('{0}₡', total)))
   return [{ first, last, caption, original: lines.slice(first - 1 - end + lines.length, last - end + lines.length), replaced, details }]
 }
 
+// A reaction can interrupt a shortcut. Keep the individual owners for
+// audit and animation, subtotal only consecutive breaks in presentation.
+function consecutiveBreaks(rows: ChangeRow[]) {
+  const result: ChangeRow[] = []
+  for (const row of rows) {
+    const prior = result.at(-1)
+    if (row.activations && prior?.activations && prior.deltas[0].activation === 'break' &&
+        row.deltas[0].activation === 'break' && row.logAt === prior.logAt! + 1) {
+      result[result.length - 1] = {
+        ...row, activations: [...prior.activations, ...row.activations],
+        deltas: subtotal([...prior.deltas, ...row.deltas]),
+      }
+    } else result.push(row)
+  }
+  return result
+}
+
 // Leave the original rows intact for animations, announcements and balances.
 export function logRows(batch: ChangeStep) {
-  if (!batch.breaks?.length) return batch.rows
+  if (!batch.breaks?.length) return consecutiveBreaks(batch.rows)
   const removed = new Set(batch.breaks.flatMap(b => b.replaced))
   return [...batch.rows.filter(row => !removed.has(row)), ...batch.breaks.flatMap(b => b.details)]
 }

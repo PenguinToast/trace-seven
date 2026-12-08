@@ -6,6 +6,10 @@ PostgreSQL keeps one history for watching, resuming and rewinding a match. The o
 
 New finished views carry an optional `winCondition` code alongside the recorded `reason` caption. Playback keeps the original wording. Progression and match controls use the code, and [the result reader](outcomes.ts) recognizes captions from older recordings. Resource receipts identify a single source card only when the viewer can already see its name. Older receipts without this ID remain separate from card destinations. The log stores structured events. The browser renders them in the selected language. A spelling flag preserves historical English variants when needed.
 
+A new board with `receipts` links resource changes, board effects and fired ice instructions to the viewer’s own transcript. For example, two identical payments can belong to different actions. Playback cannot reconstruct that distinction from the balances alone. A number identifies a visible entry, while a separate resource change records why it has no parent. Private lines never advance another viewer’s count. Recovery reads the links from these same boards.
+
+The browser decides which entries to combine, how to label subtotals and which details to expand. These choices stay out of recordings. Older v3 boards without the links still use the earlier display rules and need no migration.
+
 | Layer | Contents | Used for |
 | --- | --- | --- |
 | PostgreSQL `matches.data` | Seats, decks, seed, scenario, current head and branch, result, recovery build ID, sharing grants and replay links | Finding a match, authorizing access and setting up recovery |

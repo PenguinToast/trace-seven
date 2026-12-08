@@ -31,6 +31,22 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Match log ownership checks
+
+Run `npm run audit:log` in `game/` to play two deterministic rounds with every Runner deck from the library and Worlds lists. The audit rotates compatible opponents and deals extra games for any Corp lists it missed. The production image build runs the same command. A failure names the deal, step and perspective.
+
+- [Complete games](tests/audit/logGames.ts) check the Corp, Runner, spectator and omniscient projections after every decision. Each perspective must exercise every board event, board detail and resource kind. The audit reconciles balances and payment sources, checks private draws, compares compact and full log placement, and seeks backward through each omniscient replay to verify break summaries.
+- [Rules tests](tests/auditGameplay.ts) run the [ownership checks](tests/audit/receiptChecks.ts) on each projection they exercise during `npm test` and `npm run build`. These tests can deliberately skip steps and edit balances. An inferred difference must stay separate. Fresh consecutive positions in the full-game audit must account for the entire pool, tag and bad publicity change.
+- [Payment cases](tests/engine/resourceChanges.test.ts) assert specific parents for identical costs, split funding, interrupts, hidden access and separate refunds. [Log cases](tests/ui/logReceipts.test.ts) pin the corresponding player-visible grouping. Add a focused case when a new interaction can attach a valid amount to the wrong action.
+
+### Ownership results · December 8, 2026
+
+- All 174 decks played across 176 games. Checked 44,182 decisions, 176,728 projections and 231,290 detail rows, including 613 grouped breaks in omniscient playback. Each perspective exercised all 27 board events, 11 board detail kinds and 5 resource kinds. This measures category coverage. Individual combinations still need rules cases.
+- All four [release 183 matches](tests/server/priorOutcomes.test.ts) reproduced the original choices and board facts over 440 cold restores. The restored links also matched uninterrupted play.
+- Five walkthroughs passed all 68 responsive configurations each in Chromium and WebKit, including short landscape phones, every iPhone Duo layout, both mixed-input modes and the opponent preview on the 45 layouts with a hidden log. Checked live interaction and search, automatic, interrupted and manual breaks, signed-in replay with split payments, repeated Tithe and Nico effects, bank transfers, operation cleanup and What’s new in English and all 12 translations.
+- Another 54 Chromium scenarios passed at 390×844, 568×320 and 1440×900 across payments, reactions and prevention. Browser checks used isolated builds during integration and emulated screens. No physical devices were tested.
+- The integrated checkout passed all 2,477 tests with disposable PostgreSQL, the staged-media build, type and language checks, and a second 68-layout run for the combined release notes. After restart, the server on port 4310 served the matching script and stylesheet hashes, game version, browser version and Clearer match details release.
+
 ## Ice breaks and match log audit · December 8, 2026
 
 - Compared the same game transcripts before and after at 390×844. Bukhgalter’s 4₡ break includes 2₡ of boosts and 2₡ for subroutines #1 and #2. The next entry shows the 2₡ gain. Marjanah’s 5₡ and Unity’s 2₡ breaks each use one entry. Also compared Anthill Excavation Contract, Pennyshaver and Hedge Fund with details open.

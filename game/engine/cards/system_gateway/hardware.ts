@@ -42,7 +42,7 @@ export const hardwareCards: Record<string, Definition> = {
     mod: { mu },
     on: { success: load(1) },
     abilities: click('Load 1 and take all credits', msg('Cash out'), function* (g, p) {
-      g.store(p, 1)
+      g.store(p, 1, 'click')
       yield* take(Infinity)(g, p)
     }),
   },

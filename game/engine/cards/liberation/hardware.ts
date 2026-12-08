@@ -266,7 +266,7 @@ const alarmClockOnEncounterConfirm = ask({ card: 'alarm_clock', choose: 'spend-c
   function* ({ g, p }, answer): Flow {
     if (answer) {
       g.changeClicks('runner', -2, p, 'included')
-      bypass(g, p, L.amount('clicks', L.clicks(2)))
+      bypass(g, p, L.amount('clicks', L.clicks(2)), { kind: 'clicks', side: 'runner', amount: -2 })
     }
   })
 

@@ -2,7 +2,7 @@ import type { Match as Game } from '../engine.ts'
 import type { Piece, PlayerState } from '../engine/api.ts'
 import type { Board } from '../engine/playbackDelta.ts'
 import type { Viewer } from '../engine/projection.ts'
-import type { Side } from '../types.ts'
+import type { Side, View } from '../types.ts'
 import type { Match } from './model.ts'
 import { sides, serverLabel } from '../engine/state.ts'
 import { restoreView } from '../engine/recordedMessages.ts'
@@ -103,6 +103,7 @@ function transcript(boards: Boards): Codec<Wire<typeof history>> {
         const board = restoreView({ ...structuredClone(source), actions: [] })
         Object.assign(h, {
           logMessages: board.logMessages, events: board.events ?? [], count: board.logCount,
+          boardReceipts: board.boardReceipts ?? [],
           previous: board.logCount, fatal: board.flatline, offset: offsets[h.viewer],
         })
       }
@@ -297,6 +298,13 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
     bindRun(game, links)
   }
   Object.assign(game, { cascades: cascades(links).read(events) })
+  // Like the transcript itself, these links live only on the observable
+  // boards. Restore each seat's own ordinals without replaying the action.
+  for (const viewer of Object.keys(boards) as Viewer[]) {
+    const board = boards[viewer] as Pick<View, 'resources' | 'cascades'>
+    if (board?.resources) game.resources.restoreOwners(viewer, board.resources)
+    if (board?.cascades) game.cascades.restoreOwners(viewer, board.cascades)
+  }
   bindCascade(game, links)
   // Both sides of these links now exist. A declaration may refer to an
   // enclosing encounter's boosts or the exact row that would end this run.

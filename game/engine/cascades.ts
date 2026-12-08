@@ -1,6 +1,6 @@
 import type { Cascade, CascadeEffect, CascadeRow, Side } from '../types.ts'
 import type { Piece, Run, Subroutine } from './api.ts'
-import { isVisible } from './projection.ts'
+import { isVisible, type Viewer } from './projection.ts'
 import { describeSub, EncounterRow, liveInstruction } from './encounterSubs.ts'
 
 // A cascade may outlive its ice or an instruction that disappeared. Keep
@@ -25,8 +25,10 @@ export class LiveCascadeRow implements CascadeRow {
 // refreshSubs keeps surviving objects even if a variable row changes index.
 // Keep those identities on the server. Only public labels and outcomes cross
 // the projection boundary, never the effects, break sources or hand cards.
+type LiveCascade = Omit<Cascade, 'owner'> & { owners?: Record<Viewer, number> }
+
 export class Resolution {
-  readonly view: Cascade
+  readonly view: LiveCascade
   private rows = new Map<Subroutine, LiveCascadeRow>()
 
   constructor(seq: number, ice: Piece, standalone: boolean) {
@@ -73,7 +75,10 @@ export class Resolution {
     return true
   }
 
-  resolve(sub: Subroutine, instruction: Subroutine, noEnd?: number): CascadeRow {
+  resolve(sub: Subroutine, instruction: Subroutine, owners: Record<Viewer, number>, noEnd?: number): CascadeRow {
+    // Only this resolution advances, even when its effect fires another
+    // copy of the same ice or yields an intervening private decision.
+    this.view.owners = owners
     const row = this.rows.get(sub) ?? new LiveCascadeRow(instruction, noEnd, 'resolving')
     if (this.view.standalone) this.view.rows.push(row)
     row.instruction = instruction
@@ -88,8 +93,8 @@ export class Resolution {
 // ones for this input only, in completion order.
 export class Cascades {
   private serial = 0
-  private open: Cascade[] = []
-  private closed: Cascade[] = []
+  private open: LiveCascade[] = []
+  private closed: LiveCascade[] = []
   current?: CascadeRow
 
   begin(ice: Piece, standalone = false) {
@@ -128,10 +133,19 @@ export class Cascades {
     if (conceded) this.open.length = 0
   }
 
-  project(): Cascade[] | undefined {
+  restoreOwners(viewer: Viewer, recorded: Cascade[]) {
+    for (const cascade of [...this.closed, ...this.open]) {
+      const owner = recorded.find(c => c.seq === cascade.seq)?.owner
+      if (typeof owner === 'number')
+        (cascade.owners ??= { corp: 0, runner: 0, omni: 0, spectator: 0 })[viewer] = owner
+    }
+  }
+
+  project(viewer: Viewer = 'omni'): Cascade[] | undefined {
     if (!this.open.length && !this.closed.length) return
-    return [...this.closed, ...this.open].map(c => ({
+    return [...this.closed, ...this.open].map(({ owners, ...c }) => ({
       ...c,
+      owner: owners?.[viewer] || 'legacy',
       ice: { ...c.ice },
       rows: c.rows.map(row => ({
         label: row.label, labelMessage: row.labelMessage, status: row.status,

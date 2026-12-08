@@ -52,7 +52,7 @@ export const earned: Effect = orderAs('fixed', function* (g, p) {
 
 export const loaded = (n: number, key = 'credit'): Effect =>
   orderAs('fixed', function* (g, p) {
-    if (key === 'credit') g.store(p, n - credit(p))
+    if (key === 'credit') g.store(p, n - credit(p), 'install')
     else if (key === 'power' && !n) setCounters(g, p, key, n)
     else p.counters[key] = n
   })
@@ -132,7 +132,7 @@ function* moveTo({ g, p }: GridMove, index: number): Flow {
     old.root.splice(old.root.indexOf(p), 1)
     next.root.push(p)
     p.server = next.id
-    g.log(L.line(p.owner, 'other', L.text('{card} moves to {server}', { card: L.card(p.card.title), server: L.server(next) })))
+    g.logBoard({ kind: 'move', uid: p.uid }, L.line(p.owner, 'other', L.text('{card} moves to {server}', { card: L.card(p.card.title), server: L.server(next) })))
     yield* g.emit('moveGrid', p)
   }
 }

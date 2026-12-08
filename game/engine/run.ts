@@ -40,6 +40,7 @@ export function reportRunStop(g: Match, r: Run, cause?: Piece | 'jack') {
     text = L.run(site ? L.text('Runner jacks out of {server}', { server: L.server(site) }) : L.msg('Runner jacks out'))
   } else if (source) text = L.line(source.owner, 'run', L.text('{card} ends the run', { card: L.card(title(source)) }))
   g.report({ kind: 'run', side: 'runner', outcome }, text)
+  ending(g, r)
   r.flags.reportedStop = 1
 }
 
@@ -138,7 +139,6 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   const previousRun = g.run
   g.run = r
   r.credits += g.corp.badPub
-  g.resources.record('runner', 'runCredits', g.corp.badPub, 'Bad publicity')
   const publicSource = publicCard(source)
   if (publicSource) r.publicSource = Object.freeze({ uid: source.uid, id: source.id })
   const start = Object.freeze({
@@ -148,10 +148,20 @@ function* beginRun({ g, site, source, props }: RunAttempt): Flow {
   })
   const via = publicSource && L.card(title(source))
   g.report({ kind: 'run', side: 'runner', start }, L.run(L.text('Runner runs {server}', { server: L.server(site) }), via))
+  if (source) g.resources.started(source)
+  if (g.corp.badPub) g.resources.record(g.transcript.mark(), 'runner', 'runCredits', g.corp.badPub, 'Bad publicity')
   g.flags.runs = (g.flags.runs || 0) + 1
   g.flags['ran:' + server] = (g.flags['ran:' + server] || 0) + 1
   g.heistEffects?.runStart(g)
   return yield* runTiming.resolve({ g, previousRun, site, event: 'runStart' }, g.emit('runStart', source))
+}
+
+function ending(g: Match, r: Run) {
+  if (r.source) {
+    g.resources.anchor(r.source, 'expire')
+    g.transcript.resolving(r.source)
+  }
+  g.resources.endRun(r)
 }
 
 export function* finishRun({ g, previousRun }: Running): Flow {
@@ -159,11 +169,13 @@ export function* finishRun({ g, previousRun }: Running): Flow {
   const run = { g, previousRun }
   r.phase = 'run-end'
   r.flags.remainingCredits = r.credits
-  g.resources.record('runner', 'runCredits', -r.credits, 'Run ends', { reason: 'expired' })
+  if (!r.successful && r.ended) reportRunStop(g, r) // Also covers a vanished server.
+  else {
+    g.log(L.run(L.msg(r.successful ? 'Run ends · successful' : 'Run ends')))
+    ending(g, r)
+  }
+  g.resources.expire(r)
   r.credits = 0
-  if (r.successful) g.log(L.run(L.msg('Run ends · successful')))
-  else if (r.ended) reportRunStop(g, r) // Also covers a vanished server.
-  else g.log(L.run(L.msg('Run ends')))
   if (g.heistEffects) return yield* runTiming.resolve({ ...run, heist: 'run-end' }, g.heistEffects.runEnd(g))
   return yield* endReactions(run)
 }

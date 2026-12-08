@@ -119,7 +119,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   debbie_downtown_moreira: {
     install: orderAs(g => threat(g) >= 4 ? 'fixed' : 'noTargets', function* (g, p) {
-      if (threat(g) >= 4) g.store(p, 2)
+      if (threat(g) >= 4) g.store(p, 2, 'install')
     }),
     when: { played: (g, p, t) => t?.card.type === 'event' && g.subtype(t, 'run') },
     on: { played: startCredit },

@@ -23,9 +23,9 @@ export const firstHQ = (g: Game) => at('hq')(g) && g.flags['success:hq'] === 1
 
 export const mu = () => 1
 
-export const earn = (n: number): Effect =>
+export const earn = (n: number, receipt?: 'refund'): Effect =>
   orderAs('fixed', function* (g) {
-    g.gain('runner', n)
+    g.gain('runner', n, undefined, receipt)
   })
 
 export const place = (n: number, type: 'power' | 'virus' = 'power'): Effect =>
@@ -67,7 +67,8 @@ export function spendPower(g: Game, p: Piece, n: number, purpose?: PowerEffect) 
     : 'sabotage' in purpose ? L.text('Runner spends {counter} to sabotage {n}', { counter, n: purpose.sabotage })
     : L.text(purpose.draw === 1 ? 'Runner spends {counter} to draw {n} card' : 'Runner spends {counter} to draw {n} cards',
       { counter, n: purpose.draw })
-  g.log(L.runner(cost, publicCard(p) && L.card(p.card.title)))
+  if (publicCard(p)) g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -n }, L.runner(cost, L.card(p.card.title)))
+  else g.log(L.runner(cost))
 }
 
 export function spendForAccess(g: Game, p: Piece, n: number) {
@@ -102,7 +103,7 @@ export const turn = (fx: Effect): Definition => ({ when: { turnStart: own }, on:
 
 export const derez: Effect = function* (g, p) {
   p.rezzed = false
-  g.log(L.line(p.owner, 'other', L.text('{card} derezzed', { card: L.card(p.card.title) })))
+  g.logBoard({ kind: 'derez', uid: p.uid }, L.line(p.owner, 'other', L.text('{card} derezzed', { card: L.card(p.card.title) })))
   yield* g.emit('derez', p)
 }
 

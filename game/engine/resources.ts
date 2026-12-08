@@ -1,7 +1,7 @@
 import * as L from './logMessages.ts'
 import { systemSources } from '../heist/systems.ts'
 import type { Advancement, ClickChange, ResourceChange, Side } from '../types.ts'
-import type { Piece } from './api.ts'
+import type { Piece, Run } from './api.ts'
 import type { Match } from './match.ts'
 import { publicCard, type Viewer } from './projection.ts'
 import { title } from './pieces.ts'
@@ -25,7 +25,14 @@ type CardName = { card: Piece; audience?: Seat; cost?: HiddenCost; slot?: string
 export type ResourceSource = AbilityName | CardName
 type Name = string | CardName
 type Cause = Name | Name[]
-type Entry = Omit<ResourceChange, 'source' | 'bank'> & { source: Cause; bank?: Name }
+type Mark = Record<Viewer, number>
+type Owner = Exclude<ResourceChange['owner'], number | undefined> | Mark
+type Entry = Omit<ResourceChange, 'source' | 'bank' | 'owner' | 'fundingAt'> & {
+  source: Cause; bank?: Name; owner: Owner; funding?: Mark
+}
+export type Charge = 'install' | 'rez' | 'play' | 'advance' | 'psi' | 'trace' | 'included'
+type Pending = { purpose: Charge; card?: Piece; entries: Entry[] }
+type BankAction = 'install' | 'rez' | 'play' | 'click' | 'expire'
 type ClickEntry = ClickChange & { pending?: Piece }
 
 // A public installation remains the source even if the card subsequently
@@ -82,13 +89,23 @@ export class Resources {
   private placements: (Advancement & { audience?: Seat })[] = []
   private clicks: ClickEntry[] = []
   current?: Name
-  private board: Pick<Match, 'sourceAudience'>
+  // Only the current decision can claim an unannounced debit. If the
+  // game pauses first, its bank line or standalone payment is final.
+  private launches = new Map<Piece, Entry>()
+  private ends = new WeakMap<Run, Mark>()
+  private pending: Pending[] = []
+  private anchors = new Map<Piece, Partial<Record<BankAction, Mark>>>()
+  private board: Pick<Match, 'sourceAudience' | 'transcript'>
 
-  constructor(board: Pick<Match, 'sourceAudience'>) {
+  constructor(board: Pick<Match, 'sourceAudience' | 'transcript'>) {
     this.board = board
   }
 
   reset() {
+    this.launches.clear()
+    this.ends = new WeakMap()
+    this.pending.length = 0
+    this.anchors.clear()
     this.entries.length = 0
     this.placements.length = 0
     this.clicks.length = 0
@@ -183,7 +200,77 @@ export class Resources {
     }
   }
 
-  record(side: Side, kind: ResourceChange['kind'], amount: number, source?: Cause,
+  // Launch credits can pay a toll before the server is announced. A
+  // declined run has no start entry and leaves the load independent.
+  launch(card: Piece, entry: Entry) {
+    this.launches.set(card, entry)
+  }
+
+  started(card: Piece) {
+    const entry = this.launches.get(card)
+    if (entry) entry.owner = this.board.transcript.mark()
+    this.launches.delete(card)
+  }
+
+  endRun(run: Run) {
+    this.ends.set(run, this.board.transcript.mark())
+  }
+
+  expire(run: Run) {
+    this.record(this.ends.get(run) ?? 'unannounced', 'runner', 'runCredits', -run.credits, 'Run ends', { reason: 'expired' })
+  }
+
+  anchor(card: Piece, action: BankAction) {
+    const anchors = this.anchors.get(card) ?? {}
+    anchors[action] = this.board.transcript.mark()
+    this.anchors.set(card, anchors)
+  }
+
+  bankOwner(card: Piece, action?: BankAction): Owner {
+    return action && this.anchors.get(card)?.[action] || 'bank'
+  }
+
+  // The payer can be an entirely different card. Match the transaction
+  // target by object identity, including across an install changing its uid.
+  claim(purpose: Charge, card?: Piece, activation?: 'break') {
+    const index = this.pending.findLastIndex(p => p.purpose === purpose && p.card === card)
+    if (index < 0) return
+    const [charge] = this.pending.splice(index, 1)
+    const owner = this.board.transcript.mark()
+    for (const entry of charge.entries) {
+      entry.owner = owner
+      if (activation) entry.activation = activation
+    }
+  }
+
+  paymentEntries() {
+    const entries: Entry[] = []
+    return {
+      spend: (side: Side, used: number, cause: Cause | undefined, payer: 'run' | 'pool' | Piece) => {
+        const kind = payer === 'pool' ? 'credits' : payer === 'run' ? 'runCredits' : 'storedCredits'
+        const entry = this.record('payment', side, kind, -used, cause ?? 'Payment', {
+          bank: typeof payer === 'object' ? payer : undefined, reason: 'paid',
+        })!
+        entries.push(entry)
+        return () => { entry.funding = entry.owner = this.board.transcript.mark() }
+      },
+      announce: (boost: boolean) => {
+        const owner = this.board.transcript.mark()
+        for (const entry of entries) {
+          entry.owner = owner
+          if (boost) entry.activation = 'boost'
+        }
+      },
+      defer: (purpose: Charge, card?: Piece) => this.pending.push({ entries, purpose, card }),
+    }
+  }
+
+  moved(card: Piece) {
+    const entry = this.entries.findLast(e => e.owner === 'movement' && singleCard(e.bank)?.card === card)
+    if (entry) entry.owner = this.board.transcript.mark()
+  }
+
+  record(owner: Owner, side: Side, kind: ResourceChange['kind'], amount: number, source?: Cause,
     { bank, reason }: { bank?: Piece; reason?: ResourceChange['reason'] } = {}) {
     if (!amount) return
     const account = bank && this.card(bank, 'bank')
@@ -191,10 +278,12 @@ export class Resources {
     // also contribute to the temporary balance when loaded or cleared.
     const bankUid = publicCard(bank) && (reason === 'paid' || bank.card.type === 'event') ? bank.uid : undefined
     const sourceUid = !reason && amount < 0 ? account?.slot : undefined
-    this.entries.push({
-      side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability',
+    const entry: Entry = {
+      owner, side, kind, amount, source: source ?? this.current ?? account ?? 'Card ability',
       bank: account, bankUid, sourceUid, reason,
-    })
+    }
+    this.entries.push(entry)
+    return entry
   }
 
   // Use the same snapshot for the public log and the receipt. An ability
@@ -203,15 +292,16 @@ export class Resources {
     if (!amount) return
     const source = typeof from === 'object' ? this.cause(from) : from ?? this.current ?? 'Card ability'
     const visible = typeof source === 'object' && !source.audience ? source : undefined
-    this.entries.push({ side, kind: 'credits', amount, source, sourceUid: amount > 0 ? visible?.slot : undefined })
-    return visible && title(visible.card)
-  }
-
-  spent(side: Side, used: number, cause: Cause | undefined, payer: 'run' | 'pool' | Piece) {
-    const kind = payer === 'pool' ? 'credits' : payer === 'run' ? 'runCredits' : 'storedCredits'
-    this.record(side, kind, -used, cause ?? 'Payment', {
-      bank: typeof payer === 'object' ? payer : undefined, reason: 'paid',
-    })
+    const entry: Entry = { side, kind: 'credits', amount, source, sourceUid: amount > 0 ? visible?.slot : undefined, owner: 'unannounced' }
+    this.entries.push(entry)
+    return {
+      name: visible && title(visible.card),
+      announce: (activation?: 'credit' | 'system' | 'refund') => {
+        entry.owner = this.board.transcript.mark()
+        if (activation) entry.activation = activation
+        return entry.owner
+      },
+    }
   }
 
   costMessage(side: Side, purpose: string, target?: Piece, fees?: Piece[]) {
@@ -235,9 +325,22 @@ export class Resources {
     return this.current ?? this.card(target)
   }
 
+  restoreOwners(viewer: Viewer, changes: ResourceChange[]) {
+    for (const [i, { owner, activation, fundingAt }] of changes.entries()) {
+      const entry = this.entries[i]
+      if (!entry) continue
+      if (typeof owner === 'number') {
+        if (!entry.owner) entry.owner = { corp: 0, runner: 0, omni: 0, spectator: 0 }
+        if (typeof entry.owner === 'object') entry.owner[viewer] = owner
+      } else entry.owner = owner ?? 'legacy'
+      if (fundingAt) (entry.funding ??= { corp: 0, runner: 0, omni: 0, spectator: 0 })[viewer] = fundingAt
+      if (activation) entry.activation = activation
+    }
+  }
+
   project(viewer: Viewer): ResourceChange[] | undefined {
     if (!this.entries.length) return
-    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid }) => {
+    return this.entries.map(({ side, kind, amount, source, sourceUid, bank, reason, bankUid, owner, activation, funding }) => {
       // Use the same disclosure snapshot as the caption. A combined fee
       // can have one visible title and still represent several cards.
       const sourceMessage = causeMessage(source, viewer)
@@ -247,6 +350,9 @@ export class Resources {
       const slot = kind === 'tags' || kind === 'badPub' ? origin?.slot : sourceUid
       return {
         side, kind, amount,
+        owner: typeof owner === 'object' ? owner[viewer] : owner ?? 'legacy',
+        ...(activation && { activation }),
+        ...(funding && { fundingAt: funding[viewer] }),
         source: L.english(sourceMessage), sourceMessage,
         ...(origin && disclosed(origin, viewer) && { sourceId: origin.card.id }),
         ...(identity && { identity }),

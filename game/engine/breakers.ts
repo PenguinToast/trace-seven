@@ -166,7 +166,7 @@ const breaker = mechanic('breaker', function* (state: BreakProgress): Flow {
       switch (cost) {
         case 'once-per-run': g.run!.flags[p.uid] = 1; break
         case 'power':
-          if (p.zone !== 'discard') p.counters.power = Math.max(0, (p.counters.power ?? 0) - 1)
+          g.spendBreakCounter(p, 'power')
           break
         case 'flip-copy': g.hosted(p).find(t => t.id === p.id && t.faceup)!.faceup = false; break
       }

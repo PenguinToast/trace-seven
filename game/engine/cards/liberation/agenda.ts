@@ -200,7 +200,7 @@ const lightningLaboratoryOnRunStartConfirm = ask({ card: 'lightning_laboratory',
   function* ({ g, p, server }, answer): Flow {
     if (!answer) return
     p.counters.agenda--
-    g.log(L.corp(L.text('Corp spends {counter} to rez ice for free', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
+    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 }, L.corp(L.text('Corp spends {counter} to rez ice for free', { counter: L.counter(1, 'agenda') }), L.card(p.card.title)))
     p.marks.used = g.serial
     p.marks['ice:' + server] = g.serial
     return yield* laboratoryRez({ g, p })

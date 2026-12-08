@@ -239,6 +239,9 @@ function* placeCorpCard({ g, p, site, position, faceup, nested }: CorpPlacement)
     g.run.position++
   g.transcript.install(L.line('corp', ice ? 'ice' : 'other', L.text(ice ? 'Corp installs ice protecting {server}'
     : 'Corp installs a card in {server}', { server: L.server(site) })), p, origin)
+  g.transcript.resolving(g.resources.publicOrigin())
+  g.resources.claim('install', p)
+  g.resources.anchor(p, 'install')
   return yield* finishInstall(g, p)
 }
 
@@ -369,8 +372,11 @@ function* placeRunnerCard({ g, p, fee, recurring, origin }: RunnerPlacement): Fl
   p.zone = 'installed'
   p.faceup = true
   g.rig.push(p)
-  if (recurring) g.store(p, recurring - (p.counters.credit || 0))
   g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(title(p)) })), p, origin)
+  g.transcript.resolving(g.resources.publicOrigin())
+  g.resources.claim('install', p)
+  g.resources.anchor(p, 'install')
+  if (recurring) g.store(p, recurring - (p.counters.credit || 0), 'install')
   return yield* finishInstall(g, p, replacing)
 }
 
@@ -389,6 +395,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
   if (hqVisible(g, next)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(title(next)), server: L.msg('HQ') })))
   // Only an ability that explicitly swaps with HQ announces the pile.
   // Mitra Aman can also choose from Archives without changing either count.
+  const previousSlot = old.uid
   g.move(old, origin.zone, old.owner, from === 'hq' ? 'hqSwap' : 'privateSwap')
   g.detach(next)
   next.uid = g.uid()
@@ -414,6 +421,9 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
       r.replacementIce = next
   }
   g.transcript.install(L.corp(L.text('Corp swaps a card in {server}', { server: L.server(site) })), next, origin, true)
+  // Mirror the return event's audience. A private swap never publishes
+  // a receipt for the old slot to the Runner or a spectator.
+  g.transcript.detail({ kind: 'move', uid: previousSlot }, from === 'hq' ? undefined : 'corp')
   return yield* finishInstall(g, next, hosted)
 }
 

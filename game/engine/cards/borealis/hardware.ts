@@ -8,7 +8,6 @@ import { counter, identifyMark, sabotage as doSabotage } from '../shared/events.
 import {
   at,
   central,
-  expend,
   extra,
   first,
   firstHQ,
@@ -90,7 +89,7 @@ export const hardwareCards: Record<string, Definition> = {
     abilities: toolBreak(
       'Spend 2 power counters to break up to 2 subroutines', endurance.amount, '2 power',
       function* (g, p) {
-        p.counters.power -= endurance.cost
+        g.spendBreakCounter(p, 'power', endurance.cost)
       },
       (g, p) => p.counters.power >= endurance.cost,
     ),
@@ -110,7 +109,10 @@ export const hardwareCards: Record<string, Definition> = {
     install: place(3),
     abilities: toolBreak(
       'Break up to 2 subroutines · 1 power counter', poisonVial.amount, '1 power',
-      (g, p) => expend(g, p),
+      function* (g, p) {
+        g.spendBreakCounter(p, 'power')
+        if (!p.counters.power) yield* g.trash(p)
+      },
       (g, p) => p.counters.power >= poisonVial.cost && g.run!.subs.some((q) => q.broken),
     ),
   },

@@ -144,6 +144,10 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
     const handSize = g.handSize(s, (source, amount) => {
       if (publicCard(source)) (handSizeSources ??= []).push({ id: source.id, uid: source.uid, amount })
     })
+    let memorySources: Player['memorySources']
+    const maxMemory = s === 'runner' ? g.maxMemory((source, amount) => {
+      if (publicCard(source)) (memorySources ??= []).push({ uid: source.uid, amount })
+    }) : undefined
     const identityAbility = viewer === s ? def(p.identity).identityAbility?.(g, p.identity) : undefined
     return {
       identity: face(p.identity),
@@ -168,7 +172,7 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
       ...(s === 'corp'
         ? { badPub: p.badPub, playedDouble: g.active === 'corp' && !!g.flags.double }
         : {
-            tags: p.tags, memory: g.memory(), maxMemory: g.maxMemory(),
+            tags: p.tags, memory: g.memory(), maxMemory, ...(memorySources && { memorySources }),
             ...(viewer === s && g.active === s && g.flags.playedRunEvent ? { playedRunEvent: true } : {}),
           }),
     }

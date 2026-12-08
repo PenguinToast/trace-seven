@@ -51,13 +51,15 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
           (line.raw === row.label || line.raw.toLowerCase() === row.side + ' ' + row.label.toLowerCase())) continue
       at(index).rows.push(row)
     }
-    // Only a matching instruction can carry an ice's resolution. Its
-    // last effect might have triggered a draw, a refund or another ice.
     for (const cascade of batch.cascades ?? []) {
-      const fired = cascade.rows.findLast(r => r.status === 'fired' || r.status === 'resolving')
-      const caption = fired && cards[cascade.ice.id]?.title + ' · ' + fired.label
-      const matches = batch.rows.filter(r => r.logAt && r.logMessage?.kind === 'ice' && r.logMessage.raw === caption)
-      const ordinal = matches.length === 1 ? matches[0].logAt : undefined
+      let ordinal = typeof cascade.owner === 'number' ? cascade.owner : undefined
+      // Older recordings predate seat-local instruction ownership.
+      if (cascade.owner === undefined) {
+        const fired = cascade.rows.findLast(r => r.status === 'fired' || r.status === 'resolving')
+        const caption = fired && cards[cascade.ice.id]?.title + ' · ' + fired.label
+        const matches = batch.rows.filter(r => r.logAt && r.logMessage?.kind === 'ice' && r.logMessage.raw === caption)
+        if (matches.length === 1) ordinal = matches[0].logAt
+      }
       const index = ordinal && batch.logCount !== undefined ? end - (batch.logCount - ordinal) : undefined
       if (index !== undefined && (index <= 0 || index > end)) continue
       const part = index === undefined ? separate : at(index)
@@ -66,7 +68,12 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
     }
     function append(index: number, receipt: Receipt) {
       const list = receipts.get(index) ?? []
-      list.push(receipt)
+      const earlier = !receipt.standalone && list.find(r => !r.standalone)
+      if (earlier) {
+        earlier.rows.push(...receipt.rows)
+        if (receipt.cascades) (earlier.cascades ??= []).push(...receipt.cascades)
+      } else if (receipt.standalone) list.push(receipt)
+      else list.unshift(receipt)
       receipts.set(index, list)
     }
     for (const [index, part] of parts) append(index, part)

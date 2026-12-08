@@ -22,7 +22,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   red_team: {
-    install: load(12),
+    install: load(12, 'install'),
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
     on: { success: take(3, true) },
     abilities: click(
@@ -34,11 +34,11 @@ export const resourceCards: Record<string, Definition> = {
   },
   telework_contract: {
     turnLimits: [turnLimit('Payout')],
-    install: load(9),
+    install: load(9, 'install'),
     abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true), once),
   },
   smartware_distributor: {
-    abilities: click('Place 3 credits', msg('Place {0}₡', 3), load(3)),
+    abilities: click('Place 3 credits', msg('Place {0}₡', 3), load(3, 'click')),
     when: { turnStart: (g, p) => ownerTurn(g, p) && !!p.counters.credit },
     on: { turnStart: take(1) },
   },

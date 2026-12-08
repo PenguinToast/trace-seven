@@ -1,3 +1,4 @@
+import type { BoardDetail } from '../../../types.ts'
 import type { CardContext } from '../../api.ts'
 import { reply, ask, resolved, type cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -19,12 +20,13 @@ const any = () => true
 
 // Commit the caption together with the bypass, while the encountered ice
 // is still public. Reactions (e.g. Capybara) can derez it immediately.
-export function bypass(g: Game, p: Piece, cost?: L.Message) {
+export function bypass(g: Game, p: Piece, cost?: L.Message, detail?: BoardDetail) {
   const r = g.run!
   r.flags.bypass = 1
   const ice = publicCard(r.ice) ? L.text('Bypassed {card}', { card: L.card(r.ice.card.title) }) : L.msg('Bypassed ice')
   const via = publicCard(p) || (r.source === p && r.publicSource) ? L.card(p.card.title) : undefined
-  g.report({ kind: 'run', side: 'runner', bypass: true }, L.line('runner', 'ice', ice, via, cost))
+  g.report({ kind: 'run', side: 'runner', bypass: true }, L.line('runner', 'ice', ice, via, cost), undefined, detail)
+  if (cost) g.claimPayment(p)
 }
 
 // Record the public source only once its replacement is committed. An
@@ -84,7 +86,7 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
   const launch = reply(function* (data: RunSource, i: number): Flow {
     const { g, p } = data
     const sites = targets(g)
-    if (choice.hosted) g.store(p, choice.hosted)
+    if (choice.hosted) g.store(p, choice.hosted, 'run')
     const flags = choice.eligible ? Object.fromEntries(sites.map(s => ['eligible:' + s.id, 1])) : undefined
     const run = g.makeRun(sites[i].id, p, flags ? { flags } : undefined)
     if (choice.runEnd) return yield* choice.runEnd.resolve(data, run)

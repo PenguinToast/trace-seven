@@ -23,7 +23,7 @@ import {
 const loadSide: Effect = orderAs((_g, p) => credit(p) < 5 ? 'fixed' : undefined, function* (g, p) {
   g.store(p, 1)
   if (credit(p) >= 6) {
-    g.gain(R, credit(p))
+    g.withdraw(p, credit(p), 'poolFirst')
     return yield* sideHustleRule.resolve({ g }, g.trash(p))
   }
 })
@@ -68,8 +68,7 @@ export const resourceCards: Record<string, Definition> = {
     creditFor: (g, p, k, t) =>
       k === 'install' && t?.card.type === 'resource' && (g.subtype(t, 'job') || g.subtype(t, 'connection')),
     ...onStart(orderAs(campaignOrder(1), function* (g, p) {
-      g.store(p, -1)
-      g.gain(R, 1)
+      g.withdraw(p, 1)
       if (!credit(p)) yield* g.trash(p)
     })),
   },

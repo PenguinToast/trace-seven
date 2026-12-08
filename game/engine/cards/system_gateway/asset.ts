@@ -14,7 +14,7 @@ export const assetCards: Record<string, Definition> = {
     ai: { deferredIncome: true },
     orderText: { turnStart: (_g, p) => p.counters.credit > 3
       ? msg('Take 3₡.') : msg('Take the last {0}₡, trash Nico and draw 1.', p.counters.credit) },
-    rez: load(9),
+    rez: load(9, 'rez'),
     when: { turnStart: ownerTurn },
     on: {
       turnStart: orderAs(campaignOrder(3, true), function* (g, p) {
@@ -79,7 +79,7 @@ export const assetCards: Record<string, Definition> = {
   },
   regolith_mining_license: {
     ai: { deferredIncome: true },
-    rez: load(15),
+    rez: load(15, 'rez'),
     abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true)),
   },
 }

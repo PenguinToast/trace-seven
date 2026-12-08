@@ -361,10 +361,40 @@ test('AirbladeX replays distinguish an interrupted encounter from later damage p
     assert.equal(b.cascades, undefined)
     assert.ok(!boardEvents(b, c).some(e => e.kind === 'prevent' && e.intercept))
     const rows = c.cascades![0].rows
+    assert.equal(c.cascades![0].owner, g.project(seat).cascades![0].owner)
     const blocked = [{ kind: 'damage', source: shield.id, type: 'net', amount: 1 }]
     assert.deepEqual(rows.map(r => r.prevented), [blocked, blocked, undefined])
     assert.deepEqual(rows.map(r => r.effects), [undefined, undefined, [{ kind: 'damage', type: 'net', amount: 1 }]])
   }
+})
+
+test('Replay receipt owners must refer to existing lines in that perspective', async () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  live(g, 'tithe', 'rd')
+  start(g)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  const before = g.project('runner')
+  step(g, 'continue')
+  const after = g.project('runner')
+  const file = { ...recording('runner'), views: [before, after] }
+  const cascade = after.cascades![0], gain = after.resources!.find(r => r.amount === 1)!
+  const parsed = (await importReplay(json(file))).tape.views[1]
+  assert.equal(parsed.receipts, true)
+  assert.equal(parsed.cascades![0].owner, after.logCount! - 1)
+  assert.equal(parsed.resources!.find(r => r.amount === 1)?.owner, after.logCount)
+  for (const item of [cascade, gain]) {
+    const original = item.owner
+    for (const owner of [0, after.logCount! + 1, undefined]) {
+      item.owner = owner
+      await assert.rejects(importReplay(json(file)), /Invalid position/)
+    }
+    Object.assign(item, { owner: original })
+  }
+  delete after.receipts
+  delete cascade.owner
+  delete gain.owner
+  assert.equal((await importReplay(json(file))).tape.views[1].cascades![0].owner, undefined)
 })
 
 test('Beatriz replays keep the HQ success and publish the R&D total only once WAKE resolves', async () => {
@@ -496,13 +526,17 @@ test('Replay receipts follow the played card across title changes without guessi
     receipt.source = 'Previous printing'
   }
   const renamed = await rows()
-  assert.equal(renamed.length, 1)
+  assert.equal(renamed.length, 2)
   assert.equal(renamed[0].label, 'Previous printing')
   assert.equal(renamed[0].destination, 'discard')
-  assert.deepEqual(renamed[0].deltas.map(d => d.amount), [-5, 9])
+  assert.deepEqual(renamed.map(r => [r.logAt, ...r.deltas.map(d => d.amount)]),
+    [[after.logCount! - 1, -5], [after.logCount, 9]])
+
+  delete after.receipts
 
   for (const receipt of after.resources!) {
     delete receipt.sourceId
+    delete receipt.owner
     receipt.source = hedge.card.title
   }
   const legacy = await rows()
@@ -768,6 +802,8 @@ test('Playback patches preserve earlier boards while rolling the visible log for
   first.log = ['Opening deal', 'Keep']
   first.logMessages = first.log.map(log)
   first.logCount = 2
+  // The synthetic window replaces the original install and rez lines.
+  delete first.boardReceipts
   first.events = [
     { at: 1, kind: 'reveal', side: 'runner', ids: ['sure_gamble'] },
     { at: 2, kind: 'reveal', side: 'corp', ids: ['hedge_fund'] },

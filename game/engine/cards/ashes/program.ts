@@ -133,7 +133,7 @@ export const programCards: Record<string, Definition> = {
       ),
     ),
   },
-  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak('Refund', earn(2)) },
+  bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak('Refund', earn(2, 'refund')) },
   gauss: { ...breaker('barrier', 1, 1, 2, 2), strength: (g, p) => (currentTurn(g, p) ? 3 : 0) },
   pelangi: {
     turnLimits: [turnLimit('Add ice subtype')],
@@ -167,7 +167,7 @@ export const programCards: Record<string, Definition> = {
       }),
     },
   },
-  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreak('Refund', earn(1)) },
+  makler: { ...breaker('barrier', 2, 2, 2, 2), ...firstFullBreak('Refund', earn(1, 'refund')) },
   cordyceps: {
     turnLimits: [turnLimit('Ice swap')],
     install: place(2, 'virus'),
@@ -323,7 +323,7 @@ const cordycepsSwapIceTarget = ask({ card: 'cordyceps', choose: 'ice-to-swap' },
     if (b) {
       p.marks.used = g.serial
       p.counters.virus--
-      g.log(L.runner(L.text('Runner spends {counter} to swap ice', { counter: L.counter(1, 'virus') }), L.card(p.card.title)))
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'virus', amount: -1 }, L.runner(L.text('Runner spends {counter} to swap ice', { counter: L.counter(1, 'virus') }), L.card(p.card.title)))
       swapIce(g, firstIce, b, 'runner')
     }
   })

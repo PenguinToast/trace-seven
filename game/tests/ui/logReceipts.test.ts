@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
+import { card, corp } from '../../engine/logMessages.ts'
 import type { View } from '../../types.ts'
 import { changeHistory, paymentReceipt, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { breakCaptions, groupBreakLog, logRows, replayBreaks } from '../../ui/table/breakLog.ts'
@@ -195,6 +196,29 @@ test('A cascade follows its last fired instruction, even when its final gain is 
   const tail = receipts(view, before, 'replay', logWindow(view).slice(-1))
   assert.deepEqual(tail.get(1), all.get(view.log.length))
   assert.equal(tail.get(1)?.[0].cascades, undefined)
+})
+
+test('Identical instructions on different ice own distinct receipts after a private selection', () => {
+  const g = fixture(true)
+  const copies = [live(g, 'tithe', 'rd'), live(g, 'tithe', 'hq')]
+  run(g)
+  const seats = ['corp', 'runner', 'omni', 'spectator'] as const
+  const before = seats.map(seat => g.project(seat))
+  g.logSelection('corp', corp(card(g.corp.hand[0].card.title)))
+  for (const ice of copies) exercise(g.fireSub(ice, g.subs(ice)[1]))
+  for (const [i, seat] of seats.entries()) {
+    const view = g.project(seat)
+    const start = before[i].logCount! + (seat === 'corp' || seat === 'omni' ? 1 : 0)
+    assert.deepEqual(view.cascades?.map(c => c.owner), [start + 1, start + 3])
+    assert.ok(view.cascades?.every(c => !('owners' in c)))
+    for (const mode of ['live', 'history', 'replay'] as const) {
+      const all = receipts(view, mode === 'history' ? undefined : before[i], mode)
+      for (const [j, ice] of copies.entries()) {
+        const entry = all.get(start + 2 * j + 1)
+        assert.deepEqual(entry?.flatMap(r => r.cascades?.map(c => c.ice.uid) ?? []), [ice.uid])
+      }
+    }
+  }
 })
 
 test('Manual boost and bank-only payments remain attached before choosing the subroutine', () => {

@@ -122,6 +122,8 @@ function* finishBreak({ g, r, p, creditsPaid, indices }: Breaking): Flow {
         : L.text(broken === 1 ? 'Runner spends {credits} and breaks {n} subroutine' : 'Runner spends {credits} and breaks {n} subroutines',
           { credits: L.credits(cost), n: broken }), result ? L.card(title(ice)) : L.msg('ice'))
   g.report({ kind: 'run', side: 'runner', break: result }, text)
+  if (cost && cost < 0) g.transcript.detail({ kind: 'clicks', side: 'runner', amount: cost })
+  if (creditsPaid || (cost && cost > 0)) g.resources.claim('included', p === ice ? undefined : p, 'break')
   const full = !r.boosts.fullyBroken && allBroken
   if (full) r.boosts.fullyBroken = 1
   const onBreak = def(p).breaker?.onBreak
@@ -146,11 +148,11 @@ export function* fireSub(g: Match, ice: Piece, s: Subroutine, encounter?: Encoun
   const r = g.run
   const { labelMessage } = describeSub(instruction, r?.ice === ice ? r.flags.noEtr : undefined)
   g.report({ kind: 'run', side: 'corp' }, L.source(title(ice), labelMessage))
-  const added = s.native === false || (!s.native && !!r?.subs.some(q => q === s))
-  const blocksSpend = ice.rezzed && !!def(ice).blocksSubSpending?.(g)
   const standalone = encounter ? undefined : g.cascades.begin(ice, true)
   const resolution = encounter?.cascade ?? standalone
-  const row = resolution?.resolve(s, instruction, r?.ice === ice ? r.flags.noEtr : undefined)
+  const row = resolution?.resolve(s, instruction, g.transcript.mark(), r?.ice === ice ? r.flags.noEtr : undefined)
+  const added = s.native === false || (!s.native && !!r?.subs.some(q => q === s))
+  const blocksSpend = ice.rezzed && !!def(ice).blocksSubSpending?.(g)
   const ability = g.controlled('corp', () => instruction.effect(g, ice), ice, undefined, { row, blocksSpend, added })
   const arrow = row ? { row } : { instruction }
   const fired = encounter ? { ...encounter, ...arrow } : { g, standaloneIce: ice, standalone, ...arrow }

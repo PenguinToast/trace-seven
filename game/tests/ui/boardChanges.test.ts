@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import * as L from '../../engine/logMessages.ts'
+import { addCounters } from '../../engine/cards/shared/counters.ts'
 import { derez } from '../../engine/cards/shared/extras.ts'
 import { boardChanges } from '../../ui/table/boardChanges.ts'
 import { summarizeChanges } from '../../ui/table/changeSummary.ts'
@@ -466,5 +468,65 @@ test('Two steals in one update attribute the entry value to each agenda, even if
       [discounted.uid, 'Steals Let Them Dream · +1 point'],
       [undefined, '+3 points'],
     ])
+  }
+})
+
+test('Identical counter changes stay with each copy and each activation across private log lines', () => {
+  const g = fixture(true)
+  const a = install(g, 'leech'), b = install(g, 'leech')
+  const before = g.frame()
+  addCounters(g, a, 'virus')
+  g.logSelection('corp', L.corp(L.msg('R&D')))
+  addCounters(g, b, 'virus')
+  addCounters(g, a, 'virus')
+  const after = g.frame()
+  for (const viewer of ['runner', 'corp', 'omni', 'spectator'] as const) {
+    const prior = before[viewer]!, view = after[viewer]!
+    const first = prior.logCount! + 1
+    const second = first + (viewer === 'corp' || viewer === 'omni' ? 2 : 1)
+    assert.equal(view.log[first - 1], view.log[second - 1])
+    const changes = boardChanges(prior, view).filter(c => c.counters)
+    assert.deepEqual(changes.find(c => c.uid === a.uid)?.counters, [{ kind: 'virus', amount: 2 }])
+    assert.deepEqual(changes.flatMap(c => c.parts ?? [c]).map(c => [c.uid, c.logAt, c.captioned]), [
+      [a.uid, first, true], [a.uid, second + 1, true], [b.uid, second, true],
+    ])
+    assert.ok(!view.boardReceipts?.some(r => r.kind === 'counter' && ![a.uid, b.uid].includes(r.uid)))
+  }
+})
+
+test('A bundled install, rez and advancement keep three separate caption owners', () => {
+  const g = fixture(true)
+  const before = g.frame()
+  const ice = install(g, 'pharos', 'hq')
+  activate(g, ice)
+  g.placeAdvancement(ice, 1, 'pool')
+  for (const viewer of ['runner', 'corp', 'omni', 'spectator'] as const) {
+    const prior = before[viewer]!, view = g.project(viewer)
+    const card = boardChanges(prior, view).find(c => c.uid === ice.uid && c.label)!
+    const at = prior.logCount!
+    assert.deepEqual(card.parts?.map(r => r.logAt), [at + 1, at + 2, at + 3])
+    assert.equal(card.parts?.[1].captioned, true)
+    assert.equal(card.parts?.[2].advanceFrom, 'pool')
+    assert.equal(card.parts?.[2].captioned, undefined)
+    assert.equal(card.parts?.[0].captioned === true, viewer === 'runner' || viewer === 'spectator')
+  }
+})
+
+test('A revealed transfer follows the exact reveal across a private line and a later unrelated draw', () => {
+  const g = fixture(true)
+  const card = add(g, 'hedge_fund', 'deck')
+  const before = g.frame()
+  g.revealCards('corp', [card])
+  g.logSelection('corp', L.corp(L.msg('HQ')))
+  g.move(card, 'hand')
+  exercise(g.draw('corp', 1))
+  for (const viewer of ['runner', 'corp', 'omni', 'spectator'] as const) {
+    const prior = before[viewer]!, view = g.project(viewer)
+    const transfer = view.boardReceipts!.find(r => r.kind === 'transfer')!
+    assert.equal(transfer.at, prior.logCount! + 1)
+    assert.equal(transfer.eventAt - transfer.at, viewer === 'corp' || viewer === 'omni' ? 1 : 0)
+    assert.ok(!JSON.stringify(transfer).includes(card.uid))
+    const hand = boardChanges(prior, view).filter(c => c.label && c.target === 'hand')
+    assert.deepEqual(hand.map(c => c.logAt), [transfer.at, view.logCount])
   }
 })

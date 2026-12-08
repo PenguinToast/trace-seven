@@ -64,6 +64,8 @@ Use [run limits](../runLimits.ts) for opportunities that reset on each run. The 
 
 Use `gainFrom` for credits granted by an agenda or operation. Use `gain` for other pool changes, `fund` for payments and `store(card, signedAmount)` for credits on a card. Use `tag` and `removeTags` for tags. The [resource ledger](../resources.ts) keeps the resolving source across prompts and nested reactions. Supply the source explicitly when a different card causes the change. Avoid direct edits to those balances. Check both seat views when an effect can reveal a private card or yield before a cost finishes. The [game sampler](../../fuzz.ts) reconciles the changes against all four balances after each decision.
 
+For a payout from a card into its owner’s pool, use `g.withdraw(card, amount)`. Both ledger entries then belong to the gain, even if the card leaves play immediately. When an install, rez, click, play or run loads the card, pass that action as the third argument to `g.store`. Leave it off for an independent change. Give a triggered gain its own entry even when it refunds an earlier payment.
+
 Place counters through the shared effects when other abilities can observe the placement. Pass the actor to `trashMany` and select all simultaneous targets before moving any of them. A canceled effect must leave its target unchanged.
 
 Use stable rule values for options that share a kind and target. [Recovery](../../REPLAY.md#adding-rule-state) tracks answers centrally, so a card can keep an earlier choice in a local variable while waiting for the next prompt. When changing a multi-step effect, test the outcome after the next answer, including any intervening reaction or payment.
@@ -171,6 +173,8 @@ For an ongoing choice, use `Definition.choice` to read the same marks and flags 
 Credit effects should use the engine’s gain helpers. The [credit ledger](../../TRIGGER_FEEDBACK.md) supplies the log and payout cue, including gains that exactly offset a payment.
 
 Use `g.spendClicks` for a voluntary cost and `g.changeClicks` for an effect that gives or takes clicks. Use `yield* g.fund(side, amount, { clicks, reason })` for a combined cost. The log records the completed payment once, before the next payment trigger. Set `purpose` and `target` when credit restrictions depend on them. Use `receipt: 'included'` only when the outcome already reports the cost, as with a psi game. Never copy private prompts or card names into public text. Check the log at each interrupt, especially when a hidden card will become public later.
+
+Standard actions and bids claim their payments in the engine. For a custom included payment, call `g.claimPayment(target)` immediately after the public result, before any nested reaction. Use the same target as the payment. Use `g.logBoard` for a public caption with a board change such as a counter cost. Use only handles already visible to that audience. Check the exact parent in a rules test and run the [match log audit](../../CHECKS.md#match-log-ownership-checks).
 
 For a new effect that needs a board cue, use `g.report(event, text, audience)`. The [event](../../types.ts) and its log entry share a position in each viewer's history. Specify the audience for a private entry. Use `g.log` for prose alone. Keep feedback separate from rule triggers and saved inputs.
 

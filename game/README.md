@@ -328,6 +328,8 @@ Open **Match log** or press **L** by default to see events in play order, search
 
 Tap an entry with a chevron to see its details. For example, expand **Corp gains 3 credits · Nico Campaign** to see 3 credits leave the card and enter the Corp’s pool. Tap the card name itself to read the card. Turn on **Detailed log** to expand all available details in both the sidebar and the full log. This browser remembers your choice. Search also shows the details of matching entries.
 
+If two actions cost the same, expand each one to check its own payment. A card that pays out twice gets two sets of details. A refund or another ability that triggers after payment keeps its own entry.
+
 A full break in one uninterrupted action appears once, with its total cost. Expand **Bukhgalter fully breaks Karunā · 4₡** to see the 2₡ strength boost, 2₡ for subroutines #1 and #2, and any split between funding sources. Select a funding card to read it. Bukhgalter’s first full break each turn earns 2₡ in a separate entry. Manual steps and effects that interrupt a break stay in play order.
 
 When the log is hidden, a short preview shows up to two recent actions from your opponent. Tap it to open the log or close it to return to the board. The preview fades after six seconds. A dot stays on the log button until you open the log or the list becomes visible.

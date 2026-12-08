@@ -10,7 +10,7 @@ import { compactView, restoreView } from './recordedMessages.ts'
 // timing preference or new field to a live projection cannot publish it.
 const fields = [
   'side', 'turn', 'active', 'decision', 'phase', 'corp', 'runner', 'rig', 'servers',
-  'mission', 'heist', 'decklist', 'centralRuns', 'choices', 'resources', 'clickChanges',
+  'mission', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
   'advancements', 'cascades', 'events', 'logMessages', 'logCount', 'incomingDamage',
   'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
   'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline',

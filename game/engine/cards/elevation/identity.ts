@@ -243,7 +243,7 @@ const auCoSpendPowerConfirm = ask({ card: 'au_co_the_gold_standard_in_clones', c
   function* ({ g, p }, answer): Flow {
     if (answer) {
       increase(p, 'power', -2)
-      g.log(L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -2 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p.card.title)))
       const top = g.corp.deck.slice(0, cloneFilter.look)
       look(g, p, top)
       return yield* auCoTrashCardTarget({ g, p })

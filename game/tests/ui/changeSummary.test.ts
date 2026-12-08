@@ -26,7 +26,11 @@ test('The full-break reward names the exact breaker and stays separate from ever
       const view = g.project(seat)
       const { rows } = summarizeChanges(before[seat], view)
       assert.equal(view.runner.credits, before.runner.runner.credits - cost + reward)
-      assert.deepEqual(rows[0].deltas.map(r => r.amount), [-cost, reward])
+      const deltas = rows.flatMap(row => row.deltas)
+      const debits = deltas.filter(d => d.reason === 'paid')
+      assert.equal(debits.reduce((sum, d) => sum - d.amount, 0), cost)
+      assert.deepEqual(deltas.filter(d => !d.reason).map(d => [d.amount, d.owner]), [[reward, view.logCount]])
+      assert.ok(debits.every(d => typeof d.owner === 'number' && d.owner < view.logCount!))
       assert.deepEqual(cardPayouts(rows), {
         gains: [{ side: 'runner', source: chosen.card.title, uid: chosen.uid, amount: reward }], deposits: [],
       })

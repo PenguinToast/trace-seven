@@ -52,7 +52,7 @@ export const programCards: Record<string, Definition> = {
         (g, p) => p.counters.virus > 0,
         named('{n} virus counter', { n: 1 }),
         function* (g, p) {
-          counter(p, 'virus', -1)
+          g.spendBreakCounter(p, 'virus')
         },
       ),
       (g, p, side, phase) =>
@@ -348,6 +348,7 @@ const bannerRule = cardRule('banner', function* ({ g, p }: CardContext): Flow {
     g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p.card.title),
       publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice.card.title) })
         : L.msg('This ice’s subroutines can’t end the run this encounter')))
+    g.claimPayment(p)
     const encounter = g.run!.boosts
     runChoice(g, p, { card: g.run!.ice!, rule: 'noEnd' },
       { encounter, noEtr: true })
@@ -359,7 +360,7 @@ const curupiraOnEncounterConfirm = ask({ card: 'curupira', choose: 'spend-power-
   function* ({ g, p }, answer): Flow {
     if (answer) {
       counter(p, 'power', -3)
-      bypass(g, p, L.amount('counter', L.counter(3, 'power')))
+      bypass(g, p, L.amount('counter', L.counter(3, 'power')), { kind: 'counter', uid: p.uid, counter: 'power', amount: -3 })
     }
   })
 
@@ -404,6 +405,7 @@ const cupellationRule = cardRule('cupellation', function* (state: CupellationPro
     case 'breach': {
       const { g, p, cards, cost } = state
       g.log(L.line('runner', 'economy', accessBonus(g, cards, L.credits(cost)), L.card(p.card.title)))
+      g.claimPayment(p)
       return yield* cupellationRule.resolve({ payment: 'hardware', g, cards }, g.trash(p))
     }
     case 'hardware': {
@@ -448,7 +450,8 @@ const malandragemOnEncounterChoice = ask({ card: 'malandragem', choose: 'bypass-
       p.marks.used = g.serial
       if (--p.counters.power === 0) remove(g, p)
     } else remove(g, p)
-    bypass(g, p, spentPower ? L.amount('counter', L.counter(1, 'power')) : undefined)
+    bypass(g, p, spentPower ? L.amount('counter', L.counter(1, 'power')) : undefined,
+      spentPower && p.zone === 'installed' ? { kind: 'counter', uid: p.uid, counter: 'power', amount: -1 } : undefined)
   })
 
 const physarumEntanglerOnEncounterConfirm = ask({ card: 'physarum_entangler', choose: 'pay-to-bypass' },

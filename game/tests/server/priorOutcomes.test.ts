@@ -45,14 +45,28 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
   for (let rev = 0; rev < prior.moves; rev++) {
     assert.equal(game.winner, undefined, 'premature win at revision ' + rev)
     const move = previous ? { kind: 'private' as const, actor: previous } : { kind: 'opening' as const }
-    const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, move, rev, base, game)
+    const frame = game.frame()
+    const { bytes } = archiveStep({ frame, menu: game.menu() }, move, rev, base, game)
     const stored = readStored(bytes)
     base = expandArchive(stored, rev, base)
     verifyPosition(base, stored)
     game = restorePosition(base, match)
     const menu = game.menu(), actor = game.actingSeat
     const index = createHash('sha256').update(seed + '/' + rev).digest().readUInt32BE() % menu.length
-    hash.update(JSON.stringify([actor, menu, index, packBoard(game.frame(false).omni!)], (_key, value) =>
+    // Compare the new links on every restored frame. Keep the historical
+    // oracle unchanged by hashing exactly the fields release 183 published.
+    const restored = game.frame(false).omni!
+    assert.deepEqual(packBoard(restored), packBoard(frame.omni!), 'Cold restore at revision ' + rev)
+    delete restored.receipts
+    delete restored.boardReceipts
+    delete restored.runner.memorySources
+    for (const change of restored.resources ?? []) {
+      delete change.owner
+      delete change.fundingAt
+      delete change.activation
+    }
+    for (const cascade of restored.cascades ?? []) delete cascade.owner
+    hash.update(JSON.stringify([actor, menu, index, packBoard(restored)], (_key, value) =>
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value))
     game.apply(actor, game.wireKey(index))
