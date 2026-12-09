@@ -1,6 +1,6 @@
 import { compactReplayVersion, type CompactTape, type Tape } from '../protocol.ts'
 import type { Action, Face, View } from '../types.ts'
-import { compactLog, readLogEntry, restoreLog } from './logMessages.ts'
+import { compactLog, readLogEntry, restoreLog, type StructuredLog } from './logMessages.ts'
 import { english, recordedMessage, validMessageData } from './messages.ts'
 
 type Caption = <T extends object>(row: T, text: keyof T, message: keyof T, required?: boolean) => void
@@ -104,9 +104,9 @@ const stripCaption: Caption = (row, _, key) => {
   if (clean !== row[key]) Object.assign(row, { [key]: clean })
 }
 
-export function stripViewMessages(view: View) {
+export function stripViewMessages(view: View, cleanLine: (line: StructuredLog) => StructuredLog = readLogEntry) {
   visitCaptions(view, stripCaption)
-  if (view.logMessages) view.logMessages = view.logMessages.map(readLogEntry)
+  if (view.logMessages) view.logMessages = view.logMessages.map(cleanLine)
 }
 
 export function compactAction(action: Action): unknown {

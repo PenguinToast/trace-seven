@@ -45,7 +45,9 @@ Expand **History and log reconstruction** to compare time and archive steps per 
 
 One reader shares a decision timeline across perspectives. It retains up to 64 matches and 32,768 links in total. An unchanged head or a rewind to a cached ancestor needs no timeline query. After an advance, `db.timeline` reports the number of new metadata rows returned, which can include a pinned fork. Authorization still runs inside every read transaction. A recording replacement invalidates the cached line and a rolled-back write clears the writer's caches.
 
-The archive reader keeps up to 16 recently used cursors across matches and perspectives. A recent page can retain up to 64 projected steps and 1 MiB of serialized page data, plus the reconstruction base. Earlier pages have a separate cursor. Reopening or advancing the recent page on the same replica can reuse the checked prefix. A new branch, recording replacement, older cutoff or eviction can require a cold read.
+The archive reader keeps up to 16 recently used page cursors across matches and perspectives. A recent page can retain up to 64 projected steps and 1 MiB of serialized page data, plus the reconstruction base. Earlier pages have a separate cursor. Reopening or advancing the recent page on the same replica can reuse the checked prefix.
+
+The picker and full text log also retain up to 96 verified player positions in total across matches and seats, with a second limit of 4,194,304 characters of canonical position JSON. This bounds the recorded data represented by the cache. Actual heap use depends on shared objects. After a rewind, a recent page can reuse the same seat's positions on the surviving timeline, including the preceding board for context. Look for a cached `log_page` with zero expanded steps, or an incremental read for the missing suffix. A deeper rewind, recording replacement, different viewer or eviction can require a cold read.
 
 | Outcome | Archive work |
 | --- | --- |

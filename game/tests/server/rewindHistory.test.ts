@@ -82,6 +82,11 @@ test('history and log readers can miss two rewinds and still follow only their s
   await play('corp', 'credit')
   const abandoned = m.head
   await play('corp', 'credit')
+  const expanded: number[] = []
+  const picker = matchHistory(db, { reconstruction(path, _, steps) {
+    if (path === 'log_page') expanded.push(steps)
+  } })
+  await picker.history(m, 'corp')
   for (const side of sides) {
     await reader.history(m, side)
     await reader.logPage(m, side, m.head)
@@ -94,6 +99,11 @@ test('history and log readers can miss two rewinds and still follow only their s
   const draw = m.head
   const privateCard = (await writer.head(m)).frame.corp.corp.hand.at(-1)!.uid
   await play('corp', 'credit')
+  // The picker's old branch shares only the opening and both keeps.
+  // Its verified Corp boards cannot seed the Runner's view of the draw.
+  for (const side of sides)
+    assert.deepEqual(await picker.logPage(m, side, m.head), await matchHistory(db).logPage(m, side, m.head))
+  assert.deepEqual(expanded, [2, 5])
   for (const side of sides) {
     const { history } = await reader.history(m, side)
     assert.deepEqual(history, (await matchStore(db).history(m, side)).history)

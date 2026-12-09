@@ -4,7 +4,7 @@ import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { type Match } from '../../server/model.ts'
 import { deal, restoreGame, type Step } from '../../server/recording.ts'
-import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
+import { archiveProjection, archiveStep, encodePosition, expandArchive, logProjection, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
 import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { spectatorSnapshot } from '../../server/spectator.ts'
 import { version } from '../../version.ts'
@@ -104,6 +104,36 @@ test('revoking spectators preserves saved play and never falls back to another v
   assert.equal(saved.base, 0)
   assert.equal(expandArchive(saved, 1, base).boards.spectator, undefined)
   assert.ok(base.boards.spectator)
+})
+
+test('a warm archive reader rechecks inherited visibility when a table closes to spectators', () => {
+  const g = deal(table())
+  const frame = g.frame(true)
+  const first = readStored(archiveStep({ frame }, { kind: 'opening' }, 0, undefined, g).bytes)
+  const opening = expandArchive(first, 0)
+  const corp = archiveProjection('corp')
+  const publicLog = logProjection('spectator')
+  assert.deepEqual(corp(first, opening), opening.boards.corp)
+  const visible = publicLog(first, opening)
+  assert.deepEqual(visible.board, opening.boards.spectator)
+  assert.deepEqual(visible.messages.map(line => line.raw), frame.spectator!.log)
+  assert.ok(!JSON.stringify(visible.board).includes(g.corp.hand[0].uid))
+
+  g.apply('corp', frame.corp.actions.find(a => a.kind === 'keep')!.key)
+  const closed = { ...g.frame(true), spectator: undefined }
+  const keep = readStored(archiveStep({ frame: closed }, { kind: 'keep', actor: 'corp' }, 1, opening, g).bytes)
+  const next = expandArchive(keep, 1, opening)
+  assert.deepEqual(corp(keep, next), next.boards.corp)
+  assert.throws(() => publicLog(keep, next), /Public log unavailable/)
+  assert.throws(() => corp({ ...keep, hash: first.hash }, next), /incomplete/)
+
+  // Keep the opening hand's spectator masks under the narrower audience.
+  // Even with a valid checksum the cached subtree must fail validation.
+  const facts = next.state.facts
+  const board = { ...facts.board, corp: opening.state.facts.board.corp }
+  const stale = readStored(encodePosition(keep, 1, { ...next.state, facts: { ...facts, board } }, opening))
+  const invalid = expandArchive(stale, 1, opening)
+  assert.throws(() => corp(stale, invalid), /Invalid observable audience/)
 })
 
 function recording(m: Match) {

@@ -51,8 +51,7 @@ async function fold<T extends Link>(db: Client, id: string, links: T[], visit: V
 // A cursor belongs to one branch. Even a short cold page needs preceding
 // deltas, but only the requested window needs projection. Keep one base
 // and stream each checked position to the caller without buffering views.
-export function branchCursor(db: Client, id: string) {
-  let base: ArchiveBase | undefined
+export function branchCursor(db: Client, id: string, base?: ArchiveBase) {
   return async <T extends Link>(path: T[], from: number, end: number, visit: Visit<T>, work?: Reconstruction) => {
     const start = afterRevision(path, base?.rev ?? -1)
     check(start <= from && from < end && end <= path.length, broken)

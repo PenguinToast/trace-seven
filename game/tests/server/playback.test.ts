@@ -389,8 +389,10 @@ test('long logs and both replay formats carry the board across batches without r
 
   // In a resumed game an arbitrary number of silent steps can separate
   // the first visible entry from its opening. The context must not replay it.
-  const initial = await reader.logPage(game, 'corp', through)
+  const initial = await matchStore(db).logPage(game, 'corp', through)
   assert.deepEqual(frameReads(), revisions.slice(0, through + 1))
+  assert.deepEqual(await reader.logPage(game, 'corp', through), initial)
+  assert.deepEqual(frameReads(), [], 'the transcript already checked the ribbon and its context')
   assert.deepEqual(await reader.logPage(game, 'corp', through), initial)
   assert.deepEqual(frameReads(), [], 'repeating the same ribbon needs no archive reads')
   const tail = await reader.logPage(game, 'corp', game.head)

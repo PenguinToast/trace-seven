@@ -5,7 +5,7 @@ import { english, joinMessages, labeled, msg, type Message } from '../engine/mes
 import { applyBoard, boardDelta, type Board } from '../engine/playbackDelta.ts'
 import { readPlaybackMove } from '../engine/playbackMove.ts'
 import { playbackBoard, playbackWriter } from '../engine/playback.ts'
-import { archiveProjection, logProjection, replayProjection } from './boardStorage.ts'
+import { archiveProjection, logProjection, replayProjection, type ArchiveBase } from './boardStorage.ts'
 import { branchCursor, visitBranch, type Reconstruction } from './archiveBranch.ts'
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 import { annotateStep, traceStep, tracingActive } from './tracing.ts'
@@ -42,8 +42,39 @@ type LogStep = {
   caption?: Message
   firstEvent?: StructuredLog
 }
-function logReader(db: Client, id: string, side: Side | 'spectator' | 'omni') {
-  return { scan: branchCursor(db, id), project: logProjection(side) }
+type Viewer = Side | 'spectator' | 'omni'
+type LogBoard = Omit<View, 'actions' | 'log'>
+function logReader(db: Client, id: string, side: Viewer, base?: ArchiveBase) {
+  return { scan: branchCursor(db, id, base), project: logProjection(side) }
+}
+
+// The picker often precedes a rewind and a new 64-step log. Timeline
+// objects survive only on the common prefix within a recording epoch.
+// Retain checked positions across all matches under one shared budget.
+const pickerWindow = 96
+function pickerPositions() {
+  type Position = { side: Side; base: ArchiveBase; board: LogBoard; chars: number }
+  const recent = new Map<Decision, Position>()
+  const limit = 4 * 1024 * 1024
+  let chars = 0
+  function remove(d: Decision) {
+    chars -= recent.get(d)?.chars ?? 0
+    recent.delete(d)
+  }
+  return {
+    get(d: Decision, side: Viewer) {
+      const position = recent.get(d)
+      return position?.side === side ? position : undefined
+    },
+    put(d: Decision, position: Position) {
+      if (position.chars > limit) return
+      remove(d)
+      recent.set(d, position)
+      chars += position.chars
+      while (recent.size > pickerWindow || chars > limit) remove(recent.keys().next().value!)
+    },
+    clear() { recent.clear(); chars = 0 },
+  }
 }
 
 type EventLog = {
@@ -82,6 +113,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     if (tracingActive()) annotateStep({ reader: path, outcome, steps: work.steps })
   }
   const { timeline, clear } = timelineReader(db)
+  const picker = pickerPositions()
   // Read only the requested seat's events along the live branch. The view may
   // be a few revisions behind the server while the AI is taking a turn.
   const logs = new Map<string, EventLog>()
@@ -97,16 +129,20 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     const { steps, entries } = cached
     const before = steps.length
     while (steps.length && steps.at(-1)!.rev !== line[steps.length - 1]?.rev) steps.pop()
-    if (steps.length !== before) cached.read = logReader(db, m.id, side)
+    if (steps.length !== before)
+      cached.read = logReader(db, m.id, side, steps.length ? picker.get(line[steps.length - 1], side)?.base : undefined)
     const last = steps.at(-1)
     entries.length = last?.end ?? 0
     const player = side === 'corp' || side === 'runner'
     let previous = last && { logCount: last.logCount, log: entries.slice(last.end - last.width).map(e => e.raw) }
     const { scan, project } = cached.read
     for (let i = steps.length; i < line.length; i += 128) {
-      await scan(line, i, Math.min(line.length, i + 128), ({ rev }, saved, base) => {
-        const { board, messages, playback, caption } = project(saved, base)
+      await scan(line, i, Math.min(line.length, i + 128), (link, saved, base) => {
+        const { rev } = link
+        const { board, messages, playback, caption, chars } = project(saved, base)
         if (player) checkSeatView(board, side)
+        if (player && steps.length >= line.length - pickerWindow)
+          picker.put(link, { side, base, board, chars })
         const current = { log: messages.map(e => e.raw), logCount: board.logCount }
         const added = messages.slice(firstNewLine(previous, current))
         for (const entry of added) entries.push(entry)
@@ -155,7 +191,6 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
       finish('log_page', work)
       return cursor.tail
     }
-    const read = cursor?.read ?? logReader(db, m.id, side)
     const page: LogPage = { previous: cursor?.last.step === path[start].parent ? cursor.last : undefined, steps: [] }
     let previous: Board | undefined = page.previous?.board
     if (cursor?.tail && cursor.last.step >= path[start].rev) {
@@ -172,26 +207,36 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     }
     const end = Math.min(path.length, start + 1024)
     let bytes = 0
+    function append(step: number, raw: LogBoard) {
+      // Apply the same playback allowlist and seat masking to every source.
+      const view: View = { ...raw, actions: [], log: [] }
+      const board = playbackBoard(side === 'spectator' || side === 'omni' ? view : privateBoard(view, side))
+      delete board.choices
+      delete board.decklist
+      delete board.corp.deckOrder
+      delete board.runner.deckOrder
+      if (step === path[start].parent) page.previous = { step, board }
+      else {
+        const entry = { step, board: boardDelta(previous, board) }
+        if (after !== undefined) bytes += Buffer.byteLength(JSON.stringify(entry)) + 1
+        page.steps.push(entry)
+      }
+      previous = board
+    }
+    let base: ArchiveBase | undefined
+    if (!cursor && after === undefined) {
+      for (let i = Math.max(0, start - 1); i < end; i++) {
+        const checked = picker.get(path[i], side)
+        if (!checked) break
+        append(path[i].rev, checked.board)
+        base = checked.base
+      }
+    }
+    const read = cursor?.read ?? logReader(db, m.id, side, base)
     for (let i = start + page.steps.length; i < end; i += 64) {
       const from = i === start && start && !page.previous ? start - 1 : i
-      await read.scan(path, from, Math.min(i + 64, end), ({ rev: step }, saved, base) => {
-        // The stored board is already compact. Keep the playback allowlist
-        // and seat-specific masking without expanding and repacking captions.
-        const raw = read.project(saved, base).board
-        const view = { ...raw, actions: [], log: [] } as View
-        const board = playbackBoard(side === 'spectator' || side === 'omni' ? view : privateBoard(view, side))
-        delete board.choices
-        delete board.decklist
-        delete board.corp.deckOrder
-        delete board.runner.deckOrder
-        if (step === path[start].parent) page.previous = { step, board }
-        else {
-          const entry = { step, board: boardDelta(previous, board) }
-          if (after !== undefined) bytes += Buffer.byteLength(JSON.stringify(entry)) + 1
-          page.steps.push(entry)
-        }
-        previous = board
-      }, work)
+      await read.scan(path, from, Math.min(i + 64, end),
+        ({ rev }, saved, base) => append(rev, read.project(saved, base).board), work)
       if (bytes >= 1024 * 1024) break
     }
     const step = page.steps.at(-1)!.step
@@ -318,6 +363,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
   }
   function clearHistory() {
     clear()
+    picker.clear()
     logs.clear()
     readers.clear()
   }

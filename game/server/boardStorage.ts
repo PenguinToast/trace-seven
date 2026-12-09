@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client, QueryResultRow } from 'pg'
 import { packBoard } from '../engine/playback.ts'
-import { restoreLog } from '../engine/logMessages.ts'
+import { readLogEntry, restoreLog, type StructuredLog } from '../engine/logMessages.ts'
 import { readBoard, type Board } from '../engine/playbackDelta.ts'
 import type { Match as Game } from '../engine.ts'
 import { recordedMessage, validMessageData, type Message } from '../engine/messages.ts'
-import { captureFacts, projectFacts, type Facts } from '../engine/observables.ts'
+import { captureFacts, factReader, projectFacts, type Facts } from '../engine/observables.ts'
 import { applyStateDelta, stateDelta, type StateDelta } from '../engine/stateDelta.ts'
 import { readPlaybackMove, validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { checkStoredBoard } from '../engine/replayBoard.ts'
+import { checkStoredBoard, storedBoardReader } from '../engine/replayBoard.ts'
 import { restoreView, stripViewMessages } from '../engine/recordedMessages.ts'
 import { winLabels } from '../outcomes.ts'
 import type { Frame, View } from '../types.ts'
@@ -74,37 +74,78 @@ type Header = Omit<Archived, 'hash' | 'delta'>
 // One checksum catches reconstruction and attribution mistakes. PostgreSQL
 // is trusted. Nothing mutable on the match (sharing, retention, head) enters
 // the digest.
-function positionHash(rev: number, state: Position, header: Header, memo?: WeakMap<object, string>) {
+function positionRecord(rev: number, state: Position, header: Header) {
   const { formatVersion, base, build, playback, caption, offer, reversible } = header
-  const record = { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
-  const json = memo ? canonicalJSON(record, memo) : JSON.stringify(record, (_key, value) => ordered(value))
+  return { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
+}
+
+function digest(json: string) {
   return createHash('sha256').update(json).digest('base64url')
 }
 
-// Deltas share immutable JSON subtrees. Cache their exact canonical text
-// within one reader. SHA-256 still covers all bytes, including unknown fields.
-function canonicalJSON(value: unknown, memo: WeakMap<object, string>): string {
-  if (!value || typeof value !== 'object') return JSON.stringify(value)
-  const hit = memo.get(value)
-  if (hit !== undefined) return hit
-  let json: string
-  if (Array.isArray(value)) {
-    json = '[' + value.map(item => canonicalJSON(item, memo)).join(',') + ']'
-  } else {
-    const fields = value as Record<string, unknown>
-    let keys = Object.keys(fields)
-    // In the writer's ordered object, JS enumerates integer indices before
-    // other fields, even after sorting. Use that same ordering for such maps.
-    keys = keys.length && /^\d/.test(keys[0]) ? Object.keys(ordered(fields) as object) : keys.sort()
-    const parts: string[] = []
-    for (const key of keys) {
-      if (fields[key] !== undefined) parts.push(JSON.stringify(key) + ':' + canonicalJSON(fields[key], memo))
+function positionHash(rev: number, state: Position, header: Header) {
+  return digest(JSON.stringify(positionRecord(rev, state, header), (_key, value) => ordered(value)))
+}
+
+// Deltas share immutable JSON subtrees. Reuse short ones, but leave large
+// objects in pieces until the final join so we don't copy the whole engine
+// and board at every nesting level. SHA-256 still covers the writer's exact
+// bytes, including unknown fields.
+function canonicalReader() {
+  const memo = new WeakMap<object, string>()
+  const prefixes = new Map<string, string>()
+  function append(value: unknown, parts: string[]) {
+    if (!value || typeof value !== 'object') {
+      parts.push(JSON.stringify(value))
+      return
     }
-    json = '{' + parts.join(',') + '}'
+    const hit = memo.get(value)
+    if (hit !== undefined) {
+      parts.push(hit)
+      return
+    }
+    const start = parts.length
+    if (Array.isArray(value)) {
+      parts.push('[')
+      for (let i = 0; i < value.length; i++) {
+        if (i) parts.push(',')
+        append(value[i], parts)
+      }
+      parts.push(']')
+    } else {
+      const fields = value as Record<string, unknown>
+      let keys = Object.keys(fields)
+      // JS enumerates integer indices first, even on the writer's sorted object.
+      if (keys.length > 1) keys = /^\d/.test(keys[0]) ? Object.keys(ordered(fields) as object) : keys.sort()
+      parts.push('{')
+      for (const key of keys) {
+        if (fields[key] === undefined) continue
+        if (parts.length > start + 1) parts.push(',')
+        let prefix = prefixes.get(key)
+        if (prefix === undefined) {
+          prefix = JSON.stringify(key) + ':'
+          if (prefixes.size < 1024 && key.length <= 64) prefixes.set(key, prefix)
+        }
+        parts.push(prefix)
+        append(fields[key], parts)
+      }
+      parts.push('}')
+    }
+    let length = 0
+    for (let i = start; i < parts.length; i++) {
+      length += parts[i].length
+      if (length > 4096) return
+    }
+    const json = parts.slice(start).join('')
+    parts.length = start
+    parts.push(json)
+    memo.set(value, json)
   }
-  // Avoid retaining large aggregate copies alongside their children.
-  if (json.length <= 16384) memo.set(value, json)
-  return json
+  return (record: object) => {
+    const parts: string[] = []
+    append(record, parts)
+    return parts.join('')
+  }
 }
 
 export function verifyPosition(base: ArchiveBase, saved: Archived) {
@@ -171,10 +212,10 @@ export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBa
   return materialize(rev, state, hash, header)
 }
 
-function checkedBoard(input: Board) {
+function checkedBoard(input: Board, validate = checkStoredBoard, cleanLine?: (entry: StructuredLog) => StructuredLog) {
   const board = { ...readBoard(input), actions: [] } as unknown as View
-  checkStoredBoard(board)
-  stripViewMessages(board)
+  validate(board)
+  stripViewMessages(board, cleanLine)
   const { actions, ...compact } = board
   return compact
 }
@@ -267,37 +308,57 @@ export async function readRecordings(db: Client, id: string, revisions: number[]
   return (await readBatch(db, id, revisions, { restore: true, ...options })).records
 }
 
-// Full recovery needs every seat. Archive responses instead verify the
-// complete position and materialize only the authorized perspective.
-export function archiveProjection(side: keyof Boards, unavailable = 'This recording lacks that perspective') {
-  const memo = new WeakMap<object, string>()
-  return (saved: Archived, { rev, state }: ArchiveBase) => {
-    check(positionHash(rev, state, saved, memo) === saved.hash, broken)
-    // Storage v3 requires both player bits (corp = 1, runner = 2).
-    check((state.facts.audience & 3) === 3, broken)
-    const raw = projectFacts(state.facts, side)[side]
-    check(raw, unavailable)
-    return checkedBoard(raw)
+// Rolling windows retain many of the same entries at different indices.
+function reuseLines(read: (entry: StructuredLog) => StructuredLog) {
+  const lines = new WeakMap<StructuredLog, StructuredLog>()
+  return (entry: StructuredLog) => {
+    let line = lines.get(entry)
+    if (!line) lines.set(entry, line = read(entry))
+    return line
   }
 }
 
+function projection(side: keyof Boards, compact: boolean, unavailable = 'This recording lacks that perspective') {
+  const canonical = canonicalReader()
+  const view = compact ? factReader(side) : (facts: Facts) => projectFacts(facts, side)[side]
+  const validate = compact ? storedBoardReader() : checkStoredBoard
+  const cleanLine = compact ? reuseLines(readLogEntry) : undefined
+  return (saved: Archived, { rev, state }: ArchiveBase) => {
+    const json = canonical(positionRecord(rev, state, saved))
+    check(digest(json) === saved.hash, broken)
+    // Storage v3 requires both player bits (corp = 1, runner = 2).
+    check((state.facts.audience & 3) === 3, broken)
+    const raw = view(state.facts)
+    check(raw, unavailable)
+    return { board: checkedBoard(raw, validate, cleanLine), chars: json.length }
+  }
+}
+
+// Compact readers can share checked fields between positions. Restoring
+// legacy captions edits nested cards and needs a fresh projection each time.
+export function archiveProjection(side: keyof Boards) {
+  const project = projection(side, true)
+  return (saved: Archived, base: ArchiveBase) => project(saved, base).board
+}
+
 export function replayProjection(side: keyof Boards) {
-  const project = archiveProjection(side)
+  const project = projection(side, false)
   return (saved: Archived, base: ArchiveBase) => ({
-    view: restored(project(saved, base)),
+    view: restored(project(saved, base).board),
     playback: readPlaybackMove(saved.playback),
     caption: saved.caption && recordedMessage(saved.caption),
   })
 }
 
 export function logProjection(side: keyof Boards) {
-  const project = archiveProjection(side, 'Public log unavailable')
+  const project = projection(side, true, 'Public log unavailable')
+  const restore = reuseLines(restoreLog)
   return (saved: Archived, base: ArchiveBase) => {
-    const board = project(saved, base)
+    const { board, chars } = project(saved, base)
     check(board.logMessages, broken)
     // Validate compact lines even for pages sent without expanding the board.
-    const messages = board.logMessages.map(restoreLog)
-    return { board, messages, playback: readPlaybackMove(saved.playback), caption: saved.caption && recordedMessage(saved.caption) }
+    const messages = board.logMessages.map(restore)
+    return { board, chars, messages, playback: readPlaybackMove(saved.playback), caption: saved.caption && recordedMessage(saved.caption) }
   }
 }
 

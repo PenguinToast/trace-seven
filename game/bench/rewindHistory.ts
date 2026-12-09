@@ -1,21 +1,22 @@
 // From game/: ./with-bun ./postgres run bun bench/rewindHistory.ts [measured rounds]
 // Compare the digests across builds. Times exclude fixture setup, AI and validation.
 // REWIND_BENCH_SAMPLES=1 prints the individual samples for pooling across runs.
+// Set ARCHIVE_BENCH_WORLDS=1 for a 420-decision recording with Worlds decks.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import pg from 'pg'
 import { choose } from '../ai.ts'
-import { decks } from '../catalog.ts'
 import { matchHistory } from '../server/history.ts'
 import { matchStore } from '../server/matchStore.ts'
 import { gameSchema } from '../server/schema.ts'
 import { captureWorkerTrace } from '../server/tracing.ts'
 import type { LogPage } from '../protocol.ts'
+import { archiveFixture } from './archiveFixture.ts'
 
 const rounds = Number(process.argv[2] ?? 5)
 assert(Number.isInteger(rounds) && rounds > 0)
-const seed = 'rewind-bench-2'
-const length = 220, target = 208, suffix = 4
+const { seed, length, corpDeck, runnerDeck } = archiveFixture()
+const target = length - 12, suffix = 4
 type Sample = {
   ms: number; cpuMs?: number; steps?: number
   timelineMs: number; timelineCalls: number; timelineRows: number
@@ -35,8 +36,8 @@ try {
   await db.query(gameSchema)
   const fixture = matchStore(db)
   const game = await fixture.create({
-    corp: { owner: 'P', name: 'North', ready: true, deck: decks['starter-corp'] },
-    runner: { owner: 'AI', name: 'South', ready: true, deck: decks['starter-runner'] },
+    corp: { owner: 'P', name: 'North', ready: true, deck: corpDeck },
+    runner: { owner: 'AI', name: 'South', ready: true, deck: runnerDeck },
   }, 'History benchmark', { level: 1, seed })
   const memory = { corp: {}, runner: {} }
   for (let i = 0; i < length; i++) {
@@ -122,6 +123,8 @@ try {
     await measure('rewind write', () => store.requestRewind(match, 'corp', target))
     assert.equal(match.head, target)
     const tail = await measure('recent log after rewind', recentLog)
+    const fromPicker = await measure('log after picker and rewind', () => reader.logPage(match, 'corp', match.head))
+    assert.deepEqual(fromPicker, tail)
     assert.deepEqual(tail, await matchHistory(db).logPage(match, 'corp', match.head))
     const through = tail.previous!.step
     const prefix = await measure('earlier log pages', async () => {
