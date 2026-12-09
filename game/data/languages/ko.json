@@ -11020,5 +11020,12 @@
   "maximum hand size": "최대 손패 크기",
   "bad publicity fund": "악평 기금",
   "Terms from the printed reference cards": "참조 카드의 용어",
-  "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "게임 가이드에서 ‘최대 손패 크기’ 또는 ‘악평 기금’을 검색하면 해당 규칙을 확인할 수 있습니다."
+  "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "게임 가이드에서 ‘최대 손패 크기’ 또는 ‘악평 기금’을 검색하면 해당 규칙을 확인할 수 있습니다.",
+  "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "크레딧 풀, 카드, 임시 런 크레딧으로 지불한 금액을 합산합니다. 잃거나 소멸한 크레딧은 제외합니다.",
+  "No agendas scored or stolen.": "득점하거나 훔친 아젠다가 없습니다.",
+  "Stats unavailable for this recording.": "이 기록에서는 통계를 볼 수 없습니다.",
+  "Some totals are unavailable for this recording.": "이 기록에서는 일부 합계를 볼 수 없습니다.",
+  "Post-game stats": "대전 종료 후 통계",
+  "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "AI 대전이나 멀티플레이를 마친 뒤 통계를 열면 각 차례에 두 플레이어의 크레딧 풀을 비교하고 성공한 런 횟수를 볼 수 있습니다.",
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "통계에서 득점하거나 훔친 아젠다를 선택하면 리플레이에서 해당 수로 이동합니다."
 }

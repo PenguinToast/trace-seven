@@ -1,8 +1,8 @@
 import { useLessonNames } from './LessonText.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { winCondition } from '../../outcomes.ts'
-import { useEffect, useState, type CSSProperties } from 'react'
-import { rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { canViewReplay, isSkirmish, rival, type Brief, type RoomInfo, type Snapshot } from '../../protocol.ts'
 import { SiteScene } from '../art/SiteScene.tsx'
 import { StoryPainting } from '../campaign/scene.tsx'
 import type { Chapter } from '../../story/index.ts'
@@ -76,6 +76,14 @@ export function MatchResult({
   const outcome = b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
   const { go, open, startLesson } = nav
   const { finalBoard, replay } = review
+  const statsButton = useRef<HTMLButtonElement>(null)
+  // Replay unmounts the original button that the native dialog would focus.
+  const statsOpen = !!review.stats
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (wasOpen.current && !statsOpen) statsButton.current?.focus()
+    wasOpen.current = statsOpen
+  }, [statsOpen])
   const moving = !!boundary?.animate
   const film = boundary?.style === 'crosscut'
   // Start dialogue at the reveal instead of talking over the last card's
@@ -185,6 +193,9 @@ export function MatchResult({
           <TableTalk snap={snap} offline={!online}
             opponentOnline={room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined} />
           <button onClick={finalBoard}>{t('Final board')}</button>
+          {(b.room || isSkirmish(b)) && canViewReplay(b, b.side) && (
+            <button ref={statsButton} disabled={!online || review.loading} aria-haspopup="dialog" onClick={review.openStats}>{t('Stats')}</button>
+          )}
           <button disabled={!online || review.loading} onClick={() => replay(b.side)}>
             {t(review.loading ? 'Loading…' : 'Replay')}
           </button>

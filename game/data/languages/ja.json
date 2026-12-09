@@ -11002,5 +11002,12 @@
   "maximum hand size": "手札上限",
   "bad publicity fund": "悪名資金",
   "Terms from the printed reference cards": "リファレンスカードの用語",
-  "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "ガイドで「手札上限」や「悪名資金」を検索すると、それぞれのルールを確認できます。"
+  "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "ガイドで「手札上限」や「悪名資金」を検索すると、それぞれのルールを確認できます。",
+  "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "プールやカード上のクレジット、一時的なランクレジットによる支払いを集計します。失ったクレジットや失効したクレジットは含みません。",
+  "No agendas scored or stolen.": "得点された計画書も盗まれた計画書もありません。",
+  "Stats unavailable for this recording.": "この記録の対戦データは表示できません。",
+  "Some totals are unavailable for this recording.": "この記録では一部の合計を表示できません。",
+  "Post-game stats": "対戦終了後のデータ",
+  "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "対AI戦やオンライン対戦の終了後に「対戦データ」を開くと、両者のクレジットプールをターンごとに比較し、ランの成功回数を確認できます。",
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "「対戦データ」で得点された計画書や盗まれた計画書を選ぶと、リプレイでその場面に移動できます。"
 }

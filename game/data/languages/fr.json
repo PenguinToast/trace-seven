@@ -10968,5 +10968,12 @@
   "maximum hand size": "taille de main maximale",
   "bad publicity fund": "fonds de mauvaise presse",
   "Terms from the printed reference cards": "Les termes des cartes de référence imprimées",
-  "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Cherchez « taille de main maximale » ou « fonds de mauvaise presse » dans le Guide de jeu pour consulter ces règles."
+  "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Cherchez « taille de main maximale » ou « fonds de mauvaise presse » dans le Guide de jeu pour consulter ces règles.",
+  "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "Inclut les paiements avec les crédits de la réserve, ceux des cartes et les crédits temporaires de piratage. Les crédits perdus ou expirés ne comptent pas.",
+  "No agendas scored or stolen.": "Aucun projet finalisé ou volé.",
+  "Stats unavailable for this recording.": "Les statistiques de cet enregistrement sont indisponibles.",
+  "Some totals are unavailable for this recording.": "Certains totaux manquent pour cet enregistrement.",
+  "Post-game stats": "Statistiques de fin de partie",
+  "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "Après une Escarmouche ou une partie multijoueur, ouvrez Statistiques pour comparer les réserves de crédits des deux joueurs tour par tour et voir combien de piratages ont réussi.",
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "Dans Statistiques, sélectionnez un projet finalisé ou volé pour retrouver ce coup dans le replay."
 }

@@ -152,6 +152,14 @@ On a first visit, **Your first run** introduces Learn to play. Choose **I know t
 - **Share replay** in match history, on a result or during playback creates a separate link. Any signed-in player with it can watch and download your view. Check **Allow guests to watch** to include people without accounts. During playback, **Start at move** links to that moment within the entire replay. In multiplayer you can link only your own seat. Replacing or revoking the link stops future opens of all its move links. Copies already opened or saved stay with their recipients.
 - **Match history → Import replay** opens a downloaded file in the same player, even after the server copy expires. Files open locally, only for viewing. Open an older file and export it again to save a smaller copy in the current format. Closing the file or reloading the page leaves history and account progress unchanged. Anyone with the file can read the private information in the saved perspective. See [replay format and retention](REPLAY.md).
 
+### Post-game stats
+
+Open **Stats** beside **Replay** on a Skirmish or multiplayer result, including one reopened from Match history. The scorecard uses your replay view and is available while the recording is kept. Your opponent doesn’t need to share their view.
+
+- **Totals** compares the two sides. Successful runs are shown out of all runs started. Fired and broken subroutines have separate counts. Cards drawn include mandatory draws and exclude opening hands and mulligans. Hover, focus or tap **Credits spent** to see which payments count.
+- **Economy** shows both credit pools at the opening and the last recorded move of each side’s turn. Drag or tap the chart, or use the arrows. The peak includes balances between turn ends. Basic clicks for credits and draws are shown for your seat.
+- **Agendas** lists scores and steals in order. Select one or play the selected turn on the credit chart to open the corresponding move. **Back to stats** keeps your selection.
+
 ### Building a deck
 
 Open **Deck workshop** from Home or the Skirmish deck picker. Choose **New deck** on the toolbar or in the **Decks** library, then pick a side. Compare identities by ability, faction, minimum deck size and influence limit. Search for a mechanic like `tags`, or try `size=40` or `influence=17`. Select the artwork to inspect an identity, or select its name to choose it. Leave the deck name blank to use the identity’s name.

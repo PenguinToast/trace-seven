@@ -10970,5 +10970,12 @@
   "maximum hand size": "dimensione massima della mano",
   "bad publicity fund": "fondo della pubblicità negativa",
   "Terms from the printed reference cards": "I termini delle carte di riferimento stampate",
-  "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Cerca «dimensione massima della mano» o «fondo della pubblicità negativa» nella Guida di gioco per scoprire come funzionano queste regole."
+  "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Cerca «dimensione massima della mano» o «fondo della pubblicità negativa» nella Guida di gioco per scoprire come funzionano queste regole.",
+  "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "Conta i pagamenti con i crediti della riserva, quelli sulle carte e i crediti temporanei delle incursioni. I crediti persi o scaduti sono esclusi.",
+  "No agendas scored or stolen.": "Nessun obiettivo riscosso o rubato.",
+  "Stats unavailable for this recording.": "Statistiche non disponibili per questa registrazione.",
+  "Some totals are unavailable for this recording.": "Alcuni totali non sono disponibili per questa registrazione.",
+  "Post-game stats": "Statistiche di fine partita",
+  "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "Al termine di una Schermaglia o di una partita multigiocatore, apri Statistiche per confrontare le riserve di crediti dei due giocatori turno per turno e vedere quante incursioni sono riuscite.",
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "In Statistiche, seleziona un obiettivo riscosso o rubato per passare a quella mossa nel replay."
 }

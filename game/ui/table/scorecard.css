@@ -1,0 +1,210 @@
+dialog[open]:has(> div > .matchStats) {
+  padding: 0;
+  width: min(94%, 610px);
+  color: #ecf5fa;
+  background: linear-gradient(132deg, #102b3c, #081a27 76%);
+}
+.matchStats {
+  --gutter: clamp(12px, 3vw, 23px);
+  padding: 0 var(--gutter) 12px;
+  border-top: 2px solid var(--c);
+  min-height: min(590px, 91dvh, calc(var(--dialog-height) - 2px));
+  container: stats / inline-size;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.matchStats .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.matchStats header, .creditHeading, .creditKey, .statClicks {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 5px 12px;
+}
+.matchStats header { min-height: 56px; padding: 8px 40px 8px 0; }
+.matchStats header h2 { font: 1.8rem/1 slant; color: var(--c); text-transform: uppercase; margin: 0; }
+.matchStats header span, .matchStats h3 {
+  font: .9rem/1.16 cond;
+  color: var(--dim);
+  text-transform: uppercase;
+  letter-spacing: .035em;
+}
+.statScore {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  margin-inline: calc(-1 * var(--gutter));
+  border-block: 1px solid var(--line);
+}
+.statScore > div {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 10px;
+  min-height: 90px;
+  padding: 6px 14px;
+  text-align: right;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: #0a1e2b;
+}
+.statScore > .runner { flex-direction: row-reverse; text-align: left; }
+.statScore img {
+  z-index: -1;
+  position: absolute;
+  width: 80%;
+  inset: 45% auto auto 0;
+  transform: translateY(-45%);
+  mask-image: linear-gradient(to right, #000e, transparent 90%);
+}
+.statScore .runner img {
+  width: 114%;
+  inset: 18% auto auto 23%;
+  transform: translateY(-18%);
+  mask-image: linear-gradient(to right, transparent, #000d 62%);
+}
+.statScore span { color: var(--c); font: .82rem cond; text-transform: uppercase; text-shadow: 0 1px 5px #071520; }
+.statScore strong { display: block; font: 1.15rem/1.1 cond; color: #fff; text-transform: none; }
+.statScore b { font: 2.85rem/1 cond; }
+.statTabs {
+  display: flex;
+  gap: 3px;
+  margin: 5px 0 10px;
+  border-bottom: 1px solid var(--line);
+}
+.statTabs button {
+  flex: 1;
+  font: 1rem/1.1 cond;
+  padding: 5px 2px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--dim);
+  background: none;
+}
+.statTabs button[aria-pressed=true] {
+  color: #fff;
+  border-color: var(--c);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--c) 12%, transparent), transparent);
+}
+.statEncounters {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  text-align: center;
+  padding: 6px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.statRuns, .statSubs { display: grid; align-content: start; gap: 5px; }
+.statRuns strong, .statSubs span { font: 1rem/1.1 cond; color: var(--dim); }
+.statEncounters b { font: 1.85rem/1 cond; }
+.runMeter { width: 72%; max-width: 136px; justify-self: center; transform: skewX(-12deg); height: 8px; background: #436072; }
+.statSubs { border-left: 1px solid var(--line); grid-template-columns: 1fr 1fr; padding: 0 6px; }
+.statSubs h3 { grid-column: span 2; }
+.statSubs b { display: block; }
+.statTotals { margin: 10px 0; }
+.statTotals > div {
+  display: grid;
+  grid-template-columns: 1fr min(52%, 172px) 1fr;
+  align-items: center;
+  text-align: center;
+  min-height: 33px;
+  font: .93rem/1.16 bar;
+}
+.statTotals dt { grid-column: 2; }
+.statTotals dt button { gap: 4px; font: inherit; color: inherit; padding: 4px; min-height: 42px; }
+.statTotals dt .glyph { color: var(--dim); }
+.statTotals dd { grid-row: 1; display: flex; align-items: center; margin: 0; gap: 5px; }
+.statTotals dd.runner { grid-column: 3; flex-direction: row-reverse; }
+.statTotals dd b, .statClicks b { font: 1.12rem cond; min-width: 2.5ch; }
+.statBar { flex: 1; height: 5px; background: #ffffff10; }
+.statBar i, .runMeter i { display: block; height: 100%; background: var(--c); }
+.corp > .statBar i { margin-left: auto; }
+.statClicks { border-top: 1px solid var(--line); font: .98rem cond; padding: 10px 0; }
+.statClicks strong { color: var(--c); }
+.statClicks span { flex: 1; text-align: right; }
+.statClicks b { display: inline-block; }
+.statAgenda {
+  width: 100%;
+  justify-content: start;
+  text-align: left;
+  padding: 7px 2px;
+  min-height: 52px;
+  background: none;
+  border: none;
+  border-top: 1px solid var(--line);
+}
+.statTabs + .statAgenda { border-top: 0; }
+.statAgenda img { width: 64px; height: 40px; object-fit: cover; object-position: center 26%; }
+.statAgenda span { flex: 1; font: .85rem/1.2 cond; }
+.statAgenda strong { display: block; font-size: 1.12rem; }
+.statAgenda > b { font: 1.24rem cond; }
+.statAgenda svg { color: var(--c); }
+.creditTimeline { padding: 3px 0 10px; border-bottom: 1px solid var(--line); }
+.creditKey b { font: 1rem cond; }
+.creditKey b::before, .creditCursor i {
+  content: "";
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  background: var(--c);
+}
+.creditKey .runner::before, .creditCursor .runner { border-radius: 50%; }
+.creditPlot { position: relative; margin: 14px 14px 26px 36px; height: 112px; }
+.creditPlot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.creditPlot polyline { stroke: var(--c); stroke-width: 2.5px; stroke-linejoin: round; }
+.creditPlot polyline.corp { stroke-dasharray: 6 3; stroke-width: 3.5px; }
+.creditTick, .creditTickX { position: absolute; font: .85rem cond; color: var(--dim); white-space: nowrap; }
+.creditTick { width: 100%; border-top: 1px solid var(--line); }
+.creditTick span { position: absolute; right: calc(100% + 10px); transform: translateY(-50%); }
+.creditTickX { top: calc(100% + 7px); transform: translateX(-50%); }
+.creditCursor { position: absolute; height: 100%; width: 1px; background: #ecf5fa99; }
+.creditCursor i { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px #0a1e2b; }
+.creditCursor .corp { width: 14px; height: 14px; }
+.creditPlot input {
+  appearance: none;
+  position: absolute;
+  inset: -8px;
+  width: calc(100% + 16px);
+  height: calc(100% + 16px);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.creditPlot input::-webkit-slider-thumb { appearance: none; width: 16px; height: 100px; background: transparent; }
+.creditPlot input::-moz-range-thumb { width: 16px; height: 100px; border: 0; background: transparent; }
+.creditSeek { display: flex; justify-content: center; align-items: stretch; gap: 5px; }
+.creditSeek button { font: 1rem cond; min-height: 42px; min-width: 42px; padding: 5px; }
+.creditSeek [data-step] { flex: 0 1 190px; }
+.creditSeek [data-step] svg { color: var(--c); }
+@container stats (max-width: 440px) {
+  .matchStats header { gap: 4px 8px; justify-content: start; }
+  .matchStats header h2 { font-size: 1.5rem; }
+  .matchStats header span, .matchStats h3 { font-size: .83rem; letter-spacing: 0; }
+  .statScore > div { align-items: end; gap: 7px; padding-inline: 8px; }
+  .statScore > div::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent 25%, #05131ff0 87%); }
+  .statScore b { font-size: 2.15rem; }
+  .statScore strong { font-size: .95rem; }
+  .statScore img { width: 100%; }
+  .statScore .runner img { width: 145%; left: 0; }
+  .statAgenda img { width: 43px; height: 30px; }
+  .statTotals > div { font-size: .89rem; }
+  .statSubs { grid-template-columns: auto auto; padding-inline: 3px; }
+  .statSubs span { font-size: .92rem; hyphens: auto; }
+  .statClicks { gap: 6px; font-size: .92rem; }
+  .creditKey { gap: 7px; }
+}
+@media (min-height: 541px) and (max-height: 625px) {
+  .statTotals > div { min-height: 29px; }
+  .statTotals { margin-block: 6px; }
+  .statScore > div { min-height: 74px; }
+}
+@media (max-height: 540px), (vertical-viewport-segments: 2) {
+  .statScore > div { min-height: 58px; }
+  .matchStats header { min-height: 46px; }
+  .creditPlot { height: 88px; }
+}
