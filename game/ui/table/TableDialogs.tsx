@@ -24,6 +24,7 @@ import { examples, ReadingButton } from './ReadingButton.tsx'
 import { LessonText } from './LessonText.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
+import { commandLabels } from './commandLabels.ts'
 
 type Props = {
   match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation'>
@@ -101,10 +102,12 @@ function TimingDialog({ match, controls }: Props) {
 }
 
 function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: TableShortcuts }) {
-  const { t } = useLanguage()
+  const language = useLanguage()
+  const { t } = language
   const { snap, command } = match
   const { brief: b } = snap
   const { v, open, quick, pressed } = controls.board
+  const { emptyPurge } = controls.board.menu
   const { setAdvice, setQuick, setStackCopies, setGroupRig } = controls.options
   const stacking = <>
     <label>
@@ -188,6 +191,13 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
         <p>
           {t('This match started before story objectives were introduced. The usual Netrunner win conditions apply.')}
         </p>
+      )}
+      {emptyPurge && (
+        <button data-kind="purge" data-empty-purge disabled={controls.board.disabled}
+          title={t('No virus counters to remove or purge abilities to trigger.')}
+          onClick={() => pressed(emptyPurge.key)}>
+          {commandLabels(v, [emptyPurge], undefined, false, language)(emptyPurge).label}
+        </button>
       )}
       {command && !v.winner && (
         <div className="row matchExit">

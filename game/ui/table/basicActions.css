@@ -1,0 +1,154 @@
+/* The readouts and actions share a single row. Keep the third track in
+   the grid so removing the last tag expands both neighbors in place. */
+.basicActions {
+  display: grid;
+  flex: none;
+  min-width: 0;
+  container: basic-actions / inline-size;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.18fr);
+  border: 1px solid #466478;
+  background: #102330;
+  transition: grid-template-columns 190ms cubic-bezier(.2,.7,.25,1), border-color .16s;
+}
+.basicActions:has([data-collapsed]) {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0fr);
+}
+.basicPair { min-width: 0; --value: #e4f2fa; }
+.basicPair[data-resource=credits] { --value: #ffda83; }
+.basicPair[data-resource=tags] { --value: #ffb48a; }
+.basicPair[data-resource=virus] { --value: #d3eba7; }
+.basicPair:last-child { overflow: clip; }
+.basicPair[data-collapsed] { visibility: hidden; }
+
+.table .desk .basicCell {
+  display: flex;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 56px;
+  padding: 6px 3px;
+  flex-flow: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  text-align: center;
+  font: 16px/1.05 cond;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  color: #dceaf2;
+  background: linear-gradient(#1b3546, #112535);
+  border: none;
+  border-radius: 0;
+  opacity: 1;
+  transition: background-color .14s, box-shadow .14s;
+}
+.basicPair + .basicPair .basicCell { box-shadow: inset 1px 0 #466478; }
+/* Clip the last cell at its final width so its caption never wraps
+   mid-slide. The first two tracks stay readable at their narrowest. */
+.basicPair:last-child .basicCell { min-width: calc(100cqw * 1.18 / 3.18); }
+.basicValue {
+  color: var(--value);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font: 22px/1 cond;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.basicValue svg { width: .76em; height: .76em; }
+.basicValue [data-over], .basicValue[data-over] { color: #ffae84; }
+.basicValue small {
+  display: inline-flex;
+  align-items: baseline;
+  color: #bcd1de;
+  font: .78em/1 cond;
+  letter-spacing: 0;
+  margin-left: -2px;
+}
+.basicValue[data-over] small { color: inherit; }
+.basicLabel svg { width: .68em; height: .68em; margin-left: 1px; }
+.basicValue .runSlot { display: inline-flex; position: relative; }
+.basicValue .runSlot:empty { display: none; }
+.basicValue .runPass { margin-left: 1px; }
+.basicLabel { overflow-wrap: anywhere; max-width: 100%; text-wrap: balance; }
+html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
+  animation: showBasicValue 160ms ease-out;
+}
+@keyframes showBasicValue { from { opacity: .48; } }
+.table .desk button.basicCell:enabled:is(:hover, :focus-visible) {
+  background: #23465a;
+  box-shadow: inset 0 0 0 1px var(--value);
+  outline-offset: -2px;
+  color: white;
+}
+.table .desk button.basicCell:active:not(:disabled) { scale: none; background: #284f5c; }
+.table .desk button.basicCell[data-hint] { outline-offset: -3px; }
+.table .desk .basicCell:disabled { background: #112330; color: #a7bbc6; }
+.table .basicCell[data-keycap]::before {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  font-size: 11px;
+  height: 16px;
+  min-width: 16px;
+  padding-inline: 1px;
+}
+.table .desk [data-totals] .basicCell {
+  min-height: 32px;
+  padding: 3px 1px;
+  background: transparent;
+  cursor: default;
+}
+[data-totals] .basicValue { font-size: 19px; }
+.basicActions[data-totals] { background: #0e202e; border-color: var(--line); }
+[data-totals] .basicPair + .basicPair .basicCell { box-shadow: inset 1px 0 var(--line); }
+@container basic-actions (max-width: 285px) {
+  .basicValue { font-size: 19px; }
+  .basicLabel { font-size: 15px; }
+  .table .desk .basicCell[data-keycap] { padding-top: 21px; }
+  .table .desk .basicCell[data-keycap]::before { left: 50%; translate: -50%; }
+  [data-totals] .basicValue { font-size: 17px; }
+}
+@container basic-actions (max-width: 355px) {
+  .runTotals:has([data-resource=tags]:not([data-collapsed])) .runPass::before { display: none; }
+}
+
+.desk .task:has(+ .basicActions) { border-bottom: 0; }
+.desk .task:has(+ .basicActions:not(.runTotals)) {
+  min-height: 0;
+  padding: 4px 10px;
+}
+.task .row .clickCount.bare {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  margin-inline: auto;
+  padding-inline: 3px;
+  color: var(--c);
+  font: 17px cond;
+}
+.task .row .clickCount.bare:last-child { margin-right: 0; }
+.turnCaption:has(+ .runnerJump) { display: none; }
+.task .clickCount + .compactLog { margin-left: 0; }
+/* The short landscape panel grows downward. Anchor totals above the
+   decision so scrolling a long list of subroutines can't hide them. */
+@container style(--action-anchor: top) {
+  .basicActions.runTotals { order: -2; position: sticky; top: 0; z-index: 4; }
+  .desk:has(.runTotals) { scroll-padding-top: 35px; }
+}
+/* Fit the balances, two subroutines, paid abilities and Continue on
+   a short landscape phone. Longer decisions still scroll. */
+@media (orientation: landscape) and (max-height: 365px) {
+  .table .desk .runTotals .basicCell { min-height: 28px; }
+  .desk:has(.runTotals) .task:has(.breakPicker) {
+    padding: 3px 6px;
+    .breakPicker { gap: 2px; }
+    .inlineIce { column-gap: 4px; }
+    .inlineIce strong { font-size: 1rem; }
+    .subChoice .subRow { padding-block: 2px; }
+    .breakHeading { min-height: 20px; }
+    .subRow { font-size: 14px; }
+    .breakConfirm, .commands [data-kind=continue] { min-height: 40px; }
+  }
+}

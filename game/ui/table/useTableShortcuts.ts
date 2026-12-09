@@ -14,7 +14,7 @@ const locations = {
   servers: '.serverrow .sitename[data-action], .serverrow .addSite',
   board: ':is(.rig, .serverrow, .scoreTray) .face.available:not(.lit, [data-blocked])',
   actions: [
-    '.commands [data-action]', '.commands > button', '.triggerPayouts > div:first-child button', '.turnOrder > div:first-child button',
+    '.commands [data-action]', '.commands > button', '.basicActions [data-action]', '.triggerPayouts > div:first-child button', '.turnOrder > div:first-child button',
     '.breakPicker button:not([popovertarget])', '.traceBid fieldset button:not(.traceStep button)', '.fundingPanel [data-action]',
     '.breakConfirm[data-full-break]', '.windowPlay', '.windowTools button', '.commitDiscards', '.respondNow',
   ].join(', '),
@@ -87,7 +87,7 @@ function showKeys(table: HTMLElement, keys: Bindings, group: Area | undefined, p
   // Trace amounts, grouped triggers, score trays and discard marks can
   // change locally without changing the table snapshot.
   const observer = new MutationObserver(update)
-  for (const el of table.querySelectorAll('.task, .discardHand, .players'))
+  for (const el of table.querySelectorAll('.task, .basicActions, .discardHand, .players'))
     observer.observe(el, { subtree: true, childList: true, attributeFilter: ['disabled', 'aria-disabled', 'open'] })
   window.addEventListener('resize', update)
   return () => {

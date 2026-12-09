@@ -41,6 +41,9 @@ import { useRunTether } from './runTether.ts'
 import { LessonContent, LessonText } from './LessonText.tsx'
 import { OpenHand } from './OpenHand.tsx'
 import { TurnJump } from './BoardJumps.tsx'
+import { ClickReadout } from './SeatResources.tsx'
+import { BasicActions } from './BasicActions.tsx'
+import { basicOffers } from './basicOffers.ts'
 import { LessonReading } from './ReadingButton.tsx'
 import { Readout } from './Readout.tsx'
 import { Icon, richText, title as printedTitle } from '../shared.tsx'
@@ -98,15 +101,23 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const references = useBoardReferences(desk, v, chosen?.uid ?? taught?.card ?? advice?.action.card ?? attention?.card, snap.openHands && !review)
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
+  const discardOnly = !planning && !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
+  const livePlayer = !!command && !instruction && !review && !snap.spectator && !v.winner
+  const basicTurn = livePlayer && onMove && v.phase === 'action' && !v.run && !v.prompt && !chosen && !discardOnly
+  // Keep the balances beside the decision throughout a run, even during card inspection.
+  const offers = basicTurn ? basicOffers(v, menu.primary) : livePlayer && v.run ? basicOffers(v, []) : undefined
   const availableList = guide
     ? guide.action
-      ? board(v, v.actions, chosen).primary.filter((a) => a === taught || (!snap.openHands && !a.secondary))
+      ? board(v, v.actions, chosen, true).primary.filter((a) => a === taught || (!snap.openHands && !a.secondary))
       : []
     : more
     ? [...menu.primary, ...menu.extra]
     : menu.primary
+  const commands = basicTurn && offers
+    ? availableList.filter(a => a !== offers.credit && a !== offers.draw && a !== offers.third)
+    : availableList
   const { breaks } = controls.board
-  const { encountered, trace, manual, picker, selecting, list } = panelActions(v, availableList, {
+  const { encountered, trace, manual, picker, selecting, list } = panelActions(v, commands, {
     chosen, guided: !!guide, automaticPicks: picks?.automatic,
     breakOffers: breaks.offers.length, picked: breaks.picked.length, advice: advice?.action,
   })
@@ -124,7 +135,6 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const incoming = !chosen && v.incomingDamage
   const sub = trace && cascade && cascade.ice.uid === trace.uid && !cascade.standalone
     ? cascade.rows.findIndex(r => r.status === 'resolving') : -1
-  const discardOnly = !planning && !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
   const our = v[v.side]
   const clicksLeft = locale === 'en' ? our.clicks + (our.clicks === 1 ? ' click left' : ' clicks left')
     : t('Clicks left') + ' · ' + our.clicks
@@ -132,7 +142,6 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     ? Object.values(sparring).find(d => d.identity === our.identity.id && sameJson(d.cards, snap.decklist))
     : undefined
   const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
-  const basicTurn = onMove && v.phase === 'action' && !v.prompt && !chosen && !review && !instruction
   const reading = guide?.back ? undefined : instruction?.reading
   const access = v.phase === 'access' && !chosen && !!focus?.id && focus.uid === v.focus?.uid
   const reveal = useAccessScan(snap, controls.board.timeline, access)
@@ -217,7 +226,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
-              (!pointer && !choosingSite && list.length === 1) ||
+              (!pointer && !choosingSite && list.length === 1 && !a.emptyPurge && !(basicTurn && offers?.credit)) ||
               (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
             ? 'primary'
             : ''
@@ -306,7 +315,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               {title(focus)} <Glyph name="info" />
             </button>
           ) : basicTurn && !waiting && !snap.independent && b.runId !== 'lessons' ? (
-            <TurnJump row={controls.board.siteRow} canRun={v.side === 'runner' && menu.targets.size > 0} hasHand={our.hand.length > 0} />
+            <>
+              <small className="turnCaption">{t('Your turn')}</small>
+              <TurnJump row={controls.board.siteRow} canRun={v.side === 'runner' && menu.targets.size > 0} hasHand={our.hand.length > 0} />
+            </>
           ) : (
             <small>
               {b.room && waiting ? t('Reconnecting…') : instruction
@@ -356,21 +368,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               <small><IceStats ice={picker} /></small>
             </div>
           )}
-          {basicTurn && (
-            <div className="turnTotals">
-              <strong title={t('Credits')}>{our.credits}₡</strong>
-              {v.side === 'runner' && <span title={t('{0} of {1} memory units used', { 0: our.memory ?? 0, 1: our.maxMemory ?? 0 })}>
-                <Icon name="memory" />{our.memory ?? 0}/{our.maxMemory ?? 0}
-              </span>}
-              <span title={t(v.side === 'runner' ? 'Grip' : 'HQ') + ' · ' + t('Limit') + ' ' + our.handSize}
-                data-over={our.hand.length > our.handSize || undefined}>
-                <Icon name="hand" />{our.hand.length}/{our.handSize}
-              </span>
-              <strong className="clickCount" title={clicksLeft} aria-label={clicksLeft}>
-                <Icon name="diamond" />{our.clicks}
-              </strong>
-            </div>
-          )}
+          {basicTurn && <ClickReadout side={v.side} controls={controls.board} dock />}
           {opponentMove && responses && (
             <button className="respondNow" {...keyboard.button('respond')} data-action="respond" title={respondHint} aria-description={respondHint}
               disabled={disabled} onClick={() => pressed('respond')}>{t('Respond')}</button>
@@ -591,6 +589,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           </div>
         )}
       </div>
+      {offers && <BasicActions board={controls.board} keyboard={keyboard} offers={offers} labels={labels} />}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
         {review.playback && <RecentLog detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}

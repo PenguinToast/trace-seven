@@ -90,5 +90,13 @@
       "Compare icebreakers and their costs side by side during encounters.",
       "See more decks at once on your phone. Tap a deck name for details."
     ]
+  },
+  {
+    "id": "basic-action-totals",
+    "title": "Basic actions beside your totals",
+    "changes": [
+      "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.",
+      "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu."
+    ]
   }
 ]

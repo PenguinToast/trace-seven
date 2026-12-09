@@ -68,28 +68,6 @@
 .commands:empty {
   display: none;
 }
-.turnTotals {
-  container: turn-totals / inline-size;
-  flex: 1;
-  min-width: 68px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px;
-  font: 1.1rem/1 cond;
-  font-variant-numeric: tabular-nums;
-  color: #cde2f1;
-}
-.turnTotals > * { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
-.turnTotals > :first-child { font-size: 1.45rem; color: #ffdc84; }
-.turnTotals svg { width: 16px; height: 16px; }
-.turnTotals [data-over] { color: #ffae84; }
-.turnTotals .clickCount { color: var(--c); font-size: 1.2rem; }
-/* On short phones the jump to Servers can take half this row. Keep
-   the credit pool and clicks legible. The seat still shows hand and MU. */
-@container turn-totals (max-width: 170px) {
-  .turnTotals > span { display: none; }
-}
 .task .row:has(.runnerJump) {
   flex-wrap: nowrap;
   gap: 5px;
@@ -148,8 +126,7 @@
 .commands .passOnApproach:nth-child(odd) {
   grid-column: 1 / -1;
 }
-/* Pin repeatable actions next to the tools as Purge disappears. Short
-   side panels grow down from the heading and keep the usual order. */
+/* Keep any additional commands above the row of basic actions. */
 @container style(--action-anchor: bottom) {
   .desk .task:has(.clickCount):not([hidden]) {
     display: flex;
@@ -160,7 +137,6 @@
       padding-top: 10px;
       @media (max-height: 650px) { padding-top: 4px; }
     }
-    .commands > [data-kind=purge] { order: -1; }
   }
 }
 .commands button[data-kind=purge] {

@@ -34,10 +34,13 @@ export function showShift(ownTurn: boolean, refreshed?: number) {
   })
   play(title, [{ translate: ownTurn ? '0 5px' : '0 -5px', opacity: .7, easing: 'ease-out' }, {}], 208)
   moves.push(boardFlash(title.parentElement!, { color: 'var(--c)', ms: 316, delay: 75, peak: .25 }))
-  const full = seat.querySelectorAll('.clickSlot > svg[fill=currentColor]')
-  for (const pip of Array.from(full).slice(0, refreshed)) {
-    // Both seat colors reach white at the peak without animating the SVG fill.
-    play(pip, [{}, { scale: '1.09', filter: 'drop-shadow(0 0 6px currentColor) brightness(2.4)', offset: .26 }, {}], 245, 100)
+  const side = seat.classList.contains('runner') ? 'runner' : 'corp'
+  for (const counter of mat.querySelectorAll('[data-click-side=' + side + ']')) {
+    const full = counter.querySelectorAll('.clickSlot > svg[fill=currentColor]')
+    for (const [index, pip] of Array.from(full).slice(0, refreshed).entries()) {
+      // Both seat colors reach white at the peak without animating the SVG fill.
+      play(pip, [{}, { scale: '1.09', filter: 'drop-shadow(0 0 6px currentColor) brightness(2.4)', offset: .26 }, {}], 245, 70 + index * 42)
+    }
   }
   const last = boardFlash(portrait ? avatar : seat.querySelector('.introSeat, .ident h3') ?? seat,
     { color: 'var(--c)', style: portrait ? 'portrait' : 'wash', ms: 292, delay: 100, peak: .17 })

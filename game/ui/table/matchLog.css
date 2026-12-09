@@ -256,9 +256,6 @@ button.eventCard:is(:hover, :focus-visible) {
   margin-left: auto;
   min-width: 32px;
 }
-.task .turnTotals + .compactLog {
-  margin-left: 0;
-}
 dialog:has(.matchEvents) {
   width: min(95%, 958px);
   padding: 0;
