@@ -10,6 +10,7 @@ import { identityName } from '../cards/names.ts'
 import { useFaceArt } from './presentation.ts'
 import { CopyLocations, LocationKey } from './CopyLocations.tsx'
 import { knownLocations, remainingCards } from './deckInventory.ts'
+import { pileName } from './piles.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './deckInventory.css'
 
@@ -65,7 +66,7 @@ export function DeckInspector({ side, snap, controls, review }: {
   const { t: tr, title } = useLanguage()
   const art = useFaceArt()
   const { v, open, inspect } = controls
-  const name = side === 'corp' ? 'R&D' : 'Stack'
+  const name = tr(pileName(side, 'deck'))
   const size = v[side].deck
   // A shared replay can change perspective. The snapshot list always
   // belongs to the original seat, regardless of the displayed board.

@@ -51,7 +51,7 @@ test('List counts follow the locale’s plural categories and counting words', (
   assert.equal(pl.quantity(22, 'card'), '22 karty')
   assert.equal(ru.quantity(12, 'card'), '12 карт')
   assert.equal(createLanguage('ko').quantity(3, 'deck'), '덱 3개')
-  assert.equal(createLanguage('zh-Hant').quantity(2, 'identity'), '2個身分')
+  assert.equal(createLanguage('zh-Hant').quantity(2, 'identity'), '2張身分牌')
 })
 
 test('Recorded amounts, spoken symbols and puzzle costs agree on the numeric form', () => {

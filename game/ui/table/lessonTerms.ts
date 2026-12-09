@@ -137,7 +137,7 @@ define('Terminal operation', 'Your action phase ends when this operation resolve
 define('Priority event', 'Play this Runner event as your first click of the turn.')
 define('Double subtype', 'Playing this card normally takes 2 clicks in total.')
 define('Triple subtype', 'Playing this card normally takes 3 clicks in total.')
-define('Lockdown', 'A Corp operation that stays active until the start of the Corp’s next turn. Only one lockdown can be active at a time.')
+define('Lockdown operation', 'A Corp operation that stays active until the start of the Corp’s next turn. Only one lockdown can be active at a time.', 'lockdown')
 
 // The cost symbol means specifically trashing the card with the ability.
 const trashCost = { label: 'Trash this card', help: 'This card goes to its owner’s discard pile as part of paying for the ability. You still get the effect after the colon.' }

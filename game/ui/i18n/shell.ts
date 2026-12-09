@@ -54,11 +54,11 @@ export const shell = messages({
   ],
   'Your first *run*': [
     'La teva primera *incursió*', 'Dein erster *Run*', 'Tu primera *incursión*', 'Votre premier *piratage*',
-    'La tua prima *incursione*', '初めての*ラン*', '첫 번째 *런*', 'Twój pierwszy *skok*', 'Sua primeira *corrida*',
-    'Первый *взлом*', '首次*潜袭*', '首次*潛襲*',
+    'La tua prima *incursione*', '初めての*ラン*', '첫 번째 *런*', 'Twój pierwszy *włam*', 'Sua primeira *corre*',
+    'Первый *забег*', '首次*潜袭*', '首次*潛襲*',
   ],
   'Steal secrets as the Runner. Then switch sides and protect them as the Corp.': [
-    'Roba secrets com a Runner. Després canvia de bàndol i protegeix-los com a Corporació.',
+    'Furta secrets com a Runner. Després canvia de bàndol i protegeix-los com a Corporació.',
     'Stiehl als Runner Geheimnisse. Wechsle dann die Seite und beschütze sie als Konzern.',
     'Roba secretos como Runner. Luego cambia de bando y protégelos como Corporación.',
     'Volez des secrets dans le rôle du Runner. Puis changez de camp et protégez-les avec la Corpo.',
@@ -66,7 +66,7 @@ export const shell = messages({
     '러너가 되어 기밀을 훔치세요. 그다음에는 기업이 되어 기밀을 지켜 보세요.',
     'Jako Runner wykradnij sekrety. Potem zmień stronę i chroń je jako Korporacja.',
     'Roube segredos como Runner. Depois mude de lado e proteja-os como Corporação.',
-    'Похищайте секреты за раннера. Затем смените сторону и защищайте их за корпорацию.', '先扮演潜袭者窃取机密，再换到公司一方保护机密。',
+    'Похищайте секреты за Бегущего. Затем смените сторону и защищайте их за корпорацию.', '先扮演潜袭者窃取机密，再换到公司一方保护机密。',
     '先扮演潛襲者竊取機密，再換到公司一方保護機密。',
   ],
   'Learn to play': [
@@ -136,7 +136,7 @@ export const shell = messages({
   Hard: ['Difícil', 'Schwer', 'Difícil', 'Difficile', 'Difficile', '上級', '어려움', 'Trudny', 'Difícil', 'Сложно', '困难', '困難'],
   Adaptive: ['Adaptatiu', 'Adaptiv', 'Adaptativo', 'Adaptatif', 'Adattivo', '自動調整', '자동 조절', 'Adaptacyjny', 'Adaptativa', 'Адаптивно', '自适应', '自適應'],
   AI: ['IA', 'KI', 'IA', 'IA', 'IA', 'AI', 'AI', 'SI', 'IA', 'ИИ', '电脑', '電腦'],
-  Turn: ['Torn', 'Zug', 'Turno', 'Tour', 'Turno', 'ターン', '턴', 'Tura', 'Turno', 'Ход', '回合', '回合'],
+  Turn: ['Torn', 'Zug', 'Turno', 'Tour', 'Turno', 'ターン', '차례', 'Tura', 'Turno', 'Ход', '回合', '回合'],
   'Opening hands': [
     'Mans inicials', 'Starthände', 'Manos iniciales', 'Mains de départ', 'Mani iniziali', '初期手札', '시작 패',
     'Ręce początkowe', 'Mãos iniciais', 'Стартовые руки', '起始手牌', '起始手牌',
@@ -203,10 +203,10 @@ export const shell = messages({
     '回顧你在聖保羅各地做出的選擇。',
   ],
   'Follow the trail of a stolen voice through São Paulo.': [
-    'Segueix el rastre d’una veu robada per São Paulo.', 'Folge der Spur einer gestohlenen Stimme durch São Paulo.',
+    'Segueix el rastre d’una veu furtada per São Paulo.', 'Folge der Spur einer gestohlenen Stimme durch São Paulo.',
     'Sigue el rastro de una voz robada por São Paulo.', 'Suivez la piste d’une voix volée à travers São Paulo.',
     'Segui le tracce di una voce rubata per le vie di San Paolo.', 'サンパウロで盗まれた声の行方を追おう。',
-    '상파울루에서 도둑맞은 목소리의 흔적을 쫓으세요.', 'Podążaj śladem skradzionego głosu przez São Paulo.',
+    '상파울루에서 도둑맞은 목소리의 흔적을 쫓으세요.', 'Podążaj śladem wykradzionego głosu przez São Paulo.',
     'Siga o rastro de uma voz roubada pelas ruas de São Paulo.',
     'Идите по следу украденного голоса через Сан-Паулу.', '在圣保罗追查一段被盗的声音。', '在聖保羅追查一段遭竊的聲音。',
   ],
@@ -248,7 +248,7 @@ export const shell = messages({
     'Pillez trois sites, équipez-vous avec votre butin, puis défiez la Corpo à son QG.',
     'Fai incursione in tre siti, potenzia il tuo rig con il bottino e sfida la Corp nel suo quartier generale.',
     '3か所を襲って奪った機材でリグを組み、コーポの本部に挑め。', '세 곳을 습격하고 훔친 장비로 리그를 꾸린 뒤 기업 본부에서 승부를 벌이세요.',
-    'Zaatakuj trzy obiekty, skompletuj zestaw ze zdobytego sprzętu, a potem zmierz się z Korpem w jego siedzibie.',
+    'Zaatakuj trzy obiekty, skompletuj zestaw ze zdobytego sprzętu, a potem zmierz się z Korpo w jego siedzibie.',
     'Faça incursões em três locais, monte seu equipamento com o saque e enfrente a Corporação na sede dela.',
     'Ограбьте три объекта, соберите снаряжение из добычи и бросьте вызов корпорации в её штабе.',
     '突袭三处据点，用战利品武装自己，再到公司总部决一胜负。', '突襲三處據點，用戰利品武裝自己，再到公司總部決一勝負。',
@@ -285,7 +285,7 @@ export const shell = messages({
     'Encàrrec següent', 'Nächster Auftrag', 'Siguiente encargo', 'Contrat suivant', 'Prossimo incarico', '次の仕事',
     '다음 임무', 'Kolejne zlecenie', 'Próximo trabalho', 'Следующее дело', '下个任务', '下個任務',
   ],
-  'One turn': ['Un torn', 'Ein Zug', 'Un turno', 'Un tour', 'Un turno', '1ターン', '한 턴', 'Jedna tura', 'Um turno', 'Один ход', '一个回合', '一個回合'],
+  'One turn': ['Un torn', 'Ein Zug', 'Un turno', 'Un tour', 'Un turno', '1ターン', '한 차례', 'Jedna tura', 'Um turno', 'Один ход', '一个回合', '一個回合'],
   'All puzzles': [
     'Tots els reptes', 'Alle Rätsel', 'Todos los retos', 'Tous les défis', 'Tutte le sfide', '全パズル', '모든 퍼즐',
     'Wszystkie zagadki', 'Todos os desafios', 'Все задачи', '全部谜题', '全部謎題',
@@ -823,7 +823,7 @@ export const shell = messages({
   ],
   'This tab and the server are running different game files. Refresh when you’re ready.': [
     'Aquesta pestanya i el servidor fan servir fitxers de joc diferents. Recarrega quan et vagi bé.',
-    'Dieser Tab und der Server nutzen unterschiedliche Spieldateien. Lade die Seite neu, wenn es dir passt.',
+    'Dieser Tab und das System nutzen unterschiedliche Spieldateien. Lade die Seite neu, wenn es dir passt.',
     'La pestaña y el servidor usan archivos de juego distintos. Recarga cuando quieras.',
     'Cet onglet et le serveur utilisent des fichiers de jeu différents. Actualisez la page quand vous le souhaitez.',
     'Questa scheda e il server usano file di gioco diversi. Ricarica quando vuoi.',
@@ -880,11 +880,11 @@ export const shell = messages({
   Concession: ['Rendició', 'Aufgabe', 'Rendición', 'Abandon', 'Resa', '投了', '항복', 'Poddanie się', 'Desistência', 'Сдача', '认输', '認輸'],
   Flatline: [
     'Mort del Runner', 'Hirntod', 'Muerte del Runner', 'Mort du Runner', 'Morte del Runner', 'フラットライン', '플랫라인',
-    'Śmierć Runnera', 'Morte do Runner', 'Гибель раннера', '潜袭者死亡', '潛襲者死亡',
+    'Śmierć Runnera', 'Morte do Runner', 'Гибель Бегущего', '潜袭者死亡', '潛襲者死亡',
   ],
   'R&D exhausted': [
-    'R&D esgotat', 'R&D leer', 'R&D agotado', 'R&D épuisé', 'R&D esaurito', 'R&Dが空になった', 'R&D 소진', 'Puste R&D',
-    'R&D esgotado', 'В R&D нет карт', '研发中心耗尽', '研發中心耗盡',
+    'R+D esgotat', 'F&E leer', 'I+D agotado', 'R&D épuisé', 'R&S esaurito', 'R&Dが空になった', 'R&D 소진', 'Puste DBR',
+    'P&D esgotado', 'В R&D нет карт', '研发中心耗尽', '研發中心耗盡',
   ],
   'Puzzle solved': [
     'Repte resolt', 'Rätsel gelöst', 'Reto resuelto', 'Défi résolu', 'Sfida risolta', 'パズルクリア', '퍼즐 해결',
@@ -896,7 +896,7 @@ export const shell = messages({
     'Outra condição de vitória', 'Другое условие победы', '其他胜利条件', '其他勝利條件',
   ],
   'Turn ended': [
-    'Torn acabat', 'Zug beendet', 'Turno terminado', 'Tour terminé', 'Turno concluso', 'ターン終了', '턴 종료',
+    'Torn acabat', 'Zug beendet', 'Turno terminado', 'Tour terminé', 'Turno concluso', 'ターン終了', '차례 종료',
     'Koniec tury', 'Turno encerrado', 'Ход окончен', '回合结束', '回合結束',
   ],
   'Mission complete': [
@@ -971,7 +971,7 @@ export const shell = messages({
   'Identity, opponent or mode': [
     'Identitat, rival o mode', 'Identität, Gegner oder Modus', 'Identidad, rival o modo',
     'Identité, adversaire ou mode', 'Identità, avversario o modalità', 'ID、対戦相手、モード', 'ID, 상대 또는 모드',
-    'Tożsamość, przeciwnik lub tryb', 'Identidade, oponente ou modo', 'Личность, соперник или режим', '身份、对手或模式',
+    'Tożsamość, przeciwnik lub tryb', 'Identidade, oponente ou modo', 'Роль, соперник или режим', '特性、对手或模式',
     '身分、對手或模式',
   ],
   'Connecting to your saved games…': [

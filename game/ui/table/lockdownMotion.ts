@@ -34,7 +34,7 @@ export function dockLockdown(tile: HTMLElement, card: HTMLElement, title: HTMLEl
   brackets.className = 'lockdownBrackets'
   const badge = document.createElement('span')
   badge.className = 'lockdownStamp'
-  badge.append(dock.querySelector('.glyph')!.cloneNode(true), motionText(msg('Lockdown')))
+  badge.append(dock.querySelector('.glyph')!.cloneNode(true), motionText(msg('lockdown')))
   // The dock is still hidden during the hold. Borrow its space above
   // a short mat so the stamp never covers the printed title or cost.
   if (start.top - end.top < 48) badge.dataset.small = ''

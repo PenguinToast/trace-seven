@@ -657,6 +657,8 @@ Card text, illustrations, frames and proper names remain the property of their r
 
 ### Card translations
 
+Consult the [terminology audit](TERMINOLOGY.md) for glossary sources, printing codes and language-specific choices. Match the names players see on the board, in the Field Guide and on their printed cards.
+
 The [language picker](ui/i18n/language.tsx) stores the device preference and follows browser language changes. The [translator](ui/i18n/translator.ts) combines the interface messages, gameplay text, locale-specific lists and [printed card resolver](ui/i18n/cards.ts). It downloads and compiles each selected [language file](data/languages) once per page. A failed download leaves the built-in messages available and can be retried.
 
 Add short interface messages in the [locale order](ui/i18n/messages.ts). Pass values separately, as in `t('Locate {name}', { name: title })`. The formatter substitutes values once, so names containing dollar signs or braces stay literal. For ambiguous labels, use `phrase('Match', 'Bids match')` or `phrase('Match', 'Match trace strength')`. The first argument is the English label. The second selects a translation specific to that use. A campaign line can supply a `meaning` the same way while keeping its recording and English subtitle intact.
