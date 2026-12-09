@@ -1,15 +1,8 @@
-import { isRecord } from './validation.ts'
-
-function ordered(value: unknown): unknown {
-  if (!isRecord(value)) return value
-  return Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]))
-}
-
 // Deltas share immutable JSON subtrees. Reuse short ones, but leave large
 // objects in pieces until the final join so we don't copy the whole engine
 // and board at every nesting level. SHA-256 still covers the writer's exact
 // bytes, including unknown fields.
-export function legacyPositionJSON() {
+export function positionEncoder() {
   const memo = new WeakMap<object, string>()
   const prefixes = new Map<string, string>()
   function append(value: unknown, parts: string[]) {
@@ -34,7 +27,11 @@ export function legacyPositionJSON() {
       const fields = value as Record<string, unknown>
       let keys = Object.keys(fields)
       // JS enumerates integer indices first, even on the writer's sorted object.
-      if (keys.length > 1) keys = /^\d/.test(keys[0]) ? Object.keys(ordered(fields) as object) : keys.sort()
+      if (keys.length > 1) {
+        const numeric = /^\d/.test(keys[0])
+        keys.sort()
+        if (numeric) keys = Object.keys(Object.fromEntries(keys.map(key => [key, null])))
+      }
       parts.push('{')
       for (const key of keys) {
         if (fields[key] === undefined) continue

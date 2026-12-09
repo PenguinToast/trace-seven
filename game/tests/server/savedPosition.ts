@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { deflateSync } from 'node:zlib'
 import type { Client } from 'pg'
 import { stateDelta } from '../../engine/stateDelta.ts'
-import { archiveStep, expandArchive, readArchiveBase, readStored, verifyPosition, type ArchiveBase } from '../../server/boardStorage.ts'
+import { archiveStep, expandArchive, readArchiveBase, readStored, verifyPosition, type ArchiveBase, type Archived } from '../../server/boardStorage.ts'
 import type { ResolutionState } from '../../server/obligations.ts'
 import type { Match } from '../../server/model.ts'
 import { restorePosition, type Step } from '../../server/recording.ts'
@@ -31,6 +31,15 @@ export function withHistoricalResolution(
   return withSavedPosition(step, prior, state => change(state.engine!.resolution))
 }
 
+// Keep the original v3 encoding independent of today's writer and log reader.
+export function originalPositionHash(saved: Archived, rev: number, state: ArchiveBase['state']) {
+  const { hash, delta, ...header } = saved
+  const canonical = JSON.stringify({ ...header, rev, state }, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value)
+  return createHash('sha256').update(canonical).digest('base64url')
+}
+
 // Model a different writer while retaining the production integrity check.
 export function withSavedPosition(
   step: Pick<Step, 'rev' | 'frame'>, prior: ArchiveBase | undefined, change: (state: ArchiveBase['state']) => void,
@@ -38,11 +47,7 @@ export function withSavedPosition(
   const saved = readStored(step.frame)
   const state = structuredClone(expandArchive(saved, step.rev, prior).state)
   change(state)
-  const { hash, delta, ...header } = saved
-  const canonical = JSON.stringify({ ...header, rev: step.rev, state }, (_key, value) =>
-    value && typeof value === 'object' && !Array.isArray(value)
-      ? Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]])) : value)
-  saved.hash = createHash('sha256').update(canonical).digest('base64url')
+  saved.hash = originalPositionHash(saved, step.rev, state)
   saved.delta = stateDelta(prior?.state, state)
   const bytes = Buffer.concat([step.frame.subarray(0, 3), deflateSync(JSON.stringify(saved))])
   const changed = readStored(bytes)

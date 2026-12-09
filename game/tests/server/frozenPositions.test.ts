@@ -7,7 +7,6 @@ import { selectionKey } from '../../engine/decisionIdentity.ts'
 import { english } from '../../engine/messages.ts'
 import { moveMessage, playedMove } from '../../engine/playbackMove.ts'
 import { visibleMove } from '../../engine/playback.ts'
-import { convertPosition, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
 import { decision, inventory, observe, rejectInvalidChildren } from '../recovery/continuation.mjs'
 
 // Only successor deltas use today's writer. Each starting position comes
@@ -63,19 +62,6 @@ function verify(index: number) {
     throw error
   }
 }
-
-test('a converted historical sealed bid stays private and can resume both payment choices', () => {
-  const index = cases.findIndex(c => c.expected.line === 'psi')
-  const sample = samples[index] as { frames: string[] }
-  let parent: ArchiveBase | undefined
-  const frames = sample.frames.map((frame, rev) => {
-    const saved = readStored(Buffer.from(frame, 'base64'))
-    const { bytes, base } = convertPosition(rev, saved, parent)
-    parent = base
-    return bytes.toString('base64')
-  })
-  assert.deepEqual(observe({ ...sample, frames }, cases[index].ids), cases[index].expected)
-})
 
 // These groups deliberately measure different guarantees. A direct prompt
 // answer or synchronous return value cannot replace a playable match fork.

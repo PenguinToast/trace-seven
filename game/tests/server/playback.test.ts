@@ -20,6 +20,7 @@ import { seatView } from '../../server/model.ts'
 import { restorePosition, type Step } from '../../server/recording.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
 import type { Frame } from '../../types.ts'
+import { originalPositionHash } from './savedPosition.ts'
 import { trackStepWrites } from './stepWrites.ts'
 import { testDB } from './testServer.ts'
 
@@ -267,6 +268,8 @@ test('a newer archive verifies its original metadata while exposing only known f
   const state = { ...opening.state, facts: captureFacts(boards) }
   const header = { ...saved, playback: { ...saved.playback, ...extra }, caption: { key: 'Opening deal', ...extra } }
   const bytes = encodePosition(header, 0, state)
+  const raw = readStored(bytes)
+  assert.equal(raw.hash, originalPositionHash(header, 0, state))
   await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=0', [bytes, game.id])
   const history = (await readRecordings(db, game.id, [0])).get(0)!
   assert.ok(!JSON.stringify(history).includes('futureDetail'))
@@ -280,7 +283,6 @@ test('a newer archive verifies its original metadata while exposing only known f
   await db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=0', [malformed, game.id])
   await assert.rejects(matchStore(db).logPage(game, 'corp', 0), /Invalid recorded log/)
 
-  const raw = readStored(bytes)
   const base = expandArchive(raw, 0)
   assert.deepEqual(base.boards, opening.boards)
   assert.deepEqual(base.state, state)
