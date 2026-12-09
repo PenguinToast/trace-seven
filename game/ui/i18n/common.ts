@@ -52,7 +52,7 @@ export const common = messages({
   Close: ['Tanca','Schließen','Cerrar','Fermer','Chiudi','閉じる','닫기','Zamknij','Fechar','Закрыть','关闭','關閉'],
   Cancel: ['Cancel·la','Abbrechen','Cancelar','Annuler','Annulla','キャンセル','취소','Anuluj','Cancelar','Отмена','取消','取消'],
   Search: ['Cerca','Suchen','Buscar','Rechercher','Cerca','検索','검색','Szukaj','Buscar','Поиск','搜索','搜尋'],
-  Play: ['Juga','Spielen','Jugar','Jouer','Gioca','プレイ','플레이','Zagraj','Jogar','Сыграть','打出','打出'],
+  Play: ['Juga','Spielen','Jugar','Jouer','Gioca','プレイ','발동','Zagraj','Jogar','Сыграть','打出','打出'],
   Install: ['Instal·la','Installieren','Instalar','Installer','Installa','インストール','설치','Zainstaluj','Instalar','Установить','安装','安裝'],
   Rez: ['Executa','Laden','Ejecutar','Activer','Materializza','レゾ','레즈','Aktywuj','Acionar','Развернуть','激活','啟動'],
   Trash: ['Destrueix','Zerstören','Destruir','Effacer','Elimina','トラッシュ','폐기','Skasuj','Excluir','Снести','销毁','銷毀'],

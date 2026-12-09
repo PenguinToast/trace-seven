@@ -1,4 +1,11 @@
-import { messages } from './messages.ts'
+import { messages, type Locale } from './messages.ts'
+
+// Printed names and case endings that differ from the short label on the board.
+export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> = {
+  de: { Archives: ['Archivs'] },
+  ko: { HQ: ['본부'], 'R&D': ['연구개발부'] },
+  ru: { Archives: ['Архивов', 'Архивам', 'Архивами', 'Архивах'] },
+}
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 // The operation badge can animate before the language pack loads.
@@ -6,6 +13,12 @@ import { messages } from './messages.ts'
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  HQ: ['SC','HQ','SC','QG','QG','HQ','HQ','KG','QG','HQ','总部','總部'],
+  'R&D': ['R+D','F&E','I+D','R&D','R&S','R&D','R&D','DBR','P&D','R&D','研发中心','研發中心'],
+  Archives: ['Arxius','Archiv','Archivos','Archives','Archivi','アーカイブ','기록보관소','Archiwum','Arquivos','Архивы','档案库','檔案庫'],
+  Grip: ['Empunyadura','Griff','Empuñadura','Main du Runner','Grip','グリップ','그립','Garść','Mão','Рука Бегущего','操控器','操作器'],
+  Stack: ['Muntó','Stapel','Montón','Pile','Stack','スタック','스택','Stos','Pilha','Стек','存储栈','儲存棧'],
+  Heap: ['Pila','Ablage','Pila','Tas','Heap','ヒープ','힙','Sterta','Lixeira','Сброс Бегущего','堆阵','堆陣'],
   lockdown,
   'Lockdown operation': lockdown,
   'Group Runner cards by type': [
@@ -63,14 +76,14 @@ export const table = messages({
   'Clicks left': ['Clics restants','Klicks übrig','Clics restantes','Clics restants','Clic rimasti','残りクリック','남은 클릭','Pozostałe kliki','Cliques restantes','Осталось кликов','剩余时点','剩餘時點'],
   '+1 credit': ['+1 crèdit','+1 Credit','+1 crédito','+1 crédit','+1 credito','+1クレジット','+1 크레딧','+1 kredyt','+1 crédito','+1 кредит','+1 信用点','+1 信用點'],
   'Gain 1 credit': ['Guanya 1 crèdit','1 Credit erhalten','Ganar 1 crédito','Gagner 1 crédit','Ottieni 1 credito','1クレジットを得る','1 크레딧 얻기','Zyskaj 1 kredyt','Ganhar 1 crédito','Получить 1 кредит','获得1信用点','獲得1信用點'],
-  Draw: ['Roba','Ziehen','Robar','Piocher','Pesca','ドロー','뽑기','Dobierz','Comprar','Взять','抽牌','抽牌'],
+  Draw: ['Roba','Ziehen','Robar','Piocher','Pesca','引く','뽑기','Dobierz','Comprar','Взять','抽牌','抽牌'],
   Pass: ['Passa','Passen','Pasar','Passer','Passa','パス','패스','Pasuj','Passar','Пас','让过','讓過'],
   'Pass priority': ['Cedeix prioritat','Priorität abgeben','Ceder prioridad','Céder la priorité','Cedi priorità','優先権を渡す','우선권 넘기기','Oddaj priorytet','Ceder prioridade','Передать приоритет','让出优先权','讓出優先權'],
   Continue: ['Continua','Weiter','Continuar','Continuer','Continua','続ける','계속','Dalej','Continuar','Продолжить','继续','繼續'],
   Run: ['Incursió','Run','Incursión','Piratage','Incursione','ラン','런','Włam','Corre','Забег','潜袭','潛襲'],
   'Continue run': ['Continua la incursió','Run fortsetzen','Seguir la incursión','Poursuivre le piratage','Continua incursione','ランを続ける','런 계속','Kontynuuj włam','Continuar corre','Продолжить забег','继续潜袭','繼續潛襲'],
-  'Jack out': ['Desendolla’t','Ausstöpseln','Desenchufarse','Se débrancher','Disconnettiti','ジャックアウト','잭아웃','Wyloguj się','Desconectar','Отключиться','退出潜袭','退出潛襲'],
-  Advance: ['Avança','Entwickeln','Avanzar','Avancer','Fai progredire','アドバンス','발전','Rozwiń','Avançar','Продвинуть','推进','推進'],
+  'Jack out': ['Desendolla’t','Ausstöpseln','Desenchufarse','Se débrancher','Disconnettiti','ジャックアウト','잭 아웃','Wyloguj się','Desconectar','Отключиться','退出潜袭','退出潛襲'],
+  Advance: ['Fes avançar','Entwickeln','Avanzar','Avancer','Fai progredire','アドバンス','발전','Rozwiń','Avançar','Продвинуть','推进','推進'],
   Score: ['Puntua','Punkte erzielen','Puntuar','Finaliser','Riscuoti','得点','득점','Zapunktuj','Pontuar','Засчитать','计分','計分'],
   Steal: ['Furta','Stehlen','Robar','Voler','Ruba','盗む','훔치기','Wykradnij','Roubar','Украсть','窃取','竊取'],
   Break: ['Trenca','Ausschalten','Romper','Neutraliser','Infrangi','ブレイク','깨기','Złam','Quebrar','Сломать','破解','破解'],
@@ -79,7 +92,7 @@ export const table = messages({
   'Leave card': ['Deixa la carta','Karte liegen lassen','Dejar carta','Laisser la carte','Lascia carta','そのままにする','카드 놓아두기','Zostaw kartę','Deixar carta','Оставить карту','保留原位','保留原位'],
   'Next access': ['Accés següent','Nächster Zugriff','Siguiente acceso','Accès suivant','Prossimo accesso','次のアクセス','다음 액세스','Kolejny dostęp','Próximo acesso','Следующий доступ','下一次读取','下一次讀取'],
   'Finish access': ['Acaba l’accés','Zugriff beenden','Finalizar acceso','Terminer l’accès','Termina accesso','アクセス終了','액세스 종료','Zakończ dostęp','Encerrar acesso','Закончить доступ','结束读取','結束讀取'],
-  'Score area': ['Zona de puntuació','Punktezone','Zona de puntuación','Zone de score','Area punti','得点エリア','득점 영역','Obszar punktacji','Área de pontos','Зона очков','分数区','計分區'],
+  'Score area': ['Zona de puntuació','Punktezone','Zona de puntuación','Zone de score','Area punti','得点エリア','득점 영역','Punktacja','Área de pontuação','Зона очков','分数区','計分區'],
   'New remote': ['Nou remot','Neues ausgelagertes System','Nuevo remoto','Nouveau serveur distant','Nuovo server remoto','新規遠隔サーバー','새 원격 서버','Nowy serwer zdalny','Novo remoto','Новый удалённый сервер','新建远程服务器','新增遠端伺服器'],
   'No ice': ['Sense gel','Kein ICE','Sin hielo','Sans glace','Senza ICE','アイスなし','아이스 없음','Bez lodu','Sem gelo','Нет льда','无防火墙','無防火牆'],
   Empty: ['Buit','Leer','Vacío','Vide','Vuoto','空','비어 있음','Puste','Vazio','Пусто','空','空'],
@@ -143,9 +156,9 @@ export const table = messages({
   'Last change': ['Últim canvi','Letzte Änderung','Último cambio','Dernier changement','Ultima modifica','直前の変化','최근 변경','Ostatnia zmiana','Última mudança','Последнее изменение','上次变化','上次變化'],
   'This step': ['Aquest pas','Dieser Schritt','Este paso','Cette étape','Questo passo','この手順','현재 단계','Ten krok','Este passo','Этот шаг','本步骤','本步驟'],
   'Gain credit': ['Guanya crèdit','Credit erhalten','Ganar crédito','Gagner un crédit','Ottieni credito','クレジット獲得','크레딧 획득','Zyskaj kredyt','Ganhar crédito','Получить кредит','获得信用点','獲得信用點'],
-  'No special ability': ['Sense habilitat especial','Keine besondere Fähigkeit','Sin habilidad especial','Aucune capacité spéciale','Nessuna abilità speciale','特殊能力なし','특수 능력 없음','Brak specjalnej zdolności','Sem habilidade especial','Нет особой способности','无特殊能力','無特殊能力'],
+  'No special ability': ['Sense capacitat especial','Keine besondere Fähigkeit','Sin habilidad especial','Aucune capacité spéciale','Nessuna capacità speciale','特殊能力なし','특수 능력 없음','Brak specjalnej zdolności','Sem habilidade especial','Нет особой способности','无特殊能力','無特殊能力'],
   'This starter identity has no special ability': [
-    'Aquesta identitat inicial no té cap habilitat especial', 'Diese Einstiegsidentität hat keine besondere Fähigkeit',
+    'Aquesta identitat inicial no té cap capacitat especial', 'Diese Einstiegsidentität hat keine besondere Fähigkeit',
     'Esta identidad inicial no tiene habilidad especial', 'Cette identité de départ n’a pas de capacité spéciale',
     'Questa identità iniziale non ha capacità speciali', 'この入門用IDに特殊能力はありません', '이 입문용 ID에는 특수 능력이 없습니다',
     'Ta początkowa tożsamość nie ma specjalnej zdolności', 'Esta identidade inicial não tem habilidade especial',
@@ -158,8 +171,8 @@ export const table = messages({
   Chat: ['Xat','Chat','Chat','Chat','Chat','チャット','채팅','Czat','Chat','Чат','聊天','聊天'],
   'Players only': ['Només jugadors','Nur Spieler','Solo jugadores','Joueurs uniquement','Solo giocatori','プレイヤーのみ','플레이어만','Tylko gracze','Só jogadores','Только игроки','仅玩家','僅限玩家'],
   'Players and spectators': ['Jugadors i espectadors','Spieler und Zuschauer','Jugadores y espectadores','Joueurs et spectateurs','Giocatori e spettatori','プレイヤーと観戦者','플레이어와 관전자','Gracze i widzowie','Jogadores e espectadores','Игроки и зрители','玩家和观众','玩家和觀眾'],
-  'Purge 0 virus counters': ['Purga 0 comptadors de virus','0 Viruszähler löschen','Purgar 0 contadores de virus','Purger 0 pion Virus','Elimina 0 segnalini virus','ウィルスカウンター0個を除去','바이러스 카운터 0개 퇴치','Usuń 0 znaczników wirusa','Expurgar 0 marcadores de vírus','Удалить 0 жетонов вируса','清除0枚病毒指示物','清除0枚病毒指示物'],
-  'Purge 0': ['Purga 0','0 löschen','Purgar 0','Purger 0','Elimina 0','0個除去','0개 퇴치','Usuń 0','Expurgar 0','Удалить 0','清除0枚','清除0枚'],
+  'Purge 0 virus counters': ['Purga 0 comptadors de virus','0 Viruszähler löschen','Purgar 0 contadores de virus','Purger 0 pion Virus','Epura 0 segnalini virus','ウィルスカウンター0個を破棄','바이러스 카운터 0개 퇴치','Wyczyść 0 znaczników wirusów','Expurgar 0 marcadores de vírus','Сбросить 0 жетонов вирусов','清除0枚病毒指示物','掃除0枚病毒指示物'],
+  'Purge 0': ['Purga 0','0 löschen','Purgar 0','Purger 0','Epura 0','0個破棄','0개 퇴치','Wyczyść 0','Expurgar 0','Сбросить 0','清除0枚','掃除0枚'],
   Clicks: ['Clics','Klicks','Clics','Clics','Clic','クリック','클릭','Kliki','Cliques','Клики','时点','時點'],
   'No matching events.': ['No hi ha cap esdeveniment coincident.', 'Keine passenden Ereignisse.', 'No hay eventos que coincidan.', 'Aucun événement correspondant.', 'Nessun evento corrispondente.', '該当するイベントはありません。', '일치하는 이벤트가 없습니다.', 'Brak pasujących zdarzeń.', 'Nenhum evento encontrado.', 'События не найдены.', '没有匹配的事件。', '沒有相符的事件。'],
   'Filter by turn': ['Filtra per torn','Nach Zug filtern','Filtrar por turno','Filtrer par tour','Filtra per turno','ターンで絞り込む','차례별 필터','Filtruj według tury','Filtrar por turno','Фильтр по ходу','按回合筛选','依回合篩選'],

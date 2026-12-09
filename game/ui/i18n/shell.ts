@@ -879,8 +879,8 @@ export const shell = messages({
   Defeat: ['Derrota', 'Niederlage', 'Derrota', 'Défaite', 'Sconfitta', '敗北', '패배', 'Porażka', 'Derrota', 'Поражение', '失败', '失敗'],
   Concession: ['Rendició', 'Aufgabe', 'Rendición', 'Abandon', 'Resa', '投了', '항복', 'Poddanie się', 'Desistência', 'Сдача', '认输', '認輸'],
   Flatline: [
-    'Mort del Runner', 'Hirntod', 'Muerte del Runner', 'Mort du Runner', 'Morte del Runner', 'フラットライン', '플랫라인',
-    'Śmierć Runnera', 'Morte do Runner', 'Гибель Бегущего', '潜袭者死亡', '潛襲者死亡',
+    'Mort del Runner', 'Flatline', 'Muerte del Runner', 'Mort clinique', 'Morte del Runner', 'フラットライン', '플랫라인',
+    'Wypalenie', 'Apagamento do Runner', 'Флэтлайн', '潜袭者死亡', '潛襲者陣亡',
   ],
   'R&D exhausted': [
     'R+D esgotat', 'F&E leer', 'I+D agotado', 'R&D épuisé', 'R&S esaurito', 'R&Dが空になった', 'R&D 소진', 'Puste DBR',

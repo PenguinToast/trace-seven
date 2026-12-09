@@ -184,5 +184,12 @@
       "An icon on each equipment card shows whether it starts installed, goes in your deck or stays behind.",
       "Use Pack spare to choose a breaker as your starting support card."
     ]
+  },
+  {
+    "id": "printed-reference-card-terms",
+    "title": "Terms from the printed reference cards",
+    "changes": [
+      "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work."
+    ]
   }
 ]

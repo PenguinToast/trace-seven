@@ -31,6 +31,19 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Printed reference cards and game terms · December 9, 2026
+
+The [language audit](TERMINOLOGY.md) links to the reference pages and lists the local names. The following walkthroughs passed on the 68 layouts above, including both browsers, all iPhone Duo sizes, short landscape, hinges, safe areas and mixed inputs.
+
+- **Field Guide, piles and runs** · Switched through English and all 12 translations on every layout. Ran 3,808 searches covering all 120 labels in each language, both new rules phrases, Korean server expansions and German and Russian case endings. Checked six pile names and three server buttons per language. Opened 884 piles, checked hidden cards, rotated, and ran each central server across layouts.
+- **Lessons** · Completed the opening lesson, rotating languages by layout. In eight additional phone and desktop cases, a lesson fixture displayed a campaign warning with Archives visible. Tapping or hovering *Archivs* and *Архивов* highlighted only Archives.
+- **Actions** · Played a card in Korean, advanced in Catalan, drew in Japanese, removed a tag in Spanish and purged counters in eight languages. Checked labels, fit and resulting moves in table fixtures. One WebKit run at 382×618 showed English during a Polish pack edit. It passed on retry.
+- **Puzzles and card details** · Found Change of Address and checked its goal, starting position, both hints, Unity and Aniccam ruling 581 in every language on every layout. Opened the decoder definition, revealed the solution, returned to the board, ran HQ and opened the English ruling. Also checked all three solution steps in all languages at 568×320.
+- **Deck selection** · Rotated languages across layouts. Checked the full Undertow plan in the selector, selected seat and decklist, rotated where possible, and opened both linked cards.
+- **What’s new** · Opened and dismissed the local build notes, rotating languages by layout. Checked the translated heading, search terms and dialog bounds. WebKit timed out waiting for the build badge at 812×320, 540×720 and 720×540. All three passed when run individually.
+
+The build, release history, language checks and 2,548 game tests passed. A deliberately generic Spanish translation failed the check for all six named zones. The local server returned the built assets, corrected ruling and all 12 matching language packs. The checks used browser emulation and representative positions. Physical devices and every possible card interaction were untested.
+
 ## Phone click counters and Headquarters equipment · December 9, 2026
 
 - **Player panels** · Checked both seats across the 68 layouts above and at 354×604 in both browsers. Spent clicks and credits, rotated, opened hands and discard piles, expanded the panels, read tooltips and recovered a card with Buffer Drive. Checked hidden discards and switching between mouse and touch. All 1,452 measurements kept the diamonds on one line and clear of the neighboring controls.

@@ -42,7 +42,7 @@ test('Identity discovery uses abilities and deckbuilding limits, including singu
 test('Localized factions, subtypes and multiword stat labels work alongside canonical queries', () => {
   const zh = language('zh-Hant', zhPack)
   const fr = language('fr', frPack)
-  assert.deepEqual(searchCards('犯罪派系 解碼模組 費用<=2', pool, zh), searchCards('criminal decoder cost<=2', pool))
+  assert.deepEqual(searchCards('犯罪者 解碼模組 費用<=2', pool, zh), searchCards('criminal decoder cost<=2', pool))
   assert.deepEqual(searchCards('Coût d’effacement = 3', pool, fr), searchCards('trash=3', pool))
   assert.equal(searchTitles('孤立', pool, zh)[0], cards.isolation)
   assert.equal(searchTitles('Isolation', pool, zh)[0], cards.isolation)

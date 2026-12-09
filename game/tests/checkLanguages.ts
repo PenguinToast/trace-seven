@@ -5,8 +5,11 @@ import { checkGameplay } from './checkGameplay.ts'
 import { lessons } from '../story/lessons.ts'
 import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
-import { translated } from '../ui/i18n/messages.ts'
-import { language, placeholders, type Catalog } from '../ui/i18n/translator.ts'
+import { translated, type Locale } from '../ui/i18n/messages.ts'
+import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
+import { centralAliases } from '../ui/i18n/table.ts'
+import { cards } from '../catalog.ts'
+import { heistCards } from '../heist/physical.ts'
 
 // Audit source at check time. Server errors arrive as English strings, and
 // the interface must still be able to display them after a language change.
@@ -107,19 +110,53 @@ for (const [name, lesson] of Object.entries(lessons))
 for (const { id, title, changes } of releaseNotes)
   for (const key of [title, ...changes]) keys.set(key, 'server/releaseNotes.json · ' + id)
 
+// Some prints use ordinary nouns for the Runner's hand. Accept those and
+// case endings in prose without making "hand" a Runner-only glossary link.
+const runnerForms: Partial<Record<Locale, Record<string, string[]>>> = {
+  de: { Grip: ['Griffs', 'Griffes'], Stack: ['Stapels'] },
+  fr: { Grip: ['main'] },
+  pl: { Grip: ['garści', 'garścią'], Stack: ['stosu', 'stosie', 'stosem'], Heap: ['sterty', 'stertę', 'stercie', 'stertą'] },
+  ru: { Grip: ['рука', 'руке', 'руки', 'руку', 'рукой'], Stack: ['стека', 'стеке', 'стеку', 'стеком'], Heap: ['сброс', 'сброса', 'сбросе', 'сбросу', 'сбросом'] },
+}
 for (const locale of translated) {
   const catalog: Catalog = JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8'))
-  const { t, hasKey } = language(locale, catalog)
+  const { t, hasKey, card } = language(locale, catalog)
+  // A named server must stay identifiable, even in a long ruling or
+  // mission objective. Ordinary hand/deck labels and Heist Headquarters
+  // are separate concepts. Accept local inflections and CJK particles.
+  const zones = ['HQ', 'R&D', 'Archives', 'Grip', 'Stack', 'Heap'].map(label => {
+    const runner = ['Grip', 'Stack', 'Heap'].includes(label)
+    const variants = (runner ? runnerForms : centralAliases)[locale]?.[label]
+    const forms = [t(label), ...(variants ?? [])]
+    const names = forms.map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
+    // "Effects stack" and "+2 grip" (a hand limit) do not name a pile.
+    const prefix = runner ? "(?:from|into|in|to|on|of|Runner['’]s|the|your|their) " : ''
+    const flags = runner ? 'iu' : 'u'
+    const word = '[\\p{Script=Latin}\\p{Script=Cyrillic}]'
+    return { label, source: new RegExp('\\b' + prefix + label + '\\b', flags),
+      local: new RegExp('(?<!' + word + ')(?:' + names + ')(?!' + word + ')', flags) }
+  })
+  function checkZones(source: string, text: string) {
+    for (const name of zones)
+      if (name.source.test(source) && !name.local.test(text))
+        problems.push(locale + ' · missing ' + t(name.label) + ' in translation of ' + source)
+  }
   for (const [key, where] of gameplay) {
     if (!hasKey(key) && !Object.hasOwn(catalog, '[subroutine] ' + key))
       problems.push(where + ' · ' + locale + ' missing gameplay key ' + key)
   }
   for (const [key, where] of keys)
     if (!hasKey(key)) problems.push(where + ' · ' + locale + ' missing ' + key)
-  for (const key of new Set([...keys.keys(), ...Object.keys(catalog)])) {
+  for (const key of new Set([...keys.keys(), ...Object.keys(rows), ...Object.keys(catalog)])) {
     const text = t(key)
     if (!text.trim() || placeholders(text) !== placeholders(key) || (Object.hasOwn(catalog, key) && catalog[key] !== text))
       problems.push(locale + ' · invalid or shadowed translation of ' + key)
+    if (!keys.get(key)?.startsWith('server/releaseNotes.json')) checkZones(key, text)
+  }
+  for (const printed of [...Object.values(cards), ...heistCards]) {
+    const local = card(printed)
+    checkZones(printed.text, local.text)
+    printed.faces.forEach((face, i) => checkZones(face.text, local.faces[i].text))
   }
 }
 if (problems.length) throw Error(problems.join('\n'))

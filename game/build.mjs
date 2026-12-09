@@ -48,6 +48,10 @@ for (const row of rows) {
     .replace(/^> */gm, '')
     .replace(/\*\*/g, '')
     .trim()
+  // The answer to Aniccam #581 names the wrong player's hand.
+  // Mark the correction in the displayed text and preserve the source file.
+  if (row.source_row === 581 && row.card_id === 'aniccam')
+    value = value.replace('Networking adding itself to HQ', 'Networking adding itself to [the grip]')
   ;(index[row.card_id] ??= []).push({
     row: row.source_row,
     verified: row.nsg_rules_team_verified,

@@ -2,6 +2,7 @@ import type { Face, Side, View } from '../../types.ts'
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import type { MessagePart } from '../i18n/log.ts'
 import type { Language } from '../i18n/translator.ts'
+import { centralAliases } from '../i18n/table.ts'
 import { identityName, nameKey, nameMatcher, title } from '../cards/names.ts'
 
 type Copy = { uid: string; location: Message; score?: Side }
@@ -9,7 +10,7 @@ type Reference = { key: string; face?: Face; copies: Copy[]; server?: string; se
 
 // Only the current seat's readable cards can supply a name. Never resolve a
 // guess about a facedown card from the lesson script, decklist or old log.
-export function boardReferences(view: View, selected?: string, openHands?: boolean, language?: Pick<Language, 'translate' | 'title'>) {
+export function boardReferences(view: View, selected?: string, openHands?: boolean, language?: Pick<Language, 'translate' | 'title' | 'locale'>) {
   const targets = new Map<string, Reference>()
   const names = new Map<string, Reference | undefined>()
   const cardKey = (id: string, face?: number) => id + ':' + (face ?? 0)
@@ -48,6 +49,10 @@ export function boardReferences(view: View, selected?: string, openHands?: boole
       alias(local, ref)
       alias(local.toLowerCase(), ref)
     }
+    // Inflected forms still point at Archives. The Korean word for HQ
+    // also names the Heist finale, so keep that alias in the guide only.
+    if (language && server.label === 'Archives')
+      for (const name of centralAliases[language.locale]?.Archives ?? []) alias(name, ref)
     for (const f of server.ice) add(f, msg('Ice protecting {0}', site))
     for (const f of server.root) add(f, msg('Root of {0}', site))
   }
