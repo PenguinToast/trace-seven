@@ -154,7 +154,7 @@ html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
     .inlineIce { column-gap: 4px; }
     .inlineIce strong { font-size: 1rem; }
     .subChoice .subRow { padding-block: 2px; }
-    .breakHeading { min-height: 20px; }
+    .breakHeading:not([data-full]) { min-height: 20px; }
     .subRow { font-size: 14px; }
     .breakConfirm, .commands [data-kind=continue] { min-height: 40px; }
   }

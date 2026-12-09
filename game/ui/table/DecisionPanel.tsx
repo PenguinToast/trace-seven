@@ -127,9 +127,12 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     ? availableList.filter(a => a !== offers.credit && a !== offers.draw && a !== offers.third)
     : availableList
   const { breaks } = controls.board
+  const quickActions = !guide && !advice && !chosen && controls.board.quick && v.run
+    ? [...menu.cards.keys()] : []
+  const fullBreaks = quickActions.filter(a => a.dynamic === 'auto-pump-and-break' || controls.board.fullGrip(a))
   const { encountered, trace, manual, picker, selecting, list } = panelActions(v, commands, {
     chosen, guided: !!guide && !instruction?.practice, automaticPicks: picks?.automatic,
-    breakOffers: breaks.offers.length, picked: breaks.picked.length, advice: advice?.action,
+    breakOffers: breaks.offers.length, picked: breaks.picked.length, fullBreaks: !!fullBreaks.length, advice: advice?.action,
   })
   const funding = !chosen && !guide ? v.funding : undefined
   const psi = !chosen && !guide ? v.psiBid : undefined
@@ -186,10 +189,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const labels = commandLabels(v, list, chosen, controls.board.editInstall, language)
-  const quickActions = !guide && !advice && !chosen && !selecting && controls.board.quick && v.run
-    ? [...menu.cards.keys()] : []
-  const fullBreaks = quickActions.filter(a => a.dynamic === 'auto-pump-and-break' || controls.board.fullGrip(a))
-  const runAbilities = quickActions.filter(a =>
+  const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined
   const windowAction = !guide && !advice && !picker && opportunity?.source &&
@@ -500,8 +500,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           )}
           {!picker && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
-        {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual} disabled={disabled} />}
-        {!!fullBreaks.length && <BreakOffers controls={controls.board} actions={fullBreaks} keyboard={keyboard} disabled={disabled} />}
+        {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual}
+          full={fullBreaks} disabled={disabled} />}
+        {!picker && !!fullBreaks.length && <BreakOffers controls={controls.board} actions={fullBreaks} keyboard={keyboard} disabled={disabled} />}
         <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
         {source && windowAction && (
@@ -518,7 +519,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             const copy = copies?.get(face.uid)
             const name = title(face) + (copy ? ' #' + copy : '')
             return (
-              <button className="runAbility" key={face.uid} disabled={disabled} data-run-ability={face.uid}
+              <button className="runAbility" key={face.uid} disabled={disabled || selecting} data-run-ability={face.uid}
                 data-preview={faceArt(face)} {...preview.link(undefined, face.uid)}
                 onClick={e => {
                   if (e.detail > 1 && !e.currentTarget.dataset.repeat) return
@@ -557,7 +558,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           </div>
         )}
         {basicTurn && !instruction && resolution}
-        <fieldset className="commands" disabled={disabled}
+        <fieldset className="commands" disabled={disabled || selecting}
           data-prevention={!!incoming && list.every(a => a.pickPurpose === 'preventDamage') || undefined}
           data-secret={!!psi || undefined}
           data-effects={!!effects || undefined}
@@ -607,7 +608,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             </Readout>
           )}
           {onMove && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}
-          {!guide && !selecting && !!menu.extra.length && (
+          {!guide && (!selecting || !!fullBreaks.length) && !!menu.extra.length && (
             <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
               {t(more ? 'Fewer options' : 'More options')}
             </button>

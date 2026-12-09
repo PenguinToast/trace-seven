@@ -193,6 +193,7 @@ export function panelActions(v: View, available: Action[], context: {
   guided?: boolean
   automaticPicks?: boolean
   breakOffers: number
+  fullBreaks?: boolean
   picked?: number
   advice?: Action
 }) {
@@ -207,7 +208,9 @@ export function panelActions(v: View, available: Action[], context: {
   const picker = encountered?.subs && (manual.length || (encountered.subs.length > 1 && context.breakOffers))
     ? encountered : undefined
   const selecting = !!picker && !!context.picked
-  const list = selecting ? [] : available.filter(a =>
+  // Keep the disabled fire button in place when switching from a full
+  // break to selected rows. Removing it moves the entire phone panel.
+  const list = selecting && !context.fullBreaks ? [] : available.filter(a =>
     !(trace && isTraceSpend(a)) &&
     !(picker && !chosen && a.breakQuote && a.kind === 'runner-ability' && a.key !== context.advice?.key) &&
     !manual.includes(a) && !(context.automaticPicks && !chosen && isCardPick(a)),

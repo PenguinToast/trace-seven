@@ -365,7 +365,7 @@
 @media (orientation: landscape) and (max-height: 430px) {
   .task:has(.runAbility) {
     .breakPicker { gap: 2px; }
-    .breakHeading { min-height: 20px; }
+    .breakHeading:not([data-full]) { min-height: 20px; }
     .breakConfirm { padding: 3px 5px; font-size: 1rem; }
     .windowTools { margin: 3px 0; }
     .windowTools .runAbility { padding: 3px 5px; gap: 4px; font: 15px/1.1 cond; }

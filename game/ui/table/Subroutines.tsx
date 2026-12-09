@@ -68,11 +68,12 @@ export function SubStatus({ sub, index }: {
   )
 }
 
-export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
+export function Subroutines({ controls, ice, manual, full, disabled, keyboard }: {
   controls: BoardControls
   keyboard: TableShortcuts
   ice: Face
   manual: Action[]
+  full: Action[]
   disabled: boolean
 }) {
   const language = useLanguage()
@@ -80,25 +81,35 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   const { breaks, pressed, control } = controls
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
-  const multi = sources.length > 1
   const numbered = !manual.length && keyboard.binding('subs') && keyboard.group !== 'actions'
   const max = Math.max(0, ...offers.map(a => a.breakQuote.max))
   const remaining = ice.subs!.flatMap((s, i) => s.broken || s.fired ? [] : [i])
   const live = remaining.length
   const markAll = live > 3 && offers.some(a => canBreak(a.breakQuote, remaining))
-  const prices = useBreakPrices(controls, sources)
-  const heading = prices.sharedKey ? msg('Break {0}', n) : multi ? msg('Break {0} with…', n)
+  // Full and selective abilities can arrive in different engine orders.
+  // Keep the same installed copy under the pointer. Extra choices (including
+  // a separate trash ability on the same card) follow the shared sources.
+  const rank = (a: Action) => {
+    const index = full.findIndex(f => f.card === a.card && a.abilityMode !== 'trash')
+    return index < 0 ? full.length : index
+  }
+  const actions = n ? sources.toSorted((a, b) => rank(a) - rank(b)) : full
+  const prices = useBreakPrices(controls, actions)
+  const heading = full.length || prices.multi ? n ? msg('Break {0}', n) : msg('Break all')
     : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
     : max < live ? msg('Select up to {0} to break', max)
     : msg(markAll ? 'Select breaks' : 'Select subroutines to break')
   return (
     <fieldset className="breakPicker" disabled={disabled} aria-label={tr("Ice subroutines")}>
       {!manual.length && (
-        <div className="breakHeading">
+        <div className="breakHeading" data-full={!!full.length || undefined}>
           <span>{displayKeywords(translate(heading), undefined, language, english(heading))}</span>
-          {prices.sharedKey && <CostHelp entries={prices.entries} />}
           {n ? <button className="bare" onClick={clear}>{tr('Clear')}</button>
-            : markAll && <button className="bare" onClick={() => breaks.pick(remaining)}>{tr('Select all')}</button>}
+            : markAll && <button className="bare markAll" onClick={() => breaks.pick(remaining)} aria-label={tr('Select all')}>
+              <span>{tr('Select all')}</span>
+              <span aria-hidden="true"><Glyph name="check" /> {tr('All')}</span>
+            </button>}
+          {prices.sharedKey && <CostHelp entries={prices.entries} />}
         </div>
       )}
       {ice.subs!.map((sub, i) => {
@@ -142,7 +153,8 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
           </div>
         )
       })}
-      {!!n && <BreakButtons controls={controls} prices={prices} keyboard={keyboard} disabled={disabled} />}
+      {!!actions.length && <BreakButtons controls={controls} prices={prices} keyboard={keyboard} disabled={disabled}
+        full={full} />}
     </fieldset>
   )
 }
@@ -212,12 +224,22 @@ export function BreakOffers({ actions, ...props }: ButtonProps & { actions: Acti
   </>
 }
 
-function BreakButtons({ controls, prices, keyboard, disabled }: ButtonProps & { prices: Prices }) {
+function BreakButtons({ controls, prices, keyboard, disabled, full }: ButtonProps & {
+  prices: Prices
+  full?: Action[]
+}) {
   const { text } = useLanguage()
   const { n, verb, multi, sharedKey, entries } = prices
+  const grouped = sharedKey || !!full && (multi || full.length > 0)
   return (
-    <div className={'breakOffers' + (multi ? ' multi' : '')} data-split={sharedKey || undefined} aria-live="polite">
+    <div className={'breakOffers' + (multi ? ' multi' : '')} data-split={grouped || undefined} aria-live="polite">
       {entries.map(({ a, q, name, payment, counters, cost, price, math }) => {
+        // Keep the width of a two-digit price when selecting fewer rows
+        // drops its break cost or total below ten.
+        const total = n && full?.find(f => f.card === a.card)?.creditCost
+        const spare = total && payment && typeof payment.boost === 'number' && typeof payment.breaks === 'number'
+          ? String(total).length - String(payment.boost + payment.breaks).length +
+            String(total - payment.boost).length - String(payment.breaks).length : 0
         return (
           <button
             key={a.key}
@@ -240,11 +262,11 @@ function BreakButtons({ controls, prices, keyboard, disabled }: ButtonProps & { 
             }}
           >
             <span className="breakLabel">
-              {(!multi || (!n && !sharedKey)) && <b>{verb}</b>}
+              {!grouped && <b>{verb}</b>}
               <span>{name}</span>
             </span>
             {multi && payment && typeof payment.boost === 'number' && typeof payment.breaks === 'number'
-              ? <span className="breakSum">
+              ? <span className="breakSum" style={spare > 0 ? { paddingInline: spare / 2 + 'ch' } : undefined}>
                   <span className="breakMath">↑{payment.boost}<span>+</span>{payment.breaks}<span>=</span></span>
                   <strong><TotalPrice payment={payment} /></strong>
                 </span>
