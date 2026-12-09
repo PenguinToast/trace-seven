@@ -770,6 +770,7 @@ The home mini runs Prometheus and hosts the **Trace Seven** folder in Grafana. S
 | --- | --- | --- |
 | [Service health](https://grafana.home.penguintoast.net/d/trace7-overview) | [overview.json](monitoring/dashboards/overview.json) | Public and guest probes, serving release, command and queue p95, HTTP, WebSocket connections, container resources and long-term trends |
 | [Commands and recovery](https://grafana.home.penguintoast.net/d/trace7-commands) | [commands.json](monitoring/dashboards/commands.json) | Latency and sample counts by operation, queue occupancy, failures and save recovery by release |
+| [Trace delivery](https://grafana.home.penguintoast.net/d/trace7-traces) | [traces.json](monitoring/dashboards/traces.json) | Oldest pending batch, budget waits, accepted spans, game export issues and delivery losses |
 | [PostgreSQL](https://grafana.home.penguintoast.net/d/trace7-postgres) | [postgres.json](monitoring/dashboards/postgres.json) | File growth by table, estimated live and reusable space, dead rows, disk headroom, probe freshness and verified backups |
 | [Gameplay and AI](https://grafana.home.penguintoast.net/d/trace7-game) | [game.json](monitoring/dashboards/game.json) | Activity, match outcomes, faction matchups, AI wins by side and difficulty, decision time, Adaptive tiers and AI failures |
 

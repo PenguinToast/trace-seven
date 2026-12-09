@@ -1,6 +1,6 @@
 # Trace Seven in Grafana
 
-Use the **Health**, **Commands**, **PostgreSQL** and **Gameplay** links to follow the same time range across dashboards. Filters are local to each dashboard. Expand a section to load its detail panels. [Production monitoring](../README.md#production-monitoring) covers collector setup and publishing.
+Use the **Health**, **Commands**, **Traces**, **PostgreSQL** and **Gameplay** links to follow the same time range across dashboards. Filters are local to each dashboard. Expand a section to load its detail panels. [Production monitoring](../README.md#production-monitoring) covers collector setup and publishing.
 
 ## Is the game working?
 
@@ -10,6 +10,7 @@ Start with [Service health](https://grafana.home.penguintoast.net/d/trace7-overv
 | --- | --- |
 | Unknown status or gaps | **Telemetry** requires a connection sample from at least one replica within 90 seconds. **Gameplay feed** requires a fresh skirmish counter on every replica with fresh connection data. An idle replica still exports zero. Check **WebSocket connections** for sample age by replica. Replica labels use the release number and first eight characters of the instance ID. |
 | Moves feel slow | Compare queue wait with **all commands** on the p95 chart and check the five-minute outcome counts alongside it. The percentiles cannot be added. Open **Commands** to compare individual reads and writes, then expand **Queue and failures** for backlog and occupancy. |
+| Requests are missing in Tempo | **Trace delivery** in **Telemetry checks** turns amber if the oldest pending batch is at least two minutes old and red on a failed or stale poll. Open **Traces** to check losses even when the most recent poll caught up. |
 | Players cannot connect | Check upgrades before looking at hello outcomes. A refusal at the origin, rate or capacity check never becomes a command. The guest probe contributes regular upgrades and closes. |
 | Frequent disconnects | Compare closes with upgrades and rollout times. Look for hello or heartbeat timeouts, frame limits and send backpressure. An abnormal close alone does not identify the cause. |
 | A saved board opens without controls | Open **Commands**, select the serving release and expand **Save recovery**. Failed verification can leave a recording readable even when play cannot resume. |
@@ -55,6 +56,8 @@ The archive reader keeps up to 16 recently used cursors across matches and persp
 `trace7_reconstruction_requests_total`, `trace7_reconstruction_steps_total` and `trace7_reconstruction_seconds_total` share only `path` and `outcome` as game labels. Steps count rows actually expanded, including ancestors and extra parent reads for old saves. Duration includes database reads and projection, excludes queue wait and ends before sending the reply. These counters are independent of live engine restores. Compare steps per call with time per call to distinguish longer branches from slower work at a similar depth.
 
 ### Queue and failures
+
+Compare **Waits over 100 ms** with **Slow move commands** in the same five minutes. The first counts frames waiting for socket order or a queue. The second counts time handling a move after dequeue. A move over 500 ms is also counted above 250 ms. Wait p95 needs 20 frames per queue in that window. Counts remain useful for quieter periods. Check **Queue occupancy by replica** to see whether gameplay, archive reads or both are busy. The **Operation** filter does not change these panels.
 
 Each game process lazily starts one persistent Bun worker in small-heap mode. It owns the archive cache and connection, reconstructs the authorized view and encodes the reply. The main thread keeps socket ordering, delivery, backpressure and telemetry export. A lost worker fails the outstanding read. A 60-second timeout also retires a stalled worker. The next read starts a fresh one. Set `GAME_ARCHIVE_WORKER=0` and restart to run the same reader on the main event loop with cooperative pauses.
 
@@ -105,7 +108,20 @@ Set the full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, a lowercase UUID `POD_UID`, p
 
 Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted detail. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB), with room reserved for errors. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries. Shutdown allows up to 350 ms to flush in parallel with metrics.
 
-Compare `sum by (outcome) (increase(trace7_trace_export_traces_total{cluster="trace7-production"}[15m] anchored))` with the home probe's `trace7_trace_pull_backlog_batches` and `trace7_trace_pull_missed_batches_total`. The export counter measures traces in accepted, failed or dropped batches at the game, with any partial rejection counted as a failed batch. An OTLP acknowledgement does not guarantee that every field reached Tempo. Verify a real trace in Explore after each rollout.
+### Is Tempo caught up?
+
+Open [Trace delivery](https://grafana.home.penguintoast.net/d/trace7-traces) at the time of the incident. The first row shows the last poll at the end of the range. The second row counts observed events over the whole range. Game totals include all releases because the mini shares a single delivery cursor. Check a real trace in Explore after each rollout.
+
+| What you see | How to interpret it |
+| --- | --- |
+| Failed, stale or unknown | Inspect **Pull failures** and **Time since source status**. The mini polls every 15 seconds and Prometheus scrapes every 30 seconds. After 90 seconds without fresh status the backlog gauges go blank. A missing age is unknown even if the source reported a batch count. |
+| Growing backlog | Check **Oldest pending** and **Limited polls** together. Age measures time since enqueue in the cloud. The two-minute amber and ten-minute red thresholds are visual cues. **Any limit** counts each blocked poll once, even if several budgets ran low. Older polls can show a wait without a reason. The mini resumes with the whole batch when it has enough credit. |
+| Spans arriving faster than the refill | Compare the five-minute accepted rate with the current refill of about 91 spans/minute. An 8,192-span burst supports short spikes. The budget counts examined spans and reserves 512 up front. Accepted spans exclude filtered and rejected spans. This chart cannot measure the remaining balance. |
+| Gaps despite an OK poll | Expand **Game exports and delivery failures**. Export issues count sampled traces. Batch loss counts whole batches discarded or missed. Span loss counts individual spans filtered or rejected. These totals have different units and cannot be added. Some source restarts lose data without an observable sequence gap. |
+
+Game export success means the cloud collector acknowledged the batch. Accepted spans count Tempo acknowledgements recorded in the mini’s checkpoint. A retry after a crash can redeliver the same IDs. The cloud buffer can retain already delivered batches. Its size measures neither pending bytes nor Tempo disk usage.
+
+The [puller runbook](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/kubernetes/apps/trace7-monitoring/probes/README.md#diagnose-lag-on-the-raw-prometheus) covers storage checks and budget changes. The reference line uses the configured 131,072 spans/day even on historical ranges. Update it if that limit changes. Byte and fetch budgets also refill continuously. Producer sampling remains independent.
 
 ## PostgreSQL storage and backups
 
@@ -156,6 +172,7 @@ Dashboard publication and game deployment run independently. A dashboard receipt
 2. In Gameplay and AI, select that release. After a few scrapes, start a skirmish, play a few turns and finish it. Check for a start, choices, AI timing and a first finish. Conceding should only add to the concession column in the AI results table.
 3. In Commands and recovery, select the same release. Check queue occupancy during play. Reopen an active save and check Restore attempts. Open its rewind picker several times across scrapes and check for `history` in the table. A warm replica can report only cache hits. After the idle baseline is scraped, a first rebuild should register immediately on the next exported sample. Check **History and log reconstruction** for the first cold read and later cache reuse.
 4. If the release is visible but no gameplay data arrives, inspect `trace7_matches_started_total{job="trace7-game",cluster="trace7-production"}` in Explore. Check the collector’s shared label list, the `service_version` label and the scrape sample count.
+5. In **Traces**, check that recent polls succeeded, backlog clears and the accepted span count advances during sampled traffic. Inspect the loss totals for the rollout window and find a real request from the serving release in Tempo.
 
 ## Refactor the dashboards
 

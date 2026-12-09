@@ -29,6 +29,13 @@
       "icon": "dashboard"
     },
     {
+      "title": "Traces",
+      "type": "link",
+      "url": "/d/trace7-traces",
+      "keepTime": true,
+      "icon": "dashboard"
+    },
+    {
       "title": "Gameplay",
       "type": "link",
       "url": "/d/trace7-game",

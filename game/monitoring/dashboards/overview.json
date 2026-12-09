@@ -22,6 +22,13 @@
       "icon": "dashboard"
     },
     {
+      "title": "Traces",
+      "type": "link",
+      "url": "/d/trace7-traces",
+      "keepTime": true,
+      "icon": "dashboard"
+    },
+    {
       "title": "PostgreSQL",
       "type": "link",
       "url": "/d/trace7-postgres",
@@ -1142,7 +1149,7 @@
       "id": 9,
       "type": "state-timeline",
       "title": "Telemetry checks",
-      "description": "Scrapes and workload API reads. Gameplay feed requires fresh match counters on all replicas with fresh socket data. Storage sample checks the 15-minute PostgreSQL scan. After 35 minutes its estimates expire. Gaps mean a source is missing.",
+      "description": "Scrapes, workload API reads, fresh gameplay counters and PostgreSQL storage samples. Trace delivery turns amber at two minutes of lag and red on a failed or stale poll. Open Traces for budget waits and loss even when delivery is current. Gaps mean missing data.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -1181,6 +1188,13 @@
           "legendFormat": "Storage sample",
           "instant": false,
           "range": true
+        },
+        {
+          "refId": "E",
+          "expr": "(((1 + ((trace7_trace_pull_oldest_pending_age_seconds{job=\"trace7-probes\",cluster=\"trace7-production\"} >= 0) >= bool 120)) and ((trace7_trace_pull_up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and (((time() - trace7_trace_pull_last_status_timestamp_seconds{job=\"trace7-probes\",cluster=\"trace7-production\"}) >= 0) < 90))) or ((0 * trace7_trace_pull_up{job=\"trace7-probes\",cluster=\"trace7-production\"}) unless ((trace7_trace_pull_up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1) and (((time() - trace7_trace_pull_last_status_timestamp_seconds{job=\"trace7-probes\",cluster=\"trace7-production\"}) >= 0) < 90)))) and (up{job=\"trace7-probes\",cluster=\"trace7-production\"} == 1)",
+          "legendFormat": "Trace delivery",
+          "instant": false,
+          "range": true
         }
       ],
       "fieldConfig": {
@@ -1199,6 +1213,10 @@
               {
                 "color": "green",
                 "value": 1
+              },
+              {
+                "color": "orange",
+                "value": 2
               }
             ]
           },
@@ -1213,6 +1231,10 @@
                 "1": {
                   "text": "OK",
                   "color": "green"
+                },
+                "2": {
+                  "text": "Lag",
+                  "color": "orange"
                 }
               }
             }
@@ -2471,5 +2493,5 @@
       }
     }
   ],
-  "description": "Check the serving release, connections, response times and telemetry. Follow Commands to investigate a slow move or PostgreSQL to inspect storage. Links keep the selected time range."
+  "description": "Check the serving release, connections, response times and telemetry. Follow Commands for slow moves, Traces for delivery lag or PostgreSQL for storage. Links keep the selected time range."
 }

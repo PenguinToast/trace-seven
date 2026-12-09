@@ -22,6 +22,13 @@
       "icon": "dashboard"
     },
     {
+      "title": "Traces",
+      "type": "link",
+      "url": "/d/trace7-traces",
+      "keepTime": true,
+      "icon": "dashboard"
+    },
+    {
       "title": "PostgreSQL",
       "type": "link",
       "url": "/d/trace7-postgres",
@@ -486,7 +493,7 @@
           "id": 53,
           "type": "timeseries",
           "title": "Mean read time · 5m",
-          "description": "Average time per successful history or log read, grouped by cache outcome. Includes reads made by other commands. Compare with the number of steps rebuilt.",
+          "description": "Mean per successful history or log read, including database waits. In Explore, select Tempo and search { resource.service.name = \"trace7\" && name = \"game.expand\" }. Compare thread_cpu_us with db.timeline and db.archive_read elapsed time in the same trace.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -709,8 +716,8 @@
         {
           "id": 108,
           "type": "timeseries",
-          "title": "Queue and command p95 · 5m",
-          "description": "Queue wait includes earlier frames on the same socket. Older releases reported one shared queue. Handling time and wait are independent percentiles.",
+          "title": "Queue wait p95 · 5m · 20+ samples",
+          "description": "Wait includes time behind earlier frames on the same socket. Shared covers releases before the queues split. A queue needs 20 frames per window to show p95. The slow-wait counts have no minimum.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -719,16 +726,403 @@
             "x": 0,
             "y": 22,
             "w": 12,
-            "h": 8
+            "h": 9
           },
           "targets": [
             {
               "refId": "A",
-              "expr": "label_replace(histogram_quantile(0.95, sum by (le, work) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored))), \"work\", \"shared\", \"work\", \"^$\")",
-              "legendFormat": "{{work}} wait",
+              "expr": "label_replace(histogram_quantile(0.95, sum by (le, work) (increase(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))\n  and (sum by (work) (increase(trace7_websocket_queue_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) >= 20), \"work\", \"shared\", \"work\", \"^$\")",
+              "legendFormat": "{{work}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^game.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#38B5AB"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^archive.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#B18CE8"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^shared.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#A9B3C2"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 129,
+          "type": "timeseries",
+          "title": "Waits over 100 ms · 5m",
+          "description": "Frames above the tracing threshold by destination queue. In Tempo, search { resource.service.name = \"trace7\" && name = \"ws.queue_wait\" && duration > 100ms }. Look for blocked_by=socket and blocked_by_operation.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 22,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_replace(sum by (work) (increase(trace7_websocket_queue_wait_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)\n  - ignoring (le) increase(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",le=\"0.1\"}[5m] anchored)), \"work\", \"shared\", \"work\", \"^$\")",
+              "legendFormat": "{{work}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^game.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#38B5AB"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^archive.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#B18CE8"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^shared.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#A9B3C2"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 114,
+          "type": "timeseries",
+          "title": "Queue occupancy by replica · 5m",
+          "description": "Each queue can reach 100% independently. Busy time includes database waits. Game sums all tasks except archive reads, which use a separate connection. Earlier releases include all reads in game.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 31,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_replace(rate(trace7_queue_busy_seconds_total{work=\"archive\",job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m]), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
+              "legendFormat": "{{work}} · r{{service_version}} · {{replica}}",
               "instant": false,
               "range": true
             },
+            {
+              "refId": "B",
+              "expr": "label_replace(sum by (service_instance_id, service_version) (rate(trace7_queue_busy_seconds_total{work!=\"archive\",job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
+              "legendFormat": "game · r{{service_version}} · {{replica}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^game.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#38B5AB"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^archive.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#B18CE8"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^shared.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#A9B3C2"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc",
+              "hideZeros": true
+            }
+          }
+        },
+        {
+          "id": 115,
+          "type": "timeseries",
+          "title": "Waiting jobs by replica",
+          "description": "Jobs waiting for each queue, including earlier requests on the same socket. Brief bursts may fall between samples.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 31,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_replace(label_replace((trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} and (time() - timestamp(trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90)), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\"), \"work\", \"shared\", \"work\", \"^$\")",
+              "legendFormat": "{{work}} · r{{service_version}} · {{replica}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^game.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#38B5AB"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^archive.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#B18CE8"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^shared.*"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#A9B3C2"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 128,
+          "type": "timeseries",
+          "title": "Command handling p95 · 5m",
+          "description": "Time from dequeue through reply. The read and write series include all outcomes. Queue wait and handling are independent percentiles and cannot be added.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 40,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
             {
               "refId": "C",
               "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))",
@@ -757,21 +1151,6 @@
               }
             },
             "overrides": [
-              {
-                "matcher": {
-                  "id": "byName",
-                  "options": "game wait"
-                },
-                "properties": [
-                  {
-                    "id": "color",
-                    "value": {
-                      "mode": "fixed",
-                      "fixedColor": "#38B5AB"
-                    }
-                  }
-                ]
-              },
               {
                 "matcher": {
                   "id": "byName",
@@ -866,6 +1245,146 @@
           }
         },
         {
+          "id": 130,
+          "type": "timeseries",
+          "title": "Slow move commands · 5m",
+          "description": "Move commands across all outcomes. Handling starts after the queue wait. Both counts include moves over 500 ms. Only the release filter applies.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 40,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum(increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=\"move\"}[5m] anchored)\n  - ignoring (le) increase(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=\"move\",le=\"0.25\"}[5m] anchored))",
+              "legendFormat": "> 250 ms",
+              "instant": false,
+              "range": true
+            },
+            {
+              "refId": "B",
+              "expr": "sum(increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=\"move\"}[5m] anchored)\n  - ignoring (le) increase(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=\"move\",le=\"0.5\"}[5m] anchored))",
+              "legendFormat": "> 500 ms",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "stepAfter",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              },
+              "decimals": 0
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "> 250 ms"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#F09656"
+                    }
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "> 500 ms"
+                },
+                "properties": [
+                  {
+                    "id": "color",
+                    "value": {
+                      "mode": "fixed",
+                      "fixedColor": "#E56675"
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 131,
+          "type": "timeseries",
+          "title": "Game occupancy by task · 5m",
+          "description": "Time spent on each game task by replica, including database waits. The command series includes archive work on releases before the queue split.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 49,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_replace(rate(trace7_queue_busy_seconds_total{work!=\"archive\",job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m]), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
+              "legendFormat": "{{work}} · r{{service_version}} · {{replica}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 5,
+                "spanNulls": false,
+                "showPoints": "auto"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc",
+              "hideZeros": true
+            }
+          }
+        },
+        {
           "id": 28,
           "type": "timeseries",
           "title": "Failures and queue errors · 5m",
@@ -876,9 +1395,9 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 22,
+            "y": 49,
             "w": 12,
-            "h": 8
+            "h": 9
           },
           "targets": [
             {
@@ -920,115 +1439,6 @@
               "mode": "multi",
               "sort": "desc",
               "hideZeros": true
-            }
-          }
-        },
-        {
-          "id": 114,
-          "type": "timeseries",
-          "title": "Queue occupancy by task · 5m",
-          "description": "Wall time including database waits. Game total excludes archive reads on the separate connection. Each queue can independently reach 100%. Older releases handled all reads on the game queue.",
-          "datasource": {
-            "uid": "trace7-prometheus",
-            "type": "prometheus"
-          },
-          "gridPos": {
-            "x": 0,
-            "y": 30,
-            "w": 12,
-            "h": 9
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "label_replace(rate(trace7_queue_busy_seconds_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m]), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
-              "legendFormat": "{{work}} · r{{service_version}} · {{replica}}",
-              "instant": false,
-              "range": true
-            },
-            {
-              "refId": "B",
-              "expr": "label_replace(sum by (service_instance_id, service_version) (rate(trace7_queue_busy_seconds_total{work!=\"archive\",job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
-              "legendFormat": "game total · r{{service_version}} · {{replica}}",
-              "instant": false,
-              "range": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "percentunit",
-              "min": 0,
-              "custom": {
-                "lineWidth": 2,
-                "lineInterpolation": "linear",
-                "fillOpacity": 5,
-                "spanNulls": false,
-                "showPoints": "auto"
-              }
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "showLegend": true,
-              "placement": "bottom",
-              "displayMode": "list"
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc",
-              "hideZeros": true
-            }
-          }
-        },
-        {
-          "id": 115,
-          "type": "timeseries",
-          "title": "Waiting jobs by replica",
-          "description": "Jobs waiting for each queue, including earlier requests on the same socket. Brief bursts may fall between samples.",
-          "datasource": {
-            "uid": "trace7-prometheus",
-            "type": "prometheus"
-          },
-          "gridPos": {
-            "x": 12,
-            "y": 30,
-            "w": 12,
-            "h": 9
-          },
-          "targets": [
-            {
-              "refId": "A",
-              "expr": "label_replace(label_replace((trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} and (time() - timestamp(trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90)), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\"), \"work\", \"shared\", \"work\", \"^$\")",
-              "legendFormat": "{{work}} · r{{service_version}} · {{replica}}",
-              "instant": false,
-              "range": true
-            }
-          ],
-          "fieldConfig": {
-            "defaults": {
-              "unit": "short",
-              "min": 0,
-              "custom": {
-                "lineWidth": 2,
-                "lineInterpolation": "stepAfter",
-                "fillOpacity": 5,
-                "spanNulls": false,
-                "showPoints": "auto"
-              },
-              "decimals": 0
-            },
-            "overrides": []
-          },
-          "options": {
-            "legend": {
-              "showLegend": true,
-              "placement": "bottom",
-              "displayMode": "list"
-            },
-            "tooltip": {
-              "mode": "multi",
-              "sort": "desc"
             }
           }
         }
