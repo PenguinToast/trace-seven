@@ -6,7 +6,10 @@ import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
-import { checkSpectator, commandMatch, handleArchiveCommand, replayReply, type ArchiveReply } from './archiveCommands.ts'
+import {
+  archiveOperations, archivePolicy, checkSpectator, commandMatch, isArchiveOperation, replayReply,
+  type ArchiveOperation, type ArchiveReply,
+} from './archiveCommands.ts'
 import type { MatchStore } from './matchStore.ts'
 import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, postRoomChat, voteRematch, type RoomUpdates } from './rooms.ts'
@@ -22,16 +25,14 @@ import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from
 // Resolve the transaction type and per-owner budgets before touching storage.
 // The dispatch below must handle every operation in this allowlist.
 const read = { access: 'read', cost: 1, lobby: false } as const
-// Only projections that need no live engine, scheduling or subscription changes.
-const archive = { ...read, archive: true, cost: 20 } as const
 const write = { access: 'write', cost: 1, lobby: false } as const
 const lobby = { ...write, lobby: true }
 const adminOperations = {
   adminDirectory: { ...read, cost: 5 }, adminCloseReport: write,
-  adminSpectate: { ...read, cost: 5 }, adminLog: archive, adminReplay: archive,
+  adminSpectate: { ...read, cost: 5 },
 }
 const operations = {
-  ...adminOperations,
+  ...adminOperations, ...archiveOperations,
   playSpeed: read,
   reportBug: { ...write, cost: 10 },
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
@@ -39,17 +40,13 @@ const operations = {
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
   followSpectators: { ...read, cost: 5 }, spectatorChat: { ...write, cost: 5 },
-  watch: read, log: { ...archive, cost: 1 }, history: archive, replay: archive,
-  replayLink: read, setReplayLink: write, linkedReplay: archive, puzzleSolution: { ...read, cost: 20 },
-  spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: archive, closeViewing: write,
+  watch: read, replayLink: read, setReplayLink: write, puzzleSolution: { ...read, cost: 20 },
+  spectate: { ...read, cost: 5 }, unfollow: read, closeViewing: write,
   chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
   rematch: { ...lobby, cost: 20 }, swapRematch: { ...lobby, cost: 20 }, dismissOffer: write,
 }
 export type Operation = keyof typeof operations
-type ArchiveOperation = { [K in Operation]: typeof operations[K] extends { archive: true } ? K : never }[Operation]
-function isArchiveOperation(op: Operation): op is ArchiveOperation {
-  return 'archive' in operations[op]
-}
+type LiveOperation = Exclude<Operation, ArchiveOperation>
 export const commandNames = Object.keys(operations)
 
 // Routing is only a hint. Dispatch checks the session and policy after dequeue.
@@ -57,21 +54,22 @@ export function routeFrame(frame: unknown) {
   const name = isRecord(frame) ? frame.op : undefined
   const op = typeof name === 'string' && Object.hasOwn(operations, name) ? name as Operation :
     name === 'hello' ? 'hello' : 'invalid'
-  const work = op !== 'hello' && op !== 'invalid' && isArchiveOperation(op) ? 'archive' : 'command'
+  const work = isArchiveOperation(op) ? 'archive' : 'command'
   return { op, work } as const
 }
 export type FrameRoute = ReturnType<typeof routeFrame>
 
 // New commands are account-only. Guest board commands must also target a
 // solo game, even if an older guest credential once held a multiplayer seat.
-const guestOperations = new Set<Operation>([
-  'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'log', 'history', 'replay', 'move', 'rewind', 'rematch',
-  'replayLink', 'setReplayLink', 'linkedReplay', 'puzzleSolution',
+const guestOperations = new Set<LiveOperation>([
+  'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'move', 'rewind', 'rematch',
+  'replayLink', 'setReplayLink', 'puzzleSolution',
 ])
 
 export function commandPolicy(value: unknown, guest: boolean) {
   check(typeof value === 'string' && Object.hasOwn(operations, value), 'Unknown request')
   const op = value as Operation
+  if (isArchiveOperation(op)) return archivePolicy(op, guest)
   check(!guest || guestOperations.has(op), 'Sign in to use this feature.')
   return { op, ...operations[op], admin: Object.hasOwn(adminOperations, op) }
 }
@@ -242,9 +240,8 @@ type CommandContext = {
 
 // A subscription belongs to one socket. It never grants seat permissions.
 export async function handleCommand(
-  context: CommandContext, op: Operation, p: Fields, connection: PlayerConnection,
+  context: CommandContext, op: LiveOperation, p: Fields, connection: PlayerConnection,
 ): Promise<Reply> {
-  if (isArchiveOperation(op)) return handleArchiveCommand(context.db, context.store, op, p, connection)
   // Like watch, this affects only the connected client. No match revision,
   // database receipt or notification is needed.
   if (op === 'playSpeed') {

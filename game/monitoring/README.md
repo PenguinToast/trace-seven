@@ -42,11 +42,13 @@ The per-operation histogram has extra boundaries at 25, 75, 150, 200, 350 and 40
 
 Expand **History and log reconstruction** to compare time and archive steps per successful read. The release filter applies. The operation filter above it only affects command panels. The `history` reader builds the rewind picker, `log` reads the full log and `log_page` reads a page. These are internal calls shared across viewer types. A command can use more than one reader.
 
+One reader shares a decision timeline across perspectives. It retains up to 64 matches and 32,768 links in total. An unchanged head or a rewind to a cached ancestor needs no timeline query. After an advance, `db.timeline` reports the number of new metadata rows returned, which can include a pinned fork. Authorization still runs inside every read transaction. A recording replacement invalidates the cached line and a rolled-back write clears the writer's caches.
+
 The archive reader keeps up to 16 recently used cursors across matches and perspectives. A recent page can retain up to 64 projected steps and 1 MiB of serialized page data, plus the reconstruction base. Earlier pages have a separate cursor. Reopening or advancing the recent page on the same replica can reuse the checked prefix. A new branch, recording replacement, older cutoff or eviction can require a cold read.
 
 | Outcome | Archive work |
 | --- | --- |
-| Cached | No archived steps expanded. Timeline queries and formatting can still take time. |
+| Cached | No archived steps expanded. Authorization, a timeline cache miss and response formatting can still take time. |
 | Incremental | Expanded steps from an existing base. |
 | Cold | At least one batch expanded the opening revision. A short page can require the whole ancestry. |
 
@@ -58,11 +60,13 @@ Each game process lazily starts one persistent Bun worker in small-heap mode. It
 
 On `ws.command`, `archive_executor` identifies `worker` or `inline`. `archive_cpu_us` measures CPU time on the worker thread during the job, excluding startup and delivery. A failed worker handoff sets `archive_failure`. `archive_yield_us` sums the pauses during recorded reconstruction spans. A truncated trace can undercount these pauses.
 
+For logs, history and both replay formats, `db.archive_read` reports fetched frame rows. Each subsequent `game.expand` batch folds the deltas, verifies and projects the requested positions, and assembles their output. Worker batches report `thread_cpu_us`. Inline batches can yield to gameplay, so their elapsed time includes pauses and they omit CPU time. The worker total already includes expansion and encoding. A cold seek still folds ancestors back to the opening deal. Only requested views need projection. Before this change, modern playback had no expansion span and log and legacy replay batches left some output assembly outside it. Compare total command time across releases.
+
 To investigate stalls on the main thread, inspect `game.recover` inside `game.restore`, then `game.encode`, `game.apply` and `ws.reply`. Synchronous spans report `thread_cpu_us` when the runtime supports it. Compare it with elapsed time and the separate database spans. The archive's `ws.encode` runs on the selected executor. Its CPU time is already included in the worker total.
 
 Splitting the wait histogram and adding archive backlog, busy time and errors adds 18 Prometheus samples per replica. These reuse the collector's existing `work` label.
 
-- Each replica serializes gameplay, bots, cluster updates, presence and maintenance on one connection. It opens one additional read-only PostgreSQL connection on demand for logs, rewind pickers and replays, including linked, spectator and admin views. Both queues use the same permission checks. Archive work yields between slices of reconstruction. A later frame from the same socket waits for its predecessor before entering either queue. At most 64 of the 128 outstanding frames can be archive reads or frames queued behind them.
+- Each replica serializes gameplay, bots, cluster updates, presence and maintenance on one connection. It opens one additional read-only PostgreSQL connection on demand for logs, rewind pickers and replays, including linked, spectator and admin views. Both queues use the same permission checks. The inline reader yields between slices of reconstruction. A later frame from the same socket waits for its predecessor before entering either queue. At most 64 of the 128 outstanding frames can be archive reads or frames queued behind them.
 - The rate of `trace7_queue_busy_seconds_total` includes in-flight work and database waits. Exclude `work="archive"` when totaling game occupancy. The archive queue can independently reach 100%. A bot's pacing timer runs outside the queue. `trace7_queue_waiting` and `trace7_websocket_queue_wait_seconds` split by `work="game"` or `"archive"` and include waiting for socket order. Service health pools both. Commands shows them separately and labels older data as shared. Sampled waiting counts can miss short bursts.
 - `trace7_queue_errors_total` counts exceptions reaching the shared error handler. Commands and bot moves that handle their own failures appear in command outcomes and AI pauses instead.
 

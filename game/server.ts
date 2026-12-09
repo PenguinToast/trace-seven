@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { DatabaseError } from 'pg'
-import { annotateCommand, traceStep, traceSync, tracingActive } from './server/tracing.ts'
+import { annotateCommand, traceStep, traceSync } from './server/tracing.ts'
 import { WebSocket } from 'ws'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
@@ -25,6 +25,7 @@ import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send, sendEncoded } from './server/transport.ts'
 import { archiveClient } from './server/archiveClient.ts'
+import type { ArchiveOperation } from './server/archiveCommands.ts'
 import { drainQueues, scheduleJob } from './server/queues.ts'
 import { createTelemetry, type MeasuredCommand, type CommandOutcome, type QueueWork } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
@@ -312,17 +313,14 @@ const commands = {
   spectatorNames: (id: string) => cluster.audience.names(id),
 }
 
-const archive = archiveClient()
-async function archiveMessage(ws: WebSocket, command: ReturnType<typeof commandPolicy>, id: string, wire: string,
+const archive = archiveClient(telemetry.gameplay)
+async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, wire: string,
   connection: PlayerConnection): Promise<CommandOutcome> {
   const identity = auth.socket(ws)
   if (!identity) return 'disconnected'
-  const { following, adminWatch } = connection
-  const { reply, measurements } = await archive.run({
-    op: command.op, admin: command.admin, wire, player: { ...identity, following, adminWatch },
-    trace: tracingActive(), metrics: !!telemetry.gameplay,
-  })
-  for (const sample of measurements) telemetry.gameplay?.reconstruction(...sample)
+  const following = op === 'spectatorLog' ? connection.following : undefined
+  const adminWatch = op === 'adminLog' ? connection.adminWatch : undefined
+  const reply = await archive.run({ op, wire, player: { ...identity, following, adminWatch } })
   if (identity !== auth.socket(ws)) return 'disconnected'
   switch (reply.status) {
     case 'session':
@@ -340,8 +338,8 @@ async function archiveMessage(ws: WebSocket, command: ReturnType<typeof commandP
       return 'error'
     case 'ok':
       // Live fanout can revoke a subscription while reconstruction runs.
-      if (command.op === 'spectatorLog') check(following === connection.following, 'Open the live board first')
-      if (command.op === 'adminLog') check(adminWatch === connection.adminWatch, 'Open the live board first')
+      if (op === 'spectatorLog') check(following === connection.following, 'Open the live board first')
+      if (op === 'adminLog') check(adminWatch === connection.adminWatch, 'Open the live board first')
       traceSync('ws.reply', () => sendEncoded(ws, reply.raw, reply.size))
       return 'ok'
   }
@@ -401,7 +399,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     operation = command
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
     if ('archive' in command) {
-      outcome = await archiveMessage(ws, command, id, raw, connection)
+      outcome = await archiveMessage(ws, command.op, id, raw, connection)
       return
     }
     if (command.access === 'read') {

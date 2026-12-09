@@ -1,5 +1,6 @@
 // From game/: ./with-bun ./postgres run bun bench/rewindHistory.ts [measured rounds]
-// Compare the digest across builds. Times exclude fixture setup, AI and validation.
+// Compare the digests across builds. Times exclude fixture setup, AI and validation.
+// REWIND_BENCH_SAMPLES=1 prints the individual samples for pooling across runs.
 import assert from 'node:assert/strict'
 import { createHash, randomUUID } from 'node:crypto'
 import pg from 'pg'
@@ -8,13 +9,20 @@ import { decks } from '../catalog.ts'
 import { matchHistory } from '../server/history.ts'
 import { matchStore } from '../server/matchStore.ts'
 import { gameSchema } from '../server/schema.ts'
+import { captureWorkerTrace } from '../server/tracing.ts'
 import type { LogPage } from '../protocol.ts'
 
 const rounds = Number(process.argv[2] ?? 5)
 assert(Number.isInteger(rounds) && rounds > 0)
 const seed = 'rewind-bench-2'
 const length = 220, target = 208, suffix = 4
-const samples = new Map<string, { times: number[]; expanded: number[] }>()
+type Sample = {
+  ms: number; cpuMs?: number; steps?: number
+  timelineMs: number; timelineCalls: number; timelineRows: number
+  archiveMs: number; archiveCalls: number; archiveRows: number
+  expandMs: number; expandCalls: number; recoverMs: number
+}
+const samples = new Map<string, Sample[]>()
 const connectionString = process.env.TEST_DATABASE_URL || process.env.DATABASE_URL
 assert(connectionString, 'Run with ./postgres run or provide TEST_DATABASE_URL')
 const db = new pg.Client({ connectionString })
@@ -38,8 +46,20 @@ try {
     await fixture.move(game, side, choose(frame[side], 'hard', memory[side], undefined, true, 0.5))
   }
   assert.equal(game.head, length)
+  // Fresh tables have no planner statistics until autovacuum catches up.
+  await db.query('ANALYZE steps; ANALYZE decisions')
   await db.query('SAVEPOINT original')
-  let digest: string | undefined
+  // Older timeline spans lack row counts. Count the actual metadata rows
+  // returned by PostgreSQL, including abandoned forks, on both builds.
+  let timelineRows = 0
+  const query = db.query.bind(db)
+  db.query = (async (sql: string, values?: unknown[]) => {
+    const result = await query(sql, values)
+    if (result.fields?.some(f => f.name === 'parent') && !result.fields.some(f => f.name === 'frame'))
+      timelineRows += result.rows.length
+    return result
+  }) as typeof db.query
+  let digest: string | undefined, fullDigest: string | undefined, replayDigest: string | undefined
   for (let round = 0; round <= rounds; round++) {
     const store = matchStore(db)
     const match = await store.get('matches', game.id)
@@ -49,14 +69,24 @@ try {
     })
     async function measure<T>(name: string, run: () => Promise<T>) {
       rows = undefined
+      timelineRows = 0
       const start = performance.now()
-      const result = await run()
+      const { result, trace } = await captureWorkerTrace(true, run)
       const elapsed = performance.now() - start
+      assert(trace && !trace.fields.truncated, 'Incomplete benchmark trace for ' + name)
       if (round) {
-        const sample = samples.get(name) ?? { times: [], expanded: [] }
-        sample.times.push(elapsed)
-        if (rows !== undefined) sample.expanded.push(rows)
-        samples.set(name, sample)
+        const spans = (name: string) => trace.spans.filter(s => s.name === name)
+        const total = (group: typeof trace.spans) => group.reduce((n, s) => n + s.end - s.start, 0)
+        const timeline = spans('db.timeline'), archive = spans('db.archive_read'), expand = spans('game.expand')
+        const series = samples.get(name) ?? []
+        series.push({
+          ms: elapsed, cpuMs: trace.fields.archive_cpu_us === undefined ? undefined : Number(trace.fields.archive_cpu_us) / 1000,
+          steps: rows, timelineMs: total(timeline), timelineCalls: timeline.length, timelineRows,
+          archiveMs: total(archive), archiveCalls: archive.length,
+          archiveRows: archive.reduce((n, s) => n + Number(s.fields.rows), 0),
+          expandMs: total(expand), expandCalls: expand.length, recoverMs: total(spans('game.recover')),
+        })
+        samples.set(name, series)
       }
       return result
     }
@@ -71,6 +101,24 @@ try {
     const recentLog = () => logs.logPage(match, 'corp', match.head)
     const recent = await measure('cold recent log', recentLog)
     assert.deepEqual(await measure('repeat recent log', recentLog), recent)
+    const whole = newReader()
+    const full = await measure('cold full log', () => whole.logPage(match, 'corp', match.head, -1))
+    assert.equal(full.steps.length, length + 1)
+    assert.deepEqual(full.steps.slice(-recent.steps.length), recent.steps)
+    const captions = newReader()
+    const lines = () => captions.matchLog(match, 'corp', match.head, true)
+    const transcript = await measure('cold captions', lines)
+    assert.deepEqual(await measure('repeat captions', lines), transcript)
+    // Project the same seat and timeline without ending the fixture or
+    // measuring authorization, compression or network transfer.
+    const modern = newReader(), legacy = newReader()
+    const tape = await measure('cold playback', async () =>
+      modern.playbackRecording(match, 'corp', 'corp', await modern.timeline(match)))
+    const oldTape = await measure('cold legacy replay', async () =>
+      legacy.recording(match, 'corp', 'corp', await legacy.timeline(match)))
+    assert.equal(tape.version, match.version)
+    assert.equal(oldTape.version, match.version)
+    assert.equal(oldTape.views.length, length + 1)
     await measure('rewind write', () => store.requestRewind(match, 'corp', target))
     assert.equal(match.head, target)
     const tail = await measure('recent log after rewind', recentLog)
@@ -103,22 +151,41 @@ try {
     const reference = await matchStore(db).history(match, 'corp')
     assert.deepEqual(fork, reference)
     // Ignore object insertion order when comparing the two wire responses.
-    const wire = JSON.stringify({ cold, recent, tail, prefix, advancing, fork }, (_, v) =>
-      v && typeof v === 'object' && !Array.isArray(v)
+    function hash(value: unknown) {
+      const wire = JSON.stringify(value, (_, v) => v && typeof v === 'object' && !Array.isArray(v)
         ? Object.fromEntries(Object.keys(v).sort().map(key => [key, v[key]])) : v)
-    const hash = createHash('sha256').update(wire).digest('hex')
-    if (!round) digest = hash
-    assert.equal(hash, digest)
+      return createHash('sha256').update(wire).digest('hex')
+    }
+    const original = hash({ cold, recent, tail, prefix, advancing, fork })
+    const extra = hash({ full, transcript })
+    // Only the source-derived build stamp differs across checkouts.
+    const replays = hash([{ ...tape, version: undefined }, { ...oldTape, version: undefined }])
+    digest ??= original
+    fullDigest ??= extra
+    replayDigest ??= replays
+    assert.equal(original, digest)
+    assert.equal(extra, fullDigest)
+    assert.equal(replays, replayDigest)
     await db.query('ROLLBACK TO SAVEPOINT original')
   }
-  console.log({ seed, length, target, suffix, rounds, digest })
+  console.log(JSON.stringify({ seed, length, target, suffix, rounds, digest, fullDigest, replayDigest }))
   function median(values: number[]) {
     const sorted = [...values].sort((a, b) => a - b)
     return (sorted[Math.floor((values.length - 1) / 2)] + sorted[Math.floor(values.length / 2)]) / 2
   }
-  for (const [name, { times, expanded }] of samples) {
-    const work = expanded.length ? `(${median(expanded)} steps expanded)` : ''
-    console.log(name, median(times).toFixed(2), 'ms median', work, times.map(ms => ms.toFixed(2)).join(' '))
+  if (process.env.REWIND_BENCH_SAMPLES) console.log(JSON.stringify(Object.fromEntries(samples)))
+  for (const [name, series] of samples) {
+    const mid = (key: keyof Sample) => +median(series.map(s => s[key]!)).toFixed(3)
+    const times = series.map(s => s.ms).sort((a, b) => a - b)
+    console.log(name, [
+      mid('ms') + ' ms median', times[Math.ceil(times.length * 0.95) - 1].toFixed(3) + ' ms p95',
+      series[0].cpuMs === undefined ? '' : mid('cpuMs') + ' ms CPU',
+      series[0].steps === undefined ? '' : 'steps=' + mid('steps'),
+      `timeline ${mid('timelineMs')} ms calls=${mid('timelineCalls')} rows=${mid('timelineRows')}`,
+      `archive ${mid('archiveMs')} ms calls=${mid('archiveCalls')} rows=${mid('archiveRows')}`,
+      `expand ${mid('expandMs')} ms calls=${mid('expandCalls')}`,
+      mid('recoverMs') ? 'recovery ' + mid('recoverMs') + ' ms' : '',
+    ].filter(Boolean).join(', '))
   }
 } finally {
   await db.query('ROLLBACK')

@@ -11,7 +11,25 @@ import { linkedPerspective } from './replayLinks.ts'
 import { permitsViewing } from './spectator.ts'
 import { check, identifier, plain, type Fields } from './validation.ts'
 
-export type ArchiveStore = Pick<MatchStore, 'get' | 'logPage' | 'matchLog' | 'history' | 'replay' | 'playback'>
+// The transport and the reader use the same allowlist. Neither the wire
+// payload nor the calling thread can opt out of the administrator check.
+const recording = { cost: 20, permission: 'guest' } as const
+const admin = { cost: 20, permission: 'admin' } as const
+export const archiveOperations = {
+  log: { ...recording, cost: 1 }, history: recording, replay: recording, linkedReplay: recording,
+  spectatorLog: { cost: 20, permission: 'account' }, adminLog: admin, adminReplay: admin,
+} as const
+export type ArchiveOperation = keyof typeof archiveOperations
+export function isArchiveOperation(op: unknown): op is ArchiveOperation {
+  return typeof op === 'string' && Object.hasOwn(archiveOperations, op)
+}
+export function archivePolicy(op: ArchiveOperation, guest: boolean) {
+  const { cost, permission } = archiveOperations[op]
+  check(!guest || permission === 'guest', 'Sign in to use this feature.')
+  return { op, access: 'read', archive: true, lobby: false, cost, admin: permission === 'admin' } as const
+}
+
+type ArchiveStore = Pick<MatchStore, 'get' | 'logPage' | 'matchLog' | 'history' | 'replay' | 'playback'>
 export type ArchiveConnection = Pick<PlayerConnection, 'owner' | 'user' | 'following' | 'adminWatch'>
 export type ArchiveReply = { value?: unknown; gzipReplay?: Tape | CompactTape | PlaybackTape; bookmark?: number }
 
@@ -63,7 +81,7 @@ export function checkSpectator(m: Match, side: Side | undefined) {
 // The caller checks session and admin membership inside the read transaction.
 // Only socket-owned grants enter this reader. The payload cannot create one.
 export async function handleArchiveCommand(
-  db: Client, store: ArchiveStore, op: Operation, p: Fields, connection: ArchiveConnection,
+  db: Client, store: ArchiveStore, op: ArchiveOperation, p: Fields, connection: ArchiveConnection,
 ): Promise<ArchiveReply> {
   check(p.name === undefined || plain(p.name, 24))
   if (op === 'adminReplay') {

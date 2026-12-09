@@ -179,8 +179,11 @@ export function sharedReplay(m: Match) {
 export function seatView(frame: Frame, s: Side): View {
   return privateBoard(frame[s], s)
 }
-export function privateBoard(v: View, s: Side): View {
+export function checkSeatView(v: Pick<View, 'side' | 'corp' | 'runner'>, s: Side) {
   check(v?.side === s && !v.corp.deckOrder && !v.runner.deckOrder, 'Seat view unavailable')
+}
+export function privateBoard(v: View, s: Side): View {
+  checkSeatView(v, s)
   if (s === 'corp') return v
   // HQ has no public order. Put known cards first so accessing one never
   // reveals when it entered HQ. Access handles describe slots in this view,

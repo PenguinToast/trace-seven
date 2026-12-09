@@ -4,7 +4,7 @@ import type { Client } from 'pg'
 import { readStored } from './boardStorage.ts'
 import { bugTextLimit, canViewReplay, guestExpired, playbackVersion, replayExpired, reportPages, type BugReport } from '../protocol.ts'
 import { releaseNumber, version } from '../version.ts'
-import { branchPath } from './history.ts'
+import { branchPath } from './timeline.ts'
 import { brief, seat, type Match } from './model.ts'
 import { check, identifier, isRecord, plain, type Fields } from './validation.ts'
 

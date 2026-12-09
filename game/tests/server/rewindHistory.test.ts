@@ -1,11 +1,44 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
+import { matchHistory } from '../../server/history.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
 
 const seat = (owner: string) => ({ owner, name: owner, ready: true, deck: decks['starter-' + owner] })
+
+test('the shared timeline reads only new links and rejects a gap after the cached head', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const m = await store.create({ corp: seat('corp'), runner: seat('runner') }, 'Timeline', { seed: 'timeline' })
+  const reader = matchHistory(db)
+  const links: number[] = []
+  const query = db.query.bind(db)
+  t.mock.method(db, 'query', async (sql: string, values?: unknown[]) => {
+    const result = await query(sql, values)
+    if (result.fields.some(f => f.name === 'parent') && !result.fields.some(f => f.name === 'frame'))
+      for (const row of result.rows) links.push(row.rev)
+    return result
+  })
+
+  await store.move(m, 'corp', 'hold')
+  await reader.logPage(m, 'corp', m.head)
+  assert.deepEqual(links.splice(0).sort(), [0, 1])
+  await reader.history(m, 'runner')
+  await reader.logPage(m, 'runner', 0, -1)
+  assert.deepEqual(links, [], 'switching seats and requesting earlier pages reuse only metadata')
+  await store.move(m, 'corp', 'hold')
+  assert.equal((await reader.history(m, 'corp')).history.length, 2)
+  assert.deepEqual(links.splice(0), [2])
+
+  await store.move(m, 'corp', 'hold')
+  const missing = m.head
+  await store.move(m, 'corp', 'hold')
+  await db.query('DELETE FROM steps WHERE id=$1 AND rev=$2', [m.id, missing])
+  await assert.rejects(reader.logPage(m, 'corp', m.head), /incomplete/)
+})
 
 test('an aborted decision cannot seed the next log at the same revision', async t => {
   const { db } = await testDB(t)

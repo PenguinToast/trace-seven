@@ -1,4 +1,5 @@
 import { setImmediate } from 'node:timers/promises'
+import { isMainThread } from 'node:worker_threads'
 import type { QueueWork } from './telemetry.ts'
 import { archiveYield } from './tracing.ts'
 import { report } from './validation.ts'
@@ -24,6 +25,8 @@ export async function drainQueues() {
 // Give live commands time to finish several SQL round trips between slices
 // of CPU-heavy projection. The timeout guarantees progress even under load.
 export function archiveSlice() {
+  // The dedicated archive thread has no competing gameplay or socket work.
+  if (!isMainThread) return
   let until = performance.now() + 3
   return async () => {
     const start = performance.now()

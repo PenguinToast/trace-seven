@@ -54,6 +54,7 @@ test('WebSocket log latency and contention', { timeout: 180000 }, async t => {
     await store.move(archive, side, choose(frame[side], 'hard', memory[side], undefined, true, 0.5))
   }
   assert.equal(archive.head, 220)
+  await db.query('ANALYZE steps; ANALYZE decisions')
 
   const request = { match: archive.id, branch: 0, revision: archive.head, details: true, after: mode === 'full' ? -1 : undefined }
   const cached: number[] = []
