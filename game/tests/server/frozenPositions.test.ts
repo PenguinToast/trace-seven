@@ -7,7 +7,7 @@ import { selectionKey } from '../../engine/decisionIdentity.ts'
 import { english } from '../../engine/messages.ts'
 import { moveMessage, playedMove } from '../../engine/playbackMove.ts'
 import { visibleMove } from '../../engine/playback.ts'
-import { coverage, decision, inventory, observe, rejectInvalidChildren } from '../recovery/continuation.mjs'
+import { decision, inventory, observe, rejectInvalidChildren } from '../recovery/continuation.mjs'
 
 // Only successor deltas use today's writer. Each starting position comes
 // from reviewed release bytes, independently of any earlier answer here.
@@ -56,8 +56,7 @@ function verify(index: number) {
   const { ids, source, expected } = cases[index]
   const label = 'sample ' + (index + 1) + ' from ' + source + ' (' + ids.join(', ') + ')'
   try {
-    assert.deepEqual(coverage(samples[index]), ids, label)
-    assert.deepEqual(observe(samples[index]), expected, label)
+    assert.deepEqual(observe(samples[index], ids), expected)
   } catch (error) {
     if (error instanceof Error) error.message = label + '\n' + error.message
     throw error

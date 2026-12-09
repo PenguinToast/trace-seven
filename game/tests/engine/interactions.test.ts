@@ -254,8 +254,8 @@ test('Bots resume deterministically after a JSON round trip of private observati
   let n = 0
   while (!m.winner) {
     assert.ok(++n < 1200)
-    const side = m.project('corp').decision,
-      v = m.project(side)
+    const side = m.actingSeat
+    const v = m.project(side)
     const roundTrip = JSON.parse(JSON.stringify(memories[side]))
     const expected = choose(v, 'hard', memories[side])
     assert.equal(choose(v, 'hard', roundTrip), expected)

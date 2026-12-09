@@ -55,7 +55,7 @@ for (const { item, source } of rows) {
     const keys = ids.map(id => id.replace(/^settle:/, ''))
     if (!item.line && keys.every(id => !needed.has(id))) continue
     const reference = item.boundary && forks(item)
-    const expected = observe(item)
+    const expected = observe(item, ids)
     if (reference) assert.deepEqual(expected.answers, reference, 'A cold successor changed the outcome')
     if (item.line) {
       assert.deepEqual(expected.answers, item.after, 'Cold saves diverged from uninterrupted ' + item.line)

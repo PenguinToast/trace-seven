@@ -593,6 +593,14 @@ Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Pas
 
 Run `npm run check`, `npm test` and `npm run build` from this directory. [Tests](tests) are grouped by area. The Node test clients use the development dependency `ws` and start Bun servers in disposable PostgreSQL schemas. The production build checks ruling coverage from the in-process suites. Browser code should import shared timing labels from [timing.ts](engine/timing.ts) and consume seat views. The private engine and card programs belong on the server.
 
+Run `npm run test:profile` for the same suite with the slowest files and individual cases. File times include worker startup and teardown. They overlap, so their sum can exceed the elapsed time. The workers reuse Node’s compile cache in the system temporary directory. Set `NODE_DISABLE_COMPILE_CACHE=1` to compare uncached runs. To profile one file in isolation, run
+
+```sh
+./with-bun ./postgres run node --experimental-strip-types --test --import ./tests/auditGameplay.ts --test-reporter=./tests/audit/profile.mjs tests/server/auth.test.ts
+```
+
+The [release build](deploy/Dockerfile) also runs rules and recovery directly in Bun, and [CI](../.github/workflows/production.yml) runs a Bun server subset. Add `--reporter=junit --reporter-outfile=/tmp/trace7-tests.xml` to a `bun test` command for per-case times or `--timings=/tmp/trace7-files.json --update-timings` for per-file times. See the [timing results](CHECKS.md#test-runtime--december-8-2026).
+
 The game and the Playwright walkthroughs use the [same browser bundler](ui/bundle.ts). Always pair JavaScript with the stylesheet from the same build because CSS Module names can differ between entry points.
 
 For all UI changes, follow the [responsive UI checks](CHECKS.md#responsive-ui-checks) across phone, landscape, iPhone Duo, tablet and desktop layouts. The Playwright walkthroughs mute speaker output while keeping playback timing intact. For one-off browser checks, load the [same script](tests/audit/muteAudio.js) before navigation as shown in the [audit instructions](CARD_AUDIT.md#reproduce-the-checks).

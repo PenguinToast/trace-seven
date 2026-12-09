@@ -3,14 +3,11 @@ import assert from 'node:assert/strict'
 import { choose, type Memory } from '../../ai.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { branch, information, sample } from '../../ai/simulation/position.ts'
-import { expert, counters, standard } from '../../ai/simulation/expert.ts'
 import { Match } from '../../engine.ts'
 import { planHeist, type Heist } from '../../heist/model.ts'
 import { heistCardIds } from '../../heist/physical.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
 import { divisions, factionKeys, lineups, type CorpKey, type Division } from '../../heist/plans.ts'
-
-const config = { ...standard, worlds: 3, width: 3 }
 
 function firstAction(corp: CorpKey, security: 1 | 4, signature = 'jeitinho', division?: Division) {
   const seed = 'simulation-test/' + corp + '/' + security
@@ -54,37 +51,6 @@ test('A commander can lead either division sharing the scouted plan until a publ
   const narrowed = information(x, { ice: h.dossier!.ice })!
   assert.equal(narrowed.hypotheses.length, 1)
   assert.ok(!narrowed.hypotheses[0].includes('federal_fundraising'))
-})
-
-test('Swapping private cards and renaming a hidden piece leaves the same simulated worlds and action', () => {
-  const { g, m } = firstAction('nbn', 1)
-  const before = g.project('runner')
-  const decide = (view: typeof before) => {
-    const x = observeDecision(view, 2, structuredClone(m))
-    const info = information(x)!
-    const worlds = [0, 1, 2].map(i => sample(x, info, i)!.puzzle)
-    const counts = counters()
-    const key = expert('runner', config, counts)(view, structuredClone(m))
-    assert.equal(counts.searched, 1)
-    const a = view.actions.find(a => a.key === key)!
-    return { worlds, pick: [a.kind, a.server, a.id, a.abilityIndex] }
-  }
-  const original = decide(before)
-  // The simulator never receives g. The two real games now disagree on
-  // their HQ contents, both deck orders and a hidden remote handle.
-  assert.ok(g.corp.hand.length && g.corp.deck.length)
-  const hq = g.corp.hand[0], top = g.corp.deck[0]
-  hq.zone = 'deck'
-  top.zone = 'hand'
-  g.corp.hand[0] = top
-  g.corp.deck[0] = hq
-  g.corp.deck.reverse()
-  g.runner.deck.reverse()
-  const root = g.servers.flatMap(s => s.root).find(p => !p.faceup && !p.rezzed)!
-  assert.ok(root)
-  root.uid = 'a different handle'
-  assert.deepEqual(decide(g.project('runner')), original)
-  assert.equal(information(observeDecision(g.project('omni'), 2, {})), undefined)
 })
 
 test('Commander branches preserve the score and turn progression without touching the original', () => {

@@ -1,4 +1,3 @@
-import { verifiedSignup } from './testServer.ts'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
@@ -10,8 +9,8 @@ test('a retiring replica drains its accepted request while the replacement serve
   skip: process.platform === 'win32' && 'Requires POSIX signal delivery',
 }, async t => {
   const { left, right, a, b, db } = await accountNodes(t)
-  const { cookie } = await a('register', { ...await verifiedSignup(db, 'pilot'), password: 'Station nineteen' })
-  const player = await left.signed('pilot', cookie)
+  const player = await left.peer('pilot')
+  const { cookie } = player
   const returning = await right.signed('pilot', cookie)
   const table = { side: 'runner', format: 'starter' }
   const closed = once(player.ws, 'close')

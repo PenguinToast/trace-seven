@@ -8,7 +8,8 @@
     "start": "../play",
     "check:saves": "./postgres run node --experimental-strip-types server/checkSaves.ts",
     "check": "node node_modules/typescript/bin/tsc --noEmit && node --experimental-strip-types tests/checkProgressSchema.mjs && node --experimental-strip-types tests/checkEffects.mjs && node --experimental-strip-types story/voiceScript.ts --check && node --experimental-strip-types tests/checkLanguages.ts",
-    "test": "./with-bun ./postgres run node --experimental-strip-types --test --import ./tests/auditGameplay.ts 'tests/**/*.test.ts'"
+    "test": "./with-bun ./postgres run node --experimental-strip-types --test --import ./tests/auditGameplay.ts 'tests/**/*.test.ts'",
+    "test:profile": "NODE_OPTIONS=\"$NODE_OPTIONS --test-reporter=./tests/audit/profile.mjs\" npm test"
   },
   "version": "0.1.0",
   "dependencies": {

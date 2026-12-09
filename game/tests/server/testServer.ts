@@ -80,7 +80,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
     await p
   }
   const origin = () => server.url.replace(/^ws/, 'http')
-  async function connect(token: string, user?: string, cookie?: string, assertion?: string, address = '192.0.2.1') {
+  async function connect(token: string, user: string | undefined, cookie: string, assertion?: string, address = '192.0.2.1') {
     const ws = new WebSocket(server.url, {
       origin: env.PUBLIC_ORIGIN || origin(),
       headers: {

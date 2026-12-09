@@ -3,18 +3,13 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
-import { nextRevision, session, verifiedSignup } from './testServer.ts'
+import { nextRevision, session } from './testServer.ts'
 import { accountNodes } from './publicServer.ts'
 
 test('private seats on active replicas receive moves and resume the same command receipt after reconnect', { timeout: 45000 }, async t => {
-  const { left, right, a, b, db } = await accountNodes(t)
-  const [corpAccount, runnerAccount] = await Promise.all([
-    a('register', { ...await verifiedSignup(db, 'corp_player'), password: 'Northern test station' }),
-    b('register', { ...await verifiedSignup(db, 'run_player'), password: 'Western test station' }),
-  ])
-  for (const account of [corpAccount, runnerAccount]) assert.equal(account.status, 200)
-  const corp = await left.signed('corp_player', corpAccount.cookie)
-  const runner = await right.signed('run_player', runnerAccount.cookie)
+  const { left, right, a, b } = await accountNodes(t)
+  const corp = await left.peer('corp_player')
+  const runner = await right.peer('run_player')
   const room = await corp.send('room', { format: 'starter', side: 'corp', private: true })
   await runner.send('join', { room, side: 'runner' })
   await Promise.all([
@@ -49,12 +44,12 @@ test('private seats on active replicas receive moves and resume the same command
   const departed = once(corp.ws, 'close')
   corp.ws.close()
   await departed
-  const restored = await right.signed('corp_player', corpAccount.cookie)
+  const restored = await right.signed('corp_player', corp.cookie)
   assert.deepEqual(await watch(restored), confirmed)
   assert.equal(await restored.send('move', move, id), receipt)
   assert.equal((await watch(restored)).brief.revision, receipt + 1)
   await assert.rejects(restored.send('move', { ...move, key: 'concede' }, id))
-  const secondDevice = await left.signed('corp_player', corpAccount.cookie)
+  const secondDevice = await left.signed('corp_player', corp.cookie)
   const message = { match, text: 'Both devices retried the same chat.' }
   const messageId = randomUUID()
   const answers = await Promise.all([restored, secondDevice].map(p => p.send('chat', message, messageId)))
@@ -62,11 +57,11 @@ test('private seats on active replicas receive moves and resume the same command
   const chat = (await watch(runner)).chat!
   assert.deepEqual(chat, [{ side: 'corp', n: 1, text: message.text, name: 'corp_player', at: chat[0].at }])
   assert.equal((await watch(secondDevice)).chat?.[0].mine, true)
-  const impostor = await left.signed('corp_player', runnerAccount.cookie)
+  const impostor = await left.signed('corp_player', runner.cookie)
   assert.equal((await once(impostor.ws, 'close'))[0], 4001)
   const revoked = once(runner.ws, 'close')
-  assert.equal((await a('logout', { user: 'run_player' }, runnerAccount.cookie)).status, 200)
+  assert.equal((await a('logout', { user: 'run_player' }, runner.cookie)).status, 200)
   assert.equal((await revoked)[0], 4001)
-  assert.equal((await b('account', undefined, runnerAccount.cookie)).value.user, null)
+  assert.equal((await b('account', undefined, runner.cookie)).value.user, null)
   assert.equal((await watch(restored)).brief.side, 'corp')
 })

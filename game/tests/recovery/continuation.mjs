@@ -39,7 +39,8 @@ export function decision(item) {
   for (const [rev, bytes] of item.frames.entries()) {
     const stored = readStored(Buffer.from(bytes, 'base64'))
     base = expandArchive(stored, rev, base)
-    verifyPosition(base, stored)
+    // restorePosition checks the destination checksum when it reads base.boards.
+    if (rev < item.frames.length - 1) verifyPosition(base, stored)
   }
   return restorePosition(base, match(item.match))
 }
@@ -58,7 +59,7 @@ function settlement(item) {
 }
 
 const piece = p => [p.uid, p.id, p.rezzed, p.faceup, p.zone, p.host?.uid, p.counters, p.marks]
-export function position(g, d = g.winner ? null : g.current) {
+export function position(g, d = g.winner ? null : g.current, frame) {
   const player = p => [p.credits, p.clicks, p.points, p.tags, p.core, p.badPub, piece(p.identity),
     ...[p.hand, p.deck, p.scored, p.discard, p.other].map(zone => zone.map(piece))]
   // No UI text, shortcut, prompt wording, or button key in the comparison.
@@ -68,14 +69,14 @@ export function position(g, d = g.winner ? null : g.current) {
     v.servers.map(s => [s.id, s.ice.map(visible), s.root.map(visible)]), v.rig.map(visible),
     v.psiBid?.corp, v.traceBid?.corp, v.funding?.sources, v.heist?.progress]
   const sides = ['corp', 'runner', 'omni', ...(g.spectators ? ['spectator'] : [])]
+  const views = d && sides.map(side => frame ? frame[side] : g.project(side, false, false))
   const r = g.run
   return digest([g.active, g.turn, g.serial, g.winner, g.winCondition, d ? committedPsiBids(positionAt(d)) : undefined, g.randomIndex,
     player(g.corp), player(g.runner), g.rig.map(piece), g.servers.map(s => [s.id, s.ice.map(piece), s.root.map(piece)]),
     r && [r.server, r.ice?.uid, r.position, r.phase, r.credits, r.subs.map(s => [s.broken, s.fired])],
-    sides.map(side => g.transcript.project(side).events?.map(e =>
+    (views ?? sides.map(side => g.transcript.project(side))).map(v => v.events?.map(e =>
       [e.kind, e.side, e.id, e.uid, e.uids, e.amount, e.corp, e.runner])),
-    d && [d.side, selectionKey(positionAt(d).choice), semanticIds(d),
-      ...sides.map(side => view(g.project(side, false, false)))]])
+    d && [d.side, selectionKey(positionAt(d).choice), semanticIds(d), ...views.map(view)]])
 }
 
 function consequence(g, answer) {
@@ -134,23 +135,27 @@ function applyCold(item, previous, game, token) {
     move, rev, previous, game)
   const stored = readStored(bytes)
   const base = expandArchive(stored, rev, previous)
-  verifyPosition(base, stored)
+  // Both branches materialize base.boards, which verifies the archive checksum.
   if (game.winner) {
     assert.equal(base.state.engine, undefined)
     assert.equal(base.boards.corp.winner, game.winner)
     assert.equal(base.boards.runner.winner, game.winner)
-    return { base, game }
+    return { base, game, outcome: position(game) }
   }
   const restored = restoreOffer(base, match(item.match), stored)
-  assert.equal(position(restored), position(game), 'Successor changed on cold load')
-  return { base, game: restored }
+  const outcome = position(restored)
+  assert.equal(outcome, position(game, game.current, frame), 'Successor changed on cold load')
+  return { base, game: restored, outcome }
 }
 
-function verifyMatch(item) {
+function verifyMatch(item, ids) {
   const covered = new Set()
-  const before = position(openBoundary(item).game)
-  const answers = item.paths.map(inputs => {
-    let { game, base } = openBoundary(item)
+  assert.equal(item.frames.length, 1)
+  const opening = openBoundary(item)
+  assert.deepEqual(idsFor(opening.game), ids)
+  const before = position(opening.game)
+  const answers = item.paths.map((inputs, index) => {
+    let { game, base } = index === 0 ? opening : openBoundary(item)
     assert.ok(inputs.length)
     const outcomes = []
     for (const input of inputs) {
@@ -158,7 +163,7 @@ function verifyMatch(item) {
       const child = applyCold(item, base, game, input)
       game = child.game
       base = child.base
-      outcomes.push(position(game))
+      outcomes.push(child.outcome)
     }
     assert.ok(complete(game), 'Unfinished match resolution')
     return outcomes
@@ -168,8 +173,9 @@ function verifyMatch(item) {
 
 // For an open choice answer every small menu, or representative distinct
 // decisions and both endpoints of a longer list of equivalent targets.
-export function observe(item) {
+export function observe(item, ids) {
   if (item.settlement) {
+    assert.deepEqual(coverage(item), ids)
     const { g, owner, state } = settlement(item)
     const rule = settleActivity({ owner, state })
     if (g) return { settled: consequence(g, () => rule.next()) }
@@ -178,9 +184,10 @@ export function observe(item) {
     const values = Object.values(state).map(x => x?.uid ? piece(x) : x)
     return { settled: digest(values), ...(result.value !== undefined && { result: result.value }) }
   }
-  if (item.line) return verifyLine(item)
-  if (item.paths) return verifyMatch(item)
+  if (item.line) return verifyLine(item, ids)
+  if (item.paths) return verifyMatch(item, ids)
   const g = decision(item)
+  assert.deepEqual(idsFor(g), ids)
   const options = g.current.options
   if (!options.length) throw Error('No legal answers')
   const indices = new Set([0, options.length - 1])
@@ -192,7 +199,7 @@ export function observe(item) {
   }
   const before = position(g, g.current), answers = {}
   for (const i of [...indices].sort((a, b) => a - b)) {
-    const game = decision(item)
+    const game = i === 0 ? g : decision(item)
     answers[i] = consequence(game, () => answerQuestion(game.current, i))
   }
   return { before, answers }
@@ -200,7 +207,7 @@ export function observe(item) {
 
 // No accepted inputs are used to reconstruct a board. Each fork begins
 // from the exact immutable opening + parent delta prefix under test.
-function verifyLine(item) {
+function verifyLine(item, ids) {
   const { line, frames, inputs } = item
   const before = [], answers = [], covered = new Set()
   assert.equal(frames.length, inputs.length)
@@ -208,9 +215,10 @@ function verifyLine(item) {
   for (const [rev, bytes] of frames.entries()) {
     const stored = readStored(Buffer.from(bytes, 'base64'))
     base = expandArchive(stored, rev, base)
-    verifyPosition(base, stored)
     const load = () => restoreOffer(base, match(item.match), stored)
     const g = load()
+    // The sample IDs describe the final saved decision, before its answer.
+    if (rev === frames.length - 1) assert.deepEqual(idsFor(g), ids)
     before.push(position(g))
     for (const id of idsFor(g)) covered.add(id)
     if ((line === 'psi' || line === 'trace') && g.project('runner').funding) {
@@ -277,8 +285,8 @@ function verifyLine(item) {
         }
       }
     }
-    const { game: child } = applyCold(item, base, g, inputs[rev])
-    answers.push(position(child))
+    const { game: child, outcome } = applyCold(item, base, g, inputs[rev])
+    answers.push(outcome)
     if (rev === frames.length - 1) {
       assert.ok(complete(child), 'Unfinished ' + line)
       if (line === 'warehouse') assert.deepEqual([child.winner, child.winCondition], ['runner', 'bonusSecured'])
@@ -393,11 +401,15 @@ export function rejectInvalidChildren(samples) {
         inspect(restorePosition(base, match(item.match)), true, checked)
       }
     } else if (item.paths) {
-      for (const path of item.paths) {
-        const { game } = openBoundary(item)
-        for (const token of path) {
-          inspect(game, true, checked)
+      const { game: opening } = openBoundary(item)
+      inspect(opening, true, checked)
+      // All forks share this opening. The final answer has no owner left to inspect.
+      for (const [index, path] of item.paths.entries()) {
+        if (path.length <= 1) continue
+        const game = index === 0 ? opening : openBoundary(item).game
+        for (const token of path.slice(0, -1)) {
           game.apply(game.actingSeat, resolveInput(game, token))
+          inspect(game, true, checked)
         }
       }
     } else inspect(decision(item), false, checked)

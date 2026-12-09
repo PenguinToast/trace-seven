@@ -5,9 +5,11 @@ import { observeDecision } from '../../ai/memory.ts'
 import { expert, counters, standard } from '../../ai/simulation/expert.ts'
 import { behavior, features, location, snapshot } from '../../ai/simulation/features.ts'
 import { branch, information, sample } from '../../ai/simulation/position.ts'
-import { prepared, finale, spar } from '../../heist/expertData.ts'
+import { finale, spar } from '../../heist/expertData.ts'
 import { plan } from '../../heist/raidBench.ts'
+import { planHeist, type Heist } from '../../heist/model.ts'
 import { report } from '../../heist/setup.ts'
+import { toHeadquarters } from '../heist/finish.ts'
 import type { Match } from '../../engine.ts'
 import type { Side, View } from '../../types.ts'
 
@@ -24,7 +26,7 @@ function window(g: Match, target: Side) {
 test('Search stops when a challenger cannot qualify and keeps a tie at the support threshold eligible', () => {
   for (const seat of ['runner', 'corp'] as const) {
     const { v, mem } = window(spar('search-bound', seat === 'runner' ? 2 : 1, 'faction'), seat)
-    const config = { ...standard, support: seat === 'runner' ? .6 : 5 / 6 }
+    const config = { ...standard, worlds: 6, width: 2, support: seat === 'runner' ? .6 : 5 / 6 }
     const full = counters(), fast = counters()
     const a = structuredClone(mem), b = structuredClone(mem)
     const regular = expert(seat, config, fast)(v, a)
@@ -36,44 +38,69 @@ test('Search stops when a challenger cannot qualify and keeps a tie at the suppo
       assert.equal(decision.selected, 0)
       assert.ok(fast.branches < full.branches)
     } else {
+      assert.equal(decision.valid, 6)
       assert.equal(decision.choices[decision.selected].better, 5)
       assert.equal(fast.changed, 1)
     }
   }
 })
 
+// Compare a real search with one challenger before and after changing only private information.
+function checkPrivacy(g: Match, seat: Side, briefing?: Heist) {
+  const { v, mem } = window(g, seat)
+  const decide = (view: View) => {
+    const x = observeDecision(view, 2, structuredClone(mem)), info = information(x)!
+    const worlds = [0, 1, 2].map(i => sample(x, info, i)!.puzzle)
+    const counts = counters()
+    const select = expert(seat, { ...standard, explain: true, worlds: 2, width: 2 }, counts, briefing)
+    const key = select(view, structuredClone(mem))
+    assert.equal(counts.decisions?.length, 1)
+    const trace = counts.decisions![0], a = view.actions.find(a => a.key === key)!
+    assert.equal(trace.choices[trace.selected].action, a.label)
+    return {
+      worlds, trace, pick: [a.kind, a.server, a.id, a.abilityIndex], vector: features(view),
+      observations: seat === 'runner' ? behavior(view) : undefined,
+    }
+  }
+  const prior = decide(v)
+  const other = seat === 'runner' ? 'corp' : 'runner'
+  const { hand, deck } = g[other]
+  const p = hand[0], q = deck.find(f => f.id !== p.id)!
+  deck[deck.indexOf(q)] = p
+  hand[0] = q
+  q.zone = 'hand'
+  p.zone = 'deck'
+  g.corp.deck.reverse()
+  g.runner.deck.reverse()
+  if (seat === 'runner') {
+    const hidden = g.servers.flatMap(s => s.root).find(f => !f.rezzed && !f.faceup)
+    assert.ok(hidden)
+    hidden.uid = 'renamed-hidden-root'
+  }
+  assert.deepEqual(decide(g.project(seat)), prior)
+  const omni = g.project('omni')
+  assert.equal(information(observeDecision(omni, 2, {})), undefined)
+  assert.throws(() => features(omni), /projection/)
+  assert.throws(() => expert(other, standard, counters())(v, {}), /own seat/)
+}
+
 test('Corp search cannot distinguish private grip and draw order swaps, in either sparring or Headquarters', () => {
   const { h, seed } = plan('hidden-hand', 2, 4)
-  for (const g of [finale(prepared(h, seed)!, seed), spar('hidden-hand', 0, 'faction')]) {
-    const { v, mem } = window(g, 'corp')
-    const run = (view: View) => {
-      const x = observeDecision(view, 2, structuredClone(mem)), info = information(x)!
-      assert.ok(info)
-      const worlds = [0, 1].map(i => sample(x, info, i)!.puzzle)
-      const c = counters()
-      const key = expert('corp', { ...standard, worlds: 2 }, c)(view, structuredClone(mem))
-      assert.equal(c.searched, 1)
-      const a = view.actions.find(a => a.key === key)!
-      return { worlds, decision: [a.kind, a.server, a.id], vector: features(view) }
-    }
-    const first = run(v)
-    const p = g.runner.hand[0], q = g.runner.deck.find(f => f.id !== p.id)!
-    const i = g.runner.deck.indexOf(q)
-    p.zone = 'deck'
-    q.zone = 'hand'
-    g.runner.hand[0] = q
-    g.runner.deck[i] = p
-    g.runner.deck.reverse()
-    g.corp.deck.reverse()
-    assert.deepEqual(run(g.project('corp')), first)
-    assert.throws(() => expert('runner', standard, counters())(v, {}), /own seat/)
-    assert.throws(() => features(g.project('omni')), /projection/)
-  }
+  checkPrivacy(finale(toHeadquarters(h), seed), 'corp')
+  checkPrivacy(spar('hidden-hand', 0, 'faction'), 'corp')
+})
+
+test('Private HQ, deck order and hidden handles cannot change Runner search with or without a briefing', () => {
+  const { h, seed } = plan('swap-read', 0, 1)
+  const scouted = { ...toHeadquarters(h), ...report(h, seed, ['hq', 'rd']) }
+  checkPrivacy(finale(scouted, seed), 'runner', scouted)
+  const unknown = toHeadquarters({ ...planHeist('jeitinho', 1, 5), corp: 'nbn' })
+  checkPrivacy(finale(unknown, 'simulation-test/nbn/1'), 'runner')
 })
 
 test('Scouted guards stay on their original ice, unknown remotes have no persistent identity across replacements', () => {
   const { h, seed } = plan('vis-check', 2, 4)
-  const ready = { ...prepared(h, seed)!, ...report(h, seed, ['hq', 'rd']) }
+  const ready = { ...toHeadquarters(h), ...report(h, seed, ['hq', 'rd']) }
   const g = finale(ready, seed)
   const guard = g.project('runner').servers.find(s => s.id === 'hq')!.ice[0]
   assert.ok(!guard.id && ready.scouts?.hq)
@@ -134,7 +161,7 @@ test('Missing deck hypotheses use the same action and memory as the shared pilot
 
 test('Security III hypotheses use the upgraded Overwrite deck even without a commander', () => {
   const { h, seed } = plan('overwrite-hypothesis', 3, 3)
-  const ready = { ...prepared(h, seed)!, ...report(h, seed, ['hq']) }
+  const ready = { ...toHeadquarters(h), ...report(h, seed, ['hq']) }
   const g = finale(ready, seed)
   const { v, mem } = window(g, 'runner')
   assert.equal(v.heist!.plan, 'overwrite')
@@ -142,31 +169,4 @@ test('Security III hypotheses use the upgraded Overwrite deck even without a com
   const info = information(x, { security: 3 })!
   assert.ok(info.hypotheses.length > 0)
   assert.ok(info.hypotheses.every(p => p.includes('nightmare_archive') && !p.includes('nico_campaign')))
-})
-
-test('Runner value, belief and decision trace are invariant to private HQ and deck swaps', () => {
-  const { h, seed } = plan('swap-read', 0, 1)
-  const ready = prepared(h, seed)!, g = finale(ready, seed)
-  const { v, mem } = window(g, 'runner')
-  const decide = (view: View) => {
-    const counts = counters()
-    const select = expert('runner', { ...standard, explain: true, worlds: 2 }, counts,
-      { scouts: ready.scouts, dossier: ready.dossier, security: ready.security })
-    const key = select(view, structuredClone(mem))
-    assert.equal(counts.decisions?.length, 1)
-    const d = counts.decisions![0]
-    assert.equal(d.choices[d.selected].action, view.actions.find(a => a.key === key)!.label)
-    return { outcome: d, view: features(view), observations: behavior(view) }
-  }
-  const prior = decide(v)
-  const p = g.corp.hand[0], q = g.corp.deck.find(f => f.id !== p.id)!
-  g.corp.deck[g.corp.deck.indexOf(q)] = p
-  g.corp.hand[0] = q
-  q.zone = 'hand'
-  p.zone = 'deck'
-  g.corp.deck.reverse()
-  g.runner.deck.reverse()
-  const hidden = g.servers.flatMap(s => s.root).find(f => !f.rezzed && !f.faceup)
-  if (hidden) hidden.uid = 'renamed-hidden-root'
-  assert.deepEqual(decide(g.project('runner')), prior)
 })
