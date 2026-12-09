@@ -710,7 +710,7 @@
           "id": 108,
           "type": "timeseries",
           "title": "Queue and command p95 · 5m",
-          "description": "Across all operations on the selected releases. Queue wait and handling time are independent percentiles. Compare spikes with the operation breakdown above.",
+          "description": "Queue wait includes earlier frames on the same socket. Older releases reported one shared queue. Handling time and wait are independent percentiles.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -724,8 +724,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))",
-              "legendFormat": "queue wait",
+              "expr": "label_replace(histogram_quantile(0.95, sum by (le, work) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored))), \"work\", \"shared\", \"work\", \"^$\")",
+              "legendFormat": "{{work}} wait",
               "instant": false,
               "range": true
             },
@@ -760,7 +760,7 @@
               {
                 "matcher": {
                   "id": "byName",
-                  "options": "queue wait"
+                  "options": "game wait"
                 },
                 "properties": [
                   {
@@ -927,7 +927,7 @@
           "id": 114,
           "type": "timeseries",
           "title": "Queue occupancy by task · 5m",
-          "description": "Fraction of each replica’s serialized queue occupied by each type of work, including database waits. Total approaches 100% as the queue saturates.",
+          "description": "Wall time including database waits. Game total excludes archive reads on the separate connection. Each queue can independently reach 100%. Older releases handled all reads on the game queue.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -948,8 +948,8 @@
             },
             {
               "refId": "B",
-              "expr": "label_replace(sum by (service_instance_id, service_version) (rate(trace7_queue_busy_seconds_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
-              "legendFormat": "total · r{{service_version}} · {{replica}}",
+              "expr": "label_replace(sum by (service_instance_id, service_version) (rate(trace7_queue_busy_seconds_total{work!=\"archive\",job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
+              "legendFormat": "game total · r{{service_version}} · {{replica}}",
               "instant": false,
               "range": true
             }
@@ -985,7 +985,7 @@
           "id": 115,
           "type": "timeseries",
           "title": "Waiting jobs by replica",
-          "description": "Sampled backlog across commands, bots, cluster events, presence and maintenance. Excludes the running job. Brief bursts may fall between samples.",
+          "description": "Jobs waiting for each queue, including earlier requests on the same socket. Brief bursts may fall between samples.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -999,8 +999,8 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "label_replace((trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} and (time() - timestamp(trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90)), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
-              "legendFormat": "r{{service_version}} · {{replica}}",
+              "expr": "label_replace(label_replace((trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"} and (time() - timestamp(trace7_queue_waiting{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}) < 90)), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\"), \"work\", \"shared\", \"work\", \"^$\")",
+              "legendFormat": "{{work}} · r{{service_version}} · {{replica}}",
               "instant": false,
               "range": true
             }

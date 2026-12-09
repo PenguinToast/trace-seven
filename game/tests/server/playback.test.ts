@@ -387,10 +387,19 @@ test('long logs and both replay formats carry the board across batches without r
 
   // In a resumed game an arbitrary number of silent steps can separate
   // the first visible entry from its opening. The context must not replay it.
+  const initial = await reader.logPage(game, 'corp', through)
+  assert.deepEqual(frameReads(), revisions.slice(0, through + 1))
+  assert.deepEqual(await reader.logPage(game, 'corp', through), initial)
+  assert.deepEqual(frameReads(), [], 'repeating the same ribbon needs no archive reads')
   const tail = await reader.logPage(game, 'corp', game.head)
+  assert.deepEqual(frameReads(), revisions.slice(through + 1), 'only expand new decisions as the ribbon advances')
   assert.ok(tail.previous)
   assert.equal(tail.steps.length, 64)
   const prefix = await reader.logPage(game, 'corp', tail.previous.step, -1)
+  assert.deepEqual(frameReads(), revisions.slice(0, tail.previous.step + 1))
+  assert.deepEqual(await reader.logPage(game, 'corp', game.head), tail)
+  assert.deepEqual(frameReads(), [], 'opening the full log preserves the live ribbon')
+  assert.deepEqual(await reader.logPage(game, 'corp', through), initial, 'older cutoffs exclude newer decisions')
   assert.equal(prefix.previous, undefined)
   assert.deepEqual([...prefix.steps, ...tail.steps].map(s => s.step), revisions)
   let board: Board | undefined

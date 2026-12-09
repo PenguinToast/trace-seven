@@ -3,6 +3,7 @@ import { WebSocket, WebSocketServer } from 'ws'
 import { accountOrigin, clientAddress, host, publicOrigin } from './network.ts'
 import { isAssetPath, securityHeaders, serveAsset } from './files.ts'
 import type { CloseReason, GameTelemetry } from './telemetry.ts'
+import { routeFrame, type FrameRoute } from './commands.ts'
 
 // Keep the accounting itself bounded. Expired buckets are at the front;
 // active clients keep their budget even if they reconnect or open more tabs.
@@ -92,8 +93,8 @@ type Handlers = {
   telemetry: GameTelemetry
   onBound: () => Promise<void>
   http: (req: IncomingMessage, res: ServerResponse) => Promise<void>
-  enqueue: (fn: () => Promise<void>) => void
-  message: (ws: WebSocket, req: IncomingMessage, raw: string) => Promise<void>
+  enqueue: (work: FrameRoute['work'], fn: () => Promise<void>) => Promise<void>
+  message: (ws: WebSocket, req: IncomingMessage, raw: string, frame: unknown) => Promise<void>
   close: (ws: WebSocket) => void
   authenticated: (ws: WebSocket) => boolean
 }
@@ -198,11 +199,14 @@ export async function listen(port: number, handlers: Handlers) {
     })
   })
 
-  let queued = 0
+  const queued = new Set<Promise<void>>()
+  let archivePending = 0
   function accept(ws: WebSocket, req: IncomingMessage, address: string) {
     handlers.telemetry.socketUpgrade('accepted')
     awaitingHello.add(ws)
     let pending = 0
+    let prior: { done: Promise<void>; op: FrameRoute['op'] } | undefined
+    let archiveOnSocket = 0
     let alive = true
     const hello = setTimeout(() => {
       if (!handlers.authenticated(ws)) terminate(ws, 'hello_timeout')
@@ -231,27 +235,50 @@ export async function listen(port: number, handlers: Handlers) {
     })
     ws.on('message', (raw, binary) => {
       if (!accepting || ws.readyState !== WebSocket.OPEN) return
-      const full = pending >= 12 || queued >= 128
+      const full = pending >= 12 || queued.size >= 128
       if (binary || full || !messages(address)) {
         forced.set(ws, binary ? 'protocol' : full ? 'capacity' : 'rate_limit')
         ws.close(1008, 'Invalid or excessive requests')
         return
       }
+      const wire = raw.toString()
+      let frame: unknown
+      try { frame = JSON.parse(wire) } catch { /* Reject in order at dispatch. */ }
+      const { op, work } = routeFrame(frame)
+      // Reserve half the slots for live work, including when a socket
+      // pipelines commands behind an archive read.
+      const behindArchive = work === 'archive' || archiveOnSocket > 0
+      if (behindArchive && archivePending >= 64) {
+        forced.set(ws, 'capacity')
+        ws.close(1013, 'Server busy. Please reconnect.')
+        return
+      }
+      if (work === 'archive') archiveOnSocket++
+      if (behindArchive) archivePending++
       pending++
-      queued++
       const arrived = performance.now()
-      handlers.enqueue(async () => {
+      const run = handlers.telemetry.queued(work, async () => {
         try {
-          handlers.telemetry.queueWait(performance.now() - arrived)
-          if (ws.readyState === WebSocket.OPEN) await handlers.message(ws, req, raw.toString())
+          handlers.telemetry.queueWait(performance.now() - arrived, work)
+          if (ws.readyState === WebSocket.OPEN) await handlers.message(ws, req, wire, frame)
         } finally {
           if (awaitingHello.has(ws) && handlers.authenticated(ws)) {
             awaitingHello.delete(ws)
             clearTimeout(hello)
           }
           pending--
-          queued--
+          if (work === 'archive') archiveOnSocket--
+          if (behindArchive) archivePending--
         }
+      }, prior?.op)
+      // Wait for this socket's prior reply *outside* either shared queue.
+      const submit = () => handlers.enqueue(work, run)
+      const done = prior ? prior.done.then(submit) : submit()
+      prior = { done, op }
+      queued.add(done)
+      void done.then(() => {
+        queued.delete(done)
+        if (prior?.done === done) prior = undefined
       })
     })
   }
@@ -270,7 +297,7 @@ export async function listen(port: number, handlers: Handlers) {
   return async (gameQueue: Promise<void>) => {
     accepting = false
     const closed = new Promise<void>(resolve => server.close(() => resolve()))
-    await Promise.all([gameQueue, ...accountRequests])
+    await Promise.all([gameQueue, ...queued, ...accountRequests])
     // Send replies for accepted moves before asking players to reconnect.
     const seatsClosed = new Promise<void>(resolve => sockets.close(() => resolve()))
     for (const ws of sockets.clients) {

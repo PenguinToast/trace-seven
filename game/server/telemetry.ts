@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
-import { commandNames, type commandPolicy } from './commands.ts'
+import { commandNames, type commandPolicy, type FrameRoute } from './commands.ts'
 import { createTracing, startHttp, type HttpTrace } from './tracing.ts'
 import { seedHistogram } from './histogram.ts'
 import { storageTables, type storageUsage } from './storageUsage.ts'
@@ -10,7 +10,7 @@ import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
 
 const routes = ['health', 'api', 'asset', 'other'] as const
 const outcomes = ['ok', 'rejected', 'error', 'disconnected'] as const
-const jobs = ['command', 'bot', 'cluster', 'presence', 'maintenance'] as const
+const jobs = ['command', 'bot', 'cluster', 'presence', 'maintenance', 'archive'] as const
 export type QueueWork = (typeof jobs)[number]
 type Job = () => Promise<void>
 const upgrades = ['accepted', 'unavailable', 'origin', 'capacity', 'rate_limit', 'protocol'] as const
@@ -25,14 +25,14 @@ export type CommandOutcome = (typeof outcomes)[number]
 
 export interface GameTelemetry {
   gameplay?: GameplayTelemetry
-  queued(work: QueueWork, run: Job): Job
+  queued(work: QueueWork, run: Job, prior?: FrameRoute['op']): Job
   exported?(outcome: 'sent' | 'failed' | 'dropped', count: number): void
   storage?(sample: Awaited<ReturnType<typeof storageUsage>>): void
   startHttp?: typeof startHttp
   http(method: string | undefined, route: HttpRoute, status: number, durationMs: number, request?: HttpTrace): void
   socketUpgrade(outcome: (typeof upgrades)[number]): void
   socketClosed(reason: CloseReason): void
-  queueWait(durationMs: number): void
+  queueWait(durationMs: number, work?: FrameRoute['work']): void
   command(request: MeasuredCommand, outcome: CommandOutcome, durationMs: number): void
   shutdown(): Promise<void>
 }
@@ -44,34 +44,36 @@ const disabled: GameTelemetry = {
   async shutdown() {},
 }
 
-// All these jobs share one promise chain per process. Include the in-flight
-// portion at collection time so a stalled job is visible before it finishes.
+// Include in-flight time on both independent connections at collection.
 function queueMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
-  let waiting = 0
-  let running: { work: QueueWork; start: number } | undefined
+  const waiting = { game: 0, archive: 0 }
+  const running = new Map<QueueWork, number>()
   const elapsed = new Map(jobs.map(work => [work, 0]))
   const errors = meter.createCounter('trace7_queue_errors_total', {
     description: 'Jobs that reached the shared queue error handler.',
   })
   for (const work of jobs) errors.add(0, { work })
   meter.createObservableGauge('trace7_queue_waiting', {
-    description: 'Queued game jobs excluding the one in progress.',
-  }).addCallback(observer => observer.observe(waiting))
+    description: 'Jobs waiting for each queue, including earlier frames on their socket.',
+  }).addCallback(observer => {
+    for (const [work, count] of Object.entries(waiting)) observer.observe(count, { work })
+  })
   meter.createObservableCounter('trace7_queue_busy_seconds_total', {
-    unit: 's', description: 'Wall time occupying the serialized game queue, including I/O.',
+    unit: 's', description: 'Wall time occupying the game or archive queue, including I/O.',
   }).addCallback(observer => {
     const now = performance.now()
     for (const [work, ms] of elapsed) {
-      const active = running?.work === work ? now - running.start : 0
+      const active = now - (running.get(work) ?? now)
       observer.observe((ms + active) / 1000, { work })
     }
   })
   return (work: QueueWork, run: Job): Job => {
-    waiting++
+    const queue = work === 'archive' ? 'archive' : 'game'
+    waiting[queue]++
     return async () => {
-      waiting--
+      waiting[queue]--
       const start = performance.now()
-      running = { work, start }
+      running.set(work, start)
       try {
         await run()
       } catch (error) {
@@ -79,7 +81,7 @@ function queueMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
         throw error
       } finally {
         elapsed.set(work, elapsed.get(work)! + (performance.now() - start))
-        running = undefined
+        running.delete(work)
       }
     }
   }
@@ -102,7 +104,7 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
   let stopping: Promise<void> | undefined
   return {
     ...metrics,
-    queued(work, run) { return metrics.queued(work, traces.queued(work, run)) },
+    queued(work, run, prior) { return metrics.queued(work, traces.queued(work, run, prior)) },
     startHttp,
     http(method, route, status, ms, request) {
       metrics.http(method, route, status, ms)
@@ -161,7 +163,7 @@ function createMetrics(env: NodeJS.ProcessEnv): GameTelemetry {
     ...duration, description: 'Time from request arrival to response completion or disconnect.',
   })
   const wait = meter.createHistogram('trace7_websocket_queue_wait_seconds', {
-    ...duration, description: 'Time an incoming game frame waits in the serialized game queue.',
+    ...duration, description: 'Time an incoming frame waits for its socket and queue.',
   })
   const command = meter.createHistogram('trace7_websocket_command_duration_seconds', {
     ...duration, description: 'Time spent handling a dequeued game frame.',
@@ -176,7 +178,7 @@ function createMetrics(env: NodeJS.ProcessEnv): GameTelemetry {
     seedHistogram(http, { route, status_class })
     for (const method of ['GET', 'HEAD', 'POST', 'other']) requests.add(0, { route, status_class, method })
   }
-  seedHistogram(wait)
+  for (const work of ['game', 'archive']) seedHistogram(wait, { work })
   for (const kind of ['hello', 'invalid', 'read', 'write'])
     for (const outcome of outcomes) seedHistogram(command, { kind, outcome })
   for (const path of ['hello', 'invalid', ...commandNames]) seedHistogram(operation, { path })
@@ -236,8 +238,8 @@ function createMetrics(env: NodeJS.ProcessEnv): GameTelemetry {
       sockets = Math.max(0, sockets - 1)
       closes.add(1, { reason: closeReasons.includes(reason) ? reason : 'other' })
     },
-    queueWait(ms) {
-      if (Number.isFinite(ms) && ms >= 0) wait.record(ms / 1000)
+    queueWait(ms, work) {
+      if (Number.isFinite(ms) && ms >= 0) wait.record(ms / 1000, { work: work === 'archive' ? 'archive' : 'game' })
     },
     command(request, outcome, ms) {
       if (!Number.isFinite(ms) || ms < 0) return

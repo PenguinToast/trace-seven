@@ -4,7 +4,7 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
 import { createTelemetry, type HttpRoute } from '../../server/telemetry.ts'
 import { commandPolicy } from '../../server/commands.ts'
-import { annotateStep, createTracing, sampleCommand, sampleHttp, traceStep } from '../../server/tracing.ts'
+import { annotateStep, archiveYield, createTracing, sampleCommand, sampleHttp, traceStep } from '../../server/tracing.ts'
 
 const env = {
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:4318/custom/traces',
@@ -40,9 +40,13 @@ test('queue attribution and parentage survive long reads, backlog and overflow w
   })
   const telemetry = createTelemetry(env)
   let next!: () => Promise<void>
-  await telemetry.queued('command', async () => {
-    next = telemetry.queued('command', async () => telemetry.command(commandPolicy('rewind', true), 'ok', 1))
+  await telemetry.queued('archive', async () => {
+    // A concurrent game command must neither inherit nor clear the archive blocker.
+    await telemetry.queued('command', async () => telemetry.command(commandPolicy('rewind', true), 'ok', 1))()
+    next = telemetry.queued('archive', async () => telemetry.command(commandPolicy('history', true), 'ok', 1))
     await traceStep('game.reconstruct', async () => {
+      archiveYield(1.25)
+      archiveYield(0.5)
       for (let i = 0; i < 80; i++) await traceStep('db.archive_read', async () => annotateStep({ rows: 100 }))
       annotateStep({ reader: 'history', outcome: 'cold', steps: 8000 })
     })
@@ -50,6 +54,7 @@ test('queue attribution and parentage survive long reads, backlog and overflow w
     telemetry.command(commandPolicy('history', true), 'ok', 1)
   })()
   await next()
+  await telemetry.queued('command', async () => telemetry.command(commandPolicy('rewind', true), 'ok', 1), 'log')()
   telemetry.http('private-trace-value', 'private-trace-value' as HttpRoute, 500, 12)
   for (let i = 0; i < 300; i++) telemetry.http('GET', 'asset', 200, 300)
   await assert.rejects(telemetry.queued('command', async () => {
@@ -68,13 +73,20 @@ test('queue attribution and parentage survive long reads, backlog and overflow w
   const roots = spans.filter(s => s.name === 'ws.command')
   const http = spans.find(s => s.name === 'http.request' && s.status?.code === 2)!
   assert.deepEqual(attrs(http), { method: 'other', route: 'other', operation: 'other', status_class: '5xx', status_code: '500' })
-  assert.equal(roots.length, 3)
-  assert.equal(roots[2].status?.code, 2)
-  assert.equal(attrs(roots[0]).truncated, '1')
+  assert.equal(roots.length, 5)
+  assert.equal(roots[4].status?.code, 2)
+  assert.equal(attrs(roots[1]).truncated, '1')
+  assert.equal(attrs(roots[1]).archive_yield_us, '1750')
+  assert.equal(attrs(roots[0]).archive_yield_us, undefined)
   assert.equal(attrs(spans.find(s => s.name === 'game.reconstruct')!).steps, '8000')
   assert.ok(spans.some(s => s.name === 'db.commit'))
-  const wait = spans.find(s => s.name === 'ws.queue_wait' && s.traceId === roots[1].traceId)!
-  assert.equal(attrs(wait).blocked_by_operation, 'history')
+  const wait = (index: number) => attrs(spans.find(s => s.name === 'ws.queue_wait' && s.traceId === roots[index].traceId)!)
+  assert.equal(wait(0).queue, 'game')
+  assert.equal(wait(0).blocked_by, 'idle')
+  assert.equal(wait(2).queue, 'archive')
+  assert.equal(wait(2).blocked_by_operation, 'history')
+  assert.equal(wait(3).blocked_by, 'socket')
+  assert.equal(wait(3).blocked_by_operation, 'log')
   for (const span of spans) {
     assert.match(span.traceId, /^[0-9a-f]{32}$/)
     assert.match(span.spanId, /^[0-9a-f]{16}$/)

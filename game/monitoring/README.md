@@ -42,6 +42,8 @@ The per-operation histogram has extra boundaries at 25, 75, 150, 200, 350 and 40
 
 Expand **History and log reconstruction** to compare time and archive steps per successful read. The release filter applies. The operation filter above it only affects command panels. The `history` reader builds the rewind picker, `log` reads the full log and `log_page` reads a page. These are internal calls shared across viewer types. A command can use more than one reader.
 
+The archive reader keeps up to 16 recently used cursors across matches and perspectives. A recent page can retain up to 64 projected steps and 1 MiB of serialized page data, plus the reconstruction base. Earlier pages have a separate cursor. Reopening or advancing the recent page on the same replica can reuse the checked prefix. A new branch, recording replacement, older cutoff or eviction can require a cold read.
+
 | Outcome | Archive work |
 | --- | --- |
 | Cached | No archived steps expanded. Timeline queries and formatting can still take time. |
@@ -52,7 +54,12 @@ Expand **History and log reconstruction** to compare time and archive steps per 
 
 ### Queue and failures
 
-- Each replica runs a single queue. The rate of `trace7_queue_busy_seconds_total` gives the fraction of wall time spent on commands, bots, cluster updates, presence or maintenance. It includes in-flight work and database waits. A bot's pacing timer runs outside the queue. `trace7_queue_waiting` excludes the running job and can miss short bursts.
+On traced reads, `archive_yield_us` on `ws.command` sums the microseconds spent yielding during recorded reconstruction spans. This time is already included in handling time. A truncated trace can undercount these pauses.
+
+Splitting the wait histogram and adding archive backlog, busy time and errors adds 18 Prometheus samples per replica. These reuse the collector's existing `work` label.
+
+- Each replica serializes gameplay, bots, cluster updates, presence and maintenance on one connection. It opens one additional read-only PostgreSQL connection on demand for logs, rewind pickers and replays, including linked, spectator and admin views. Both queues use the same permission checks. Archive work yields between slices of reconstruction. A later frame from the same socket waits for its predecessor before entering either queue. At most 64 of the 128 outstanding frames can be archive reads or frames queued behind them.
+- The rate of `trace7_queue_busy_seconds_total` includes in-flight work and database waits. Exclude `work="archive"` when totaling game occupancy. The archive queue can independently reach 100%. A bot's pacing timer runs outside the queue. `trace7_queue_waiting` and `trace7_websocket_queue_wait_seconds` split by `work="game"` or `"archive"` and include waiting for socket order. Service health pools both. Commands shows them separately and labels older data as shared. Sampled waiting counts can miss short bursts.
 - `trace7_queue_errors_total` counts exceptions reaching the shared error handler. Commands and bot moves that handle their own failures appear in command outcomes and AI pauses instead.
 
 ### Save recovery
@@ -67,7 +74,7 @@ In [Grafana Explore](https://grafana.home.penguintoast.net/explore), select **Te
 
 | Question | What to inspect |
 | --- | --- |
-| Was the queue responsible? | The `ws.command` root starts at enqueue and ends after handling. Its `ws.queue_wait` child covers just the wait. Subtract this from the root to compare with command handling metrics. A disconnected frame may never reach dispatch. `blocked_by` and `blocked_by_operation` describe work running at arrival, and `queue_depth` counts jobs already waiting. Other jobs can contribute to the delay. |
+| Was the queue responsible? | The `ws.command` root starts at enqueue and ends after handling. Subtract its `ws.queue_wait` child to compare with command handling metrics. `queue` names the destination and `queue_depth` counts jobs already waiting there. `blocked_by=socket` identifies an earlier frame on the same connection. Otherwise `blocked_by` describes the job running in that queue at arrival. `blocked_by_operation` identifies the command when known. Other jobs can contribute to the delay. |
 | Was the request rejected or did the server fail? | Check the root's validated `operation`, `kind`, `outcome` and optional `error_type`. Inspect the deepest failing step. Expected input rejections can abort a transaction without an internal server error. |
 | Did a write take effect? | `write_result` distinguishes committed work, a replayed receipt, rollback and an unknown result after a database failure. A failure in `ws.publish` can occur **after** a commit. `ws.reply` times serialization and handing the reply to the socket. It does not measure delivery to the browser. |
 | What made a history read expensive? | Expand `db.transaction` → `ws.dispatch` → `game.reconstruct`. Compare `reader`, cache `outcome` and `steps` with `db.timeline`, `db.archive_read` row counts and `game.expand` durations. Nested durations overlap. `game.restore` covers live engine recovery separately. |

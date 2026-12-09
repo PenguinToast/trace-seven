@@ -4,6 +4,7 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import { accountOperation } from './accounts/operations.ts'
+import type { FrameRoute } from './commands.ts'
 import type { CommandOutcome, HttpRoute, MeasuredCommand, QueueWork } from './telemetry.ts'
 import type { RestoreOutcome } from './gameplayTelemetry.ts'
 
@@ -40,6 +41,13 @@ function context() {
 }
 
 export function tracingActive() { return !!context() }
+
+// Wall time in game.expand includes cooperative pauses. Keep their sum
+// on the command without spending a span on each slice.
+export function archiveYield(ms: number) {
+  const fields = context()?.trace.spans[0].fields
+  if (fields) fields.archive_yield_us = Number(fields.archive_yield_us ?? 0) + Math.round(ms * 1000)
+}
 
 export function annotateStep(fields: StepFields) {
   const ctx = context()
@@ -238,27 +246,29 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
     return sending
   }
   const timer = setInterval(flush, 5000).unref()
-  let waiting = 0
-  let running: QueueWork | undefined
-  let current: Span | undefined
+  type Queue = { waiting: number; running?: QueueWork; current?: Span }
+  const queues: Record<'game' | 'archive', Queue> = { game: { waiting: 0 }, archive: { waiting: 0 } }
   return {
-    queued(work: QueueWork, run: () => Promise<void>) {
+    queued(work: QueueWork, run: () => Promise<void>, prior?: FrameRoute['op']) {
       const arrived = performance.now()
-      const blocked_by = running ?? 'idle'
+      const queue = work === 'archive' ? 'archive' : 'game'
+      const state = queues[queue]
+      const blocked_by = prior ? 'socket' : state.running ?? 'idle'
       // Dispatch resolves the allowlisted operation after arrival. Keep only
       // the running job's summary until this command reaches the front.
-      const blocker = current
-      const queue_depth = waiting++
+      const blocker = state.current
+      const queue_depth = state.waiting++
       return async () => {
-        waiting--
-        running = work
+        state.waiting--
+        state.running = work
         try {
-          if (work !== 'command') return await run()
+          if (work !== 'command' && work !== 'archive') return await run()
           const start = performance.now()
           const root: Span = { name: 'ws.command', start: arrived, end: start, fields: { outcome: 'disconnected' } }
-          const wait: Span = { name: 'ws.queue_wait', start: arrived, end: start, parent: 0, fields: { blocked_by, queue_depth } }
-          current = root
-          if (blocker?.fields.operation) wait.fields.blocked_by_operation = blocker.fields.operation
+          const wait: Span = { name: 'ws.queue_wait', start: arrived, end: start, parent: 0, fields: { queue, blocked_by, queue_depth } }
+          state.current = root
+          const operation = prior ?? blocker?.fields.operation
+          if (operation) wait.fields.blocked_by_operation = operation
           const trace = { spans: [root, wait], closed: false }
           try {
             await active.run({ trace, index: 0 }, run)
@@ -276,8 +286,8 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
               offer(trace.spans)
           }
         } finally {
-          running = undefined
-          current = undefined
+          state.running = undefined
+          state.current = undefined
         }
       }
     },

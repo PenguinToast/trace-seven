@@ -17,13 +17,14 @@ import { choose } from './ai.ts'
 import { policyRoll } from './policyRoll.ts'
 import { practiceOpponentList, skirmishBot } from './server/solo.ts'
 import { storageUsage } from './server/storageUsage.ts'
-import { openReplica, openStorage } from './server/storage.ts'
+import { openArchive, openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { isAdmin } from './server/adminRole.ts'
 import { adminSnapshot } from './server/adminPlayback.ts'
 import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send } from './server/transport.ts'
+import { drainQueues, scheduleJob } from './server/queues.ts'
 import { createTelemetry, type MeasuredCommand, type CommandOutcome, type QueueWork } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
@@ -64,8 +65,8 @@ const timers = new Set<string>()
 
 // The role in hello controls the interface only. Check membership after
 // session validation in the transaction that reads or changes private data.
-async function adminAccess(ws: WebSocket, c: PlayerConnection) {
-  if (c.user && await isAdmin(db, c.owner)) return true
+async function adminAccess(ws: WebSocket, c: PlayerConnection, client = db) {
+  if (c.user && await isAdmin(client, c.owner)) return true
   delete c.adminWatch
   send(ws, { role: 'player' })
   return false
@@ -246,9 +247,8 @@ async function spectatorRoomChanged(room: string, seatedOwner?: string) {
   const seated = await store.read(async () => sendSpectatorRoom(await auth.authorizedSockets(players, db), room, seatedOwner))
   await cluster.audience.update(connections.values(), seated)
 }
-let tail = Promise.resolve()
 function enqueue(work: QueueWork, fn: () => Promise<void>) {
-  if (!stopping) tail = tail.then(telemetry.queued(work, fn)).catch(report)
+  if (!stopping) scheduleJob(work, telemetry.queued(work, fn))
 }
 function schedule(m: Match, prev: Head) {
   if (m.room || m.winner || timers.has(m.id) || store.botErrors.has(m.id)) return
@@ -311,13 +311,29 @@ const commands = {
   spectatorNames: (id: string) => cluster.audience.names(id),
 }
 
-async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
+// Only the serialized archive queue opens or uses this connection. A lost
+// reader drops its cache and can reconnect without restarting live games.
+let archiveCommands: typeof commands | undefined
+async function reader() {
+  if (!archiveCommands) {
+    const client = await openArchive()
+    client.on('error', error => {
+      if (archiveCommands?.db === client) archiveCommands = undefined
+      report(error)
+      void client.end().catch(report)
+    })
+    archiveCommands = { ...commands, db: client, store: matchStore(client, telemetry.gameplay) }
+  }
+  return archiveCommands
+}
+
+async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unknown) {
   const started = performance.now()
   let operation: MeasuredCommand = 'invalid'
   let outcome: CommandOutcome = 'disconnected'
   let requestId: string | undefined
   try {
-    const p: unknown = JSON.parse(raw)
+    if (p === undefined) throw new SyntaxError()
     check(isRecord(p))
     const connection = connections.get(ws)
     if (!connection) {
@@ -365,10 +381,12 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     operation = command
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
     if (command.access === 'read') {
-      const read = await store.read(async () => {
-        if (!(await traceStep('ws.authorize', () => auth.authorizedSockets([ws], db))).has(ws)) return
-        if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
-        const result = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
+      const context = 'archive' in command ? await reader() : commands
+      const { following, adminWatch } = connection
+      const read = await context.store.read(async () => {
+        if (!(await traceStep('ws.authorize', () => auth.authorizedSockets([ws], context.db))).has(ws)) return
+        if (command.admin) check(await adminAccess(ws, connection, context.db), 'Admin access required.')
+        const result = await traceStep('ws.dispatch', () => handleCommand(context, command.op, p, connection))
         if (result.lobbyChat) await sendLobbyChat([ws])
         const seated = result.spectatorRoom === undefined ? undefined : await sendSpectatorRoom([ws], result.spectatorRoom)
         return { reply: result, seated }
@@ -383,6 +401,9 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       if (ws.readyState !== WebSocket.OPEN) return
       // Release the read transaction before compressing a completed replay.
       const value = reply.gzipReplay ? await traceStep('ws.compress', () => compressReplay(reply.gzipReplay!)) : reply.value ?? null
+      // Live fanout can revoke a subscription while reconstruction yields.
+      if (command.op === 'spectatorLog') check(following === connection.following, 'Open the live board first')
+      if (command.op === 'adminLog') check(adminWatch === connection.adminWatch, 'Open the live board first')
       traceSync('ws.reply', () => send(ws, { id: p.id, value: reply.bookmark === undefined ? value : { replay: value, bookmark: reply.bookmark } }))
       outcome = 'ok'
       return
@@ -498,7 +519,7 @@ const presenceCheck = setInterval(() => {
 let release: ReleaseInfo
 const stopListening = await listen(port, {
   async onBound() { release = await servingRelease(multiActive ? db : undefined) },
-  http: auth.http, enqueue: fn => enqueue('command', fn), message, telemetry,
+  http: auth.http, enqueue: scheduleJob, message, telemetry,
   authenticated: ws => connections.has(ws),
   close(ws) {
     const player = connections.get(ws)
@@ -533,10 +554,11 @@ stopRuntime = async () => {
   clearInterval(presenceCheck)
   clearInterval(replayCheck)
   clearInterval(transientCheck)
-  await stopListening(tail)
+  await stopListening(drainQueues())
   const flush = telemetry.shutdown().catch(() => {})
   await cluster.close()
   await auth.close()
+  await archiveCommands?.db.end()
   await db.end()
   await flush
 }

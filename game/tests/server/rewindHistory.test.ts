@@ -7,6 +7,33 @@ import { testDB } from './testServer.ts'
 
 const seat = (owner: string) => ({ owner, name: owner, ready: true, deck: decks['starter-' + owner] })
 
+test('an aborted decision cannot seed the next log at the same revision', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const store = matchStore(db)
+  const m = await store.create({ corp: seat('corp'), runner: seat('runner') }, 'Aborted log', { seed: 'rollback' })
+  for (const side of ['corp', 'runner'] as const) {
+    const view = (await store.head(m)).frame[side]
+    await store.move(m, side, view.actions.find(a => a.kind === 'keep')!.key)
+  }
+  async function play(kind: string) {
+    const active = await store.get('matches', m.id)
+    const view = (await store.head(active)).frame.corp
+    await store.move(active, 'corp', view.actions.find(a => a.kind === kind)!.key)
+    return active
+  }
+  await assert.rejects(store.write(async () => {
+    const aborted = await play('draw')
+    await store.logPage(aborted, 'corp', aborted.head)
+    await store.history(aborted, 'corp')
+    throw Error('abort')
+  }), /abort/)
+  const active = await store.write(() => play('credit'))
+  const cold = matchStore(db)
+  assert.deepEqual(await store.logPage(active, 'corp', active.head), await cold.logPage(active, 'corp', active.head))
+  assert.deepEqual(await store.history(active, 'corp'), await cold.history(active, 'corp'))
+})
+
 test('history and log readers can miss two rewinds and still follow only their seat on the surviving line', async t => {
   const { db } = await testDB(t)
   await db.query(gameSchema)

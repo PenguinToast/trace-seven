@@ -227,6 +227,38 @@ Retired seven [historical Python walkthroughs](#historical-browser-checks). A di
 - Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
 - The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
 
+## Log reuse and concurrent gameplay · December 9, 2026
+
+Local comparison with `a76e467d` using Bun 1.4.4 and PostgreSQL 14.17. Run from `game/` with the same benchmark scripts on both builds.
+
+```sh
+./with-bun ./postgres run bun bench/rewindHistory.ts 7
+./with-bun ./postgres run node --experimental-strip-types bench/archiveQueue.ts 40 recent
+./with-bun ./postgres run node --experimental-strip-types bench/archiveQueue.ts 40 full
+```
+
+The first benchmark reads a deterministic 220-decision recording, rewinds to 208 and plays four more decisions. Each build ran twice in baseline, revised, revised, baseline order with one warm-up per run. Medians cover 14 rounds and 56 advancing reads per build. Every normalized response digest matched (`33d2fcf5fb23fea43b4f928b58ed576aa375ecb85542c56c810ba41dff317a39`).
+
+| Log read | Before (ms) | After (ms) | Positions expanded |
+| --- | ---: | ---: | --- |
+| Repeat recent page | 36.77 | 0.74 | 221 → 0 |
+| Advance one decision | 32.65 | 1.42 | 210–213 → 1 |
+| First recent page | 36.78 | 30.17 | 221 on both |
+| Recent page after rewind | 31.26 | 30.25 | 209 on both |
+
+Cold timings varied. An earlier comparison measured 30.32 and 30.27 ms for the first page. Expect the largest reconstruction savings on repeated and advancing reads.
+
+The second benchmark runs a Bun server with a Node test client. It alternates identical legal moves on idle and competing tables, waiting until a third socket's cold log read reaches PostgreSQL. Each scenario measures 40 pairs after two warm-ups. Values are WebSocket round trips in milliseconds. The recent page returns 64 positions and the full page returns 221.
+
+| Competing read | Idle move p95 | Competing move p95 | Log median |
+| --- | ---: | ---: | ---: |
+| Recent page | 6.54 → 6.77 | 40.22 → 14.18 | 32.18 → 36.86 |
+| Full page | 7.12 → 6.90 | 88.92 → 13.57 | 79.74 → 85.76 |
+
+The move finished first in 0 of 80 baseline trials and 80 of 80 revised trials. A second revised run on the busy laptop also finished moves first in all 80 trials, but idle/competing p95 rose to 78.74/135.61 ms for recent pages and 41.02/51.56 ms for full pages. Same-socket commands still wait in order. CPU, memory, PostgreSQL and reply encoding remain shared resources.
+
+All 348 server regressions and 53 focused Bun tests passed, including a blocked database read, independent write, socket ordering, revoked session, rollback and trace attribution. Static checks, release-note validation, four dashboard definitions and 13 publisher tests passed. Local Grafana and Prometheus with synthetic old and new releases passed 68 Chromium/WebKit layouts for the changed queue panels, including short landscape and Duo. Six nonfatal ResizeObserver warnings occurred. No physical devices or production rollout were tested.
+
 ## Rewind history and log performance · December 8, 2026
 
 The [benchmark](bench/rewindHistory.ts) plays a deterministic 220-decision Skirmish, rewinds to decision 208 and plays four more moves. From `game/`, run `./with-bun ./postgres run bun bench/rewindHistory.ts 7`. It creates a temporary schema inside a transaction and rolls it back. Each round uses a fresh match store. Fixture generation, AI decisions and result comparisons are outside the timers.
