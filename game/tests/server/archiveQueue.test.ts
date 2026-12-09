@@ -4,7 +4,27 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
 import { decks } from '../../catalog.ts'
+import { archiveClient } from '../../server/archiveClient.ts'
 import { localServer, peerSeat } from './testServer.ts'
+
+test('an archive reply cannot change owners during a concurrent read or shutdown', async t => {
+  // The same client owns the single outstanding request in either mode.
+  const mode = process.env.GAME_ARCHIVE_WORKER
+  process.env.GAME_ARCHIVE_WORKER = '0'
+  const archive = archiveClient()
+  if (mode === undefined) delete process.env.GAME_ARCHIVE_WORKER
+  else process.env.GAME_ARCHIVE_WORKER = mode
+  t.after(() => archive.close())
+  const first = { op: 'adminReplay', wire: '{"op":"adminReplay","admin":false}', player: { owner: 'guest', user: null } } as const
+  const second = { ...first, op: 'log', player: { owner: 'another', user: 'Another' } } as const
+  const read = archive.run(first)
+  const refused = assert.rejects(archive.run(second), /unavailable/)
+  const closing = archive.close()
+  assert.equal(archive.close(), closing)
+  assert.deepEqual(await read, { status: 'invalid', reason: 'Sign in to use this feature.' })
+  await Promise.all([refused, closing])
+  await assert.rejects(archive.run(second), /unavailable/)
+})
 
 test('a lost worker fails only its current read and the next request starts a new reader', { timeout: 15000 }, async t => {
   const game = await localServer(t, { GAME_ARCHIVE_WORKER: '1' }, undefined,

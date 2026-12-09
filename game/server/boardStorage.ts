@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { archiveSlice } from './queues.ts'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client, QueryResultRow } from 'pg'
 import { packBoard } from '../engine/playback.ts'
@@ -17,7 +16,7 @@ import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from './engineState.ts'
 import { check, isRecord } from './validation.ts'
-import { annotateStep, traceStep, tracingActive } from './tracing.ts'
+import { annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
 export const storageVersion = 3
@@ -75,23 +74,37 @@ type Header = Omit<Archived, 'hash' | 'delta'>
 // One checksum catches reconstruction and attribution mistakes. PostgreSQL
 // is trusted. Nothing mutable on the match (sharing, retention, head) enters
 // the digest.
-function positionHash(rev: number, state: Position, header: Header, sorted?: WeakMap<object, unknown>) {
+function positionHash(rev: number, state: Position, header: Header, memo?: WeakMap<object, string>) {
   const { formatVersion, base, build, playback, caption, offer, reversible } = header
   const record = { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
-  const json = sorted ? JSON.stringify(canonical(record, sorted)) : JSON.stringify(record, (_key, value) => ordered(value))
+  const json = memo ? canonicalJSON(record, memo) : JSON.stringify(record, (_key, value) => ordered(value))
   return createHash('sha256').update(json).digest('base64url')
 }
 
-// Stored deltas share unchanged JSON subtrees. During a read, sort each
-// immutable subtree only once. The digest still covers the entire position.
-function canonical(value: unknown, sorted: WeakMap<object, unknown>): unknown {
-  if (!value || typeof value !== 'object') return value
-  const hit = sorted.get(value)
-  if (hit) return hit
-  const result = Array.isArray(value) ? value.map(item => canonical(item, sorted))
-    : Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical((value as Board)[key], sorted)]))
-  sorted.set(value, result)
-  return result
+// Deltas share immutable JSON subtrees. Cache their exact canonical text
+// within one reader. SHA-256 still covers all bytes, including unknown fields.
+function canonicalJSON(value: unknown, memo: WeakMap<object, string>): string {
+  if (!value || typeof value !== 'object') return JSON.stringify(value)
+  const hit = memo.get(value)
+  if (hit !== undefined) return hit
+  let json: string
+  if (Array.isArray(value)) {
+    json = '[' + value.map(item => canonicalJSON(item, memo)).join(',') + ']'
+  } else {
+    const fields = value as Record<string, unknown>
+    let keys = Object.keys(fields)
+    // In the writer's ordered object, JS enumerates integer indices before
+    // other fields, even after sorting. Use that same ordering for such maps.
+    keys = keys.length && /^\d/.test(keys[0]) ? Object.keys(ordered(fields) as object) : keys.sort()
+    const parts: string[] = []
+    for (const key of keys) {
+      if (fields[key] !== undefined) parts.push(JSON.stringify(key) + ':' + canonicalJSON(fields[key], memo))
+    }
+    json = '{' + parts.join(',') + '}'
+  }
+  // Avoid retaining large aggregate copies alongside their children.
+  if (json.length <= 16384) memo.set(value, json)
+  return json
 }
 
 export function verifyPosition(base: ArchiveBase, saved: Archived) {
@@ -172,8 +185,7 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
     rev, state,
     get boards() {
       if (!boards) {
-        // Playback authorizes a single perspective, so a corrupt visibility
-        // mask must fail before any projection leaves this reader.
+        // Verify the visibility masks before restoring any seat.
         check(positionHash(rev, state, header) === hash, broken)
         const projected = projectFacts(state.facts)
         for (const seat of seats) if (projected[seat]) projected[seat] = checkedBoard(projected[seat])
@@ -186,17 +198,17 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
 }
 
 function restored(board: Board): View {
-  // Unchanged zones can be shared by multiple positions in a batch.
-  const view = restoreView({ ...structuredClone(board), actions: [] })
+  const view = restoreView({ ...board, actions: [] })
   if (view.winCondition && !view.reason) view.reason = winLabels[view.winCondition]
   return view
 }
 
 function recording(saved: Archived, { boards }: ArchiveBase): Recording {
   const { playback, caption, reversible } = saved
-  const frame: Frame = { reversible, corp: restored(boards.corp), runner: restored(boards.runner) }
-  if (boards.omni) frame.omni = restored(boards.omni)
-  if (boards.spectator) frame.spectator = restored(boards.spectator)
+  // Recovery retains the compact boards. Only restore captions on copies.
+  const frame: Frame = { reversible, corp: restored(structuredClone(boards.corp)), runner: restored(structuredClone(boards.runner)) }
+  if (boards.omni) frame.omni = restored(structuredClone(boards.omni))
+  if (boards.spectator) frame.spectator = restored(structuredClone(boards.spectator))
   return { frame, playback: readPlaybackMove(playback), caption: caption && recordedMessage(caption) }
 }
 
@@ -210,15 +222,13 @@ export function queryArchive<T extends QueryResultRow>(db: Client, sql: string, 
   })
 }
 
-// Follow actual parents, including pinned forks and gaps after rewind.
-// A cached parent stops the walk across consecutive batches.
-type Project<T> = (saved: Archived, base: ArchiveBase) => T
-export type Reconstruction = { steps: number; cold: boolean }
-
-async function readBatch<T>(db: Client, id: string, revisions: number[], project?: Project<T>, {
-  cached, rewindTo, work, cooperative,
-}: { cached?: ArchiveBase; rewindTo?: number; work?: Reconstruction; cooperative?: boolean } = {}) {
-  if (!revisions.length) return { records: new Map<number, T>(), base: cached }
+// Recovery can ask for arbitrary revisions, including pinned forks, without
+// a timeline. Follow their actual parents until reaching a cached base.
+async function readBatch(db: Client, id: string, revisions: number[], {
+  restore, cached, rewindTo,
+}: { restore?: boolean; cached?: ArchiveBase; rewindTo?: number }) {
+  const records = new Map<number, Recording>()
+  if (!revisions.length) return { records, base: cached }
   const { rows } = await queryArchive<Row>(db, `
     WITH RECURSIVE line AS (
       SELECT rev,parent,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[])
@@ -228,82 +238,73 @@ async function readBatch<T>(db: Client, id: string, revisions: number[], project
       WHERE l.parent>=0 AND l.parent<l.rev AND l.parent<>$3
         AND NOT (l.parent=ANY($2::int[]))
     ) SELECT rev,parent,frame FROM line ORDER BY rev`, [id, revisions, cached?.rev ?? -1])
-  return traceStep('game.expand', () => expandRows(rows, revisions, project, cached, rewindTo, work, cooperative))
-}
-
-async function expandRows<T>(rows: Row[], revisions: number[], project?: Project<T>, cached?: ArchiveBase,
-  rewindTo?: number, work?: Reconstruction, cooperative?: boolean) {
-  const records = new Map<number, T>()
-  const requested = new Set(revisions)
-  // Keep only live branch tips. A seek may traverse thousands of deltas
-  // but a linear path needs just one materialized parent at a time.
-  const lastChild = new Map(rows.map(row => [row.parent, row.rev]))
-  const bases = new Map<number, ArchiveBase>()
-  if (cached) bases.set(cached.rev, cached)
-  let base: ArchiveBase | undefined
-  const pause = cooperative && archiveSlice()
-  for (const row of rows) {
-    if (pause) await pause()
-    const { rev, parent } = row
-    check(row.frame.length, missing)
-    const wanted = requested.delete(rev)
-    const saved = readStored(row.frame)
-    check(rev === 0 ? parent === -1 : saved.base === parent, broken)
-    base = expandArchive(saved, rev, bases.get(parent))
-    if (rev === rewindTo) check(base.state.engine, broken)
-    if (wanted && project) records.set(rev, project(saved, base))
-    if (lastChild.has(rev)) bases.set(rev, base)
-    if (lastChild.get(parent) === rev) bases.delete(parent)
-  }
-  check(!requested.size, missing)
-  // A short log page can still expand the full ancestry back to the deal.
-  // Count actual rows across batches, including unprojected ancestors.
-  if (work) {
-    work.steps += rows.length
-    work.cold ||= rows[0].rev === 0
-  }
-  return { records, base }
+  return traceSync('game.expand', () => {
+    const requested = new Set(revisions)
+    // Keep only live branch tips. A seek may traverse thousands of deltas
+    // but a linear path needs just one materialized parent at a time.
+    const lastChild = new Map(rows.map(row => [row.parent, row.rev]))
+    const bases = new Map<number, ArchiveBase>()
+    if (cached) bases.set(cached.rev, cached)
+    let base: ArchiveBase | undefined
+    for (const row of rows) {
+      const { rev, parent } = row
+      check(row.frame.length, missing)
+      const wanted = requested.delete(rev)
+      const saved = readStored(row.frame)
+      check(rev === 0 ? parent === -1 : saved.base === parent, broken)
+      base = expandArchive(saved, rev, bases.get(parent))
+      if (rev === rewindTo) check(base.state.engine, broken)
+      if (wanted && restore) records.set(rev, recording(saved, base))
+      if (lastChild.has(rev)) bases.set(rev, base)
+      if (lastChild.get(parent) === rev) bases.delete(parent)
+    }
+    check(!requested.size, missing)
+    return { records, base }
+  })
 }
 
 export async function readRecordings(db: Client, id: string, revisions: number[], options?: { rewindTo: number }) {
-  return (await readBatch(db, id, revisions, recording, options)).records
+  return (await readBatch(db, id, revisions, { restore: true, ...options })).records
 }
 
-// A reader belongs to one branch. Carry its last board across SQL batches
-// and incremental log requests, without exposing the private board to callers.
-function batchReader<T>(db: Client, id: string, project: Project<T>) {
-  let base: ArchiveBase | undefined
-  return async (revisions: number[], work?: Reconstruction) => {
-    const batch = await readBatch(db, id, revisions, project, { cached: base, work, cooperative: true })
-    base = batch.base
-    return batch.records
+// Full recovery needs every seat. Archive responses instead verify the
+// complete position and materialize only the authorized perspective.
+export function archiveProjection(side: keyof Boards, unavailable = 'This recording lacks that perspective') {
+  const memo = new WeakMap<object, string>()
+  return (saved: Archived, { rev, state }: ArchiveBase) => {
+    check(positionHash(rev, state, saved, memo) === saved.hash, broken)
+    // Storage v3 requires both player bits (corp = 1, runner = 2).
+    check((state.facts.audience & 3) === 3, broken)
+    const raw = projectFacts(state.facts, side)[side]
+    check(raw, unavailable)
+    return checkedBoard(raw)
   }
 }
 
-export function recordingReader(db: Client, id: string) {
-  return batchReader(db, id, recording)
+export function replayProjection(side: keyof Boards) {
+  const project = archiveProjection(side)
+  return (saved: Archived, base: ArchiveBase) => ({
+    view: restored(project(saved, base)),
+    playback: readPlaybackMove(saved.playback),
+    caption: saved.caption && recordedMessage(saved.caption),
+  })
 }
 
-// A log needs one compact perspective. Verify the original visibility
-// masks before projecting, then filter unknown fields on the fresh copy.
-export function logReader(db: Client, id: string, side: keyof Boards) {
-  const sorted = new WeakMap<object, unknown>()
-  return batchReader(db, id, (saved, { rev, state }) => {
-    check(positionHash(rev, state, saved, sorted) === saved.hash, broken)
-    const raw = projectFacts(state.facts, side)[side]
-    check(raw, 'Public log unavailable')
-    const board = checkedBoard(raw)
+export function logProjection(side: keyof Boards) {
+  const project = archiveProjection(side, 'Public log unavailable')
+  return (saved: Archived, base: ArchiveBase) => {
+    const board = project(saved, base)
     check(board.logMessages, broken)
     // Validate compact lines even for pages sent without expanding the board.
     const messages = board.logMessages.map(restoreLog)
     return { board, messages, playback: readPlaybackMove(saved.playback), caption: saved.caption && recordedMessage(saved.caption) }
-  })
+  }
 }
 
 // Recover the exact recorded parent. A new engine can project different
 // facts after a rules update.
 export async function readArchiveBase(db: Client, id: string, rev: number, cached?: ArchiveBase) {
-  const { base } = await readBatch(db, id, [rev], undefined, { cached })
+  const { base } = await readBatch(db, id, [rev], { cached })
   check(base?.rev === rev, broken)
   return base
 }

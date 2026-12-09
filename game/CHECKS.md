@@ -227,6 +227,52 @@ Retired seven [historical Python walkthroughs](#historical-browser-checks). A di
 - Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
 - The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
 
+## Archive expansion and timeline reads · December 9, 2026
+
+Compared with `6cc3ab00` on local PostgreSQL and Bun 1.4.4. Run `./with-bun ./postgres run bun bench/rewindHistory.ts 10` in `game/` with the same script on both builds. Set `REWIND_BENCH_SAMPLES=1` for raw samples. Both builds used the 220-decision fixture, one warm-up per process and baseline, revised, revised, baseline order. Medians pool 20 rounds per build and 80 one-move advances. This benchmark calls the readers directly with tracing and cooperative pauses. It excludes socket dispatch, authorization and wire encoding. All three response digests matched, including both replay formats after excluding the build stamp.
+
+| Request | Median elapsed, ms | Median thread CPU, ms | Median timeline rows |
+| --- | ---: | ---: | ---: |
+| Cold picker | 67.52 → 49.81 | 65.48 → 48.13 | 221 → 221 |
+| Warm picker | 0.687 → 0.107 | 0.336 → 0.100 | 221 → 0 |
+| Cold recent log | 32.60 → 25.84 | 30.48 → 24.56 | 221 → 221 |
+| Repeat recent log | 0.736 → 0.024 | 0.510 → 0.020 | 221 → 0 |
+| Cold full log | 80.06 → 59.35 | 75.78 → 57.23 | 221 → 221 |
+| Cold captions | 71.22 → 50.41 | 67.00 → 48.31 | 221 → 221 |
+| Repeat captions | 0.028 → 0.039 | 0.024 → 0.032 | 0 → 0 |
+| Cold playback | 131.96 → 60.47 | 126.93 → 58.04 | 221 → 221 |
+| Cold legacy replay | 197.66 → 62.34 | 190.40 → 58.02 | 221 → 221 |
+| Recent log after rewind | 31.50 → 25.29 | 30.22 → 24.20 | 209 → 0 |
+| Advancing recent log | 1.56 → 1.18 | 1.22 → 0.970 | 223.5 → 1 |
+| Picker after new moves | 11.80 → 10.17 | 10.09 → 9.79 | 225 → 4 |
+
+The old full log spent 69.88 ms expanding frames, 2.90 ms fetching them and 0.26 ms fetching timeline metadata. Local CPU profiling of 221 positions found about 28–31 ms in checksum verification. Reusing the canonical JSON of unchanged subtrees reduced verification to about 14 ms in isolation. SHA-256 still covers the entire requested position. Replays also avoid projecting other seats. New expansion spans include building the output and now cover modern playback.
+
+Cold reads still fold all 221 deltas. For the full log, frame retrieval fell to 1.69 ms. The shared timeline now joins the decision index even for logs, increasing cold metadata time to 0.56 ms. Repeated pages skip both queries. Advancing one move reads one link and one frame. After a fork, the picker needed four new links but still folded 213 frames to rebuild its base. The rewind write took 13.98 → 12.36 ms, including 9.45 → 8.79 ms of synchronous engine recovery. Its recovery algorithm is unchanged.
+
+Both fixtures run `ANALYZE` before timing. Without statistics on fresh tables, PostgreSQL scanned 220 decisions 221 times. On a production read-only plan, one new link required one lookup in each existing primary key and nine buffer hits. The full range returned 213 links and touched 121 buffers. This plan check did not run the new application in production.
+
+The last two local runs had substantial stalls. Full-log p95 rose from 303 to 382 ms in the direct benchmark. The slowest revised read took 836 ms elapsed and 158 ms of thread CPU. Treat these small-sample tail measurements cautiously.
+
+### WebSocket comparison with the worker enabled
+
+The [queue benchmark](bench/archiveQueue.ts) compared both builds on a Bun server with a local OTLP collector and PostgreSQL. Repeated the four-process comparison in reverse order. Per build, 160 pairs of identical moves competed with cold full-log reads on another socket. A separate 1,200 requests reopened the cached 64-step page. See the [worker benchmark](#archive-worker--december-9-2026) for the timing and memory definitions.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Full log median / p95 (ms) | 82.48 / 477.14 | 67.32 / 100.94 |
+| Cached page median / p95 (ms) | 2.82 / 20.95 | 1.28 / 10.54 |
+| Idle move p95 (ms) | 19.68 | 11.84 |
+| Competing move p95 (ms) | 21.54 | 12.08 |
+| Extra time per paired move, median / p95 (ms) | −0.02 / 3.41 | 0.14 / 4.79 |
+| Main thread timer delay p95 (ms) | 7.67 | 4.14 |
+| Steady RSS, median across runs (MiB) | 152.38 | 150.54 |
+| Highest RSS observed (MiB) | 198.28 | 204.13 |
+
+Every move finished before the competing read. Idle latency varied considerably between runs. In the reverse comparison alone, competing move p95 was 12.44 → 11.49 ms and paired overhead p95 was 2.57 → 4.56 ms. The results support faster archive reads with similar steady memory. They do not establish an improvement to move p95. Direct and initial WebSocket timings preceded small type, seat-check and oversized-cache cleanups. The reverse WebSocket run included those changes.
+
+The local collector received 150 revised worker log traces with CPU, reconstruction and encoding. The final checkout reproduced all three benchmark digests. All 352 server tests, 52 focused Bun tests, five fallback checks, the build, static checks and release-note validation passed. The local server on port 4310 returned the matching version and manifest and rejected a request for an unavailable match. The browser bundle was unchanged.
+
 ## Archive worker · December 9, 2026
 
 Compared the cooperative queue in `e594f936` with one persistent Bun 1.4.4 archive worker, using the same two [queue workloads](bench/archiveQueue.ts) and local PostgreSQL. Reuse the commands below for recent and full reads. On the new build `GAME_ARCHIVE_WORKER=0` runs the same reader inline. To include telemetry, point both OTLP endpoints at a local collector. Set `ARCHIVE_BENCH_SAMPLES=1` for individual measurements.

@@ -173,7 +173,13 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
     const archive = tree.find(s => s.name === 'game.reconstruct')!
     assert.equal(labels(archive).reader, 'history')
     assert.equal(tree.some(s => s.name === 'db.archive_read'), labels(archive).outcome === 'cold')
-    assert.equal(tree.some(s => s.name === 'game.expand'), labels(archive).outcome === 'cold')
+    const cold = labels(archive).outcome === 'cold'
+    assert.equal(tree.some(s => s.name === 'db.timeline'), cold)
+    assert.equal(tree.some(s => s.name === 'game.expand'), cold)
+    if (cold) {
+      assert.ok(Number(labels(child(archive, 'db.timeline')).rows) > 0)
+      if (labels(root).archive_executor === 'worker') assert.ok(Number(labels(child(archive, 'game.expand')).thread_cpu_us) >= 0)
+    }
     return labels(archive).outcome
   })
   assert.deepEqual(outcomes.sort(), ['cached', 'cold'])

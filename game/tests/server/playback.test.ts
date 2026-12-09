@@ -259,7 +259,9 @@ test('a newer archive verifies its original metadata while exposing only known f
   const saved = readStored(row.frame)
   const opening = expandArchive(saved, 0)
   const boards = persisted(opening.boards)
-  const extra = { futureDetail: 'must stay private' }
+  // Canonical hashes enumerate integer indices numerically before sorted
+  // strings. Exercise that boundary and JSON escaping on unknown metadata.
+  const extra = { futureDetail: { 10: 'private', 2: '雪\n', '01': null, '-1': false, 4294967294: 1, 4294967295: 2 } }
   Object.assign(boards.corp.corp.identity, extra)
   Object.assign(boards.corp.logMessages[0].message, extra)
   const state = { ...opening.state, facts: captureFacts(boards) }
@@ -361,8 +363,8 @@ test('warm replicas advance from the head row alone and only fill gaps back to t
 
 test('long logs and both replay formats carry the board across batches without rereading earlier frames', async t => {
   const { db, store, game } = await fixture(t)
-  // Go beyond both the 64-position replay and 128-position log batches.
-  for (let i = 0; i < 135; i++) await store.move(game, 'corp', 'hold')
+  // A cold seek crosses 256 unprojected ancestors before the 64-position page.
+  for (let i = 0; i < 331; i++) await store.move(game, 'corp', 'hold')
   const through = game.head
   for (const side of ['corp', 'runner'] as const) {
     const keep = (await store.head(game)).frame[side].actions.find(a => a.kind === 'keep')!

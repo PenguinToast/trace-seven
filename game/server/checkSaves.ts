@@ -1,7 +1,8 @@
 import { pathToFileURL } from 'node:url'
 import pg from 'pg'
 import { expandArchive, readStored, verifyPosition, type ArchiveBase } from './boardStorage.ts'
-import { matchHistory } from './history.ts'
+import { branchFrames } from './archiveBranch.ts'
+import { timelineReader } from './timeline.ts'
 import { playableHistory, type Match } from './model.ts'
 import { restoreOffer, type Step } from './recording.ts'
 import { check } from './validation.ts'
@@ -35,7 +36,7 @@ export async function checkLine(m: Match, line: Step[]) {
 // Keep a consistent view of one branch. Release the snapshot before
 // reconstructing an arbitrarily long game, even when a table is busy.
 async function snapshot(db: pg.Client, id: string) {
-  const { timeline, frames } = matchHistory(db)
+  const { timeline } = timelineReader(db)
   await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
   try {
     const { rows: [row] } = await db.query('SELECT data FROM matches WHERE id=$1', [id])
@@ -44,8 +45,8 @@ async function snapshot(db: pg.Client, id: string) {
     if (!playableHistory(m)) return
     check(m.id === id)
     const path = await timeline(m)
-    const data = await frames(m, path.map(d => d.rev))
-    return { m, line: path.map(d => ({ ...d, frame: data.get(d.rev)!.frame })) }
+    const data = await branchFrames(db, id, path)
+    return { m, line: path.map((d, i) => ({ ...d, frame: data[i].frame })) }
   } finally {
     await db.query('ROLLBACK')
   }
