@@ -22,8 +22,8 @@ function targets(table: HTMLElement, refs: References, anchor: HTMLElement) {
 // This is a visual preview only. Never focus or click the board control,
 // or use the selection/drag state to lift a referenced card.
 export function useBoardReferences(desk: RefObject<HTMLElement | null>, view: View, selected?: string, openHands?: boolean) {
-  const { translate, title } = useLanguage()
-  const refs = useMemo(() => boardReferences(view, selected, openHands, { translate, title }), [view, selected, openHands, translate, title])
+  const { translate, title, locale } = useLanguage()
+  const refs = useMemo(() => boardReferences(view, selected, openHands, { translate, title, locale }), [view, selected, openHands, translate, title, locale])
   useLayoutEffect(() => {
     const panel = desk.current
     const table = panel?.closest<HTMLElement>('.table')

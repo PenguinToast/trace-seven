@@ -33,7 +33,7 @@ const amounts = {
     'agenda counter': ['znacznik projektu', 'znaczniki projektu', 'znaczników projektu'],
     'advancement counter': ['znacznik rozwoju', 'znaczniki rozwoju', 'znaczników rozwoju'],
     'power counter': ['znacznik reakcji', 'znaczniki reakcji', 'znaczników reakcji'],
-    'virus counter': ['znacznik wirusa', 'znaczniki wirusa', 'znaczników wirusa'],
+    'virus counter': ['znacznik wirusów', 'znaczniki wirusów', 'znaczników wirusów'],
     'bad publicity counter': ['znacznik złej prasy', 'znaczniki złej prasy', 'znaczników złej prasy'],
   },
   ru: {

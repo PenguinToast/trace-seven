@@ -1,4 +1,5 @@
 import type { Language } from '../i18n/translator.ts'
+import { centralAliases } from '../i18n/table.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { symbolParts } from '../symbols.ts'
@@ -33,7 +34,7 @@ define('Server', 'A place the Runner can attack. The Corp starts with HQ, R&D an
 define('Central server', 'One of the Corp’s three permanent servers. HQ holds the hand, R&D the deck and Archives the discards.', 'central servers', 'centrals')
 define('Remote server', 'A numbered server the Corp creates. Its root can hold one agenda or one asset, plus upgrades.', 'remote servers', 'remote', 'remotes')
 define('Root', 'The space inside a server, behind any ice. A Runner who gets in can access the cards installed here.')
-define('Hand limit', 'If you have more cards than this at the end of your turn, choose which ones to discard. The usual limit is 5.')
+define('Hand limit', 'At the end of your turn, discard down to your maximum hand size, usually 5. These discards don’t count as trashed cards.', 'maximum hand size')
 
 define('Install', 'Put a card on the board where it can stay for later turns. The Runner builds a rig. The Corp builds and protects servers.', 'installs', 'installed', 'installing')
 define('Event', 'A Runner card you play for its effect. Once it finishes, it usually goes to the heap.', 'events')
@@ -84,7 +85,7 @@ define('Breach', 'Get inside a server and access its cards. A successful run usu
 define('Access', 'Look at one Corp card. Its effects may trigger. The Runner can steal an agenda or pay to trash certain cards.', 'accesses', 'accessed', 'accessing')
 
 define('Tag', 'The Corp has tracked the Runner and can attack them or trash their resources. Clearing 1 tag normally costs 1 click and 2 credits.', 'tags', 'tagged', 'tagging')
-define('Bad publicity', 'For each point the Corp has, the Runner gets 1 extra credit on every run. Any left over expire at the end of that run.')
+define('Bad publicity', 'The Runner starts each run with 1 credit in a separate fund for each point of bad publicity the Corp has. Unspent credits in the fund expire when the run ends.', 'bad publicity fund')
 define('Damage', 'Each point trashes 1 random card from the Runner’s hand. If damage exceeds the number of cards there, the Corp wins.')
 define('Meat damage', 'Physical harm to the Runner. Each point trashes 1 random card from their hand.')
 define('Net damage', 'Harm to the Runner through the network. Each point trashes 1 random card from their hand.')
@@ -206,6 +207,9 @@ function glossary(language?: GlossaryLanguage) {
       add(language.t(form), term)
       add(language.t(term.label), term)
     }
+  }
+  if (language) for (const [label, variants] of Object.entries(centralAliases[language.locale] ?? {})) {
+    for (const variant of variants) add(variant, glossaryEntry(label)!)
   }
   // Han and kana need no spaces between a keyword and the surrounding text.
   // Consume whole names first, including roles such as 潛襲者 (Runner) that

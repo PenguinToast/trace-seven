@@ -48,6 +48,7 @@ test('a lesson links full names and server numbers only where the seat can see t
   assert.deepEqual(mentions('runner'), publicNames)
   assert.deepEqual(mentions('corp'), [...publicNames, ['Tomorrow’s Headline', agenda.uid]])
   const fr = boardReferences(g.project('runner'), undefined, false, {
+    locale: 'fr',
     translate: m => english(m).replace('Server', 'Serveur'),
     title: f => f.id === g.runner.identity.id ? 'Le Catalyseur' : 'Carte cachée',
   })
@@ -56,6 +57,14 @@ test('a lesson links full names and server numbers only where the seat can see t
   const localized = fr.split('Serveur 1 ou serveur 10 ? Piratez le serveur 1.')
   assert.deepEqual(localized.flatMap(p => p.ref ? [p.text] : []), ['Serveur 1', 'serveur 1'])
   assert.equal(fr.find('serveur 1'), fr.find('Server 1'))
+})
+
+test('Inflected central names target the same server before a language pack arrives', () => {
+  const view = fixture().project('runner')
+  const refs = boardReferences(view, undefined, false, language('ru'))
+  const links = refs.split('Из Архивов в HQ.').flatMap(p => p.ref ? [[p.text, p.ref.server]] : [])
+  assert.deepEqual(links, [['Архивов', 'archives'], ['HQ', 'hq']])
+  assert.equal(refs.find('Архивы'), refs.find('Archives'))
 })
 
 test('localized instructions can touch a board name without matching inside other words or server numbers', () => {

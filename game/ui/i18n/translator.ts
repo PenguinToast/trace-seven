@@ -10,7 +10,7 @@ import { workshop } from './workshop.ts'
 import { lobby } from './lobby.ts'
 import { table } from './table.ts'
 
-const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, Identity: common.identity }
+export const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, Identity: common.identity }
 
 export type Catalog = Record<string, string>
 export const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()

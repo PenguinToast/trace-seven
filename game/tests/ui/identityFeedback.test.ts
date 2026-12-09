@@ -57,7 +57,7 @@ test('Vic identifies the actual draw and tag removal without relabeling the cost
       assert.equal(after[side].resources!.find(d => d.reason === 'paid')?.amount, -1)
       const a = before[side], b = after[side]
       const [localized] = identityCues(a, b, boardEvents(a, b), summarizeChanges(a, b).rows, zh)
-      assert.deepEqual(localized.landings.map(v => v.label), tags ? ['−1枚鎖定標記', '抽牌 1'] : ['抽牌 1'])
+      assert.deepEqual(localized.landings.map(v => v.label), tags ? ['−1枚鎖定標記', '抽1張牌'] : ['抽1張牌'])
       assert.equal(statusChange(a, b, 'tags', zh.translate)?.label, tags ? '已清除最後一枚鎖定標記' : undefined)
     }
   }

@@ -2,7 +2,47 @@
 
 Use the in-game Field Guide to look up English or translated terms. The [definitions](ui/table/lessonTerms.ts), [language packs](data/languages/), [interface translations](ui/i18n/) and [card labels](ui/cards/labels.ts) supply the displayed wording. The English card identifiers and game events stay the same when switching languages.
 
-## Scope and evidence
+## Reference cards and game text · December 9, 2026
+
+The first review used playable card faces. The [card extractor](data/translatedArt.py) skips the reference inserts. This follow-up checked the inserts in the four PDFs from the [December 2025 translation update](https://nullsignal.games/blog/december-2025-translation-update/) and the other available print-and-play editions below. The page links use PDF page numbers. A dash means no local insert for that set was reviewed.
+
+Gateway covers basic actions, runs and access. Elevation adds timing, damage, counters and hand size. Vantage Point explains the bad publicity fund. The Field Guide now recognizes *maximum hand size* and *bad publicity fund* in English and translation. Where a local insert was unavailable, the wording follows other local card text, rulings or an editorial translation of the English rules.
+
+The scan compared 141,280 existing translated entries against their English keys at `a2e8e11b`. This includes the 69 historical release strings per language, which were left intact. Each key counts once per language, including interface text that overrides the download. The changed counts include the two rewritten definitions and exclude new keys. They include changes to 38 of the translated guide headings. A separate comparison found 971 changed rules texts among the 676 rendered card faces per language. Card titles and printed images are unchanged.
+
+| Language | HQ | R&D | Archives | Changed entries | Gateway | Elevation | Vantage Point |
+| --- | --- | --- | --- | ---: | --- | --- | --- |
+| English | HQ | R&D | Archives | — | [10–12](https://access.nullsignal.games/Gateway/English/English/SystemGatewayEnglish-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/English/Elevation-1x-A4-print-and-play_ENG.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/English/Vantage-Point-English-A4-PNP-x1.pdf#page=2) |
+| Català | SC | R+D | Arxius | 549 | [10–12](https://access.nullsignal.games/Gateway/catalan/Catalan/SystemGatewayCatalan-A4%20Printable%20Sheets%201x.pdf#page=10) | — | — |
+| Deutsch | HQ | F&E | Archiv | 297 | [10–12](https://access.nullsignal.games/Gateway/german/German/SystemGatewayGerman-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/German/Elevation_PNP_1x-A4_german.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/German/NSG-PnP-A4x1_VantagePoint_german.pdf#page=2) |
+| Español | SC | I+D | Archivos | 829 | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-SPANISH.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-SPANISH.pdf#page=12) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/Spanish/Core-Elevation-PnP-A4-x1-Spanish-v101.pdf#page=2) | — |
+| Français | QG | R&D | Archives | 225 | [10–12](https://access.nullsignal.games/Gateway/french/French/SystemGatewayFrench-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Elevation/PNP_French/Elevation_PNP_1x-A4_french.pdf#page=2) | — |
+| Italiano | QG | R&S | Archivi | 847 | [1](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-ITALIAN.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-ITALIAN.pdf#page=12) | — | — |
+| 日本語 | HQ | R&D | アーカイブ | 86 | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-JAPANESE.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-JAPANESE.pdf#page=12) | — | — |
+| 한국어 | HQ | R&D | 기록보관소 | 480 | [1](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-KOREAN.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2023/02/system-gateway-final-pnp-a4-BUNDLE-KOREAN.pdf#page=12) | — | — |
+| Polski | KG | DBR | Archiwum | 459 | [1](https://nullsignal.games/wp-content/uploads/2021/07/system-gateway-final-pnp-a4-BUNDLE-POLISH.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/07/system-gateway-final-pnp-a4-BUNDLE-POLISH.pdf#page=12) | — | — |
+| Português | QG | P&D | Arquivos | 288 | [3–4](https://access.nullsignal.games/Gateway/portuguese/Portuguese%20new/NSG-PnP-A4x1_SystemGateway_RE_portuguese_new.pdf#page=3) | [2–3](https://access.nullsignal.games/Sets/PnPs/Elevation/Portuguese/Elevation_PNP_1x-A4_portuguese.pdf#page=2) | — |
+| Русский | HQ | R&D | Архивы | 226 | [10–12](https://access.nullsignal.games/Gateway/russian/Russian/SystemGatewayRussian-A4%20Printable%20Sheets%201x.pdf#page=10) | — | — |
+| 简体中文 | 总部 | 研发中心 | 档案库 | 355 | [1](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-SIMPLIFIED-CHINESE.pdf#page=1) / [12](https://nullsignal.games/wp-content/uploads/2021/04/system-gateway-final-pnp-a4-BUNDLE-SIMPLIFIED-CHINESE.pdf#page=12) | [2–3](https://access.nullsignal.games/Elevation/SimpChinese/Core-Elevation-ZHS-PNP-A4-x1.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/Chinese-Simplified/Vantage-Point-ZHS-A4-PNP-x1.pdf#page=2) |
+| 繁體中文 | 總部 | 研發中心 | 檔案庫 | 371 | [10–12](https://access.nullsignal.games/Gateway/traditionalchinese/TraditionalChinese/SystemGatewayTraditionalChinese-A4%20Printable%20Sheets%201x.pdf#page=10) | [2–3](https://access.nullsignal.games/Elevation/TradChinese/Core-Elevation-ZHT-PNP-A4-x1.pdf#page=2) | [2](https://access.nullsignal.games/Sets/PnPs/Vantage%20Point/Chinese-Traditional/Vantage-Point-ZHT-A4-PNP-x1.pdf#page=2) |
+| **Total** | | | | **5,012** | **13 PDFs** | **7 PDFs** | **4 PDFs** |
+
+### Applying the printed terms
+
+Use the six [board labels](ui/i18n/table.ts) for named zones, including in lessons, logs, puzzle hints and rulings. Keep hand, deck and discard pile for explanations and instructions that apply to either player. Heist Headquarters is a location in the story. Core damage reduces maximum hand size. Discarding to that limit and trashing a card are different actions.
+
+- **Catalan and Spanish** distinguish passing ice, breaching a server and accessing a card. Spanish uses *plan* and *habilidad con coste* from Elevation where Gateway varies. Catalan keeps *Passa el gel* separate from *Supera* for bypass.
+- **German and French** use the instructions on the run cards to resolve ambiguous headings. German uses *Archiv* in the body and *Archivs* in the genitive. French uses *fracturer* for the breach and *accéder* for the individual cards under the *Infiltrer* heading.
+- **Italian and Brazilian Portuguese** use *epurare* and *expurgar* for purging virus counters. Removing one counter is a different instruction. Italian uses *ottieni* for gaining credits. Portuguese uses *desconectar* for jacking out, following Gateway and Karunā.
+- **Japanese and Korean** use 消費型能力 and 지불 능력 for paid abilities. Korean distinguishes 발동 for playing a card from 재생 for replaying a recording. 본부 and 연구개발부 are searchable expansions of HQ and R&D. The board keeps the abbreviations.
+- **Polish and Russian** retain case endings in prose. Polish uses *garść* for the grip and *Interakcja z lodem* for the encounter. Russian distinguishes *забег* (run), *взлом сервера* (breach) and *сломать подпрограмму* (break a subroutine).
+- **Simplified and Traditional Chinese** use different terms for the grip (操控器 / 操作器), paid ability window (付费能力窗口 / 付費能力時機點) and bad publicity fund (负面声誉基金 / 負面聲譽資金). Traditional Chinese follows Elevation for the grip.
+
+Aniccam ruling 581 calls the destination of Networking “HQ” in the English answer. Networking returns to the Runner’s grip. The [displayed ruling](build.mjs) marks the correction as `[the grip]`. The source record and game behavior are unchanged.
+
+The [language check](tests/checkLanguages.ts) requires the local name or an accepted inflection for explicit central server references and common phrases naming Runner zones. It checks interface and pack entries and assembled card text. It checks presence, so it cannot detect every swapped role or repeated mention inside a sentence. The broader review also checked terms in context, including uses of *stack* as a verb. See the [browser checks](CHECKS.md#responsive-ui-checks) for coverage.
+
+## Earlier card and glossary review
 
 This review covered English and all 12 translations. It used the 120 Field Guide concepts, 75 card subtypes, 10 card types, 7 factions and both roles to look for inconsistent names across the board, commands, card details, explanations, lessons, puzzles, rulings and logs. We compared the English labels to the [Comprehensive Rules 26.03](../library/rules/comprehensive-rules-v26.03.txt) and the [669 playable cards](data/cards.json). “Hand limit” and “Pass ice” are teaching labels. “Priority event”, “Double subtype” and “Triple subtype” distinguish a card subtype from an ordinary word.
 
@@ -12,9 +52,9 @@ This review covered English and all 12 translations. It used the 120 Field Guide
 2. Check local terminology in recent NSG printings and player guides. The [print index](data/translatedArtSources.json) records source URLs, checksums and card codes by PDF page. The [card metadata](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/dd06164a17d19fd798a00c4d6f18d49074f30e61/v2/translations) helps with factions and subtypes. Translated titles alone don't establish a translation of the rules text.
 3. Consult legacy and community references for gaps. Examples include the [German rulebook](https://www.spiele4us.de/wp-content/uploads/2022/10/android-netrunner-kartenspiel-lcg-starterbox-n006801170.pdf#page=31), [French glossary listing](https://boardgamegeek.com/filepage/83368/anr-glossary-french-translation), [Polish rulebook](https://gramywplanszowki.pl/storage/games/671/files/android-netrunner-lcg-instrukcja.pdf#page=31), [Japanese rules reference](https://www.arclight.co.jp/ag/errata/ADN49%20web%20Rules%20Reference%20JPN.pdf) and [Korean community glossary](https://github.com/castigar/netrunner-glossary/blob/main/data/rule_terms_gold.json). Editions differ. Keep game wording where there's no clear local equivalent.
 
-## Coverage by language
+### Earlier coverage by language
 
-The counts compare existing English keys at `c5a680e9` with the corrected wording from both passes. Each locale counts a key once, with the bundled UI row taking precedence over the JSON pack. The totals also include the 55 lesson keys per language added in `6ac3e119`, of which 247 translations changed. Release notes and keys introduced by this audit are excluded. “Guide” compares 120 displayed labels across the two versions, including the renamed Lockdown operation. “Prints” counts available localized faces, including alternate printings. English supplies the source keys.
+The counts compare existing English keys at `c5a680e9` with the corrected wording at `a6d00605`. Each locale counts a key once, with the bundled UI row taking precedence over the JSON pack. The totals also include the 55 lesson keys per language added in `6ac3e119`, of which 247 translations changed. Release notes and keys introduced by this audit are excluded. “Guide” compares 120 displayed labels across the two versions, including the renamed Lockdown operation. “Prints” counts available localized faces, including alternate printings. English supplies the source keys.
 
 | Language | Existing keys | Changed | Guide | Prints | Runner deck | Runner discards |
 | --- | ---: | ---: | ---: | ---: | --- | --- |
@@ -32,7 +72,7 @@ The counts compare existing English keys at `c5a680e9` with the corrected wordin
 | 繁體中文 | 11,727 | 2,007 | 32 | 620 | 儲存棧 | 堆陣 |
 | **Total** | 140,368 | 32,448 | 298 | 4,495 | | |
 
-## Decisions by language
+### Earlier decisions by language
 
 Printing codes below can be looked up in the print index. Some terms have several translations within a single set.
 
