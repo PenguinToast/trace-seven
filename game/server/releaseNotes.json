@@ -191,5 +191,13 @@
     "changes": [
       "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work."
     ]
+  },
+  {
+    "id": "post-game-stats",
+    "title": "Post-game stats",
+    "changes": [
+      "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.",
+      "In Stats, select a scored or stolen agenda to jump to that move in the replay."
+    ]
   }
 ]

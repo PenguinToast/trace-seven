@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Post-game scorecard · December 9, 2026
+
+Two walkthroughs each passed all 68 emulated layouts above, including the ten ordinary iPhone Duo sizes, short landscape, both hinge directions, safe areas and both mixed-input modes.
+
+- Finished Skirmishes covered both seats, all three tabs, the spending tooltip, credit chart selection by touch and keyboard, rotation, and jumps from the chart, winning agenda and earlier scores or steals. Checked exact replay steps, Back and Forward, restored selection and focus, dismissal and ordinary Replay.
+- Reopened multiplayer concessions from Match history with neither seat sharing. Checked a simulated replay failure and Retry, own-seat requests and basic clicks, an empty agenda list and a jump to the opening.
+- Additional checks covered guest Skirmish, a concession before turn one, fresh replay bookmarks and reload. All 12 translations fit at 320×568 and 568×320 in Chromium and WebKit. Desktop Chromium discarded a delayed Stats response after a rewind and left playback when the branch changed.
+
+The [stats tests](tests/ui/matchStats.test.ts) passed on Node and Bun. The build, release history, language checks and all 2,556 game tests passed. Verified the local server’s HTML, JavaScript, CSS and 12 language packs against the checkout. Physical devices and screen readers remain untested. Incomplete recordings were checked with fixtures.
+
 ## Printed reference cards and game terms · December 9, 2026
 
 The [language audit](TERMINOLOGY.md) links to the reference pages and lists the local names. The following walkthroughs passed on the 68 layouts above, including both browsers, all iPhone Duo sizes, short landscape, hinges, safe areas and mixed inputs.

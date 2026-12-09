@@ -18,6 +18,7 @@ import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
+import { Scorecard } from './table/Scorecard.tsx'
 import { useMatchBoundary } from './table/matchBoundary.ts'
 import { useReview } from './table/Review.tsx'
 import { Perspectives } from './table/Perspectives.tsx'
@@ -125,7 +126,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
     (puzzle || chapter || b.runId === 'lessons' || b.heist ? t(name) : name)
 
   function back() {
-    if (review.active && !fromHistory) return review.closeReview()
+    if (review.active && (review.stats || !fromHistory)) return review.closeReview()
     nav.go(backPage)
     if (toLessons) nav.open('learn')
   }
@@ -197,6 +198,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         )}
       />
       {b.room && <RewindNotice key={b.id} snap={snap} />}
+      {review.stats && b.winner && <Scorecard review={review} view={view} online={conn.online} />}
     </Frame>
   )
 }

@@ -21,6 +21,7 @@ import './review.css'
 // forward, restore a position and cancel flights from the abandoned one.
 export type Playback = ReplayFile & { index: number; segment: number; forward: boolean; solution?: boolean }
 type Selection = 'live' | 'final' | Playback
+type StatsSession = { file?: ReplayFile; error?: string }
 
 function usePlayback(b: Brief, initial: Selection) {
   const [selection, select] = useState(initial)
@@ -56,6 +57,19 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
   const { player, selection, select } = usePlayback(b, 'live')
   const [loading, load] = useState(!!start && !!b.winner)
   const request = useRef(0)
+  const [stats, showStats] = useState<StatsSession>()
+  useLayoutEffect(() => showStats(undefined), [b.branch, b.side, b.winner])
+
+  // Stats and its replay jumps use the same authorized recording. Closing
+  // the dialog or changing branches drops it, including any late response.
+  function openStats() {
+    const pending = {}
+    showStats(pending)
+    fetchReplay(b, b.side).then(
+      file => showStats(current => current === pending ? { file } : current),
+      error => showStats(current => current === pending ? { error: error.message } : current),
+    )
+  }
   // A rewind or browser navigation invalidates the result and any download
   // in flight. A replay URL never grants access to the requested perspective.
   useLayoutEffect(() => {
@@ -88,7 +102,10 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
     const serial = ++request.current
     load(true)
     try {
-      const { tape, gzip, bookmark } = await fetchReplay(b, perspective, entry?.legacy ? entry.move : undefined)
+      const cached = stats?.file
+      const { tape, gzip, bookmark } = cached && !entry?.legacy && cached.tape.branch === b.branch &&
+        cached.tape.perspective === perspective && perspective === b.side
+        ? cached : await fetchReplay(b, perspective, entry?.legacy ? entry.move : undefined)
       if (serial !== request.current) return
       markReviewed()
       if (perspective !== 'omni') player.flip(perspective)
@@ -107,7 +124,9 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
     }
   }
   return { ...player, active: !!player.playback?.solution || (!!b.winner && selection !== 'live'),
-    loading, closeReview, finalBoard, demonstrate, replay, source: 'table' as const }
+    loading, closeReview, finalBoard, demonstrate, replay, source: 'table' as const,
+    stats, openStats, closeStats: () => showStats(undefined),
+    replayStat: (move: number) => navigate({ move, perspective: b.side }) }
 }
 
 export type MatchReview = ReturnType<typeof useReview>
@@ -171,7 +190,8 @@ export function ReviewControls({ b, online, review, log, references }: {
   const offer = b.opponent?.rematch && !b.rematched ? 'Rematch offered' :
     b.opponent?.share && !b.shared && !b.grantedView ? 'Full replay offered' : undefined
   const result = <button onClick={closeReview} title={offer && tr(offer)} aria-description={offer && tr(offer)} data-offer={offer}>
-    {solution ? tr('Back to puzzle') : replay ? tr('Result') : review.source === 'admin' ? tr('Admin') : review.source === 'shared' ? tr('Home') : tr('Close file')}
+    {solution ? tr('Back to puzzle') : 'stats' in review && review.stats ? tr('Back to stats') :
+      replay ? tr('Result') : review.source === 'admin' ? tr('Admin') : review.source === 'shared' ? tr('Home') : tr('Close file')}
   </button>
   const events = <button aria-label={tr("Match log")} title={tr("Match log")} aria-haspopup="dialog" onClick={() => {
     play(false)
