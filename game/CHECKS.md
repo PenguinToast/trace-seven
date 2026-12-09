@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Inline credit sums for competing breakers · December 9, 2026
+
+- Exercised 18 encounters on all 68 emulated layouts in Chromium and WebKit, rotating through the 13 languages. Checked selection, clearing, rotation, taps, clicks and keyboard activation. All 1,224 commands paid the expected costs and broke the selected subroutines. All 952 inline sums stayed on one line. The median button height fell from 66 to 46 px. Sixteen rapid taps needed a retry.
+- Rechecked five offers, card flips and once-per-run choices after adjusting spacing. Long Korean and Russian flip instructions can wrap. Continue was reachable in all 612 cases where it appeared, with 95 requiring a scroll. Checked reachability without activating Continue. Double-digit prices passed 52 further interactions on the smallest portrait and landscape phones in every language.
+- Compared ten encounters in every language at 11 sizes in both browsers. Whole buttons can wrap to an extra row when long names compete with double-digit prices. The credit split and total stay together. Browser checks included accessible labels. Physical devices and screen readers remain untested.
+
 ## Icebreaker payments and replay captions · December 9, 2026
 
 - Compared the four Marjanah offers and recorded moves from the reported match. The saved menu fingerprints and badge prices matched. Against Palisade the strength cost stayed at 1₡ and the break cost changed from 1₡ to 2₡. Neither Ping encounter required a strength boost.
