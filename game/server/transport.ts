@@ -76,7 +76,10 @@ let sending = 0
 export function send(ws: WebSocket, value: unknown) {
   if (!socketActive(ws)) return
   const raw = JSON.stringify(value)
-  const size = Buffer.byteLength(raw)
+  sendEncoded(ws, raw, Buffer.byteLength(raw))
+}
+
+export function sendEncoded(ws: WebSocket, raw: string, size: number) {
   if (!socketActive(ws)) return
   // One replay can be large. Don't retain more tapes for slow readers.
   if (size + ws.bufferedAmount > 40 * MiB || size + sending > 72 * MiB) {

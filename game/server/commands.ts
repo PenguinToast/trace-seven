@@ -1,23 +1,22 @@
 import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { playbackTape } from '../engine/playback.ts'
-import { compactTape } from '../engine/recordedMessages.ts'
-import { compactReplayVersion, playbackVersion, type PlaybackTape, type CompactTape, matchQueryLimit, movePrefix, replayExpired, rival, type BoardPlan, type Tape } from '../protocol.ts'
+import { playbackVersion, matchQueryLimit, movePrefix, replayExpired, rival, type BoardPlan } from '../protocol.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
-import type { LegacyBookmark } from './history.ts'
+import { checkSpectator, commandMatch, handleArchiveCommand, replayReply, type ArchiveReply } from './archiveCommands.ts'
 import type { MatchStore } from './matchStore.ts'
-import { allowsSpectatorChat, rewindRestriction, guidedLesson, isSolo, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
+import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
 import { changeRoom, openRoom, postRoomChat, voteRematch, type RoomUpdates } from './rooms.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
-import { linkedPerspective, replayLink, setReplayLink } from './replayLinks.ts'
+import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
 import { adminDirectory, closeReport } from './adminDirectory.ts'
-import { adminReplay, adminSnapshot } from './adminPlayback.ts'
+import { adminSnapshot } from './adminPlayback.ts'
 import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
 
 // Resolve the transaction type and per-owner budgets before touching storage.
@@ -46,7 +45,11 @@ const operations = {
   chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
   rematch: { ...lobby, cost: 20 }, swapRematch: { ...lobby, cost: 20 }, dismissOffer: write,
 }
-type Operation = keyof typeof operations
+export type Operation = keyof typeof operations
+type ArchiveOperation = { [K in Operation]: typeof operations[K] extends { archive: true } ? K : never }[Operation]
+function isArchiveOperation(op: Operation): op is ArchiveOperation {
+  return 'archive' in operations[op]
+}
 export const commandNames = Object.keys(operations)
 
 // Routing is only a hint. Dispatch checks the session and policy after dequeue.
@@ -54,7 +57,7 @@ export function routeFrame(frame: unknown) {
   const name = isRecord(frame) ? frame.op : undefined
   const op = typeof name === 'string' && Object.hasOwn(operations, name) ? name as Operation :
     name === 'hello' ? 'hello' : 'invalid'
-  const work = op !== 'hello' && op !== 'invalid' && 'archive' in operations[op] ? 'archive' : 'command'
+  const work = op !== 'hello' && op !== 'invalid' && isArchiveOperation(op) ? 'archive' : 'command'
   return { op, work } as const
 }
 export type FrameRoute = ReturnType<typeof routeFrame>
@@ -213,25 +216,8 @@ async function decide(
   return { match: m, value: m.revision, rooms: listingChanged, reopened: finished && !m.winner }
 }
 
-type Reply = RoomUpdates & {
-  privateTo?: string; value?: unknown; reopened?: boolean; match?: Match; gzipReplay?: Tape | CompactTape | PlaybackTape
-  lobbyChat?: boolean; bookmark?: number
-}
-
-function legacyBookmark(p: Fields): LegacyBookmark | undefined {
-  if (p.formatVersion !== playbackVersion || p.legacyMove === undefined) return
-  check(typeof p.legacyMove === 'number' && Number.isSafeInteger(p.legacyMove) && p.legacyMove >= 0)
-  return { move: p.legacyMove }
-}
-
-// Negotiate after choosing the viewer's perspective. Older clients expect
-// expanded captions in both plain and compressed replies.
-function replayReply(tape: Tape | PlaybackTape, p: Fields, bookmark?: LegacyBookmark): Reply {
-  const value = tape.formatVersion === playbackVersion ? tape :
-    p.formatVersion === compactReplayVersion ? compactTape(tape) : tape
-  const reply: Reply = p.compression === 'gzip' ? { gzipReplay: value } : { value }
-  if (bookmark) reply.bookmark = bookmark.step
-  return reply
+type Reply = RoomUpdates & ArchiveReply & {
+  privateTo?: string; reopened?: boolean; match?: Match; lobbyChat?: boolean
 }
 
 export type PlayerConnection = {
@@ -254,22 +240,11 @@ type CommandContext = {
   spectatorNames: (id: string) => string[] | undefined
 }
 
-async function logReply(store: MatchStore, m: Match, side: Side | 'spectator' | 'omni', p: Fields) {
-  check(p.branch === m.branch, 'The match was rewound. Reopen the log.')
-  const { revision } = p
-  check(typeof revision === 'number' && Number.isSafeInteger(revision) && revision >= 0 && revision <= m.revision)
-  if (p.details === true) {
-    const { after } = p
-    check(after === undefined || (typeof after === 'number' && Number.isSafeInteger(after) && after >= -1 && after < revision))
-    return { value: await store.logPage(m, side, revision, after) }
-  }
-  return { value: await store.matchLog(m, side, revision, p.structured === true) }
-}
-
 // A subscription belongs to one socket. It never grants seat permissions.
 export async function handleCommand(
   context: CommandContext, op: Operation, p: Fields, connection: PlayerConnection,
 ): Promise<Reply> {
+  if (isArchiveOperation(op)) return handleArchiveCommand(context.db, context.store, op, p, connection)
   // Like watch, this affects only the connected client. No match revision,
   // database receipt or notification is needed.
   if (op === 'playSpeed') {
@@ -287,11 +262,6 @@ export async function handleCommand(
       return { value: await adminDirectory(context.db, p) }
     case 'adminCloseReport':
       return { value: await closeReport(context.db, p) }
-    case 'adminReplay': {
-      const bookmark = legacyBookmark(p)
-      const tape = p.formatVersion === playbackVersion ? await adminReplay(context.db, p, true, bookmark) : await adminReplay(context.db, p)
-      return replayReply(tape, p, bookmark)
-    }
     case 'reportBug':
       return { value: await context.reportBug(owner, p) }
     case 'matchHistory': {
@@ -384,28 +354,12 @@ export async function handleCommand(
     }
   }
 
-  check(identifier(p.match))
-  const m = await store.get('matches', p.match)
-  const side = seat(m, owner)
-  check(user || op === 'linkedReplay' || (side && isSolo(m)), 'Table unavailable')
-  // Deny all board, log, sharing and recovery paths at the deadline,
-  // independently of the background purge or any cached frames.
-  check(!replayExpired(m), side ? 'The recording expired. The result is still in Match history.' : 'Table unavailable')
+  const { m, side } = await commandMatch(store, op, p, connection)
   if (op === 'adminSpectate') {
     check(!m.winner, 'This game has ended. Open its replay instead.')
     const value = adminSnapshot(m, await store.head(m))
     connection.adminWatch = { match: m.id, revision: m.revision }
     return { value }
-  }
-  if (op === 'adminLog') {
-    check(connection.adminWatch?.match === m.id, 'Open the live board first')
-    return logReply(store, m, 'omni', p)
-  }
-  if (op === 'linkedReplay') {
-    const grant = linkedPerspective(m, p.key, user)
-    const bookmark = legacyBookmark(p)
-    const tape = await (p.formatVersion === playbackVersion ? store.playback : store.replay)(m, grant.side, grant.perspective, bookmark)
-    return replayReply(tape, p, bookmark)
   }
   if (op === 'chat' || op === 'spectatorChat') {
     if (op === 'chat') check(side, 'Table unavailable')
@@ -416,14 +370,8 @@ export async function handleCommand(
     await store.save(m)
     return { match: m, value }
   }
-  if (op === 'spectate' || op === 'spectatorLog') {
-    check(m.room && m.spectators === true, 'Table unavailable')
-    check(!side, 'You have a seat at this table. Select Resume to play.')
-    if (op === 'spectatorLog') {
-      const s = connection.following
-      check(s && permitsViewing(m, s) && s.perspective === p.perspective, 'Open the live board first')
-      return logReply(store, m, s.perspective === 'public' ? 'spectator' : s.perspective, p)
-    }
+  if (op === 'spectate') {
+    checkSpectator(m, side)
     const sub = subscribe(m, p)
     const value = viewingSnapshot(m, await store.head(m), sub)
     if (value.allowSpectatorChat) value.chat = chatLines(m, owner)
@@ -458,10 +406,6 @@ export async function handleCommand(
       context.schedule(m, head)
       return { value: snapshot(m, side, head, store.botErrors.get(m.id), context.spectatorNames(m.id)) }
     }
-    case 'log':
-      return logReply(store, m, side, p)
-    case 'history':
-      return { value: await store.history(m, side) }
     case 'replayLink':
       return { value: replayLink(m, side, p.branch) }
     case 'setReplayLink': {
@@ -480,12 +424,6 @@ export async function handleCommand(
       check(m.puzzle, 'This table isn’t a puzzle.')
       const { moves, ...tape } = puzzleSolution(m.puzzle)
       return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
-    }
-    case 'replay': {
-      check(p.perspective === 'omni' || p.perspective === 'corp' || p.perspective === 'runner')
-      const bookmark = legacyBookmark(p)
-      const tape = await (p.formatVersion === playbackVersion ? store.playback : store.replay)(m, side, p.perspective, bookmark)
-      return replayReply(tape, p, bookmark)
     }
     case 'share':
       checkResult(m, p)

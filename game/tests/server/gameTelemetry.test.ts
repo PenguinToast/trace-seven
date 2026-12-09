@@ -161,6 +161,9 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
     assert.ok(!root.parentSpanId)
     assert.equal(labels(root).kind, 'read')
     assert.equal(labels(root).outcome, 'ok')
+    assert.equal(labels(root).archive_executor, process.env.GAME_ARCHIVE_WORKER === '0' ? 'inline' : 'worker')
+    if (process.env.GAME_ARCHIVE_WORKER !== '0') assert.ok(Number(labels(root).archive_cpu_us) >= 0)
+    assert.ok(Number(labels(child(root, 'ws.encode')).thread_cpu_us) >= 0)
     const tree = spans.filter(s => s.traceId === root.traceId)
     assert.equal(tree.find(s => s.name === 'ws.queue_wait')?.parentSpanId, root.spanId)
     for (const name of ['db.transaction', 'ws.dispatch', 'game.reconstruct']) {

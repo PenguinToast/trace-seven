@@ -4,7 +4,10 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
 import { createTelemetry, type HttpRoute } from '../../server/telemetry.ts'
 import { commandPolicy } from '../../server/commands.ts'
-import { annotateStep, archiveYield, createTracing, sampleCommand, sampleHttp, traceStep } from '../../server/tracing.ts'
+import {
+  annotateCommand, annotateStep, archiveYield, attachWorkerTrace, captureWorkerTrace,
+  createTracing, sampleCommand, sampleHttp, traceStep, tracingActive,
+} from '../../server/tracing.ts'
 
 const env = {
   OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:4318/custom/traces',
@@ -98,6 +101,62 @@ test('queue attribution and parentage survive long reads, backlog and overflow w
         BigInt(parent.endTimeUnixNano) >= BigInt(span.endTimeUnixNano))
     }
   }
+})
+
+test('worker spans retain their clock, parentage and failure without copying the reply into the trace', async t => {
+  let body = ''
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    body = String(init.body)
+    return Response.json({})
+  })
+  assert.deepEqual(await captureWorkerTrace(false, async () => tracingActive()), { result: false })
+  const tracing = createTracing(env, () => {})!
+  let elapsed = 0
+  await tracing.queued('archive', async () => {
+    await traceStep('ws.authorize', async () => {})
+    const { result, trace } = structuredClone(await captureWorkerTrace(tracingActive(), async () => {
+      try {
+        await traceStep('db.transaction', () => traceStep('ws.dispatch', async () => {
+          await traceStep('db.archive_read', async () => annotateStep({ rows: 47 }))
+          throw Error('private error')
+        }))
+      } catch {
+        annotateCommand({ error_type: 'database' })
+      }
+      return 'private reply'
+    }))
+    assert.equal(result, 'private reply')
+    assert.ok(trace)
+    // Simulate a worker with a different time origin while keeping the same
+    // absolute timestamps. Ignoring the offset would collapse all durations.
+    elapsed = trace.spans[0].end - trace.spans[0].start
+    trace.origin -= 5000
+    for (const span of trace.spans) {
+      span.start += 5000
+      span.end += 5000
+    }
+    attachWorkerTrace(trace)
+    tracing.command(commandPolicy('log', true), 'error')
+  })()
+  await tracing.shutdown()
+  assert.doesNotMatch(body, /private/)
+  type Span = { name: string; traceId: string; spanId: string; parentSpanId?: string; status?: { code: number }
+    startTimeUnixNano: string; endTimeUnixNano: string
+    attributes: { key: string; value: { stringValue?: string; intValue?: string } }[] }
+  const spans: Span[] = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans
+  const [root, , , transaction, dispatch, read] = spans
+  assert.deepEqual(spans.map(s => s.name), [
+    'ws.command', 'ws.queue_wait', 'ws.authorize', 'db.transaction', 'ws.dispatch', 'db.archive_read',
+  ])
+  assert.ok(spans.every(s => s.traceId === root.traceId))
+  assert.equal(transaction.parentSpanId, root.spanId)
+  assert.equal(dispatch.parentSpanId, transaction.spanId)
+  assert.equal(read.parentSpanId, dispatch.spanId)
+  assert.equal(dispatch.status?.code, 2)
+  assert.equal(root.attributes.find(a => a.key === 'error_type')?.value.stringValue, 'database')
+  assert.equal(read.attributes.find(a => a.key === 'rows')?.value.intValue, '47')
+  const ns = BigInt(transaction.endTimeUnixNano) - BigInt(transaction.startTimeUnixNano)
+  assert.ok(Math.abs(Number(ns) - elapsed * 1e6) <= 1)
 })
 
 test('an aborted HTTP request freezes its own work while another account request completes', async t => {

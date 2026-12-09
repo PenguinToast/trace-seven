@@ -2,8 +2,22 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
+import { fileURLToPath } from 'node:url'
 import { decks } from '../../catalog.ts'
 import { localServer, peerSeat } from './testServer.ts'
+
+test('a lost worker fails only its current read and the next request starts a new reader', { timeout: 15000 }, async t => {
+  const game = await localServer(t, { GAME_ARCHIVE_WORKER: '1' }, undefined,
+    fileURLToPath(new URL('./exitArchiveWorker.ts', import.meta.url)))
+  const player = await game.peer('Reader')
+  const match = await player.send('solo', {
+    side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'],
+  })
+  await assert.rejects(player.send('history', { match }), /Could not apply/)
+  const board = await player.send('watch', { match })
+  assert.equal(board.brief.id, match)
+  assert.ok(Array.isArray((await player.send('history', { match })).history))
+})
 
 test('a blocked archive read keeps socket order while another player can commit', { timeout: 15000 }, async t => {
   const game = await localServer(t)

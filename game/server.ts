@@ -1,7 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { DatabaseError } from 'pg'
-import { annotateCommand, traceStep, traceSync } from './server/tracing.ts'
+import { annotateCommand, traceStep, traceSync, tracingActive } from './server/tracing.ts'
 import { WebSocket } from 'ws'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
@@ -17,13 +17,14 @@ import { choose } from './ai.ts'
 import { policyRoll } from './policyRoll.ts'
 import { practiceOpponentList, skirmishBot } from './server/solo.ts'
 import { storageUsage } from './server/storageUsage.ts'
-import { openArchive, openReplica, openStorage } from './server/storage.ts'
+import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
 import { isAdmin } from './server/adminRole.ts'
 import { adminSnapshot } from './server/adminPlayback.ts'
 import { digest } from './server/accounts/credentials.ts'
 import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
-import { budget, listen, send } from './server/transport.ts'
+import { budget, listen, send, sendEncoded } from './server/transport.ts'
+import { archiveClient } from './server/archiveClient.ts'
 import { drainQueues, scheduleJob } from './server/queues.ts'
 import { createTelemetry, type MeasuredCommand, type CommandOutcome, type QueueWork } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
@@ -65,8 +66,8 @@ const timers = new Set<string>()
 
 // The role in hello controls the interface only. Check membership after
 // session validation in the transaction that reads or changes private data.
-async function adminAccess(ws: WebSocket, c: PlayerConnection, client = db) {
-  if (c.user && await isAdmin(client, c.owner)) return true
+async function adminAccess(ws: WebSocket, c: PlayerConnection) {
+  if (c.user && await isAdmin(db, c.owner)) return true
   delete c.adminWatch
   send(ws, { role: 'player' })
   return false
@@ -311,20 +312,39 @@ const commands = {
   spectatorNames: (id: string) => cluster.audience.names(id),
 }
 
-// Only the serialized archive queue opens or uses this connection. A lost
-// reader drops its cache and can reconnect without restarting live games.
-let archiveCommands: typeof commands | undefined
-async function reader() {
-  if (!archiveCommands) {
-    const client = await openArchive()
-    client.on('error', error => {
-      if (archiveCommands?.db === client) archiveCommands = undefined
-      report(error)
-      void client.end().catch(report)
-    })
-    archiveCommands = { ...commands, db: client, store: matchStore(client, telemetry.gameplay) }
+const archive = archiveClient()
+async function archiveMessage(ws: WebSocket, command: ReturnType<typeof commandPolicy>, id: string, wire: string,
+  connection: PlayerConnection): Promise<CommandOutcome> {
+  const identity = auth.socket(ws)
+  if (!identity) return 'disconnected'
+  const { following, adminWatch } = connection
+  const { reply, measurements } = await archive.run({
+    op: command.op, admin: command.admin, wire, player: { ...identity, following, adminWatch },
+    trace: tracingActive(), metrics: !!telemetry.gameplay,
+  })
+  for (const sample of measurements) telemetry.gameplay?.reconstruction(...sample)
+  if (identity !== auth.socket(ws)) return 'disconnected'
+  switch (reply.status) {
+    case 'session':
+      ws.close(4001, 'Session changed')
+      return 'rejected'
+    case 'admin':
+      delete connection.adminWatch
+      send(ws, { role: 'player' })
+      throw new Invalid('Admin access required.')
+    case 'invalid':
+      throw new Invalid(reply.reason)
+    case 'error':
+      annotateCommand({ error_type: reply.kind })
+      send(ws, { id, error: 'Could not apply this decision. Reopen the saved board.' })
+      return 'error'
+    case 'ok':
+      // Live fanout can revoke a subscription while reconstruction runs.
+      if (command.op === 'spectatorLog') check(following === connection.following, 'Open the live board first')
+      if (command.op === 'adminLog') check(adminWatch === connection.adminWatch, 'Open the live board first')
+      traceSync('ws.reply', () => sendEncoded(ws, reply.raw, reply.size))
+      return 'ok'
   }
-  return archiveCommands
 }
 
 async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unknown) {
@@ -380,13 +400,15 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     const command = commandPolicy(p.op, !connection.user)
     operation = command
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
+    if ('archive' in command) {
+      outcome = await archiveMessage(ws, command, id, raw, connection)
+      return
+    }
     if (command.access === 'read') {
-      const context = 'archive' in command ? await reader() : commands
-      const { following, adminWatch } = connection
-      const read = await context.store.read(async () => {
-        if (!(await traceStep('ws.authorize', () => auth.authorizedSockets([ws], context.db))).has(ws)) return
-        if (command.admin) check(await adminAccess(ws, connection, context.db), 'Admin access required.')
-        const result = await traceStep('ws.dispatch', () => handleCommand(context, command.op, p, connection))
+      const read = await store.read(async () => {
+        if (!(await traceStep('ws.authorize', () => auth.authorizedSockets([ws], db))).has(ws)) return
+        if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
+        const result = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
         if (result.lobbyChat) await sendLobbyChat([ws])
         const seated = result.spectatorRoom === undefined ? undefined : await sendSpectatorRoom([ws], result.spectatorRoom)
         return { reply: result, seated }
@@ -401,9 +423,6 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       if (ws.readyState !== WebSocket.OPEN) return
       // Release the read transaction before compressing a completed replay.
       const value = reply.gzipReplay ? await traceStep('ws.compress', () => compressReplay(reply.gzipReplay!)) : reply.value ?? null
-      // Live fanout can revoke a subscription while reconstruction yields.
-      if (command.op === 'spectatorLog') check(following === connection.following, 'Open the live board first')
-      if (command.op === 'adminLog') check(adminWatch === connection.adminWatch, 'Open the live board first')
       traceSync('ws.reply', () => send(ws, { id: p.id, value: reply.bookmark === undefined ? value : { replay: value, bookmark: reply.bookmark } }))
       outcome = 'ok'
       return
@@ -558,7 +577,7 @@ stopRuntime = async () => {
   const flush = telemetry.shutdown().catch(() => {})
   await cluster.close()
   await auth.close()
-  await archiveCommands?.db.end()
+  await archive.close()
   await db.end()
   await flush
 }
