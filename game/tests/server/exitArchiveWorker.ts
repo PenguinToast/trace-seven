@@ -1,8 +1,14 @@
-// Preload in a disposable server. Exit the first worker before it can reply.
+// Only the first worker fails. A replacement must use the real archive reader.
 const RuntimeWorker = Worker
 globalThis.Worker = class extends RuntimeWorker {
   constructor() {
-    super(URL.createObjectURL(new Blob(['process.exit(1)'], { type: 'text/javascript' })))
+    const code = process.env.TEST_ARCHIVE_EXIT_ON_START === '1' ? 'process.exit(1)' : `
+      self.onmessage = ({ data }) => {
+        if (data?.start === true) self.postMessage('ready')
+        else process.exit(1)
+      }
+    `
+    super(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })))
     globalThis.Worker = RuntimeWorker
   }
 }

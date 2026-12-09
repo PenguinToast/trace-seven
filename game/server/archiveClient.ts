@@ -2,12 +2,12 @@ import { archiveReader, type ArchiveRequest, type ArchiveResult } from './archiv
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 import { annotateCommand, attachWorkerTrace, tracingActive, type WorkerTrace } from './tracing.ts'
 
-export type WorkerRead = { request: ArchiveRequest; trace: boolean; metrics: boolean }
-export type WorkerReply = { result: ArchiveResult; trace?: WorkerTrace }
+export type WorkerJob = { start: true; metrics: boolean } | { request: ArchiveRequest; trace: boolean; metrics: boolean }
+export type WorkerReply = 'ready' | { result: ArchiveResult; trace?: WorkerTrace }
 
 // Only the head of the bounded archive queue crosses the thread boundary.
 // The other jobs remain on the main thread where closed sockets are skipped.
-export function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstruction'>) {
+export async function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstruction'>) {
   const inline = process.env.GAME_ARCHIVE_WORKER === '0' ? archiveReader() : undefined
   let worker: Worker | undefined
   let pending: Promise<ArchiveResult> | undefined
@@ -22,10 +22,9 @@ export function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstruction
     return current
   }
 
-  async function send(request: ArchiveRequest) {
+  function exchange(job: WorkerJob) {
     let failure: 'unavailable' | 'timeout' = 'unavailable'
-    const job: WorkerRead = { request, trace: tracingActive(), metrics: !!gameplay }
-    const { result, trace } = await new Promise<WorkerReply>((resolve, reject) => {
+    return new Promise<WorkerReply>((resolve, reject) => {
       const current = worker ??= start()
       function cleanup() {
         clearTimeout(timer)
@@ -36,9 +35,9 @@ export function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstruction
         cleanup()
         if (worker === current) worker = undefined
         current.terminate()
-        reject(Error('Archive worker unavailable'))
+        reject(Error(failure === 'timeout' ? 'Archive worker timed out' : 'Archive worker unavailable'))
       }
-      const timer = setTimeout(() => { failure = 'timeout'; failed() }, 60_000)
+      const timer = setTimeout(() => { failure = 'timeout'; failed() }, 'start' in job ? 15_000 : 60_000)
       current.onmessage = ({ data }) => { cleanup(); resolve(data) }
       current.onerror = current.onmessageerror = failed
       current.addEventListener('close', failed)
@@ -48,8 +47,13 @@ export function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstruction
       annotateCommand({ archive_failure: failure })
       throw error
     })
-    attachWorkerTrace(trace)
-    return result
+  }
+
+  async function send(request: ArchiveRequest) {
+    const reply = await exchange({ request, trace: tracingActive(), metrics: !!gameplay })
+    if (reply === 'ready') throw Error('Unexpected archive worker reply')
+    attachWorkerTrace(reply.trace)
+    return reply.result
   }
 
   async function close() {
@@ -62,6 +66,11 @@ export function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstruction
       current.postMessage(null)
     })
   }
+
+  // Only initial startup gates traffic. A replacement still opens its reader
+  // on the next archive job without interrupting gameplay.
+  if (!inline && await exchange({ start: true, metrics: !!gameplay }) !== 'ready')
+    throw Error('Archive worker did not initialize')
 
   return {
     async run(request: ArchiveRequest) {

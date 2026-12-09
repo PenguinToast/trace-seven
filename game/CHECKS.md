@@ -280,6 +280,14 @@ Retired seven [historical Python walkthroughs](#historical-browser-checks). A di
 - Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
 - The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
 
+## Archive worker startup · December 9, 2026
+
+The first history request on release 207 spent 390 of 632 ms before its database transaction started. A second request waited 408 ms behind it on the archive queue. The [server](server.ts) now waits for the [worker](server/archiveWorker.ts) to open its read-only connection before listening. The existing proxy readiness probe checks `/healthz`.
+
+Compared `e9555d85` with the startup change on Bun 1.4.4 and local PostgreSQL. Each fresh process served a signed player, a starter solo game and its opening log. In ten alternating pairs, median time from process start to listening increased from 361 to 512 ms. Median first log latency fell from 134 to 18 ms. A busier run measured 192 to 34 ms. The first log was faster in all 20 pairs. The change moves initialization ahead of traffic. It does not populate any match caches. PostgreSQL showed one archive connection at readiness and after the first read.
+
+All 354 server tests passed against the packaged sources, along with 22 focused Bun tests, the static and language checks, the build and release history validation. The [worker failure tests](tests/server/archiveQueue.test.ts) cover failed startup and replacement during play. Separate local probes rejected an unavailable database in 138 ms and an unresponsive worker in 15.01 s. The restarted local server returned the current assets and WebSocket version and rejected an unavailable table.
+
 ## Position checksums · December 9, 2026
 
 Storage stays on v3. The split format tested in `3ee2acdf` added 18–19% to compressed payloads. Median cold full-log latency fell from 40 to 34 ms and from 80 to 62 ms on the two local fixtures, without a consistent improvement in move p95. The prototype was removed. Existing tables need no migration.
