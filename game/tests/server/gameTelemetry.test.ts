@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { createServer } from 'node:http'
 import test from 'node:test'
+import { setTimeout as delay } from 'node:timers/promises'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
 import { decks } from '../../catalog.ts'
@@ -9,7 +10,7 @@ import { adaptiveLevel } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { createTelemetry } from '../../server/telemetry.ts'
-import { localServer, nextRevision, session, testDB } from './testServer.ts'
+import { localServer, nextRevision, session, testDB, verifiedSignup } from './testServer.ts'
 import { proxy, publicOrigin } from './publicServer.ts'
 
 test('public HTTP and guest game commands reach the private OTLP collector without player data', {
@@ -51,6 +52,26 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   const account = await proxy(game.url)('account?probe=' + privateInput)
   assert.equal(account.status, 200)
   assert.ok(account.guestCookie)
+  // Hold a real proof lookup past the sampling threshold. Wait until the
+  // request reaches PostgreSQL so connection startup cannot absorb the delay.
+  const proof = await verifiedSignup(game.db, 'PrivateTraceProbe')
+  await game.db.query('BEGIN; LOCK TABLE email_verifications IN ACCESS EXCLUSIVE MODE')
+  const lookup = proxy(game.url)('verification-details?probe=' + privateInput,
+    { purpose: 'verify', emailToken: proof.emailToken }, account.guestCookie)
+  try {
+    const until = Date.now() + 4000
+    while (!(await game.db.query("SELECT 1 FROM pg_locks WHERE relation='email_verifications'::regclass AND NOT granted")).rowCount) {
+      assert.ok(Date.now() < until, 'Verification request did not reach its lookup')
+      await delay(10)
+    }
+    await delay(300)
+  } finally {
+    await game.db.query('ROLLBACK')
+  }
+  const details = await lookup
+  assert.equal(details.status, 200)
+  assert.equal(details.value.email, proof.email)
+
   const player = await game.browserGuest(account.guestCookie)
   t.after(() => player.ws.terminate())
   await player.send('playSpeed', { speed: 1 })
@@ -84,17 +105,20 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   }
   for (const body of [exported, ...traces]) {
     assert.equal(body.includes(privateInput), false)
+    assert.equal(body.includes('/api/verification-details'), false)
+    assert.equal(body.includes(proof.emailToken), false)
+    assert.equal(body.includes(proof.email), false)
+    assert.equal(body.includes('192.0.2.1'), false)
     assert.equal(body.includes(match), false)
     assert.equal(body.includes(account.guestCookie.split('=')[1]), false)
     assert.equal(body.includes('WITH RECURSIVE'), false)
   }
 
-  // The same saved branch should produce a cold read and a cache hit in
-  // separate traces. Only the first request should expand archived boards.
-  type Attributes = { attributes?: { key: string; value: { stringValue?: string } }[] }
-  type Span = Attributes & { name: string; traceId: string; spanId: string; parentSpanId?: string }
+  type Attributes = { attributes?: { key: string; value: { stringValue?: string; intValue?: string } }[] }
+  type Span = Attributes & { name: string; traceId: string; spanId: string; parentSpanId?: string
+    startTimeUnixNano: string; endTimeUnixNano: string }
   type Batch = { resource: Attributes; scopeSpans: { spans: Span[] }[] }
-  const labels = (item: Attributes) => Object.fromEntries((item.attributes ?? []).map(a => [a.key, a.value.stringValue]))
+  const labels = (item: Attributes) => Object.fromEntries((item.attributes ?? []).map(a => [a.key, a.value.stringValue ?? a.value.intValue]))
   const spans = traces.flatMap(body => {
     const groups: Batch[] = JSON.parse(body.toString()).resourceSpans
     return groups.flatMap(group => {
@@ -105,6 +129,28 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
       return group.scopeSpans.flatMap(scope => scope.spans)
     })
   })
+  const requests = spans.filter(s => s.name === 'http.request' && labels(s).operation === 'verification-details')
+  assert.equal(requests.length, 1)
+  const [http] = requests
+  assert.ok(!http.parentSpanId)
+  assert.deepEqual(labels(http), {
+    route: 'api', method: 'POST', operation: 'verification-details', status_class: '2xx', status_code: '200',
+  })
+  function child(parent: Span, name: string) {
+    const span = spans.find(s => s.traceId === parent.traceId && s.parentSpanId === parent.spanId && s.name === name)
+    assert.ok(span, `${name} should be a child of ${parent.name}`)
+    assert.ok(BigInt(span.startTimeUnixNano) >= BigInt(parent.startTimeUnixNano))
+    assert.ok(BigInt(span.endTimeUnixNano) <= BigInt(parent.endTimeUnixNano))
+    return span
+  }
+  for (const name of ['http.read_body', 'auth.queue_wait', 'http.encode']) child(http, name)
+  const transaction = child(child(http, 'auth.rate_limit'), 'db.transaction')
+  child(transaction, 'db.commit')
+  const read = child(http, 'db.email_proof')
+  assert.ok(BigInt(read.endTimeUnixNano) - BigInt(read.startTimeUnixNano) > 250_000_000n)
+
+  // The same saved branch should produce a cold read and a cache hit in
+  // separate traces. Only the first request should expand archived boards.
   const roots = spans.filter(s => s.name === 'ws.command')
   const rejected = roots.find(s => labels(s).operation === 'rewind' && labels(s).outcome === 'rejected')!
   assert.equal(labels(rejected).write_result, 'rolled_back')

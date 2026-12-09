@@ -3,14 +3,23 @@
 // Never retain frames, SQL, request IDs, exception objects or user input.
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
+import { accountOperation } from './accounts/operations.ts'
 import type { CommandOutcome, HttpRoute, MeasuredCommand, QueueWork } from './telemetry.ts'
 import type { RestoreOutcome } from './gameplayTelemetry.ts'
 
 type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.receipt' |
   'db.transaction' | 'db.commit' | 'db.rollback' | 'db.archive_read' | 'db.timeline' | 'db.get' | 'db.save' |
   'game.apply' | 'game.encode' | 'ws.reply' |
-  'game.reconstruct' | 'game.restore' | 'game.expand'
-type StepFields = { rows?: number; steps?: number; reader?: 'history' | 'log' | 'log_page'; outcome?: RestoreOutcome }
+  'game.reconstruct' | 'game.restore' | 'game.expand' |
+  'http.read_body' | 'http.encode' | 'auth.queue_wait' | 'auth.gateway' | 'auth.google' | 'auth.rate_limit' |
+  'auth.lookup' | 'auth.verify_password' | 'auth.hash_password' | 'auth.send_email' | 'auth.profile' |
+  'auth.google_exchange' | 'auth.google_verify' | 'db.issue_session' | 'db.claim_games' |
+  'db.attempt' | 'db.session' | 'db.guest' | 'db.email_proof' | 'db.lock' | 'db.notify' | 'db.refresh'
+type StepFields = {
+  rows?: number; steps?: number; reader?: 'history' | 'log' | 'log_page'
+  outcome?: RestoreOutcome | 'ok' | 'cancelled'
+  error_type?: 'database' | 'internal'
+}
 type Span = {
   name: Step | 'ws.command' | 'ws.queue_wait' | 'http.request'
   parent?: number
@@ -51,13 +60,13 @@ function child(name: Step) {
   const { trace, index } = ctx
   // Large reconstructions can touch dozens of batches. Reserve space for
   // the transaction outcome, publish and reply after the batch details.
-  const detail = name === 'db.archive_read' || name === 'game.expand'
+  const detail = name === 'db.archive_read' || name === 'game.expand' || name === 'auth.queue_wait'
   if (trace.spans.length >= (detail ? maxSpans - 8 : maxSpans)) {
     trace.spans[0].fields.truncated = 1
     return
   }
   const start = performance.now()
-  const span: Span = { name, start, end: start, fields: {}, parent: index }
+  const span: Span = { name, start, end: -1, fields: {}, parent: index }
   trace.spans.push(span)
   return { trace, span, index: trace.spans.length - 1 }
 }
@@ -70,15 +79,16 @@ export function traceStep<T>(name: Step, run: () => Promise<T>): Promise<T> {
     try {
       return await run()
     } catch (error) {
-      item.span.error = true
+      if (!item.trace.closed) item.span.error = true
       throw error
     } finally {
-      item.span.end = performance.now()
+      if (!item.trace.closed) item.span.end = performance.now()
     }
   })
 }
 
-export function traceSync<T>(name: 'game.apply' | 'game.encode' | 'game.expand' | 'ws.reply', run: () => T): T {
+type SyncStep = 'game.apply' | 'game.encode' | 'game.expand' | 'ws.reply' | 'http.encode' | 'auth.profile'
+export function traceSync<T>(name: SyncStep, run: () => T): T {
   if (!tracingActive()) return run()
   const item = child(name)
   try {
@@ -90,6 +100,25 @@ export function traceSync<T>(name: 'game.apply' | 'game.encode' | 'game.expand' 
     if (item) item.span.end = performance.now()
   }
 }
+
+// Registration happens on the caller's async chain, before joining the
+// serialized account connection. End the wait when its callback starts.
+export function authQueueWait(depth: number) {
+  const item = child('auth.queue_wait')
+  if (!item) return
+  item.span.fields.queue_depth = depth
+  return () => {
+    if (!item.trace.closed) item.span.end = performance.now()
+  }
+}
+
+export function startHttp(method: string | undefined, path: string, start: number) {
+  const root: Span = { name: 'http.request', start, end: start, fields: { operation: accountOperation(method, path) } }
+  const trace: Trace = { spans: [root], closed: false }
+  return { trace, run: <T>(fn: () => T) => active.run({ trace, index: 0 }, fn) }
+}
+
+export type HttpTrace = ReturnType<typeof startHttp>
 
 export function sampleCommand(operation: string, outcome: CommandOutcome, ms: number, wait: number, roll: number) {
   return outcome === 'error' || ms > 250 || wait > 100 ||
@@ -113,12 +142,16 @@ function attributes(fields: Span['fields']) {
 const epoch = BigInt(Math.floor(performance.timeOrigin * 1000)) * 1000n
 const timestamp = (ms: number) => String(epoch + BigInt(Math.round(ms * 1e6)))
 
+function clientSpan(name: Span['name']) {
+  return (name.startsWith('db.') && name !== 'db.transaction') || name === 'auth.send_email' || name === 'auth.google_exchange'
+}
+
 function encode(spans: Span[]) {
   const traceId = randomBytes(16).toString('hex')
   const ids = spans.map(() => randomBytes(8).toString('hex'))
   return spans.map(({ name, parent, start, end, fields, error }, i) => ({
     traceId, spanId: ids[i], parentSpanId: parent === undefined ? undefined : ids[parent],
-    name, kind: parent === undefined ? 2 : name.startsWith('db.') && name !== 'db.transaction' ? 3 : 1,
+    name, kind: parent === undefined ? 2 : clientSpan(name) ? 3 : 1,
     startTimeUnixNano: timestamp(start), endTimeUnixNano: timestamp(end), flags: 1,
     attributes: attributes(fields), status: error ? { code: 2 } : undefined,
   }))
@@ -171,6 +204,14 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
     // Leave room for a failed command during a burst of ordinary samples.
     const limit = spans[0].error ? batchLimit : batchLimit - maxSpans
     if (stopped || size + spans.length > limit) return countExports('dropped', 1)
+    // A disconnect can finish the request before its work. Freeze open
+    // children at their parent's end. Parents always precede their children.
+    for (const span of spans) {
+      if (span.end < 0 && span.parent !== undefined) {
+        span.end = spans[span.parent].end
+        span.fields.incomplete = 1
+      }
+    }
     pending.push(spans)
     size += spans.length
   }
@@ -247,11 +288,20 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
       const operation = typeof request === 'string' ? request : request.op
       Object.assign(ctx.trace.spans[0].fields, { kind, operation, outcome })
     },
-    http(fields: { method: string; route: HttpRoute; status_class: string }, ms: number) {
+    http(fields: { method: string; route: HttpRoute; status_class: string }, ms: number, status?: number, request?: HttpTrace) {
+      const trace = request?.trace
+      if (trace?.closed) return
+      if (trace) trace.closed = true
       if (!sampleHttp(fields.route, fields.status_class, ms, Math.random())) return
       const end = performance.now()
-      offer([{ name: 'http.request', fields, start: end - ms, end,
-        error: fields.status_class === '5xx' || fields.status_class === 'aborted' }])
+      const root: Span = trace?.spans[0] ?? { name: 'http.request', start: end - ms, end, fields: {
+        operation: fields.route === 'api' ? 'other' : fields.route,
+      } }
+      root.end = end
+      root.error = fields.status_class === '5xx' || fields.status_class === 'aborted'
+      Object.assign(root.fields, fields)
+      if (status && Number.isInteger(status) && status >= 100 && status < 600) root.fields.status_code = status
+      offer(trace?.spans ?? [root])
     },
     async shutdown() {
       stopped = true

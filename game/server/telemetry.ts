@@ -3,7 +3,7 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { commandNames, type commandPolicy } from './commands.ts'
-import { createTracing } from './tracing.ts'
+import { createTracing, startHttp, type HttpTrace } from './tracing.ts'
 import { seedHistogram } from './histogram.ts'
 import { storageTables, type storageUsage } from './storageUsage.ts'
 import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
@@ -28,7 +28,8 @@ export interface GameTelemetry {
   queued(work: QueueWork, run: Job): Job
   exported?(outcome: 'sent' | 'failed' | 'dropped', count: number): void
   storage?(sample: Awaited<ReturnType<typeof storageUsage>>): void
-  http(method: string | undefined, route: HttpRoute, status: number, durationMs: number): void
+  startHttp?: typeof startHttp
+  http(method: string | undefined, route: HttpRoute, status: number, durationMs: number, request?: HttpTrace): void
   socketUpgrade(outcome: (typeof upgrades)[number]): void
   socketClosed(reason: CloseReason): void
   queueWait(durationMs: number): void
@@ -102,9 +103,10 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
   return {
     ...metrics,
     queued(work, run) { return metrics.queued(work, traces.queued(work, run)) },
-    http(method, route, status, ms) {
+    startHttp,
+    http(method, route, status, ms, request) {
       metrics.http(method, route, status, ms)
-      if (Number.isFinite(ms) && ms >= 0) traces.http(httpLabels(method, route, status), ms)
+      if (Number.isFinite(ms) && ms >= 0) traces.http(httpLabels(method, route, status), ms, status, request)
     },
     command(request, outcome, ms) {
       metrics.command(request, outcome, ms)

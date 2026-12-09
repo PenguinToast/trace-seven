@@ -119,10 +119,11 @@ export async function listen(port: number, handlers: Handlers) {
       const url = (req.url || '').split('?')[0]
       const account = url.startsWith('/api/')
       const route = account ? 'api' : url === '/healthz' ? 'health' : isAssetPath(url) ? 'asset' : 'other'
+      const trace = account ? handlers.telemetry.startHttp?.(req.method, url, arrived) : undefined
       const observe = () => {
         res.off('finish', observe)
         res.off('close', observe)
-        handlers.telemetry.http(req.method, route, res.writableFinished ? res.statusCode : 0, performance.now() - arrived)
+        handlers.telemetry.http(req.method, route, res.writableFinished ? res.statusCode : 0, performance.now() - arrived, trace)
       }
       res.once('finish', observe)
       res.once('close', observe)
@@ -144,7 +145,7 @@ export async function listen(port: number, handlers: Handlers) {
       }
       if (account) {
         // Account work may outlive its HTTP connection if the browser disconnects.
-        const request = handlers.http(req, res)
+        const request = trace ? trace.run(() => handlers.http(req, res)) : handlers.http(req, res)
         accountRequests.add(request)
         void request.finally(() => accountRequests.delete(request))
       } else if (url === '/healthz' && (req.method === 'GET' || req.method === 'HEAD')) {
