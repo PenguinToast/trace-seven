@@ -158,6 +158,8 @@ Skirmish, multiplayer and the Heist Headquarters finale show the scorecard on th
 
 Lessons, Second Shift chapters and Heist prep raids start with their outcome and next step. Select **Totals** or **Economy** to expand that section. Select it again to collapse it. In a finished puzzle, **Stats** opens the current attempt’s scorecard. **Solution** stays separate.
 
+In lessons and Second Shift, the result shows both point totals when the objective counts agenda points, the chapter or lesson is a full game, or someone won by points. Other objectives keep the player identities and agenda flags without the score. Multiplayer always shows both scores.
+
 The same results are available from Match history while the recording is kept. The scorecard uses your own replay view. Your opponent doesn’t need to share theirs.
 
 - **Totals** compares the two sides. Successful runs are shown out of all runs started. Fired and broken subroutines have separate counts. Cards drawn include mandatory draws and exclude opening hands and mulligans. Hover, focus or tap **Credits spent** to see which payments count.

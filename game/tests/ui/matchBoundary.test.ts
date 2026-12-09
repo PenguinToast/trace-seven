@@ -2,7 +2,22 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { planHeist, nextHeist, starterSignature } from '../../heist/model.ts'
 import { campaignId } from '../../protocol.ts'
-import { boundaryStyle } from '../../ui/table/boundaryPolicy.ts'
+import { boundaryStyle, resultUsesPoints } from '../../ui/table/boundaryPolicy.ts'
+
+test('A mission uses the point totals when they count toward the objective or decide the game', () => {
+  for (const mission of ['receipt', 'terms', 'line', 'vault', 'clinic', 'photo', 'fraud', 'envelopes', 'ballots'] as const) {
+    assert.equal(resultUsesPoints({ mission }, 'missionComplete'), false)
+    assert.equal(resultUsesPoints({ mission }, 'points'), true)
+  }
+  for (const mission of ['theft', 'license', 'renew', 'seal'] as const) {
+    assert.equal(resultUsesPoints({ mission }, 'missionComplete'), true)
+  }
+  assert.equal(resultUsesPoints({ mission: 'seal' }, 'missionDeadline'), true)
+  assert.equal(resultUsesPoints({ lesson: 'corpFlatline' }, 'flatline'), false)
+  assert.equal(resultUsesPoints({ lesson: 'corpGame' }, 'flatline'), true)
+  assert.equal(resultUsesPoints({ mission: 'ballots', fullGame: true }, 'concession'), true)
+  assert.equal(resultUsesPoints({ room: 'private' }, 'concession'), true)
+})
 
 test('A lost raid can continue the heist, but a flatline or concession goes directly to the finale', () => {
   const first = planHeist(starterSignature, 1, 1, 'warehouse')

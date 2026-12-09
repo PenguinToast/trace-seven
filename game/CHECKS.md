@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Scores on mission and multiplayer results · December 9, 2026
+
+Four story and lesson outcomes passed across the 68 layouts above. The breach objective hid a 0–2 score and the flatline lesson hid 0–0. The first theft lesson kept 0–2 and a points-based mission deadline kept 0–0. Both identities remained visible. Expanded each section, replayed a move, returned and collapsed the details. These checks resized existing sessions through 26 ordinary sizes in each engine and used separate sessions for the other profiles.
+
+In a private multiplayer match ending in concession at 0–0, both seats kept their scores across all 68 layouts. Checked Victory and Defeat, both sections, the jump to a selected replay move and back, chat, one-way and mutual replay sharing, and rematch offers, withdrawal, decline and acceptance. Without permission, each seat could replay only its own view. Chromium at 382×580 timed out on the first load and passed on retry.
+
+A 7–3 Runner win passed from both seats in both browsers at 390×844 and 1280×720. Inspected the winning agenda and replayed an earlier flag, returning to the same selection and zoom. At these sizes the initial Rematch and sharing controls fit without scrolling. On wide panels the incoming offer now puts the side and rewind warning above Accept rematch. Shorter screens can still require scrolling.
+
+Verified the warning with the button in view on all 24 wide-panel profiles. English and the 12 translations fit on a narrow phone and desktop. One WebKit walkthrough stalled closing a tab and passed after closing the temporary browser context. These checks used emulated devices and local accounts. Physical devices and public matchmaking were not exercised.
+
+The build, release history, language checks and all 2,565 Node tests passed. The five match boundary tests also passed on Bun. Verified the HTML, browser bundles and all 12 language packs after restarting port 4310.
+
 ## Integrated and expandable results · December 9, 2026
 
 Skirmish, private multiplayer, puzzles, and representative wins in lessons, Second Shift and Heist prep each passed the 68 emulated layouts above. This includes every iPhone Duo size, short landscape, both hinge directions, safe areas and mixed inputs.

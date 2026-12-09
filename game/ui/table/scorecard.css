@@ -330,6 +330,24 @@
   .creditLines { height: 58px; }
   .statAgenda { min-height: 42px; padding: 0; }
 }
+/* Leave room for the opponent, replay permissions and rematch actions. */
+@media (min-height: 541px) and (max-height: 900px) {
+  @container stats (max-width: 494px) {
+    .recapScroll[data-multiplayer] .recap[data-ready] { min-height: min(415px, 49dvh); }
+    .recapScroll[data-multiplayer] .creditLines { height: 80px; }
+    .recapScroll[data-multiplayer] .statScore > div { min-height: 70px; }
+    .recapScroll[data-multiplayer] .statAgenda { min-height: 58px; padding-block: 2px; }
+    .resultOffers .resultFooter { margin-top: 6px; }
+  }
+}
+@media (max-height: 800px) {
+  @container stats (min-width: 701px) {
+    .recapScroll[data-multiplayer] .statScore > div { min-height: 90px; }
+    .recapScroll[data-multiplayer] .recap[data-ready] { min-height: 365px; padding-block: 10px; }
+    .recapScroll[data-multiplayer] .statTotals > div { min-height: 30px; }
+    .recapScroll[data-multiplayer] .creditLines { height: 136px; }
+  }
+}
 .matchEnd[data-expandable] .statTabs .glyph { width: .9em; transform: rotate(90deg); }
 .matchEnd[data-expandable] .statTabs [aria-expanded=true] .glyph { transform: rotate(-90deg); }
 .matchEnd[data-expandable] .recap { min-height: 0; }
