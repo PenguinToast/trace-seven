@@ -29,6 +29,13 @@
       "icon": "dashboard"
     },
     {
+      "title": "Traces",
+      "type": "link",
+      "url": "/d/trace7-traces",
+      "keepTime": true,
+      "icon": "dashboard"
+    },
+    {
       "title": "PostgreSQL",
       "type": "link",
       "url": "/d/trace7-postgres",
