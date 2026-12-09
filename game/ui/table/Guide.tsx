@@ -207,7 +207,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           <tbody>
             <tr><th scope="row">{t('Hand')}</th><td><Icon name={centrals.hq.icon} /> <LessonText>HQ</LessonText></td><td><Icon name="hand" /> <LessonText>Grip</LessonText></td></tr>
             <tr><th scope="row">{t('Deck')}</th><td><Icon name={centrals.rd.icon} /> <LessonText>R&amp;D</LessonText></td><td><Icon name="deck" /> <LessonText>Stack</LessonText></td></tr>
-            <tr><th scope="row">{phrase('Discard', 'Discard pile')}</th><td><Icon name={centrals.archives.icon} /> <LessonText>Archives</LessonText></td><td><Icon name="archive" /> <LessonText>Heap</LessonText></td></tr>
+            <tr><th scope="row">{phrase('Discard', 'Discard pile')}</th><td><Icon name={centrals.archives.icon} /> <LessonText>Archives</LessonText></td><td><Icon name={centrals.archives.icon} /> <LessonText>Heap</LessonText></td></tr>
           </tbody>
         </table>
         <p><LessonText>Draw from your deck into your hand, the cards along your edge of the table. Played one-use cards and trashed cards usually go to your discard pile. Open a pile from your player panel. On a small screen, tap the arrow beside either identity to show the piles.</LessonText></p>

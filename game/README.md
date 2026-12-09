@@ -245,7 +245,7 @@ Hover over, focus or tap a readout in a player panel for its meaning and current
 
 On touchscreens, press and hold a card or a linked title to read the full card and its visible counters. Lift your finger to read, then tap anywhere to close without making a play. You can also use this gesture in a pile, the score area or the match log. A quick tap still uses the normal card action.
 
-The Corp panel uses the same symbols and colors as the central servers. The orange skyline marks **HQ** (hand), the blue flask **R&D** (deck), and the violet drawers **Archives** (discard pile).
+The Corp panel uses the same symbols and colors as the central servers. The orange skyline marks **HQ** (hand), the blue flask **R&D** (deck), and the violet drawers **Archives** (discard pile). On a phone, tap the drawers on either collapsed player panel to open the Runner’s **Heap** or the Corp’s **Archives**.
 
 **Purge** shows the installed virus count, including counters on hosted programs. It can appear at zero if a card ability would trigger. When a basic purge has no effect, you can still spend three clicks on it from **Match**. Free purges from Mavirus or Cyberdex Sandbox stay in the decision panel and dim when they have no effect.
 

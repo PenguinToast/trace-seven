@@ -12,6 +12,7 @@
 .table .zones .pileReady {
   border-radius: 4px;
 }
+.zones [data-discard=runner].pileReady svg { display: none; }
 .table .pile.eligible {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(218px, 100%), 1fr));
