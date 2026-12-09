@@ -122,5 +122,14 @@
       "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.",
       "Stacked copies of the same installed card take up less space."
     ]
+  },
+  {
+    "id": "card-actions-at-a-glance",
+    "title": "Card actions at a glance",
+    "changes": [
+      "A solid badge means a tap takes the action. An outlined badge lets you choose or review it first.",
+      "Lessons use the same basic action buttons as regular games.",
+      "Copy numbers appear when you need to tell matching cards apart."
+    ]
   }
 ]

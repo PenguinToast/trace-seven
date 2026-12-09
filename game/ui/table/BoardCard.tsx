@@ -93,6 +93,12 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     : dest?.runHint ?? (intent && spoken(translate(intent.noteMessage)))
   const name = title(f)
   const copy = copyNumber ? translate(msg('Copy #{0}', copyNumber)) : undefined
+  // Keep the spoken number, but only print it when matching a copy
+  // to a payment, card choice, or trigger order away from the rig.
+  const identify = copy && (v.funding?.sources.some(s => s.uid === f.uid) ||
+    v.reaction?.queued?.some(s => s.uid === f.uid) || v.pickProgress?.picked.includes(f.uid) ||
+    controls.actions.some(a => a.card === f.uid && (a.trigger || isCardPick(a))) ||
+    (v.phase === 'choice' && v.focus?.uid === f.uid))
   const group = controls.links.groups.get(f.uid)
   const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
   const choiceNote = repeated ? undefined : group?.note
@@ -189,7 +195,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         )}
         {fromPile && <span className="pileTitle">{name}</span>}
         {kept && <span className="cardChip keptCard" aria-hidden="true">{t('Stays')}</span>}
-        {copyNumber && hostCaption === undefined && <span className="rigCopy" aria-hidden="true">#{copyNumber}</span>}
+        {copyNumber && hostCaption === undefined && <span className="rigCopy" data-identify={identify || undefined} aria-hidden="true">#{copyNumber}</span>}
         {zone && v.side === 'runner' && v.corp.hand.includes(f) && <AgendaValue face={f} />}
         {scoreRow && <strong className="scoreName">{name}</strong>}
         {hostCaption !== undefined && <span className="hostCaption">

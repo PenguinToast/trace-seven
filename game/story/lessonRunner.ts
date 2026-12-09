@@ -68,7 +68,7 @@ export const runnerIntro: Lesson = {
     )),
     runner(
       'Look for a way through',
-      'Spend 1 click on Draw 1. Take the top card of your deck.',
+      'In the action panel, tap Draw 1. Spend 1 click to take the top card of your deck.',
       'draw',
     ),
     read({ card: 'cleaver', part: 'install' }, runner(
@@ -203,7 +203,7 @@ export const runnerTerms: Lesson = {
     )),
     spotlight('turn', runner(
       'Earn a credit',
-      'You need 2 credits to break Whitespace again. Spend 1 click to earn the first.',
+      'You need 2 credits to break Whitespace again. Tap Gain 1 to spend a click and earn the first.',
       'credit',
     )),
     read({ card: 'conduit', part: 'extra' }, runner(

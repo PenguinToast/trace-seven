@@ -102,11 +102,15 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const prose = (s: string, namesOnly = false) => <LessonText references={references} namesOnly={namesOnly}>{s}</LessonText>
   const cascade = !chosen && v.cascades?.at(-1)
   const discardOnly = !planning && !instruction && !!controls.board.discard && !controls.board.actions.length && !chosen
-  const livePlayer = !!command && !instruction && !review && !snap.spectator && !v.winner
-  const basicTurn = livePlayer && onMove && v.phase === 'action' && !v.run && !v.prompt && !chosen && !discardOnly
+  const livePlayer = !!command && !review && !snap.spectator && !v.winner
+  const turnOffers = livePlayer && onMove && v.phase === 'action' && !v.run && !v.prompt && !chosen && !discardOnly
+    ? basicOffers(v, menu.primary) : undefined
+  // In a lesson the menu contains only the taught move. Introduce the
+  // ordinary buttons when one of them is the next step.
+  const basicTurn = !!turnOffers && (!instruction || !!(turnOffers.credit || turnOffers.draw || turnOffers.third))
   // Keep the balances beside the decision throughout a run, even during card inspection.
-  const offers = basicTurn ? basicOffers(v, menu.primary) : livePlayer && v.run ? basicOffers(v, []) : undefined
-  const availableList = guide
+  const offers = basicTurn ? turnOffers : livePlayer && !instruction && v.run ? basicOffers(v, []) : undefined
+  const availableList = guide && !basicTurn
     ? guide.action
       ? board(v, v.actions, chosen, true).primary.filter((a) => a === taught || (!snap.openHands && !a.secondary))
       : []
@@ -155,7 +159,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     (focus && (access || (!v.prompt && focus.uid === encountered?.uid)))
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
-    !basicTurn && (!review?.playback || v.winner || v.prompt || encountered)
+    (!basicTurn || !!instruction) && (!review?.playback || v.winner || v.prompt || encountered)
   const coaching = tip && <p className="cue">{prose(tip)}</p>
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
@@ -314,7 +318,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <button key={focus.uid} className="bare pickContext" data-reacting={!!v.reaction?.source || undefined} data-preview={faceArt(focus)} onClick={() => open('detail')}>
               {title(focus)} <Glyph name="info" />
             </button>
-          ) : basicTurn && !waiting && !snap.independent && b.runId !== 'lessons' ? (
+          ) : basicTurn && !instruction && !waiting && !snap.independent && b.runId !== 'lessons' ? (
             <>
               <small className="turnCaption">{t('Your turn')}</small>
               <TurnJump row={controls.board.siteRow} canRun={v.side === 'runner' && menu.targets.size > 0} hasHand={our.hand.length > 0} />
@@ -519,7 +523,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <b><LessonContent references={references} namesOnly>{language.parts(decisionMessage(v, advice.action))}</LessonContent></b> {prose(advice.reason)}
           </div>
         )}
-        {basicTurn && resolution}
+        {basicTurn && !instruction && resolution}
         <fieldset className="commands" disabled={disabled}
           data-prevention={!!incoming && list.every(a => a.pickPurpose === 'preventDamage') || undefined}
           data-secret={!!psi || undefined}

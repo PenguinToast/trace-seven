@@ -173,9 +173,9 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           <dt><Icon name="memory" /> 1/4</dt>
           <dd><LessonText>The Runner’s programs use 1 of 4 memory units. That leaves 3 free for new programs.</LessonText></dd>
         </dl>
-        <p><LessonText>Tap either player’s credits, click tracker or status badges to see what they mean. You can also hover over them or focus them with Tab. Checking costs no clicks.</LessonText></p>
+        <p><LessonText>In either player’s panel, tap the credits, click tracker or status badges for help. You can also hover or focus them with Tab. Checking costs no clicks.</LessonText></p>
         <p><LessonText>For the score, hand, deck and discard pile, hover or press and hold for help. A quick tap opens that area.</LessonText></p>
-        <p><LessonText>{'A solid badge tells you what tapping the card will do. An outlined badge with {launch} opens a choice. Tap {info} to read the card and see its other plays without spending anything.'}</LessonText></p>
+        <p><LessonText>{'A solid badge means tapping the card takes the action. An outlined badge with {launch} lets you choose or review the play first. Tap {info} to read the card and see its other plays without spending anything.'}</LessonText></p>
       </details>
       <details hidden={!show.has(topics.reading)}>
         <summary>{t(topics.reading.title)}</summary>
@@ -217,7 +217,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       <details hidden={!show.has(topics.turn)}>
         <summary>{t(topics.turn.title)}</summary>
         <p><LessonText>Both players usually start with 5 cards and 5 credits. Redraw hand takes your one mulligan. In Heist, the Runner can redraw three while keeping the lead card and pin. The Corp goes first outside raids.</LessonText></p>
-        <p><LessonText>As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks. Spend one click to Draw 1 or gain +1 credit. You can repeat an action.</LessonText></p>
+        <p><LessonText values={{ draw: t('Draw {0}', { 0: 1 }), gain: t('Gain {0}', { 0: 1 }) }}>{'As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks. In the action panel, tap {draw} or {gain}. Each costs one click. You can repeat an action.'}</LessonText></p>
         <p><LessonText>{'Select a card in your hand to play or install it. This usually costs one click plus the price on the button. Events and operations have a one-time effect. A clock {click} before the colon on a card costs one click. Select the installed card to spend a diamond {diamond} on that ability.'}</LessonText></p>
         <p><LessonText>Swipe sideways to browse a full hand. Drag a card up to see where you can play it. Hold near an edge to scroll. Release outside the highlights or press Escape to cancel.</LessonText></p>
         <p><LessonText>Priority is a chance to act, even on your opponent’s turn. Choose the next step, such as Start turn, to pass without spending a click. Play moves on once both players pass in a row. Turn-start effects resolve before the Corp’s free draw.</LessonText></p>
@@ -252,7 +252,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <summary>{t(topics.damage.title)}</summary>
         <p><LessonText>Each point of damage trashes a random card from the Runner’s grip. Core damage also lowers the hand limit. With 2 cards, you survive 2 damage. Take 3 and you flatline. The Corp wins immediately.</LessonText></p>
         <p><LessonText>The Runner wins if the Corp has to draw from an empty deck. An empty Runner deck is safe.</LessonText></p>
-        <p><LessonText>Even one tag opens the Runner to attacks. As the Corp, select an installed resource in the Runner’s rig and choose Trash for 1 click and 2 credits. The tag stays. As the Runner, choose Remove a tag to spend 1 click and 2 credits to clear one.</LessonText></p>
+        <p><LessonText values={{ remove: t('−1 tag') }}>{'Even one tag opens the Runner to attacks. As the Corp, select an installed resource in the Runner’s rig and choose Trash for 1 click and 2 credits. The tag stays. As the Runner, tap {remove} in the action panel to clear one tag for 1 click and 2 credits.'}</LessonText></p>
         <p><LessonText>Each point of Corp bad publicity gives the Runner 1 extra credit to spend during each run.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.symbols)}>

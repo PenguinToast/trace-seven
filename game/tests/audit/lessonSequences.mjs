@@ -23,10 +23,16 @@ async function play(e, {p, press, sent, touch}) {
     const s = snapshot({...match, lessonPos: i, revision: i}, e.side, {frame: g.frame(), rev: i})
     await p.evaluate(s => window.show(s.view, s.brief.id, s.step, s), s)
     if (side !== e.side) {
-      g.record(side, a.key)
+      g.apply(side, a.key)
       continue
     }
     assert.equal(s.instruction?.key, a.key)
+    if (['credit', 'draw', 'remove-tag', 'purge'].includes(a.kind) && !a.emptyPurge) {
+      const offered = p.locator('.basicActions button:enabled')
+      assert.equal(await offered.count(), 1, step.title)
+      assert.equal(await offered.getAttribute('data-action'), a.key)
+      assert.ok(await offered.getAttribute('data-guide'))
+    }
     if (step.keep) {
       for (const name of ['Unity', 'Carmen'])
         await press(p.locator('.markDiscard[aria-label^="Discard ' + name + '"]').first())
@@ -51,7 +57,7 @@ async function play(e, {p, press, sent, touch}) {
     const moves = await sent()
     assert.equal(moves.length, 1, e.key + ' · ' + step.title)
     assert.equal(moves[0].key, a.key)
-    g.record(side, a.key, moves[0].plan)
+    g.apply(side, a.key, moves[0].plan)
   }
   assert.equal(g.winner, e.setup === 'starter' || e.key === 'runnerTerms' ? undefined : e.side)
 }
