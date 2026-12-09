@@ -8,10 +8,17 @@ import { runnerGame } from './lessonRemote.ts'
 import { corpFlatline } from './lessonFlatline.ts'
 import { corpIntro, corpGame } from './lessonCorp.ts'
 
-export type LessonTopic = 'turn' | 'clicks' | 'credits' | 'points' | 'hand' | 'runnerHand' | 'memory' | 'tags' | 'badPub'
+export type LessonTopic = 'turn' | 'clicks' | 'credits' | 'points' | 'hand' | 'runnerHand' | 'facedown' | 'memory' | 'tags' | 'badPub'
 export type LessonFeature = 'clicks' | 'credits' | 'bothCredits' | 'hq' | 'ice' | 'archives' | 'remote1'
 export type LessonStep = {
   pick: (v: View) => Action | undefined
+  // Practice keeps the usual move available as a hint, alongside any
+  // alternatives that can safely continue the same exercise.
+  practice?: boolean
+  alternatives?: (a: Action) => boolean
+  explain?: (v: View) => { title?: string; text: string } | undefined
+  feedback?: Record<string, string>
+  prelude?: boolean
   watch?: string
   topic?: LessonTopic
   reveal?: LessonFeature[]

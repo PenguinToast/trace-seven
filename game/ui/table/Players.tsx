@@ -116,9 +116,9 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
   return (
     <aside className="players" inert={covered} ref={scores.rail} data-expanded={expanded || undefined}>
       {pilot(them)}
-      {intro ? null : b.puzzle ? (
+      {b.puzzle ? (
         <div className="clock"><small>{t('Puzzle')}</small><strong>{t('One turn')}</strong></div>
-      ) : (match.snap.openHands && !match.review) || match.snap.perspective === 'omni' ? (
+      ) : !intro && ((match.snap.openHands && !match.review) || match.snap.perspective === 'omni') ? (
         <OpenHand controls={controls} />
       ) : v.mission ? (
         <Tracker mission={v.mission} campaign={!!chapter} lesson={b.runId === 'lessons'} turn={v.turn} details={() => open('mission')} />

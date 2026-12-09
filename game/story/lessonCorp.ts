@@ -45,7 +45,7 @@ export const corpIntro: Lesson = {
   steps: [
     spotlight('hand', corp(
       'How could you stop that theft?',
-      'As the Corp, score Offworld Office for 2 points. Keep your hand (HQ). Each turn starts with a free draw and 3 clicks.',
+      'Now you’re the Corp. Keep this hand. You have an agenda, a defense and the money to pay for it. You draw a card and get 3 clicks each turn.',
       'keep',
     )),
     ...watch('HQ is your hand. The number on HQ counts the cards you’re holding.',
@@ -57,9 +57,9 @@ export const corpIntro: Lesson = {
       'play', 'palisade', 'new',
     ))),
     office,
-    spotlight('turn', corp(
+    spotlight('facedown', corp(
       'What can the Runner see?',
-      'The crossed-out eye means facedown. The Runner sees only the backs. End your turn.',
+      'The Runner sees ice in front of a hidden card. Only you know it’s an agenda. End your turn.',
       'end-turn',
     )),
     ...watch('Will the Runner go after the card you just hid?', runner('run', undefined, 'remote1')),
@@ -97,7 +97,7 @@ export const corpIntro: Lesson = {
     ),
     spotlight('points', read({ card: 'offworld_office', part: 'trigger' }, corp(
       'Score your first agenda',
-      'Scoring costs no clicks. You earn 7 credits and win with 2 points. In a standard game you need 7 points.',
+      'All 4 counters are in place. Score for 2 points without spending a click. Offworld Office also pays you 7 credits. That finishes this lesson.',
       'score',
       'offworld_office',
     ))),
@@ -170,7 +170,7 @@ export const corpGame: Lesson = {
     runner('end-turn'),
     corp(
       'From here, you choose every move',
-      'Start your turn. Try advancing Offworld Office 3 times, then score for 2 points and 7 credits. Reuse Server 1 to reach 6 points. Hint can help.',
+      'Start your turn. You have just enough to finish Offworld Office. The ice stays after you score. What else could you hide there?',
       'continue',
     ),
   ],

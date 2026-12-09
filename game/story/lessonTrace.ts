@@ -29,7 +29,7 @@ export const runnerTrace: Lesson = {
     corp('end-turn'),
     spotlight('badPub', runner(
       'Who pays for your run?',
-      'Vulture Fund gave the Corp bad publicity. You get 1 extra credit per run. Install Marjanah for 1 click and 0 credits to break barriers like Ping.',
+      'Install Marjanah to break barriers like Ping. The Corp’s bad publicity gives you 1 extra credit to spend during each run.',
       'play', 'marjanah',
     )),
     spotlight('turn', runner(
@@ -61,14 +61,17 @@ export const runnerTrace: Lesson = {
     )),
     spotlight('tags', runner(
       'Clear the first tag',
-      'One tag came from Ping, the other from the agenda. In the action panel, tap −1 tag. It costs 1 click and 2 credits.',
+      'Ping gave you one tag and the agenda gave you another. Clearing both costs 2 clicks and 4 credits. Use −1 tag to clear the first.',
       'remove-tag',
     )),
-    spotlight('tags', runner(
-      'Even one tag is enough',
-      'End of the Line could still cost you all 4 cards in your hand. Spend your last click and 2 credits to remove the other tag.',
-      'remove-tag',
-    )),
+    {
+      ...runner(
+        'One tag left',
+        'You have 1 click left. What can you do to keep the Corp from playing End of the Line?',
+        'remove-tag',
+      ),
+      practice: true,
+    },
     spotlight('points', runner(
       'Safe from End of the Line',
       'You kept the 2 points. Running early gave you time to clear both tags before the Corp could act on them. Choose End turn to win.',

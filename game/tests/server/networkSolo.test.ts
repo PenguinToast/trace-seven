@@ -175,6 +175,31 @@ test(
   },
 )
 
+test('The first lesson opens at HQ and restores that decision after a theft', { timeout: 20000 }, async t => {
+  const { peer } = await localServer(t)
+  const player = await peer('learner')
+  const match = await player.send('solo', { side: 'runner', runId: 'lessons', lesson: 'firstRun', level: 0 })
+  const { watch, stamp } = session(match)
+  const opening = await watch(player)
+  assert.equal(opening.view.decision, 'runner')
+  assert.equal(opening.view.runner.clicks, 4)
+  assert.equal(opening.instruction?.number, 1)
+  assert.equal(opening.instruction?.total, 3)
+  assert.equal(opening.view.actions.find(a => a.key === opening.instruction?.key)?.server, 'hq')
+  assert.ok(opening.view.corp.hand.some(f => f.id === 'offworld_office'))
+  let current = opening
+  for (let i = 0; i < 3; i++) {
+    await player.send('move', { ...stamp(current), key: current.instruction!.key })
+    current = await afterBot(() => watch(player))
+  }
+  assert.equal(current.view.runner.points, 2)
+  assert.equal(current.brief.winner, 'runner')
+  await player.send('rewind', { ...stamp(current), to: opening.brief.revision })
+  const restored = await watch(player)
+  assert.deepEqual(restored.instruction, opening.instruction)
+  assert.equal(restored.view.runner.points, 0)
+})
+
 test(
   'guided decisions survive a rewind and restart, then free play releases only that lesson',
   { timeout: 20000 },
@@ -250,9 +275,9 @@ test(
   },
 )
 
-test('The standalone breaker lesson keeps its place if a discard would lose both killers', { timeout: 20000 }, async t => {
-  const { peer } = await localServer(t)
-  const player = await peer('a')
+test('The breaker lesson handles unsafe discards, partial breaks and rewinding to a different choice', { timeout: 60000 }, async t => {
+  const { peer, restart } = await localServer(t)
+  let player = await peer('a')
   const setup = { side: 'runner', runId: 'lessons', lesson: 'runnerBreakers', level: 0 }
   await assert.rejects(player.send('solo', { ...setup, chapter: 1 }), /No lesson/)
   const match = await player.send('solo', setup)
@@ -262,7 +287,7 @@ test('The standalone breaker lesson keeps its place if a discard would lose both
   assert.equal(state.brief.lesson, 'runnerBreakers')
   assert.equal(state.brief.chapter, undefined)
   assert.equal(state.view.mission?.id, 'receipt')
-  let discarded = false
+  let discarded = false, practiced = false
   while (!state.brief.winner) {
     assert.ok(state.instruction)
     const { key, keep } = state.instruction
@@ -276,10 +301,39 @@ test('The standalone breaker lesson keeps its place if a discard would lose both
       assert.deepEqual(unchanged.view, state.view)
       await discard([copies('carmen')[0], copies('unity')[0]])
       discarded = true
+    } else if (state.instruction.practice && !practiced) {
+      const before = state
+      const line = state.view.actions.find(a => a.id === 'carmen' && a.breakQuote)
+      assert.ok(line?.breakQuote && state.instruction.alternatives?.includes(line.key))
+      await assert.rejects(player.send('move', { ...stamp(state), key: line.key }), /Select subroutines/)
+      await player.send('move', { ...stamp(state), key: 'break/' + line.key, breakPlan: { ice: line.breakQuote.ice, subs: [0] } })
+      await restart()
+      player = await peer('a')
+      const partial = await next()
+      assert.equal(partial.instruction?.number, before.instruction?.number)
+      assert.equal(partial.view.runner.credits, 2)
+      const pass = partial.view.actions.find(a => a.kind === 'continue')!
+      await player.send('move', { ...stamp(partial), key: pass.key })
+      const past = await next()
+      assert.equal(past.instruction?.number, state.instruction.number + 1)
+      assert.equal(past.view.corp.credits, before.view.corp.credits + 1)
+      assert.equal(past.view.runner.hand.length, before.view.runner.hand.length)
+      await player.send('rewind', { ...stamp(past), to: partial.brief.revision })
+      const back = await next()
+      assert.deepEqual(back.instruction, partial.instruction)
+      await player.send('rewind', { ...stamp(back), to: before.brief.revision })
+      const retry = await next()
+      assert.deepEqual(retry.instruction, before.instruction)
+      await player.send('move', { ...stamp(retry), key: retry.view.actions.find(a => a.kind === 'continue')!.key })
+      const hit = await next()
+      assert.equal(hit.instruction?.number, past.instruction?.number)
+      assert.equal(hit.view.runner.credits, 3)
+      assert.equal(hit.view.runner.hand.length, before.view.runner.hand.length - 1)
+      practiced = true
     } else await player.send('move', { ...stamp(state), key })
     state = await next()
   }
-  assert.ok(discarded)
+  assert.ok(discarded && practiced)
   assert.equal(state.brief.winner, 'runner')
 })
 

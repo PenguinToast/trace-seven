@@ -57,6 +57,8 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   fullKey?: string
   replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
   lessonPos?: number
+  // A partial break can take several decisions within a single instruction.
+  lessonRepeats?: number[]
   heistSeed?: string
   setup?: MissionSetup
   unguided?: boolean
@@ -427,15 +429,20 @@ export function lessonStep(m: Match, v: View) {
   if (cue?.actor !== (m.seats[v.side].owner === 'AI' ? 'opponent' : 'learner')) return
   const action = cue.pick(v)
   if (!action) return
+  const numbered = (step: typeof cue) => step.actor === 'learner' && (cue.prelude || !step.prelude)
+  const explanation = cue.explain?.(v)
   return {
     key: action.key,
-    title: cue.title ?? '',
-    text: cue.text ?? '',
+    title: explanation?.title ?? cue.title ?? '',
+    text: explanation?.text ?? cue.text ?? '',
+    practice: cue.practice,
+    alternatives: cue.alternatives && v.actions.filter(cue.alternatives).map(a => a.key),
+    feedback: cue.feedback,
     topic: cue.topic,
     reading: cue.reading,
     keep: cue.keep,
-    number: steps.slice(0, pos + 1).filter(step => step.actor === 'learner').length,
-    total: steps.filter(step => step.actor === 'learner').length,
+    number: steps.slice(0, pos + 1).filter(numbered).length,
+    total: steps.filter(numbered).length,
   }
 }
 // A full-information key is issued for every full-view deal. Removing it

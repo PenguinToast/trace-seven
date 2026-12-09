@@ -2,17 +2,17 @@
 
 ## The lessons
 
-Learn to play is one nine-lesson course. Gold shows what to select on the table. Blue marks information to watch. Follow the course through both seats, or choose any exercise directly. **Free play** lets you take over early.
+Learn to play is one nine-lesson course. A gold outline shows what to select. At practice steps, try a move yourself or use **Hint** to see the outline. Blue marks information to watch. Follow the course through both seats, or choose any exercise directly. **Free play** lets you take over early.
 
-1. **Steal your first agenda** · Runner. See how either side could win a 5–5 game with Offworld Office. Start the real lesson at 0, attack the Corp’s unguarded hand and steal 2 points. No cards to play or credits to spend.
-2. **Protect an agenda** · Corp. Create Server 1 by installing Palisade from HQ. Put Offworld Office behind it. Turn on the ice when the Runner attacks, then advance and score the agenda.
-3. **Get past a barrier** · Runner. Watch the Corp put ice in front of HQ. Let Palisade stop you, draw and install Cleaver, then try again. Watch the Corp guard Archives next turn. Reuse your breaker to steal a discarded agenda.
-4. **Match breakers to ice** · Runner. Choose two discards. Keep a decoder for code gates and a killer for sentries. Breach HQ, then switch from Carmen to Cleaver to get past Tithe and Palisade at Archives.
-5. **Search the Corp’s deck** · Runner. Install Unity and Conduit. Breach R&D with a basic run, take a virus counter, then start a run from Conduit. Finish that run and plan the third independently.
+1. **Steal your first agenda** · Runner. See how either side could win a 5–5 game with Offworld Office. Start on your first turn, attack the Corp’s unguarded hand and steal 2 points. No cards to play or credits to spend.
+2. **Protect an agenda** · Corp. Create Server 1 by installing Palisade from HQ. Put Offworld Office behind it and see the two facedown cards from the Runner’s side. Turn on the ice when the Runner attacks, then advance and score the agenda.
+3. **Get past a barrier** · Runner. Watch the Corp put ice in front of HQ. Let Palisade stop you, draw and install Cleaver, then try again. Watch the Corp guard Archives next turn. Find your own way past the second Palisade and steal a discarded agenda.
+4. **Match breakers to ice** · Runner. Choose two discards. Keep a decoder for code gates and a killer for sentries. Breach HQ. At Archives, choose how much to spend on Tithe. Carmen can break either line or both. You can also let both fire. Save 1 credit for Cleaver to get past Palisade.
+5. **Search the Corp’s deck** · Runner. Install Unity and Conduit. Breach R&D with a basic run and decide whether to take a virus counter. Plan your next turn with 4 clicks. Reach R&D on two more turns, with or without Conduit. If ice ends a run, **Retry this encounter** undoes the last decision.
 6. **Catch a tagged Runner** · Corp. Rez Ping on the Runner’s last click. Practice trashing a resource, then deal 4 damage to a Runner with 3 cards. With 4 cards, they would survive.
-7. **Cover your tracks** · Runner. Face Ping again. Use a credit from bad publicity and leave enough clicks and money to clear both tags.
-8. **First Corp game** · Guard a server, score and decide where to invest next.
-9. **First Runner game** · Weigh the risk of a trap and hunt for agendas.
+7. **Cover your tracks** · Runner. Face Ping again. Spend the credit from bad publicity on the run. Save 2 clicks and 4 credits to clear both tags. Try the second one without a hint.
+8. **First Corp game** · Guard a server, score and decide how to use the empty server. Check your hand limit and the Runner’s breakers.
+9. **First Runner game** · Weigh the risk of a trap and hunt for agendas. If you lose either starter game on points, revisit the final score or theft in the replay.
 
 The first three guided lessons reveal the table in stages. Notes explain the opponent’s moves as they happen, with no extra pauses. Use **Corp hand** or **Runner hand** above the instruction to see the opponent’s cards. Only the learner gets to peek. HQ access is still random, and deck order, facedown defenses and facedown discards stay secret. Choosing **Free play** closes the hand. From lesson 4 onward, both hands are private.
 

@@ -1,6 +1,7 @@
+import { formatMessage, type Translate } from '../engine/messageFormat.ts'
 import { central } from '../engine/state.ts'
 import { cards } from '../catalog.ts'
-import type { Server, View } from '../types.ts'
+import type { Action, Server, View } from '../types.ts'
 
 // In a starter remote, a hidden card could be Urtica Cipher.
 // The Runner sees the counters, never the agenda's scoring requirement.
@@ -11,24 +12,57 @@ function ambushDamage(server: Server) {
   return hidden.length ? 2 + Math.max(...hidden.map(f => f.counters?.advancement ?? 0)) : 0
 }
 
-function starterCorp(v: View) {
+function starterCorp(v: View, t: Translate) {
   const advance = v.actions.find(a => a.kind === 'advance' && a.id && cards[a.id].type === 'agenda')
   if (advance) {
     const card = v.servers.flatMap(s => s.root).find(f => f.uid === advance.card)
     if (card?.id && card.advancement) {
       const left = card.advancement - (card.counters?.advancement ?? 0)
       if (left > 0)
-        return cards[card.id].title + ' needs ' + left + (left === 1 ? ' more counter.' : ' more counters.') +
-          ' Each costs 1 click and 1 credit. If you can’t score this turn, save enough to rez your ice.'
+        return t(left === 1
+          ? '{0} needs {1} more counter. Each costs 1 click and 1 credit. If you can’t score this turn, save enough to rez your ice.'
+          : '{0} needs {1} more counters. Each costs 1 click and 1 credit. If you can’t score this turn, save enough to rez your ice.',
+          { 0: cards[card.id].title, 1: left })
     }
   }
+  if (!v.corp.credits && v.servers.some(s => s.root.some(f => f.id && cards[f.id].type === 'agenda')))
+    return 'Gain credits. Each advancement costs 1 click and 1 credit.'
   if (v.actions.some(a => a.kind === 'advance' && a.id === 'urtica_cipher'))
     return 'A counter on Urtica Cipher makes it look like an agenda. You can leave it facedown. If the Runner accesses it here, they take 2 damage plus 1 per counter.'
+  if (v.corp.hand.length > v.corp.handSize)
+    return 'You’re over your hand limit. What can you play or install before you discard? Agendas are still at risk in Archives.'
+  if (v.corp.hand.some(f => f.id && cards[f.id].type === 'agenda')) {
+    const guarded = v.servers.find(s => !central(s.id) && s.ice.length && !s.root.length &&
+      v.actions.some(a => a.kind === 'play' && a.server === s.id && a.id && cards[a.id].type === 'agenda'))
+    if (guarded)
+      return t('{0} is empty and still has ice. Can you protect a new agenda there until you score it?', { 0: guarded.label })
+    return 'You have an agenda in HQ. Where could you install it? Check the Runner’s breakers before you choose your ice.'
+  }
+  return 'While you look for your next agenda, check your defenses. Can the Runner get into R&D before you draw it?'
+}
+
+const prepareNextRun = 'You got into R&D this turn. Draw or earn credits before you try again next turn.'
+const basicRun = 'Select R&D to run it. One breach per round counts, even without Conduit.'
+
+// A second breach this turn won't count. Without a virus counter,
+// Conduit's run would show the same card as a basic run.
+export function lessonHint(v: View, suggestion?: { action: Action; reason: string }) {
+  if (v.side !== 'runner' || v.phase !== 'action' || v.mission?.id !== 'terms') return suggestion
+  if (v.mission.progress[1] && v.runner.credits < 2) {
+    const action = v.actions.find(a => a.kind === 'credit')
+    if (action) return { action, reason: prepareNextRun }
+  }
+  if (suggestion?.action.kind === 'ability' && suggestion.action.id === 'conduit' &&
+      !v.rig.find(f => f.uid === suggestion.action.card)?.counters?.virus) {
+    const action = v.actions.find(a => a.kind === 'run' && a.server === 'rd')
+    if (action) return { action, reason: basicRun }
+  }
+  return suggestion
 }
 
 // Only consult the viewing seat's snapshot. The advice follows mission
 // progress after a rewind and also works with a substituted deck.
-export function coach(v: View): string | undefined {
+export function coach(v: View, t: Translate = formatMessage): string | undefined {
   if (v.winner || v.decision !== v.side) return
   const runner = v.side === 'runner'
   const player = v[v.side]
@@ -47,7 +81,7 @@ export function coach(v: View): string | undefined {
   const ice = v.run?.ice ? v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice) : undefined
   if (v.phase === 'mulligan') {
     if (player.hand.some((c) => c.id === economy))
-      return 'Keep this hand for ' + cards[economy].title + '. Pay 5 credits to gain 9.'
+      return t('Keep this hand for {0}. Pay 5 credits to gain 9.', { 0: cards[economy].title })
     return runner
       ? 'Look for income and a breaker. You can redraw your whole hand once.'
       : 'Look for cheap ice and income. You can redraw your whole hand once.'
@@ -90,11 +124,16 @@ export function coach(v: View): string | undefined {
     if (!rez) return 'You can’t rez this ice now. The Runner passes it while it’s facedown. It stays installed for later runs.'
     if (ice.id === 'ping')
       return 'Rez Ping now. The Runner gets a tag even if they break its subroutine.'
-    const cost = rez.creditCost == null ? '' : ' for ' + rez.creditCost + (rez.creditCost === 1 ? ' credit' : ' credits')
-    return 'Select the ice to rez it' + cost + '. It turns faceup and stays active. Leave unrezzed keeps it hidden and lets the Runner past this time.'
+    if (rez.creditCost == null) return 'Select the ice to rez it. It turns faceup and stays active. Leave unrezzed keeps it hidden and lets the Runner past this time.'
+    return t(rez.creditCost === 1
+      ? 'Select the ice to rez it for {0} credit. It turns faceup and stays active. Leave unrezzed keeps it hidden and lets the Runner past this time.'
+      : 'Select the ice to rez it for {0} credits. It turns faceup and stays active. Leave unrezzed keeps it hidden and lets the Runner past this time.',
+      { 0: rez.creditCost })
   }
   if (v.phase === 'encounter-ice' && runner) {
     if (ice?.subs?.every((s) => s.broken || s.fired)) return 'No subroutines left to fire. Continue past this ice.'
+    if (!mission && ice?.id === 'tithe' && player.hand.length > 0 && !ice.subs?.some(s => s.broken || s.fired))
+      return 'Neither line stops you. If you let both fire, you lose a random card and the Corp gains 1 credit.'
     if (can('dynamic-ability'))
       return ice?.subs && ice.subs.length > 1
         ? 'Break all includes any boost. Or pick lines and confirm. The rest fire in order.'
@@ -139,7 +178,7 @@ export function coach(v: View): string | undefined {
   if (mission === 'receipt' && canInstall('cleaver') && targets.some(s => s.ice.some(f => f.id === 'palisade')))
     return 'Install Cleaver for 3 credits. Save 1 more to get past Palisade.'
   if (v.turn === 1 && can('play', economy))
-    return 'Select ' + cards[economy].title + ' in your hand while you have 5 credits. It pays 9.'
+    return t('Select {0} in your hand while you have 5 credits. It pays 9.', { 0: cards[economy].title })
   if (runner && can('remove-tag'))
     return 'Tags let the Corp trash your resources. You can spend a click and 2 credits to remove one.'
   if (mission === 'license' && player.hand.length < 4 && can('draw'))
@@ -147,18 +186,24 @@ export function coach(v: View): string | undefined {
   if (!mission && runner && can('draw')) {
     const risk = v.servers.find(s => player.hand.length < ambushDamage(s))
     if (risk)
-      return risk.label + ' could hide Urtica Cipher. To survive it, reach the card with at least ' + ambushDamage(risk) +
-        ' cards in hand. Draw first or try another server.'
+      return t('{0} could hide Urtica Cipher. To survive it, reach the card with at least {1} cards in hand. Draw first or try another server.',
+        { 0: risk.label, 1: ambushDamage(risk) })
   }
   if (runner && player.hand.length <= 1 && can('draw'))
     return 'Draw before running. Damage trashes cards at random. If it exceeds the cards in your grip, you flatline and lose.'
   if (!mission) {
     if (!runner && can('play', 'end_of_the_line') && v.runner.hand.length < 4)
       return 'The Runner is tagged and has fewer than 4 cards. Play End of the Line for 4 damage.'
-    if (!runner) return starterCorp(v)
+    if (!runner) return starterCorp(v, t)
     const target = v.servers.find(s => ambushDamage(s) > 2 && v.actions.some(a => a.kind === 'run' && a.server === s.id))
     if (target)
-      return 'The Corp may be close to scoring in ' + target.label + '. Can you pay to get past the ice? Keep at least ' + ambushDamage(target) + ' cards in hand in case it’s Urtica Cipher.'
+      return t('The Corp may be close to scoring in {0}. Can you pay to get past the ice? Keep at least {1} cards in hand in case it’s Urtica Cipher.',
+        { 0: target.label, 1: ambushDamage(target) })
+    const unguarded = v.servers.find(s => !s.ice.length && (s.id === 'hq' || s.id === 'rd' || ambushDamage(s)) &&
+      v.actions.some(a => a.kind === 'run' && a.server === s.id))
+    if (unguarded)
+      return t('{0} has no ice. What could you find there for just 1 click?', { 0: unguarded.label })
+    return 'Pick a server. Which ice can stop you? Check your breakers and credits before you run.'
   }
   const open = targets.find((s) => !s.ice.length)
   switch (mission) {
@@ -181,7 +226,7 @@ export function coach(v: View): string | undefined {
       return 'Select Archives to run it. Getting inside counts even if the discard pile is empty.'
     case 'terms':
       if (second)
-        return 'You got into R&D this turn. Draw or earn credits before you try again next turn.'
+        return prepareNextRun
       if (!open && !installed('unity')) {
         if (canInstall('unity')) return 'Install Unity. It can break code gates such as Whitespace.'
         if (inHand('unity')) return 'Gain credits to install Unity for 3. Save 2 more for Whitespace.'
@@ -189,15 +234,15 @@ export function coach(v: View): string | undefined {
       }
       if (canInstall('conduit') && player.credits >= 6 && player.clicks >= 2)
         return 'Install Conduit for 4 credits, then use it to run R&D. Keep 2 credits for Unity.'
+      if (count === 1 && player.clicks === 4 && !player.credits && installed('conduit') &&
+          targets.some(s => s.ice.some(f => f.id === 'whitespace')))
+        return 'How will you get into R&D again? You have 4 clicks and no credits. Budget 2 credits for Unity and 1 click for the run.'
       if (!open && player.credits < 2)
         return 'Gain 1 credit per click. You need 2 for Unity to break Whitespace.'
-      const conduit = v.rig.find(f => f.id === 'conduit')
-      if (conduit) {
-        const counters = conduit.counters?.virus ?? 0
-        return 'Select Conduit in your rig to run R&D. X is ' + counters +
-          ' now. At breach, access the top card plus ' + counters + ' more. You keep the counters.'
-      }
-      return 'Select R&D to run it. One breach per round counts, even without Conduit.'
+      const counters = v.rig.find(f => f.id === 'conduit')?.counters?.virus
+      if (counters)
+        return t('Run with Conduit to see {0} cards. A regular run on R&D shows you just the top card.', { 0: counters + 1 })
+      return basicRun
     case 'license':
       if (player.tags) return 'Keep a click for each tag. Earn 2 credits to remove one.'
       if (!second && player.points >= 2)
@@ -208,9 +253,9 @@ export function coach(v: View): string | undefined {
     case 'line': {
       const remote = v.servers.find(s => s.root.some(f => f.id && cards[f.id].type === 'agenda'))
       if (!remote) return 'Install an agenda from HQ in a remote protected by ice. Score there to win.'
-      if (!remote.ice.length) return 'Install ice in front of ' + remote.label + ' before you score. To finish this goal, the agenda needs ice in front of it when you score.'
+      if (!remote.ice.length) return t('Install ice in front of {0} before you score. To finish this goal, the agenda needs ice in front of it when you score.', { 0: remote.label })
       if (!player.credits) return 'Gain credits. Each advancement costs 1 click and 1 credit.'
-      return 'Select the agenda in ' + remote.label + ' to advance it. Keep enough credits to rez your ice.'
+      return t('Select the agenda in {0} to advance it. Keep enough credits to rez your ice.', { 0: remote.label })
     }
     case 'clinic':
     case 'vault': {

@@ -11,27 +11,27 @@ export const firstRun: Lesson = {
   seed: 'theft-27',
   openHands: true,
   steps: [
-    ...openingHand,
-    spotlight('hand', runner(
-      'Where are the points?',
-      'As the Runner, you earn points by stealing the Corp’s projects, called agendas. You can peek at Corp hand to see one. Choose Keep hand. The Corp goes first.',
-      'keep',
-    )),
-    ...watch('The Corp is saving up. Its hand is still unguarded.',
-      corp('credit'), corp('credit'), corp('credit'), corp('end-turn'), corp('select', 'public_trail')),
-    reveal(['hq', 'clicks'], spotlight('clicks', runner(
+    ...[
+      ...openingHand,
+      runner('Where are the points?',
+        'As the Runner, you earn points by stealing the Corp’s projects, called agendas. You can peek at Corp hand to see one. Choose Keep hand. The Corp goes first.',
+        'keep'),
+      ...watch('The Corp is saving up. Its hand is still unguarded.',
+        corp('credit'), corp('credit'), corp('credit'), corp('end-turn'), corp('select', 'public_trail')),
+    ].map(step => ({ ...step, prelude: true })),
+    reveal(['hq', 'clicks'], spotlight('clicks', read({ card: 'offworld_office', part: 'agenda' }, runner(
       'Attack the Corp’s hand',
-      'Each lit diamond is one action, called a click. You get 4 each turn. Spend 1 to attack HQ, the server for the Corp’s hand. This attack is called a run.',
+      'HQ is the Corp’s hand. Here’s a peek at an agenda hidden there. Attacking HQ is called a run. It costs 1 of your 4 actions, or clicks.',
       'run', undefined, 'hq',
-    ))),
+    )))),
     runner(
       'The way is open',
-      'Nothing guards HQ. Choose Approach HQ to get in. You’ll see one card at random. That’s called accessing a card. Peeking here doesn’t let you pick.',
+      'HQ is unguarded. Approach HQ to see one random card from the Corp’s hand. Looking at a card this way is called access.',
       approach('hq'),
     ),
     spotlight('points', read({ card: 'offworld_office', part: 'points' }, runner(
       'You found an agenda',
-      'Steal Offworld Office for the 2 points shown on the left. Then the Corp can’t score it.',
+      'This time you found Offworld Office. Steal it for 2 points. The Corp can’t score it now.',
       access('offworld_office', 'steal'),
     ))),
   ],
@@ -68,7 +68,7 @@ export const runnerIntro: Lesson = {
     )),
     runner(
       'Look for a way through',
-      'In the action panel, tap Draw 1. Spend 1 click to take the top card of your deck.',
+      'That run cost you 1 click and the Corp 3 credits. Now you know it’s a barrier. Draw a card to look for a way through.',
       'draw',
     ),
     read({ card: 'cleaver', part: 'install' }, runner(
@@ -111,11 +111,14 @@ export const runnerIntro: Lesson = {
       'run', undefined, 'archives',
     ),
     ...approachIce,
-    runner(
-      'Another copy of Palisade',
-      'Cleaver is still in your rig. Spend your last credit to break this Palisade too.',
-      'dynamic-ability', 'cleaver',
-    ),
+    {
+      ...runner(
+        'Another copy of Palisade',
+        'You’ve beaten this barrier before. How can you get past it with 1 credit?',
+        'dynamic-ability', 'cleaver',
+      ),
+      practice: true,
+    },
     runner(
       'Search the discard pile',
       'HQ shows one random card. Approach Archives to see every discard.',
@@ -135,7 +138,7 @@ export const runnerTerms: Lesson = {
     corp('keep'),
     runner(
       'Where else can you steal agendas?',
-      'Steal from R&D before the Corp draws. Ice already guards it. Keep your hand and get in on 3 different turns.',
+      'R&D is the Corp’s deck. Keep this hand and get into R&D on 3 different turns. You don’t have to find an agenda.',
       'keep',
     ),
     corp('play', 'hedge_fund'),
@@ -182,39 +185,23 @@ export const runnerTerms: Lesson = {
       'Seamless Launch is a one-use operation. Leave it on top. Now you know what the Corp will draw.',
       access('seamless_launch', 'leave'),
     ),
-    read({ card: 'conduit', part: 'counter' }, runner(
-      'Take your first counter',
-      '“May” means you choose. Say Yes to take a free virus counter for your next run.',
-      accept('conduit'),
-    )),
+    {
+      ...read({ card: 'conduit', part: 'counter' }, runner(
+        'Want to see more cards?',
+        'You can put a free virus counter on Conduit. Each counter lets you see one more card when you run R&D with Conduit.',
+        accept('conduit'),
+      )),
+      practice: true,
+      alternatives: a => a.answer === false,
+    },
     runner(
       'One breach down, two to go',
-      'Choose End turn. You keep your programs, the counter and any unspent credits. You’ll get 4 fresh clicks next turn.',
+      'End your turn. You’ll plan the next one yourself. Get into R&D on two more turns. Seeing extra cards still counts as one visit.',
       'end-turn',
     ),
     corp('play', 'superconducting_hub', 'remote1'),
     corp('credit'),
     corp('credit'),
     corp('end-turn'),
-    spotlight('hand', runner(
-      'Draw from your stack',
-      'The Corp drew the card you saw. Runners get no free draw. Spend 1 click to draw from your deck, the stack.',
-      'draw',
-    )),
-    spotlight('turn', runner(
-      'Earn a credit',
-      'You need 2 credits to break Whitespace again. Tap Gain 1 to spend a click and earn the first.',
-      'credit',
-    )),
-    read({ card: 'conduit', part: 'extra' }, runner(
-      'Plan for two cards',
-      'Each counter lets Conduit show 1 extra card. You keep the counter. Earn 1 more credit for Unity.',
-      'credit',
-    )),
-    read({ card: 'conduit', part: 'run' }, runner(
-      'This time, select Conduit',
-      'The clock means 1 click. Run with Conduit to see 2 cards. You choose from here. Take a counter to see 3 next turn.',
-      'ability', 'conduit',
-    )),
   ],
 }

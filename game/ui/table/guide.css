@@ -224,6 +224,23 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   color: var(--guide);
   font: 1.13rem/1.17 cond;
 }
+.guided button.guideHint {
+  justify-content: flex-start;
+  text-align: start;
+  padding: 5px 0;
+  min-height: 32px;
+  white-space: normal;
+  &:is(:hover, :focus-visible) span { text-decoration: underline; }
+}
+.lessonFacedown {
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  margin-block: 8px;
+  .cardback { position: relative; width: 40px; height: 56px; }
+  .cardback:last-child { width: 56px; height: 40px; }
+  .cardback:last-child svg { transform: rotate(-90deg); }
+}
 .guideHint .glyph {
   align-self: flex-start;
   margin-top: .09em;
@@ -484,22 +501,26 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
   &:not([data-intro-board~=hq]) .hand { margin-bottom: 0; }
 }
 .tablePage:has([data-intro-board]) .boardJumps { display: none; }
+/* In WebKit the auto row can collapse when the first breaker appears. */
+@media (min-width: 1081px) and (orientation: landscape) {
+  .tablePage .table[data-intro-board] .arena .rig { min-height: calc(var(--h) + 22px); }
+}
 @media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
   .tablePage .table[data-intro-board] {
-    /* Size the mat for the whole opening fan. Six cards at the usual
-       overlap, including the tilted edges, fit in four card heights.
-       Keep the lesson nearby on ultrawides and the grid steady on draws. */
-    --fan-width: max(800px, 4 * var(--hand-max));
-    grid-template-columns: minmax(0, var(--fan-width)) clamp(340px, 31%, 420px);
-    grid-template-rows: auto minmax(0, 1fr);
-    justify-content: center;
-    column-gap: min(1.6vw, 28px);
-    .players { flex-direction: row; gap: 10px; width: min(100%, 920px); justify-self: center; }
-    .pilot { flex: 1; padding: 8px 16px; }
-    .desk { grid-area: 1 / 2 / -1; }
+    /* Keep the scores in the same rail when lesson 4 reveals the full board. */
+    grid-template-columns: clamp(188px, 18vw, 265px) minmax(0, 1fr) clamp(306px, 25vw, 390px);
+    .players { justify-content: space-between; }
+    .players .pilot {
+      grid-template-columns: 1fr;
+      row-gap: 8px;
+      padding: 14px;
+    }
+    .pilot .money { grid-area: 3 / 1; }
+    .pilot .clicks { grid-area: 4 / 1; }
+    .pilot :is(.money, .clicks) { justify-self: start; }
     /* Keep the fan the same size when the first program lands. Give
        the server the space the rig will eventually occupy. */
-    .arena { grid-area: 2 / 1; container-type: size; }
+    .arena { container-type: size; }
     .rig { container-type: normal; --h: min(17cqh, 148px); }
     .hand { height: min(var(--hand-space), calc(30cqh + 2.4vh)); }
     .serverrow { --min-ice: 58px; }
@@ -561,6 +582,7 @@ button:has(> .openHandValue) img { outline: 2px solid #92cdff; }
    is left. Keep the fan across the full width even on the shortest mats. */
 @media (max-width: 1080px), (max-height: 650px), (orientation: portrait),
        (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2) {
+  .tablePage .table[data-intro-board] .objectiveTrack { display: none; }
   .tablePage .table[data-intro-board] .arena { container: intro / size; }
   .tablePage .table[data-intro-board~=hq] .arena {
     display: grid;

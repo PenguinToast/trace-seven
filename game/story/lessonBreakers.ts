@@ -1,7 +1,9 @@
 import type { Lesson } from './lessons.ts'
+import type { View } from '../types.ts'
 import { access, approach, read, spotlight, stepsFor } from './lessonSteps.ts'
 
 const { teach: runner, opponent: corp } = stepsFor('runner')
+const titheLines = (v: View) => v.servers.find(s => s.id === 'archives')?.ice.find(f => f.uid === v.run?.ice)?.subs
 
 // Both copies of Unity and Carmen are in the grip by the first discard.
 // Any pair that leaves one of each leads to the same two-ice run.
@@ -11,7 +13,7 @@ export const runnerBreakers: Lesson = {
     corp('keep'),
     spotlight('hand', runner(
       'No more peeking',
-      'Hands are private now. Keep this hand for all three types of breakers. Run HQ, then Archives. Ice already guards Archives.',
+      'Keep this hand. First you’ll choose which programs to save. Then get into HQ and Archives, even if you find no agendas.',
       'keep',
     )),
     corp('play', 'hedge_fund'),
@@ -24,25 +26,25 @@ export const runnerBreakers: Lesson = {
       'Archives has two pieces of ice now. Fund your breakers with Sure Gamble, a one-use event.',
       'play', 'sure_gamble',
     )),
-    runner(
+    read({ card: 'cleaver', part: 'install' }, runner(
       'Fracters break barriers',
-      'Look under the art on Cleaver. “Fracter” means it can break the subroutines on barriers like Palisade. Install Cleaver.',
+      'You’ve used Cleaver before. The word “Fracter” tells you it breaks barriers. Install it now.',
       'play', 'cleaver',
-    ),
+    )),
     runner(
-      'Decoders break code gates',
-      'Save Unity for code gates like Whitespace. Cleaver can’t break them. Draw 1 for more options.',
+      'Draw a card',
+      'You can keep 5 cards at the end of your turn. Draw 1 now to give yourself more choices.',
       'draw',
     ),
-    read({ card: 'carmen', part: 'type' }, runner(
-      'Killers break sentries',
-      'Keep Carmen. Play VRcation on your last click to draw 4 cards. You’ll have no click left to lose.',
+    runner(
+      'Draw 4 more cards',
+      'VRcation makes you lose a click after you draw. Play it on your last click and you have none left to lose.',
       'play', 'vrcation',
-    )),
+    ),
     {
       ...runner(
         'Choose 2 cards to discard',
-        'Save one Carmen and one Unity. You have no more in your deck. Discard 2 cards to your heap to end the turn.',
+        'Keep a Carmen for sentries and a Unity for code gates. You have two of each. Which 2 cards can you spare?',
         'end-turn',
       ),
       keep: ['unity', 'carmen'],
@@ -66,11 +68,11 @@ export const runnerBreakers: Lesson = {
       'Trashing this asset costs 3 credits. Save them for Carmen and leave it in HQ.',
       access('regolith_mining_license', 'leave'),
     ),
-    runner(
-      'Install Carmen',
-      'The discount lasts for the rest of this turn. Install Carmen for 3 credits now so you can use it on the next run.',
+    read({ card: 'carmen', part: 'type' }, runner(
+      'Killers break sentries',
+      'Carmen is a killer, so it can break sentries. Thanks to your run on HQ, you can install it for just 3 credits.',
       'play', 'carmen',
-    ),
+    )),
     runner(
       'Budget for both pieces of ice',
       'Installing a breaker is only the first cost. Using it can cost more. Gain 1 credit to bring 3 on the run.',
@@ -82,25 +84,46 @@ export const runnerBreakers: Lesson = {
       'run', undefined, 'archives',
     ),
     corp('rez', 'tithe'),
-    read({ card: 'carmen', part: 'break' }, runner(
-      'Sentry · Carmen',
-      'Tithe’s damage trashes a random card. Use Break all for 2 credits to stop both lines.',
-      'dynamic-ability', 'carmen',
-    )),
-    runner(
-      'Was it worth breaking both?',
-      'Neither line ends the run. Breaking only the damage line saves 1 credit. Approach the next ice.',
-      approach('archives'),
-    ),
+    {
+      ...runner(
+        'Which lines will you break?',
+        'Tithe can cost you a random card and give the Corp 1 credit. Pay 1 credit per line you want to stop. There’s more ice ahead.',
+        'dynamic-ability', 'carmen',
+      ),
+      practice: true,
+      alternatives: a => a.kind === 'continue' || (a.id === 'carmen' && !!a.breakQuote),
+      feedback: { cleaver: 'Cleaver breaks barriers. Tithe is a sentry. Look for a program that breaks sentry subroutines.' },
+      explain: v => titheLines(v)?.some(s => s.broken) ? {
+        title: 'One line left',
+        text: 'Spend 1 more credit to break the last line, or let it fire.',
+      } : undefined,
+    },
+    {
+      ...runner(
+        'You got past Tithe',
+        'You spent 2 credits to keep your cards and deny the Corp a credit. Neither line could end the run.',
+        approach('archives'),
+      ),
+      explain: v => {
+        const [damage, credit] = titheLines(v) ?? []
+        if (damage?.fired) return { text: credit?.fired
+          ? 'You lost a random card and the Corp gained 1 credit. You still have all 3 credits.'
+          : 'You lost a random card but kept the Corp from gaining a credit. You have 2 credits left.' }
+        if (credit?.fired) return { text: 'You kept your cards and let the Corp gain 1 credit. You have 2 credits left.' }
+      },
+    },
     corp('rez', 'palisade'),
+    {
+      ...runner(
+        'Barrier · Cleaver',
+        'This barrier can end the run. Spend 1 credit to break it with Cleaver.',
+        'dynamic-ability', 'cleaver',
+      ),
+      feedback: { carmen: 'Carmen breaks sentries. Palisade is a barrier. Try your other breaker.' },
+    },
     runner(
-      'Barrier · Cleaver',
-      'This time the line says “End the run.” Cleaver has enough strength. Use Break all for your last credit to get past Palisade.',
-      'dynamic-ability', 'cleaver',
-    ),
-    runner(
-      'Keep a way past each type',
-      'You still have Unity for code gates. Check for spare breakers before discarding. Approach Archives to win.',
+      'Two defenses, one run',
+      'You got past a sentry and a barrier on the same run. Approach Archives to finish the lesson.',
       approach('archives'),
     ),
   ],

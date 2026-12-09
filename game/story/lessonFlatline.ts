@@ -30,7 +30,7 @@ export const corpFlatline: Lesson = {
     ),
     spotlight('runnerHand', corp(
       'How many cards can they lose?',
-      'The Runner’s hand, or grip, holds 5 cards. They’d survive 4 damage for now. Choose End turn and watch how many they play.',
+      'The Runner has 5 cards. End of the Line deals 4 damage. End your turn and watch their hand. When would 4 damage be enough?',
       'end-turn',
     )),
     runner('play', 'sure_gamble'),
@@ -39,7 +39,7 @@ export const corpFlatline: Lesson = {
     runner('run', undefined, 'hq'),
     spotlight('runnerHand', corp(
       'Their last click was a risk',
-      'They have 3 cards and no clicks to clear a tag. Rez Ping for 2 credits to tag them immediately.',
+      'They’re down to 3 cards. Rez Ping for 2 credits. It tags them right away, and they have no clicks left to clear the tag.',
       'rez', 'ping',
     )),
     spotlight('tags', corp(

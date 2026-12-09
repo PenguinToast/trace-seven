@@ -406,6 +406,15 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const game = deal(m)
     const frame = await add(m, game, { kind: 'opening' })
     observations?.push(metrics => metrics.started(m, frame.corp))
+    // Deal the first exercise at the Runner’s turn. Record the setup through
+    // the normal move path so replay, rewind and older saves share a timeline.
+    for (const step of guidedLesson(m)?.steps ?? []) {
+      if (!step.prelude) break
+      const side = game.actingSeat
+      const action = step.pick(game.project(side))
+      if (!action) throw Error('Invalid lesson opening')
+      await move(m, side, action.key)
+    }
     return m
   }
   function checkTarget(m: Match, to: number, by: Side) {
@@ -427,7 +436,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
     delete m.pendingTiming
     delete m.nextAction
-    if (m.lesson) m.lessonPos = (await timeline(m)).length - 1
+    if (m.lesson) {
+      m.lessonRepeats = m.lessonRepeats?.filter(rev => rev <= to)
+      m.lessonPos = (await timeline(m)).length - 1 - (m.lessonRepeats?.length ?? 0)
+    }
     delete m.replayLinks
     delete m.rewind
     if (!m.room) {
@@ -597,6 +609,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const pos = m.lessonPos ?? 0
       const guided = key !== 'concede' && guidedLesson(m)
       const step = guided ? lessonStep(m, before) : undefined
+      if (step?.alternatives?.includes(key) && before.actions.some(a => a.key === key && a.breakQuote))
+        check(!!plan.breakPlan, 'Select subroutines to break')
       if (step?.key === key && step.keep) check(
         plan.discards && !missingKeeps(before[s].hand, plan.discards, step.keep).length,
         'Keep at least one of each breaker named in this lesson',
@@ -614,8 +628,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       delete m.pendingTiming
       trackAdaptive(m, before, key, plan, game.active, game.winCondition)
       if (guided) {
-        if (key === step?.key) m.lessonPos = pos + 1
-        else m.unguided = true
+        if (key !== step?.key && !step?.alternatives?.includes(key)) m.unguided = true
+        else if (step?.practice && plan.breakPlan && game.run?.phase === 'encounter-ice')
+          (m.lessonRepeats ??= []).push(m.revision + 1)
+        else m.lessonPos = pos + 1
       }
       m.revision++
       // Reuse only the actual parent's checkpoint, following at most one

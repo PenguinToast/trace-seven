@@ -40,7 +40,7 @@ export const course: Exercise[] = [
     key: 'runnerBreakers', side: 'runner',
     setup: { mission: 'receipt', deck: 'boosted-runner', enemyDeck: 'boosted-corp' },
     name: 'Match breakers to ice',
-    learns: 'Hands are private now. Keep a way past each kind of ice, then use two breakers on one run.',
+    learns: 'Hands are private now. Choose which programs to keep and which ice effects to stop.',
   },
   {
     key: 'runnerTerms', side: 'runner', chapter: 2,
