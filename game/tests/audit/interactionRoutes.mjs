@@ -11,6 +11,7 @@ import { canBreak } from '../../engine/breakPlan.ts'
 import { supported } from '../../registry.ts'
 import { privateBoard } from '../../server/model.ts'
 import { board, cardChoices, discardPrompt, panelActions } from '../../ui/table/board.ts'
+import { basicOffers } from '../../ui/table/basicOffers.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { choiceLabels } from '../../ui/table/choiceLabels.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
@@ -50,6 +51,11 @@ function routes(v) {
     }
   }
   const menu = board(v, actions)
+  if (menu.emptyPurge) add(menu.emptyPurge, 'match')
+  if (v.phase === 'action' && !v.run && !v.prompt) {
+    const { credit, draw, third } = basicOffers(v, menu.primary)
+    for (const a of [credit, draw, third]) if (a) add(a, 'basic')
+  }
   const offers = actions.filter(a => a.breakQuote)
   const panel = panelActions(v, [...menu.primary, ...menu.extra], {
     automaticPicks: picks?.automatic, breakOffers: offers.length,

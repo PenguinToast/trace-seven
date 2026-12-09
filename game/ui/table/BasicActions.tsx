@@ -1,0 +1,75 @@
+import { useRef, type MouseEvent, type ReactNode } from 'react'
+import type { Action } from '../../types.ts'
+import { StatGlyph } from '../cards/CardTokens.tsx'
+import { useLanguage } from '../i18n/language.tsx'
+import { Icon } from '../icons.tsx'
+import type { basicOffers } from './basicOffers.ts'
+import type { BoardControls } from './useTableControls.ts'
+import type { TableShortcuts } from './useTableShortcuts.ts'
+
+type Props = {
+  board: BoardControls
+  keyboard: TableShortcuts
+  offers: ReturnType<typeof basicOffers>
+  labels: (action: Action) => { label: string; spoken: string }
+}
+
+export function BasicActions({ board, keyboard, offers, labels }: Props) {
+  const { t, quantity, text } = useLanguage()
+  const { v, disabled, control, pressed } = board
+  const { credit, draw, third, count, showThird } = offers
+  const runner = v.side === 'runner'
+  const own = v[v.side]
+  const run = !!v.run
+  const totalsOnly = run || (!credit && !draw && !third)
+  const bonus = runner ? v.run?.credits ?? 0 : 0
+  const last = useRef<{ kind: string; x: number; y: number; at: number } | undefined>(undefined)
+  function activate(e: MouseEvent, a: Action) {
+    const previous = last.current
+    // Closing the third column can move Draw under the pointer. Some
+    // browsers restart the click count when the target changes.
+    if (e.detail && previous?.kind !== a.kind && (e.detail > 1 ||
+        (previous && e.timeStamp - previous.at < 350 &&
+          Math.hypot(e.clientX - previous.x, e.clientY - previous.y) < 12))) return
+    last.current = e.detail ? { kind: a.kind, x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
+    pressed(a.key)
+  }
+  function cell(kind: 'credit' | 'draw' | 'remove-tag' | 'purge', a: Action | undefined,
+    value: ReactNode, description: string, label: ReactNode, over = false) {
+    return (
+      <button className="basicCell" data-kind={run ? undefined : kind} disabled={!a || disabled}
+        {...control(a)} {...keyboard.button(a && (kind === 'credit' || kind === 'draw') ? kind : undefined)}
+        title={description} aria-label={a ? text(labels(a).spoken) : description} aria-description={a ? description : undefined}
+        onClick={a ? e => activate(e, a) : undefined}>
+        <span className="basicValue" data-over={over || undefined}>{value}</span>
+        {!totalsOnly && <span className="basicLabel">{label}</span>}
+      </button>
+    )
+  }
+  const pool = text(own.credits + '₡') + (bonus ? ' + ' + t('Run credits') + ' ' + bonus : '')
+  const hand = t(runner ? 'Grip' : 'HQ') + ' · ' + quantity(own.hand.length, 'card') + ' · ' + t('Limit') + ' ' + own.handSize
+  return (
+    <div className={run ? 'basicActions runTotals' : 'basicActions'} data-side={v.side} data-totals={totalsOnly || undefined}>
+      <div className="basicPair" data-resource="credits">
+        {cell('credit', credit, <>
+          <span className="creditPool">{own.credits}₡</span>
+          {runner && <span className="runSlot">
+            {!!bonus && <span className="runPass" data-resource="runCredits"><b>{bonus}₡</b></span>}
+          </span>}
+        </>, pool, t('Gain {0}', { 0: 1 }))}
+      </div>
+      <div className="basicPair" data-resource="hand">
+        {cell('draw', draw, <>
+          <Icon name="hand" />{own.hand.length}<small>/<span className="handLimit"><span>{own.handSize}</span></span></small>
+        </>, hand, draw ? labels(draw).label : t('Draw'), own.hand.length > own.handSize)}
+      </div>
+      <div className="basicPair" data-resource={runner ? 'tags' : 'virus'} data-collapsed={!showThird || undefined} inert={!showThird}>
+        {showThird && (runner
+          ? cell('remove-tag', third, <><Icon name="tags" />{count}</>, t('Tags') + ' · ' + count,
+            t('−1 tag') + ' · ' + (third?.creditCost ?? 2) + '₡')
+          : cell('purge', third, <><StatGlyph kind="virus" />{count}</>, t('Virus counters') + ' · ' + count,
+            <>{t('Purge')} · {third?.clickCost ?? 3}<Icon name="diamond" /></>))}
+      </div>
+    </div>
+  )
+}

@@ -10903,5 +10903,8 @@
   "A tidier table and deck picker": "盤面とデッキ選択が見やすく",
   "Drag a Runner card and the others move aside to show where it will land.": "ランナーのカードをドラッグすると、ほかのカードが移動して、カードの入る位置がわかります。",
   "Compare icebreakers and their costs side by side during encounters.": "アイスとの遭遇中に、アイスブレイカーの名前とコストを並べて比較できます。",
-  "See more decks at once on your phone. Tap a deck name for details.": "スマホで一度に表示できるデッキが増えました。デッキ名をタップすると詳細を確認できます。"
+  "See more decks at once on your phone. Tap a deck name for details.": "スマホで一度に表示できるデッキが増えました。デッキ名をタップすると詳細を確認できます。",
+  "Basic actions beside your totals": "数字をタップして基本アクションを実行",
+  "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "アクションパネルでクレジット数をタップすると1クレジットを得て、手札の枚数をタップするとカードを引きます。どちらもラン中に確認できます。",
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "タグの数をタップするとタグを1個取り除き、ウイルスカウンターの数をタップするとパージします。効果のないパージは「対戦」メニューから実行できます。"
 }

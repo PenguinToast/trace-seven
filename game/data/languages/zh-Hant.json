@@ -10922,5 +10922,8 @@
   "A tidier table and deck picker": "更清楚的桌面與牌組清單",
   "Drag a Runner card and the others move aside to show where it will land.": "拖曳潛襲者的卡牌時，其他卡牌會讓開，顯示這張牌將放置的位置。",
   "Compare icebreakers and their costs side by side during encounters.": "遭遇防火牆時，可以並排比較各個解冰程式及其費用。",
-  "See more decks at once on your phone. Tap a deck name for details.": "手機上可以同時看到更多牌組。點選牌組名稱即可查看詳細資訊。"
+  "See more decks at once on your phone. Tap a deck name for details.": "手機上可以同時看到更多牌組。點選牌組名稱即可查看詳細資訊。",
+  "Basic actions beside your totals": "點選數字執行基本行動",
+  "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "在行動面板中，點選信用點數可獲得1信用點，點選手牌數可抽牌。潛襲期間也能看到這兩個數字。",
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "點選鎖定標記數可移除1枚鎖定標記，點選病毒指示物數可清除病毒。若清除病毒不會產生效果，仍可在「對局」選單中執行。"
 }

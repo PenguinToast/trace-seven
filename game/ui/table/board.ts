@@ -142,6 +142,7 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
   const plays = new Map<string, Action[]>()
   const primary: Action[] = [],
     extra: Action[] = []
+  let emptyPurge: Action | undefined
   for (const a of actions) {
     // Card affordances need all visible actions on this copy, including
     // installs routed to a server and actions shown in the panel.
@@ -161,6 +162,9 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
       if (a.card === chosen.uid) primary.push(a)
     } else if (onCard) {
       cards.set(a, face)
+    } else if (!guided && a.kind === 'purge' && a.emptyPurge) {
+      // Match still lets the Corp deliberately spend three clicks.
+      emptyPurge = a
     } else if (a.secondary) {
       extra.push(a)
     } else {
@@ -168,7 +172,7 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
       primary.push(a)
     }
   }
-  return { targets, cards, plays, piles, primary, extra }
+  return { targets, cards, plays, piles, primary, extra, emptyPurge }
 }
 
 export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick

@@ -10869,5 +10869,8 @@
   "A tidier table and deck picker": "Une table et un choix de decks plus lisibles",
   "Drag a Runner card and the others move aside to show where it will land.": "Quand vous faites glisser une carte du Runner, les autres s’écartent pour montrer son futur emplacement.",
   "Compare icebreakers and their costs side by side during encounters.": "Lors d’une rencontre, comparez les brise-glace et leurs coûts d’un coup d’œil.",
-  "See more decks at once on your phone. Tap a deck name for details.": "Sur téléphone, vous voyez plus de decks à la fois. Touchez le nom d’un deck pour en voir les détails."
+  "See more decks at once on your phone. Tap a deck name for details.": "Sur téléphone, vous voyez plus de decks à la fois. Touchez le nom d’un deck pour en voir les détails.",
+  "Basic actions beside your totals": "Actions de base sur les compteurs",
+  "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "Dans le panneau des actions, touchez vos crédits pour en gagner un ou le nombre de cartes en main pour piocher. Les deux valeurs restent visibles pendant les piratages.",
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Touchez le nombre de tags pour en retirer un ou celui des pions Virus pour les purger. Les purges sans effet restent disponibles dans le menu Partie."
 }

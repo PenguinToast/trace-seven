@@ -2,8 +2,74 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { abilityLabel, abilityMessage, board, cardChoices, corpShortcut, hostDrop, playDrop } from '../../ui/table/board.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
-import { fixture, add, agenda, install, start, step, live } from '../rulings/corpRulingsHelpers.ts'
+import { basicOffers } from '../../ui/table/basicOffers.ts'
+import { fixture, add, agenda, install, start, step, live, scored } from '../rulings/corpRulingsHelpers.ts'
 import { recommend } from '../../ai.ts'
+
+test('A tag stays visible until removed, even when the Runner cannot afford to clear it', () => {
+  const g = fixture()
+  g.active = 'runner'
+  g.runner.tags = g.runner.credits = 1
+  g.runner.deck.length = 0
+  start(g)
+  const offers = () => {
+    const v = g.project('runner')
+    return basicOffers(v, board(v, v.actions).primary)
+  }
+  const poor = offers()
+  assert.equal(poor.showThird, true)
+  assert.equal(poor.count, 1)
+  assert.equal(poor.third, undefined)
+  assert.equal(poor.draw, undefined)
+  g.apply('runner', poor.credit!.key)
+  const remove = offers().third!
+  assert.equal(remove.kind, 'remove-tag')
+  assert.equal(remove.creditCost, 2)
+  g.apply('runner', remove.key)
+  assert.equal(g.runner.credits, 0)
+  assert.equal(offers().showThird, false)
+})
+
+test('Purge counts installed viruses on ice and its trojan but excludes cards held out of play', () => {
+  const g = fixture()
+  const ice = install(g, 'palisade', 'hq')
+  ice.counters.virus = 2
+  const bot = install(g, 'botulus')
+  bot.counters.virus = 3
+  const madani = install(g, 'madani')
+  const held = add(g, 'leech')
+  g.host(madani, held)
+  held.counters.virus = 4
+  start(g)
+  const v = g.project('corp')
+  const { count, third } = basicOffers(v, board(v, v.actions).primary)
+  assert.equal(count, 5)
+  assert.equal(third?.kind, 'purge')
+  g.apply('corp', third.key)
+  assert.equal(ice.counters.virus + bot.counters.virus, 0)
+  assert.equal(held.counters.virus, 4)
+})
+
+test('Only a purge with no effect moves to Match, and a lesson can still teach it directly', () => {
+  for (const trigger of [false, true]) {
+    const g = fixture()
+    if (trigger) scored(g, 'cyberdex_sandbox')
+    start(g)
+    const v = g.project('corp')
+    const purge = v.actions.find(a => a.kind === 'purge')!
+    const menu = board(v, v.actions)
+    const offers = basicOffers(v, menu.primary)
+    assert.equal(offers.count, 0)
+    assert.equal(offers.showThird, trigger)
+    assert.equal(offers.third, trigger ? purge : undefined)
+    assert.equal(menu.emptyPurge, trigger ? undefined : purge)
+    assert.ok(!menu.extra.includes(purge))
+    assert.ok(board(v, [purge], undefined, true).primary.includes(purge))
+    g.apply('corp', (offers.third ?? menu.emptyPurge)!.key)
+    assert.equal(g.corp.clicks, 0)
+    assert.equal(g.corp.credits, v.corp.credits + (trigger ? 4 : 0))
+  }
+})
 
 test('A zero-damage operation needs an explicit choice from the card panel', () => {
   const g = fixture(), op = add(g, 'neurospike')

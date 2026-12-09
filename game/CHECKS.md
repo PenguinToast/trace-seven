@@ -31,6 +31,19 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Basic actions and click feedback · December 8, 2026
+
+Compared full player panels against pile shortcuts in seven game states across the 68 emulated layouts above. Keeping the original stats gave the playmat one extra CSS pixel of height in 51 layouts and left it unchanged in 17. No layout lost width or needed more scrolling. The larger player cards on desktop fit inside the existing sidebar.
+
+- Exercised gaining credits, drawing (including bonus draws), clearing a tag, purging, shortcuts, inspection and runs from both seats. Checked insufficient credits and clicks, an empty deck, an oversized hand, a purge that triggers at zero and a purge with no effect in Match. Rechecked the lower pane on horizontal folds and measured the safe areas in the full app shell.
+- All 68 Chromium and WebKit layouts passed with both normal and reduced motion. Rapid spends, refunds, turn refresh and a three-click purge updated both sets of diamonds together. Each effect had only one receipt and transfer. Starting a run spent one click. Returning to the action row did not repeat the spend.
+- With the original player panels restored, all 68 layouts passed a second walkthrough. Both players could inspect the hand, deck and discard without spending a click. Actions and a full Propeller break kept both sets of counts in sync. The run readouts were inert.
+- Repeated taps at the old tag position never drew an unwanted card in Chromium or WebKit on a small phone, a landscape phone or a desktop. The row animated with normal motion and settled immediately with reduced motion.
+- Selected and cleared a subroutine, used Leech, broke with Revolver and continued at 568×320, 667×375, 812×320 and both 594px Duo heights. Also checked Chromium at 667×320 with safe areas. All 11 layouts fit the two-subroutine encounter including Continue. Longer decisions can still scroll.
+- Checked all 13 languages in four states at 320×568, 568×320, 768×1024 and 1440×900. The basic buttons and readouts fit all 208 cases including a large balance with extra run credits.
+
+The shared checkout passed 2,541 of 2,542 tests on the first run with the gameplay audit enabled. One rewind returned different action keys. That test passed in isolation and again with all 12 recording tests. All 58 focused board and shortcut tests passed after restoring the full panels. Release history and all 12 translation packs passed. A build read a language pack mid-edit and passed on retry. The restarted server served the new scripts and styles byte for byte. No physical devices were tested.
+
 ## Live rig reordering, encounter controls and deck picker · December 8, 2026
 
 All walkthroughs passed the 68 emulated layouts above, including all ten Duo sizes, short landscape, both hinge directions, safe areas and mixed input. Chromium used touch drags on touch layouts. WebKit used taps and mouse drags. No physical devices were tested.

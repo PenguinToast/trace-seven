@@ -203,7 +203,7 @@ Full information reveals secrets to anyone who has the link, or to every lobby v
 
 ### Controls and timing
 
-**Basic actions.** The totals directly above the credit and draw buttons show your credit pool, memory used and available capacity as Runner, current hand size and limit, and remaining clicks. The player panels still have the full breakdown. On a short screen, **Hand** or **Servers** jumps to the part of the board out of view.
+**Basic actions.** On your turn, use the action panel to gain a credit or draw cards. The buttons show your credit balance and your hand count. The second number beside the hand icon is your limit. If you have tags, the third button shows how many you have and what it costs to remove one. Filled diamonds above the buttons show your remaining clicks. During a run, the balances stay visible beside the decision as a compact readout. A mint ticket shows any extra run credits. Both player panels keep their full stats, including memory and bad publicity. On a short screen, **Hand** or **Servers** jumps to the part of the board out of view.
 
 Open **Timing → How timing works** to review when play pauses. The [interface copy review](UX_COPY_AUDIT.md) covers other places where explanations moved behind a control.
 
@@ -229,7 +229,7 @@ A shortcut can choose the first destination immediately after playing. Extra fee
 
 On a small screen, **Menu** in the match controls replaces the top bar and **Match** button. It includes navigation, connection status, settings, the field guide and match controls. Replays and results keep the top bar.
 
-The action panel slides to fit your choices. You can click or tap again before it settles. **Credit** and **Draw** stay in place when **Purge** disappears. Turn on **Reduce motion** for instant changes. On desktop, you can keep an eye on **Match log** while inspecting a card or choosing how to pay in solo play.
+The action panel slides to fit your choices. You can click or tap again before it settles. When tag removal or purge disappears, the remaining buttons expand to fill the row. Spent clicks fade in sequence and new clicks light up. Turn on **Reduce motion** for instant changes. On desktop, you can keep an eye on **Match log** while inspecting a card or choosing how to pay in solo play.
 
 On a crowded Corp board, scroll to a remote before selecting a card to install. If a legal destination is already in view, the board keeps your place. Keyboard selection starts at the first legal server.
 
@@ -239,15 +239,15 @@ Split displays use separate panes when the browser reports a hinge. In tabletop 
 
 On narrow screens the deck workshop keeps your place when you switch between **My deck** and **Catalog**. Switching between **List view** and **Gallery view** keeps the current card in sight and preserves loaded results.
 
-Both identities, agenda points, credits, clicks, tags, memory and bad publicity are visible during play. Tap an identity for its actions or the arrow beside it to expand player details and piles. Tap a hand count or score to inspect those cards directly. When the identity is named after its faction, the panel uses the distinguishing name, such as **Precision Design**. In the campaign, the character’s name appears separately.
+Both identities, agenda points, credits, clicks, tags, memory and bad publicity are visible during play. Tap an identity for its actions or the arrow beside it to expand player details and piles. Tap a hand count or score in a player panel to inspect those cards directly. When the identity is named after its faction, the panel uses the distinguishing name, such as **Precision Design**. In the campaign, the character’s name appears separately.
 
-Hover over, focus or tap credits, clicks or a status badge for its meaning and current value. The **crosshair** counts Runner tags, the **memory chip** shows units used out of total capacity, and the **warning triangle** counts Corp bad publicity. The same chip appears below the install cost on programs like Conduit and next to the extra memory on consoles like Pantograph. The first guided lessons hide unused badges. **Search the Corp’s deck** introduces memory when you install programs. **Catch a tagged Runner** teaches how the Corp can trash a resource and deal lethal damage. In **Cover your tracks**, face the same ice from the other side. The badges are always available in regular play and the field guide explains all three. Hover, focus or press and hold the hand, deck, discard or score to learn the rules and read the current count. Click, tap or press Enter to open it.
+Hover over, focus or tap a readout in a player panel for its meaning and current value. The **crosshair** counts Runner tags, the **memory chip** shows units used out of total capacity, and the **warning triangle** counts Corp bad publicity. The same chip appears below the install cost on programs like Conduit and next to the extra memory on consoles like Pantograph. The first guided lessons hide unused badges. **Search the Corp’s deck** introduces memory when you install programs. **Catch a tagged Runner** teaches how the Corp can trash a resource and deal lethal damage. In **Cover your tracks**, face the same ice from the other side. The field guide explains all three badges. Hover, focus or press and hold the hand, deck, discard or score to learn the rules and read the current count. Click, tap or press Enter to open it.
 
 On touchscreens, press and hold a card or a linked title to read the full card and its visible counters. Lift your finger to read, then tap anywhere to close without making a play. You can also use this gesture in a pile, the score area or the match log. A quick tap still uses the normal card action.
 
 The Corp panel uses the same symbols and colors as the central servers. The orange skyline marks **HQ** (hand), the blue flask **R&D** (deck), and the violet drawers **Archives** (discard pile).
 
-**Purge** dims and shows 0 when no installed card has virus counters and no active ability would trigger. It stays selectable. The basic action still costs 3 clicks and counts as a purge that turn. The same cue applies when Mavirus or Cyberdex Sandbox offers a free purge.
+**Purge** shows the installed virus count, including counters on hosted programs. It can appear at zero if a card ability would trigger. When a basic purge has no effect, you can still spend three clicks on it from **Match**. Free purges from Mavirus or Cyberdex Sandbox stay in the decision panel and dim when they have no effect.
 
 When a purge removes counters, the turn or run ribbon flashes and an amber sweep crosses the rig and affected servers. Each loss appears on its card or shared hosting badge. The log shows the total, including cards outside the visible board. You can act immediately. Spending a virus counter uses the usual single-card animation.
 

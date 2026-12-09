@@ -92,6 +92,10 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
   const start = () => {
     const slots = [...row.querySelectorAll<HTMLElement>('.clickSlot')]
     if (!slots.length) return
+    // Only the persistent seat receives card transfers and receipts.
+    // Mirror its timing on the turn header while that counter is present.
+    const mirror = table.querySelector<HTMLElement>('.clickCount[data-click-side=' + side + '] .clickPips')
+    const copies = mirror?.querySelectorAll<HTMLElement>('.clickSlot')
     const moves: Animation[] = []
     const nodes: Element[] = []
     const anchors: Element[] = [row]
@@ -135,12 +139,18 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
           const pip = { x: midX(box) + (overflow + (gain ? 0 : shift)) * box.width, y: midY(box) }
           transfer(layer, moves, gain ? card : pip, gain ? pip : card, time)
         }
-        nodes.push(ripple(slot, gain, time + (card && gain ? flight - 28 : 0), overflow, moves))
+        const at = time + (card && gain ? flight - 28 : 0)
+        nodes.push(ripple(slot, gain, at, overflow, moves))
+        const copy = copies?.[position]
+        if (copy) nodes.push(ripple(copy, gain, at, overflow, moves))
       }
       delay += count * interval + (card ? flight : 0)
     }
-    if (shift) moves.push(row.animate([{ translate: shift * .84 + 'em' }, { translate: '0' }],
-      { duration: duration(188), easing: 'ease-out' }))
+    if (shift) {
+      for (const pips of mirror ? [row, mirror] : [row])
+        moves.push(pips.animate([{ translate: shift * .84 + 'em' }, { translate: '0' }],
+          { duration: duration(188), easing: 'ease-out' }))
+    }
     if (!moves.length) {
       layer?.remove()
       return

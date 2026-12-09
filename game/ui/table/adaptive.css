@@ -351,4 +351,14 @@
     max-height: 100%;
   }
   .tablePage .desk .tools { grid-area: tools; }
+  .tablePage .table:not(.replay) .desk:has(.basicActions) {
+    grid-template-areas: 'decision context' 'totals tools';
+    .task { align-self: end; }
+    .basicActions { grid-area: totals; align-self: start; }
+    &:has(.runTotals) {
+      grid-template-areas: 'totals context' 'decision context' 'decision tools';
+      grid-template-rows: auto minmax(0, 1fr) auto;
+      .task { align-self: start; }
+    }
+  }
 }

@@ -24,6 +24,20 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: BoardCont
   </div>
 }
 
+export function ClickReadout({ side, controls, dock }: { side: Side; controls: BoardControls; dock?: boolean }) {
+  const { t, locale } = useLanguage()
+  const p = controls.v[side]
+  const runner = side === 'runner'
+  const clicks = runner ? 4 : 3
+  return <Readout className={dock ? 'clickCount bare' : 'clicks bare'} data-click-side={side} data-label={t('Clicks')} icon="diamond" localizedLabel
+    label={locale === 'en' ? p.clicks + (p.clicks === 1 ? ' click remaining' : ' clicks remaining')
+      : t('{n} clicks left this turn', { n: p.clicks })}
+    help={<>{t('Each filled diamond is a click to spend on an action. The {0} normally gets {1} fresh clicks each turn. Unspent clicks expire.',
+      { 0: t(runner ? 'Runner' : 'Corp'), 1: clicks })}</>}>
+    <ClickPips remaining={p.clicks} total={clicks} />
+  </Readout>
+}
+
 export function SeatResources({ side, controls, openList }: { side: Side; controls: BoardControls; openList: boolean }) {
   const { t, quantity, locale, text } = useLanguage()
   const english = locale === 'en'
@@ -31,7 +45,6 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
   const p = v[side]
   const runner = side === 'runner'
   const runCredits = runner ? v.run?.credits ?? 0 : 0
-  const clicks = runner ? 4 : 3
   const hand = runner ? 'Grip' : 'HQ'
   const deck = runner ? 'Stack' : 'R&D'
   const discard = discardName(side)
@@ -63,19 +76,13 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
         help={runCredits
           ? 'The mint ticket shows credits available during this run, including credits on the run event. Automatic payments spend these before the credit pool. Unused bad publicity credits expire at run end.'
           : 'Spend credits to pay for cards and abilities. Unspent credits carry over. A basic action trades 1 click for 1 credit.'}>
-        <span>{p.credits}₡</span>
+        <span className="creditPool">{p.credits}₡</span>
         {runner && <small className="runSlot" aria-hidden="true">
           {!!runCredits && <span className="runPass"><b>{runCredits}₡</b></span>}
         </small>}
       </Readout>
       {handButton(true)}
-      <Readout className="clicks bare" data-label={t('Clicks')} icon="diamond" localizedLabel
-        label={english ? p.clicks + (p.clicks === 1 ? ' click remaining' : ' clicks remaining')
-          : t('{n} clicks left this turn', { n: p.clicks })}
-        help={<>{t('Each filled diamond is a click to spend on an action. The {0} normally gets {1} fresh clicks each turn. Unspent clicks expire.',
-          { 0: t(runner ? 'Runner' : 'Corp'), 1: clicks })}</>}>
-        <ClickPips remaining={p.clicks} total={clicks} />
-      </Readout>
+      <ClickReadout side={side} controls={controls} />
     </div>
     <div className="zones">
       {handButton(false)}

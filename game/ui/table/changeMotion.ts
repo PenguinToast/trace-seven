@@ -1,5 +1,5 @@
 import { type Artwork } from '../cards/artwork.ts'
-import type { Face } from '../../types.ts'
+import type { Face, Side } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
 import { boardFlash } from './motionElements.ts'
 import { showRootPower } from './rootPower.ts'
@@ -55,6 +55,8 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     for (const el of root?.querySelectorAll(selector) ?? []) elements.set(el, color)
   }
   const seat = { runner: mat.querySelector('.pilot.runner'), corp: mat.querySelector('.pilot.corp') }
+  const actions = mat.querySelector<HTMLElement>('.basicActions')
+  const totals = (side: Side) => actions?.dataset.side === side ? actions : null
   // The agenda flight has its own arrival pulse. Avoid a competing
   // outline on the same score row and point meter.
   const awards = targets.filter(t => t.award)
@@ -80,6 +82,7 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     else if (target === 'mission') add(mat, '.objectiveTrack:not(:has(.objectiveRoute))')
     else if (target !== 'card' && target !== 'server') {
       add(seat[side], local[target], target === 'removed' ? '#d0b1ff' : undefined)
+      if (target === 'hand') add(totals(side), '[data-resource=hand] .basicValue')
       if (side === 'corp' && (target === 'hand' || target === 'deck' || target === 'discard'))
         add(mat, '[data-central="' + central[target] + '"] .sitename small')
     }
@@ -88,16 +91,21 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     // A rapid follow-up may use only a hosted card. Clear the previous
     // balance pulse so it doesn't look like a second charge to the pool.
     if (deltas.some(d => d.reason === 'paid')) {
-      for (const el of seat[side]?.querySelectorAll('.money > *') ?? []) active.get(el)?.cancel()
+      for (const root of [seat[side], totals(side)])
+        for (const el of root?.querySelectorAll('.creditPool') ?? []) active.get(el)?.cancel()
     }
     for (const d of deltas) {
-      if (d.kind === 'tags' || d.kind === 'badPub')
-        add(seat[side], '.seatStat[data-stat=' + d.kind + ']', d.amount > 0 ? '#ff9991' : '#72f3cc')
-      else if (d.kind === 'storedCredits') {
+      if (d.kind === 'tags' || d.kind === 'badPub') {
+        const color = d.amount > 0 ? '#ff9991' : '#72f3cc'
+        add(seat[side], '.seatStat[data-stat=' + d.kind + ']', color)
+        if (d.kind === 'tags') add(totals(side), '[data-resource=tags] .basicValue', color)
+      } else if (d.kind === 'storedCredits') {
         // Installed cards have their own circuit. Resolving events can
         // pay from the ribbon even while the pool stays unchanged.
         if (d.bankUid) add(mat, '[data-run-source="' + CSS.escape(d.bankUid) + '"] .relayEffect', '#ffc081')
-      } else if (d.kind === 'credits') add(seat[side], '.money > span', d.amount > 0 ? '#72f3cc' : '#ffc081')
+      } else if (d.kind === 'credits') {
+        for (const root of [seat[side], totals(side)]) add(root, '.creditPool', d.amount > 0 ? '#72f3cc' : '#ffc081')
+      }
     }
   }
   // Compact and expanded boards share a snapshot but hide different
@@ -138,9 +146,10 @@ export function pulseChanges(targets: BoardChange[], rows: ChangeRow[], active: 
     }
     if (el.matches(':focus-visible')) continue
     if (el.hasAttribute('data-preparing') || el.querySelector('.iceHalo, .iceBlackout, .counterCircuit')) continue
-    const style = el.matches('.money > *') ? 'readout'
+    const style = el.matches('.creditPool') ? 'readout'
       : el.matches('[data-uid], .hostTab, .objectiveTrack') ? 'ring' : 'wash'
-    const incoming = deposits.length && el.matches('.money > span') && deposits.some(d => seat[d.side]?.contains(el))
+    const incoming = deposits.length && el.matches('.creditPool') &&
+      deposits.some(d => seat[d.side]?.contains(el) || totals(d.side)?.contains(el))
     track(el, boardFlash(el, incoming
       ? { color, style, delay: depositArrival - 74, ms: 422, peak: .18 }
       : { color, style, ms: 840, easing: 'ease-out' }))

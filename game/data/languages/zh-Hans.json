@@ -10922,5 +10922,8 @@
   "A tidier table and deck picker": "更清晰的桌面和牌组列表",
   "Drag a Runner card and the others move aside to show where it will land.": "拖动潜袭者的卡牌时，其他卡牌会移开，显示这张牌将放置的位置。",
   "Compare icebreakers and their costs side by side during encounters.": "遭遇防火墙时，可以并排比较各个解冰程序及其费用。",
-  "See more decks at once on your phone. Tap a deck name for details.": "手机上可以同时看到更多牌组。轻点牌组名称即可查看详情。"
+  "See more decks at once on your phone. Tap a deck name for details.": "手机上可以同时看到更多牌组。轻点牌组名称即可查看详情。",
+  "Basic actions beside your totals": "轻点数字执行基本行动",
+  "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "在行动面板中，轻点信用点数可获得1信用点，轻点手牌数可抽牌。潜袭期间也能看到这两个数字。",
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "轻点锁定标记数可移除1枚锁定标记，轻点病毒指示物数可清除病毒。若清除病毒不会产生效果，仍可在“对局”菜单中执行。"
 }

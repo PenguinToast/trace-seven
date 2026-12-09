@@ -10888,5 +10888,8 @@
   "A tidier table and deck picker": "Czytelniejszy stół i wybór talii",
   "Drag a Runner card and the others move aside to show where it will land.": "Gdy przeciągasz kartę Runnera, pozostałe rozsuwają się, pokazując jej nowe miejsce.",
   "Compare icebreakers and their costs side by side during encounters.": "Podczas spotkania z lodem możesz porównać lodołamacze i ich koszty widoczne obok siebie.",
-  "See more decks at once on your phone. Tap a deck name for details.": "Na telefonie widać więcej talii naraz. Dotknij nazwy talii, by zobaczyć szczegóły."
+  "See more decks at once on your phone. Tap a deck name for details.": "Na telefonie widać więcej talii naraz. Dotknij nazwy talii, by zobaczyć szczegóły.",
+  "Basic actions beside your totals": "Podstawowe akcje przy licznikach",
+  "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "W panelu akcji dotknij liczby kredytów, aby zyskać jeden, lub liczby kart na ręce, aby dobrać kartę. Obie liczby są widoczne także podczas skoku.",
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Dotknij liczby tagów, by usunąć jeden, lub liczby znaczników wirusa, by je usunąć. Oczyszczanie bez efektu znajdziesz w menu Partia."
 }

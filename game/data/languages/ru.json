@@ -10912,5 +10912,8 @@
   "A tidier table and deck picker": "Удобнее за столом и при выборе колоды",
   "Drag a Runner card and the others move aside to show where it will land.": "Когда вы перетаскиваете карту раннера, остальные раздвигаются, показывая её новое место.",
   "Compare icebreakers and their costs side by side during encounters.": "При встрече со льдом можно сразу сравнить ледоколы и их стоимость.",
-  "See more decks at once on your phone. Tap a deck name for details.": "На экране телефона помещается больше колод. Нажмите на название колоды, чтобы узнать подробности."
+  "See more decks at once on your phone. Tap a deck name for details.": "На экране телефона помещается больше колод. Нажмите на название колоды, чтобы узнать подробности.",
+  "Basic actions beside your totals": "Базовые действия на счётчиках",
+  "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "На панели действий нажмите на число кредитов, чтобы получить один кредит, или на число карт в руке, чтобы взять карту. Оба счётчика видны и во время взлома.",
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Нажмите на число меток, чтобы снять одну, или на число жетонов вируса, чтобы провести очистку. Очистка без эффекта доступна в меню «Партия»."
 }

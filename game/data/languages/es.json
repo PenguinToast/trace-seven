@@ -10881,5 +10881,8 @@
   "A tidier table and deck picker": "Una mesa y un selector de mazos más claros",
   "Drag a Runner card and the others move aside to show where it will land.": "Al arrastrar una carta del Runner, las demás se apartan para mostrar dónde quedará.",
   "Compare icebreakers and their costs side by side during encounters.": "Durante un encuentro, compara de un vistazo los rompehielos y sus costes.",
-  "See more decks at once on your phone. Tap a deck name for details.": "En el móvil verás más mazos a la vez. Toca el nombre de un mazo para ver sus detalles."
+  "See more decks at once on your phone. Tap a deck name for details.": "En el móvil verás más mazos a la vez. Toca el nombre de un mazo para ver sus detalles.",
+  "Basic actions beside your totals": "Acciones básicas junto a los totales",
+  "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "En el panel de acciones, toca tus créditos para ganar uno o el número de cartas en tu mano para robar. Ambos totales siguen visibles durante las incursiones.",
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Toca el número de marcas para quitar una o el de fichas de virus para purgar. Las purgas sin efecto están en el menú Partida."
 }

@@ -10869,5 +10869,8 @@
   "A tidier table and deck picker": "Una taula i un selector de baralles més clars",
   "Drag a Runner card and the others move aside to show where it will land.": "Quan arrossegues una carta del Runner, les altres s’aparten per mostrar on quedarà.",
   "Compare icebreakers and their costs side by side during encounters.": "Quan trobis un gel, compara els trencagels i els seus costos d’un cop d’ull.",
-  "See more decks at once on your phone. Tap a deck name for details.": "Al mòbil veuràs més baralles alhora. Toca el nom d’una baralla per veure’n els detalls."
+  "See more decks at once on your phone. Tap a deck name for details.": "Al mòbil veuràs més baralles alhora. Toca el nom d’una baralla per veure’n els detalls.",
+  "Basic actions beside your totals": "Accions bàsiques al costat dels totals",
+  "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "Al tauler d’accions, toca els crèdits per guanyar-ne un o el nombre de cartes de la mà per robar. Tots dos totals es mantenen visibles durant les incursions.",
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Toca el nombre de marques per treure’n una o el de fitxes de virus per fer una purga. Les purgues sense efecte són al menú Partida."
 }
