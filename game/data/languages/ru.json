@@ -10917,5 +10917,9 @@
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "На панели действий нажмите на число кредитов, чтобы получить один кредит, или на число карт в руке, чтобы взять карту. Оба счётчика видны и во время взлома.",
   "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Нажмите на число меток, чтобы снять одну, или на число жетонов вируса, чтобы провести очистку. Очистка без эффекта доступна в меню «Партия».",
   "Planning ahead on Hard": "Планирование на сложном уровне",
-  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "В «Схватке» на сложном уровне обе стороны запоминают увиденные карты, раньше берут карты из колоды и планируют на несколько кликов вперёд, чтобы победить или избежать смертельного урона."
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "В «Схватке» на сложном уровне обе стороны запоминают увиденные карты, раньше берут карты из колоды и планируют на несколько кликов вперёд, чтобы победить или избежать смертельного урона.",
+  "Basic action controls": "Управление базовыми действиями",
+  "See why you can’t draw, remove a tag or purge.": "Узнайте, почему нельзя взять карту, снять метку или провести очистку.",
+  "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Можно получить кредит и сразу же взять карту. Двойное нажатие на последнюю метку не приводит к взятию карты.",
+  "Use the arrow keys to move between basic actions.": "Переходите между базовыми действиями с помощью клавиш со стрелками."
 }

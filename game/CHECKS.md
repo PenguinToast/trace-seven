@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Joined action controls and keyboard shortcuts · December 8, 2026
+
+Tested the full player cards and Joined buttons across the 68 layouts above in Chromium and WebKit. All ten iPhone Duo sizes, both hinge directions, safe areas, mixed pointers and short landscape phones were emulated. No physical devices were tested.
+
+- Used default and remapped Gain and Draw, numbered actions, arrow navigation, Enter and Space. Checked that focus stays on a reusable button, returns to the decision after the last tag or card, and stays put if the player has already moved elsewhere.
+- Tried rapid taps on either side of the Gain/Draw divider and a second tap where the last tag disappeared. Checked touch and mouse highlighting and the captions for an empty deck, insufficient credits and insufficient clicks.
+- Used the shortcut editor, its cancel path and the hints overlay. Selected and cleared subroutines, used Leech, broke with Revolver, rezzed, continued or let subroutines fire. Repeated the shortcut checks with temporary credits and tags. Read-only totals took no actions. Eleven extra layouts covered a choice of two breakers, a single remaining counter and Quick play off.
+- Checked caption and badge fit in 390 cases across all 13 languages at 320×568, 568×320, 390×844, 768×1024 and 1440×900. A wider credit column kept the Italian run ticket clear at 102 credits plus 11 run credits.
+
+Both pointer types also resumed hover when the mouse moved within a button after a tap. All 2,544 game tests passed with the gameplay audit enabled. Release history, the language checks and the build passed. The restarted server served the new JavaScript and CSS byte for byte.
+
 ## Basic actions and click feedback · December 8, 2026
 
 Compared full player panels against pile shortcuts in seven game states across the 68 emulated layouts above. Keeping the original stats gave the playmat one extra CSS pixel of height in 51 layouts and left it unchanged in 17. No layout lost width or needed more scrolling. The larger player cards on desktop fit inside the existing sidebar.

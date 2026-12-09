@@ -203,7 +203,7 @@ Full information reveals secrets to anyone who has the link, or to every lobby v
 
 ### Controls and timing
 
-**Basic actions.** On your turn, use the action panel to gain a credit or draw cards. The buttons show your credit balance and your hand count. The second number beside the hand icon is your limit. If you have tags, the third button shows how many you have and what it costs to remove one. Filled diamonds above the buttons show your remaining clicks. During a run, the balances stay visible beside the decision as a compact readout. A mint ticket shows any extra run credits. Both player panels keep their full stats, including memory and bad publicity. On a short screen, **Hand** or **Servers** jumps to the part of the board out of view.
+**Basic actions.** On your turn, use the action panel to gain a credit or draw cards. The buttons show your credit balance and your hand count. The second number beside the hand icon is your limit. If you have tags, the third button shows how many you have and what it costs to remove one. If the deck is empty or you can’t pay a cost, the caption shows the empty pile or the required amount. Filled diamonds above the buttons show your remaining clicks. During a run, the balances stay visible beside the decision as a compact readout. A mint ticket shows any extra run credits. Both player panels keep their full stats, including memory and bad publicity. On a short screen, **Hand** or **Servers** jumps to the part of the board out of view.
 
 Open **Timing → How timing works** to review when play pauses. The [interface copy review](UX_COPY_AUDIT.md) covers other places where explanations moved behind a control.
 
@@ -528,7 +528,7 @@ Press **?** to show the keys for the current decision. **Show keys** in **Match*
 
 For a partial break, press **S**, **1**, **3** to mark the first and third subroutines. Check the quoted price, then press **F** if one breaker is shown. With more than one offer, press **A** and the key on the offer you want. To review your second hand card without spending anything, press **2**. Enter chooses its focused action, or **R** then **N** installs it in a new remote when legal.
 
-Arrow keys move between targets and Enter chooses. In a card search, press **↓** to move from the search field into the results. Escape backs out. Closing the Prepare menu leaves an existing response in place. Keys held down won’t play additional moves.
+The arrow keys move between targets. On a basic action, **←** and **→** stay in the row. **↑** and **↓** move through all available actions in the decision panel. Press **Enter** or **Space** to play the focused action. A basic action keeps focus if it’s still available afterward. In a card search, press **↓** to move from the search field into the results. Escape backs out. Closing the Prepare menu leaves an existing response in place. Keys held down won’t play additional moves.
 
 Choose **Edit keys** while the labels are visible or open **Match → Keyboard shortcuts** (**Menu** on small screens). Use a letter, Shift plus a letter, a digit or the question mark. Swap conflicting keys, clear a binding or turn shortcuts off. Changes stay in this browser. Saved keys take precedence over new shortcuts. Choose **Restore defaults** for the complete layout above. Typing, dialogs and Ctrl, Command or Alt combinations leave the board alone.
 

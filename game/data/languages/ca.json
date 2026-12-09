@@ -10874,5 +10874,9 @@
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "Al tauler d’accions, toca els crèdits per guanyar-ne un o el nombre de cartes de la mà per robar. Tots dos totals es mantenen visibles durant les incursions.",
   "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Toca el nombre de marques per treure’n una o el de fitxes de virus per fer una purga. Les purgues sense efecte són al menú Partida.",
   "Planning ahead on Hard": "Planificació en mode Difícil",
-  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "A Escaramussa en mode Difícil, tots dos bàndols recorden les cartes que han vist, roben abans i planifiquen amb uns quants clics d’antelació per guanyar o evitar dany letal."
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "A Escaramussa en mode Difícil, tots dos bàndols recorden les cartes que han vist, roben abans i planifiquen amb uns quants clics d’antelació per guanyar o evitar dany letal.",
+  "Basic action controls": "Controls de les accions bàsiques",
+  "See why you can’t draw, remove a tag or purge.": "Consulta per què no pots robar, treure una marca o fer una purga.",
+  "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Toca Guanya i Roba un darrere l’altre. Si toques dues vegades l’última marca, no robaràs cap carta.",
+  "Use the arrow keys to move between basic actions.": "Fes servir les tecles de fletxa per passar d’una acció bàsica a una altra."
 }

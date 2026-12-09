@@ -1,4 +1,4 @@
-import { useRef, type MouseEvent, type ReactNode } from 'react'
+import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import type { Action } from '../../types.ts'
 import { StatGlyph } from '../cards/CardTokens.tsx'
 import { useLanguage } from '../i18n/language.tsx'
@@ -14,6 +14,11 @@ type Props = {
   labels: (action: Action) => { label: string; spoken: string }
 }
 
+// On a hybrid device the mouse can resume over the same button after a tap.
+function showHover(e: PointerEvent) {
+  e.currentTarget.toggleAttribute('data-mouse', e.pointerType === 'mouse')
+}
+
 export function BasicActions({ board, keyboard, offers, labels }: Props) {
   const { t, quantity, text } = useLanguage()
   const { v, disabled, control, pressed } = board
@@ -23,19 +28,32 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
   const run = !!v.run
   const totalsOnly = run || (!credit && !draw && !third)
   const bonus = runner ? v.run?.credits ?? 0 : 0
-  const last = useRef<{ kind: string; x: number; y: number; at: number } | undefined>(undefined)
+  const thirdTap = useRef<{ x: number; y: number; at: number } | undefined>(undefined)
   function activate(e: MouseEvent, a: Action) {
-    const previous = last.current
+    const previous = thirdTap.current
     // Closing the third column can move Draw under the pointer. Some
     // browsers restart the click count when the target changes.
-    if (e.detail && previous?.kind !== a.kind && (e.detail > 1 ||
-        (previous && e.timeStamp - previous.at < 350 &&
-          Math.hypot(e.clientX - previous.x, e.clientY - previous.y) < 12))) return
-    last.current = e.detail ? { kind: a.kind, x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
+    if (e.detail && previous && !showThird && a === draw && e.timeStamp - previous.at < 350 &&
+        Math.hypot(e.clientX - previous.x, e.clientY - previous.y) < 12) return
+    thirdTap.current = e.detail && a === third ? { x: e.clientX, y: e.clientY, at: e.timeStamp } : undefined
     pressed(a.key)
   }
   function cell(kind: 'credit' | 'draw' | 'remove-tag' | 'purge', a: Action | undefined,
     value: ReactNode, description: string, label: ReactNode, over = false) {
+    // Explain missing offers in the caption, without dimming the total.
+    // A pending command only disables the button temporarily.
+    if (!a && !totalsOnly) {
+      if (kind === 'draw' && !own.deck) {
+        label = t(runner ? 'Stack' : 'R&D') + ' · 0'
+        description += ' · ' + t('Draw') + ' · ' + label
+      } else if (kind === 'remove-tag' && own.credits < 2) {
+        label = t('Needs') + ' 2₡'
+        description += ' · ' + t('Remove a tag') + ' · ' + t('Needs') + ' ' + text('2₡')
+      } else if (kind === 'purge' && own.clicks < 3) {
+        label = <>{t('Needs')} 3<Icon name="diamond" /></>
+        description += ' · ' + t('Purge') + ' · ' + t('Needs') + ' ' + quantity(3, 'click')
+      }
+    }
     return (
       <button className="basicCell" data-kind={run ? undefined : kind} disabled={!a || disabled}
         {...control(a)} {...keyboard.button(a && (kind === 'credit' || kind === 'draw') ? kind : undefined)}
@@ -49,7 +67,8 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
   const pool = text(own.credits + '₡') + (bonus ? ' + ' + t('Run credits') + ' ' + bonus : '')
   const hand = t(runner ? 'Grip' : 'HQ') + ' · ' + quantity(own.hand.length, 'card') + ' · ' + t('Limit') + ' ' + own.handSize
   return (
-    <div className={run ? 'basicActions runTotals' : 'basicActions'} data-side={v.side} data-totals={totalsOnly || undefined}>
+    <div className={run ? 'basicActions runTotals' : 'basicActions'} data-side={v.side} data-totals={totalsOnly || undefined}
+      onPointerOver={showHover} onPointerMove={showHover}>
       <div className="basicPair" data-resource="credits">
         {cell('credit', credit, <>
           <span className="creditPool">{own.credits}₡</span>

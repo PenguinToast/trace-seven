@@ -10926,5 +10926,9 @@
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "행동 패널에서 크레딧 수를 탭하면 크레딧 1개를 얻고, 손에 든 카드 수를 탭하면 카드를 뽑습니다. 런 중에도 두 수치를 볼 수 있습니다.",
   "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "태그 수를 탭하면 태그 1개를 제거하고, 바이러스 카운터 수를 탭하면 바이러스를 퇴치합니다. 효과가 없는 퇴치는 대전 메뉴에서 선택할 수 있습니다.",
   "Planning ahead on Hard": "어려움 난이도에서 더 멀리 내다보는 AI",
-  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "AI 대전의 어려움 난이도에서 양쪽 AI 모두 본 카드를 기억하고 카드를 더 일찍 뽑습니다. 승리하거나 치명적인 피해를 피하기 위해 몇 클릭 앞까지 계획합니다."
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "AI 대전의 어려움 난이도에서 양쪽 AI 모두 본 카드를 기억하고 카드를 더 일찍 뽑습니다. 승리하거나 치명적인 피해를 피하기 위해 몇 클릭 앞까지 계획합니다.",
+  "Basic action controls": "기본 행동 조작",
+  "See why you can’t draw, remove a tag or purge.": "카드를 뽑거나 태그를 제거하거나 바이러스를 퇴치할 수 없는 이유를 확인하세요.",
+  "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "크레딧 얻기와 카드 뽑기를 연달아 탭할 수 있습니다. 마지막 태그를 두 번 탭해도 카드를 뽑지 않습니다.",
+  "Use the arrow keys to move between basic actions.": "화살표 키로 기본 행동 사이를 이동하세요."
 }

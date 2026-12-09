@@ -156,10 +156,13 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
       }
       if (e.key === 'Tab') return cancel()
       if (live && !e.shiftKey && e.key.startsWith('Arrow')) {
+        const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
+        const row = target.closest<HTMLElement>('.basicActions')
         const area = preparing ? 'prepare' : group ?? (target.closest('.serverrow') ? 'servers' :
-          target.closest('.task') && ['ArrowUp', 'ArrowDown'].includes(e.key) ? 'actions' : undefined)
+          row || (!horizontal && target.closest('.task')) ? 'actions' : undefined)
         if (!area) return
-        const buttons = targets(table, area)
+        // Left/right stay in the row. Up/down traverse the entire decision.
+        const buttons = targets(horizontal && row && area === 'actions' ? row : table, area)
         if (!buttons.length) return
         e.preventDefault()
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement)

@@ -10893,5 +10893,9 @@
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "W panelu akcji dotknij liczby kredytów, aby zyskać jeden, lub liczby kart na ręce, aby dobrać kartę. Obie liczby są widoczne także podczas skoku.",
   "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Dotknij liczby tagów, by usunąć jeden, lub liczby znaczników wirusa, by je usunąć. Oczyszczanie bez efektu znajdziesz w menu Partia.",
   "Planning ahead on Hard": "Planowanie na trudnym poziomie",
-  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "W potyczce na trudnym poziomie obie strony pamiętają karty, które widziały, wcześniej dobierają karty i planują kilka klików naprzód, by wygrać lub uniknąć śmiertelnych obrażeń."
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "W potyczce na trudnym poziomie obie strony pamiętają karty, które widziały, wcześniej dobierają karty i planują kilka klików naprzód, by wygrać lub uniknąć śmiertelnych obrażeń.",
+  "Basic action controls": "Sterowanie podstawowymi akcjami",
+  "See why you can’t draw, remove a tag or purge.": "Sprawdź, dlaczego nie możesz dobrać karty, usunąć tagu lub wyczyścić wirusów.",
+  "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Możesz szybko zdobyć kredyt i od razu dobrać kartę. Dwukrotne dotknięcie ostatniego tagu nie powoduje dobrania karty.",
+  "Use the arrow keys to move between basic actions.": "Poruszaj się między podstawowymi akcjami za pomocą klawiszy strzałek."
 }

@@ -105,5 +105,14 @@
     "changes": [
       "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage."
     ]
+  },
+  {
+    "id": "basic-action-controls",
+    "title": "Basic action controls",
+    "changes": [
+      "See why you can’t draw, remove a tag or purge.",
+      "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.",
+      "Use the arrow keys to move between basic actions."
+    ]
   }
 ]

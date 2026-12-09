@@ -77,7 +77,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   }
   const [replace, setReplace] = useState<Action>()
   const keyboardMove = useRef(false)
-  const focusAfter = useRef<number | undefined>(undefined)
+  const focusAfter = useRef<{ revision: number; basic?: HTMLButtonElement } | undefined>(undefined)
   // The first play from either seat claims the combined menu. Route
   // an off-turn ability through the same card controls as an ordinary play.
   const responses = command && !review && !snap.spectator && !instruction && !v.winner && v.decision !== side
@@ -161,7 +161,12 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       return
     }
     setReplace(undefined)
-    if (a && keyboardMove.current) focusAfter.current = b.revision
+    if (a && keyboardMove.current) {
+      const origin = document.activeElement
+      const basic = origin instanceof HTMLButtonElement && origin.matches('.basicCell') && origin.dataset.action === key
+        ? origin : undefined
+      focusAfter.current = { revision: b.revision, basic }
+    }
     if (!planning) motion.rememberPlay(a, plan.trashInstalled, drop)
     setPending(decisionId)
     // Hold the selected destination layout until its replacement arrives.
@@ -216,12 +221,18 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       waiting ||
       popup ||
       focusAfter.current === undefined ||
-      b.revision <= focusAfter.current
+      b.revision <= focusAfter.current.revision
     )
       return
+    const { basic } = focusAfter.current
     focusAfter.current = undefined
-    if (keyboardMove.current && document.activeElement === document.body)
-      document.querySelector<HTMLElement>('.discardHand, .task')?.focus({ preventScroll: true })
+    const active = document.activeElement
+    if (!keyboardMove.current || (active !== document.body && active !== basic)) return
+    // Chromium drops focus while the command is pending. WebKit can keep
+    // focus on a disabled button until after this effect runs.
+    if (basic?.isConnected && basic.matches(':enabled') && !basic.closest('[inert]')) {
+      if (active !== basic) focusTarget(basic)
+    } else document.querySelector<HTMLElement>('.discardHand, .task')?.focus({ preventScroll: true })
   }, [busy, waiting, onMove, b.revision, popup])
   useLayoutEffect(() => {
     const row = siteRow.current

@@ -10876,5 +10876,9 @@
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "Nel pannello delle azioni, tocca i crediti per guadagnarne uno o il numero di carte in mano per pescare. Entrambi i totali restano visibili durante le incursioni.",
   "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Tocca il numero di marchi per rimuoverne uno o quello dei segnalini virus per eliminarli. Le eliminazioni senza effetto sono nel menu Partita.",
   "Planning ahead on Hard": "Più lungimiranza a livello Difficile",
-  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "In Schermaglia a livello Difficile, entrambe le parti ricordano le carte che hanno visto, pescano prima e pianificano con diversi clic di anticipo per vincere o evitare danni letali."
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "In Schermaglia a livello Difficile, entrambe le parti ricordano le carte che hanno visto, pescano prima e pianificano con diversi clic di anticipo per vincere o evitare danni letali.",
+  "Basic action controls": "Comandi delle azioni base",
+  "See why you can’t draw, remove a tag or purge.": "Scopri perché non puoi pescare, rimuovere un marchio o eliminare i virus.",
+  "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Tocca Ottieni e Pesca in rapida successione. Un doppio tocco sull’ultimo marchio non fa pescare una carta.",
+  "Use the arrow keys to move between basic actions.": "Usa i tasti freccia per passare da un’azione base all’altra."
 }

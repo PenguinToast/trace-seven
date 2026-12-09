@@ -10874,5 +10874,9 @@
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "Dans le panneau des actions, touchez vos crédits pour en gagner un ou le nombre de cartes en main pour piocher. Les deux valeurs restent visibles pendant les piratages.",
   "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Touchez le nombre de tags pour en retirer un ou celui des pions Virus pour les purger. Les purges sans effet restent disponibles dans le menu Partie.",
   "Planning ahead on Hard": "Plus d’anticipation en Difficile",
-  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "En mode Escarmouche, au niveau Difficile, les deux camps se souviennent des cartes qu’ils ont vues, piochent plus tôt et prévoient plusieurs clics à l’avance pour gagner ou éviter des dégâts mortels."
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "En mode Escarmouche, au niveau Difficile, les deux camps se souviennent des cartes qu’ils ont vues, piochent plus tôt et prévoient plusieurs clics à l’avance pour gagner ou éviter des dégâts mortels.",
+  "Basic action controls": "Commandes des actions de base",
+  "See why you can’t draw, remove a tag or purge.": "Voyez pourquoi vous ne pouvez pas piocher, retirer un tag ou purger les virus.",
+  "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Touchez Gagner puis Piocher sans attendre. Toucher deux fois le dernier tag ne fait pas piocher de carte.",
+  "Use the arrow keys to move between basic actions.": "Passez d’une action de base à l’autre avec les touches fléchées."
 }

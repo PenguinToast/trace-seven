@@ -13,6 +13,11 @@
 .basicActions:has([data-collapsed]) {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 0fr);
 }
+/* During runs the tag loses its price caption and credits can have a
+   second balance. Reserve the wider track for credits until the run ends. */
+.runTotals[data-side=runner]:not(:has([data-collapsed])) {
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr) minmax(0, 1fr);
+}
 .basicPair { min-width: 0; --value: #e4f2fa; }
 .basicPair[data-resource=credits] { --value: #ffda83; }
 .basicPair[data-resource=tags] { --value: #ffb48a; }
@@ -46,6 +51,7 @@
 /* Clip the last cell at its final width so its caption never wraps
    mid-slide. The first two tracks stay readable at their narrowest. */
 .basicPair:last-child .basicCell { min-width: calc(100cqw * 1.18 / 3.18); }
+.runTotals[data-side=runner] .basicPair:last-child .basicCell { min-width: calc(100cqw / 3.18); }
 .basicValue {
   color: var(--value);
   display: inline-flex;
@@ -76,10 +82,11 @@ html:not(.still) :is(.basicLabel, [data-totals] .basicValue) {
   animation: showBasicValue 160ms ease-out;
 }
 @keyframes showBasicValue { from { opacity: .48; } }
-.table .desk button.basicCell:enabled:is(:hover, :focus-visible) {
+.table .desk :where(.basicActions[data-mouse]) button.basicCell:enabled:hover,
+.table .desk button.basicCell:enabled:focus-visible {
   background: #23465a;
   box-shadow: inset 0 0 0 1px var(--value);
-  outline-offset: -2px;
+  outline-offset: -3px;
   color: white;
 }
 .table .desk button.basicCell:active:not(:disabled) { scale: none; background: #284f5c; }

@@ -10886,5 +10886,9 @@
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "En el panel de acciones, toca tus créditos para ganar uno o el número de cartas en tu mano para robar. Ambos totales siguen visibles durante las incursiones.",
   "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Toca el número de marcas para quitar una o el de fichas de virus para purgar. Las purgas sin efecto están en el menú Partida.",
   "Planning ahead on Hard": "Más previsión en Difícil",
-  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "En Escaramuza en Difícil, ambos bandos recuerdan las cartas que han visto, roban antes y planifican con varios clics de antelación para ganar o evitar daño letal."
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "En Escaramuza en Difícil, ambos bandos recuerdan las cartas que han visto, roban antes y planifican con varios clics de antelación para ganar o evitar daño letal.",
+  "Basic action controls": "Controles de las acciones básicas",
+  "See why you can’t draw, remove a tag or purge.": "Consulta por qué no puedes robar, quitar una marca o purgar.",
+  "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Toca Gana y Robar uno tras otro. Si tocas dos veces la última marca, no robarás una carta.",
+  "Use the arrow keys to move between basic actions.": "Usa las flechas del teclado para pasar de una acción básica a otra."
 }

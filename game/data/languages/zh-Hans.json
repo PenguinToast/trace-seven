@@ -10927,5 +10927,9 @@
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "在行动面板中，轻点信用点数可获得1信用点，轻点手牌数可抽牌。潜袭期间也能看到这两个数字。",
   "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "轻点锁定标记数可移除1枚锁定标记，轻点病毒指示物数可清除病毒。若清除病毒不会产生效果，仍可在“对局”菜单中执行。",
   "Planning ahead on Hard": "困难难度下的 AI 会提前规划",
-  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "在人机对战的困难难度下，双方 AI 都会记住看过的牌，更早抽牌，并提前规划接下来几个时点的行动，争取获胜或避开致命伤害。"
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "在人机对战的困难难度下，双方 AI 都会记住看过的牌，更早抽牌，并提前规划接下来几个时点的行动，争取获胜或避开致命伤害。",
+  "Basic action controls": "基本行动操作",
+  "See why you can’t draw, remove a tag or purge.": "查看无法抽牌、移除锁定标记或清除病毒的原因。",
+  "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "可以连续轻点获得信用点和抽牌。双击最后一枚锁定标记不会抽牌。",
+  "Use the arrow keys to move between basic actions.": "使用方向键在基本行动之间切换。"
 }
