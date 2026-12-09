@@ -1,8 +1,18 @@
 import { ended } from '../../heist/model.ts'
+import type { WinCondition } from '../../outcomes.ts'
 import { retiredChapter, type Brief } from '../../protocol.ts'
 
 export type BoundaryStyle = 'handshake' | 'crosscut'
 export type Moment = 'opening' | 'result'
+
+// Chapters can also end by the ordinary points rule. For objective finishes,
+// distinguish a point threshold from scoring a card or visiting a server.
+export function resultUsesPoints(b: Pick<Brief, 'room' | 'fullGame' | 'mission' | 'lesson'>, condition?: WinCondition) {
+  if (b.room || b.fullGame || condition === 'points') return true
+  // This lesson borrows the chapter's decks but has no mission tracker.
+  if (b.lesson === 'corpFlatline') return false
+  return !b.mission || b.mission === 'theft' || b.mission === 'license' || b.mission === 'renew' || b.mission === 'seal'
+}
 
 // An early flatline or concession is the end of the entire heist. Use the
 // same terminal predicate as the safehouse so the transition matches the CTA.

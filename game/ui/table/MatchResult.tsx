@@ -28,6 +28,7 @@ import { RoomTitle } from './ViewingLinks.tsx'
 import type { MatchReview } from './Review.tsx'
 import type { Boundary } from './matchBoundary.ts'
 import { boundaryHeading, chapterShot } from './boundaryArt.ts'
+import { resultUsesPoints } from './boundaryPolicy.ts'
 import './matchResult.css'
 
 // A flatline or concession in a side job can end the entire heist. Keep
@@ -80,6 +81,9 @@ export function MatchResult({
   const puzzle = b.puzzle && findPuzzle(b.puzzle)
   const { view } = snap
   const explain = !b.heistAbandoned && !heistEnding && (!puzzle || condition === 'flatline')
+  const points = explain && !puzzle && resultUsesPoints({
+    room: b.room, fullGame: b.fullGame, mission: view.mission?.id ?? b.mission, lesson: lesson?.key ?? b.lesson,
+  }, condition)
   const available = canViewReplay(b, b.side)
   const scroll = useRef<HTMLDivElement>(null)
   const [more, expand] = useState(false)
@@ -147,8 +151,8 @@ export function MatchResult({
       {moving && <button type="button" className="skipResult" aria-label={t('Skip result animation')}>{t('Skip')}</button>}
       {film && <ResultScene b={b} chapter={chapter} />}
       <article className={'panel matchStats ' + b.winner}>
-        <div className="recapScroll" ref={scroll}>
-          <ScoreHeader view={view} points={!!explain && !puzzle}
+        <div className="recapScroll" ref={scroll} data-multiplayer={!!b.room || undefined}>
+          <ScoreHeader view={view} points={points}
             heading={<h1 className={chapter || b.heist || lesson || puzzle ? 'milestone' : undefined}>{t(heading)}</h1>}
             context={context} />
           {b.heist && <HeistResult m={b} />}
