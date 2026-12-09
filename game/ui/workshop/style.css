@@ -16,12 +16,17 @@
 .editor select { text-overflow: ellipsis; }
 .ws-links, .ws-format, .ws-detail, .ws-count, .ws-filters, .ws-chips { display: flex; align-items: center; gap: 6px; }
 .ws-links button { gap: 5px; min-height: 38px; padding: 5px 9px; font-size: .93rem; }
-.ws-links { container-type: inline-size; }
+.ws-links { container-type: inline-size; flex-wrap: wrap; }
+.ws-links .primary { font-size: 1.04rem; padding: 5px 10px; letter-spacing: .015em; }
 .ws-links .bare { padding-inline: 4px; color: var(--dim); }
 .ws-links button:not(.bare) + .bare { margin-left: auto; }
-@container (width < 335px) {
+@container (width < 370px) {
   .ws-links .bare svg { display: none; }
-  .ws-links button { padding-inline: 6px; }
+  .ws-links button, .ws-links .primary { padding-inline: 6px; }
+}
+@container (width < 310px) {
+  .ws-links button:not(.primary) svg { display: none; }
+  .ws-links button { font: .98rem cond; }
 }
 .ws-hero { display: grid; grid-template-columns: min(82px, 24%) minmax(0,1fr); gap: 12px; margin-top: 10px; align-items: start; }
 .ws-hero > div { color: var(--dim); font-size: .91rem; }

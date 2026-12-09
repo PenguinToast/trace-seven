@@ -9,7 +9,12 @@ dialog[open]:has(> div > .ws-library) {
   height: min(680px, calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px));
   gap: 10px;
 }
-.ws-library h2 { margin: 0 36px 0 0; }
+.ws-library-title {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px;
+  justify-content: space-between; padding-right: 38px;
+}
+.ws-library h2 { margin: 0; }
+.ws-library-title .primary { min-height: 36px; font-size: 1.05rem; gap: 5px; padding: 4px 12px; }
 .ws-library h2 span { color: var(--dim); font: .93rem bar; margin-left: .5em; }
 .ws-library-filters {
   display: grid;

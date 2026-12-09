@@ -14,7 +14,7 @@ test('Runner summaries count copies and highlight imports regardless of list ord
     cards: { bravado: 3, unity: 2, cleaver: 2, mayfly: 1, sure_gamble: 3 },
   }
   const summary = deckSummary(deck)
-  assert.match(summary, /5 icebreakers.*3 run events/)
+  assert.match(summary, /Icebreakers ×5.*Run events ×3/)
   assert.match(summary, /Cleaver \(×2\).*Unity \(×2\)/)
   assert.equal(summary, deckSummary({ ...deck, cards: Object.fromEntries(Object.entries(deck.cards).reverse()) }))
 })
@@ -25,7 +25,7 @@ test('Corp summaries count agendas separately from points and ignore removed car
     plan: undefined,
     cards: { offworld_office: 3, palisade: 1, seamless_launch: 0 },
   })
-  assert.match(summary, /3 agendas.*1 piece of ice/)
+  assert.match(summary, /Agendas ×3.*Ice ×1/)
   assert.match(summary, /Offworld Office \(×3\).*Palisade \(×1\)/)
   assert.doesNotMatch(summary, /Seamless Launch/)
 })

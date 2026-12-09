@@ -1,7 +1,7 @@
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { cards, fixedList, formats, validate, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
@@ -19,44 +19,73 @@ import { useDeckPages } from './useDeckPages.ts'
 import { deckContains, normalize, searchCards } from './workshop/search.ts'
 import './playDecks.css'
 
-export function DeckPreview({ id, deck, opponent, action, browsing, query = '' }: {
-  id: string; deck: Deck; opponent?: boolean; action?: ReactNode; browsing?: boolean; query?: string
+type Preview = { id: string; deck: Deck; opponent?: boolean }
+
+function DeckDetails({ id, deck, opponent, query, inspect }: Preview & {
+  query?: string; inspect: (id: string) => void
 }) {
   const language = useLanguage()
-  const { t, card: localize, names, locale } = language
-  const [detail, inspect] = useState('')
-  const card = cards[deck.identity]
-  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, language), [deck.cards, language])
-  const summary = useMemo(() => {
-    const text = deckSummary(deck, locale === 'en' ? undefined : t)
-    return deck.plan?.trim() ? deckPlan(text, language) : text
-  }, [deck, language, locale, t])
-  return <div className="deckPreview" data-faction={card.faction}>
-    <div className="deckTitle">
-      <IdentityArt card={card} inspect={() => inspect(card.id)} />
-      <div>
-        <h3>{library[id] ? t(deck.name) : deck.name}</h3>
-        <span className="ws-faction">{t(faction(deck))}</span> · {identityName(localize(card).title, card.title)}
-      </div>
-      {action}
-    </div>
+  const { t, names } = language
+  const mention = useMemo(() => cardMentions(Object.keys(deck.cards), inspect, language), [deck.cards, inspect, language])
+  const summary = deckSummary(deck, t)
+  return <>
     <div className="deckAbility">
       <small>{t('Identity ability')}</small>
       {fixedList(deck.format) ? t('This teaching identity has no special ability.') :
-        <IdentityRules card={card} query={query} />}
+        <IdentityRules card={cards[deck.identity]} query={query} />}
     </div>
     <div className="deckPlan">
       <small>{t(deck.plan?.trim() ? 'Game plan' : 'In this deck')}</small>
-      {mention(summary)}
+      {mention(deck.plan?.trim() ? deckPlan(summary, language) : summary)}
       {opponent && sparring[id] && <details>
         <summary>{t('How to face this deck')}</summary>
         {mention(names(t(sparring[id].counter)))}
       </details>}
     </div>
-    <div className="deckExtras">
-      {browsing ? <span>{t(deckGroups[deckGroup(id)])} · {t(formats[deck.format])}</span> : <FormatLabel format={deck.format} />}
-      <InspectDeck id={id} deck={deck} />
+  </>
+}
+
+type BrowseRow = { expanded: boolean; toggle: () => void; action: ReactNode; query: string }
+
+export function DeckPreview({ id, deck, opponent, row }: Preview & { row?: BrowseRow }) {
+  const { t, card: localize } = useLanguage()
+  const [detail, inspect] = useState('')
+  const [open, expand] = useState(false)
+  const preview = useRef<HTMLDivElement>(null)
+  const card = cards[deck.identity]
+  const name = library[id] ? t(deck.name) : deck.name
+  const subtitle = <><span className="ws-faction">{t(faction(deck))}</span> · {identityName(localize(card).title, card.title)}</>
+  const expanded = row ? row.expanded : open
+  useLayoutEffect(() => {
+    // A row near the bottom can expand below the visible part of the list.
+    if (row?.expanded) preview.current?.scrollIntoView({ block: 'nearest' })
+  }, [row?.expanded])
+  return <div ref={preview} className="deckPreview" data-faction={card.faction}>
+    <div className="deckTitle">
+      <IdentityArt card={card} inspect={() => inspect(card.id)} />
+      {row ? <>
+        <button className="bare deckChoice" aria-expanded={expanded} onClick={row.toggle}>
+          <span><strong>{name}</strong>{subtitle} · {t(formats[deck.format])}</span>
+          <Glyph name="chevron" />
+        </button>
+        {row.action}
+      </> : <div><h3>{name}</h3>{subtitle}</div>}
     </div>
+    {!row && <div className="deckExtras">
+      <button className="seatDetails bare" aria-expanded={expanded} aria-label={t('{0} details', { 0: name })}
+        onClick={() => expand(!open)}>
+        <Glyph name="chevron" />{t(open ? 'Hide details' : 'Deck details')}
+      </button>
+      <InspectDeck id={id} deck={deck} />
+    </div>}
+    {expanded && <>
+      <DeckDetails id={id} deck={deck} opponent={opponent} inspect={inspect} query={row?.query} />
+      <div className="deckMeta">
+        {row && <span>{t(deckGroups[deckGroup(id)])}</span>}
+        <FormatLabel format={deck.format} />
+        {row && <InspectDeck id={id} deck={deck} />}
+      </div>
+    </>}
     {detail && <Modal close={() => inspect('')} label={localize(cards[detail]).title} wide>
       <Details card={cards[detail]} />
     </Modal>}
@@ -92,6 +121,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
   const language = useLanguage()
   const { t, quantity } = language
   const [query, search] = useState('')
+  const [expanded, expand] = useState('')
   const [group, filter] = useState<DeckGroup | ''>('')
   const input = useRef<HTMLInputElement>(null)
   const index = useMemo(() => indexDecks(lists, language), [lists, language])
@@ -112,7 +142,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
       <div className="deckBrowseHead">
         <h2>{title}</h2>
         <span>{t(sideName(side))}{format && ' · ' + t(formats[format]) + ' ' + t('legal')}</span>
-        {workshop && <button className="bare" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
+        {workshop && <button className="workshopLink" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
       </div>
       <div className="ws-search">
         <Glyph name="search" />
@@ -147,11 +177,13 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
         </div>}
         <div className="deckChoices">
           {visible.map(({ id, deck }) => <article key={id} data-current={id === selected || undefined}>
-            <DeckPreview deck={deck} id={id} opponent={opponent} browsing query={query}
-              action={<button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
+            <DeckPreview deck={deck} id={id} opponent={opponent} row={{
+              query, expanded: expanded === id, toggle: () => expand(expanded === id ? '' : id),
+              action: <button className="useDeck" disabled={disabled} aria-current={id === selected || undefined}
                 aria-label={t('Use') + ' ' + (library[id] ? t(deck.name) : deck.name)} onClick={() => use(id)}>
                 {id === selected ? <><Glyph name="check" />{t('Current')}</> : t('Use')}
-              </button>} />
+              </button>,
+            }} />
           </article>)}
         </div>
       </div>

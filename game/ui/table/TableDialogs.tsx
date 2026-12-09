@@ -43,14 +43,14 @@ function TimingDialog({ match, controls }: Props) {
     <Modal label={t('Paid ability windows')} close={() => open('')}>
       <small>{t('Private settings · this match')}</small>
       <h2><LessonText>Paid ability windows</LessonText></h2>
-      <p>
-        {t('Smart waits until a play is likely to matter, such as before an')} <LessonText>encounter or access</LessonText>{t('. To stop once at your next chance to act, select')} <b>{t('Pause next')}</b>{t('. When another player is choosing, your changes take effect after their current choice.')}
-      </p>
-      <p>
-        {t('If able pauses for any legal play. Always pauses even with no plays. Pass skips the window, including')} <LessonText>rezzing, scoring and breaking ice</LessonText>.
-      </p>
       <details>
-        <summary>{t('What does Smart skip?')}</summary>
+        <summary>{t('How timing works')}</summary>
+        <p>
+          {t('Smart waits until a play is likely to matter, such as before an')} <LessonText>encounter or access</LessonText>{t('. To stop once at your next chance to act, select')} <b>{t('Pause next')}</b>{t('. When another player is choosing, your changes take effect after their current choice.')}
+        </p>
+        <p>
+          {t('If able pauses for any legal play. Always pauses even with no plays. Pass skips the window, including')} <LessonText>rezzing, scoring and breaking ice</LessonText>.
+        </p>
         <p>
           <LessonText>Strength boosts and stack setup</LessonText> {t('rarely need their own stop. Select a card at an open window to see its other plays. Smart remembers passes between opposing clicks until your plays change. During a full break it skips repeats of effects you decline.')}
         </p>
@@ -60,6 +60,10 @@ function TimingDialog({ match, controls }: Props) {
         </p>
         <p>
           {t('Smart orders simultaneous abilities when the order can’t affect play. You still choose targets and optional effects. Turn on Stop at all windows to choose every order yourself.')}
+        </p>
+        <p>
+          {t('Both players must pass in succession to close a window. A')} <LessonText>click action</LessonText> {t('closes the combined menu.')}
+          <LessonText> Interrupts, access decisions and jack out</LessonText> {t('have separate prompts.')}
         </p>
       </details>
       <label>
@@ -89,10 +93,6 @@ function TimingDialog({ match, controls }: Props) {
           })}
         </fieldset>
       )}
-      <p>
-        {t('Both players must pass in succession to close a window. A')} <LessonText>click action</LessonText> {t('closes the combined menu.')}
-        <LessonText> Interrupts, access decisions and jack out</LessonText> {t('have separate prompts.')}
-      </p>
       <button className="primary" onClick={() => open('')}>
         {t('Return to table')}
       </button>

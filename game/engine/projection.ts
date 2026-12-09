@@ -221,8 +221,10 @@ export function publicAction(g: Game, option: Option, key: string): Action {
   if (action.rigHosts) action.rigHosts = action.rigHosts.map(h => ({ ...h }))
   const purge = action.kind === 'purge' || (action.pickPurpose === 'purge' && action.answer)
   if (purge && !hasPurgeEffect(g)) action.emptyPurge = true
+  if (action.counterBoost) action.counterBoost = { ...action.counterBoost }
   if (breakQuote) {
     action.breakQuote = { ...breakQuote, eligible: breakQuote.eligible.slice() }
+    if (breakQuote.counterBoost) action.breakQuote.counterBoost = { ...breakQuote.counterBoost }
     if (breakQuote.native) action.breakQuote.native = breakQuote.native.slice()
   }
   if (serverInstall) {

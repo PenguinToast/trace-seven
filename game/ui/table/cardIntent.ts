@@ -5,7 +5,7 @@ import { text } from '../symbols.ts'
 import { abilityMessage, corpShortcut, isCardPick } from './board.ts'
 import { isTrashPick, pickVerbMessage } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
-import { breakPrice, cardActionMessage, priceLabel } from './presentation.ts'
+import { breakPrice, cardActionMessage, fullBreakPrice, priceLabel } from './presentation.ts'
 
 type Context = {
   quick: boolean
@@ -118,8 +118,8 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   if (!picked && quick && full.length === 1) {
     const ice = v.servers.find(s => s.id === v.run?.server)?.ice.find(t => t.uid === v.run?.ice)
     const manual = !taught && plays.some(a => (a.breakQuote?.eligible.length ?? 0) > 1)
-    const price = priceLabel(full[0])
-    const base = price ? joinMessages([msg('Break all'), msg('{0}', price)]) : msg('Break all')
+    const price = fullBreakPrice(full[0])
+    const base = price ? joinMessages([msg('Break all'), price]) : msg('Break all')
     const note = manual ? joinMessages([base, msg('· Select individual subroutines in the encounter panel')], ' ') : base
     const badge = ice?.subs?.length === 1 ? price ? msg('Break {0}', price) : msg('Break') : base
     return shortcut(full[0], badge, note, { alternatives: plays.length > 1 || manual })

@@ -68,10 +68,21 @@
 .commands:empty {
   display: none;
 }
-.desk .clickCount {
-  margin-left: auto;
-  font: 1.14rem cond;
+.turnTotals {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font: 1.1rem/1 cond;
+  font-variant-numeric: tabular-nums;
+  color: #cde2f1;
 }
+.turnTotals > * { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+.turnTotals > :first-child { font-size: 1.45rem; color: #ffdc84; }
+.turnTotals svg { width: 16px; height: 16px; }
+.turnTotals [data-over] { color: #ffae84; }
+.turnTotals .clickCount { color: var(--c); font-size: 1.2rem; }
 .task .row:has(.runnerJump) {
   flex-wrap: nowrap;
   gap: 5px;

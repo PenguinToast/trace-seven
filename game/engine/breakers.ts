@@ -2,7 +2,9 @@ import type { Interruption } from './interruption.ts'
 import { mechanic } from './effects.ts'
 import type { Match } from './match.ts'
 import { InvalidBreak } from './errors.ts'
-import { cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
+import { counterStrength, type PumpCounter } from './gameplayMessages.ts'
+import { counter } from './logMessages.ts'
+import { appendLabel, cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 import type { BreakPlan, BreakQuote } from '../types.ts'
 import { canBreak } from './breakPlan.ts'
 import type { Definition, Effect, Flow, Game, Option, Piece, Run, Value } from './api.ts'
@@ -39,6 +41,12 @@ export function canPumpToBreak(g: Game, p: Piece) {
     (b.type === 'all' || g.subtype(ice, b.type)) &&
     (typeof b.breaks !== 'function' || b.breaks(g, p, ice) > 0)
   )
+}
+
+export function boostWithCounter(g: Game, p: Piece, type: PumpCounter) {
+  if (p.zone === 'discard' || !p.counters[type]) return
+  p.counters[type]--
+  g.boost(p, counterStrength)
 }
 
 function* boostStrength(g: Game, p: Piece, fee: number, amount: number): Flow {
@@ -311,7 +319,7 @@ function* plannedActivation(data: PlannedBreak): Flow {
   return yield* breaker.resolve({ ...data, kind: 'plan', payment: 'break' }, cost)
 }
 
-export function breakers(g: Match): Option[] {
+export function breakers(g: Match, abilities: Option[] = []): Option[] {
   const r = g.run!,
     ice = r.ice!,
     money = g.money('runner')
@@ -349,11 +357,17 @@ export function breakers(g: Match): Option[] {
       breakCost = Math.max(0, val(b.breakCost)),
       breaks = val(b.breaks)
     const diff = g.strength(ice) - g.strength(p)
-    const times = diff <= 0 ? 0 : pump <= 0 ? Infinity : Math.ceil(diff / pump)
+    // Use only an available printed pump. Counters on another copy (or
+    // counters for a different ability) cannot pay for this shortcut.
+    const token = diff > 0 && !pump ? abilities.find(o => o.card === p.uid && o.message?.kind === 'counterPump') : undefined
+    const counterBoost = token?.message?.kind === 'counterPump'
+      ? { type: token.message.type, count: Math.ceil(diff / counterStrength) } : undefined
+    const times = diff <= 0 || counterBoost ? 0 : pump <= 0 ? Infinity : Math.ceil(diff / pump)
     const max = g.breakLimit(ice, p)
     const valid =
       !g.mod('preventBreak', ice) &&
       left &&
+      (!counterBoost || p.counters[counterBoost.type] >= counterBoost.count) &&
       breaks > 0 &&
       max > 0 &&
       !g.run?.flags['noBreak' + p.uid] &&
@@ -361,20 +375,36 @@ export function breakers(g: Match): Option[] {
     const boost = () => boostStrength(g, p, pumpCost, pump)
     let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined
     if (valid && Number.isFinite(times) && money >= times * pumpCost + breakCost) {
-      const quick = (subs?: number[]) => {
+      const quick = function* (subs?: number[]): Flow {
         const pending = subs?.map((i) => r.subs[i]) ?? r.subs.filter((s) => !s.fired && !s.broken)
-        return plannedBoost({ g, p, ice, pending, id: p.id, times, pump, pumpCost, breaks, breakCost })
+        const plan = { g, p, ice, pending, id: p.id, times, pump, pumpCost, breaks, breakCost }
+        if (counterBoost) {
+          // Counter pumps settle synchronously. Use the same activation as
+          // a manual boost before entering the interruptible credit payments.
+          if (!usable(plan) || p.counters[counterBoost.type] < counterBoost.count) return
+          for (let i = 0; i < counterBoost.count && g.strength(p) < g.strength(ice); i++)
+            boostWithCounter(g, p, counterBoost.type)
+        }
+        return yield* plannedBoost(plan)
       }
       const spend = times * pumpCost
       const afford = breakCost ? Math.floor((money - spend) / breakCost) : left
-      if (r.subs.length > 1)
-        selective = { breakSelected: quick, breakQuote: quote(g, p, afford, spend, breakCost, breaks) }
+      if (r.subs.length > 1) {
+        const breakQuote = quote(g, p, afford, spend, breakCost, breaks)
+        if (counterBoost) breakQuote.counterBoost = counterBoost
+        selective = { breakSelected: quick, breakQuote }
+        if (token) Object.assign(token, selective)
+      }
       const total = spend + Math.ceil(left / breaks) * breakCost
-      if (left <= max && money >= total)
-        opts.push({
-          ...priced(action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick), total),
-          dynamic: 'auto-pump-and-break',
-        })
+      if (left <= max && money >= total) {
+        const full = priced(action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick), total)
+        full.dynamic = 'auto-pump-and-break'
+        if (counterBoost) {
+          full.counterBoost = counterBoost
+          appendLabel(full, counter(counterBoost.count, counterBoost.type), ' + ')
+        }
+        opts.push(full)
+      }
       if (diff <= 0)
         opts.push({
           ...priced(action(

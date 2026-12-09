@@ -234,7 +234,7 @@ export function Home({ frame, heist, selected, selectMode }: {
         </button>)}
     </section>
     <footer className="homeTools">
-      <button className="bare" onClick={() => nav.go('deck')}><Icon name="deck" />{t('Deck workshop')}</button>
+      <button className="bare workshopLink" onClick={() => nav.go('deck')}><Icon name="deck" />{t('Deck workshop')}</button>
       <button className="bare" onClick={() => nav.go('archive')}><Icon name="archive" />{t('Match history')}</button>
       {!first && <button className="bare learnLink" aria-haspopup="dialog" onClick={() => nav.open('learn')}>
         <Icon name="guide" />{t('Learn to play')}

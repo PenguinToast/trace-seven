@@ -6,7 +6,8 @@ import { cardIntent } from './cardIntent.ts'
 import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isCardPick, playDrop } from './board.ts'
 import { cardStats } from '../cards/cardStats.ts'
-import { CardTokens } from '../cards/CardTokens.tsx'
+import { breakCost } from '../../engine/breakPlan.ts'
+import { CardTokens, StatGlyph } from '../cards/CardTokens.tsx'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { cards } from '../../catalog.ts'
 import type { Action, Face, Side } from '../../types.ts'
@@ -61,6 +62,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     picked: controls.breaks.picked.length, sources: controls.breaks.sources,
   })
   const direct = intent?.action
+  const selectedQuote = intent?.partial && direct?.breakQuote
+  const boost = selectedQuote ? selectedQuote.counterBoost : direct?.counterBoost
   const draft = direct && isCardPick(direct) ? controls.selection : undefined
   const staged = !!(direct && draft?.picked(direct))
   const blocked = !!(direct && draft?.blocked(direct))
@@ -193,7 +196,12 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {intent?.badgeMessage && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
             {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}
-            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : translate(intent.badgeMessage)}{review && <>&nbsp;<Glyph name="launch" /></>}
+            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : boost ? <>
+              {selectedQuote ? translate(msg('Break {0}', controls.breaks.picked.length)) : t('Break all')}
+              <span className="breakChipPrice">
+                {selectedQuote ? breakCost(selectedQuote, controls.breaks.picked.length).credits : direct?.creditCost}₡ + {boost.count}<StatGlyph kind={boost.type} />
+              </span>
+            </> : translate(intent.badgeMessage)}{review && <>&nbsp;<Glyph name="launch" /></>}
           </span>
         )}
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> {t('Chosen')}</span>}

@@ -165,7 +165,6 @@
 }
 
 /* Match setup */
-.seatDetails.bare { display: none; }
 @media (max-width: 649px) {
   .practice .matchSeats { grid-template-columns: minmax(0, 1fr); }
 }
@@ -208,17 +207,8 @@
   .practice .deckTitle { order: -1; gap: 9px; font-size: .89rem; }
   .practice .deckTitle h3 { margin-bottom: 2px; font-size: 1.2rem; }
   .practice .deckTitle .identityArt { width: 48px; height: 48px; }
-  .practice .seatDetails {
-    display: flex;
-    min-height: 36px;
-    gap: 5px;
-    padding-block: 4px;
-    color: var(--c);
-    font-size: .92rem;
-    border-top-color: var(--line);
-  }
-  .seatDetails[aria-expanded=true] .glyph { rotate: 90deg; }
-  .seatDetails[aria-expanded=false] + .deckPreview > :is(.deckAbility, .deckPlan, .deckExtras) { display: none; }
+  .practice .deckExtras { gap: 0 5px; }
+  .practice .deckExtras button { font-size: .88rem; padding-inline: 0; }
 }
 @media (max-height: 480px) {
   .practice .deckSeat .seatHeading { flex-wrap: nowrap; }
@@ -308,7 +298,9 @@
     padding: 12px;
   }
   .practice .deckPreview { display: contents; }
-  .practice :is(.seatHeading, .factions, .deckTitle, .deckExtras) { grid-column: 1; }
+  .practice :is(.seatHeading, .factions, .deckTitle, .deckExtras, .deckMeta) { grid-column: 1; }
+  .practice .deckSeat:not(:has(.deckAbility)) .deckTitle { grid-area: 1 / 2 / 3; }
+  .practice .deckSeat:not(:has(.deckAbility)) .deckExtras { grid-column: 2; grid-row: 3; }
   .practice .deckAbility { grid-area: 1 / 2 / 3; }
   .practice .deckPlan { grid-area: 3 / 2 / 5; }
 

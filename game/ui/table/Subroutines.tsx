@@ -11,7 +11,8 @@ import { definitionText, glossaryEntry, type Term } from './lessonTerms.ts'
 import type { BoardControls } from './useTableControls.ts'
 import { slots } from './shortcuts.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
-import { breakPrice } from './presentation.ts'
+import { rigCopies } from './choiceLabels.ts'
+import { breakPrice, fullBreakPrice } from './presentation.ts'
 import './subroutines.css'
 
 type Offer = Action & { breakQuote: BreakQuote }
@@ -73,8 +74,8 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   disabled: boolean
 }) {
   const language = useLanguage()
-  const { t: tr, card, translate, text } = language
-  const { breaks, pressed, control, preview } = controls
+  const { t: tr, translate, text } = language
+  const { breaks, pressed, control } = controls
   const { picked, offers, sources, toggle, clear } = breaks
   const n = picked.length
   const multi = sources.length > 1
@@ -137,35 +138,56 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
           </div>
         )
       })}
-      {!!n && (
-        <div className={'breakOffers' + (multi ? ' multi' : '')} aria-live="polite">
-          {sources.map(a => {
-            const q = a.breakQuote
-            const copies = controls.v.rig.filter(f => f.id === a.id)
-            const suffix = copies.length > 1 ? ' #' + (copies.findIndex(f => f.uid === a.card) + 1) : ''
-            const name = card(cards[a.id!]).title + suffix
-            const cost = breakPrice(q, n)
-            const price = translate(cost)
-            const math = q.boost ? translate(msg('{0}₡ boost + {1}₡ break', q.boost, breakCost(q, n).credits - q.boost)) : undefined
-            return (
-              <button
-                key={a.key}
-                className="breakConfirm"
-                {...keyboard.button(multi ? undefined : 'break')}
-                data-trash={cost.key === 'Trash' || undefined}
-                aria-label={tr('Break') + ' ' + n + ' · ' + name + ' · ' + text(price)}
-                title={math && text(math)}
-                aria-description={math && text(math)}
-                {...preview.link(undefined, a.card)}
-                onClick={e => { if (e.detail < 2) controls.breakSelected(a) }}
-              >
-                <span>{!multi && tr('Break') + ' ' + n + ' · '}{name}</span><strong>{price}</strong>
-                {math && !multi && <span className="breakMath">{math}</span>}
-              </button>
-            )
-          })}
-        </div>
-      )}
+      {!!n && <BreakOffers controls={controls} actions={sources} keyboard={keyboard} disabled={disabled} />}
     </fieldset>
+  )
+}
+
+// Keep the payment and source in the same place when a row is selected.
+// The board already owns the full-break shortcut, even with the rig offscreen.
+export function BreakOffers({ controls, actions, keyboard, disabled }: {
+  controls: BoardControls
+  actions: Action[]
+  keyboard: TableShortcuts
+  disabled: boolean
+}) {
+  const { t, card, translate, text } = useLanguage()
+  const n = controls.breaks.picked.length
+  const verb = n ? translate(msg('Break {0}', n)) : t('Break all')
+  const multi = actions.length > 1
+  const copies = rigCopies(controls.v.rig)
+  return (
+    <div className={'breakOffers' + (multi ? ' multi' : '')} aria-live="polite">
+      {actions.map(a => {
+        const q = n ? a.breakQuote : undefined
+        const copy = copies.get(a.card!)
+        const name = card(cards[a.id!]).title + (copy ? ' #' + copy : '')
+        const cost = q ? breakPrice(q, n) : fullBreakPrice(a)
+        const price = cost && translate(cost)
+        const math = q?.boost ? translate(msg('{0}₡ boost + {1}₡ break', q.boost, breakCost(q, n).credits - q.boost)) : undefined
+        return (
+          <button
+            key={a.key}
+            className="breakConfirm"
+            disabled={disabled}
+            {...keyboard.button(n && !multi ? 'break' : undefined)}
+            data-full-break={n ? undefined : a.card}
+            data-trash={cost?.key === 'Trash' || undefined}
+            aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
+            title={math && text(math)}
+            aria-description={math && text(math)}
+            {...controls.preview.link(undefined, a.card)}
+            onClick={e => {
+              if (e.detail >= 2) return
+              if (n) controls.breakSelected(a)
+              else controls.pressed(a.key)
+            }}
+          >
+            <span>{(!multi || !n) && verb + ' · '}{name}</span><strong>{price}</strong>
+            {math && !multi && <span className="breakMath">{math}</span>}
+          </button>
+        )
+      })}
+    </div>
   )
 }

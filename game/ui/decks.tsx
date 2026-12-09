@@ -113,8 +113,8 @@ export function Editor({ all, put, play, room }: {
     </ChoiceGroup>
     <article key={'deck' + session} className="panel myDeck" aria-label={t('My deck')}>
       <div className="ws-links">
-        <button aria-label={t('Decks')} {...openLibrary}><Glyph name="deck" /> {t('Decks')}</button>
-        <button aria-label={t('New deck')} onClick={() => open('new')}><Glyph name="plus" /> {t('New')}</button>
+        <button className="primary" aria-haspopup="dialog" onClick={() => open('new')}><Glyph name="plus" /> {t('New deck')}</button>
+        <button aria-haspopup="dialog" {...openLibrary}><Glyph name="deck" /> {t('Decks')}</button>
         <button className="bare" {...openImport} title={t('Import deck')}>
           <Glyph name="down" /> {t('Import')}
         </button>
@@ -147,7 +147,6 @@ export function Editor({ all, put, play, room }: {
       {fixedList(deck.format) && <p>{t('Preset list. Change format to customize it.')}</p>}
       {conflict && <p role="status">{t(all[key] ? 'This deck changed elsewhere.' : 'This deck was deleted elsewhere.')} {t('Save or Test will keep your draft as a new copy.')}</p>}
       {!groups.length && <div className="ws-empty">
-        <p>{t('Choose cards for {name}.', { name: identityName(title, identity.title) })} {t('Use + to add a copy.')}</p>
         <button onClick={() => { catalog(); requestAnimationFrame(() => search.current?.focus()) }}>
           <Glyph name="search" /> {t('Find cards')}
         </button>
@@ -170,7 +169,7 @@ export function Editor({ all, put, play, room }: {
     </footer>
     <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} focus={catalog} />
     {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load} focusField={focusField}
-      manage={manage} feedback={feedback} close={close} />}
+      create={() => open('new')} manage={manage} feedback={feedback} close={close} />}
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}
       apply={name => applyChange(change, name)} close={() => setChange(undefined)} />}
     {dialog === 'import' && <ImportDeck initialFormat={room?.format ?? deck.format} load={load} focusField={focusField} close={close} />}

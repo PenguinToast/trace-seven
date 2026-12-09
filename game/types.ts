@@ -110,7 +110,10 @@ export type MovePlan = {
   keepTurnPass?: true
 }
 
+export type CounterBoost = { type: import('./engine/gameplayMessages.ts').PumpCounter; count: number }
+
 export type BreakQuote = {
+  counterBoost?: CounterBoost
   ice: string
   eligible: number[]
   native?: number[]
@@ -148,6 +151,7 @@ export type Action = {
   playWarning?: string
   playWarningMessage?: Message
   emptyPurge?: boolean
+  counterBoost?: CounterBoost
   breakQuote?: BreakQuote
   // Also offer to pass the immediately following paid window on this approach.
   passOnApproach?: boolean

@@ -624,11 +624,58 @@ button[data-aimed] {
   margin: auto;
   color: #d3eafaac;
 }
-.rig > div {
-  --rig-gap: 10px;
+.arena:has(.rig[data-dense]) { grid-template-rows: 1.6fr auto minmax(222px, 1.37fr) 1fr; }
+.table.corp .arena:has(.rig[data-dense]) { grid-template-rows: minmax(222px, 1.37fr) auto 1.6fr 1fr; }
+.arena:has(.rig[data-dense]) .sites { --min-ice: 70px; }
+.rig .rigGroups {
+  --rig-gap: 8px;
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 16px;
+}
+.rigGroup {
+  --accent: var(--mint);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  max-width: 100%;
+  gap: 4px;
+}
+.rigCards {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: center;
   gap: var(--rig-gap);
-  /* Reserve room for copy numbers before the first duplicate lands. */
-  padding-top: 13px;
+}
+.rigGroup[data-type=hardware] { --accent: #93ccff; }
+.rigGroup[data-type=resource] { --accent: #ffce87; }
+.rigGroup[data-type=facedown] { --accent: var(--dim); }
+.rigGroup > span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--accent);
+  font: 13px/14px cond;
+  letter-spacing: .045em;
+  text-transform: uppercase;
+}
+.rigGroup > span::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: currentColor;
+  opacity: .45;
+}
+.rigStack { display: flex; gap: var(--rig-gap); }
+.rigStack:has(.rigCopy) { padding-top: 13px; }
+@container rig (height > 0px) {
+  .rigGroups { --h: clamp(76px, 100cqh - 44px, var(--normal-height)); }
+  .rig[data-dense] .rigGroups { --h: clamp(73px, 50cqh - 36px, var(--normal-height)); }
+  .rig[data-dense] .rigGroup { max-width: min(100%, calc(5.1 * var(--h) + 52px)); }
+  .rig[data-dense] .rigGroup[data-type=program] { margin-inline: 15%; }
+
 }
 .hand {
   /* Grid rows supply the available height. On a scrolling mat reserve

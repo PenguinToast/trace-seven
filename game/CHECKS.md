@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Runner rig, icebreakers and deck selection · December 8, 2026
+
+All four walkthroughs passed the 68 emulated layouts above in Chromium and WebKit, including every Duo size, short landscape, safe areas, folds, hinges and both mixed-input cases. No physical devices were tested.
+
+- **Table.** Checked a rig of 11 cards, breaker ordering, duplicate inspection, facedown grouping, hosted cards, rotation during inspection, both seats’ totals, taking credits and drawing. Exercised mouse hover, keyboard activation, taps and switching input devices. At 1280×720 all 11 installs fit in two rows. On phones the board scrolls vertically.
+- **Encounters.** Used live engine positions with the table harness. Broke Pharos in full and by selected row with Propeller, paid for a manual boost, tried insufficient counters, broke Karunā with Hantu, used the board shortcut on Palisade and checked a credit-only breaker. Checked Quick play off and on. Rewind and Timing used a disposable local match. The final matrix passed after waiting for the opening decision to settle and separating successive test encounters to avoid double taps.
+- **Decks.** Separate guest and signed-in runs covered workshop navigation, creating a deck from the toolbar and library, choosing either side, finding cards, paging, searching and filtering, and using decks with or without expanded details. Checked authored plans and generated counts, card links, identity art, deck inspection, rotation, reload, browser history, faction changes and AI decks.
+- **Rooms.** Checked sign-in and recovery, formats, viewer permissions, invites, joining, readiness, decklists, chat and replay sharing. WebKit rotation exposed a collapsed sharing control. Sizing seats and the Ready row to the room pane fixed it in both directions. Also tapped both replay sharing states in all 12 translations at 320×568 in each browser. See the [interface copy review](UX_COPY_AUDIT.md).
+
+All 2,515 automated tests passed with the gameplay audit enabled and four workers. The release history, language and engine checks and local build passed. The build covered 859 rulings with five documented exceptions and none missing.
+
 ## Histogram accuracy and archive reads · December 8, 2026
 
 All 341 server tests and 13 dashboard publisher tests passed. The OTLP tests covered empty histogram streams, the first real duration and reconstruction work across cached, incremental and cold reads. A local Bun → OpenTelemetry Collector → Prometheus 3.16 replay of 379 ms and 12.5 ms history calls produced two samples, a 195.75 ms mean, one above 250 ms and no p95. Seven PromQL fixtures covered empty and sparse windows, the 20-sample cutoff, resets, slow counts and mixed bucket layouts. With all label combinations and 38 infrastructure samples, a mixed rollout used 5,937 of 6,000 samples. Two new replicas used 5,086.

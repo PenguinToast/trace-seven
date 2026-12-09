@@ -63,5 +63,15 @@
     "changes": [
       "In long matches, the list of decisions and the match log load faster when you rewind."
     ]
+  },
+  {
+    "id": "rig-breakers-and-deck-picker",
+    "title": "A clearer table",
+    "changes": [
+      "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.",
+      "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.",
+      "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.",
+      "Check replay sharing beside Ready. Expand it to see what your opponent can view."
+    ]
   }
 ]
