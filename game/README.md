@@ -95,7 +95,7 @@ If the connected server has different game files for your browser, **Update avai
 
 Follow the [repository workflow](../AGENTS.md). Codex commits tested changes and pushes automatically by default. To handle pushes yourself on a particular Mac, run `git config --global --bool traceseven.manualPush true` on that Mac. This setting only guides Codex in this project. Pushes to `main` that change the game trigger the production workflow.
 
-Append one entry per player-facing change to [releaseNotes.json](server/releaseNotes.json). Give it a unique lowercase hyphenated `id`, a short `title` and a nonempty `changes` list. Describe what players can see or do. Translate the title and each bullet in all 12 languages. Leave the file alone for maintenance work.
+Use the [editorial guidelines below](#writing-whats-new) to decide whether to append an entry to [releaseNotes.json](server/releaseNotes.json). Give each entry a unique lowercase hyphenated `id`, a short `title` naming the feature and a nonempty `changes` list. Settle the English wording before translating the title and each bullet in all 12 languages.
 
 Keep committed entries in order and unchanged. From the repository root, run `python3 -B game/deploy/check_release_notes.py` to check the list against Git history. In `game/`, run `npm run check` to check translations. Local builds preview the last entry without publishing it.
 
@@ -104,6 +104,19 @@ The [production workflow](../.github/workflows/production.yml) stamps each image
 Online migration 11 copies the existing release IDs into `game_release_changes` and preserves the original notes and timestamps in `game_releases`. Restarts keep the recorded entry. Rebuilding the same changes adds only a build stamp. Publication records the first serving replica, so a later rollout failure can still leave an entry.
 
 On connect or reconnect the game socket reports its own build and up to seven earlier builds. If the entire window contains only maintenance builds, the latest earlier highlights take the oldest slot. During a rollout or rollback the history can differ between replicas.
+
+#### Writing What’s new
+
+What would a returning player want to try, need to do differently or be glad to know works again? If there’s no concrete answer, skip the entry. Minor layout adjustments, routine translation edits and maintenance can stay in the commit message.
+
+- Group related work into one entry. Start with one short bullet about the main change. Add another only for a distinct outcome worth announcing.
+- Name the mode, screen or situation when it matters. Say what’s new or what went wrong and is now fixed. Keep the claim within the scope of the change.
+- Use familiar game terms. Name a card when its own behavior changed, or a button when players need to find it. Leave out incidental examples, test steps, implementation details and vague claims like “improved gameplay.”
+- Read the bullets alongside recent entries under **Highlights**, without their titles. Cut repetition and anything that needs the title or a previous bullet to make sense.
+
+A tutorial update could use a single bullet like “In Learn to play, you can now try familiar moves on your own and ask for a hint.” A second bullet like “Choose which parts of Tithe to break and see what each choice costs” describes one exercise and sounds like a change to the card. Leave it out.
+
+For a mobile layout adjustment, skip a note about click diamonds lining up. If the change makes a previously hidden control usable, say which control players can now reach and on which screens.
 
 ## Play
 

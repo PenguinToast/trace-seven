@@ -2,7 +2,11 @@ Work on the game in `game/`. Keep the project documentation current, run the rel
 
 For every UI change, exercise all affected interactions across the [responsive UI checks](game/CHECKS.md#responsive-ui-checks), including short landscape phones and every iPhone Duo layout. Record what passed and any gaps.
 
-For each player-facing change, append one object to [What’s new](game/server/releaseNotes.json) before committing. Use a unique lowercase hyphenated `id`, a short `title` and a `changes` array of bullets about what players can see or do. Translate the title and bullets in all 12 languages. Leave committed entries in place and unchanged, even after a failed or skipped build. Production combines unpublished entries automatically. Maintenance-only changes need no entry.
+Before committing, decide whether a returning player needs to know what changed. Reserve [What’s new](game/server/releaseNotes.json) for features worth trying, changes to how people play and fixes for problems players would recognize. Skip minor polish, routine wording or translation edits and maintenance. If nothing qualifies, leave the catalog alone.
+
+Group related changes into one entry. Read each bullet on its own under **Highlights**. It must say where the change applies and what’s different for the player. Omit incidental card names, walkthrough steps and details from test cases. Follow the [editorial guidelines and examples](game/README.md#writing-whats-new) before translating.
+
+Append each entry with a unique lowercase hyphenated `id`, a short `title` and a nonempty `changes` array. Translate the title and bullets in all 12 languages. Leave committed entries in place and unchanged, even after a failed or skipped build. Production combines unpublished entries automatically.
 
 Run `python3 -B game/deploy/check_release_notes.py` from the repository root to validate the append-only history and `npm run check` in `game/` for translations. Local games preview the newest entry. See [Publishing a release](game/README.md#publishing-a-release).
 
