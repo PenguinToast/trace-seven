@@ -69,9 +69,13 @@ function accessChoice(x: Context, a: Action, source: string) {
       if (hand < stealDamage(x, source) + scoreDamage(x) + after.damage)
         return plan(-50, 'Decline the extra cost when stealing would flatline you.')
     }
-    return plan(25, 'Score this agenda.')
+    return plan(25, source === 'offworld_office'
+      ? 'Only the Corp can earn that bonus. Steal Offworld Office for 2 points.'
+      : 'Steal this agenda to put it in your score area. You get its points even if the Corp never advanced it.')
   }
-  if (a.access === 'leave') return plan(0.7, 'Save the credits for another run.')
+  if (a.access === 'leave') return plan(0.7, v.actions.some(t => t.access === 'trash' && (t.creditCost ?? 0) > 0)
+    ? 'Save the credits for another run.'
+    : 'Access lets you see the card. Leave it where it is to finish this access.')
   if (a.access === 'ability') return plan(1, 'Use the access ability.')
   if (a.access === 'trash') {
     const gripCost = cardHints[a.accessSource ?? '']?.trashWithGrip ?? 0

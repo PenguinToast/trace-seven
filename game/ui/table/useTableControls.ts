@@ -14,7 +14,7 @@ import type { Chapter } from '../../story/index.ts'
 import type { Boundary } from './matchBoundary.ts'
 import { recommend } from '../../ai.ts'
 import { titleMessage } from '../cards/names.ts'
-import { coach } from '../../story/coach.ts'
+import { coach, lessonHint } from '../../story/coach.ts'
 import { AccountStorage, stored, tab, useStored } from '../storage.ts'
 import type { RigOrder } from './rigOrder.ts'
 import type { Review } from './Review.tsx'
@@ -54,7 +54,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   if (planningAt && !planning) planAt(undefined)
   const v = planning ? quoted : view
   const coaching = !retiredChapter(b) && (v.mission || learning)
-  const tip = tutorial && command && !instruction && coaching ? coach(v) : undefined
+  const language = useLanguage()
+  const tip = tutorial && command && !instruction && coaching ? coach(v, language.t) : undefined
   const [chosen, setChosen] = useState<Face>(),
     [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),
@@ -83,8 +84,10 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const responses = command && !review && !snap.spectator && !instruction && !v.winner && v.decision !== side
     ? v.responses : undefined
   const allActions = useMemo(
-    () => (!command ? [] : instruction ? v.actions.filter((a) => a.key === instruction.key) : responses ?? v.actions),
-    [v, !!command, instruction?.key, responses],
+    () => (!command ? [] : instruction
+      ? v.actions.filter(a => a.key === instruction.key || instruction.alternatives?.includes(a.key))
+      : responses ?? v.actions),
+    [v, !!command, instruction, responses],
   )
   const coachingDeck = learning && tutorial && side === 'runner' ? snap.decklist : undefined
   const discard = useMemo(() => {
@@ -94,7 +97,6 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   }, [allActions, instruction, v, coachingDeck])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
   const menu = useMemo(() => board(v, actions, chosen, !!instruction), [v, actions, chosen, !!instruction])
-  const language = useLanguage()
   const lockdown = useMemo(() => activeLockdown(v), [v])
   const links = useMemo(() => choiceLinks(v, language, lockdown?.face), [v, language, lockdown])
   const preview = useActionPreview(menu, drag)
@@ -113,8 +115,10 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const showPicks = (shown: boolean) => setPicker({ decision: decisionId, shown })
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
-  const taught = instruction ? allActions[0] : undefined
-  const breaks = useBreakSelection(instruction ? [] : actions, chosen)
+  const taught = instruction && allActions.find(a => a.key === instruction.key)
+  const breaks = useBreakSelection(instruction && !instruction.practice ? [] : actions, chosen)
+  const [hintAt, setHintAt] = useState<string>()
+  const practiceHint = hintAt === decisionId
   const [returnZone, setReturnZone] = useState<typeof zone>()
   const returnToHand = useRef<Face>(undefined)
   const cancel = () => {
@@ -251,7 +255,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const guidedPile = pileOf(menu, taught)
   const guide: GuidePoint | undefined =
     taught &&
-    (discard?.required && !chosen
+    (instruction?.practice && !practiceHint
+      ? chosen && chosen.uid !== taught.card ? { back: true } : {}
+      : discard?.required && !chosen
       ? { hint: msg(discard.count === 1 ? 'Mark {0} card, then confirm.' : 'Mark {0} cards, then confirm.', discard.count) }
       : guidedPile
       ? { card: taught.card, hint: msg('Choose {0} in {1}', titleMessage(menu.cards.get(taught)!), msg(discardName(guidedPile))) }
@@ -274,11 +280,14 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (!guide || drag || busy || waiting) return
     if (document.querySelector('dialog[open]')) return reframeBoard()
     const button = document.querySelector<HTMLElement>('.table button[data-guide], .discardHand[data-guide]')
-    if (!button) return
+    if (!button) {
+      if (instruction?.practice) reframeBoard()
+      return
+    }
     followLesson(button)
     if (document.activeElement === document.body || document.activeElement?.closest('.table'))
       button.focus({ preventScroll: true })
-  }, [instruction?.number, taught?.key, chosen, busy, waiting, drag, b.branch])
+  }, [instruction?.number, taught?.key, chosen, busy, waiting, drag, b.branch, practiceHint])
 
   // Some centrals are introduced between the learner's actions. On a
   // small mat the last decision can leave that end of the table offscreen.
@@ -301,7 +310,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const { attention, choosingSite } = decision
   const requestHint = () => {
     cancel()
-    const result = recommend({ ...v, decklist: snap.decklist })
+    const suggestion = recommend({ ...v, decklist: snap.decklist })
+    const result = learning ? lessonHint(v, suggestion) : suggestion
     if (!result) return
     const routes = chosen ? board(v, actions) : menu
     const face = routes.cards.get(result.action)
@@ -372,7 +382,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },
     decision,
-    lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted },
+    lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint,
+      toggleHint: () => setHintAt(practiceHint ? undefined : decisionId) },
     options: { detailedLog, setDetailedLog, advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies, setGroupRig },
     picker: { picks, picking, decisionId, eligible, showPicks },
     popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back,

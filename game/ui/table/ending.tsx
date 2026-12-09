@@ -141,10 +141,15 @@ function cause(v: View, language: Language, lesson?: Exercise): Cause {
           'The Runner stole this agenda from {server}, going from {old} to {points} points.'
         : corp ? 'The Corp scored this agenda, going from {old} to {points} points.' :
           'The Runner stole this agenda, going from {old} to {points} points.'
+      const review = lesson?.setup === 'starter' && v.winner !== v.side && server
+        ? t(corp
+          ? 'Watch the replay. When did you last have a chance to run that server before the Corp scored?'
+          : 'Watch the last run in the replay. Which piece of ice could have stopped the Runner there?')
+        : ''
       return {
         source: decisive.source,
         message: t(move, { old: decisive.previous, points: w.points, server: server ? language.translate(serverName(server)) : '' }) +
-          ' ' + t('The target was {goal}.', { goal: w.goal }),
+          ' ' + t('The target was {goal}.', { goal: w.goal }) + (review && ' ' + review),
       }
     }
     return { message: t('{side} reached {points} agenda points. The target was {goal}.',

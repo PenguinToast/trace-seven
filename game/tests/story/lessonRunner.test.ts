@@ -2,8 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { library } from '../../lists.ts'
-import { choose } from '../../ai.ts'
-import { coach } from '../../story/coach.ts'
+import { choose, recommend } from '../../ai.ts'
+import { coach, lessonHint } from '../../story/coach.ts'
 import { getChapter } from '../../story/index.ts'
 import { course } from '../../story/course.ts'
 import { firstRun, runnerIntro, runnerTerms } from '../../story/lessonRunner.ts'
@@ -97,7 +97,7 @@ test('Palisade stops the first run before Cleaver breaks a barrier at each centr
   assert.deepEqual(v.mission?.progress, [2])
 })
 
-test('The R&D lesson earns a counter with a basic run, then hands over during a Conduit run', () => {
+test('The R&D lesson leaves a full turn to fund a second visit and run with Conduit', () => {
   const accesses = [0, 0, 0]
   const g = learn(2, runnerTerms, game => {
     assert.equal(game.run?.source, undefined)
@@ -105,11 +105,14 @@ test('The R&D lesson earns a counter with a basic run, then hands over during a 
   })
   const v = g.project('runner')
   assert.equal(v.winner, undefined)
-  assert.equal(v.phase, 'encounter-ice')
-  assert.equal(v.runner.clicks, 0)
-  assert.equal(v.runner.credits, 2)
+  assert.equal(v.decision, 'runner')
+  assert.equal(v.phase, 'action')
+  assert.equal(v.turn, 2)
+  assert.equal(v.runner.clicks, 4)
+  assert.equal(v.runner.credits, 0)
+  assert.match(coach(v)!, /4 clicks.*2 credits/)
   assert.equal(v.rig.find((f) => f.id === 'conduit')?.counters?.virus, 1)
-  assert.equal(g.run?.source?.id, 'conduit')
+  assert.equal(g.run, undefined)
   assert.deepEqual(v.mission?.progress, [1, 0])
   const memory = {}
   for (let i = 0; i < 60 && !g.winner; i++) {
@@ -121,8 +124,10 @@ test('The R&D lesson earns a counter with a basic run, then hands over during a 
     if (d.phase === 'access') accesses[d.turn - 1]++
     const by = (kind: string) => d.actions.find((a) => a.kind === kind)
     const run = d.actions.find((a) => a.id === 'conduit' && a.kind === 'ability')
-    if (run && d.runner.credits < 2) assert.match(coach(d)!, /Gain 1 credit/)
+    if (run && d.runner.credits === 1) assert.match(coach(d)!, /Gain 1 credit/)
+    if (run && d.runner.credits >= 2 && !d.mission?.progress[1]) assert.match(coach(d)!, /Conduit/)
     const a =
+      (d.mission?.progress[1] ? by('credit') : undefined) ??
       by('dynamic-ability') ??
       by('continue') ??
       (d.runner.credits < 2 ? by('credit') : run) ??
@@ -135,4 +140,34 @@ test('The R&D lesson earns a counter with a basic run, then hands over during a 
   assert.equal(g.turn, 3)
   assert.equal(g.reason, 'Mission complete')
   assert.equal(g.runner.scored[0].id, 'offworld_office')
+})
+
+test('Declining the counter still lets the Runner follow hints to a second breach and save for the third', () => {
+  const c = getChapter(2)
+  const game = new Match(runnerTerms.seed, library[c.enemyDeck], library[c.deck], { mission: c.mission })
+  for (const step of runnerTerms.steps) {
+    const v = game.project(game.actingSeat)
+    const action = step.alternatives ? v.actions.find(step.alternatives) : step.pick(v)
+    assert.ok(action)
+    game.apply(v.side, action.key)
+  }
+  assert.equal(game.turn, 2)
+  let accessed = 0
+  for (let i = 0; i < 20; i++) {
+    const v = game.project(game.actingSeat)
+    const hint = lessonHint(v, recommend(v))
+    assert.ok(hint)
+    if (v.phase === 'access') accessed++
+    if (v.phase === 'action' && v.mission?.progress[1]) {
+      assert.equal(accessed, 1)
+      assert.equal(hint.action.kind, 'credit')
+      return
+    }
+    if (v.phase === 'action' && v.runner.credits === 2) {
+      assert.equal(hint.action.kind, 'run')
+      assert.equal(hint.action.server, 'rd')
+    }
+    game.apply(v.side, hint.action.key)
+  }
+  assert.fail('Hints did not lead to the second breach')
 })

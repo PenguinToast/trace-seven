@@ -153,5 +153,13 @@
     "changes": [
       "Open a discard pile by tapping the file cabinet on either player’s panel."
     ]
+  },
+  {
+    "id": "learn-by-playing",
+    "title": "Learn by playing",
+    "changes": [
+      "Start with a run on HQ and try familiar moves on your own. Ask for a hint whenever you need one.",
+      "Choose which parts of Tithe to break and see what each choice costs."
+    ]
   }
 ]

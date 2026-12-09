@@ -84,7 +84,7 @@ export const runnerGame: Lesson = {
     ),
     spotlight('hand', runner(
       'Your next two clicks are up to you',
-      'Take 3 credits from Telework Contract. You decide the rest. Draw 1 to survive 3 damage at Server 1 or try unguarded R&D. Play to 6. Hint can help.',
+      'Take 3 credits from Telework Contract. Will you draw a card to survive a possible trap in Server 1, or try unguarded R&D?',
       'ability',
       'telework_contract',
     )),

@@ -42,6 +42,15 @@ Each walkthrough passed all 68 emulated layouts, including short landscape, ever
 
 Verified the changes in isolation while other edits were in progress. The build, release history and language checks passed. Of 2,544 tests, two media tests initially failed because the temporary checkout used a symlink for the art. All six file-serving tests passed with the art in place.
 
+## Learning to play from both seats · December 8, 2026
+
+Completed all nine lessons and verified 9 of 9 on all 68 layouts above, including every iPhone Duo size, short landscape, folds, safe areas and mixed inputs. Used Chromium and WebKit with guest sessions and signed-in mixed-input runs. The [scripted walkthrough](tests/audit/lessonSequences.mjs) passed with normal and reduced motion in Chromium at 1440 × 900, 390 × 844 and 568 × 320.
+
+- Started with both endings of the 5–5 example. Ran HQ as the first decision of a new lesson, checked the agenda preview, used the gold instruction and opened the opposing hand. Switched seats, checked the Runner’s view of two facedown cards and scored Offworld Office. Tested the second Palisade and the last tag with the answer hidden, then showed and hid **Hint**.
+- Tried discarding both copies of a required program and corrected the selection. Inspected both mismatched breakers. Let both of Tithe’s subroutines fire, broke either one alone and broke both. Checked the resulting cards and credits, undo and rewind. The network tests also restart the server halfway through a break and rewind the first theft.
+- Tried both answers to Conduit. Started turn 2 with 4 clicks and no credits, let Whitespace end a run, used **Retry this encounter** and finished all three R&D visits. On a separate 390 × 844 Chromium run, declined the counter and followed the advice for an ordinary run. Checked the two starter games through the first independent score and theft, then used automated moves over the game connection to reach the results and verified 9 of 9 in the browser.
+- Fixed WebKit collapsing the row that holds Cleaver. Rechecked the first three lessons on all 15 wide, hinged and mixed-input configurations, including opening and dismissing **Lesson goal** where space permits. Five rapid Chromium touch runs stalled when installing Unity at 594 × 368, 594 × 406, 568 × 320, 820 × 1180 and 667 × 320 with safe areas. They passed with half a second between taps. Rapid follow-up taps after a break or retry sometimes needed a second press. Checked the card explanation across rotation. All browser checks used emulation in English. Physical devices and comprehension with new players remain untested.
+
 ## Solid card actions, copy numbers and guided basic actions · December 8, 2026
 
 Ran separate walkthroughs for card actions, copy numbers, guided basic actions and the Field Guide across all 68 layouts above. These included both browsers, all iPhone Duo sizes, short landscape phones, hinges, safe areas and both mixed-input settings. Devices were emulated. WebKit used taps and mouse drags for touch layouts.

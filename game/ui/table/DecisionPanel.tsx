@@ -39,6 +39,7 @@ import { Glyph } from '../icons.tsx'
 import { useBoardReferences } from './useBoardReferences.ts'
 import { useRunTether } from './runTether.ts'
 import { LessonContent, LessonText } from './LessonText.tsx'
+import { Sleeve } from '../cards/Sleeve.tsx'
 import { OpenHand } from './OpenHand.tsx'
 import { TurnJump } from './BoardJumps.tsx'
 import { ClickReadout } from './SeatResources.tsx'
@@ -85,7 +86,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const { snap, waiting, command, retry, review } = match
   const { brief: b } = snap
   const { covered, busy, onMove, back } = controls
-  const { instruction, scripted, tip } = controls.lesson
+  const { instruction, scripted, tip, practiceHint, toggleHint } = controls.lesson
   const { more, setMore, advice, requestHint } = controls.options
   const draft = controls.board.selection
   const { picks, showPicks } = controls.picker
@@ -105,24 +106,27 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const livePlayer = !!command && !review && !snap.spectator && !v.winner
   const turnOffers = livePlayer && onMove && v.phase === 'action' && !v.run && !v.prompt && !chosen && !discardOnly
     ? basicOffers(v, menu.primary) : undefined
-  // In a lesson the menu contains only the taught move. Introduce the
-  // ordinary buttons when one of them is the next step.
+  // Introduce the ordinary buttons when one of them is the next step.
   const basicTurn = !!turnOffers && (!instruction || !!(turnOffers.credit || turnOffers.draw || turnOffers.third))
   // Keep the balances beside the decision throughout a run, even during card inspection.
   const offers = basicTurn ? turnOffers : livePlayer && !instruction && v.run ? basicOffers(v, []) : undefined
-  const availableList = guide && !basicTurn
+  const availableList = guide && !instruction?.practice && !basicTurn
     ? guide.action
       ? board(v, v.actions, chosen, true).primary.filter((a) => a === taught || (!snap.openHands && !a.secondary))
       : []
     : more
     ? [...menu.primary, ...menu.extra]
     : menu.primary
-  const commands = basicTurn && offers
+  // The practice picker sends a complete break plan. The raw ability on
+  // an inspected breaker would open a separate target prompt instead.
+  const commands = instruction?.practice && chosen
+    ? availableList.filter(a => !a.breakQuote)
+    : basicTurn && offers
     ? availableList.filter(a => a !== offers.credit && a !== offers.draw && a !== offers.third)
     : availableList
   const { breaks } = controls.board
   const { encountered, trace, manual, picker, selecting, list } = panelActions(v, commands, {
-    chosen, guided: !!guide, automaticPicks: picks?.automatic,
+    chosen, guided: !!guide && !instruction?.practice, automaticPicks: picks?.automatic,
     breakOffers: breaks.offers.length, picked: breaks.picked.length, advice: advice?.action,
   })
   const funding = !chosen && !guide ? v.funding : undefined
@@ -160,6 +164,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const opponentMove = !onMove && !review && !v.winner && !instruction && !chosen
   const showStage = (!opponentMove || encountered?.id || (snap.spectator && v.prompt)) &&
     (!basicTurn || !!instruction) && (!review?.playback || v.winner || v.prompt || encountered)
+  const retryEncounter = b.lesson === 'runnerTerms' && snap.independent && snap.undo && livePlayer &&
+    onMove && !chosen && !v.run && v.phase === 'action' &&
+    v.cascades?.some(c => c.rows.some(row => row.effects?.some(effect => effect.kind === 'endRun')))
   const coaching = tip && <p className="cue">{prose(tip)}</p>
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
@@ -248,7 +255,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
         aria-label={text(route ? [route.title, route.detail].filter(Boolean).join(' · ') : spoken)}
         {...here(guide?.action === a.key)}
-        disabled={(!!guide && a !== taught) || (toggle && draft.blocked(a))}
+        disabled={(!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a))}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
         onClick={(e) => { if (e.detail < 2 || !(fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
@@ -380,6 +387,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {opponentMove && nextAction && <PendingAction board={controls.board} keyboard={keyboard} />}
           {opponentMove && !nextAction && command && !snap.spectator && !snap.rewind && v.prepare &&
             <PrepareResponse key={controls.board.decisionId} view={v} offer={v.prepare} keyboard={keyboard} disabled={disabled} choose={pressed} />}
+          {instruction?.practice && !chosen && (
+            <button className="bare hintTool" aria-pressed={practiceHint} onClick={toggleHint} disabled={disabled}>
+              <Glyph name="hint" /> {t(practiceHint ? 'Hide hint' : 'Hint')}
+            </button>
+          )}
           {compactLog}
           {chosen && (
             <button className="bare" onClick={back} data-guide={guide?.back}>
@@ -456,10 +468,22 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {instruction && !guide?.back && (
             <LessonReading lesson={reading}>{prose(instruction.text)}</LessonReading>
           )}
-          {guide?.hint && (
-            <div className="guideHint">
-              <Glyph name="arrow" /> <span><LessonContent references={references} namesOnly>{language.parts(guide.hint)}</LessonContent></span>
+          {chosen?.id && guide?.back && instruction?.feedback?.[chosen.id] && (
+            <LessonReading>{prose(instruction.feedback[chosen.id])}</LessonReading>
+          )}
+          {instruction?.topic === 'facedown' && !guide?.back && (
+            <div className="lessonFacedown" aria-hidden="true">
+              <Sleeve back={snap.cardBacks?.corp} /><Sleeve back={snap.cardBacks?.corp} />
             </div>
+          )}
+          {guide?.hint && (controls.board.discard
+            ? <div className="guideHint">{translate(guide.hint)}</div>
+            : <button className="guideHint bare" disabled={disabled} onClick={event => {
+                // Use the actual board control, including any review or target selection.
+                event.currentTarget.closest('.table')?.querySelector<HTMLButtonElement>('button[data-guide]')?.click()
+              }}>
+                <Glyph name="arrow" /> <span>{translate(guide.hint)}</span>
+              </button>
           )}
           {v.pickHint && <div className="pickHint"><LessonContent references={references} source={v.pickHint}>{language.parts(v.pickHintMessage ?? msg('@legacy', v.pickHint))}</LessonContent></div>}
           {!chosen && encountered?.id && (
@@ -530,6 +554,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           data-effects={!!effects || undefined}
           data-order={ordering || undefined}
           data-pair={!ordering && !effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
+          {retryEncounter && <button onClick={() => pressed('undo')}>
+            <Glyph name="undo" /> {t('Retry this encounter')}
+          </button>}
           {!chosen && draft && !picks?.automatic && (draft.keys.length > 0 || !picks?.alternatives.length) &&
             <button className="primary" data-commit-picks disabled={!draft.canCommit}
               {...keyboard.button(draft.canCommit ? 'end' : undefined)}

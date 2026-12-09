@@ -16,17 +16,42 @@ async function play(e, {p, press, sent, touch}) {
     side: e.side, runId: 'lessons', level: 0, lesson: e.key,
   })
   const g = deal(match)
-  for (const [i, step] of lesson.steps.entries()) {
+  let partial = false
+  for (let i = 0, revision = 0; i < lesson.steps.length; i++, revision++) {
+    const step = lesson.steps[i]
     const side = g.actingSeat
     const a = step.pick(g.project(side))
     assert(a)
-    const s = snapshot({...match, lessonPos: i, revision: i}, e.side, {frame: g.frame(), rev: i})
+    if (step.prelude) {
+      g.apply(side, a.key)
+      continue
+    }
+    const s = snapshot({...match, lessonPos: i, revision}, e.side, {frame: g.frame(), rev: revision})
     await p.evaluate(s => window.show(s.view, s.brief.id, s.step, s), s)
     if (side !== e.side) {
       g.apply(side, a.key)
       continue
     }
     assert.equal(s.instruction?.key, a.key)
+    if (step.practice) {
+      assert.equal(await p.locator('button[data-guide]:visible').count(), 0, step.title)
+      // Try a partial break on the phone. Return to the same practice
+      // step for the remaining line and use the hint to finish it.
+      if (a.id === 'carmen' && p.viewportSize().width === 390 && !partial) {
+        assert.equal(await p.locator('.breakPicker button.subRow').count(), 2)
+        await press(p.locator('.breakPicker button[data-sub="0"]'))
+        await press(p.locator('.breakPicker .breakConfirm'))
+        const moves = await sent()
+        assert.equal(moves.length, 1)
+        assert.deepEqual(moves[0].plan.breakPlan.subs, [0])
+        assert.ok(s.instruction.alternatives.includes(moves[0].key))
+        g.apply(side, moves[0].key, moves[0].plan)
+        partial = true
+        i--
+        continue
+      }
+      await press(p.locator('.task .hintTool'))
+    }
     if (['credit', 'draw', 'remove-tag', 'purge'].includes(a.kind) && !a.emptyPurge) {
       const offered = p.locator('.basicActions button:enabled')
       assert.equal(await offered.count(), 1, step.title)
