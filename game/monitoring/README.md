@@ -73,7 +73,9 @@ In [Grafana Explore](https://grafana.home.penguintoast.net/explore), select **Te
 | What made a history read expensive? | Expand `db.transaction` → `ws.dispatch` → `game.reconstruct`. Compare `reader`, cache `outcome` and `steps` with `db.timeline`, `db.archive_read` row counts and `game.expand` durations. Nested durations overlap. `game.restore` covers live engine recovery separately. |
 | What else can be slow? | Check authorization, receipt lookup or write, row lookup, game application, encoding, saves, commit, replay compression and broadcast. HTTP requests have one `http.request` span with method, route group and status class. |
 
-The producer implements the [infrastructure trace contract](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#traces). The original buffer retains only the root and queue spans, their kind and outcome, and HTTP categories. Additional fields and children require the expanded infrastructure filter. Use the matching release and time window in **Commands and recovery** when detailed spans are unavailable.
+The [infrastructure trace contract](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#traces) covers typed diagnostic fields and child spans. Use the matching release and time window in **Commands and recovery** when detailed spans are unavailable.
+
+The release build runs the [tracing tests](../tests/server/tracing.test.ts) directly in Bun. To repeat them from `game/`, run `./with-bun bun test --no-env-file --no-install --isolate tests/server/tracing.test.ts`. The Node server suite also runs these tests and [checks a real Bun server against a local OTLP receiver](../tests/server/gameTelemetry.test.ts).
 
 ### Sampling and delivery
 

@@ -103,6 +103,10 @@ test('a stalled trace export does not block a command, metrics or bounded shutdo
   telemetry.http('GET', 'api', 500, 15)
   t.mock.timers.tick(5000)
   assert.equal(fetch.mock.callCount(), 1)
+  // Unlike a real socket, the mocked fetch holds no event-loop reference.
+  // Keep Node alive through the exporter's unref'ed shutdown timer.
+  const socketTimeout = setTimeout(() => resolve(Response.error()), 3000)
+  t.after(() => clearTimeout(socketTimeout))
   const start = performance.now()
   await telemetry.queued('command', async () => telemetry.command(commandPolicy('log', true), 'ok', 4))()
   t.mock.timers.tick(5000)
