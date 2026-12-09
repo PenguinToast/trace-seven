@@ -1,0 +1,130 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
+import { DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
+import { createTelemetry, type HttpRoute } from '../../server/telemetry.ts'
+import { commandPolicy } from '../../server/commands.ts'
+import { annotateStep, createTracing, sampleCommand, sampleHttp, traceStep } from '../../server/tracing.ts'
+
+const env = {
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'http://127.0.0.1:4318/custom/traces',
+  OTEL_RESOURCE_ATTRIBUTES: 'deployment.environment.name=production',
+  POD_UID: '09bb04d5-b13e-421d-bfd3-a4ff778c753f', GAME_RELEASE_NUMBER: '122',
+}
+
+test('tail sampling separates slow work, queue delays, rare failures and routine traffic', () => {
+  assert.equal(sampleCommand('move', 'ok', 250, 100, 0.005), false)
+  assert.equal(sampleCommand('move', 'ok', 250.01, 0, 0.99), true)
+  assert.equal(sampleCommand('move', 'ok', 0, 100.01, 0.99), true)
+  assert.equal(sampleCommand('move', 'ok', 0, 0, 0.0049), true)
+  assert.equal(sampleCommand('invalid', 'rejected', 0, 0, 0.01), false)
+  assert.equal(sampleCommand('invalid', 'rejected', 0, 0, 0.0099), true)
+  assert.equal(sampleCommand('move', 'error', 0, 0, 0.99), true)
+  for (const op of ['history', 'log', 'rewind']) assert.ok(sampleCommand(op, 'ok', 1, 1, 0.99))
+  assert.equal(sampleHttp('health', '2xx', 1000, 0), false)
+  assert.equal(sampleHttp('health', '5xx', 1, 0.99), true)
+  assert.equal(sampleHttp('api', 'aborted', 1, 0.99), true)
+  assert.equal(sampleHttp('api', '2xx', 250, 0.005), false)
+  assert.equal(sampleHttp('api', '2xx', 250.01, 0.99), true)
+  assert.equal(sampleHttp('api', '4xx', 1, 0.01), false)
+  assert.equal(sampleHttp('api', '4xx', 1, 0.0099), true)
+})
+
+test('queue attribution and parentage survive long reads, backlog and overflow without metrics', async t => {
+  let body = ''
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT)
+    assert.equal(init.redirect, 'error')
+    body = String(init.body)
+    return Response.json({})
+  })
+  const telemetry = createTelemetry(env)
+  let next!: () => Promise<void>
+  await telemetry.queued('command', async () => {
+    next = telemetry.queued('command', async () => telemetry.command(commandPolicy('rewind', true), 'ok', 1))
+    await traceStep('game.reconstruct', async () => {
+      for (let i = 0; i < 80; i++) await traceStep('db.archive_read', async () => annotateStep({ rows: 100 }))
+      annotateStep({ reader: 'history', outcome: 'cold', steps: 8000 })
+    })
+    await traceStep('db.commit', async () => {})
+    telemetry.command(commandPolicy('history', true), 'ok', 1)
+  })()
+  await next()
+  telemetry.http('private-trace-value', 'private-trace-value' as HttpRoute, 500, 12)
+  for (let i = 0; i < 300; i++) telemetry.http('GET', 'asset', 200, 300)
+  await assert.rejects(telemetry.queued('command', async () => {
+    throw Error('private-trace-value')
+  })(), /private-trace-value/)
+  assert.equal(body, '')
+  await telemetry.shutdown()
+  assert.ok(body.length < 524288 && !body.includes('private-trace-value'))
+  type Span = { name: string; traceId: string; spanId: string; parentSpanId?: string; status?: { code: number }
+    flags: number; startTimeUnixNano: string; endTimeUnixNano: string
+    attributes: { key: string; value: { stringValue?: string; intValue?: string } }[] }
+  const spans: Span[] = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans
+  const attrs = (s: Span) => Object.fromEntries(s.attributes.map(a => [a.key, a.value.stringValue ?? a.value.intValue]))
+  assert.ok(spans.length <= 256)
+  assert.equal(new Set(spans.map(s => s.spanId)).size, spans.length)
+  const roots = spans.filter(s => s.name === 'ws.command')
+  const http = spans.find(s => s.name === 'http.request' && s.status?.code === 2)!
+  assert.deepEqual(attrs(http), { method: 'other', route: 'other', status_class: '5xx' })
+  assert.equal(roots.length, 3)
+  assert.equal(roots[2].status?.code, 2)
+  assert.equal(attrs(roots[0]).truncated, '1')
+  assert.equal(attrs(spans.find(s => s.name === 'game.reconstruct')!).steps, '8000')
+  assert.ok(spans.some(s => s.name === 'db.commit'))
+  const wait = spans.find(s => s.name === 'ws.queue_wait' && s.traceId === roots[1].traceId)!
+  assert.equal(attrs(wait).blocked_by_operation, 'history')
+  for (const span of spans) {
+    assert.match(span.traceId, /^[0-9a-f]{32}$/)
+    assert.match(span.spanId, /^[0-9a-f]{16}$/)
+    assert.equal(span.flags, 1)
+    assert.ok(BigInt(span.endTimeUnixNano) >= BigInt(span.startTimeUnixNano))
+    if (span.parentSpanId) {
+      const parent = spans.find(s => s.spanId === span.parentSpanId && s.traceId === span.traceId)
+      assert.ok(parent && BigInt(parent.startTimeUnixNano) <= BigInt(span.startTimeUnixNano) &&
+        BigInt(parent.endTimeUnixNano) >= BigInt(span.endTimeUnixNano))
+    }
+  }
+})
+
+test('a stalled trace export does not block a command, metrics or bounded shutdown', { timeout: 5000 }, async t => {
+  let resolve!: (response: Response) => void
+  const stalled = new Promise<Response>(done => { resolve = done })
+  const fetch = t.mock.method(globalThis, 'fetch', () => stalled)
+  const metrics: ResourceMetrics[] = []
+  t.mock.method(OTLPMetricExporter.prototype, 'export', (...[batch, done]: Parameters<OTLPMetricExporter['export']>) => {
+    metrics.push(batch)
+    done({ code: 0 })
+  })
+  t.mock.timers.enable({ apis: ['setInterval'] })
+  const telemetry = createTelemetry({ ...env, OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: 'http://127.0.0.1:4318/v1/metrics' })
+  await new Promise<void>(done => setImmediate(done))
+  telemetry.http('GET', 'api', 500, 15)
+  t.mock.timers.tick(5000)
+  assert.equal(fetch.mock.callCount(), 1)
+  const start = performance.now()
+  await telemetry.queued('command', async () => telemetry.command(commandPolicy('log', true), 'ok', 4))()
+  t.mock.timers.tick(5000)
+  assert.equal(fetch.mock.callCount(), 1)
+  await telemetry.shutdown()
+  assert.ok(performance.now() - start < 1500)
+  const command = metrics.at(-1)?.scopeMetrics.flatMap(s => s.metrics)
+    .find(m => m.descriptor.name === 'trace7_websocket_command_duration_seconds')
+  assert.ok(command?.dataPointType === DataPointType.HISTOGRAM && command.dataPoints.some(p => p.value.count === 1))
+  resolve(Response.json({}))
+})
+
+test('a refused, oversized, partial or unavailable OTLP response fails only its own batch', async t => {
+  const fetch = t.mock.method(globalThis, 'fetch', async () => { throw Error('offline') })
+  const success = Response.json({})
+  for (const response of [undefined, new Response('', { status: 503 }), new Response(' '.repeat(5000) + '{}'),
+    Response.json({ partialSuccess: { rejectedSpans: '1' } }), success]) {
+    if (response) fetch.mock.mockImplementation(async () => response)
+    const reports: string[] = []
+    const tracing = createTracing(env, (result, count) => reports.push(result + count))!
+    tracing.http({ route: 'api', method: 'GET', status_class: '5xx' }, 2)
+    await tracing.shutdown()
+    assert.deepEqual(reports, [response === success ? 'sent1' : 'failed1'])
+  }
+})

@@ -61,6 +61,30 @@ Expand **History and log reconstruction** to compare time and archive steps per 
 
 Invalid covers failed verification and release incompatibility. Error covers unexpected exceptions. Neither outcome establishes data loss. `trace7_restore_duration_seconds` times only successful rebuilds, including the failed incremental work on a fallback. Exact cache hits stay out of the percentile.
 
+## Request traces in Grafana
+
+In [Grafana Explore](https://grafana.home.penguintoast.net/explore), select **Tempo** and run `{ resource.service.name = "trace7" }`. Narrow the time range to the spike and check the resource version. Exclude operator smoke tests with `{ resource.service.name = "trace7" && span.trace7.synthetic = nil }`. Count distinct trace IDs over a stated interval. A batch can include many traces, a trace can contain many spans, and a puller restart can replay an acknowledged batch.
+
+| Question | What to inspect |
+| --- | --- |
+| Was the queue responsible? | The `ws.command` root starts at enqueue and ends after handling. Its `ws.queue_wait` child covers just the wait. Subtract this from the root to compare with command handling metrics. A disconnected frame may never reach dispatch. `blocked_by` and `blocked_by_operation` describe work running at arrival, and `queue_depth` counts jobs already waiting. Other jobs can contribute to the delay. |
+| Was the request rejected or did the server fail? | Check the root's validated `operation`, `kind`, `outcome` and optional `error_type`. Inspect the deepest failing step. Expected input rejections can abort a transaction without an internal server error. |
+| Did a write take effect? | `write_result` distinguishes committed work, a replayed receipt, rollback and an unknown result after a database failure. A failure in `ws.publish` can occur **after** a commit. `ws.reply` times serialization and handing the reply to the socket. It does not measure delivery to the browser. |
+| What made a history read expensive? | Expand `db.transaction` → `ws.dispatch` → `game.reconstruct`. Compare `reader`, cache `outcome` and `steps` with `db.timeline`, `db.archive_read` row counts and `game.expand` durations. Nested durations overlap. `game.restore` covers live engine recovery separately. |
+| What else can be slow? | Check authorization, receipt lookup or write, row lookup, game application, encoding, saves, commit, replay compression and broadcast. HTTP requests have one `http.request` span with method, route group and status class. |
+
+The producer implements the [infrastructure trace contract](https://github.com/PenguinToast/penguintoast-infrastructure/blob/main/infrastructure/trace7/monitoring.md#traces). The original buffer retains only the root and queue spans, their kind and outcome, and HTTP categories. Additional fields and children require the expanded infrastructure filter. Use the matching release and time window in **Commands and recovery** when detailed spans are unavailable.
+
+### Sampling and delivery
+
+Decisions use completed timings. The game selects every command with a handler error, over 250 ms of handling or over 100 ms of queue wait, plus every validated `history`, `log` and `rewind` request. It selects all 5xx and aborted HTTP requests and non-health HTTP requests over 250 ms. Other health probes are skipped. Remaining command rejections and HTTP 4xx responses have a 1% sample rate. Other traffic has a 0.5% sample rate. Use Prometheus for traffic volume and percentiles because these traces deliberately favor slower requests.
+
+Set the full `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, a lowercase UUID `POD_UID`, positive `GAME_RELEASE_NUMBER` and `deployment.environment.name=production` in `OTEL_RESOURCE_ATTRIBUTES`. The metrics endpoint is independent. The game uses fresh random trace and span IDs and fixed diagnostic fields. Never attach command bodies, free-form exceptions, SQL, raw paths, headers, credentials, game or player identifiers, choices or card data. Treat cloud telemetry as untrusted input on the mini even when the cloud collector has filtered it.
+
+Each request can contribute up to 32 spans. A `truncated=1` root indicates omitted detail. Every five seconds the exporter can send one batch of up to 256 spans (512 KiB), with room reserved for errors. At most one batch can be in flight while the next fills. Full queues discard whole traces. Exports have a 1.8-second deadline and no retries. Shutdown allows up to 350 ms to flush in parallel with metrics.
+
+Compare `sum by (outcome) (increase(trace7_trace_export_traces_total{cluster="trace7-production"}[15m] anchored))` with the home probe's `trace7_trace_pull_backlog_batches` and `trace7_trace_pull_missed_batches_total`. The export counter measures traces in accepted, failed or dropped batches at the game, with any partial rejection counted as a failed batch. An OTLP acknowledgement does not guarantee that every field reached Tempo. Verify a real trace in Explore after each rollout.
+
 ## PostgreSQL storage and backups
 
 [PostgreSQL](https://grafana.home.penguintoast.net/d/trace7-postgres) opens on the last day. Check **Storage sample** before comparing row estimates with file sizes.

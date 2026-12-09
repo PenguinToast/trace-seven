@@ -14,12 +14,18 @@ import { proxy, publicOrigin } from './publicServer.ts'
 
 test('public HTTP and guest game commands reach the private OTLP collector without player data', {
   timeout: 20000,
-  skip: process.platform === 'win32' && 'Requires POSIX signal delivery for the final metrics export',
+  skip: process.platform === 'win32' && 'Requires POSIX signal delivery for the final telemetry export',
 }, async t => {
   const exports: Buffer[] = []
+  const traces: Buffer[] = []
   const collector = createServer(async (req, res) => {
     const chunks: Buffer[] = []
     for await (const chunk of req) chunks.push(chunk)
+    if (req.method === 'POST' && req.url === '/v1/traces' && req.headers['content-type'] === 'application/json') {
+      traces.push(Buffer.concat(chunks))
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}')
+      return
+    }
     if (req.method !== 'POST' || req.url !== '/v1/metrics' || req.headers['content-type'] !== 'application/x-protobuf') {
       res.writeHead(400).end()
       return
@@ -32,12 +38,16 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   t.after(() => new Promise<void>(resolve => collector.close(() => resolve())))
   const address = collector.address()
   assert.ok(address && typeof address !== 'string')
+  const pod = '91b6f99f-8fa2-4d9c-aa23-5c834ae93c02'
+  const privateInput = 'private-metric-test-input'
   const game = await localServer(t, {
     PUBLIC_ORIGIN: publicOrigin,
+    POD_UID: pod, GAME_RELEASE_NUMBER: '83',
+    OTEL_RESOURCE_ATTRIBUTES: 'deployment.environment.name=production,private.input=' + privateInput,
     OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: `http://127.0.0.1:${address.port}/v1/metrics`,
+    OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `http://127.0.0.1:${address.port}/v1/traces`,
   })
 
-  const privateInput = 'private-metric-test-input'
   const account = await proxy(game.url)('account?probe=' + privateInput)
   assert.equal(account.status, 200)
   assert.ok(account.guestCookie)
@@ -53,6 +63,8 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
   await session(match).move(player, 'keep')
   await botMove
   await session(match).move(player, 'concede')
+  await player.send('history', { match }, privateInput)
+  await session(match).history(player)
   const closed = once(player.ws, 'close')
   player.ws.close()
   await closed
@@ -70,9 +82,52 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
     'hello', 'read', 'write', 'invalid', 'rejected']) {
     assert.ok(exported.includes(field), `Missing OTLP field: ${field}`)
   }
-  assert.equal(exported.includes(privateInput), false)
-  assert.equal(exported.includes(match), false)
-  assert.equal(exported.includes(account.guestCookie.split('=')[1]), false)
+  for (const body of [exported, ...traces]) {
+    assert.equal(body.includes(privateInput), false)
+    assert.equal(body.includes(match), false)
+    assert.equal(body.includes(account.guestCookie.split('=')[1]), false)
+    assert.equal(body.includes('WITH RECURSIVE'), false)
+  }
+
+  // The same saved branch should produce a cold read and a cache hit in
+  // separate traces. Only the first request should expand archived boards.
+  type Attributes = { attributes?: { key: string; value: { stringValue?: string } }[] }
+  type Span = Attributes & { name: string; traceId: string; spanId: string; parentSpanId?: string }
+  type Batch = { resource: Attributes; scopeSpans: { spans: Span[] }[] }
+  const labels = (item: Attributes) => Object.fromEntries((item.attributes ?? []).map(a => [a.key, a.value.stringValue]))
+  const spans = traces.flatMap(body => {
+    const groups: Batch[] = JSON.parse(body.toString()).resourceSpans
+    return groups.flatMap(group => {
+      assert.deepEqual(labels(group.resource), {
+        'service.name': 'trace7', 'service.namespace': 'trace7', 'service.instance.id': pod,
+        'service.version': '83', 'deployment.environment.name': 'production',
+      })
+      return group.scopeSpans.flatMap(scope => scope.spans)
+    })
+  })
+  const roots = spans.filter(s => s.name === 'ws.command')
+  const rejected = roots.find(s => labels(s).operation === 'rewind' && labels(s).outcome === 'rejected')!
+  assert.equal(labels(rejected).write_result, 'rolled_back')
+  assert.ok(spans.some(s => s.traceId === rejected.traceId && s.name === 'db.rollback'))
+  const reads = roots.filter(s => labels(s).operation === 'history')
+  assert.equal(new Set(reads.map(s => s.traceId)).size, 2)
+  const outcomes = reads.map(root => {
+    assert.ok(!root.parentSpanId)
+    assert.equal(labels(root).kind, 'read')
+    assert.equal(labels(root).outcome, 'ok')
+    const tree = spans.filter(s => s.traceId === root.traceId)
+    assert.equal(tree.find(s => s.name === 'ws.queue_wait')?.parentSpanId, root.spanId)
+    for (const name of ['db.transaction', 'ws.dispatch', 'game.reconstruct']) {
+      const child = tree.find(s => s.name === name)
+      assert.ok(child?.parentSpanId && tree.some(s => s.spanId === child.parentSpanId), name)
+    }
+    const archive = tree.find(s => s.name === 'game.reconstruct')!
+    assert.equal(labels(archive).reader, 'history')
+    assert.equal(tree.some(s => s.name === 'db.archive_read'), labels(archive).outcome === 'cold')
+    assert.equal(tree.some(s => s.name === 'game.expand'), labels(archive).outcome === 'cold')
+    return labels(archive).outcome
+  })
+  assert.deepEqual(outcomes.sort(), ['cached', 'cold'])
 })
 
 test('only committed decisions and the first result count across a rollback and a reopened game', async t => {

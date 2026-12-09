@@ -1,0 +1,262 @@
+// Tail sampling needs the completed command, including its time waiting on
+// unrelated work. Keep only fixed diagnostic fields until that decision.
+// Never retain frames, SQL, request IDs, exception objects or user input.
+import { AsyncLocalStorage } from 'node:async_hooks'
+import { randomBytes } from 'node:crypto'
+import type { CommandOutcome, HttpRoute, MeasuredCommand, QueueWork } from './telemetry.ts'
+import type { RestoreOutcome } from './gameplayTelemetry.ts'
+
+type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.receipt' |
+  'db.transaction' | 'db.commit' | 'db.rollback' | 'db.archive_read' | 'db.timeline' | 'db.get' | 'db.save' |
+  'game.apply' | 'game.encode' | 'ws.reply' |
+  'game.reconstruct' | 'game.restore' | 'game.expand'
+type StepFields = { rows?: number; steps?: number; reader?: 'history' | 'log' | 'log_page'; outcome?: RestoreOutcome }
+type Span = {
+  name: Step | 'ws.command' | 'ws.queue_wait' | 'http.request'
+  parent?: number
+  start: number
+  end: number
+  fields: Record<string, string | number>
+  error?: boolean
+}
+type Trace = { spans: Span[]; closed: boolean }
+type ExportOutcome = 'sent' | 'failed' | 'dropped'
+const active = new AsyncLocalStorage<{ trace: Trace; index: number }>()
+const maxSpans = 32
+const batchLimit = 256
+
+function context() {
+  const ctx = active.getStore()
+  if (ctx && !ctx.trace.closed) return ctx
+}
+
+export function tracingActive() { return !!context() }
+
+export function annotateStep(fields: StepFields) {
+  const ctx = context()
+  if (ctx) Object.assign(ctx.trace.spans[ctx.index].fields, fields)
+}
+
+export function annotateCommand(fields: {
+  write_result?: 'committed' | 'replayed' | 'rolled_back' | 'unknown'
+  error_type?: 'validation' | 'syntax' | 'database' | 'internal'
+}) {
+  const ctx = context()
+  if (ctx) Object.assign(ctx.trace.spans[0].fields, fields)
+}
+
+function child(name: Step) {
+  const ctx = context()
+  if (!ctx) return
+  const { trace, index } = ctx
+  // Large reconstructions can touch dozens of batches. Reserve space for
+  // the transaction outcome, publish and reply after the batch details.
+  const detail = name === 'db.archive_read' || name === 'game.expand'
+  if (trace.spans.length >= (detail ? maxSpans - 8 : maxSpans)) {
+    trace.spans[0].fields.truncated = 1
+    return
+  }
+  const start = performance.now()
+  const span: Span = { name, start, end: start, fields: {}, parent: index }
+  trace.spans.push(span)
+  return { trace, span, index: trace.spans.length - 1 }
+}
+
+export function traceStep<T>(name: Step, run: () => Promise<T>): Promise<T> {
+  if (!tracingActive()) return run()
+  const item = child(name)
+  if (!item) return active.exit(run)
+  return active.run(item, async () => {
+    try {
+      return await run()
+    } catch (error) {
+      item.span.error = true
+      throw error
+    } finally {
+      item.span.end = performance.now()
+    }
+  })
+}
+
+export function traceSync<T>(name: 'game.apply' | 'game.encode' | 'game.expand' | 'ws.reply', run: () => T): T {
+  if (!tracingActive()) return run()
+  const item = child(name)
+  try {
+    return run()
+  } catch (error) {
+    if (item) item.span.error = true
+    throw error
+  } finally {
+    if (item) item.span.end = performance.now()
+  }
+}
+
+export function sampleCommand(operation: string, outcome: CommandOutcome, ms: number, wait: number, roll: number) {
+  return outcome === 'error' || ms > 250 || wait > 100 ||
+    operation === 'history' || operation === 'log' || operation === 'rewind' ||
+    roll < (outcome === 'rejected' ? 0.01 : 0.005)
+}
+
+export function sampleHttp(route: HttpRoute, status: string, ms: number, roll: number) {
+  if (status === '5xx' || status === 'aborted') return true
+  return route !== 'health' && (ms > 250 || roll < (status === '4xx' ? 0.01 : 0.005))
+}
+
+// OTLP/HTTP JSON. Generate IDs and serialize only on the exporter timer,
+// after sampling. Span indices keep whole parent/child groups together.
+function attributes(fields: Span['fields']) {
+  return Object.entries(fields).map(([key, v]) => ({
+    key, value: typeof v === 'string' ? { stringValue: v } : { intValue: String(v) },
+  }))
+}
+
+const epoch = BigInt(Math.floor(performance.timeOrigin * 1000)) * 1000n
+const timestamp = (ms: number) => String(epoch + BigInt(Math.round(ms * 1e6)))
+
+function encode(spans: Span[]) {
+  const traceId = randomBytes(16).toString('hex')
+  const ids = spans.map(() => randomBytes(8).toString('hex'))
+  return spans.map(({ name, parent, start, end, fields, error }, i) => ({
+    traceId, spanId: ids[i], parentSpanId: parent === undefined ? undefined : ids[parent],
+    name, kind: parent === undefined ? 2 : name.startsWith('db.') && name !== 'db.transaction' ? 3 : 1,
+    startTimeUnixNano: timestamp(start), endTimeUnixNano: timestamp(end), flags: 1,
+    attributes: attributes(fields), status: error ? { code: 2 } : undefined,
+  }))
+}
+
+// OTLP success responses are tiny. Never buffer a large collector response.
+async function accepted(response: Response) {
+  if (response.status !== 200 || !response.body) {
+    await response.body?.cancel()
+    return false
+  }
+  const reader = response.body.getReader()
+  const parts: Uint8Array[] = []
+  let size = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    size += value.length
+    if (size > 4096) {
+      await reader.cancel()
+      return false
+    }
+    parts.push(value)
+  }
+  const ack = JSON.parse(Buffer.concat(parts).toString())
+  return ack && typeof ack === 'object' && !Array.isArray(ack) && Number(ack.partialSuccess?.rejectedSpans ?? 0) === 0
+}
+
+export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: ExportOutcome, count: number) => void) {
+  if (!env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT) return
+  const url = URL.parse(env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT)
+  const pod = env.POD_UID ?? ''
+  const version = env.GAME_RELEASE_NUMBER ?? ''
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash ||
+      !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(pod) || !/^[1-9][0-9]{0,17}$/.test(version) ||
+      !env.OTEL_RESOURCE_ATTRIBUTES?.split(',').some(field => field.trim() === 'deployment.environment.name=production')) {
+    console.warn('Game tracing disabled: invalid OTLP traces endpoint or production identity.')
+    return
+  }
+  const resource = { attributes: attributes({
+    'service.name': 'trace7', 'service.namespace': 'trace7', 'deployment.environment.name': 'production',
+    'service.instance.id': pod, 'service.version': version,
+  }) }
+  const endpoint = url.href
+  let pending: Span[][] = []
+  let size = 0
+  let sending: Promise<void> | undefined
+  let stopped = false
+  function offer(spans: Span[]) {
+    // Leave room for a failed command during a burst of ordinary samples.
+    const limit = spans[0].error ? batchLimit : batchLimit - maxSpans
+    if (stopped || size + spans.length > limit) return countExports('dropped', 1)
+    pending.push(spans)
+    size += spans.length
+  }
+
+  async function send(batch: Span[][]) {
+    try {
+      const body = JSON.stringify({ resourceSpans: [{ resource, scopeSpans: [{ spans: batch.flatMap(encode) }] }] })
+      if (body.length > 512 * 1024) return countExports('dropped', batch.length)
+      const response = await fetch(endpoint, {
+        method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+        body, signal: AbortSignal.timeout(1800),
+      })
+      countExports(await accepted(response) ? 'sent' : 'failed', batch.length)
+    } catch {
+      countExports('failed', batch.length)
+    }
+  }
+  function flush() {
+    if (sending || !size) return sending
+    const batch = pending
+    pending = []
+    size = 0
+    sending = send(batch).finally(() => { sending = undefined })
+    return sending
+  }
+  const timer = setInterval(flush, 5000).unref()
+  let waiting = 0
+  let running: QueueWork | undefined
+  let current: Span | undefined
+  return {
+    queued(work: QueueWork, run: () => Promise<void>) {
+      const arrived = performance.now()
+      const blocked_by = running ?? 'idle'
+      // Dispatch resolves the allowlisted operation after arrival. Keep only
+      // the running job's summary until this command reaches the front.
+      const blocker = current
+      const queue_depth = waiting++
+      return async () => {
+        waiting--
+        running = work
+        try {
+          if (work !== 'command') return await run()
+          const start = performance.now()
+          const root: Span = { name: 'ws.command', start: arrived, end: start, fields: { outcome: 'disconnected' } }
+          const wait: Span = { name: 'ws.queue_wait', start: arrived, end: start, parent: 0, fields: { blocked_by, queue_depth } }
+          current = root
+          if (blocker?.fields.operation) wait.fields.blocked_by_operation = blocker.fields.operation
+          const trace = { spans: [root, wait], closed: false }
+          try {
+            await active.run({ trace, index: 0 }, run)
+          } catch (error) {
+            root.fields.outcome = 'error'
+            throw error
+          } finally {
+            trace.closed = true
+            root.end = performance.now()
+            const { kind, operation, outcome } = root.fields
+            root.error = outcome === 'error'
+            if (kind) wait.fields.kind = kind
+            wait.fields.outcome = outcome
+            if (sampleCommand(String(operation), outcome as CommandOutcome, root.end - start, start - arrived, Math.random()))
+              offer(trace.spans)
+          }
+        } finally {
+          running = undefined
+          current = undefined
+        }
+      }
+    },
+    command(request: MeasuredCommand, outcome: CommandOutcome) {
+      const ctx = context()
+      if (!ctx) return
+      const kind = typeof request === 'string' ? request : request.access
+      const operation = typeof request === 'string' ? request : request.op
+      Object.assign(ctx.trace.spans[0].fields, { kind, operation, outcome })
+    },
+    http(fields: { method: string; route: HttpRoute; status_class: string }, ms: number) {
+      if (!sampleHttp(fields.route, fields.status_class, ms, Math.random())) return
+      const end = performance.now()
+      offer([{ name: 'http.request', fields, start: end - ms, end,
+        error: fields.status_class === '5xx' || fields.status_class === 'aborted' }])
+    },
+    async shutdown() {
+      stopped = true
+      clearInterval(timer)
+      await Promise.race([Promise.resolve(sending).then(flush), new Promise<void>(resolve => setTimeout(resolve, 350).unref())])
+    },
+  }
+}

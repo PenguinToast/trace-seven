@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { deflateSync, inflateSync } from 'node:zlib'
-import type { Client } from 'pg'
+import type { Client, QueryResultRow } from 'pg'
 import { packBoard } from '../engine/playback.ts'
 import { restoreLog } from '../engine/logMessages.ts'
 import { readBoard, type Board } from '../engine/playbackDelta.ts'
@@ -16,6 +16,7 @@ import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from './engineState.ts'
 import { check, isRecord } from './validation.ts'
+import { annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
 export const storageVersion = 3
@@ -198,6 +199,16 @@ function recording(saved: Archived, { boards }: ArchiveBase): Recording {
   return { frame, playback: readPlaybackMove(playback), caption: caption && recordedMessage(caption) }
 }
 
+// Keep statement text, arguments and saved boards out of traces.
+export function queryArchive<T extends QueryResultRow>(db: Client, sql: string, params: unknown[]) {
+  if (!tracingActive()) return db.query<T>(sql, params)
+  return traceStep('db.archive_read', async () => {
+    const result = await db.query<T>(sql, params)
+    annotateStep({ rows: result.rows.length })
+    return result
+  })
+}
+
 // Follow actual parents, including pinned forks and gaps after rewind.
 // A cached parent stops the walk across consecutive batches.
 type Project<T> = (saved: Archived, base: ArchiveBase) => T
@@ -205,9 +216,8 @@ export type Reconstruction = { steps: number; cold: boolean }
 async function readBatch<T>(db: Client, id: string, revisions: number[], project?: Project<T>, {
   cached, rewindTo, work,
 }: { cached?: ArchiveBase; rewindTo?: number; work?: Reconstruction } = {}) {
-  const records = new Map<number, T>()
-  if (!revisions.length) return { records, base: cached }
-  const { rows } = await db.query<Row>(`
+  if (!revisions.length) return { records: new Map<number, T>(), base: cached }
+  const { rows } = await queryArchive<Row>(db, `
     WITH RECURSIVE line AS (
       SELECT rev,parent,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[])
       UNION
@@ -216,6 +226,12 @@ async function readBatch<T>(db: Client, id: string, revisions: number[], project
       WHERE l.parent>=0 AND l.parent<l.rev AND l.parent<>$3
         AND NOT (l.parent=ANY($2::int[]))
     ) SELECT rev,parent,frame FROM line ORDER BY rev`, [id, revisions, cached?.rev ?? -1])
+  return traceSync('game.expand', () => expandRows(rows, revisions, project, cached, rewindTo, work))
+}
+
+function expandRows<T>(rows: Row[], revisions: number[], project?: Project<T>, cached?: ArchiveBase,
+  rewindTo?: number, work?: Reconstruction) {
+  const records = new Map<number, T>()
   const requested = new Set(revisions)
   // Keep only live branch tips. A seek may traverse thousands of deltas
   // but a linear path needs just one materialized parent at a time.

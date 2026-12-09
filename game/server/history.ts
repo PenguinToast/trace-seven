@@ -5,8 +5,9 @@ import { english, joinMessages, labeled, msg, type Message } from '../engine/mes
 import { boardDelta, type Board } from '../engine/playbackDelta.ts'
 import { readPlaybackMove } from '../engine/playbackMove.ts'
 import { playbackBoard, playbackWriter } from '../engine/playback.ts'
-import { expandArchive, logReader, recordingReader, readStored, type ArchiveBase, type Reconstruction } from './boardStorage.ts'
+import { expandArchive, logReader, queryArchive, recordingReader, readStored, type ArchiveBase, type Reconstruction } from './boardStorage.ts'
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
+import { annotateStep, traceStep, tracingActive } from './tracing.ts'
 import { decisionCaption } from './decisionCaptions.ts'
 import { firstNewLine } from '../engine/logWindow.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
@@ -79,26 +80,28 @@ export function historyPoint(d: Decision, before: Frame, after: Recording) {
 // history and replay before returning them to the requesting seat.
 export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reconstruction'>) {
   function measure() {
-    return metrics && { started: performance.now(), steps: 0, cold: false }
+    if (metrics || tracingActive()) return { started: performance.now(), steps: 0, cold: false }
   }
   function finish(path: 'history' | 'log' | 'log_page', work: ReturnType<typeof measure>) {
-    if (work) metrics?.reconstruction(path, work.cold ? 'cold' : work.steps ? 'incremental' : 'cached',
-      work.steps, performance.now() - work.started)
+    if (!work) return
+    const outcome = work.cold ? 'cold' : work.steps ? 'incremental' : 'cached'
+    metrics?.reconstruction(path, outcome, work.steps, performance.now() - work.started)
+    if (tracingActive()) annotateStep({ reader: path, outcome, steps: work.steps })
   }
   async function frames(m: Match, revisions: number[]) {
     if (!revisions.length) return new Map<number, FrameRow>()
-    const { rows } = await db.query<FrameRow>('SELECT rev,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[])', [
+    const { rows } = await queryArchive<FrameRow>(db, 'SELECT rev,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[])', [
       m.id,
       revisions,
     ])
     return new Map(rows.map((step) => [step.rev, step]))
   }
   async function timeline(m: Match) {
-    const { rows: all } = await db.query<Decision>(
+    const { rows: all } = await traceStep('db.timeline', () => db.query<Decision>(
       `SELECT rev,parent,side,turn,phase FROM steps
        LEFT JOIN decisions USING(id,rev) WHERE id=$1 AND rev<=$2 ORDER BY rev DESC`,
       [m.id, m.head],
-    )
+    ))
     return branchPath(all, m.head)
   }
   // Read only the requested seat's events along the live branch. The view may
@@ -116,10 +119,14 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     const through = Math.min(revision, m.head)
     const head = steps.at(-1)?.rev ?? -1
     const after = !path && cached.branch === m.branch && head <= through ? head : -1
-    const line = path ?? (after === through ? [] : branchPath((await db.query<Pick<Decision, 'rev' | 'parent'>>(
-      'SELECT rev,parent FROM steps WHERE id=$1 AND rev>$2 AND rev<=$3 ORDER BY rev DESC',
-      [m.id, after, m.head],
-    )).rows, m.head).filter(d => d.rev <= through))
+    let line: Pick<Decision, 'rev' | 'parent'>[] = path ?? []
+    if (!path && after !== through) {
+      const { rows } = await traceStep('db.timeline', () => db.query<Pick<Decision, 'rev' | 'parent'>>(
+        'SELECT rev,parent FROM steps WHERE id=$1 AND rev>$2 AND rev<=$3 ORDER BY rev DESC',
+        [m.id, after, m.head],
+      ))
+      line = branchPath(rows, m.head).filter(d => d.rev <= through)
+    }
 
     // Several rewinds can occur between requests. Revisions are immutable
     // within an epoch, so a matching revision identifies the shared prefix.
@@ -329,5 +336,9 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     return result
   }
 
-  return { frames, timeline, matchLog, logPage, history, replay, recording, playback, playbackRecording }
+  function traced<Args extends unknown[], T>(read: (...args: Args) => Promise<T>) {
+    return (...args: Args) => traceStep('game.reconstruct', () => read(...args))
+  }
+  return { frames, timeline, matchLog: traced(matchLog), logPage: traced(logPage), history: traced(history),
+    replay, recording, playback, playbackRecording }
 }

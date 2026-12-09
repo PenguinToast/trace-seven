@@ -3,6 +3,7 @@ import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { commandNames, type commandPolicy } from './commands.ts'
+import { createTracing } from './tracing.ts'
 import { seedHistogram } from './histogram.ts'
 import { storageTables, type storageUsage } from './storageUsage.ts'
 import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
@@ -25,6 +26,7 @@ export type CommandOutcome = (typeof outcomes)[number]
 export interface GameTelemetry {
   gameplay?: GameplayTelemetry
   queued(work: QueueWork, run: Job): Job
+  exported?(outcome: 'sent' | 'failed' | 'dropped', count: number): void
   storage?(sample: Awaited<ReturnType<typeof storageUsage>>): void
   http(method: string | undefined, route: HttpRoute, status: number, durationMs: number): void
   socketUpgrade(outcome: (typeof upgrades)[number]): void
@@ -83,7 +85,39 @@ function queueMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
 }
 
 // Keep every series bounded. Never attach request data here.
+function httpLabels(method: string | undefined, route: HttpRoute, status: number) {
+  return {
+    method: method === 'GET' || method === 'HEAD' || method === 'POST' ? method : 'other',
+    route: routes.includes(route) ? route : 'other' as const,
+    status_class: Number.isInteger(status) && status >= 100 && status < 600
+      ? Math.floor(status / 100) + 'xx' : status === 0 ? 'aborted' : 'other',
+  }
+}
+
 export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelemetry {
+  const metrics = createMetrics(env)
+  const traces = createTracing(env, (outcome, count) => metrics.exported?.(outcome, count))
+  if (!traces) return metrics
+  let stopping: Promise<void> | undefined
+  return {
+    ...metrics,
+    queued(work, run) { return metrics.queued(work, traces.queued(work, run)) },
+    http(method, route, status, ms) {
+      metrics.http(method, route, status, ms)
+      if (Number.isFinite(ms) && ms >= 0) traces.http(httpLabels(method, route, status), ms)
+    },
+    command(request, outcome, ms) {
+      metrics.command(request, outcome, ms)
+      traces.command(request, outcome)
+    },
+    shutdown() {
+      stopping ??= Promise.all([metrics.shutdown(), traces.shutdown()]).then(() => {})
+      return stopping
+    },
+  }
+}
+
+function createMetrics(env: NodeJS.ProcessEnv): GameTelemetry {
   if (!env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT) return disabled
   const url = URL.parse(env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT)
   if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
@@ -172,6 +206,10 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
     }
   })
 
+  const exports = meter.createCounter('trace7_trace_export_traces_total', {
+    description: 'Sampled traces by local OTLP batch result, before delivery to the home puller.',
+  })
+  for (const outcome of ['sent', 'failed', 'dropped']) exports.add(0, { outcome })
   const gameplay = gameplayMetrics(meter)
   const queued = queueMetrics(meter)
   // Give the collector an idle snapshot before the listener opens. Never
@@ -180,14 +218,13 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
   let stopping: Promise<void> | undefined
   return {
     gameplay, queued,
+    exported(outcome, count) { exports.add(count, { outcome }) },
     storage(sample) { storage = { ...sample, at: performance.now() } },
     http(method, route, status, ms) {
       if (!Number.isFinite(ms) || ms < 0) return
-      const statusClass = Number.isInteger(status) && status >= 100 && status < 600
-        ? Math.floor(status / 100) + 'xx' : status === 0 ? 'aborted' : 'other'
-      const labels = { route: routes.includes(route) ? route : 'other', status_class: statusClass }
+      const { method: verb, ...labels } = httpLabels(method, route, status)
       http.record(ms / 1000, labels)
-      requests.add(1, { ...labels, method: method === 'GET' || method === 'HEAD' || method === 'POST' ? method : 'other' })
+      requests.add(1, { ...labels, method: verb })
     },
     socketUpgrade(outcome) {
       if (outcome === 'accepted') sockets++
