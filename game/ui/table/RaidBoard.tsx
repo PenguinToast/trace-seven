@@ -96,7 +96,6 @@ export function RaidResult({ site, heist, after, condition }: { site: Site; heis
   const won = result !== 'lost'
   const addedLoot = won && !trial && pinnedOpening(heist)
   return <>
-    <h1 className="milestone">{t(won ? 'Raid complete' : 'Raid lost')}</h1>
     <div className="raidReceipt" data-result={result}>
       {won && (condition === 'jobComplete' || condition === 'bonusSecured') && <span className="raidOutcome">
         <strong>{t('Objective met')}</strong> · {t(missionGoal(site))}

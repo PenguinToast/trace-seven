@@ -11023,5 +11023,7 @@
   "Drag across the axis to zoom in.": "Проведите вдоль оси, чтобы увеличить выбранный участок.",
   "Credits move by move": "Кредиты шаг за шагом",
   "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "После партии откройте «Статистику» и увеличьте график на вкладке «Экономика», чтобы сравнить запасы кредитов на каждом шаге. Флажками отмечены засчитанные и украденные проекты.",
-  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "В статистике видно, сколько кликов каждый игрок потратил на базовые действия «Взять 1 карту» и «Получить 1 кредит»."
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "В статистике видно, сколько кликов каждый игрок потратил на базовые действия «Взять 1 карту» и «Получить 1 кредит».",
+  "Stats on the result screen": "Статистика на экране результатов",
+  "You can now review match totals and credit pools on the result screen. After lessons, Second Shift chapters and Heist prep raids, expand Totals or Economy.": "На экране результатов теперь можно посмотреть статистику партии и запас кредитов у обоих игроков. После уроков, глав кампании «Вторая смена» и подготовительных рейдов в режиме «Ограбление» разверните раздел «Итоги» или «Экономика»."
 }

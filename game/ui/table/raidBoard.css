@@ -136,18 +136,7 @@
 .gainNames button.heistLink { color: inherit; font: inherit; cursor: pointer; white-space: nowrap; }
 .raidReceipt .heistCaption small { font-size: .68rem; letter-spacing: .035em; }
 /* Keep the next job reachable even when the decisive play needs a long explanation. */
-.table .overlay .panel:has(.raidReceipt) { scroll-padding-block-end: 68px; }
-.panel:has(.raidReceipt) .resultActions {
-  position: sticky;
-  bottom: 0;
-  z-index: 1;
-  background: #0c1c2a;
-  padding-block: 6px;
-  margin-top: 8px;
-}
-.panel:has(.raidReceipt) .resultActions > button { margin: 0; }
 @media (max-height: 740px) {
-  .table .overlay .panel:has(.raidReceipt) { padding-block: 10px; }
   .raidReceipt { margin-block: 9px; gap: 7px; padding: 10px; }
   .raidReceipt .heistCaption { min-height: 48px; padding: 5px 9px; gap: 2px; }
   .raidGains { gap: 6px; padding-top: 6px; }
@@ -157,26 +146,10 @@
   .raidReceipt .finaleIntel { padding-top: 5px; gap: 3px; }
   .raidReceipt .raidEffect { font-size: .95rem; }
 }
-@media (max-width: 360px), (min-width: 431px) and (max-width: 600px) {
-  .table .matchEnd[data-result-style] .panel:has(.raidReceipt) .resultActions > button.shareReplay {
-    font-size: 0;
-    gap: 0;
-    flex: 0 0 40px;
-  }
-  .panel:has(.raidReceipt) .shareReplay svg { width: 19px; height: 19px; }
-}
 @media (max-width: 409px) {
   .raidOffer .heistArt { display: none; }
 }
 @media (max-width: 600px) {
-  .panel:has(.raidReceipt) .resultActions { flex-wrap: nowrap; gap: 5px; }
-  .panel:has(.raidReceipt) .resultActions > button {
-    flex: auto;
-    white-space: nowrap;
-    padding: 5px 6px;
-    font: 1rem cond;
-    min-height: 42px;
-  }
   .overlay .gainHeading small { font-size: .88rem; letter-spacing: .03em; }
 }
 .overlay .milestone:has(+ .raidReceipt) { font-size: clamp(1.65rem, 6vw, 2.5rem); text-wrap: balance; }

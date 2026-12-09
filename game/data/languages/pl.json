@@ -10999,5 +10999,7 @@
   "Drag across the axis to zoom in.": "Przeciągnij wzdłuż osi, aby powiększyć fragment wykresu.",
   "Credits move by move": "Kredyty ruch po ruchu",
   "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "Po partii otwórz Statystyki i powiększ wykres w zakładce Ekonomia, aby porównać kredyty ruch po ruchu. Flagi oznaczają zapunktowane lub wykradzione projekty.",
-  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "Statystyki pokazują, ile klików każdy gracz wydał na podstawowe akcje dobrania karty i zyskania kredytu."
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "Statystyki pokazują, ile klików każdy gracz wydał na podstawowe akcje dobrania karty i zyskania kredytu.",
+  "Stats on the result screen": "Statystyki na ekranie wyniku",
+  "You can now review match totals and credit pools on the result screen. After lessons, Second Shift chapters and Heist prep raids, expand Totals or Economy.": "Na ekranie wyniku możesz teraz sprawdzić statystyki partii i stan puli kredytów obu graczy. Po lekcjach, rozdziałach kampanii „Druga zmiana” i najazdach przygotowawczych w trybie Napad rozwiń sekcję „Podsumowanie” lub „Ekonomia”."
 }

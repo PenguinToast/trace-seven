@@ -11014,5 +11014,7 @@
   "Drag across the axis to zoom in.": "軸に沿ってドラッグすると、選んだ範囲を拡大できます。",
   "Credits move by move": "操作ごとのクレジット",
   "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "対戦終了後、「対戦データ」の「経済」グラフを拡大すると、操作ごとに両者のクレジットを比較できます。旗は計画書が得点されたり盗まれたりした時点を示します。",
-  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "「対戦データ」で、各プレイヤーが基本アクションの「1枚引く」と「1クレジットを得る」に使ったクリック数を確認できます。"
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "「対戦データ」で、各プレイヤーが基本アクションの「1枚引く」と「1クレジットを得る」に使ったクリック数を確認できます。",
+  "Stats on the result screen": "結果画面に対戦データを表示",
+  "You can now review match totals and credit pools on the result screen. After lessons, Second Shift chapters and Heist prep raids, expand Totals or Economy.": "結果画面で対戦の集計やクレジットの推移を確認できるようになりました。レッスン、「第2シフト」の各チャプター、「強奪」の準備段階の襲撃を終えたら、「合計」か「経済」を開いてください。"
 }

@@ -154,10 +154,14 @@ On a first visit, **Your first run** introduces Learn to play. Choose **I know t
 
 ### Post-game stats
 
-Open **Stats** beside **Replay** on a Skirmish or multiplayer result, including one reopened from Match history. The scorecard uses your replay view and is available while the recording is kept. Your opponent doesn’t need to share their view.
+Skirmish, multiplayer and the Heist Headquarters finale show the scorecard on the result screen. Wide screens show the totals and credit graph together. Smaller screens, including landscape phones, switch between **Totals** and **Economy**.
+
+Lessons, Second Shift chapters and Heist prep raids start with their outcome and next step. Select **Totals** or **Economy** to expand that section. Select it again to collapse it. In a finished puzzle, **Stats** opens the current attempt’s scorecard. **Solution** stays separate.
+
+The same results are available from Match history while the recording is kept. The scorecard uses your own replay view. Your opponent doesn’t need to share theirs.
 
 - **Totals** compares the two sides. Successful runs are shown out of all runs started. Fired and broken subroutines have separate counts. Cards drawn include mandatory draws and exclude opening hands and mulligans. Hover, focus or tap **Credits spent** to see which payments count.
-- **Economy** shows both credit pools after every recorded move and compares spending and basic clicks for credits and draws. Square flags mark Corp scores and round flags mark Runner steals. Select a flag to see the agenda, or tap the chart to inspect any move. Select the row above the chart to open that move in Replay. **Back to stats** keeps your selection and zoom.
+- **Economy** shows both credit pools after every recorded move and compares spending and basic clicks for credits and draws. Square flags mark Corp scores and round flags mark Runner steals. Select a flag to see the agenda, or tap the chart to inspect any move. Select the card to inspect it or the play icon to replay that move. **Back to result** restores your section, selection, zoom and scroll position.
 
 Scroll or pinch over the chart to zoom, or drag across the bottom axis to zoom in on a range. Drag on the graph to select moves at full scale or pan when zoomed in. The zoom indicator resets the view. With the chart focused, use the arrow keys to select a move, Shift and an arrow to jump between agendas, + or − to zoom, 0 to reset and Enter to open Replay.
 

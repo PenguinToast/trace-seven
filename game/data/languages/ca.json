@@ -10980,5 +10980,7 @@
   "Drag across the axis to zoom in.": "Arrossega al llarg de l’eix per ampliar un tram.",
   "Credits move by move": "Crèdits jugada a jugada",
   "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "En acabar la partida, obre Estadístiques i amplia el gràfic d’Economia per comparar els crèdits jugada a jugada. Les banderes marquen els plans puntuats o furtats.",
-  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "A Estadístiques pots veure quants clics ha gastat cada jugador en les accions bàsiques de robar una carta o guanyar un crèdit."
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "A Estadístiques pots veure quants clics ha gastat cada jugador en les accions bàsiques de robar una carta o guanyar un crèdit.",
+  "Stats on the result screen": "Estadístiques a la pantalla de resultats",
+  "You can now review match totals and credit pools on the result screen. After lessons, Second Shift chapters and Heist prep raids, expand Totals or Economy.": "Ara pots consultar els totals de la partida i les reserves de crèdits a la pantalla de resultats. Després de les lliçons, els capítols de Segon torn i els assalts preparatoris del mode Cop, desplega Totals o Economia."
 }

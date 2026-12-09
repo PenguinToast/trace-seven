@@ -187,7 +187,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     function end(v: View): View {
       check(v.logMessages, 'This recording is incomplete.')
       const { side, turn, active, heist, corp, runner, servers, rig } = v
-      return { side, turn, active, heist, corp, runner, servers, rig, actions: [],
+      return { side, turn, active, heist, corp, runner, servers, rig, actions: [], receipts: v.receipts,
         decision: 'corp', phase: 'finished', winner: 'corp', winCondition: 'concession', reason: winLabels.concession,
         log: [...v.log, 'runner concedes'], logMessages: [...v.logMessages, concede('runner')],
         logCount: v.logCount === undefined ? undefined : v.logCount + 1 }

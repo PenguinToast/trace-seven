@@ -159,8 +159,13 @@ test('a Heist prep replay link cannot reveal the Corp', async t => {
   const match = await player.send('solo', { heist })
   await session(match).move(player, 'concede')
   const create = { match, branch: 0, key: null, guests: false }
-  for (const perspective of ['corp', 'omni'])
+  const request = { match, perspective: 'runner', formatVersion: playbackVersion, stats: true }
+  for (const perspective of ['corp', 'omni']) {
     await assert.rejects(player.send('setReplayLink', { ...create, perspective }), /own view/)
+    await assert.rejects(player.send('replay', { ...request, perspective }), /share/)
+  }
+  const { opponentClicks, ...recording } = await player.send('replay', request)
+  assert.deepEqual(opponentClicks, { basicDraw: 0, basicCredit: 0 })
   const { key } = await player.send('setReplayLink', { ...create, perspective: 'runner' })
-  assert.equal((await player.send('linkedReplay', { match, key })).perspective, 'runner')
+  assert.deepEqual(await player.send('linkedReplay', { ...request, key }), recording)
 })

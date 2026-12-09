@@ -1,31 +1,14 @@
 import { useLayoutEffect, useMemo, useState } from 'react'
-import { cards } from '../../catalog.ts'
-import { creditMessage, serverName } from '../../engine/messages.ts'
+import { creditMessage } from '../../engine/messages.ts'
 import { sides, type Tape } from '../../protocol.ts'
 import type { View } from '../../types.ts'
-import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import type { AgendaMoment } from './matchStats.ts'
 import { Readout } from './Readout.tsx'
-import { replayCaption, replayMove } from './ReplayMoves.tsx'
+import { replayMove } from './ReplayMoves.tsx'
 import { useCreditZoom, type TimelinePosition } from './useCreditZoom.ts'
-export type { TimelinePosition } from './useCreditZoom.ts'
-
-export function AgendaRow({ moment, winning, replay }: { moment: AgendaMoment; winning: boolean; replay: (step: number) => void }) {
-  const { t, title, translate } = useLanguage()
-  const cardArt = useCardArt()
-  const { side, turn, points, id, step, server } = moment
-  const action = side === 'corp' ? winning ? 'Winning score' : 'Scored' : winning ? 'Winning steal' : 'Stolen'
-  return <button className={'statAgenda ' + side} data-step={step} title={title({ id })} onClick={() => replay(step)}>
-    {cards[id] && <img alt="" src={cardArt(cards[id].art)} />}
-    <span><b>{[t('Turn') + ' ' + turn, t(action), server && translate(serverName(server))].filter(Boolean).join(' · ')}</b>
-      <strong>{title({ id })}</strong></span>
-    {points !== undefined && <b>{points > 0 ? '+' : ''}{points}</b>}
-    <Glyph name="play" /><span className="srOnly">{t('Replay this move')}</span>
-  </button>
-}
 
 // One horizontal unit per playback move. Keep every observed change and
 // reuse the same paths while panning instead of rebuilding them per gesture.
@@ -64,8 +47,8 @@ function flags(agendas: AgendaMoment[], width: number, last: number, start: numb
 
 const pointsLabel = (n: number | undefined) => n === undefined ? '◆' : (n > 0 ? '+' : '') + n
 
-export function CreditTimeline({ tape, agendas, winning, position, choose, replay }: {
-  tape: Tape; agendas: AgendaMoment[]; winning?: AgendaMoment
+export function CreditTimeline({ tape, agendas, position, choose, replay, puzzle }: {
+  tape: Tape; agendas: AgendaMoment[]; puzzle: boolean
   position?: TimelinePosition; choose: (position: TimelinePosition) => void; replay: (step: number) => void
 }) {
   const language = useLanguage()
@@ -89,11 +72,10 @@ export function CreditTimeline({ tape, agendas, winning, position, choose, repla
   const span = end - start || 1
   const x = (n: number) => 100 * (n - start) / span + '%'
   const y = (n: number) => 100 * (1 - n / ceiling) + '%'
-  const view = views[step], move = replayMove(tape, step)
+  const view = views[step], move = replayMove(tape, step, puzzle)
   const moveName = (n: number) => t('Move {n}', { n })
   const stamp = [translate(move.groupMessage), move.actor && t(sideName(move.actor)), moveName(step)].filter(Boolean).join(' · ')
-  const caption = replayCaption(move, language)
-  const flagLabel = (a: AgendaMoment) => [t('Turn') + ' ' + a.turn, t(a.side === 'corp' ? 'Scored' : 'Stolen'),
+  const flagLabel = (a: AgendaMoment) => [puzzle ? moveName(a.step) : t('Turn') + ' ' + a.turn, t(a.side === 'corp' ? 'Scored' : 'Stolen'),
     title({ id: a.id }), a.points !== undefined ? pointsLabel(a.points) : ''].filter(Boolean).join(' · ')
   const pools = sides.map(s => t(sideName(s)) + ' ' + translate(creditMessage(view[s].credits)))
   const hint = t('Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.') +
@@ -101,14 +83,8 @@ export function CreditTimeline({ tape, agendas, winning, position, choose, repla
   const keys = t('Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.')
   const lo = Math.ceil(start), hi = Math.floor(end)
   const ticks = hi === lo ? [lo] : width >= 300 && hi - lo >= 5 ? [lo, Math.round((lo + hi) / 2), hi] : [lo, hi]
-  const axis = (i: number) => !i ? t('Opening') : zoomed || !views[i].turn ? moveName(i) : t('Turn') + ' ' + views[i].turn
+  const axis = (i: number) => !i ? t('Opening') : puzzle || zoomed || !views[i].turn ? moveName(i) : t('Turn') + ' ' + views[i].turn
   return <section className="creditTimeline">
-    {award ? <AgendaRow moment={award} winning={award === winning} replay={replay} />
-      : <button className={'statAgenda ' + (move.actor ?? view.active)} data-step={step}
-        title={caption} onClick={() => replay(step)}>
-        <span><b>{stamp}</b><strong>{caption}</strong></span>
-        <Glyph name="play" /><span className="srOnly">{t('Replay this move')}</span>
-      </button>}
     <div className="creditHeading">
       <Readout className="bare" label="Credit pools" help={<>{hint} {keys}</>}>
         {t('Credit pools')} <Glyph name="info" />

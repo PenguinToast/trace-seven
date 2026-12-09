@@ -11033,5 +11033,7 @@
   "Drag across the axis to zoom in.": "沿坐标轴拖动即可放大所选区间。",
   "Credits move by move": "每一步的信用点",
   "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "在赛后“统计”中放大“经济”图表，即可逐步比较双方的信用点。旗标标出了议案被计分或窃取的时刻。",
-  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "“统计”显示每位玩家在“抽1张牌”和“获得1信用点”这两项基本行动上各花费了多少时点。"
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "“统计”显示每位玩家在“抽1张牌”和“获得1信用点”这两项基本行动上各花费了多少时点。",
+  "Stats on the result screen": "结果界面显示统计数据",
+  "You can now review match totals and credit pools on the result screen. After lessons, Second Shift chapters and Heist prep raids, expand Totals or Economy.": "现在可在结果界面查看对局统计和双方信用点储备的变化。完成课程、“第二班”章节或“劫案”的准备突袭后，展开“总览”或“经济”即可查看。"
 }

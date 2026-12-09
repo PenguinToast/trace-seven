@@ -16,10 +16,10 @@ export const agendaOrigins = new WeakMap<Element, { x: number; y: number; delay:
 // The score tray is optional and may omit this particular copy. The score
 // button opens the whole pile. A match result has its own visible target.
 function destination(table: Element, award: Award) {
-  const result = table.querySelector('.ending')
+  const result = table.querySelector('.matchStats')
   const seat = table.querySelector('.pilot.' + award.side)
   const track = result
-    ? result.querySelector('.endingScore [data-side="' + award.side + '"]')
+    ? result.querySelector('.statScore [data-side="' + award.side + '"]')
     : seat?.querySelector('.track')
   const row = result
     ? result.querySelector('.decisive[data-card="' + CSS.escape(award.id) + '"]')
@@ -60,7 +60,7 @@ export function animateAgendas(awards: Award[], previous: View, events: BoardEve
   const table = document.querySelector('.table')
   if (!table || document.documentElement.classList.contains('still')) return
   const mat = table.querySelector('.arena')!.getBoundingClientRect()
-  const limit = table.querySelector('dialog[open], .ending') ? 1 : mat.width < 366 ? 2 : 3
+  const limit = table.querySelector('dialog[open], .matchStats') ? 1 : mat.width < 366 ? 2 : 3
   const group = awards.slice(-limit)
   const stops = group.map((award, index) => {
     const play = award.uid && events.find((e): e is Play => e.kind === 'play' && e.uid === award.uid)

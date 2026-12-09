@@ -3,6 +3,9 @@ import assert from 'node:assert/strict'
 import { localServer, session } from './testServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { sweepReplays } from '../../server/replayRetention.ts'
+import { playbackVersion } from '../../protocol.ts'
+import { restorePlayback } from '../../engine/playback.ts'
+import { matchStats } from '../../ui/table/matchStats.ts'
 
 test('A player can revisit a solved puzzle, change the line and retain the solve across restarts', async (t) => {
   const { peer, restart, db } = await localServer(t)
@@ -44,7 +47,13 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.equal(solved.brief.solved, true)
   assert.ok(solved.brief.puzzleSolvedAt)
   assert.ok(solved.undo)
+  const recap = { match, perspective: 'corp', formatVersion: playbackVersion, stats: true }
+  await assert.rejects(other.send('replay', recap), /Table unavailable/)
+  const solvedStats = matchStats(restorePlayback(await player.send('replay', recap)))
+  assert.equal(solvedStats?.corp.agendas, 1)
+  assert.equal(solvedStats?.runner.basicCredit, 0)
   await player.send('rewind', { ...game.stamp(solved), to: 0 })
+  await assert.rejects(player.send('replay', recap), /Complete the match/)
   await assert.rejects(player.send('move', { ...game.stamp(solved), key: 'undo' }), /board changed/)
   const reset = await game.watch(player)
   assert.deepEqual(reset.view, opening.view)
@@ -61,6 +70,10 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.ok(player.lobby().games.some((g: typeof resumed.brief) => g.puzzle === puzzle && g.solved))
 
   await game.move(player, 'concede')
+  // The solve stays on record. Stats follow the current attempt only.
+  const lostStats = matchStats(restorePlayback(await player.send('replay', recap)))
+  assert.equal(lostStats?.corp.agendas, 0)
+  assert.equal(lostStats?.corp.basicCredit, 1)
   const end = (await game.watch(player)).brief.replayExpiresAt!
   const store = matchStore(db)
   await store.write(() => sweepReplays(db, '', end))

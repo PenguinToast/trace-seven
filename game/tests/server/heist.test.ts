@@ -6,6 +6,9 @@ import { sideboardFor } from '../../heist/kits.ts'
 import { mastery } from '../../heist/roster.ts'
 import { heistDeck } from '../../heist/rules.ts'
 import { report } from '../../heist/setup.ts'
+import { restorePlayback } from '../../engine/playback.ts'
+import { playbackVersion } from '../../protocol.ts'
+import { matchStats } from '../../ui/table/matchStats.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { readStored, archiveStep, readArchiveBase } from '../../server/boardStorage.ts'
 import { limits } from '../../server/limits.ts'
@@ -357,6 +360,10 @@ test('Only the owner can end a heist with incompatible earlier rules and keep th
   assert.equal(tape.version, old.version)
   assert.equal(tape.decisions.at(-1), 'runner · Concede')
   assert.equal(tape.views.at(-1).reason, 'Concession')
+  const stats = matchStats(restorePlayback(await owner.send('replay',
+    { match, perspective: 'runner', formatVersion: playbackVersion, stats: true })))!
+  assert.equal(stats.runner.basicCredit, 1)
+  assert.equal(stats.runs, 0)
   await assert.rejects(owner.send('replay', { match, perspective: 'omni' }), /share/)
   assert(bank(emptyCollection, finished.brief, reward).unlocked.includes(reward))
   const retry = await owner.send('solo', { heist: { ...plan, attempt: 2, job: 'lab' } })

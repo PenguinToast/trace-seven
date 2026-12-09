@@ -10980,5 +10980,7 @@
   "Drag across the axis to zoom in.": "Faites glisser le doigt ou la souris le long de l’axe pour agrandir une portion du graphique.",
   "Credits move by move": "Les crédits coup par coup",
   "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "En fin de partie, ouvrez Statistiques et agrandissez le graphique Économie pour comparer les crédits coup par coup. Les drapeaux signalent les projets finalisés ou volés.",
-  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "Les statistiques indiquent combien de clics chaque joueur a dépensés pour les actions de base « Piocher 1 carte » et « Gagner 1 crédit »."
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "Les statistiques indiquent combien de clics chaque joueur a dépensés pour les actions de base « Piocher 1 carte » et « Gagner 1 crédit ».",
+  "Stats on the result screen": "Les statistiques à l’écran de résultat",
+  "You can now review match totals and credit pools on the result screen. After lessons, Second Shift chapters and Heist prep raids, expand Totals or Economy.": "Vous pouvez désormais consulter les totaux de la partie et les réserves de crédits sur l’écran de résultat. Après les leçons, les chapitres de Deuxième service et les raids préparatoires du mode Casse, dépliez Totaux ou Économie."
 }

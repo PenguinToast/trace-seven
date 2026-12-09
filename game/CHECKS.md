@@ -31,6 +31,19 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Integrated and expandable results · December 9, 2026
+
+Skirmish, private multiplayer, puzzles, and representative wins in lessons, Second Shift and Heist prep each passed the 68 emulated layouts above. This includes every iPhone Duo size, short landscape, both hinge directions, safe areas and mixed inputs.
+
+- Compared both seats, inspected the decisive card and selected earlier scores, steals and ordinary moves. Tried both tooltips, keyboard controls, zoom, panning, rotation, replay jumps, browser Back and Forward, final board, rematch, sharing, and the extra actions. Checked return to the same selection, zoom, section and focus. A delayed response after rewind could not replace the new branch. Entering playback during the initial download reused the pending request.
+- Measured eight live winning steals on desktop, portrait and landscape in both browsers. The animation landed on the card thumbnail and did not repeat after replay. Checked Skip four times. These targeted checks followed the last changes to the phone animation size and pending replay downloads.
+- Verified that expandable results fetch no stats until opened. Checked collapse, reopening, the final-move replay, lesson progression, mission dialogue and retry, raid rewards, and access restrictions in prep. Eleven outcomes including flatline, deadline, lockdown, abandonment and a Headquarters concession passed in both browsers at 390×844, 568×320 and 1366×768 and at three Chromium landscape safe areas. A staged Headquarters victory by agenda points also passed in Chromium at 390×844 and 1366×768, including the winning steal, target and debrief.
+- Solved a puzzle, inspected the current attempt, jumped into playback, returned to the puzzle, watched its solution, restarted, conceded and stepped back. All 44 solution recordings had detailed totals. The 12 translations fit in both browsers at 320×568 and 568×320 in Skirmish, multiplayer and puzzles, and at 1280×720 in Skirmish and multiplayer.
+
+Fixed an overflowing phone grid, an offset between credit lines and ticks, and campaign controls entering the right landscape inset. Five Chromium Skirmish and multiplayer timeouts, two puzzle runs and two WebKit Duo runs during a rebuild passed on retry. Chromium simulated two-finger pinch and WebKit simulated trackpad zoom. Physical devices, native Safari pinch, audio and screen readers remain untested. The walkthroughs sampled win conditions and did not cover every card-based victory.
+
+The build, language checks and release-note validation passed. In an isolated copy, 2,556 of 2,557 Node tests passed on the first run. The telemetry timing assertion passed when both tests in that file were rerun. The 26 focused server and stats checks also passed on Node and Bun. The isolated browser bundles matched the checkout. After restarting port 4310, verified the served HTML, JavaScript, CSS and all 12 language packs.
+
 ## Agenda flags and credit zoom · December 9, 2026
 
 Finished Skirmishes and private multiplayer matches each passed the 68 emulated layouts above, including both browsers, all iPhone Duo sizes, short landscape, hinges, safe areas and mixed inputs. Chromium at 594×406 timed out once waiting for the Replay slider and passed on retry.
