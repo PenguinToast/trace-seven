@@ -157,8 +157,9 @@ On a first visit, **Your first run** introduces Learn to play. Choose **I know t
 Open **Stats** beside **Replay** on a Skirmish or multiplayer result, including one reopened from Match history. The scorecard uses your replay view and is available while the recording is kept. Your opponent doesn’t need to share their view.
 
 - **Totals** compares the two sides. Successful runs are shown out of all runs started. Fired and broken subroutines have separate counts. Cards drawn include mandatory draws and exclude opening hands and mulligans. Hover, focus or tap **Credits spent** to see which payments count.
-- **Economy** shows both credit pools at the opening and the last recorded move of each side’s turn. Drag or tap the chart, or use the arrows. The peak includes balances between turn ends. Basic clicks for credits and draws are shown for your seat.
-- **Agendas** lists scores and steals in order. Select one or play the selected turn on the credit chart to open the corresponding move. **Back to stats** keeps your selection.
+- **Economy** shows both credit pools after every recorded move and compares spending and basic clicks for credits and draws. Square flags mark Corp scores and round flags mark Runner steals. Select a flag to see the agenda, or tap the chart to inspect any move. Select the row above the chart to open that move in Replay. **Back to stats** keeps your selection and zoom.
+
+Scroll or pinch over the chart to zoom, or drag across the bottom axis to zoom in on a range. Drag on the graph to select moves at full scale or pan when zoomed in. The zoom indicator resets the view. With the chart focused, use the arrow keys to select a move, Shift and an arrow to jump between agendas, + or − to zoom, 0 to reset and Enter to open Replay.
 
 ### Building a deck
 

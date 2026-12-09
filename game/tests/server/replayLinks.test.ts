@@ -4,7 +4,8 @@ import { decks } from '../../catalog.ts'
 import { heistEdition } from '../../heist/model.ts'
 import { compactReplayVersion, playbackVersion, replaySignIn } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
-import { expandReplay, openReplay } from '../../ui/table/replayFile.ts'
+import { expandReplay, openReplay, replayJSON } from '../../ui/table/replayFile.ts'
+import { matchStats } from '../../ui/table/matchStats.ts'
 import { localServer, optOutOfReplaySharing, session } from './testServer.ts'
 
 const solo = { side: 'corp', deck: decks['starter-corp'], enemy: decks['starter-runner'], level: 0 }
@@ -44,7 +45,8 @@ test('replay links grant one seat only, independently of opponent sharing and ta
   assert.deepEqual((await openReplay(response)).tape, own)
   assert(!JSON.stringify(own).includes('For the seats only'))
   const request = { ...read, formatVersion: playbackVersion, perspective: 'omni' }
-  const current = await viewer.send('linkedReplay', request)
+  const current = await viewer.send('linkedReplay', { ...request, stats: true })
+  assert.equal(current.opponentClicks, undefined)
   assert.deepEqual(current, await corp.send('replay', { match, perspective: 'corp', formatVersion: playbackVersion }))
   assert.equal(current.perspective, 'corp')
   assert.equal(current.steps.length, 4)
@@ -90,9 +92,25 @@ test('publishing a multiplayer link closes rewind without granting the opponent 
   for (const p of [corp, runner]) await p.send('ready', { room, ready: true })
   const { match } = await corp.send('inspect', { room })
   const { watch, move, stamp } = session(match)
+  const stats = { match, perspective: 'runner', formatVersion: playbackVersion, stats: true }
+  await assert.rejects(runner.send('replay', stats), /Complete the match/)
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  await move(corp, 'credit')
+  await move(corp, 'draw')
   await move(corp, 'concede')
   const result = await watch(runner)
   assert.equal(result.brief.replayRevealed, undefined)
+  // Counts alone are available on the seated player's own stats request.
+  // Each underlying Corp decision is still private, even the basic actions.
+  const { tape } = await openReplay(await runner.send('replay', { ...stats, compression: 'gzip' }))
+  assert.deepEqual(tape.opponentClicks, { basicDraw: 1, basicCredit: 1 })
+  assert.deepEqual(tape.moves!.slice(3), Array(3).fill({ kind: 'private', actor: 'corp' }))
+  const totals = matchStats(tape)!
+  assert.deepEqual([totals.corp.basicDraw, totals.corp.basicCredit, totals.runner.basicDraw], [1, 1, 0])
+  assert.equal(JSON.parse(await replayJSON(tape).text()).opponentClicks, undefined)
+  assert.equal((await runner.send('replay', { ...stats, stats: false })).opponentClicks, undefined)
+  await assert.rejects(runner.send('replay', { ...stats, perspective: 'corp' }), /shared/)
   const create = { match, branch: 0, key: null, guests: false, perspective: 'corp' }
   await runner.send('rewind', { ...stamp(result), to: 0 })
   await assert.rejects(corp.send('setReplayLink', create), /pending rewind/)

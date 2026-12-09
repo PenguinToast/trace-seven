@@ -1,14 +1,8 @@
 import { boardEvents } from '../../engine/logWindow.ts'
+import { basicClickCounter, type BasicClicks } from '../../engine/playbackMove.ts'
 import type { Tape } from '../../protocol.ts'
-import type { Side, View } from '../../types.ts'
+import type { Side } from '../../types.ts'
 
-export type TurnSample = {
-  step: number
-  turn: number
-  side: Side
-  points: Record<Side, number>
-  credits: Record<Side, number>
-}
 export type AgendaMoment = {
   step: number
   turn: number
@@ -25,9 +19,8 @@ type SeatTotals = {
   plays: number
   agendas: number
 }
-type SeatStats = Partial<SeatTotals> & { peakCredits: number; basicDraw?: number; basicCredit?: number }
+type SeatStats = Partial<SeatTotals & BasicClicks>
 export type MatchStats = Record<Side, SeatStats> & {
-  turns: TurnSample[]
   agendas: AgendaMoment[]
   runs?: number
   successfulRuns?: number
@@ -36,25 +29,12 @@ export type MatchStats = Record<Side, SeatStats> & {
 }
 
 const seatTotals = (): SeatTotals => ({ spent: 0, nonPool: 0, draws: 0, installs: 0, plays: 0, agendas: 0 })
-const sample = ({ turn, active, corp, runner }: View, step: number): TurnSample => ({
-  step, turn, side: active,
-  points: { corp: corp.points, runner: runner.points },
-  credits: { corp: corp.credits, runner: runner.credits },
-})
-
-// Private moves carry only an actor. A mandatory draw and a basic draw
-// can leave the same public receipt, so never guess the missing input.
 function basicActions(tape: Tape, side: Side) {
-  if ((tape.perspective !== 'omni' && tape.perspective !== side) ||
-      tape.moves?.length !== tape.views.length) return
-  let basicDraw = 0, basicCredit = 0
-  for (const move of tape.moves) {
-    if (move.kind === 'opening' || move.actor !== side) continue
-    if (move.kind === 'legacy' || move.kind === 'private') return
-    if (move.kind === 'draw') basicDraw++
-    if (move.kind === 'credit') basicCredit++
-  }
-  return { basicDraw, basicCredit }
+  if (tape.perspective !== 'omni' && tape.perspective !== side) return tape.opponentClicks
+  if (tape.moves?.length !== tape.views.length) return
+  const clicks = basicClickCounter(side)
+  for (const move of tape.moves) clicks.add(move)
+  return clicks.counts
 }
 
 // A Tape follows a single branch. Keep playback indexes, never database
@@ -64,24 +44,19 @@ export function matchStats(tape: Tape): MatchStats | undefined {
   if (!views.at(-1)?.winner) return
   const totals = { corp: seatTotals(), runner: seatTotals() }
   const result: MatchStats = {
-    corp: { peakCredits: views[0].corp.credits, ...basicActions(tape, 'corp') },
-    runner: { peakCredits: views[0].runner.credits, ...basicActions(tape, 'runner') },
-    turns: [], agendas: [],
+    corp: { ...basicActions(tape, 'corp') },
+    runner: { ...basicActions(tape, 'runner') },
+    agendas: [],
   }
   let detailed = true, runs = 0, successfulRuns = 0, broken = 0, fired = 0
   const cascades = new Map<number, number>()
   for (const [step, view] of views.entries()) {
-    const before = views[step - 1], next = views[step + 1]
+    const before = views[step - 1]
     if (perspective !== 'omni' && view.side !== perspective) return
     if (before && (before.winner || view.turn < before.turn ||
         (before.logCount !== undefined && view.logCount !== undefined && view.logCount < before.logCount))) return
     if (!view.receipts || view.logCount === undefined ||
         view.logCount - (before?.logCount ?? 0) > view.log.length) detailed = false
-
-    for (const side of ['corp', 'runner'] as const)
-      result[side].peakCredits = Math.max(result[side].peakCredits, view[side].credits)
-    if (!step || !next || (view.turn > 0 && (view.turn !== next.turn || view.active !== next.active)))
-      result.turns.push(sample(view, step))
 
     // Both hands share one transcript even when the deciding seat flips.
     const previous = before && before.side !== view.side ? { ...before, side: view.side } : before

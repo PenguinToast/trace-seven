@@ -30,8 +30,12 @@ test('either seat sees post-setup draws even when the last mulligan and mandator
     assert.equal(stats.corp.basicDraw, seat === 'runner' ? undefined : 1)
     assert.equal(stats.corp.basicCredit, seat === 'runner' ? undefined : 1)
     assert.equal(stats.runner.basicDraw, seat === 'corp' ? undefined : 0)
-    assert.deepEqual(stats.turns.map(t => [t.step, t.turn, t.credits.corp]), [[0, 0, 5], [5, 1, 6]])
   }
+  moves[3] = { kind: 'legacy', actor: 'corp', message: { key: 'Draw 1 card' } }
+  const older = matchStats(tape(frames.map(f => f.omni!), 'omni', moves))!
+  assert.equal(older.corp.basicDraw, undefined)
+  assert.equal(older.corp.basicCredit, undefined)
+  assert.equal(older.runner.basicDraw, 0)
 })
 
 test('a redirected run, interrupted ice and repeated split payments count once per occurrence', () => {
@@ -67,17 +71,14 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   ]
   const stats = matchStats(tape(views))!
   assert.deepEqual([stats.runs, stats.successfulRuns, stats.fired, stats.broken], [1, 1, 1, 1])
-  assert.deepEqual(stats.runner, { peakCredits: 9, spent: 5, nonPool: 3, draws: 0, plays: 1, installs: 0, agendas: 1 })
+  assert.deepEqual(stats.runner, { spent: 5, nonPool: 3, draws: 0, plays: 1, installs: 0, agendas: 1 })
   assert.equal(stats.corp.installs, 1)
   assert.deepEqual(stats.agendas, [{ step: 4, turn: 1, side: 'runner', id: 'offworld_office', points: 2, server: 'HQ' }])
-  assert.deepEqual(stats.turns.map(t => t.step), [0, 1, 4])
-  assert.equal(stats.turns.at(-1)!.points.runner, 4)
 
   const older = matchStats(tape(views.map(v => ({ ...v, receipts: undefined }))))!
   assert.equal(older.runner.spent, undefined)
   assert.equal(older.runs, undefined)
-  assert.equal(older.runner.peakCredits, 9)
-  assert.deepEqual(older.turns, stats.turns)
+  assert.deepEqual(older.agendas, stats.agendas)
   assert.equal(matchStats(tape(views.slice(0, -1))), undefined)
   assert.equal(matchStats(tape([views[0], views[2], views[1], views[4]])), undefined)
 })

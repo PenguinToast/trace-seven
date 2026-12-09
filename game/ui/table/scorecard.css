@@ -14,7 +14,7 @@ dialog[open]:has(> div > .matchStats) {
   overflow-wrap: anywhere;
 }
 .matchStats .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.matchStats header, .creditHeading, .creditKey, .statClicks {
+.matchStats header, .creditHeading, .creditKey {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -116,14 +116,10 @@ dialog[open]:has(> div > .matchStats) {
 .statTotals dt .glyph { color: var(--dim); }
 .statTotals dd { grid-row: 1; display: flex; align-items: center; margin: 0; gap: 5px; }
 .statTotals dd.runner { grid-column: 3; flex-direction: row-reverse; }
-.statTotals dd b, .statClicks b { font: 1.12rem cond; min-width: 2.5ch; }
+.statTotals dd b { font: 1.12rem cond; min-width: 2.5ch; }
 .statBar { flex: 1; height: 5px; background: #ffffff10; }
 .statBar i, .runMeter i { display: block; height: 100%; background: var(--c); }
 .corp > .statBar i { margin-left: auto; }
-.statClicks { border-top: 1px solid var(--line); font: .98rem cond; padding: 10px 0; }
-.statClicks strong { color: var(--c); }
-.statClicks span { flex: 1; text-align: right; }
-.statClicks b { display: inline-block; }
 .statAgenda {
   width: 100%;
   justify-content: start;
@@ -134,13 +130,24 @@ dialog[open]:has(> div > .matchStats) {
   border: none;
   border-top: 1px solid var(--line);
 }
-.statTabs + .statAgenda { border-top: 0; }
+.compactScore, .statSeats { display: none; }
 .statAgenda img { width: 64px; height: 40px; object-fit: cover; object-position: center 26%; }
-.statAgenda span { flex: 1; font: .85rem/1.2 cond; }
+.statAgenda span { flex: 1; min-width: 0; font: .85rem/1.2 cond; }
 .statAgenda strong { display: block; font-size: 1.12rem; }
 .statAgenda > b { font: 1.24rem cond; }
 .statAgenda svg { color: var(--c); }
-.creditTimeline { padding: 3px 0 10px; border-bottom: 1px solid var(--line); }
+.creditTimeline { min-width: 0; border-bottom: 1px solid var(--line); }
+.creditTimeline .statAgenda { height: 52px; border: 0; padding-block: 4px; }
+.creditTimeline .statAgenda span > :is(b, strong) {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.creditHeading { gap: 3px; }
+.creditHeading button.bare { padding: 2px; min-height: 36px; gap: 4px; color: var(--dim); font: .9rem cond; }
+.creditHeading .resetZoom { color: var(--c); }
+.creditKey { margin-left: auto; }
 .creditKey b { font: 1rem cond; }
 .creditKey b::before, .creditCursor i {
   content: "";
@@ -151,36 +158,62 @@ dialog[open]:has(> div > .matchStats) {
   background: var(--c);
 }
 .creditKey .runner::before, .creditCursor .runner { border-radius: 50%; }
-.creditPlot { position: relative; margin: 14px 14px 26px 36px; height: 112px; }
-.creditPlot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.creditPlot polyline { stroke: var(--c); stroke-width: 2.5px; stroke-linejoin: round; }
-.creditPlot polyline.corp { stroke-dasharray: 6 3; stroke-width: 3.5px; }
-.creditTick, .creditTickX { position: absolute; font: .85rem cond; color: var(--dim); white-space: nowrap; }
+.creditPlot { position: relative; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.creditPlot [role=slider] { position: absolute; inset: 0; cursor: crosshair; }
+.creditPlot[data-zoomed] [role=slider] { cursor: grab; }
+.creditPlot[data-zoomed]:active [role=slider] { cursor: grabbing; }
+.creditScale { position: relative; margin-inline: 34px 18px; pointer-events: none; }
+.creditLines, .agendaFlags { position: relative; }
+.creditLines { height: 108px; }
+.creditLines:first-child { margin-top: 9px; }
+.creditPlot svg { position: absolute; inset: 0; width: 100%; }
+.creditLines svg { height: 100%; overflow: visible; clip-path: inset(-3px 0); }
+.creditPlot path { stroke: var(--c); stroke-width: 2px; stroke-linejoin: round; }
+.creditPlot path.corp { stroke-dasharray: 6 2; stroke-width: 2.5px; }
+.agendaFlags line { stroke: var(--c); opacity: .48; }
+.agendaFlags button {
+  position: absolute;
+  transform: translateX(-50%);
+  min-height: 28px;
+  min-width: 34px;
+  padding: 0;
+  background: none;
+  border: none;
+  pointer-events: auto;
+  touch-action: pan-y;
+}
+.agendaFlags button b {
+  min-width: 26px;
+  font: 15px/20px cond;
+  border-radius: 2px;
+  background: var(--c);
+  color: #0a1e2b;
+}
+.agendaFlags button.runner b { border-radius: 14px; }
+.agendaFlags button[aria-pressed=true] b { outline: 2px solid #fff; }
+.agendaStem { position: absolute; width: 1px; background: color-mix(in srgb, var(--c) 48%, transparent); }
+.agendaStem::after {
+  content: "";
+  position: absolute;
+  bottom: -3px;
+  left: -3px;
+  width: 7px;
+  height: 7px;
+  background: var(--c);
+  box-shadow: 0 0 0 1px #0a1e2b;
+}
+.agendaStem.runner::after { border-radius: 50%; }
+.creditTick, .creditAxis span { position: absolute; font: .83rem cond; color: var(--dim); white-space: nowrap; }
 .creditTick { width: 100%; border-top: 1px solid var(--line); }
-.creditTick span { position: absolute; right: calc(100% + 10px); transform: translateY(-50%); }
-.creditTickX { top: calc(100% + 7px); transform: translateX(-50%); }
+.creditTick span { position: absolute; right: calc(100% + 9px); transform: translateY(-50%); }
+.creditAxis { position: relative; height: 32px; pointer-events: auto; cursor: zoom-in; }
+.creditAxis span { top: 8px; transform: translateX(-50%); }
+.creditAxis span:first-child { transform: translateX(-14px); }
+.creditAxis span:last-child:not(:only-child) { transform: translateX(calc(-100% + 14px)); }
+.creditRange { position: absolute; inset-block: 0; background: #d3ecff30; border-inline: 1px solid #d3ecff; }
 .creditCursor { position: absolute; height: 100%; width: 1px; background: #ecf5fa99; }
 .creditCursor i { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px #0a1e2b; }
 .creditCursor .corp { width: 14px; height: 14px; }
-.creditPlot input {
-  appearance: none;
-  position: absolute;
-  inset: -8px;
-  width: calc(100% + 16px);
-  height: calc(100% + 16px);
-  margin: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  cursor: ew-resize;
-  touch-action: pan-y;
-}
-.creditPlot input::-webkit-slider-thumb { appearance: none; width: 16px; height: 100px; background: transparent; }
-.creditPlot input::-moz-range-thumb { width: 16px; height: 100px; border: 0; background: transparent; }
-.creditSeek { display: flex; justify-content: center; align-items: stretch; gap: 5px; }
-.creditSeek button { font: 1rem cond; min-height: 42px; min-width: 42px; padding: 5px; }
-.creditSeek [data-step] { flex: 0 1 190px; }
-.creditSeek [data-step] svg { color: var(--c); }
 @container stats (max-width: 440px) {
   .matchStats header { gap: 4px 8px; justify-content: start; }
   .matchStats header h2 { font-size: 1.5rem; }
@@ -195,7 +228,6 @@ dialog[open]:has(> div > .matchStats) {
   .statTotals > div { font-size: .89rem; }
   .statSubs { grid-template-columns: auto auto; padding-inline: 3px; }
   .statSubs span { font-size: .92rem; hyphens: auto; }
-  .statClicks { gap: 6px; font-size: .92rem; }
   .creditKey { gap: 7px; }
 }
 @media (min-height: 541px) and (max-height: 625px) {
@@ -206,5 +238,36 @@ dialog[open]:has(> div > .matchStats) {
 @media (max-height: 540px), (vertical-viewport-segments: 2) {
   .statScore > div { min-height: 58px; }
   .matchStats header { min-height: 46px; }
-  .creditPlot { height: 88px; }
+  .creditLines { height: 78px; }
+  @container stats (min-width: 455px) {
+    .matchStats[data-economy] :is(header, .statScore) { display: none; }
+    .matchStats[data-economy] .compactScore {
+      display: flex;
+      float: left;
+      align-items: center;
+      gap: 10px;
+      padding-right: 12px;
+      min-height: 44px;
+      font: 1rem cond;
+      max-width: 47%;
+    }
+    .compactScore strong { color: var(--c); font: 1.18rem slant; text-transform: uppercase; }
+    .matchStats[data-economy] .statTabs { margin: 0 42px 2px 0; }
+    .economyStats { display: grid; clear: both; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
+    .creditTimeline { border: 0; }
+    .creditTimeline .statAgenda { height: 47px; }
+    .creditTimeline .statAgenda img { width: 43px; height: 32px; }
+    .creditKey { gap: 6px; }
+    .economyTotals { border-left: 1px solid var(--line); padding-left: 10px; }
+    .statSeats { display: flex; justify-content: space-between; font: 1rem cond; padding-top: 7px; }
+    .economyTotals .statTotals { margin: 5px 0 0; }
+    .economyTotals .statTotals > div {
+      min-height: 44px;
+      border-top: 1px solid var(--line);
+      grid-template-columns: auto 1fr auto;
+      font: .92rem/1.1 cond;
+    }
+    .economyTotals .statBar { display: none; }
+  }
+  .matchStats[data-economy] { --gutter: 12px; padding-bottom: 7px; }
 }

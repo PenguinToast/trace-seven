@@ -8,8 +8,8 @@ import { Modal } from '../shared.tsx'
 import { Perspectives } from './Perspectives.tsx'
 import { downloadReplay, openReplay, replayOptions, type ReplayFile } from './replayFile.ts'
 
-export async function fetchReplay(game: Brief, perspective: Tape['perspective'], legacyMove?: number) {
-  const response = await rpc<ReplayResponse>('replay', { match: game.id, perspective, legacyMove, ...replayOptions })
+export async function fetchReplay(game: Brief, perspective: Tape['perspective'], options?: { legacyMove?: number; stats?: boolean }) {
+  const response = await rpc<ReplayResponse>('replay', { match: game.id, perspective, ...options, ...replayOptions })
   const file = await openReplay(response)
   if (file.tape.branch !== game.branch || file.tape.perspective !== perspective) {
     throw Error('The replay changed. Open the match again.')

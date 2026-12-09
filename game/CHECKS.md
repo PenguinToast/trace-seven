@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Agenda flags and credit zoom · December 9, 2026
+
+Finished Skirmishes and private multiplayer matches each passed the 68 emulated layouts above, including both browsers, all iPhone Duo sizes, short landscape, hinges, safe areas and mixed inputs. Chromium at 594×406 timed out once waiting for the Replay slider and passed on retry.
+
+- Compared both seats’ basic clicks and credit balances. Selected scores, steals on consecutive moves and ordinary moves. Checked both tooltips, rotation, keyboard selection, range zoom, wheel zoom, panning, reset, replay jumps and restored focus, selection and zoom.
+- Checked two-finger pinch in Chromium and vertical touch scrolling through the chart at 320×568. Mobile WebKit used taps and mouse drags. Desktop WebKit also received simulated trackpad scale events. Physical devices, native Safari pinch and screen readers remain untested.
+- Reopened private concessions with replay sharing off, retried a failed request and jumped to the opening. Checked guest concessions before turn one, replay bookmarks and reload. All 12 translations fit at 320×568 and 568×320 in both browsers.
+
+The build, release history and language checks passed. All 2,557 game tests passed in an isolated copy after a concurrent archive test change failed in the shared checkout. Verified the local server’s HTML, JavaScript, CSS and all 12 language packs.
+
 ## Post-game scorecard · December 9, 2026
 
 Two walkthroughs each passed all 68 emulated layouts above, including the ten ordinary iPhone Duo sizes, short landscape, both hinge directions, safe areas and both mixed-input modes.

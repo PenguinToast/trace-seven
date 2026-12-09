@@ -3,7 +3,7 @@ import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { english, joinMessages, labeled, msg, type Message } from '../engine/messages.ts'
 import { applyBoard, boardDelta, type Board } from '../engine/playbackDelta.ts'
-import { readPlaybackMove } from '../engine/playbackMove.ts'
+import { basicClickCounter, readPlaybackMove } from '../engine/playbackMove.ts'
 import { playbackBoard, playbackWriter } from '../engine/playback.ts'
 import { archiveProjection, logProjection, replayProjection, type ArchiveBase } from './boardStorage.ts'
 import { branchCursor, visitBranch, type Reconstruction } from './archiveBranch.ts'
@@ -12,7 +12,7 @@ import { annotateStep, traceStep, tracingActive } from './tracing.ts'
 import { decisionCaption } from './decisionCaptions.ts'
 import { firstNewLine } from '../engine/logWindow.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
-import { canViewReplay, maxReplayBytes, replayFormatVersion, type LogPage, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
+import { canViewReplay, isSkirmish, maxReplayBytes, replayFormatVersion, rival, type LogPage, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { Side, Frame, View } from '../types.ts'
 import { brief, canRewindFree, checkSeatView, matchBacks, privateBoard, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
 import type { Recording } from './recording.ts'
@@ -299,13 +299,15 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     authorizeReplay(m, s, perspective)
     return recording(m, s, perspective, await timeline(m))
   }
-  async function playback(m: Match, s: Side, perspective: Side | 'omni', bookmark?: LegacyBookmark) {
+  async function playback(m: Match, s: Side, perspective: Side | 'omni', bookmark?: LegacyBookmark, stats = false) {
     authorizeReplay(m, s, perspective)
-    return playbackRecording(m, s, perspective, await timeline(m), undefined, bookmark)
+    const clicks = stats && s === perspective && (m.room || isSkirmish(brief(m, s))) ? basicClickCounter(rival(s)) : undefined
+    return playbackRecording(m, s, perspective, await timeline(m), undefined, bookmark, clicks)
   }
 
   // Project only the authorized perspective of the recorded branch.
-  async function playbackRecording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[], reported?: number, bookmark?: LegacyBookmark) {
+  async function playbackRecording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[], reported?: number,
+    bookmark?: LegacyBookmark, clicks?: ReturnType<typeof basicClickCounter>) {
     check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
     const writer = playbackWriter({ version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m) },
       () => new Invalid('Replay exceeds 32 MiB. Open the final board or match log instead.'))
@@ -315,6 +317,8 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
       const move = readPlaybackMove(saved.playback)
       check(d.rev === 0 ? move.kind === 'opening'
         : move.kind !== 'opening' && move.actor === d.side, 'This recording is incomplete.')
+      // Aggregate the two basic actions before masking every opponent input.
+      clicks?.add(move)
       writer.append(move, () => {
         const projected = playbackBoard(project(saved, base) as View)
         if (perspective === 'omni') return { ...projected, side: s }
@@ -323,6 +327,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
       }, reported === d.rev)
       if (bookmark && d === target) bookmark.step = writer.tape.steps.length - 1
     })
+    if (clicks?.counts) writer.tape.opponentClicks = clicks.counts
     return writer.tape
   }
   // Callers authorize the perspective and choose a single branch before
