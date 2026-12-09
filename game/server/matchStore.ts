@@ -43,7 +43,7 @@ export type MatchOptions = Partial<Pick<Match,
 // Each process serializes work on its own connection. Row locks serialize
 // other processes only when they operate on the same match or waiting room.
 export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
-  const { timeline, matchLog, logPage, history, replay, playback } = matchHistory(db, gameplay)
+  const { timeline, clearHistory, matchLog, logPage, history, replay, playback } = matchHistory(db, gameplay)
   const archive = matchArchive(db)
   const live = new Map<string, Pick<Match, 'head' | 'branch' | 'recordingEpoch'> & { game: Game }>()
   const botErrors = new Map<string, string>()
@@ -276,6 +276,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     } catch (error) {
       // A lost COMMIT acknowledgement leaves the actual outcome unknown.
       if (ws) annotateCommand({ write_result: 'unknown' })
+      // Reads inside a failed write may have seen a revision that will
+      // be reused for a different decision after rollback.
+      clearHistory()
       await traceStep('db.rollback', rollback)
       if (ws && !committing) annotateCommand({ write_result: 'rolled_back' })
       if (changedEngine) release(changedEngine)

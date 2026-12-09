@@ -2,10 +2,11 @@ import type { Client } from 'pg'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { english, joinMessages, labeled, msg, type Message } from '../engine/messages.ts'
-import { boardDelta, type Board } from '../engine/playbackDelta.ts'
+import { applyBoard, boardDelta, type Board } from '../engine/playbackDelta.ts'
 import { readPlaybackMove } from '../engine/playbackMove.ts'
 import { playbackBoard, playbackWriter } from '../engine/playback.ts'
 import { expandArchive, logReader, queryArchive, recordingReader, readStored, type ArchiveBase, type Reconstruction } from './boardStorage.ts'
+import { archiveSlice } from './queues.ts'
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 import { annotateStep, traceStep, tracingActive } from './tracing.ts'
 import { decisionCaption } from './decisionCaptions.ts'
@@ -170,34 +171,53 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     return result
   }
 
-  // Load the live ribbon from the tail, then stream the missing prefix
-  // forward only when the full log opens. Keep a single parent per reader
-  // so a long match needn't be replayed from the opening for every page.
+  // Keep the last 64 masked deltas for the live ribbon. Streaming the
+  // earlier log forward has its own cursor so it won't evict the ribbon.
   const readers = new Map<string, {
     branch: number; epoch?: number; read: ReturnType<typeof logReader>
     last: NonNullable<LogPage['previous']>
+    tail?: LogPage
   }>()
   async function logPage(m: Match, side: Side | 'spectator' | 'omni', through: number, after?: number): Promise<LogPage> {
     const work = measure()
-    const path = (await timeline(m)).filter(d => d.rev <= through)
+    const { rows } = await traceStep('db.timeline', () => db.query<Pick<Decision, 'rev' | 'parent'>>(
+      'SELECT rev,parent FROM steps WHERE id=$1 AND rev<=$2 ORDER BY rev DESC', [m.id, m.head],
+    ))
+    const path = branchPath(rows, m.head).filter(d => d.rev <= through)
     const start = after === undefined ? Math.max(0, path.length - 64) : path.findIndex(d => d.parent === after)
     check(start >= 0 && start < path.length, 'This recording is incomplete.')
-    const key = m.id + '/' + side
+    const key = m.id + '/' + side + (after === undefined ? '/tail' : '/prefix')
     const cached = readers.get(key)
     readers.delete(key)
+    // Revisions are immutable on this branch within one recording epoch.
+    // Never seed a reader from a future position when the client lags.
     const cursor = cached && cached.branch === m.branch && cached.epoch === m.recordingEpoch &&
-      cached.last.step === path[start].parent ? cached : undefined
+      (after === undefined ? cached.last.step <= path.at(-1)!.rev : cached.last.step === after) ? cached : undefined
     const read = cursor?.read ?? logReader(db, m.id, side)
-    const page: LogPage = { previous: cursor?.last, steps: [] }
-    let previous: Board | undefined = cursor?.last.board
+    const page: LogPage = { previous: cursor?.last.step === path[start].parent ? cursor.last : undefined, steps: [] }
+    let previous: Board | undefined = page.previous?.board
+    if (cursor?.tail && cursor.last.step >= path[start].rev) {
+      const tail = cursor.tail
+      const skip = tail.steps.findIndex(d => d.step === path[start].rev)
+      check(skip >= 0, 'This recording is incomplete.')
+      // Roll the context forward using only the outgoing deltas. Keep the
+      // checked archive base at the tip for projecting the new suffix.
+      page.previous = tail.previous
+      for (const { step, board } of tail.steps.slice(0, skip))
+        page.previous = { step, board: applyBoard(page.previous?.board, board) }
+      page.steps = tail.steps.slice(skip)
+      previous = cursor.last.board
+    }
     const end = Math.min(path.length, start + 1024)
     let bytes = 0
-    for (let i = start; i < end; i += 64) {
+    for (let i = start + page.steps.length; i < end; i += 64) {
       const batch = path.slice(i, Math.min(i + 64, end))
       const steps = batch.map(d => d.rev)
-      if (i === start && start && !cursor) steps.unshift(path[start].parent)
+      if (i === start && start && !page.previous) steps.unshift(path[start].parent)
       const records = await read(steps, work)
+      const pause = archiveSlice()
       for (const step of steps) {
+        await pause()
         // The stored board is already compact. Keep the playback allowlist
         // and seat-specific masking without expanding and repacking captions.
         const raw = records.get(step)!.board
@@ -210,7 +230,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
         if (step === path[start].parent) page.previous = { step, board }
         else {
           const entry = { step, board: boardDelta(previous, board) }
-          bytes += Buffer.byteLength(JSON.stringify(entry)) + 1
+          if (after !== undefined) bytes += Buffer.byteLength(JSON.stringify(entry)) + 1
           page.steps.push(entry)
         }
         previous = board
@@ -218,8 +238,9 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
       if (bytes >= 1024 * 1024) break
     }
     const step = page.steps.at(-1)!.step
-    if (step < path.at(-1)!.rev) {
-      readers.set(key, { branch: m.branch, epoch: m.recordingEpoch, read, last: { step, board: previous! } })
+    const tail = after === undefined && Buffer.byteLength(JSON.stringify(page)) <= 1024 * 1024 ? page : undefined
+    if (tail || step < path.at(-1)!.rev) {
+      readers.set(key, { branch: m.branch, epoch: m.recordingEpoch, read, last: { step, board: previous! }, tail })
       if (readers.size > 16) readers.delete(readers.keys().next().value!)
     }
     finish('log_page', work)
@@ -275,7 +296,9 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     for (let i = 0; i < path.length; i += 64) {
       const batch = path.slice(i, i + 64)
       const rows = await frames(m, batch.map(d => d.rev))
+      const pause = archiveSlice()
       for (const d of batch) {
+        await pause()
         const step = rows.get(d.rev)
         check(step?.frame.length, 'This position was removed when the match was rewound.')
         const saved = readStored(step.frame)
@@ -317,7 +340,9 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     for (let i = 0; i < path.length; i += 64) {
       const batch = path.slice(i, i + 64)
       const tape = await read(batch.map((d) => d.rev))
+      const pause = archiveSlice()
       for (const d of batch) {
+        await pause()
         const record = tape.get(d.rev)!
         const { frame } = record
         const board = perspective === 'omni' ? frame.omni : seatView(frame, perspective)
@@ -339,6 +364,10 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
   function traced<Args extends unknown[], T>(read: (...args: Args) => Promise<T>) {
     return (...args: Args) => traceStep('game.reconstruct', () => read(...args))
   }
-  return { frames, timeline, matchLog: traced(matchLog), logPage: traced(logPage), history: traced(history),
+  function clearHistory() {
+    logs.clear()
+    readers.clear()
+  }
+  return { frames, timeline, clearHistory, matchLog: traced(matchLog), logPage: traced(logPage), history: traced(history),
     replay, recording, playback, playbackRecording }
 }

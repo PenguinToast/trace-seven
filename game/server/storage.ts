@@ -36,6 +36,18 @@ async function connect(connectionString = process.env.DATABASE_URL) {
 
 const schemaLock = "hashtext('netrunner'), hashtext(current_schema())"
 
+// The gameplay connection already holds the schema lock for this process.
+export async function openArchive() {
+  const { db } = await connect()
+  try {
+    await db.query("SET default_transaction_read_only = on; SET application_name = 'trace7-archive'")
+    return db
+  } catch (error) {
+    await db.end()
+    throw error
+  }
+}
+
 export async function openReplica() {
   if (!publicOrigin) throw Error('A replicated game requires PUBLIC_ORIGIN')
   const { db } = await connect()

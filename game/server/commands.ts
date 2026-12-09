@@ -23,11 +23,13 @@ import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from
 // Resolve the transaction type and per-owner budgets before touching storage.
 // The dispatch below must handle every operation in this allowlist.
 const read = { access: 'read', cost: 1, lobby: false } as const
+// Only projections that need no live engine, scheduling or subscription changes.
+const archive = { ...read, archive: true, cost: 20 } as const
 const write = { access: 'write', cost: 1, lobby: false } as const
 const lobby = { ...write, lobby: true }
 const adminOperations = {
   adminDirectory: { ...read, cost: 5 }, adminCloseReport: write,
-  adminSpectate: { ...read, cost: 5 }, adminLog: { ...read, cost: 20 }, adminReplay: { ...read, cost: 20 },
+  adminSpectate: { ...read, cost: 5 }, adminLog: archive, adminReplay: archive,
 }
 const operations = {
   ...adminOperations,
@@ -38,14 +40,24 @@ const operations = {
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
   followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
   followSpectators: { ...read, cost: 5 }, spectatorChat: { ...write, cost: 5 },
-  watch: read, log: read, history: { ...read, cost: 20 }, replay: { ...read, cost: 20 },
-  replayLink: read, setReplayLink: write, linkedReplay: { ...read, cost: 20 }, puzzleSolution: { ...read, cost: 20 },
-  spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: { ...read, cost: 20 }, closeViewing: write,
+  watch: read, log: { ...archive, cost: 1 }, history: archive, replay: archive,
+  replayLink: read, setReplayLink: write, linkedReplay: archive, puzzleSolution: { ...read, cost: 20 },
+  spectate: { ...read, cost: 5 }, unfollow: read, spectatorLog: archive, closeViewing: write,
   chat: write, move: write, rewind: { ...write, cost: 20 }, answer: write, share: write,
   rematch: { ...lobby, cost: 20 }, swapRematch: { ...lobby, cost: 20 }, dismissOffer: write,
 }
 type Operation = keyof typeof operations
 export const commandNames = Object.keys(operations)
+
+// Routing is only a hint. Dispatch checks the session and policy after dequeue.
+export function routeFrame(frame: unknown) {
+  const name = isRecord(frame) ? frame.op : undefined
+  const op = typeof name === 'string' && Object.hasOwn(operations, name) ? name as Operation :
+    name === 'hello' ? 'hello' : 'invalid'
+  const work = op !== 'hello' && op !== 'invalid' && 'archive' in operations[op] ? 'archive' : 'command'
+  return { op, work } as const
+}
+export type FrameRoute = ReturnType<typeof routeFrame>
 
 // New commands are account-only. Guest board commands must also target a
 // solo game, even if an older guest credential once held a multiplayer seat.

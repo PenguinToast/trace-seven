@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { archiveSlice } from './queues.ts'
 import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client, QueryResultRow } from 'pg'
 import { packBoard } from '../engine/playback.ts'
@@ -16,7 +17,7 @@ import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from './engineState.ts'
 import { check, isRecord } from './validation.ts'
-import { annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
+import { annotateStep, traceStep, tracingActive } from './tracing.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
 export const storageVersion = 3
@@ -213,9 +214,10 @@ export function queryArchive<T extends QueryResultRow>(db: Client, sql: string, 
 // A cached parent stops the walk across consecutive batches.
 type Project<T> = (saved: Archived, base: ArchiveBase) => T
 export type Reconstruction = { steps: number; cold: boolean }
+
 async function readBatch<T>(db: Client, id: string, revisions: number[], project?: Project<T>, {
-  cached, rewindTo, work,
-}: { cached?: ArchiveBase; rewindTo?: number; work?: Reconstruction } = {}) {
+  cached, rewindTo, work, cooperative,
+}: { cached?: ArchiveBase; rewindTo?: number; work?: Reconstruction; cooperative?: boolean } = {}) {
   if (!revisions.length) return { records: new Map<number, T>(), base: cached }
   const { rows } = await queryArchive<Row>(db, `
     WITH RECURSIVE line AS (
@@ -226,11 +228,11 @@ async function readBatch<T>(db: Client, id: string, revisions: number[], project
       WHERE l.parent>=0 AND l.parent<l.rev AND l.parent<>$3
         AND NOT (l.parent=ANY($2::int[]))
     ) SELECT rev,parent,frame FROM line ORDER BY rev`, [id, revisions, cached?.rev ?? -1])
-  return traceSync('game.expand', () => expandRows(rows, revisions, project, cached, rewindTo, work))
+  return traceStep('game.expand', () => expandRows(rows, revisions, project, cached, rewindTo, work, cooperative))
 }
 
-function expandRows<T>(rows: Row[], revisions: number[], project?: Project<T>, cached?: ArchiveBase,
-  rewindTo?: number, work?: Reconstruction) {
+async function expandRows<T>(rows: Row[], revisions: number[], project?: Project<T>, cached?: ArchiveBase,
+  rewindTo?: number, work?: Reconstruction, cooperative?: boolean) {
   const records = new Map<number, T>()
   const requested = new Set(revisions)
   // Keep only live branch tips. A seek may traverse thousands of deltas
@@ -239,7 +241,9 @@ function expandRows<T>(rows: Row[], revisions: number[], project?: Project<T>, c
   const bases = new Map<number, ArchiveBase>()
   if (cached) bases.set(cached.rev, cached)
   let base: ArchiveBase | undefined
+  const pause = cooperative && archiveSlice()
   for (const row of rows) {
+    if (pause) await pause()
     const { rev, parent } = row
     check(row.frame.length, missing)
     const wanted = requested.delete(rev)
@@ -270,7 +274,7 @@ export async function readRecordings(db: Client, id: string, revisions: number[]
 function batchReader<T>(db: Client, id: string, project: Project<T>) {
   let base: ArchiveBase | undefined
   return async (revisions: number[], work?: Reconstruction) => {
-    const batch = await readBatch(db, id, revisions, project, { cached: base, work })
+    const batch = await readBatch(db, id, revisions, project, { cached: base, work, cooperative: true })
     base = batch.base
     return batch.records
   }
