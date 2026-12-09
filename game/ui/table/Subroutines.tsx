@@ -170,7 +170,6 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
         const copy = copies.get(a.card!)
         const name = card(cards[a.id!]).title + (copy ? ' #' + copy : '')
         const payment = payments[i]
-        const mixed = payment && (typeof payment.boost !== 'number' || typeof payment.breaks !== 'number')
         const counters = q ? breakCost(q, n).breakCounter : a.breakCounter
         const cost = payment ? totalPrice(payment) : q ? breakPrice(q, n) : fullBreakPrice(a)
         const price = cost && translate(cost)
@@ -198,13 +197,16 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
               {(!multi || (!n && !sharedKey)) && <b>{verb}</b>}
               <span>{name}</span>
             </span>
-            <strong className={multi && mixed ? 'boostFirst' : undefined}>
-              {payment ? <TotalPrice payment={payment} /> : multi && counters && !a.creditCost
-                ? <Amount value={counters} /> : price}
-            </strong>
-            {payment && (!multi || !mixed) && <span className={multi ? 'breakMath boostFirst' : 'breakMath'}>
-              {multi ? <><Amount value={payment.boost} /> + <Amount value={payment.breaks} /></> : <SplitPrice payment={payment} />}
-            </span>}
+            {multi && payment && typeof payment.boost === 'number' && typeof payment.breaks === 'number'
+              ? <span className="breakSum">
+                  <span className="breakMath">↑{payment.boost}<span>+</span>{payment.breaks}<span>=</span></span>
+                  <strong><TotalPrice payment={payment} /></strong>
+                </span>
+              : <strong className={multi && payment ? 'boostFirst' : undefined}>
+                  {payment ? <TotalPrice payment={payment} /> : multi && counters && !a.creditCost
+                    ? <Amount value={counters} /> : price}
+                </strong>}
+            {payment && !multi && <span className="breakMath"><SplitPrice payment={payment} /></span>}
           </button>
         )
       })}

@@ -172,7 +172,7 @@ button.subNumber {
 }
 .breakConfirm:hover:not(:disabled) { background: #20544f; border-color: var(--mint); }
 /* Wrap whole offers at their translated name or price before wrapping text. */
-.breakOffers.multi { display: flex; flex-wrap: wrap; }
+.breakOffers.multi { display: flex; flex-wrap: wrap; container-type: inline-size; }
 .breakConfirm[data-trash] { background: #382526; color: var(--ember); border-color: var(--ember); }
 .breakConfirm[data-trash] :is(b, strong) { color: var(--ember); }
 .breakConfirm[data-trash]:hover:not(:disabled) { background: #51312d; border-color: #ffc095; }
@@ -195,14 +195,22 @@ button.subNumber {
 .breakAmount { white-space: nowrap; }
 .breakAmount svg { width: .95em; height: 1em; vertical-align: -.1em; }
 .multi .breakLabel { justify-content: center; }
-.multi .breakMath { font-size: .85em; }
+.breakSum { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.breakSum .breakMath { font-size: .94em; white-space: nowrap; }
+.breakSum .breakMath > span { margin-inline: .16em; }
 .breakKey { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 6px; flex-wrap: wrap; margin-top: 5px; font: .9rem/1.1 cond; color: #c5dfe0; }
 .breakKey b { color: var(--mint); }
 .boostFirst .breakAmount:first-child::before { content: '↑'; }
 .breakKey + .multi .breakLabel { color: var(--mint); }
+.breakKey + .multi .breakConfirm { justify-content: center; padding-block: 3px; gap: 1px; }
+.breakKey + .multi .breakConfirm strong { margin-block: 0; }
 .breakKey + .multi .breakConfirm strong.boostFirst { font-size: .92em; }
-.breakOffers:not(.multi):has(.breakMath, [data-extra-cost]),
-.breakOffers.multi:has(> :nth-child(4):last-child) { container-type: inline-size; }
+.breakKey + .multi:has(> :nth-child(5)) .breakConfirm { padding-inline: 3px; }
+.breakOffers:not(.multi):has(.breakMath, [data-extra-cost]) { container-type: inline-size; }
+@container (max-width: 300px) {
+  .breakKey + .multi .breakConfirm { padding-inline: 3px; }
+  .breakSum .breakMath > span { margin-inline: .09em; }
+}
 @container (max-width: 20em) {
   .multi:has(> :nth-child(4):last-child) .breakConfirm { min-width: calc(50% - 2.5px); }
   .breakOffers:not(.multi) .breakConfirm[data-extra-cost] { grid-template-columns: minmax(0, 1fr); }
@@ -220,7 +228,7 @@ button.subNumber {
   .breakOffers:not(.multi) .breakConfirm:has(.breakMath) { padding-inline: 8px; column-gap: 5px; }
   .breakOffers:not(.multi) .breakConfirm:has(.breakMath) .breakLabel { grid-column: 1 / -1; }
   .breakOffers:not(.multi) .breakConfirm:has(.breakMath) strong { grid-row: 2; }
-  .breakConfirm .breakMath:lang(ja) { font-size: .86em; }
+  .breakOffers:not(.multi) .breakMath:lang(ja) { font-size: .86em; }
 }
 .task:has(.breakPicker) h3 { margin-bottom: 3px; }
 .task:has(.breakPicker) .iceStats { margin-bottom: 2px; }
@@ -250,4 +258,7 @@ button.subNumber {
   .breakPicker .subRow { padding-block: 4px; min-height: 32px; }
   .breakHeading { min-height: 26px; }
   .breakConfirm, .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 46px; padding-block: 3px; }
+}
+@media (max-height: 640px) {
+  .table .desk .task .breakKey + .multi .breakConfirm { min-height: 44px; }
 }
