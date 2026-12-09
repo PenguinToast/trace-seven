@@ -131,5 +131,27 @@
       "Lessons use the same basic action buttons as regular games.",
       "Copy numbers appear when you need to tell matching cards apart."
     ]
+  },
+  {
+    "id": "heist-raid-results-and-equipment",
+    "title": "Heist objectives and equipment",
+    "changes": [
+      "When you win a raid by completing its objective, the result shows which objective you met.",
+      "As you choose equipment for Headquarters, see which raid cards you’re leaving behind."
+    ]
+  },
+  {
+    "id": "simplified-chinese-card-terms",
+    "title": "Card terms in Simplified Chinese",
+    "changes": [
+      "Puzzles, run prompts and card details now use the printed Simplified Chinese terms for icebreakers, code gates, approaching, breaching and net damage."
+    ]
+  },
+  {
+    "id": "mobile-discard-piles",
+    "title": "Discard piles on small screens",
+    "changes": [
+      "Open a discard pile by tapping the file cabinet on either player’s panel."
+    ]
   }
 ]

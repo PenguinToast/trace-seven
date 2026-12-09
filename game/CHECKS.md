@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Raid results, equipment, discard piles and Simplified Chinese · December 8, 2026
+
+Each walkthrough passed all 68 emulated layouts, including short landscape, every iPhone Duo window, both hinge directions, safe areas and both mixed inputs. No physical devices were tested.
+
+- **Raid result** · Reopened a Test lab win with zero agenda points, confirmed the completed two-turn R&D objective, and checked that it fit in one pane. Rotated with the receipt open, expanded and collapsed deck changes, opened the final board and replay, returned to the result and continued to the next raid.
+- **Headquarters** · Chose two free installs, rotated, cancelled and confirmed swaps, traded a breaker for a tool and packed a spare through Support. Confirmed the omitted names against the saved finale deck. Checked all 12 translations, an alternate breaker and an unpinned sideboard spare at 320×568 and 568×320 in both browsers. Older editions were not tested.
+- **Discard piles** · Also checked 354×604 from both seats in both browsers. Opened the Heap from compact and expanded panels, rotated, read a card and returned. Checked empty Archives and that a facedown Corp discard stayed hidden from the Runner. Recovered a card with Buffer Drive and checked the highlight and count. Checked the icon in the Field Guide and opponent decklist, neighboring counters, keyboard focus and hover help. This walkthrough checked controls and labels, without comparing card art.
+- **Simplified Chinese** · Compared nine terms to the [printed card sheets](data/translatedArtSources.json). Searched for 破解器, opened four puzzles, used hints, solutions and card details, approached R&D and took an extra access. All 880 changes retained their keys, numbers, placeholders and symbols. Three WebKit layouts passed on retry after waiting for focus to return to the puzzle grid.
+
+Verified the changes in isolation while other edits were in progress. The build, release history and language checks passed. Of 2,544 tests, two media tests initially failed because the temporary checkout used a symlink for the art. All six file-serving tests passed with the art in place.
+
 ## Solid card actions, copy numbers and guided basic actions · December 8, 2026
 
 Ran separate walkthroughs for card actions, copy numbers, guided basic actions and the Field Guide across all 68 layouts above. These included both browsers, all iPhone Duo sizes, short landscape phones, hinges, safe areas and both mixed-input settings. Devices were emulated. WebKit used taps and mouse drags for touch layouts.

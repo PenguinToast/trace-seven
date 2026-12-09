@@ -2,7 +2,7 @@
 
 Make **three raids** across New Angeles, then face the same Corp at **Headquarters** in a race to 7 agenda points. Each site has its own objective, signature kit and system. The city sets the route network. You choose where to enter and which links to follow.
 
-The deck, systems and reports you collect travel with you until the heist ends. At debrief you can keep one new site signature for future heists and bank any contact progress, even after a loss.
+You can win a raid with zero agenda points. When you finish the site's objective, the result shows which objective you met. Your loot, systems and reports travel with you to Headquarters, where you choose which raid breakers to bring. At debrief you can keep one new site signature for future heists and bank any contact progress, even after a loss.
 
 ## Safehouse
 
@@ -330,7 +330,9 @@ Each breaker group names the ice it breaks. The second slot can hold a different
 | K2CP Turbine | Give each of your non-AI breakers +2 strength. |
 | DreamNet | Draw a card on your first successful run each turn. |
 
-Your equipped breakers start installed. Other permanent breakers stay behind unless you pack one in the sideboard. Mutual Favor stays behind after prep. All Runners except Padma get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Each counter is worth 2 credits during your turn.
+Your equipped breakers start installed. Other permanent breakers stay behind unless you pack one in **Support**. Mutual Favor stays behind after prep. Once you choose both cards, **Equipment** lists the raid cards missing from your Headquarters deck. For example, Zahya can equip Sang Kancil to start with it installed or pack it as her spare and pay to install it later.
+
+All Runners except Padma get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Each counter is worth 2 credits during your turn.
 
 All Runners get five temporary answers to other ice.
 

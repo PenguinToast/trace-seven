@@ -16,7 +16,7 @@ import {
   bank, recruited, supplyFor, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
   usesRoster, rules, signatures, souvenirs, totalKits, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
-import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, rigFor, runnerFor, validGear, validSideboard } from '../heist/kits.ts'
+import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, rigFor, runnerFor, spareBreakers, validGear, validSideboard } from '../heist/kits.ts'
 import { Debrief } from './heistDebrief.tsx'
 import { LootDraft } from './heistDraft.tsx'
 import { bossFor, archiveGuard, corpPlans, planFor } from '../heist/plans.ts'
@@ -407,8 +407,10 @@ function Refit({ h, choose }: { h: Heist; choose: (id: string) => void }) {
 }
 
 function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; choose: (id: string) => void; intel: () => void }) {
-  const { t, kitName } = useHeistText()
+  const { t, kitName, list } = useHeistText()
   const gear = h.gear!
+  const deck = validGear(gear, h) ? heistDeck(h).cards : undefined
+  const omitted = deck && [...runnerFor(h).breakers, 'mutual_favor'].filter(id => !deck[id])
   const rig = rigFor(h)
   const options = equipmentFor(h)
   const tools = options.filter(id => !breakerSlot(h, id))
@@ -420,7 +422,10 @@ function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; 
       <h2>{t('Install two cards for free')}</h2>
       <strong aria-live="polite"><Glyph name="memory" /> {4 - used} {t('MU free')}</strong>
     </div>
-    <p className="gearRule">{t('Two different breaker types, or one breaker and a tool.')}</p>
+    <p className="gearRule">{t('Two different breaker types, or one breaker and a tool.')}{' '}
+      {t('Equip the raid breakers you want to keep.')}
+      {!!spareBreakers(h).length && ' ' + t('You can pack one spare in {support}.', { support: t('Support') })}
+    </p>
     {h.sites && <button className="bare mobileGearIntel" aria-haspopup="dialog" onClick={intel}>
       {intelClass ? t(iceName(intelClass)) + ' · ' + t('11 of 15') : t('Main ice unknown')} {t('· Finale intel')} <Glyph name="arrow" />
     </button>}
@@ -441,6 +446,7 @@ function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; 
         {tools.map(pick)}
       </div>
     </div>
+    {!!omitted?.length && <p className="gearRule" role="status">{t('Left out of your Headquarters deck · {cards}', { cards: list(omitted.map(kitName)) })}</p>}
     <div className="heistLinks gearFallbacks"><small>{t(opensWithBoomerang(h) ? 'Boomerang starts in hand' : 'Also in your deck')}</small>
       {Object.entries(runnerFor(h).fallbacks).map(([id, n]) => <CardLink key={id} id={id} note={n + '×'} />)}
     </div>

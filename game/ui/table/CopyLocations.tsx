@@ -15,7 +15,7 @@ function symbols(side: Side) {
     installed: { icon: 'grid', short: 'Installed' },
     hosted: { icon: 'link', short: 'Hosted' },
     hand: { icon: 'hand', short: pileName(side, 'hand') },
-    discard: { icon: side === 'corp' ? 'archives' : 'archive', short: pileName(side, 'discard') },
+    discard: { icon: 'archives', short: pileName(side, 'discard') },
     scored: { icon: 'trophy', short: 'Scored' },
     stolen: { icon: 'flag', short: side === 'runner' ? 'Runner score area' : 'Stolen' },
     ...extraPiles,

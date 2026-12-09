@@ -191,11 +191,17 @@
   /* Leave room for run credits without sliding the hand toward the clicks. */
   .table:not([data-intro-board]) .players:not([data-expanded]) .pilot > .row {
     display: grid;
-    grid-template-columns: minmax(max-content, 1.3fr) max-content minmax(0, 1fr);
+    margin-right: var(--discard-width);
+    grid-template-columns: minmax(0, 1.3fr) max-content minmax(42px, 1fr);
     .money { justify-self: start; }
-    .money:has(.runSlot) { justify-self: stretch; }
+    .money:has(.runSlot) { justify-self: stretch; flex-wrap: wrap; }
+    .runSlot:has(.runPass) { min-width: 20px; }
     .seatHand { min-width: 42px; }
-    .clicks { justify-self: end; }
+    .clicks { justify-self: center; }
+    @container (max-width: 388px) {
+      grid-template-columns: minmax(0, 1fr) max-content 25px;
+      .clickPips { width: 24px; justify-content: center; }
+    }
   }
   .table .players .pilot .money { font: 19px/21px cond; }
   .pilot .seatHand { display: flex; min-height: 25px; padding: 0 2px; font: 15px cond; gap: 2px; }
@@ -206,27 +212,41 @@
   .pilot .seatInfo { display: contents; container-type: normal; }
   .extraPiles { grid-row: 5; grid-column: 1 / -1; }
   .pilot .extraPiles button { min-height: 32px; }
-  /* A playable discard takes priority over other piles. Leave the row
-     empty when there is nothing to show so the mat can use the space. */
+  /* Keep the same discard button and its play highlight in the totals
+     row, even when the piles are folded or the other player is acting. */
   .players:not([data-expanded]) {
-    .pilot :is(.extraPiles, .zones) {
+    --discard-width: clamp(34px, 10cqw, 44px);
+    .pilot .zones {
+      grid-row: 3;
+      justify-self: end;
+      width: var(--discard-width);
+      margin: 0;
+      border: none;
+    }
+    .pilot .zones [data-discard] {
+      width: 100%;
+      min-height: 25px;
+      padding: 0;
+      font: 15px cond;
+      gap: 2px;
+      svg { display: block; width: 15px; }
+    }
+    .pilot .extraPiles {
       grid-row: 4;
       justify-self: end;
       width: 44px;
       margin: 0;
       border: none;
     }
-    :is(.extraPiles, .zones) button {
+    .extraPiles button {
       width: 100%;
       padding: 0;
       min-height: 32px;
       font-size: 14px;
     }
-    .zones:not(:has(.pileReady, [data-guide])),
-    .zones button:not(.pileReady, [data-guide]),
-    .zones:has(.pileReady, [data-guide]) ~ .seatInfo .extraPiles,
-    .extraPiles button ~ button,
-    .corp .zones .readyPileName { display: none; }
+    .zones button:not([data-discard]),
+    .zones .readyPileName,
+    .extraPiles button ~ button { display: none; }
   }
   .players[data-expanded] .extraPiles button span { display: inline; }
   .players[data-expanded] .seatHand { display: none; }
@@ -310,7 +330,7 @@
 /* A temporary pile can share the compact panel with an identity action.
    Let both fit before scrolling, even in short landscape or on a small phone. */
 @media (max-height: 425px) and (orientation: landscape), (max-height: 620px) and (orientation: portrait) {
-  .tablePage .table .players:not([data-expanded]):has(.extraPiles, .pileReady, .zones [data-guide]) {
+  .tablePage .table .players:not([data-expanded]):has(.extraPiles) {
     max-height: max(180px, calc(var(--mat-height) * .34));
   }
 }

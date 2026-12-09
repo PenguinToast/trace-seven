@@ -23,7 +23,7 @@ import { canDraft } from '../../heist/drafts.ts'
 import { theftWarning } from '../../heist/reinforcement.ts'
 import { responseFor } from '../../heist/response.ts'
 import { prizeId, prizeLane, systemId } from '../../heist/physical.ts'
-import { currentMission, bonusText, payloadText, Response } from '../heistContracts.tsx'
+import { currentMission, missionGoal, bonusText, payloadText, Response } from '../heistContracts.tsx'
 import { CardLink, HeistCard, gainHelp, lootSwap, useHeistText } from '../heistCards.tsx'
 import { FinaleIntel, GridReport, iceReport } from '../heistIntel.tsx'
 import { Readout } from './Readout.tsx'
@@ -98,6 +98,9 @@ export function RaidResult({ site, heist, after, condition }: { site: Site; heis
   return <>
     <h1 className="milestone">{t(won ? 'Raid complete' : 'Raid lost')}</h1>
     <div className="raidReceipt" data-result={result}>
+      {won && (condition === 'jobComplete' || condition === 'bonusSecured') && <span className="raidOutcome">
+        <strong>{t('Objective met')}</strong> · {t(missionGoal(site))}
+      </span>}
       {!won && <span className="raidOutcome">
         {condition === 'lockdown' && due !== undefined ? t('Lockdown on turn {n}.', { n: due }) + ' ' :
           raceRaid(heist) && condition === 'points' && t('The Corp reached {n} points.', { n: raidCorpGoal }) + ' '}

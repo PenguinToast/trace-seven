@@ -50,7 +50,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
   const discard = discardName(side)
   const handIcon = runner ? 'hand' : centrals.hq.icon
   const deckIcon = runner ? 'deck' : centrals.rd.icon
-  const discardIcon = runner ? 'archive' : centrals.archives.icon
+  const discardIcon = centrals.archives.icon
   const available = menu.piles[side].size
 
   function handButton(compact: boolean) {
@@ -105,7 +105,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
           : 'The Corp’s discard pile. Some cards go here facedown. When the Runner breaches Archives, they turn faceup and the Runner can steal agendas here.'}
         {...here(!zone && guidedPile === side && (runner || menu.targets.has('archives')))}
         open={() => inspect({ title: discard, discard: side, faces: p.discard })}>
-        {(!runner || !available) && <Icon name={discardIcon} />}
+        <Icon name={discardIcon} />
         {!!available && <span className="readyPileName">{t(discard)}</span>}{p.discard.length}
       </Readout>
     </div>
