@@ -227,6 +227,34 @@ Retired seven [historical Python walkthroughs](#historical-browser-checks). A di
 - Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
 - The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
 
+## Archive worker · December 9, 2026
+
+Compared the cooperative queue in `e594f936` with one persistent Bun 1.4.4 archive worker, using the same two [queue workloads](bench/archiveQueue.ts) and local PostgreSQL. Reuse the commands below for recent and full reads. On the new build `GAME_ARCHIVE_WORKER=0` runs the same reader inline. To include telemetry, point both OTLP endpoints at a local collector. Set `ARCHIVE_BENCH_SAMPLES=1` for individual measurements.
+
+With telemetry enabled, each build ran twice per workload in baseline, worker, worker, baseline order. Each process discarded two warm-ups and timed 40 pairs of identical moves on idle and competing tables. Results pool 80 pairs per build and workload. The extra time is calculated for each move before taking percentiles. Event-loop delay is the largest overshoot of a 2 ms main-thread timer within each cold read. RSS includes all threads. The steady measure samples the second half of each run and the peak comes from the process high-water mark.
+
+| Metric | Recent page, queue → worker | Full log, queue → worker |
+| --- | ---: | ---: |
+| Idle move p95 (ms) | 9.21 → 8.82 | 8.65 → 9.05 |
+| Competing move p95 (ms) | 13.82 → 10.79 | 14.97 → 10.76 |
+| Extra move time, median (ms) | 5.14 → 0.11 | 5.95 → 0.02 |
+| Extra move time, p95 (ms) | 8.16 → 2.95 | 10.48 → 3.30 |
+| Event-loop delay p95 (ms) | 5.29 → 2.19 | 6.63 → 2.43 |
+| Cold read p95 (ms) | 42.70 → 47.31 | 104.06 → 88.75 |
+| First read, median of two starts (ms) | 53 → 110 | 111 → 164 |
+| Steady RSS, median (MiB) | 151 → 154 | 167 → 165 |
+| Peak RSS, median (MiB) | 165 → 160 | 175 → 181 |
+
+Repeating a recent page immediately after a cold read took 2.11 → 2.28 ms at the median and 2.75 → 6.51 ms at p95. All moves finished before the competing read on both builds. A separate run without telemetry also removed about 6 ms of median contention on both workloads, but recent-page move p95 increased as host load rose. Earlier runs saw 14–23 MiB more steady RSS. The worker shares CPU and memory with the main thread. Same-socket ordering still applies.
+
+To check warm reads alone, run `./with-bun ./postgres run node --experimental-strip-types bench/archiveQueue.ts 300 cached`. Two further comparisons with telemetry enabled used 20 warm-ups per process and 1,200 measured reads per build. Pooled median and p95 were 1.78 and 8.28 ms inline, 1.64 and 7.18 ms with the worker. In the quieter second comparison p95 was 2.48 → 2.64 ms. Neither a consistent cache regression nor a cache speedup was evident.
+
+The local collector received metrics from both builds. All 58 exported worker log traces included the executor, worker CPU, reconstruction and encoding. The bounded exporter sampled or dropped traffic during the burst. Latencies above use all WebSocket replies. No production worker measurements are available yet.
+
+Pre-worker production metrics over six hours ending at 10:20 PST on December 9 attributed 302 of 306 commands over 250 ms to archive reads. The game peaked at a 311 MiB working set against a 1 GiB limit. AI selection averaged 1.17 ms over 7,705 decisions. Engine recovery hit cache on 99.4% of calls. Among the preceding 18 hours of retained traces, 36 of 39 restores over 100 ms were rewinds. Trace sampling favors rewinds. Keep mutation and engine ownership together and measure the synchronous recovery separately before considering a second worker.
+
+All 350 server tests passed on rerun after an HTTP guest test encountered a broken pipe. The 55 focused Bun tests and four fallback checks passed, including worker loss, ordering, access revocation and trace parentage. The staged-media build, static checks and release catalog check passed. The restarted local server returned the matching version and served an archive request. The browser build hash was unchanged.
+
 ## Log reuse and concurrent gameplay · December 9, 2026
 
 Local comparison with `a76e467d` using Bun 1.4.4 and PostgreSQL 14.17. Run from `game/` with the same benchmark scripts on both builds.

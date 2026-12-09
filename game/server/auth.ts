@@ -15,6 +15,7 @@ import { verifiedAccess } from './accessIdentity.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
 import { budget, expireSocket, send, socketActive } from './transport.ts'
 import { takeAttempt } from './limits.ts'
+import { validSession, type SocketIdentity } from './session.ts'
 import { renameLiveSeats } from './seatNames.ts'
 import { claimGuestGames } from './replayRetention.ts'
 
@@ -69,7 +70,6 @@ async function gatewayIdentity(req: IncomingMessage) {
   }
 }
 
-type Player = { owner: string; user: string | null; session?: string }
 type Account = {
   owner: string
   username: string
@@ -146,7 +146,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     queue = answer.catch(() => {})
     return answer
   }
-  const sockets = new Map<WebSocket, Player>()
+  const sockets = new Map<WebSocket, SocketIdentity>()
   // Password hashing and body parsing happen before taking this lock. Every
   // credential commit for one owner shares its order with game commands.
   function lockOwner(client: pg.Client, owner: string, shared = false) {
@@ -218,12 +218,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     const p = sockets.get(ws)
     if (!p || ws.readyState !== WebSocket.OPEN) return false
     await lockOwner(client, p.owner, true)
-    const valid = p.session
-      // Session notifications are asynchronous. A stale socket cannot write
-      // a room with the old name between the rename and its disconnect.
-      ? (await client.query(`SELECT 1 FROM sessions JOIN accounts USING(owner)
-          WHERE owner=$1 AND token=$2 AND username=$3 AND expires>now()`, [p.owner, p.session, p.user])).rowCount
-      : !(await client.query('SELECT 1 FROM accounts WHERE owner=$1', [p.owner])).rowCount
+    const valid = await validSession(client, p)
     if (!valid) ws.close(4001, 'Session changed')
     return !!valid && socketActive(ws)
   }
@@ -259,7 +254,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       const signed = await active(session, false)
       if ((signed?.username ?? null) !== (p.user ?? null) || (p.accountId !== undefined && (!signed || p.accountId !== storageId(signed.owner))))
         return reject('changed', 'Session changed. Reconnect to continue.')
-      let player: Player
+      let player: SocketIdentity
       if (signed) {
         player = { owner: signed.owner, user: signed.username, session }
       } else {
@@ -665,6 +660,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   }
   return {
     http, hello, authorize, authorizedSockets,
+    socket: (ws: WebSocket) => socketActive(ws) ? sockets.get(ws) : undefined,
     close: () => ordered(() => db.end()),
   }
 }

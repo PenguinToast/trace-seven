@@ -10,8 +10,8 @@ import type { RestoreOutcome } from './gameplayTelemetry.ts'
 
 type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.receipt' |
   'db.transaction' | 'db.commit' | 'db.rollback' | 'db.archive_read' | 'db.timeline' | 'db.get' | 'db.save' |
-  'game.apply' | 'game.encode' | 'ws.reply' |
-  'game.reconstruct' | 'game.restore' | 'game.expand' |
+  'game.apply' | 'game.encode' | 'ws.encode' | 'ws.reply' |
+  'game.reconstruct' | 'game.restore' | 'game.recover' | 'game.expand' |
   'http.read_body' | 'http.encode' | 'auth.queue_wait' | 'auth.gateway' | 'auth.google' | 'auth.rate_limit' |
   'auth.lookup' | 'auth.verify_password' | 'auth.hash_password' | 'auth.send_email' | 'auth.profile' |
   'auth.google_exchange' | 'auth.google_verify' | 'db.issue_session' | 'db.claim_games' |
@@ -42,6 +42,65 @@ function context() {
 
 export function tracingActive() { return !!context() }
 
+// Runtime support varies. Never substitute process CPU: it includes the
+// other thread, GC helpers and concurrent work unrelated to this request.
+function threadCpu() {
+  try {
+    const time = process.threadCpuUsage?.()
+    if (time) return time.user + time.system
+  } catch { /* Optional clock. */ }
+}
+function recordCpu(span: Span, key: 'thread_cpu_us' | 'archive_cpu_us', start?: number) {
+  if (start === undefined) return
+  const end = threadCpu()
+  if (end !== undefined && end >= start) span.fields[key] = end - start
+}
+
+// The worker has its own performance clock and no exporter. Index zero is
+// only a place for command annotations; the real root stays on the main thread.
+export type WorkerTrace = { origin: number; fields: Span['fields']; spans: Span[] }
+
+export async function captureWorkerTrace<T>(enabled: boolean, run: () => Promise<T>): Promise<{
+  result: T; trace?: WorkerTrace
+}> {
+  if (!enabled) return { result: await run() }
+  const root: Span = { name: 'ws.command', start: performance.now(), end: -1, fields: {} }
+  const trace: Trace = { spans: [root], closed: false }
+  try {
+    const cpu = threadCpu()
+    const result = await active.run({ trace, index: 0 }, run)
+    recordCpu(root, 'archive_cpu_us', cpu)
+    return { result, trace: { origin: performance.timeOrigin, fields: root.fields, spans: trace.spans.slice(1) } }
+  } finally {
+    trace.closed = true
+  }
+}
+
+export function attachWorkerTrace(worker?: WorkerTrace) {
+  const ctx = context()
+  if (!ctx || !worker) return
+  const { spans } = ctx.trace
+  const offset = spans.length - 1
+  const delta = worker.origin - performance.timeOrigin
+  const now = performance.now()
+  Object.assign(spans[0].fields, worker.fields)
+  // Children follow their parents. Keep room for the main thread's reply,
+  // and clamp sub-millisecond clock skew to the enclosing span.
+  for (const span of worker.spans) {
+    if (spans.length >= maxSpans - 1) {
+      spans[0].fields.truncated = 1
+      break
+    }
+    const parent = span.parent ? offset + span.parent : ctx.index
+    const enclosing = spans[parent]
+    const limit = parent === ctx.index ? now : enclosing.end
+    const start = Math.max(enclosing.start, Math.min(limit, span.start + delta))
+    const end = span.end < 0 ? limit : Math.max(start, Math.min(limit, span.end + delta))
+    if (span.end < 0) span.fields.incomplete = 1
+    spans.push({ ...span, parent, start, end })
+  }
+}
+
 // Wall time in game.expand includes cooperative pauses. Keep their sum
 // on the command without spending a span on each slice.
 export function archiveYield(ms: number) {
@@ -55,6 +114,8 @@ export function annotateStep(fields: StepFields) {
 }
 
 export function annotateCommand(fields: {
+  archive_executor?: 'worker' | 'inline'
+  archive_failure?: 'timeout' | 'unavailable'
   write_result?: 'committed' | 'replayed' | 'rolled_back' | 'unknown'
   error_type?: 'validation' | 'syntax' | 'database' | 'internal'
 }) {
@@ -95,17 +156,21 @@ export function traceStep<T>(name: Step, run: () => Promise<T>): Promise<T> {
   })
 }
 
-type SyncStep = 'game.apply' | 'game.encode' | 'game.expand' | 'ws.reply' | 'http.encode' | 'auth.profile'
+type SyncStep = 'game.apply' | 'game.encode' | 'game.recover' | 'game.expand' | 'ws.encode' | 'ws.reply' | 'http.encode' | 'auth.profile'
 export function traceSync<T>(name: SyncStep, run: () => T): T {
   if (!tracingActive()) return run()
   const item = child(name)
+  const cpu = item && threadCpu()
   try {
     return run()
   } catch (error) {
     if (item) item.span.error = true
     throw error
   } finally {
-    if (item) item.span.end = performance.now()
+    if (item) {
+      recordCpu(item.span, 'thread_cpu_us', cpu)
+      item.span.end = performance.now()
+    }
   }
 }
 

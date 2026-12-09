@@ -54,7 +54,11 @@ The archive reader keeps up to 16 recently used cursors across matches and persp
 
 ### Queue and failures
 
-On traced reads, `archive_yield_us` on `ws.command` sums the microseconds spent yielding during recorded reconstruction spans. This time is already included in handling time. A truncated trace can undercount these pauses.
+Each game process lazily starts one persistent Bun worker in small-heap mode. It owns the archive cache and connection, reconstructs the authorized view and encodes the reply. The main thread keeps socket ordering, delivery, backpressure and telemetry export. A lost worker fails the outstanding read. A 60-second timeout also retires a stalled worker. The next read starts a fresh one. Set `GAME_ARCHIVE_WORKER=0` and restart to run the same reader on the main event loop with cooperative pauses.
+
+On `ws.command`, `archive_executor` identifies `worker` or `inline`. `archive_cpu_us` measures CPU time on the worker thread during the job, excluding startup and delivery. A failed worker handoff sets `archive_failure`. `archive_yield_us` sums the pauses during recorded reconstruction spans. A truncated trace can undercount these pauses.
+
+To investigate stalls on the main thread, inspect `game.recover` inside `game.restore`, then `game.encode`, `game.apply` and `ws.reply`. Synchronous spans report `thread_cpu_us` when the runtime supports it. Compare it with elapsed time and the separate database spans. The archive's `ws.encode` runs on the selected executor. Its CPU time is already included in the worker total.
 
 Splitting the wait histogram and adding archive backlog, busy time and errors adds 18 Prometheus samples per replica. These reuse the collector's existing `work` label.
 

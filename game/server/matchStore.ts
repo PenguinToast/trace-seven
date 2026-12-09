@@ -18,7 +18,7 @@ import type { Action, Frame, Side, View } from '../types.ts'
 import { version } from '../version.ts'
 import {
   canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
-  restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
+  storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
 import { archiveStep, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
@@ -26,9 +26,10 @@ import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
+import { matchQueries } from './matchQueries.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
-import { check, identifier, Invalid, roomUnavailable } from './validation.ts'
+import { check, identifier, Invalid } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
 import { annotateCommand, annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
@@ -50,19 +51,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   let writing = false
   let observations: ((metrics: GameplayTelemetry) => void)[] | undefined
 
-  type Tables = { matches: Match; rooms: Room }
-  async function get<T extends keyof Tables>(table: T, key: string): Promise<Tables[T]> {
-    check(typeof key === 'string')
-    const { rows } = await traceStep('db.get', () =>
-      db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [key]))
-    check(rows[0], table === 'rooms' ? roomUnavailable : 'Table unavailable')
-    const entry = JSON.parse(rows[0].data)
-    if (table === 'matches') {
-      check(!guestExpired(entry), 'Table unavailable')
-      restorePendingCaptions(entry)
-    } else await refreshSeatNames(db, entry)
-    return entry
-  }
+  const { get, read } = matchQueries(db, () => writing)
   // Two tabs on different replicas may open the same position concurrently.
   // Keep the lookup and creation serialized until the transaction commits.
   async function puzzleAttempt(owner: string, puzzle: string) {
@@ -289,22 +278,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       observations = undefined
     }
   }
-  function read<T>(apply: () => Promise<T>) {
-    return traceStep('db.transaction', () => readTransaction(apply))
-  }
-  async function readTransaction<T>(apply: () => Promise<T>): Promise<T> {
-    // A replay or log can need several queries while another node advances
-    // the board. Read the match and all of its frames at one database snapshot.
-    await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
-    try {
-      const result = await apply()
-      await traceStep('db.commit', commit)
-      return result
-    } catch (error) {
-      await traceStep('db.rollback', rollback)
-      throw error
-    }
-  }
   // Each row carries one position delta. Fetch
   // each missing row once, excluding both the cached prefix and the head
   // already loaded for display. A one-move handoff needs no query here.
@@ -324,7 +297,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const last = path.at(-1)
     check(last?.rev === m.head && path.every((step, i) => step.parent === (i ? path[i - 1].rev : after)),
       'This recording is incomplete.')
-    const { game, base } = restoreGame(m, path, cached && bases.get(cached.game))
+    if (tracingActive()) annotateStep({ steps: path.length })
+    const { game, base } = traceSync('game.recover', () => restoreGame(m, path, cached && bases.get(cached.game)))
     bases.set(game, base)
     return game
   }
