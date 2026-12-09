@@ -96,6 +96,10 @@ test('only committed decisions and the first result count across a rollback and 
     throw Error('No receipt')
   }), /No receipt/)
   const m = await store.write(start)
+  await store.read(async () => {
+    await store.history(m, 'corp')
+    await store.matchLog(m, 'corp', m.head)
+  })
   const peer = matchStore(db, telemetry.gameplay)
   // A replica that cannot safely continue can still return a successful
   // read of the recording. This must be visible even without a command error.
@@ -116,6 +120,8 @@ test('only committed decisions and the first result count across a rollback and 
     }
     assert.equal(m.winner, 'runner')
   })
+  await store.read(() => store.history(m, 'corp'))
+  const newSteps = m.head
   await store.write(() => store.requestRewind(m, 'runner', 0))
   const restarted = matchStore(db, telemetry.gameplay)
   await restarted.write(async () => {
@@ -139,7 +145,16 @@ test('only committed decisions and the first result count across a rollback and 
   assert.equal(counts.error, 0)
   const recovery = metrics.find(metric => metric.descriptor.name === 'trace7_restore_duration_seconds')
   assert.ok(recovery?.dataPointType === DataPointType.HISTOGRAM)
-  assert.deepEqual(new Set(recovery.dataPoints.map(p => p.attributes.path)), new Set(['cold', 'incremental']))
+  assert.deepEqual(new Set(recovery.dataPoints.filter(p => p.value.count).map(p => p.attributes.path)), new Set(['cold', 'incremental']))
+  assert.deepEqual(recorded('reconstruction_requests'), [
+    { path: 'history', outcome: 'incremental', count: 1 },
+    { path: 'history', outcome: 'cold', count: 1 },
+    { path: 'log', outcome: 'cached', count: 1 },
+  ])
+  assert.deepEqual(recorded('reconstruction_steps'), [
+    { path: 'history', outcome: 'incremental', count: newSteps },
+    { path: 'history', outcome: 'cold', count: 1 },
+  ])
   assert.deepEqual(recorded('matches_started'), [{ mode, count: 1 }])
   assert.deepEqual(recorded('rewinds'), [{ mode, count: 1 }])
   assert.deepEqual(recorded('matches_finished'), [{

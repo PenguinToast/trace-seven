@@ -4,13 +4,16 @@ import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { AggregationTemporality, DataPointType, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
-import { commandPolicy } from '../../server/commands.ts'
+import { commandNames, commandPolicy } from '../../server/commands.ts'
 import { createTelemetry, type CloseReason, type HttpRoute } from '../../server/telemetry.ts'
 
 test('the OTLP batch uses bounded labels, per-pod identity and cumulative second buckets', async t => {
   const batches: ResourceMetrics[] = []
+  let ready!: () => void
+  const initial = new Promise<void>(resolve => { ready = resolve })
   t.mock.method(OTLPMetricExporter.prototype, 'export', (...[batch, done]: Parameters<OTLPMetricExporter['export']>) => {
     batches.push(batch)
+    ready()
     done({ code: 0 })
   })
   const pod = '91b6f99f-8fa2-4d9c-aa23-5c834ae93c02'
@@ -19,6 +22,20 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
     POD_UID: pod, GAME_RELEASE_NUMBER: '83',
     OTEL_RESOURCE_ATTRIBUTES: 'private.thing=test-secret,deployment.environment.name=production,service.name=test-secret',
   })
+  await initial
+  const idle = batches[0].scopeMetrics.flatMap(scope => scope.metrics)
+  const streams = idle.find(m => m.descriptor.name === 'trace7_websocket_operation_duration_seconds')
+  assert.ok(streams?.dataPointType === DataPointType.HISTOGRAM)
+  assert.deepEqual(new Set(streams.dataPoints.map(p => p.attributes.path)), new Set(['hello', 'invalid', ...commandNames]))
+  for (const metric of idle) if (metric.dataPointType === DataPointType.HISTOGRAM) {
+    for (const { value } of metric.dataPoints) {
+      assert.equal(value.count, 0)
+      assert.equal(value.sum, 0)
+      assert.equal(value.min, undefined)
+      assert.equal(value.max, undefined)
+      assert.ok(value.buckets.counts.every(count => count === 0))
+    }
+  }
   telemetry.http('GET', 'api', 200, 15)
   telemetry.http('test-secret', '/account?token=test-secret' as HttpRoute, 0, 10)
   telemetry.http('GET', 'health', 200, NaN)
@@ -43,8 +60,8 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   await telemetry.shutdown()
   await telemetry.shutdown()
 
-  assert.equal(batches.length, 1)
-  const batch = batches[0]
+  assert.equal(batches.length, 2)
+  const batch = batches[1]
   assert.deepEqual(batch.resource.attributes, {
     'service.name': 'trace7', 'service.namespace': 'trace7', 'service.instance.id': pod,
     'service.version': '83', 'deployment.environment.name': 'production',
@@ -54,7 +71,8 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   const baseline = metrics.find(metric => metric.descriptor.name === 'trace7_matches_finished_total')
   assert.ok(baseline?.dataPoints.some(point => point.attributes.difficulty === 'adaptive'))
   assert.ok(baseline?.dataPoints.every(point => point.value === 0))
-  assert.ok(!metrics.some(metric => metric.descriptor.name === 'trace7_match_duration_seconds'))
+  const matches = metrics.find(metric => metric.descriptor.name === 'trace7_match_duration_seconds')
+  assert.ok(matches?.dataPointType === DataPointType.HISTOGRAM && matches.dataPoints.every(p => !p.value.count))
   assert.ok(!JSON.stringify(metrics).includes('test-secret'))
   const storage = metrics.find(metric => metric.descriptor.name === 'trace7_postgres_bytes')
   assert.ok(storage?.dataPointType === DataPointType.GAUGE)
@@ -62,12 +80,17 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
     { database: 9000, steps: 8123, receipts: 0 })
   const http = metrics.find(metric => metric.descriptor.name === 'trace7_http_request_duration_seconds')
   assert.ok(http?.dataPointType === DataPointType.HISTOGRAM)
-  assert.equal(http.dataPoints.length, 2)
-  const good = http.dataPoints.find(point => point.attributes.route === 'api')
-  assert.deepEqual(good?.attributes, { method: 'GET', route: 'api', status_class: '2xx' })
+  const active = http.dataPoints.filter(p => p.value.count)
+  assert.equal(active.length, 2)
+  const good = active.find(point => point.attributes.route === 'api')
+  assert.deepEqual(good?.attributes, { route: 'api', status_class: '2xx' })
   assert.equal(good.value.sum, 0.015)
-  assert.deepEqual(http.dataPoints.find(point => point.attributes.route === 'other')?.attributes,
-    { method: 'other', route: 'other', status_class: 'aborted' })
+  const requests = metrics.find(metric => metric.descriptor.name === 'trace7_http_requests_total')
+  assert.ok(requests?.dataPointType === DataPointType.SUM)
+  assert.deepEqual(requests.dataPoints.filter(p => p.value).map(p => p.attributes), [
+    { method: 'GET', route: 'api', status_class: '2xx' },
+    { method: 'other', route: 'other', status_class: 'aborted' },
+  ])
   const sockets = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_connections')
   assert.equal(sockets?.dataPoints[0].value, 1)
   const upgrades = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_upgrades_total')
@@ -93,14 +116,20 @@ test('the OTLP batch uses bounded labels, per-pod identity and cumulative second
   const command = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_command_duration_seconds')
   assert.ok(command?.dataPointType === DataPointType.HISTOGRAM)
   assert.equal(command.aggregationTemporality, AggregationTemporality.CUMULATIVE)
-  assert.equal(command.dataPoints[0].value.count, 2)
-  assert.ok(Math.abs(command.dataPoints[0].value.sum! - 0.7) < 1e-12)
+  const writes = command.dataPoints.find(p => p.attributes.kind === 'write' && p.attributes.outcome === 'ok')!
+  assert.equal(writes.value.count, 2)
+  assert.ok(Math.abs(writes.value.sum! - 0.7) < 1e-12)
   const operations = metrics.find(metric => metric.descriptor.name === 'trace7_websocket_operation_duration_seconds')
   assert.ok(operations?.dataPointType === DataPointType.HISTOGRAM)
-  assert.deepEqual(operations.dataPoints.map(p => [p.attributes, p.value.count, p.value.sum]), [
-    [{ path: 'move' }, 1, 0.55], [{ path: 'rewind' }, 1, 0.15],
-    [{ path: 'history' }, 2, 1.255], [{ path: 'invalid' }, 1, 0.01],
-  ])
+  assert.deepEqual(Object.fromEntries(operations.dataPoints.filter(p => p.value.count)
+    .map(p => [String(p.attributes.path), [p.value.count, p.value.sum]])), {
+    move: [1, 0.55], rewind: [1, 0.15], history: [2, 1.255], invalid: [1, 0.01],
+  })
+  const first = operations.dataPoints.find(p => p.attributes.path === 'rewind')!.value
+  assert.equal(first.min, 0.15)
+  assert.equal(first.max, 0.15)
+  assert.equal(first.buckets.counts[first.buckets.boundaries.indexOf(0.15)], 1)
+  assert.equal(first.buckets.counts.reduce((a, b) => a + b), 1)
 })
 
 test('an unconfigured exporter is inert and a stalled receiver cannot delay shutdown', { timeout: 5000 }, async t => {

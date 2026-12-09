@@ -42,7 +42,7 @@ export type MatchOptions = Partial<Pick<Match,
 // Each process serializes work on its own connection. Row locks serialize
 // other processes only when they operate on the same match or waiting room.
 export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
-  const { timeline, matchLog, logPage, history, replay, playback } = matchHistory(db)
+  const { timeline, matchLog, logPage, history, replay, playback } = matchHistory(db, gameplay)
   const archive = matchArchive(db)
   const live = new Map<string, Pick<Match, 'head' | 'branch' | 'recordingEpoch'> & { game: Game }>()
   const botErrors = new Map<string, string>()

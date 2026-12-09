@@ -611,7 +611,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "(sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\",status_class=~\"5xx|aborted\"}[5m])) or (0 * sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\"}[5m])))) / (sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\"}[5m])) > 0)",
+          "expr": "(sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\",status_class=~\"5xx|aborted\"}[5m] anchored)) or (0 * sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\"}[5m] anchored)))) / (sum(rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",route!=\"health\"}[5m] anchored)) > 0)",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -677,7 +677,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored)))",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -727,7 +727,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored)))",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -777,21 +777,21 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored)))",
           "legendFormat": "queue wait",
           "instant": false,
           "range": true
         },
         {
           "refId": "C",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored)))",
           "legendFormat": "all commands",
           "instant": false,
           "range": true
         },
         {
           "refId": "B",
-          "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m]))) >= 0",
+          "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored))) >= 0",
           "legendFormat": "{{kind}}",
           "instant": false,
           "range": true
@@ -922,7 +922,7 @@
       "id": 107,
       "type": "timeseries",
       "title": "Commands by outcome · 5m",
-      "description": "Estimated commands in the same five minutes as the latency chart. A small sample can make p95 jump. Open Commands for the failure breakdown.",
+      "description": "Commands observed in the same five minutes as the latency chart. A small sample can make p95 jump. Open Commands for the failure breakdown.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -936,7 +936,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (outcome) (increase(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m]))",
+          "expr": "sum by (outcome) (increase(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[5m] anchored))",
           "legendFormat": "{{outcome}}",
           "instant": false,
           "range": true
@@ -1685,7 +1685,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "label_replace(sum by (service_instance_id, service_version) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
+              "expr": "label_replace(sum by (service_instance_id, service_version) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval] anchored)), \"replica\", \"$1\", \"service_instance_id\", \"(.{1,8}).*\")",
               "legendFormat": "r{{service_version}} · {{replica}}",
               "instant": false,
               "range": true
@@ -1749,7 +1749,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (route) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+              "expr": "sum by (route) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval] anchored))",
               "legendFormat": "{{route}}",
               "instant": false,
               "range": true
@@ -1799,7 +1799,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le, route) (rate(trace7_http_request_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval])))",
+              "expr": "histogram_quantile(0.95, sum by (le, route) (rate(trace7_http_request_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval] anchored)))",
               "legendFormat": "{{route}}",
               "instant": false,
               "range": true
@@ -1849,7 +1849,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (status_class) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval]))",
+              "expr": "sum by (status_class) (rate(trace7_http_request_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\"}[$__rate_interval] anchored))",
               "legendFormat": "{{status_class}}",
               "instant": false,
               "range": true

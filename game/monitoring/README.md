@@ -30,11 +30,25 @@ The **Long-term trends** section of Service health uses five-minute service roll
 
 [Commands and recovery](https://grafana.home.penguintoast.net/d/trace7-commands) opens on the last six hours. **Release** filters the entire dashboard. **Operation** narrows the two charts at the top and the table. Queue and recovery measurements cover all operations on the selected releases.
 
-Compare **Operation p95 · 5m** with **Samples by operation · 5m**. Both use the same rolling five minutes even when you zoom. For rewind spikes, select `history` when a player opens the picker, `rewind` when a rewind is requested and `log` when the client loads the new branch. A `move` can also undo a decision. Compare `watch` and `replay` with engine restores to separate opening a board from watching a recording.
+Compare **Operation p95 · 5m · 20+ samples** with **Samples by operation · 5m**. Both use the same rolling five minutes even when you zoom. For rewind spikes, select `history` when a player opens the picker, `rewind` when a rewind is requested and `log` when the client loads the new branch. A `move` can also undo a decision. Compare `watch` and `replay` with engine restores to separate opening a board from watching a recording.
 
 `trace7_websocket_operation_duration_seconds` covers the same dequeued work as the command histogram in Service health. Its `path` label comes from the server's command allowlist, plus `hello` and `invalid`. Requests that fail before command policy accepts an operation count as `invalid`. The histogram pools outcomes to keep the scrape small. Check **Queue and failures** for unsuccessful commands by kind and **Service health** for total counts by outcome.
 
-A single 1.9-second operation can yield a p95 of 2.45 seconds because Prometheus interpolates inside the 1.5–2.5 second bucket. Zoom to the five minutes ending at the spike and compare **Samples**, **Mean** and **p95** in **Operations over the selected range**. The table recalculates over the entire selection. The highest finite bucket is 5 seconds per operation and 15 seconds for the service histogram, so the two estimates can differ. An operation’s first observation establishes its baseline and can be missing from the results.
+The chart shows p95 only for operations with at least 20 observations in five minutes. **Operations over the selected range** applies the same minimum to the whole selection. For quieter operations, use **Samples**, **Mean** and the counts strictly above **250 ms** and **500 ms**. The slower calls appear in both counts. Widen the range to compare more observations. A missing percentile for a row with traffic is expected.
+
+The per-operation histogram has extra boundaries at 25, 75, 150, 200, 350 and 400 ms. A 379 ms request falls in the 350–400 ms bucket. Prometheus interpolates within that bucket, so even a well-sampled percentile is an estimate. Windows spanning releases use only boundaries shared by the contributing series. The highest finite boundary is 5 seconds per operation and 15 seconds for the service histogram.
+
+### History and log reconstruction
+
+Expand **History and log reconstruction** to compare time and archive steps per successful read. The release filter applies. The operation filter above it only affects command panels. The `history` reader builds the rewind picker, `log` reads the full log and `log_page` reads a page. These are internal calls shared across viewer types. A command can use more than one reader.
+
+| Outcome | Archive work |
+| --- | --- |
+| Cached | No archived steps expanded. Timeline queries and formatting can still take time. |
+| Incremental | Expanded steps from an existing base. |
+| Cold | At least one batch expanded the opening revision. A short page can require the whole ancestry. |
+
+`trace7_reconstruction_requests_total`, `trace7_reconstruction_steps_total` and `trace7_reconstruction_seconds_total` share only `path` and `outcome` as game labels. Steps count rows actually expanded, including ancestors and extra parent reads for old saves. Duration includes database reads and projection, excludes queue wait and ends before sending the reply. These counters are independent of live engine restores. Compare steps per call with time per call to distinguish longer branches from slower work at a similar depth.
 
 ### Queue and failures
 
@@ -82,9 +96,11 @@ Production win rates reflect the people, decks and formats actually played. Play
 
 ## Missing data and estimates
 
-Exports run every 10 seconds when enabled. Gameplay counters start at zero so rare events can register after a baseline scrape. Histograms start with their first observation. Events before the first scrape or immediately before a crash may be lost. There is no historical backfill.
+The game starts a best-effort OTLP export before opening the listener, then exports every 10 seconds. Bounded histogram streams start with zero count, sum and buckets. The pinned OpenTelemetry JS aggregator initializes a stream and ignores a NaN measurement. The export test verifies that this creates no observation and that the first real timing is counted. Startup never waits for monitoring. Requests before Prometheus sees the baseline, work after the last export before a crash and old releases without a baseline can still be undercounted. There is no backfill.
 
-Counts use Prometheus [`increase`](https://prometheus.io/docs/prometheus/latest/querying/functions/#increase) per series before summing across replicas. It accounts for resets and extrapolates to the edges of the window. Counts are rounded for display. Percentages use the unrounded estimates. Medians and p95 are estimated from histogram buckets. Empty panels can indicate too few observations, an idle cohort or missing instrumentation.
+Histogram queries use [anchored range selectors](https://prometheus.io/docs/prometheus/latest/querying/basics/#anchored) on each series before combining replicas. They use observed endpoint differences with counter reset handling, so the bucket, sum and count changes share the same sampling convention. The endpoints are scrape observations, not exact request timestamps. Other counters using ordinary [increase](https://prometheus.io/docs/prometheus/latest/querying/functions/#increase) can still have fractional estimates because Prometheus extrapolates to the window edges. Displayed counts are rounded. Medians and p95 use bucket interpolation.
+
+HTTP latency groups by route and status class. Use `trace7_http_requests_total` for counts by method, route and status class. Keeping method off the buckets bounds the cost of exporting idle histograms. In a full-label collector rehearsal with 38 worker and disk samples, two replicas used 5,086 samples, and an overlap with release 198 used 5,937. Both fit the 6,000-sample and 2 MiB limits. Recheck both limits before adding labels, buckets or replicas. A third process identity during the collector’s 90-second expiry interval can exceed the current budget.
 
 ## Verify after rollout
 
@@ -92,7 +108,7 @@ Dashboard publication and game deployment run independently. A dashboard receipt
 
 1. Confirm the serving release, fresh connection samples and green Gameplay feed and Storage sample in Service health. Check upgrades and closes around a reconnect.
 2. In Gameplay and AI, select that release. After a few scrapes, start a skirmish, play a few turns and finish it. Check for a start, choices, AI timing and a first finish. Conceding should only add to the concession column in the AI results table.
-3. In Commands and recovery, select the same release. Check queue occupancy during play. Reopen an active save and check Restore attempts. Open its rewind picker several times across scrapes and check for `history` in the table. A warm replica can report only cache hits. A first rebuild needs another observation after the initial sample to show latency.
+3. In Commands and recovery, select the same release. Check queue occupancy during play. Reopen an active save and check Restore attempts. Open its rewind picker several times across scrapes and check for `history` in the table. A warm replica can report only cache hits. After the idle baseline is scraped, a first rebuild should register immediately on the next exported sample. Check **History and log reconstruction** for the first cold read and later cache reuse.
 4. If the release is visible but no gameplay data arrives, inspect `trace7_matches_started_total{job="trace7-game",cluster="trace7-production"}` in Explore. Check the collector’s shared label list, the `service_version` label and the scrape sample count.
 
 ## Refactor the dashboards

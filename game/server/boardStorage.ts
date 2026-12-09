@@ -201,9 +201,10 @@ function recording(saved: Archived, { boards }: ArchiveBase): Recording {
 // Follow actual parents, including pinned forks and gaps after rewind.
 // A cached parent stops the walk across consecutive batches.
 type Project<T> = (saved: Archived, base: ArchiveBase) => T
+export type Reconstruction = { steps: number; cold: boolean }
 async function readBatch<T>(db: Client, id: string, revisions: number[], project?: Project<T>, {
-  cached, rewindTo,
-}: { cached?: ArchiveBase; rewindTo?: number } = {}) {
+  cached, rewindTo, work,
+}: { cached?: ArchiveBase; rewindTo?: number; work?: Reconstruction } = {}) {
   const records = new Map<number, T>()
   if (!revisions.length) return { records, base: cached }
   const { rows } = await db.query<Row>(`
@@ -235,6 +236,12 @@ async function readBatch<T>(db: Client, id: string, revisions: number[], project
     if (lastChild.get(parent) === rev) bases.delete(parent)
   }
   check(!requested.size, missing)
+  // A short log page can still expand the full ancestry back to the deal.
+  // Count actual rows across batches, including unprojected ancestors.
+  if (work) {
+    work.steps += rows.length
+    work.cold ||= rows[0].rev === 0
+  }
   return { records, base }
 }
 
@@ -246,8 +253,8 @@ export async function readRecordings(db: Client, id: string, revisions: number[]
 // and incremental log requests, without exposing the private board to callers.
 function batchReader<T>(db: Client, id: string, project: Project<T>) {
   let base: ArchiveBase | undefined
-  return async (revisions: number[]) => {
-    const batch = await readBatch(db, id, revisions, project, { cached: base })
+  return async (revisions: number[], work?: Reconstruction) => {
+    const batch = await readBatch(db, id, revisions, project, { cached: base, work })
     base = batch.base
     return batch.records
   }

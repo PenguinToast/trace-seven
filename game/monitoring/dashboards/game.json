@@ -625,7 +625,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "sort_desc(histogram_quantile(0.5, sum by (mode, le) (increase(trace7_match_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))) >= 0)",
+              "expr": "sort_desc(histogram_quantile(0.5, sum by (mode, le) (increase(trace7_match_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored))) >= 0)",
               "legendFormat": "{{mode}}",
               "instant": true,
               "range": false
@@ -675,7 +675,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "sort_desc(histogram_quantile(0.5, sum by (mode, le) (increase(trace7_match_turns_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))) >= 0)",
+              "expr": "sort_desc(histogram_quantile(0.5, sum by (mode, le) (increase(trace7_match_turns_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored))) >= 0)",
               "legendFormat": "{{mode}}",
               "instant": true,
               "range": false
@@ -1060,7 +1060,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le, difficulty, side) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (le, difficulty, side) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))",
               "legendFormat": "{{side}} · {{difficulty}}",
               "instant": false,
               "range": true
@@ -1096,7 +1096,7 @@
           "id": 32,
           "type": "table",
           "title": "Bot workload and failures",
-          "description": "Attempts count unscripted choices even when the move never commits. Timing needs two histogram samples. Pauses can include storage and quota failures.",
+          "description": "Attempts count unscripted choices even when the move never commits. Timing uses observed histogram changes between scrapes. Pauses can include storage and quota failures.",
           "datasource": {
             "uid": "trace7-prometheus",
             "type": "prometheus"
@@ -1110,7 +1110,7 @@
           "targets": [
             {
               "refId": "A",
-              "expr": "label_join(\nlabel_replace((sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0), \"stat\", \"Attempts\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, side, difficulty) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range]))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (side, difficulty) (increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0) or (0 * (sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0))), \"stat\", \"Pauses\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"side\", \"difficulty\")",
+              "expr": "label_join(\nlabel_replace((sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0), \"stat\", \"Attempts\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, side, difficulty) (rate(trace7_ai_think_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (side, difficulty) (increase(trace7_ai_errors_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0) or (0 * (sum by (side, difficulty) (increase(trace7_ai_attempts_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range])) > 0))), \"stat\", \"Pauses\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"side\", \"difficulty\")",
               "legendFormat": "",
               "instant": true,
               "range": false,

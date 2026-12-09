@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Histogram accuracy and archive reads · December 8, 2026
+
+All 341 server tests and 13 dashboard publisher tests passed. The OTLP tests covered empty histogram streams, the first real duration and reconstruction work across cached, incremental and cold reads. A local Bun → OpenTelemetry Collector → Prometheus 3.16 replay of 379 ms and 12.5 ms history calls produced two samples, a 195.75 ms mean, one above 250 ms and no p95. Seven PromQL fixtures covered empty and sparse windows, the 20-sample cutoff, resets, slow counts and mixed bucket layouts. With all label combinations and 38 infrastructure samples, a mixed rollout used 5,937 of 6,000 samples. Two new replicas used 5,086.
+
+All 100 panel queries ran against production Prometheus. A local Grafana 13.3.2 instance served the revised dashboards. Commands, Service health and Gameplay passed the 68 emulated Chromium and WebKit layouts above, including short landscape and all Duo sizes. Checks covered the release and operation filters, table sorting, legends, expandable rows and the new reconstruction panels. Three Chromium cases needed retries. At 812×320, scrolling the row header clear of Grafana's sticky navigation made the tap work. WebKit still reported Grafana's ResizeObserver warning. Long-term panels were checked separately in both engines with an aligned range. No physical devices were tested.
+
 ## Test cleanup · December 8, 2026
 
 Reviewed the 289 TypeScript test files, 10 Python test files, recovery fixtures and standalone audits. Kept separate cases where changing the seat, timing, recording format or order of operations changes what a player can do or see. The build still requires a passing named test or a recorded exception for each ruling.

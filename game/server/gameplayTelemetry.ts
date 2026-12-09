@@ -6,6 +6,7 @@ import { boardEvents } from '../engine/logWindow.ts'
 import { levels, sides } from '../protocol.ts'
 import type { Side, View } from '../types.ts'
 import type { Match } from './model.ts'
+import { seedHistogram } from './histogram.ts'
 
 const soloDifficulties = [...levels, 'adaptive']
 const modes = {
@@ -14,6 +15,8 @@ const modes = {
 }
 const reasons = ['points', 'flatline', 'exhaustion', 'concession', 'mission', 'puzzle', 'alternate'] as const
 const heistReasons = ['project_scored', 'job_complete', 'bonus_secured', 'lockdown'] as const
+const readers = ['history', 'log', 'log_page'] as const
+const reuse = ['cached', 'incremental', 'cold'] as const
 const restores = ['cached', 'incremental', 'cold', 'fallback', 'invalid', 'error'] as const
 export type RestoreOutcome = (typeof restores)[number]
 const modeOf = (m: Match): keyof typeof modes =>
@@ -55,6 +58,20 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
   const restored = meter.createCounter('trace7_restores_total', {
     description: 'Live engine restore attempts, including exact cache hits and failed verification.',
   })
+  const reads = meter.createCounter('trace7_reconstruction_requests_total', {
+    description: 'Successful history and log reads by archive reuse.',
+  })
+  const steps = meter.createCounter('trace7_reconstruction_steps_total', {
+    description: 'Archive rows expanded for successful reads, including ancestors.',
+  })
+  const seconds = meter.createCounter('trace7_reconstruction_seconds_total', {
+    unit: 's', description: 'Wall time building history and logs, including database reads.',
+  })
+  for (const path of readers) for (const outcome of reuse) {
+    reads.add(0, { path, outcome })
+    steps.add(0, { path, outcome })
+    seconds.add(0, { path, outcome })
+  }
   const recovery = meter.createHistogram('trace7_restore_duration_seconds', {
     description: 'Successful live engine rebuilds including storage and any failed incremental attempt.', unit: 's',
     advice: { explicitBucketBoundaries: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15] },
@@ -75,13 +92,15 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
 
   // Export a baseline for sparse events. Prometheus increase() cannot see
   // the first win on a series that first appears with a value of one.
-  // Histograms stay empty until measured. Keep matchups separate from the
-  // difficulty and ending counters to avoid multiplying their cardinality.
+  // Keep matchups separate from difficulty and ending to bound cardinality.
   const factions = { corp: new Set<string>(), runner: new Set<string>() }
   for (const outcome of restores) restored.add(0, { outcome })
+  for (const path of ['incremental', 'cold', 'fallback']) seedHistogram(recovery, { path })
   for (const reason of heistReasons) endings.add(0, { mode: 'heist', reason })
   for (const c of Object.values(cards)) if (c.type === 'identity') factions[c.side].add(c.faction)
   for (const [mode, difficulties] of Object.entries(modes)) {
+    seedHistogram(duration, { mode })
+    seedHistogram(turns, { mode })
     started.add(0, { mode })
     rewinds.add(0, { mode })
     for (const reason of reasons) endings.add(0, { mode, reason })
@@ -102,6 +121,7 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
   for (const side of sides) {
     for (const difficulty of soloDifficulties) {
       errors.add(0, { difficulty, side })
+      seedHistogram(think, { difficulty, side })
       attempts.add(0, { difficulty, side })
     }
     for (let tier = side === 'corp' ? -1 : 0; tier <= 2; tier += 0.5)
@@ -142,6 +162,12 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
       firstResult(m, after)
     },
     rewound(m: Match) { rewinds.add(1, { mode: modeOf(m) }) },
+    reconstruction(path: typeof readers[number], outcome: typeof reuse[number], expanded: number, ms: number) {
+      const labels = { path, outcome }
+      reads.add(1, labels)
+      steps.add(expanded, labels)
+      seconds.add(ms / 1000, labels)
+    },
     restored(outcome: RestoreOutcome, ms: number) {
       restored.add(1, { outcome })
       if (outcome === 'incremental' || outcome === 'cold' || outcome === 'fallback')

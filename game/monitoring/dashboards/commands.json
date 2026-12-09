@@ -40,8 +40,8 @@
     {
       "id": 47,
       "type": "timeseries",
-      "title": "Operation p95 · 5m",
-      "description": "Handling time after leaving the queue. For a rewind, compare history, rewind and log. The highest finite bucket is 5 seconds here and 15 seconds for command kinds. Idle windows leave gaps.",
+      "title": "Operation p95 · 5m · 20+ samples",
+      "description": "Handling time after leaving the queue. Each operation needs 20 samples per window. For quieter operations, see the mean and slow counts below. Mixed releases use only shared bucket boundaries.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -55,7 +55,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, path) (rate(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m]))) >= 0",
+          "expr": "histogram_quantile(0.95,\n  sum by (le, path) (increase(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m] anchored))\n  and (count by (le, path) (increase(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m] anchored)) == ignoring (le) group_left count by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m] anchored)))\n) and (sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m] anchored)) >= 20)",
           "legendFormat": "{{path}}",
           "instant": false,
           "range": true
@@ -197,7 +197,7 @@
       "id": 48,
       "type": "timeseries",
       "title": "Samples by operation · 5m",
-      "description": "Estimated observations behind each p95. A single slow read can push p95 near the top of a broad bucket. New operations require a baseline scrape.",
+      "description": "Calls observed between scrapes in the last five minutes. The p95 chart leaves a gap below 20 calls. Activity before the first scrape can be missed.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -211,7 +211,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m])) > 0",
+          "expr": "sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[5m] anchored)) > 0",
           "legendFormat": "{{path}}",
           "instant": false,
           "range": true
@@ -354,7 +354,7 @@
       "id": 49,
       "type": "table",
       "title": "Operations over the selected range",
-      "description": "Sort by p95 to find slow operations. Compare the mean and sample count when traffic is sparse. Zoom in to recompute the whole table for a spike. The charts above always use five-minute windows.",
+      "description": "Zoom to recompute the table. The last two counts include calls strictly over each threshold. A call over 500 ms also counts toward the 250 ms total. The p95 column needs 20 samples per operation.",
       "datasource": {
         "uid": "trace7-prometheus",
         "type": "prometheus"
@@ -368,7 +368,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "label_replace((sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range])) > 0), \"stat\", \"Samples\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (path) (increase(trace7_websocket_operation_duration_seconds_sum{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range])) / (sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range])) > 0)), \"stat\", \"Mean\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95, sum by (le, path) (rate(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range]))) >= 0), \"stat\", \"p95\", \"__name__\", \".*\")",
+          "expr": "label_replace((sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored)) > 0), \"stat\", \"Samples\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (path) (increase(trace7_websocket_operation_duration_seconds_sum{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored)) / (sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored)) > 0)), \"stat\", \"Mean\", \"__name__\", \".*\")\nor\nlabel_replace((histogram_quantile(0.95,\n  sum by (le, path) (increase(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored))\n  and (count by (le, path) (increase(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored)) == ignoring (le) group_left count by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored)))\n) and (sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored)) >= 20)), \"stat\", \"p95\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored)) > 0) - sum by (path) (increase(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\",le=\"0.25\"}[$__range] anchored))), \"stat\", \"> 250 ms\", \"__name__\", \".*\")\nor\nlabel_replace(((sum by (path) (increase(trace7_websocket_operation_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\"}[$__range] anchored)) > 0) - sum by (path) (increase(trace7_websocket_operation_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",path=~\"${operation:regex}\",le=\"0.5\"}[$__range] anchored))), \"stat\", \"> 500 ms\", \"__name__\", \".*\")",
           "legendFormat": "",
           "instant": true,
           "range": false,
@@ -421,13 +421,45 @@
                 "value": 0
               }
             ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "> 250 ms"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "> 500 ms"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
           }
         ]
       },
       "options": {
         "sortBy": [
           {
-            "displayName": "p95",
+            "displayName": "> 250 ms",
             "desc": true
           }
         ]
@@ -443,6 +475,230 @@
           }
         }
       ]
+    },
+    {
+      "id": 52,
+      "type": "row",
+      "title": "History and log reconstruction · all operations",
+      "collapsed": true,
+      "panels": [
+        {
+          "id": 53,
+          "type": "timeseries",
+          "title": "Mean read time · 5m",
+          "description": "Average time per successful history or log read, grouped by cache outcome. Includes reads made by other commands. Compare with the number of steps rebuilt.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 21,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (path, outcome) (increase(trace7_reconstruction_seconds_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored))\n/ (sum by (path, outcome) (increase(trace7_reconstruction_requests_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) > 0)",
+              "legendFormat": "{{path}} · {{outcome}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 0,
+                "spanNulls": false,
+                "showPoints": "auto"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 54,
+          "type": "timeseries",
+          "title": "Steps rebuilt per read · 5m",
+          "description": "Average number of replay steps rebuilt per successful read. Cached reads can return many entries while rebuilding zero steps.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 21,
+            "w": 12,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "sum by (path, outcome) (increase(trace7_reconstruction_steps_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored))\n/ (sum by (path, outcome) (increase(trace7_reconstruction_requests_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)) > 0)",
+              "legendFormat": "{{path}} · {{outcome}}",
+              "instant": false,
+              "range": true
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "min": 0,
+              "custom": {
+                "lineWidth": 2,
+                "lineInterpolation": "linear",
+                "fillOpacity": 0,
+                "spanNulls": false,
+                "showPoints": "auto"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "placement": "bottom",
+              "displayMode": "list"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          }
+        },
+        {
+          "id": 55,
+          "type": "table",
+          "title": "History and log reads over the selected range",
+          "description": "Successful calls to the shared readers across all operations and viewers. Cached reads reuse existing steps. Incremental reads extend a cached prefix. Cold reads start from scratch. One command can trigger multiple reads.",
+          "datasource": {
+            "uid": "trace7-prometheus",
+            "type": "prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 30,
+            "w": 24,
+            "h": 9
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "expr": "label_join(\nlabel_replace((sum by (path, outcome) (increase(trace7_reconstruction_requests_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored)) > 0), \"stat\", \"Calls\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (path, outcome) (increase(trace7_reconstruction_seconds_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored))\n/ (sum by (path, outcome) (increase(trace7_reconstruction_requests_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored)) > 0)), \"stat\", \"Mean time\", \"__name__\", \".*\")\nor\nlabel_replace((sum by (path, outcome) (increase(trace7_reconstruction_steps_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored))\n/ (sum by (path, outcome) (increase(trace7_reconstruction_requests_total{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[$__range] anchored)) > 0)), \"stat\", \"Steps / call\", \"__name__\", \".*\"),\n\"cohort\", \" · \", \"path\", \"outcome\")",
+              "legendFormat": "",
+              "instant": true,
+              "range": false,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "decimals": 2,
+              "noValue": "—",
+              "custom": {
+                "align": "auto",
+                "minWidth": 90
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": "^cohort.*"
+                },
+                "properties": [
+                  {
+                    "id": "displayName",
+                    "value": "Reader · cache"
+                  },
+                  {
+                    "id": "custom.filterable",
+                    "value": true
+                  },
+                  {
+                    "id": "custom.minWidth",
+                    "value": 220
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Calls"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Steps / call"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "sortBy": [
+              {
+                "displayName": "Mean time",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "groupingToMatrix",
+              "options": {
+                "rowField": "cohort",
+                "columnField": "stat",
+                "valueField": "Value",
+                "emptyValue": "null"
+              }
+            }
+          ]
+        }
+      ],
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 24,
+        "h": 1
+      }
     },
     {
       "id": 50,
@@ -461,28 +717,28 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 21,
+            "y": 22,
             "w": 12,
             "h": 8
           },
           "targets": [
             {
               "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_queue_wait_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))",
               "legendFormat": "queue wait",
               "instant": false,
               "range": true
             },
             {
               "refId": "C",
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))",
               "legendFormat": "all commands",
               "instant": false,
               "range": true
             },
             {
               "refId": "B",
-              "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m]))) >= 0",
+              "expr": "histogram_quantile(0.95, sum by (le, kind) (rate(trace7_websocket_command_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored))) >= 0",
               "legendFormat": "{{kind}}",
               "instant": false,
               "range": true
@@ -620,14 +876,14 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 21,
+            "y": 22,
             "w": 12,
             "h": 8
           },
           "targets": [
             {
               "refId": "A",
-              "expr": "sum by (kind, outcome) (rate(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",outcome!=\"ok\"}[5m]))",
+              "expr": "sum by (kind, outcome) (rate(trace7_websocket_command_duration_seconds_count{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\",outcome!=\"ok\"}[5m] anchored)) > 0",
               "legendFormat": "{{kind}} · {{outcome}}",
               "instant": false,
               "range": true
@@ -678,7 +934,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 29,
+            "y": 30,
             "w": 12,
             "h": 9
           },
@@ -736,7 +992,7 @@
           },
           "gridPos": {
             "x": 12,
-            "y": 29,
+            "y": 30,
             "w": 12,
             "h": 9
           },
@@ -779,7 +1035,7 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 20,
+        "y": 21,
         "w": 24,
         "h": 1
       }
@@ -801,7 +1057,7 @@
           },
           "gridPos": {
             "x": 0,
-            "y": 22,
+            "y": 23,
             "w": 8,
             "h": 8
           },
@@ -851,14 +1107,14 @@
           },
           "gridPos": {
             "x": 8,
-            "y": 22,
+            "y": 23,
             "w": 8,
             "h": 8
           },
           "targets": [
             {
               "refId": "A",
-              "expr": "histogram_quantile(0.95, sum by (le, path) (rate(trace7_restore_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (le, path) (rate(trace7_restore_duration_seconds_bucket{job=\"trace7-game\",cluster=\"trace7-production\",service_version=~\"${build:regex}\"}[5m] anchored)))",
               "legendFormat": "{{path}}",
               "instant": false,
               "range": true
@@ -901,7 +1157,7 @@
           },
           "gridPos": {
             "x": 16,
-            "y": 22,
+            "y": 23,
             "w": 8,
             "h": 8
           },
@@ -989,13 +1245,13 @@
       ],
       "gridPos": {
         "x": 0,
-        "y": 21,
+        "y": 22,
         "w": 24,
         "h": 1
       }
     }
   ],
-  "description": "Release filters the whole dashboard. Operation filters the two latency charts and the table. Expand the queue and recovery sections to investigate work shared by several commands.",
+  "description": "Release filters the whole dashboard. Operation filters the first two charts and the operations table. Expand the other sections to investigate shared readers, queue delays and save recovery.",
   "templating": {
     "list": [
       {
