@@ -84,6 +84,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   madani: {
+    quickAbility: { mode: 'install', badge: msg('Install') },
     ai: { batchPrograms: true },
     turnLimits: [turnLimit('Hosted install')],
     responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, 0) }),

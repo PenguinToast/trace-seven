@@ -5,6 +5,10 @@ export function breakCost(quote: BreakQuote, count: number) {
   return {
     credits: count ? quote.boost + quote.price * batches : 0,
     clicks: (quote.clicks ?? 0) * batches,
+    ...(count && quote.counterBoost && { counterBoost: quote.counterBoost }),
+    ...(count && quote.breakCounter && {
+      breakCounter: { type: quote.breakCounter.type, count: quote.breakCounter.count * batches },
+    }),
   }
 }
 

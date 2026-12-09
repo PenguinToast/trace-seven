@@ -260,8 +260,19 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
         all.push(action('score', msg('Score {0}', cardName(p)), p, () => g.agenda(p, 'corp')))
     }
   for (const p of g.activeCards()) {
-    for (const a of def(p).abilities?.(g, p, side, phase) ?? [])
-      all.push({ id: p.id, card: p.uid, ...a, [sourcePiece]: p })
+    const d = def(p)
+    for (const a of d.abilities?.(g, p, side, phase) ?? []) {
+      const option = { id: p.id, card: p.uid, ...a, [sourcePiece]: p }
+      if (d.quickAbility && d.quickAbility.mode === a.abilityMode) {
+        const { mode, badge, ...quick } = d.quickAbility
+        option.quickAbility = quick
+        if (badge) {
+          option.pickVerb = english(badge)
+          option.pickVerbMessage = badge
+        }
+      }
+      all.push(option)
+    }
   }
   if (side === 'runner') {
     const encounter = phase === 'encounter-ice'

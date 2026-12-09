@@ -1,6 +1,6 @@
 import { english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
 import { titleMessage } from '../cards/names.ts'
-import type { Action, BreakQuote, Face, View } from '../../types.ts'
+import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
 import { abilityMessage, corpShortcut, isCardPick } from './board.ts'
 import { isTrashPick, pickVerbMessage } from './choiceLabels.ts'
@@ -29,6 +29,8 @@ type Intent = {
   alternatives?: boolean
   partial?: boolean
   trash?: boolean
+  repeat?: boolean
+  spend?: CounterCost
   clicks?: number
 }
 
@@ -63,6 +65,15 @@ function menuIntent(plays: readonly Action[], scored?: boolean): Intent {
     ...describe(count > 2 ? msg('Show {0} plays', count)
       : joinMessages([msg('Review'), joinMessages(choices.map(c => c.message), ' / ')])),
   }
+}
+
+// A sole legal option may still trash a card or expose a hand. Only the
+// printed ability can opt in, and a lesson cannot hide competing modes.
+export function quickAbility(v: View, a: Action) {
+  if (!a.quickAbility || a.kind !== 'ability' || !a.card || a.secondary || a.playWarning || a.breakQuote || a.runTargets?.length === 0 ||
+      (!v.window && v.phase !== 'action') || !v.actions.includes(a) ||
+      v.actions.some(o => o.card === a.card && o !== a)) return
+  return a.quickAbility
 }
 
 // The badge, preview, keyboard label and click handler share one decision.
@@ -102,7 +113,11 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
 
   // Selected subroutines take precedence. Never fall through to Break all.
   if (picked && sources) {
-    const matching = sources.filter(a => a.card === f.uid)
+    const options = sources.filter(a => a.card === f.uid)
+    // A power counter is the only automatic payment on Revolver. The
+    // separate trash button always names its cost in the encounter panel.
+    const paid = options.find(a => a.breakQuote.breakCounter)
+    const matching = paid ? [paid] : options
     const badge = msg('Break {0}', picked)
     if (matching.length > 1) return {
       badge: english(badge), badgeMessage: badge, ...describe(msg('Choose how to break the selected subroutines')),
@@ -110,6 +125,8 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     if (matching.length === 1) {
       const a = matching[0]
       const cost = breakPrice(a.breakQuote, picked)
+      if (a.abilityMode === 'trash' || cost.key === 'Trash')
+        return { badgeMessage: badge, ...describe(msg('Review break options')), trash: true }
       return shortcut(a, joinMessages([badge, cost]), msg('{0} · {1} · Selected subroutines only', badge, cost),
         { partial: true, trash: cost.key === 'Trash', alternatives: quick })
     }
@@ -143,6 +160,8 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
       { clicks: clicks && clicks > 1 ? clicks : undefined })
   }
   if (only?.kind === 'ability') {
+    const direct = !taught && !picked && quickAbility(v, only)
+    if (direct) return shortcut(only, abilityMessage(only), actionMessage(only), { ...direct, clicks: only.clickCost })
     // Scored abilities without counters can forfeit or return the agenda.
     if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only), msg('{0} · Spend 1 agenda counter', actionMessage(only)))
     // A lesson can hide competing abilities. Check this copy's complete

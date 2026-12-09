@@ -21,7 +21,8 @@ import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeadi
 import { TriggerQueue } from './TriggerQueue.tsx'
 import { IdentitySignature } from './IdentitySignature.tsx'
 import { identityName } from '../cards/names.ts'
-import { cardLocations, zoneLabel } from './choiceLabels.ts'
+import { cardLocations, rigCopies, zoneLabel } from './choiceLabels.ts'
+import { quickAbility } from './cardIntent.ts'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
@@ -163,12 +164,16 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const labels = commandLabels(v, list, chosen, controls.board.editInstall, language)
-  const fullBreaks = !guide && !advice && !chosen && !selecting && controls.board.quick
-    ? [...menu.cards.keys()].filter(a => a.dynamic === 'auto-pump-and-break') : []
+  const quickActions = !guide && !advice && !chosen && !selecting && controls.board.quick && v.run
+    ? [...menu.cards.keys()] : []
+  const fullBreaks = quickActions.filter(a => a.dynamic === 'auto-pump-and-break')
+  const runAbilities = quickActions.filter(a =>
+    (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
+  const copies = runAbilities.length ? rigCopies(v.rig) : undefined
   const windowAction = !guide && !advice && !picker && opportunity?.source &&
-    !fullBreaks.some(a => a.card === opportunity.source?.card) && opportunity.source
+    !fullBreaks.some(a => a.card === opportunity.source?.card) && !runAbilities.includes(opportunity.source) && opportunity.source
   const source = windowAction && menu.cards.get(windowAction)
-  const windowTools = !guide && !advice && !picker && opportunity?.tools
+  const windowTools = !guide && !advice && !picker && opportunity?.tools?.filter(f => !runAbilities.some(a => a.card === f.uid))
   const reviewAtIce = chosen && priority && list.length > 0 && encountered?.rezzed && chosen.uid !== encountered.uid
   const nextTool = breaks.picked.length ? (breaks.sources.length === 1 ? breaks.sources[0] : undefined)
     : windowAction || (attention?.pickVerb || attention?.dynamic === 'auto-pump-and-break' ? attention : undefined)
@@ -472,7 +477,25 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <span>{richText(language.label(windowAction))}</span>
           </button>
         )}
-        {windowTools && (
+        {!!runAbilities.length && <div className="windowTools">
+          {runAbilities.map(a => {
+            const face = menu.cards.get(a)!
+            const copy = copies?.get(face.uid)
+            const name = title(face) + (copy ? ' #' + copy : '')
+            return (
+              <button className="runAbility" key={face.uid} disabled={disabled} data-run-ability={face.uid}
+                data-preview={faceArt(face)} {...preview.link(undefined, face.uid)}
+                onClick={e => {
+                  if (e.detail > 1 && !e.currentTarget.dataset.repeat) return
+                  if (a.quickAbility?.repeat) e.currentTarget.dataset.repeat = 'true'
+                  pressed(a.key)
+                }}>
+                <b>{name}</b> · {richText(language.label(a))}
+              </button>
+            )
+          })}
+        </div>}
+        {windowTools && windowTools.length > 0 && (
           <div className="windowTools" role="group" aria-label={t('Review available abilities')}>
             {windowTools.map(tool => (
               <button key={tool.uid} disabled={disabled} data-preview={faceArt(tool)} {...preview.link(undefined, tool.uid)}
@@ -482,7 +505,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             ))}
           </div>
         )}
-        {pointer && !rez && !source && !fullBreaks.length && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {pointer && !rez && !source && !fullBreaks.length && !runAbilities.length && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
           </p>

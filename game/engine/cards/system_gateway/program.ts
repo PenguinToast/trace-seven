@@ -37,6 +37,7 @@ const tranquilizer = { growth: 1, derezAt: 3 }
 
 export const programCards: Record<string, Definition> = {
   botulus: {
+    counterBreak: botulus,
     ai: { discount: botulus, virus: { growth: 1 } },
     ...virusCard(),
     hostIce: true,
@@ -61,6 +62,7 @@ export const programCards: Record<string, Definition> = {
     }, undefined, { additionalCost: true }),
   },
   leech: {
+    quickAbility: { repeat: true, spend: { type: leech.counter, count: leech.cost } },
     ai: { discount: leech },
     smartStop: runnerTiming.canAffectIce,
     iceRemoval: (g, p) => ({ reduction: p.counters.virus || 0 }),

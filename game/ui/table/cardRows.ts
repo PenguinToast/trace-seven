@@ -1,3 +1,4 @@
+import { rigLandings } from './rigDrag.ts'
 import { glide, type Glide } from './glide.ts'
 import { cancelCardFlip } from './motionElements.ts'
 
@@ -60,11 +61,19 @@ export class CardRows {
 
     for (const [id, old] of this.slots) {
       const slot = next.get(id)
+      const landing = slot && rigLandings.get(slot.piece)
+      if (slot && landing) rigLandings.delete(slot.piece)
       // Servers have their own layout motion. A resize or rewind
       // shouldn't send the row back across the mat either.
       if (!animate || height !== this.height || !slot || slot.row !== old.row || !slot.row.matches('.hand, .rig') ||
           slot.piece !== old.piece || slot.viewport !== old.viewport) {
         old.glide?.move.cancel()
+        continue
+      }
+      if (landing) {
+        const end = slot.piece.getBoundingClientRect()
+        slot.glide = glide(slot.piece, old.glide, landing.x - end.x + (landing.width - end.width) / 2,
+          landing.y - end.y + (landing.height - end.height) / 2, undefined, landing.height / end.height)
         continue
       }
       const shift = scrolls.get(slot.row)! - this.scrolls.get(slot.row)!

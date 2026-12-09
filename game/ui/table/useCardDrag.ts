@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, type MouseEvent, type PointerEvent as Start } from 'react'
+import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent as Start } from 'react'
 import { flushSync } from 'react-dom'
 import type { BoardControls } from './useTableControls.ts'
 import { rememberBoard } from './focus.ts'
+import { rigDrag, rigKeys } from './rigDrag.ts'
 import './drag.css'
 
 // A plain mouse wheel can browse a wide row on a fixed mat. Keep native
@@ -100,36 +101,41 @@ export function useCardDrag(controls: BoardControls) {
     consumed.current = false
     const target = e.target as HTMLElement
     press.current = { start: e.nativeEvent, button: target.closest('button') }
-    const origin = target.closest<HTMLElement>('.face[data-draggable]')
-    if (!origin || disabled || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return
+    const origin = target.closest<HTMLElement>('.face')
+    if (!origin || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return
+    const reorder = rigDrag(origin, controls.orderRig)
+    const playable = !disabled && origin.hasAttribute('data-draggable')
+    if (!reorder && !playable) return
     const uid = origin.dataset.uid!
     const face = v[v.side].hand.find(f => f.uid === uid) ?? v.rig.find(f => f.uid === uid)
     const art = origin.querySelector<HTMLImageElement>('img.cardart')
-    if (!face || !art) return
+    if (!face || (!art && !reorder)) return
     const mat = e.currentTarget, start = e.nativeEvent
     const touch = start.pointerType === 'touch'
     const threshold = dragThreshold(start)
     const handFits = touch && origin.closest('.hand:not([data-more-left], [data-more-right])')
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
-    let image: HTMLImageElement | undefined, over: HTMLElement | undefined
+    let image: HTMLElement | undefined, over: HTMLElement | undefined
     let restore: (() => void) | undefined
-    let point = start, frame = 0
+    let point = start, frame = 0, sorting = false
     function aim(p: PointerEvent) {
-      const hit = document.elementFromPoint(p.clientX, p.clientY)?.closest<HTMLElement>('[data-drop]')
+      sorting = !!reorder?.aim(p)
+      const hit = playable && !sorting && document.elementFromPoint(p.clientX, p.clientY)?.closest<HTMLElement>('[data-drop]')
       const target = hit && mat.contains(hit) ? hit : undefined
+      image?.toggleAttribute('data-valid', !!target || !!sorting)
       if (target === over) return
       over?.classList.remove('dragOver')
       over = target
       over?.classList.add('dragOver')
-      image?.toggleAttribute('data-valid', !!over)
       const site = over?.closest<HTMLElement>('.site')
       if (site) preview.show({ currentTarget: site })
       else preview.clear()
     }
     function track() {
       const row = siteRow.current
-      const zone = row?.querySelector('[data-drop]') ? row : mat.querySelector<HTMLElement>('.rig')
+      const rig = mat.querySelector<HTMLElement>('.rig')
+      const zone = row?.querySelector('[data-drop]') && (!reorder || point.clientY < rig!.getBoundingClientRect().top) ? row : rig
       const across = zone?.querySelector('.sites [data-drop], [data-rig-host]') && pan(zone, point, true)
       const vertical = pan(mat, point, false, zone?.getBoundingClientRect()) || (zone && pan(zone, point, false))
       aim(point)
@@ -141,11 +147,12 @@ export function useCardDrag(controls: BoardControls) {
       if (!image) return
       cancelAnimationFrame(frame)
       image.remove()
+      reorder?.clear()
       delete origin!.dataset.dragging
       over?.classList.remove('dragOver')
       preview.clear()
       if (mat.hasPointerCapture(start.pointerId)) mat.releasePointerCapture(start.pointerId)
-      setDrag('')
+      if (playable) setDrag('')
     }
     // Only a canceled drag should return from an edge pan. A drop or
     // a new decision owns its own framing.
@@ -164,26 +171,30 @@ export function useCardDrag(controls: BoardControls) {
         if (touch) {
           // A sideways swipe is never a tap. In a fitted hand, let it
           // turn into a drag once the finger actually moves up.
-          if (handFits) {
+          if (reorder) {
+            // Leave vertical swipes to the mat. Once a sideways drag starts
+            // it can cross rows. Run cards also keep their upward gesture.
+            if ((!playable || dy > 0) && Math.abs(dy) > Math.abs(dx)) return finish()
+          } else if (handFits) {
             if (dy >= threshold) return finish()
             if (dy > -threshold) return
           } else if (-dy <= Math.abs(dx)) return finish()
         }
         restore = rememberBoard(mat.closest<HTMLElement>('.table')!)
         mat.setPointerCapture(p.pointerId)
-        image = new Image()
-        image.className = 'dragFace ' + v.side
-        image.alt = ''
-        image.src = art.src
-        image.style.width = Math.min(80, art.clientWidth) + 'px'
+        image = (art ?? origin.querySelector('.cardback')!).cloneNode(true) as HTMLElement
+        image.classList.remove('cardart')
+        image.classList.add('dragFace', reorder ? 'runner' : v.side)
+        image.setAttribute('aria-hidden', 'true')
+        image.style.width = Math.min(80, art?.clientWidth ?? origin.clientWidth) + 'px'
         document.body.append(image)
         origin.dataset.dragging = ''
         // Publish legal targets before hit testing even a single fast move.
-        flushSync(() => setDrag(uid))
+        if (playable) flushSync(() => setDrag(uid))
       }
       point = p
-      const offset = touch ? 28 : 12
-      image.style.transform = `translate(${p.clientX}px, ${p.clientY + offset}px) translateX(-50%)`
+      const lift = reorder ? `translate(-50%, -${touch ? 92 : 70}%) rotate(-4deg)` : `translate(-50%, ${touch ? 28 : 12}px)`
+      image.style.transform = `translate(${p.clientX}px, ${p.clientY}px) ${lift}`
       if (!frame) frame = requestAnimationFrame(track)
     }, options)
     window.addEventListener('pointerup', p => {
@@ -193,7 +204,12 @@ export function useCardDrag(controls: BoardControls) {
       // dropping outside it must never spend a click.
       aim(p)
       const a = actions.find(a => a.card === uid && a.key === over?.dataset.drop)
-      if (!a) return cancel()
+      if (!a) {
+        if (!sorting || !reorder) return cancel()
+        const box = image.getBoundingClientRect()
+        finish()
+        return reorder.drop(box)
+      }
       const iceHost = over?.dataset.iceHost
       const rigHost = over?.dataset.rigHost
       const box = image.getBoundingClientRect()
@@ -240,5 +256,5 @@ export function useCardDrag(controls: BoardControls) {
       e.stopPropagation()
     }
   }
-  return { ref, onPointerDown, onPointerMove, onClickCapture }
+  return { ref, onPointerDown, onPointerMove, onClickCapture, onKeyDown: (e: KeyboardEvent) => rigKeys(e, controls.orderRig) }
 }

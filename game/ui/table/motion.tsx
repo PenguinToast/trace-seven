@@ -1,3 +1,4 @@
+import type { RigOrder } from './rigOrder.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { duration } from '../animationSpeed.ts'
 import { stopBoardAnimations } from './motionLifecycle.ts'
@@ -35,7 +36,7 @@ import { holdGlides } from './glide.ts'
 
 // A click and its resulting frame arrive separately. Preserve the originating
 // card rectangle across both steps so installs can fly from their actual seat.
-export function useTableMotion(snap: Snapshot, review: Review | undefined, stackCopies: boolean) {
+export function useTableMotion(snap: Snapshot, review: Review | undefined, stackCopies: boolean, groupRig: boolean, rigOrder: RigOrder) {
   const cardArt = useCardArt()
   const table = useRef<HTMLDivElement>(null)
   const { view: v, brief: b } = snap
@@ -48,6 +49,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   // A final payout can remove its own source before the balance renders.
   const origins = useRef(positions.current)
   const [rows] = useState(() => new CardRows())
+  const previousOrder = useRef(rigOrder)
   const timeline = [b.id, b.branch, snap.admin ? 'admin' : snap.perspective, v.side, playback?.segment ?? (review ? 'final' : 'live')].join('/')
   const branch = useRef(timeline)
   const damage = useDamageCue()
@@ -175,7 +177,10 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       table.current!.querySelector('.hand')?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
     const run = runs.prepare(p, v, events, { damage: !!hits.length, scoring: !!awards.length })
-    if (v.run && (rewound || v === p || run.follow)) {
+    // Keep the dropped card in view, even if the attacked ice is offscreen.
+    const rearranged = previousOrder.current !== rigOrder && v === p
+    previousOrder.current = rigOrder
+    if (v.run && !rearranged && (rewound || v === p || run.follow)) {
       const target = runTarget()
       // Lessons frame the run and next control in one pan, after scripted replies.
       if (target && !target.closest('[data-lesson]')) {
@@ -330,7 +335,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       movements.forEach(move => move.cancel())
       landings.forEach(stop => stop())
     }
-  }, [v, timeline, stackCopies])
+  }, [v, timeline, stackCopies, groupRig, rigOrder])
 
   useIceMotion(v, timeline)
   return { table, timeline, rememberPlay, counters, origins, plays, impact: damage.impact }

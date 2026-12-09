@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { copyKey, groupByFirst, remoteGroups } from '../../ui/table/duplicateGroups.ts'
+import { moveStack, rigSections, type RigOrder } from '../../ui/table/rigOrder.ts'
+import { copyKey, copyGroups, groupByFirst, remoteGroups } from '../../ui/table/duplicateGroups.ts'
 import { fixture, put, rez } from '../rulings/rigCases.ts'
 
 test('Only exposed matching remotes group, with the same neighbors from both seats', () => {
@@ -49,4 +50,31 @@ test('Grouping keeps the individual rig targets, excluding hosts, hidden faces a
   assert.equal(copyKey({ ...f, facedown: true }), undefined)
   assert.equal(copyKey({ uid: f.uid }), undefined)
   assert.notEqual(copyKey({ ...f, face: 1 }), copyKey(f))
+})
+
+test('Local layouts preserve copy identity, separate modes and never reveal facedown types', () => {
+  const rig = [
+    { id: 'leech', uid: 'support' },
+    { id: 'daily_casts', uid: 'cash1' },
+    { id: 'cleaver', uid: 'breaker' },
+    { id: 'daily_casts', uid: 'cash2' },
+    { id: 'hantu', uid: 'known', facedown: true },
+    { uid: 'unknown' },
+  ]
+  const ids = (grouped: boolean, order: RigOrder) =>
+    rigSections(rig, grouped, order).map(([type, cards]) => [type, cards.map(f => f.uid)])
+  assert.deepEqual(ids(true, {}), [
+    ['program', ['breaker', 'support']], ['resource', ['cash1', 'cash2']], ['facedown', ['known', 'unknown']],
+  ])
+  const stacks = copyGroups(rig, copyKey).map(stack => stack.map(f => f.uid))
+  const all = moveStack(stacks, 1, 0)!
+  const order = { all, program: ['support', 'removed', 'breaker'] }
+  assert.deepEqual(ids(false, order), [['all', ['cash1', 'cash2', 'support', 'breaker', 'known', 'unknown']]])
+  assert.deepEqual(ids(true, order)[0], ['program', ['support', 'breaker']])
+  assert.deepEqual(moveStack(stacks, 0, 3), ['cash1', 'cash2', 'breaker', 'support', 'known', 'unknown'])
+  assert.equal(moveStack(stacks, 1, 2), undefined)
+  assert.equal(moveStack(stacks, 0, -1), undefined)
+  rig.push({ id: 'carmen', uid: 'new' })
+  assert.deepEqual(ids(true, order)[0], ['program', ['support', 'breaker', 'new']])
+  assert.deepEqual(rig.map(f => f.uid), ['support', 'cash1', 'breaker', 'cash2', 'known', 'unknown', 'new'])
 })

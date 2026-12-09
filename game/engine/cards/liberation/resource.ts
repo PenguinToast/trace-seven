@@ -132,6 +132,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   beatriz_friere_gonzalez: {
+    quickAbility: { badge: msg('Run HQ') },
     ai: { alternateAccess: hqAccess },
     breachPreview: hqAccess,
     accessBonus: (g, p, { success, server }) =>

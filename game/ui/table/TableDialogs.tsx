@@ -105,13 +105,17 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
   const { snap, command } = match
   const { brief: b } = snap
   const { v, open, quick, pressed } = controls.board
-  const { setAdvice, setQuick, setStackCopies } = controls.options
-  const stacking = (
+  const { setAdvice, setQuick, setStackCopies, setGroupRig } = controls.options
+  const stacking = <>
+    <label>
+      <input type="checkbox" checked={controls.board.groupRig} onChange={e => setGroupRig(e.target.checked)} />
+      {t('Group Runner cards by type')}
+    </label>
     <label>
       <input type="checkbox" checked={controls.board.stackCopies} onChange={e => setStackCopies(e.target.checked)} />
       {t('Stack matching rig cards and undefended faceup remotes')}
     </label>
-  )
+  </>
   const { tutorial, setTutorial, coaching, scripted } = controls.lesson
   const navigation = controls.popup === 'menu' && match.navigation
   const close = () => open('')
