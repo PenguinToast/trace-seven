@@ -13,6 +13,8 @@ import { slots } from './shortcuts.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 import { rigCopies } from './choiceLabels.ts'
 import { breakPrice, fullBreakPrice } from './presentation.ts'
+import { quotedPayment, splitPrice, totalPrice } from './breakPayment.ts'
+import { Amount, SplitPrice, TotalPrice } from './BreakPayment.tsx'
 import './subroutines.css'
 
 type Offer = Action & { breakQuote: BreakQuote }
@@ -156,15 +158,23 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
   const verb = n ? translate(msg('Break {0}', n)) : t('Break all')
   const multi = actions.length > 1
   const copies = rigCopies(controls.v.rig)
-  return (
+  const payments = actions.map(a => quotedPayment(a, n))
+  const sharedKey = multi && payments.some(Boolean)
+  return <>
+    {sharedKey && <div className="breakKey">
+      {!n && <b>{verb}</b>}<span>↑ {t('Strength')} + {t('Break')}</span>
+    </div>}
     <div className={'breakOffers' + (multi ? ' multi' : '')} aria-live="polite">
-      {actions.map(a => {
+      {actions.map((a, i) => {
         const q = n ? a.breakQuote : undefined
         const copy = copies.get(a.card!)
         const name = card(cards[a.id!]).title + (copy ? ' #' + copy : '')
-        const cost = q ? breakPrice(q, n) : fullBreakPrice(a)
+        const payment = payments[i]
+        const mixed = payment && (typeof payment.boost !== 'number' || typeof payment.breaks !== 'number')
+        const counters = q ? breakCost(q, n).breakCounter : a.breakCounter
+        const cost = payment ? totalPrice(payment) : q ? breakPrice(q, n) : fullBreakPrice(a)
         const price = cost && translate(cost)
-        const math = q?.boost && !q.breakCounter ? translate(msg('{0}₡ boost + {1}₡ break', q.boost, breakCost(q, n).credits - q.boost)) : undefined
+        const math = payment && text(translate(splitPrice(payment)))
         return (
           <button
             key={a.key}
@@ -172,10 +182,11 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
             disabled={disabled}
             {...keyboard.button(n && !multi ? 'break' : undefined)}
             data-full-break={n ? undefined : a.card}
+            data-extra-cost={!!(q?.price && q.otherCostMessage) || undefined}
             data-trash={cost?.key === 'Trash' || a.abilityMode === 'trash' || undefined}
             aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
-            title={math && text(math)}
-            aria-description={math && text(math)}
+            title={math}
+            aria-description={math}
             {...controls.preview.link(undefined, a.card)}
             onClick={e => {
               if (e.detail >= 2) return
@@ -184,14 +195,19 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
             }}
           >
             <span className="breakLabel">
-              {(!multi || !n) && <b>{verb}</b>}
+              {(!multi || (!n && !sharedKey)) && <b>{verb}</b>}
               <span>{name}</span>
             </span>
-            <strong>{price}</strong>
-            {math && !multi && <span className="breakMath">{math}</span>}
+            <strong className={multi && mixed ? 'boostFirst' : undefined}>
+              {payment ? <TotalPrice payment={payment} /> : multi && counters && !a.creditCost
+                ? <Amount value={counters} /> : price}
+            </strong>
+            {payment && (!multi || !mixed) && <span className={multi ? 'breakMath boostFirst' : 'breakMath'}>
+              {multi ? <><Amount value={payment.boost} /> + <Amount value={payment.breaks} /></> : <SplitPrice payment={payment} />}
+            </span>}
           </button>
         )
       })}
     </div>
-  )
+  </>
 }

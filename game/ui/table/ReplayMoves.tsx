@@ -16,6 +16,10 @@ import { capitalize } from './presentation.ts'
 import { agendaPointMessage, isAward } from './agendaFeedback.ts'
 import type { ReplayFile } from './replayFile.ts'
 import { ReplayDownloads } from './replayExport.tsx'
+import { replayBreak, type BreakCaption } from './replayBreak.ts'
+import { Amount, SplitPrice, TotalPrice } from './BreakPayment.tsx'
+import type { References } from './boardReferences.ts'
+import { LessonContent } from './LessonText.tsx'
 
 function moveLabel(before: View, view: View, recorded: Message): Message {
   const events = boardEvents(before, view)
@@ -64,7 +68,8 @@ export function replayMove(tape: Tape, index: number, puzzle = false) {
     : typeof seat === 'object' && (seat.key === 'corp' || seat.key === 'corp decision') ? 'corp'
     : typeof seat === 'object' && (seat.key === 'runner' || seat.key === 'runner decision') ? 'runner'
     : before.decision
-  const message = !actor ? msg(puzzle ? 'Starting position' : 'Opening deal')
+  const broken = before && fact?.kind === 'break' ? replayBreak(fact, before, view) : undefined
+  const message = broken ? broken.message : !actor ? msg(puzzle ? 'Starting position' : 'Opening deal')
     : fact && fact.kind !== 'private' ? moveMessage(fact)
     : !fact && recorded.key === '@legacy' && (tape.perspective === actor || tape.perspective === 'omni') ? recorded
     : moveLabel(before, view, recorded)
@@ -72,7 +77,29 @@ export function replayMove(tape: Tape, index: number, puzzle = false) {
   const groupMessage = puzzle ? msg('Puzzle') : !turn ? msg('Setup') : msg('Turn {0}', turn)
   const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)
   const change = score ? view[score].points - before[score].points : 0
-  return { index, group: english(groupMessage), groupMessage, actor, message, score, change }
+  return { index, group: english(groupMessage), groupMessage, actor, message, score, change, receipt: broken?.receipt }
+}
+
+export function ReplayBreak({ receipt, references }: {
+  receipt: BreakCaption
+  references?: References
+}) {
+  const { parts, translate } = useLanguage()
+  return <span className="replayBreak">
+    <span className="replayBreakCards" title={translate(receipt.names)}>
+      {references ? <LessonContent references={references}>{parts(receipt.names)}</LessonContent> : translate(receipt.names)}
+      {'payment' in receipt && <> · <span className="replayBreakTotal"><TotalPrice payment={receipt.payment} /></span></>}
+    </span>
+    <span className="replayBreakMath">{'payment' in receipt
+      ? <><SplitPrice payment={receipt.payment} /> {receipt.indices}</>
+      : <>{translate(receipt.action)}{receipt.counters.map((c, i) => <span key={i}> · <Amount value={c} /></span>)}
+        {receipt.flip && <> · {references
+          ? <span className="replayFlip" role="img" title={translate(receipt.flip)} aria-label={translate(receipt.flip)}>
+            <Glyph name="swap" /><span>{translate(msg('Flip'))}</span> ×1</span>
+          : translate(receipt.flip)}</>}
+      </>}
+    </span>
+  </span>
 }
 
 export function ReplayMoves({ moves, index, seek, close, file }: {
@@ -122,7 +149,7 @@ export function ReplayMoves({ moves, index, seek, close, file }: {
             <span>{m.index}</span>
             <span>
               {m.actor && <small className={m.actor}>{points && groups.size > 1 && translate(m.groupMessage) + ' · '}{t(sideName(m.actor))}</small>}
-              {richText(replayCaption(m, language))}
+              {m.receipt ? <ReplayBreak receipt={m.receipt} /> : richText(replayCaption(m, language))}
             </span>
             {m.score && <small className={m.score} aria-label={t(sideName(m.score)) + ' ' + translate(agendaPointMessage(m.change))}>
               {m.change > 0 ? '+' : '−'}{Math.abs(m.change)} <Glyph name="points" />

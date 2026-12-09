@@ -45,6 +45,32 @@
   color: #f0f6f4;
   overflow-wrap: anywhere;
 }
+.replayBreakCards, .replayBreakMath { display: block; line-height: 1.2; }
+.replayBreakTotal { color: #ffda8e; white-space: nowrap; }
+.replayBreakMath { color: #c5dfe0; }
+.replayFlip svg { display: none; }
+.replayMove .replayBreakCards { display: flex; align-items: baseline; white-space: pre; }
+.replayMove .replayBreakCards .boardRef {
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.replayMove:has(.replayBreak) { container-type: inline-size; }
+@container (max-width: 290px) {
+  .replayFlip svg { display: inline-block; width: 1em; height: 1em; vertical-align: -.1em; }
+  .replayFlip > span { display: none; }
+}
+@container (max-width: 260px) {
+  .replayMove .replayBreak { font: 1em/1.2 cond, sans-serif; }
+}
+@container (max-width: 230px) {
+  .replayMove .replayBreakMath:lang(ja) { font-size: .9em; }
+}
+@container (max-width: 205px) {
+  .replayMove .replayBreakMath { font-size: .92em; }
+  .replayMove .replayBreakMath:lang(ja) { font-size: .82em; }
+}
 .replayTrack { position: relative; }
 .replayTrack > div {
   position: absolute;
@@ -164,6 +190,7 @@ dialog[open] > div:has(> .replayMoves),
     grid-template-areas: 'turn move' 'track track' 'transport transport' 'moves tools';
   }
   .replayCaption { display: contents; }
+  .replayCaption .bare svg { display: none; }
   .replayCaption small { grid-area: turn; align-self: center; letter-spacing: 0; }
   .replayCaption small span { display: block; }
   .replayCaption small span::before { content: none; }
@@ -180,7 +207,10 @@ dialog[open] > div:has(> .replayMoves),
 }
 @media (max-width: 359px) {
   [data-playback] .scrub { grid-template-columns: 3.8em minmax(0, 1fr); }
-  .replayCaption .bare svg { display: none; }
+  .table[data-playback] .scrub:has(.shareReplay, .reportJump) { grid-template-columns: 3.8em minmax(0, 1fr) 34px; }
+}
+@media (orientation: landscape) and (max-width: 679px) {
+  .replayCaption:has(.shareReplay, .reportJump) .bare svg { display: none; }
 }
 @media (max-width: 679px) and (orientation: portrait), (max-width: 499px), (max-height: 510px) {
   [data-playback] .desk:has(.task:not([hidden])) .tape { display: none; }

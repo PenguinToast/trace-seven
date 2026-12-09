@@ -14,11 +14,11 @@ export function Perspectives({ value, choose, disabled, bothSides = true }: {
     {(['corp', 'runner', 'omni'] as const).map(view => {
       const both = view === 'omni'
       if (both && !bothSides) return null
-      const name = both ? 'Both' : sideName(view)
+      const name = t(both ? 'Both' : sideName(view))
       return <button key={view} className={view} disabled={disabled} aria-pressed={value === view}
-        aria-label={both ? t('Both sides') : t(name + ' view')}
-        title={both ? t('Show both hands and deck order') : t('See what the ' + name + ' can see')}
-        onClick={() => { if (view !== value) choose(view) }}>{t(name)}</button>
+        aria-label={both ? t('Both sides') : t('{0} view', { 0: name })}
+        title={both ? t('Show both hands and deck order') : t('See what the {0} can see', { 0: name })}
+        onClick={() => { if (view !== value) choose(view) }}>{name}</button>
     })}
   </div>
 }
