@@ -125,8 +125,8 @@ RUN bun test --no-env-file --no-install --isolate --timeout 30000 ./tests/server
     ./tests/server/fundingRecovery.test.ts ./tests/server/decisionOrder.test.ts \
     ./tests/server/obligations.test.ts ./tests/server/continuations.test.ts ./tests/server/frozenPositions.test.ts \
     ./tests/server/tracing.test.ts
-# The network test opens compressed replies with the browser's replay decoder.
-COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts ./ui/table/
+# Integration clients decode recordings and compute the browser's scorecard.
+COPY --link game/ui/table/replayFile.ts game/ui/table/importReplay.ts game/ui/table/matchStats.ts ./ui/table/
 # Keep Node and npm ws private to the integration clients.
 COPY --link --from=base /usr/local/bin/node ./tests/server/node
 COPY --link --from=dependencies /srv/netrunner/game/node_modules/ws/ ./tests/server/node_modules/ws/
