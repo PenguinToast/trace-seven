@@ -321,7 +321,14 @@ async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, w
   const following = op === 'spectatorLog' ? connection.following : undefined
   const adminWatch = op === 'adminLog' ? connection.adminWatch : undefined
   const reply = await archive.run({ op, wire, player: { ...identity, following, adminWatch } })
-  if (identity !== auth.socket(ws)) return 'disconnected'
+  const connected = identity === auth.socket(ws)
+  // Keep server failures visible even when the requester has gone away.
+  if (reply.status === 'error') {
+    annotateCommand({ error_type: reply.kind })
+    if (connected) send(ws, { id, error: 'Could not apply this decision. Reopen the saved board.' })
+    return 'error'
+  }
+  if (!connected) return 'disconnected'
   switch (reply.status) {
     case 'session':
       ws.close(4001, 'Session changed')
@@ -332,10 +339,6 @@ async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, w
       throw new Invalid('Admin access required.')
     case 'invalid':
       throw new Invalid(reply.reason)
-    case 'error':
-      annotateCommand({ error_type: reply.kind })
-      send(ws, { id, error: 'Could not apply this decision. Reopen the saved board.' })
-      return 'error'
     case 'ok':
       // Live fanout can revoke a subscription while reconstruction runs.
       if (op === 'spectatorLog') check(following === connection.following, 'Open the live board first')

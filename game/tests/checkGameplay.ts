@@ -4,7 +4,8 @@ import ts from 'typescript'
 // log. Also check the contents of the messages and the projection boundaries.
 // A string smuggled into msg() after interpolation still type-checks.
 export function checkGameplay(path: string, file: ts.SourceFile, problems: string[], keys: Map<string, string>) {
-  const producer = path === 'engine.ts' || path.startsWith('engine/') || path.startsWith('heist/') || path === 'server/history.ts'
+  const archive = path === 'server/history.ts' || path === 'server/archiveLogs.ts'
+  const producer = archive || path === 'engine.ts' || path.startsWith('engine/') || path.startsWith('heist/')
   if (/\/(legacyMessages|legacyLog|promoteReplay)\.ts$/.test(path)) return
   const location = (n: ts.Node) => path + ':' + (file.getLineAndCharacterOfPosition(n.getStart()).line + 1)
   const issue = (n: ts.Node, reason: string) => problems.push(location(n) + ' · ' + reason)
@@ -22,7 +23,7 @@ export function checkGameplay(path: string, file: ts.SourceFile, problems: strin
     if (!collect || !ts.isStringLiteralLike(n)) return
     const key = n.text
     if (key.startsWith('@')) {
-      if (key === '@legacy' && producer && path !== 'server/history.ts')
+      if (key === '@legacy' && producer && !archive)
         issue(n, 'Legacy messages are only for older recordings')
       return
     }
@@ -46,7 +47,7 @@ export function checkGameplay(path: string, file: ts.SourceFile, problems: strin
         if (name === 'paid' && rest[2]) checkKey(rest[2])
         // Penalty IDs are rule keys. The penalties table supplies their messages.
         if (name === 'identityAbility' && rest[1]) checkKey(rest[1])
-        if (['legacyLog', 'legacyMessage', 'parseLog', 'recordedChoice'].includes(name) && path !== 'server/history.ts')
+        if (['legacyLog', 'legacyMessage', 'parseLog', 'recordedChoice'].includes(name) && !archive)
           issue(n, 'Do not parse gameplay prose at emission time')
       }
       const table = path.startsWith('ui/table/') || path.startsWith('ui/cards/')

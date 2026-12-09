@@ -318,7 +318,11 @@ function reuseLines(read: (entry: StructuredLog) => StructuredLog) {
   }
 }
 
-function projection(side: keyof Boards, compact: boolean, unavailable = 'This recording lacks that perspective') {
+// Only the expanded replay restores captions in place. It needs independent
+// nested objects even when consecutive positions share the same facts.
+function projection(side: keyof Boards, kind: 'archive' | 'replay' | 'log') {
+  const compact = kind !== 'replay'
+  const unavailable = kind === 'log' ? 'Public log unavailable' : 'This recording lacks that perspective'
   const canonical = canonicalReader()
   const view = compact ? factReader(side) : (facts: Facts) => projectFacts(facts, side)[side]
   const validate = compact ? storedBoardReader() : checkStoredBoard
@@ -334,15 +338,13 @@ function projection(side: keyof Boards, compact: boolean, unavailable = 'This re
   }
 }
 
-// Compact readers can share checked fields between positions. Restoring
-// legacy captions edits nested cards and needs a fresh projection each time.
 export function archiveProjection(side: keyof Boards) {
-  const project = projection(side, true)
+  const project = projection(side, 'archive')
   return (saved: Archived, base: ArchiveBase) => project(saved, base).board
 }
 
 export function replayProjection(side: keyof Boards) {
-  const project = projection(side, false)
+  const project = projection(side, 'replay')
   return (saved: Archived, base: ArchiveBase) => ({
     view: restored(project(saved, base).board),
     playback: readPlaybackMove(saved.playback),
@@ -351,7 +353,7 @@ export function replayProjection(side: keyof Boards) {
 }
 
 export function logProjection(side: keyof Boards) {
-  const project = projection(side, true, 'Public log unavailable')
+  const project = projection(side, 'log')
   const restore = reuseLines(restoreLog)
   return (saved: Archived, base: ArchiveBase) => {
     const { board, chars } = project(saved, base)

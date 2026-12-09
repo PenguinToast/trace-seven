@@ -255,6 +255,23 @@ Retired seven [historical Python walkthroughs](#historical-browser-checks). A di
 - Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
 - The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
 
+## Refreshing an open log after history · December 9, 2026
+
+Compared with `9164165b` using two Bun 1.4.4 servers and local PostgreSQL. On the same branch and seat, open the recent log 80 decisions behind the head, open the current rewind picker, then refresh the log at the head. All three response digests matched in 40 pairs per fixture. The refreshed log also matched a fresh read. The [playback test](tests/server/playback.test.ts) checks that neither an 80-step gap nor a three-step overlap rereads any frames already verified by the transcript.
+
+| WebSocket log refresh | Median, ms | p95, ms |
+| --- | ---: | ---: |
+| 220 decisions | 36.34 → 7.12 | 135.49 → 37.88 |
+| 420 decisions | 20.58 → 7.27 | 71.83 → 18.09 |
+
+The two clients synchronized each request and alternated which started first. The revised refresh was faster in 78 of 80 pairs. Host contention inflated the first run’s timings. In the quieter second run, medians fell from 21.53 to 5.64 ms and from 19.29 to 6.44 ms. To reproduce the frame counts and reader timings, run `./with-bun ./postgres run bun bench/rewindHistory.ts 5` in `game/` and look for `log catches up after picker`. This direct benchmark excludes the socket and worker handoff.
+
+Both direct fixtures went from one query and 80 expanded positions to zero of each. Digests for both replay formats, history and logs matched. In separate paired socket checks of cold recent, repeated and full pages, responses also matched. Heavy host load made the timing differences for those three cases inconclusive.
+
+A separate check blocked an archive query in a disposable local schema, closed the requesting socket, then cancelled the query. Both the worker and inline reader reported a database error on the command trace without including the request ID.
+
+With the scorecard changes from `5ea644ee` included, all 2,557 Node tests passed, along with the build, static checks and release-note validation. The archive refactor also passed 38 focused Bun tests in isolation. Port 4310 served matching assets and a current WebSocket version and rejected an unavailable table.
+
 ## Cold expansion and logs after rewind · December 9, 2026
 
 On release 204 between 11:28 and 12:03 PST, nine of sixteen cold log reads started within 300 ms of a rewind. Each skipped the timeline query but still expanded 18–142 positions. Median expansion took 152 ms, including 131 ms of worker CPU. The frame query took a median 3 ms. The traces omit match identifiers, so timing alone cannot pair requests definitively.

@@ -47,7 +47,7 @@ One reader shares a decision timeline across perspectives. It retains up to 64 m
 
 The archive reader keeps up to 16 recently used page cursors across matches and perspectives. A recent page can retain up to 64 projected steps and 1 MiB of serialized page data, plus the reconstruction base. Earlier pages have a separate cursor. Reopening or advancing the recent page on the same replica can reuse the checked prefix.
 
-The picker and full text log also retain up to 96 verified player positions in total across matches and seats, with a second limit of 4,194,304 characters of canonical position JSON. This bounds the recorded data represented by the cache. Actual heap use depends on shared objects. After a rewind, a recent page can reuse the same seat's positions on the surviving timeline, including the preceding board for context. Look for a cached `log_page` with zero expanded steps, or an incremental read for the missing suffix. A deeper rewind, recording replacement, different viewer or eviction can require a cold read.
+The picker and full text log also retain up to 96 verified player positions in total across matches and seats, with a second limit of 4,194,304 characters of canonical position JSON. This bounds the recorded data represented by the cache. Actual heap use depends on shared objects. When a recent page advances or follows a rewind, it can reuse the same seat's positions on the surviving timeline, including the preceding board for context. Look for a cached `log_page` with zero expanded steps, or an incremental read for the missing suffix. A deeper rewind, recording replacement, different viewer or eviction can require a cold read.
 
 | Outcome | Archive work |
 | --- | --- |

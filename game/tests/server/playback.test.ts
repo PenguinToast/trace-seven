@@ -382,6 +382,10 @@ test('long logs and both replay formats carry the board across batches without r
   const expected = collectLog(legacy.views)
   assert.deepEqual(collectLog(current.views), expected)
   const reader = matchStore(db)
+  // The transcript can overtake an open ribbon by more than a whole page.
+  const lagging = through - 80
+  await reader.logPage(game, 'corp', lagging)
+  assert.deepEqual(frameReads(), revisions.slice(0, lagging + 1))
   assert.deepEqual(await reader.matchLog(game, 'corp', through), collectLog(legacy.views.slice(0, through + 1)))
   assert.deepEqual(frameReads(), revisions.slice(0, through + 1))
   assert.deepEqual(await reader.matchLog(game, 'corp', game.head), expected)
@@ -389,14 +393,17 @@ test('long logs and both replay formats carry the board across batches without r
 
   // In a resumed game an arbitrary number of silent steps can separate
   // the first visible entry from its opening. The context must not replay it.
-  const initial = await matchStore(db).logPage(game, 'corp', through)
+  const fresh = matchStore(db)
+  const initial = await fresh.logPage(game, 'corp', through)
   assert.deepEqual(frameReads(), revisions.slice(0, through + 1))
   assert.deepEqual(await reader.logPage(game, 'corp', through), initial)
   assert.deepEqual(frameReads(), [], 'the transcript already checked the ribbon and its context')
   assert.deepEqual(await reader.logPage(game, 'corp', through), initial)
   assert.deepEqual(frameReads(), [], 'repeating the same ribbon needs no archive reads')
-  const tail = await reader.logPage(game, 'corp', game.head)
+  const tail = await fresh.logPage(game, 'corp', game.head)
   assert.deepEqual(frameReads(), revisions.slice(through + 1), 'only expand new decisions as the ribbon advances')
+  assert.deepEqual(await reader.logPage(game, 'corp', game.head), tail)
+  assert.deepEqual(frameReads(), [], 'the transcript already checked the new decisions on the overlapping page')
   assert.ok(tail.previous)
   assert.equal(tail.steps.length, 64)
   const prefix = await reader.logPage(game, 'corp', tail.previous.step, -1)
