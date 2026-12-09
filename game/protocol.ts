@@ -8,10 +8,13 @@ import type { Reading } from './story/cardReadings.ts'
 // the ordinary move. Keep the prefixes identical at both ends of the wire.
 export const movePrefix = {
   order: 'order/', pick: 'pick/', discard: 'discard/', break: 'break/', run: 'run/', host: 'host/', approach: 'approach/',
-  keepTurn: 'keep-turn/',
+  keepTurn: 'keep-turn/', gripBreak: 'grip-break/',
 } as const
-// The server expands a destination into ordinary, individually recorded moves.
-export type BoardPlan = MovePlan & { runServer?: string; iceHost?: string; rigHost?: string }
+// The server expands these shortcuts into ordinary, individually recorded moves.
+export type BoardPlan = MovePlan & {
+  runServer?: string; iceHost?: string; rigHost?: string
+  gripBreak?: { ice?: string; subs: number[]; cards: string[] }
+}
 export const minPasswordLength = 8
 export const maxPasswordLength = 128
 export const sides: Side[] = ['corp', 'runner']

@@ -64,6 +64,7 @@ export const programCards: Record<string, Definition> = {
                 card: p.uid,
                 ...labeled(joinMessages([msg('Trash 1 grip card for +3 strength'), ...(phase === 'encounter-ice' ? [] : [msg('expires immediately')])])),
                 dynamic: 'pump',
+                gripPump: audrey.gripPump,
                 exec: function* () {
                   return yield* audreyV2AbilitiesExecTarget({ g, p })
                 },

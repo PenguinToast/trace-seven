@@ -98,7 +98,10 @@ export function encodePosition(header: Header, rev: number, state: Position, pre
 // what the actor saw. Ignore object key order and redundant message data.
 // boostCredits describes part of creditCost. The full payment and selectable
 // breakQuote still participate in the hash of older and current offers.
-const encodeOffer = jsonEncoder(key => key === 'message' || key.endsWith('Message') || key === 'defaultDecline' || key === 'boostCredits')
+// The grip shortcut previews later decisions. Its pump still has the same
+// identity, payment and card picker in recordings made before the preview.
+const encodeOffer = jsonEncoder(key => key === 'message' || key.endsWith('Message') || key === 'defaultDecline' ||
+  key === 'boostCredits' || key === 'gripPump' || key === 'gripBreak')
 export function offerFingerprint(view: View, menu: string[]) {
   const offer = encodeOffer([view.decision, menu, view.prompt, view.actions])
   return createHash('sha256').update(offer).digest().subarray(0, 16).toString('base64url')

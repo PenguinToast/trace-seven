@@ -84,6 +84,17 @@
   .pickList { max-height: 52dvh }
 }
 .pickSummary { display: contents }
+.gripPayment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+  font: 1.07rem/1.2 cond;
+  color: #c5dfe0;
+}
+.gripPayment b { color: #ffda8e; }
+.gripPayment svg { width: 1em; height: 1em; vertical-align: -.1em; }
+.gripPayment b + span { flex-basis: 100%; color: var(--mint); }
 @media(min-width: 540px) and (max-height: 480px), (vertical-viewport-segments: 2) {
   /* Keep both scroll edges and the footer in one short screen or fold pane. */
   .pickSheet {

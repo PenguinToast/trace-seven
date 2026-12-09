@@ -221,5 +221,12 @@
     "changes": [
       "Break all and replays now show how much you spend to raise strength and how much you spend to break subroutines."
     ]
+  },
+  {
+    "id": "audrey-grip-payment",
+    "title": "Breaking with Audrey v2",
+    "changes": [
+      "During an encounter, choose Audrey v2 to break all or selected subroutines, then choose which cards to trash from your grip for strength."
+    ]
   }
 ]

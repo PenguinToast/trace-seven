@@ -13,6 +13,30 @@ export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> =
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Trash & break': [
+    'Destrueix i trenca', 'Zerstören & ausschalten', 'Destruir y romper', 'Effacer et neutraliser',
+    'Elimina e infrangi', 'トラッシュしてブレイク', '폐기하고 깨기', 'Skasuj i złam', 'Excluir e quebrar',
+    'Снести и сломать', '销毁并破解', '銷毀並破解',
+  ],
+  'Breaking with Audrey v2': [
+    'Trenca amb Audrey v2', 'Ausschalten mit Audrey v2', 'Romper con Audrey v2', 'Neutraliser avec Audrey v2',
+    'Infrangi con Audrey v2', 'オードリーv2でブレイク', '오드리 v2로 깨기', 'Łamanie za pomocą Audrey v2',
+    'Quebrar com Audrey v2', 'Слом подпрограмм с Одри v2', '用奥黛丽v2破解', '用奧黛莉二世破解',
+  ],
+  'During an encounter, choose Audrey v2 to break all or selected subroutines, then choose which cards to trash from your grip for strength.': [
+    'Durant un enfrontament, tria Audrey v2 per trencar totes les subrutines o només les seleccionades. Després tria quines cartes de l’empunyadura vols destruir per augmentar la força.',
+    'Wähle bei einer Begegnung Audrey v2, um alle oder ausgewählte Subroutinen auszuschalten. Wähle dann, welche Karten aus deinem Griff du für mehr Stärke zerstören möchtest.',
+    'Durante un encuentro, elige a Audrey v2 para romper todas las subrutinas o solo las seleccionadas. Después elige qué cartas de tu empuñadura destruir para aumentar la fuerza.',
+    'Pendant une rencontre, choisissez Audrey v2 pour neutraliser toutes les routines ou seulement celles que vous avez sélectionnées. Choisissez ensuite les cartes de votre main à effacer pour augmenter sa force.',
+    'Durante un incontro, scegli Audrey v2 per infrangere tutte le subroutine o solo quelle selezionate. Poi scegli quali carte eliminare dal grip per aumentare la forza.',
+    'エンカウント中、オードリーv2ですべてのサブルーチンまたは選択したものをブレイクする際に、強度を上げるためにグリップからトラッシュするカードを選べます。',
+    '대면 중 오드리 v2로 모든 서브루틴 또는 선택한 서브루틴을 깨려면 힘을 올리기 위해 그립에서 폐기할 카드를 선택하세요.',
+    'Podczas interakcji z lodem wybierz Audrey v2, aby złamać wszystkie lub wybrane polecenia. Następnie wybierz karty z garści, które skasujesz, aby zwiększyć siłę.',
+    'Durante um encontro, escolha Audrey v2 para quebrar todas as sub-rotinas ou só as selecionadas. Depois escolha quais cartas da sua mão excluir para aumentar a força.',
+    'Во время встречи со льдом выберите Одри v2, чтобы сломать все или выбранные подпрограммы. Затем выберите, какие карты снести из руки Бегущего для повышения силы.',
+    '遭遇防火墙时，选择奥黛丽v2破解全部或选定的子进程，再选择从操控器销毁哪些牌来提升强度。',
+    '遭遇防火牆時，選擇奧黛莉二世破解全部或選定的子進程，再選擇從操作器銷毀哪些牌來提升強度。',
+  ],
   'Icebreaker costs': [
     'Costos dels trencagels', 'Kosten von ICE-Brechern', 'Costes de los rompehielos', 'Coûts des brise-glace',
     'Costi degli icebreaker', 'アイスブレイカーのコスト', '아이스브레이커 비용', 'Koszty lodołamaczy', 'Custos dos quebra-gelos',

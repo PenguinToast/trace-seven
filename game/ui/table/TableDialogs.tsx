@@ -5,6 +5,7 @@ import { ReportButton } from '../BugReport.tsx'
 import { Glyph } from '../icons.tsx'
 import { QueuedOrder } from './Reaction.tsx'
 import { CardChooser } from '../cards/CardChooser.tsx'
+import { GripPayment } from './GripPayment.tsx'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Modal, Details, richText, two } from '../shared.tsx'
@@ -221,7 +222,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
   const zoneTitle = !zone ? '' : zone.host ? t('Hosted on {0}', { 0: title(zone.host) })
     : typeof zone.title === 'string' ? t(zone.title) : translate(zone.title)
-  const { picking, picks, decisionId, eligible, showPicks } = controls.picker
+  const { picking, picks, decisionId, eligible, showPicks, grip, closeGrip } = controls.picker
   const latest = changes.history[0]
   const revealed = picking && latest?.mode === 'live' && latest.step === (snap.step ?? b.revision)
     ? latest.rows.flatMap(r => r.revealed ?? []) : undefined
@@ -255,6 +256,10 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
             {t('Stay in lesson')}
           </button>
         </Modal>
+      )}
+      {grip && !covered && (
+        <GripPayment key={decisionId} board={controls.board} source={grip.source}
+          subs={grip.subs} close={closeGrip} keyboard={keyboard} />
       )}
       {picking && picks && !covered && (
         <CardChooser key={pickerKey} choices={picks} view={v} keyboard={keyboard}

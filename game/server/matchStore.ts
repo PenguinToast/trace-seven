@@ -24,6 +24,7 @@ import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
 import { archiveStep, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
 import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { gripBreakMoves } from './gripBreak.ts'
 import { historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchQueries } from './matchQueries.ts'
@@ -465,10 +466,19 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     else check(iceHost && play.iceHosts?.includes(iceHost), 'That card cannot be hosted on this ice.')
   }
 
-  // A drop expresses at most two ordinary decisions. Stop at the first
-  // payment, reaction or lesson prompt. Never retain an intent to answer
-  // some later question, even if the same card initiates another run.
+  // Stop shortcuts at an unexpected payment, reaction or lesson prompt.
+  // Never retain an intent to answer a later question.
   async function move(m: Match, s: Side, key: string, plan: BoardPlan = {}): Promise<void> {
+    if (plan.gripBreak) {
+      check(s === 'runner' && !guidedLesson(m))
+      await head(m)
+      const game = await restore(m)
+      const { cards, subs } = plan.gripBreak
+      checkRevision(m.revision + 2 * cards.length + (subs.length ? 1 : 0) - 1)
+      for (const step of gripBreakMoves(game, key, plan.gripBreak))
+        await moveOne(m, s, step.key, step.plan)
+      return
+    }
     const { runServer, iceHost, rigHost } = plan
     if (key.startsWith('next/') || !(runServer || iceHost || rigHost)) return moveOne(m, s, key, plan)
     check(s === 'runner')

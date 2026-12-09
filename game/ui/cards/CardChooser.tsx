@@ -49,9 +49,10 @@ function nextCard(cards: HTMLButtonElement[], from: HTMLElement, key: string) {
 
 export function CardChooser({
   feedback, signature, agenda, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
-  revealed = [], cardBacks, keyboard,
+  revealed = [], cardBacks, keyboard, cancelable,
 }: {
   keyboard?: TableShortcuts
+  cancelable?: boolean
   revealed?: string[]
   cardBacks?: TableBacks
   feedback?: ReactNode
@@ -205,7 +206,7 @@ export function CardChooser({
           </div>}
           {view.pickHint && <div className="pickHint">{richText(view.pickHintMessage ? translate(view.pickHintMessage) : view.pickHint)}</div>}
           {(!ordering || draft.fixed > 0) && <PickProgress view={view} draft={ordering ? undefined : draft} disabled={disabled} />}
-          {!draft && !steps && <small aria-live="polite">
+          {!draft && !steps && !cancelable && <small aria-live="polite">
             {count !== results.length && (quantity(results.length, 'choice') + ' · ')}
             {quantity(count, 'card')}{flipChoices && ' ' + t('revealed')}
             {items.some(({ a }) => a.installCost != null) && richText(' · ' + t('{0}₡ in pool', { 0: view[view.side].credits }))}
@@ -302,7 +303,7 @@ export function CardChooser({
           {!results.length && <button className="bare" onClick={() => filter('')}>{t('No matches · Clear filter')}</button>}
         </div>}
         <div className="pickFooter">
-          <button className="bare" onClick={close}>{t('View board')}</button>
+          <button className="bare" onClick={close} disabled={cancelable && disabled}>{t(cancelable ? 'Cancel' : 'View board')}</button>
           {draft && (draft.keys.length > 0 || !alternatives.length) ?
             <button className="primary" disabled={disabled || !draft.canCommit} data-commit-picks
               aria-keyshortcuts={finish} data-keycap={finish && shortcuts?.hints ? keyLabel(finish) : undefined}

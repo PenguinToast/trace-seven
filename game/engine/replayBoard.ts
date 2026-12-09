@@ -88,6 +88,11 @@ const player = shape({
 // Structured captions must match the original projected text. The content
 // checks run after shape validation, when both fields are available.
 const counterCost = opt(shape({ type: oneOf('power', 'virus'), count: ordinal }))
+const breakQuote = {
+  counterBoost: counterCost, breakCounter: counterCost,
+  ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
+  boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), otherCostMessage: opt(object), exact: opt(count),
+}
 const action = shape({
   quickAbility: opt(shape({ repeat: opt(v => v === true), spend: counterCost })),
   boostCredits: opt(count), counterBoost: counterCost, breakCounter: counterCost,
@@ -103,11 +108,8 @@ const action = shape({
   mode: opt(v => text(v) || integer(v)),
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
   abilityIndex: opt(integer), deckPosition: opt(count), pickByTitle: opt(bool),
-  breakQuote: opt(shape({
-    counterBoost: counterCost, breakCounter: counterCost,
-    ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
-    boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), otherCostMessage: opt(object), exact: opt(count),
-  })),
+  breakQuote: opt(shape(breakQuote)),
+  gripPump: opt(ordinal), gripBreak: opt(shape({ ...breakQuote, cards: ordinal })),
   serverInstall: opt(shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,
     required: opt(list(token)), cost: opt(integer), inwardFrom: opt(token),

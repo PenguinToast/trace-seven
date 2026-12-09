@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Break costs and Audrey v2’s grip picker · December 9, 2026
+
+- Exercised Break all, selected subroutines, Clear and cost help with local engine positions on the 68 layouts above. Checked taps, mouse, keyboard, rotation and the fallback to ⓘ in narrow translated headings. The two-Marjanah selection panel at 390×844 fell from 241 to 216 px with the same 52 px buttons. At 568×320 it fell from 203 to 180 px.
+- Checked 1,029 breaks against engine payments. Switched through all 13 languages with five offers in both selection states at every layout. Long lists of costs can scroll. Rechecked four segmented layouts in all 13 languages after keeping both cost and subroutine help within the decision pane.
+- Audrey’s encounter shortcut and direct activation share the card chooser. Passed 940 cases across the 68 layouts, including all 13 languages on both orientations of the smallest phone in both browsers. Exercised inspection, cancellation, full and partial breaks, multiple grip cards, duplicate titles, insufficient resources, an intervening choice and a changed board. Checked that cancelled choices cost nothing and that manual boosts leave virus counters alone. Larger hands can scroll. Nineteen rapid taps needed a retry, eighteen just after switching encounters. Server tests cover separate replay moves, invalid plans, interruption, restart and stale submissions.
+- Browser checks used Chromium and WebKit emulation with local game fixtures. Physical devices, screen readers and live multiplayer were not exercised. The build, release history, language checks and 2,569 game tests passed. Verified the served HTML, bundles and all 12 language packs after restarting port 4310.
+
 ## Inline credit sums for competing breakers · December 9, 2026
 
 - Exercised 18 encounters on all 68 emulated layouts in Chromium and WebKit, rotating through the 13 languages. Checked selection, clearing, rotation, taps, clicks and keyboard activation. All 1,224 commands paid the expected costs and broke the selected subroutines. All 952 inline sums stayed on one line. The median button height fell from 66 to 46 px. Sixteen rapid taps needed a retry.

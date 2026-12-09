@@ -1,6 +1,6 @@
 import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
@@ -86,7 +86,8 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
   const remaining = ice.subs!.flatMap((s, i) => s.broken || s.fired ? [] : [i])
   const live = remaining.length
   const markAll = live > 3 && offers.some(a => canBreak(a.breakQuote, remaining))
-  const heading = multi ? msg('Break {0} with…', n)
+  const prices = useBreakPrices(controls, sources)
+  const heading = prices.sharedKey ? msg('Break {0}', n) : multi ? msg('Break {0} with…', n)
     : n ? joinMessages([msg('{0} selected', n), ...(n < live ? [msg('Leave {0}', live - n)] : [])])
     : max < live ? msg('Select up to {0} to break', max)
     : msg(markAll ? 'Select breaks' : 'Select subroutines to break')
@@ -95,6 +96,7 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
       {!manual.length && (
         <div className="breakHeading">
           <span>{displayKeywords(translate(heading), undefined, language, english(heading))}</span>
+          {prices.sharedKey && <CostHelp entries={prices.entries} />}
           {n ? <button className="bare" onClick={clear}>{tr('Clear')}</button>
             : markAll && <button className="bare" onClick={() => breaks.pick(remaining)}>{tr('Select all')}</button>}
         </div>
@@ -140,56 +142,100 @@ export function Subroutines({ controls, ice, manual, disabled, keyboard }: {
           </div>
         )
       })}
-      {!!n && <BreakOffers controls={controls} actions={sources} keyboard={keyboard} disabled={disabled} />}
+      {!!n && <BreakButtons controls={controls} prices={prices} keyboard={keyboard} disabled={disabled} />}
     </fieldset>
   )
 }
 
-// Keep the payment and source in the same place when a row is selected.
-// The board already owns the full-break shortcut, even with the rig offscreen.
-export function BreakOffers({ controls, actions, keyboard, disabled }: {
-  controls: BoardControls
-  actions: Action[]
-  keyboard: TableShortcuts
-  disabled: boolean
-}) {
+function useBreakPrices(controls: BoardControls, actions: Action[]) {
   const { t, card, translate, text } = useLanguage()
   const n = controls.breaks.picked.length
   const verb = n ? translate(msg('Break {0}', n)) : t('Break all')
-  const multi = actions.length > 1
   const copies = rigCopies(controls.v.rig)
-  const payments = actions.map(a => quotedPayment(a, n))
-  const sharedKey = multi && payments.some(Boolean)
+  const entries = actions.map(a => {
+    const q = n ? a.breakQuote : undefined
+    const copy = copies.get(a.card!)
+    const name = card(cards[a.id!]).title + (copy ? ' #' + copy : '')
+    const payment = quotedPayment(a, n)
+    const counters = q ? breakCost(q, n).breakCounter : a.breakCounter
+    const cost = payment ? totalPrice(payment) : q ? breakPrice(q, n) : fullBreakPrice(a)
+    const price = cost && translate(cost)
+    const math = payment && text(translate(splitPrice(payment)))
+    return { a, q, name, payment, counters, cost, price, math }
+  })
+  const multi = entries.length > 1
+  return { entries, n, multi, verb, sharedKey: multi && entries.some(e => e.payment) }
+}
+
+type Prices = ReturnType<typeof useBreakPrices>
+
+// Measure the translated label against the space left by the verb and Clear.
+// The text keeps its intrinsic width even while the info icon is showing.
+function CostHelp({ entries }: { entries: Prices['entries'] }) {
+  const { t, text } = useLanguage()
+  const label = '↑ ' + t('Strength') + ' + ' + t('Break')
+  const slot = useRef<HTMLSpanElement>(null)
+  const caption = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const space = slot.current!, content = caption.current!
+    const fit = () => space.toggleAttribute('data-icon', content.getBoundingClientRect().width > space.getBoundingClientRect().width)
+    fit()
+    const observer = new ResizeObserver(fit)
+    observer.observe(space)
+    observer.observe(content)
+    return () => observer.disconnect()
+  }, [])
+  return <span className="costSlot" ref={slot}>
+    <Readout className="bare costHelp" localizedLabel label={label} help={<>
+      {entries.map(({ a, name, price, payment, math }) => (
+        <span className="costDetail" key={a.key}>
+          <b>{name}</b>
+          {price && (!payment || typeof payment.boost === 'number' && typeof payment.breaks === 'number') && ' · ' + text(price)}
+          {math && <span>{math}</span>}
+        </span>
+      ))}
+    </>}>
+      <span className="legendText" ref={caption}>{label}</span><Glyph name="info" />
+    </Readout>
+  </span>
+}
+
+type ButtonProps = { controls: BoardControls; keyboard: TableShortcuts; disabled: boolean }
+
+export function BreakOffers({ actions, ...props }: ButtonProps & { actions: Action[] }) {
+  const prices = useBreakPrices(props.controls, actions)
   return <>
-    {sharedKey && <div className="breakKey">
-      {!n && <b>{verb}</b>}<span>↑ {t('Strength')} + {t('Break')}</span>
+    {prices.sharedKey && <div className="breakKey">
+      <b>{prices.verb}</b><CostHelp entries={prices.entries} />
     </div>}
-    <div className={'breakOffers' + (multi ? ' multi' : '')} aria-live="polite">
-      {actions.map((a, i) => {
-        const q = n ? a.breakQuote : undefined
-        const copy = copies.get(a.card!)
-        const name = card(cards[a.id!]).title + (copy ? ' #' + copy : '')
-        const payment = payments[i]
-        const counters = q ? breakCost(q, n).breakCounter : a.breakCounter
-        const cost = payment ? totalPrice(payment) : q ? breakPrice(q, n) : fullBreakPrice(a)
-        const price = cost && translate(cost)
-        const math = payment && text(translate(splitPrice(payment)))
+    <BreakButtons {...props} prices={prices} />
+  </>
+}
+
+function BreakButtons({ controls, prices, keyboard, disabled }: ButtonProps & { prices: Prices }) {
+  const { text } = useLanguage()
+  const { n, verb, multi, sharedKey, entries } = prices
+  return (
+    <div className={'breakOffers' + (multi ? ' multi' : '')} data-split={sharedKey || undefined} aria-live="polite">
+      {entries.map(({ a, q, name, payment, counters, cost, price, math }) => {
         return (
           <button
             key={a.key}
             className="breakConfirm"
             disabled={disabled}
-            {...keyboard.button(n && !multi ? 'break' : undefined)}
+            {...keyboard.button(!multi && (n || a.gripBreak) ? 'break' : undefined)}
             data-full-break={n ? undefined : a.card}
             data-extra-cost={!!(q?.price && q.otherCostMessage) || undefined}
             data-trash={cost?.key === 'Trash' || a.abilityMode === 'trash' || undefined}
             aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
             title={math}
             aria-description={math}
+            aria-haspopup={a.gripBreak ? 'dialog' : undefined}
             {...controls.preview.link(undefined, a.card)}
             onClick={e => {
               if (e.detail >= 2) return
-              if (n) controls.breakSelected(a)
+              if (!n && a.gripBreak) controls.startGrip(a, a.gripBreak.eligible)
+              else if (n) controls.breakSelected(a)
               else controls.pressed(a.key)
             }}
           >
@@ -211,5 +257,5 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
         )
       })}
     </div>
-  </>
+  )
 }

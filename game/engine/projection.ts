@@ -227,6 +227,7 @@ export function publicAction(g: Game, option: Option, key: string): Action {
   }
   if (action.breakCounter) action.breakCounter = { ...action.breakCounter }
   if (action.counterBoost) action.counterBoost = { ...action.counterBoost }
+  if (action.gripBreak) action.gripBreak = structuredClone(action.gripBreak)
   if (breakQuote) {
     action.breakQuote = { ...breakQuote, eligible: breakQuote.eligible.slice() }
     if (breakQuote.breakCounter) action.breakQuote.breakCounter = { ...breakQuote.breakCounter }

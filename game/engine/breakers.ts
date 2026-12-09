@@ -374,6 +374,17 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     // A legal manual interface already met any strength or hosting test.
     const diff = manual ? 0 : g.strength(ice) - g.strength(p)
     const charges = rule ? Math.floor((p.counters[rule.counter] ?? 0) / rule.cost) : Infinity
+    // This is a preview on the ordinary pump. Trashing each chosen card
+    // can open a reaction before the counter-funded break is available.
+    if (rule && diff > 0 && charges > 0) {
+      const grip = abilities.find(o => o.card === p.uid && o.gripPump)
+      if (grip?.gripPump && canPumpToBreak(g, p)) {
+        const cards = Math.ceil(diff / grip.gripPump)
+        const cost = quote(g, p, charges, 0, 0, breaks)
+        if (cards <= g.runner.hand.length && cost.max)
+          grip.gripBreak = { ...cost, cards, breakCounter: { type: rule.counter, count: rule.cost } }
+      }
+    }
     // Use only an available printed pump. Counters on another copy (or
     // counters for a different ability) cannot pay for this shortcut.
     const token = diff > 0 && !pump ? abilities.find(o => o.card === p.uid && o.message?.kind === 'counterPump') : undefined

@@ -158,6 +158,9 @@ export type Action = {
   counterBoost?: CounterCost
   breakCounter?: CounterCost
   breakQuote?: BreakQuote
+  // Grip payments need an explicit card for each strength activation.
+  gripPump?: number
+  gripBreak?: BreakQuote & { cards: number }
   // Also offer to pass the immediately following paid window on this approach.
   passOnApproach?: boolean
   keepTurnPass?: boolean

@@ -4,10 +4,16 @@ import { joinMessages, msg } from '../../engine/messages.ts'
 import type { Action, CounterCost } from '../../types.ts'
 
 // Numbers are credits, regardless of which bank funds the ability.
-export type BreakPayment = { boost: number | CounterCost; breaks: number | CounterCost }
+export type BreakAmount = number | CounterCost | { type: 'grip'; count: number; gain: number }
+export type BreakPayment = { boost: BreakAmount; breaks: number | CounterCost }
 export const splitTemplate = '{0} boost + {1} break'
 
 export function quotedPayment(a: Action, selected: number): BreakPayment | undefined {
+  if (a.gripBreak && a.gripPump) {
+    const q = a.gripBreak
+    const breaks = breakCost(q, selected || q.eligible.length).breakCounter
+    if (breaks) return { boost: { type: 'grip', count: q.cards, gain: q.cards * a.gripPump }, breaks }
+  }
   const q = selected ? a.breakQuote : undefined
   if (q?.otherCost || q?.otherCostMessage || q?.clicks) return
   const cost = q && breakCost(q, selected)
@@ -20,11 +26,18 @@ export function quotedPayment(a: Action, selected: number): BreakPayment | undef
   return { boost: spend, breaks: breakCounter ?? total - spend }
 }
 
-function amount(value: number | CounterCost) {
-  return typeof value === 'number' ? msg('{0}₡', value) : counter(value.count, value.type)
+export function trashGrip(n: number) {
+  return n === 1 ? msg('Trash a card from the grip') : msg('Trash {0} cards from your grip', n)
+}
+
+function amount(value: BreakAmount) {
+  return typeof value === 'number' ? msg('{0}₡', value)
+    : value.type === 'grip' ? trashGrip(value.count) : counter(value.count, value.type)
 }
 
 export function splitPrice({ boost, breaks }: BreakPayment) {
+  if (typeof boost !== 'number' && boost.type === 'grip')
+    return joinMessages([amount(boost), msg('+{0} strength', boost.gain), msg('Break'), amount(breaks)])
   return msg(splitTemplate, amount(boost), amount(breaks))
 }
 
