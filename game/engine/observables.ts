@@ -106,12 +106,22 @@ export function captureFacts(boards: Boards): Facts {
   return { audience, board: collect(rows, audience) as Board }
 }
 
-function project(value: unknown, bit: number, audience: number): unknown {
+type Projection = WeakMap<object, { audience: number; view: unknown }>
+
+function project(value: unknown, bit: number, audience: number, memo?: Projection): unknown {
   if (!value || typeof value !== 'object') return value
+  const cached = memo?.get(value)
+  if (cached?.audience === audience) return cached.view
+  const view = projectObject(value, bit, audience, memo)
+  memo?.set(value, { audience, view })
+  return view
+}
+
+function projectObject(value: object, bit: number, audience: number, memo?: Projection): unknown {
   if (Array.isArray(value)) {
     const result = []
     for (const item of value) {
-      const entry = project(item, bit, audience)
+      const entry = project(item, bit, audience, memo)
       if (entry !== undefined) result.push(entry)
     }
     return result
@@ -127,23 +137,40 @@ function project(value: unknown, bit: number, audience: number): unknown {
       if (!Number.isInteger(visible) || !visible || (visible & remaining) !== visible)
         throw Error('Invalid observable audience')
       remaining &= ~visible
-      if (bit & visible) result = project(table[i + 1], bit, visible)
+      if (bit & visible) result = project(table[i + 1], bit, visible, memo)
     }
     return result
   }
   const result: Board = {}
-  for (const [key, item] of Object.entries(value)) {
+  for (const key of Object.keys(value)) {
     checkKey(key)
-    const entry = project(item, bit, audience)
+    const entry = project((value as Board)[key], bit, audience, memo)
     if (entry !== undefined) result[key] = entry
   }
   return result
 }
 
-export function projectFacts({ audience, board }: Facts, only?: Viewer): Boards {
+function checkFacts({ audience, board }: Facts) {
   if (!Number.isInteger(audience) || audience < 1 || audience > 15 ||
       !board || typeof board !== 'object' || Array.isArray(board) || '$v' in board)
     throw Error('Invalid observable facts')
+}
+
+// Archive deltas preserve unchanged subtrees. Their projections can be
+// shared only for the same viewer and inherited audience. Keep the mutable
+// recovery and legacy replay views separate from these compact boards.
+export function factReader(viewer: Viewer) {
+  const bit = bits[viewer]
+  const memo: Projection = new WeakMap()
+  return (facts: Facts) => {
+    checkFacts(facts)
+    if (facts.audience & bit) return project(facts.board, bit, facts.audience, memo) as Board
+  }
+}
+
+export function projectFacts(facts: Facts, only?: Viewer): Boards {
+  checkFacts(facts)
+  const { audience, board } = facts
   const boards: Boards = {}
   for (const seat of viewers) if ((!only || seat === only) && (audience & bits[seat]))
     boards[seat] = project(board, bits[seat], audience) as Board

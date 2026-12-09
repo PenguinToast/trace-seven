@@ -12,7 +12,8 @@ import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, Vi
 // Files contain projected boards only. Validate before passing them to the
 // renderer, including optional fields used only by an animation or inspector.
 // Keep additive fields out of both the player and subsequent exports.
-type Budget = { depth: number; remaining: number; format: number; stored?: boolean }
+type Checked = WeakMap<object, { fields: object; depth: number }>
+type Budget = { depth: number; remaining: number; format: number; stored?: boolean; checked?: Checked }
 export const positionBudget = (format: number = replayFormatVersion): Budget => ({ depth: 0, remaining: 8192, format })
 type Rule = (v: unknown, budget: Budget) => boolean
 type Fields<T> = Record<keyof T, Rule>
@@ -45,10 +46,14 @@ function shape(fields: Record<string, Rule>): Rule {
   const entries = Object.entries(fields)
   return (v, budget) => {
     // Hosted cards form trees. Limit the whole position as well as each pile.
-    if (!object(v) || ++budget.depth > 32 || --budget.remaining < 0) return false
+    if (!object(v)) return false
+    const prior = budget.checked?.get(v)
+    if (prior?.fields === fields && prior.depth === budget.depth) return true
+    if (++budget.depth > 32 || --budget.remaining < 0) return false
     for (const key in v) if (!Object.hasOwn(fields, key)) delete v[key]
     for (const [key, check] of entries) if (!check(v[key], budget)) return false
     budget.depth--
+    budget.checked?.set(v, { fields, depth: budget.depth })
     return true
   }
 }
@@ -296,6 +301,17 @@ export const legacyEnvelope = shape({
 // Historical server positions may exceed download limits or include a retired
 // card. The caller supplies a fresh, audience-filtered projection.
 export function checkStoredBoard(board: unknown) {
-  if (!viewShape(board, { depth: 0, remaining: Infinity, format: playbackVersion, stored: true }))
+  checkPosition(board)
+}
+
+// Only compact, immutable server projections may share validation. File
+// imports must spend their per-position budget on every occurrence.
+export function storedBoardReader() {
+  const checked: Checked = new WeakMap()
+  return (board: unknown) => checkPosition(board, checked)
+}
+
+function checkPosition(board: unknown, checked?: Checked) {
+  if (!viewShape(board, { depth: 0, remaining: Infinity, format: playbackVersion, stored: true, checked }))
     throw Error('Invalid stored board')
 }

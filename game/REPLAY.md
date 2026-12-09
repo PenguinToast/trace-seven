@@ -16,7 +16,9 @@ A rewind, gap or change of perspective starts a new read. A disconnected spectat
 
 The [rewind picker](server/history.ts) caches the decision captions and visible log entries separately for each match and perspective. On a rewind, it keeps the common sequence of recorded revisions and drops the abandoned suffix. A recording rewrite changes the epoch and discards the whole entry. The picker recalculates which decisions can be undone for free on every request.
 
-For history and detailed log pages, the [reader](server/boardStorage.ts) verifies the full position checksum, reusing the sorted form of unchanged data shared by successive deltas. It projects only the requested audience. Detailed pages use the compact board directly, with the same private card masking and playback field restrictions. See [local timings](CHECKS.md#rewind-history-and-log-performance--december-8-2026).
+For history and detailed log pages, the [reader](server/boardStorage.ts) verifies the full checksum of each position it projects. Unchanged subtrees share canonical text, projected fields and checked log lines within the reader. A change to the inherited audience requires a fresh projection. Expanded legacy views are independent because restoring captions edits nested cards.
+
+The rewind picker can supply already verified positions to a recent log on the same seat's surviving branch. The [history reader](server/history.ts) matches the actual timeline links, applies private card masking and the playback field restrictions, and folds any missing suffix. A missing starting position falls back to the opening deal. See the [cache limits](monitoring/README.md#history-and-log-reconstruction) and [local timings](CHECKS.md#cold-expansion-and-logs-after-rewind--december-9-2026).
 
 | Layer | Contents | Used for |
 | --- | --- | --- |

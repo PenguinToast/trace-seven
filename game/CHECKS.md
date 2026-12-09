@@ -245,6 +245,55 @@ Retired seven [historical Python walkthroughs](#historical-browser-checks). A di
 - Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
 - The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
 
+## Cold expansion and logs after rewind · December 9, 2026
+
+On release 204 between 11:28 and 12:03 PST, nine of sixteen cold log reads started within 300 ms of a rewind. Each skipped the timeline query but still expanded 18–142 positions. Median expansion took 152 ms, including 131 ms of worker CPU. The frame query took a median 3 ms. The traces omit match identifiers, so timing alone cannot pair requests definitively.
+
+Compared with `28eb808d` using the same scripts, Bun 1.4.4 and local PostgreSQL. Run these from `game/`. Set `ARCHIVE_BENCH_WORLDS=1` for the longer match. Both fixtures are deterministic. For individual measurements set `REWIND_BENCH_SAMPLES=1` and `ARCHIVE_BENCH_SAMPLES=1`.
+
+```sh
+./with-bun ./postgres run bun bench/rewindHistory.ts 5
+for mode in recent full rewind; do
+  ./with-bun ./postgres run node --experimental-strip-types bench/archiveQueue.ts 20 "$mode"
+done
+```
+
+### WebSocket reads
+
+The Node client timed the Bun worker through a local WebSocket. The cold recent and full runs each paired 40 reads per build with moves on another socket, after two warmups per process. Run order was baseline, revised, revised, baseline. Recent pages contain 64 decisions and the preceding board. Full pages here include the opening. The cached case repeats the recent read.
+
+| Match and request | Median, ms | p95, ms |
+| --- | ---: | ---: |
+| 220 decisions, recent | 31.11 → 19.96 | 37.99 → 22.40 |
+| 220 decisions, full | 66.08 → 49.43 | 86.72 → 59.55 |
+| 220 decisions, cached | 1.95 → 1.73 | 2.38 → 2.22 |
+| 420 decisions, recent | 37.52 → 28.76 | 47.43 → 33.80 |
+| 420 decisions, full | 135.48 → 98.26 | 154.76 → 123.40 |
+| 420 decisions, cached | 1.75 → 1.76 | 2.49 → 3.67 |
+
+All competing moves finished before the cold log reply. Move p95 fell by 0.7–1.0 ms during recent reads and rose by 2.2–2.7 ms during full reads. Idle move p95 also rose by 2.3–2.6 ms in the full runs. Median steady process RSS rose by 2–12 MiB across cases. These runs show no consistent move latency or memory savings.
+
+In `rewind` mode each pair opens a cold picker, rewinds one decision, then reads the same seat's recent log. The rewind write runs between the timed reads. In separate processes run one build at a time, log medians improved but picker p95 rose from 66 to 138 ms and 159 to 386 ms during heavy host load. To control for this variation, a local coordinator started corresponding requests on two servers within 0.19 ms of each other. All 40 paired responses per fixture matched, and both reads were faster in every pair.
+
+| Concurrent comparison | Median, ms | p95, ms |
+| --- | ---: | ---: |
+| 220 decisions, picker | 49.63 → 31.25 | 56.62 → 36.66 |
+| 220 decisions, log after rewind | 27.73 → 3.57 | 29.50 → 5.87 |
+| 420 decisions, picker | 107.90 → 64.05 | 119.23 → 73.39 |
+| 420 decisions, log after rewind | 34.03 → 3.53 | 38.66 → 5.57 |
+
+A second comparison alternated which build handled each request first, waiting for it to finish before starting the other. The revised picker was faster in 79 of 80 pairs and the log in all 80. Responses matched for both deck fixtures in both comparisons.
+
+### Where the reader saved work
+
+The direct Bun benchmark pooled ten samples per fixture and build. Median full-log thread CPU fell from 59.6 to 35.6 ms on the starter decks and from 121.5 to 73.4 ms on the Worlds decks. It still folded 221 and 421 deltas. Unchanged subtrees reuse audience-filtered fields, board validation and cleaned messages. The checksum covers the original position, including unknown fields. Smaller canonical strings can be reused without copying the entire engine at each level.
+
+After opening the picker and rewinding 12 decisions, the same seat's recent page needed zero frame reads, down from 209 and 409. Median reader time fell from 24.84 to 1.29 ms and from 32.08 to 1.56 ms. The next picker after four moves expanded just four new positions. The page matched a fresh read, and history, log and both replay formats produced matching digests across builds.
+
+An isolated Bun heap check cleared only the 96 picker positions, kept the other caches alive and forced collection before and after. Across seven fresh readers per fixture, the median retained heap attributable to those positions was 3.00 and 2.11 MiB respectively. The [shared limit](monitoring/README.md#history-and-log-reconstruction) measures canonical JSON size. It does not cap total process memory.
+
+All 2,557 game tests passed with four concurrent Node test processes, along with 32 focused Bun tests, the build, static and language checks and release-note validation. The local server on port 4310 returned matching HTML, JavaScript, CSS, manifest and WebSocket version and rejected an unavailable table. No player controls or layouts changed.
+
 ## Archive expansion and timeline reads · December 9, 2026
 
 Compared with `6cc3ab00` on local PostgreSQL and Bun 1.4.4. Run `./with-bun ./postgres run bun bench/rewindHistory.ts 10` in `game/` with the same script on both builds. Set `REWIND_BENCH_SAMPLES=1` for raw samples. Both builds used the 220-decision fixture, one warm-up per process and baseline, revised, revised, baseline order. Medians pool 20 rounds per build and 80 one-move advances. This benchmark calls the readers directly with tracing and cooperative pauses. It excludes socket dispatch, authorization and wire encoding. All three response digests matched, including both replay formats after excluding the build stamp.

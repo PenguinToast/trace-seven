@@ -1,7 +1,9 @@
-// From game/: ./with-bun ./postgres run node --experimental-strip-types bench/archiveQueue.ts [rounds] [recent|full|cached]
+// From game/: ./with-bun ./postgres run node --experimental-strip-types bench/archiveQueue.ts [rounds] [recent|full|cached|rewind]
 // Two identical live tables play the same decisions. On one of them a different
 // socket is reading a long recording as each move arrives at the Bun server.
 // Use 300 cached to measure repeated recent-page reads alone after 20 warmups.
+// Use 20 rewind to open a cold picker, rewind one decision and read the log.
+// Set ARCHIVE_BENCH_WORLDS=1 for a 420-decision recording with Worlds decks.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -9,14 +11,14 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { choose } from '../ai.ts'
-import { decks } from '../catalog.ts'
 import { matchStore } from '../server/matchStore.ts'
 import { localServer, peerSeat, session } from '../tests/server/testServer.ts'
+import { archiveFixture } from './archiveFixture.ts'
 
 const rounds = Number(process.argv[2] ?? 30)
 const mode = process.argv[3] ?? 'recent'
 assert(Number.isInteger(rounds) && rounds > 0)
-assert(mode === 'recent' || mode === 'full' || mode === 'cached')
+assert(mode === 'recent' || mode === 'full' || mode === 'cached' || mode === 'rewind')
 
 function median(ordered: number[]) {
   const middle = (ordered.length - 1) / 2
@@ -40,23 +42,47 @@ test('WebSocket log latency and contention', { timeout: 180000 }, async t => {
   const reader = await peer('Reader')
   const players = { corp: await peer('North'), runner: await peer('South') }
   const store = matchStore(db)
-  const seed = 'rewind-bench-2'
-  const corp = { ...peerSeat('North'), deck: decks['starter-corp'] }
-  const runner = { ...peerSeat('South'), deck: decks['starter-runner'] }
+  const { seed, length, corpDeck, runnerDeck } = archiveFixture()
+  const corp = { ...peerSeat('North'), deck: corpDeck }
+  const runner = { ...peerSeat('South'), deck: runnerDeck }
   const archive = await store.create({
     corp: { ...corp, ...peerSeat('Reader') },
     runner: { ...runner, owner: 'AI', account: false },
   }, 'Recording', { seed, level: 1 })
   const memory = { corp: {}, runner: {} }
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < length; i++) {
     const { frame } = await store.head(archive)
     const side = frame.corp.decision
     await store.move(archive, side, choose(frame[side], 'hard', memory[side], undefined, true, 0.5))
   }
-  assert.equal(archive.head, 220)
+  assert.equal(archive.head, length)
   await db.query('ANALYZE steps; ANALYZE decisions')
 
   const request = { match: archive.id, branch: 0, revision: archive.head, details: true, after: mode === 'full' ? -1 : undefined }
+  if (mode === 'rewind') {
+    assert(length - rounds - 2 >= 64)
+    const picker: number[] = [], logs: number[] = []
+    for (let i = 0; i < rounds + 2; i++) {
+      // Start each pair cold. Rewind outside the timed reads and preserve
+      // the worker's picker state as a real change of branch would.
+      archive.recordingEpoch = i + 1
+      await store.save(archive)
+      const start = performance.now()
+      const { history } = await reader.send('history', { match: archive.id })
+      if (i >= 2) picker.push(performance.now() - start)
+      assert.equal(history.length, archive.head)
+      await store.requestRewind(archive, 'corp', archive.head - 1)
+      const rewind = performance.now()
+      const page = await reader.send('log', { ...request, branch: archive.branch, revision: archive.revision })
+      if (i >= 2) logs.push(performance.now() - rewind)
+      assert.equal(page.steps.length, 64)
+      assert.equal(page.steps.at(-1).step, archive.head)
+    }
+    await stop()
+    console.log(JSON.stringify({ seed, length, mode, rounds, picker: summary(picker), log: summary(logs) }))
+    if (process.env.ARCHIVE_BENCH_SAMPLES) console.log(JSON.stringify({ picker, logs }))
+    return
+  }
   const cached: number[] = []
   if (mode === 'cached') {
     const first = await reader.send('log', request)
@@ -70,7 +96,7 @@ test('WebSocket log latency and contention', { timeout: 180000 }, async t => {
     }
     assert.deepEqual(page, first)
     await stop()
-    console.log(JSON.stringify({ mode, rounds, cached: summary(cached) }))
+    console.log(JSON.stringify({ seed, length, mode, rounds, cached: summary(cached) }))
     if (process.env.ARCHIVE_BENCH_SAMPLES) console.log(JSON.stringify({ cached }))
     return
   }
@@ -111,7 +137,7 @@ test('WebSocket log latency and contention', { timeout: 180000 }, async t => {
       const elapsed = await move(busy.id)
       const ack = performance.now()
       const { page, done } = await read
-      assert.equal(page.steps.length, mode === 'full' ? 221 : 64)
+      assert.equal(page.steps.length, mode === 'full' ? length + 1 : 64)
       assert.equal(page.steps.at(-1).step, archive.head)
       if (i === 0) firstLogMs = +(done - start).toFixed(2)
       if (measured) {
@@ -148,7 +174,7 @@ test('WebSocket log latency and contention', { timeout: 180000 }, async t => {
   const steady = rss.filter(([at]) => at >= windows[Math.floor(rounds / 2)][0] && at <= windows.at(-1)![1])
   const steadyMiB = steady.length ? median(steady.map(([, value]) => value).sort((a, b) => a - b)) : undefined
   const added = competing.map((elapsed, i) => elapsed - alone[i])
-  console.log(JSON.stringify({ mode, rounds, idle: summary(alone), competing: summary(competing),
+  console.log(JSON.stringify({ seed, length, mode, rounds, idle: summary(alone), competing: summary(competing),
     pairedOverhead: summary(added), log: summary(logs),
     firstLogMs, cached: cached.length ? summary(cached) : undefined, finishedFirst, stalls: summary(stalls),
     steadyMiB, peakMiB: +peakMiB.toFixed(2) }))

@@ -119,7 +119,8 @@ function apply(old: unknown, edit: StateDelta): unknown {
   }
   check(object(old))
   const result = { ...old }
-  for (const [key, child] of Object.entries(edit)) {
+  for (const key of Object.keys(edit)) {
+    const child = edit[key]
     const present = Object.hasOwn(old, key)
     if (child === null) {
       check(present)
@@ -127,7 +128,8 @@ function apply(old: unknown, edit: StateDelta): unknown {
     } else {
       const value = apply(present ? old[key] : undefined, child)
       // A JSON field named __proto__ is ordinary data.
-      Object.defineProperty(result, key, { value, enumerable: true, writable: true, configurable: true })
+      if (key === '__proto__') Object.defineProperty(result, key, { value, enumerable: true, writable: true, configurable: true })
+      else result[key] = value
     }
   }
   return result
