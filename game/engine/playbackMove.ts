@@ -1,7 +1,7 @@
 import { cards, printedFace } from '../catalog.ts'
 import { raidChoices } from '../heist/playback.ts'
 import { printedMode, recordedMode } from './cards/modeLabels.ts'
-import type { Action, CounterBoost, Face, MovePlan, Side, View } from '../types.ts'
+import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.ts'
 import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, iceKinds, pumpCounters, stealthChanges } from './gameplayMessages.ts'
@@ -56,8 +56,8 @@ const purpose = optional(oneOf('access', 'markIce', 'hostOnIce', 'host', 'instal
   'preventDamage', 'removeTags', 'recoverAgenda', 'purge', 'optional', 'accessLimit'))
 const mode: Guard<string> = (x): x is string => typeof x === 'string' && /^[a-z][a-z0-9_-]{0,63}$/.test(x) && !(x in Object.prototype)
 const cost = { credits: optional(count), clicks: optional(count) }
-const counterBoost: Guard<CounterBoost> = (x): x is CounterBoost =>
-  exact(x, { type: oneOf(...pumpCounters), count }) && (x as CounterBoost).count > 0
+const counterCost: Guard<CounterCost> = (x): x is CounterCost =>
+  exact(x, { type: oneOf(...pumpCounters), count }) && (x as CounterCost).count > 0
 const cardAction = { actor, card: ref, ...cost }
 const targets = list(ref)
 const message: Guard<Message> = (x): x is Message => validMessageData(x) && english(x).length <= 8192
@@ -78,7 +78,7 @@ const facts = {
   subtypes: { actor, source, types: list(oneOf(...iceKinds)) },
   'stealth-pump': { actor, source, change: strength },
   'counter-pump': { actor, source, counter: oneOf(...pumpCounters) },
-  break: { actor, breaker: source, ice: ref, subroutines: list(count), counterBoost: optional(counterBoost), ...cost },
+  break: { actor, breaker: source, ice: ref, subroutines: list(count), counterBoost: optional(counterCost), breakCounter: optional(counterCost), ...cost },
   subroutine: { actor, ice: ref, index: count, effect: oneOf('break', 'fire') },
   order: { actor, targets, deck: (x): x is boolean => typeof x === 'boolean' },
   collect: { actor, targets, credits: count },
@@ -116,8 +116,8 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
     // Preserve only recognized fields within structured costs and card references.
     for (const [key, field] of Object.entries(move)) {
       if (key === 'message') move[key] = recordedMessage(field)
-      else if (key === 'counterBoost' && field && typeof field === 'object' && !Array.isArray(field)) {
-        const { type, count } = field as CounterBoost
+      else if ((key === 'counterBoost' || key === 'breakCounter') && field && typeof field === 'object' && !Array.isArray(field)) {
+        const { type, count } = field as CounterCost
         move[key] = { type, count }
       } else if (Array.isArray(field) && field.length <= 512) move[key] = field.map(knownReference)
       else move[key] = knownReference(field)
@@ -185,8 +185,7 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   const card = target(a)
   if (plan.breakPlan && a.breakQuote) {
     const { ice, subs } = plan.breakPlan
-    return { kind: 'break', actor, breaker: card, ice: visible(view, ice), subroutines: [...subs], ...breakCost(a.breakQuote, subs.length),
-      ...(a.breakQuote.counterBoost && { counterBoost: a.breakQuote.counterBoost }) }
+    return { kind: 'break', actor, breaker: card, ice: visible(view, ice), subroutines: [...subs], ...breakCost(a.breakQuote, subs.length) }
   }
   switch (a.message?.kind) {
     case 'iceType': return { kind: 'subtypes', actor, source, types: [a.message.type] }
@@ -198,7 +197,8 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
     const ice = view.servers.flatMap(s => s.ice).find(f => f.uid === view.run!.ice)
     const subs = ice?.subs?.flatMap((sub, index) => !sub.fired && !sub.broken ? [index] : [])
     if (ice && subs?.length) return { kind: 'break', actor, breaker: card, ice: visible(view, ice.uid), subroutines: subs,
-      credits: quote.credits ?? 0, clicks: quote.clicks ?? 0, ...(a.counterBoost && { counterBoost: a.counterBoost }) }
+      credits: quote.credits ?? 0, clicks: quote.clicks ?? 0,
+      ...(a.counterBoost && { counterBoost: a.counterBoost }), ...(a.breakCounter && { breakCounter: a.breakCounter }) }
   }
   const destination = a.server ?? a.fixedServer ?? a.serverInstall?.server
   if (a.serverInstall || a.pickPurpose === 'install' && (a.card || a.server) ||
@@ -391,7 +391,9 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'counter-pump': return parts(from, choiceAsMessage({ kind: 'counterPump', type: move.counter }))
     case 'break': {
       const rows = joinMessages(move.subroutines.map(index => msg('#{0}', index + 1)), ', ')
-      return parts(move.breaker && name(move.breaker), name(move.ice), msg('Break {0}', rows), price, clicks,
+      return parts(move.breaker && name(move.breaker), name(move.ice), msg('Break {0}', rows),
+        move.breakCounter && !move.credits ? undefined : price, clicks,
+        move.breakCounter && counter(move.breakCounter.count, move.breakCounter.type),
         move.counterBoost && counter(move.counterBoost.count, move.counterBoost.type))
     }
     case 'subroutine': return parts(name(move.ice), msg(move.effect === 'fire' ? 'Resolve {0}' : 'Break {0}', msg('#{0}', move.index + 1)))

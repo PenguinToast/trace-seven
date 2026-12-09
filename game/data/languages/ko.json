@@ -10914,5 +10914,8 @@
   "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "러너의 프로그램 중 아이스브레이커가 맨 앞에 표시됩니다. 행동 버튼 옆에서 크레딧, 메모리, 손에 든 카드 수를 확인하세요.",
   "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "Propeller나 Hantu로 모든 서브루틴 또는 선택한 서브루틴만 한 번에 깰 수 있습니다. 지불하기 전에 필요한 크레딧과 카운터 수를 확인하세요.",
   "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "덱을 펼쳐 전략을 읽거나 바로 선택하세요. 덱 편집 화면이나 덱 보관함에서 새 덱을 만들 수 있습니다.",
-  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "준비 버튼 옆에서 리플레이 공유 상태를 확인하세요. 펼치면 상대에게 공개되는 정보를 볼 수 있습니다."
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "준비 버튼 옆에서 리플레이 공유 상태를 확인하세요. 펼치면 상대에게 공개되는 정보를 볼 수 있습니다.",
+  "Arrange your rig and speed up runs": "리그를 정리하고 런을 더 빠르게 진행하세요",
+  "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "어느 진영이든 러너 카드를 드래그해 내 화면에서만 순서를 바꿀 수 있습니다. 대전 메뉴에서 유형별 묶기를 끄면 여러 유형을 섞어 배치할 수 있습니다.",
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "빠른 플레이를 켜면 Leech를 한 번 누를 때마다 바이러스 카운터를 하나씩 씁니다. Revolver로 모든 서브루틴을 깨거나 선택한 서브루틴만 깰 수 있습니다."
 }

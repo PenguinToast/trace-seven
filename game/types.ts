@@ -110,10 +110,12 @@ export type MovePlan = {
   keepTurnPass?: true
 }
 
-export type CounterBoost = { type: import('./engine/gameplayMessages.ts').PumpCounter; count: number }
+export type CounterCost = { type: import('./engine/gameplayMessages.ts').PumpCounter; count: number }
 
 export type BreakQuote = {
-  counterBoost?: CounterBoost
+  // Strength counters are paid once. Break counters are paid per batch.
+  counterBoost?: CounterCost
+  breakCounter?: CounterCost
   ice: string
   eligible: number[]
   native?: number[]
@@ -151,7 +153,8 @@ export type Action = {
   playWarning?: string
   playWarningMessage?: Message
   emptyPurge?: boolean
-  counterBoost?: CounterBoost
+  counterBoost?: CounterCost
+  breakCounter?: CounterCost
   breakQuote?: BreakQuote
   // Also offer to pass the immediately following paid window on this approach.
   passOnApproach?: boolean
@@ -190,6 +193,8 @@ export type Action = {
   clickCost?: number
   // A single, simple click ability eligible for direct activation on its card.
   singleClick?: true
+  // An explicitly priced action that can skip opening the card menu.
+  quickAbility?: { repeat?: true; spend?: CounterCost }
   cardPick?: boolean
   // Interchangeable copies can share a tile. Each still has its own move key.
   pickByTitle?: boolean

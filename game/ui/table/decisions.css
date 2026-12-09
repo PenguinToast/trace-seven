@@ -69,7 +69,9 @@
   display: none;
 }
 .turnTotals {
+  container: turn-totals / inline-size;
   flex: 1;
+  min-width: 68px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -83,11 +85,18 @@
 .turnTotals svg { width: 16px; height: 16px; }
 .turnTotals [data-over] { color: #ffae84; }
 .turnTotals .clickCount { color: var(--c); font-size: 1.2rem; }
+/* On short phones the jump to Servers can take half this row. Keep
+   the credit pool and clicks legible. The seat still shows hand and MU. */
+@container turn-totals (max-width: 170px) {
+  .turnTotals > span { display: none; }
+}
 .task .row:has(.runnerJump) {
   flex-wrap: nowrap;
   gap: 5px;
 }
 .task .row .runnerJump.bare {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--mint);
   border-color: #397267;
   gap: 3px;
@@ -361,6 +370,19 @@
   color: var(--c);
   font: 1rem/1.15 cond;
   text-transform: none;
+}
+/* Keep the card name, effect and cost on one line when they fit.
+   Leave room for the choice to let the remaining subroutines fire. */
+.task .windowTools .runAbility { display: block; overflow-wrap: anywhere; }
+@media (orientation: landscape) and (max-height: 430px) {
+  .task:has(.runAbility) {
+    .breakPicker { gap: 2px; }
+    .breakHeading { min-height: 20px; }
+    .breakConfirm { padding: 3px 5px; font-size: 1rem; }
+    .windowTools { margin: 3px 0; }
+    .windowTools .runAbility { padding: 3px; font: 15px/1.1 cond; }
+    .commands { margin-top: 3px; }
+  }
 }
 .pickIce {
   color: #e1ebef;

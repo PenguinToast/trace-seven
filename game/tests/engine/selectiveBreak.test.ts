@@ -127,13 +127,13 @@ test('Týr costs a click and grants the Corp a click for every selected subrouti
 
 test('One Endurance activation enables Poison Vial, which trashes itself when empty', () => {
   const g = position('pharos', [
-    { id: 'endurance', counters: { power: 4 } },
+    { id: 'endurance', counters: { power: 2 } },
     { id: 'poison_vial', counters: { power: 1 } },
   ])
   assert.ok(!g.project('runner').actions.some((a) => a.id === 'poison_vial'))
   assert.throws(() => select(g, [0, 1, 2]), InvalidBreak)
   select(g, [0, 2], 'endurance')
-  assert.equal(g.rig[0].counters.power, 2)
+  assert.equal(g.rig[0].counters.power, 0)
   select(g, [1], 'poison_vial')
   assert.equal(g.runner.discard[0]?.id, 'poison_vial')
   assert.equal(g.run!.flags.broken, 3)
@@ -239,4 +239,61 @@ test('Counter boosts stay paid across a restored credit reaction', () => {
     assert.deepEqual(game.run!.subs.map(s => s.broken), [true, false, true])
   }
   assert.deepEqual(restored.frame(), g.frame())
+})
+
+test('Revolver buys strength once, then spends one power per selected sentry row without trashing', () => {
+  for (const count of [1, 2]) {
+    const g = position('karuna', [{ id: 'revolver', counters: { power: count } }], { credits: 2 })
+    const v = g.project('runner')
+    const full = v.actions.find(a => a.dynamic === 'auto-pump-and-break')
+    const pump = v.actions.find(a => a.breakQuote)!
+    assert.equal(pump.breakQuote!.max, count)
+    assert.deepEqual(breakCost(pump.breakQuote!, count), { credits: 2, clicks: 0, breakCounter: { type: 'power', count } })
+    if (count === 1) {
+      assert.equal(full, undefined)
+      assert.throws(() => select(g, [0, 1]), InvalidBreak)
+      select(g, [1])
+      assert.equal(g.run!.subs[0].broken, false)
+      const remains = g.project('runner').actions.filter(a => a.id === 'revolver')
+      assert.deepEqual(remains.map(a => a.abilityMode), ['trash'])
+    } else {
+      assert.deepEqual(full!.breakCounter, { type: 'power', count })
+      assert.deepEqual(playedMove(v, pump.key, { breakPlan: { ice: g.run!.ice!.uid, subs: [0, 1] } }), playedMove(v, full!.key))
+      g.apply('runner', full!.key)
+      assert.ok(g.run!.subs.every(s => s.broken))
+    }
+    assert.equal(g.rig[0].counters.power, 0)
+    assert.equal(g.runner.credits, 0)
+    assert.equal(g.run!.subs[1].broken, true)
+    assert.deepEqual(boosts(g, 'runner').map(b => b.to), [4])
+  }
+})
+
+test('A saved Revolver boost resumes into counter payments and preserves the separate trash ability', () => {
+  const g = position('karuna', [{ id: 'revolver', counters: { power: 3 } }], { shackleton: true })
+  g.apply('runner', key(g, a => a.dynamic === 'auto-pump-and-break'))
+  assert.match(g.project('corp').prompt!, /meat damage/)
+  assert.equal(g.rig[0].counters.power, 3)
+  const resumed = reopen(g)
+  for (const game of [g, resumed]) {
+    game.apply('corp', key(game, a => a.label === 'No', 'corp'))
+    assert.equal(game.rig[0].counters.power, 1)
+    assert.ok(game.run!.subs.every(s => s.broken))
+  }
+  assert.deepEqual(resumed.frame(), g.frame())
+})
+
+test('Endurance pays by activation and never spends a second pair on only two rows', () => {
+  for (const subs of [[0, 2], [0, 1, 2]]) {
+    const g = position('pharos', [{ id: 'endurance', counters: { power: 4 } }], { credits: 0 })
+    const count = subs.length === 2 ? 2 : 4
+    const v = g.project('runner')
+    const a = v.actions.find(a => a.breakQuote)!
+    assert.deepEqual(breakCost(a.breakQuote!, subs.length).breakCounter, { type: 'power', count })
+    assert.equal(english(moveMessage(playedMove(v, a.key, { breakPlan: { ice: g.run!.ice!.uid, subs } }))),
+      'Endurance · Pharos · Break ' + subs.map(i => '#' + (i + 1)).join(', ') + ' · ' + count + ' power counters')
+    select(g, subs)
+    assert.equal(g.rig[0].counters.power, 4 - count)
+    assert.deepEqual(breaks(g, 'runner').map(b => b.indices), subs.length === 2 ? [[0, 2]] : [[0, 1], [2]])
+  }
 })

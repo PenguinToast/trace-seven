@@ -89,3 +89,33 @@
 }
 .playDrop.dragOver { border-style: solid; box-shadow: inset 0 0 26px color-mix(in srgb, var(--c) 30%, transparent); }
 .playDrop.dragOver > span { color: #071923; background: var(--c); }
+/* Reordering uses the same pointer capture and click guard as game actions.
+   A sideways start reserves the rest of a touch gesture for a wrapped row. */
+.rig [data-reorder] .face {
+  touch-action: pan-y pinch-zoom;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+}
+.rig [data-reorder] .face[data-draggable] {
+  touch-action: pinch-zoom;
+  touch-action: pan-up pinch-zoom;
+}
+.arena .rigStack:has([data-dragging]) { opacity: .35; }
+.arena .rigStack .face[data-dragging] { opacity: 1; }
+.arena .rigCards:has([data-dragging]) .cardWrap { scale: none; }
+.rigStack[data-insert=before] > .cardWrap:first-child::after,
+.rigStack[data-insert=after] > .cardWrap:last-child::after {
+  content: '';
+  pointer-events: none;
+  position: absolute;
+  inset-block: -4px;
+  width: 4px;
+  border-radius: 2px;
+  background: var(--mint);
+  box-shadow: 0 0 0 1px #041421, 0 0 12px 1px var(--mint);
+  z-index: 9;
+}
+.rigStack[data-insert=before] > .cardWrap:first-child::after { left: -6px; }
+.rigStack[data-insert=after] > .cardWrap:last-child::after { right: -6px; }
+.dragFace.cardback { position: fixed; height: auto; border-radius: 6%; }

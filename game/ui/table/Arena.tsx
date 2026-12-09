@@ -12,9 +12,9 @@ import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
 import { TurnRibbon } from './TurnRibbon.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
-import { cards } from '../../catalog.ts'
+import { rigSections } from './rigOrder.ts'
 import { typeLabel } from '../cards/labels.ts'
-import type { Action, Face } from '../../types.ts'
+import type { Action } from '../../types.ts'
 import { installIntent } from './installIntent.ts'
 import { DiscardHand } from './DiscardHand.tsx'
 import { Hand } from './Hand.tsx'
@@ -227,22 +227,6 @@ function releaseHandLift({ currentTarget: mat }: PointerEvent<HTMLElement>) {
   })
 }
 
-// The same visible information determines the layout for either seat.
-// In particular, even a known facedown card stays with the other backs.
-function rigSections(rig: Face[]) {
-  const sections = new Map<string, Face[]>()
-  for (const f of rig) {
-    const type = f.facedown || !f.id ? 'facedown' : cards[f.id].type
-    if (!sections.has(type)) sections.set(type, [])
-    sections.get(type)!.push(f)
-  }
-  const order = ['program', 'hardware', 'resource']
-  const rank = (type: string) => order.includes(type) ? order.indexOf(type) : order.length
-  const breaker = (f: Face) => Number(cards[f.id!].subtypes.includes('icebreaker'))
-  sections.get('program')?.sort((a, b) => breaker(b) - breaker(a))
-  return [...sections].sort(([a], [b]) => rank(a) - rank(b))
-}
-
 export function Arena({ controls: live, intro, covered, stage }: Props) {
   const { t } = useLanguage()
   const { v, drag, actions, taught } = live
@@ -267,12 +251,12 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
       {side === 'runner' && play && <PlayTarget action={play} />}
       {v.rig.length ? (
         <div className="rigGroups">
-          {rigSections(v.rig).map(([type, faces]) => {
-            const label = type === 'facedown' ? t('Facedown') : typeLabel(type, t)
+          {rigSections(v.rig, controls.groupRig, controls.rigOrder).map(([type, faces]) => {
+            const label = type === 'all' ? t('Runner rig') : type === 'facedown' ? t('Facedown') : typeLabel(type, t)
             const stacks = copyGroups(faces, f => controls.stackCopies && !controls.links.groups.has(f.uid) ? copyKey(f) : undefined)
             return <div key={type} className="rigGroup" data-type={type} role="group" aria-label={label}>
-              {!intro && <span aria-hidden="true">{label}</span>}
-              <div className="rigCards">
+              {!intro && type !== 'all' && <span aria-hidden="true">{label}</span>}
+              <div className="rigCards" data-reorder={!intro && stacks.length > 1 ? type : undefined}>
                 {stacks.map(stack => (
                   <div className="rigStack" key={stack[0].uid}>
                     {stack.map((item, index) => (

@@ -80,6 +80,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   endurance: {
+    counterBreak: endurance,
     ai: { discount: endurance },
     turnLimits: [turnLimit('Power gain', g => g.flags.success)],
     mod: { mu: () => 2 },

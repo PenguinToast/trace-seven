@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Rig arrangement and run actions · December 8, 2026
+
+The table walkthroughs used real engine positions and isolated browser sessions. Each passed the 68 emulated layouts above, including all iPhone Duo sizes, short landscape, safe areas, hinges, folds and both mixed-input configurations.
+
+- From both seats, moved cards and stacks within groups and across wrapped rows with grouping off. Checked switching layouts, a reload and a new match, inspection, Alt + arrows, cancellation, edge scrolling, copy numbers and a dense facedown rig. Dragging Leech sent no move. Dragging Conduit to R&D still started a run. Repeated with normal and reduced motion.
+- Used Leech on the board and in the panel, checked strength and price after each counter, inspected without spending, rotated during review, and let the remaining subroutines fire. Broke Karunā with Revolver from both controls, including selected rows, a last counter, an empty breaker and Quick play off. Checked taking a credit and drawing with the jump to servers visible. Repeated after tightening the short landscape layout.
+- Checked Endurance, Audrey v2 and hosted Botulus with full and selected breaks, insufficient counters and manual choices. Exercised Coalescence, Hyperbaric, Banner, Pelangi, Madani, Vladisibirsk City Grid, Beatriz Friere Gonzalez and Matryoshka, including repeat use, hosting, choosing targets and subtypes, starting a run and reviewing with Quick play off. See the [run interaction review](RUN_INTERACTIONS.md).
+- Chromium exercised touch dragging and switching between touch and mouse. WebKit used taps and mouse drags. No physical devices were tested. Botulus used the encounter controls and the Vladisibirsk position had one legal recipient.
+
+All 2,521 tests passed with the gameplay audit and four workers. TypeScript and 24 focused tests also passed on the staged sources in isolation. Release history, all 12 language packs and the local build passed. The server on port 4310 served the rebuilt JavaScript and CSS byte for byte.
+
 ## Runner rig, icebreakers and deck selection · December 8, 2026
 
 All four walkthroughs passed the 68 emulated layouts above in Chromium and WebKit, including every Duo size, short landscape, safe areas, folds, hinges and both mixed-input cases. No physical devices were tested.

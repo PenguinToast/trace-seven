@@ -2,6 +2,12 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const table = messages({
+  'Group Runner cards by type': [
+    'Agrupa les cartes del Runner per tipus', 'Runner-Karten nach Typ gruppieren', 'Agrupar las cartas del Runner por tipo',
+    'Regrouper les cartes du Runner par type', 'Raggruppa le carte del Runner per tipo', 'ランナーのカードを種類別にまとめる',
+    '러너 카드를 유형별로 묶기', 'Grupuj karty Runnera według typu', 'Agrupar cartas do Runner por tipo',
+    'Группировать карты Раннера по типу', '按类型分组潜袭者的卡牌', '按類型將潛襲者的卡牌分組',
+  ],
   'Total paid': ['Total pagat','Insgesamt bezahlt','Total pagado','Total payé','Totale pagato','支払合計','총 지불액','Zapłacono łącznie','Total pago','Всего уплачено','支付总计','支付總計'],
   '{0} fully breaks {1}': [
     '{0} trenca totes les subrutines de {1}', '{0} bricht alle Subroutinen von {1}', '{0} rompe todas las subrutinas de {1}',

@@ -239,7 +239,7 @@ export function singleBreak(
     }
     return yield* breaker.resolve({ kind: 'single', g, p, ice, per, batch, price: 0 }, pay(g, p))
   }
-  if (r.subs.length < 2) return { exec: use, breakCount: per }
+  if (r.subs.length < 2) return { exec: use, breakCount: per, breakSelected: use }
   const breakQuote = quote(g, p, 1, 0, perSub ? per : 0, per)
   if (perSub) breakQuote.exact = per
   breakQuote.otherCostMessage = perSub ? msg('{0}₡ + {1}', per, otherCost) : otherCost
@@ -309,7 +309,21 @@ function* plannedBoost(data: PlannedBreak): Flow {
 }
 
 function* plannedActivation(data: PlannedBreak): Flow {
-  const { g, p, ice, breaks, breakCost } = data
+  const { g, p, ice, breaks, breakCost, pending } = data
+  const rule = def(p).counterBreak
+  if (rule) {
+    // Regenerate the printed activation after every payment or break. Do
+    // not fall back to trashing the card if the next counter is gone.
+    if (p.id !== data.id || p.zone !== 'installed' || !p.faceup || !available(g, p, ice, pending)) return
+    const option = def(p).abilities?.(g, p, 'runner', 'encounter-ice')
+      .find(o => o.breakCount && o.abilityMode === rule.mode)
+    const count = Math.min(breaks, pending.length)
+    if (!option?.breakSelected || option.breakCount! < count || rule.amount !== breaks) return
+    const selected = pending.splice(0, count).map(s => g.run!.subs.indexOf(s))
+    const breaking = option.breakSelected(selected)
+    if (pending.length) return yield* breaker.resolve({ ...data, kind: 'plan' }, breaking)
+    return yield* breaking
+  }
   const b = usable(data)
   if (!b || g.strength(p) < g.strength(ice) ||
       value(g, p, ice, b.breaks) !== breaks ||
@@ -348,15 +362,18 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     })
   }
   for (const p of g.rig) {
-    const b = def(p).breaker
-    if (!b) continue
+    const { breaker: b, counterBreak: rule } = def(p)
+    if (!b && !rule) continue
+    const manual = rule && abilities.find(o => o.card === p.uid && o.breakCount && o.abilityMode === rule.mode)
     const money = g.money('runner', 'ability', p)
     const val = (v: number | Value) => value(g, p, ice, v)
-    const pump = val(b.pump),
-      pumpCost = Math.max(0, val(b.pumpCost)),
-      breakCost = Math.max(0, val(b.breakCost)),
-      breaks = val(b.breaks)
-    const diff = g.strength(ice) - g.strength(p)
+    const pump = b ? val(b.pump) : 0,
+      pumpCost = b ? Math.max(0, val(b.pumpCost)) : 0,
+      breakCost = b ? Math.max(0, val(b.breakCost)) : 0,
+      breaks = rule?.amount ?? val(b!.breaks)
+    // A legal manual interface already met any strength or hosting test.
+    const diff = manual ? 0 : g.strength(ice) - g.strength(p)
+    const charges = rule ? Math.floor((p.counters[rule.counter] ?? 0) / rule.cost) : Infinity
     // Use only an available printed pump. Counters on another copy (or
     // counters for a different ability) cannot pay for this shortcut.
     const token = diff > 0 && !pump ? abilities.find(o => o.card === p.uid && o.message?.kind === 'counterPump') : undefined
@@ -371,7 +388,8 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       breaks > 0 &&
       max > 0 &&
       !g.run?.flags['noBreak' + p.uid] &&
-      (b.type === 'all' || g.subtype(ice, b.type))
+      charges > 0 &&
+      (rule ? !!manual || (diff > 0 && !!b && g.subtype(ice, b.type)) : b!.type === 'all' || g.subtype(ice, b!.type))
     const boost = () => boostStrength(g, p, pumpCost, pump)
     let selective: Pick<Option, 'breakQuote' | 'breakSelected'> | undefined
     if (valid && Number.isFinite(times) && money >= times * pumpCost + breakCost) {
@@ -388,24 +406,33 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
         return yield* plannedBoost(plan)
       }
       const spend = times * pumpCost
-      const afford = breakCost ? Math.floor((money - spend) / breakCost) : left
+      const afford = Math.min(charges, breakCost ? Math.floor((money - spend) / breakCost) : left)
       if (r.subs.length > 1) {
         const breakQuote = quote(g, p, afford, spend, breakCost, breaks)
         if (counterBoost) breakQuote.counterBoost = counterBoost
+        if (rule) breakQuote.breakCounter = { type: rule.counter, count: rule.cost }
         selective = { breakSelected: quick, breakQuote }
         if (token) Object.assign(token, selective)
+        if (manual) Object.assign(manual, selective)
       }
       const total = spend + Math.ceil(left / breaks) * breakCost
-      if (left <= max && money >= total) {
-        const full = priced(action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick), total)
+      if (left <= max && left <= afford * breaks && money >= total) {
+        const full = action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick)
         full.dynamic = 'auto-pump-and-break'
+        if (!rule || total) priced(full, total)
+        else full.creditCost = 0
+        if (rule) {
+          const count = Math.ceil(left / breaks) * rule.cost
+          full.breakCounter = { type: rule.counter, count }
+          appendLabel(full, counter(count, rule.counter), total ? ' + ' : ' · ')
+        }
         if (counterBoost) {
           full.counterBoost = counterBoost
           appendLabel(full, counter(counterBoost.count, counterBoost.type), ' + ')
         }
         opts.push(full)
       }
-      if (diff <= 0)
+      if (diff <= 0 && !rule)
         opts.push({
           ...priced(action(
             'ability',

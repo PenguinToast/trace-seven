@@ -44,6 +44,7 @@ export const programCards: Record<string, Definition> = {
   },
   cezve: { recurring: 2, creditFor: (g) => central(g) && runCredit(g) },
   revolver: {
+    counterBreak: { counter: 'power', cost: 1, amount: 1, mode: 'power' },
     ...switchPump('sentry', 2, 3),
     install: orderAs('fixed', function* (g, p) {
       counter(p, 'power', 6)
@@ -68,6 +69,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   hyperbaric: {
+    quickAbility: { badge: joinMessages([msg('+1 power'), msg('{0}₡', 2)]), repeat: true },
     smartStop: ({ game, window }) => window === 'response' && game.active === 'runner',
     pumpBenefit: (g, p, ice) => !ice,
 
@@ -181,7 +183,7 @@ export const programCards: Record<string, Definition> = {
           ? [
               {
                 kind: 'ability',
-                ...labeled(msg('Host a copy of Matryoshka · 1 click')), pickVerb: 'Host',
+                ...labeled(msg('Host a copy of Matryoshka · 1 click')), pickVerb: 'Host', singleClick: true,
                 exec: function* () {
                   g.spendClicks('runner', 1, p)
                   g.host(p, copies[0])

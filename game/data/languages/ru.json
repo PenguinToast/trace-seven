@@ -10905,5 +10905,8 @@
   "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "Ледоколы стоят в начале списка программ Раннера. Рядом с действиями видны кредиты, память и число карт в руке.",
   "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "С помощью Propeller или Hantu можно за раз взломать все подпрограммы или только выбранные. Стоимость в кредитах и жетонах видна до оплаты.",
   "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "Разверните колоду, чтобы прочитать о её стратегии, или сразу выберите её. Создать колоду можно в редакторе или библиотеке.",
-  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "Рядом с кнопкой готовности видно, делитесь ли вы повтором. Разверните этот пункт, чтобы узнать, что увидит соперник."
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "Рядом с кнопкой готовности видно, делитесь ли вы повтором. Разверните этот пункт, чтобы узнать, что увидит соперник.",
+  "Arrange your rig and speed up runs": "Расставляйте карты и ускоряйте забеги",
+  "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "Играя за любую сторону, перетаскивайте карты раннера, чтобы менять их порядок только на своём экране. Чтобы смешивать типы карт, отключите группировку в меню матча.",
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "В режиме быстрой игры каждое нажатие на Leech тратит один жетон вируса. С помощью Revolver можно взломать все подпрограммы или только выбранные."
 }

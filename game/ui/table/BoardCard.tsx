@@ -41,7 +41,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const language = useLanguage()
   const { title, t, translate, text: spoken } = language
   const faceArt = useFaceArt()
-  const lastClick = useRef<{ uid: string; advance: boolean } | undefined>(undefined)
+  const lastClick = useRef<{ uid: string; advance: boolean; repeat?: boolean } | undefined>(undefined)
   const {
     v, menu, chosen, quick, guide, taught, control,
     pressed, select, cancel, inspect, open,
@@ -63,7 +63,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   })
   const direct = intent?.action
   const selectedQuote = intent?.partial && direct?.breakQuote
-  const boost = selectedQuote ? selectedQuote.counterBoost : direct?.counterBoost
+  const price = selectedQuote ? breakCost(selectedQuote, controls.breaks.picked.length) : direct
+  const counters = price?.counterBoost ?? price?.breakCounter
+  const credits = price && 'credits' in price ? price.credits : direct?.creditCost
   const draft = direct && isCardPick(direct) ? controls.selection : undefined
   const staged = !!(direct && draft?.picked(direct))
   const blocked = !!(direct && draft?.blocked(direct))
@@ -160,13 +162,14 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           const host = !inHand && !inZone && direct?.kind === 'select' &&
             (direct.pickPurpose === 'hostOnIce' || direct.pickPurpose === 'host') &&
             v.runner.other.some(p => p.uid === v.focus?.uid)
-          if (e.detail > 1 && !draft && !placing && !host && !(advance && repeat)) {
+          const repeatAbility = direct && intent.repeat && previous?.uid === f.uid && previous.repeat
+          if (e.detail > 1 && !draft && !placing && !host && !repeatAbility && !(advance && repeat)) {
             // A touch picker can close over the new breaker's button.
             // A rapid tap there reviews the price without paying it.
             if (direct?.dynamic === 'auto-pump-and-break') showOptions()
             return
           }
-          lastClick.current = { uid: f.uid, advance }
+          lastClick.current = { uid: f.uid, advance, repeat: !!direct && intent.repeat && !e.shiftKey && !e.ctrlKey }
           if (e.shiftKey || e.ctrlKey) showOptions()
           else if (blocked) showOptions()
           else if (direct) {
@@ -196,12 +199,14 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {intent?.badgeMessage && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
             {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}
-            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : boost ? <>
+            {staged ? <><Glyph name="check" /> {t('Chosen')}</> : counters ? <>
               {selectedQuote ? translate(msg('Break {0}', controls.breaks.picked.length)) : t('Break all')}
               <span className="breakChipPrice">
-                {selectedQuote ? breakCost(selectedQuote, controls.breaks.picked.length).credits : direct?.creditCost}₡ + {boost.count}<StatGlyph kind={boost.type} />
+                {!!credits && credits + '₡ + '}{counters.count}<StatGlyph kind={counters.type} />
               </span>
-            </> : translate(intent.badgeMessage)}{review && <>&nbsp;<Glyph name="launch" /></>}
+            </> : translate(intent.badgeMessage)}
+            {intent.spend && <span className="breakChipPrice">−{intent.spend.count}<StatGlyph kind={intent.spend.type} /></span>}
+            {review && <>&nbsp;<Glyph name="launch" /></>}
           </span>
         )}
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> {t('Chosen')}</span>}

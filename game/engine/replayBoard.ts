@@ -82,9 +82,10 @@ const player = shape({
 } satisfies Fields<Player>)
 // Structured captions must match the original projected text. The content
 // checks run after shape validation, when both fields are available.
-const counterBoost = opt(shape({ type: oneOf('power', 'virus'), count: ordinal }))
+const counterCost = opt(shape({ type: oneOf('power', 'virus'), count: ordinal }))
 const action = shape({
-  counterBoost,
+  quickAbility: opt(shape({ repeat: opt(v => v === true), spend: counterCost })),
+  counterBoost: counterCost, breakCounter: counterCost,
   key: text, kind: token, label: caption, labelMessage: opt(object), id: opt(card), card: opt(token), server: opt(token), target: opt(token),
   dynamic: opt(text), secondary: opt(bool), playWarning: opt(text), playWarningMessage: opt(object),
   emptyPurge: opt(bool), subIndex: opt(count), subEffect: opt(subEffect),
@@ -98,7 +99,7 @@ const action = shape({
   access: opt(oneOf('steal', 'leave', 'trash', 'ability')), accessSource: opt(text), accessUid: opt(token), answer: opt(bool),
   abilityIndex: opt(integer), deckPosition: opt(count), pickByTitle: opt(bool),
   breakQuote: opt(shape({
-    counterBoost,
+    counterBoost: counterCost, breakCounter: counterCost,
     ice: token, eligible: list(count), native: opt(list(count)), nativeLimit: opt(count), max: count,
     boost: integer, price: integer, per: integer, clicks: opt(integer), otherCost: opt(text), otherCostMessage: opt(object), exact: opt(count),
   })),

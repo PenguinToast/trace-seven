@@ -10896,5 +10896,8 @@
   "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "ランナーのプログラムはアイスブレイカーから順に並びます。アクションの横でクレジット、メモリ、手札枚数を確認できます。",
   "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "Propeller と Hantu で、すべてのサブルーチンまたは選んだものだけをまとめてブレイクできます。必要なクレジットとカウンターは支払う前に確認できます。",
   "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "デッキを展開して戦略を読むことも、そのまま選ぶこともできます。デッキ編集やライブラリから新しいデッキを作れます。",
-  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "準備完了ボタンの横にリプレイの共有状態が表示されます。展開すると相手に何が見えるか確認できます。"
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "準備完了ボタンの横にリプレイの共有状態が表示されます。展開すると相手に何が見えるか確認できます。",
+  "Arrange your rig and speed up runs": "リグを並べ替えてランをスムーズに",
+  "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "どちらの陣営でも、ランナーのカードをドラッグして自分の画面で並べ替えられます。対戦メニューでグループ分けをオフにすると、種類をまたいで並べられます。",
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "クイックプレイ中は、Leech を1回タップするごとにウイルスカウンターを1個使います。Revolver ではすべてのサブルーチン、または選んだものだけをブレイクできます。"
 }

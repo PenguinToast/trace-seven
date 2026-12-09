@@ -164,7 +164,7 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
         const name = card(cards[a.id!]).title + (copy ? ' #' + copy : '')
         const cost = q ? breakPrice(q, n) : fullBreakPrice(a)
         const price = cost && translate(cost)
-        const math = q?.boost ? translate(msg('{0}₡ boost + {1}₡ break', q.boost, breakCost(q, n).credits - q.boost)) : undefined
+        const math = q?.boost && !q.breakCounter ? translate(msg('{0}₡ boost + {1}₡ break', q.boost, breakCost(q, n).credits - q.boost)) : undefined
         return (
           <button
             key={a.key}
@@ -172,7 +172,7 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
             disabled={disabled}
             {...keyboard.button(n && !multi ? 'break' : undefined)}
             data-full-break={n ? undefined : a.card}
-            data-trash={cost?.key === 'Trash' || undefined}
+            data-trash={cost?.key === 'Trash' || a.abilityMode === 'trash' || undefined}
             aria-label={[verb, name, price && text(price)].filter(Boolean).join(' · ')}
             title={math && text(math)}
             aria-description={math && text(math)}

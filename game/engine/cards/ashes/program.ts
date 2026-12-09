@@ -136,6 +136,7 @@ export const programCards: Record<string, Definition> = {
   bukhgalter: { ...breaker('sentry', 1, 1, 1, 1), ...firstFullBreak('Refund', earn(2)) },
   gauss: { ...breaker('barrier', 1, 1, 2, 2), strength: (g, p) => (currentTurn(g, p) ? 3 : 0) },
   pelangi: {
+    quickAbility: { spend: { type: 'virus', count: 1 } },
     turnLimits: [turnLimit('Add ice subtype')],
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
 

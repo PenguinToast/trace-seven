@@ -69,6 +69,7 @@ export const upgradeCards: Record<string, Definition> = {
     }),
   },
   vladisibirsk_city_grid: {
+    quickAbility: { badge: msg('Move') },
     turnLimits: [turnLimit('Move advancement counters')],
     rezBluff: {
       afterDiscard: g => g.servers.some(s => !s.root.some(p => p.rezzed && g.subtype(p, 'region')) &&

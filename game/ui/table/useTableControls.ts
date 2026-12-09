@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
+import { useState, useEffect, useContext, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
 import { msg, type Message } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { choiceLinks } from './choiceLinks.ts'
@@ -15,7 +15,8 @@ import type { Boundary } from './matchBoundary.ts'
 import { recommend } from '../../ai.ts'
 import { titleMessage } from '../cards/names.ts'
 import { coach } from '../../story/coach.ts'
-import { useStored } from '../storage.ts'
+import { AccountStorage, stored, tab, useStored } from '../storage.ts'
+import type { RigOrder } from './rigOrder.ts'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
 import { discardButton, focusTarget, followLesson, followPlay, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
@@ -64,6 +65,16 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [quick, setQuick] = useStored('quickPlay', true)
   const [detailedLog, setDetailedLog] = useStored('detailedLog', false)
   const [stackCopies, setStackCopies] = useStored('stackCopies', true)
+  const scope = useContext(AccountStorage) ?? 'guest'
+  const [groupRig, setGroupRig] = useStored(scope + '.groupRig', true)
+  const rigKey = scope + '.rigOrder.' + b.id
+  const [arranged, arrange] = useState<{ key: string; order: RigOrder }>()
+  const rigOrder = useMemo(() => arranged?.key === rigKey ? arranged.order : stored<RigOrder>(rigKey, {}, tab), [arranged, rigKey])
+  function orderRig(type: string, uids: string[]) {
+    const order = { ...rigOrder, [type]: uids }
+    tab.set(rigKey, JSON.stringify(order))
+    arrange({ key: rigKey, order })
+  }
   const [replace, setReplace] = useState<Action>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<number | undefined>(undefined)
@@ -195,7 +206,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     cancel()
     inspect(undefined)
   }
-  const motion = useTableMotion(snap, review, stackCopies)
+  const motion = useTableMotion(snap, review, stackCopies, groupRig, rigOrder)
   const siteRow = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -344,14 +355,14 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     board: {
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
-      v, actions, responses, menu, chosen, zone, links, lockdown, quick, stackCopies, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
+      v, actions, responses, menu, chosen, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
       guide, taught, guidedPile, control, runKey, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted },
-    options: { detailedLog, setDetailedLog, advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies },
+    options: { detailedLog, setDetailedLog, advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies, setGroupRig },
     picker: { picks, picking, decisionId, eligible, showPicks },
     popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back,
   }

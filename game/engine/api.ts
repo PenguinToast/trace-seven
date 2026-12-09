@@ -621,6 +621,9 @@ export type Definition = {
   maxPrintedBreak?: Value
   maxBreak?: Value
   iceBreakCost?: number
+  // A repeatable interface paid only with this card's counters. The
+  // matching manual ability still owns targeting, restrictions and payment.
+  counterBreak?: { counter: 'power' | 'virus'; cost: number; amount: number; mode?: string }
   breaker?: {
     type: string
     pumpCost: number | Value
@@ -644,6 +647,7 @@ export type Definition = {
   expend?: Effect
   handAbilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
   identityAbility?: (g: Game, p: Piece) => View['corp']['identityAbility']
+  quickAbility?: Action['quickAbility'] & { mode?: string; badge?: Message }
   abilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
 }
 export interface Game {

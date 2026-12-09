@@ -10915,5 +10915,8 @@
   "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "潛襲者的程式中，破解器排在最前面。行動按鈕旁會顯示信用點、記憶體和手牌數量。",
   "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "用 Propeller 或 Hantu 一次破解全部或選取的子程序。付款前即可查看所需的信用點和指示物數量。",
   "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "展開牌組查看策略，或直接選用。可以從組牌工坊或牌組庫建立新牌組。",
-  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "在準備按鈕旁查看重播分享狀態。展開後可了解對手能看到哪些內容。"
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "在準備按鈕旁查看重播分享狀態。展開後可了解對手能看到哪些內容。",
+  "Arrange your rig and speed up runs": "自由排列裝備，加快潛襲節奏",
+  "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "無論扮演哪一方，都可以拖曳潛襲者的卡牌來調整自己畫面上的順序。在對局選單中關閉分組，即可混排不同類型的卡牌。",
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "開啟快速出牌後，每點一下 Leech 就會花費 1 枚病毒指示物。使用 Revolver 可以破解全部子程序，也可以只破解選取的子程序。"
 }

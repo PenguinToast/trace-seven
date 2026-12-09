@@ -35,6 +35,7 @@ const powerIncome = { initial: 2, gain: 2 }
 
 export const programCards: Record<string, Definition> = {
   audrey_v2: {
+    counterBreak: { counter: audrey.counter, amount: audrey.amount, cost: 1 },
     ai: { discount: audrey },
     pumpTarget: (g, p) => p.counters.virus > 0,
     // A private benefit affects the ordering of options only. It must never signal a pause.
@@ -72,6 +73,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   banner: {
+    quickAbility: { badge: joinMessages([msg('Prevent'), msg('{0}₡', 2)]) },
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
 
     abilities: (g, p, s, phase) =>
@@ -272,6 +274,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   coalescence: {
+    quickAbility: { repeat: true, spend: { type: 'power', count: 1 } },
     ai: { powerIncome },
     smartStop: runnerTiming.emergencyCredits,
 

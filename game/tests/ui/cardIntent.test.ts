@@ -5,6 +5,7 @@ import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
 import type { Action, BreakQuote } from '../../types.ts'
 
+import type { Slot } from '../../puzzles/types.ts'
 import { board } from '../../ui/table/board.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { add, agenda, fixture, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -89,4 +90,60 @@ test('A selected break replaces the full-break shortcut without paying for the o
   g.apply('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs: [1, 2] } })
   assert.deepEqual(g.run!.subs.map(s => s.broken), [false, true, true])
   assert.equal(g.runner.credits, 5)
+})
+
+function encounter(ice: string, rig: Slot[]) {
+  const start = findPuzzle('pressure-test')!
+  const puzzle = { ...start, rig, servers: [{ id: 'hq', ice: [ice] }], runner: { ...start.runner, credits: 10, deck: ['cleaver'] } }
+  const { corp, runner } = puzzleDecks(puzzle)
+  const g = new Match('card-intent', corp, runner, undefined, puzzle)
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  if (g.project('runner').phase === 'approach-ice')
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'continue')!.key)
+  assert.equal(g.project('runner').phase, 'encounter-ice')
+  return g
+}
+
+test('Leech spends exactly one virus on the encountered ice and keeps review available', () => {
+  const g = encounter('pharos', [{ id: 'leech', counters: { virus: 2 } }, 'self_modifying_code'])
+  const [leech, code] = g.rig
+  const ice = g.run!.ice!
+  for (const left of [1, 0]) {
+    const v = g.project('runner')
+    const menu = board(v, v.actions)
+    const face = v.rig.find(f => f.uid === leech.uid)!
+    const plays = menu.plays.get(face.uid)!
+    const quick = cardIntent(v, face, plays, { quick: true })!
+    assert.equal(quick.action, plays[0])
+    assert.deepEqual(quick.spend, { type: 'virus', count: 1 })
+    assert.equal(cardIntent(v, face, plays, { quick: false })!.action, undefined)
+    assert.equal(cardIntent(v, face, plays, { quick: true, picked: 1 })!.action, undefined)
+    const alternate = { ...v, actions: [...v.actions, { ...plays[0], key: 'another', secondary: true }] }
+    assert.equal(cardIntent(alternate, face, plays, { quick: true })!.action, undefined)
+    const smc = v.rig.find(f => f.uid === code.uid)!
+    assert.equal(cardIntent(v, smc, menu.plays.get(code.uid)!, { quick: true })!.action, undefined)
+    g.apply('runner', quick.action!.key)
+    assert.equal(leech.counters.virus, left)
+    assert.equal(g.strength(ice), 3 + left)
+  }
+  assert.ok(!g.project('runner').actions.some(a => a.card === leech.uid))
+})
+
+test('Revolver offers counters directly but never defaults to trash after the last counter', () => {
+  const g = encounter('karuna', [{ id: 'revolver', counters: { power: 1 } }])
+  g.apply('runner', g.project('runner').actions.find(a => a.dynamic === 'pump')!.key)
+  const intent = () => {
+    const v = g.project('runner')
+    const face = v.rig.find(f => f.id === 'revolver')!
+    const plays = board(v, v.actions).plays.get(face.uid)!
+    const sources = plays.filter((a): a is Action & { breakQuote: BreakQuote } => !!a.breakQuote)
+    return cardIntent(v, face, plays, { quick: true, picked: 1, sources })!
+  }
+  const selected = intent()
+  assert.equal(selected.action!.abilityMode, 'power')
+  assert.match(selected.note, /1 power counter/)
+  g.apply('runner', selected.action!.key, { breakPlan: { ice: g.run!.ice!.uid, subs: [0] } })
+  const empty = intent()
+  assert.equal(empty.action, undefined)
+  assert.equal(empty.trash, true)
 })

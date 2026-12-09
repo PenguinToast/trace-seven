@@ -73,5 +73,13 @@
       "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.",
       "Check replay sharing beside Ready. Expand it to see what your opponent can view."
     ]
+  },
+  {
+    "id": "rig-order-and-run-tools",
+    "title": "Arrange your rig and speed up runs",
+    "changes": [
+      "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.",
+      "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select."
+    ]
   }
 ]
