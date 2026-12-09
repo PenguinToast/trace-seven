@@ -8,7 +8,8 @@ import type { Viewer } from '../engine/projection.ts'
 import type { LogPage } from '../protocol.ts'
 import type { Side, View } from '../types.ts'
 import { branchCursor, type Reconstruction } from './archiveBranch.ts'
-import { logProjection, type ArchiveBase } from './boardStorage.ts'
+import { logProjection } from './boardStorage.ts'
+import type { ArchivePosition } from './positionCodec.ts'
 import { decisionCaption } from './decisionCaptions.ts'
 import { checkSeatView, privateBoard, type Match } from './model.ts'
 import { afterRevision, type Decision } from './timeline.ts'
@@ -26,7 +27,7 @@ type LogStep = {
   firstEvent?: StructuredLog
 }
 type LogBoard = Omit<View, 'actions' | 'log'>
-function logReader(db: Client, id: string, side: Viewer, base?: ArchiveBase) {
+function logReader(db: Client, id: string, side: Viewer, base?: ArchivePosition) {
   return { scan: branchCursor(db, id, base), project: logProjection(side) }
 }
 
@@ -35,7 +36,7 @@ function logReader(db: Client, id: string, side: Viewer, base?: ArchiveBase) {
 // Retain checked positions across all matches under one shared budget.
 const pickerWindow = 96
 function pickerPositions() {
-  type Position = { side: Side; base: ArchiveBase; board: LogBoard; chars: number }
+  type Position = { side: Side; base: ArchivePosition; board: LogBoard; chars: number }
   const recent = new Map<Decision, Position>()
   const limit = 4 * 1024 * 1024
   let chars = 0
@@ -187,7 +188,7 @@ export function archiveLogs(db: Client) {
     // last page predates the picker. Resume scanning at the latest checked base.
     let next = start + page.steps.length
     if (start && !page.previous) next--
-    let base: ArchiveBase | undefined
+    let base: ArchivePosition | undefined
     while (recent && next < end) {
       const checked = picker.get(path[next], side)
       if (!checked) break

@@ -24,6 +24,33 @@ function identities(d: Decision) {
   return ids
 }
 
+test('A queued install tolerates reordered fields but cancels if its price changes', () => {
+  const g = fixture(true)
+  g.corp.credits = 10
+  install(g, 'nico_campaign', 'new')
+  const asset = add(g, 'nico_campaign')
+  g.apply('corp', 'windows')
+  step(g, 'keep')
+  step(g, 'keep')
+  step(g, 'continue')
+  const next = g.project('corp').nextActions!.find(a => a.card === asset.uid && a.serverInstall)!
+  const quote = g.validateNextClick('corp', next.key, {})
+  // Accept an older quote only if the server already queued it.
+  const legacy = 'PXzIHvfxNVsGjatqsvS5XSsa6q_M2TvfGGWouFdISrY'
+  assert.throws(() => g.validateNextClick('corp', next.key.replace(quote, legacy), {}), /offer changed/)
+  step(g, 'continue')
+  const action = g['current'].options.find(a => a.card === asset.uid && a.serverInstall)!
+  const key = g.afterClickPass('corp', quote, {})
+  assert.ok(key)
+  assert.equal(g.afterClickPass('corp', legacy, {}), key)
+  const { server, zone, minimum, cost, required } = action.serverInstall!
+  action.serverInstall = { zone, server, minimum, cost, required }
+  assert.equal(g.afterClickPass('corp', quote, {}), key)
+  action.serverInstall.cost = cost! + 1
+  assert.equal(g.afterClickPass('corp', quote, {}), undefined)
+  assert.equal(g.afterClickPass('corp', legacy, {}), undefined)
+})
+
 test('Replaying No Free Lunch distinguishes removing a tag from gaining credits', () => {
   const g = fixture()
   const p = install(g, 'no_free_lunch')

@@ -98,6 +98,26 @@ test('Only an eligible pass opts in, and either seat can forget it between turns
   assert.equal(g.project('runner').window, 'start-window')
 })
 
+test('A kept pass survives reordered counter fields but reopens for a changed balance', () => {
+  for (const change of ['order', 'balance', 'legacy']) {
+    const g = opening('')
+    const { counters } = g.rig[0]
+    Object.assign(counters, { virus: 1, power: 2 })
+    choose(g, 'continue', true)
+    finish(g)
+    choose(g, 'continue')
+    if (change === 'legacy') {
+      // A pass saved by the insertion-order writer on this same board.
+      g['turnPasses']!.runner!.corp = 'ZDbAxQ9olvSl-yus8p72dQtTwVBrJhh-YkvASobmT8s'
+    } else {
+      delete counters.virus
+      counters.virus = change === 'balance' ? 2 : 1
+    }
+    finish(g)
+    assert.equal(g.project('runner').window === 'start-window', change === 'balance', change)
+  }
+})
+
 test('A facedown agenda and Nico renew the same bluff at a new public rez price', () => {
   for (const root of ['offworld_office', 'nico_campaign']) {
     const g = opening(root, '', 0)

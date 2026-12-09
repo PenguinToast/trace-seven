@@ -1,5 +1,4 @@
 import { createHash } from 'node:crypto'
-import { deflateSync, inflateSync } from 'node:zlib'
 import type { Client, QueryResultRow } from 'pg'
 import { packBoard } from '../engine/playback.ts'
 import { readLogEntry, restoreLog, type StructuredLog } from '../engine/logMessages.ts'
@@ -7,164 +6,34 @@ import { readBoard, type Board } from '../engine/playbackDelta.ts'
 import type { Match as Game } from '../engine.ts'
 import { recordedMessage, validMessageData, type Message } from '../engine/messages.ts'
 import { captureFacts, factReader, projectFacts, type Facts } from '../engine/observables.ts'
-import { applyStateDelta, stateDelta, type StateDelta } from '../engine/stateDelta.ts'
 import { readPlaybackMove, validPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { checkStoredBoard, storedBoardReader } from '../engine/replayBoard.ts'
 import { restoreView, stripViewMessages } from '../engine/recordedMessages.ts'
 import { winLabels } from '../outcomes.ts'
 import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
-import { captureEngine, type EngineImage } from './engineState.ts'
-import { check, isRecord } from './validation.ts'
+import { captureEngine } from './engineState.ts'
+import { check } from './validation.ts'
 import { annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
+import { jsonEncoder } from '../stableJSON.ts'
+import {
+  boardVerifier, broken, encodePosition, expandPosition, readStored, storageVersion, verifyPosition,
+  type Archived, type ArchivePosition, type Header,
+} from './positionCodec.ts'
 
-// Distinct from both the recovery schema and the downloadable file format.
-export const storageVersion = 3
-const signature = Buffer.from([0x54, 0x37, storageVersion])
+export { encodePosition, readStored, storageVersion, verifyPosition, type Archived }
 const seats = ['corp', 'runner', 'omni', 'spectator'] as const
 type Boards = { corp: Board; runner: Board; omni?: Board; spectator?: Board }
-// Only nonterminal legacy boards without saved decisions may omit playable
-// state on a rewindable branch. They remain viewable after conversion.
-type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true }
-export type ArchiveBase = { rev: number; boards: Boards; state: Position }
-export type Archived = {
-  formatVersion: typeof storageVersion
-  build?: string
-  playback: PlaybackMove
-  caption?: Message
-  offer?: string
-  delta: StateDelta
-  hash: string
-  base?: number
-  reversible: boolean
-}
+export type ArchiveBase = ArchivePosition & { boards: Boards }
 type Row = Pick<Step, 'rev' | 'parent' | 'frame'>
-const broken = 'This recording is incomplete.'
 const missing = 'This position was removed when the match was rewound.'
-
-function compress(value: Archived) {
-  return Buffer.concat([signature, deflateSync(JSON.stringify(value), { level: 6 })])
-}
-
-export function readStored(bytes: Uint8Array): Archived {
-  check(signature.every((b, i) => bytes[i] === b), broken)
-  const value: Archived = JSON.parse(inflateSync(bytes.subarray(signature.length)).toString())
-  check(value?.formatVersion === storageVersion, broken)
-  // Validate but preserve the exact header for positionHash.
-  readPlaybackMove(value.playback)
-  if (value.caption !== undefined) recordedMessage(value.caption)
-  const { base, delta } = value
-  check((base === undefined) === (value.playback.kind === 'opening') &&
-    (base === undefined || Number.isSafeInteger(base) && base >= 0) &&
-    (base === undefined
-      ? Array.isArray(delta) && delta.length === 1 && isRecord(delta[0]) && 'facts' in delta[0]
-      : isRecord(delta) || Array.isArray(delta) && delta.length === 0) &&
-    typeof value.hash === 'string' && /^[\w-]{43}$/.test(value.hash) && typeof value.reversible === 'boolean' &&
-    (value.offer === undefined || typeof value.offer === 'string' && /^[\w-]{22}$/.test(value.offer)), broken)
-  return value
-}
-
-function ordered(value: unknown): unknown {
-  if (!isRecord(value)) return value
-  return Object.fromEntries(Object.keys(value).sort().map(k => [k, value[k]]))
-}
-
-type Header = Omit<Archived, 'hash' | 'delta'>
-
-// One checksum catches reconstruction and attribution mistakes. PostgreSQL
-// is trusted. Nothing mutable on the match (sharing, retention, head) enters
-// the digest.
-function positionRecord(rev: number, state: Position, header: Header) {
-  const { formatVersion, base, build, playback, caption, offer, reversible } = header
-  return { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
-}
-
-function digest(json: string) {
-  return createHash('sha256').update(json).digest('base64url')
-}
-
-function positionHash(rev: number, state: Position, header: Header) {
-  return digest(JSON.stringify(positionRecord(rev, state, header), (_key, value) => ordered(value)))
-}
-
-// Deltas share immutable JSON subtrees. Reuse short ones, but leave large
-// objects in pieces until the final join so we don't copy the whole engine
-// and board at every nesting level. SHA-256 still covers the writer's exact
-// bytes, including unknown fields.
-function canonicalReader() {
-  const memo = new WeakMap<object, string>()
-  const prefixes = new Map<string, string>()
-  function append(value: unknown, parts: string[]) {
-    if (!value || typeof value !== 'object') {
-      parts.push(JSON.stringify(value))
-      return
-    }
-    const hit = memo.get(value)
-    if (hit !== undefined) {
-      parts.push(hit)
-      return
-    }
-    const start = parts.length
-    if (Array.isArray(value)) {
-      parts.push('[')
-      for (let i = 0; i < value.length; i++) {
-        if (i) parts.push(',')
-        append(value[i], parts)
-      }
-      parts.push(']')
-    } else {
-      const fields = value as Record<string, unknown>
-      let keys = Object.keys(fields)
-      // JS enumerates integer indices first, even on the writer's sorted object.
-      if (keys.length > 1) keys = /^\d/.test(keys[0]) ? Object.keys(ordered(fields) as object) : keys.sort()
-      parts.push('{')
-      for (const key of keys) {
-        if (fields[key] === undefined) continue
-        if (parts.length > start + 1) parts.push(',')
-        let prefix = prefixes.get(key)
-        if (prefix === undefined) {
-          prefix = JSON.stringify(key) + ':'
-          if (prefixes.size < 1024 && key.length <= 64) prefixes.set(key, prefix)
-        }
-        parts.push(prefix)
-        append(fields[key], parts)
-      }
-      parts.push('}')
-    }
-    let length = 0
-    for (let i = start; i < parts.length; i++) {
-      length += parts[i].length
-      if (length > 4096) return
-    }
-    const json = parts.slice(start).join('')
-    parts.length = start
-    parts.push(json)
-    memo.set(value, json)
-  }
-  return (record: object) => {
-    const parts: string[] = []
-    append(record, parts)
-    return parts.join('')
-  }
-}
-
-export function verifyPosition(base: ArchiveBase, saved: Archived) {
-  check(positionHash(base.rev, base.state, saved) === saved.hash, broken)
-}
-
-export function encodePosition(header: Header, rev: number, state: Position, previous?: ArchiveBase) {
-  check(header.base === previous?.rev, broken)
-  return compress({ ...header, hash: positionHash(rev, state, header), delta: stateDelta(previous?.state, state) })
-}
 
 // A build can change the price or order of an unchosen option without
 // changing the private game state. Bind the ordered semantic identities to
 // what the actor saw. Ignore object key order and redundant message data.
+const encodeOffer = jsonEncoder({ omit: key => key === 'message' || key.endsWith('Message') || key === 'defaultDecline' })
 export function offerFingerprint(view: View, menu: string[]) {
-  const offer = JSON.stringify([view.decision, menu, view.prompt, view.actions], (key, value) => {
-    if (key === 'message' || key.endsWith('Message') || key === 'defaultDecline') return
-    return ordered(value)
-  })
+  const offer = encodeOffer([view.decision, menu, view.prompt, view.actions])
   return createHash('sha256').update(offer).digest().subarray(0, 16).toString('base64url')
 }
 
@@ -173,7 +42,7 @@ export function offerFingerprint(view: View, menu: string[]) {
 export function archiveBase(frame: Frame, rev: number): ArchiveBase {
   const boards = {} as Boards
   for (const seat of seats) if (frame[seat]) boards[seat] = packBoard(frame[seat]!)
-  return { rev, boards, state: { facts: captureFacts(boards) } }
+  return { rev, formatVersion: storageVersion, boards, state: { facts: captureFacts(boards) } }
 }
 
 export function archiveStep(record: { frame: Frame; menu?: string[]; build?: string; caption?: Message }, playback: PlaybackMove, rev: number, previous?: ArchiveBase, game?: Game, playbackOnly?: true) {
@@ -194,22 +63,11 @@ export function archiveStep(record: { frame: Frame; menu?: string[]; build?: str
     base.state.engine = captureEngine(game, base.boards)
   }
   const offer = !frame.corp.winner && menu ? offerFingerprint(frame[frame.corp.decision], menu) : undefined
-  const header: Header = { formatVersion: storageVersion, build, playback, caption, offer,
+  base.formatVersion = previous?.formatVersion ?? storageVersion
+  const header: Header = { formatVersion: base.formatVersion, build, playback, caption, offer,
     reversible: frame.reversible, base: previous?.rev }
   const bytes = encodePosition(header, rev, base.state, previous)
   return { bytes, base }
-}
-
-export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBase): ArchiveBase {
-  check(rev === 0 ? saved.base === undefined && !previous :
-    previous && previous.rev === saved.base && previous.rev < rev, broken)
-  const state = applyStateDelta<Position>(previous?.state, saved.delta)
-  check(state.facts && (!rev || !state.engine || previous?.state.engine), broken)
-  // A seek or cold restore can cross many positions. Only project the
-  // requested ones and never retain earlier bases in the lazy getter.
-  check(state.playbackOnly === undefined || (state.playbackOnly === true && !state.engine), broken)
-  const { hash, delta, ...header } = saved
-  return materialize(rev, state, hash, header)
 }
 
 function checkedBoard(input: Board, validate = checkStoredBoard, cleanLine?: (entry: StructuredLog) => StructuredLog) {
@@ -220,15 +78,18 @@ function checkedBoard(input: Board, validate = checkStoredBoard, cleanLine?: (en
   return compact
 }
 
-function materialize(rev: number, state: Position, hash: string, header: Header): ArchiveBase {
+export function expandArchive(saved: Archived, rev: number, previous?: ArchiveBase): ArchiveBase {
+  const position = expandPosition(saved, rev, previous)
+  // The lazy verifier only needs the header. Do not retain decoded deltas.
+  const { delta, engineDelta, ...header } = saved
   let boards: Boards | undefined
   return {
-    rev, state,
+    ...position,
     get boards() {
       if (!boards) {
         // Verify the visibility masks before restoring any seat.
-        check(positionHash(rev, state, header) === hash, broken)
-        const projected = projectFacts(state.facts)
+        verifyPosition(position, header)
+        const projected = projectFacts(position.state.facts)
         for (const seat of seats) if (projected[seat]) projected[seat] = checkedBoard(projected[seat])
         check(projected.corp && projected.runner, broken)
         boards = { ...projected, corp: projected.corp, runner: projected.runner }
@@ -236,6 +97,17 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
       return boards
     },
   }
+}
+
+// Convert the original position, including unknown fields and retired rules.
+// Keep the verified v3 parent for other children on retained forks.
+export function convertPosition(rev: number, saved: Archived, parent?: ArchiveBase) {
+  check(saved.formatVersion === 3 && saved.engineHash === undefined && saved.engineDelta === undefined, broken)
+  const base = expandArchive(saved, rev, parent)
+  verifyPosition(base, saved)
+  const { hash, delta, ...header } = saved
+  const bytes = encodePosition({ ...header, formatVersion: 4 }, rev, base.state, parent)
+  return { bytes, base }
 }
 
 function restored(board: Board): View {
@@ -323,29 +195,29 @@ function reuseLines(read: (entry: StructuredLog) => StructuredLog) {
 function projection(side: keyof Boards, kind: 'archive' | 'replay' | 'log') {
   const compact = kind !== 'replay'
   const unavailable = kind === 'log' ? 'Public log unavailable' : 'This recording lacks that perspective'
-  const canonical = canonicalReader()
+  const verify = boardVerifier()
   const view = compact ? factReader(side) : (facts: Facts) => projectFacts(facts, side)[side]
   const validate = compact ? storedBoardReader() : checkStoredBoard
   const cleanLine = compact ? reuseLines(readLogEntry) : undefined
-  return (saved: Archived, { rev, state }: ArchiveBase) => {
-    const json = canonical(positionRecord(rev, state, saved))
-    check(digest(json) === saved.hash, broken)
-    // Storage v3 requires both player bits (corp = 1, runner = 2).
+  return (saved: Archived, position: ArchivePosition) => {
+    const chars = verify(saved, position)
+    const { state } = position
+    // Storage requires both player bits (corp = 1, runner = 2).
     check((state.facts.audience & 3) === 3, broken)
     const raw = view(state.facts)
     check(raw, unavailable)
-    return { board: checkedBoard(raw, validate, cleanLine), chars: json.length }
+    return { board: checkedBoard(raw, validate, cleanLine), chars }
   }
 }
 
 export function archiveProjection(side: keyof Boards) {
   const project = projection(side, 'archive')
-  return (saved: Archived, base: ArchiveBase) => project(saved, base).board
+  return (saved: Archived, base: ArchivePosition) => project(saved, base).board
 }
 
 export function replayProjection(side: keyof Boards) {
   const project = projection(side, 'replay')
-  return (saved: Archived, base: ArchiveBase) => ({
+  return (saved: Archived, base: ArchivePosition) => ({
     view: restored(project(saved, base).board),
     playback: readPlaybackMove(saved.playback),
     caption: saved.caption && recordedMessage(saved.caption),
@@ -355,7 +227,7 @@ export function replayProjection(side: keyof Boards) {
 export function logProjection(side: keyof Boards) {
   const project = projection(side, 'log')
   const restore = reuseLines(restoreLog)
-  return (saved: Archived, base: ArchiveBase) => {
+  return (saved: Archived, base: ArchivePosition) => {
     const { board, chars } = project(saved, base)
     check(board.logMessages, broken)
     // Validate compact lines even for pages sent without expanding the board.
