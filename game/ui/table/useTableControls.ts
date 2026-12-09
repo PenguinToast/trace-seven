@@ -202,7 +202,8 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     open('')
     cancel()
     inspect(undefined)
-    document.querySelector<HTMLElement>('.table .overlay')?.focus({ preventScroll: true })
+    const overlay = document.querySelector<HTMLElement>('.table .overlay')
+    if (overlay && !overlay.contains(document.activeElement)) overlay.focus({ preventScroll: true })
   }, [covered])
 
   // Reset before React commits the new decision. Measuring it once with

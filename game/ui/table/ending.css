@@ -1,80 +1,3 @@
-.table .overlay .panel {
-  width: min(94%, 590px);
-  margin: 12px auto;
-  padding: clamp(16px, 3vh, 28px) clamp(16px, 3vw, 38px);
-}
-.table .overlay .panel > small {
-  margin: 0 auto 8px;
-}
-.overlay .panel > h1 {
-  margin: 0 0 10px;
-  font-size: clamp(2.1rem, 3.7vw, 3.3rem);
-}
-.overlay .lessonNext button { margin: 0 0 5px; max-width: 100%; }
-.lessonNext p { margin: 4px 0 0; text-wrap: balance; }
-@media (max-height: 480px) and (orientation: landscape) {
-  .table .overlay .panel:has(.lessonNext) { padding: 8px 14px; }
-  .panel:has(.lessonNext) .ending .decisive { margin-block: 6px; padding: 6px; }
-  .panel:has(.lessonNext) .decisive img { width: 43px; }
-  .overlay .panel:has(.lessonNext) > h1 { font-size: 1.6rem; margin-bottom: 4px; }
-}
-.endingScore {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  font: 1.15rem cond;
-}
-.endingScore span {
-  font-size: 0.86rem;
-  color: var(--dim);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-}
-.endingScore b:first-child {
-  color: #ffae7f;
-}
-.endingScore b:last-child {
-  color: #7bf2e1;
-}
-.overlay .ending .decisive {
-  margin: 14px 0;
-  width: 100%;
-  line-height: 1.42;
-  color: #f0f6fb;
-  text-wrap: pretty;
-}
-.overlay .ending button.decisive {
-  display: flex;
-  padding: 12px;
-  gap: 15px;
-  text-align: left;
-  background: linear-gradient(110deg, #223749, #0c1d2d);
-}
-.overlay .ending button.decisive:hover {
-  border-color: var(--c);
-}
-.decisive > span {
-  flex: 1;
-}
-.decisive img {
-  width: clamp(58px, 11vw, 75px);
-  border-radius: 4px;
-  box-shadow: 0 3px 9px #0006;
-}
-.decisive strong {
-  display: block;
-  font-size: 1.35rem;
-  color: var(--c);
-  line-height: 1.12;
-  margin-bottom: 5px;
-}
-.ending dialog {
-  text-align: left;
-}
-.overlay .ending dialog .exit svg {
-  margin: 0;
-}
 .overlay .resolution {
   padding: 12px 15px;
   margin: 12px 0;
@@ -87,27 +10,11 @@
   margin: 0 auto 10px;
   font-size: 0.94rem;
 }
-@media (max-width: 480px) {
-  .overlay .ending button.decisive {
-    gap: 10px;
-    padding: 9px;
-  }
-}
-/* Arc can target the outcome while this panel appears. Keep its
-   landing position stable even before the decisive image loads. */
-.table .overlay .panel:has(.ending) { animation-name: showResult; }
-.decisive img { aspect-ratio: .715; }
-@keyframes showResult { from { opacity: 0; } }
-
 .resultOpponent {
   margin: -6px 0 10px;
   line-height: 1.24;
   color: var(--dim);
   overflow-wrap: anywhere;
-}
-.panel:has(.resultOffers) .resultActions > button {
-  flex: 1 1 auto;
-  padding-inline: 8px;
 }
 .overlay .resultActions small.tableNote { flex-basis: 100%; order: 1; margin: 0; }
 .panel:has(.rematchStatus) .resultActions small.tableNote { display: none; }
@@ -150,17 +57,9 @@
   box-shadow: 0 0 0 2px #081724;
 }
 @media (max-width: 480px) {
-  .panel:has(.resultOffers) .resultActions > button { flex-basis: calc(50% - 8px); }
-  .panel:has(.resultOffers) .resultActions:has(> .chatButton:first-child) > button {
-    flex-basis: auto;
-    padding-inline: 5px;
-  }
   .resultFooter:has(> :nth-child(3)) .primary { flex-basis: 100%; }
   .resultFooter:has(> :nth-child(3)) button { flex-grow: 1; }
 }
 @media (max-height: 620px) {
-  .table .overlay .panel:has(.resultOffers) { padding: 10px 12px; }
-  .panel:has(.resultOffers) .ending .decisive { margin-block: 8px; }
-  .panel:has(.resultOffers) :is(.resultActions, .resultFooter) { margin-top: 8px; }
   .resultOffers .rematchStatus { margin-top: 6px; }
 }

@@ -228,6 +228,8 @@ export type PuzzleControls = {
   next?: () => void
   library: () => void
   review: () => void
+  stats?: () => void
+  statsButton: Ref<HTMLButtonElement>
   demonstrate: (file: ReplayFile) => void
   hintsButton: Ref<HTMLButtonElement>
   revealed: number
@@ -323,6 +325,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
       {b.winner && (
         <div className="puzzleAfter">
           {won && !daily?.previous && next && <button className="primary" disabled={disabled} onClick={next}>{t(daily ? 'Next daily puzzle' : 'Next puzzle')} <Icon name="arrow" /></button>}
+          {puzzle.stats && <button ref={puzzle.statsButton} disabled={disabled} onClick={puzzle.stats} aria-haspopup="dialog">{t('Stats')}</button>}
           <button disabled={disabled} onClick={review}>{t('Review moves')}</button>
           <button onClick={library}>{t(won && puzzle.complete ? 'All puzzles solved' : 'All puzzles')}</button>
         </div>

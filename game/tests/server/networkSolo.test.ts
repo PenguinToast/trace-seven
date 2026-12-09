@@ -4,7 +4,9 @@ import { localServer, session } from './testServer.ts'
 import { decks } from '../../catalog.ts'
 import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
-import { adaptiveLevel, campaignId, movePrefix, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
+import { adaptiveLevel, campaignId, movePrefix, playbackVersion, retiredChapter, rival, type Snapshot } from '../../protocol.ts'
+import { restorePlayback } from '../../engine/playback.ts'
+import { matchStats } from '../../ui/table/matchStats.ts'
 
 function withHandClosed({ view }: Snapshot) {
   const other = rival(view.side)
@@ -40,6 +42,8 @@ test(
     assert.deepEqual(archived.storyFlags, flags)
     assert.equal(archived.mission, 'seal')
     assert.equal(getChapter(archived.chapter!, archived.storyFlags).side, 'corp')
+    const stats = await a.send('replay', { match, perspective: 'corp', formatVersion: playbackVersion, stats: true })
+    assert.deepEqual(stats.opponentClicks, { basicDraw: 0, basicCredit: 0 })
     const replay = await a.send('rematch', { match, cardBack: 'Orbit' })
     const { brief: practice, cardBacks } = await session(replay).watch(a)
     assert.deepEqual(cardBacks, { corp: 'Orbit', runner: 'Classic' })
@@ -194,7 +198,16 @@ test('The first lesson opens at HQ and restores that decision after a theft', { 
   }
   assert.equal(current.view.runner.points, 2)
   assert.equal(current.brief.winner, 'runner')
+  // The recorded prelude includes three Corp credit clicks before the
+  // learner's first decision. A mission win still records the final steal.
+  const request = { match, perspective: 'runner', formatVersion: playbackVersion, stats: true }
+  const tape = restorePlayback(await player.send('replay', request))
+  const stats = matchStats(tape)!
+  assert.equal(stats.corp.basicCredit, 3)
+  assert.equal(stats.runner.agendas, 1)
+  assert.equal(stats.agendas[0].step, tape.views.length - 1)
   await player.send('rewind', { ...stamp(current), to: opening.brief.revision })
+  await assert.rejects(player.send('replay', request), /Complete the match/)
   const restored = await watch(player)
   assert.deepEqual(restored.instruction, opening.instruction)
   assert.equal(restored.view.runner.points, 0)

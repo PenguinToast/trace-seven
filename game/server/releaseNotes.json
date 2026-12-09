@@ -207,5 +207,12 @@
       "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.",
       "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit."
     ]
+  },
+  {
+    "id": "match-result-stats",
+    "title": "Stats on the result screen",
+    "changes": [
+      "You can now review match totals and credit pools on the result screen. After lessons, Second Shift chapters and Heist prep raids, expand Totals or Economy."
+    ]
   }
 ]

@@ -356,7 +356,7 @@ export function heistNext(m: Brief, collection?: Collection, t: Translate = form
 
 export function HeistResult({ m }: { m: Brief }) {
   const { t } = useLanguage()
-  if (m.heistAbandoned) return <h1 className="milestone">{t('Heist abandoned')}</h1>
+  if (m.heistAbandoned) return null
   const h = m.heist!
   const site = raid(h)
   if (!ended(m) && site) {
@@ -365,7 +365,6 @@ export function HeistResult({ m }: { m: Brief }) {
     return <RaidResult site={after.sites!.find(s => s.job === h.job)!} heist={h} after={after} condition={winCondition(m)} />
   }
   return <>
-    <h1 className="milestone">{t(debrief(m))}</h1>
     {winCondition(m) === 'lockdown' && timedFinale(h) && m.score && <p>
       {t('You stole')} {m.score.runner} {t('of 7 points before the end of turn')} {finaleTurns}.
     </p>}

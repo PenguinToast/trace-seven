@@ -1,49 +1,58 @@
-dialog[open]:has(> div > .matchStats) {
-  padding: 0;
-  width: min(94%, 610px);
-  color: #ecf5fa;
-  background: linear-gradient(132deg, #102b3c, #081a27 76%);
-}
 .matchStats {
-  --gutter: clamp(12px, 3vw, 23px);
-  padding: 0 var(--gutter) 12px;
-  border-top: 2px solid var(--c);
-  min-height: min(590px, 91dvh, calc(var(--dialog-height) - 2px));
+  --gutter: clamp(12px, 2.4vw, 22px);
   container: stats / inline-size;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
+.overlay .recap button, .overlay .recap .creditPlot svg { margin: 0; }
 .matchStats .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.matchStats header, .creditHeading, .creditKey {
+.creditHeading, .creditKey {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   justify-content: space-between;
   gap: 5px 12px;
 }
-.matchStats header { min-height: 56px; padding: 8px 40px 8px 0; }
-.matchStats header h2 { font: 1.8rem/1 slant; color: var(--c); text-transform: uppercase; margin: 0; }
-.matchStats header span, .matchStats h3 {
+.overlay .statScore small, .matchStats .recap h3 {
   font: .9rem/1.16 cond;
   color: var(--dim);
   text-transform: uppercase;
   letter-spacing: .035em;
+  margin: 0;
 }
 .statScore {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
-  background: var(--line);
+  grid-template-columns: 1fr minmax(210px, auto) 1fr;
   margin-inline: calc(-1 * var(--gutter));
-  border-block: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  background: #0a1e2b;
 }
+.statScore > section {
+  grid-area: 1 / 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px;
+  max-width: 37cqw;
+  gap: 5px;
+  text-align: center;
+}
+.matchEnd .statScore h1 {
+  margin: 0;
+  color: var(--c);
+  font: 2.55rem/1 slant;
+  text-transform: uppercase;
+  text-wrap: balance;
+}
+.matchEnd .statScore h1.milestone { font-size: 1.75rem; }
 .statScore > div {
   display: flex;
   justify-content: flex-end;
   align-items: center;
   gap: 10px;
-  min-height: 90px;
-  padding: 6px 14px;
+  min-height: 112px;
+  padding: 6px 12px;
   text-align: right;
   position: relative;
   isolation: isolate;
@@ -67,11 +76,22 @@ dialog[open]:has(> div > .matchStats) {
 }
 .statScore span { color: var(--c); font: .82rem cond; text-transform: uppercase; text-shadow: 0 1px 5px #071520; }
 .statScore strong { display: block; font: 1.15rem/1.1 cond; color: #fff; text-transform: none; }
-.statScore b { font: 2.85rem/1 cond; }
+.statScore b { color: var(--c); font: 2.85rem/1 cond; }
+.recap {
+  display: grid;
+  grid-template: 'totals moment' auto 'totals graph' 1fr / minmax(0, .83fr) minmax(0, 1fr);
+  column-gap: var(--gutter);
+  padding-block: 20px;
+}
+.recap[data-ready] { min-height: 416px; }
+.recap:not([data-ready]) { display: block; }
+.recapTotals { grid-area: totals; border-right: 1px solid var(--line); padding-right: var(--gutter); }
+.statNotice { grid-area: totals; align-self: center; text-align: center; color: var(--dim); padding-block: 12px; }
 .statTabs {
-  display: flex;
+  grid-area: tabs;
+  display: none;
   gap: 3px;
-  margin: 5px 0 10px;
+  margin: 0;
   border-bottom: 1px solid var(--line);
 }
 .statTabs button {
@@ -83,7 +103,7 @@ dialog[open]:has(> div > .matchStats) {
   color: var(--dim);
   background: none;
 }
-.statTabs button[aria-pressed=true] {
+.statTabs button:is([aria-pressed=true], [aria-expanded=true]) {
   color: #fff;
   border-color: var(--c);
   background: linear-gradient(0deg, color-mix(in srgb, var(--c) 12%, transparent), transparent);
@@ -102,18 +122,18 @@ dialog[open]:has(> div > .matchStats) {
 .statSubs { border-left: 1px solid var(--line); grid-template-columns: 1fr 1fr; padding: 0 6px; }
 .statSubs h3 { grid-column: span 2; }
 .statSubs b { display: block; }
-.statTotals { margin: 10px 0; }
+.statTotals { margin: 6px 0 0; }
 .statTotals > div {
   display: grid;
   grid-template-columns: 1fr min(52%, 172px) 1fr;
   align-items: center;
   text-align: center;
-  min-height: 33px;
+  min-height: 35px;
   font: .93rem/1.16 bar;
 }
 .statTotals dt { grid-column: 2; }
-.statTotals dt button { gap: 4px; font: inherit; color: inherit; padding: 4px; min-height: 42px; }
-.statTotals dt .glyph { color: var(--dim); }
+.statTotals dt button { gap: 4px; font: inherit; color: inherit; padding: 4px; min-height: 36px; }
+.statTotals dt button { text-decoration: underline dotted var(--dim); text-underline-offset: 4px; }
 .statTotals dd { grid-row: 1; display: flex; align-items: center; margin: 0; gap: 5px; }
 .statTotals dd.runner { grid-column: 3; flex-direction: row-reverse; }
 .statTotals dd b { font: 1.12rem cond; min-width: 2.5ch; }
@@ -121,29 +141,40 @@ dialog[open]:has(> div > .matchStats) {
 .statBar i, .runMeter i { display: block; height: 100%; background: var(--c); }
 .corp > .statBar i { margin-left: auto; }
 .statAgenda {
-  width: 100%;
-  justify-content: start;
-  text-align: left;
-  padding: 7px 2px;
-  min-height: 52px;
-  background: none;
-  border: none;
-  border-top: 1px solid var(--line);
+  grid-area: moment;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 44px;
+  align-items: center;
+  gap: 4px;
+  min-height: 70px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
 }
-.compactScore, .statSeats { display: none; }
-.statAgenda img { width: 64px; height: 40px; object-fit: cover; object-position: center 26%; }
-.statAgenda span { flex: 1; min-width: 0; font: .85rem/1.2 cond; }
-.statAgenda strong { display: block; font-size: 1.12rem; }
-.statAgenda > b { font: 1.24rem cond; }
-.statAgenda svg { color: var(--c); }
-.creditTimeline { min-width: 0; border-bottom: 1px solid var(--line); }
-.creditTimeline .statAgenda { height: 52px; border: 0; padding-block: 4px; }
-.creditTimeline .statAgenda span > :is(b, strong) {
+.statAgenda button.decisive {
+  display: flex;
+  align-items: center;
+  justify-content: start;
+  border: 1px solid transparent;
+  background: none;
+  gap: 11px;
+  padding: 3px 0;
+  text-align: left;
+}
+.statAgenda button.decisive:hover { border-color: var(--c); }
+.statAgenda .playStat { color: var(--c); width: 44px; height: 44px; }
+.decisive img { width: 63px; height: 46px; object-fit: cover; object-position: center 26%; }
+.decisive > span, .statAgenda > span { flex: 1; min-width: 0; font: .91rem/1.16 cond; }
+.decisive strong, .statAgenda > span strong { display: block; color: #fff; font: 1.24rem/1.13 cond; margin-top: 3px; }
+.decisive > b { font: 1.24rem cond; }
+.statAgenda > p { margin: 0; color: #ecf5fa; font: .98rem/1.32 bar; }
+.statAgenda .cause { grid-column: span 2; }
+.statAgenda > span > :is(b, strong) {
   display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.creditTimeline { grid-area: graph; min-width: 0; align-self: center; }
 .creditHeading { gap: 3px; }
 .creditHeading button.bare { padding: 2px; min-height: 36px; gap: 4px; color: var(--dim); font: .9rem cond; }
 .creditHeading .resetZoom { color: var(--c); }
@@ -164,7 +195,7 @@ dialog[open]:has(> div > .matchStats) {
 .creditPlot[data-zoomed]:active [role=slider] { cursor: grabbing; }
 .creditScale { position: relative; margin-inline: 34px 18px; pointer-events: none; }
 .creditLines, .agendaFlags { position: relative; }
-.creditLines { height: 108px; }
+.creditLines { height: 168px; }
 .creditLines:first-child { margin-top: 9px; }
 .creditPlot svg { position: absolute; inset: 0; width: 100%; }
 .creditLines svg { height: 100%; overflow: visible; clip-path: inset(-3px 0); }
@@ -214,60 +245,104 @@ dialog[open]:has(> div > .matchStats) {
 .creditCursor { position: absolute; height: 100%; width: 1px; background: #ecf5fa99; }
 .creditCursor i { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px #0a1e2b; }
 .creditCursor .corp { width: 14px; height: 14px; }
-@container stats (max-width: 440px) {
-  .matchStats header { gap: 4px 8px; justify-content: start; }
-  .matchStats header h2 { font-size: 1.5rem; }
-  .matchStats header span, .matchStats h3 { font-size: .83rem; letter-spacing: 0; }
-  .statScore > div { align-items: end; gap: 7px; padding-inline: 8px; }
-  .statScore > div::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent 25%, #05131ff0 87%); }
-  .statScore b { font-size: 2.15rem; }
+@container stats (max-width: 700px) {
+  .statScore { grid-template-columns: 1fr 1fr; }
+  .statScore > section {
+    grid-area: 1 / 1 / 2 / -1;
+    flex-direction: row;
+    justify-content: space-between;
+    text-align: left;
+    max-width: none;
+    min-height: 60px;
+    padding: 8px var(--gutter);
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(110deg, #123043, #0a1e2b);
+  }
+  .matchEnd .statScore h1 { font-size: 2.2rem; }
+  .matchEnd .statScore h1.milestone { font-size: 1.43rem; }
+  .overlay .statScore small { text-align: right; max-width: 52%; }
+  .overlay .statScore small, .matchStats .recap h3 { font-size: .83rem; letter-spacing: 0; }
+  .statScore > div { min-height: 84px; gap: 8px; padding: 8px; }
+  .statScore > .runner { border-left: 1px solid var(--line); }
+  .statScore b { font-size: 2.28rem; }
+  .recap { display: flex; flex-direction: column; padding: 0 0 12px; }
+  .recap[data-ready] { min-height: min(478px, 57dvh); }
+  .recapTotals { order: 4; border: 0; padding: 0; margin-block: auto; }
+  .statTabs { display: flex; }
+  .statTabs button { min-height: 41px; }
+  .creditTimeline { align-self: stretch; border-bottom: 1px solid var(--line); }
+  .creditLines { height: 100px; }
+  .recap[data-tab=Totals] .creditTimeline,
+  .recap[data-tab=Totals][data-details] :is([data-stat=nonPool], [data-stat=basicCredit], [data-stat=basicDraw]),
+  .recap[data-tab=Economy] :is(.statEncounters, [data-stat=agendas], [data-stat=draws], [data-stat=installs], [data-stat=plays]) { display: none; }
+  .recap[data-tab=Economy] .statTotals > div { min-height: 29px; }
+  .statEncounters { padding-block: 14px; }
+  .statNotice { margin-block: auto; }
+  .creditKey { gap: 7px; }
+}
+@container stats (max-width: 470px) {
+  .statScore > div { align-items: end; }
+  .statScore > div::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(transparent 25%, #05131fe8 96%); }
   .statScore strong { font-size: .95rem; }
   .statScore img { width: 100%; }
   .statScore .runner img { width: 145%; left: 0; }
-  .statAgenda img { width: 43px; height: 30px; }
   .statTotals > div { font-size: .89rem; }
   .statSubs { grid-template-columns: auto auto; padding-inline: 3px; }
   .statSubs span { font-size: .92rem; hyphens: auto; }
-  .creditKey { gap: 7px; }
-}
-@media (min-height: 541px) and (max-height: 625px) {
-  .statTotals > div { min-height: 29px; }
-  .statTotals { margin-block: 6px; }
-  .statScore > div { min-height: 74px; }
+  .decisive strong, .statAgenda > span strong { font-size: 1.1rem; }
 }
 @media (max-height: 540px), (vertical-viewport-segments: 2) {
-  .statScore > div { min-height: 58px; }
-  .matchStats header { min-height: 46px; }
-  .creditLines { height: 78px; }
-  @container stats (min-width: 455px) {
-    .matchStats[data-economy] :is(header, .statScore) { display: none; }
-    .matchStats[data-economy] .compactScore {
-      display: flex;
-      float: left;
-      align-items: center;
-      gap: 10px;
-      padding-right: 12px;
-      min-height: 44px;
-      font: 1rem cond;
-      max-width: 47%;
+  .statScore > div { min-height: 52px; }
+  .statScore > section { min-height: 42px; }
+  .matchEnd .statScore h1 { font-size: 1.51rem; }
+  .statAgenda { min-height: 48px; padding-block: 2px; }
+  .decisive img { width: 44px; height: 33px; }
+  .creditLines { height: 80px; }
+  .creditAxis { height: 24px; }
+  .creditAxis span { top: 5px; }
+  .creditHeading button.bare { min-height: 31px; }
+  @container stats (min-width: 495px) {
+    .statScore { grid-template-columns: 1fr auto 1fr; }
+    .statScore > section { grid-area: 1 / 2; flex-direction: column; max-width: 35cqw; background: none; border: 0; }
+    .statScore > .runner { border: 0; }
+    .overlay .statScore small { text-align: center; max-width: none; }
+    .statScore strong { font-size: .95rem; }
+    .statScore b { font-size: 1.9rem; }
+    .recap[data-ready] {
+      display: grid;
+      min-height: 210px;
+      grid-template: 'tabs moment' auto 'totals graph' 1fr / minmax(0, 1fr) minmax(0, 1.32fr);
+      gap: 0 12px;
+      padding-bottom: 4px;
     }
-    .compactScore strong { color: var(--c); font: 1.18rem slant; text-transform: uppercase; }
-    .matchStats[data-economy] .statTabs { margin: 0 42px 2px 0; }
-    .economyStats { display: grid; clear: both; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
-    .creditTimeline { border: 0; }
-    .creditTimeline .statAgenda { height: 47px; }
-    .creditTimeline .statAgenda img { width: 43px; height: 32px; }
-    .creditKey { gap: 6px; }
-    .economyTotals { border-left: 1px solid var(--line); padding-left: 10px; }
-    .statSeats { display: flex; justify-content: space-between; font: 1rem cond; padding-top: 7px; }
-    .economyTotals .statTotals { margin: 5px 0 0; }
-    .economyTotals .statTotals > div {
-      min-height: 44px;
-      border-top: 1px solid var(--line);
-      grid-template-columns: auto 1fr auto;
-      font: .92rem/1.1 cond;
-    }
-    .economyTotals .statBar { display: none; }
+    .recap[data-tab=Totals] .recapTotals { display: contents; }
+    .statEncounters { grid-area: totals; align-self: center; border: none; }
+    .recap[data-tab=Totals] .statTotals { grid-area: graph; }
+    .recapTotals p { grid-area: totals; }
+    .statTotals { margin: 0; }
+    .statTotals > div { min-height: 28px; font-size: .88rem; }
+    .recap[data-tab=Economy] .statTotals > div { grid-template-columns: auto 1fr auto; min-height: 35px; }
+    .recap[data-tab=Economy] .statBar { display: none; }
   }
-  .matchStats[data-economy] { --gutter: 12px; padding-bottom: 7px; }
+}
+
+@media (max-height: 350px) {
+  .creditLines { height: 58px; }
+  .statAgenda { min-height: 42px; padding: 0; }
+}
+.matchEnd[data-expandable] .statTabs .glyph { width: .9em; transform: rotate(90deg); }
+.matchEnd[data-expandable] .statTabs [aria-expanded=true] .glyph { transform: rotate(-90deg); }
+.matchEnd[data-expandable] .recap { min-height: 0; }
+.matchEnd[data-expandable] .recap:not([data-tab]) .statAgenda { padding-block: 10px; }
+.matchEnd[data-expandable] .recap:not([data-tab]) .decisive img {
+  width: 70px;
+  height: auto;
+  aspect-ratio: .715;
+  border-radius: 3px;
+}
+.matchEnd[data-expandable] .statScore > div { min-height: 65px; }
+.matchEnd[data-expandable] .resolution { margin: 12px 0 0; }
+@media (max-height: 540px), (vertical-viewport-segments: 2) {
+  .matchEnd[data-expandable] .statScore > div { min-height: 49px; }
+  .matchEnd[data-expandable] .recap:not([data-tab]) .decisive img { width: 43px; }
 }

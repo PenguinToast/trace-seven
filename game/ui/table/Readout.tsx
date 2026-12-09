@@ -21,7 +21,7 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const { width, height } = tip.getBoundingClientRect()
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
-  const dialog = anchor.closest('dialog[open]')?.getBoundingClientRect()
+  const dialog = anchor.closest('dialog[open], .matchStats')?.getBoundingClientRect()
   const style = getComputedStyle(document.documentElement)
   const edge = (side: string) => Math.max(8, parseFloat(style.getPropertyValue('--safe-' + side)) || 0)
   const xMin = dialog?.left ?? edge('left'), xMax = dialog?.right ?? innerWidth - edge('right')

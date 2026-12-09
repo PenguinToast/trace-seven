@@ -288,7 +288,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       <Icon name="log" />
     </button>
   )
-  if (puzzle && v.winner) return <aside className="desk">{puzzle}</aside>
+  if (puzzle && v.winner) return <aside className="desk" inert={covered}>{puzzle}</aside>
   const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>

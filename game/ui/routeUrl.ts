@@ -9,7 +9,7 @@ import type { ReplayFile } from './table/replayFile.ts'
 
 export type ArchivePosition = { query: string; status: number; page: number; asOf?: number; top: number }
 type Position = { move: number; legacy?: boolean }
-export type ReplayStart = Position & { perspective?: Tape['perspective']; previous?: boolean }
+export type ReplayStart = Position & { perspective?: Tape['perspective']; fromEnd?: 0 | 1 }
 export type AdminTable = Partial<Position> & { match: string; mode: 'live' | 'replay'; report?: string }
 export const inbox: AdminRequest = { section: 'reports', page: 0, query: '' }
 export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit } & (

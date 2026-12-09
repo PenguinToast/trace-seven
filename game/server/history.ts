@@ -11,7 +11,7 @@ import type { GameplayTelemetry, ReconstructionReader } from './gameplayTelemetr
 import { annotateStep, traceStep, tracingActive } from './tracing.ts'
 import { decisionCaption } from './decisionCaptions.ts'
 import { archiveLogs } from './archiveLogs.ts'
-import { canViewReplay, isSkirmish, maxReplayBytes, replayFormatVersion, rival, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
+import { canViewReplay, maxReplayBytes, replayFormatVersion, rival, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { Side, Frame, View } from '../types.ts'
 import { brief, canRewindFree, checkSeatView, matchBacks, privateBoard, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
 import type { Recording } from './recording.ts'
@@ -131,7 +131,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
   }
   async function playback(m: Match, s: Side, perspective: Side | 'omni', bookmark?: LegacyBookmark, stats = false) {
     authorizeReplay(m, s, perspective)
-    const clicks = stats && s === perspective && (m.room || isSkirmish(brief(m, s))) ? basicClickCounter(rival(s)) : undefined
+    const clicks = stats && s === perspective ? basicClickCounter(rival(s)) : undefined
     return playbackRecording(m, s, perspective, await timeline(m), undefined, bookmark, clicks)
   }
 

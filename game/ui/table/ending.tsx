@@ -1,13 +1,9 @@
 import { damage, points as pointCount, tags as tagCount } from '../../engine/logMessages.ts'
 import { msg, serverName } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
-import { useLanguage } from '../i18n/language.tsx'
-import { useCardArt } from '../cards/artwork.ts'
 import { winCondition } from '../../outcomes.ts'
-import { useState, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
-import { Details, Modal } from '../shared.tsx'
-import { Glyph } from '../icons.tsx'
 import type { MissionView, View } from '../../types.ts'
 import type { Exercise } from '../../story/course.ts'
 import { goal } from '../../story/setup.ts'
@@ -94,7 +90,7 @@ function lessonGoal(v: View, lesson: Exercise, language: Language): Cause | unde
   }
 }
 
-function cause(v: View, language: Language, lesson?: Exercise): Cause {
+export function cause(v: View, language: Language, lesson?: Exercise): Cause {
   const { t } = language
   const condition = winCondition(v)
   const runner = v.side === 'runner'
@@ -132,28 +128,13 @@ function cause(v: View, language: Language, lesson?: Exercise): Cause {
       return { message: t('The Runner’s maximum hand size was {limit} at discard. A limit below zero causes a flatline.', { limit: hit.limit }) }
   }
   if (condition === 'points' && v.winner) {
-    const w = v[v.winner], corp = v.winner === 'corp'
     const decisive = v.agendaWin
-    if (decisive) {
-      const server = v.servers.find(s => s.id === decisive.from)?.label
-      const move = server
-        ? corp ? 'The Corp scored this agenda from {server}, going from {old} to {points} points.' :
-          'The Runner stole this agenda from {server}, going from {old} to {points} points.'
-        : corp ? 'The Corp scored this agenda, going from {old} to {points} points.' :
-          'The Runner stole this agenda, going from {old} to {points} points.'
-      const review = lesson?.setup === 'starter' && v.winner !== v.side && server
-        ? t(corp
-          ? 'Watch the replay. When did you last have a chance to run that server before the Corp scored?'
-          : 'Watch the last run in the replay. Which piece of ice could have stopped the Runner there?')
-        : ''
-      return {
-        source: decisive.source,
-        message: t(move, { old: decisive.previous, points: w.points, server: server ? language.translate(serverName(server)) : '' }) +
-          ' ' + t('The target was {goal}.', { goal: w.goal }) + (review && ' ' + review),
-      }
-    }
-    return { message: t('{side} reached {points} agenda points. The target was {goal}.',
-      { side: t(corp ? 'The Corp' : 'The Runner'), points: w.points, goal: w.goal }) }
+    const review = lesson?.setup === 'starter' && v.winner !== v.side && decisive?.from
+      ? t(v.winner === 'corp'
+        ? 'Watch the replay. When did you last have a chance to run that server before the Corp scored?'
+        : 'Watch the last run in the replay. Which piece of ice could have stopped the Runner there?')
+      : undefined
+    return { source: decisive?.source, message: review }
   }
   if (condition === 'exhaustion') {
     return {
@@ -193,40 +174,4 @@ function cause(v: View, language: Language, lesson?: Exercise): Cause {
       message: t('The Corp took the last bad publicity counter from this asset.'),
     }
   return { message: language.text(t(v.reason ?? 'Match ended')) }
-}
-
-export function Ending({ view, lesson }: { view: View; lesson?: Exercise }) {
-  const language = useLanguage()
-  const { t, card: localize } = language
-  const cardArt = useCardArt()
-  const [inspect, setInspect] = useState(false)
-  const { message, source } = cause(view, language, lesson)
-  const card = source && cards[source]
-  return (
-    <section className="ending" aria-label={t('Match outcome')}>
-      <div className="endingScore" aria-label={t('Agenda points')}>
-        <b data-side="corp">{t('Corp')} {view.corp.points}</b>
-        <span>{t('Agenda points')}</span>
-        <b data-side="runner">{t('Runner')} {view.runner.points}</b>
-      </div>
-      {card ? (
-        <button className="decisive" data-card={card.id} data-preview={cardArt(card.art)} aria-haspopup="dialog" onClick={() => setInspect(true)}>
-          <img src={cardArt(card.art)} alt="" />
-          <span>
-            <strong>
-              {localize(card).title} <span aria-hidden="true"><Glyph name="launch" /></span>
-            </strong>
-            {message}
-          </span>
-        </button>
-      ) : (
-        <p className="decisive">{message}</p>
-      )}
-      {card && inspect && (
-        <Modal close={() => setInspect(false)} wide>
-          <Details card={card} />
-        </Modal>
-      )}
-    </section>
-  )
 }

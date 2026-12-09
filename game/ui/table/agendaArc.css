@@ -9,7 +9,7 @@
   overflow: hidden;
 }
 @media (max-width: 850px) {
-  .table:has(.ending) .agendaArc { --size: 116px; }
+  .table:has(.matchEnd) .agendaArc { --size: 116px; }
 }
 .still .agendaArc { display: none; }
 .agendaArc > svg {

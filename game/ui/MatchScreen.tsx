@@ -1,7 +1,7 @@
 import { winCondition } from '../outcomes.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { movePrefix, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
+import { canViewReplay, movePrefix, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import { findPuzzle, puzzles } from '../puzzles/index.ts'
 import type { Side } from '../types.ts'
@@ -18,7 +18,6 @@ import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
 import { Table } from './table/Table.tsx'
 import { MatchResult } from './table/MatchResult.tsx'
-import { Scorecard } from './table/Scorecard.tsx'
 import { useMatchBoundary } from './table/matchBoundary.ts'
 import { useReview } from './table/Review.tsx'
 import { Perspectives } from './table/Perspectives.tsx'
@@ -101,12 +100,20 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   const isStory = isCurrentChapter(save, b) && save.phase === 'brief'
   const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
   const puzzle = b.puzzle ? findPuzzle(b.puzzle) : undefined
+  const showResult = !!b.winner && (!puzzle || !!review.stats)
+  const puzzleStats = !!puzzle && showResult
   const visit = nav.route.puzzles
   const day = usePuzzleDay(!!puzzle && visit?.daily !== undefined)
   const daily = puzzle && visit?.daily === day ? dailyThree(day) : undefined
   const [revealed, reveal] = useState(0)
   const hintsButton = useRef<HTMLButtonElement>(null)
+  const statsButton = useRef<HTMLButtonElement>(null)
+  const showingPuzzleStats = useRef(false)
   const watchingSolution = useRef(false)
+  useLayoutEffect(() => {
+    if (showingPuzzleStats.current && !puzzleStats) statsButton.current?.focus()
+    showingPuzzleStats.current = puzzleStats
+  }, [puzzleStats])
   useLayoutEffect(() => {
     if (watchingSolution.current && !playback) hintsButton.current?.focus({ preventScroll: true })
     watchingSolution.current = !!playback?.solution
@@ -126,7 +133,8 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
     (puzzle || chapter || b.runId === 'lessons' || b.heist ? t(name) : name)
 
   function back() {
-    if (review.active && (review.stats || !fromHistory)) return review.closeReview()
+    if (review.active && (review.returnSpot.current || puzzleStats || !fromHistory)) return review.closeReview()
+    if (puzzleStats) return review.closeStats()
     nav.go(backPage)
     if (toLessons) nav.open('learn')
   }
@@ -180,13 +188,14 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
           demonstrate: review.demonstrate, hintsButton, revealed, reveal,
           library: () => nav.go('puzzles'),
           review: () => review.replay(b.side),
+          stats: canViewReplay(b, b.side) ? review.openStats : undefined, statsButton,
         }}
         opponentOnline={opponentOnline}
         waiting={!conn.online}
-        command={review.active || (b.winner && !puzzle) ? undefined : (key, plan) => sendMove(b, key, plan)}
+        command={review.active || showResult ? undefined : (key, plan) => sendMove(b, key, plan)}
         retry={() => conn.watch(b.id)}
         review={review.active ? review : undefined}
-        result={b.winner && !puzzle && (
+        result={showResult && (
           <MatchResult
             {...{ snap, chapter, nav, review, reviewed, room, boundary }}
             fromBriefing={fromBriefing}
@@ -198,7 +207,6 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         )}
       />
       {b.room && <RewindNotice key={b.id} snap={snap} />}
-      {review.stats && b.winner && <Scorecard review={review} view={view} online={conn.online} />}
     </Frame>
   )
 }
