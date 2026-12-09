@@ -353,7 +353,7 @@ In Replay, the sidebar fills the available space with events through the selecte
 
 The Runner’s rig starts with programs, hardware and resources grouped by type. Icebreakers come first among programs. Facedown cards stay together, even if you know their titles. Large groups wrap onto more rows.
 
-From either seat, drag cards within a group or focus one and press **Alt + Left** or **Alt + Right**. On touchscreens, start the drag sideways so you can still scroll vertically. Release at the highlighted line or press Escape to cancel. To mix card types, turn off **Match → Group Runner cards by type**. Turn off stacking to move matching copies separately.
+From either seat, drag cards within a group or focus one and press **Alt + Left** or **Alt + Right**. On touchscreens, start the drag sideways so you can still scroll vertically. As you drag, neighboring cards slide aside and a faint copy shows where the card will land. Release in the group to keep the order. To cancel, press Escape or release outside any valid target. With reduced motion the preview updates immediately. To mix card types, turn off **Match → Group Runner cards by type**. Turn off stacking to move matching copies separately.
 
 Only you see your arrangement. This tab remembers the grouped and ungrouped orders separately for each match, including after a reload. Changing the order never spends a click or changes how copies are numbered.
 

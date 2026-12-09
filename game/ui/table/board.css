@@ -457,6 +457,12 @@ button[data-aimed] {
     0 0 18px color-mix(in srgb, var(--c) 48%, transparent),
     0 8px 18px #0007;
 }
+:where(.rig, .hand) .face.available:where(:not(:hover, :focus-visible)) {
+  box-shadow:
+    0 0 0 1px var(--c),
+    0 0 9px color-mix(in srgb, var(--c) 24%, transparent),
+    0 5px 12px #0007;
+}
 .face:is(.lit, .encounter) {
   box-shadow:
     0 0 0 3px #ffdd8d,
@@ -635,7 +641,6 @@ button[data-aimed] {
   gap: 8px 16px;
 }
 .rigGroup {
-  --accent: var(--mint);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
@@ -649,27 +654,15 @@ button[data-aimed] {
   justify-content: center;
   gap: var(--rig-gap);
 }
-.rigGroup[data-type=hardware] { --accent: #93ccff; }
-.rigGroup[data-type=resource] { --accent: #ffce87; }
-.rigGroup[data-type=facedown] { --accent: var(--dim); }
 .rigGroup > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--accent);
-  font: 13px/14px cond;
-  letter-spacing: .045em;
-  text-transform: uppercase;
+  color: #bfd2df;
+  font: 500 13px/14px bar;
+  text-shadow: 0 1px 4px #020e17;
+  text-align: center;
 }
-.rigGroup > span::after {
-  content: '';
-  height: 1px;
-  flex: 1;
-  background: currentColor;
-  opacity: .45;
-}
+.rigGroup:only-child > span { display: none; }
 .rigStack { display: flex; gap: var(--rig-gap); }
-.rigStack:has(.rigCopy) { padding-top: 13px; }
+.rigStack:has(.rigCopy) { padding-top: 9px; }
 @container rig (height > 0px) {
   .rigGroups { --h: clamp(76px, 100cqh - 44px, var(--normal-height)); }
   .rig[data-dense] .rigGroups { --h: clamp(73px, 50cqh - 36px, var(--normal-height)); }

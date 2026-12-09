@@ -71,9 +71,10 @@ export class CardRows {
         continue
       }
       if (landing) {
+        old.glide?.move.cancel()
         const end = slot.piece.getBoundingClientRect()
-        slot.glide = glide(slot.piece, old.glide, landing.x - end.x + (landing.width - end.width) / 2,
-          landing.y - end.y + (landing.height - end.height) / 2, undefined, landing.height / end.height)
+        slot.glide = glide(slot.piece, undefined, landing.x - end.x + (landing.width - end.width) / 2,
+          landing.y - end.y + (landing.height - end.height) / 2, 145, landing.height / end.height)
         continue
       }
       const shift = scrolls.get(slot.row)! - this.scrolls.get(slot.row)!

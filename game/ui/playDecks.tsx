@@ -65,8 +65,10 @@ export function DeckPreview({ id, deck, opponent, row }: Preview & { row?: Brows
       <IdentityArt card={card} inspect={() => inspect(card.id)} />
       {row ? <>
         <button className="bare deckChoice" aria-expanded={expanded} onClick={row.toggle}>
-          <span><strong>{name}</strong>{subtitle} · {t(formats[deck.format])}</span>
-          <Glyph name="chevron" />
+          <span>
+            <strong>{name} <Glyph name="chevron" /></strong>
+            {subtitle}{deck.format !== 'standard' && ' · ' + t(formats[deck.format])}
+          </span>
         </button>
         {row.action}
       </> : <div><h3>{name}</h3>{subtitle}</div>}
@@ -140,8 +142,10 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
   return createPortal(<Modal label={title} close={close}>
     <div className={'deckBrowse ' + side}>
       <div className="deckBrowseHead">
-        <h2>{title}</h2>
-        <span>{t(sideName(side))}{format && ' · ' + t(formats[format]) + ' ' + t('legal')}</span>
+        <div>
+          <h2>{title}</h2>
+          <span>{t(sideName(side))}{format && ' · ' + t(formats[format]) + ' ' + t('legal')}</span>
+        </div>
         {workshop && <button className="workshopLink" onClick={workshop}>{t('Deck workshop')} <Glyph name="arrow" /></button>}
       </div>
       <div className="ws-search">
@@ -160,7 +164,7 @@ export function DeckBrowser({ side, lists, selected, choose, opponent, disabled,
           <Glyph name="close" />
         </button>}
       </div>
-      <ChoiceGroup value={group} className="deckBrowseGroups" role="group" aria-label={t('Deck collection')}>
+      <ChoiceGroup value={group} className="deckBrowseGroups deck-modes" role="group" aria-label={t('Deck collection')}>
         {types.length > 1 && <>
           <button aria-pressed={!group} onClick={() => filter('')}>{t('All')}</button>
           {types.map(k => <button key={k} aria-pressed={group === k}

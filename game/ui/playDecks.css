@@ -47,12 +47,13 @@ dialog[open]:has(> div > .deckBrowse) {
   display: flex; flex-direction: column; gap: 10px;
   height: min(730px, calc(min(94dvh, var(--dialog-height)) - 2 * var(--pad) - 2px));
 }
-.deckBrowseHead { padding-right: 38px; color: var(--c); gap: 0 12px; }
+.deckBrowseHead { padding-right: 38px; color: var(--c); flex-wrap: nowrap; }
+.deckBrowseHead > div { display: flex; align-items: center; flex-wrap: wrap; gap: 0 12px; }
 .deckBrowseHead h2 { color: white; margin: 0; }
-.deckBrowseHead button { margin-left: auto; font-size: .92rem; min-height: 34px; padding: 3px 8px; gap: 6px; }
+.deckBrowseHead button { margin-left: auto; flex: none; max-width: 50%; font-size: .92rem; min-height: 34px; padding: 3px 8px; gap: 6px; }
 .deckBrowse .ws-search { flex: none; }
 .deckBrowse > .pagination { flex: none; margin-top: auto; }
-.deckBrowseGroups { gap: 4px; }
+.deckBrowseGroups { gap: 0; }
 .deckBrowseGroups button { min-height: 34px; padding: 4px 12px; font-size: .94rem; }
 .deckBrowseGroups span { font-size: .92rem; margin-left: auto; color: var(--dim); }
 .deckResults { overflow: auto; min-height: 120px; scrollbar-gutter: stable; margin-inline: -3px; padding: 0 3px; }
@@ -62,13 +63,13 @@ dialog[open]:has(> div > .deckBrowse) {
 .deckChoices article:has(.deckChoice[aria-expanded=true]) { background-color: #91c5da12; }
 .deckChoices .deckTitle .identityArt { width: 46px; height: 46px; }
 .deckChoice.bare {
-  flex: 1; min-width: 0; justify-content: space-between; gap: 5px; text-align: left;
+  flex: 1; min-width: 0; justify-content: flex-start; text-align: left;
   padding: 3px 0; font-size: .9rem; color: var(--dim);
 }
-.deckChoice strong { display: block; color: white; font: 1.24rem/1.15 cond; margin-bottom: 2px; }
-.deckChoice .glyph { color: var(--c); flex: none; }
+.deckChoice strong { display: flex; gap: 4px; align-items: center; color: white; font: 1.24rem/1.15 cond; margin-bottom: 2px; }
+.deckChoice .glyph { flex: none; font-size: .7em; color: var(--c); }
 .deckChoice:hover strong { color: var(--c); }
-.deckTitle .useDeck { flex: none; min-width: 62px; color: var(--c); border-color: var(--c); }
+.deckTitle .useDeck { flex: none; min-width: 62px; color: var(--c); background: none; border-color: color-mix(in srgb, var(--c) 45%, transparent); }
 .deckTitle .useDeck[aria-current=true] { border: 0; background: none; padding: 0; }
 .deckChoices .deckPreview, .deckChoices .deckTitle { gap: 9px; }
 
@@ -81,20 +82,25 @@ dialog[open]:has(> div > .deckBrowse) {
   .deckBrowseGroups button { padding-inline: 7px; }
   .deckTitle h3 { font-size: 1.26rem; }
   .deckBrowse { gap: 7px; }
+  .deckBrowseHead h2 { font-size: 1.5rem; }
+  .deckBrowseHead > div { font-size: .88rem; }
   .useDeck svg, .changeDeck svg { display: none; }
   .seatHeading small { letter-spacing: 0; }
+}
+@media (max-width: 360px) {
+  .deckBrowseHead button .glyph { display: none; }
 }
 @media (max-height: 495px) and (min-width: 500px) {
   .deckBrowse {
     display: grid; gap: 6px 12px;
-    grid-template: "head search" auto "groups results" minmax(0,1fr) / min(33%, 212px) minmax(0,1fr);
+    grid-template: "head search" auto "groups results" minmax(0,1fr) "workshop page" auto / min(33%, 212px) minmax(0,1fr);
   }
-  .deckBrowseHead { grid-area: head; padding: 0; }
-  .deckBrowseHead h2 { font-size: 1.5rem; }
-  .deckBrowseHead button { margin-left: 0; }
+  .deckBrowseHead { display: contents; }
+  .deckBrowseHead > div { grid-area: head; }
+  .deckBrowseHead button { grid-area: workshop; margin-left: 0; max-width: 100%; align-self: center; }
   .deckBrowse .ws-search { grid-area: search; margin-right: 34px; align-self: end; }
   .deckBrowseGroups { grid-area: groups; align-content: start; overflow: auto; }
   .deckBrowseGroups span { width: 100%; }
   .deckResults { grid-area: results; min-height: 0; }
-  .deckBrowse > .pagination { grid-column: 1 / -1; }
+  .deckBrowse > .pagination { grid-area: page; }
 }

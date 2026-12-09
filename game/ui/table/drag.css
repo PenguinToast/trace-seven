@@ -101,21 +101,14 @@
   touch-action: pinch-zoom;
   touch-action: pan-up pinch-zoom;
 }
-.arena .rigStack:has([data-dragging]) { opacity: .35; }
+.arena .rigStack:has([data-dragging]) .cardWrap { opacity: .24; }
 .arena .rigStack .face[data-dragging] { opacity: 1; }
 .arena .rigCards:has([data-dragging]) .cardWrap { scale: none; }
-.rigStack[data-insert=before] > .cardWrap:first-child::after,
-.rigStack[data-insert=after] > .cardWrap:last-child::after {
-  content: '';
-  pointer-events: none;
-  position: absolute;
-  inset-block: -4px;
-  width: 4px;
-  border-radius: 2px;
-  background: var(--mint);
-  box-shadow: 0 0 0 1px #041421, 0 0 12px 1px var(--mint);
-  z-index: 9;
+.rigStack[data-insert] {
+  border-radius: 5px;
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+  background: color-mix(in srgb, var(--mint) 12%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--mint) 35%, transparent);
 }
-.rigStack[data-insert=before] > .cardWrap:first-child::after { left: -6px; }
-.rigStack[data-insert=after] > .cardWrap:last-child::after { right: -6px; }
 .dragFace.cardback { position: fixed; height: auto; border-radius: 6%; }

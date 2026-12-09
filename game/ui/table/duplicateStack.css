@@ -101,5 +101,6 @@
   box-shadow: 0 1px 3px #040e1980;
   animation: copyNumberIn calc(145ms * var(--play-duration, 1.75)) ease-out;
 }
+.rig .rigCopy { top: -9px; }
 @keyframes copyNumberIn { from { opacity: 0; } }
 .face:is([data-installing], [data-preparing]) .rigCopy { visibility: hidden; }
