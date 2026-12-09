@@ -280,52 +280,37 @@ Retired seven [historical Python walkthroughs](#historical-browser-checks). A di
 - Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
 - The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
 
-## Split archive verification · December 9, 2026
+## Position checksums · December 9, 2026
 
-The [v4 prototype](REPLAY.md#split-verification-prototype) keeps the board and engine checksums in one frame. It verifies all recorded audiences before projection. The archive worker never inflates the private engine section of a v4 row. A new match defaults to v3. To compare both formats on identical tables, run from `game/` with Bun 1.4.4 and a local PostgreSQL test database.
+Storage stays on v3. The split format tested in `3ee2acdf` added 18–19% to compressed payloads. Median cold full-log latency fell from 40 to 34 ms and from 80 to 62 ms on the two local fixtures, without a consistent improvement in move p95. The prototype was removed. Existing tables need no migration.
 
-```sh
-for decks in 0 1; do
-  for format in 3 4; do
-    ARCHIVE_BENCH_WORLDS=$decks ./with-bun ./postgres run bun bench/archiveStorage.ts "$format" 32
-  done
-done
-```
+Compared four stable JSON libraries on Bun 1.4.4. All reproduced the original bytes and SHA-256 digests of the 642 positions from the starter and Worlds fixtures. All four defaults failed a separate case with integer keys. Custom comparators restored v3 ordering in `safe-stable-stringify` 3.0.1, `fast-json-stable-stringify` 2.1.0 and `json-stable-stringify` 1.3.0. `fast-stable-stringify` 1.0.0 has no comparator option.
 
-The [benchmark](bench/archiveStorage.ts) creates and drops its own schema. For v4 it converts the opening before playing. It times the locked match lookup, move and commit, excluding the AI choice and socket. It also measures the worker's read transaction, projection, response serialization and return to the main thread. Each cold read invalidates the caches. The repeat reopens the same recent page. Set `ARCHIVE_BENCH_SAMPLES=1` for raw timings.
+Repeated the fastest compatible library against the current code. Each pass created a fresh reader and hashed the same reconstructed positions in order. The table shows median thread CPU for serialization and SHA-256 over all six execution orders after two warm-ups. It excludes decompression, applying deltas, projection and database work.
 
-### Local results
+| Encoder | 221 positions | 421 positions |
+| --- | ---: | ---: |
+| [Archive reader](server/positionJSON.ts), reusing unchanged JSON | 20.51 ms | 35.56 ms |
+| [Writer](stableJSON.ts), independent positions | 58.12 ms | 120.03 ms |
+| [safe-stable-stringify](https://github.com/BridgeAR/safe-stable-stringify), v3 key order | 61.58 ms | 127.30 ms |
 
-Both processes used the same updated engine and codec on top of `9337539a`. A coordinator alternated which format ran first, waiting for each operation to finish before starting the other. The second run reversed the fixture order. The table pools 64 read pairs per operation and fixture after two warmup rounds per run, and 440 or 840 paired move transactions. Arrows run from v3 to v4. Latency p95 uses nearest rank.
+The small difference between independent encoders varied under host load. Reusing the text of unchanged objects saved most of the CPU. In a separate comparison, native serialization of already sorted trees still took 29 and 70 ms including hashing, versus 22 and 44 ms with the archive reader.
 
-| Decisions and operation | Median thread CPU, ms | Median latency, ms | p95 latency, ms |
+### Frame compression
+
+Loaded the same 642 moves into separate tables with the step columns and a 24-character match ID. Local PostgreSQL 14.17 and production 16.16 both use 8 KiB pages and PGLZ by default. Table size includes [TOAST](https://www.postgresql.org/docs/16/storage-toast.html) and excludes the primary key index. The last column counts the frame text returned by a SELECT, excluding protocol overhead. PostgreSQL returns hex for `bytea` in text mode.
+
+| Frame representation | Rows compressed by PostgreSQL | Table size | Result bytes |
 | --- | ---: | ---: | ---: |
-| 220, recent page | 16.25 → 13.37 | 18.16 → 15.38 | 22.80 → 22.86 |
-| 220, repeat page | 0.62 → 0.60 | 0.94 → 0.90 | 2.47 → 1.60 |
-| 220, full log | 35.83 → 30.65 | 39.56 → 33.75 | 54.27 → 41.09 |
-| 220, rewind picker | 29.91 → 24.77 | 32.57 → 27.25 | 41.46 → 34.53 |
-| 220, encoding only | 1.44 → 1.42 | 1.45 → 1.44 | 3.16 → 2.86 |
-| 220, move transaction | 2.59 → 2.58 | 3.20 → 3.14 | 7.71 → 7.32 |
-| 420, recent page | 22.90 → 16.76 | 25.61 → 18.96 | 34.35 → 24.83 |
-| 420, repeat page | 0.59 → 0.58 | 0.93 → 0.90 | 1.97 → 1.33 |
-| 420, full log | 72.30 → 56.38 | 79.83 → 61.61 | 99.88 → 80.33 |
-| 420, rewind picker | 59.49 → 44.83 | 65.19 → 48.24 | 87.67 → 60.34 |
-| 420, encoding only | 1.61 → 1.58 | 1.62 → 1.59 | 3.76 → 3.50 |
-| 420, move transaction | 2.74 → 2.72 | 3.30 → 3.27 | 6.48 → 6.74 |
+| Current zlib in `bytea` | 0 | 624 KiB | 1,005,568 |
+| JSON in `text` | 208 | 960 KiB | 1,119,552 |
+| `jsonb` | 409 | 1,232 KiB | 1,243,293 |
 
-Full logs were faster in 122 of 128 pairs. All log and picker responses matched. Compressed frame payloads grew from 183,683 to 217,652 bytes (+18.5%) and from 320,221 to 380,380 bytes (+18.8%). The updated v3 codec also matched the original `9337539a` payload sizes and responses on both fixtures.
+All checksums survived the round trip, even though `jsonb` reordered fields in every frame. LZ4 and lowering the TOAST target to 512 bytes each increased table size on these fixtures. A read-only production check found zero additional TOAST compressions across 126,139 retained zlib frames. Mean frame length was 895 bytes and p95 was 1,549 bytes.
 
-In an earlier comparison with simultaneous requests and heavy host contention, v4 used 20–22% less CPU for full logs. Move p95 rose from 109 to 128 ms and from 101 to 117 ms. Among the slowest 5% of v4 moves the median share of elapsed time spent encoding was 5.4% and 2.9%. The quieter runs above show little change in write CPU and no consistent move p95 improvement.
+On Bun, level 6 deflate cost 33–35 µs per position and inflate cost 9–10 µs, averaged across each branch. Level 1 saved about 19 µs per write and 3 µs per read but grew the frames by 29–31%. These are medians of 41 alternating passes after eight warm-ups using buffers only. No database or format changes were made.
 
-In-memory decoding, verification of v3 and conversion took 102–104 ms of thread CPU for 221 positions and 226–237 ms for 421. Each converted position passed a separate read-back check. The timings exclude that check, database writes and backup time.
-
-### Conversion checks
-
-An in-memory rehearsal converted 728 v3 positions from 482 [frozen release samples](tests/recovery/positions.br). All materialized states and boards matched. Each sample produced the same expected continuations and each position reproduced its original v3 digest on reversal. Compressed bytes rose from 1,639,951 to 1,925,045. The [fork and integrity tests](tests/server/splitPosition.test.ts) exercise retained forks, absent engines, unknown fields, swapped engine streams, wrong metadata and changed visibility. The [frozen sealed bid](tests/server/frozenPositions.test.ts) exercises payment and privacy after conversion.
-
-Read-only production counts at 13:32 PST found 1,467 matches and 125,138 retained v3 frames (106.8 MiB). All heads reached the opening. The 428 pinned positions were still on current branches. There were 4,358 pruned rows and 1,230 retained steps with nonconsecutive revisions. The longest line had 640 positions. These queries checked structure and sizes only. No production payloads were decoded or modified.
-
-All 2,564 Node tests and 50 focused Bun tests passed, including compatibility with queued clicks and saved passes. Early Bun runs under host contention exceeded the five-second timeout. The final run passed at the default timeout. The build, language and static checks and release-note validation passed. The restarted server on port 4310 returned matching assets and WebSocket version and rejected an unavailable table.
+The build, static and language checks, release history validation, 130 focused Bun tests and 113 focused Node tests passed. The restarted local server served matching assets and a current WebSocket version and rejected an unavailable table.
 
 ## Refreshing an open log after history · December 9, 2026
 

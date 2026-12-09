@@ -23,7 +23,6 @@
     "engine",
     "ui",
     "ai",
-    "bench/archiveStorage.ts",
     "bench/paired.ts",
     "bench/psiGames.ts",
     "bench/routeReview.ts",

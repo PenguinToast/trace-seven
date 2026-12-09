@@ -1,6 +1,5 @@
 import type { Client } from 'pg'
-import { queryArchive } from './boardStorage.ts'
-import { readBoardPosition, type ArchivePosition, type Archived } from './positionCodec.ts'
+import { expandArchive, queryArchive, readStored, type ArchiveBase, type Archived } from './boardStorage.ts'
 import { archiveSlice } from './queues.ts'
 import type { Step } from './recording.ts'
 import { afterRevision } from './timeline.ts'
@@ -9,7 +8,7 @@ import { check } from './validation.ts'
 
 type Link = Pick<Step, 'rev' | 'parent'>
 type Row = Link & Pick<Step, 'frame'>
-type Visit<T> = (step: T, saved: Archived, base: ArchivePosition) => void
+type Visit<T> = (step: T, saved: Archived, base: ArchiveBase) => void
 export type Reconstruction = { steps: number; cold: boolean }
 const broken = 'This recording is incomplete.'
 
@@ -30,12 +29,12 @@ export async function branchFrames(db: Client, id: string, links: readonly Link[
   return rows
 }
 
-async function fold<T extends Link>(db: Client, id: string, links: T[], visit: Visit<T>, base?: ArchivePosition) {
+async function fold<T extends Link>(db: Client, id: string, links: T[], visit: Visit<T>, base?: ArchiveBase) {
   const rows = await branchFrames(db, id, links)
   function apply(row: Row, i: number) {
     check(row.parent === (base?.rev ?? -1), broken)
-    const { saved, position } = readBoardPosition(row.frame, row.rev, base)
-    base = position
+    const saved = readStored(row.frame)
+    base = expandArchive(saved, row.rev, base)
     visit(links[i], saved, base)
   }
   const pause = archiveSlice()
@@ -52,7 +51,7 @@ async function fold<T extends Link>(db: Client, id: string, links: T[], visit: V
 // A cursor belongs to one branch. Even a short cold page needs preceding
 // deltas, but only the requested window needs projection. Keep one base
 // and stream each checked position to the caller without buffering views.
-export function branchCursor(db: Client, id: string, base?: ArchivePosition) {
+export function branchCursor(db: Client, id: string, base?: ArchiveBase) {
   return async <T extends Link>(path: T[], from: number, end: number, visit: Visit<T>, work?: Reconstruction) => {
     const start = afterRevision(path, base?.rev ?? -1)
     check(start <= from && from < end && end <= path.length, broken)
