@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Switching between Break all and selected subroutines · December 9, 2026
+
+- Measured the same subroutine rows and breaker buttons before selecting, after each pick and after clearing. In 2,652 encounters with the same choices available, their positions and sizes stayed within 0.1 CSS px across all 68 emulated layouts and 13 languages. At 390×844 the three breakers against Pharos used to move down 59 px and change order. They now stay in place. Checked cost help, Clear, Escape, the disabled fire button, payment and return to normal play.
+- Checked 748 additional cases, including selecting all four rows, Audrey v2, Revolver, Boomerang, click payments and one-click actions off. Selecting fewer rows can add payment options and wrap the buttons onto another row. With no full break available, choosing rows can still change the panel height.
+- On narrow panels, Select all shortens to ✓ All. Rechecked four-row selections against Mycoweb across 13 languages in 12 layouts. Verified the last spacing adjustment on Ansel in both browsers, including Japanese at 1180×820.
+- On a 390×844 phone, used Trash & break to trash two grip cards against Pharos and four against advanced Pharos. Checked the order of duplicate copies, the unspent card, virus counters and all three broken subroutines.
+- Chromium and WebKit emulation only. Eleven language loads needed a longer timeout. The double-tap guard blocked two rapid taps after scrolling, and a fresh tap worked each time. No physical devices or screen readers.
+
 ## Break costs and Audrey v2’s grip picker · December 9, 2026
 
 - Exercised Break all, selected subroutines, Clear and cost help with local engine positions on the 68 layouts above. Checked taps, mouse, keyboard, rotation and the fallback to ⓘ in narrow translated headings. The two-Marjanah selection panel at 390×844 fell from 241 to 216 px with the same 52 px buttons. At 568×320 it fell from 203 to 180 px.

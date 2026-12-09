@@ -12,6 +12,17 @@
   color: var(--dim);
 }
 .breakHeading button.bare { padding: 0 6px; min-height: 28px; font: inherit; color: var(--c); }
+/* Match Clear's height even in compact landscape layouts. */
+.breakHeading[data-full] > span:first-child { color: var(--mint); }
+.breakPicker .breakHeading[data-full] { min-height: 28px; }
+.breakHeading[data-full]:has(.markAll) { container: break-heading / inline-size; gap: 3px; }
+.breakHeading .markAll span:last-child { display: none; }
+@container break-heading (max-width: 16em) {
+  .breakHeading button.markAll.bare { font-size: min(.875em, 14px); padding-inline: 1px; }
+  .breakHeading .markAll span:first-child { display: none; }
+  .breakHeading .markAll span:last-child { display: inline; }
+  .breakHeading .markAll svg { width: .8em; height: .8em; vertical-align: -.1em; }
+}
 .desk:has(.breakPicker) .tape { flex: 1 1 38px; }
 .task[data-ice] { animation: none; }
 .subRow {
@@ -196,14 +207,12 @@ button.subNumber {
 .breakAmount svg { width: .95em; height: 1em; vertical-align: -.1em; }
 .multi .breakLabel { justify-content: center; }
 .breakSum { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.breakSum .breakMath { font-size: .94em; white-space: nowrap; }
+.breakSum .breakMath { font-size: .94em; font-variant-numeric: inherit; white-space: nowrap; }
 .breakSum .breakMath > span { margin-inline: .16em; }
 .breakKey { display: flex; align-items: center; gap: 6px; margin-top: 5px; font: .9rem/1.1 cond; color: #c5dfe0; }
 .breakKey > b { color: var(--mint); }
 .breakHeading:has(.costSlot) { gap: 6px; }
-.costSlot { flex: 1 1 0; min-width: 28px; contain: inline-size; display: flex; justify-content: center; }
-.costSlot[data-icon] { justify-content: flex-start; }
-.breakKey .costSlot { justify-content: flex-end; }
+.costSlot { flex: 1 1 0; min-width: 28px; contain: inline-size; display: flex; justify-content: flex-end; }
 .costSlot button.costHelp.bare {
   position: relative; overflow: hidden; min-width: 28px; min-height: 28px;
   padding: 0; border: 0; font: .9rem/1.1 cond; color: #b6d6e0;
@@ -218,7 +227,7 @@ button.subNumber {
 .costDetail b { color: #ebf9fe; }
 .costDetail span { display: block; color: #abc8dc; }
 .boostFirst .breakAmount:first-child::before { content: '↑'; }
-.multi[data-split] .breakLabel { color: var(--mint); }
+.breakOffers[data-split] .breakLabel { color: var(--mint); }
 .multi[data-split] .breakConfirm { justify-content: center; padding-block: 3px; gap: 1px; }
 .multi[data-split] .breakConfirm strong { margin-block: 0; }
 .multi[data-split] .breakConfirm strong.boostFirst { font-size: .92em; }
