@@ -120,6 +120,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   knowledge_seeker: {
+    ai: { rdTop: 'order' },
     when: { encounterEnd: (g, p, t) => p === t },
 
     on: {

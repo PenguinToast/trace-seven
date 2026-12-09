@@ -54,6 +54,8 @@ const nihilist = firstVirus('Virus counter gain', orderAs('fixed', function* (g,
   addCounters(g, p, 'virus', 2)
 }))
 
+const castsPayout = 2
+const dreamnetDraw = 1
 export const resourceCards: Record<string, Definition> = {
   climactic_showdown: {
     ...onStart(function* (g, p) {
@@ -230,20 +232,22 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   daily_casts: {
+    ai: { startPayout: castsPayout },
     install: loaded(8),
-    ...onStart(orderAs(campaignOrder(2), function* (g, p) {
-      const n = Math.min(credit(p), 2)
+    ...onStart(orderAs(campaignOrder(castsPayout), function* (g, p) {
+      const n = Math.min(credit(p), castsPayout)
       g.withdraw(p, n, 'poolFirst')
       if (!credit(p)) yield* g.trash(p)
     })),
   },
   dreamnet: {
+    ai: { firstSuccessDraw: dreamnetDraw },
     turnLimits: [turnLimit('Successful run bonus', g => g.flags.success)],
     readsStackOnSuccess: g => !g.flags.success,
     when: { success: (g) => g.flags.success === 1 },
     on: {
       success: orderAs('runnerDraw', function* (g) {
-        return yield* dreamnetRule.resolve({ g }, g.draw(R, 1))
+        return yield* dreamnetRule.resolve({ g }, g.draw(R, dreamnetDraw))
       }),
     },
   },

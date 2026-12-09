@@ -10,6 +10,7 @@ import { runTarget } from './runner/targets.ts'
 import { esa } from './runner/core.ts'
 import { actionType, mirrormorph } from './corp/mirrormorph.ts'
 import { wageKey } from './corp/rezAssets.ts'
+import { observeCards, rememberCards, type RevealedCards } from './revealed.ts'
 
 // Persisted with the match and restored on rewind. Tactical estimates
 // belong to Context. Only facts available to this seat belong here.
@@ -24,9 +25,9 @@ export interface Memory {
   success?: boolean
   checked?: string[]
   agendas?: string[]
-  // Only installed roots the Runner actually accessed. Hidden hand cards
-  // and the contents of R&D never acquire persistent identities here.
+  // Only installed roots the Runner actually accessed retain their handles.
   knownRoots?: Record<string, string>
+  revealed?: RevealedCards
   // True only while every R&D card accessed this turn left the deck.
   freshRD?: boolean
   reached?: Record<string, boolean>
@@ -106,6 +107,8 @@ function observeRun(x: Context, m: Memory) {
 
 export function observeDecision(view: View, difficulty: Difficulty | number, m: Memory, opponentList?: OpponentList, skirmish = true): Context {
   if (view.side === 'runner' && view.phase === 'action') m.seen = observe(view, m.seen)
+  if (skirmish && !view.heist && !view.mission && opponentList && (difficulty === 'hard' || difficulty === 2))
+    observeCards(view, m)
   if (m.turn !== view.turn) beginTurn(view, m)
   if (view.side === 'corp') m.corpStyle ??= corpStyle(view)
   const x = context(view, difficulty, m, opponentList, skirmish)
@@ -188,6 +191,7 @@ function rememberCorp(x: Context, a: Action, m: Memory) {
 // Observing the board and committing a chosen action are deliberately
 // separate. Scoring another candidate never spends a once-per-turn tool.
 export function rememberAction(x: Context, a: Action, m: Memory) {
+  if (x.opponent?.list) rememberCards(x.v, a, m)
   if (x.v.side === 'runner') rememberRunner(x, a, m)
   if (x.v.side === 'corp') rememberCorp(x, a, m)
   if (a.kind === 'score') m.success = true

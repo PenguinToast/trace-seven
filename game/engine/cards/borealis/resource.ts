@@ -40,6 +40,7 @@ function* environmentalTesting(g: Game, p: Piece): Flow {
   return yield* environmentalTestingRule.resolve({ g }, g.trash(p))
 }
 
+const nukaDraw = 3
 export const resourceCards: Record<string, Definition> = {
   avgustina_ivanovskaya: firstVirus('Sabotage', function* (g) {
     yield* sabotage(g, 1)
@@ -211,11 +212,12 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   dr_nuka_vrolyck: {
+    ai: { clickDraw: nukaDraw },
     install: loaded(2, 'power'),
     abilities: ability(
       'Spend 1 click and 1 power to draw 3 cards',
       function* (g, p) {
-        spendPower(g, p, 1, { draw: 3 })
+        spendPower(g, p, 1, { draw: nukaDraw })
         return yield* drNukaVrolyckRule.resolve({ g }, !power(p) ? g.trash(p) : resolved())
       },
       1,
@@ -328,7 +330,7 @@ const pudlatTakeHostedTarget = ask({ card: 'asmund_pudlat', choose: 'hosted-card
   })
 
 const drNukaVrolyckRule = cardRule('dr_nuka_vrolyck', function* ({ g }: { g: Game }): Flow {
-  yield* g.draw('runner', 3)
+  yield* g.draw('runner', nukaDraw)
 }, child => child.trash)
 
 const backstitchingRule = cardRule('backstitching', function* ({ g, p }: CardContext): Flow {

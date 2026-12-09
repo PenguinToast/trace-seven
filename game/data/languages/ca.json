@@ -10872,5 +10872,7 @@
   "See more decks at once on your phone. Tap a deck name for details.": "Al mòbil veuràs més baralles alhora. Toca el nom d’una baralla per veure’n els detalls.",
   "Basic actions beside your totals": "Accions bàsiques al costat dels totals",
   "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.": "Al tauler d’accions, toca els crèdits per guanyar-ne un o el nombre de cartes de la mà per robar. Tots dos totals es mantenen visibles durant les incursions.",
-  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Toca el nombre de marques per treure’n una o el de fitxes de virus per fer una purga. Les purgues sense efecte són al menú Partida."
+  "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu.": "Toca el nombre de marques per treure’n una o el de fitxes de virus per fer una purga. Les purgues sense efecte són al menú Partida.",
+  "Planning ahead on Hard": "Planificació en mode Difícil",
+  "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage.": "A Escaramussa en mode Difícil, tots dos bàndols recorden les cartes que han vist, roben abans i planifiquen amb uns quants clics d’antelació per guanyar o evitar dany letal."
 }

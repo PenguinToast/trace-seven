@@ -127,6 +127,7 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   flower_sermon: {
+    ai: { rdTop: 'look' },
     turnLimits: [agendaLimit('Reveal and draw')],
     smartStop: ctx => ctx.game.corp.deck.length >= 2 &&
       (ctx.window === 'end-window' || corpTiming.approachShortfall(ctx, 'cards') ||

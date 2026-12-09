@@ -47,15 +47,16 @@ const wallToWallModes = defineModes('wall_to_wall', 'turnStart', (g, p) => ({
   optional: count => count > 1,
 })
 
+const calvinDraw = 2
 export const assetCards: Record<string, Definition> = {
   calvin_b4l3y: {
-    ai: { optionalDraw: 2 },
+    ai: { optionalDraw: calvinDraw, clickDraw: calvinDraw },
     turnLimits: [turnLimit('Draw 2')],
     abilities: click(
       'Draw 2',
       msg('Draw {0}', 2),
       function* (g) {
-        yield* g.draw(C, 2)
+        yield* g.draw(C, calvinDraw)
       },
       once,
     ),
@@ -75,7 +76,7 @@ export const assetCards: Record<string, Definition> = {
       g.revealCards(C, g.corp.deck.slice(0, 1))
       g.gain(C, 2)
     })),
-    ai: { deferredIncome: true },
+    ai: { deferredIncome: true, rdTop: 'look' },
   },
   storgotic_resonator: {
     turnLimits: [turnLimit('Power gain', g => g.flags.firstFactionTrash, runnerHasFaction)],
@@ -184,7 +185,7 @@ export const assetCards: Record<string, Definition> = {
 const calvinDrawConfirm = ask({ card: 'calvin_b4l3y', choose: 'draw-cards' },
   ({ g, p }: CardContext) => g.yes(C, msg('Draw {0} cards?', 2), p, 'draw'),
   function* ({ g }, answer): Flow {
-    if (answer) yield* g.draw(C, 2)
+    if (answer) yield* g.draw(C, calvinDraw)
   })
 
 const nanoetchingGainCreditsConfirm = ask({ card: 'nanoetching_matrix', choose: 'gain-credits' },

@@ -35,8 +35,12 @@ const hush: Effect = function* (g, p) {
   if (p.host) p.host.marks.suppressHost = (p.host.marks.suppressHost ?? 0) + 1
 }
 
+const begemotCore = 1
 export const programCards: Record<string, Definition> = {
-  begemot: { ...breaker('barrier', 1, 999, 0, 0), install: core(), strength: (g) => g.runner.core },
+  begemot: {
+    ...breaker('barrier', 1, 999, 0, 0), ai: { selfCore: begemotCore, coreStrength: true },
+    install: core(begemotCore), strength: (g) => g.runner.core,
+  },
   cats_cradle: {
     ai: { iceRezModifier: { amount: 1, subtype: 'code gate' } },
     ...breaker('code gate', 1, 1, 1, 1),

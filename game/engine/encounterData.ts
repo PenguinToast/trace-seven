@@ -24,7 +24,7 @@ export function combined(effects: Effect[]) {
   return result
 }
 
-type IcePreview = { subs: SubEffect[]; clicks?: number }
+type IcePreview = { subs: SubEffect[]; clicks?: number; onRez?: true }
 type Rates = { cost?: number; batch?: number; boost?: number; fee?: number }
 
 const fixed = (rate: number | Value) => typeof rate === 'number' ? rate : undefined
@@ -40,6 +40,7 @@ export function encounterData(cards: Record<string, Card>, definitions: Record<s
       if (!Array.isArray(effects)) throw Error('Variable ice needs previewSubs: ' + id)
       icePreview[id] = {
         subs: effects.map(fx => fx.subEffect ?? {}),
+        ...(d.rez && { onRez: true }),
         clicks: d.iceBreakCost && d.iceBreakCost < 0 ? -d.iceBreakCost : undefined,
       }
     }

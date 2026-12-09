@@ -7,11 +7,12 @@ import { prepareAsset } from './corp/rezAssets.ts'
 import { prepareUpgrade } from './corp/rezUpgrades.ts'
 import { heistRedraw, runnerRedraw } from './decks.ts'
 import { runner } from './runner/actions.ts'
-import { prepareRemote, taoSwap } from './runner/plans.ts'
+import { prepareRemote, prepareWin, taoSwap } from './runner/plans.ts'
 import { has, isAgenda, plan, type Plan, spec } from './shared.ts'
 import { choice } from './choices.ts'
 import { psiBid } from './psi.ts'
 import { varyPlay } from './variation.ts'
+import { drawFirst } from './sequencing.ts'
 
 type ScorePlay = (a: Action, f?: Face) => Plan
 
@@ -98,20 +99,29 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number): (
   }
   const scorePlay: ScorePlay = x.v.side === 'corp' ? corpPolicy(x) : (a, f) => runner(x, a, f)
   let best: (Plan & { action: Action }) | undefined
-  const options: (Plan & { action: Action })[] | undefined = roll !== undefined && x.skirmish &&
+  const options: (Plan & { action: Action })[] | undefined = (roll !== undefined || x.opponent?.list) && x.skirmish &&
     x.v.phase === 'action' && x.v.active === x.v.side && !x.v.run ? [] : undefined
   for (const action of x.v.actions) {
     const result = evaluate(x, action, scorePlay)
     scores?.set(action.key, result.score)
-    if (options && (action.kind === 'run' || action.kind === 'play') && result.score > 0 && !action.secondary)
+    if (options && (x.opponent?.list || action.kind === 'run' || action.kind === 'play') &&
+        (result.score >= 0 || (x.opponent?.list && x.v.side === 'runner' && action.kind === 'draw')) && !action.secondary)
       options.push({ action, ...result })
     if (!best || result.score > best.score) best = { action, ...result }
   }
-  if (best && options && options.length > 1) best = varyPlay(x, best, options, roll!)
+  if (best && roll !== undefined && options && options.length > 1) best = varyPlay(x, best, options, roll)
   if (best && x.v.side === 'corp') {
-    const prepared = prepareUpgrade(x, prepareAsset(x, protectCentral(x, best, scorePlay)))
+    const guarded = protectCentral(x, best, scorePlay)
+    const next = options && guarded === best ? drawFirst(x, best, options) : guarded
+    const prepared = prepareUpgrade(x, prepareAsset(x, next))
     if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
     return prepared
   }
-  return best && !x.easy ? prepareRemote(x, best) : best
+  if (best && !x.easy) {
+    let prepared = prepareRemote(x, prepareWin(x, best))
+    if (options && prepared === best) prepared = drawFirst(x, best, options)
+    if (prepared !== best) scores?.set(prepared.action.key, prepared.score)
+    return prepared
+  }
+  return best
 }

@@ -22,6 +22,16 @@ The server derives one private sample per eligible decision. Repeating that deci
 
 ## Hard play under pressure
 
+### Revealed cards and planning the turn
+
+Each Hard Skirmish pilot [remembers](ai/revealed.ts) up to eight positions at the top of R&D and distinct cards seen in the opposing hand. It reads its own private looks, numbered access choices and public movements. A filtered look can leave gaps. Drawing a known top card moves that information to HQ. Shuffles, ambiguous movements and missing history invalidate the affected knowledge. A rewind restores the observation cursor and the cards together. An opponent’s starting list supplies possible cards and copy counts, never their locations.
+
+The Runner [works backward from a steal](ai/runner/plans.ts) through up to three setup clicks. It can bank credits, find and install a missing breaker, budget a click, credits or a program for the steal, and choose a direct breach or a sequence of runs on [known agendas](ai/runner/prizes.ts). It checks damage after a nonwinning steal and leaves enough grip or time to remove tags before a credible kill. The Corp checks known draws for winning scores and damage, pays any sacrifice, and compares a remote contest with a winning central breach. It can use a free draw before an install, keep an answer to a mill, or purge a virus that makes the next breach decisive.
+
+When there is no immediate win or emergency, [draw order](ai/sequencing.ts) depends on how many useful plays the remaining clicks buy. Hard moves a likely refill forward, then evaluates the new hand. It reserves first-action windows, free draws, extra cards from a draw, time to clear tags, and credits to rez ice. The Corp can reassess two plain installs or credit gains to see whether it would end up drawing. These are short searches over supported actions. They stop at unknown outcomes and reassess after the next actual choice.
+
+The [replay and Worlds study](bench/worlds2026/planning.md) describes the comparisons, including how to measure draw timing and audit remembered cards without exposing the hidden board to either pilot.
+
 ### Worlds 2026 practice
 
 The [top-cut registrations and self-play report](bench/worlds2026/README.md) cover all 210 distinct pairings, with 111 separate published lists for testing. Pilot names, standings and deck IDs never enter a decision. The following changes use fixed Hard Skirmish's open lists.
@@ -91,7 +101,7 @@ In ordinary play, a funded Corp can draw for cover when a cheap HQ breach threat
 
 For a normal breach the Corp [calculates two probabilities](ai/corp/agendaRisk.ts). The first is the chance of accessing at least one agenda. The second is the chance of reaching the Runner’s goal if all accessed agendas are stolen. With two agendas and two operations in HQ, two accesses hit at least one agenda in five of six possible pairs. If both are needed for the win, only one pair wins. A server with a lower hit rate can still be the more urgent defense.
 
-HQ uses the actual hand after removing a proposed ice install. R&D uses the starting list minus cards in known zones, including both score areas. The estimate assumes a uniformly shuffled remainder. If the list is missing or inconsistent the Corp falls back to ordinary priorities. Archives and remote roots expose their known agendas. Potential access counts include visible bonuses and a declared run source. The Corp cannot predict an event still in the grip, a future bypass or a decision to spend optional counters. These odds assume a successful normal breach and do not model every steal cost, replacement effect or mid-breach shuffle.
+HQ uses the actual hand after removing a proposed ice install. R&D uses the starting list minus cards in known zones, including both score areas. Hard fixes remembered cards at their known positions, including any below the access window, then samples the unknown slots without replacement. If the list is missing or inconsistent the Corp falls back to ordinary priorities. Archives and remote roots expose their known agendas. Potential access counts include visible bonuses and a declared run source. The Corp cannot predict an unseen event in the grip, a future bypass or a decision to spend optional counters. These odds assume a successful normal breach and do not model every steal cost, replacement effect or mid-breach shuffle.
 
 The Runner tracks which installed cards it actually accessed. If a successful run left a single unknown card unchecked, it can try that server once more this turn. The usual estimates for damage, ice and credits still apply. Malandragem exposes its bypass choices to the pilot so it can spend a counter before paying to break ice.
 
@@ -137,7 +147,7 @@ For a recycling accelerator, use the same payment calculation before committing 
 
 In fixed Hard Skirmish the [Corp](ai/corp/research.ts) compares the cards actually shown by a filter. AU Co. tests each pair with the same scoring and tag-damage searches used for play. An extra agenda can go to Archives if the Corp can stop the run or has enough active recycling capacity after covering prior commitments. Otherwise the Corp prefers to protect it. The comparison uses the current bank and known cards, with no assumed help from a blind draw.
 
-On a run the Corp puts agendas behind non-agendas. When arranging R&D before the mandatory draw, it can reserve a card for a funded install from R&D. It compares the Runner’s visible multiaccess and remaining run events on HQ and R&D, then considers the optional draw. Leaving a non-agenda on top can protect one access. Drawing the agenda instead can protect against a deeper breach. Only the adjacent offer from the same source can reuse the order, including the implicit last card.
+On a run the Corp puts agendas behind non-agendas. When arranging R&D before the mandatory draw, it can reserve a card for a funded install from R&D. It compares the Runner’s visible multiaccess and remaining run events on HQ and R&D, then considers the optional draw. Leaving a non-agenda on top can protect one access. Drawing the agenda can protect against a deeper breach. The adjacent offer from the same source can reuse the order, including the implicit last card. Fixed Hard also retains justified positions across later offers and checks which card an optional draw would expose after the mandatory one.
 
 [Draw counts](ai/corp/drawCount.ts) use the Corp’s registered copies minus known zones. Kingmaking can dig through a full HQ for a winning point, but stops if it already has that point. A pending HQ breach can justify drawing past hand size if R&D has a lower agenda concentration. A draw bundled with another effect keeps its own decision. See the [matched examples](OPTIONAL_CHOICES.md#rd-filtering-ordering-and-draws).
 

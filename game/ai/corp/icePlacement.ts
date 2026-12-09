@@ -4,6 +4,7 @@ import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../sha
 import { iceFee } from '../encounters.ts'
 import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, serverDefense, trap } from './defense.ts'
 import { agendaRisk, alternateAccesses } from './agendaRisk.ts'
+import { afterArchives } from './contest.ts'
 import { protectMission } from './mission.ts'
 import { fortress } from './scoring.ts'
 
@@ -128,7 +129,7 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   const via = x.opponent?.list && v.phase === 'action' && alternateAccesses(v, s)
   if (via && cost + s.ice.length <= budget) {
     const rd = x.server('rd')
-    const risk = rd && agendaRisk(v, rd, via)
+    const risk = rd && agendaRisk(v, rd, via, undefined, undefined, x.rd)
     if (risk?.hit && (risk.win || via > 1)) {
       const before = scoringDefense(x, s, budget)
       const after = scoringDefense(x, { ...s, ice: s.ice.concat(f) }, budget - s.ice.length)
@@ -179,7 +180,9 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   const coverage = after && !s.ice.length ? after.tax : missionThreat ?? addedDefense(x, s, f, budget)
   // Compare the chance of a steal after this ice leaves HQ. Give
   // extra weight to a breach that can end the game on the spot.
-  const risk = remote(s) ? undefined : x.strategy.breach(s, f)
+  const immediate = remote(s) ? undefined : x.strategy.breach(s, f)
+  const second = immediate?.hit && !immediate.win ? afterArchives(x, s, f) : undefined
+  const risk = second?.win ? second : immediate
   const urgency = risk ? risk.hit + 1.5 * risk.win : 0
   // A cheap route through existing ice can still give up the game or
   // invite multiaccess. A listed event may justify another layer, but
@@ -223,10 +226,10 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   if (x.strategy.expandRemotes && remote(s)) {
     // Flood the Market counts occupied, protected remotes. Reuse the
     // existing vacant lane before spending another click on an empty one.
-    const vacant = v.servers.some(room => remote(room) && !room.root.length && room.ice.length)
+    const vacant = v.servers.filter(room => remote(room) && !room.root.length && room.ice.length).length
     const { reserveRoom } = x.strategy
     if (!s.root.length && !s.ice.length) {
-      if (reserveRoom && vacant) return skip
+      if ((reserveRoom && vacant) || (x.opponent?.list && vacant >= 2)) return skip
       if (reserveRoom && !deployed && agendas.length && coverage >= 1.3 && cost <= budget)
         return plan(10.3, 'Build a scoring remote while the assets keep paying.')
     }

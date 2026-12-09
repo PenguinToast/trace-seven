@@ -4,6 +4,7 @@ import type { Action, Face, View } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { arissanaCost, breakCost, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { ambushBuffer, centralRisk, facingBangun, runFunding, runShield, successDraw } from './targets.ts'
+import { centralPrizes } from './prizes.ts'
 import { counters, has, plan, type Plan, remote, skip, strength } from '../shared.ts'
 
 function partialBreak(a: Action, breaker: Face, ice: Face) {
@@ -21,8 +22,13 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   if (a.kind === 'jack-out' && (hard || facingBangun(v))) {
     const s = x.server(v.run.server)
     const buffer = hand + runShield(x) + successDraw(x)
-    if (s && (buffer < ambushBuffer(x, s) || centralRisk(x, s, hand, x.m.runCard ?? '') === 'steal'))
-      return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush or agenda.')
+    if (s && (buffer < ambushBuffer(x, s) || centralRisk(x, s, hand, x.m.runCard ?? '') === 'steal')) {
+      const line = centralPrizes(x, s, x.m.runCard ?? '', {
+        hand: buffer, credits: r.credits, clicks: r.clicks, runCredits: v.run.credits ?? 0, afterRun: 0,
+      })
+      if (r.points + (line?.prize ?? 0) < r.goal)
+        return plan(15, 'After passing the ice, you have too few cards to survive a possible ambush or agenda.')
+    }
     if (hard && v.heist?.job === 'hq' && v.heist.systems?.probe?.live && s && !remote(s) &&
         !x.m.runCard && r.credits < 4 && r.clicks && r.points < 5)
       return plan(15, 'Jack out to collect Ghost Probe and fund a second attack.')
@@ -162,8 +168,10 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
     a.dynamic === 'pump'
   ) {
     const all = breakCost(x, b, ice, s)
-    const limited = Number.isFinite(all) ? all : breakCost(x, b, { ...ice, subs: [unbroken[0]] }, s)
-    if (limited <= optionsBudget(v))
+    const budget = optionsBudget(v)
+    const partial = x.opponent?.list && all > budget && unbroken.some(t => t.subEffect?.core || t.subEffect?.trash)
+    const limited = Number.isFinite(all) && !partial ? all : breakCost(x, b, { ...ice, subs: [unbroken[0]] }, s)
+    if (limited <= budget)
       return plan(
         a.abilityMode === 'threat-pump' ? 16 : 6 - 0.08 * limited,
         'Reach the strength required to use this breaker.',

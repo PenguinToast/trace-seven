@@ -71,6 +71,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   running_hot: {
+    ai: { selfCore: coreDamage },
     payExtra: coreCost,
     play: function* (g, p) {
       g.changeClicks('runner', 3, p)

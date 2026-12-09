@@ -6,8 +6,10 @@ import type { CardContext, Definition, Flow, Game } from '../../api.ts'
 import { attacked } from '../shared/gateway.ts'
 
 const toll = 5
+const tollClicks = 2
 export const upgradeCards: Record<string, Definition> = {
   manegarm_skunkworks: {
+    ai: { approachToll: { credits: toll, clicks: tollClicks } },
     approachToll: () => toll,
     demandsRunnerClicks: () => true,
     when: { approachServer: attacked },
@@ -48,7 +50,7 @@ export const upgradeCards: Record<string, Definition> = {
 function manegarmCosts(g: Game) {
   return [
     { value: 'end', ...labeled(msg('End the run')) },
-    ...(g.runner.clicks >= 2 ? [{ value: 'click', ...labeled(msg('Spend 2 clicks')), clickCost: 2 }] : []),
+    ...(g.runner.clicks >= tollClicks ? [{ value: 'click', ...labeled(msg('Spend 2 clicks')), clickCost: tollClicks }] : []),
     ...(g.money('runner') >= toll ? [{ value: 'pay', ...labeled(msg('Pay {0} credits', toll)), creditCost: toll }] : []),
   ]
 }
@@ -62,7 +64,7 @@ const manegarmToll = ask({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pa
   function* ({ g, p }, answer): Flow {
     const chosen = manegarmCosts(g)[answer]
     if (chosen.value === 'pay') yield* g.fund('runner', toll)
-    else if (chosen.value === 'click') g.spendClicks('runner', 2, p)
+    else if (chosen.value === 'click') g.spendClicks('runner', tollClicks, p)
     else g.endRun()
   })
 

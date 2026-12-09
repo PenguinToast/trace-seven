@@ -25,7 +25,7 @@ function expandRemotes(v: View, reserveIce: boolean) {
 // Select the rules once per decision. New tactics belong to ordinary play
 // (Skirmish and open heist jobs). Story objectives, introductory bots, the
 // timed Relay keep their own policies. All heist editions use the same AI.
-export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?: CorpStyle, skirmish = !!opponent?.list) {
+export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?: CorpStyle, skirmish = !!opponent?.list, top?: readonly string[]) {
   const h = v.heist
   const shared = depth > 0 && !v.mission && h?.job !== 'relay'
   const finale = shared && h?.job === 'hq'
@@ -47,7 +47,7 @@ export function corpStrategy(v: View, depth: number, opponent?: Opponent, style?
     const removed = s.id === 'hq' && ice && v.corp.hand.includes(ice) ? ice : undefined
     const key = removed ? 'hq-after-ice' : s.id
     risks ??= new Map()
-    if (!risks.has(key)) risks.set(key, agendaRisk(v, s, s.id === 'hq' ? hq : rd, removed))
+    if (!risks.has(key)) risks.set(key, agendaRisk(v, s, s.id === 'hq' ? hq : rd, removed, undefined, top))
     return risks.get(key)
   }
   // Complete a remote before collecting its payout, leaving a click

@@ -9,6 +9,15 @@ import { centralRisk, clicksToClear } from './targets.ts'
 
 const gripAgendas = Object.keys(cardHints).filter(id => cardHints[id]?.advancement === 'grip')
 
+// A sequence of basic draws gets the first-draw bonus only once.
+export function basicCards(x: Context, clicks: number) {
+  if (!clicks) return 0
+  let n = clicks
+  if (x.opponent?.list) for (const f of x.v.rig)
+    if (!f.suppressed && !f.facedown && !f.turnLimits?.[0]?.used) n += cardHints[f.id!]?.extraBasicDraw ?? 0
+  return Math.min(x.v.runner.deck, n)
+}
+
 export function drawForPressure(x: Context): Plan | undefined {
   const { runner: r, actions } = x.v
   const hand = r.hand.length

@@ -5,13 +5,56 @@ import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
 import { counters, has, isAgenda, left, plan, remote, skip, spec, stealValue } from '../shared.ts'
 import { corpTraits } from '../traits.ts'
-import { serverDefense } from './defense.ts'
+import { scoringDefense, serverDefense } from './defense.ts'
+import { contestBank } from '../runEconomy.ts'
+import { centralAccesses } from './agendaRisk.ts'
 import { drawCount } from './drawCount.ts'
 import { nextScore } from './recycling.ts'
-import { defaultServer, findScoringLine } from './scoring.ts'
+import { defaultServer, findScoringLine, lethalScore, scoringPoints } from './scoring.ts'
 import { lethalTagDamage } from './tactics.ts'
 
 const printed = (id: string, i: number): Face => ({ id, uid: 'look-' + i })
+
+// Removing a cover card can promote the winner even when the Runner
+// has optional multiaccess. Check one ordinary access as well.
+export function exposesTop(x: Context, position: number, count = 1) {
+  const top = x.rd, rd = x.server('rd')
+  if (!rd || !top || position + count > top.length) return false
+  const need = x.v.runner.goal - x.v.runner.points
+  const points = (ids: string[]) => ids.reduce((n, id) => n + (cards[id]?.type === 'agenda' ? stealValue(id) : 0), 0)
+  const next = top.slice()
+  next.splice(position - 1, count)
+  if (![1, centralAccesses(x.v, rd)].some(n =>
+    points(top.slice(0, n)) < need && points(next.slice(0, n)) >= need)) return false
+  const guard = scoringDefense(x, rd, x.v.corp.credits)
+  return !guard.stop && guard.tax <= contestBank(x.v, 3)
+}
+
+// The known cards must finish the game with the clicks left *after*
+// the draws. Never budget an unknown operation or a second use of a tool.
+export function winningDraw(x: Context, count: number, clicks: number) {
+  const ids = x.rd?.slice(0, count)
+  if (!ids?.some(Boolean) || clicks < 1) return false
+  const corp = { ...x.v.corp, clicks, hand: x.v.corp.hand.concat(ids.filter(Boolean).map(printed)) }
+  return winningHand({ ...x, v: { ...x.v, phase: 'action', corp } }) && !winningHand(x)
+}
+
+function winningHand(x: Context) {
+  const { corp: c, runner: r } = x.v
+  if (r.tags && c.hand.some(f => cardHints[f.id!]?.tagDamage &&
+      (lethalTagDamage(x, f, 'now') || lethalTagDamage(x, f, 'fund')))) return true
+  const installed = x.roots.find(isAgenda)
+  for (const f of installed ? [installed] : c.hand.filter(isAgenda)) {
+    const sites = installed ? x.v.servers.filter(s => s.root.includes(f))
+      : [defaultServer, ...x.v.servers.filter(s => remote(s) && s.root.every(t => spec(t).type === 'upgrade'))]
+    for (const s of sites) {
+      const line = findScoringLine(x, s, f, !installed)
+      if (line && (c.points + scoringPoints(x, f) >= c.goal ||
+          lethalScore(x, f, c.credits - line.cost - Math.max(0, left(f) - line.amount)))) return true
+    }
+  }
+  return false
+}
 
 // Compare complete keeps. Two cards together can fund a score or a
 // flatline even if neither card would be the best single draw.
@@ -126,6 +169,14 @@ function draw(x: Context, count: number, start: boolean) {
   const { v } = x, c = v.corp
   if (c.deck <= count + Number(start)) return skip
   const room = c.handSize - c.hand.length - Number(start)
+  if (x.rd?.length) {
+    if (v.active === 'corp' && winningDraw(x, count + Number(start), c.clicks) &&
+        !(start && winningDraw(x, 1, c.clicks)))
+      return plan(32, 'Take the extra draw to win this turn.')
+    // At turn start compare what the Runner can access *after*
+    // the mandatory draw in both branches.
+    if (exposesTop(start ? { ...x, rd: x.rd.slice(1) } : x, 1, count)) return skip
+  }
   const known = x.m.orderedDraw
   if (known && known.source === v.focus?.uid) {
     const [first, second, third] = known.cards.map(printed)

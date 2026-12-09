@@ -8,6 +8,7 @@ import { derez } from '../shared/extras.ts'
 const needsRez = (g: Game) => g.installed('corp').some(t => t.rezzed) ? undefined : 'unavailable'
 // The opponent can count facedown cards, but cannot see which ones are eligible.
 const needsFacedownArchives = (g: Game) => g.corp.discard.some(t => !t.faceup) ? undefined : 'unavailable'
+const azef = { base: 2 }
 
 export const agendaCards: Record<string, Definition> = {
   elivagar_bifurcation: {
@@ -34,12 +35,13 @@ export const agendaCards: Record<string, Definition> = {
     },
   },
   azef_protocol: {
+    ai: { scoreDamage: azef, scoreTrashInstalled: true },
     canScore: (g) => g.installed('corp').length > 1,
     beforeScore: function* (g, p) {
       return yield* azefTrashCardTarget({ g, p })
     },
     score: function* (g, p) {
-      yield* g.damage(2, 'meat', p)
+      yield* g.damage(azef.base, 'meat', p)
     },
   },
   ontological_dependence: { requirement: (g) => -g.runner.core },

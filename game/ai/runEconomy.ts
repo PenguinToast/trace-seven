@@ -19,3 +19,22 @@ export function publicRunCredits(v: View, s: Server) {
       total += counters(t, 'credit')
   return total
 }
+
+// Bank reachable before the next contest. Each cash-out replaces one
+// basic credit. Start-of-turn income and clickless abilities consume none.
+export function contestBank(v: View, spare: number) {
+  if (spare < 0) return -Infinity
+  let bank = v.runner.credits + spare
+  const cash: number[] = []
+  for (const f of v.rig) {
+    if (f.facedown || f.suppressed) continue
+    const hint = cardHints[f.id!]
+    if (hint?.powerIncome) bank += counters(f, 'power') * hint.powerIncome.gain
+    if (hint?.startPayout && v.active === 'corp') bank += Math.min(counters(f, 'credit'), hint.startPayout)
+    if (hint?.virus?.cashPerCounter) {
+      const n = counters(f, 'virus') + (v.active === 'corp' ? hint.virus.growth ?? 0 : 0)
+      if (n) cash.push(n * hint.virus.cashPerCounter - 1)
+    }
+  }
+  return bank + cash.sort((a, b) => b - a).slice(0, spare).reduce((a, b) => a + b, 0)
+}

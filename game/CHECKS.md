@@ -290,6 +290,12 @@ Run `npm run audit:log` in `game/` to play two deterministic rounds with every R
 - What’s new passed all 68 layouts. Checked 1,320 localized board states and 264 inspector openings across 12 translations and 11 compact browser configurations. The screens were emulated. No physical devices were tested.
 - The staged-media build, `npm run check` and all 2,472 tests passed in an isolated checkout. Verified the local server on port 4310, its health response, hashed bundles, manifest and WebSocket release.
 
+## Hard Skirmish turn planning · December 8, 2026
+
+- The [replay and Worlds study](bench/worlds2026/planning.md) covers 33 recorded losses, all 4,891 public pairings, a separate top-cut sample, and 12 extra pairings with unusual reveals and reorders. Each pilot uses only its own observations. The league checks remembered R&D positions and opposing hand cards against the board after the choice.
+- All 2,544 game tests passed, including 20 new [planning regressions](tests/ai/planning.test.ts). The separate 416-test AI run, the archived 1,296-game benchmark, `npm run check`, the release catalog check and the build with staged media passed.
+- What’s new passed on all 68 configurations above on the combined build. Each opened, read and closed the entry as an English guest and a signed-in player. The signed-in checks rotated through the 12 translations. They included touch, keyboard and focus return, mixed input, phone rotation, short landscape, all ten iPhone Duo sizes, folds and safe areas. No clipping or page errors appeared. These were emulated layouts.
+
 ## Psi games and varied Hard decisions · December 8, 2026
 
 - The build with staged media, `npm run check`, all 37 focused checks and all 2,453 game tests passed with isolated PostgreSQL. The 1,296 archived evaluations reproduced `bench/scores.json` byte for byte.

@@ -12,9 +12,14 @@ function combinations(n: number, k: number) {
   return count
 }
 
-function remaining(v: View, affordable?: (id: string) => boolean) {
+function remaining(v: View, affordable?: (id: string) => boolean, known?: readonly string[]) {
   const pool = remainingDeck(v)
   if (!pool) return
+  for (const id of known ?? []) {
+    if (!id) continue
+    if (!pool[id]) return
+    pool[id]--
+  }
   const points: number[] = []
   for (const [id, count] of Object.entries(pool)) {
     if (cards[id]?.type === 'agenda' && (!affordable || affordable(id)))
@@ -27,7 +32,7 @@ function remaining(v: View, affordable?: (id: string) => boolean) {
 // In a payment window an unaffordable card still occupies a draw.
 // Count unordered samples without replacement. Several smaller agendas
 // can combine for the win even when none wins on its own.
-export function agendaRisk(v: View, s: Server, accesses: number, removed?: Face, affordable?: (id: string) => boolean) {
+export function agendaRisk(v: View, s: Server, accesses: number, removed?: Face, affordable?: (id: string) => boolean, top?: readonly string[]) {
   if (v.side !== 'corp') return
   const need = v.runner.goal - v.runner.points
   const value = (f: Face) => stealValue(f.id!, s.id === 'archives')
@@ -37,12 +42,26 @@ export function agendaRisk(v: View, s: Server, accesses: number, removed?: Face,
     const agendas = exposed.filter(eligible)
     return { hit: Number(agendas.length > 0), win: Number(agendas.reduce((n, f) => n + value(f), 0) >= need) }
   }
-  const hand = v.corp.hand.filter(f => f.uid !== removed?.uid)
-  const size = s.id === 'hq' ? hand.length : v.corp.deck
-  const draws = Math.min(size, accesses)
+  if (s.id === 'hq') {
+    const hand = v.corp.hand.filter(f => f.uid !== removed?.uid)
+    return sample(hand.length, Math.min(hand.length, accesses), hand.filter(eligible).map(value), need)
+  }
+  const draws = Math.min(v.corp.deck, accesses)
   if (!draws) return { hit: 0, win: 0 }
-  const points = s.id === 'hq' ? hand.filter(eligible).map(value) : remaining(v, affordable)
+  // Known cards below the access window are unavailable in the random
+  // sample too. A gap in a filtered menu still consumes an unknown draw.
+  const fixed = top?.slice(0, draws).filter(Boolean) ?? []
+  const prizes = fixed.filter(id => cards[id].type === 'agenda' && (!affordable || affordable(id)))
+  const left = need - prizes.reduce((n, id) => n + stealValue(id), 0)
+  if (left <= 0 || draws === fixed.length) return { hit: Number(!!prizes.length), win: Number(left <= 0) }
+  const points = remaining(v, affordable, top)
   if (!points) return
+  const unknown = sample(v.corp.deck - (top?.filter(Boolean).length ?? 0), draws - fixed.length, points, left)
+  return prizes.length ? { ...unknown, hit: 1 } : unknown
+}
+
+function sample(size: number, draws: number, points: number[], need: number) {
+  if (!draws) return { hit: 0, win: 0 }
   const blanks = size - points.length
   const total = combinations(size, draws)
   const hit = 1 - combinations(blanks, draws) / total

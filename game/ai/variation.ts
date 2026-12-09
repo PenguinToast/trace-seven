@@ -22,13 +22,13 @@ function comparable(x: Context, a: Action, b: Action) {
 // Vary a destination or an ice choice only after a full evaluation.
 // Weight ties equally. A 0.35-point gap removes the alternative entirely.
 export function varyPlay(x: Context, best: Pick, options: Pick[], roll: number) {
-  if (best.install || best.score < 2 || best.score > 12) return best
+  if (best.install || best.prize || best.score < 2 || best.score > 12) return best
   const picks = [best], weights = [1]
   let total = 1
   for (const pick of options) {
     const a = pick.action
     const weight = 1 - (best.score - pick.score) / 0.35
-    if (weight <= 0 || pick.install || !comparable(x, best.action, a)) continue
+    if (weight <= 0 || pick.install || pick.prize || !comparable(x, best.action, a)) continue
     // Extra copies in hand must not buy extra chances for one play.
     if (picks.some(p => p.action.id === a.id && p.action.server === a.server)) continue
     picks.push(pick)

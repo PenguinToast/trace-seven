@@ -98,5 +98,12 @@
       "In the action panel, tap your credits to gain one or your hand count to draw. Both totals stay visible during runs.",
       "Tap the tag count to remove a tag or the virus count to purge. Purges with no effect are in the Match menu."
     ]
+  },
+  {
+    "id": "hard-skirmish-planning",
+    "title": "Planning ahead on Hard",
+    "changes": [
+      "In Hard Skirmish, both sides remember cards they’ve seen, draw earlier and plan several clicks ahead to win or avoid lethal damage."
+    ]
   }
 ]

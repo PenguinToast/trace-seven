@@ -15,6 +15,7 @@ import { C, ability, adv, atStart, install, own, paidTrap, plus, power } from '.
 import * as corpTiming from '../shared/corpTiming.ts'
 
 const repeatClick = 3
+const predictionIncome = 2
 const bare = (g: Game, p: Piece) => !g.servers.find((s) => s.id === p.server)?.ice.length
 
 function advancementSources(g: Game, targets: Piece[]) {
@@ -56,11 +57,12 @@ export const assetCards: Record<string, Definition> = {
       }),
     },
   },
-  balanced_coverage: atStart(orderAs(g => g.corp.deck.length ? 'soloChoice' : 'unavailable', function* (g, p) {
-    const t = g.corp.deck[0]
-    if (!t) return
-    return yield* balancedCoverageChoice({ g, p })
-  })),
+  balanced_coverage: {
+    ai: { predictRDType: predictionIncome, rdTop: 'look' },
+    ...atStart(orderAs(g => g.corp.deck.length ? 'soloChoice' : 'unavailable', function* (g, p) {
+      if (g.corp.deck.length) return yield* balancedCoverageChoice({ g, p })
+    })),
+  },
   behold: {
     ai: { optional: behold },
     revealFromRD: true,
@@ -71,7 +73,7 @@ export const assetCards: Record<string, Definition> = {
     },
   },
   federal_fundraising: {
-    ai: { optionalStartDraw: 'afterOrder' },
+    ai: { optionalStartDraw: 'afterOrder', rdTop: 'order' },
     ...atStart(optionalWhen((g, p) => !!g.corp.deck.length || bare(g, p), function* (g, p) {
       if (!g.corp.deck.length) return yield* offerFederalDraw({ g, p })
       return yield* federalLookConfirm({ g, p })
@@ -346,7 +348,7 @@ const balancedRevealConfirm = ask({ card: 'balanced_coverage', choose: 'reveal-f
   function* ({ g, t }, accepted): Flow {
     if (!accepted) return
     g.revealCards(C, [t])
-    g.gain(C, 2)
+    g.gain(C, predictionIncome)
   })
 
 const federalOrder = defineRDOrder('federal_fundraising', C, {

@@ -2,9 +2,9 @@ import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, remote, skip, spec, stealValue } from '../shared.ts'
-import { scoringDefense, serverDefense, rezPrice } from './defense.ts'
-import { forceContest } from './contest.ts'
+import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, printedScoreDamage, remote, skip, spec, stealValue } from '../shared.ts'
+import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defense.ts'
+import { forceContest, payableContest } from './contest.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
 import { immediateIncome } from './turnAssets.ts'
@@ -33,7 +33,7 @@ function scoringBlocked(x: Context, f: Face, install: boolean) {
   return (
     x.m.cannotScore || deferredScore(x, f) ||
     (f.id === 'vulnerability_audit' && (install || f.installedThisTurn)) ||
-    (f.id === 'azef_protocol' && onBoard(x) < (install ? 1 : 2))
+    (cardHints[f.id!]?.scoreTrashInstalled && onBoard(x) < (install ? 1 : 2))
   )
 }
 
@@ -243,6 +243,13 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   const cost = optionalCost(a, location, installed, f) -
     (a.kind === 'rez' && f ? immediateIncome(x, f) : 0)
   if (cost > 0 && money - cost < fullBudget) return skip
+  if (x.opponent?.list && a.kind === 'rez' && cost > 0 && x.v.active === 'corp' && x.v.phase === 'start-window') {
+    // Compare both banks after pending income. Even an uniced agenda
+    // has a budget when all three clicks are needed for advancement.
+    const cash = x.roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(x, t) : 0), money)
+    const scores = (credits: number) => canScoreByAdvancing({ ...x, v: { ...x.v, corp: { ...c, credits } } }, installed)
+    if (scores(cash) && !scores(cash - cost)) return skip
+  }
 }
 
 export const plausibleDecoy = (s: Server) =>
@@ -315,11 +322,11 @@ export function lethalScore(x: Context, f: Face, budget: number) {
   if (!x.hard || !x.strategy.shared) return false
   const r = x.v.runner
   const hints = cardHints[f.id!]
-  const hit = hints?.scoreDamage
-  let damage = hit?.base ?? 0
-  if (hit?.perRunnerCopy) damage += r.scored.filter(t => t.id === f.id).length
-  if (r.tags && hints?.tagDamage?.onScore) damage += hints.tagDamage.max
+  let spare = onBoard(x) - Number(x.roots.some(t => t.uid === f.uid))
+  if (hints?.scoreTrashInstalled && !spare) return false
+  let damage = hints?.scoreTrashInstalled && !x.opponent?.list ? 0 : printedScoreDamage(x.v, f.id!)
   if (!x.m.success) {
+    let smallest = Infinity
     for (const asset of x.roots) {
       const amount = firstAgendaDamage(asset)
       if (!amount) continue
@@ -327,7 +334,10 @@ export function lethalScore(x: Context, f: Face, budget: number) {
       if (cost > budget) continue
       budget -= cost
       damage += amount
+      spare--
+      smallest = Math.min(smallest, amount)
     }
+    if (hints?.scoreTrashInstalled && !spare) damage -= smallest
   }
   return damage > r.hand.length
 }
@@ -397,6 +407,7 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const reserve = Math.max(0, c.credits - now + income)
   const guard = scoringDefense(x, s, reserve)
   if (!s.ice.length || guard.tax < 1.3) return skip
+  if (!guard.stop && blocksByClicks(x, s, f, reserve)) guard.stop = true
   const mission = x.v.mission?.id
   const late = mission === 'seal' && x.v.turn >= goal.sealTurns - 3
   const minTax = late ? 2 : x.hard ? Math.min(r.credits + 4, fortress(x) ? 19 : 13) : x.easy ? 1.3 : 5
@@ -414,6 +425,10 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   // away from a profitable central even if they can get in.
   const contest = x.strategy.aggressiveRace && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x) &&
     (r.credits <= guard.tax + 3 || c.hand.filter(isAgenda).length >= 3)
+  const loses = !!x.opponent?.list && r.points + stealValue(f.id!) >= r.goal && payableContest(x, s, f, guard)
+  // The economic payoff from forcing a run disappears on a winning
+  // steal. Wait for another layer while we can still afford to wait.
+  if (loses && c.deck > 2) return skip
   const narrow = !guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest
   const press = narrow && !relieveHQ(x, f, guard.tax, reserve, now)
   if (press && !forceContest(x, s, f, guard, reserve, now)) return skip
@@ -445,6 +460,9 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     }
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45
     if (c.points + (spec(f)?.points ?? 0) >= c.goal) score += 1.4
+    // When the last draws force a race, prefer a score that wins for
+    // us and leaves another turn if the Runner gets in.
+    if (loses) score -= 2
   }
   // Use idle clicks for pressure. A real score, useful ice or productive
   // income beats trading an agenda for a few clicks of setup.

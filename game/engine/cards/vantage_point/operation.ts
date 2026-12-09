@@ -24,6 +24,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   cultivate: {
+    ai: { rdTop: 'order' },
     play: function* (g) {
       const topCards = g.corp.deck.slice(0, 5)
       if (!topCards.length) return

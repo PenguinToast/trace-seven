@@ -7,6 +7,7 @@ import { click, load, once, take } from '../shared/gateway.ts'
 
 const mu = () => 1
 const firstProgramDiscount = 1
+const trashWithGrip = 2
 
 const pantograph: Effect = function* (g, p) {
   g.gain('runner', 1)
@@ -15,10 +16,11 @@ const pantograph: Effect = function* (g, p) {
 
 export const hardwareCards: Record<string, Definition> = {
   carnivore: {
+    ai: { trashWithGrip },
     turnLimits: [turnLimit('Trash on access')],
     mod: { mu },
     accessAbilities: (g, p, target) =>
-      once(g, p) && g.runner.hand.length >= 2 + g.mod('trashGrip', target)
+      once(g, p) && g.runner.hand.length >= trashWithGrip + g.mod('trashGrip', target)
         ? [
             {
               kind: 'choice',
@@ -77,5 +79,5 @@ const pantographTarget = ask({ card: 'pantograph', choose: 'install-from-grip' }
   })
 
 const carnivoreTrash = trashFromHand('carnivore', ({ target }: { g: Game; p: Piece; target: Piece }) => ({
-  count: 2, hint: msg('Pay this cost to trash {0}.', cardName(target)),
+  count: trashWithGrip, hint: msg('Pay this cost to trash {0}.', cardName(target)),
 }))

@@ -145,6 +145,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   cataloguer: {
+    ai: { rdTop: 'order', clickBreach: 'rd' },
     install: place(2),
     abilities: click(
       'Spend a power counter to breach R&D',

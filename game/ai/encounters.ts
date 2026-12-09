@@ -4,6 +4,7 @@ import { breakerRates, cardHints, icePreview } from '../registry.ts'
 import type { Face, Server, SubEffect, View } from '../types.ts'
 import type { Context } from './context.ts'
 import { programFits, programPrice } from './runner/programs.ts'
+import { coreCost, sufferedCore } from './runner/core.ts'
 import { counters, has, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
 
 // Both hints and bots estimate prices from public rates and use the
@@ -61,11 +62,11 @@ export function iceStrength(v: View, ice: Face, s?: Server) {
 // Hypothetical installs have printed strength. Installed breakers carry
 // their current strength on the public face, including these modifiers.
 function installBonus(x: Context, id: string) {
+  if (cardHints[id]?.coreStrength) return coreCost(id) + (x.opponent?.list ? sufferedCore(x.v.runner) : 0)
   switch (id) {
     case 'gauss': return 3
     case 'living_mural': return threat(x.v) >= 4 ? 3 : 0
     case 'shibboleth': return threat(x.v) >= 4 ? -2 : 0
-    case 'begemot': return 1
     case 'rising_tide': return x.v.runner.discard.filter((t) => classes[t.id || ''] === 'barrier').length
     case 'echelon': return x.breakers.length
     default: return 0
