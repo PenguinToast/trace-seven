@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-proto'
 import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
-import type { commandPolicy } from './commands.ts'
+import { commandNames, type commandPolicy } from './commands.ts'
+import { seedHistogram } from './histogram.ts'
 import { storageTables, type storageUsage } from './storageUsage.ts'
 import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
 
@@ -81,8 +82,7 @@ function queueMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
   }
 }
 
-// The socket count is observable even on an idle pod. Latency instruments only
-// produce series for categories actually seen. Never attach request data here.
+// Keep every series bounded. Never attach request data here.
 export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelemetry {
   if (!env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT) return disabled
   const url = URL.parse(env.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT)
@@ -118,6 +118,9 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
   const duration = {
     unit: 's', advice: { explicitBucketBoundaries: [0.001, 0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 15] },
   }
+  // Keep method detail on counts. Crossing it with every latency bucket
+  // would overflow the shared Prometheus scrape during a rolling deploy.
+  const requests = meter.createCounter('trace7_http_requests_total')
   const http = meter.createHistogram('trace7_http_request_duration_seconds', {
     ...duration, description: 'Time from request arrival to response completion or disconnect.',
   })
@@ -131,8 +134,17 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
   // operation with outcomes would exceed the production scrape budget.
   const operation = meter.createHistogram('trace7_websocket_operation_duration_seconds', {
     unit: 's', description: 'Time spent handling a dequeued command by validated operation.',
-    advice: { explicitBucketBoundaries: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2.5, 5] },
+    advice: { explicitBucketBoundaries: [0.01, 0.025, 0.05, 0.075, 0.1, 0.15, 0.2, 0.25, 0.35, 0.4, 0.5, 1, 1.5, 2.5, 5] },
   })
+  for (const route of routes) for (const status_class of ['1xx', '2xx', '3xx', '4xx', '5xx', 'aborted', 'other']) {
+    seedHistogram(http, { route, status_class })
+    for (const method of ['GET', 'HEAD', 'POST', 'other']) requests.add(0, { route, status_class, method })
+  }
+  seedHistogram(wait)
+  for (const kind of ['hello', 'invalid', 'read', 'write'])
+    for (const outcome of outcomes) seedHistogram(command, { kind, outcome })
+  for (const path of ['hello', 'invalid', ...commandNames]) seedHistogram(operation, { path })
+
   const handshakes = meter.createCounter('trace7_websocket_upgrades_total', {
     description: 'HTTP upgrades accepted or refused before the game hello.',
   })
@@ -160,20 +172,22 @@ export function createTelemetry(env: NodeJS.ProcessEnv = process.env): GameTelem
     }
   })
 
+  const gameplay = gameplayMetrics(meter)
+  const queued = queueMetrics(meter)
+  // Give the collector an idle snapshot before the listener opens. Never
+  // block readiness on monitoring. A scrape still has to see this baseline.
+  void provider.forceFlush().catch(() => {})
   let stopping: Promise<void> | undefined
   return {
-    gameplay: gameplayMetrics(meter),
-    queued: queueMetrics(meter),
+    gameplay, queued,
     storage(sample) { storage = { ...sample, at: performance.now() } },
     http(method, route, status, ms) {
       if (!Number.isFinite(ms) || ms < 0) return
       const statusClass = Number.isInteger(status) && status >= 100 && status < 600
         ? Math.floor(status / 100) + 'xx' : status === 0 ? 'aborted' : 'other'
-      http.record(ms / 1000, {
-        method: method === 'GET' || method === 'HEAD' || method === 'POST' ? method : 'other',
-        route: routes.includes(route) ? route : 'other',
-        status_class: statusClass,
-      })
+      const labels = { route: routes.includes(route) ? route : 'other', status_class: statusClass }
+      http.record(ms / 1000, labels)
+      requests.add(1, { ...labels, method: method === 'GET' || method === 'HEAD' || method === 'POST' ? method : 'other' })
     },
     socketUpgrade(outcome) {
       if (outcome === 'accepted') sockets++

@@ -5,7 +5,8 @@ import { english, joinMessages, labeled, msg, type Message } from '../engine/mes
 import { boardDelta, type Board } from '../engine/playbackDelta.ts'
 import { readPlaybackMove } from '../engine/playbackMove.ts'
 import { playbackBoard, playbackWriter } from '../engine/playback.ts'
-import { expandArchive, logReader, recordingReader, readStored, type ArchiveBase } from './boardStorage.ts'
+import { expandArchive, logReader, recordingReader, readStored, type ArchiveBase, type Reconstruction } from './boardStorage.ts'
+import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 import { decisionCaption } from './decisionCaptions.ts'
 import { firstNewLine } from '../engine/logWindow.ts'
 import type { StructuredLog } from '../engine/logMessages.ts'
@@ -76,7 +77,14 @@ export function historyPoint(d: Decision, before: Frame, after: Recording) {
 // Use the store's connection and transaction snapshot to follow one branch.
 // Raw frames and decisions stay on the server. Public readers scope the
 // history and replay before returning them to the requesting seat.
-export function matchHistory(db: Client) {
+export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reconstruction'>) {
+  function measure() {
+    return metrics && { started: performance.now(), steps: 0, cold: false }
+  }
+  function finish(path: 'history' | 'log' | 'log_page', work: ReturnType<typeof measure>) {
+    if (work) metrics?.reconstruction(path, work.cold ? 'cold' : work.steps ? 'incremental' : 'cached',
+      work.steps, performance.now() - work.started)
+  }
   async function frames(m: Match, revisions: number[]) {
     if (!revisions.length) return new Map<number, FrameRow>()
     const { rows } = await db.query<FrameRow>('SELECT rev,frame FROM steps WHERE id=$1 AND rev=ANY($2::int[])', [
@@ -96,7 +104,7 @@ export function matchHistory(db: Client) {
   // Read only the requested seat's events along the live branch. The view may
   // be a few revisions behind the server while the AI is taking a turn.
   const logs = new Map<string, EventLog>()
-  async function eventLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, path?: Decision[]) {
+  async function eventLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, work?: Reconstruction, path?: Decision[]) {
     const key = m.id + '/' + side
     let cached = logs.get(key)
     logs.delete(key)
@@ -127,7 +135,7 @@ export function matchHistory(db: Client) {
     let previous = last && { logCount: last.logCount, log: entries.slice(last.end - last.width).map(e => e.raw) }
     for (let i = after === -1 ? steps.length : 0; i < line.length; i += 128) {
       const batch = line.slice(i, i + 128).map(d => d.rev)
-      const rows = await cached.read(batch)
+      const rows = await cached.read(batch, work)
       for (const rev of batch) {
         const { board, messages, playback, caption } = rows.get(rev)!
         if (player) check(board.side === side && !board.corp.deckOrder && !board.runner.deckOrder, 'Seat view unavailable')
@@ -148,8 +156,11 @@ export function matchHistory(db: Client) {
     return cached
   }
   async function matchLog(m: Match, side: Side | 'spectator' | 'omni', revision: number, structured = false) {
-    const { entries } = await eventLog(m, side, revision)
-    return structured ? entries.slice() : entries.map(entry => entry.raw)
+    const work = measure()
+    const { entries } = await eventLog(m, side, revision, work)
+    const result = structured ? entries.slice() : entries.map(entry => entry.raw)
+    finish('log', work)
+    return result
   }
 
   // Load the live ribbon from the tail, then stream the missing prefix
@@ -160,6 +171,7 @@ export function matchHistory(db: Client) {
     last: NonNullable<LogPage['previous']>
   }>()
   async function logPage(m: Match, side: Side | 'spectator' | 'omni', through: number, after?: number): Promise<LogPage> {
+    const work = measure()
     const path = (await timeline(m)).filter(d => d.rev <= through)
     const start = after === undefined ? Math.max(0, path.length - 64) : path.findIndex(d => d.parent === after)
     check(start >= 0 && start < path.length, 'This recording is incomplete.')
@@ -177,7 +189,7 @@ export function matchHistory(db: Client) {
       const batch = path.slice(i, Math.min(i + 64, end))
       const steps = batch.map(d => d.rev)
       if (i === start && start && !cursor) steps.unshift(path[start].parent)
-      const records = await read(steps)
+      const records = await read(steps, work)
       for (const step of steps) {
         // The stored board is already compact. Keep the playback allowlist
         // and seat-specific masking without expanding and repacking captions.
@@ -203,17 +215,19 @@ export function matchHistory(db: Client) {
       readers.set(key, { branch: m.branch, epoch: m.recordingEpoch, read, last: { step, board: previous! } })
       if (readers.size > 16) readers.delete(readers.keys().next().value!)
     }
+    finish('log_page', work)
     return page
   }
 
   async function history(m: Match, s: Side) {
+    const work = measure()
     const fullPath = await timeline(m)
-    const { steps } = await eventLog(m, s, m.head, fullPath)
+    const { steps } = await eventLog(m, s, m.head, work, fullPath)
     const history: HistoryPoint[] = []
     const read = recordingReader(db, m.id)
     for (let i = 1; i < fullPath.length; i += 128) {
       const batch = fullPath.slice(i, i + 128)
-      const parents = await read(batch.filter(d => d.turn == null || d.phase == null).map(d => d.parent))
+      const parents = await read(batch.filter(d => d.turn == null || d.phase == null).map(d => d.parent), work)
       for (const [j, d] of batch.entries()) {
         const { caption, firstEvent } = steps[i + j]
         check(caption, 'This recording is incomplete.')
@@ -227,6 +241,7 @@ export function matchHistory(db: Client) {
         history.push(entry)
       }
     }
+    finish('history', work)
     return { history }
   }
   function authorizeReplay(m: Match, s: Side, perspective: Side | 'omni') {

@@ -45,6 +45,7 @@ const operations = {
   rematch: { ...lobby, cost: 20 }, swapRematch: { ...lobby, cost: 20 }, dismissOffer: write,
 }
 type Operation = keyof typeof operations
+export const commandNames = Object.keys(operations)
 
 // New commands are account-only. Guest board commands must also target a
 // solo game, even if an older guest credential once held a multiplayer seat.
