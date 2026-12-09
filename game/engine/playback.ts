@@ -154,7 +154,13 @@ export function restorePlayback(file: PlaybackTape, validateBoard: (board: unkno
     moves.push(move)
     decisionMessages.push(scopedMessage(move))
   }
+  const { opponentClicks } = file
+  if (opponentClicks !== undefined && (!views.at(-1)?.winner || perspective === 'omni' || !object(opponentClicks) ||
+      ![opponentClicks.basicDraw, opponentClicks.basicCredit].every(n => Number.isSafeInteger(n) && n >= 0) ||
+      opponentClicks.basicDraw + opponentClicks.basicCredit >= steps.length))
+    throw Error('This file is missing a valid replay header.')
   return { formatVersion: replayFormatVersion, version, perspective, branch,
+    ...(opponentClicks && { opponentClicks: { basicDraw: opponentClicks.basicDraw, basicCredit: opponentClicks.basicCredit } }),
     cardBacks: cardBacks && { corp: cardBacks.corp, runner: cardBacks.runner },
     ...(reportedMove !== undefined && { reportedMove }), moves, views, decisionMessages, decisions: decisionMessages.map(english) }
 }

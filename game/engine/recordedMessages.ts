@@ -142,7 +142,7 @@ export function restoreView(value: unknown): View {
 }
 
 export function compactTape(tape: Tape): CompactTape {
-  const { decisions, decisionMessages, views, moves, ...header } = tape
+  const { decisions, decisionMessages, views, moves, opponentClicks, ...header } = tape
   if (!decisionMessages || decisionMessages.length !== views.length || decisions.length !== views.length ||
       !decisionMessages.every((m, i) => validMessageData(m) && english(m) === decisions[i]))
     throw Error('Inconsistent recorded decisions')

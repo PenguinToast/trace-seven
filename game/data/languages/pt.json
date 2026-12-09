@@ -10987,10 +10987,15 @@
   "Terms from the printed reference cards": "Termos das cartas de referência impressas",
   "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Busque “tamanho máximo da mão” ou “fundo de publicidade negativa” no Guia de jogo para consultar essas regras.",
   "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "Conta os pagamentos com créditos da reserva ou das cartas e com créditos temporários de corre. Créditos perdidos ou expirados não entram na conta.",
-  "No agendas scored or stolen.": "Nenhuma agenda foi pontuada ou roubada.",
   "Stats unavailable for this recording.": "Não há estatísticas disponíveis para esta gravação.",
   "Some totals are unavailable for this recording.": "Alguns totais não estão disponíveis para esta gravação.",
   "Post-game stats": "Estatísticas da partida",
   "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "Após um Confronto ou uma partida multijogador, abra Estatísticas para comparar as reservas de créditos dos dois jogadores turno a turno e ver quantos corres foram bem-sucedidos.",
-  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "Em Estatísticas, selecione uma agenda pontuada ou roubada para ir até essa jogada no replay."
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "Em Estatísticas, selecione uma agenda pontuada ou roubada para ir até essa jogada no replay.",
+  "Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.": "Use a roda do mouse ou faça o gesto de pinça para ajustar o zoom. Arraste o gráfico ampliado para movê-lo. Selecione uma bandeira para ver a agenda.",
+  "Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.": "Escolha uma jogada com as setas. Segure Shift para saltar de uma agenda para outra. Pressione + ou − para ajustar o zoom e 0 para redefini-lo.",
+  "Drag across the axis to zoom in.": "Arraste ao longo do eixo para ampliar um trecho.",
+  "Credits move by move": "Créditos jogada a jogada",
+  "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "Ao fim da partida, abra Estatísticas e amplie o gráfico de Economia para comparar os créditos jogada a jogada. As bandeiras indicam as agendas pontuadas ou roubadas.",
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "As estatísticas mostram quantos cliques cada jogador gastou nas ações básicas de comprar uma carta ou ganhar um crédito."
 }

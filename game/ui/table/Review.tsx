@@ -65,7 +65,7 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
   function openStats() {
     const pending = {}
     showStats(pending)
-    fetchReplay(b, b.side).then(
+    fetchReplay(b, b.side, { stats: true }).then(
       file => showStats(current => current === pending ? { file } : current),
       error => showStats(current => current === pending ? { error: error.message } : current),
     )
@@ -105,7 +105,7 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
       const cached = stats?.file
       const { tape, gzip, bookmark } = cached && !entry?.legacy && cached.tape.branch === b.branch &&
         cached.tape.perspective === perspective && perspective === b.side
-        ? cached : await fetchReplay(b, perspective, entry?.legacy ? entry.move : undefined)
+        ? cached : await fetchReplay(b, perspective, entry?.legacy ? { legacyMove: entry.move } : undefined)
       if (serial !== request.current) return
       markReviewed()
       if (perspective !== 'omni') player.flip(perspective)

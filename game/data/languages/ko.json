@@ -11022,10 +11022,15 @@
   "Terms from the printed reference cards": "참조 카드의 용어",
   "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "게임 가이드에서 ‘최대 손패 크기’ 또는 ‘악평 기금’을 검색하면 해당 규칙을 확인할 수 있습니다.",
   "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "크레딧 풀, 카드, 임시 런 크레딧으로 지불한 금액을 합산합니다. 잃거나 소멸한 크레딧은 제외합니다.",
-  "No agendas scored or stolen.": "득점하거나 훔친 아젠다가 없습니다.",
   "Stats unavailable for this recording.": "이 기록에서는 통계를 볼 수 없습니다.",
   "Some totals are unavailable for this recording.": "이 기록에서는 일부 합계를 볼 수 없습니다.",
   "Post-game stats": "대전 종료 후 통계",
   "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "AI 대전이나 멀티플레이를 마친 뒤 통계를 열면 각 차례에 두 플레이어의 크레딧 풀을 비교하고 성공한 런 횟수를 볼 수 있습니다.",
-  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "통계에서 득점하거나 훔친 아젠다를 선택하면 리플레이에서 해당 수로 이동합니다."
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "통계에서 득점하거나 훔친 아젠다를 선택하면 리플레이에서 해당 수로 이동합니다.",
+  "Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.": "휠을 굴리거나 두 손가락을 벌리고 오므려 확대하거나 축소하세요. 확대한 그래프를 드래그해 이동할 수 있습니다. 깃발을 선택하면 아젠다가 표시됩니다.",
+  "Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.": "방향키로 수를 선택하세요. Shift를 누른 채 방향키를 누르면 아젠다 사이를 이동합니다. + 또는 −로 확대하거나 축소하고 0으로 배율을 초기화하세요.",
+  "Drag across the axis to zoom in.": "축을 따라 드래그하면 선택한 구간이 확대됩니다.",
+  "Credits move by move": "한 수씩 보는 크레딧",
+  "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "대전 종료 후 통계에서 경제 그래프를 확대해 한 수씩 두 플레이어의 크레딧을 비교하세요. 깃발은 아젠다를 득점하거나 훔친 시점을 표시합니다.",
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "통계에서 각 플레이어가 기본 행동인 카드 1장 뽑기와 1 크레딧 얻기에 사용한 클릭 수를 확인할 수 있습니다."
 }

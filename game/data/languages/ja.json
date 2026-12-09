@@ -11004,10 +11004,15 @@
   "Terms from the printed reference cards": "リファレンスカードの用語",
   "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "ガイドで「手札上限」や「悪名資金」を検索すると、それぞれのルールを確認できます。",
   "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "プールやカード上のクレジット、一時的なランクレジットによる支払いを集計します。失ったクレジットや失効したクレジットは含みません。",
-  "No agendas scored or stolen.": "得点された計画書も盗まれた計画書もありません。",
   "Stats unavailable for this recording.": "この記録の対戦データは表示できません。",
   "Some totals are unavailable for this recording.": "この記録では一部の合計を表示できません。",
   "Post-game stats": "対戦終了後のデータ",
   "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "対AI戦やオンライン対戦の終了後に「対戦データ」を開くと、両者のクレジットプールをターンごとに比較し、ランの成功回数を確認できます。",
-  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "「対戦データ」で得点された計画書や盗まれた計画書を選ぶと、リプレイでその場面に移動できます。"
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "「対戦データ」で得点された計画書や盗まれた計画書を選ぶと、リプレイでその場面に移動できます。",
+  "Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.": "スクロールするか、2本の指を広げたり閉じたりして拡大・縮小できます。拡大中はドラッグで表示範囲を移動できます。旗を選ぶと計画書が表示されます。",
+  "Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.": "矢印キーで操作を選択します。Shiftを押しながら矢印キーを押すと、前後の計画書へ移動します。+ または − で拡大・縮小し、0 で倍率をリセットします。",
+  "Drag across the axis to zoom in.": "軸に沿ってドラッグすると、選んだ範囲を拡大できます。",
+  "Credits move by move": "操作ごとのクレジット",
+  "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "対戦終了後、「対戦データ」の「経済」グラフを拡大すると、操作ごとに両者のクレジットを比較できます。旗は計画書が得点されたり盗まれたりした時点を示します。",
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "「対戦データ」で、各プレイヤーが基本アクションの「1枚引く」と「1クレジットを得る」に使ったクリック数を確認できます。"
 }

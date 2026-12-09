@@ -1,4 +1,4 @@
-import type { PlaybackMove } from './engine/playbackMove.ts'
+import type { BasicClicks, PlaybackMove } from './engine/playbackMove.ts'
 import type { MovePlan, View, Side, MissionId } from './types.ts'
 import type { Deck } from './catalog.ts'
 import type { Flags } from './story/index.ts'
@@ -38,6 +38,8 @@ export const compactReplayVersion = 2
 // command protocol. A position is always paired with its incoming move.
 export const playbackVersion = 3
 export type PlaybackTape = {
+  /** Finished seat stats response only. Never persisted or exported. */
+  opponentClicks?: BasicClicks
   formatVersion: typeof playbackVersion
   version: string
   perspective: Side | 'omni'
@@ -49,6 +51,7 @@ export type PlaybackTape = {
 export type Tape = {
   // Populated in memory for v3 playback. Never sent to older clients.
   moves?: PlaybackMove[]
+  opponentClicks?: BasicClicks
   /** Cursor on the saved branch when opened from an admin report. */
   reportedMove?: number
   formatVersion: typeof replayFormatVersion
@@ -61,7 +64,7 @@ export type Tape = {
   branch: number
   cardBacks?: TableBacks
 }
-export type CompactTape = Omit<Tape, 'moves' | 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
+export type CompactTape = Omit<Tape, 'moves' | 'opponentClicks' | 'decisions' | 'formatVersion' | 'decisionMessages' | 'views'> & {
   formatVersion: typeof compactReplayVersion
   decisionMessages: import('./engine/messages.ts').Message[]
   views: unknown[]

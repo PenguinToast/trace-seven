@@ -11023,10 +11023,15 @@
   "Terms from the printed reference cards": "規則幫助卡上的用語",
   "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "在遊戲指南中搜尋「手牌上限」或「負面聲譽資金」即可查看相應規則。",
   "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "計入從信用點池和卡牌上支付的信用點，以及支付的臨時潛襲信用點。失去或到期的信用點不計入。",
-  "No agendas scored or stolen.": "沒有議案被計分或竊取。",
   "Stats unavailable for this recording.": "這份紀錄沒有可用的統計資料。",
   "Some totals are unavailable for this recording.": "這份紀錄缺少部分統計資料。",
   "Post-game stats": "賽後統計",
   "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "人機對戰或多人對戰結束後，開啟「統計」即可逐回合比較雙方信用點池中的餘額，並查看潛襲成功的次數。",
-  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "在「統計」中選取已計分或已竊取的議案，即可跳至重播中對應的步驟。"
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "在「統計」中選取已計分或已竊取的議案，即可跳至重播中對應的步驟。",
+  "Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.": "捲動滾輪或以雙指捏合、張開即可縮放。放大後拖曳圖表即可平移。選取旗標可查看對應議案。",
+  "Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.": "用方向鍵選取步驟。按住 Shift 並用方向鍵在議案之間跳轉。按 + 或 − 縮放，按 0 重設縮放。",
+  "Drag across the axis to zoom in.": "沿座標軸拖曳即可放大所選區間。",
+  "Credits move by move": "每一步的信用點",
+  "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "在賽後「統計」中放大「經濟」圖表，即可逐步比較雙方的信用點。旗標標出了議案被計分或竊取的時刻。",
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "「統計」會顯示每位玩家在「抽1張牌」和「獲得1信用點」這兩項基本行動上各花費了多少時點。"
 }

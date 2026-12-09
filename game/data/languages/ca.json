@@ -10970,10 +10970,15 @@
   "Terms from the printed reference cards": "Termes de les cartes de referència impreses",
   "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Cerca «mida màxima de la mà» o «fons de mala publicitat» a la Guia de joc per saber com funcionen aquestes regles.",
   "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "Compta els pagaments amb crèdits de la reserva o de les cartes i amb crèdits temporals d’incursió. Els crèdits perduts o caducats no compten.",
-  "No agendas scored or stolen.": "No s’ha puntuat ni furtat cap pla.",
   "Stats unavailable for this recording.": "No hi ha estadístiques per a aquesta gravació.",
   "Some totals are unavailable for this recording.": "Falten alguns totals d’aquesta gravació.",
   "Post-game stats": "Estadístiques de la partida",
   "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "En acabar una Escaramussa o una partida multijugador, obre Estadístiques per comparar les reserves de crèdits de tots dos jugadors torn a torn i veure quantes incursions han tingut èxit.",
-  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "A Estadístiques, selecciona un pla puntuat o furtat per anar a aquella jugada de la repetició."
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "A Estadístiques, selecciona un pla puntuat o furtat per anar a aquella jugada de la repetició.",
+  "Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.": "Fes servir la roda del ratolí o ajunta i separa dos dits per canviar el zoom. Arrossega el gràfic ampliat per desplaçar-lo. Selecciona una bandera per veure el pla.",
+  "Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.": "Tria una jugada amb les fletxes. Mantén premuda la tecla Maj per saltar d’un pla a un altre. Prem + o − per canviar el zoom i 0 per restablir-lo.",
+  "Drag across the axis to zoom in.": "Arrossega al llarg de l’eix per ampliar un tram.",
+  "Credits move by move": "Crèdits jugada a jugada",
+  "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "En acabar la partida, obre Estadístiques i amplia el gràfic d’Economia per comparar els crèdits jugada a jugada. Les banderes marquen els plans puntuats o furtats.",
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "A Estadístiques pots veure quants clics ha gastat cada jugador en les accions bàsiques de robar una carta o guanyar un crèdit."
 }

@@ -10970,10 +10970,15 @@
   "Terms from the printed reference cards": "Les termes des cartes de référence imprimées",
   "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Cherchez « taille de main maximale » ou « fonds de mauvaise presse » dans le Guide de jeu pour consulter ces règles.",
   "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "Inclut les paiements avec les crédits de la réserve, ceux des cartes et les crédits temporaires de piratage. Les crédits perdus ou expirés ne comptent pas.",
-  "No agendas scored or stolen.": "Aucun projet finalisé ou volé.",
   "Stats unavailable for this recording.": "Les statistiques de cet enregistrement sont indisponibles.",
   "Some totals are unavailable for this recording.": "Certains totaux manquent pour cet enregistrement.",
   "Post-game stats": "Statistiques de fin de partie",
   "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "Après une Escarmouche ou une partie multijoueur, ouvrez Statistiques pour comparer les réserves de crédits des deux joueurs tour par tour et voir combien de piratages ont réussi.",
-  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "Dans Statistiques, sélectionnez un projet finalisé ou volé pour retrouver ce coup dans le replay."
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "Dans Statistiques, sélectionnez un projet finalisé ou volé pour retrouver ce coup dans le replay.",
+  "Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.": "Zoomez avec la molette ou en pinçant l’écran. Faites glisser le graphique agrandi pour le déplacer. Sélectionnez un drapeau pour voir le projet.",
+  "Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.": "Sélectionnez un coup avec les flèches. Maintenez Maj pour passer d’un projet à l’autre. Appuyez sur + ou − pour zoomer et sur 0 pour réinitialiser le zoom.",
+  "Drag across the axis to zoom in.": "Faites glisser le doigt ou la souris le long de l’axe pour agrandir une portion du graphique.",
+  "Credits move by move": "Les crédits coup par coup",
+  "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "En fin de partie, ouvrez Statistiques et agrandissez le graphique Économie pour comparer les crédits coup par coup. Les drapeaux signalent les projets finalisés ou volés.",
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "Les statistiques indiquent combien de clics chaque joueur a dépensés pour les actions de base « Piocher 1 carte » et « Gagner 1 crédit »."
 }

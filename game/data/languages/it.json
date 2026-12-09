@@ -10972,10 +10972,15 @@
   "Terms from the printed reference cards": "I termini delle carte di riferimento stampate",
   "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Cerca «dimensione massima della mano» o «fondo della pubblicità negativa» nella Guida di gioco per scoprire come funzionano queste regole.",
   "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "Conta i pagamenti con i crediti della riserva, quelli sulle carte e i crediti temporanei delle incursioni. I crediti persi o scaduti sono esclusi.",
-  "No agendas scored or stolen.": "Nessun obiettivo riscosso o rubato.",
   "Stats unavailable for this recording.": "Statistiche non disponibili per questa registrazione.",
   "Some totals are unavailable for this recording.": "Alcuni totali non sono disponibili per questa registrazione.",
   "Post-game stats": "Statistiche di fine partita",
   "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "Al termine di una Schermaglia o di una partita multigiocatore, apri Statistiche per confrontare le riserve di crediti dei due giocatori turno per turno e vedere quante incursioni sono riuscite.",
-  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "In Statistiche, seleziona un obiettivo riscosso o rubato per passare a quella mossa nel replay."
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "In Statistiche, seleziona un obiettivo riscosso o rubato per passare a quella mossa nel replay.",
+  "Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.": "Usa la rotella o avvicina e allontana due dita per regolare lo zoom. Trascina il grafico ingrandito per spostarlo. Seleziona una bandiera per vedere l’obiettivo.",
+  "Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.": "Scegli una mossa con i tasti freccia. Tieni premuto Maiusc per passare da un obiettivo all’altro. Premi + o − per regolare lo zoom e 0 per ripristinarlo.",
+  "Drag across the axis to zoom in.": "Trascina lungo l’asse per ingrandire un tratto del grafico.",
+  "Credits move by move": "Crediti mossa per mossa",
+  "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "A fine partita, apri Statistiche e ingrandisci il grafico Economia per confrontare i crediti mossa per mossa. Le bandiere indicano gli obiettivi riscossi o rubati.",
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "Le statistiche mostrano quanti clic ha speso ogni giocatore per le azioni base di pescare una carta o ottenere un credito."
 }

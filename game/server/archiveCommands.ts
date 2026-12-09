@@ -113,7 +113,9 @@ export async function handleArchiveCommand(
 
   async function replay(viewer: Side, perspective: Side | 'omni') {
     const bookmark = legacyBookmark(p)
-    const tape = await (p.formatVersion === playbackVersion ? store.playback : store.replay)(m, viewer, perspective, bookmark)
+    const tape = p.formatVersion === playbackVersion
+      ? await store.playback(m, viewer, perspective, bookmark, op === 'replay' && p.stats === true)
+      : await store.replay(m, viewer, perspective)
     return replayReply(tape, p, bookmark)
   }
 }

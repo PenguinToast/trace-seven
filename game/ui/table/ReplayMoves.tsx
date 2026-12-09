@@ -51,25 +51,28 @@ export function replayCaption(move: ReturnType<typeof replayMoves>[number], lang
 }
 
 export function replayMoves(tape: Tape, puzzle: boolean) {
-  return tape.views.map((view, index) => {
-    const before = tape.views[index - 1]
-    const recorded = tape.decisionMessages?.[index] ?? msg('@legacy', tape.decisions[index])
-    const seat = recorded.key === '@join' ? recorded.args?.[0] : recorded
-    const fact = tape.moves?.[index]
-    const actor: Side | undefined = !before ? undefined : fact && fact.kind !== 'opening' ? fact.actor
-      : typeof seat === 'object' && (seat.key === 'corp' || seat.key === 'corp decision') ? 'corp'
-      : typeof seat === 'object' && (seat.key === 'runner' || seat.key === 'runner decision') ? 'runner'
-      : before.decision
-    const message = !actor ? msg(puzzle ? 'Starting position' : 'Opening deal')
-      : fact && fact.kind !== 'private' ? moveMessage(fact)
-      : !fact && recorded.key === '@legacy' && (tape.perspective === actor || tape.perspective === 'omni') ? recorded
-      : moveLabel(before, view, recorded)
-    const turn = (before ?? view).turn
-    const groupMessage = puzzle ? msg('Puzzle') : !turn ? msg('Setup') : msg('Turn {0}', turn)
-    const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)
-    const change = score ? view[score].points - before[score].points : 0
-    return { index, group: english(groupMessage), groupMessage, actor, message, score, change }
-  })
+  return tape.views.map((_, index) => replayMove(tape, index, puzzle))
+}
+
+export function replayMove(tape: Tape, index: number, puzzle = false) {
+  const view = tape.views[index]
+  const before = tape.views[index - 1]
+  const recorded = tape.decisionMessages?.[index] ?? msg('@legacy', tape.decisions[index])
+  const seat = recorded.key === '@join' ? recorded.args?.[0] : recorded
+  const fact = tape.moves?.[index]
+  const actor: Side | undefined = !before ? undefined : fact && fact.kind !== 'opening' ? fact.actor
+    : typeof seat === 'object' && (seat.key === 'corp' || seat.key === 'corp decision') ? 'corp'
+    : typeof seat === 'object' && (seat.key === 'runner' || seat.key === 'runner decision') ? 'runner'
+    : before.decision
+  const message = !actor ? msg(puzzle ? 'Starting position' : 'Opening deal')
+    : fact && fact.kind !== 'private' ? moveMessage(fact)
+    : !fact && recorded.key === '@legacy' && (tape.perspective === actor || tape.perspective === 'omni') ? recorded
+    : moveLabel(before, view, recorded)
+  const turn = (before ?? view).turn
+  const groupMessage = puzzle ? msg('Puzzle') : !turn ? msg('Setup') : msg('Turn {0}', turn)
+  const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)
+  const change = score ? view[score].points - before[score].points : 0
+  return { index, group: english(groupMessage), groupMessage, actor, message, score, change }
 }
 
 export function ReplayMoves({ moves, index, seek, close, file }: {

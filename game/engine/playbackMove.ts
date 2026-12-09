@@ -94,6 +94,23 @@ export type PlaybackMove = {
   [K in keyof typeof facts]: { kind: K } & Fact<(typeof facts)[K]>
 }[keyof typeof facts]
 
+export type BasicClicks = { basicDraw: number; basicCredit: number }
+
+// Each basic action costs one click, even when it draws multiple cards.
+// Neither a private move nor an old caption identifies the action reliably.
+export function basicClickCounter(side: Side) {
+  let counts: BasicClicks | undefined = { basicDraw: 0, basicCredit: 0 }
+  return {
+    add(move: PlaybackMove) {
+      if (!counts || move.kind === 'opening' || move.actor !== side) return
+      if (move.kind === 'draw') counts.basicDraw++
+      if (move.kind === 'credit') counts.basicCredit++
+      if (move.kind === 'legacy' || move.kind === 'private') counts = undefined
+    },
+    get counts() { return counts },
+  }
+}
+
 export function validPlaybackMove(value: unknown): value is PlaybackMove {
   if (!value || typeof value !== 'object' || !('kind' in value) || typeof value.kind !== 'string' ||
       !Object.hasOwn(facts, value.kind)) return false

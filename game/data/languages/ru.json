@@ -11013,10 +11013,15 @@
   "Terms from the printed reference cards": "Термины с печатных карт-памяток",
   "Search the Field Guide for “maximum hand size” or “bad publicity fund” to see how those rules work.": "Найдите в Справочнике «максимальный размер руки» или «фонд дурной славы», чтобы узнать, как действуют эти правила.",
   "Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.": "Учитываются платежи из запаса, с карт и временными кредитами на забег. Потерянные и сгоревшие кредиты не учитываются.",
-  "No agendas scored or stolen.": "Ни один проект не был засчитан или украден.",
   "Stats unavailable for this recording.": "Статистика для этой записи недоступна.",
   "Some totals are unavailable for this recording.": "В этой записи доступны не все итоговые значения.",
   "Post-game stats": "Статистика партии",
   "After a Skirmish or multiplayer game, open Stats to compare both players’ credit pools turn by turn and see how many runs succeeded.": "После схватки или сетевой игры откройте «Статистику», чтобы сравнить запасы кредитов игроков по ходам и узнать число успешных забегов.",
-  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "В разделе «Статистика» выберите засчитанный или украденный проект, чтобы перейти к этому шагу в повторе."
+  "In Stats, select a scored or stolen agenda to jump to that move in the replay.": "В разделе «Статистика» выберите засчитанный или украденный проект, чтобы перейти к этому шагу в повторе.",
+  "Scroll or pinch to zoom. Drag to pan when zoomed in. Select a flag to see the agenda.": "Чтобы изменить масштаб, прокрутите колёсико мыши или сведите и разведите пальцы. Увеличенный график можно перетаскивать. Выберите флажок, чтобы увидеть проект.",
+  "Use the arrow keys to select a move. Hold Shift to jump between agendas. Press + or − to zoom and 0 to reset.": "Выбирайте шаг стрелками. Удерживайте Shift, чтобы переходить от проекта к проекту. Нажмите + или −, чтобы изменить масштаб, и 0, чтобы сбросить его.",
+  "Drag across the axis to zoom in.": "Проведите вдоль оси, чтобы увеличить выбранный участок.",
+  "Credits move by move": "Кредиты шаг за шагом",
+  "In post-game Stats, zoom in on the Economy graph to compare credits move by move. Flags mark agendas scored or stolen.": "После партии откройте «Статистику» и увеличьте график на вкладке «Экономика», чтобы сравнить запасы кредитов на каждом шаге. Флажками отмечены засчитанные и украденные проекты.",
+  "Stats shows how many clicks each player spent on the basic actions to draw a card or gain a credit.": "В статистике видно, сколько кликов каждый игрок потратил на базовые действия «Взять 1 карту» и «Получить 1 кредит»."
 }

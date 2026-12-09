@@ -1,9 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { cards } from '../../catalog.ts'
-import { serverName } from '../../engine/messages.ts'
 import { winCondition } from '../../outcomes.ts'
 import { sides } from '../../protocol.ts'
-import type { Side, View } from '../../types.ts'
+import type { View } from '../../types.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { identityName } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -11,8 +9,8 @@ import { Glyph } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { Modal } from '../shared.tsx'
 import { identityArt } from './boundaryArt.ts'
-import { CreditTimeline } from './CreditTimeline.tsx'
-import { matchStats, type AgendaMoment, type MatchStats } from './matchStats.ts'
+import { AgendaRow, CreditTimeline, type TimelinePosition } from './CreditTimeline.tsx'
+import { matchStats, type MatchStats } from './matchStats.ts'
 import { Readout } from './Readout.tsx'
 import type { MatchReview } from './Review.tsx'
 import './scorecard.css'
@@ -61,7 +59,8 @@ function Runs({ stats: { runs, successfulRuns, fired, broken } }: { stats: Match
 
 const captions = {
   agendas: 'Agendas', draws: 'Cards drawn', installs: 'Cards installed', plays: 'Operations / events',
-  spent: 'Credits spent', nonPool: 'Paid outside the pool', peakCredits: 'Peak credit pool',
+  spent: 'Credits spent', nonPool: 'Paid outside the pool',
+  basicCredit: 'Clicks for 1 credit', basicDraw: 'Clicks to draw',
 } as const
 
 function Totals({ stats, rows }: { stats: MatchStats; rows: (keyof typeof captions)[] }) {
@@ -69,53 +68,29 @@ function Totals({ stats, rows }: { stats: MatchStats; rows: (keyof typeof captio
   return <dl className="statTotals">
     {rows.map(k => {
       const { corp, runner } = stats
-      if (corp[k] === undefined || runner[k] === undefined) return null
-      const max = Math.max(1, corp[k], runner[k])
+      if (corp[k] === undefined && runner[k] === undefined) return null
+      const max = Math.max(1, corp[k] ?? 0, runner[k] ?? 0)
       return <div key={k}>
         <dt>{k === 'spent' ? <Readout label="Credits spent" className="bare"
           help="Counts payments from the credit pool, cards and temporary run credits. Lost and expired credits don’t count.">
           {t('Credits spent')} <Glyph name="info" />
         </Readout> : t(captions[k])}</dt>
         {sides.map(side => <dd key={side} className={side}>
-          <span className="srOnly">{t(sideName(side))} </span><b>{stats[side][k]}</b>
-          <span className="statBar"><i style={{ width: 100 * stats[side][k]! / max + '%' }} /></span>
+          <span className="srOnly">{t(sideName(side))} </span>
+          <b>{stats[side][k] ?? <span aria-label={t('Unavailable')} title={t('Unavailable')}>—</span>}</b>
+          <span className="statBar"><i style={{ width: 100 * (stats[side][k] ?? 0) / max + '%' }} /></span>
         </dd>)}
       </div>
     })}
   </dl>
 }
 
-function BasicClicks({ stats, side }: { stats: MatchStats; side: Side }) {
-  const { t } = useLanguage()
-  const { basicCredit, basicDraw } = stats[side]
-  if (basicCredit === undefined || basicDraw === undefined) return null
-  return <div className={'statClicks ' + side}>
-    <strong>{t('You')}</strong>
-    <span>{t('Clicks for 1 credit')} <b>{basicCredit}</b></span>
-    <span>{t('Clicks to draw')} <b>{basicDraw}</b></span>
-  </div>
-}
-
-function AgendaRow({ moment, winning, replay }: { moment: AgendaMoment; winning: boolean; replay: (step: number) => void }) {
-  const { t, title, translate } = useLanguage()
-  const cardArt = useCardArt()
-  const { side, turn, points, id, step, server } = moment
-  const action = side === 'corp' ? winning ? 'Winning score' : 'Scored' : winning ? 'Winning steal' : 'Stolen'
-  return <button className={'statAgenda ' + side} data-step={step} onClick={() => replay(step)}>
-    {cards[id] && <img alt="" src={cardArt(cards[id].art)} />}
-    <span><b>{[t('Turn') + ' ' + turn, t(action), server && translate(serverName(server))].filter(Boolean).join(' · ')}</b>
-      <strong>{title({ id })}</strong></span>
-    {points !== undefined && <b>{points > 0 ? '+' : ''}{points}</b>}
-    <Glyph name="play" /><span className="srOnly">{t('Replay this move')}</span>
-  </button>
-}
-
-const tabs = ['Totals', 'Economy', 'Agendas'] as const
+const tabs = ['Totals', 'Economy'] as const
 
 export function Scorecard({ view, review, online }: { view: View; review: MatchReview; online: boolean }) {
   const { t } = useLanguage()
   const [tab, select] = useState<typeof tabs[number]>('Totals')
-  const [turn, choose] = useState<number>()
+  const [position, choose] = useState<TimelinePosition>()
   const pane = useRef<HTMLDivElement>(null)
   const from = useRef<number>(undefined)
   const { file, error } = review.stats!
@@ -133,11 +108,15 @@ export function Scorecard({ view, review, online }: { view: View; review: MatchR
   const winning = winCondition(view) === 'points' && last?.side === view.winner &&
     last?.id === view.agendaWin?.source ? last : undefined
   return <Modal label={t('Stats')} close={review.closeStats}>
-    <div className={'matchStats ' + view.winner} ref={pane}>
+    <div className={'matchStats ' + view.winner} ref={pane} data-economy={tab === 'Economy' || undefined}>
       <ScoreHeader view={view} />
       {!stats ? error ? <div role="alert"><p>{t(error)}</p>
         <button onClick={review.openStats} disabled={!online}>{t('Retry')}</button></div>
         : <p role="status">{t(file ? 'Stats unavailable for this recording.' : 'Loading…')}</p> : <>
+        <div className="compactScore">
+          <strong>{t(view.winner === view.side ? 'Victory' : 'Defeat')}</strong>
+          {sides.map(s => <b key={s} className={s}>{t(sideName(s))} {view[s].points}</b>)}
+        </div>
         <div className="statTabs" role="group" aria-label={t('Stats')}>
           {tabs.map(name => <button key={name} aria-pressed={name === tab}
             onClick={() => select(name)}>{t(name)}</button>)}
@@ -145,18 +124,17 @@ export function Scorecard({ view, review, online }: { view: View; review: MatchR
         {stats.runs === undefined && <p>{t('Some totals are unavailable for this recording.')}</p>}
         {tab === 'Totals' && <>
           <Runs stats={stats} />
-          <Totals stats={stats} rows={stats.runs === undefined ? ['peakCredits'] : ['agendas', 'draws', 'installs', 'plays', 'spent']} />
+          <Totals stats={stats} rows={stats.runs === undefined ? ['basicCredit', 'basicDraw'] : ['agendas', 'draws', 'installs', 'plays', 'spent']} />
           {winning && <AgendaRow moment={winning} winning replay={replay} />}
         </>}
-        {tab === 'Economy' && <>
-          <CreditTimeline samples={stats.turns} index={turn ?? stats.turns.length - 1} choose={choose} replay={replay} />
-          <Totals stats={stats} rows={['spent', 'nonPool', 'peakCredits']} />
-          <BasicClicks side={view.side} stats={stats} />
-        </>}
-        {tab === 'Agendas' && <>
-          {stats.agendas.map((a, i) => <AgendaRow key={i} moment={a} winning={a === winning} replay={replay} />)}
-          {!stats.agendas.length && stats.runs !== undefined && <p>{t('No agendas scored or stolen.')}</p>}
-        </>}
+        {tab === 'Economy' && file && <div className="economyStats">
+          <CreditTimeline tape={file.tape} agendas={stats.agendas} winning={winning}
+            position={position} choose={choose} replay={replay} />
+          <div className="economyTotals">
+            <div className="statSeats">{sides.map(s => <b key={s} className={s}>{t(sideName(s))}</b>)}</div>
+            <Totals stats={stats} rows={['spent', 'nonPool', 'basicCredit', 'basicDraw']} />
+          </div>
+        </div>}
       </>}
     </div>
   </Modal>
