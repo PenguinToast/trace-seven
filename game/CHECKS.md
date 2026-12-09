@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Live rig reordering, encounter controls and deck picker · December 8, 2026
+
+All walkthroughs passed the 68 emulated layouts above, including all ten Duo sizes, short landscape, both hinge directions, safe areas and mixed input. Chromium used touch drags on touch layouts. WebKit used taps and mouse drags. No physical devices were tested.
+
+- Reordered from both seats with normal and reduced motion. Checked the positions of neighboring cards before release, reversing direction mid-slide, holding still, cancellation, drops outside the rig, wrapped rows, stacks, facedown cards, edge scrolling and keyboard moves. Leech stayed unspent during reordering and Conduit could still start a run.
+- Played and inspected cards in both hands, installed by dragging and checked direct and reviewed actions on Propeller. Hover, long press, copy numbers and badge fit passed.
+- Four encounter walkthroughs covered quick abilities, manual review, full and selected breaks, three simultaneous breakers, clearing selections and rotating during review. All 216 translated encounter states fit. A Chromium tap timeout at 844×390 with safe areas and a WebKit account request warning at 594×406 passed on isolated reruns.
+- Checked choosing and expanding decks, long names, filters, Workshop and the signed-in room. Three Chromium timeouts passed on retry. The final focused picker sweep passed without retries. All 13 language settings fit in seven phone and browser combinations.
+
+All 2,529 tests passed in the shared checkout with the gameplay audit enabled. Release history, language checks and the build passed. The restarted local server served the rebuilt JavaScript and CSS byte for byte.
+
 ## Rig arrangement and run actions · December 8, 2026
 
 The table walkthroughs used real engine positions and isolated browser sessions. Each passed the 68 emulated layouts above, including all iPhone Duo sizes, short landscape, safe areas, hinges, folds and both mixed-input configurations.

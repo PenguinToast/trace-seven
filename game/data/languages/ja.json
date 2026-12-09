@@ -10899,5 +10899,9 @@
   "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "準備完了ボタンの横にリプレイの共有状態が表示されます。展開すると相手に何が見えるか確認できます。",
   "Arrange your rig and speed up runs": "リグを並べ替えてランをスムーズに",
   "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "どちらの陣営でも、ランナーのカードをドラッグして自分の画面で並べ替えられます。対戦メニューでグループ分けをオフにすると、種類をまたいで並べられます。",
-  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "クイックプレイ中は、Leech を1回タップするごとにウイルスカウンターを1個使います。Revolver ではすべてのサブルーチン、または選んだものだけをブレイクできます。"
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "クイックプレイ中は、Leech を1回タップするごとにウイルスカウンターを1個使います。Revolver ではすべてのサブルーチン、または選んだものだけをブレイクできます。",
+  "A tidier table and deck picker": "盤面とデッキ選択が見やすく",
+  "Drag a Runner card and the others move aside to show where it will land.": "ランナーのカードをドラッグすると、ほかのカードが移動して、カードの入る位置がわかります。",
+  "Compare icebreakers and their costs side by side during encounters.": "アイスとの遭遇中に、アイスブレイカーの名前とコストを並べて比較できます。",
+  "See more decks at once on your phone. Tap a deck name for details.": "スマホで一度に表示できるデッキが増えました。デッキ名をタップすると詳細を確認できます。"
 }

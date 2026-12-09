@@ -10884,5 +10884,9 @@
   "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "Obok przycisku gotowości sprawdzisz, czy udostępniasz powtórkę. Rozwiń tę opcję, by sprawdzić, co zobaczy przeciwnik.",
   "Arrange your rig and speed up runs": "Uporządkuj sprzęt i przyspiesz włamania",
   "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "Po obu stronach stołu możesz przeciągać karty Runnera, zmieniając kolejność tylko u siebie. Wyłącz grupowanie w menu gry, aby mieszać typy kart.",
-  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "Przy włączonej szybkiej grze każde stuknięcie w Leech zużywa jeden znacznik wirusa. Revolver pozwala złamać wszystkie podprogramy lub tylko te wybrane."
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "Przy włączonej szybkiej grze każde stuknięcie w Leech zużywa jeden znacznik wirusa. Revolver pozwala złamać wszystkie podprogramy lub tylko te wybrane.",
+  "A tidier table and deck picker": "Czytelniejszy stół i wybór talii",
+  "Drag a Runner card and the others move aside to show where it will land.": "Gdy przeciągasz kartę Runnera, pozostałe rozsuwają się, pokazując jej nowe miejsce.",
+  "Compare icebreakers and their costs side by side during encounters.": "Podczas spotkania z lodem możesz porównać lodołamacze i ich koszty widoczne obok siebie.",
+  "See more decks at once on your phone. Tap a deck name for details.": "Na telefonie widać więcej talii naraz. Dotknij nazwy talii, by zobaczyć szczegóły."
 }

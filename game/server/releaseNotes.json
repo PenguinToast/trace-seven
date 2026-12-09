@@ -81,5 +81,14 @@
       "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.",
       "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select."
     ]
+  },
+  {
+    "id": "rig-preview-and-deck-list",
+    "title": "A tidier table and deck picker",
+    "changes": [
+      "Drag a Runner card and the others move aside to show where it will land.",
+      "Compare icebreakers and their costs side by side during encounters.",
+      "See more decks at once on your phone. Tap a deck name for details."
+    ]
   }
 ]

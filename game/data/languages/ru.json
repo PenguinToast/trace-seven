@@ -10908,5 +10908,9 @@
   "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "Рядом с кнопкой готовности видно, делитесь ли вы повтором. Разверните этот пункт, чтобы узнать, что увидит соперник.",
   "Arrange your rig and speed up runs": "Расставляйте карты и ускоряйте забеги",
   "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "Играя за любую сторону, перетаскивайте карты раннера, чтобы менять их порядок только на своём экране. Чтобы смешивать типы карт, отключите группировку в меню матча.",
-  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "В режиме быстрой игры каждое нажатие на Leech тратит один жетон вируса. С помощью Revolver можно взломать все подпрограммы или только выбранные."
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "В режиме быстрой игры каждое нажатие на Leech тратит один жетон вируса. С помощью Revolver можно взломать все подпрограммы или только выбранные.",
+  "A tidier table and deck picker": "Удобнее за столом и при выборе колоды",
+  "Drag a Runner card and the others move aside to show where it will land.": "Когда вы перетаскиваете карту раннера, остальные раздвигаются, показывая её новое место.",
+  "Compare icebreakers and their costs side by side during encounters.": "При встрече со льдом можно сразу сравнить ледоколы и их стоимость.",
+  "See more decks at once on your phone. Tap a deck name for details.": "На экране телефона помещается больше колод. Нажмите на название колоды, чтобы узнать подробности."
 }

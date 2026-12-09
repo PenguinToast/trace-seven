@@ -490,7 +490,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                   if (a.quickAbility?.repeat) e.currentTarget.dataset.repeat = 'true'
                   pressed(a.key)
                 }}>
-                <b>{name}</b> · {richText(language.label(a))}
+                <b>{name}</b><span>{richText(language.label(a))}</span>
               </button>
             )
           })}

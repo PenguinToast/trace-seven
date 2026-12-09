@@ -10918,5 +10918,9 @@
   "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "在准备按钮旁查看回放共享状态。展开后可了解对手能看到哪些内容。",
   "Arrange your rig and speed up runs": "自由排列装备，加快潜袭节奏",
   "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "无论扮演哪一方，都可以拖动潜袭者的卡牌来调整自己屏幕上的顺序。在对局菜单中关闭分组，即可混排不同类型的卡牌。",
-  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "开启快速出牌后，每点一下 Leech 就会花费 1 枚病毒指示物。使用 Revolver 可以破解全部子进程，也可以只破解选中的子进程。"
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "开启快速出牌后，每点一下 Leech 就会花费 1 枚病毒指示物。使用 Revolver 可以破解全部子进程，也可以只破解选中的子进程。",
+  "A tidier table and deck picker": "更清晰的桌面和牌组列表",
+  "Drag a Runner card and the others move aside to show where it will land.": "拖动潜袭者的卡牌时，其他卡牌会移开，显示这张牌将放置的位置。",
+  "Compare icebreakers and their costs side by side during encounters.": "遭遇防火墙时，可以并排比较各个解冰程序及其费用。",
+  "See more decks at once on your phone. Tap a deck name for details.": "手机上可以同时看到更多牌组。轻点牌组名称即可查看详情。"
 }

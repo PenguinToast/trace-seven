@@ -183,7 +183,11 @@ export function BreakOffers({ controls, actions, keyboard, disabled }: {
               else controls.pressed(a.key)
             }}
           >
-            <span>{(!multi || !n) && verb + ' · '}{name}</span><strong>{price}</strong>
+            <span className="breakLabel">
+              {(!multi || !n) && <b>{verb}</b>}
+              <span>{name}</span>
+            </span>
+            <strong>{price}</strong>
             {math && !multi && <span className="breakMath">{math}</span>}
           </button>
         )

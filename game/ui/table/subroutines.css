@@ -9,9 +9,9 @@
   align-items: center;
   justify-content: space-between;
   font: 1rem cond;
-  color: var(--c);
+  color: var(--dim);
 }
-.breakHeading button.bare { padding: 0 6px; min-height: 28px; font: inherit; }
+.breakHeading button.bare { padding: 0 6px; min-height: 28px; font: inherit; color: var(--c); }
 .desk:has(.breakPicker) .tape { flex: 1 1 38px; }
 .task[data-ice] { animation: none; }
 .subRow {
@@ -27,7 +27,10 @@
 }
 .breakPicker .subRow { padding: 6px 9px; min-height: 38px; }
 .subChoice { position: relative; }
-.subChoice .subRow { width: 100%; padding-inline: 6px 33px; gap: 6px; }
+.subChoice .subRow { width: 100%; padding-inline: 6px 33px; gap: 7px; background: #122939; }
+.subChoice .subRow[aria-pressed=false]:enabled .subNumber { color: #bfdae8; border-color: #547184; }
+.subChoice .subRow:hover:not(:disabled) { background: #193849; }
+.subChoice .subRow[aria-pressed=true] { background: #134047; border-color: var(--c); color: #edfffb; }
 .subText span.lessonTerm:hover { text-decoration: underline dotted #92cdff; text-underline-offset: .17em; }
 .subChoice button.subExplain {
   position: absolute;
@@ -131,7 +134,6 @@ button.subNumber {
   cursor: help;
 }
 .subRow[aria-pressed=true] .subNumber { background: var(--c); color: #071721; border-color: var(--c); }
-.subRow[aria-pressed=true] { background: #174546; }
 .breakPicker .subRow:disabled { opacity: 1; color: var(--dim); background: #0e202d; }
 .subRow:disabled .subNumber { color: var(--dim); border-color: transparent; }
 .subRow.wasBroken, .subRow.wasFired { color: var(--dim); border: 1px solid transparent; }
@@ -143,35 +145,46 @@ button.subNumber {
 .subRow .sr-only { position: absolute; clip-path: inset(50%); }
 .breakChipPrice { display: block; white-space: nowrap; letter-spacing: 0; }
 .breakChipPrice svg { width: .87em; height: .95em; vertical-align: -.1em; }
-.breakOffers { display: grid; gap: 5px; margin-top: 3px; }
+.breakOffers { display: grid; gap: 5px; margin-top: 4px; }
 .breakConfirm {
   display: grid;
-  grid-template-columns: 1fr fit-content(42%);
+  grid-template-columns: minmax(0, 1fr) fit-content(68%);
   align-items: center;
   text-align: left;
   min-height: 52px;
   padding: 5px 10px;
-  gap: 1px 6px;
-  background: var(--c);
-  color: #06232c;
-  font: 1.13rem/1.1 cond;
+  gap: 2px 8px;
+  background: linear-gradient(105deg, #17413f, #102f35);
+  border-color: #53baac;
+  color: #f1fffc;
+  font: 1rem/1.1 cond;
+  overflow-wrap: anywhere;
 }
-.breakConfirm strong { grid-area: 1 / 2; overflow-wrap: anywhere; }
-.breakConfirm:has(.breakMath) strong { grid-row: 1 / 3; }
-.breakConfirm:hover:not(:disabled) { color: #051820; background: white; }
+.breakLabel { display: grid; gap: 1px; }
+.breakLabel b { font: 1.1em/1.05 cond; color: var(--mint); }
+.breakLabel b + span { color: #c5dfe0; font-size: .93em; }
+.breakConfirm strong {
+  color: #ffda8e;
+  font: 1.08em/1.08 cond;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  text-wrap: balance;
+}
+.breakConfirm:hover:not(:disabled) { background: #20544f; border-color: var(--mint); }
 .breakOffers.multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .breakOffers.multi:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .breakConfirm[data-trash] { background: #382526; color: var(--ember); border-color: var(--ember); }
-.breakConfirm[data-trash]:hover:not(:disabled) { background: var(--ember); color: #281710; }
+.breakConfirm[data-trash] :is(b, strong) { color: var(--ember); }
+.breakConfirm[data-trash]:hover:not(:disabled) { background: #51312d; border-color: #ffc095; }
 .multi .breakConfirm {
   display: flex;
   flex-direction: column;
   text-align: center;
   padding-inline: 5px;
-  font-size: 1rem;
-  overflow-wrap: anywhere;
 }
-.breakMath { grid-column: 1; color: #153644; font: .84rem bar; }
+.multi .breakConfirm strong { margin-block: auto; text-align: center; font-size: 1em; }
+.breakConfirm:has(.breakMath) .breakLabel { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.breakMath { grid-column: 1 / -1; color: #c5dfe0; font: .84rem bar; }
 .task:has(.breakPicker) h3 { margin-bottom: 3px; }
 .task:has(.breakPicker) .iceStats { margin-bottom: 2px; }
 .task:has(.breakPicker) .commands { margin-top: 7px; }
@@ -184,12 +197,19 @@ button.subNumber {
   .task:has(.inlineIce) :is(.row > small, h3, .iceStats) { display: none; }
 }
 @media (max-width: 850px) {
-  .table .desk:has(.task .breakPicker) { max-height: 63dvh; }
   .desk .task:has(.breakPicker) { max-height: none; padding-block: 6px; }
   .task:has(.breakPicker) .commands [data-kind=continue] { grid-column: 1 / -1; }
 }
 
+/* Keep Continue visible beneath paid options on short portrait phones.
+   Landscape screens use a separate full-height column. */
+@media (orientation: portrait) and (max-height: 640px) {
+  .tablePage .table .desk:has(.task .breakPicker):has(.runAbility, .breakOffers.multi) {
+    max-height: calc(var(--mat-height) * .65);
+  }
+}
 @media (max-width: 850px) and (max-height: 640px) {
+  .breakConfirm strong { font-size: .98em; }
   .breakPicker .subRow { padding-block: 4px; min-height: 32px; }
   .breakHeading { min-height: 26px; }
   .breakConfirm, .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 46px; padding-block: 3px; }

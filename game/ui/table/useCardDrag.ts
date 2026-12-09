@@ -206,9 +206,8 @@ export function useCardDrag(controls: BoardControls) {
       const a = actions.find(a => a.card === uid && a.key === over?.dataset.drop)
       if (!a) {
         if (!sorting || !reorder) return cancel()
-        const box = image.getBoundingClientRect()
-        finish()
-        return reorder.drop(box)
+        reorder.drop(image.getBoundingClientRect())
+        return finish()
       }
       const iceHost = over?.dataset.iceHost
       const rigHost = over?.dataset.rigHost
@@ -233,6 +232,7 @@ export function useCardDrag(controls: BoardControls) {
     mat.addEventListener('lostpointercapture', p => {
       if (p.target === mat && p instanceof PointerEvent && p.pointerId === start.pointerId) cancel()
     }, options)
+    if (reorder) window.addEventListener('resize', cancel, options)
     window.addEventListener('pointerdown', cancel, options)
     window.addEventListener('blur', cancel, { signal: events.signal })
     window.addEventListener('keydown', p => {

@@ -371,16 +371,28 @@
   font: 1rem/1.15 cond;
   text-transform: none;
 }
-/* Keep the card name, effect and cost on one line when they fit.
-   Leave room for the choice to let the remaining subroutines fire. */
-.task .windowTools .runAbility { display: block; overflow-wrap: anywhere; }
+/* Keep the action and the price legible beside the name of the source. */
+.task .windowTools .runAbility {
+  display: grid;
+  grid-template-columns: fit-content(38%) minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding-inline: 10px;
+  overflow-wrap: anywhere;
+  color: #e1edf4;
+  text-align: right;
+  font: .96rem/1.16 cond;
+}
+.runAbility b { text-align: left; color: var(--c); font: 1.04em cond; }
+.runAbility span { text-wrap: balance; }
+.task .windowTools .runAbility:hover:not(:disabled) { color: white; background: #234454; }
 @media (orientation: landscape) and (max-height: 430px) {
   .task:has(.runAbility) {
     .breakPicker { gap: 2px; }
     .breakHeading { min-height: 20px; }
     .breakConfirm { padding: 3px 5px; font-size: 1rem; }
     .windowTools { margin: 3px 0; }
-    .windowTools .runAbility { padding: 3px; font: 15px/1.1 cond; }
+    .windowTools .runAbility { padding: 3px 5px; gap: 4px; font: 15px/1.1 cond; }
     .commands { margin-top: 3px; }
   }
 }

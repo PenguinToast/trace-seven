@@ -10917,5 +10917,9 @@
   "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "준비 버튼 옆에서 리플레이 공유 상태를 확인하세요. 펼치면 상대에게 공개되는 정보를 볼 수 있습니다.",
   "Arrange your rig and speed up runs": "리그를 정리하고 런을 더 빠르게 진행하세요",
   "Drag Runner cards to rearrange your view from either seat. Turn off grouping in Match to mix card types.": "어느 진영이든 러너 카드를 드래그해 내 화면에서만 순서를 바꿀 수 있습니다. 대전 메뉴에서 유형별 묶기를 끄면 여러 유형을 섞어 배치할 수 있습니다.",
-  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "빠른 플레이를 켜면 Leech를 한 번 누를 때마다 바이러스 카운터를 하나씩 씁니다. Revolver로 모든 서브루틴을 깨거나 선택한 서브루틴만 깰 수 있습니다."
+  "With Quick play on, tap Leech once per virus counter. Use Revolver to break all or just the subroutines you select.": "빠른 플레이를 켜면 Leech를 한 번 누를 때마다 바이러스 카운터를 하나씩 씁니다. Revolver로 모든 서브루틴을 깨거나 선택한 서브루틴만 깰 수 있습니다.",
+  "A tidier table and deck picker": "더 보기 편해진 게임판과 덱 선택 화면",
+  "Drag a Runner card and the others move aside to show where it will land.": "러너 카드를 드래그하면 다른 카드가 옆으로 이동해 카드가 놓일 자리를 보여 줍니다.",
+  "Compare icebreakers and their costs side by side during encounters.": "아이스와 대치할 때 아이스브레이커와 비용을 나란히 비교할 수 있습니다.",
+  "See more decks at once on your phone. Tap a deck name for details.": "휴대폰에서 한 번에 더 많은 덱을 볼 수 있습니다. 덱 이름을 탭하면 세부 정보가 표시됩니다."
 }
