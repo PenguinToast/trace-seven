@@ -1,6 +1,6 @@
 import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
-import { cardHints } from '../../registry.ts'
+import { cardHints, icePreview } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
@@ -128,10 +128,13 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
         iceEffects(ice, s).some(fx => fx?.end === 'run')) toll += Math.min(cost, value)
     if (ice.id !== 'n_pot' && value >= 7 && !Number.isFinite(cost)) stop = true
   }
-  const gate = s.root.find((f) => f.id === 'manegarm_skunkworks')
-  if (gate && (gate.rezzed || budget - paid >= 2)) {
-    if (!gate.rezzed) paid += 2
-    tax += 3
+  const gate = s.root.find(f => !f.suppressed && cardHints[f.id!]?.approachToll)
+  const fee = gate && !gate.rezzed ? spec(gate).cost ?? 0 : 0
+  const rule = gate && budget - paid >= fee ? cardHints[gate.id!]?.approachToll : undefined
+  const choice = rule && { ...rule, tax: Math.min(rule.credits, rule.clicks * 1.5) }
+  if (choice) {
+    paid += fee
+    tax += choice.tax
   }
   for (const t of s.root) {
     const fee = t.rezzed ? 0 : (spec(t).cost ?? 0)
@@ -166,7 +169,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
       tax += 2.5
     }
   }
-  return { tax, toll, paid, stop }
+  return { tax, toll, paid, stop, ...(choice && { choice }) }
 }
 export const protection = (x: Context, s: Server, budget: number) => serverDefense(x, s, budget).tax
 
@@ -195,15 +198,15 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
     if (!alt.stop && (guard.stop || alt.tax < guard.tax)) guard = alt
   }
   const free = (runner.maxMemory ?? 4) - (runner.memory ?? 0)
-  function consider(id: string, setup: number, source: Face, sacrifice: Face) {
-    if ((cards[id].memory ?? 0) > free + (spec(sacrifice).memory ?? 0)) return
+  function consider(id: string, setup: number, source?: Face, sacrifice?: Face) {
+    if ((cards[id].memory ?? 0) > free + (spec(sacrifice)?.memory ?? 0)) return
     // A program hosted on the encountered ice need not be a conventional breaker.
     if (lone && !classes[id]) {
       const cost = encounterInstallCost(x, id, s.ice[0], s, setup)
       if (Number.isFinite(cost) && (guard.stop || cost < guard.tax)) guard = { ...guard, stop: false, tax: cost, toll: 0 }
       return
     }
-    const breaker = { id, uid: source.uid }
+    const breaker = { id, uid: source?.uid ?? '' }
     const next = {
       ...x,
       v: { ...x.v, rig: rig.filter(t => t !== sacrifice && t !== source).concat(breaker) },
@@ -213,6 +216,10 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
     if (!alt.stop && (guard.stop || alt.tax + setup < guard.tax)) guard = { ...alt, tax: alt.tax + setup }
   }
   const usable = (id: string) => classes[id] || (lone && cardHints[id]?.discount?.target === 'host')
+  if (x.v.active === 'corp') for (const id of x.opponent?.held ?? []) {
+    const cost = cards[id].cost ?? 0
+    if (usable(id) && cost <= runner.credits + 2) consider(id, cost + 1)
+  }
   const chip = rig.find(t => cardHints[t.id!]?.heapSwapDiscount !== undefined && !t.suppressed)
   if (chip) {
     const spare = rig.find(t => spec(t)?.type === 'program' && !classes[t.id!] && !t.hosted?.length)
@@ -243,7 +250,46 @@ export function gripAnswerRisk(x: Context, ice: Face, s: Server) {
   let copies = 0
   for (const id in x.opponent.list) {
     if (!classes[id] && cardHints[id]?.discount?.target !== 'host') continue
-    if (encounterInstallCost(x, id, ice, s) <= runner.credits + 2) copies += x.opponent.possible(id)
+    if (encounterInstallCost(x, id, ice, s) <= runner.credits + 2) {
+      if (x.opponent.held?.includes(id)) return 1
+      copies += x.opponent.possible(id)
+    }
   }
   return gripChance(runner, copies)
+}
+
+// A large bank cannot pay a click-only steal cost. Count just the
+// unconditional end-the-run subs, in batches, on funded layers that
+// the installed rig cannot break. A once-per-turn stop buys a retry,
+// but the sacrificed layer no longer charges anything on that run.
+export function blocksByClicks(x: Context, s: Server, agenda: Face, budget: number) {
+  const { corp, runner, rig } = x.v
+  if (!x.opponent?.list || !s.ice.some(f => icePreview[f.id!]?.clicks)) return false
+  const sacrifice = !corp.identity.suppressed && cardHints[corp.identity.id!]?.trashToStop
+  const steal = cardHints[agenda.id!]?.stealCost?.clicks ?? 0
+  let available = 4, extra = 0, hardest = 0
+  let retry = !!sacrifice && s.root.some(f =>
+    f.rezzed && spec(f).type === 'upgrade' && spec(f).subtypes.includes(sacrifice))
+  for (const f of rig) {
+    if (f.suppressed || f.facedown) continue
+    const hint = cardHints[f.id!]
+    if (hint?.stackSearchCost !== undefined || hint?.heapSwapDiscount !== undefined) return false
+    available += hint?.extraClicks?.clicks ?? Number(f.id === 'swift')
+  }
+  for (let i = s.ice.length - 1; i >= 0; i--) {
+    const f = s.ice[i], fee = f.rezzed ? 0 : iceFee(x, f, s)
+    if (f.suppressed || fee > budget) continue
+    budget -= fee
+    const batch = icePreview[f.id!]?.clicks
+    if (!batch || canBypass(x, f, s) || removeIce(x, f, s, runner.credits + available - 1)) continue
+    const ends = iceEffects(f, s).filter(e => e?.end === 'run').length
+    if (!ends || Number.isFinite(planBreak(x, f, s).cost) || gripAnswerRisk(x, f, s) >= 0.5) continue
+    const clicks = batch * Math.ceil(ends / batch)
+    extra += clicks
+    if (sacrifice && spec(f).subtypes.includes(sacrifice)) {
+      retry = true
+      hardest = Math.max(hardest, clicks)
+    }
+  }
+  return 1 + extra + steal + (retry ? 1 + extra - hardest : 0) > available
 }

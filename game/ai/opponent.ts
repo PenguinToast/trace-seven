@@ -19,7 +19,7 @@ export function gripChance(runner: View['runner'], copies: number) {
 // A copy can move between piles, return to a hidden zone and acquire a new
 // handle. Keep the largest simultaneous count for each print, never a sum
 // over decisions. Accessing the same HQ card again proves nothing new.
-export function scout(v: View, prior: Observations = {}, list?: OpponentList) {
+export function scout(v: View, prior: Observations = {}, list?: OpponentList, held?: readonly string[]) {
   const side = v.side === 'corp' ? 'runner' : 'corp'
   const identity = cards[v[side].identity.id!]
   if (!identity || v.heist || v.mission) return
@@ -97,7 +97,7 @@ export function scout(v: View, prior: Observations = {}, list?: OpponentList) {
       const copies = Math.min(possible(id), pile)
       let miss = 1
       for (let i = 0; i < copies; i++) miss *= Math.max(0, 1 - hand / (pile - i))
-      extra = Math.max(extra, access.cards * (1 - miss))
+      extra = Math.max(extra, access.cards * (held?.includes(id) ? 1 : 1 - miss))
     }
     return extra
   }
@@ -105,7 +105,7 @@ export function scout(v: View, prior: Observations = {}, list?: OpponentList) {
   const tagPlan = side === 'corp' && Object.keys(known).some(id =>
     (id === 'oppo_research' || (corpTraits.tagPayoff.has(id) && !corpTraits.income.has(id))) &&
     (!list || possible(id) > 0))
-  return { list, seen, spent, remaining, possible, threat, expectedExtraAccesses, tagPlan }
+  return { list, held, seen, spent, remaining, possible, threat, expectedExtraAccesses, tagPlan }
 }
 
 export type Opponent = ReturnType<typeof scout>

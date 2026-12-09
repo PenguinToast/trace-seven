@@ -10,14 +10,16 @@ export function bioroidCost(x: Context, s: Server, f: Face) {
   return replacement + (spec(f).type === 'ice' ? iceThreat(x, f, s) : 1)
 }
 
-export function leoStop(x: Context) {
+export function leoStop(x: Context, subtype: string) {
   const { v } = x, { corp, runner } = v
   const s = x.server(v.run?.server)
   // Another ability can open an earlier window. Let the ice fire or
   // collect its tax before deciding whether to spend this once-per-turn stop.
   if (!s || v.window !== 'approach-server') return skip
   if (s.root.some(isAgenda) || (s.id === 'archives' && corp.discard.some(isAgenda)))
-    return plan(15, 'Spend a bioroid to keep the Runner from reaching a known agenda.')
+    return plan(15, 'Stop the run to keep the Runner from reaching a known agenda.')
+  if (x.opponent?.list && (s.id === 'rd' || s.id === 'hq') && x.strategy.breach(s)?.win === 1)
+    return plan(15, 'Stop the winning breach before the Runner reaches the known points.')
 
   // Denying one random access is rarely worth opening a central server,
   // especially if the Runner can retry or attack a scoring remote next.
@@ -31,11 +33,11 @@ export function leoStop(x: Context) {
   } else if (s.id === 'rd') {
     if (remaining > 2 || !corp.deck) return skip
   } else return skip
-  const candidates = [...s.ice, ...s.root].filter(f => f.rezzed && spec(f).subtypes.includes('bioroid'))
+  const candidates = [...s.ice, ...s.root].filter(f => f.rezzed && spec(f).subtypes.includes(subtype))
   const cheap = candidates.some(f => bioroidCost(x, s, f) <= 3)
   const multiple = s.id === 'hq' ? has(v.rig, 'docklands_pass')
     : counters(v.rig.find(f => f.id === 'conduit'), 'virus') >= 2
   if (!runner.clicks || (cheap && multiple))
-    return plan(15, 'Spend a bioroid to deny this dangerous central access.')
+    return plan(15, 'End the run to deny this dangerous central access.')
   return skip
 }

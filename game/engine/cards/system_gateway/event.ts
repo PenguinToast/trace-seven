@@ -9,14 +9,17 @@ const overclock = { funding: 5 }
 
 const commission = { credits: 5, loseClick: true }
 const vrcation = { draw: 4, loseClick: true }
+const wildcatDraw = 4
 
 export const eventCards: Record<string, Definition> = {
   wildcat_strike: {
+    ai: { possibleDraw: wildcatDraw },
     play: function* (g, p) {
       return yield* wildcatReward({ g, p })
     },
   },
   mutual_favor: {
+    ai: { findBreaker: true },
     play: function* (g, p) {
       return yield* mutualFavorBreaker({ g, p })
     },
@@ -72,7 +75,7 @@ const wildcatReward = ask({ card: 'wildcat_strike', choose: 'credits-or-cards-fo
   ),
   function* ({ g, p }, answer): Flow {
     if (answer)
-      yield* g.draw('runner', 4)
+      yield* g.draw('runner', wildcatDraw)
     else yield* gain(6)(g, p)
   })
 

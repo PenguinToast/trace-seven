@@ -67,6 +67,7 @@ export const eventCards: Record<string, Definition> = {
     },
   },
   in_the_groove: {
+    ai: { firstAction: true },
     modes: inTheGrooveModes,
     canPlay: (g) => !g.flags.acted,
     play: function* (g, p) {

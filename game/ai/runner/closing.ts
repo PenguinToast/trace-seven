@@ -18,6 +18,19 @@ function betterBreach(x: Context) {
   return !!stack && Object.keys(stack).some(id => stack[id] && wider(id))
 }
 
+export function accessWidth(x: Context, s: Server, via: string, budget: StealBudget, free = false) {
+  const alternate = cardHints[via]?.alternateAccess
+  if (alternate) return 1 + (threat(x.v) >= (alternate.threat ?? 0) ? alternate.bonus : 0)
+  return projectedAccesses(x.v, s, cardHints, 1, {
+    via, credits: budget.credits,
+    usable(id) {
+      const hint = cardHints[id], cost = hint?.optional
+      if (free && hint?.access?.cost) return false
+      return cost?.kind !== 'tag' || cost.benefit !== 'access' || acceptTag(x, budget)
+    },
+  })
+}
+
 // Conditional on finding an agenda. A steal can win immediately, while
 // the Corp would still need a scoring window. No guess at HQ or R&D order.
 export function closingPressure(x: Context, s: Server, via: string, budget: StealBudget) {
@@ -41,15 +54,7 @@ export function closingPressure(x: Context, s: Server, via: string, budget: Stea
   // With no winning steal, an unchecked, advanced remote is more urgent.
   if (!steals && x.roots.some(f => !f.id && counters(f) && !x.m.checked?.includes(f.uid))) return 0
   if (!scores && steals) {
-    const width = hint?.alternateAccess
-      ? 1 + (threat(x.v) >= (hint.alternateAccess.threat ?? 0) ? hint.alternateAccess.bonus : 0)
-      : projectedAccesses(x.v, s, cardHints, 1, {
-          via, credits: budget.credits,
-          usable(id) {
-            const cost = cardHints[id]?.optional
-            return cost?.kind !== 'tag' || cost.benefit !== 'access' || acceptTag(x, budget)
-          },
-        })
+    const width = accessWidth(x, s, via, budget)
     const single = width === 1 || (pile === 'hq' ? corp.hand.length : corp.deck) === 1
     // Ahead on points, don't buy back the cost of a blind single if
     // the same list can rebuild for a deeper breach or a remote contest.

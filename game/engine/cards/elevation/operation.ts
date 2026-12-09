@@ -114,6 +114,7 @@ export const operationCards: Record<string, Definition> = {
     },
   },
   petty_cash: {
+    ai: { firstAction: true },
     canPlay: (g) => !g.flags.acted,
     play: function* (g, p) {
       return yield* pettyCashRule.resolve({ g, p }, g.gainFrom(p, 5))

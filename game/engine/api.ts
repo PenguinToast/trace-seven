@@ -357,6 +357,12 @@ export type CardHints = {
   optionalDraw?: number
   /** The identity can spend a power counter to install from the top of R&D. */
   installFromTop?: true
+  /** This effect sees an ordered prefix of R&D. A search or a random reveal does not. */
+  rdTop?: 'look' | 'trashOne' | 'order'
+  /** A click ability breaches this pile directly when offered. */
+  clickBreach?: 'rd'
+  /** Credits paid for correctly predicting the top card's type. */
+  predictRDType?: number
   /** Places extra advancement if no card was installed from HQ. */
   bonusOutsideHQ?: true
   /** After drawing up to N, add an agenda from HQ worth at most this many points. */
@@ -385,7 +391,8 @@ export type CardHints = {
   successDamage?: { threat: number; damage: number; preventCost: number }
   /** Damage on scoring, or from an asset on the first score or steal each turn. */
   scoreDamage?: { base: number; perRunnerCopy?: true }
-  firstAgendaDamage?: { base: number; maxPower: number }
+  scoreTrashInstalled?: true
+  firstAgendaDamage?: { base: number; maxPower: number; turnEndPower?: number }
   /** One installed use removes one tag. Gains are net of the activation click. */
   clearTag?: 'startPower' | { clicks: number; credits: number }
   preventRunNetWithPower?: true
@@ -395,10 +402,20 @@ export type CardHints = {
   /** Cards drawn when trashed from the grip, or extra cards on the first basic draw. */
   drawOnGripTrash?: number
   extraBasicDraw?: number
+  /** Cards drawn by a single-click activated ability. */
+  clickDraw?: number
+  /** Cards drawn on the first successful run of the turn. */
+  firstSuccessDraw?: number
+  /** Possible refill, e.g. when the opponent chooses the payout. */
+  possibleDraw?: number
+  /** This identity can draw after a credit-gaining operation. */
+  drawsOnIncome?: true
   /** Draw one card for each click left after playing this event. */
   drawRemainingClicks?: true
   /** Immediate payout before any optional run. The extra click is lost only if still available. */
   refill?: { credits?: number; draw?: number; loseClick?: boolean }
+  /** Even an ordinary basic draw closes this card's play window. */
+  firstAction?: true
   /** At hand-size discard, install one of these types at normal cost. */
   discardInstall?: readonly string[]
   /** Extra clicks on future turns, paid for with core damage on install. */
@@ -411,9 +428,25 @@ export type CardHints = {
   hostDrawLimit?: number
   /** Power counters that can be cashed out without a click on the Runner's turn. */
   powerIncome?: { initial: number; gain: number }
+  /** Credits paid from hosted credits before the first click. */
+  startPayout?: number
+  /** The Runner can spend clicks instead of credits to pass this upgrade. */
+  approachToll?: { credits: number; clicks: number }
+  /** Once a turn, end the run by trashing a rezzed card of this subtype here. */
+  trashToStop?: string
+  /** Pay this many cards from grip instead of the printed access trash cost. */
+  trashWithGrip?: number
+  /** Search for a breaker, with an immediate install after a successful run. */
+  findBreaker?: true
+  /** Immediate core damage and a permanent hand-size increase on install. */
+  selfCore?: number
+  handLimit?: number
+  coreStrength?: true
   /** Ambush before a steal, or a trigger after a nonwinning steal. */
   accessDamage?: { base: number; cost: number; installedOnly?: true; perAdvancement?: true; core?: true }
   stealDamage?: { base: number; perCorpCopy?: true }
+  /** On every nonwinning steal, pay both costs or suffer core damage. */
+  eachSteal?: { core: number; credits: number; clicks: number }
   /** Printed costs paid before a steal, including a winning one. */
   stealCost?: { credits?: number; clicks?: number; trashProgram?: true }
   discount?: BreakDiscount

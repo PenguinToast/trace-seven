@@ -68,7 +68,7 @@ function access(x: Context, server: Server, credits: number): number | 'win' {
   }
   if ((site.id === 'hq' && c.hand.length) || (site.id === 'rd' && c.deck)) {
     const accesses = centralAccesses(v, site)
-    const risk = agendaRisk(v, site, accesses, undefined, affordable)
+    const risk = agendaRisk(v, site, accesses, undefined, affordable, x.rd)
     if (risk?.win === 1) return 'win'
     value += risk ? 9 * risk.hit + 25 * risk.win : (threat(v) >= 4 ? 6 : 3) * Math.min(3, accesses)
   }

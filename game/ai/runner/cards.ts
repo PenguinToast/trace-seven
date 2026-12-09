@@ -6,6 +6,7 @@ import type { Context } from '../context.ts'
 import { classes, price, supports } from '../encounters.ts'
 import { uncoveredIceShare } from './ice.ts'
 import { bestRun } from './runs.ts'
+import { centralPrizes } from './prizes.ts'
 import { lethalTagOperation, responseRisk } from './targets.ts'
 import { canRefreshIncome, programFits, programPrice, worthProgramDiscount } from './programs.ts'
 import { canRecharge, delayCore, esa, lethalCore } from './core.ts'
@@ -342,6 +343,14 @@ export function abilityValue(x: Context, a: Action, f?: Face): Plan {
   const money = r.credits
   const id = f.id ?? ''
   if (x.opponent?.list && cardHints[id]?.alternateAccess) return bestRun(x, id)
+  const pile = cardHints[id]?.clickBreach
+  // A click plus a counter can omit clickCost on the legal menu.
+  if (x.opponent?.list && pile && v.phase === 'action' && r.clicks) {
+    const line = centralPrizes(x, x.server(pile)!, id, {
+      hand: r.hand.length, credits: money, clicks: r.clicks - (a.clickCost ?? 1), runCredits: 0, afterRun: 0,
+    })
+    if (line) return line
+  }
   if (x.opponent?.list && cardHints[id]?.batchPrograms) return batchPrograms(x, a, f)
   const limit = x.opponent?.list && cardHints[id]?.hostDrawLimit
   if (limit && f.hosted?.length && (f.hosted.length >= limit || r.deck <= 2))

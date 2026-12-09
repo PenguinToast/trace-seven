@@ -1,7 +1,7 @@
 import type { Action, Face } from '../../types.ts'
-import { cardHints } from '../../registry.ts'
+import { cardHints, icePreview } from '../../registry.ts'
 import type { Context } from '../context.ts'
-import { iceEffects, iceFee, planBreak } from '../encounters.ts'
+import { iceEffects, iceFee, planBreak, removeIce } from '../encounters.ts'
 import { rezPrice, scoringDefense, serverDefense } from './defense.ts'
 import { introductoryInstall } from './intro.ts'
 import { advancedInstallPlay, coverDeferredScore } from './advancedInstall.ts'
@@ -10,6 +10,8 @@ import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
 import { basicPurge } from './purge.ts'
+import { exposesTop, winningDraw } from './research.ts'
+import { afterArchives } from './contest.ts'
 import { assetAbility, rezAsset } from './rezAssets.ts'
 import { upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
 import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
@@ -27,6 +29,8 @@ import {
 } from './scoring.ts'
 import { acceleration, damage, economy, fundTags, playOperation, setupDamage, agendasInArchives, tags } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
+
+export const hardReserve = 14
 
 // Score one menu at a time. Mission objectives can override ordinary
 // strategy; otherwise secure the scoring line before considering other plays.
@@ -55,7 +59,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
   const { v, hard } = x
   const money = v.corp.credits
   const { installed, fullBudget } = position
-  const reserve = hard ? 14 : 9
+  const reserve = hard ? hardReserve : 9
   switch (a.kind) {
     case 'credit': {
       if (setupDamage(x, 'credit')) return plan(78, 'Take credits to finish a damage sequence before the Runner can draw.')
@@ -73,9 +77,22 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       else if (money < reserve) score = fortress(x) ? 3 : 3.3
       return plan(score, 'Ice only protects your agenda if you can pay its rez cost.')
     }
-    case 'draw':
+    case 'draw': {
+      const c = v.corp
+      if (x.rd?.length) {
+        for (let n = 1; n <= Math.min(x.rd.length, c.clicks - 1); n++)
+          if (winningDraw(x, n, c.clicks - n))
+            return plan(32, 'Draw the card that completes the win this turn.')
+        if (exposesTop(x, 1)) return skip
+        const rd = x.server('rd')!
+        if (x.rd[0] && c.hand.length < c.handSize && c.deck > 1 &&
+            isAgenda({ id: x.rd[0], uid: '' }) && x.strategy.breach(rd)?.win === 1 &&
+            !scoringDefense(x, rd, money).stop)
+          return plan(13, 'Move the known winning agenda off R&D.')
+      }
       if (setupDamage(x, 'draw')) return plan(12, 'Find a damage operation while the Runner is tagged.')
       return draw(x, position, reserve)
+    }
     case 'score':
       return plan(40, 'This agenda is ready. Scoring it costs no click.')
     case 'advance':
@@ -135,6 +152,10 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
   const { installed, location, fullBudget } = position
   const c = x.v.corp
   const money = c.credits
+  if (x.opponent?.list && c.discard.some(isAgenda) && c.hand.some(isAgenda) && c.deck > 2 &&
+      c.hand.length < c.handSize && !isAgenda({ uid: '', id: x.rd?.[0] }) &&
+      (afterArchives(x, x.server('hq')!)?.win ?? 0) >= 0.25)
+    return plan(8, 'Find cover before an Archives steal puts HQ in winning range.')
   if (hard && has(roots, 'anoetic_void') && c.deck > 3 && c.hand.length < c.handSize) {
     const spare = c.hand.filter((t) => !isAgenda(t)).length
     if (location && has(location.root, 'anoetic_void') && money >= fullBudget && spare < 2)
@@ -237,6 +258,11 @@ function rez(x: Context, position: ScoringPosition, a: Action, f: Face): Plan {
     return skip
   const site = x.server(v.run.server)
   const fee = rezPrice(a, f)
+  // Don't pay to lose the last layer before its first subroutine.
+  // A rez trigger or consuming a tool ahead of another layer can matter.
+  if (x.opponent?.list && site && fee > 0 && !icePreview[f.id!]?.onRez &&
+      v.run.position === 1 && v.actions.some(t => t.kind === 'continue') &&
+      removeIce(x, f, site, v.runner.credits)?.cost === 0) return skip
   // If we can only rez one layer, prefer a stop to a cheap break.
   // Quote the inner ice alone so the Runner retains every tool and
   // can still search for a listed breaker. Keep substantial taxes unless the agenda itself is at stake.
@@ -277,9 +303,10 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face): Pla
   if (id === 'false_lead' && !own && r.clicks === 2 && (tags(x) > 0 || installed)) return plan(18, damage)
   if (id === 'earth_station_sea_headquarters' && v.servers.some((s) => remote(s) && s.ice.length))
     return plan(installed ? 11 : 5.5, 'Make runs against your remote six credits more expensive.')
-  if (id === 'leo_construction_labor_solutions') {
+  const subtype = cardHints[id!]?.trashToStop
+  if (subtype) {
     if (v.window !== 'approach-server' || stoppedByUpgrade(x)) return skip
-    if (x.hard) return leoStop(x)
+    if (x.hard) return leoStop(x, subtype)
     return !location || location === x.server(v.run?.server) ? plan(15, 'End the run before access.') : skip
   }
   if (id === 'event_horizon' && x.hard && v.window === 'approach-server') {
@@ -296,7 +323,8 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face): Pla
       return plan(15, 'Trash Event Horizon to prevent this breach after the Runner has paid for the ice.')
   }
   if (own) {
-    if (id === 'epiphany_analytica_nations_undivided') {
+    if (cardHints[id!]?.installFromTop) {
+      if (x.rd?.length && x.m.revealed?.declined === v.turn) return skip
       const holo = x.roots.find(t => t.id === 'the_holo_man')
       // With almost no R&D left, attempt a known score from HQ before
       // spending the install click on a speculative search.

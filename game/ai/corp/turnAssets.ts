@@ -1,4 +1,4 @@
-import { advanceable, assetTriggers } from '../../registry.ts'
+import { advanceable, assetTriggers, cardHints } from '../../registry.ts'
 import type { Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
@@ -11,6 +11,8 @@ const beforeTurn = ({ v }: Context) => v.active === 'corp' && v.phase === 'start
 // defense budget. Credits loaded onto an asset aren't spendable yet.
 export function immediateIncome(x: Context, f: Face) {
   if (!beforeTurn(x)) return 0
+  const prediction = cardHints[f.id!]?.predictRDType
+  if (prediction && x.rd?.[0]) return prediction
   switch (f.id) {
     case 'anthill_excavation_contract': return 4
     case 'nico_campaign': return 3

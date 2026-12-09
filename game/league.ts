@@ -6,6 +6,7 @@ import { rival } from './protocol.ts'
 import { remoteReview } from './bench/remoteReview.ts'
 import { corpReview } from './bench/corpReview.ts'
 import { runnerReview } from './bench/runnerReview.ts'
+import { planningLists, planReview } from './bench/planReview.ts'
 import { Match } from './engine.ts'
 import { library as presets } from './lists.ts'
 import { accessLists, damageLists } from './bench/damageLists.ts'
@@ -32,6 +33,7 @@ const library = worlds?.decks ?? (recovery
       ...(process.env.EXTRA_VIRUS === '1' ? virusLists() : {}),
       ...(process.env.EXTRA_DAMAGE === '1' ? damageLists() : {}),
       ...(process.env.EXTRA_ACCESS === '1' ? accessLists() : {}),
+      ...(process.env.EXTRA_PLANNING === '1' ? planningLists() : {}),
     })
 const [mode = 'evaluate', prefix = 'dev', n = '10', ...variants] = process.argv.slice(2)
 const collect = mode === 'collect'
@@ -188,6 +190,7 @@ for (const c of corp)
         const remotes = !collect && process.env.REMOTE_REVIEW === '1' ? remoteReview(rightDeck.cards) : undefined
         const review = !collect && process.env.CORP_REVIEW === '1' ? corpReview() : undefined
         const rig = !collect && process.env.RUNNER_REVIEW === '1' ? runnerReview() : undefined
+        const plans = !collect && process.env.PLAN_REVIEW === '1' ? planReview() : undefined
         let mem = { corp: {}, runner: {} } as Record<Side, Memory>
         let seen: Observed = {},
           seenTurn = -1
@@ -234,6 +237,7 @@ for (const c of corp)
               optional,
             )
             const a = v.actions.find((a) => a.key === key)!
+            plans?.action(v, a, g, mem[v.side])
             tail.push(v.phase + ' ' + a.label)
             if (tail.length > 10) tail.shift()
             if (process.env.TRACE === seed) console.error(v.turn, v.side, v.phase, v.prompt ?? '', a.label)
@@ -288,6 +292,7 @@ for (const c of corp)
                     remotes: remotes?.finish(),
                     review: review?.finish(g),
                     runnerReview: rig?.stats,
+                    planReview: plans?.stats,
                     optional,
                     steps,
                     turns,

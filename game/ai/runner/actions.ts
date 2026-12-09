@@ -11,7 +11,7 @@ import { canRecharge, coreCost } from './core.ts'
 import { run } from './runs.ts'
 import { openTagDefense } from './tags.ts'
 import { drawForPressure } from './draw.ts'
-import { ambushBuffer, canRecover, clicksToClear, facingBangun, responseRisk, runShield, scoreDamage, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
+import { ambushBuffer, canRecover, clicksToClear, facingBangun, lethalTagOperation, responseRisk, runShield, scoreDamage, scoreExposure, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -70,7 +70,8 @@ function defendTags(x: Context, a: Action, f: Face | undefined, tags: number): P
   // Weak evidence is worth one precaution, not a multi-click commitment.
   if (opponent?.tagPlan && r.clicks === 1) {
     if (tags === 1 && a.kind === 'remove-tag')
-      return plan(11, 'Clear the last tag before the Corp can use it.')
+      return plan(opponent.list && (lethalTagOperation(x, hand, v.corp.credits + 2) || hand < scoreExposure(x).tagged) ? 16 : 11,
+        'Clear the last tag before the Corp can use it.')
     if (a.kind === 'draw' && hand === 3 && r.handSize >= 4 && r.deck &&
         clear > 1 && opponent.possible('end_of_the_line'))
       return plan(13, 'Keep enough cards to survive a possible damage operation.')
@@ -97,6 +98,32 @@ function defendTags(x: Context, a: Action, f: Face | undefined, tags: number): P
     if (r.clicks === 1 && hand === damage && a.kind === 'play' && !drawEvent && spec(f)?.type !== 'event')
       return plan(-1, 'Save this card to survive damage on the Corp turn.')
   }
+}
+
+function defendScore(x: Context, a: Action, id: string) {
+  const r = x.v.runner, risk = scoreExposure(x), hint = cardHints[id]
+  const tags = r.tags ?? 0
+  const need = tags && clicksToClear(tags, r.credits) > r.clicks ? risk.tagged : risk.clean
+  const grip = r.hand.length, core = coreCost(id), growth = hint?.handLimit ?? 0
+  const why = 'Keep enough cards to survive the Corp’s next score.'
+  if (a.kind === 'draw' && r.deck && grip < need && need <= r.handSize)
+    return plan(13, why)
+  if (a.kind !== 'play' || cards[id]?.subtypes.includes('run')) return
+  if (core > growth && risk.limit >= risk.future && risk.limit + growth - core < risk.future)
+    return plan(-4, 'Keep a hand limit that can survive a damaging score.')
+  if (need <= 0 || need > r.handSize + growth - core) return
+  let left = Math.max(0, r.clicks - 1 - Number(!!hint?.refill?.loseClick))
+  const draw = hint?.drawRemainingClicks ? left : hint?.refill?.draw ?? 0
+  if (tags && clicksToClear(tags, r.credits) <= r.clicks &&
+      lethalTagOperation(x, Math.min(r.handSize + growth - core, need), x.v.corp.credits + 2)) {
+    const bank = r.credits - (a.installCost ?? a.creditCost ?? cards[id]?.cost ?? 0) + (hint?.refill?.credits ?? 0)
+    left -= clicksToClear(tags, bank)
+    if (left < 0 && !draw) return plan(-4, why)
+  }
+  const after = grip - 1 - core
+  if (draw && grip < need && after + Math.min(draw, r.deck) >= need) return plan(14, why)
+  if (after + Math.min(Math.max(0, left) + draw, r.deck) < need && grip + Math.min(r.clicks, r.deck) >= need)
+    return plan(-4, why)
 }
 
 function defendRetaliation(x: Context, a: Action, id: string) {
@@ -158,6 +185,10 @@ export function runner(x: Context, a: Action, f?: Face): Plan {
   }
   if (r.tags && (hard || facingBangun(v))) {
     const defense = openTagDefense(x, a) ?? defendTags(x, a, f, r.tags)
+    if (defense) return defense
+  }
+  if (x.opponent?.list && (a.kind === 'draw' || a.kind === 'play')) {
+    const defense = defendScore(x, a, id)
     if (defense) return defense
   }
   if (m.success && hard) {

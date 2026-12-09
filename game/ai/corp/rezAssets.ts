@@ -8,6 +8,7 @@ import { rezPrice } from './defense.ts'
 import { actionType } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
 import { neededInArchives } from './recycling.ts'
+import { exposesTop, winningDraw } from './research.ts'
 import { preserveArchives } from './regenesis.ts'
 import { stealRisk, stoppedByUpgrade } from './rezUpgrades.ts'
 import { canConcealAgenda, plausibleDecoy, scoringPosition, type ScoringPosition } from './scoring.ts'
@@ -98,6 +99,15 @@ export function rezAsset(x: Context, position: ScoringPosition, f: Face): Plan {
     if (breach && ((site?.id === 'archives' && agendasInArchives(x)) || threatened(x, f)))
       return plan(16, 'Draw and recycle cards before the Runner can access them.')
     if (!action || !c.clicks || decoy(x, f)) return skip
+    if (x.opponent?.list && (spec(f).cost ?? 0) === 0) {
+      if (winningDraw(x, drawOnRez, c.clicks))
+        return plan(32, 'Draw the card that completes the win this turn.')
+      if (exposesTop(x, 1, drawOnRez)) return skip
+      const overflow = c.hand.length + drawOnRez - c.handSize
+      if (c.deck > drawOnRez + 2 && overflow < c.clicks &&
+          (overflow <= 0 || c.hand.filter(isAgenda).length < count))
+        return plan(15, 'Refill HQ while you still have clicks to play the cards.')
+    }
     if (c.hand.length + drawOnRez <= c.handSize)
       return plan(9, 'Refill HQ while you still have clicks to play the cards.')
     if (x.hard && x.strategy.planFromDeck && !position.installed &&
@@ -170,6 +180,12 @@ export function assetAbility(x: Context, position: ScoringPosition, a: Action, f
   const { v } = x
   const c = v.corp
   if (cardHints[f.id!]?.recycleArchives) {
+    // Against repeatable milling, wait for the access window. Clearing
+    // one prize early can strand the next with no way to recycle it.
+    if (x.opponent?.list && c.deck > 4 && v.run?.server !== 'archives' && !threatened(x, f) &&
+        c.discard.filter(isAgenda).length < cardHints[f.id!]!.recycleArchives!.count &&
+        Object.keys(x.opponent.list).some(id => cardHints[id]?.rdTop === 'trashOne'))
+      return skip
     if (c.deck && v.run?.server !== 'archives' && !threatened(x, f) &&
         (preserveArchives(x) || neededInArchives(x))) return skip
     return c.discard.length && (agendasInArchives(x) || c.deck <= 4 || threatened(x, f))

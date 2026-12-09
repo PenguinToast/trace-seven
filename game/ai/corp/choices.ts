@@ -9,7 +9,8 @@ import { advancedInstallChoice, strandedInstall } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
 import { recyclingPlan } from './recyclePlan.ts'
-import { research } from './research.ts'
+import { exposesTop, research } from './research.ts'
+import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { clearOne, counterValue, virusValue } from './purge.ts'
 import { costsScore } from './recycling.ts'
 import { hqRescue } from './rezAssets.ts'
@@ -41,6 +42,8 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
     }
   }
   if (x.strategy.planFromDeck && x.opponent?.list) {
+    if (cardHints[x.v.focus?.id ?? '']?.scoreTrashInstalled && a.pickPurpose === 'trash' && f &&
+        cardHints[f.id!]?.firstAgendaDamage) return skip
     if (a.pickPurpose === 'purge') {
       if (a.answer !== undefined) {
         // Take a free purge even when the remaining counters only buy
@@ -243,10 +246,12 @@ function boardChoice(x: Context, a: Action, f?: Face) {
     const locations = [...v.servers, defaultServer].filter(
       (t) => remote(t) || !['asset', 'agenda'].includes(spec(f).type),
     )
-    return locations.reduce((best, t) => {
+    const best = locations.reduce((best, t) => {
       const play = corpInstall(x, t, f)
       return play.score > best.score ? play : best
     }, skip)
+    if (best.score < 24 && a.deckPosition && exposesTop(x, a.deckPosition)) return skip
+    return best
   }
   if (f?.id && a.pickPurpose === 'removeAdvancement')
     return isAgenda(f) ? skip : plan(2, 'Move a spare counter without delaying an agenda.')
@@ -301,7 +306,8 @@ function handChoice(x: Context, a: Action, f?: Face) {
     return plan(weight, 'Order the top of R&D for a fast score.')
   }
   if (source === 'warm_reception' && a.pickPurpose === 'derez' && f) return skip
-  if (source === 'balanced_coverage' && a.pickPurpose === 'mode') {
+  if (cardHints[source ?? '']?.predictRDType && a.pickPurpose === 'mode') {
+    if (x.rd?.[0]) return plan(cards[x.rd[0]].type === a.mode ? 20 : 0, 'Name the type you saw on top of R&D.')
     const known = [
       ...x.roots,
       ...v.servers.flatMap((t) => t.ice),
@@ -341,6 +347,14 @@ function handChoice(x: Context, a: Action, f?: Face) {
   if (f?.id && a.pickPurpose === 'recover')
     return plan(recoveryPriority(x, f), 'Retrieve the card most useful for your next score.')
   if (a.pickPurpose === 'recycle' && f?.id) {
+    if (x.opponent?.list && isAgenda(f) && c.hand.includes(f) && v.run?.server === 'hq' &&
+        !cardHints[v.runSource?.id!]?.skipsCentralAccess && !cardHints[v.runSource?.id!]?.alternateAccess) {
+      const hq = x.server('hq')!
+      const before = x.strategy.breach(hq)!.win
+      const after = agendaRisk(v, hq, centralAccesses(v, hq), f)!.win
+      if (before > after && (before === 1 || !costsScore(x, f, 'shuffleHQ')))
+        return plan(24 + before - after, 'Remove the agenda that most reduces the chance of losing this breach.')
+    }
     if (source === 'sleipnir' && c.hand.includes(f)) return skip
     if (x.hard && x.strategy.planFromDeck && c.hand.includes(f) && costsScore(x, f, 'shuffleHQ')) return skip
     if (isAgenda(f)) return plan(20, protect)
@@ -437,7 +451,7 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
   const source = x.v.focus?.id
   const { v } = x
   const c = v.corp
-  if (x.hard && source === 'leo_construction_labor_solutions' && a.pickPurpose === 'trash' && f) {
+  if (x.hard && cardHints[source ?? '']?.trashToStop && a.pickPurpose === 'trash' && f) {
     const attacked = x.server(v.run?.server)
     if (attacked) return plan(-bioroidCost(x, attacked, f), 'Keep the defenses that will cost the Runner the most on a second run.')
   }

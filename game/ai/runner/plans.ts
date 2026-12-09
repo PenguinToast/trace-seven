@@ -3,11 +3,15 @@ import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price } from '../encounters.ts'
-import { lethalCore } from './core.ts'
+import { remainingDeck } from '../remaining.ts'
+import { coreCost, lethalCore, sufferedCore } from './core.ts'
+import { basicCards } from './draw.ts'
 import { missionRun } from './mission.ts'
+import { pointsInReach } from './prizes.ts'
+import { programFits, programPrice } from './programs.ts'
 import { run } from './runs.ts'
-import { installedProgram } from './targets.ts'
-import { counters, has, isAgenda, plan, type Plan, remote, spec } from '../shared.ts'
+import { installedProgram, suitable } from './targets.ts'
+import { counters, has, isAgenda, plan, type Pick, remote, spec } from '../shared.ts'
 
 function swapPriority(x: Context, server: Server) {
   if (server.id === 'rd') return has(x.v.rig, 'conduit') ? 4 : 2
@@ -65,8 +69,9 @@ function preparationSteps(x: Context, needProgram: boolean) {
     // and every existing program if installing it forces a memory trash.
     if (cards[f.id].type === 'program' &&
         (v.runner.memory ?? 0) + (cards[f.id].memory ?? 0) > (v.runner.maxMemory ?? 4)) continue
-    if (f.id === 'sure_gamble' || f.id === 'strike_fund')
-      steps.push({ a, use: f, income: f.id === 'sure_gamble' ? 4 : 3 })
+    const refill = cardHints[f.id]?.refill
+    if (refill?.credits && !refill.loseClick && (x.opponent?.list || f.id === 'sure_gamble' || f.id === 'strike_fund'))
+      steps.push({ a, use: f, income: refill.credits - (a.creditCost ?? spec(f).cost ?? 0) })
     if ((classes[f.id] && !has(v.rig, f.id)) || (needProgram && spec(f).type === 'program') ||
         (f.id === 'gourmand' && !has(v.rig, f.id) && x.roots.some(t => t.id === 'clearinghouse' || t.id === 'magistrate_revontulet')))
       steps.push({ a, use: f, install: f, income: -(a.creditCost ?? spec(f).cost ?? 0) })
@@ -74,12 +79,91 @@ function preparationSteps(x: Context, needProgram: boolean) {
   return steps
 }
 
+// Work backwards from visible winning points. Price at most three setup
+// clicks, one breaker and one income play, followed by the actual run.
+// Only an offered first step can be chosen. The same search ranks the
+// breaker's printed options once a tutor has actually opened.
+export function prepareWin(x: Context, best: Pick): Pick {
+  const { v } = x, r = v.runner, need = r.goal - r.points
+  const search = v.phase === 'choice' && cardHints[v.focus?.id ?? '']?.findBreaker &&
+    v.actions.some(a => a.kind === 'select')
+  if (!x.opponent?.list || v.run || v.active !== 'runner' || (!search && v.phase !== 'action') ||
+      r.clicks < (search ? 1 : 2) || (best.prize ?? 0) >= need) return best
+  const targets = v.servers.filter(s => pointsInReach(x, s) >= need &&
+    (search || v.actions.some(a => a.kind === 'run' && a.server === s.id)))
+  if (!targets.length) return best
+  const credit = v.actions.find(a => a.kind === 'credit')
+  const stack = !search && r.hand.some(f => cardHints[f.id!]?.findBreaker) ? remainingDeck(v) : undefined
+  type Setup = { id: string; card?: Face; action?: Action; tutor?: boolean }
+  const setups: Setup[] = search ? [] : [{ id: '' }]
+  if (search) {
+    for (const action of v.actions) if (action.kind === 'select' && action.id && classes[action.id])
+      setups.push({ id: action.id, action, tutor: true })
+  } else {
+    for (const card of r.hand) {
+      const id = card.id!, action = v.actions.find(a => a.kind === 'play' && a.card === card.uid && !a.secondary)
+      if (classes[id] || (!installedProgram(v) && spec(card).type === 'program' && !spec(card).subtypes.includes('trojan')))
+        setups.push({ id, card, action })
+      if (cardHints[id]?.findBreaker && stack)
+        for (const target in stack) if (stack[target] && classes[target])
+          setups.push({ id: target, card, action, tutor: true })
+    }
+  }
+  const payments = [undefined, ...preparationSteps(x, false).filter(step => step.draw || step.income > 1)]
+  for (const { id, card, action, tutor } of setups) {
+    if (id && (!programFits(v, id) || has(v.rig, id))) continue
+    const fee = tutor && card ? action?.creditCost ?? spec(card).cost ?? 0 : 0
+    const price = id ? (!tutor ? action?.installCost ?? action?.creditCost : undefined) ?? programPrice(v, id) : 0
+    const damage = coreCost(id)
+    const freeInstall = tutor && (x.m.success || v.successfulRun) && (!search || r.credits >= price)
+    const clicks = Number(!!card) + Number(!!tutor && !freeInstall)
+    const installed: Face = { uid: card?.uid ?? '', id }
+    if (cardHints[id]?.coreStrength) installed.strength = (cards[id].strength ?? 0) + sufferedCore(r) + damage
+    const rig = id ? [...v.rig, installed] : v.rig
+    const breakers = classes[id] ? [...x.breakers, installed] : x.breakers
+    for (const pay of payments) {
+      if (pay?.use && pay.use === card) continue
+      const hand = r.hand.filter(t => t !== card && t !== pay?.use)
+      const drawn = basicCards(x, Number(!!pay?.draw))
+      for (let i = 0; i < drawn; i++) hand.push({ uid: '' })
+      if (hand.length < damage) continue
+      const spent = clicks + Number(!!pay)
+      const cash = r.credits - price - fee + (pay?.income ?? 0)
+      const limit = Math.min(3, r.clicks - 1) - spent
+      for (let bank = Math.max(0, -cash); bank <= limit; bank++) {
+        const first = search ? action : pay?.a ?? (bank ? credit : action)
+        if (!first) continue
+        const runner = { ...r, hand: hand.slice(damage), credits: cash + bank, clicks: r.clicks - spent - bank,
+          handSize: r.handSize - damage, deck: r.deck - drawn }
+        const next = { ...x, breakers, v: { ...v, runner, rig, phase: 'action' as const } }
+        // A random core hit might discard an event. Never rely on it
+        // surviving to fund or widen the run.
+        const events = damage ? [] : runner.hand.flatMap(f => f.id && cards[f.id].subtypes.includes('run') &&
+          (cards[f.id].cost ?? 0) <= runner.credits && !lethalCore(runner, f.id, true) &&
+          !(r.tags && cardHints[f.id]?.access?.requiresUntagged) ? [f.id] : [])
+        for (const s of targets) for (const via of ['', ...events]) {
+          if (via && !suitable(next, via, s)) continue
+          const line = run(next, s, via)
+          if ((line.prize ?? 0) < need) continue
+          const score = line.score - spent - bank - Number(!!id) * 0.1
+          if (score > best.score) best = {
+            action: first, score, prize: line.prize,
+            reason: 'Prepare to steal the winning points from ' + s.label + ' this turn.',
+          }
+        }
+      }
+    }
+  }
+  return best
+}
+
 // Look ahead at short, affordable lines on the public board. Unknown draws
 // count toward surviving damage but are never assumed to be a specific card.
 // The next decision always re-plans from the actual observation.
-export function prepareRemote(x: Context, best: Plan & { action: Action }) {
+export function prepareRemote(x: Context, best: Pick) {
   const { v } = x
-  if (v.runner.clicks < 2 || v.phase !== 'action') return best
+  if (v.runner.clicks < 2 || v.phase !== 'action' || v.run ||
+      (x.opponent?.list && (best.prize ?? 0) >= v.runner.goal - v.runner.points)) return best
   const targets = v.servers.filter(
     (s) =>
       (remote(s) && s.root.some((c) => isAgenda(c) || (!c.id && !x.m.checked?.includes(c.uid)) ||
@@ -94,33 +178,39 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
   const needsProgram = (s: Server) => s.root.some(f => cardHints[f.id!]?.stealCost?.trashProgram)
   const needProgram = targets.some(needsProgram) && !installedProgram(v)
   for (const step of preparationSteps(x, needProgram)) {
-    const h = v.runner.hand.filter((f) => f !== step.use)
-    if (step.draw) h.push({ uid: '' })
+    const damage = x.opponent?.list && step.install ? coreCost(step.install.id!) : 0
+    const h = v.runner.hand.filter((f) => f !== step.use).slice(damage)
+    const drawn = basicCards(x, Number(!!step.draw))
+    for (let i = 0; i < drawn; i++) h.push({ uid: '' })
     const rig = step.install ? [...v.rig, step.install] : v.rig
     const breakers = step.install && classes[step.install.id!] ? [...x.breakers, step.install] : x.breakers
     for (const extra of more) {
-      if (extra === 'draw' && v.runner.deck < 1 + Number(!!step.draw)) continue
+      const moreCards = extra === 'draw' ? basicCards(x, 1 + Number(!!step.draw)) - drawn : 0
+      if (extra === 'draw' && !moreCards) continue
       const runner = {
         ...v.runner,
         credits: v.runner.credits + step.income + Number(extra === 'credit'),
-        hand: extra === 'draw' ? [...h, { uid: '' }] : h,
+        hand: moreCards ? h.concat(Array.from({ length: moreCards }, () => ({ uid: '' }))) : h,
+        deck: x.opponent?.list ? v.runner.deck - drawn - moreCards : v.runner.deck,
         clicks: v.runner.clicks - 1 - Number(!!extra),
       }
       const next = { ...x, breakers, v: { ...v, rig, runner } }
       for (const s of targets) {
         for (const event of events) {
-          if (event && ((cards[event].cost ?? 0) > runner.credits || (event === 'bravado' && !s.ice.length)))
+          if (event && (damage || (cards[event].cost ?? 0) > runner.credits || (event === 'bravado' && !s.ice.length)))
             continue
           const line = run(next, s, event)
           const score = line.score - (step.income > 1 ? 0.55 : 0.95) - (extra ? 1 : 0)
-          if (score > best.score)
+          if (score > best.score) {
+            const drawFirst = x.opponent?.list && extra === 'draw' && v.actions.find(a => a.kind === 'draw')
             best = {
-              action: step.a,
+              action: drawFirst || step.a,
               score,
+              prize: line.prize,
               reason:
                 (v.mission && !remote(s)) || v.heist?.targets.includes(s.id)
                   ? 'Prepare to breach ' + s.label + ' for this objective.'
-                  : step.draw
+                  : step.draw || drawFirst
                     ? 'Draw before the run to survive damage from a possible ambush.'
                     : step.install && needProgram && needsProgram(s)
                       ? 'Install a program to pay the agenda’s steal cost.'
@@ -130,6 +220,7 @@ export function prepareRemote(x: Context, best: Plan & { action: Action }) {
                           ? 'Install a matching breaker before contesting the scoring remote.'
                           : 'Fund an attack on this remote before the Corp gets another turn.',
             }
+          }
         }
       }
     }

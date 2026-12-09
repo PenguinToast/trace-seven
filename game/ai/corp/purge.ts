@@ -153,6 +153,14 @@ export function basicPurge(x: Context) {
   const { value, extra, income, penalty, protectsWin } = virusValue(x)
   const { corp: c } = x.v
   if (value < 2) return skip
+  if (extra >= 4 && !penalty) {
+    const rd = x.server('rd')
+    if (rd && x.strategy.breach(rd)?.win) {
+      const guard = scoringDefense(x, rd, c.credits)
+      if (!guard.stop && guard.tax <= x.v.runner.credits)
+        return plan(12.5, 'Purge before a cheap multiaccess can win the game.')
+    }
+  }
   if (extra >= 3 && value >= 6) return plan(extra >= 4 ? 10.6 : 7.6, 'Cut the extra accesses on R&D.')
   if (needsIce(x)) return skip
   if (protectsWin && !penalty) return plan(8.6, 'Put a winning steal out of reach before the Runner can cash out or break through.')

@@ -60,7 +60,10 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   // Hints and the skill observer also rank seat views. They do not
   // inherit the practice bot's planning or its opponent list.
   const skirmish = practice && !v.mission && !v.heist
-  const opponent = depth === 2 ? scout(v, m.shown, skirmish && tier === 2 ? opponentList : undefined) : undefined
+  const list = skirmish && tier === 2 ? opponentList : undefined
+  const revealed = list && m.revealed?.side === v.side ? m.revealed : undefined
+  const opponent = depth === 2 ? scout(v, m.shown, list, revealed?.hand) : undefined
+  const rd = revealed?.top
   let faces: Map<string, Face> | undefined
   let style: ReturnType<typeof runnerStyle> | undefined
   let estimates: Map<string, number> | undefined
@@ -69,7 +72,8 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
     m,
     opponent,
     skirmish,
-    strategy: corpStrategy(v, depth, opponent, m.corpStyle, skirmish && tier >= 0),
+    rd,
+    strategy: corpStrategy(v, depth, opponent, m.corpStyle, skirmish && tier >= 0, rd),
     easy: depth <= 0,
     hard: depth === 2,
     intro: Math.max(0, -tier),

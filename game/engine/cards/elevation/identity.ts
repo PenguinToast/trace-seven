@@ -23,8 +23,9 @@ import {
 import * as corpTiming from '../shared/corpTiming.ts'
 import { placePower } from '../shared/events.ts'
 
+const trashToStop = 'bioroid'
 const bioroids = (g: Game) =>
-  g.installed(C).filter((t) => t.rezzed && type(t, 'bioroid') && t.server === g.run?.server)
+  g.installed(C).filter((t) => t.rezzed && type(t, trashToStop) && t.server === g.run?.server)
 
 const gainPower = orderAs('fixed', placePower)
 
@@ -96,6 +97,7 @@ export const identityCards: Record<string, Definition> = {
     }),
   },
   leo_construction_labor_solutions: {
+    ai: { trashToStop },
     smartStop: corpTiming.endRunWindow,
 
     ...identityAbility(
@@ -109,6 +111,7 @@ export const identityCards: Record<string, Definition> = {
     ),
   },
   poetri_luxury_brands_all_the_rage: {
+    ai: { rdTop: 'look' },
     on: {
       score: optionalWhen(g => !!g.corp.deck.length, topInstall(false)),
       steal: optionalWhen(g => !!g.corp.hand.length, install('poetri_luxury_brands_all_the_rage', (g, t) => !type(t, 'agenda'))),
@@ -188,7 +191,7 @@ export const identityCards: Record<string, Definition> = {
     },
   },
   the_zwicky_group_invisible_hands: {
-    ai: { optionalDraw: 1 },
+    ai: { optionalDraw: 1, drawsOnIncome: true },
     couldReact: { agendaOpCredit: g => !g.flags.agendaOpCredit },
     ...trigger(
       'agendaOpCredit',

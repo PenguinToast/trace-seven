@@ -6,11 +6,14 @@ import type { Action, Face, Server, View } from '../types.ts'
 export type Plan = {
   score: number
   reason: string
+  /** Points reachable from known cards with the priced runs and clicks. */
+  prize?: number
   /** The last-resort affirmative score, after any card-specific vetoes. */
   genericYes?: true
   // An operation can commit cards other than the one named by the action.
   install?: { agenda: Face; cover?: Face; reclaim?: { cost: number; tool: string } }
 }
+export type Pick = Plan & { action: Action }
 export const plan = (score: number, reason: string): Plan => ({ score, reason })
 export const skip = plan(-100, 'Keep your resources for the next window.')
 export const spec = (c?: Face) => cards[c?.id ?? '']
@@ -35,9 +38,15 @@ export function upkeepTag(f: Face) {
   const rule = cardHints[f.id!]?.optional
   return rule?.kind === 'upkeep' && rule.cost === 'tag' && !f.suppressed && !f.facedown && counters(f, 'credit') + rule.atStart >= rule.threshold
 }
-export function firstAgendaDamage(f: Face) {
+export function firstAgendaDamage(f: Face, afterCorpTurn = false) {
   const effect = cardHints[f.id!]?.firstAgendaDamage
-  return effect && !f.suppressed ? effect.base + Math.min(effect.maxPower, counters(f, 'power')) : 0
+  const charge = afterCorpTurn ? effect?.turnEndPower ?? 0 : 0
+  return effect && !f.suppressed ? effect.base + Math.min(effect.maxPower, counters(f, 'power') + charge) : 0
+}
+export function printedScoreDamage(v: View, id: string, tags = v.runner.tags) {
+  const hit = cardHints[id]?.scoreDamage, tagged = cardHints[id]?.tagDamage
+  const copies = hit?.perRunnerCopy ? v.runner.scored.filter(f => f.id === id).length : 0
+  return (hit?.base ?? 0) + copies + (tags && tagged?.onScore ? tagged.max : 0)
 }
 export function runServer(a: Action) {
   return a.server ?? (a.pickPurpose === 'run' && typeof a.mode === 'string' ? a.mode : undefined)

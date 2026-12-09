@@ -10,8 +10,10 @@ import { batchValue, discardInstallValue, setupReason, installValue } from './ca
 import { canRefreshIncome, programFits, spentIncome, worthProgramDiscount } from './programs.ts'
 import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
-import { ambushBuffer, centralRisk, exposedAgenda, lethalTagOperation, matchingDepth, responseRisk, runShield, stealFee, valuable, winningArchives } from './targets.ts'
-import { bank, counters, has, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
+import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
+import { run } from './runs.ts'
+import { afterSteal, ambushBuffer, centralRisk, exposedAgenda, lethalTagOperation, matchingDepth, payToll, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, tagDamage, valuable, winningArchives } from './targets.ts'
+import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength } from '../shared.ts'
 
 function remainingRisk(x: Context) {
   const run = x.v.run
@@ -46,7 +48,9 @@ function passSkunkworks(x: Context, a: Action) {
     fundsAfter < 3 - (systemReady(v, 'salvage') ? salvageDiscount : 0) && x.m.runCard !== 'clean_getaway'
   )
     return plan(-1, 'This remote contains only the upgrade, and you cannot afford to trash it.')
-  const pay = hosted >= 3 || r.credits > 8 || (r.clicks === 2 && responseRisk(x, r.hand.length, r.credits))
+  const fee = cardHints[v.focus?.id ?? '']?.approachToll
+  const pay = x.opponent?.list && fee && s ? payToll(x, s, fee, r.clicks, r.credits, hosted)
+    : hosted >= 3 || r.credits > 8 || (r.clicks === 2 && responseRisk(x, r.hand.length, r.credits))
   return plan(
     (cost > 0) === pay ? 9 : 7,
     cost > 0 ? 'Keep your clicks for after the breach.' : 'Spend clicks to keep credits for the breach.',
@@ -55,31 +59,58 @@ function passSkunkworks(x: Context, a: Action) {
 
 function accessChoice(x: Context, a: Action, source: string) {
   const { v } = x, r = v.runner
-  if (a.access === 'steal') return plan(25, 'Score this agenda.')
+  if (a.access === 'steal') {
+    if (x.opponent?.list && r.points + stealValue(source, v.accessing?.from === 'archives') < r.goal &&
+        v.actions.some(t => t.access === 'leave')) {
+      const cash = a.poolAfter ?? r.credits - Math.max(0, (a.creditCost ?? 0) - (v.run?.credits ?? 0))
+      const after = afterSteal(x, r.clicks - (cardHints[source]?.stealCost?.clicks ?? 0), cash)
+      const site = x.server(v.accessing?.from)
+      const hand = r.hand.length - (site && has(site.root, 'daniela_jorge_inacio') ? 2 : 0)
+      if (hand < stealDamage(x, source) + scoreDamage(x) + after.damage)
+        return plan(-50, 'Decline the extra cost when stealing would flatline you.')
+    }
+    return plan(25, 'Score this agenda.')
+  }
   if (a.access === 'leave') return plan(0.7, 'Save the credits for another run.')
   if (a.access === 'ability') return plan(1, 'Use the access ability.')
   if (a.access === 'trash') {
+    const gripCost = cardHints[a.accessSource ?? '']?.trashWithGrip ?? 0
     if (x.hard && v.heist?.job === 'hq' && v.heist.systems &&
         x.roots.some(f => f.uid === v.focus?.uid)) {
       const damage = x.roots.filter(f => f.id === 'hostile_architecture' && f.rezzed).length * 2
-      if (r.hand.length - (a.accessSource === 'carnivore' ? 2 : 0) + backupDraw(v) < damage)
+      if (r.hand.length - gripCost + backupDraw(v) < damage)
         return plan(-50, 'Trashing an installed card could let Hostile Architecture flatline you.')
     }
-    if (a.accessSource === 'carnivore') {
+    if (gripCost) {
+      const left = r.hand.length - gripCost
       if (x.hard && cards[source]?.type === 'upgrade' &&
-          r.hand.length - 2 < ambushBuffer(x, x.server(v.run?.server)))
+          left < ambushBuffer(x, x.server(v.run?.server)))
         return plan(-50, 'Save cards for damage from the remaining accesses.')
+      if (x.opponent?.list) {
+        const hit = scoreExposure(x)
+        const threat = Math.max(r.tags ? Math.max(tagDamage(x, r.tags), hit.tagged) : hit.clean,
+          scoreDamage(x) + afterSteal(x, 0, 0).damage)
+        const installed = x.roots.some(f => f.uid === v.focus?.uid)
+        if (left + Math.min(r.clicks, r.deck) < threat ||
+            (!installed && (left < threat || left + r.deck < hit.future)))
+          return plan(-10, 'Keep the grip for damage from a steal or the next score.')
+        const cash = v.actions.find(t => t.access === 'trash' && !t.accessSource)
+        if (cash && (cash.creditCost ?? 0) <= gripCost + trashFunds(x) &&
+            (cash.poolAfter ?? r.credits - (cash.creditCost ?? 0)) >= remainingFee(x))
+          return plan(-1, 'The same trash costs less in credits than replacing these cards.')
+      }
       const priority = ['manegarm_skunkworks', 'nico_campaign', 'regolith_mining_license'].includes(source)
       const afford = x.m.runCard === 'overclock' || r.credits >= (priority ? 3 : 6)
-      return plan(afford ? 8 : -1, 'Spend two cards from grip to deny the Corp this card.')
+      return plan(afford ? 8 : -1, 'Spend cards from grip to deny the Corp this card.')
     }
     if (a.accessSource === 'gourmand')
       return plan(11, 'Trash a card without spending credits and replace the card in your grip.')
+    if (opensWinningRun(x, a)) return plan(10, 'Clear the way to a known winning agenda on the next run.')
     const funds = trashFunds(x)
     const fee = Math.max(0, (a.creditCost ?? 0) - funds)
     if (x.hard && v.accessing?.total && v.accessing.index < v.accessing.total &&
         a.creditCost && source !== 'magistrate_revontulet') {
-      const reserve = stealFee(x)
+      const reserve = remainingFee(x)
       // Run credits can pay for either action. Trash-only credits can cover
       // this card without consuming the reserve for the remaining accesses.
       if (r.credits + (v.run?.credits ?? 0) >= reserve && r.credits + funds - a.creditCost < reserve)
@@ -136,7 +167,35 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
   }
   if (source === 'malandragem' && (a.mode === 'spend' || a.mode === 'remove'))
     return plan(a.mode === 'spend' ? 12 : 9, 'Bypass the ice without breaking subroutines. Spend a counter before giving up the whole program.')
-  if (source === 'stargate' && a.cardPick) {
+  if (x.opponent?.list && cardHints[source]?.rdTop === 'order') {
+    const rd = x.server('rd')!
+    const budget = { hand: r.hand.length, credits: r.credits, clicks: r.clicks, runCredits: 0, afterRun: 0 }
+    if (a.answer !== undefined) {
+      const now = centralPrizes(x, rd, x.m.runCard ?? '', { ...budget, runCredits: v.run?.credits ?? 0 })
+      const follow = r.clicks && (counters(v.focus, 'power') >= 2 || !rd.ice.length)
+      const order = !!follow && !now?.prize
+      return plan(a.answer === order ? 10 : 0, 'Replace this breach only while there is time to reach the reordered cards.')
+    }
+    if (a.deckPosition && cards[id]?.type === 'agenda') {
+      const next = exposedAgenda(x, rd, { uid: '', id }, { ...budget, clicks: Math.max(0, r.clicks - 1) })
+      return next ? plan(10 + next.score, 'Put the best payable agenda first for the next breach.') : skip
+    }
+  }
+  if (cardHints[source]?.rdTop === 'trashOne' && a.cardPick) {
+    if (x.rd && a.deckPosition && r.clicks) {
+      const rd = x.rd.filter((_, i) => i !== a.deckPosition! - 1)
+      const corp = { ...v.corp, deck: v.corp.deck - 1, discard: [...v.corp.discard, { uid: '', id }] }
+      const next = { ...x, rd, v: { ...v, phase: 'action' as const, run: undefined, corp } }
+      let value = 0
+      for (const site of ['rd', 'archives']) {
+        const line = run(next, x.server(site)!)
+        if (line.prize && line.score > 0) {
+          const win = r.points + line.prize >= r.goal
+          value = Math.max(value, (win ? 90 : 20 + line.prize * 6) + line.score / 10)
+        }
+      }
+      if (value) return plan(value, 'Leave the most reachable points across R&D and Archives.')
+    }
     const top = cards[id]
     return plan(
       top?.type === 'agenda' ? 15 : valuable(top?.id || ''),
@@ -323,12 +382,14 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   if (v.run?.ice && a.subIndex !== undefined) {
     const sub = x.face(v.run.ice)?.subs?.[a.subIndex]
     return plan(
-      subDanger(sub?.subEffect),
+      x.opponent?.list && sub?.subEffect?.core ? 16 : subDanger(sub?.subEffect),
       'Prioritize effects that block access, damage you or remove a program.',
     )
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  if (x.opponent?.list && a.pickPurpose === 'access' && cardHints[id]?.optional?.kind === 'ambush' &&
+      cards[id].type === 'upgrade') return plan(-1, 'Take the agenda before a damaging upgrade can consume your remaining clicks.')
   if (x.opponent?.list && a.pickPurpose === 'mode' && typeof a.mode === 'number' && !source) {
     const limit = cardHints[v.runSource?.id ?? '']?.matchCostLimit
     if (limit && v.actions.some(t => t.mode === 'unmatched'))
@@ -336,10 +397,15 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   if (x.hard && a.pickPurpose === 'access' && f && v.corp.discard.some(t => t.uid === f.uid)) {
     const archives = x.server('archives')!
-    const win = winningArchives(x, archives, [f], {
+    const budget = {
       hand: r.hand.length, clicks: r.clicks, credits: r.credits, runCredits: v.run?.credits ?? 0, afterRun: 0,
-    })
+    }
+    const win = winningArchives(x, archives, [f], budget)
     if (win) return win
+    if (x.opponent?.list && cards[id]?.type === 'agenda' && exposedAgenda(x, archives, f, budget)) {
+      const line = centralPrizes(x, archives, '', budget, f.uid)
+      if (line?.prize && r.points + line.prize >= r.goal) return plan(42, line.reason)
+    }
   }
   if ((v.heist?.centralRuns || (x.hard && f?.otherZone === 'aside')) &&
       a.pickVerb === 'Access' && f && cards[id]?.type === 'agenda') {
@@ -351,9 +417,9 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
     return value ? plan(20 + value.score, 'Take an agenda you can steal from the set-aside cards.') : skip
   }
   // Mutual Favor sets the revealed breaker aside before offering the install.
-  if (source === 'mutual_favor' && a.answer && lethalCore(r, r.other.at(-1)?.id ?? '', false))
+  if (cardHints[source]?.findBreaker && a.answer && lethalCore(r, r.other.at(-1)?.id ?? '', false))
     return plan(-200, 'Take the breaker into your grip until you can survive its install effect.')
-  if (source === 'manegarm_skunkworks' && a.pickPurpose === 'mode')
+  if (cardHints[source]?.approachToll && a.pickPurpose === 'mode')
     return passSkunkworks(x, a)
   if (v.heist?.job === 'hq' && v.heist.systems && source === 'nightmare_archive' && a.pickPurpose === 'mode') {
     const endure = r.hand.length > 0 && r.handSize > 2

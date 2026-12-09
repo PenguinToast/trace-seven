@@ -97,6 +97,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   stargate: {
+    ai: { rdTop: 'trashOne' },
     turnLimits: [turnLimit('R&D run')],
     breachPreview: { from: 'rd', revealsPile: true },
     abilities: click(

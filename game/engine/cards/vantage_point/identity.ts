@@ -24,6 +24,7 @@ export const identityCards: Record<string, Definition> = {
     ),
   },
   hiram_0mission_svensson_shadow_of_the_past: {
+    ai: { rdTop: 'look' },
     when: {
       install: (g, p, t) => type(t, 'hardware'),
       trash: (g, p, t) => !t?.marks.byCorp && !t?.marks.byGame && type(t, 'hardware'),

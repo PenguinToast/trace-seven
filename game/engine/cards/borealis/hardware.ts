@@ -32,13 +32,14 @@ const hurt = (type: 'core' | 'meat', n = 1): Effect =>
 const marked = (g: Game) => !!g.flags['mark:' + g.run?.server]
 const wakeAccess = 3
 const extraClicks = { clicks: 1, coreDamage: 2 }
+const selfCore = 1, marrowLimit = 3
 
 const endurance = { kind: 'break', amount: 2, counter: 'power', cost: 2 } as const
 const poisonVial = { kind: 'break', amount: 2, counter: 'power', cost: 1, afterBreak: true } as const
 
 export const hardwareCards: Record<string, Definition> = {
-  ghosttongue: { install: hurt('core'), mod: { playCost: (g, p, t) => (is(t, 'event') ? -1 : 0) } },
-  marrow: { mod: { mu, handSize: () => 3 }, install: hurt('core'), on: { score: sabotage(1) } },
+  ghosttongue: { ai: { selfCore }, install: hurt('core', selfCore), mod: { playCost: (g, p, t) => (is(t, 'event') ? -1 : 0) } },
+  marrow: { ai: { selfCore, handLimit: marrowLimit }, mod: { mu, handSize: () => marrowLimit }, install: hurt('core', selfCore), on: { score: sabotage(1) } },
   pan_weave: {
     turnLimits: [turnLimit('HQ credit transfer', g => g.flags['success:hq'])],
     install: hurt('meat'),
@@ -126,10 +127,11 @@ export const hardwareCards: Record<string, Definition> = {
     on: { success: increment, breach: extra(wakeAccess) },
   },
   zenit_chip_jz_2mj: {
+    ai: { selfCore },
     turnLimits: [turnLimit('Draw on central success', successes)],
     readsStackOnSuccess: g => central(g) && !successes(g),
     orderText: { success: msg('Draw 1 card.') },
-    install: hurt('core'),
+    install: hurt('core', selfCore),
     when: { success: (g) => central(g) && successes(g) === 1 },
     on: { success: oneCard },
   },

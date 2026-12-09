@@ -7,13 +7,13 @@ export const padma = 'captain_padma_isbister_intrepid_explorer'
 export const canRecharge = (x: Context) => x.v.heist?.job === 'hq' && x.v.runner.identity.id === padma
 
 // Damage resolves after the card leaves the grip, before Esa can draw.
-const otherCoreCosts: Record<string, number> = {
-  begemot: 1, ghosttongue: 1, marrow: 1,
-  zenit_chip_jz_2mj: 1, running_hot: 1,
+export function coreCost(id: string) {
+  const cost = cardHints[id]
+  return cost?.access?.coreDamage ?? cost?.extraClicks?.coreDamage ?? cost?.selfCore ?? 0
 }
 
-export function coreCost(id: string) {
-  return cardHints[id]?.access?.coreDamage ?? cardHints[id]?.extraClicks?.coreDamage ?? otherCoreCosts[id] ?? 0
+export function sufferedCore(r: Player) {
+  return Math.max(0, 5 + (r.handSizeSources?.reduce((n, source) => n + source.amount, 0) ?? 0) - r.handSize)
 }
 
 export function lethalCore(r: Player, id: string, fromGrip: boolean) {
@@ -23,7 +23,7 @@ export function lethalCore(r: Player, id: string, fromGrip: boolean) {
 
 export function delayCore(x: Context, id: string) {
   const damage = coreCost(id)
-  if (!x.hard || !damage || id === 'marrow') return false
+  if (!x.hard || !damage || (cardHints[id]?.handLimit ?? 0) >= damage) return false
   const r = x.v.runner
   if (r.handSize < damage) return true
   return r.identity.id === esa && !!x.m.usedTools?.includes(r.identity.uid)

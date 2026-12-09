@@ -17,6 +17,7 @@ import {
 import { charge, identifyMark, placePower, sabotage } from '../shared/events.ts'
 
 const firstCore = { draw: 1, sabotage: 2 }
+const eachSteal = { core: 1, credits: 2, clicks: 1 }
 
 export const identityCards: Record<string, Definition> = {
   esa_afontov_eco_insurrectionist: {
@@ -66,11 +67,12 @@ export const identityCards: Record<string, Definition> = {
   ),
   nova_initiumia_catalyst_impetus: {},
   thule_subsea_safety_below: {
+    ai: { eachSteal },
     on: {
       steal: function* (g, p) {
-        if (g.runner.clicks && g.money(R) >= 2)
+        if (g.runner.clicks >= eachSteal.clicks && g.money(R) >= eachSteal.credits)
           return yield* thulePaymentConfirm({ g, p })
-        yield* g.damage(1, 'core', p)
+        yield* g.damage(eachSteal.core, 'core', p)
       },
     },
   },
@@ -165,6 +167,6 @@ function* revealIfUnrezzed({ g, replacement }: { g: Game; replacement: Piece }):
 const thulePaymentConfirm = ask({ card: 'thule_subsea_safety_below', choose: 'pay-to-avoid-core-damage' },
   ({ g, p }: CardContext) => g.yes(R, msg('Spend 1 click and 2 credits to avoid 1 core damage?'), p),
   function* ({ g, p }, pay): Flow {
-    if (pay) yield* g.fund(R, 2, { clicks: 1, reason: 'avoidCore' })
-    else yield* g.damage(1, 'core', p)
+    if (pay) yield* g.fund(R, eachSteal.credits, { clicks: eachSteal.clicks, reason: 'avoidCore' })
+    else yield* g.damage(eachSteal.core, 'core', p)
   })

@@ -25,7 +25,7 @@ import {
 
 const playableTransaction = (g: Game, t: Piece) => t.card.subtypes.includes('transaction') && g.canPlay(t)
 
-const firstAgendaDamage = { base: 1, maxPower: 2 }
+const firstAgendaDamage = { base: 1, maxPower: 2, turnEndPower: 1 }
 const phat: Effect = function* (g, p) {
   if (p.counters.power) return yield* phatChoice({ g, p })
   return yield* increaseDamage({ g, p }, 0)
