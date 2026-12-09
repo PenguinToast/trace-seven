@@ -102,6 +102,11 @@ try {
     const recentLog = () => logs.logPage(match, 'corp', match.head)
     const recent = await measure('cold recent log', recentLog)
     assert.deepEqual(await measure('repeat recent log', recentLog), recent)
+    // An open log can lag behind a more recent picker on the same branch.
+    const lagging = newReader()
+    await lagging.logPage(match, 'corp', match.head - 80)
+    await lagging.history(match, 'corp')
+    assert.deepEqual(await measure('log catches up after picker', () => lagging.logPage(match, 'corp', match.head)), recent)
     const whole = newReader()
     const full = await measure('cold full log', () => whole.logPage(match, 'corp', match.head, -1))
     assert.equal(full.steps.length, length + 1)

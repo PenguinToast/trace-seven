@@ -6,7 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { accountOperation } from './accounts/operations.ts'
 import type { FrameRoute } from './commands.ts'
 import type { CommandOutcome, HttpRoute, MeasuredCommand, QueueWork } from './telemetry.ts'
-import type { RestoreOutcome } from './gameplayTelemetry.ts'
+import type { ReconstructionReader, RestoreOutcome } from './gameplayTelemetry.ts'
 
 type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.receipt' |
   'db.transaction' | 'db.commit' | 'db.rollback' | 'db.archive_read' | 'db.timeline' | 'db.get' | 'db.save' |
@@ -17,7 +17,7 @@ type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.
   'auth.google_exchange' | 'auth.google_verify' | 'db.issue_session' | 'db.claim_games' |
   'db.attempt' | 'db.session' | 'db.guest' | 'db.email_proof' | 'db.lock' | 'db.notify' | 'db.refresh'
 type StepFields = {
-  rows?: number; steps?: number; reader?: 'history' | 'log' | 'log_page'
+  rows?: number; steps?: number; reader?: ReconstructionReader
   outcome?: RestoreOutcome | 'ok' | 'cancelled'
   error_type?: 'database' | 'internal'
 }

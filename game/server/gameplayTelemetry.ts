@@ -18,6 +18,7 @@ const heistReasons = ['project_scored', 'job_complete', 'bonus_secured', 'lockdo
 const readers = ['history', 'log', 'log_page'] as const
 const reuse = ['cached', 'incremental', 'cold'] as const
 const restores = ['cached', 'incremental', 'cold', 'fallback', 'invalid', 'error'] as const
+export type ReconstructionReader = (typeof readers)[number]
 export type RestoreOutcome = (typeof restores)[number]
 const modeOf = (m: Match): keyof typeof modes =>
   m.room ? 'multiplayer' : m.puzzle ? 'puzzle' : m.lesson || m.runId === 'lessons' ? 'lesson'
@@ -162,7 +163,7 @@ export function gameplayMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
       firstResult(m, after)
     },
     rewound(m: Match) { rewinds.add(1, { mode: modeOf(m) }) },
-    reconstruction(path: typeof readers[number], outcome: typeof reuse[number], expanded: number, ms: number) {
+    reconstruction(path: ReconstructionReader, outcome: typeof reuse[number], expanded: number, ms: number) {
       const labels = { path, outcome }
       reads.add(1, labels)
       steps.add(expanded, labels)
