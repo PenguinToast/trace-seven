@@ -1,5 +1,6 @@
 import { useState, useEffect, useContext, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
 import { msg, type Message } from '../../engine/messages.ts'
+import { canBreak } from '../../engine/breakPlan.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { choiceLinks } from './choiceLinks.ts'
 import { activeLockdown } from './lockdown.ts'
@@ -116,7 +117,24 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
   const taught = instruction && allActions.find(a => a.key === instruction.key)
-  const breaks = useBreakSelection(instruction && !instruction.practice ? [] : actions, chosen)
+  // Keep the installed card's ordinary boost. Only the encounter picker
+  // treats a boost paid from the grip as an offer to break subroutines.
+  const canPickGrip = live && !planning && side === 'runner' && v.decision === side
+  const breakActions = useMemo(() => canPickGrip
+    ? actions.map(a => a.gripBreak ? { ...a, breakQuote: a.gripBreak } : a)
+    : actions, [actions, canPickGrip])
+  const breaks = useBreakSelection(instruction && !instruction.practice ? [] : breakActions, chosen)
+  const [grip, setGrip] = useState<{ decision: string; source: Action; subs: number[] }>()
+  const startGrip = (source: Action, subs: number[]) => {
+    if (canPickGrip && !busy && !waiting && !snap.rewind)
+      setGrip({ decision: decisionId, source, subs })
+  }
+  const fullGrip = (a: Action) => {
+    if (!canPickGrip || !a.gripBreak) return false
+    const ice = v.servers.flatMap(s => s.ice).find(f => f.uid === v.run?.ice)
+    const remaining = ice?.subs?.flatMap((s, i) => s.fired || s.broken ? [] : [i])
+    return !!remaining && canBreak(a.gripBreak, remaining)
+  }
   const [hintAt, setHintAt] = useState<string>()
   const practiceHint = hintAt === decisionId
   const [returnZone, setReturnZone] = useState<typeof zone>()
@@ -148,6 +166,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const pressed = (key: string, confirmed = false, plan: BoardPlan = {}, drop?: DOMRect) => {
     if (!command || busy || waiting || snap.rewind) return
     const a = allActions.find((a) => a.key === key)
+    if (canPickGrip && a?.gripPump && !plan.gripBreak) return startGrip(a, [])
     if (a && selection && isCardPick(a) && !plan.pickKeys) {
       selection.toggle(a)
       inspect(undefined)
@@ -182,6 +201,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   }
   const breakSelected = (source: Action) => {
     const offer = breaks.sources.find(a => a === source)
+    if (offer?.gripBreak) return startGrip(offer, breaks.picked)
     if (offer) pressed(offer.key, false, { breakPlan: { ice: offer.breakQuote.ice, subs: breaks.picked } })
   }
   const playAt = (a: Action, site?: string, drop?: DOMRect) => {
@@ -211,6 +231,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const [selectionView, setSelectionView] = useState(v)
   if (selectionView !== v) {
     setSelectionView(v)
+    setGrip(undefined)
     if (pending && pending !== decisionId) setPending(undefined)
     setReplace(undefined)
     cancel()
@@ -265,11 +286,11 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       : guidePoint(v, taught, chosen, site))
   // A positional shortcut can choose between breakers. A single key can
   // only use an unambiguous offer, including an inspected card's own menu.
-  const full = !breaks.picked.length && actions.filter(a => a.dynamic === 'auto-pump-and-break' &&
+  const full = !breaks.picked.length && actions.filter(a => (a.dynamic === 'auto-pump-and-break' || (!chosen && quick && fullGrip(a))) &&
     (!chosen || a.card === chosen.uid))
   function runKey(a?: Action) {
     if (!a || !onMove) return
-    if (full && full.length === 1 && full[0] === a) return 'break' as const
+    if (full && full.length === 1 && full[0] === a && !a.gripPump) return 'break' as const
     if (a.kind === 'rez' && a.card && a.card === (chosen?.uid ?? (v.window === 'approach-ice' && v.run?.ice)))
       return 'rez' as const
   }
@@ -378,7 +399,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
       v, actions, responses, menu, chosen, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
-      discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected,
+      discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
       guide, taught, guidedPile, control, runKey, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },
@@ -386,7 +407,11 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint,
       toggleHint: () => setHintAt(practiceHint ? undefined : decisionId) },
     options: { detailedLog, setDetailedLog, advice, setAdvice, requestHint, more, setMore, setQuick, setStackCopies, setGroupRig },
-    picker: { picks, picking, decisionId, eligible, showPicks },
+    picker: {
+      picks, picking, decisionId, eligible, showPicks,
+      grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,
+      closeGrip: () => setGrip(undefined),
+    },
     popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back,
   }
 }

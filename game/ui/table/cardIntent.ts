@@ -125,7 +125,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     if (matching.length === 1) {
       const a = matching[0]
       const cost = breakPrice(a.breakQuote, picked)
-      if (a.abilityMode === 'trash' || cost.key === 'Trash')
+      if (a.gripBreak || a.abilityMode === 'trash' || cost.key === 'Trash')
         return { badgeMessage: badge, ...describe(msg('Review break options')), trash: true }
       return shortcut(a, joinMessages([badge, cost]), msg('{0} · {1} · Selected subroutines only', badge, cost),
         { partial: true, trash: cost.key === 'Trash', alternatives: quick })

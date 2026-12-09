@@ -142,6 +142,14 @@ function parseMove(side: Side, p: Fields) {
     )
     plan.breakPlan = { ice: breakPlan.ice, subs: breakPlan.subs }
   }
+  if (prefix === movePrefix.gripBreak || p.gripBreak !== undefined) {
+    const pick = p.gripBreak
+    check(prefix === movePrefix.gripBreak && side === 'runner' && /^\d+\.\d+$/.test(key) &&
+      isRecord(pick) && (pick.ice === undefined || identifier(pick.ice)) &&
+      Array.isArray(pick.subs) && pick.subs.every(Number.isSafeInteger) &&
+      Array.isArray(pick.cards) && pick.cards.every(identifier), 'Invalid card selection')
+    plan.gripBreak = { ice: pick.ice, subs: pick.subs, cards: pick.cards }
+  }
   return { key, plan }
 }
 
@@ -191,7 +199,7 @@ async function decide(
   switch (op) {
     case 'move': {
       const { key, plan } = parseMove(side, p)
-      if (plan.passOnApproach || plan.keepTurnPass) check(!guidedLesson(m), 'Follow the lesson one step at a time.')
+      if (plan.passOnApproach || plan.keepTurnPass || plan.gripBreak) check(!guidedLesson(m), 'Follow the lesson one step at a time.')
       if (key === 'free-play' && m.lesson && !m.room) {
         check(!m.unguided, 'This lesson is already in free play.')
         m.unguided = true

@@ -1,13 +1,19 @@
 import { Fragment } from 'react'
 import { counter } from '../../engine/logMessages.ts'
-import type { CounterCost } from '../../types.ts'
+import { Glyph } from '../icons.tsx'
 import { StatGlyph } from '../cards/CardTokens.tsx'
 import { useLanguage } from '../i18n/language.tsx'
-import { paymentTotal, splitTemplate, type BreakPayment } from './breakPayment.ts'
+import { paymentTotal, splitTemplate, trashGrip, type BreakAmount, type BreakPayment } from './breakPayment.ts'
 
-export function Amount({ value }: { value: number | CounterCost }) {
-  const { translate } = useLanguage()
+export function Amount({ value }: { value: BreakAmount }) {
+  const { translate, inline } = useLanguage()
   if (typeof value === 'number') return <span className="breakAmount">{value}₡</span>
+  if (value.type === 'grip') {
+    const name = translate(trashGrip(value.count))
+    return <span className="breakAmount" role="img" aria-label={name} title={name}>
+      {inline('Trash {0}', { 0: <Fragment key="hand">{value.count}<Glyph name="hand" /></Fragment> })}
+    </span>
+  }
   const name = translate(counter(value.count, value.type))
   return <span className="breakAmount" role="img" aria-label={name} title={name}>
     {value.count}<StatGlyph kind={value.type} />
@@ -15,7 +21,9 @@ export function Amount({ value }: { value: number | CounterCost }) {
 }
 
 export function SplitPrice({ payment }: { payment: BreakPayment }) {
-  const { inline } = useLanguage()
+  const { inline, t } = useLanguage()
+  if (typeof payment.boost !== 'number' && payment.boost.type === 'grip')
+    return <>{t('+{0} strength', { 0: payment.boost.gain })}</>
   return <>{inline(splitTemplate, {
     0: <Amount key="boost" value={payment.boost} />,
     1: <Amount key="break" value={payment.breaks} />,

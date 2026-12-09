@@ -198,17 +198,38 @@ button.subNumber {
 .breakSum { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .breakSum .breakMath { font-size: .94em; white-space: nowrap; }
 .breakSum .breakMath > span { margin-inline: .16em; }
-.breakKey { display: flex; align-items: baseline; justify-content: space-between; gap: 2px 6px; flex-wrap: wrap; margin-top: 5px; font: .9rem/1.1 cond; color: #c5dfe0; }
-.breakKey b { color: var(--mint); }
+.breakKey { display: flex; align-items: center; gap: 6px; margin-top: 5px; font: .9rem/1.1 cond; color: #c5dfe0; }
+.breakKey > b { color: var(--mint); }
+.breakHeading:has(.costSlot) { gap: 6px; }
+.costSlot { flex: 1 1 0; min-width: 28px; contain: inline-size; display: flex; justify-content: center; }
+.costSlot[data-icon] { justify-content: flex-start; }
+.breakKey .costSlot { justify-content: flex-end; }
+.costSlot button.costHelp.bare {
+  position: relative; overflow: hidden; min-width: 28px; min-height: 28px;
+  padding: 0; border: 0; font: .9rem/1.1 cond; color: #b6d6e0;
+}
+.breakKey .costSlot button.costHelp { min-height: 24px; margin-block: -4px; }
+.legendText { display: block; width: max-content; white-space: nowrap; text-decoration: underline dotted #678a9f; text-underline-offset: .2em; }
+.costHelp svg.glyph { display: none; width: 16px; height: 16px; color: #92cdff; }
+.costSlot[data-icon] .legendText { position: absolute; visibility: hidden; }
+.costSlot[data-icon] svg.glyph { display: inline-block; }
+.costHelp + .statTip { max-height: min(320px, 84dvh); overflow-y: auto; }
+.costDetail { display: block; padding: 5px 0 2px; color: #ffda8e; }
+.costDetail b { color: #ebf9fe; }
+.costDetail span { display: block; color: #abc8dc; }
 .boostFirst .breakAmount:first-child::before { content: '↑'; }
-.breakKey + .multi .breakLabel { color: var(--mint); }
-.breakKey + .multi .breakConfirm { justify-content: center; padding-block: 3px; gap: 1px; }
-.breakKey + .multi .breakConfirm strong { margin-block: 0; }
-.breakKey + .multi .breakConfirm strong.boostFirst { font-size: .92em; }
-.breakKey + .multi:has(> :nth-child(5)) .breakConfirm { padding-inline: 3px; }
+.multi[data-split] .breakLabel { color: var(--mint); }
+.multi[data-split] .breakConfirm { justify-content: center; padding-block: 3px; gap: 1px; }
+.multi[data-split] .breakConfirm strong { margin-block: 0; }
+.multi[data-split] .breakConfirm strong.boostFirst { font-size: .92em; }
+.multi[data-split]:has(> :nth-child(5)) .breakConfirm { padding-inline: 3px; }
 .breakOffers:not(.multi):has(.breakMath, [data-extra-cost]) { container-type: inline-size; }
+@container (max-width: 24em) {
+  .breakOffers:not(.multi) .breakConfirm[aria-haspopup=dialog] .breakLabel { grid-column: 1 / -1; }
+  .breakOffers:not(.multi) .breakConfirm[aria-haspopup=dialog] strong { grid-row: 2; }
+}
 @container (max-width: 300px) {
-  .breakKey + .multi .breakConfirm { padding-inline: 3px; }
+  .multi[data-split] .breakConfirm { padding-inline: 3px; }
   .breakSum .breakMath > span { margin-inline: .09em; }
 }
 @container (max-width: 20em) {
@@ -260,5 +281,5 @@ button.subNumber {
   .breakConfirm, .task:has(.breakPicker) .commands [data-kind=continue] { min-height: 46px; padding-block: 3px; }
 }
 @media (max-height: 640px) {
-  .table .desk .task .breakKey + .multi .breakConfirm { min-height: 44px; }
+  .table .desk .task .multi[data-split] .breakConfirm { min-height: 44px; }
 }

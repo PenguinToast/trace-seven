@@ -188,7 +188,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const labels = commandLabels(v, list, chosen, controls.board.editInstall, language)
   const quickActions = !guide && !advice && !chosen && !selecting && controls.board.quick && v.run
     ? [...menu.cards.keys()] : []
-  const fullBreaks = quickActions.filter(a => a.dynamic === 'auto-pump-and-break')
+  const fullBreaks = quickActions.filter(a => a.dynamic === 'auto-pump-and-break' || controls.board.fullGrip(a))
   const runAbilities = quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined

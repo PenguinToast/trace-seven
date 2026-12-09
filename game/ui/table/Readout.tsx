@@ -22,14 +22,16 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
   const dialog = anchor.closest('dialog[open], .matchStats')?.getBoundingClientRect()
+  const desk = anchor.closest('.desk')?.getBoundingClientRect()
   const style = getComputedStyle(document.documentElement)
   const edge = (side: string) => Math.max(8, parseFloat(style.getPropertyValue('--safe-' + side)) || 0)
-  const xMin = dialog?.left ?? edge('left'), xMax = dialog?.right ?? innerWidth - edge('right')
-  const yMin = dialog?.top ?? edge('top'), yMax = dialog?.bottom ?? innerHeight - edge('bottom')
+  // On a foldable the desk occupies the right or lower display.
+  const xMin = dialog?.left ?? (desk && matchMedia('(horizontal-viewport-segments: 2)').matches ? desk.left : edge('left'))
+  const yMin = dialog?.top ?? (desk && matchMedia('(vertical-viewport-segments: 2)').matches ? desk.top : edge('top'))
+  const xMax = dialog?.right ?? innerWidth - edge('right'), yMax = dialog?.bottom ?? innerHeight - edge('bottom')
   const aboveSpace = top - yMin, belowSpace = yMax - bottom
   // Keep a lesson definition over the reading column. On a landscape
   // phone a right-aligned tip could cover the very ice it describes.
-  const desk = anchor.closest('.desk')?.getBoundingClientRect()
   // Reserve the action row below a raid receipt. A wide screen can show
   // the explanation beside the result while leaving the rewards readable.
   const receipt = anchor.closest('.raidReceipt')?.getBoundingClientRect()
