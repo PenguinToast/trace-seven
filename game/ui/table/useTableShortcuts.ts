@@ -16,7 +16,7 @@ const locations = {
   actions: [
     '.commands [data-action]', '.commands > button', '.triggerPayouts > div:first-child button', '.turnOrder > div:first-child button',
     '.breakPicker button:not([popovertarget])', '.traceBid fieldset button:not(.traceStep button)', '.fundingPanel [data-action]',
-    '.windowPlay', '.windowTools button', '.commitDiscards', '.respondNow',
+    '.breakConfirm[data-full-break]', '.windowPlay', '.windowTools button', '.commitDiscards', '.respondNow',
   ].join(', '),
 }
 

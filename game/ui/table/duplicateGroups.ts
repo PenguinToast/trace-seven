@@ -3,7 +3,7 @@ import { centrals, serverOrder } from './presentation.ts'
 
 // Lay copies beside the first one, preserving arrival order inside
 // each stack. Ungroupable items keep their own place in the row.
-export function groupByFirst<T>(items: readonly T[], key: (item: T) => string | undefined) {
+export function copyGroups<T>(items: readonly T[], key: (item: T) => string | undefined) {
   const groups: T[][] = []
   const known = new Map<string, T[]>()
   for (const item of items) {
@@ -16,7 +16,11 @@ export function groupByFirst<T>(items: readonly T[], key: (item: T) => string | 
       if (id !== undefined) known.set(id, next)
     }
   }
-  return groups.flatMap(group => group.map((item, index) => ({ item, index, size: group.length })))
+  return groups
+}
+
+export function groupByFirst<T>(items: readonly T[], key: (item: T) => string | undefined) {
+  return copyGroups(items, key).flatMap(group => group.map((item, index) => ({ item, index, size: group.length })))
 }
 
 export const copyKey = (card: Face) => card.id && !card.facedown && !card.hosted?.length

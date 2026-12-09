@@ -105,6 +105,11 @@ export const table = messages({
   Respond: ['Respon','Reagieren','Responder','Répondre','Rispondi','対応','대응','Reaguj','Responder','Ответить','响应','回應'],
   Pause: ['Pausa','Pause','Pausa','Pause','Pausa','一時停止','일시 정지','Pauza','Pausa','Пауза','暂停','暫停'],
   'Pause next': ['Pausa següent','Nächste Pause','Pausar después','Pause suivante','Prossima pausa','次で一時停止','다음에 멈춤','Pauza przy najbliższej okazji','Pausar depois','Пауза при следующей возможности','下次暂停','下次暫停'],
+  'How timing works': [
+    'Com funcionen les pauses', 'So funktionieren Zeitfenster', 'Cómo funcionan las pausas', 'Fonctionnement des pauses',
+    'Come funzionano le pause', 'タイミングの仕組み', '타이밍 설정 안내', 'Jak działają okna akcji',
+    'Como funcionam as pausas', 'Как работают паузы', '时机设置说明', '時機設定說明',
+  ],
   Timing: ['Pauses','Zeitfenster','Pausas','Pauses','Pause','タイミング','타이밍','Okna akcji','Pausas','Паузы','时机','時機'],
   Hint: ['Pista','Tipp','Pista','Indice','Suggerimento','ヒント','힌트','Podpowiedź','Dica','Подсказка','提示','提示'],
   Menu: ['Menú','Menü','Menú','Menu','Menu','メニュー','메뉴','Menu','Menu','Меню','菜单','選單'],

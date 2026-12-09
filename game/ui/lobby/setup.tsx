@@ -130,23 +130,21 @@ export function CreateRoom({ user, close, enter, online }: {
               onClick={() => share('public')}><Glyph name="watch" />{t('Anyone')}</button>
           </ChoiceGroup>
         </fieldset>}
-        <div className="mpAccessNote">
+        {viewers !== 'off' && <div className="mpAccessNote">
           <div aria-live="polite">
             <span key={viewers + hidden} className={hidden === 'off' ? '' : 'mpFullInfo'}>
               {hidden !== 'off' ? fullInfoWarning(publicFullInfo, t)
-                : viewers === 'off' ? t('Only invited players can enter. Spectating is off.')
                 : t('{audience} can watch public cards. Hands and facedown cards stay hidden.', { audience: t(viewers === 'public' ? 'Anyone in the lobby' : 'Anyone with an invite or watch link') })}
             </span>
           </div>
-          {viewers !== 'off' && <div className="mpPermissions">
+          <div className="mpPermissions">
             <label>
               <input type="checkbox" checked={allowSpectatorChat}
                 onChange={e => setSpectatorChat(e.currentTarget.checked)} />
               {t('Allow spectator chat during play')}
             </label>
-            {!allowSpectatorChat && <span>{t('Chat becomes players-only when the game starts.')}</span>}
-          </div>}
-        </div>
+          </div>
+        </div>}
         {error && <span role="alert">{diagnostic(error)}</span>}
         <button className={'primary ' + side} disabled={busy || !online} onClick={create}>
           {busy ? t('Creating room…') : t('Create as {side}', { side: t(sideName(side)) })} <Glyph name="arrow" />

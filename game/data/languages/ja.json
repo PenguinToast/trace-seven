@@ -10891,5 +10891,10 @@
   "Card links show the correct Heist system or active identity.": "カードのリンクから、強奪の該当システムや現在有効なIDを確認できます。",
   "Replays can open even when they include extra details from a newer version.": "新しいバージョンで追加された情報を含むリプレイも開けます。",
   "Faster rewinds": "巻き戻しの高速化",
-  "In long matches, the list of decisions and the match log load faster when you rewind.": "長い対戦で巻き戻すときに、選択肢の履歴と対戦ログがより速く読み込まれるようになりました。"
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "長い対戦で巻き戻すときに、選択肢の履歴と対戦ログがより速く読み込まれるようになりました。",
+  "A clearer table": "見やすくなった盤面",
+  "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "ランナーのプログラムはアイスブレイカーから順に並びます。アクションの横でクレジット、メモリ、手札枚数を確認できます。",
+  "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "Propeller と Hantu で、すべてのサブルーチンまたは選んだものだけをまとめてブレイクできます。必要なクレジットとカウンターは支払う前に確認できます。",
+  "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "デッキを展開して戦略を読むことも、そのまま選ぶこともできます。デッキ編集やライブラリから新しいデッキを作れます。",
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "準備完了ボタンの横にリプレイの共有状態が表示されます。展開すると相手に何が見えるか確認できます。"
 }

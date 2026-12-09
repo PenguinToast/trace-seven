@@ -31,8 +31,7 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
   const unread = read === undefined ? 0 : lines?.filter(line => line.n > read && !line.mine).length ?? 0
   const ready = conn.online && !!lines && !feed?.match && (!room || watching || !!room.chatId)
   const empty = waiting ? 'Chat opens when the other player joins.'
-    : !conn.online ? 'Reconnecting…' : !ready ? 'Connecting…'
-    : room ? 'Say hello before you play.' : 'Looking for a game? Ask who’s free to play.'
+    : !conn.online ? 'Reconnecting…' : !ready ? 'Connecting…' : ''
   const icon = !room ? 'chat' : room.spectators ? 'watch' : 'lock'
   const hint = !room ? 'Visible to signed-in players for up to 24 hours.'
     : !room.spectators ? 'Only the two players can read this chat.'
@@ -79,7 +78,7 @@ export function LobbyChat({ conn, room, feed }: { conn: Connection; room?: RoomI
       <span>{t(hint)}</span>
     </div>
     <ChatLog label={t(room ? 'Room chat messages' : 'Lobby chat messages')} latest={last?.n} activity={activity} own={last?.mine} unread={unread} read={mark}>
-      {!entries.length && <p className="mpChatEmpty">{t(empty)}</p>}
+      {!entries.length && empty && <p className="mpChatEmpty">{t(empty)}</p>}
       {entries.map(line => 'joined' in line ? <ChatEventLine key={line.key} event={line} /> : <div className={'mpMessage ' + (line.side ?? '')} key={line.n} data-mine={line.mine}>
         <div>
           <bdi>{sender(line)}{room && <> · {t(line.side ? sideName(line.side) : 'Spectator')}</>}</bdi>

@@ -10876,5 +10876,10 @@
   "Card links show the correct Heist system or active identity.": "Odnośniki do kart pokazują właściwy system Napadu lub aktywną tożsamość.",
   "Replays can open even when they include extra details from a newer version.": "Możesz otwierać powtórki, nawet jeśli zawierają dodatkowe dane z nowszej wersji.",
   "Faster rewinds": "Szybsze cofanie",
-  "In long matches, the list of decisions and the match log load faster when you rewind.": "Gdy cofasz ruch w długiej rozgrywce, lista decyzji i dziennik partii wczytują się szybciej."
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "Gdy cofasz ruch w długiej rozgrywce, lista decyzji i dziennik partii wczytują się szybciej.",
+  "A clearer table": "Czytelniejszy stół",
+  "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "Lodołamacze są na początku programów Runnera. Obok akcji widać kredyty, pamięć i liczbę kart na ręce.",
+  "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "Propeller i Hantu pozwalają złamać naraz wszystkie lub wybrane podprogramy. Przed zapłatą zobaczysz koszt w kredytach i znacznikach.",
+  "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "Rozwiń talię, by poznać jej strategię, lub wybierz ją od razu. Utwórz nową talię w edytorze lub bibliotece.",
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "Obok przycisku gotowości sprawdzisz, czy udostępniasz powtórkę. Rozwiń tę opcję, by sprawdzić, co zobaczy przeciwnik."
 }

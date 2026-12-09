@@ -10910,5 +10910,10 @@
   "Card links show the correct Heist system or active identity.": "卡牌連結會顯示對應的劫案系統或目前生效的身分。",
   "Replays can open even when they include extra details from a newer version.": "即使回放含有較新版本加入的資訊，也能開啟。",
   "Faster rewinds": "回溯更快",
-  "In long matches, the list of decisions and the match log load faster when you rewind.": "在較長的對局中回溯時，決策清單和對局紀錄的載入速度更快。"
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "在較長的對局中回溯時，決策清單和對局紀錄的載入速度更快。",
+  "A clearer table": "更清楚的牌桌",
+  "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "潛襲者的程式中，破解器排在最前面。行動按鈕旁會顯示信用點、記憶體和手牌數量。",
+  "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "用 Propeller 或 Hantu 一次破解全部或選取的子程序。付款前即可查看所需的信用點和指示物數量。",
+  "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "展開牌組查看策略，或直接選用。可以從組牌工坊或牌組庫建立新牌組。",
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "在準備按鈕旁查看重播分享狀態。展開後可了解對手能看到哪些內容。"
 }

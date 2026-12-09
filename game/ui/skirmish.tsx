@@ -7,11 +7,10 @@ import { adaptiveLevel, sides, rival } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import { faction, filterDecks, Level, sparringSet, sparringLabels, type Library, type SparringSet } from './deckPicker.tsx'
 import type { Navigation } from './navigation.ts'
-import { Glyph, Icon } from './icons.tsx'
+import { Icon } from './icons.tsx'
 import { points } from './formatRules.tsx'
 import { ChangeDeck, DeckPreview } from './playDecks.tsx'
 import { sideName } from './playerName.ts'
-import { statText } from './table/keywordText.tsx'
 import { LessonText } from './table/LessonText.tsx'
 import { useStored } from './storage.ts'
 
@@ -22,19 +21,10 @@ function sparringDeck(side: Side, set: SparringSet = 'faction', identity?: strin
   return (options.find(([, d]) => cards[d.identity].faction === faction) ?? options[0])[0]
 }
 
-function SeatDetails({ caption }: { caption: string }) {
-  const { t } = useLanguage()
-  const [open, expand] = useState(false)
-  return <button className="seatDetails bare" aria-expanded={open} aria-label={t('{0} details', { 0: caption })}
-    onClick={() => expand(!open)}>
-    <Glyph name="chevron" />{t(open ? 'Hide details' : 'Deck details')}
-  </button>
-}
-
-export function Practice({ all, solo, initial, online }: {
-  all: Library; solo: Navigation['solo']; initial: string; online: boolean
+export function Practice({ all, solo, initial, online, workshop }: {
+  all: Library; solo: Navigation['solo']; initial: string; online: boolean; workshop: () => void
 }) {
-  const { t, locale } = useLanguage()
+  const { t } = useLanguage()
   const [dealing, deal] = useState(false)
   const [selection, choose] = useState(() => {
     const id = all[initial] && !validate(all[initial]).length ? initial : sparringDeck('runner')
@@ -57,7 +47,7 @@ export function Practice({ all, solo, initial, online }: {
     : Object.keys(bots).find((k) => bots[k].format === deck.format) ?? Object.keys(bots)[0]
   const spar = sparringSet(key) === sparringSet(against) ? sparringSet(key) : undefined
   const own = {
-    side, selected: key, lists: filterDecks(all, side),
+    side, workshop, selected: key, lists: filterDecks(all, side),
     choose: (next: string) => {
       if (!fixedList(deck.format)) setEnemy(against)
       setDeck(next)
@@ -109,22 +99,17 @@ export function Practice({ all, solo, initial, online }: {
             <div className="seatHeading">
               <small>{caption} · {t(sideName(d.side))}</small>
               {!i ? <ChangeDeck {...own} /> : !fixedList(d.format) &&
-                <ChangeDeck side={d.side} selected={id} lists={bots} opponent choose={setEnemy} />}
+                <ChangeDeck side={d.side} selected={id} lists={bots} opponent choose={setEnemy} workshop={workshop} />}
             </div>
             {spar && <ChoiceGroup value={id} className="segments factions" role="group" aria-label={t('{0} faction', { 0: caption })}>
               {Object.entries(sparringSets[spar]).filter(([, list]) => list.side === d.side)
                 .map(([k, list]) => <button key={k} aria-pressed={id === k}
                   onClick={() => select(k)}>{t(faction(list))}</button>)}
             </ChoiceGroup>}
-            <SeatDetails caption={caption} />
             <DeckPreview key={id} id={id} deck={d} opponent={!!i} />
           </section>
         })}
       </div>
-      {spar && <p>{locale === 'en' ? <>{t('Play to 7')} <LessonText>agenda points</LessonText>.</> : statText(t('Play to 7 agenda points.'), 'Agenda points')}
-        {' '}{t(spar === 'faction'
-        ? 'Built from System Gateway and Elevation. Also legal in Startup.'
-        : 'Practice timing and card combinations.')}</p>}
       {fixedList(deck.format) && (
         <p>{t('Teaching decks come in pairs. Play to')} <LessonText>{points(deck.format)}</LessonText>.</p>
       )}

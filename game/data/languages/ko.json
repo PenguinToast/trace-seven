@@ -10909,5 +10909,10 @@
   "Card links show the correct Heist system or active identity.": "카드 링크에서 올바른 강탈 시스템이나 현재 활성화된 ID를 확인할 수 있습니다.",
   "Replays can open even when they include extra details from a newer version.": "최신 버전에서 추가된 정보가 들어 있는 리플레이도 열 수 있습니다.",
   "Faster rewinds": "더 빠른 되감기",
-  "In long matches, the list of decisions and the match log load faster when you rewind.": "긴 대전에서 되감기를 할 때 결정 목록과 대전 기록이 더 빠르게 표시됩니다."
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "긴 대전에서 되감기를 할 때 결정 목록과 대전 기록이 더 빠르게 표시됩니다.",
+  "A clearer table": "한눈에 들어오는 게임판",
+  "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "러너의 프로그램 중 아이스브레이커가 맨 앞에 표시됩니다. 행동 버튼 옆에서 크레딧, 메모리, 손에 든 카드 수를 확인하세요.",
+  "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "Propeller나 Hantu로 모든 서브루틴 또는 선택한 서브루틴만 한 번에 깰 수 있습니다. 지불하기 전에 필요한 크레딧과 카운터 수를 확인하세요.",
+  "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "덱을 펼쳐 전략을 읽거나 바로 선택하세요. 덱 편집 화면이나 덱 보관함에서 새 덱을 만들 수 있습니다.",
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "준비 버튼 옆에서 리플레이 공유 상태를 확인하세요. 펼치면 상대에게 공개되는 정보를 볼 수 있습니다."
 }

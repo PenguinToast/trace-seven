@@ -113,11 +113,7 @@ export function AccountForm({ form, options, busy, choose, submit, entry, addres
   return <>
     <h2>{t(title)}</h2>
     {notice && <p role="status">{t(notice)}</p>}
-    {login && <p>
-      {t('Guest games expire 30 days after your last move.')}{' '}
-      {(canRegister || registration && googleLogin) && t('Create an account here to keep your games, decks and campaign.') + ' '}
-      {t('Signing in to an existing account opens that account’s saves.')}
-    </p>}
+    {login && <p>{t('Signing in to an existing account opens that account’s saves.')}</p>}
     {login && googleLogin && <a className="googleLogin" href="/api/account/google/start"
       onClick={() => {
         // Google returns to / and cannot carry link secrets through OAuth.

@@ -34,11 +34,12 @@ function indexDecks(all: Library, localize: LocalizeCard, t: Translate) {
   }).sort((a, b) => deckGroupOrder.indexOf(a.group) - deckGroupOrder.indexOf(b.group))
 }
 
-export function LibraryPicker({ all, selected, load, manage, feedback, focusField, close }: {
+export function LibraryPicker({ all, selected, load, create, manage, feedback, focusField, close }: {
   focusField: boolean
   all: Library
   selected: string
   load: (id: string) => void
+  create: () => void
   manage: ManageDeck
   feedback?: { message: string; id?: string }
   close: () => void
@@ -60,7 +61,10 @@ export function LibraryPicker({ all, selected, load, manage, feedback, focusFiel
 
   return <Modal label={t('Deck library')} close={close}>
     <div className="ws-library">
-      <h2>{t('Deck library')} <span role="status">{quantity(hits.length, 'deck')}</span></h2>
+      <div className="ws-library-title">
+        <h2>{t('Deck library')} <span role="status">{quantity(hits.length, 'deck')}</span></h2>
+        <button className="primary" aria-haspopup="dialog" onClick={create}><Glyph name="plus" /> {t('New deck')}</button>
+      </div>
       <div className="ws-library-filters">
         <div className="ws-search">
           <Glyph name="search" />

@@ -119,7 +119,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'home' && <Home frame={frame} heist={heist} selected={spotlight} selectMode={selectMode} />}
       {page === 'camp' && <Campaign startLesson={nav.startLesson} online={conn.online}
         {...{ save, update, all, solo, games, go, watch, voiceLevel }} />}
-      {page === 'practice' && <Practice all={all} initial={deck} solo={solo} online={conn.online} />}
+      {page === 'practice' && <Practice workshop={() => go('deck')} all={all} initial={deck} solo={solo} online={conn.online} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
       {page === 'puzzles' && <PuzzleLibrary visit={route.puzzles} games={conn.lobby.games} play={nav.playPuzzle} offline={!conn.online || !conn.lobbyReady} />}

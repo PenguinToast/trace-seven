@@ -7,7 +7,7 @@ import { hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import { choiceValue, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
-import { singleBreak, type PerSubCost } from '../../breakers.ts'
+import { boostWithCounter, singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
 
 export { is }
@@ -298,8 +298,7 @@ export const tokenPump = (type: PumpCounter, n: number): Definition => ({
             ...choiceLabel({ kind: 'counterPump', type }),
             dynamic: 'pump',
             exec: function* () {
-              counter(p, type, -1)
-              g.boost(p, 2)
+              boostWithCounter(g, p, type)
             },
           },
         ]

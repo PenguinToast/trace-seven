@@ -84,7 +84,7 @@ export function FormatPicker({ format, original, includeFixed, onChange, describ
       <Modal label={t('Game formats')} close={() => show(false)}>
         <div className="formatGuide">
           <h2>{t('Game formats')}</h2>
-          <p>{t('The format determines which cards you can use.')} {t(presets.includes('starter')
+          <p>{t(presets.includes('starter')
             ? 'Play to 7 agenda points, or 6 in First game.' : 'Play to 7 agenda points.')}</p>
           {choice('standard')}
           {choice('startup')}

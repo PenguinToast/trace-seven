@@ -47,7 +47,6 @@ function Invite({ id }: { id: string }) {
     <button className="bare" onClick={() => show(true)}>{t('Show code')}</button>
     {manual && <Modal label={t('Invite a player')} close={() => show(false)}>
       <h2>{t('Invite a player')}</h2>
-      <p>{t('Copy the link, or send the code to someone on this server.')}</p>
       <label>{t('Invite link')}<input readOnly value={url} onFocus={e => e.target.select()} /></label>
       <label>{t('Room code')}<input readOnly value={id} onFocus={e => e.target.select()} /></label>
     </Modal>}
@@ -128,14 +127,14 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     : ready ? !opponent ? t('Waiting for a player to join.') : t('Waiting for {side} to ready up.', { side: t(sideName(other)) })
     : opponent?.ready ? opponent.online ? t('Your opponent is ready. Ready up to start.')
       : t('Your opponent is offline. Ready will start the match.')
-    : t('Play starts when both players are ready.')
+    : ''
 
   return <main className="mp mpRoom sheet">
     <section className="mpLead">
       <header className="mpBanner">
         <div className="mpAccess">
           <small><Glyph name={r.private ? 'lock' : 'lobby'} /> {t(r.private ? 'Invite only' : 'Public room')}
-            {!r.spectators && ' · ' + t('No spectators')}</small>
+          </small>
           <LobbySound />
         </div>
         <h1>{r.title}</h1>
@@ -178,7 +177,16 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         {!opponent && <div className="mpInvite"><Invite id={r.id} /></div>}
         {issues.length > 0 && <p role="alert">{t('Choose a new deck.')} {issues.map(translate).join(' ')}</p>}
         {(valid || ready) && <div className={'mpReady ' + first}>
-          <span role="status">{status}<DecklistNote open={!!r.openDecklists} /></span>
+          <div>
+            <div role="status">{status}</div>
+            {r.openDecklists && <DecklistNote open />}
+            <details className="mpReplay">
+              <summary>{t(autoShareReplay ? 'Replay sharing on' : 'Replay sharing off')}</summary>
+              {t(autoShareReplay
+                ? 'Your opponent can see your private cards in the replay after the game. Turn this off in Player profile.'
+                : 'Automatic replay sharing is off in your Player profile.')}
+            </details>
+          </div>
           <button className={ready ? '' : 'primary'} disabled={disabled}
             onClick={() => send('ready', { ready: !ready, cardBack: backs.current, openDecklists: r.openDecklists,
               spectators: r.spectators, publicSpectators: r.publicSpectators, fullInfo: r.fullInfo, publicFullInfo: r.publicFullInfo })}>
@@ -188,20 +196,14 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
         <RoomDeck key={first} side={first} all={all} deck={valid ? deck : undefined} format={r.format}
           disabled={disabled} choose={deck => send('deck', { deck })} workshop={() => nav.room(r.id, 'deck')} />
       </> : r.seats[first] ? (
-        <p role="status">{t('Both seats are taken.')} {t(conn.user ? 'Check that you’re using the same account.' : 'If you already joined, return with the same account or browser profile.')}</p>
+        <p role="status">{t('Both seats are taken.')}</p>
       ) : (
         <form className={'mpEnter ' + first} onSubmit={e => { e.preventDefault(); void send('join', { side: first, name }) }}>
           {field}
           <button className="primary" disabled={disabled}>{t('Join as {side}', { side: t(sideName(first)) })} <Glyph name="arrow" /></button>
-          <span>{t(formatNote(r.format))}<DecklistNote open={!!r.openDecklists} /></span>
+          <span>{t(formatNote(r.format))}{r.openDecklists && <DecklistNote open />}</span>
         </form>
       )}
-      {r.side && <div className="mpFootnote">
-        {t(conn.user ? 'Your account holds your seat.' : 'Return in this browser profile to keep your seat.')}
-        {' '}{t(autoShareReplay
-          ? 'Your opponent can see your private cards in the replay after the game. Turn this off in Player profile.'
-          : 'Automatic replay sharing is off in your Player profile.')}
-      </div>}
     </div>
     {watching && <RoomSpectators room={r} conn={conn} nav={nav} close={() => watch(false)} />}
     {closing && !opponent && <Modal label={t('Close room')} close={() => confirmClose(false)}>

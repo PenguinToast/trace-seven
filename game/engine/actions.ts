@@ -265,7 +265,7 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
   }
   if (side === 'runner') {
     const encounter = phase === 'encounter-ice'
-    if (encounter) all.push(...breakers(g))
+    if (encounter) all.push(...breakers(g, all))
     rankPumps(g, all, encounter)
   }
   return all

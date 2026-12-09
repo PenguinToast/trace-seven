@@ -168,6 +168,7 @@
   color: var(--dim);
 }
 .homeTools .bare { min-height: 44px; white-space: nowrap; }
+.homeTools .bare.workshopLink { padding-inline: clamp(5px, 1.3vw, 14px); }
 /* Let long localized labels fit the same tiles and footer tracks. */
 :root:not(:lang(en)) .home :is(.homeMode, .homeStart button, .homeTools .bare, .homeReturn) {
   white-space: normal;

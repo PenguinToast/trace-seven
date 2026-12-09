@@ -35,7 +35,7 @@ export function TurnJump({ row, hasHand, canRun }: {
     if (!names.length && !hand) setJump(undefined)
     return () => observer.disconnect()
   }, [row, hasHand, canRun])
-  if (!jump) return <small>{t('Your turn')}</small>
+  if (!jump) return null
   const run = jump === 'run'
   return <button className="bare runnerJump" aria-label={run ? t('Show servers to run') : t('Show hand')}
     onClick={e => {

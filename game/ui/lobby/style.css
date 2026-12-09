@@ -266,7 +266,6 @@
   border: 1px solid #ffb88266;
   background: #ff9a5310;
 }
-.mpPermissions > span { width: 100%; padding-block: 4px; }
 .mpPlayer { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 215px), 1fr)); gap: 10px; align-items: end; }
 .mpAccount, .mpEnter > span { color: var(--dim); }
 .mpAccount { align-self: center; overflow-wrap: anywhere; }
@@ -310,7 +309,7 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
-.mpSeat > [data-online], .mpFootnote { font-size: .9rem; color: var(--dim); }
+.mpSeat > [data-online] { font-size: .9rem; color: var(--dim); }
 .mpSeat[data-open] {
   border: 1px dashed color-mix(in srgb, var(--c) 38%, transparent);
   background: #071b2999;
@@ -355,6 +354,9 @@
 }
 .seatBack:is(button:hover, button:focus-visible) .cardback { outline: 2px solid var(--c); }
 .mpInvite { justify-content: start; }
+/* Size seats and the Ready row to their pane, including after rotation
+   and when chat occupies the other column. */
+.mpRoom > :is(.mpLead, .mpContent) { container: room / inline-size; }
 /* Room controls belong to the seats. Keep the deck preview free to grow below. */
 .mpRoom footer {
   justify-content: start;
@@ -363,7 +365,9 @@
   border-bottom: 1px solid var(--line);
 }
 .mpLeave { color: var(--dim); margin-left: auto; }
-.mpFootnote { margin-top: -8px; }
+.mpReplay { font-size: .91rem; color: var(--dim); line-height: 1.35; }
+.mpReplay summary { cursor: pointer; padding-block: 9px; }
+.mpReplay summary:is(:hover, :focus-visible), .mpReplay[open] summary { color: var(--mint); }
 .mpEnter { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
 .mpEnter > :first-child { flex: 1 1 200px; }
 .mpEnter > span:last-child { width: 100%; }
@@ -386,21 +390,22 @@
   .mpSeat > svg { right: 6px; opacity: .1; }
   .mpJoin :is(button, input), .mpRow { padding-inline: 8px; column-gap: 8px; }
   .mpFilters button { font-size: 1rem; gap: 6px; }
-  .mpFootnote { margin-top: -4px; }
   .mpSetup { gap: 10px; }
   .mpPair { gap: 6px; }
   .mpRoom footer { gap: 0; font-size: .91rem; margin-top: -10px; padding-bottom: 2px; }
   .mpRoom footer button { gap: 5px; padding-inline: 6px; }
 }
-@media (max-width: 540px), (horizontal-viewport-segments: 2) {
+@container room (max-width: 496px) {
   .mpSeat:has(.seatBack) { padding-right: 10px; }
   .mpSeat .seatBack { top: auto; bottom: 9px; transform: none; width: 35px; right: 10px; }
   .mpSeat:has(.seatBack) > [data-online] { margin-top: auto; min-height: 50px; padding-right: 39px; align-content: center; }
   .seatBack > svg { width: 20px; height: 20px; }
-  .mpViewers button, .mpDecklists button { font-family: cond; }
   .mpReady button, .mpChoose, .mpEnter button { width: 100%; }
   .mpRoom footer { flex-wrap: nowrap; font: 1rem cond; }
   .mpReady { grid-template-columns: minmax(0, 1fr); font-size: .9rem; text-align: center; }
+}
+@media (max-width: 540px), (horizontal-viewport-segments: 2) {
+  .mpViewers button, .mpDecklists button { font-family: cond; }
   .mpRow > svg { width: 18px; }
   .mpHead { gap: 14px; }
   .mpHead .primary { padding-inline: 12px; font-size: 1.06rem; gap: 6px; }
@@ -425,7 +430,7 @@
   .mpSetup legend { padding-bottom: 4px; }
   .mpSetup label { gap: 6px; }
 }
-@media (max-width: 375px) {
+@container room (max-width: 336px) {
   .mpRoom footer button { padding-inline: 4px; font-size: .94rem; }
   .mpRoom footer button svg { display: none; }
   .mpSeat > [data-online] { font: .97rem cond; }

@@ -11,6 +11,7 @@ export const primaryIceSets = Array.from({ length: (1 << primaryIceKinds.length)
   (_, i) => primaryIceKinds.filter((_, bit) => (1 + i) & (1 << bit)))
 export const stealthChanges = [2, 3, -3] as const
 export type StealthChange = typeof stealthChanges[number]
+export const counterStrength = 2
 export const pumpCounters = ['power', 'virus'] as const
 export type PumpCounter = typeof pumpCounters[number]
 export const trashTypes = ['program', 'resource'] as const
@@ -40,7 +41,7 @@ export function choiceAsMessage(message: ChoiceMessage): Message {
     case 'stealth': {
       const credits = message.kind === 'stealth' ? creditMessage(1, 'stealth')
         : named(message.type === 'power' ? '{n} power counter' : '{n} virus counter', { n: 1 })
-      const change = message.kind === 'counterPump' ? '+2'
+      const change = message.kind === 'counterPump' ? '+' + counterStrength
         : (message.change < 0 ? '−' : '+') + Math.abs(message.change)
       return named('Spend {credits} for {change} strength', { credits, change })
     }

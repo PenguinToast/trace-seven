@@ -12,7 +12,9 @@ import { centrals, drawOrder, here, priceLabel } from './presentation.ts'
 import { TurnRibbon } from './TurnRibbon.tsx'
 import { BoardCard } from './BoardCard.tsx'
 import type { BoardControls } from './useTableControls.ts'
-import type { Action } from '../../types.ts'
+import { cards } from '../../catalog.ts'
+import { typeLabel } from '../cards/labels.ts'
+import type { Action, Face } from '../../types.ts'
 import { installIntent } from './installIntent.ts'
 import { DiscardHand } from './DiscardHand.tsx'
 import { Hand } from './Hand.tsx'
@@ -24,7 +26,7 @@ import { ServerFlights } from './serverFlights.ts'
 import { ServerTabs, destinationLabel, serverStatus } from './ServerTabs.tsx'
 import './installActions.css'
 import './rootStack.css'
-import { copyKey, groupByFirst, remoteGroups } from './duplicateGroups.ts'
+import { copyKey, copyGroups, remoteGroups } from './duplicateGroups.ts'
 import { rigCopies } from './choiceLabels.ts'
 import './duplicateStack.css'
 import './remoteStack.css'
@@ -225,6 +227,22 @@ function releaseHandLift({ currentTarget: mat }: PointerEvent<HTMLElement>) {
   })
 }
 
+// The same visible information determines the layout for either seat.
+// In particular, even a known facedown card stays with the other backs.
+function rigSections(rig: Face[]) {
+  const sections = new Map<string, Face[]>()
+  for (const f of rig) {
+    const type = f.facedown || !f.id ? 'facedown' : cards[f.id].type
+    if (!sections.has(type)) sections.set(type, [])
+    sections.get(type)!.push(f)
+  }
+  const order = ['program', 'hardware', 'resource']
+  const rank = (type: string) => order.includes(type) ? order.indexOf(type) : order.length
+  const breaker = (f: Face) => Number(cards[f.id!].subtypes.includes('icebreaker'))
+  sections.get('program')?.sort((a, b) => breaker(b) - breaker(a))
+  return [...sections].sort(([a], [b]) => rank(a) - rank(b))
+}
+
 export function Arena({ controls: live, intro, covered, stage }: Props) {
   const { t } = useLanguage()
   const { v, drag, actions, taught } = live
@@ -245,15 +263,28 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   const { lockdown } = controls
   const warning = lockdown && <LockdownPlate key={lockdown.face.uid} lockdown={lockdown} warning />
   const rig = (!intro || v.rig.length > 0 || (side === 'runner' && drag)) && (
-    <div className="rig">
+    <div className="rig" data-dense={!intro && v.rig.length > 6 || undefined}>
       {side === 'runner' && play && <PlayTarget action={play} />}
       {v.rig.length ? (
-        <div>
-          {groupByFirst(v.rig, f => controls.stackCopies && !controls.links.groups.has(f.uid) ? copyKey(f) : undefined).map(({ item, index, size }) => (
-            <BoardCard key={item.uid} face={item} controls={controls} owner="runner" rigDrop={hostPlay}
-              copyNumber={copies.get(item.uid)}
-              stack={size > 1 ? index === size - 1 ? 'front' : 'strip' : undefined} />
-          ))}
+        <div className="rigGroups">
+          {rigSections(v.rig).map(([type, faces]) => {
+            const label = type === 'facedown' ? t('Facedown') : typeLabel(type, t)
+            const stacks = copyGroups(faces, f => controls.stackCopies && !controls.links.groups.has(f.uid) ? copyKey(f) : undefined)
+            return <div key={type} className="rigGroup" data-type={type} role="group" aria-label={label}>
+              {!intro && <span aria-hidden="true">{label}</span>}
+              <div className="rigCards">
+                {stacks.map(stack => (
+                  <div className="rigStack" key={stack[0].uid}>
+                    {stack.map((item, index) => (
+                      <BoardCard key={item.uid} face={item} controls={controls} owner="runner" rigDrop={hostPlay}
+                        copyNumber={copies.get(item.uid)}
+                        stack={stack.length > 1 ? index === stack.length - 1 ? 'front' : 'strip' : undefined} />
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </div>
+          })}
         </div>
       ) : (
         <small>—　{t('Runner rig')}　—</small>

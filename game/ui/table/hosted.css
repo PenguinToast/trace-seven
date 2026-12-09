@@ -44,19 +44,14 @@
 
 /* The strip owns the whole exposed area. Raise the illustration inside its
    stationary button so moving off the bottom edge never flickers. */
-.rig > div:has(.hostTab) {
+.rigStack:has(.hostTab) {
   --tuck: clamp(30px, .30 * var(--h), 52px);
-  padding-top: calc(var(--tuck) + 9px);
+  padding-top: calc(var(--tuck) + 5px);
 }
 /* Only fit to a row when the arena grid allocates its height. */
 .rig { container: rig / size; --normal-height: var(--h); }
 @container rig (height > 0px) {
-  .rig > div:has(.hostTab) {
-    /* Fit a whole row including the copies' counter overhang. */
-    --h: clamp(76px, 100cqh - 48px, var(--normal-height));
-    --tuck: clamp(30px, 100cqh - var(--h) - 18px, min(.30 * var(--h), 52px));
-    padding-bottom: 9px;
-  }
+  .rig:not([data-dense]) .rigGroups:has(.hostTab) { --h: clamp(76px, (100cqh - 40px) / 1.3, var(--normal-height)); }
 }
 .rig .cardWrap:has(.hostTab) { isolation: isolate; }
 .rig .cardWrap > .hostTab {

@@ -10857,5 +10857,10 @@
   "Card links show the correct Heist system or active identity.": "Els enllaços a les cartes mostren el sistema del Cop o la identitat activa que correspon.",
   "Replays can open even when they include extra details from a newer version.": "Pots obrir repeticions encara que incloguin dades addicionals d’una versió més recent.",
   "Faster rewinds": "Retrocesos més ràpids",
-  "In long matches, the list of decisions and the match log load faster when you rewind.": "En partides llargues, la llista de decisions i el registre de la partida es carreguen més de pressa quan retrocedeixes."
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "En partides llargues, la llista de decisions i el registre de la partida es carreguen més de pressa quan retrocedeixes.",
+  "A clearer table": "Una taula més clara",
+  "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "Els trencagels apareixen primer entre els programes del Runner. Consulta els crèdits, la memòria i la mida de la mà al costat de les accions.",
+  "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "Trenca totes les subrutines o només les que triïs d’un sol cop amb Propeller o Hantu. Veuràs el cost en crèdits i comptadors abans de pagar.",
+  "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "Desplega una baralla per veure’n l’estratègia o tria-la directament. Crea una baralla des del taller o la biblioteca.",
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "Al costat del botó per indicar que estàs a punt, comprova si comparteixes la repetició. Desplega l’opció per veure què podrà veure el rival."
 }

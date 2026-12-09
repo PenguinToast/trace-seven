@@ -10900,5 +10900,10 @@
   "Card links show the correct Heist system or active identity.": "Ссылки на карты показывают нужную систему ограбления или действующую личность.",
   "Replays can open even when they include extra details from a newer version.": "Повторы открываются, даже если в них есть дополнительные данные из более новой версии.",
   "Faster rewinds": "Быстрая перемотка",
-  "In long matches, the list of decisions and the match log load faster when you rewind.": "При перемотке назад в долгих партиях список решений и журнал партии загружаются быстрее."
+  "In long matches, the list of decisions and the match log load faster when you rewind.": "При перемотке назад в долгих партиях список решений и журнал партии загружаются быстрее.",
+  "A clearer table": "Более наглядный стол",
+  "Find icebreakers first in the Runner’s programs. Check credits, memory and hand size beside your actions.": "Ледоколы стоят в начале списка программ Раннера. Рядом с действиями видны кредиты, память и число карт в руке.",
+  "Break all or selected subroutines with Propeller or Hantu in one go. See the credit and counter costs before you pay.": "С помощью Propeller или Hantu можно за раз взломать все подпрограммы или только выбранные. Стоимость в кредитах и жетонах видна до оплаты.",
+  "Expand a deck for its game plan or choose it directly. Start a new deck from the workshop or its library.": "Разверните колоду, чтобы прочитать о её стратегии, или сразу выберите её. Создать колоду можно в редакторе или библиотеке.",
+  "Check replay sharing beside Ready. Expand it to see what your opponent can view.": "Рядом с кнопкой готовности видно, делитесь ли вы повтором. Разверните этот пункт, чтобы узнать, что увидит соперник."
 }

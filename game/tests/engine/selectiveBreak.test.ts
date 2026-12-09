@@ -3,6 +3,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { InvalidBreak } from '../../engine/breakers.ts'
+import { moveMessage, playedMove, validPlaybackMove } from '../../engine/playbackMove.ts'
+import { english } from '../../engine/messages.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
@@ -166,4 +168,75 @@ test('Boomerang trashes once and still offers to shuffle a copy back after the r
   assert.equal(g.runner.deck[0]?.id, 'boomerang')
   assert.notEqual(g.runner.deck[0].uid, original)
   assert.deepEqual(breaks(g, 'corp')[0].source, { id: 'boomerang', uid: original })
+})
+
+test('Propeller quotes one set of boosts for all chosen rows and records the combined move', () => {
+  const g = position('pharos', [{ id: 'propeller', counters: { power: 4 } }], { credits: 2 })
+  const v = g.project('runner')
+  const pump = v.actions.find(a => a.dynamic === 'pump')!
+  assert.equal(playedMove(v, pump.key).kind, 'counter-pump')
+  assert.deepEqual(pump.breakQuote?.counterBoost, { type: 'power', count: 3 })
+  assert.equal(pump.breakQuote?.max, 2)
+  assert.ok(!v.actions.some(a => a.dynamic === 'auto-pump-and-break'))
+  assert.throws(() => select(g, [0, 1, 2]), InvalidBreak)
+  assert.equal(g.rig[0].counters.power, 4)
+  const move = playedMove(v, pump.key, { breakPlan: { ice: g.run!.ice!.uid, subs: [1, 2] } })
+  assert.ok(validPlaybackMove(move))
+  assert.equal(english(moveMessage(move)), 'Propeller · Pharos · Break #2, #3 · 2₡ · 3 power counters')
+  select(g, [1, 2])
+  assert.deepEqual(boosts(g, 'runner').map(b => b.to), [2, 4, 6])
+  assert.deepEqual(g.run!.subs.map(s => s.broken), [false, true, true])
+  assert.equal(g.rig[0].counters.power, 1)
+  assert.equal(g.runner.credits, 0)
+})
+
+test('Hantu can fully break with a virus counter, or boost manually before paying for the rows', () => {
+  const setup = () => position('karuna', [{ id: 'hantu', counters: { virus: 2 } }])
+  for (const manual of [false, true]) {
+    const g = setup()
+    if (manual) g.apply('runner', key(g, a => a.dynamic === 'pump'))
+    const v = g.project('runner')
+    const full = v.actions.find(a => a.dynamic === 'auto-pump-and-break')!
+    assert.equal(full.creditCost, 2)
+    assert.deepEqual(full.counterBoost, manual ? undefined : { type: 'virus', count: 1 })
+    const pump = v.actions.find(a => a.breakQuote)!
+    const selection = { breakPlan: { ice: g.run!.ice!.uid, subs: [0, 1] } }
+    assert.deepEqual(playedMove(v, pump.key, selection), playedMove(v, full.key))
+    g.apply('runner', full.key)
+    assert.equal(g.rig[0].counters.virus, 1)
+    assert.equal(g.runner.credits, 8)
+    assert.ok(g.run!.subs.every(s => s.broken))
+  }
+})
+
+test('A short stack of counters cannot borrow strength from a second Propeller', () => {
+  const g = position('pharos', [2, 3].map(power => ({ id: 'propeller', counters: { power } })))
+  const [short, ready] = g.rig
+  const v = g.project('runner')
+  const options = v.actions.filter(a => a.card === short.uid)
+  assert.equal(options.length, 1)
+  assert.equal(options[0].dynamic, 'pump')
+  assert.throws(() => g.apply('runner', options[0].key,
+    { breakPlan: { ice: g.run!.ice!.uid, subs: [1] } }), InvalidBreak)
+  g.apply('runner', key(g, a => a.card === ready.uid && a.dynamic === 'auto-pump-and-break'))
+  assert.equal(short.counters.power, 2)
+  assert.equal(ready.counters.power, 0)
+  assert.equal(g.runner.credits, 7)
+  assert.ok(g.run!.subs.every(s => s.broken))
+})
+
+test('Counter boosts stay paid across a restored credit reaction', () => {
+  const g = position('pharos', [{ id: 'propeller', counters: { power: 4 } }], { shackleton: true })
+  select(g, [0, 2])
+  assert.equal(g.rig[0].counters.power, 1)
+  const restored = reopen(g)
+  for (const game of [g, restored]) {
+    for (let i = 0; i < 2; i++) {
+      assert.match(game.project('corp').prompt!, /meat damage/)
+      game.apply('corp', key(game, a => a.label === 'No', 'corp'))
+    }
+    assert.equal(game.rig[0].counters.power, 1)
+    assert.deepEqual(game.run!.subs.map(s => s.broken), [true, false, true])
+  }
+  assert.deepEqual(restored.frame(), g.frame())
 })

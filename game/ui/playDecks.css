@@ -1,18 +1,12 @@
-.deckSeat, .deckChoices > article {
+.deckSeat {
   background: linear-gradient(135deg, color-mix(in srgb, var(--c) 6%, #10202d), #0b1b29);
   padding: 14px; border: 1px solid var(--line); display: flex; flex-direction: column;
   gap: 12px; min-width: 0; overflow-wrap: anywhere;
 }
 .deckSeat { border-top: 2px solid var(--c); }
-/* Give faction previews room for their plans. Swapping a short identity
-   for a longer one shouldn't displace the next seat or Start match. */
-.practice .deckSeat:has(.factions) { min-height: min(31rem, 59dvh); }
-@media (max-width: 649px) {
-  .practice .deckSeat:has(.factions) { min-height: min(27.5rem, 54dvh); }
-}
 .deckSeat > .deckPreview .identityArt img[data-ready] { animation: artArrives .26s ease-out; }
 .deckSeat > .deckPreview :is(.deckTitle h3, .deckAbility, .deckPlan) { animation: pageIn .18s ease-out; }
-.seatHeading, .deckTitle, .deckExtras, .deckBrowseGroups, .deckBrowseHead {
+.seatHeading, .deckTitle, .deckExtras, .deckMeta, .deckBrowseGroups, .deckBrowseHead {
   display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap;
 }
 .seatHeading, .deckExtras { justify-content: space-between; }
@@ -36,11 +30,18 @@
 .deckPlan { font-size: .96rem; line-height: 1.36; color: #c2d5e0; }
 .deckAbility > small { color: var(--faction); letter-spacing: .06em; }
 .deckAbility > small, .deckPlan > small { display: block; margin-bottom: 3px; }
-.deckExtras { margin-top: auto; color: var(--dim); font-size: .91rem; padding-top: 3px; border-top: 1px solid var(--line); }
+.deckExtras { margin-top: auto; padding-top: 3px; border-top: 1px solid var(--line); gap: 4px; }
+.deckMeta { color: var(--dim); font-size: .91rem; }
+.deckMeta .deck-inspect { margin-left: auto; }
+.seatDetails.bare { color: var(--c); font-size: .92rem; min-height: 36px; gap: 5px; padding: 4px 0; }
+:is(.seatDetails, .deckChoice)[aria-expanded=true] .glyph { rotate: 90deg; }
+.homeTools .workshopLink, .deckBrowseHead .workshopLink {
+  color: var(--mint); background: #67e7c310; border-color: #67e7c380;
+}
 
 dialog[open]:has(> div > .deckBrowse) {
   --pad: clamp(10px, 2.5vmin, 22px);
-  width: min(96%, 1030px); padding: var(--pad);
+  width: min(96%, 800px); padding: var(--pad);
 }
 .deckBrowse {
   display: flex; flex-direction: column; gap: 10px;
@@ -48,7 +49,7 @@ dialog[open]:has(> div > .deckBrowse) {
 }
 .deckBrowseHead { padding-right: 38px; color: var(--c); gap: 0 12px; }
 .deckBrowseHead h2 { color: white; margin: 0; }
-.deckBrowseHead button { margin-left: auto; font-size: .92rem; min-height: 32px; padding: 0; }
+.deckBrowseHead button { margin-left: auto; font-size: .92rem; min-height: 34px; padding: 3px 8px; gap: 6px; }
 .deckBrowse .ws-search { flex: none; }
 .deckBrowse > .pagination { flex: none; margin-top: auto; }
 .deckBrowseGroups { gap: 4px; }
@@ -56,15 +57,27 @@ dialog[open]:has(> div > .deckBrowse) {
 .deckBrowseGroups span { font-size: .92rem; margin-left: auto; color: var(--dim); }
 .deckResults { overflow: auto; min-height: 120px; scrollbar-gutter: stable; margin-inline: -3px; padding: 0 3px; }
 .deckResults > p { font-size: .95rem; margin: 0 0 8px; color: var(--dim); }
-.deckChoices { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill,minmax(min(100%,390px),1fr)); }
-.deckChoices article[data-current] { border-color: var(--c); }
+.deckChoices > article { border-bottom: 1px solid var(--line); padding: 7px 8px; overflow-wrap: anywhere; }
+.deckChoices article[data-current] { box-shadow: inset 3px 0 var(--c); background: color-mix(in srgb, var(--c) 7%, transparent); }
+.deckChoices article:has(.deckChoice[aria-expanded=true]) { background-color: #91c5da12; }
+.deckChoices .deckTitle .identityArt { width: 46px; height: 46px; }
+.deckChoice.bare {
+  flex: 1; min-width: 0; justify-content: space-between; gap: 5px; text-align: left;
+  padding: 3px 0; font-size: .9rem; color: var(--dim);
+}
+.deckChoice strong { display: block; color: white; font: 1.24rem/1.15 cond; margin-bottom: 2px; }
+.deckChoice .glyph { color: var(--c); flex: none; }
+.deckChoice:hover strong { color: var(--c); }
 .deckTitle .useDeck { flex: none; min-width: 62px; color: var(--c); border-color: var(--c); }
 .deckTitle .useDeck[aria-current=true] { border: 0; background: none; padding: 0; }
 .deckChoices .deckPreview, .deckChoices .deckTitle { gap: 9px; }
 
 @media (max-width: 680px), (max-height: 540px) {
-  .deckChoices > article, .deckSeat { padding: 10px; gap: 8px; }
+  .deckSeat { padding: 10px; gap: 8px; }
   .deckTitle .identityArt { width: 54px; height: 54px; }
+  .deckChoices article { padding-inline: 6px 2px; }
+  .deckChoices .deckTitle { gap: 6px; }
+  .deckTitle .useDeck { min-width: 48px; }
   .deckBrowseGroups button { padding-inline: 7px; }
   .deckTitle h3 { font-size: 1.26rem; }
   .deckBrowse { gap: 7px; }

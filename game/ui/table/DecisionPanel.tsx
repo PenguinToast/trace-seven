@@ -8,7 +8,7 @@ import { IncomingDamage } from './DamageFeedback.tsx'
 import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan } from './AccessCard.tsx'
-import { IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
+import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { ambushAsset, board, isCardPick, panelActions, targetSite } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
@@ -163,7 +163,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const labels = commandLabels(v, list, chosen, controls.board.editInstall, language)
-  const windowAction = !guide && !advice && !picker && opportunity?.source
+  const fullBreaks = !guide && !advice && !chosen && !selecting && controls.board.quick
+    ? [...menu.cards.keys()].filter(a => a.dynamic === 'auto-pump-and-break') : []
+  const windowAction = !guide && !advice && !picker && opportunity?.source &&
+    !fullBreaks.some(a => a.card === opportunity.source?.card) && opportunity.source
   const source = windowAction && menu.cards.get(windowAction)
   const windowTools = !guide && !advice && !picker && opportunity?.tools
   const reviewAtIce = chosen && priority && list.length > 0 && encountered?.rezzed && chosen.uid !== encountered.uid
@@ -349,9 +352,19 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             </div>
           )}
           {basicTurn && (
-            <strong className="clickCount">
-              {clicksLeft}
-            </strong>
+            <div className="turnTotals">
+              <strong title={t('Credits')}>{our.credits}₡</strong>
+              {v.side === 'runner' && <span title={t('{0} of {1} memory units used', { 0: our.memory ?? 0, 1: our.maxMemory ?? 0 })}>
+                <Icon name="memory" />{our.memory ?? 0}/{our.maxMemory ?? 0}
+              </span>}
+              <span title={t(v.side === 'runner' ? 'Grip' : 'HQ') + ' · ' + t('Limit') + ' ' + our.handSize}
+                data-over={our.hand.length > our.handSize || undefined}>
+                <Icon name="hand" />{our.hand.length}/{our.handSize}
+              </span>
+              <strong className="clickCount" title={clicksLeft} aria-label={clicksLeft}>
+                <Icon name="diamond" />{our.clicks}
+              </strong>
+            </div>
           )}
           {opponentMove && responses && (
             <button className="respondNow" {...keyboard.button('respond')} data-action="respond" title={respondHint} aria-description={respondHint}
@@ -448,6 +461,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {!picker && !chosen && !list.some(a => a.pickPurpose === 'fireSub') && !(cascade && !cascade.complete && cascade.ice.uid === encountered?.uid) && encountered?.subs?.map((sub, i) => <SubStatus key={i} sub={sub} index={i} />)}
         </div>}
         {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual} disabled={disabled} />}
+        {!!fullBreaks.length && <BreakOffers controls={controls.board} actions={fullBreaks} keyboard={keyboard} disabled={disabled} />}
         <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
           editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
         {source && windowAction && (
@@ -468,7 +482,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             ))}
           </div>
         )}
-        {pointer && !rez && !source && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {pointer && !rez && !source && !fullBreaks.length && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
           </p>

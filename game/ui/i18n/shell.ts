@@ -662,16 +662,6 @@ export const shell = messages({
     'Continua come {user}', '{user} として続行', '{user} 계정으로 계속', 'Kontynuuj jako {user}', 'Continuar como {user}',
     'Продолжить как {user}', '以 {user} 身份继续', '以 {user} 的身分繼續',
   ],
-  'Create an account here to keep your games, decks and campaign.': [
-    'Crea un compte per conservar les partides, les baralles i la campanya.',
-    'Erstelle hier ein Konto, um deine Partien, Decks und Kampagne zu behalten.',
-    'Crea aquí una cuenta para conservar tus partidas, mazos y campaña.',
-    'Créez un compte ici pour conserver vos parties, vos decks et votre campagne.',
-    'Crea un account qui per conservare partite, mazzi e campagna.', 'ここでアカウントを作成すると、対戦、デッキ、キャンペーンを引き継げます。',
-    '여기에서 계정을 만들면 게임, 덱, 캠페인을 유지할 수 있습니다.', 'Utwórz tu konto, aby zachować gry, talie i kampanię.',
-    'Crie uma conta aqui para manter suas partidas, baralhos e campanha.',
-    'Создайте аккаунт, чтобы сохранить партии, колоды и кампанию.', '在此创建账号以保留对局、牌组和战役进度。', '在此建立帳號以保留對局、牌組和戰役進度。',
-  ],
   'Signing in to an existing account opens that account’s saves.': [
     'Si entres en un compte existent, s’obriran les seves dades desades.',
     'Wenn du dich mit einem bestehenden Konto anmeldest, siehst du dessen Spielstände.',

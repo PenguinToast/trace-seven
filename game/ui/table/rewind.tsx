@@ -24,7 +24,7 @@ function amount(n: number, available?: boolean) {
 function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined, instant: boolean) {
   if (pending) return 'Chat stays. You both keep what you learned.'
   if (b.heist) return 'Draws, reveals, random results and Corp moves set the limit.'
-  if (!b.room) return 'The AI takes its turns automatically.'
+  if (!b.room) return
   if (b.winner) return 'Both players must agree.'
   if (!instant) return 'Ask to rewind past new information or an opponent’s move.'
   if (first) return 'Your opponent will see how far you rewound.'
@@ -112,12 +112,13 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         {keep ? translate(msg('Keep {0}', keep)) : t('Back to setup')}
       </strong>
     )
+  const warning = rewindNote(b, !!r, first, instant)
   const note = (
     <p className="rewindNote">
       {limit && <><Glyph name="lock" /> </>}
       {b.winner && t('Rewinding clears this result and reopens the match.') + ' '}
-      {t(rewindNote(b, !!r, first, instant))}
-      {' '}{t('Timing settings rewind too.')}
+      {warning && t(warning) + ' '}
+      {t('Timing settings rewind too.')}
     </p>
   )
 
