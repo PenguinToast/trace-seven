@@ -1,5 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import { randomUUID } from 'node:crypto'
+import { DatabaseError } from 'pg'
+import { annotateCommand, traceStep, traceSync } from './server/tracing.ts'
 import { WebSocket } from 'ws'
 import { servingRelease } from './server/releases.ts'
 import { heistEdition } from './heist/model.ts'
@@ -321,7 +323,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     if (!connection) {
       check(p.op === 'hello' && p.protocol === 1)
       operation = 'hello'
-      const player = await auth.hello(ws, req, p)
+      const player = await traceStep('ws.authorize', () => auth.hello(ws, req, p))
       if (!player) {
         outcome = 'rejected'
         return
@@ -346,10 +348,10 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       const connectionId = randomUUID()
       connections.set(ws, { connectionId, owner: player.owner, user: player.user, speed: playSpeed(p.playSpeed), speedSetAt: performance.now() })
       const role = player.user && await isAdmin(db, player.owner) ? 'admin' : 'player'
-      send(ws, { hello: version, release, heistEdition, connectionId, role })
+      traceSync('ws.reply', () => send(ws, { hello: version, release, heistEdition, connectionId, role }))
       if (player.user) await roomsChanged(ws)
       else await store.read(async () => {
-        if ((await auth.authorizedSockets([ws], db)).has(ws))
+        if ((await traceStep('ws.authorize', () => auth.authorizedSockets([ws], db))).has(ws))
           send(ws, { lobby: { games: await store.archive.lobbyGames(player.owner, true), rooms: [] } })
       })
       outcome = 'ok'
@@ -364,9 +366,9 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
     if (command.access === 'read') {
       const read = await store.read(async () => {
-        if (!(await auth.authorizedSockets([ws], db)).has(ws)) return
+        if (!(await traceStep('ws.authorize', () => auth.authorizedSockets([ws], db))).has(ws)) return
         if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
-        const result = await handleCommand(commands, command.op, p, connection)
+        const result = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
         if (result.lobbyChat) await sendLobbyChat([ws])
         const seated = result.spectatorRoom === undefined ? undefined : await sendSpectatorRoom([ws], result.spectatorRoom)
         return { reply: result, seated }
@@ -380,8 +382,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         await cluster.audience.update(connections.values(), seated)
       if (ws.readyState !== WebSocket.OPEN) return
       // Release the read transaction before compressing a completed replay.
-      const value = reply.gzipReplay ? await compressReplay(reply.gzipReplay) : reply.value ?? null
-      send(ws, { id: p.id, value: reply.bookmark === undefined ? value : { replay: value, bookmark: reply.bookmark } })
+      const value = reply.gzipReplay ? await traceStep('ws.compress', () => compressReplay(reply.gzipReplay!)) : reply.value ?? null
+      traceSync('ws.reply', () => send(ws, { id: p.id, value: reply.bookmark === undefined ? value : { replay: value, bookmark: reply.bookmark } }))
       outcome = 'ok'
       return
     }
@@ -389,16 +391,16 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
     // before the first transaction commits. Wait for its receipt under lock.
     const hash = digest(raw)
     const result = await store.write(async () => {
-      if (!await auth.authorize(ws, db)) return
+      if (!await traceStep('ws.authorize', () => auth.authorize(ws, db))) return
       if (command.admin) check(await adminAccess(ws, connection), 'Admin access required.')
-      const previous = await readReceipt(db, o, id)
+      const previous = await traceStep('db.receipt', () => readReceipt(db, o, id))
       if (previous) {
         check(previous.hash === hash, 'Request ID already used')
         const { guestMatch, ...response } = JSON.parse(previous.result)
         // Never replay a saved capability. Recheck ownership, expiration,
         // branch and revocation before confirming a retried link change.
         if (command.op === 'setReplayLink') {
-          const { value } = await handleCommand(commands, 'replayLink', p, connection)
+          const { value } = await traceStep('ws.dispatch', () => handleCommand(commands, 'replayLink', p, connection))
           check(response.value === digest(JSON.stringify(value)), linkChanged)
           return { response: { id, value } }
         }
@@ -417,7 +419,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         'Could not confirm the previous request. Check the table before trying again.')
       check(ws.readyState === WebSocket.OPEN, 'Seat disconnected')
       check(!publicOrigin || !command.lobby || refreshes(o), 'Too many table changes. Please wait.')
-      const reply = await handleCommand(commands, command.op, p, connection)
+      const reply = await traceStep('ws.dispatch', () => handleCommand(commands, command.op, p, connection))
       // Only new solo boards consume a guest slot. Retries have already
       // returned their receipt and reopening a puzzle returns only its ID.
       if (publicOrigin && !connection.user && reply.match &&
@@ -429,7 +431,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
         ? await store.get('matches', reply.value) : undefined)
       const saved = command.op === 'setReplayLink' ? { id, value: digest(JSON.stringify(response.value)) } : response
       const receipt = board?.guestExpiresAt ? { ...saved, guestMatch: board.id } : saved
-      await writeReceipt(db, o, id, hash, receipt)
+      await traceStep('db.receipt', () => writeReceipt(db, o, id, hash, receipt))
       await cluster.changed(db, reply)
       return { reply, response }
     }, ws)
@@ -438,15 +440,20 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string) {
       return
     }
     const { reply, response } = result
-    if (reply?.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room, reply.roomChat, reply.roomEvent)
-    if (reply?.lobbyChat) await lobbyChatChanged()
-    if (reply?.spectatorRoom) await spectatorRoomChanged(reply.spectatorRoom, reply.seatedOwner)
-    if (reply?.match) await publish(reply.match.id, reply)
-    send(ws, response)
+    annotateCommand({ write_result: reply ? 'committed' : 'replayed' })
+    if (reply) await traceStep('ws.publish', async () => {
+      if (reply.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room, reply.roomChat, reply.roomEvent)
+      if (reply.lobbyChat) await lobbyChatChanged()
+      if (reply.spectatorRoom) await spectatorRoomChanged(reply.spectatorRoom, reply.seatedOwner)
+      if (reply.match) await publish(reply.match.id, reply)
+    })
+    traceSync('ws.reply', () => send(ws, response))
     outcome = 'ok'
   } catch (e) {
     const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard || e instanceof InvalidPick
     outcome = invalid || (e instanceof SyntaxError && operation === 'invalid') ? 'rejected' : 'error'
+    annotateCommand({ error_type: invalid ? 'validation' : e instanceof SyntaxError ? 'syntax' :
+      e instanceof DatabaseError ? 'database' : 'internal' })
     if (!requestId) {
       ws.close(1008, 'Invalid request')
       return

@@ -21,7 +21,7 @@ import {
   restorePendingCaptions, storedMatch, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
-import { archiveStep, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
+import { archiveStep, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
 import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { historyPoint, matchHistory } from './history.ts'
@@ -31,6 +31,7 @@ import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, identifier, Invalid, roomUnavailable } from './validation.ts'
 import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
+import { annotateCommand, annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
 
@@ -52,7 +53,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   type Tables = { matches: Match; rooms: Room }
   async function get<T extends keyof Tables>(table: T, key: string): Promise<Tables[T]> {
     check(typeof key === 'string')
-    const { rows } = await db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [key])
+    const { rows } = await traceStep('db.get', () =>
+      db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing ? ' FOR UPDATE' : ''), [key]))
     check(rows[0], table === 'rooms' ? roomUnavailable : 'Table unavailable')
     const entry = JSON.parse(rows[0].data)
     if (table === 'matches') {
@@ -107,10 +109,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     return rows[0] && JSON.parse(rows[0].data)
   }
   async function save(m: Match) {
-    await db.query(
+    await traceStep('db.save', () => db.query(
       'INSERT INTO matches VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO UPDATE SET data=excluded.data',
       [m.id, m.seats.corp.owner, m.seats.runner.owner, JSON.stringify(storedMatch(m))],
-    )
+    ))
   }
   async function saveRoom(r: Room) {
     await db.query('INSERT INTO rooms VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET data=excluded.data', [
@@ -171,20 +173,20 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (game && !game.winner) checkPlayable(game)
     const previous = parent < 0 ? undefined :
       cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent, cached)
-    const { bytes, base } = archiveStep({ frame: f, menu: game?.menu(), build: version, caption },
-      fact, m.revision, previous, game)
+    const { bytes, base } = traceSync('game.encode', () =>
+      archiveStep({ frame: f, menu: game?.menu(), build: version, caption }, fact, m.revision, previous, game))
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
     if (!side || !f.reversible || m.winner) delete m.freeRewind
     else if (m.freeRewind?.by !== side) m.freeRewind = { by: side, to: parent }
     m.head = m.revision
-    await db.query('INSERT INTO steps(id,rev,parent,side,frame) VALUES ($1,$2,$3,$4,$5)', [
+    await traceStep('db.save', () => db.query('INSERT INTO steps(id,rev,parent,side,frame) VALUES ($1,$2,$3,$4,$5)', [
       m.id,
       m.head,
       parent,
       side || null,
       bytes,
-    ])
+    ]))
     heads.set(m, { rev: m.head, parent, side, frame: f, projected: true })
     await save(m)
     return base
@@ -213,7 +215,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   async function head(m: Match) {
     const cached = heads.get(m)
     if (cached?.rev === m.head) return cached
-    const { rows } = await db.query<Step>('SELECT rev,parent,side,frame FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
+    const { rows } = await queryArchive<Step>(db, 'SELECT rev,parent,side,frame FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
     const { rev, parent, side } = rows[0]
     if (!m.winner) {
       try {
@@ -245,9 +247,15 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     live.set(m.id, { head: m.head, branch: m.branch, recordingEpoch: m.recordingEpoch, game })
     if (live.size > 64) release(live.keys().next().value!)
   }
-  async function write<T>(apply: () => Promise<T>, ws?: WebSocket): Promise<T> {
+  const commit = () => db.query('COMMIT')
+  const rollback = () => db.query('ROLLBACK')
+  function write<T>(apply: () => Promise<T>, ws?: WebSocket) {
+    return traceStep('db.transaction', () => writeTransaction(apply, ws))
+  }
+  async function writeTransaction<T>(apply: () => Promise<T>, ws?: WebSocket): Promise<T> {
     await db.query('BEGIN')
     writing = true
+    let committing = false
     // A command can advance several decisions, then fail before its receipt
     // commits. Only the writing replica counts them, never a replay or resync.
     observations = gameplay ? [] : undefined
@@ -255,7 +263,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const result = await apply()
       // Logout or a claimed guest seat can invalidate a socket during a query.
       check(!ws || ws.readyState === ws.OPEN, 'Seat disconnected')
-      await db.query('COMMIT')
+      committing = true
+      await traceStep('db.commit', commit)
       if (gameplay && observations) {
         try {
           for (const observe of observations) observe(gameplay)
@@ -265,7 +274,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       }
       return result
     } catch (error) {
-      await db.query('ROLLBACK')
+      // A lost COMMIT acknowledgement leaves the actual outcome unknown.
+      if (ws) annotateCommand({ write_result: 'unknown' })
+      await traceStep('db.rollback', rollback)
+      if (ws && !committing) annotateCommand({ write_result: 'rolled_back' })
       if (changedEngine) release(changedEngine)
       throw error
     } finally {
@@ -274,16 +286,19 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       observations = undefined
     }
   }
-  async function read<T>(apply: () => Promise<T>): Promise<T> {
+  function read<T>(apply: () => Promise<T>) {
+    return traceStep('db.transaction', () => readTransaction(apply))
+  }
+  async function readTransaction<T>(apply: () => Promise<T>): Promise<T> {
     // A replay or log can need several queries while another node advances
     // the board. Read the match and all of its frames at one database snapshot.
     await db.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY')
     try {
       const result = await apply()
-      await db.query('COMMIT')
+      await traceStep('db.commit', commit)
       return result
     } catch (error) {
-      await db.query('ROLLBACK')
+      await traceStep('db.rollback', rollback)
       throw error
     }
   }
@@ -293,7 +308,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   async function recover(m: Match, head?: Step, cached?: { head: number; game: Game }) {
     const after = cached?.head ?? -1
     const through = head?.parent ?? m.head
-    const path = through <= after ? [] : (await db.query<Step>(`
+    const path = through <= after ? [] : (await queryArchive<Step>(db, `
       WITH RECURSIVE line AS (
         SELECT rev,parent FROM steps WHERE id=$1 AND rev=$2
         UNION ALL
@@ -319,7 +334,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!!m.spectators !== cached.game.spectators) return
     return cached
   }
-  async function restore(m: Match, head?: Step) {
+  function restore(m: Match, head?: Step) {
+    return traceStep('game.restore', () => restoreEngine(m, head))
+  }
+  async function restoreEngine(m: Match, head?: Step) {
     const started = performance.now()
     const cached = cachedEngine(m)
     let outcome: RestoreOutcome
@@ -346,10 +364,13 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       }
     } catch (error) {
       // A caller can still display a read-only recording after an Invalid.
-      gameplay?.restored(error instanceof Invalid ? 'invalid' : 'error', 0)
+      outcome = error instanceof Invalid ? 'invalid' : 'error'
+      gameplay?.restored(outcome, 0)
+      if (tracingActive()) annotateStep({ outcome })
       throw error
     }
     gameplay?.restored(outcome, performance.now() - started)
+    if (tracingActive()) annotateStep({ outcome })
     // Persist only when the move or accepted rewind commits.
     m.version = version
     cache(m, game)
@@ -582,7 +603,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       )
       if (m.pendingTiming) game.applyTiming(m.pendingTiming)
       const mode = game.playbackMode(s, key)
-      game.apply(s, key, plan)
+      traceSync('game.apply', () => game.apply(s, key, plan))
       const playbackMove = playedMove(privateBoard(before, s), key, plan, s, mode)
       const queued = m.nextAction
       const next = queued && before.window === 'response' && before.actions.some(a => a.key === key && a.kind === 'continue')
