@@ -8,12 +8,12 @@ type Unit = keyof typeof plurals
 // a different case, so translate those sentences with their own slots.
 const few = {
   pl: { deck: 'talie', issue: 'problemy', identity: 'tożsamości', choice: 'opcje' },
-  ru: { deck: 'колоды', issue: 'ошибки', identity: 'личности', choice: 'варианта' },
+  ru: { deck: 'колоды', issue: 'ошибки', identity: 'роли', choice: 'варианта' },
 }
 const counters = {
   ja: { card: '枚', deck: 'デッキ', issue: '件の問題', identity: '枚のID', choice: '通りの選択肢' },
-  'zh-Hans': { card: '张牌', deck: '副牌组', issue: '个问题', identity: '个身份', choice: '个选项' },
-  'zh-Hant': { card: '張牌', deck: '副牌組', issue: '個問題', identity: '個身分', choice: '個選項' },
+  'zh-Hans': { card: '张牌', deck: '副牌组', issue: '个问题', identity: '张特性牌', choice: '个选项' },
+  'zh-Hant': { card: '張牌', deck: '副牌組', issue: '個問題', identity: '張身分牌', choice: '個選項' },
 }
 
 // Standalone game amounts, shared by message slots and spoken symbols.
@@ -22,17 +22,17 @@ const amounts = {
   pl: {
     card: ['karta', 'karty', 'kart'],
     credit: ['kredyt', 'kredyty', 'kredytów'],
-    'stealth credit': ['kredyt ukrycia', 'kredyty ukrycia', 'kredytów ukrycia'],
+    'stealth credit': ['kredyt z niewykrywalnej karty', 'kredyty z niewykrywalnych kart', 'kredytów z niewykrywalnych kart'],
     'recurring credit': ['odnawialny kredyt', 'odnawialne kredyty', 'odnawialnych kredytów'],
     click: ['klik', 'kliki', 'klików'],
     'memory unit': ['jednostka pamięci', 'jednostki pamięci', 'jednostek pamięci'],
-    tag: ['tag', 'tagi', 'tagów'],
+    tag: ['znacznik namiaru', 'znaczniki namiaru', 'znaczników namiaru'],
     point: ['punkt', 'punkty', 'punktów'],
     'agenda point': ['punkt projektu', 'punkty projektu', 'punktów projektu'],
     counter: ['znacznik', 'znaczniki', 'znaczników'],
     'agenda counter': ['znacznik projektu', 'znaczniki projektu', 'znaczników projektu'],
     'advancement counter': ['znacznik rozwoju', 'znaczniki rozwoju', 'znaczników rozwoju'],
-    'power counter': ['znacznik mocy', 'znaczniki mocy', 'znaczników mocy'],
+    'power counter': ['znacznik reakcji', 'znaczniki reakcji', 'znaczników reakcji'],
     'virus counter': ['znacznik wirusa', 'znaczniki wirusa', 'znaczników wirusa'],
     'bad publicity counter': ['znacznik złej prasy', 'znaczniki złej prasy', 'znaczników złej prasy'],
   },

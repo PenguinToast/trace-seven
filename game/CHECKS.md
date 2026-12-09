@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Multilingual card and table terms · December 8, 2026
+
+See the [terminology audit](TERMINOLOGY.md) for per-language findings, source printings and limits. Each browser walkthrough below passed the 68 layouts above, including both engines, short landscape, the ten iPhone Duo sizes, folds, safe areas and mixed inputs.
+
+- **Piles, Field Guide and runs** · Checked all six accessible pile names and all three central server buttons in every language on every layout. Rotated with the inspector open, checked its title and hidden cards, and started a run on the indicated server. Across layouts and an extra desktop pass, opened 897 piles, ran 1,794 searches covering all 120 labels in each language, and started 69 runs.
+- **Puzzles and card details** · Switched through 13 languages to find Change of Address by localized title and inspect Unity over the hints. Checked the card, types, both lines of rules and return button. Rotated, consulted the decoder definition, closed the dialogs, ran HQ and returned to the filtered library. The final actions used one language per layout, with six additional visits for German, French and Polish.
+- **Action controls** · Removed a tag in Polish, purged counters in Japanese, installed Cleaver in German and rezzed Palisade in Italian. Toggled subroutines where offered, then broke all in German. Checked caption fit, rotation, keyboard and touch, emitted commands and resulting engine states in a table fixture.
+- **Lockdown** · Searched for the operation and its shorter alias in English and French. Played SYNC Rerouting in French and checked the badge and dock. The badge initially fell back to English before the pack loaded. After bundling the label, also tested with the French pack blocked at 1280×720 in both engines. The badge read Urgence. Other text that requires the pack can fall back to English.
+- **Opening lesson** · Rotated through all 13 languages, one per layout. Checked the full localized HQ prompt and bounds, ran and approached HQ, stole Offworld Office and completed the lesson.
+
+Browser coverage used emulation and representative positions. Physical devices were untested. The walkthroughs sampled card rulings, puzzles and lesson steps. The build, release history and language checks passed. All 2,547 tests passed with the real media directory and disposable PostgreSQL schemas.
+
 ## Raid results, equipment, discard piles and Simplified Chinese · December 8, 2026
 
 Each walkthrough passed all 68 emulated layouts, including short landscape, every iPhone Duo window, both hinge directions, safe areas and both mixed inputs. No physical devices were tested.

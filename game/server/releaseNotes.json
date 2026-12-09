@@ -161,5 +161,13 @@
       "Start with a run on HQ and try familiar moves on your own. Ask for a hint whenever you need one.",
       "Choose which parts of Tithe to break and see what each choice costs."
     ]
+  },
+  {
+    "id": "translated-table-and-card-terms",
+    "title": "Card terms across languages",
+    "changes": [
+      "The board, Field Guide and card details use more of the terms printed on your cards. The deck inspector now shows the local name of each deck.",
+      "In Spanish and Catalan, Pila is the Runner’s discard pile. The Runner’s deck is Montón in Spanish and Muntó in Catalan."
+    ]
   }
 ]
