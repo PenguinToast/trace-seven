@@ -5,7 +5,7 @@ import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import type { RoomInfo, Snapshot, LogPage } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { accountNodes } from './publicServer.ts'
-import { localServer, nextRevision, session, verifiedSignup, viewingClosed, type Peer } from './testServer.ts'
+import { localServer, nextRevision, session, viewingClosed, type Peer } from './testServer.ts'
 
 type Policy = { private: boolean; spectators?: boolean; publicSpectators?: boolean; fullInfo?: boolean; publicFullInfo?: boolean }
 const identities = { corp: decks['starter-corp'].identity, runner: decks['starter-runner'].identity }
@@ -363,17 +363,11 @@ test('a private full-information link authorizes each perspective of one match o
 })
 
 test('a spectator-only replica isolates per-socket views and honors revocation by either seat', { timeout: 45000 }, async t => {
-  const { left, right, a, db } = await accountNodes(t)
-  const register = async (username: string) => {
-    const r = await a('register', { ...await verifiedSignup(db, username), password: 'Northern test station' })
-    assert.equal(r.status, 200)
-    return r.cookie
-  }
-  const corp = await left.signed('corp_player', await register('corp_player'))
-  const runner = await left.signed('runner_player', await register('runner_player'))
-  const cookie = await register('observer')
-  const viewer = await right.signed('observer', cookie)
-  const coach = await right.signed('observer', cookie)
+  const { left, right } = await accountNodes(t)
+  const corp = await left.peer('corp_player')
+  const runner = await left.peer('runner_player')
+  const viewer = await right.peer('observer')
+  const coach = await right.signed('observer', viewer.cookie)
   const policy = { private: false, spectators: true, fullInfo: true }
   const room = await create(corp, runner, { private: false, fullInfo: true })
   await assert.rejects(corp.send('ready', { room, ready: true, spectators: true }), /full/i)

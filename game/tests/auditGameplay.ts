@@ -1,11 +1,14 @@
-// Loaded only in the isolated Node rules test workers during the build.
-// Audit the actual projections exercised by card/ruling tests, including
-// hidden information, generated costs and combinations of multiple effects.
+// Preloaded in each isolated Node test worker, including the build's rules checks.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { enableCompileCache } from 'node:module'
 import type { View } from '../types.ts'
 import type { Message } from '../engine/messages.ts'
 
+// Reuse compiled modules across workers. V8 coverage needs fresh bytecode.
+if (!process.env.NODE_V8_COVERAGE) enableCompileCache()
+
+// Audit real projections, including hidden information and generated costs.
 if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { Match } = await import('../engine.ts')
   const { checkPaymentClaims } = await import('./audit/paymentAudit.ts')

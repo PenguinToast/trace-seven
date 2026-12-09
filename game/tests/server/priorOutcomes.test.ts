@@ -5,7 +5,7 @@ import { packBoard } from '../../engine/playback.ts'
 import { decks } from '../../catalog.ts'
 import { planHeist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
-import { archiveStep, expandArchive, readStored, verifyPosition, type ArchiveBase } from '../../server/boardStorage.ts'
+import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, restorePosition } from '../../server/recording.ts'
 import type { Side } from '../../types.ts'
@@ -46,17 +46,15 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
     assert.equal(game.winner, undefined, 'premature win at revision ' + rev)
     const move = previous ? { kind: 'private' as const, actor: previous } : { kind: 'opening' as const }
     const frame = game.frame()
-    const { bytes } = archiveStep({ frame, menu: game.menu() }, move, rev, base, game)
-    const stored = readStored(bytes)
-    base = expandArchive(stored, rev, base)
-    verifyPosition(base, stored)
+    const { bytes, base: written } = archiveStep({ frame, menu: game.menu() }, move, rev, base, game)
+    base = expandArchive(readStored(bytes), rev, base)
     game = restorePosition(base, match)
     const menu = game.menu(), actor = game.actingSeat
     const index = createHash('sha256').update(seed + '/' + rev).digest().readUInt32BE() % menu.length
     // Compare the new links on every restored frame. Keep the historical
     // oracle unchanged by hashing exactly the fields release 183 published.
-    const restored = game.frame(false).omni!
-    assert.deepEqual(packBoard(restored), packBoard(frame.omni!), 'Cold restore at revision ' + rev)
+    const restored = game.project('omni')
+    assert.deepEqual(packBoard(restored), written.boards.omni, 'Cold restore at revision ' + rev)
     delete restored.receipts
     delete restored.boardReceipts
     delete restored.runner.memorySources

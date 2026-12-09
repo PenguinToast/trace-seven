@@ -16,7 +16,7 @@ test('Every permitted discard pair leaves a killer for Tithe, a fracter for Pali
       const breakers: string[] = []
       let rejected = false
       for (const step of runnerBreakers.steps) {
-        const v = g.project(g.project('runner').decision)
+        const v = g.project(g.actingSeat)
         const a = step.pick(v)
         assert.ok(a, step.title || v.phase)
         if (step.keep) {

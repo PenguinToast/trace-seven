@@ -37,6 +37,25 @@ All 341 server tests and 13 dashboard publisher tests passed. The OTLP tests cov
 
 All 100 panel queries ran against production Prometheus. A local Grafana 13.3.2 instance served the revised dashboards. Commands, Service health and Gameplay passed the 68 emulated Chromium and WebKit layouts above, including short landscape and all Duo sizes. Checks covered the release and operation filters, table sorting, legends, expandable rows and the new reconstruction panels. Three Chromium cases needed retries. At 812×320, scrolling the row header clear of Grafana's sticky navigation made the tap work. WebKit still reported Grafana's ResizeObserver warning. Long-term panels were checked separately in both engines with an aligned range. No physical devices were tested.
 
+## Test runtime · December 8, 2026
+
+Compared `4b1fbca5` with the same game code and the revised tests on a 14-core Mac. The table shows median wall time over three passing runs per version. Node 25.6.1 ran isolated files concurrently against local Bun servers and PostgreSQL. Bun 1.4.4 ran the three release suites with `--isolate`. These are local timings. Machine load varied substantially, especially for concurrent server tests.
+
+| Suite | Before | After | Passing cases after |
+| --- | ---: | ---: | ---: |
+| Node full suite | 52.66 s | 43.80 s | 2,510 |
+| Bun rules, Heist and AI | 10.10 s | 9.78 s | 1,761 |
+| Bun recovery | 10.74 s | 9.11 s | 131 |
+| Bun server subset | 2.00 s | 2.18 s | 34 |
+
+Node runs ranged from 46–78 s before and 36–65 s after. Median user plus system CPU time fell from 337 s to 259 s. The unchanged Bun server subset illustrates run-to-run variation. For repeat measurements, see [the profiling commands](README.md) and compare individual cases as well as file times.
+
+- **Worker startup.** With four workers, the same 135 engine and AI files took 13.2 s without Node’s compile cache, 10.6 s with an empty cache and 9.5 s on reuse. Workers still isolate mutations and run the projection audits. The UI tests reuse each translator within a file and still check every locale.
+- **Accounts and multiplayer.** Split the 18 account tests and 16 network tests by behavior. Combined public origin checks and used signed peers in place of nine unrelated password signups. Kept real credential checks, socket expiry and replica races. Restart and rewind tests exercise private choices before and after a handoff, including an old offer, an accepted break and a new branch. The playback test checks each database write and each seat’s recording. Its separate long history crosses both pagination limits.
+- **Recovery.** Kept all 580 frozen inputs, including 694 playable paths with 1,599 answers. Reuse the opening for the first answer and the board and checksum already produced on restore. The two Warehouse runs cover different failures. One forks from each of 167 historical positions. The other chains today’s writer and reader against the original choices and board digests.
+- **Search and Heist.** Both seats still compare sampled worlds and decisions after private swaps. Search uses one challenger and tests the five-of-six support boundary. Headquarters tests skip unrelated raids. The guard test checks all 1,440 deals and projects both seats for each of 240 distinct layouts. Median Bun file times fell from 808 to 408 ms for expert search and from 404 to 181 ms for Corp Heist.
+- **Separate checks.** The 26 s log audit checked 44,182 consecutive decisions in 176 games and all four perspectives. Keep it separate from the rule fixtures because receipts and privacy depend on the complete sequence. All 57 deployment and 13 monitoring tests passed. The slowest Python check exercised sparse Git checkout and revision verification.
+
 ## Test cleanup · December 8, 2026
 
 Reviewed the 289 TypeScript test files, 10 Python test files, recovery fixtures and standalone audits. Kept separate cases where changing the seat, timing, recording format or order of operations changes what a player can do or see. The build still requires a passing named test or a recorded exception for each ruling.
@@ -2618,7 +2637,7 @@ All 1,221 tests passed, along with TypeScript, the production build, eight Bun i
 
 ## Temporary guest games and sign-in
 
-All 1,220 application tests passed with disposable PostgreSQL schemas, alongside TypeScript, 473 campaign clip checks, the production build, 20 Bun integration checks and six deployment tests. [Guest retention](tests/server/guestRetention.test.ts) covers deadlines, cleanup and signup across replicas. [Account tests](tests/server/auth.test.ts) cover multiplayer privacy on older guest seats, signing out all devices and expired gateway sessions. The [public quota tests](tests/server/hosting.test.ts) passed five consecutive runs after removing an extra start that exhausted the request budget in an intermediate fixture.
+All 1,220 application tests passed with disposable PostgreSQL schemas, alongside TypeScript, 473 campaign clip checks, the production build, 20 Bun integration checks and six deployment tests. [Guest retention](tests/server/guestRetention.test.ts) covers deadlines, cleanup and signup across replicas. [Account tests](tests/server/accountAccess.test.ts) cover multiplayer privacy on older guest seats, signing out all devices and expired gateway sessions. The [public quota tests](tests/server/hosting.test.ts) passed five consecutive runs after removing an extra start that exhausted the request budget in an intermediate fixture.
 
 On a 390 × 844 Chromium viewport, started a guest skirmish and opened its history in a second tab. Created an account with a locally issued verification link, checked transfer of the game and card back, then resumed it. Also checked the desktop sign-in gate. Separate intercepted browser checks covered returning to an invite, spectator link and bug report. The initializer ran with separate owner and player logins in an isolated PostgreSQL 14 cluster, including checks for excess grants. No live Google, Cloudflare or mail service, production cluster or image rollout was verified.
 
@@ -2722,7 +2741,7 @@ Type checking, the campaign voice check, the build, all 1,138 application tests 
 
 Checked real multiplayer games in Chromium at 1440 × 900, 390 × 844, 568 × 320 and 320 × 568, with emulated touch on small screens. Checked both players’ consent, public and private links, switching seats, refreshing the selected perspective, following moves and revoking access. The [network checks](tests/server/spectating.test.ts) include a spectator on a separate server replica. The [recording checks](tests/server/spectatorProjection.test.ts) cover hidden cards, private logs and rewinds.
 
-Played both opening lessons through to a win on seven layouts. The [lesson checks](tests/server/network.test.ts) distinguish open hands from facedown ice, hidden cards in Archives and draw order. Guided play can resume after a restart or rewind. Free play closes the opponent’s hand.
+Played both opening lessons through to a win on seven layouts. The [lesson checks](tests/server/networkSolo.test.ts) distinguish open hands from facedown ice, hidden cards in Archives and draw order. Guided play can resume after a restart or rewind. Free play closes the opponent’s hand.
 
 Checked all seven new deck guides and selection in Skirmish, multiplayer and the workshop. See [sparring results](SPARRING.md) for 3,600 Architect games across 12 matchups, paired comparisons with the previous AI and [decision tests](tests/ai/advancedSparring.test.ts) for the plays the AI should find.
 
@@ -2742,7 +2761,7 @@ Checked the basic purge and Mavirus access choices in Chromium on desktop and th
 
 Played lesson 4 in Chromium with the game engine and simulated transport. Checked the desktop with one-click play on and off and six smaller layouts with emulated touch. Checked the printed regions on Carmen and hover and tap on the examples in the field guide. At 320 × 568 and 568 × 320 the advice and confirmation stay visible when scrolling to the second copy. In coached free play the same warning leaves confirmation enabled.
 
-Tried [all 21 discard pairs](tests/story/lessonBreakers.test.ts). The 19 pairs that keep a decoder and a killer all led to a win after breaking Tithe and Palisade. The [network test](tests/server/network.test.ts) verifies that a rejected pair leaves the lesson at the same step and a new selection can still win. [Coaching tests](tests/ui/discardAdvice.test.ts) check copies in the grip, heap, rig and stack and withhold advice for an incomplete list. [Course tests](tests/story/course.test.ts) distinguish existing progress from the new lesson. Build, type and voice checks and all 1,097 tests passed. Game rules and the replay fingerprint are unchanged.
+Tried [all 21 discard pairs](tests/story/lessonBreakers.test.ts). The 19 pairs that keep a decoder and a killer all led to a win after breaking Tithe and Palisade. The [network test](tests/server/networkSolo.test.ts) verifies that a rejected pair leaves the lesson at the same step and a new selection can still win. [Coaching tests](tests/ui/discardAdvice.test.ts) check copies in the grip, heap, rig and stack and withhold advice for an incomplete list. [Course tests](tests/story/course.test.ts) distinguish existing progress from the new lesson. Build, type and voice checks and all 1,097 tests passed. Game rules and the replay fingerprint are unchanged.
 
 ## Corp pile icons
 
@@ -3034,7 +3053,7 @@ In Chromium with isolated PostgreSQL games, opened both introductory lessons fro
 
 With default opponents and decks, simulated following Hint on every decision for seeds `fresh-campaign-0` through `fresh-campaign-119`. Chapters 1, 2 and 4 yielded 119, 117 and 117 wins respectively, including 111, 107 and 115 mission wins. Median rounds were 2, 4 and 2. The [campaign benchmark](story/benchmark.ts) with `campaign-independent 1` completed 640 matches across 32 routes and two player policies. These are automated playability checks. No first-time players took part.
 
-The [Corp hint regression](tests/ai/missionPolicy.test.ts) checks both the first and second turn of Offworld Office. A [save recovery test](tests/server/recording.test.ts) rebuilds private install timing from earlier inputs. [Network checks](tests/server/network.test.ts) resume a scripted campaign save and start a fresh independent rematch.
+The [Corp hint regression](tests/ai/missionPolicy.test.ts) checks both the first and second turn of Offworld Office. A [save recovery test](tests/server/recording.test.ts) rebuilds private install timing from earlier inputs. [Network checks](tests/server/networkSolo.test.ts) resume a scripted campaign save and start a fresh independent rematch.
 
 All 1,020 application tests, 92 isolated Bun AI and story tests, TypeScript, 462 voice checks and the build passed. Rules fingerprint `2-cf46c7322ecc4722`. The database and replay schemas are unchanged.
 

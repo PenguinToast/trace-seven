@@ -231,33 +231,39 @@ test('Each central reveals only its own briefing. Both reports describe the same
 test('A public agenda conceals its random outer guard and the Vault’s inner specialist until rez', () => {
   for (const { corp, division } of rivals) for (const job of ['warehouse', 'lab', 'relay', 'exchange', 'vault'] as const) {
     const h = { ...atRaid('swift', 1, 2, job), corp, division }
-    const guards = new Set<string>()
+    const finale = toHeadquarters(h)
+    const guards = new Set<string>(), layouts = new Set<string>()
     for (let n = 0; n < 24; n++) {
       const seed = 'public-guard/' + n
       const deal = heistDeal(h, seed)
-      const g = new Match(seed, deal.corp, deal.runner, { heist: h, setup: deal.setup })
-      const v = g.project('runner')
-      const prize = v.servers.find(s => s.id === 'remote1')!
-      assert.equal(prize.ice.length, job === 'vault' ? 2 : 1)
-      assert.ok(prize.ice.every(ice => !ice.id && !ice.rezzed))
-      const ice = g.project('corp').servers.find(s => s.id === 'remote1')!.ice
-      const outer = ice.at(-1)!.id!
+      assert.deepEqual(deal.corp.cards, heistDeal(finale, seed).corp.cards)
+      const remote = deal.setup.servers!.find(s => s.id === 'remote1')!
+      const ice = remote.ice!
+      const outer = ice.at(-1)!
       assert.ok(deal.corp.cards[outer] > 0)
       guards.add(outer)
       if (job === 'vault') {
-        assert.ok(cards[ice[0].id!].subtypes.includes(report(h, seed, ['rd']).dossier!.ice!))
+        assert.ok(cards[ice[0]].subtypes.includes(report(h, seed, ['rd']).dossier!.ice!))
         const remaining = { ...deal.corp.cards }
         for (const server of deal.setup.servers!) {
           for (const id of [...(server.ice ?? []), ...(server.root ?? [])]) assert.ok(--remaining[id] >= 0)
         }
       }
+      // Check every deal above, then exercise both seats once per distinct prize and guard layout.
+      const layout = JSON.stringify([remote, deal.setup.corp])
+      if (layouts.has(layout)) continue
+      layouts.add(layout)
+      const g = new Match(seed, deal.corp, deal.runner, { heist: h, setup: deal.setup })
+      const v = g.project('runner')
+      const prize = v.servers.find(s => s.id === 'remote1')!
+      assert.equal(prize.ice.length, job === 'vault' ? 2 : 1)
+      assert.ok(prize.ice.every(ice => !ice.id && !ice.rezzed))
+      assert.deepEqual(g.project('corp').servers.find(s => s.id === 'remote1')!.ice.map(p => p.id), ice)
       assert.equal(prize.root[0].id, v.heist?.systemTarget?.id)
       assert.equal(cards[prize.root[0].id!].type, 'agenda')
       assert.equal(v.corp.credits, 9)
       assert.equal(v.heist?.plan, undefined)
       assert.equal(v.heist?.ice, undefined)
-      const other = heistDeal(toHeadquarters(h), seed)
-      assert.deepEqual(deal.corp.cards, other.corp.cards)
     }
     assert.equal(guards.size, 3)
   }

@@ -3,7 +3,7 @@ import { once } from 'node:events'
 import { request } from 'node:http'
 import test from 'node:test'
 import { WebSocket } from 'ws'
-import { localServer, session, verifiedSignup } from './testServer.ts'
+import { localServer, session } from './testServer.ts'
 import { accountNodes, proxy as accountClient } from './publicServer.ts'
 
 const origin = 'https://table.example.org'
@@ -33,31 +33,14 @@ test('Guest starts on one network share a budget across pods, but existing games
   assert.notEqual(await second.send('rematch', { match: board }), board)
 })
 
-async function call(url: string, headers: Record<string, string>, body?: object) {
-  const req = request(url, { method: body ? 'POST' : 'GET', headers })
+async function call(url: string, headers: Record<string, string>) {
+  const req = request(url, { headers })
   const response = once(req, 'response')
-  req.end(body && JSON.stringify(body))
+  req.end()
   const [res] = await response
   res.resume()
   return { status: res.statusCode, headers: res.headers }
 }
-
-test('both transports require the configured public origin and TLS proxy', async (t) => {
-  const { url } = await localServer(t, { PUBLIC_ORIGIN: origin })
-  const health = url() + '/healthz'
-  assert.equal((await call(health, proxy)).status, 200)
-  for (const headers of [
-    { ...proxy, host: 'other.example.org' },
-    { ...proxy, 'x-forwarded-proto': 'http' },
-    { ...proxy, 'x-real-ip': '' },
-  ])
-    assert.equal((await call(health, headers)).status, 403)
-  for (const source of [undefined, 'https://other.example.org']) {
-    const ws = new WebSocket(url().replace('http:', 'ws:'), { headers: proxy, origin: source })
-    await assert.rejects(once(ws, 'open'), /403/)
-    ws.terminate()
-  }
-})
 
 test('established players can share a network and a game pod without filling handshake slots', { timeout: 30000 }, async t => {
   const { url } = await localServer(t, { PUBLIC_ORIGIN: origin })
@@ -119,9 +102,22 @@ test('unfinished handshakes release their slots when a browser leaves', async t 
   }
 })
 
-test('each public hostname serves its own browser and WebSocket origin', async (t) => {
+test('both transports require the TLS proxy and the origin of the requested public hostname', async (t) => {
   const alias = 'https://table.second.example'
   const { url } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_ORIGIN_ALIASES: alias })
+  const health = url() + '/healthz'
+  assert.equal((await call(health, proxy)).status, 200)
+  for (const headers of [
+    { ...proxy, host: 'other.example.org' },
+    { ...proxy, 'x-forwarded-proto': 'http' },
+    { ...proxy, 'x-real-ip': '' },
+  ])
+    assert.equal((await call(health, headers)).status, 403)
+  for (const source of [undefined, 'https://other.example.org']) {
+    const ws = new WebSocket(url().replace('http:', 'ws:'), { headers: proxy, origin: source })
+    await assert.rejects(once(ws, 'open'), /403/)
+    ws.terminate()
+  }
   for (const site of [origin, alias]) {
     const other = site === origin ? alias : origin
     const headers = { ...proxy, host: new URL(site).host }
@@ -140,7 +136,6 @@ test('each public hostname serves its own browser and WebSocket origin', async (
     const cross = new WebSocket(address, { headers, origin: other })
     await assert.rejects(once(cross, 'open'), /403/)
   }
-  assert.equal((await call(url() + '/healthz', { ...proxy, host: 'unlisted.example' })).status, 403)
 })
 
 test('local play accepts the loopback authority only and refuses proxy headers', async (t) => {
@@ -151,21 +146,10 @@ test('local play accepts the loopback authority only and refuses proxy headers',
   assert.equal((await call(health, { 'x-forwarded-proto': 'https' })).status, 403)
 })
 
-async function register(url: string, db: Parameters<typeof verifiedSignup>[0]) {
-  const created = await call(
-    url + '/api/register',
-    { ...proxy, origin, 'content-type': 'application/json' },
-    { ...await verifiedSignup(db, 'tester'), password: 'a table by the fire' },
-  )
-  assert.equal(created.status, 200)
-  return created.headers['set-cookie'][0].split(';')[0]
-}
-
 test('public table quotas follow an account and preserve valid receipts and open seats', async (t) => {
-  const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_REGISTRATION: '1' })
-  const cookie = await register(url(), db)
-  const a = await signed('tester', cookie)
-  const b = await signed('tester', cookie)
+  const { peer, signed, db } = await localServer(t, { PUBLIC_ORIGIN: origin })
+  const a = await peer('tester')
+  const b = await signed('tester', a.cookie)
   const table = { side: 'runner', format: 'starter' }
   const first = await a.send('room', table, 'first-room')
   for (let i = 0; i < 3; i++) await b.send('room', table)
@@ -178,8 +162,8 @@ test('public table quotas follow an account and preserve valid receipts and open
 })
 
 test('public players have 2,000 recording slots across both seats and regain slots at expiry', async t => {
-  const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: origin, PUBLIC_REGISTRATION: '1' })
-  const player = await signed('tester', await register(url(), db))
+  const { peer, db } = await localServer(t, { PUBLIC_ORIGIN: origin })
+  const player = await peer('tester')
   const start = () => player.send('solo', { side: 'corp', chapter: 4, level: 0 })
   const game = session(await start())
   await game.move(player, 'concede')
