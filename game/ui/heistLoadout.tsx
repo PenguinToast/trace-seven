@@ -295,16 +295,21 @@ function Editor({ h, additions, save, close }: { h: Heist; additions: string[]; 
   </Modal>
 }
 
-type OpeningGroup = { label: string; ids: string[] }
+type OpeningGroup = { label: string; ids: string[]; spares?: boolean }
 
 // Choosing a lead only changes the guaranteed draw. A new support may
 // replace a deck slot, so show the outgoing card before the player picks.
-function OpeningPicker({ h, lead, selected, groups, choose, fresh, reset, edit, installed = [] }: {
+function OpeningPicker({ h, lead, selected, groups, choose, fresh, reset, edit, installed = [], sparesFirst, closeSpares }: {
   h: Heist; lead?: boolean; selected: string; groups: OpeningGroup[]; choose: (id: string) => void
   fresh: string[]; reset?: boolean; edit?: () => void; installed?: string[]
+  sparesFirst?: boolean; closeSpares?: () => void
 }) {
   const { t, kitName } = useHeistText()
   const [open, show] = useState(false)
+  function close() {
+    show(false)
+    if (sparesFirst) closeSpares?.()
+  }
   const label = lead ? 'Lead card' : 'Support card'
   const source = lead ? t('Your signature stays {card}.', { card: kitName(h.signature) })
     : pinnedOpening(h) ? t('Both stay in hand on a redraw.') : ''
@@ -331,18 +336,19 @@ function OpeningPicker({ h, lead, selected, groups, choose, fresh, reset, edit, 
         </button>
       </div>}
     </div>
-    {open && <Modal wide label={heading} close={() => show(false)}>
+    {(open || sparesFirst) && <Modal wide label={heading} close={close}>
       <section className="openingMenu">
         <h2>{heading}</h2>
         <p>{t('Starts in hand with')} <b>{kitName(other)}</b>. {source}</p>
         {duplicate && <p>{t('A second copy of {kit} starts installed.', { kit: kitName(selected) })}</p>}
-        {groups.filter(group => group.ids.length).map(({ label, ids }) => <section className="openingPick" key={label}>
+        {(sparesFirst ? [...groups.filter(g => g.spares), ...groups.filter(g => !g.spares)] : groups)
+          .filter(group => group.ids.length).map(({ label, ids }) => <section className="openingPick" key={label}>
           <small>{label}</small>
           <div>{ids.map(id => {
             const breaker = breakerSlot(h, id)
             const note = [installed.includes(id) && t('Also installed'), fresh.includes(id) && t('New'), breaker && t(breakerLabel(h, id)), cards[id].cost + '₡'].filter(Boolean).join(' · ')
             return <HeistCard key={id} id={id} note={note} slot={lead ? 'lead' : 'support'}
-              tipKey={hints[id]} selected={selected === id} select={() => { choose(id); show(false) }} />
+              tipKey={hints[id]} selected={selected === id} select={() => { choose(id); close() }} />
           })}</div>
         </section>)}
       </section>
@@ -356,7 +362,10 @@ export function LeadPicker({ h, fresh, choose }: { h: Heist; fresh: boolean; cho
     groups={[{ label: t('Starting signature'), ids: [h.signature] }, { label: t('Raid loot'), ids: h.loot }]} />
 }
 
-export function Sideboard({ h, gains, reset, save }: { h: Heist; gains: ChoiceGain[]; reset: boolean; save: (list: string[]) => void }) {
+export function Sideboard({ h, gains, reset, save, sparesFirst, closeSpares }: {
+  h: Heist; gains: ChoiceGain[]; reset: boolean; save: (list: string[]) => void
+  sparesFirst: boolean; closeSpares: () => void
+}) {
   const { t, kitName } = useHeistText()
   const [open, show] = useState(false)
   const additions = gains.flatMap(g => g.cards)
@@ -370,9 +379,9 @@ export function Sideboard({ h, gains, reset, save }: { h: Heist; gains: ChoiceGa
     const groups = [
       { label: t('{card} kit', { card: kitName(h.signature) }), ids: [...new Set(presets(h).signature)] },
       ...h.loot.map(id => ({ label: t('From {card}', { card: kitName(id) }), ids: kitFor(h, id).support })),
-      { label: t('Icebreakers · Pay to install'), ids: spares.filter(id => available.includes(id) || id === pick) },
+      { spares: true, label: t('Icebreakers · Pay to install'), ids: spares.filter(id => available.includes(id) || id === pick) },
     ]
-    return <OpeningPicker h={h} selected={pick} groups={groups} fresh={additions} installed={installed}
+    return <OpeningPicker h={h} selected={pick} groups={groups} fresh={additions} installed={installed} sparesFirst={sparesFirst} closeSpares={closeSpares}
       choose={id => save(openerFor(h, id))} />
   }
   const { engine, title: name } = runnerFor(h)
@@ -381,10 +390,11 @@ export function Sideboard({ h, gains, reset, save }: { h: Heist; gains: ChoiceGa
   const groups = [
     { label: t('In your sideboard'), ids: [...new Set(list)] },
     { label: name + ' · ' + t('Replace one {card}', { card: kitName(pick) }), ids: personal ? [personal] : [] },
-    { label: t('Icebreakers') + ' · ' + t('Replace one {card}', { card: kitName(outgoing) }), ids: available.filter(id => !list.includes(id)) },
+    { spares: true, label: t('Icebreakers') + ' · ' + t('Replace one {card}', { card: kitName(outgoing) }), ids: available.filter(id => !list.includes(id)) },
   ]
   return <>
     <OpeningPicker h={h} selected={pick} groups={groups} fresh={additions} installed={installed} reset={reset} edit={() => show(true)}
+      sparesFirst={sparesFirst} closeSpares={closeSpares}
       choose={id => save(id === personal ? [id, ...list.slice(1)] : list.includes(id) ? startWith(list, id) : pinSpare(h, id))} />
     {open && <Editor h={h} additions={additions} save={save} close={() => show(false)} />}
   </>

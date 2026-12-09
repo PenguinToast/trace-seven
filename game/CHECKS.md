@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Phone click counters and Headquarters equipment · December 9, 2026
+
+- **Player panels** · Checked both seats across the 68 layouts above and at 354×604 in both browsers. Spent clicks and credits, rotated, opened hands and discard piles, expanded the panels, read tooltips and recovered a card with Buffer Drive. Checked hidden discards and switching between mouse and touch. All 1,452 measurements kept the diamonds on one line and clear of the neighboring controls.
+- **Crowded panels** · Checked five and six clicks, large hand and discard counts, and 88 credits plus 12 run credits across the same 68 layouts and two extra phone widths in both browsers. Four ordinary Runner diamonds measured about 10 pixels each at 354 pixels wide and 8 at 320. In the most crowded 320-pixel layout, individual diamonds shrank to about 4 pixels.
+- **Headquarters** · Opened the selection rule, inspected equipment and Mutual Favor, cancelled and confirmed swaps, and switched between breakers and tools. Opened and dismissed the spare picker, rotated with it open, packed and changed a spare, then checked the badges against the deck and starting Support. Checked separate copies of the same installed and carried breaker, an alternate breaker and an unpinned sideboard spare.
+
+First and repeat Heists passed all 68 layouts using staged saves. All 12 translations passed on every first-heist layout and at 320×568 and 568×320 in both browsers for repeat Heists. The Russian heading used 3 pixels of the right padding at 320 pixels in WebKit without clipping. One initial page load timed out in Chromium at 667×375. The full retry passed. Older Heist editions and physical devices were untested.
+
+The build, release history, language checks and all 2,547 game tests passed. Verified that the local server returned the built scripts, styles and all 12 language packs.
+
 ## Multilingual card and table terms · December 8, 2026
 
 See the [terminology audit](TERMINOLOGY.md) for per-language findings, source printings and limits. Each browser walkthrough below passed the 68 layouts above, including both engines, short landscape, the ten iPhone Duo sizes, folds, safe areas and mixed inputs.

@@ -114,15 +114,30 @@ function SabotageTip() {
   </section>
 }
 
-export function CardLink({ id, note }: { id: string; note?: string }) {
+const gearStates = {
+  installed: { label: 'Installed', icon: 'check' },
+  support: { label: 'Support', icon: 'hand' },
+  deck: { label: 'In deck', icon: 'deck' },
+  out: { label: 'Left out', icon: 'removed' },
+} as const
+export type GearState = keyof typeof gearStates
+
+function GearBadge({ state }: { state: GearState }) {
+  const { t } = useLanguage()
+  const { icon, label } = gearStates[state]
+  return <span className="gearState" data-state={state}><Glyph name={icon} />{t(label)}</span>
+}
+
+export function CardLink({ id, note, state }: { id: string; note?: string; state?: GearState }) {
   const { card: localize, t } = useLanguage()
   const [detail, show] = useState(false)
   const card = localize(cards[id])
   const art = useCardArt()(card.art)
   return <>
     <button className="heistLink" data-preview={art} aria-label={t('Inspect') + ' ' + card.title}
-      aria-haspopup="dialog" onClick={() => show(true)}>
+      aria-description={state && t(gearStates[state].label)} aria-haspopup="dialog" onClick={() => show(true)}>
       {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : kitTitle(card)}
+      {state && <GearBadge state={state} />}
     </button>
     {detail && <HeistDetails id={id} close={() => show(false)} />}
   </>
@@ -145,10 +160,10 @@ export function Kit({ id, h }: { id: string; h?: Heist }) {
   </>
 }
 
-export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, select, selected, unlock, preview, pending, h, slot }: {
+export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, select, selected, unlock, preview, pending, h, slot, states }: {
   id: string; note?: string; tipKey?: string; select?: () => void; selected?: boolean
   unlock?: string; preview?: boolean; pending?: boolean; h?: Heist
-  slot?: HeistSlot
+  slot?: HeistSlot; states?: GearState[]
 }) {
   const { card, t } = useLanguage()
   const [inspect, show] = useState(false)
@@ -164,15 +179,15 @@ export function HeistCard({ id, note, tipKey = tips[id] ?? kits[id]?.plan, selec
       else read()
     }}
       aria-label={select ? c.title : inspectLabel}
-      aria-description={[note, tip].filter(Boolean).join('. ')}
+      aria-description={[...(states ?? []).map(state => t(gearStates[state].label)), note, tip].filter(Boolean).join('. ')}
       aria-pressed={select && selected} aria-haspopup={select ? undefined : 'dialog'}>
       <span className="heistArt" style={{ backgroundImage: 'url(' + art + ')' }} />
       <span className="heistCaption">
         {note && <small>{note}</small>}
-        <strong>{kitTitle(c)}</strong>
+        <strong>{kitTitle(c)}{states?.map(state => <GearBadge key={state} state={state} />)}</strong>
         {!preview && tip && <span>{tip}</span>}
       </span>
-      {selected && <span className="heistChosen"><Glyph name="check" /></span>}
+      {selected && !states && <span className="heistChosen"><Glyph name="check" /></span>}
     </button>
     {select && <button className="heistRead" data-preview={art} aria-label={inspectLabel} aria-haspopup="dialog" onClick={read}>
       <Glyph name="info" />

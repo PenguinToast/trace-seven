@@ -188,19 +188,26 @@
   .pilot .seatStats { grid-area: 2 / 2; margin-left: 6px; }
   .pilot .seatStat.bare { min-height: 26px; padding: 0 4px; font-size: 15px; }
   .pilot .row { grid-row: 3; min-height: 25px; }
-  /* Leave room for run credits without sliding the hand toward the clicks. */
+  /* Keep the hand steady when run credits appear. On narrow mats share
+     the spare width with the diamonds and let extra clicks shrink to fit. */
   .table:not([data-intro-board]) .players:not([data-expanded]) .pilot > .row {
     display: grid;
     margin-right: var(--discard-width);
-    grid-template-columns: minmax(0, 1.3fr) max-content minmax(42px, 1fr);
+    grid-template-columns: minmax(min-content, 1.3fr) max-content minmax(42px, 1fr);
     .money { justify-self: start; }
     .money:has(.runSlot) { justify-self: stretch; flex-wrap: wrap; }
     .runSlot:has(.runPass) { min-width: 20px; }
     .seatHand { min-width: 42px; }
-    .clicks { justify-self: center; }
+    .clicks { min-width: 0; justify-content: center; }
+    .clickPips { min-width: 0; flex-wrap: nowrap; }
+    .clickSlot { min-width: 0; }
+    .clickSlot svg { max-width: 100%; }
     @container (max-width: 388px) {
-      grid-template-columns: minmax(0, 1fr) max-content 25px;
-      .clickPips { width: 24px; justify-content: center; }
+      grid-template-columns: minmax(min-content, 1fr) max-content minmax(0, 1.15fr);
+    }
+    @container (max-width: 330px) {
+      .money { font-size: 17px; }
+      .seatHand { padding-inline: 1px; }
     }
   }
   .table .players .pilot .money { font: 19px/21px cond; }

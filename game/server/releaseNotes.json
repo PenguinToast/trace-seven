@@ -169,5 +169,20 @@
       "The board, Field Guide and card details use more of the terms printed on your cards. The deck inspector now shows the local name of each deck.",
       "In Spanish and Catalan, Pila is the Runner’s discard pile. The Runner’s deck is Montón in Spanish and Muntó in Catalan."
     ]
+  },
+  {
+    "id": "mobile-click-row",
+    "title": "Clicks on narrow phones",
+    "changes": [
+      "The diamonds that show your clicks now stay in one row beside the discard pile button."
+    ]
+  },
+  {
+    "id": "heist-headquarters-equipment-icons",
+    "title": "Equipment for Headquarters",
+    "changes": [
+      "An icon on each equipment card shows whether it starts installed, goes in your deck or stays behind.",
+      "Use Pack spare to choose a breaker as your starting support card."
+    ]
   }
 ]

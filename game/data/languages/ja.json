@@ -10990,5 +10990,13 @@
   "Two defenses, one run": "1回のランで2枚のアイスを突破",
   "You got past a sentry and a barrier on the same run. Approach Archives to finish the lesson.": "同じランでセントリーとバリアを突破しました。アーカイブにアプローチしてレッスンを終えましょう。",
   "Retry this encounter": "このエンカウントをやり直す",
-  "Hands are private now. Choose which programs to keep and which ice effects to stop.": "ここからは相手の手札が見えません。どのプログラムを残し、アイスのどの効果を止めるか決めましょう。"
+  "Hands are private now. Choose which programs to keep and which ice effects to stop.": "ここからは相手の手札が見えません。どのプログラムを残し、アイスのどの効果を止めるか決めましょう。",
+  "Clicks on narrow phones": "画面の幅が狭いスマホでのクリック表示",
+  "The diamonds that show your clicks now stay in one row beside the discard pile button.": "クリック数を示すひし形が、捨て札を開くボタンの横に一列に並ぶようになりました。",
+  "Left out": "持ち込まない",
+  "Pack spare": "予備を選ぶ",
+  "Change spare": "予備を変更",
+  "Equipment for Headquarters": "本部戦の装備",
+  "An icon on each equipment card shows whether it starts installed, goes in your deck or stays behind.": "各装備カードのアイコンで、開始時にインストール済みのカード、デッキに入るカード、持ち込まないカードを見分けられます。",
+  "Use Pack spare to choose a breaker as your starting support card.": "「予備を選ぶ」で、初期サポートにするブレイカーを選べます。"
 }
