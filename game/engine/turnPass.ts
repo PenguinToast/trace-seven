@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { cards } from '../catalog.ts'
+import { stableJSON } from '../stableJSON.ts'
 import type { Side } from '../types.ts'
 import { sourcePiece, type Game, type Option } from './api.ts'
 import { pricedChoice } from './choices.ts'
@@ -20,7 +21,7 @@ const rootPrice = Math.max(...Object.values(cards)
 
 // This is a quote for the *first* paid opportunity, before refills, triggers
 // and the mandatory draw. Only the private game state stores the fingerprint.
-export function turnPassQuote(g: Game, side: Side, options: Option[], stackChanges: number) {
+export function turnPassQuote(g: Game, side: Side, options: Option[], stackChanges: number, stringify = stableJSON) {
   const decision = { side, phase: 'start-window', window: 'start-window' as const, options }
   const menu = options.flatMap(o => {
     // Score and rez can be absent from a legal menu for private reasons.
@@ -30,7 +31,7 @@ export function turnPassQuote(g: Game, side: Side, options: Option[], stackChang
     const d = p && def(p)
     const install = d?.responseInstall
     const choices = p && typeof install === 'function' ? install(g, p) : undefined
-    return [JSON.stringify([
+    return [stringify([
       pricedChoice(decision, o), p?.marks.used, p?.counters,
       p && d?.smartStop?.({ game: g, source: p, window: 'start-window', option: o }),
       choices?.targets.map(t => t.uid).sort(), !!choices?.costWaived,
@@ -57,7 +58,7 @@ export function turnPassQuote(g: Game, side: Side, options: Option[], stackChang
   // button that puts it on top of the stack still looks identical.
   const stackDraw = side === 'runner' && g.active === 'runner' &&
     active.some(p => def(p).readsStackAtTurnStart?.(g, p))
-  return createHash('sha256').update(JSON.stringify([
+  return createHash('sha256').update(stringify([
     g.active, side, menu, roots, threats, g[g.active].clicks, g.corp.points, g.runner.points,
     g.runner.tags, g.runner.core, g.runner.hand.length, !!g.runner.deck.length,
     stackDraw && [stackChanges, g.runner.discard.map(p => p.uid).sort()],

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { stableJSON } from '../stableJSON.ts'
 import type { View } from '../types.ts'
 import { choiceValue, sourcePiece, type Option, type Piece } from './api.ts'
 import { InvalidPick } from './groupPick.ts'
@@ -23,7 +24,7 @@ export class TurnOrder {
       const p = a[sourcePiece]!
       // The explanation affects whether to offer a review, never what
       // executes. A zone change resets marks even on the same copy.
-      const fingerprint = createHash('sha256').update(JSON.stringify([a[choiceValue], p.server, p.host?.uid, p.marks.face,
+      const fingerprint = createHash('sha256').update(stableJSON([a[choiceValue], p.server, p.host?.uid, p.marks.face,
         p.marks.derezzed, p.counters.advancement, a.triggerIncome, a.triggerMessage])).digest('base64url').slice(0, 22)
       this.initial.set(p.uid, { uid: p.uid, id: p.id, marks: p.marks, fingerprint })
     }

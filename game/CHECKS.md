@@ -268,6 +268,53 @@ Retired seven [historical Python walkthroughs](#historical-browser-checks). A di
 - Grafana 13.3.2 passed all 68 emulated layouts above with synthetic data, including short landscape phones, every Duo layout, folds, safe areas and mixed inputs. Checked panel bounds, legends, isolation and restoration by tap, mouse and keyboard, and WebKit rotation. Grafana emitted four ResizeObserver warnings. No physical device checks.
 - The build, static checks, 18 telemetry, schema and replica tests, release-note validation, five publisher tests and both dashboard validators passed. The restarted server on port 4310 returned a healthy response and served the built index. No production changes.
 
+## Split archive verification · December 9, 2026
+
+The [v4 prototype](REPLAY.md#split-verification-prototype) keeps the board and engine checksums in one frame. It verifies all recorded audiences before projection. The archive worker never inflates the private engine section of a v4 row. A new match defaults to v3. To compare both formats on identical tables, run from `game/` with Bun 1.4.4 and a local PostgreSQL test database.
+
+```sh
+for decks in 0 1; do
+  for format in 3 4; do
+    ARCHIVE_BENCH_WORLDS=$decks ./with-bun ./postgres run bun bench/archiveStorage.ts "$format" 32
+  done
+done
+```
+
+The [benchmark](bench/archiveStorage.ts) creates and drops its own schema. For v4 it converts the opening before playing. It times the locked match lookup, move and commit, excluding the AI choice and socket. It also measures the worker's read transaction, projection, response serialization and return to the main thread. Each cold read invalidates the caches. The repeat reopens the same recent page. Set `ARCHIVE_BENCH_SAMPLES=1` for raw timings.
+
+### Local results
+
+Both processes used the same updated engine and codec on top of `9337539a`. A coordinator alternated which format ran first, waiting for each operation to finish before starting the other. The second run reversed the fixture order. The table pools 64 read pairs per operation and fixture after two warmup rounds per run, and 440 or 840 paired move transactions. Arrows run from v3 to v4. Latency p95 uses nearest rank.
+
+| Decisions and operation | Median thread CPU, ms | Median latency, ms | p95 latency, ms |
+| --- | ---: | ---: | ---: |
+| 220, recent page | 16.25 → 13.37 | 18.16 → 15.38 | 22.80 → 22.86 |
+| 220, repeat page | 0.62 → 0.60 | 0.94 → 0.90 | 2.47 → 1.60 |
+| 220, full log | 35.83 → 30.65 | 39.56 → 33.75 | 54.27 → 41.09 |
+| 220, rewind picker | 29.91 → 24.77 | 32.57 → 27.25 | 41.46 → 34.53 |
+| 220, encoding only | 1.44 → 1.42 | 1.45 → 1.44 | 3.16 → 2.86 |
+| 220, move transaction | 2.59 → 2.58 | 3.20 → 3.14 | 7.71 → 7.32 |
+| 420, recent page | 22.90 → 16.76 | 25.61 → 18.96 | 34.35 → 24.83 |
+| 420, repeat page | 0.59 → 0.58 | 0.93 → 0.90 | 1.97 → 1.33 |
+| 420, full log | 72.30 → 56.38 | 79.83 → 61.61 | 99.88 → 80.33 |
+| 420, rewind picker | 59.49 → 44.83 | 65.19 → 48.24 | 87.67 → 60.34 |
+| 420, encoding only | 1.61 → 1.58 | 1.62 → 1.59 | 3.76 → 3.50 |
+| 420, move transaction | 2.74 → 2.72 | 3.30 → 3.27 | 6.48 → 6.74 |
+
+Full logs were faster in 122 of 128 pairs. All log and picker responses matched. Compressed frame payloads grew from 183,683 to 217,652 bytes (+18.5%) and from 320,221 to 380,380 bytes (+18.8%). The updated v3 codec also matched the original `9337539a` payload sizes and responses on both fixtures.
+
+In an earlier comparison with simultaneous requests and heavy host contention, v4 used 20–22% less CPU for full logs. Move p95 rose from 109 to 128 ms and from 101 to 117 ms. Among the slowest 5% of v4 moves the median share of elapsed time spent encoding was 5.4% and 2.9%. The quieter runs above show little change in write CPU and no consistent move p95 improvement.
+
+In-memory decoding, verification of v3 and conversion took 102–104 ms of thread CPU for 221 positions and 226–237 ms for 421. Each converted position passed a separate read-back check. The timings exclude that check, database writes and backup time.
+
+### Conversion checks
+
+An in-memory rehearsal converted 728 v3 positions from 482 [frozen release samples](tests/recovery/positions.br). All materialized states and boards matched. Each sample produced the same expected continuations and each position reproduced its original v3 digest on reversal. Compressed bytes rose from 1,639,951 to 1,925,045. The [fork and integrity tests](tests/server/splitPosition.test.ts) exercise retained forks, absent engines, unknown fields, swapped engine streams, wrong metadata and changed visibility. The [frozen sealed bid](tests/server/frozenPositions.test.ts) exercises payment and privacy after conversion.
+
+Read-only production counts at 13:32 PST found 1,467 matches and 125,138 retained v3 frames (106.8 MiB). All heads reached the opening. The 428 pinned positions were still on current branches. There were 4,358 pruned rows and 1,230 retained steps with nonconsecutive revisions. The longest line had 640 positions. These queries checked structure and sizes only. No production payloads were decoded or modified.
+
+All 2,564 Node tests and 50 focused Bun tests passed, including compatibility with queued clicks and saved passes. Early Bun runs under host contention exceeded the five-second timeout. The final run passed at the default timeout. The build, language and static checks and release-note validation passed. The restarted server on port 4310 returned matching assets and WebSocket version and rejected an unavailable table.
+
 ## Refreshing an open log after history · December 9, 2026
 
 Compared with `9164165b` using two Bun 1.4.4 servers and local PostgreSQL. On the same branch and seat, open the recent log 80 decisions behind the head, open the current rewind picker, then refresh the log at the head. All three response digests matched in 40 pairs per fixture. The refreshed log also matched a fresh read. The [playback test](tests/server/playback.test.ts) checks that neither an 80-step gap nor a three-step overlap rereads any frames already verified by the transcript.

@@ -3,6 +3,7 @@ import * as L from './logMessages.ts'
 /** Native generators run one obligation at a time. The named stages
  * registered below carry the game forward across decision boundaries. */
 import { createHash, createHmac } from 'node:crypto'
+import { stableJSON } from '../stableJSON.ts'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
 import { activePrint, cards, type Deck } from '../catalog.ts'
 import { registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
@@ -1663,11 +1664,11 @@ export class Match implements Game {
         side !== this.active || d.side !== side || d.window !== 'response' || d.priority !== 'first') return
     return this.clickActions(side, this.paid(side, 'response', false, false))
   }
-  private clickQuote(side: Side, o: Option) {
+  private clickQuote(side: Side, o: Option, stringify = stableJSON) {
     // The check includes the install quote, available hosts, targets and
     // discard count. Ignore labels and wire order across a server restart.
     const id = pricedChoice({ side, phase: 'action', options: [] }, o)
-    return createHash('sha256').update(JSON.stringify([
+    return createHash('sha256').update(stringify([
       id, o.serverInstall, o.runTargets, o.iceHosts, o.rigHosts, o.discardCount, o.replaces, o.installCost,
     ])).digest('base64url')
   }
@@ -1690,7 +1691,9 @@ export class Match implements Game {
     if (this.responsePlayed || this.winner || this.run || this.active !== side) return
     if (d.side !== side && d.window === 'response' && d.priority === 'last') return 'waiting'
     if (d.side !== side || d.phase !== 'action' || d.window || this.distinctAction) return
-    const matches = d.options.filter(o => this.clickQuote(side, o) === quote)
+    let matches = d.options.filter(o => this.clickQuote(side, o) === quote)
+    // Only an already queued click may carry a pre-sorting quote.
+    if (!matches.length) matches = d.options.filter(o => this.clickQuote(side, o, JSON.stringify) === quote)
     if (matches.length !== 1) return
     try {
       this.checkClickPlan(d, matches[0], plan)
@@ -1946,8 +1949,10 @@ export class Match implements Game {
     // A kept pass is never a second pass after anyone plays. A one-off
     // preparation or an explicit timing override also gets first refusal.
     const saved = window === 'start-window' && this.turnPasses?.[side]?.[this.active]
+    // Existing passes may still carry the original counter insertion order.
     const kept = saved && untouched && mode === 'smart' && !plan &&
-      saved === turnPassQuote(this, side, options, this.stackInfo.changes)
+      (saved === turnPassQuote(this, side, options, this.stackInfo.changes) ||
+       saved === turnPassQuote(this, side, options, this.stackInfo.changes, JSON.stringify))
     if (saved && !kept) delete this.turnPasses![side]![this.active]
     const afterOpponent = side === this.active && passes === 1
     const request = window === 'response' && this.responseRequest?.side === side ? this.responseRequest : undefined
