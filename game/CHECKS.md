@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Solid card actions, copy numbers and guided basic actions · December 8, 2026
+
+Ran separate walkthroughs for card actions, copy numbers, guided basic actions and the Field Guide across all 68 layouts above. These included both browsers, all iPhone Duo sizes, short landscape phones, hinges, safe areas and both mixed-input settings. Devices were emulated. WebKit used taps and mouse drags for touch layouts.
+
+- Played cards and opened choices from both hands, inspected and dragged cards, used Leech and broke ice with Propeller and Revolver. Checked the prices, menu arrows, keyboard shortcuts and individual counters. Checked when numbers appear on a stack with a single playable copy, while inspecting and paying from Cezve, ordering Daily Casts triggers and selecting a Leech.
+- Completed the scripted portions of all nine [lessons](tests/audit/lessonSequences.mjs) in Chromium at 390×844, 568×320 and 1440×900, with normal and reduced motion. The walkthrough now uses the current game API and checks that only the taught basic action is available. The course has eight basic action steps, all for the Runner, with no scripted purge.
+- Checked the highlighted control, balances, keyboard focus, clicks and lesson progression. In isolated matches in both browsers, reloaded a lesson, rotated, took over in Free play and drew a card. Removed both tags using a tap and U. Both click counters animated the first spend with the same duration and delay. Checked that the server recorded the costs and returned the next instruction.
+- Checked button and instruction fit for all eight steps in 13 languages at five sizes (520 cases). Long instructions can scroll above the buttons. Searched the updated Field Guide topics, opened definitions and checked the translated button names in 48 additional phone layouts.
+
+All 2,544 game tests passed. Release history, the language checks and the build passed. The restarted local server served the new JavaScript and CSS byte for byte.
+
 ## Tag and purge shortcuts and duplicate cards · December 8, 2026
 
 Ran separate walkthroughs for the shortcuts and the tighter Runner stacks in both seats across the 68 Chromium and WebKit layouts above. These included short landscape phones, every Duo size, both hinge orientations, safe areas and mixed input. All devices were emulated. WebKit used the mouse for drags and taps for touch controls.

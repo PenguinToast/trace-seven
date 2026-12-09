@@ -105,13 +105,21 @@
   --copy-label: 1;
 }
 .rig [data-rig-stack="strip"] .cardChip { opacity: var(--copy-label, 0); }
-.rig [data-rig-stack] .face:has(.activation) .rigCopy {
-  border-color: var(--c);
-  color: var(--c);
-}
-.rig [data-rig-stack] .face[data-action] .rigCopy {
-  color: #062124;
+/* Repeat the action's solid or outlined edge on a covered card. */
+.rig [data-rig-stack="strip"] .face:has(.activation)::before {
+  content: '';
+  position: absolute;
+  inset: 0 3px auto;
+  z-index: 4;
+  opacity: calc(1 - var(--copy-label, 0));
+  height: 4px;
   background: var(--c);
+  box-shadow: 0 1px 2px #051326;
+  pointer-events: none;
+}
+.rig [data-rig-stack="strip"] .face:has(.activation[data-menu])::before {
+  background: #102331;
+  box-shadow: inset 0 0 0 1px #9fb6bf, 0 1px 2px #051326;
 }
 .rig [data-rig-stack] .peek { top: 6px; }
 .table :is(.rig [data-rig-stack="strip"], .site[data-copy-strip] .roots) .face .cardChip {
@@ -135,8 +143,13 @@
   font-variant-numeric: tabular-nums;
   pointer-events: auto;
   box-shadow: 0 1px 3px #040e1980;
-  animation: copyNumberIn calc(145ms * var(--play-duration, 1.75)) ease-out;
+  visibility: hidden;
 }
 .rig .rigCopy { top: -9px; }
-@keyframes copyNumberIn { from { opacity: 0; } }
-.face:is([data-installing], [data-preparing]) .rigCopy { visibility: hidden; }
+/* Keep the hit areas fixed as input moves between copies. A tap never
+   leaves a hover tab behind. Linked actions already mark the target. */
+.arena[data-lift=hover] .rigStack:hover,
+.arena[data-lift=focus] .rigStack:has(:focus-visible),
+.rigStack:has([data-identify], .picked, [data-aimed-card], [data-located]) {
+  .face:not([data-installing], [data-preparing]) .rigCopy { visibility: visible; }
+}

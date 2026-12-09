@@ -4,6 +4,7 @@ import { StatGlyph } from '../cards/CardTokens.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { Icon } from '../icons.tsx'
 import type { basicOffers } from './basicOffers.ts'
+import { here } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import type { TableShortcuts } from './useTableShortcuts.ts'
 
@@ -56,7 +57,8 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
     }
     return (
       <button className="basicCell" data-kind={run ? undefined : kind} disabled={!a || disabled}
-        {...control(a)} {...keyboard.button(a && (kind === 'remove-tag' ? 'removeTag' : kind))}
+        {...control(a)} {...here(!!a && board.guide?.action === a.key)}
+        {...keyboard.button(a && (kind === 'remove-tag' ? 'removeTag' : kind))}
         title={description} aria-label={a ? text(labels(a).spoken) : description} aria-description={a ? description : undefined}
         onClick={a ? e => activate(e, a) : undefined}>
         <span className="basicValue" data-over={over || undefined}>{value}</span>
@@ -66,6 +68,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
   }
   const pool = text(own.credits + '₡') + (bonus ? ' + ' + t('Run credits') + ' ' + bonus : '')
   const hand = t(runner ? 'Grip' : 'HQ') + ' · ' + quantity(own.hand.length, 'card') + ' · ' + t('Limit') + ' ' + own.handSize
+  const drawCaption = draw ?? (board.taught && v.actions.find(a => a.kind === 'draw'))
   return (
     <div className={run ? 'basicActions runTotals' : 'basicActions'} data-side={v.side} data-totals={totalsOnly || undefined}
       onPointerOver={showHover} onPointerMove={showHover}>
@@ -80,7 +83,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
       <div className="basicPair" data-resource="hand">
         {cell('draw', draw, <>
           <Icon name="hand" />{own.hand.length}<small>/<span className="handLimit"><span>{own.handSize}</span></span></small>
-        </>, hand, draw ? labels(draw).label : t('Draw'), own.hand.length > own.handSize)}
+        </>, hand, drawCaption ? labels(drawCaption).label : t('Draw'), own.hand.length > own.handSize)}
       </div>
       <div className="basicPair" data-resource={runner ? 'tags' : 'virus'} data-collapsed={!showThird || undefined} inert={!showThird}>
         {showThird && (runner

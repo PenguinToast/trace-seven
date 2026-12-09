@@ -34,7 +34,7 @@ export const runnerTrace: Lesson = {
     )),
     spotlight('turn', runner(
       'Keep time to clear a tag',
-      'Each tag costs 1 click and 2 credits to clear. Run HQ now to leave 2 clicks. Look for +1 beside your credits. Spend it on this run or lose it.',
+      'Each tag costs 1 click and 2 credits to clear. Run HQ now to leave 2 clicks. The extra credit beside your balance expires when the run ends.',
       'run', undefined, 'hq',
     )),
     corp('rez', 'ping'),
@@ -61,7 +61,7 @@ export const runnerTrace: Lesson = {
     )),
     spotlight('tags', runner(
       'Clear the first tag',
-      'One tag came from Ping, the other from the agenda. Choose Remove a tag. You spend 1 click and 2 credits to clear just one.',
+      'One tag came from Ping, the other from the agenda. In the action panel, tap −1 tag. It costs 1 click and 2 credits.',
       'remove-tag',
     )),
     spotlight('tags', runner(
