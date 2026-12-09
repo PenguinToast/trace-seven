@@ -67,7 +67,7 @@ test('queue attribution and parentage survive long reads, backlog and overflow w
   assert.equal(new Set(spans.map(s => s.spanId)).size, spans.length)
   const roots = spans.filter(s => s.name === 'ws.command')
   const http = spans.find(s => s.name === 'http.request' && s.status?.code === 2)!
-  assert.deepEqual(attrs(http), { method: 'other', route: 'other', status_class: '5xx' })
+  assert.deepEqual(attrs(http), { method: 'other', route: 'other', operation: 'other', status_class: '5xx', status_code: '500' })
   assert.equal(roots.length, 3)
   assert.equal(roots[2].status?.code, 2)
   assert.equal(attrs(roots[0]).truncated, '1')
@@ -85,6 +85,47 @@ test('queue attribution and parentage survive long reads, backlog and overflow w
       assert.ok(parent && BigInt(parent.startTimeUnixNano) <= BigInt(span.startTimeUnixNano) &&
         BigInt(parent.endTimeUnixNano) >= BigInt(span.endTimeUnixNano))
     }
+  }
+})
+
+test('an aborted HTTP request freezes its own work while another account request completes', async t => {
+  let body = ''
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    body = String(init.body)
+    return Response.json({})
+  })
+  const telemetry = createTelemetry(env)
+  let release!: () => void
+  const gate = new Promise<void>(resolve => { release = resolve })
+  const aborted = telemetry.startHttp!('POST', '/api/login', performance.now())
+  const work = aborted.run(() => traceStep('db.transaction', () => traceStep('db.lock', async () => {
+    await gate
+    await traceStep('db.save', async () => {})
+    throw Error('private failure')
+  })))
+  const other = telemetry.startHttp!('GET', '/api/private-path', performance.now())
+  await other.run(() => traceStep('auth.gateway', async () => {}))
+  telemetry.http('POST', 'api', 0, 10, aborted)
+  telemetry.http('GET', 'api', 503, 8, other)
+  release()
+  await assert.rejects(work, /private failure/)
+  await telemetry.shutdown()
+  assert.doesNotMatch(body, /private|db.save/)
+  type Span = { name: string; traceId: string; spanId: string; parentSpanId?: string; endTimeUnixNano: string
+    attributes: { key: string; value: { stringValue?: string; intValue?: string } }[] }
+  const spans: Span[] = JSON.parse(body).resourceSpans[0].scopeSpans[0].spans
+  const [login, transaction, lock, unknown, gateway] = spans
+  const fields = (s: Span) => Object.fromEntries(s.attributes.map(a => [a.key, a.value.stringValue ?? a.value.intValue]))
+  assert.deepEqual(spans.map(s => s.name), ['http.request', 'db.transaction', 'db.lock', 'http.request', 'auth.gateway'])
+  assert.deepEqual(fields(login), { method: 'POST', route: 'api', operation: 'login', status_class: 'aborted' })
+  assert.equal(fields(unknown).operation, 'other')
+  assert.notEqual(login.traceId, unknown.traceId)
+  assert.equal(gateway.parentSpanId, unknown.spanId)
+  assert.equal(transaction.parentSpanId, login.spanId)
+  assert.equal(lock.parentSpanId, transaction.spanId)
+  for (const step of [transaction, lock]) {
+    assert.equal(step.endTimeUnixNano, login.endTimeUnixNano)
+    assert.equal(fields(step).incomplete, '1')
   }
 })
 

@@ -1,6 +1,7 @@
 import { createHash, createHmac } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { createRemoteJWKSet, customFetch, jwtVerify, SignJWT, type JWTPayload } from 'jose'
+import { annotateStep, traceStep } from '../tracing.ts'
 import { publicOrigins } from '../network.ts'
 import { secret } from './credentials.ts'
 import { emailAddress } from './email.ts'
@@ -31,6 +32,9 @@ function writeCookie(res: GoogleResponse, name: string, value: string, seconds: 
 }
 
 function redirect(res: GoogleResponse, destination: string) {
+  // OAuth failures and cancellations return the same redirect status as success.
+  if (destination.startsWith('/?signin='))
+    annotateStep({ outcome: destination === '/?signin=google' ? 'ok' : destination === '/?signin=google-cancelled' ? 'cancelled' : 'error' })
   res.statusCode = 303
   res.setHeader('Location', destination)
   res.setHeader('Cache-Control', 'no-store')
@@ -88,20 +92,24 @@ export function createGoogleOAuth(config: { origins?: readonly string[]; clientI
         if (!code || code.length > 2048 || query.getAll('code').length !== 1 || typeof flow.verifier !== 'string')
           return redirect(res, '/?signin=google-error')
         try {
-          const response = await request(tokenUrl, {
-            method: 'POST', redirect: 'error', signal: AbortSignal.timeout(6000),
-            body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: clientId,
-              client_secret: clientSecret, redirect_uri: redirectUri, code_verifier: flow.verifier }),
+          const verifier = flow.verifier
+          const tokens: unknown = await traceStep('auth.google_exchange', async () => {
+            const response = await request(tokenUrl, {
+              method: 'POST', redirect: 'error', signal: AbortSignal.timeout(6000),
+              body: new URLSearchParams({ grant_type: 'authorization_code', code, client_id: clientId,
+                client_secret: clientSecret, redirect_uri: redirectUri, code_verifier: verifier }),
+            })
+            if (!response.ok) return
+            return response.json()
           })
-          if (!response.ok) return redirect(res, '/?signin=google-error')
-          const tokens: unknown = await response.json()
           if (!tokens || typeof tokens !== 'object' || !('id_token' in tokens) ||
               typeof tokens.id_token !== 'string' || tokens.id_token.length > 16384)
             return redirect(res, '/?signin=google-error')
-          const { payload } = await jwtVerify(tokens.id_token, keys, {
+          const idToken = tokens.id_token
+          const { payload } = await traceStep('auth.google_verify', () => jwtVerify(idToken, keys, {
             algorithms: ['RS256'], issuer: ['https://accounts.google.com', 'accounts.google.com'], audience: clientId,
             requiredClaims: ['exp', 'iat', 'sub', 'nonce', 'email', 'email_verified'], maxTokenAge: '10m',
-          })
+          }))
           if (payload.aud !== clientId || (payload.azp !== undefined && payload.azp !== clientId) ||
               payload.nonce !== flow.nonce || typeof payload.sub !== 'string' || !/^[!-~]{1,255}$/.test(payload.sub) ||
               payload.email_verified !== true)
