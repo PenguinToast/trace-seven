@@ -215,7 +215,6 @@
   .heistGrid[data-fitting] .heistTitle { min-height: 26px; }
   .heistGrid[data-fitting] .heistTitle h2 { margin: 0; }
   .heistGrid[data-fitting] button.mobileGearIntel { min-height: 30px; padding-block: 4px; }
-  .heistGrid[data-fitting] .gearRule { font: 1rem/1.16 cond; margin-bottom: 0; }
   .heistGear .heistCaption { padding: 6px; }
   .heistGear .heistCaption > span { font: .96rem/1.15 cond; }
   .heistGrid[data-debrief] .heistChoices .heistArt { aspect-ratio: auto; height: 44px; }

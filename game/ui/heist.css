@@ -174,7 +174,40 @@
 .gearTools > small { grid-column: 1 / -1; }
 .heistGrid .heistTitle h2 { text-wrap: balance; }
 .heistGrid .heistTitle > strong { flex: none; }
-.heistGrid p.gearRule { color: #d4e6ee; margin: 4px 0 10px; }
+.heistGrid .srOnly { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.gearHeading .gearHelp { font: inherit; color: inherit; text-align: left; padding: 0; gap: 5px; }
+.gearHelp svg { width: 16px; color: var(--dim); }
+.gearOptions { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
+.gearOptions .packSpare {
+  min-height: 34px;
+  padding: 5px 10px;
+  color: var(--mint);
+  font: 1rem cond;
+  gap: 5px;
+}
+.heistGear .heistCaption strong {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.heistGrid .gearState {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #0c202e;
+  color: #9cddff;
+  font: .85rem/1.1 cond;
+  padding: 3px 6px;
+  border-radius: 4px;
+  max-width: 100%;
+}
+.gearState svg { width: 14px; height: 14px; }
+.gearState[data-state=installed] { background: var(--mint); color: #072a2b; }
+.gearState[data-state=out] { background: #3a3026; color: #ffda8e; }
 .heistReport { border-top: 1px solid var(--line); margin-top: 1em; }
 .heistReport[open] { padding-bottom: 10px; }
 .heistReport summary { cursor: pointer; color: var(--mint); font: 1.17rem/1.12 cond; padding-block: .7em; }
@@ -247,6 +280,7 @@
   .heistLane .heistCard:only-of-type .heistPick { flex-direction: row; }
   .heistLane .heistCard:only-of-type .heistArt { width: 26%; aspect-ratio: auto; }
   .heistLane .heistCard:only-of-type .heistCaption { padding-right: 38px; }
+  .heistLane .heistCard:only-of-type .heistCaption strong { padding-right: 6px; }
   .heistSignals > span { padding-inline: 7px; font-size: .82rem; }
   .heistSignals strong { font-size: 1.07rem; }
   .heistIntel + .heistTitle { flex-wrap: wrap; gap: 0; }

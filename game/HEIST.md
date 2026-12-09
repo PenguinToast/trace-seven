@@ -330,7 +330,9 @@ Each breaker group names the ice it breaks. The second slot can hold a different
 | K2CP Turbine | Give each of your non-AI breakers +2 strength. |
 | DreamNet | Draw a card on your first successful run each turn. |
 
-Your equipped breakers start installed. Other permanent breakers stay behind unless you pack one in **Support**. Mutual Favor stays behind after prep. Once you choose both cards, **Equipment** lists the raid cards missing from your Headquarters deck. For example, Zahya can equip Sang Kancil to start with it installed or pack it as her spare and pay to install it later.
+Tap **Install two cards for free** to check the selection rule. A check mark shows each free install. Once you pick both, **Left out** marks cards missing from your Headquarters deck, including Mutual Favor. **Pack spare** opens the Support picker with the available breakers first. The hand icon marks your starting **Support**. A spare in another sideboard slot shows **In deck**. If you also equip that breaker, the two badges represent two copies.
+
+For example, Zahya can equip Sang Kancil to start with it installed or pack it as her spare and pay to install it later.
 
 All Runners except Padma get one extra VRcation. Padma starts with **Coalescence** installed alongside her two picks. It uses 1 memory unit and starts with 2 power counters. Each counter is worth 2 credits during your turn.
 

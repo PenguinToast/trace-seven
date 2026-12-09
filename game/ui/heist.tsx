@@ -16,7 +16,7 @@ import {
   bank, recruited, supplyFor, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
   usesRoster, rules, signatures, souvenirs, totalKits, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
 } from '../heist/model.ts'
-import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, rigFor, runnerFor, spareBreakers, validGear, validSideboard } from '../heist/kits.ts'
+import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, rigFor, runnerFor, sideboardFor, spareBreakers, validGear, validSideboard } from '../heist/kits.ts'
 import { Debrief } from './heistDebrief.tsx'
 import { LootDraft } from './heistDraft.tsx'
 import { bossFor, archiveGuard, corpPlans, planFor } from '../heist/plans.ts'
@@ -28,7 +28,7 @@ import type { SessionFrame } from './Frame.tsx'
 import { InspectDeck, factions as factionNames } from './deckPicker.tsx'
 import { LeadPicker, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
-import { CardLink, Kit, HeistCard, goals, useHeistText, type HeistText } from './heistCards.tsx'
+import { CardLink, Kit, HeistCard, goals, useHeistText, type GearState, type HeistText } from './heistCards.tsx'
 import { chooseLender, contactIds, network, type Contact } from '../heist/contacts.ts'
 import { raidServer } from './table/raidGoals.ts'
 import { responseFor, finaleBudget } from '../heist/response.ts'
@@ -41,6 +41,7 @@ import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
 import { identityName, Modal, two } from './shared.tsx'
 import { LessonText } from './table/LessonText.tsx'
+import { Readout } from './table/Readout.tsx'
 import { RaidTrack, RaidBriefing, RaidResult } from './table/RaidBoard.tsx'
 import { ObjectiveRoute } from './table/ObjectiveRoute.tsx'
 import { raidRoute } from './table/objectiveProgress.ts'
@@ -406,29 +407,47 @@ function Refit({ h, choose }: { h: Heist; choose: (id: string) => void }) {
   </section>
 }
 
-function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; choose: (id: string) => void; intel: () => void }) {
+function Equipment({ h, pending, choose, intel, pack }: {
+  h: Heist; pending?: string; choose: (id: string) => void; intel: () => void; pack: () => void
+}) {
   const { t, kitName, list } = useHeistText()
   const gear = h.gear!
   const deck = validGear(gear, h) ? heistDeck(h).cards : undefined
   const omitted = deck && [...runnerFor(h).breakers, 'mutual_favor'].filter(id => !deck[id])
   const rig = rigFor(h)
+  const spares = spareBreakers(h)
+  const sideboard = usesRoster(h) ? sideboardFor(h) : []
+  const spare = sideboard.find(id => spares.includes(id))
   const options = equipmentFor(h)
   const tools = options.filter(id => !breakerSlot(h, id))
   const intelClass = h.dossier?.ice
-  const pick = (id: string) => <HeistCard key={id} id={id} selected={gear.includes(id)} pending={pending === id} select={() => choose(id)} />
+  const pick = (id: string) => {
+    const installed = gear.includes(id)
+    const states: GearState[] = []
+    if (installed) states.push('installed')
+    if (sideboard[0] === id) states.push('support')
+    else if (sideboard.includes(id) || (deck && deck[id] > Number(installed))) states.push('deck')
+    if (deck && !deck[id]) states.push('out')
+    return <HeistCard key={id} id={id} states={states} selected={installed} pending={pending === id} select={() => choose(id)} />
+  }
   const used = rig.reduce((total, id) => total + (cards[id].memory ?? 0), 0)
   return <section>
-    <div className="heistTitle">
-      <h2>{t('Install two cards for free')}</h2>
+    <div className="heistTitle gearHeading">
+      <h2><Readout className="bare gearHelp" label="Install two cards for free"
+        help="Two different breaker types, or one breaker and a tool.">
+        {t('Install two cards for free')} <Glyph name="info" />
+      </Readout></h2>
       <strong aria-live="polite"><Glyph name="memory" /> {4 - used} {t('MU free')}</strong>
     </div>
-    <p className="gearRule">{t('Two different breaker types, or one breaker and a tool.')}{' '}
-      {t('Equip the raid breakers you want to keep.')}
-      {!!spareBreakers(h).length && ' ' + t('You can pack one spare in {support}.', { support: t('Support') })}
-    </p>
-    {h.sites && <button className="bare mobileGearIntel" aria-haspopup="dialog" onClick={intel}>
-      {intelClass ? t(iceName(intelClass)) + ' · ' + t('11 of 15') : t('Main ice unknown')} {t('· Finale intel')} <Glyph name="arrow" />
-    </button>}
+    <div className="gearOptions">
+      {h.sites && <button className="bare mobileGearIntel" aria-haspopup="dialog" onClick={intel}>
+        {intelClass ? t(iceName(intelClass)) + ' · ' + t('11 of 15') : t('Main ice unknown')} {t('· Finale intel')} <Glyph name="arrow" />
+      </button>}
+      {!!spares.length && <button className="packSpare" aria-haspopup="dialog" disabled={!!pending}
+        onClick={e => { e.currentTarget.focus({ preventScroll: true }); pack() }}>
+        <Glyph name={spare ? 'swap' : 'plus'} />{t(spare ? 'Change spare' : 'Pack spare')}
+      </button>}
+    </div>
     {probeHost(h) && <p>{t('Ghost Probe · Patched onto')} {kitName(probeHost(h)!)} {t('while installed.')}</p>}
     {rig.includes('coalescence') && <CardLink id="coalescence" note={t('Already installed · 2 counters')} />}
     <div className="heistGear" role="group" aria-label={t("Equipment")}>
@@ -446,9 +465,11 @@ function Equipment({ h, pending, choose, intel }: { h: Heist; pending?: string; 
         {tools.map(pick)}
       </div>
     </div>
-    {!!omitted?.length && <p className="gearRule" role="status">{t('Left out of your Headquarters deck · {cards}', { cards: list(omitted.map(kitName)) })}</p>}
-    <div className="heistLinks gearFallbacks"><small>{t(opensWithBoomerang(h) ? 'Boomerang starts in hand' : 'Also in your deck')}</small>
+    <span className="srOnly" role="status">{!!omitted?.length && t('Left out of your Headquarters deck · {cards}', { cards: list(omitted.map(kitName)) })}</span>
+    <div className="heistLinks gearFallbacks">
+      {opensWithBoomerang(h) && <small>{t('Boomerang starts in hand')}</small>}
       {Object.entries(runnerFor(h).fallbacks).map(([id, n]) => <CardLink key={id} id={id} note={n + '×'} />)}
+      {omitted?.includes('mutual_favor') && <CardLink id="mutual_favor" state="out" />}
     </div>
     {!h.sites && <Opening h={h} />}
   </section>
@@ -486,6 +507,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const [gear, equip] = useState<string[]>([])
   const [selectingKit, pickKit] = useState(false)
   const [pending, replace] = useState<string>()
+  const [spareMenu, showSpares] = useState(false)
   const [preparing, prepare] = useState(false)
   const [scouting, showIntel] = useState(false)
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [preparing])
@@ -614,7 +636,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       intel={<Intel h={h} />} opening={<Opening h={h} />} /> : <div className="heistGrid" data-fitting={fitting || undefined} data-debrief={done || undefined}>
       {done ? <Debrief match={match} games={nav.games} before={c} after={banked}
         options={options} picked={picked} choose={chooseLoot} /> : fitting ? <>
-        <Equipment h={h} pending={pending} choose={chooseGear} intel={() => showIntel(true)} />
+        <Equipment h={h} pending={pending} choose={chooseGear} intel={() => showIntel(true)} pack={() => showSpares(true)} />
         <aside>
           <div className="heistTitle">
             <strong>{t('You')} {headquartersCredits(h)}₡{localLift(h) && ' (' + t('lift') + ' +' + freightCredits + ')'} {t('· Corp')} {finaleBudget(h)}₡ · {timedFinale(h) ? t('7 points by turn {n}', { n: finaleTurns }) : t('Play to 7')}</strong>
@@ -670,7 +692,8 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
 
     <footer className="heistActions" data-leads={canLead && !pending || undefined}>
       {canLead && !pending && <LeadPicker h={h} choose={setLead} fresh={!!previous && h.loot.length > previous.loot.length} />}
-      {editable && !pending && <Sideboard h={h} gains={gains} reset={!!sideboard && !usable} save={edit} />}
+      {editable && !pending && <Sideboard h={h} gains={gains} reset={!!sideboard && !usable} save={edit}
+        sparesFirst={spareMenu} closeSpares={() => showSpares(false)} />}
       {conn.heistProblem && <p role="status" className="heistProblem">{t(conn.heistProblem)}</p>}
       {pending ? <div className="heistReplace" role="group" aria-label={t("Replace equipment")}>
         <span aria-live="polite">{t('Swap in')} {kitName(pending)}</span>
