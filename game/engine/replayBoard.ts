@@ -90,7 +90,7 @@ const player = shape({
 const counterCost = opt(shape({ type: oneOf('power', 'virus'), count: ordinal }))
 const action = shape({
   quickAbility: opt(shape({ repeat: opt(v => v === true), spend: counterCost })),
-  counterBoost: counterCost, breakCounter: counterCost,
+  boostCredits: opt(count), counterBoost: counterCost, breakCounter: counterCost,
   key: text, kind: token, label: caption, labelMessage: opt(object), id: opt(card), card: opt(token), server: opt(token), target: opt(token),
   dynamic: opt(text), secondary: opt(bool), playWarning: opt(text), playWarningMessage: opt(object),
   emptyPurge: opt(bool), subIndex: opt(count), subEffect: opt(subEffect),

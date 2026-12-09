@@ -9,6 +9,8 @@ import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
 import { AccessCard, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan } from './AccessCard.tsx'
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
+import { quotedPayment, splitPrice } from './breakPayment.ts'
+import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
 import { ambushAsset, board, isCardPick, panelActions, targetSite } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
@@ -223,7 +225,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const left = incoming && a.pickPurpose === 'preventDamage' && typeof a.mode === 'number'
       ? incoming.amount - a.mode : undefined
     const description = a.trigger && orderDescription(a, actionFace(a), language)
-    const hint = a.kind === 'continue' ? passDescription
+    const payment = a.dynamic === 'auto-pump-and-break' && quotedPayment(a, 0)
+    const hint = payment ? text(translate(splitPrice(payment)))
+      : a.kind === 'continue' ? passDescription
       : left != null ? t('{0} incoming', { 0: left })
       : a.emptyPurge ? t('No virus counters to remove or purge abilities to trigger.')
       : a.access && a.poolAfter !== undefined ? t('Pool after payment, before other effects.')
@@ -267,6 +271,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <span>{richText(label)}<small data-risk={left > v.runner.hand.length || undefined}>{hint}</small></span>
         ) : row ? <EffectLabel label={label} row={row} /> : route ? (
           <span className="accessRoute"><b>{richText(route.title)}</b>{richText(route.detail)}</span>
+        ) : payment ? (
+          <span className="commandBreak">
+            {chosen ? <>{t('Break all')} · <TotalPrice payment={payment} /></> : richText(label)}
+            <span className="breakMath"><SplitPrice payment={payment} /></span>
+          </span>
         ) : richText(label)}
       </button>
     )

@@ -419,6 +419,7 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
       if (left <= max && left <= afford * breaks && money >= total) {
         const full = action('dynamic-ability', msg('Fully break {0}', cardName(ice)), p, quick)
         full.dynamic = 'auto-pump-and-break'
+        if (spend) full.boostCredits = spend
         if (!rule || total) priced(full, total)
         else full.creditCost = 0
         if (rule) {

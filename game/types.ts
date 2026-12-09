@@ -153,6 +153,8 @@ export type Action = {
   playWarning?: string
   playWarningMessage?: Message
   emptyPurge?: boolean
+  // The portion of a full break's creditCost spent raising strength.
+  boostCredits?: number
   counterBoost?: CounterCost
   breakCounter?: CounterCost
   breakQuote?: BreakQuote

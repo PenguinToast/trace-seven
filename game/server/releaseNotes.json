@@ -214,5 +214,12 @@
     "changes": [
       "You can now review match totals and credit pools on the result screen. After lessons, Second Shift chapters and Heist prep raids, expand Totals or Economy."
     ]
+  },
+  {
+    "id": "icebreaker-costs",
+    "title": "Icebreaker costs",
+    "changes": [
+      "Break all and replays now show how much you spend to raise strength and how much you spend to break subroutines."
+    ]
   }
 ]

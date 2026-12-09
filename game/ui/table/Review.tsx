@@ -11,7 +11,7 @@ import type { References } from './boardReferences.ts'
 import { LessonContent } from './LessonText.tsx'
 import { ShareReplay } from './ShareReplay.tsx'
 import { sideName } from '../playerName.ts'
-import { replayParts, replayMoves, ReplayMoves } from './ReplayMoves.tsx'
+import { replayParts, replayMoves, ReplayBreak, ReplayMoves } from './ReplayMoves.tsx'
 import type { ReplayFile } from './replayFile.ts'
 import { fetchReplay } from './replayExport.tsx'
 import { Perspectives } from './Perspectives.tsx'
@@ -234,6 +234,7 @@ export function ReviewControls({ b, online, review, log, references }: {
   const actor = move.actor && tr(sideName(move.actor))
   const header = actor ? group + ' · ' + actor : group
   const both = tape.perspective === 'omni'
+  const perspective = tape.perspective === 'omni' ? tr('Both sides') : tr('{0} view', { 0: tr(sideName(tape.perspective)) })
   const playbackLabel = playing ? tr('Pause') : language.phrase('Play', 'Play recording')
   return <div className="scrub" role="group" aria-label={tr("Match review")}>
     <div className="replayCaption">
@@ -247,7 +248,10 @@ export function ReviewControls({ b, online, review, log, references }: {
         showMoves(true)
       }}>{tr('Moves')} <Glyph name="chevron" /></button>
     </div>
-    <div className="replayMove" key={index} aria-live="polite"><LessonContent references={references}>{caption}</LessonContent></div>
+    <div className="replayMove" key={index} aria-live="polite">
+      {move.receipt ? <ReplayBreak receipt={move.receipt} references={references} /> :
+        <LessonContent references={references}>{caption}</LessonContent>}
+    </div>
     <div className="replayTrack">
       <div aria-hidden="true">
         <span style={{ width: 100 * index / (last || 1) + '%' }} />
@@ -274,10 +278,10 @@ export function ReviewControls({ b, online, review, log, references }: {
     </div>
     <div className="reviewTools">
       {result}
-      {solution ? <span /> : !replay ? <span title={tr(viewTitle)}>{both ? tr('Both sides') : tr(sideName(b.side) + ' view')}</span>
+      {solution ? <span /> : !replay ? <span title={tr(viewTitle)}>{perspective}</span>
         : canViewReplay(b, rival(b.side)) ? <Perspectives value={tape.perspective} bothSides={b.shared} disabled={!online || loading}
         choose={view => { play(false); replay(view) }} />
-        : <span title={b.heist ? tr('Prep replays keep the Corp’s defenses hidden.') : tr('Your opponent hasn’t shared their view.')}><Glyph name="lock" /> {tr(sideName(b.side) + ' view')}</span>}
+        : <span title={b.heist ? tr('Prep replays keep the Corp’s defenses hidden.') : tr('Your opponent hasn’t shared their view.')}><Glyph name="lock" /> {perspective}</span>}
       {both && <button title={tr("Flip board")} aria-label={tr("Flip board")} onClick={() => { seek(index); flip(rival(near)) }}><Glyph name="swap" /></button>}
       {events}
     </div>

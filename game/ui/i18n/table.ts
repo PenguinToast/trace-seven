@@ -13,6 +13,31 @@ export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> =
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Icebreaker costs': [
+    'Costos dels trencagels', 'Kosten von ICE-Brechern', 'Costes de los rompehielos', 'Coûts des brise-glace',
+    'Costi degli icebreaker', 'アイスブレイカーのコスト', '아이스브레이커 비용', 'Koszty lodołamaczy', 'Custos dos quebra-gelos',
+    'Затраты на ледорубы', '破解器费用', '破解器費用',
+  ],
+  'Break all and replays now show how much you spend to raise strength and how much you spend to break subroutines.': [
+    '«Trenca-les totes» i les repeticions ara mostren per separat el cost d’augmentar la força i el de trencar subrutines.',
+    '„Alle ausschalten“ und Aufzeichnungen zeigen jetzt getrennt, was das Erhöhen der Stärke und das Ausschalten der Subroutinen kosten.',
+    '«Romper todas» y las repeticiones ahora muestran por separado el coste de aumentar la fuerza y el de romper subrutinas.',
+    '« Tout neutraliser » et les replays affichent désormais séparément le coût pour augmenter la force et celui pour neutraliser les routines.',
+    '«Infrangi tutte» e i replay ora mostrano separatamente il costo per aumentare la forza e quello per infrangere le subroutine.',
+    '「すべてブレイク」とリプレイで、強度を上げるコストとサブルーチンをブレイクするコストが別々に表示されます。',
+    '이제 ‘모두 깨기’ 버튼과 리플레이에서 힘을 올리는 비용과 서브루틴을 깨는 비용을 따로 볼 수 있습니다.',
+    'Przycisk „Złam wszystkie” i powtórki pokazują teraz osobno koszt zwiększenia siły i koszt łamania poleceń.',
+    'O botão “Quebrar todas” e os replays agora mostram separadamente o custo de aumentar a força e o de quebrar sub-rotinas.',
+    'На кнопке «Сломать все» и в повторах теперь отдельно указаны затраты на повышение силы и на слом подпрограмм.',
+    '“全部破解”按钮和回放现在分别显示提升强度和破解子进程的费用。',
+    '「全部破解」按鈕和重播現在分別顯示提升強度和破解子進程的費用。',
+  ],
+  '{0} boost + {1} break': [
+    'Força {0} + trencar {1}', 'Stärke {0} + Ausschalten {1}', 'Fuerza {0} + romper {1}',
+    'Force {0} + neutraliser {1}', 'Forza {0} + infrangere {1}', '強度上昇{0}＋ブレイク{1}',
+    '힘 증가 {0} + 깨기 {1}', 'Siła {0} + złamanie {1}', 'Força {0} + quebrar {1}',
+    'Усиление {0} + слом {1}', '提升强度{0}＋破解{1}', '提升強度{0}＋破解{1}',
+  ],
   HQ: ['SC','HQ','SC','QG','QG','HQ','HQ','KG','QG','HQ','总部','總部'],
   'R&D': ['R+D','F&E','I+D','R&D','R&S','R&D','R&D','DBR','P&D','R&D','研发中心','研發中心'],
   Archives: ['Arxius','Archiv','Archivos','Archives','Archivi','アーカイブ','기록보관소','Archiwum','Arquivos','Архивы','档案库','檔案庫'],
