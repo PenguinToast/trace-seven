@@ -114,5 +114,13 @@
       "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.",
       "Use the arrow keys to move between basic actions."
     ]
+  },
+  {
+    "id": "shortcuts-and-compact-stacks",
+    "title": "New shortcuts and smaller stacks",
+    "changes": [
+      "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.",
+      "Stacked copies of the same installed card take up less space."
+    ]
   }
 ]

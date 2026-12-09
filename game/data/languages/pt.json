@@ -10895,5 +10895,8 @@
   "Basic action controls": "Controles das ações básicas",
   "See why you can’t draw, remove a tag or purge.": "Veja por que você não pode comprar uma carta, remover uma marca ou expurgar vírus.",
   "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Toque em Ganhe e Comprar em rápida sucessão. Tocar duas vezes na última marca não faz você comprar uma carta.",
-  "Use the arrow keys to move between basic actions.": "Use as setas do teclado para navegar entre as ações básicas."
+  "Use the arrow keys to move between basic actions.": "Use as setas do teclado para navegar entre as ações básicas.",
+  "New shortcuts and smaller stacks": "Novos atalhos e pilhas mais compactas",
+  "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.": "Pressione U para remover uma marca ou P para expurgar os marcadores de vírus. Você pode alterar as duas teclas em Atalhos do teclado.",
+  "Stacked copies of the same installed card take up less space.": "As cópias empilhadas de uma mesma carta instalada ocupam menos espaço."
 }

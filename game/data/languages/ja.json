@@ -10912,5 +10912,8 @@
   "Basic action controls": "基本アクションの操作",
   "See why you can’t draw, remove a tag or purge.": "ドロー、タグの除去、ウイルスのパージができない理由を確認できます。",
   "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "クレジットの獲得とドローを続けてタップできます。最後のタグをダブルタップしてもカードを引きません。",
-  "Use the arrow keys to move between basic actions.": "矢印キーで基本アクションの間を移動できます。"
+  "Use the arrow keys to move between basic actions.": "矢印キーで基本アクションの間を移動できます。",
+  "New shortcuts and smaller stacks": "新しいショートカットとコンパクトな重ね表示",
+  "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.": "Uでタグを1個取り除き、Pでウイルスカウンターをパージします。どちらのキーも「キーボードショートカット」で変更できます。",
+  "Stacked copies of the same installed card take up less space.": "インストールした同じカードを重ねて表示するときのスペースが小さくなりました。"
 }

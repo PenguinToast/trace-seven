@@ -10873,5 +10873,8 @@
   "Basic action controls": "Steuerung der Basisaktionen",
   "See why you can’t draw, remove a tag or purge.": "Sieh nach, warum du keine Karte ziehen, keine Markierung entfernen oder keine Viren bereinigen kannst.",
   "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Du kannst schnell hintereinander einen Credit nehmen und eine Karte ziehen. Doppeltes Tippen auf die letzte Markierung zieht keine Karte.",
-  "Use the arrow keys to move between basic actions.": "Wechsle mit den Pfeiltasten zwischen den Basisaktionen."
+  "Use the arrow keys to move between basic actions.": "Wechsle mit den Pfeiltasten zwischen den Basisaktionen.",
+  "New shortcuts and smaller stacks": "Neue Tastenkürzel und kompaktere Stapel",
+  "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.": "Drücke U, um eine Markierung zu entfernen, oder P, um Virusmarker zu löschen. Unter „Tastenkürzel“ kannst du beide Tasten ändern.",
+  "Stacked copies of the same installed card take up less space.": "Gestapelte Exemplare derselben installierten Karte brauchen weniger Platz."
 }

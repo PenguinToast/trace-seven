@@ -62,9 +62,11 @@ test('Rebinding offers a swap only when both keys stay unambiguous in both scope
 })
 
 test('New shortcuts yield to saved keys without displacing swaps or resurrecting cleared bindings', () => {
-  const saved = { credit: 'Q', draw: 'Shift+W', log: '', hold: 'H', pass: 'P', end: 'E', jack: 'J', board: 'A', actions: 'B' }
+  const saved = { credit: 'Q', draw: 'Shift+W', log: '', hold: 'H', pass: 'P', end: 'E', jack: 'U', board: 'A', actions: 'B' }
   const keys = readBindings(saved)
-  assert.deepEqual(keys, { ...shortcutDefaults, ...saved, prepare: '', approachPass: '' })
+  assert.deepEqual(keys, { ...shortcutDefaults, ...saved, prepare: '', approachPass: '', purge: '', removeTag: '' })
+  assert.equal(shortcutForKey(keys, 'P', false), 'pass')
+  assert.equal(shortcutForKey(keys, 'U', false), 'jack')
   assert.equal(shortcutForKey(keys, 'Q', false), 'credit')
   assert.equal(shortcutForKey(keys, 'Shift+W', false), 'draw')
   assert.deepEqual(readBindings(keys), keys)

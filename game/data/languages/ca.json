@@ -10878,5 +10878,8 @@
   "Basic action controls": "Controls de les accions bàsiques",
   "See why you can’t draw, remove a tag or purge.": "Consulta per què no pots robar, treure una marca o fer una purga.",
   "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Toca Guanya i Roba un darrere l’altre. Si toques dues vegades l’última marca, no robaràs cap carta.",
-  "Use the arrow keys to move between basic actions.": "Fes servir les tecles de fletxa per passar d’una acció bàsica a una altra."
+  "Use the arrow keys to move between basic actions.": "Fes servir les tecles de fletxa per passar d’una acció bàsica a una altra.",
+  "New shortcuts and smaller stacks": "Dreceres noves i piles més compactes",
+  "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.": "Prem U per treure una marca o P per purgar les fitxes de virus. Pots canviar totes dues tecles a Dreceres de teclat.",
+  "Stacked copies of the same installed card take up less space.": "Les còpies apilades d’una mateixa carta instal·lada ocupen menys espai."
 }

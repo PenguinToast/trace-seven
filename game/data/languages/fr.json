@@ -10878,5 +10878,8 @@
   "Basic action controls": "Commandes des actions de base",
   "See why you can’t draw, remove a tag or purge.": "Voyez pourquoi vous ne pouvez pas piocher, retirer un tag ou purger les virus.",
   "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Touchez Gagner puis Piocher sans attendre. Toucher deux fois le dernier tag ne fait pas piocher de carte.",
-  "Use the arrow keys to move between basic actions.": "Passez d’une action de base à l’autre avec les touches fléchées."
+  "Use the arrow keys to move between basic actions.": "Passez d’une action de base à l’autre avec les touches fléchées.",
+  "New shortcuts and smaller stacks": "Nouveaux raccourcis et piles plus compactes",
+  "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.": "Appuyez sur U pour retirer un tag ou sur P pour purger les pions Virus. Modifiez ces touches dans Raccourcis clavier.",
+  "Stacked copies of the same installed card take up less space.": "Les exemplaires empilés d’une même carte installée prennent moins de place."
 }

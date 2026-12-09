@@ -10931,5 +10931,8 @@
   "Basic action controls": "基本行动操作",
   "See why you can’t draw, remove a tag or purge.": "查看无法抽牌、移除锁定标记或清除病毒的原因。",
   "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "可以连续轻点获得信用点和抽牌。双击最后一枚锁定标记不会抽牌。",
-  "Use the arrow keys to move between basic actions.": "使用方向键在基本行动之间切换。"
+  "Use the arrow keys to move between basic actions.": "使用方向键在基本行动之间切换。",
+  "New shortcuts and smaller stacks": "新增快捷键，叠放更紧凑",
+  "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.": "按 U 移除1枚锁定标记，按 P 清除病毒指示物。可在“键盘快捷键”中更改这两个按键。",
+  "Stacked copies of the same installed card take up less space.": "已安装的同名卡牌叠放时占用的空间更小。"
 }

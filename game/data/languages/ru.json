@@ -10921,5 +10921,8 @@
   "Basic action controls": "Управление базовыми действиями",
   "See why you can’t draw, remove a tag or purge.": "Узнайте, почему нельзя взять карту, снять метку или провести очистку.",
   "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "Можно получить кредит и сразу же взять карту. Двойное нажатие на последнюю метку не приводит к взятию карты.",
-  "Use the arrow keys to move between basic actions.": "Переходите между базовыми действиями с помощью клавиш со стрелками."
+  "Use the arrow keys to move between basic actions.": "Переходите между базовыми действиями с помощью клавиш со стрелками.",
+  "New shortcuts and smaller stacks": "Новые сочетания клавиш и компактные стопки",
+  "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.": "Нажмите U, чтобы снять метку, или P, чтобы очистить жетоны вируса. Обе клавиши можно изменить в разделе «Горячие клавиши».",
+  "Stacked copies of the same installed card take up less space.": "Сложенные в стопку копии одной и той же установленной карты занимают меньше места."
 }

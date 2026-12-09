@@ -56,7 +56,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
     }
     return (
       <button className="basicCell" data-kind={run ? undefined : kind} disabled={!a || disabled}
-        {...control(a)} {...keyboard.button(a && (kind === 'credit' || kind === 'draw') ? kind : undefined)}
+        {...control(a)} {...keyboard.button(a && (kind === 'remove-tag' ? 'removeTag' : kind))}
         title={description} aria-label={a ? text(labels(a).spoken) : description} aria-description={a ? description : undefined}
         onClick={a ? e => activate(e, a) : undefined}>
         <span className="basicValue" data-over={over || undefined}>{value}</span>

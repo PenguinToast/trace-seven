@@ -9,6 +9,8 @@ const additional = {
   subs: 'S',
   break: 'F',
   fire: 'Shift+S',
+  removeTag: 'U',
+  purge: 'P',
 }
 
 export const shortcutDefaults = {
@@ -54,6 +56,8 @@ export const shortcutNames: Record<Shortcut, string> = {
   hints: 'Show or hide shortcuts',
   credit: 'Gain a credit',
   draw: 'Draw',
+  removeTag: 'Remove a tag',
+  purge: 'Purge virus counters',
   end: 'End turn or confirm selection',
   pass: 'Pass or continue',
   prepare: 'Prepare or plan next action',

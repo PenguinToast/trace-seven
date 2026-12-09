@@ -10930,5 +10930,8 @@
   "Basic action controls": "기본 행동 조작",
   "See why you can’t draw, remove a tag or purge.": "카드를 뽑거나 태그를 제거하거나 바이러스를 퇴치할 수 없는 이유를 확인하세요.",
   "Tap Gain and Draw in quick succession. A double tap on the last tag won’t draw a card.": "크레딧 얻기와 카드 뽑기를 연달아 탭할 수 있습니다. 마지막 태그를 두 번 탭해도 카드를 뽑지 않습니다.",
-  "Use the arrow keys to move between basic actions.": "화살표 키로 기본 행동 사이를 이동하세요."
+  "Use the arrow keys to move between basic actions.": "화살표 키로 기본 행동 사이를 이동하세요.",
+  "New shortcuts and smaller stacks": "새 단축키와 더 작아진 카드 묶음",
+  "Press U to remove a tag or P to purge virus counters. Change either key in Keyboard shortcuts.": "U 키로 태그 1개를 제거하고 P 키로 바이러스 카운터를 퇴치하세요. 두 키 모두 키보드 단축키에서 변경할 수 있습니다.",
+  "Stacked copies of the same installed card take up less space.": "같은 카드를 여러 장 설치해 겹쳐 놓으면 차지하는 공간이 줄어듭니다."
 }
