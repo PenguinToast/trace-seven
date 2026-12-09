@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Tag and purge shortcuts and duplicate cards · December 8, 2026
+
+Ran separate walkthroughs for the shortcuts and the tighter Runner stacks in both seats across the 68 Chromium and WebKit layouts above. These included short landscape phones, every Duo size, both hinge orientations, safe areas and mixed input. All devices were emulated. WebKit used the mouse for drags and taps for touch controls.
+
+- Used U and P, remapped keys, saved bindings that already used those letters, and numbered actions. Checked the shortcut editor, run totals, insufficient clicks or credits, a purge that has an effect at zero, and one with no effect.
+- Activated separate Leech copies by number, counter and card face. Checked the full action on a back copy when the front one was spent. Inspected cards, lifted them with focus or the mouse, toggled stacking and dragged from the middle copy to reorder or cancel. Reordering from either seat sent no game command.
+- Checked copy numbers, custom shortcut labels, ability markers and single- and double-digit counters. At 568×320 three Propellers and three Leeches fit in one row, reducing the rig height from 202 to 104 CSS pixels. Three Leeches used 125 pixels of width at 390×844, down from 151, and 159 at 1440×900, down from 202.
+
+All 2,544 game tests passed with the gameplay audit enabled. Release history, the language checks and the build passed. The restarted server served the built JavaScript and CSS byte for byte.
+
 ## Joined action controls and keyboard shortcuts · December 8, 2026
 
 Tested the full player cards and Joined buttons across the 68 layouts above in Chromium and WebKit. All ten iPhone Duo sizes, both hinge directions, safe areas, mixed pointers and short landscape phones were emulated. No physical devices were tested.

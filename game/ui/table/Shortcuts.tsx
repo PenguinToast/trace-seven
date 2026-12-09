@@ -111,7 +111,7 @@ export function ShortcutDialog({ keyboard, close }: { keyboard: TableShortcuts; 
         {editing && <button className="bare" onClick={() => start()}>{t('Cancel')}</button>}
       </div>
       <div className="keyGroups">
-        {section('During play', ['credit', 'draw', 'end', 'actions', 'board', 'servers', 'more'])}
+        {section('During play', ['credit', 'draw', 'removeTag', 'purge', 'end', 'actions', 'board', 'servers', 'more'])}
         {section('During a run', ['pass', 'approachPass', 'rez', 'rezPass', 'subs', 'break', 'fire', 'jack'])}
         {section('Priority', ['prepare', 'cancelPrepare', 'respond'])}
         {section('At the table', ['hold', 'timing', 'log'])}

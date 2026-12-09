@@ -4,12 +4,24 @@
 .rig [data-rig-stack],
 .site[data-copy-group] {
   --copy-art: calc(.715 * var(--h));
+  --copy-strip: min(var(--copy-art), max(32px, .32 * var(--copy-art), var(--min-strip, 0px)));
+}
+/* Matching remotes still need separate server titles, run and install targets. */
+.site[data-copy-group] {
   --copy-strip: min(var(--copy-art), max(45px, .56 * var(--copy-art), var(--min-strip, 0px)));
 }
 .rig [data-rig-stack="strip"] { margin-right: calc(-1 * var(--rig-gap)); }
-.rig [data-rig-stack="strip"] .face,
+.rig [data-rig-stack="strip"] .face {
+  display: grid;
+  align-items: end;
+  aspect-ratio: auto;
+  width: max-content;
+  min-width: var(--copy-strip);
+  max-width: var(--copy-art);
+}
 .site[data-copy-strip] .roots .face { width: var(--copy-strip); }
-:is(.rig [data-rig-stack="strip"], .site[data-copy-strip]):has(.token:nth-child(2), .ability-notch[data-scope=turn]) { --min-strip: 51px; }
+.rig [data-rig-stack="strip"]:has(.ability-notch) { --min-strip: calc(var(--peek-size) + 20px); }
+.site[data-copy-strip]:has(.token:nth-child(2), .ability-notch[data-scope=turn]) { --min-strip: 51px; }
 :is(.rig [data-rig-stack="strip"], .site[data-copy-strip]):has(.token:nth-child(3)) { --min-strip: var(--copy-art); }
 
 /* Keep art and labels in one paint order across the stack. Bring just
@@ -43,13 +55,14 @@
   --copy-depth: 3;
   --copy-lift: -5px;
   --copy-ring: var(--c);
+  --copy-label: 1;
 }
 :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .face:focus-visible { outline: none !important; }
 :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .face:focus-visible .cardart { outline-color: #ffdf84; }
 
 /* Once a neighbor is raised, a sliver of the next action is visual noise. */
-.arena[data-lift=hover] .rig [data-rig-stack="strip"]:hover + .cardWrap,
-.arena[data-lift=focus] .rig [data-rig-stack="strip"]:has(:focus-visible) + .cardWrap,
+.arena[data-lift=hover] .rig [data-rig-stack="strip"]:hover ~ .cardWrap,
+.arena[data-lift=focus] .rig [data-rig-stack="strip"]:has(:focus-visible) ~ .cardWrap,
 .arena[data-lift=hover] .site[data-copy-strip]:not([data-drop]):has(.roots .cardWrap:hover) + .site .roots,
 .arena[data-lift=focus] .site[data-copy-strip]:has(:focus-visible) + .site .roots {
   .cardChip { opacity: 0; }
@@ -69,6 +82,14 @@
 :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .token:only-child {
   padding-inline: 2px;
 }
+/* Let the counters set the minimum width, including double digits. */
+.rig [data-rig-stack="strip"] .face .cardart { position: absolute; inset: 0; }
+.table .rig [data-rig-stack="strip"] .face .tokens {
+  --unit: 16px;
+  position: relative;
+  min-width: 0;
+  margin-inline: 1px;
+}
 :is(.rig [data-rig-stack], .site[data-copy-group] .roots) .token:not([data-stat=strength]) {
   box-shadow: 0 0 0 1px var(--copy-ring, transparent), 0 1px 4px #020510ba;
 }
@@ -76,8 +97,23 @@
   z-index: 4;
 }
 
-/* The action label is printed at full size. The next card covers its
-   trailing edge until the copy lifts. No wrapping or reflow on hover. */
+/* Expose the last playable copy even when the front one is spent.
+   Selection marks also need a full, independent tap target. */
+.rig [data-rig-stack="strip"]:has(.activation):not(:has(~ .cardWrap .activation)),
+.rig [data-rig-stack="strip"]:has(.face[data-staged], .cardChip:not(.activation)) {
+  --min-strip: var(--copy-art);
+  --copy-label: 1;
+}
+.rig [data-rig-stack="strip"] .cardChip { opacity: var(--copy-label, 0); }
+.rig [data-rig-stack] .face:has(.activation) .rigCopy {
+  border-color: var(--c);
+  color: var(--c);
+}
+.rig [data-rig-stack] .face[data-action] .rigCopy {
+  color: #062124;
+  background: var(--c);
+}
+.rig [data-rig-stack] .peek { top: 6px; }
 .table :is(.rig [data-rig-stack="strip"], .site[data-copy-strip] .roots) .face .cardChip {
   left: calc(.5 * var(--copy-art));
   width: max-content;

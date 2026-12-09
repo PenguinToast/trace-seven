@@ -96,6 +96,23 @@
   left: auto;
   right: 1px;
 }
+/* Keep both halves of a custom chord on their own copy, beside
+   Inspect on the front card and below it on the narrow strips. */
+.table .rig .cardWrap[data-rig-stack][data-keycap]::before {
+  top: 6px;
+  max-width: calc(100% - var(--peek-size) - 2px);
+  height: auto;
+  padding: 1px;
+  font-size: 11px;
+  white-space: normal;
+}
+.table .rig .cardWrap[data-rig-stack="strip"][data-keycap]::before {
+  top: calc(var(--peek-size) + 6px);
+  left: 50%;
+  right: auto;
+  translate: -50%;
+  max-width: calc(100% - 2px);
+}
 .table .scoreTray .cardWrap[data-keycap]::before { top: 6px; right: auto; left: 6px; }
 .table .addSite[data-keycap]::before { inset: auto auto 24px 50%; translate: -50%; }
 .table .icebank .cardWrap[data-keycap]::before {
