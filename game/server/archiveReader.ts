@@ -67,6 +67,7 @@ export function archiveReader() {
   }
 
   return {
+    async open(metrics: boolean) { reader ??= await connect(metrics) },
     async run(request: ArchiveRequest, metrics: boolean): Promise<ArchiveResult> {
       // A reader owns one connection and its history caches. Never
       // let a concurrent request inherit its transaction or measurements.

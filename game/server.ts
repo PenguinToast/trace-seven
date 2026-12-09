@@ -313,7 +313,8 @@ const commands = {
   spectatorNames: (id: string) => cluster.audience.names(id),
 }
 
-const archive = archiveClient(telemetry.gameplay)
+// Initialize the reader before binding, publishing this release or serving /healthz.
+const archive = await archiveClient(telemetry.gameplay)
 async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, wire: string,
   connection: PlayerConnection): Promise<CommandOutcome> {
   const identity = auth.socket(ws)

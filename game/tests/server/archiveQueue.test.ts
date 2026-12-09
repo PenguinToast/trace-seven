@@ -7,11 +7,13 @@ import { decks } from '../../catalog.ts'
 import { archiveClient } from '../../server/archiveClient.ts'
 import { localServer, peerSeat } from './testServer.ts'
 
+const exitWorker = fileURLToPath(new URL('./exitArchiveWorker.ts', import.meta.url))
+
 test('an archive reply cannot change owners during a concurrent read or shutdown', async t => {
   // The same client owns the single outstanding request in either mode.
   const mode = process.env.GAME_ARCHIVE_WORKER
   process.env.GAME_ARCHIVE_WORKER = '0'
-  const archive = archiveClient()
+  const archive = await archiveClient()
   if (mode === undefined) delete process.env.GAME_ARCHIVE_WORKER
   else process.env.GAME_ARCHIVE_WORKER = mode
   t.after(() => archive.close())
@@ -26,9 +28,14 @@ test('an archive reply cannot change owners during a concurrent read or shutdown
   await assert.rejects(archive.run(second), /unavailable/)
 })
 
+test('the server never announces readiness if the archive worker exits during startup', { timeout: 15000 }, async t => {
+  await assert.rejects(localServer(t, {
+    GAME_ARCHIVE_WORKER: '1', TEST_ARCHIVE_EXIT_ON_START: '1',
+  }, undefined, exitWorker), /Test server failed to boot/)
+})
+
 test('a lost worker fails only its current read and the next request starts a new reader', { timeout: 15000 }, async t => {
-  const game = await localServer(t, { GAME_ARCHIVE_WORKER: '1' }, undefined,
-    fileURLToPath(new URL('./exitArchiveWorker.ts', import.meta.url)))
+  const game = await localServer(t, { GAME_ARCHIVE_WORKER: '1' }, undefined, exitWorker)
   const player = await game.peer('Reader')
   const match = await player.send('solo', {
     side: 'corp', level: 1, deck: decks['starter-corp'], enemy: decks['starter-runner'],
