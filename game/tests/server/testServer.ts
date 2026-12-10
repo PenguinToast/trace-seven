@@ -55,6 +55,7 @@ export async function localServer(t: TestContext, env: Record<string, string> = 
         PUBLIC_ORIGIN: '',
         PUBLIC_ORIGIN_ALIASES: '',
         PUBLIC_REGISTRATION: '',
+        BUG_REPORT_EMAIL: '',
         HOST: '127.0.0.1',
         ...env,
       },

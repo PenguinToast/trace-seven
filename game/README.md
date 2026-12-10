@@ -46,7 +46,9 @@ Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offli
 
 Choose **Settings → Report a bug**. At the table you can also use **Match** on desktop, **Menu** on a small screen, or the report button on the result. Describe what you did, what happened and what you expected. Include card names when useful. After sending, you’ll get a report number.
 
-Reports go privately to this server’s operator with the page name, build and window size. In your own game or replay, **Link this match position** is on by default. It records the position you were viewing when you opened the form, even if another move happens while you type. The operator can look up the saved match, including hidden cards. Uncheck it to leave out the match. Spectator links, imported replay files and chat are never attached. Reports don’t extend the recording’s lifetime. See [operator instructions](SECURITY.md#private-bug-reports).
+On Trace Seven, support receives your report number and description by email. If your account has a verified email address, support can reply to you there.
+
+The private report in the game also includes the page name, build and window size. In your own game or replay, **Link this match position** is on by default. It records the position you were viewing when you opened the form, even if another move happens while you type. The operator can look up the saved match, including hidden cards. Uncheck it to leave out the match. Spectator links, imported replay files and chat are never attached. Reports don’t extend the recording’s lifetime. See [operator instructions](SECURITY.md#private-bug-reports).
 
 ## Admin dashboard
 

@@ -31,6 +31,8 @@ import { drainQueues, scheduleJob, type QueueJob } from './server/queues.ts'
 import { createTelemetry, type MeasuredCommand, type CommandOutcome } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
+import { startReportMail } from './server/bugReportMail.ts'
+import { bugReportEmailEnabled, sendBugReport } from './server/accounts/email.ts'
 import { chatLines, postLobbyChat, readLobbyChat, spectatorChatEnabled } from './server/chat.ts'
 import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
@@ -61,6 +63,7 @@ db.on('error', () => {
   process.exit(1)
 })
 const auth = await accounts(db, multiActive)
+const reportMail = bugReportEmailEnabled ? startReportMail(sendBugReport) : undefined
 const telemetry = createTelemetry()
 const store = matchStore(db, telemetry.gameplay)
 const quota = limits(db)
@@ -312,7 +315,8 @@ async function playBot(scheduled: Match, side: Side) {
 const requests = budget(120, 10)
 const refreshes = budget(12, 1)
 const commands = {
-  db, store, quota, schedule, reportBug: submitBugReport.bind(null, db),
+  db, store, quota, schedule, reportBug: (owner: string, fields: Record<string, unknown>) =>
+    submitBugReport(db, owner, fields, bugReportEmailEnabled),
   postLobbyChat: postLobbyChat.bind(null, db),
   present: (owners: string[]) => cluster.present(owners),
   spectatorNames: (id: string) => cluster.audience.names(id),
@@ -488,6 +492,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       return
     }
     const { reply, response } = result
+    if (reply && command.op === 'reportBug') reportMail?.wake()
     annotateCommand({ write_result: reply ? 'committed' : 'replayed' })
     if (reply) await traceStep('ws.publish', async () => {
       if (reply.rooms) await roomsChanged(undefined, reply.match?.winner ? undefined : reply.match?.room, reply.roomChat, reply.roomEvent)
@@ -607,6 +612,7 @@ stopRuntime = async () => {
   await cluster.close()
   await auth.close()
   await archive.close()
+  await reportMail?.close()
   await db.end()
   await flush
 }

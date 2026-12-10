@@ -1,18 +1,9 @@
 import type pg from 'pg'
 import { digest, secret } from './credentials.ts'
 import { AccountError } from './input.ts'
-import { accountMailTransport } from './mailTransport.ts'
+import { accountMailTransport, bugReportMailTransport, type BugReportMail } from './mailTransport.ts'
 
-export function emailAddress(input: unknown) {
-  if (typeof input !== 'string') throw new AccountError(400, 'Enter a valid email address.')
-  const email = input.trim().toLowerCase()
-  const parts = email.split('@')
-  if (parts.length !== 2 || email.length > 254 || parts[0].length > 64 ||
-      !/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/.test(parts[0]) ||
-      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(parts[1]))
-    throw new AccountError(400, 'Enter a valid email address.')
-  return email
-}
+export { emailAddress } from './input.ts'
 
 type Purpose = 'verify' | 'google-email'
 export type EmailProof = { email: string; purpose: Purpose; owner: string | null; google_subject: string | null }
@@ -40,6 +31,13 @@ export async function readEmailProof(db: pg.Client, token: unknown, purpose: Pur
 
 const sendMail = accountMailTransport(process.env)
 export const emailVerification = !!sendMail
+const sendReport = bugReportMailTransport(process.env)
+export const bugReportEmailEnabled = !!sendReport
+
+export async function sendBugReport(report: BugReportMail) {
+  if (!sendReport) throw Error('Bug report email is unavailable on this server.')
+  await sendReport(report)
+}
 
 export async function sendVerification(email: string, origin: string, delivery: { purpose: Purpose; token: string } | { purpose: 'existing' }) {
   if (!sendMail) throw new AccountError(503, 'Email verification is unavailable on this server.')

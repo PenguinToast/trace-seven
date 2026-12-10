@@ -37,6 +37,8 @@ GRANT SELECT ON public.netrunner_migrations, public.puzzle_catalog TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases, public.game_release_changes TO netrunner;
 GRANT SELECT, INSERT, DELETE ON public.lobby_messages TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
+GRANT SELECT, INSERT, DELETE, UPDATE (attempts, next_attempt, uncertain_since)
+  ON public.bug_report_mail TO netrunner;
 GRANT SELECT, UPDATE (resolved_at) ON public.admin_reports TO netrunner;
 GRANT SELECT ON public.admin_accounts TO netrunner;
 ```
@@ -116,6 +118,12 @@ The server checks the session and current membership for each privileged command
 The [dashboard](README.md#admin-dashboard) shows account names and match histories, private reports, and both sides of retained recordings and live games. It includes private, solo and guest games, regardless of spectator or replay settings. **Watch live** in the dashboard uses a separate read-only subscription. It grants no seat, chat or sharing permissions, emits no arrival or departure, and stays out of the roster and count. Ordinary spectator links still follow the room policy, including for an administrator.
 
 ## Private bug reports
+
+For email notifications, set `BUG_REPORT_EMAIL=support@traceseven.net` on the game container alongside its existing Resend configuration. `EMAIL_FROM` selects the sender (`accounts@mail.traceseven.net` in production). `BUG_REPORT_EMAIL` selects the inbox for reports. Leaving it unset keeps reports in **Admin → Reports** without emailing them. The Kubernetes Deployment and Secret references are managed in the [home infrastructure project](https://github.com/PenguinToast/penguintoast-infrastructure/tree/main/infrastructure/trace7/kubernetes).
+
+Online migration 13 creates `bug_report_mail`. When notifications are enabled, submission saves the report and queues its email in the same transaction. Delivery retries use the same report number as the Resend idempotency key. If Resend cannot confirm acceptance, retries stop before its 24-hour deduplication window expires. The saved report remains available in **Admin → Reports**. Before resending an unconfirmed report manually, check the support inbox and Resend activity for its number.
+
+To check delivery, submit a report from a test account and match its number in the support inbox and **Admin → Reports**. Open **Reply** in the support inbox and confirm that the recipient is the test account's verified email. Reports from accounts without a verified address omit the reply address. Use the number to look up the full board context privately in the game.
 
 Use **Admin → Reports** to inspect open or closed reports. **Reported move** opens the recorded position with hidden cards visible. **Close report** sets the resolution time and keeps the report in the inbox. The runtime keeps the original submission and quota grants on `bug_reports`. The updatable `admin_reports` view allows reading the inbox and changing only `resolved_at`, so earlier initializers still recognize the base table grants. Players can submit up to 10 per rolling 24 hours. Treat descriptions as untrusted plain text.
 

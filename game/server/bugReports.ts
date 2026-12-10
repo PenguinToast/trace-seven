@@ -73,7 +73,7 @@ async function boardReference(db: Client, owner: string, page: BugReport['page']
 
 // Runs inside the command's receipt transaction. Only allowlisted context
 // is written. No game state or report content is returned to other sockets.
-export async function submitBugReport(db: Client, owner: string, fields: Fields) {
+export async function submitBugReport(db: Client, owner: string, fields: Fields, notifySupport = false) {
   const { width, height, build } = fields
   const page = reportPages.find(p => p === fields.page)
   check(page && index(width) && width > 0 && width <= 32768 && index(height) && height > 0 && height <= 32768)
@@ -97,5 +97,11 @@ export async function submitBugReport(db: Client, owner: string, fields: Fields)
   const id = 'TS-' + randomBytes(8).toString('hex').toUpperCase()
   await db.query('INSERT INTO bug_reports(id,reporter,description,context) VALUES($1,$2,$3,$4)',
     [id, reporter, description, context])
+  if (notifySupport) {
+    // accounts.email is set only after verification. A report's payload
+    // cannot supply a different address or change where support replies.
+    await db.query(`INSERT INTO bug_report_mail (report_id,reply_to)
+      VALUES ($1,(SELECT email FROM accounts WHERE owner=$2))`, [id, owner])
+  }
   return id
 }

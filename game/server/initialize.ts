@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
 import {
-  accountSchema, adminSchema, attemptSchema, bugReportSchema, emailSchema, legacyBundleSchema, lobbyChatSchema, originalGameSchema,
+  accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, emailSchema, legacyBundleSchema, lobbyChatSchema, originalGameSchema,
   puzzleCatalogSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, storageUpgradeSchema,
 } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
@@ -33,6 +33,7 @@ const migrations: Migration[] = [
   { sql: reportPathSchema + adminSchema, minimumRuntime: 1, online: true },
   { sql: releaseChangesSchema, minimumRuntime: 1, online: true },
   { sql: puzzleCatalogSchema, seed: seedPuzzles, minimumRuntime: 1, online: true },
+  { sql: bugReportMailSchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications']
@@ -70,6 +71,12 @@ async function runtimeGrants(db: pg.Client, role: string) {
        AND has_table_privilege($1::name, 'bug_reports', 'INSERT')
        AND has_column_privilege($1::name, 'bug_reports', 'reporter', 'SELECT')
        AND has_column_privilege($1::name, 'bug_reports', 'created_at', 'SELECT')
+       AND has_table_privilege($1::name, 'bug_report_mail', 'SELECT')
+       AND has_table_privilege($1::name, 'bug_report_mail', 'INSERT')
+       AND has_table_privilege($1::name, 'bug_report_mail', 'DELETE')
+       AND has_column_privilege($1::name, 'bug_report_mail', 'attempts', 'UPDATE')
+       AND has_column_privilege($1::name, 'bug_report_mail', 'uncertain_since', 'UPDATE')
+       AND has_column_privilege($1::name, 'bug_report_mail', 'next_attempt', 'UPDATE')
        AND has_table_privilege($1::name, 'admin_reports', 'SELECT')
        AND has_column_privilege($1::name, 'admin_reports', 'resolved_at', 'UPDATE')
        AND has_table_privilege($1::name, 'admin_accounts', 'SELECT')
@@ -133,6 +140,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
       await db.query(`GRANT USAGE ON SCHEMA ${schema} TO ${role}`)
       await db.query(`GRANT SELECT, INSERT ON game_releases, game_release_changes TO ${role}`)
       await db.query(`GRANT INSERT, SELECT(reporter,created_at) ON bug_reports TO ${role}`)
+      await db.query(`GRANT SELECT, INSERT, DELETE, UPDATE(attempts,next_attempt,uncertain_since) ON bug_report_mail TO ${role}`)
       await db.query(`GRANT SELECT, UPDATE(resolved_at) ON admin_reports TO ${role}`)
       await db.query(`GRANT SELECT ON admin_accounts TO ${role}`)
       await db.query(`GRANT SELECT ON netrunner_migrations, puzzle_catalog TO ${role}`)
