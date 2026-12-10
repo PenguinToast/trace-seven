@@ -364,5 +364,13 @@
       "In Heist, preview later raids on the map to see which paths stay open. Tips highlight new choices as you reach them.",
       "In Heist, choose your two opening cards together. Open Deck to swap cards or add a loan."
     ]
+  },
+  {
+    "id": "multi-turn-puzzle-badges",
+    "supersedes": "multi-turn-puzzles",
+    "title": "Multi-turn puzzles",
+    "changes": [
+      "In Puzzles, look for 2 or 3 turns on new Runner and Corp challenges. Architect plays between your turns."
+    ]
   }
 ]

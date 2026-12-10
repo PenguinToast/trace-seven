@@ -72,19 +72,6 @@ test('Translated goals and card names stay searchable when advancing in a filter
   assert.equal(matchingPuzzles(puzzles, filters, progress).includes(second), false)
 })
 
-test('Imported positions can be found and played next within the chosen turn limit', () => {
-  const opening = puzzles[0]
-  const multi = { ...opening, id: 'later', turns: 2 }
-  const longer = { ...opening, id: 'much-later', turns: 3 }
-  const catalog = [multi, opening, longer]
-  const progress = puzzleProgress([], day)
-  const filters = { ...allPuzzles, turns: 'multi' as const }
-  assert.deepEqual(matchingPuzzles(catalog, filters, progress), [multi, longer])
-  assert.deepEqual(matchingPuzzles(catalog, { ...filters, turns: 'one' }, progress), [opening])
-  assert.equal(nextPuzzle(catalog, multi.id, [], { filters, top: 0 }, day), longer)
-  assert.equal(nextPuzzle(catalog, multi.id, [game(longer.id, { solved: true })], { filters, top: 0 }, day), undefined)
-})
-
 test('A translated goal keeps its count, named card and server even when the language puts the server first', () => {
   const p = { ...puzzles[0], target: { kind: 'steal' as const, count: 2, card: 'offworld_office', server: 'rd' } }
   const language = localize('ja', { 'Steal {card} from {server}.': '{server}から{card}を盗む。' })

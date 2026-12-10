@@ -201,9 +201,10 @@ test('skipped builds publish together once, including simultaneous binds, restar
   try {
     const build = (number: number) => ({ number, commit: number.toString(16).padStart(40, '0') })
     const controls = { id: 'controls', title: 'Controls', changes: ['New controls'] }
-    const ice = { id: 'ice', title: 'Ice', changes: ['Break ice', 'Boost strength'] }
+    const draft = { id: 'draft', title: 'Ice', changes: ['Earlier controls'] }
+    const ice = { id: 'ice', supersedes: draft.id, title: 'Ice', changes: ['Break ice', 'Boost strength'] }
     const bids = { id: 'bids', title: 'Bids', changes: ['Smarter bids'] }
-    const entries = [controls, ice, bids]
+    const entries = [controls, draft, ice, bids]
     const first = await recordRelease(db, build(192), [controls])
     assert.deepEqual(first[0].notes, { title: 'Controls', changes: ['New controls'] })
     const [a, b] = await Promise.all([recordRelease(db, build(196), entries), recordRelease(replica, build(196), entries)])
@@ -212,19 +213,20 @@ test('skipped builds publish together once, including simultaneous binds, restar
     assert.deepEqual(a[0].notes, { title: 'Highlights', changes: [...ice.changes, ...bids.changes] })
     assert.ok(Number.isSafeInteger(a[0].firstLive))
     assert.deepEqual(a[1], first[0])
-    const newer = { ...controls, id: 'more-controls' }
+    const newer = { ...controls, id: 'more-controls', supersedes: controls.id }
     assert.deepEqual(await recordRelease(db, build(196), [...entries, newer]), a)
     await assert.rejects(recordRelease(db, { ...build(196), commit: 'c'.repeat(40) }, entries), /different commit/)
     assert.deepEqual(await recordRelease(db, build(192), [controls]), first)
-    const maintenance = await recordRelease(db, build(197), [controls])
+    const maintenance = await recordRelease(db, build(197), [controls, draft])
     assert.deepEqual(maintenance[0].notes, { title: '', changes: [] })
     // Reusing wording with a new ID is deliberate. A restart cannot consume it.
-    const [next] = await recordRelease(db, build(198), [...entries, newer])
+    const [next, ...earlier] = await recordRelease(db, build(198), [...entries, newer])
     assert.deepEqual(next.notes, first[0].notes)
+    assert.deepEqual(earlier.at(-1), first[0])
     const mappings = await db.query('SELECT change_id, number::int FROM game_release_changes ORDER BY change_id')
     assert.deepEqual(mappings.rows, [
       { change_id: 'bids', number: 196 }, { change_id: 'controls', number: 192 },
-      { change_id: 'ice', number: 196 }, { change_id: 'more-controls', number: 198 },
+      { change_id: 'draft', number: 196 }, { change_id: 'ice', number: 196 }, { change_id: 'more-controls', number: 198 },
     ])
     // Multiple versions can bind during a rolling deployment.
     const same = [...entries, newer, { ...ice, id: 'other' }]

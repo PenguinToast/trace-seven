@@ -95,7 +95,11 @@
 }
 .puzzleTools [data-choices], .puzzleFilters { display: flex; align-items: stretch; min-width: 0; }
 .puzzleFilters { gap: 6px; }
-.puzzleFilters select { padding: 6px 9px; width: 7.6rem; font: 1rem cond; min-height: 42px; }
+.puzzleFilters select { padding: 6px 9px; font: 1rem cond; min-height: 42px; }
+@container library (width > 1220px) {
+  .puzzleFilters select { width: 9.5rem; }
+  .puzzleFilters select:nth-child(2) { width: 11.5rem; }
+}
 .puzzleTools [data-choices] button {
   flex: auto;
   font: 1.14rem cond;
@@ -238,9 +242,12 @@
   .puzzleDaily .puzzleLevel { font-size: .85rem; width: 6.7em; }
   .puzzleDaily header { padding: 0 0 6px; }
   .puzzleDaily header strong { font-size: 1rem; }
-  .puzzleTools { grid-template-columns: minmax(0, 1fr) auto; gap: 7px; margin-bottom: 12px; }
+  .puzzleTools { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; margin-bottom: 12px; }
+  .puzzleTools [data-choices] { grid-column: 1 / -1; }
   .puzzleFind { grid-row: 2; grid-column: 1 / -1; }
-  .puzzleFilters { display: grid; grid-row: 3; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .puzzleFilters { display: contents; }
+  .puzzleTools button.puzzleShuffle { min-height: 42px; padding-inline: 5px; gap: 5px; font-size: 16px; }
+  .puzzleShuffle span { display: inline; white-space: normal; }
   .puzzleFilters select { width: 100%; font-size: 16px; padding-inline: 6px; }
   .puzzleGrid { grid-template-columns: minmax(0, 1fr); }
   .puzzleGrid .puzzleEntry { min-height: 119px; grid-template-columns: 30% minmax(0, 1fr); }

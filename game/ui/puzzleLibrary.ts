@@ -14,12 +14,11 @@ export const statuses = { unsolved: 'Unsolved', new: 'Unplayed', live: 'In progr
 export type Filters = {
   side: '' | PuzzleListing['side']
   level: number
-  turns: '' | 'one' | 'multi'
   goal: '' | keyof typeof goals
   status: '' | keyof typeof statuses
   query: string
 }
-export const allPuzzles: Filters = { side: '', level: 0, turns: '', goal: '', status: '', query: '' }
+export const allPuzzles: Filters = { side: '', level: 0, goal: '', status: '', query: '' }
 export const puzzlePageSize = 18
 export type PuzzleVisit = { filters: Filters; top: number; page?: number; daily?: number; slot?: number | 'shuffle' }
 
@@ -85,11 +84,10 @@ function searchable(p: PuzzleListing, language: PuzzleLanguage) {
 }
 
 export function matchingPuzzles(puzzles: PuzzleListing[], filters: Filters, progress: ReturnType<typeof puzzleProgress>, language = original) {
-  const { side, level, turns, goal, status, query } = filters
+  const { side, level, goal, status, query } = filters
   const search = normalize(query)
   return puzzles.filter(p =>
     (!side || p.side === side) && (!level || p.difficulty === level) && (!goal || p.target.kind === goal) &&
-    (!turns || (turns === 'multi') === ((p.turns ?? 1) > 1)) &&
     (!status || (status === 'unsolved' ? !progress.done.has(p.id) : progress.status(p) === status)) &&
     (!search || searchable(p, language).includes(search)))
 }
