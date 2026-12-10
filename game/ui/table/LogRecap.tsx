@@ -1,26 +1,27 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { StructuredLog } from '../../engine/logMessages.ts'
+import type { PricedLog } from './logReceipts.ts'
+import { LogClickCost } from './LogClickCost.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { displayLog } from '../i18n/log.ts'
 import { Icon, richText } from '../shared.tsx'
 import { obscured, watchVisibility } from '../visibility.ts'
 import { observeLayout } from './observeLayout.ts'
 
-type Line = { entry: StructuredLog; count: number }
+type Line = { entry: PricedLog; count: number }
 
 // Only keep lines already projected for this seat. Consecutive identical
 // actions share a count, just as they do in the full log.
-function append(lines: Line[], incoming: StructuredLog[]) {
+function append(lines: Line[], incoming: PricedLog[]) {
   const next = lines.slice()
   for (const entry of incoming) {
     const last = next.at(-1)
-    if (last?.entry.raw === entry.raw) next[next.length - 1] = { entry, count: last.count + 1 }
+    if (last?.entry.raw === entry.raw && last.entry.clickCost === entry.clickCost) next[next.length - 1] = { entry, count: last.count + 1 }
     else next.push({ entry, count: 1 })
   }
   return next.slice(-2)
 }
 
-export function useLogRecap(desk: RefObject<HTMLElement | null>, incoming: StructuredLog[] | undefined,
+export function useLogRecap(desk: RefObject<HTMLElement | null>, incoming: PricedLog[] | undefined,
   timeline: string, reading: boolean, layout: string) {
   const [pending, setPending] = useState<Line[]>()
   useLayoutEffect(() => setPending(undefined), [timeline])
@@ -78,7 +79,8 @@ export function LogRecap({ lines, open, dismiss }: { lines: Line[]; open: () => 
     <button className="bare logRecap" aria-haspopup="dialog" onClick={open} title={t('Match log')}>
       <Icon name="log" />
       <span>{lines.map(({ entry, count }, i) => (
-        <span key={i}>{richText(displayLog(entry, language).map(p => p.text).join(''))}
+        <span key={i}>{entry.clickCost && <LogClickCost cost={entry.clickCost} />}
+          {richText(displayLog(entry, language).map(p => p.text).join(''))}
           {count > 1 && <b className="eventRepeat">×{count}</b>}
         </span>
       ))}</span>

@@ -396,5 +396,14 @@
     "changes": [
       "When you report a bug, support can now reply to your account’s verified email address."
     ]
+  },
+  {
+    "id": "archives-click-costs-card-subtypes",
+    "title": "Archives, click costs and card subtypes",
+    "changes": [
+      "When breaching Archives, you can decline Cupellation for all faceup discards at once. You still access those cards.",
+      "Players and spectators can see how many clicks an action cost in the match log.",
+      "In the deck workshop, catalog rows now show every printed subtype."
+    ]
   }
 ]

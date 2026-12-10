@@ -88,22 +88,24 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
   const influence = card.faction !== id.faction && card.type !== 'identity' ? card.influence ?? 0 : 0
   const perCopy = influence ? t('{0} influence per copy', { 0: influence }) : undefined
-  const roles = card.subtypes.filter(s => iceAndBreakerRoles.has(s))
-  const subtypes = roles.length ? roles : compact ? [] : card.subtypes.slice(0, 1)
+  const subtypes = (compact ? card.subtypes.filter(s => iceAndBreakerRoles.has(s)) : card.subtypes)
+    .map(s => typeLabel(s, t)).join(compact ? ' / ' : ' • ')
   return <div className="ws-card" data-faction={card.faction}>
     <button className="bare ws-inspect" data-preview={cardArt(card.art)}
-      aria-label={t('Inspect') + ' ' + title} aria-description={warning || perCopy} onClick={() => inspect(card)}>
+      aria-label={t('Inspect') + ' ' + title}
+      aria-description={[subtypes, warning || perCopy].filter(Boolean).join(' · ') || undefined} onClick={() => inspect(card)}>
       {!compact && <img loading="lazy" src={cardArt(card.art)} alt="" />}
       <span>
         <strong>{title}</strong>
         {!compact && <span className="ws-meta">
           <span className="ws-faction">{t(factionName(card.faction))}</span> · {typeLabel(card.type, t)}
+          {subtypes && <span className="ws-subtype"> / {subtypes}</span>}
         </span>}
         {warning ? <span className="ws-warning">{warning}</span> :
           <span className="ws-stats">
             {card.cost != null && <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span>}
             {card.points != null && <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>}
-            {subtypes.length > 0 && <span className="ws-subtype">{subtypes.map(s => typeLabel(s, t)).join(' / ')}</span>}
+            {compact && subtypes && <span className="ws-subtype">{subtypes}</span>}
             {influence > 0 && <span className="ws-faction" title={perCopy}>
               {compact ? Array.from({ length: influence }, (_, i) => <i key={i} />) : influence + ' ' + t('influence')}
             </span>}

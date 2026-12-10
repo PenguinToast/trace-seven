@@ -109,6 +109,14 @@
 .eventLine [data-type='credits'] {
   color: #e7d399;
 }
+.eventClickCost {
+  white-space: nowrap;
+  margin-inline-end: .32em;
+}
+.eventClickCost .glyph {
+  vertical-align: -.14em;
+}
+.eventClickCost,
 .eventLine [data-type='clicks'] {
   color: #9bdfff;
 }

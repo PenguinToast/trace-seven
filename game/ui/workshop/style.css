@@ -133,11 +133,11 @@
 .ws-inspect strong { font: 1.15rem/1.13 cond; display: block; }
 .ws-meta, .ws-stats, .ws-current, .ws-warning { display: block; font: .86rem/1.22 bar; margin-top: 4px; }
 .ws-meta, .ws-stats { color: var(--dim); }
+.ws-meta { white-space: normal; word-break: keep-all; text-wrap: balance; }
 .ws-current { color: var(--c); }
 .ws-stats { display: flex; flex-wrap: wrap; gap: 3px 9px; }
 .ws-stats:empty { display: none; }
 .ws-stats > span { white-space: nowrap; }
-.ws-subtype { text-overflow: ellipsis; overflow: hidden; }
 .ws-inspect img { width: 52px; aspect-ratio: 5/7; border-radius: 5%; flex: none; }
 .ws-qty { display: flex; align-items: center; border: 1px solid var(--line); background: #081825a8; }
 .ws-qty button { width: 36px; min-height: 38px; padding: 0; background: none; border: 0; color: var(--c); }
@@ -201,7 +201,7 @@
 .ws-group .ws-inspect strong { font-size: 1.02rem; }
 .ws-group .ws-warning { margin: 0; }
 .ws-group .ws-stats { margin: 0 0 0 auto; flex-wrap: nowrap; align-items: center; }
-.ws-group .ws-subtype { order: -2; }
+.ws-group .ws-subtype { order: -2; text-overflow: ellipsis; overflow: hidden; }
 .ws-group .ws-faction { display: flex; gap: 2px; order: -1; }
 .ws-group .ws-faction i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 
@@ -217,7 +217,7 @@
   .ws-inspect.bare { gap: 7px; padding: 3px; }
   .ws-qty button { width: 32px; }
   .ws-card { padding-right: 4px; }
-  .ws-subtype { display: none; }
+  .ws-group .ws-subtype { display: none; }
 }
 /* Keep the search mounted, but don't load lazy images in the hidden catalog. */
 @container (max-width: 689px) {

@@ -240,6 +240,8 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
     : { kind: a.access, actor, card: source ?? card, ...quote }
   if (a.access === 'ability') return { kind: 'ability', actor,
     source: visible(view, a.accessUid, a.accessSource), target: source, ...quote }
+  if (a.mode === 'skip-faceup' && a.accessSource)
+    return { kind: 'choice', actor, mode: a.mode, source: { id: a.accessSource } }
   if (typeof a.mode === 'number') {
     const contest = view.psiBid ? 'psi' : view.traceBid ? 'trace' : undefined
     if (contest) return { kind: 'bid', actor, contest, credits: a.mode, source }
@@ -427,6 +429,7 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'bid': return parts(from, msg(move.contest === 'psi' ? 'Psi game' : move.actor === 'corp' ? 'Boost trace' : 'Boost link'), price)
     case 'pay': return msg('{0}₡ from {1}', move.credits, from ?? msg(move.account === 'run' ? 'Run credits' : 'Credit pool'))
     case 'choice': {
+      if (move.mode === 'skip-faceup' && from) return msg('Skip {0} on faceup discards this breach', from)
       if (move.purpose === 'access' && move.server) return msg(move.server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')
       const answer = move.answer === undefined ? undefined : msg(move.answer ? 'Yes' : 'No')
       const value = move.amount === undefined ? undefined : msg('{0}', move.amount)

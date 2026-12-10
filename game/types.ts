@@ -460,11 +460,11 @@ export type BoardDetail =
   | { kind: 'rez' | 'derez' | 'move' | 'flip' | 'subtype'; uid: string }
   | { kind: 'counter'; uid: string; counter: 'power' | 'virus' | 'agenda' | 'advancement'; amount: number }
   | { kind: 'clicks'; side: Side; amount: number }
+  | { kind: 'clickCost'; side: Side; amount: number }
   | { kind: 'mark'; server: string }
 // Older views stored these alongside their corresponding events.
 type LegacyBoardDetail =
   | { kind: 'boost' | 'resolve'; uid: string }
-  | { kind: 'clickCost'; side: Side; amount: number }
   | { kind: 'transfer'; side: Side; eventAt: number; offset: number }
 export type BoardReceipt = Readonly<(BoardDetail | LegacyBoardDetail) & { at: number }>
 
