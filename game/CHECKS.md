@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Replies to bug reports · December 10, 2026
+
+All 68 emulated layouts passed in Chromium and WebKit, including the ten iPhone Duo sizes, short landscape phones, the fold and safe-area overrides and both mixed-input modes. Checked the new release note, the signed-in report form, empty state, cancel, submission, saved report number, dismissal and guest sign-in prompt. On touch screens the draft survived rotation and back. Checked the privacy disclosure, account requests link, reload and Back and Forward navigation. No physical devices were tested.
+
+The server test delivered a signed-in report to a local mail capture with the verified account address for replies. It ignored forged recipient and reply fields. Separate PostgreSQL checks covered the online upgrade, runtime permissions, retries and keeping the saved report available after delivery.
+
 ## Shared puzzle selectors · December 10, 2026
 
 The new zone and counter conditions preserved the reply for all 94 openings in Match Point and Branch Office with both tie orders. An imported puzzle chose a different reply after a hidden card left the stack. The live board and Watch solution concealed HQ and both deck orders, including after server recovery and rewind. Verified copy counts, counter totals, missing servers and malformed conditions.

@@ -10951,5 +10951,7 @@
   "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn. Keep 2 credits to rez Kessleroid.": "Установка в фазе сброса позволит в следующий ход сыграть Seamless Launch и засчитать Vulnerability Audit. Оставьте 2 кредита, чтобы развернуть Kessleroid.",
   "Architect adapts to your opening. If plans tie, restarting can change the reply.": "Архитектор учитывает ваш первый ход. Если планы равноценны, при перезапуске он может ответить иначе.",
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "В задачах «Матчбол» и «Филиал» Архитектор выбирает план с учётом ваших действий в первый ход.",
-  "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "В Задачах учитывайте, что может сделать Архитектор в свой ход. Начните «Матчбол» или «Филиал» заново, чтобы из той же начальной позиции сыграть против другого ответного хода."
+  "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "В Задачах учитывайте, что может сделать Архитектор в свой ход. Начните «Матчбол» или «Филиал» заново, чтобы из той же начальной позиции сыграть против другого ответного хода.",
+  "Replies to bug reports": "Ответы на сообщения об ошибках",
+  "When you report a bug, support can now reply to your account’s verified email address.": "Когда вы сообщаете об ошибке, служба поддержки теперь может ответить вам по адресу электронной почты, подтверждённому в вашем аккаунте."
 }

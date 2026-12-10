@@ -10961,5 +10961,7 @@
   "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn. Keep 2 credits to rez Kessleroid.": "在弃牌阶段安装，下回合就能打出《Seamless Launch》并将《Vulnerability Audit》计分。记得留下2信用点激活《Kessleroid》。",
   "Architect adapts to your opening. If plans tie, restarting can change the reply.": "建筑师会根据你的开局选择策略。如果有几种策略同样有效，重来时建筑师可能会换一种应对方式。",
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "在“赛点”和“分公司”这两道谜题中，建筑师会根据你在第一回合的行动调整策略。",
-  "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "玩谜题时，要提前考虑建筑师下回合会怎么走。重玩“赛点”或“分公司”，就能从相同的开局应对建筑师的另一种走法。"
+  "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "玩谜题时，要提前考虑建筑师下回合会怎么走。重玩“赛点”或“分公司”，就能从相同的开局应对建筑师的另一种走法。",
+  "Replies to bug reports": "错误报告回复",
+  "When you report a bug, support can now reply to your account’s verified email address.": "提交错误报告后，客服现在可以通过你账号已验证的邮箱回复你。"
 }

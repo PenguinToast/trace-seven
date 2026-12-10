@@ -10942,5 +10942,7 @@
   "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn. Keep 2 credits to rez Kessleroid.": "ディスカードフェイズ中にインストールすれば、次のターンに「Seamless Launch」をプレイして「Vulnerability Audit」を得点できます。「Kessleroid」をレゾするために2クレジット残しておきましょう。",
   "Architect adapts to your opening. If plans tie, restarting can change the reply.": "設計者はあなたの最初のターンの行動に合わせて作戦を選びます。同じくらい有効な作戦が複数あると、やり直すたびに応手が変わることがあります。",
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "パズル「マッチポイント」と「支社」では、設計者があなたの最初のターンの行動に合わせて作戦を選びます。",
-  "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "パズルでは設計者のターンを見越して行動しましょう。「マッチポイント」や「支社」を最初からやり直すと、同じ初期配置でも設計者が別の手を打ちます。"
+  "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "パズルでは設計者のターンを見越して行動しましょう。「マッチポイント」や「支社」を最初からやり直すと、同じ初期配置でも設計者が別の手を打ちます。",
+  "Replies to bug reports": "不具合報告への返信",
+  "When you report a bug, support can now reply to your account’s verified email address.": "不具合を報告すると、サポートからアカウントの確認済みメールアドレスに返信できるようになりました。"
 }

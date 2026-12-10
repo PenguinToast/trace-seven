@@ -14,6 +14,17 @@ export class AccountError extends Error {
 
 export const tokenOK = (s: unknown): s is string => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s)
 
+export function emailAddress(input: unknown) {
+  if (typeof input !== 'string') throw new AccountError(400, 'Enter a valid email address.')
+  const email = input.trim().toLowerCase()
+  const parts = email.split('@')
+  if (parts.length !== 2 || email.length > 254 || parts[0].length > 64 ||
+      !/^[a-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/.test(parts[0]) ||
+      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(parts[1]))
+    throw new AccountError(400, 'Enter a valid email address.')
+  return email
+}
+
 export function username(value: unknown) {
   if (typeof value !== 'string' || !/^[a-zA-Z0-9_]{3,24}$/.test(value))
     throw new AccountError(400, 'Use 3–24 letters, numbers or underscores for your display name.')

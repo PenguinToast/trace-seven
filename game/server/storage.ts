@@ -1,5 +1,5 @@
 import pg from 'pg'
-import { bugReportSchema, lobbyChatSchema, originalGameSchema, puzzleCatalogSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
+import { bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, puzzleCatalogSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
 
@@ -83,7 +83,7 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
       // The public runtime only reads the migration owner's catalog.
       await db.query('SELECT id FROM puzzle_catalog LIMIT 0')
     }
-    for (const [table, sql] of [['bug_reports', bugReportSchema], ['lobby_messages', lobbyChatSchema]]) {
+    for (const [table, sql] of [['bug_reports', bugReportSchema], ['bug_report_mail', bugReportMailSchema], ['lobby_messages', lobbyChatSchema]]) {
       if ((await db.query('SELECT to_regclass($1) AS ready', [table])).rows[0].ready) continue
       try {
         await db.query(sql)

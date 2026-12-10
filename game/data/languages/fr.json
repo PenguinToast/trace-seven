@@ -10908,5 +10908,7 @@
   "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn. Keep 2 credits to rez Kessleroid.": "En installant pendant la phase de défausse, vous pourrez jouer Seamless Launch et finaliser Vulnerability Audit au tour suivant. Gardez 2 crédits pour activer Kessleroid.",
   "Architect adapts to your opening. If plans tie, restarting can change the reply.": "L’Architecte s’adapte à votre premier tour. Si plusieurs plans se valent, sa riposte peut changer quand vous recommencez.",
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "Dans les défis « Balle de match » et « Succursale », l’Architecte s’adapte à vos actions du premier tour.",
-  "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "Dans Défis, anticipez le tour de l’Architecte. Recommencez « Balle de match » ou « Succursale » pour affronter une autre riposte à partir de la même position."
+  "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "Dans Défis, anticipez le tour de l’Architecte. Recommencez « Balle de match » ou « Succursale » pour affronter une autre riposte à partir de la même position.",
+  "Replies to bug reports": "Réponses aux signalements de bugs",
+  "When you report a bug, support can now reply to your account’s verified email address.": "Lorsque vous signalez un bug, l’assistance peut désormais vous répondre à l’adresse e-mail vérifiée de votre compte."
 }

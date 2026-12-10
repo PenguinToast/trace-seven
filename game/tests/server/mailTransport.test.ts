@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash, createHmac } from 'node:crypto'
 import { test } from 'node:test'
-import { accountMailTransport } from '../../server/accounts/mailTransport.ts'
+import { accountMailTransport, bugReportMailTransport, definitelyRejectedReport } from '../../server/accounts/mailTransport.ts'
 
 const ses = { EMAIL_PROVIDER: 'ses', EMAIL_FROM: 'Trace Seven <accounts@example.org>', SES_REGION: 'us-west-2',
   SES_ACCESS_KEY_ID: 'EXAMPLE', SES_SECRET_ACCESS_KEY: 'test-only-signing-key' }
@@ -66,4 +66,61 @@ test('mail stays disabled or on Resend unless SES is explicitly configured', asy
     return Response.json({ id: 'accepted' })
   })
   await send!('player@example.org', 'message')
+})
+
+const reportEnv = { RESEND_API_KEY: 'test-only-key', EMAIL_FROM: 'Trace Seven <accounts@mail.traceseven.net>',
+  BUG_REPORT_EMAIL: 'support@traceseven.net' }
+const report = { id: 'TS-0123456789ABCDEF', description: 'The match froze.\nExtra details.' }
+
+test('bug reports reach only support with a stable request key and the verified reply address', async () => {
+  const messages: unknown[] = []
+  const send = bugReportMailTransport(reportEnv, async (url, init) => {
+    assert.equal(url, 'https://api.resend.com/emails')
+    assert.equal(init?.method, 'POST')
+    assert.equal(init?.redirect, 'error')
+    const headers = new Headers(init?.headers)
+    assert.equal(headers.get('authorization'), 'Bearer test-only-key')
+    assert.equal(headers.get('idempotency-key'), 'bug-report/' + report.id)
+    messages.push(JSON.parse(String(init?.body)))
+    return Response.json({ id: 'mail-id' })
+  })!
+  const fields = { ...report, replyTo: 'Player@Example.com', to: 'other@example.com', subject: 'discard this' }
+  await send(fields)
+  await send(fields)
+  await send(report)
+  const expected = { from: reportEnv.EMAIL_FROM, to: [reportEnv.BUG_REPORT_EMAIL],
+    subject: 'Trace Seven bug report ' + report.id, text: report.description, reply_to: 'player@example.com' }
+  assert.deepEqual(messages.slice(0, 2), [expected, expected])
+  assert.deepEqual(messages[2], { from: expected.from, to: expected.to, subject: expected.subject,
+    text: report.description + '\n\nThis report has no contact email.' })
+})
+
+test('report forwarding is opt-in and requires its fixed inbox and valid Resend credentials', () => {
+  assert.equal(bugReportMailTransport({ ...reportEnv, BUG_REPORT_EMAIL: undefined }), undefined)
+  assert.throws(() => bugReportMailTransport({ ...reportEnv, BUG_REPORT_EMAIL: 'other@example.org' }))
+  assert.throws(() => bugReportMailTransport({ ...reportEnv, EMAIL_PROVIDER: 'ses' }))
+  assert.throws(() => bugReportMailTransport({ ...reportEnv, RESEND_API_KEY: 'bad\r\nheader' }))
+  assert.throws(() => bugReportMailTransport({ ...reportEnv, EMAIL_FROM: 'bad\r\nheader <sender@example.org>' }))
+})
+
+test('only definitive no-send results allow retries beyond Resend’s idempotency window', async () => {
+  let attempts = 0
+  const send = bugReportMailTransport(reportEnv, async () => {
+    attempts++
+    return new Response('PRIVATE report or provider details', { status: 429 })
+  })!
+  for (const bad of [{ ...report, id: 'other' }, { ...report, description: 'x'.repeat(3001) },
+    { ...report, replyTo: 'a@example.org\nBcc: b@example.org' }]) {
+    await assert.rejects(send(bad), definitelyRejectedReport)
+  }
+  assert.equal(attempts, 0)
+  await assert.rejects(send(report), error => definitelyRejectedReport(error) && String(error).includes('429') && !String(error).includes('PRIVATE'))
+  assert.equal(attempts, 1)
+  for (const result of [() => new Response('PRIVATE', { status: 409 }), () => new Response('PRIVATE', { status: 500 }),
+    () => { throw Error('PRIVATE network details') }, () => new Response('PRIVATE invalid success body')]) {
+    let sent = 0
+    const ambiguous = bugReportMailTransport(reportEnv, async () => { sent++; return result() })!
+    await assert.rejects(ambiguous(report), error => !definitelyRejectedReport(error) && !String(error).includes('PRIVATE'))
+    assert.equal(sent, 1)
+  }
 })
