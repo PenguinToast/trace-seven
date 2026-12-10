@@ -1,0 +1,725 @@
+[
+  {
+    "id": "incubation",
+    "title": "Incubation",
+    "side": "runner",
+    "difficulty": 1,
+    "art": "botulus",
+    "goal": "Steal Bellona from Server 1.",
+    "intel": "Kessleroid has two subroutines. Bellona costs 5 credits to steal.",
+    "hints": [
+      "Which card gets stronger while you wait?",
+      "Install Botulus before ending your turn."
+    ],
+    "insight": "Botulus gets a counter on installation and another when your next turn begins.",
+    "solution": [
+      "Install Botulus on Kessleroid.",
+      "Next turn, gain 3 credits and run Server 1. Spend both counters to break Kessleroid, then pay 5 credits to steal Bellona."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "bellona",
+      "server": "remote1"
+    },
+    "clicks": 1,
+    "turns": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "hedge_fund",
+        "retribution",
+        "retribution",
+        "retribution"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 4,
+      "hand": [
+        "botulus"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "bellona"
+        ],
+        "ice": [
+          "kessleroid"
+        ]
+      }
+    ],
+    "moves": [
+      "Install Botulus · 2₡",
+      "End turn",
+      "Gain 1 credit",
+      "Gain 1 credit",
+      "Gain 1 credit",
+      "Run Server 1",
+      "Fully break Kessleroid · 2 virus counters",
+      "Approach Server 1",
+      "Steal Bellona · 5₡"
+    ]
+  },
+  {
+    "id": "demolition-contract",
+    "title": "Demolition Contract",
+    "side": "runner",
+    "difficulty": 3,
+    "art": "superdeep_borehole",
+    "goal": "Trash all four assets.",
+    "intel": "Superdeep Borehole has one counter left. Sure Gamble is on top of your stack.",
+    "hints": [
+      "Stop the Corp from winning at the start of its turn.",
+      "Trash something every turn. Leave both Palisades until you can play Sure Gamble."
+    ],
+    "insight": "Loup and Demolisher refund 2 credits on your first trash each turn. Spreading out the runs earns all 6 credits.",
+    "solution": [
+      "Run Server 1 and trash Superdeep Borehole. Draw Sure Gamble with Loup.",
+      "On your second turn, trash Balanced Coverage in Server 2 and gain 3 credits.",
+      "On your last turn, play Sure Gamble and gain 1 credit. Run Servers 3 and 4, breaking each Palisade with Cleaver and trashing both copies of Refuge Campaign."
+    ],
+    "target": {
+      "kind": "trash",
+      "count": 4
+    },
+    "clicks": 1,
+    "turns": 3,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 2,
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "hedge_fund",
+        "retribution",
+        "retribution",
+        "retribution"
+      ]
+    },
+    "runner": {
+      "identity": "rene_loup_arcemont_party_animal",
+      "credits": 5,
+      "deck": [
+        "sure_gamble"
+      ]
+    },
+    "rig": [
+      "cleaver",
+      "demolisher"
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "superdeep_borehole",
+            "rezzed": true,
+            "counters": {
+              "badPub": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          {
+            "id": "balanced_coverage",
+            "rezzed": true
+          }
+        ]
+      },
+      {
+        "id": "remote3",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          {
+            "id": "refuge_campaign",
+            "rezzed": true
+          }
+        ]
+      },
+      {
+        "id": "remote4",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          {
+            "id": "refuge_campaign",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Run Server 1",
+      "Approach Server 1",
+      "Trash · 5₡",
+      "End turn",
+      "Run Server 2",
+      "Approach Server 2",
+      "Trash · 2₡",
+      "Gain 1 credit",
+      "Gain 1 credit",
+      "Gain 1 credit",
+      "End turn",
+      "Play Sure Gamble · 5₡",
+      "Gain 1 credit",
+      "Run Server 3",
+      "Fully break Palisade · 3₡",
+      "Approach Server 3",
+      "Trash · 3₡",
+      "Run Server 4",
+      "Fully break Palisade · 3₡",
+      "Approach Server 4",
+      "Trash · 3₡"
+    ]
+  },
+  {
+    "id": "after-hours",
+    "title": "After Hours",
+    "side": "corp",
+    "difficulty": 2,
+    "art": "project_ingatan",
+    "goal": "Score both agendas.",
+    "intel": "Project Ingatan is ready to score. Vulnerability Audit and Seamless Launch are in Archives.",
+    "hints": [
+      "You need both cards from Archives.",
+      "One extra advancement buys an install at the end of your turn."
+    ],
+    "insight": "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn.",
+    "solution": [
+      "Advance Project Ingatan once more and score it. Return Seamless Launch to HQ.",
+      "End your turn. Spend the agenda counter to install Vulnerability Audit in Server 1.",
+      "Next turn, play Seamless Launch, advance twice and score."
+    ],
+    "target": {
+      "kind": "score",
+      "count": 2
+    },
+    "clicks": 1,
+    "turns": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 4,
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "hedge_fund",
+        "retribution",
+        "retribution",
+        "retribution"
+      ],
+      "discard": [
+        "vulnerability_audit",
+        "seamless_launch"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 2,
+      "deck": [
+        "sure_gamble",
+        "sure_gamble",
+        "sure_gamble"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "project_ingatan",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ],
+        "ice": [
+          "kessleroid"
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Project Ingatan · 1₡",
+      "Score Project Ingatan",
+      "Seamless Launch",
+      "End turn",
+      "Yes",
+      "Server 1",
+      "Start turn",
+      "Play Seamless Launch · 1₡",
+      "Vulnerability Audit",
+      "Advance Vulnerability Audit · 1₡",
+      "Advance Vulnerability Audit · 1₡",
+      "Score Vulnerability Audit"
+    ]
+  },
+  {
+    "id": "eviction-notice",
+    "title": "Eviction Notice",
+    "side": "corp",
+    "difficulty": 3,
+    "art": "clearinghouse",
+    "goal": "Flatline the Runner with Clearinghouse.",
+    "intel": "The Runner has a full grip and no way through Kessleroid. Your next draw is Seamless Launch.",
+    "hints": [
+      "When does the Runner discard down to their hand size?",
+      "Rez Dr. Vientiane Keeling before your second turn. Save Clearinghouse for your third."
+    ],
+    "insight": "The Runner discards down to three cards before your last turn. Four advancements on Clearinghouse are enough.",
+    "solution": [
+      "Advance Clearinghouse once. Rez Dr. Vientiane Keeling.",
+      "Keep Clearinghouse next turn. Play Seamless Launch on it, gain 1 credit and advance it again.",
+      "When your third turn begins, trash Clearinghouse to do 4 meat damage."
+    ],
+    "target": {
+      "kind": "flatline"
+    },
+    "clicks": 1,
+    "turns": 3,
+    "corp": {
+      "identity": "weyland_consortium_built_to_last",
+      "credits": 3,
+      "deck": [
+        "seamless_launch",
+        "hedge_fund",
+        "hedge_fund",
+        "hedge_fund",
+        "retribution",
+        "retribution",
+        "retribution"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 0,
+      "hand": [
+        "reprise",
+        "reprise",
+        "reprise",
+        "rejig",
+        "rejig"
+      ],
+      "deck": [
+        "rejig"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "clearinghouse",
+            "rezzed": true
+          }
+        ],
+        "ice": [
+          "kessleroid"
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "dr_vientiane_keeling"
+        ],
+        "ice": [
+          "kessleroid"
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Clearinghouse · 1₡",
+      "Rez Dr. Vientiane Keeling · 3₡",
+      "End turn",
+      "Clearinghouse",
+      "No",
+      "Play Seamless Launch · 1₡",
+      "Clearinghouse",
+      "Gain 1 credit",
+      "Advance Clearinghouse · 1₡",
+      "End turn",
+      "Clearinghouse",
+      "Yes"
+    ]
+  },
+  {
+    "id": "musical-chairs",
+    "title": "Musical Chairs",
+    "side": "runner",
+    "difficulty": 4,
+    "art": "cordyceps",
+    "goal": "Steal Send a Message from Server 1.",
+    "intel": "Two cards remain in your stack. Endurance has no counters.",
+    "hints": [
+      "Count how many hits from Tithe you can survive.",
+      "Run a different central each turn to move two barriers."
+    ],
+    "insight": "Each central run charges Endurance and lets Cordyceps swap a barrier for ice that can’t stop you.",
+    "solution": [
+      "Run Archives. Swap Tithe for Palisade.",
+      "Next turn, run HQ and swap Tithe for Reverb. Draw 2 cards.",
+      "Run Server 1. Let both copies of Tithe fire. Break Kessleroid with Endurance and steal Send a Message."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "send_a_message",
+      "server": "remote1"
+    },
+    "clicks": 1,
+    "turns": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "hedge_fund",
+        "retribution",
+        "retribution",
+        "retribution"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 0,
+      "hand": [
+        "reprise",
+        "reprise"
+      ],
+      "deck": [
+        "sure_gamble",
+        "sure_gamble"
+      ]
+    },
+    "rig": [
+      {
+        "id": "cordyceps",
+        "counters": {
+          "virus": 2
+        }
+      },
+      "endurance"
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "send_a_message"
+        ],
+        "ice": [
+          "kessleroid",
+          "reverb",
+          "palisade"
+        ]
+      },
+      {
+        "id": "hq",
+        "ice": [
+          "tithe"
+        ]
+      },
+      {
+        "id": "archives",
+        "ice": [
+          "tithe"
+        ]
+      }
+    ],
+    "moves": [
+      "Run Archives",
+      "Let 2 subroutines fire",
+      "Approach Archives",
+      "Cordyceps",
+      "Tithe",
+      "Palisade",
+      "End turn",
+      "Run HQ",
+      "Let 2 subroutines fire",
+      "Approach HQ",
+      "Cordyceps",
+      "Tithe",
+      "Reverb",
+      "Leave card",
+      "Draw 1 card",
+      "Draw 1 card",
+      "Run Server 1",
+      "Let 2 subroutines fire",
+      "Approach next ice",
+      "Let 2 subroutines fire",
+      "Approach next ice",
+      "Fully break Kessleroid · 2 power counters",
+      "Approach Server 1",
+      "Steal Send a Message"
+    ]
+  },
+  {
+    "id": "double-exposure",
+    "title": "Double Exposure",
+    "side": "corp",
+    "difficulty": 1,
+    "art": "the_holo_man",
+    "goal": "Score both agendas.",
+    "intel": "Offworld Office has one advancement. Nothing was installed from HQ this turn.",
+    "hints": [
+      "Spend all 4 credits now.",
+      "The Holo Man can change servers next turn."
+    ],
+    "insight": "Offworld Office funds a second activation of The Holo Man in a different server.",
+    "solution": [
+      "Use The Holo Man to advance Offworld Office and score it.",
+      "Next turn, move The Holo Man to Server 2. Use him on Project Vacheron, advance twice and score."
+    ],
+    "target": {
+      "kind": "score",
+      "count": 2
+    },
+    "clicks": 1,
+    "turns": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 4,
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "hedge_fund",
+        "retribution",
+        "retribution",
+        "retribution"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 2,
+      "deck": [
+        "sure_gamble",
+        "sure_gamble",
+        "sure_gamble"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "offworld_office",
+            "counters": {
+              "advancement": 1
+            }
+          },
+          {
+            "id": "the_holo_man",
+            "rezzed": true
+          }
+        ],
+        "ice": [
+          "kessleroid"
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "project_vacheron"
+        ],
+        "ice": [
+          "kessleroid"
+        ]
+      }
+    ],
+    "moves": [
+      "Spend 1 click and 4 credits for advancement counters",
+      "Offworld Office",
+      "Score Offworld Office",
+      "End turn",
+      "Start turn",
+      "Server 2",
+      "Spend 1 click and 4 credits for advancement counters",
+      "Project Vacheron",
+      "Advance Project Vacheron · 1₡",
+      "Advance Project Vacheron · 1₡",
+      "Score Project Vacheron"
+    ]
+  },
+  {
+    "id": "critical-mass",
+    "title": "Critical Mass",
+    "side": "corp",
+    "difficulty": 4,
+    "art": "salvo_testing",
+    "goal": "Reach 7 agenda points.",
+    "intel": "The Runner has three tags and a stolen Ontological Dependence. IP Enforcement is in Archives.",
+    "hints": [
+      "Two scores in Server 1 can do 4 core damage.",
+      "Leave the agenda in Server 2 untouched until it needs no advancements."
+    ],
+    "insight": "Each point of core damage lowers the scoring requirement on both copies of Ontological Dependence.",
+    "solution": [
+      "Rez Djupstad Grid. Play Seamless Launch on Salvo Testing and score it. Do 2 core damage and return IP Enforcement to HQ.",
+      "Play IP Enforcement for 2. Install the stolen agenda in Server 1 with one advancement.",
+      "Advance it once and score it for 2 more core damage. Score the copy in Server 2."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 8,
+      "hand": [
+        "seamless_launch"
+      ],
+      "discard": [
+        "ip_enforcement"
+      ],
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "hedge_fund",
+        "retribution",
+        "retribution",
+        "retribution"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 2,
+      "tags": 3,
+      "scored": [
+        "ontological_dependence"
+      ],
+      "hand": [
+        "sure_gamble",
+        "sure_gamble",
+        "reprise",
+        "reprise",
+        "rejig"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "salvo_testing",
+            "counters": {
+              "advancement": 3
+            }
+          },
+          "djupstad_grid"
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "ontological_dependence"
+        ]
+      }
+    ],
+    "moves": [
+      "Rez Djupstad Grid · 4₡",
+      "Play Seamless Launch · 1₡",
+      "Salvo Testing",
+      "Score Salvo Testing",
+      "Salvo Testing",
+      "Yes",
+      "Djupstad Grid",
+      "IP Enforcement",
+      "Play IP Enforcement · X₡",
+      "2",
+      "Server 1",
+      "Decline",
+      "Advance Ontological Dependence · 1₡",
+      "Score Ontological Dependence",
+      "Salvo Testing",
+      "Yes",
+      "Djupstad Grid",
+      "Decline",
+      "Score Ontological Dependence"
+    ]
+  },
+  {
+    "id": "second-attempt",
+    "title": "Second Attempt",
+    "side": "runner",
+    "difficulty": 2,
+    "art": "always_have_a_backup_plan",
+    "goal": "Steal Offworld Office from Server 1.",
+    "intel": "Cold Site Server charges an extra click and credit. Pharos is the outer ice.",
+    "hints": [
+      "Plan for your first run to fail.",
+      "Save Boomerang for the inner ice."
+    ],
+    "insight": "The second run ignores the extra cost and bypasses the ice that stopped you.",
+    "solution": [
+      "Install Boomerang and choose Palisade. Play Always Have a Backup Plan on Server 1.",
+      "Let Pharos end the run. Run again, bypass Pharos and break Palisade with Boomerang. Steal Offworld Office."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "offworld_office",
+      "server": "remote1"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "hedge_fund",
+        "retribution",
+        "retribution",
+        "retribution"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 5,
+      "hand": [
+        "boomerang",
+        "always_have_a_backup_plan"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "offworld_office",
+          {
+            "id": "cold_site_server",
+            "rezzed": true,
+            "counters": {
+              "power": 1
+            }
+          }
+        ],
+        "ice": [
+          "palisade",
+          "pharos"
+        ]
+      }
+    ],
+    "moves": [
+      "Install Boomerang · 2₡",
+      "Palisade",
+      "Play Always Have a Backup Plan · 2₡",
+      "Server 1",
+      "Yes",
+      "Let 3 subroutines fire",
+      "Yes",
+      "Approach next ice",
+      "Trash Boomerang to break up to 2 subroutines",
+      "Approach Server 1",
+      "Server 1 · root 1",
+      "Steal Offworld Office"
+    ]
+  }
+]

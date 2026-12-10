@@ -1,3 +1,4 @@
+import { puzzleTurn } from '../../puzzles/types.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
@@ -44,7 +45,7 @@ function systemNames(heist?: Heist) {
   return new Map(ids.map(id => [cards[id].title, id]))
 }
 
-function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], view: View, heist?: Heist, replay?: Playback): Group[] {
+function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], view: View, heist?: Heist, replay?: Playback, solver?: Side): Group[] {
   const { logCount } = view
   if (replay) history = [...history, ...earlierReplaySteps(replay.tape.views, replay.index, lines.length, view.side)]
   else if (partial && logCount !== undefined) {
@@ -54,7 +55,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   }
   const systems = systemNames(heist)
   const groups: Group[] = []
-  let group: Group = { turn: partial ? undefined : 0, entries: [] }
+  let group: Group = { turn: partial ? undefined : solver ? 1 : 0, side: partial ? undefined : solver, entries: [] }
   const captions = breakCaptions(history.flatMap(batch => batch.breaks ?? []))
   const receipts = logReceipts(lines, logCount, history.map(batch => ({ ...batch, rows: logRows(batch) })))
   const plays = playCaptions(lines, logCount, receipts)
@@ -82,7 +83,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
     const { raw, turn, side } = entry
     if (turn !== undefined) {
       if (group.entries.length) groups.push(group)
-      group = { turn, side, entries: [] }
+      group = { turn: solver && side ? puzzleTurn({ turn, active: side }, solver) : turn, side, entries: [] }
     } else {
       const prev = group.entries.at(-1)
       if (prev?.raw === raw && !prev.receipt && !receipts.has(index + 1)) prev.count++
@@ -247,7 +248,7 @@ const Entries = memo(function Entries({
 
 const replayBatch = 32
 
-export function RecentLog({ view, history, heist, replay, open, detailed, unread }: { unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; heist?: Heist; replay?: Playback; open: () => void }) {
+export function RecentLog({ view, history, heist, replay, solver, open, detailed, unread }: { solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; heist?: Heist; replay?: Playback; open: () => void }) {
   const language = useLanguage()
   const { t } = language
   const art = useLogArt()
@@ -261,10 +262,10 @@ export function RecentLog({ view, history, heist, replay, open, detailed, unread
   const [extra, setExtra] = useState(0)
   const rows = initialRows + extra
   const { groups, more } = useMemo(() => {
-    if (!replay) return { groups: groupsOf(language, logWindow(view).slice(-12), true, history, view, heist), more: false }
+    if (!replay) return { groups: groupsOf(language, logWindow(view).slice(-12), true, history, view, heist, undefined, solver), more: false }
     const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
-    return { groups: groupsOf(language, tail.lines, true, history, view, heist, replay), more: tail.more }
-  }, [view.log, view.logMessages, view.logCount, view.side, history, replay?.tape.views, replay?.index, rows, heist, language])
+    return { groups: groupsOf(language, tail.lines, true, history, view, heist, replay, solver), more: tail.more }
+  }, [view.log, view.logMessages, view.logCount, view.side, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
 
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
@@ -317,8 +318,9 @@ export function MatchLog({ snap, log, replay, close, detailed, setDetailed }: { 
   const [detail, inspect] = useState<LogPart>()
   const [away, setAway] = useState(false)
   const stream = useRef<HTMLDivElement>(null)
-  const groups = useMemo(() => groupsOf(language, lines, partial, history, snap.view, snap.brief.heist, replay),
-    [language, lines, partial, history, snap.view.logCount, snap.view.side, snap.brief.heist, replay?.tape.views, replay?.index])
+  const solver = snap.brief.puzzle ? snap.brief.side : undefined
+  const groups = useMemo(() => groupsOf(language, lines, partial, history, snap.view, snap.brief.heist, replay, solver),
+    [language, lines, partial, history, solver, snap.view.logCount, snap.view.side, snap.brief.heist, replay?.tape.views, replay?.index])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
   // A partial log can also contain events from an unidentified earlier turn.
   const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)

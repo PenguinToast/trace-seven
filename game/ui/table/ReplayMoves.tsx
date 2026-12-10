@@ -10,6 +10,7 @@ import { boardEvents, eventMessage, newLogMessages } from '../../logEvents.ts'
 import type { Tape } from '../../protocol.ts'
 import type { Side, View } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
+import { puzzleTurn } from '../../puzzles/types.ts'
 import { sideName } from '../playerName.ts'
 import { Modal, richText } from '../shared.tsx'
 import { capitalize } from './presentation.ts'
@@ -74,7 +75,10 @@ export function replayMove(tape: Tape, index: number, puzzle = false) {
     : !fact && recorded.key === '@legacy' && (tape.perspective === actor || tape.perspective === 'omni') ? recorded
     : moveLabel(before, view, recorded)
   const turn = (before ?? view).turn
-  const groupMessage = puzzle ? msg('Puzzle') : !turn ? msg('Setup') : msg('Turn {0}', turn)
+  const start = tape.views[0]
+  const groupMessage = puzzle
+    ? tape.views.at(-1)!.turn === start.turn ? msg('Puzzle') : msg('Turn {0}', puzzleTurn(before ?? view, start.active))
+    : !turn ? msg('Setup') : msg('Turn {0}', turn)
   const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)
   const change = score ? view[score].points - before[score].points : 0
   return { index, group: english(groupMessage), groupMessage, actor, message, score, change, receipt: broken?.receipt }

@@ -3,7 +3,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
 import { jobNames, raidCount } from '../heist/model.ts'
-import { findPuzzle, puzzles } from '../puzzles/index.ts'
+import { usePuzzleCatalog } from './puzzleCatalog.ts'
 import { playerName, rival, type Brief } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import { course } from '../story/course.ts'
@@ -17,7 +17,7 @@ import { homeArt, type HomeScene } from './art/sources.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { destinations, matchTitle } from './navigation.ts'
 import { sideName } from './playerName.ts'
-import { nextPuzzle, puzzleGoal } from './puzzleLibrary.ts'
+import { nextPuzzle, puzzleDuration, puzzleGoal } from './puzzleLibrary.ts'
 import { identityName, two } from './shared.tsx'
 import { AccountStorage, useStored } from './storage.ts'
 
@@ -51,6 +51,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
   const { online, skirmish, campaign, started, lesson, learning, completed } = activity
   const resume = (game: Brief, label: string): Action => ({ label, run: () => nav.watch(game.id), connected: true })
   const lessons = { label: 'Learn to play', run: () => nav.open('learn') }
+  const { puzzles } = usePuzzleCatalog(conn.online && mode === 'puzzles', activity.puzzles[0]?.puzzle)
   switch (mode) {
     case 'welcome': {
       if (lesson && (learning || completed)) return {
@@ -123,16 +124,17 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       }
     }
     case 'puzzles': {
+      const browse = { label: 'All puzzles', run: () => nav.go('puzzles') }
+      if (!puzzles?.length) return { title: 'Puzzles', description: t('Plan your turns. Unlimited retries.'), action: browse }
       const games = activity.puzzles
       const recent = games[0]
-      const last = recent?.puzzle && findPuzzle(recent.puzzle)
+      const last = puzzles.find(p => p.id === recent?.puzzle)
       const retry = last && !games.some(g => g.puzzle === last.id && g.solved)
-      const next = !last ? puzzles[0] : retry ? last : nextPuzzle(last.id, games)
-      const browse = { label: 'All puzzles', run: () => nav.go('puzzles') }
+      const next = !last ? puzzles[0] : retry ? last : nextPuzzle(puzzles, last.id, games)
       const label = !retry ? last ? 'Next puzzle' : 'Play puzzle' : recent.winner ? 'Try again' : 'Resume puzzle'
       return {
         title: 'Puzzles',
-        subtitle: next && t(next.title) + ' · ' + t(sideName(next.side)) + ' · ' + t('One turn'),
+        subtitle: next && t(next.title) + ' · ' + t(sideName(next.side)) + ' · ' + puzzleDuration(next, t),
         description: next ? puzzleGoal(next, { card, t }) : t('Every puzzle solved. Try a different way to win.'),
         action: next ? { label, run: () => nav.solo({ puzzle: next.id }), connected: true } : browse,
         more: next ? browse : undefined,

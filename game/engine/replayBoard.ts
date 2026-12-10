@@ -238,6 +238,7 @@ const viewShape = shape({
   holding: opt(bool), manualFunding: opt(bool), manualWindows: opt(bool),
   stops: opt(dictionary(token, oneOf('smart', 'able', 'always', 'pass'))), window: opt(token),
   mission: opt(shape({ id: token, progress: list(integer), targets: list(token) })),
+  puzzleCount: opt(count),
   heist: opt(shape({
     boardCards: opt(v => v === true),
     systemTarget: opt(shape({ id: card, lane: oneOf('remote1', 'hq', 'rd', 'archives'),

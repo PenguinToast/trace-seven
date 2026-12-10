@@ -5,6 +5,7 @@ import { msg, type Message } from '../engine/messages.ts'
 import { playbackBoard } from '../engine/playback.ts'
 import { applyBoard, boardDelta } from '../engine/playbackDelta.ts'
 import type { Viewer } from '../engine/projection.ts'
+import { puzzleTurn } from '../puzzles/types.ts'
 import type { LogPage } from '../protocol.ts'
 import type { Side, View } from '../types.ts'
 import { branchCursor, type Reconstruction } from './archiveBranch.ts'
@@ -23,6 +24,7 @@ type LogStep = {
   width: number
   logCount?: number
   caption?: Message
+  puzzleTurn?: number
   firstEvent?: StructuredLog
 }
 type LogBoard = Omit<View, 'actions' | 'log'>
@@ -149,6 +151,7 @@ export function archiveLogs(db: Client) {
         // Only retain the actor's private choices. A mandatory turn draw
         // belongs to the new turn, not the preceding decision.
         steps.push({ rev, end: entries.length, width: messages.length, logCount: board.logCount,
+          ...(m.puzzle && player && { puzzleTurn: puzzleTurn(board, side) }),
           caption: player && playback.kind !== 'opening'
             ? playback.actor === side ? decisionCaption(playback, caption) : msg('Decision') : undefined,
           firstEvent: added[0]?.turn === undefined ? added[0] : undefined })

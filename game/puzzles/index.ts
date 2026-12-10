@@ -1,13 +1,8 @@
-import { runnerPuzzles } from './runner.ts'
-import { corpPuzzles } from './corp.ts'
-import { corpExpert } from './corpExpert.ts'
-import { runnerExpert } from './runnerExpert.ts'
-import { runnerExpansion } from './runnerExpansion.ts'
-import { corpExpansion } from './corpExpansion.ts'
-import { specialOps } from './specialOps.ts'
+import catalog from './catalog.json' with { type: 'json' }
+import expansion from './expansion.json' with { type: 'json' }
+import type { PublishedPuzzle } from './types.ts'
 
-export const puzzles = [
-  ...runnerPuzzles, ...corpPuzzles, ...runnerExpert, ...corpExpert,
-  ...runnerExpansion, ...corpExpansion, ...specialOps,
-].sort((a, b) => a.difficulty - b.difficulty)
-export const findPuzzle = (id: string) => puzzles.find((p) => p.id === id)
+// Release seeds and test fixtures. Players always load the published rows.
+export const puzzles = ([...catalog, ...expansion] as PublishedPuzzle[])
+  .sort((a, b) => a.difficulty - b.difficulty)
+export const findPuzzle = (id: string) => puzzles.find(p => p.id === id)

@@ -1,4 +1,12 @@
-import type { Side } from '../types.ts'
+import type { Side, View } from '../types.ts'
+
+export const puzzleStartTurn = 5
+
+// The intervening opponent turn belongs to the solver turn just completed.
+// Game.turn advances with the Corp, even when the solver is the Runner.
+export function puzzleTurn(view: Pick<View, 'turn' | 'active'>, side: Side) {
+  return view.turn - puzzleStartTurn + (side === 'runner' && view.active === 'corp' ? 0 : 1)
+}
 
 export type Slot = string | { id: string; counters?: Record<string, number>; rezzed?: boolean }
 type Seat = {
@@ -27,9 +35,14 @@ export type Puzzle = {
     | { kind: 'trash'; count?: number; card?: string }
     | { kind: 'points' | 'flatline' }
   clicks: number
+  // Solver turns, including the partially played opening turn. Defaults to one.
+  turns?: number
   corp: Seat
   runner: Seat
   rig?: Slot[]
   servers?: { id: string; ice?: Slot[]; root?: Slot[] }[]
   flags?: Record<string, number>
 }
+
+// Each caption selects a legal decision. A pair selects its one-based occurrence.
+export type PublishedPuzzle = Puzzle & { moves: (string | [string, number])[] }

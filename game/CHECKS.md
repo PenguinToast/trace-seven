@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle catalog and multi-turn play · December 9, 2026
+
+The [library and multi-turn walkthroughs](tests/audit/puzzlePages.mjs) passed on all 68 layouts above in Chromium and WebKit. Checked paging, filters, search, Surprise me, return focus and Next across a page break. Played After Hours across two turns, rotated with a hint open, and checked Watch solution, the move list, match log, rewind picker, reload, stats, step back and restart. The goal count went from 0/2 to 2/2 and dropped back to 1/2 on undo. Resumed Incubation from the home screen.
+
+On the same 68 layouts, imported a position into a running test server, retried a failed library request, opened the new daily pick as a guest and checked reload, Back, Forward and a fresh tab. Checked **Out of turns** and the reason for an early opponent win, then stepped back or restarted. An initial WebKit run stalled closing the extra tab. The repeat left it open until the test session closed.
+
+Checked the filtered library, deadline and hints in all 12 translations at 320×568 and 568×320 in both browsers. The walkthroughs used emulated input, native select controls and a second connection for game decisions. Physical devices, native-speaker review and unaided puzzle difficulty remain untested.
+
+All 2,640 game tests, the build, release history and language checks passed. Verified all 52 demonstrations and played the eight new lines over the game connection. Compared the database export with the release catalog. The original 44 positions and move sequences were unchanged. All 12 pre-existing local attempts, including seven solves, retained identical match records across initialization. The save audit found no blocked games. The restarted server on port 4310 served the rebuilt page, script, styles, manifest and all 12 language packs byte for byte.
+
 ## Localized card images · December 9, 2026
 
 Checked the 620 standard card faces in each of 12 languages for title coverage, numbers and game symbols. In five older translations of Self-modifying Code, the wording already specifies a single program without using a numeral. Targeted review of timing, costs, zones, subtypes and grammar changed 85 inspector texts across 66 cards. Compared the 44 existing printings among them and [corrected five rules panels](TERMINOLOGY.md#local-card-images-and-flavor-text). The other 41 edits appear on newly typeset faces.

@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { corpExpansion } from '../../puzzles/corpExpansion.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { move, start, decline, yes } from './play.ts'
 
-const deal = (id: string) => start(corpExpansion.find(p => p.id === id)!)
+const deal = (id: string) => start(findPuzzle(id)!)
 
 test('Paid Overtime earns the fourth click only if Wage Workers sees the third advance', () => {
   for (const late of [false, true]) {

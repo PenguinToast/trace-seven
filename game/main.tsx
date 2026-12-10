@@ -17,6 +17,7 @@ import { Campaign } from './ui/campaign/campaign.tsx'
 import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
+import { usePuzzleCatalog } from './ui/puzzleCatalog.ts'
 import { PuzzleLibrary } from './ui/puzzles.tsx'
 import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Home } from './ui/Home.tsx'
@@ -60,6 +61,9 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
         (route.viewing.perspective !== 'public' && (route.viewing.fullKey || conn.observed.publicFullInfo)))
       ? conn.observed : undefined
   const audio = useAudioSettings(route.page, snap)
+  const puzzleId = snap?.brief.puzzle
+  const needCatalog = route.page === 'puzzles' || (!!puzzleId && !snap?.spectator)
+  const catalog = usePuzzleCatalog(conn.online && needCatalog, puzzleId)
   // Keep the chosen spotlight across Back and Forward. A new session
   // still opens on the player's favorite or most recent activity.
   const [spotlight, selectMode] = useState<HomeMode>()
@@ -87,6 +91,16 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   if (route.page === 'shared') return <SharedReplayScreen key={route.match + ':' + route.key + ':' + (route.legacy ? 'move' : 'step') + route.move}
     frame={frame} match={route.match} accessKey={route.key} />
   if (route.page === 'file') return <ReplayFileScreen frame={frame} file={route.file} />
+  if (needCatalog && (!catalog.puzzles?.length || (puzzleId && !catalog.puzzles.some(p => p.id === puzzleId)))) {
+    return <Frame {...frame} title={t('Puzzles')} back={puzzleId ? () => go('puzzles') : undefined}>
+      <main className="onlineGate" role="status">
+        {!conn.online ? t('Reconnecting to the game…') : catalog.failed ? <>
+          <p>{t('Couldn’t load the puzzle library.')}</p>
+          <button onClick={catalog.retry}>{t('Try again')}</button>
+        </> : t('Loading…')}
+      </main>
+    </Frame>
+  }
   if (route.page === 'table') {
     const { match } = route
     if (!snap) return <Frame {...frame} title={t('Restoring table')}>
@@ -101,6 +115,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
         key={match}
         frame={frame}
         snap={snap}
+        puzzles={catalog.puzzles}
         reviewed={reviewed === result}
         markReviewed={() => markReviewed(result)}
       />
@@ -122,7 +137,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'practice' && <Practice workshop={() => go('deck')} all={all} initial={deck} solo={solo} online={conn.online} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
-      {page === 'puzzles' && <PuzzleLibrary visit={route.puzzles} games={conn.lobby.games} play={nav.playPuzzle} offline={!conn.online || !conn.lobbyReady} />}
+      {page === 'puzzles' && <PuzzleLibrary puzzles={catalog.puzzles!} visit={route.puzzles} games={conn.lobby.games} play={nav.playPuzzle} offline={!conn.online || !conn.lobbyReady} />}
       {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} autoShareReplay={profile.autoShareReplay} />}
       {page === 'deck' && (
         <Editor

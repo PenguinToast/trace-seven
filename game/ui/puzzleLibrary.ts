@@ -1,7 +1,7 @@
 import { formatMessage, type Translate } from './i18n/messages.ts'
 import { cards } from '../catalog.ts'
 import { guestExpired, replayExpired, type Brief } from '../protocol.ts'
-import { puzzles } from '../puzzles/index.ts'
+import type { WinCondition } from '../outcomes.ts'
 import { puzzleDecks } from '../puzzles/setup.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { nameKey, nameMatcher } from './cards/names.ts'
@@ -14,20 +14,30 @@ export const statuses = { unsolved: 'Unsolved', new: 'Unplayed', live: 'In progr
 export type Filters = {
   side: '' | Puzzle['side']
   level: number
+  turns: '' | 'one' | 'multi'
   goal: '' | keyof typeof goals
   status: '' | keyof typeof statuses
   query: string
 }
-export const allPuzzles: Filters = { side: '', level: 0, goal: '', status: '', query: '' }
+export const allPuzzles: Filters = { side: '', level: 0, turns: '', goal: '', status: '', query: '' }
 export const puzzlePageSize = 18
 export type PuzzleVisit = { filters: Filters; top: number; page?: number; daily?: number; slot?: number | 'shuffle' }
+
+export function puzzleDuration(p: Puzzle, t: Translate) {
+  return p.turns && p.turns > 1 ? t('{n} turns', { n: p.turns }) : t('One turn')
+}
+
+export function puzzleFailure(p: Puzzle, condition?: WinCondition) {
+  if (condition === 'turnEnded') return (p.turns ?? 1) > 1 ? 'Out of turns' : 'Turn ended'
+  return condition === 'flatline' ? 'Flatlined' : 'Goal missed'
+}
 
 export const dayMs = 86400000
 export const utcDay = (time = Date.now()) => Math.floor(time / dayMs)
 
 // Rotate within each pool before repeating a position. Open on alternate
 // sides, switch for the second puzzle and finish on Advanced or Expert.
-export function dailyThree(day: number) {
+export function dailyThree(puzzles: Puzzle[], day: number) {
   const first = day % 2 ? 'corp' : 'runner'
   const round = Math.floor(day / 2)
   const pick = (pool: Puzzle[]) => pool[round % pool.length]
@@ -81,23 +91,24 @@ function searchable(p: Puzzle, language: PuzzleLanguage) {
   return titles.get(p)!
 }
 
-export function matchingPuzzles(filters: Filters, progress: ReturnType<typeof puzzleProgress>, language = english) {
-  const { side, level, goal, status, query } = filters
+export function matchingPuzzles(puzzles: Puzzle[], filters: Filters, progress: ReturnType<typeof puzzleProgress>, language = english) {
+  const { side, level, turns, goal, status, query } = filters
   const search = normalize(query)
   return puzzles.filter(p =>
     (!side || p.side === side) && (!level || p.difficulty === level) && (!goal || p.target.kind === goal) &&
+    (!turns || (turns === 'multi') === ((p.turns ?? 1) > 1)) &&
     (!status || (status === 'unsolved' ? !progress.done.has(p.id) : progress.status(p) === status)) &&
     (!search || searchable(p, language).includes(search)))
 }
 
-export function nextPuzzle(current: string, games: Brief[], visit?: PuzzleVisit, day = utcDay(), language = english) {
+export function nextPuzzle(puzzles: Puzzle[], current: string, games: Brief[], visit?: PuzzleVisit, day = utcDay(), language = english) {
   const progress = puzzleProgress(games, day)
-  if (visit?.daily === day) return dailyThree(day).find(p => p.id !== current && !progress.today.has(p.id))
+  if (visit?.daily === day) return dailyThree(puzzles, day).find(p => p.id !== current && !progress.today.has(p.id))
   const i = puzzles.findIndex(p => p.id === current)
   if (i < 0) return
   const remaining = [...puzzles.slice(i + 1), ...puzzles.slice(0, i)].filter(p => !progress.done.has(p.id))
   if (visit && visit.daily === undefined) {
-    const matches = matchingPuzzles(visit.filters, progress, language)
+    const matches = matchingPuzzles(puzzles, visit.filters, progress, language)
     return remaining.find(p => matches.includes(p))
   }
   return remaining.find(p => p.difficulty === puzzles[i].difficulty) ?? remaining[0]

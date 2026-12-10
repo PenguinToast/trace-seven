@@ -109,6 +109,8 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
         const { caption, firstEvent } = steps[i]
         check(caption, 'This recording is incomplete.')
         const entry = scopedPoint(decisionPoint(d, caption, parents?.get(d.parent)), s)
+        // Show the solver's turn even when the decision is a response.
+        entry.turn = steps[i - 1].puzzleTurn ?? entry.turn
         // Mask the opponent's decision first, then attach only what *this* seat saw.
         if (d.side !== s) {
           entry.eventMessage = firstEvent

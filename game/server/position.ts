@@ -12,7 +12,6 @@ import { Payments } from '../engine/payments.ts'
 import { Transcript, type History } from '../engine/transcript.ts'
 import { Mission } from '../engine/mission.ts'
 import { Objective } from '../engine/puzzle.ts'
-import { findPuzzle } from '../puzzles/index.ts'
 import { HeistRules } from '../heist/rules.ts'
 import { Effects } from '../heist/effects.ts'
 import { PositionLinks } from './positionLinks.ts'
@@ -37,20 +36,10 @@ const mission = component(shape({
 
 // The board is already set up. Keep the objective and earned progress,
 // never a second copy of puzzle decks, hints, answer sequence or artwork.
-const puzzleProgress = shape({ id: string, side, count, target: shape({
+const puzzle = component(shape({ id: string, side, count, target: shape({
   kind: literal('score', 'steal', 'trash', 'points', 'flatline'),
-}, { count, card: string, server: string }) })
-const puzzle: Codec<Wire<typeof puzzleProgress>> = {
-  write(value: Objective) {
-    return puzzleProgress.write({ ...value.recoveryState(), id: value.position.id })
-  },
-  read(value) {
-    const { id, count, side, target } = puzzleProgress.read(value)
-    const position = findPuzzle(id)
-    expect(position, 'puzzle')
-    return Object.assign(new Objective({ ...position, side, target }), { count })
-  },
-}
+}, { count, card: string, server: string }) }, { turns: count }),
+({ id, side, target, turns }) => new Objective({ id, side, target, turns }))
 
 // A frozen job can outlive a change in the player's campaign briefing.
 // Restore the purchased systems, their exact copies (including those that

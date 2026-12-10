@@ -1,11 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
-import { winCondition } from '../outcomes.ts'
+import { winCondition, winMessage } from '../outcomes.ts'
 import type { Brief, ReplayResponse, Snapshot } from '../protocol.ts'
-import { puzzles } from '../puzzles/index.ts'
 import { puzzleDecks } from '../puzzles/setup.ts'
-import type { Puzzle } from '../puzzles/types.ts'
+import { puzzleTurn, type Puzzle } from '../puzzles/types.ts'
 import { PuzzleHand } from './art/PuzzleHand.tsx'
 import { SceneFrame } from './art/SceneFrame.tsx'
 import { homeArt } from './art/sources.ts'
@@ -17,7 +16,8 @@ import { Glyph, Icon } from './icons.tsx'
 import { clampPage, Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
 import {
-  allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzleGoal, puzzlePageSize, puzzleProgress, statuses, utcDay,
+  allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzleDuration, puzzleFailure, puzzleGoal, puzzlePageSize,
+  puzzleProgress, statuses, utcDay,
   type Filters, type PuzzleVisit,
 } from './puzzleLibrary.ts'
 import { Select } from './Select.tsx'
@@ -48,7 +48,13 @@ function Level({ p }: { p: Puzzle }) {
   </span>
 }
 
-export function PuzzleLibrary({ games, play, offline, visit }: {
+function TurnBadge({ p }: { p: Puzzle }) {
+  const { t } = useLanguage()
+  return <span className="puzzleTurns">{puzzleDuration(p, t)}</span>
+}
+
+export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
+  puzzles: Puzzle[]
   games: Brief[]
   visit?: PuzzleVisit
   play: (id: string, visit: PuzzleVisit) => void
@@ -59,11 +65,11 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
   const { t, locale } = language
   const date = useMemo(() => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }), [locale])
   const day = usePuzzleDay()
-  const daily = dailyThree(day)
-  const [filters, filter] = useState(visit?.filters ?? allPuzzles)
+  const daily = dailyThree(puzzles, day)
+  const [filters, filter] = useState({ ...allPuzzles, ...visit?.filters })
   const [requested, request] = useState(visit?.page ?? 0)
   const progress = puzzleProgress(games, day)
-  const entries = matchingPuzzles(filters, progress, language)
+  const entries = matchingPuzzles(puzzles, filters, progress, language)
   const page = clampPage(requested, entries.length, puzzlePageSize)
   const start = page * puzzlePageSize
   const filtered = Object.values(filters).some(Boolean)
@@ -123,7 +129,7 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
           <SceneFrame src={homeArt.puzzles.painting} preview={homeArt.puzzles.tile}><PuzzleHand /></SceneFrame>
         </div>
         <h1>{t('Puzzles')}</h1>
-        <p>{t('One turn. Unlimited retries.')}</p>
+        <p>{t('Plan your turns. Unlimited retries.')}</p>
         <div className="puzzleTotal">
           <span><b>{total}</b> / {puzzles.length} {t('solved')}</span>
           <span aria-hidden="true"><i style={{ transform: 'scaleX(' + total / puzzles.length + ')' }} /></span>
@@ -143,7 +149,7 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
               {done ? <Glyph name="check" /> : two(i + 1)}
             </span>
             <Icon name={p.side} /><span className="puzzleSideName">{t(sideName(p.side))}</span>
-            <strong>{t(p.title)}</strong>
+            <strong>{t(p.title)} {(p.turns ?? 1) > 1 && <TurnBadge p={p} />}</strong>
             <Level p={p} />
             <Glyph name="chevron" />
           </button>
@@ -176,6 +182,11 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
             <option value="">{t('All goals')}</option>
             {Object.entries(goals).map(([kind, label]) => <option key={kind} value={kind}>{t(label)}</option>)}
           </Select>
+          <Select aria-label={t('Turn limit')} value={filters.turns} onChange={e => set({ ...filters, turns: e.target.value as Filters['turns'] })}>
+            <option value="">{t('Turn limit')}</option>
+            <option value="one">{t('One turn')}</option>
+            <option value="multi">{t('Multi-turn')}</option>
+          </Select>
           <Select aria-label={t("Progress")} value={filters.status} onChange={e => set({ ...filters, status: e.target.value as Filters['status'] })}>
             <option value="">{t('Progress')}</option>
             {Object.entries(statuses).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
@@ -193,7 +204,7 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
       </div>}
       {!entries.length && <p className="puzzleEmpty">{t('No puzzles match. Try a different card or clear the filters.')}</p>}
       {controls}
-      <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.status].join('/')}>
+      <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.turns, filters.status].join('/')}>
         {entries.slice(start, start + puzzlePageSize).map((p, offset) => {
           // A visit stores the position in the entire filtered library.
           const i = start + offset
@@ -208,7 +219,9 @@ export function PuzzleLibrary({ games, play, offline, visit }: {
               </span>
               <strong>{t(p.title)}</strong>
               <span>{puzzleGoal(p, language)}</span>
-              <span className="puzzleCost"><span><Glyph name="click" /> {language.quantity(p.clicks, 'click')}</span>
+              <span className="puzzleCost">
+                {(p.turns ?? 1) > 1 ? <TurnBadge p={p} /> :
+                  <span><Glyph name="click" /> {language.quantity(p.clicks, 'click')}</span>}
                 {status !== 'new' && <b>{status === 'solved' ? <Glyph name="check" /> : null}
                   {t(status === 'live' ? 'Resume' : statuses[status])}</b>}
                 <Glyph name="arrow" />
@@ -292,15 +305,27 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const steps = p.solution
   const shown = won ? steps.length : Math.max(0, revealed - p.hints.length)
   const condition = winCondition(view)
-  const fail = condition === 'turnEnded' ? 'Turn ended'
-    : condition === 'flatline' ? 'Flatlined' : 'Goal missed'
+  const fail = puzzleFailure(p, condition)
+  const turns = p.turns ?? 1
+  const turn = puzzleTurn(view, p.side)
+  const last = turn === turns
+  const deadline = t('Meet the goal by the end of your last turn. Architect plays between your turns.')
+  const goal = <strong>
+    {turns > 1 && !b.winner && <span className="puzzleTurns" data-last={last || undefined} title={deadline} aria-live="polite">
+      {view.active !== p.side ? t('Opponent’s turn') :
+        last ? t('Final turn') + ' · ' + turn + '/' + turns : t('Turn {n} of {total}', { n: turn, total: turns })}
+    </span>} {mention(p.goal)}{' '}
+    {view.puzzleCount !== undefined && 'count' in p.target && p.target.count && <span className="puzzleProgress" aria-live="polite">
+      {Math.min(view.puzzleCount, p.target.count)}/{p.target.count}
+    </span>}
+  </strong>
   const restart = () => {
     reveal(0)
     press('reset-puzzle')
   }
   return (
     <section className={'puzzleDesk' + (b.winner ? ' finished' : '')} data-solved={won && !daily?.previous || undefined} aria-label={t('Puzzle goal')}>
-      <div className="puzzleScope"><Icon name="puzzles" /> {daily ? t('Daily three') + ' · ' + daily.index + '/3' : t(b.winner ? p.title : 'This turn')}</div>
+      <div className="puzzleScope"><Icon name="puzzles" /> {daily ? t('Daily three') + ' · ' + daily.index + '/3' : t(b.winner || turns > 1 ? p.title : 'This turn')}</div>
       {b.winner && (
         <div className="puzzleResult">
           <h2 role="status">{daily?.previous ? t('Solved before today') : won
@@ -310,7 +335,9 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
           </button>
         </div>
       )}
-      <strong>{mention(p.goal)}</strong>
+      {b.winner && !won && condition && condition !== 'turnEnded' && condition !== 'flatline' && condition !== 'concession' &&
+        <p>{condition !== 'wrongGoal' && t(b.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · '}{language.translate(winMessage(condition))}</p>}
+      {goal}
       {daily?.previous ? <p>{t('Restart to solve it again for today’s three. Your library credit stays.')}</p>
         : won ? <p>{mention(p.insight)}</p> : !b.winner && (
         <p className="puzzleIntel"><small>{t('Starting position')}</small>{mention(p.intel)}</p>
@@ -340,7 +367,8 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
           <div className={'puzzleNotes ' + p.side}>
             <small>{daily && t('Daily three') + ' · ' + daily.index + '/3 · '}{t(sideName(p.side))} · {t(levels[p.difficulty - 1])}</small>
             <h2>{t(p.title)}</h2>
-            <strong>{mention(p.goal)}</strong>
+            {goal}
+            {turns > 1 && <p>{deadline}</p>}
             <p><small>{t('Starting position')}</small>{mention(p.intel)}</p>
             <div ref={notes} aria-live="polite">
               {shown > 0 ? (

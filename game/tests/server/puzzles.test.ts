@@ -1,5 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { decisionLabel } from '../../decisionLabels.ts'
+import type { Puzzle } from '../../puzzles/types.ts'
+import { getPuzzle, importPuzzles, listPuzzles } from '../../server/puzzleCatalog.ts'
 import { localServer, session } from './testServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { sweepReplays } from '../../server/replayRetention.ts'
@@ -106,4 +109,72 @@ test('Puzzle undo returns to the last player decision even across a bot rez or d
   assert.equal(lost.brief.winner, 'corp')
   await game.move(player, 'undo')
   assert.deepEqual((await game.watch(player)).view, opening.view)
+})
+
+test('A three-turn goal keeps its count and deadline across opponent turns, recovery and rewind', async t => {
+  const { db, peer, restart } = await localServer(t)
+  let player = await peer('a')
+  const p = (await getPuzzle(db, 'demolition-contract'))!
+  const game = session(await player.send('solo', { puzzle: p.id }))
+  async function ready() {
+    for (let i = 0; i < 200; i++) {
+      const snap = await game.watch(player)
+      assert.equal(snap.botError, undefined)
+      if (snap.view.actions.length || snap.view.winner) return snap
+      await new Promise(resolve => setTimeout(resolve, 25))
+    }
+    throw Error('Architect did not finish its turn')
+  }
+  async function play(moves: typeof p.moves) {
+    for (const step of moves) {
+      const snap = await ready()
+      const [label, copy] = typeof step === 'string' ? [step, 1] as const : step
+      const action = snap.view.actions.filter(a => decisionLabel(snap.view, a) === label)[copy - 1]
+      assert.ok(action, label)
+      await player.send('move', { ...game.stamp(snap), key: action.key })
+    }
+    return ready()
+  }
+  const last = p.moves.lastIndexOf('End turn') + 1
+  const finalTurn = await play(p.moves.slice(0, last))
+  assert.equal(finalTurn.view.puzzleCount, 2)
+  await restart()
+  player = await peer('a')
+  assert.deepEqual((await ready()).view, finalTurn.view)
+  const missed = await play([...Array<string>(4).fill('Gain 1 credit'), 'End turn'])
+  assert.equal(missed.view.winCondition, 'turnEnded')
+  assert.ok(!missed.brief.solved)
+  await player.send('rewind', { ...game.stamp(missed), to: finalTurn.step })
+  const solved = await play(p.moves.slice(last))
+  assert.equal(solved.view.puzzleCount, 4)
+  assert.ok(solved.brief.solved)
+})
+
+test('An imported position is playable without a build, retains its ID, and round-trips with its demonstration', async t => {
+  const { db, peer, restart } = await localServer(t)
+  let player = await peer('a')
+  const base = (await getPuzzle(db, 'pocket-change'))!
+  const p = { ...base, id: 'alternate-line', title: 'Alternate line' }
+  assert.equal(await importPuzzles(db, [p]), 1)
+  assert.equal(await importPuzzles(db, [p]), 0)
+  assert.deepEqual((await listPuzzles(db)).find(v => v.id === p.id), p)
+  const { moves, ...visible } = p
+  assert.deepEqual((await player.send('puzzles')).find((v: Puzzle) => v.id === p.id), visible)
+  const match = await player.send('solo', { puzzle: p.id })
+  const game = session(match)
+  await game.move(player, 'credit')
+  const after = await game.watch(player)
+  const next = { ...p, id: 'another-puzzle' }
+  await assert.rejects(importPuzzles(db, [next, { ...p, clicks: p.clicks + 1 }]), /different puzzle/)
+  await assert.rejects(importPuzzles(db, [next, { ...p, moves: moves.slice(0, -1) }]), /Incomplete solution/)
+  await assert.rejects(importPuzzles(db, [{ ...next, rig: ['project_ingatan'] }]), /rig card/)
+  assert.equal(await getPuzzle(db, next.id), undefined)
+  await restart()
+  player = await peer('a')
+  assert.equal(await player.send('solo', { puzzle: p.id }), match)
+  assert.deepEqual((await game.watch(player)).view, after.view)
+  const demonstration = await player.send('puzzleSolution', { match })
+  assert.equal(demonstration.views.at(-1).winner, p.side)
+  await game.move(player, 'undo')
+  assert.deepEqual((await game.watch(player)).view, demonstration.views[0])
 })

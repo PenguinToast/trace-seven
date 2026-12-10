@@ -21,7 +21,8 @@ import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Scorecard, ScoreHeader } from './Scorecard.tsx'
 import { debrief } from '../heistProgress.tsx'
-import { findPuzzle } from '../../puzzles/index.ts'
+import type { Puzzle } from '../../puzzles/types.ts'
+import { puzzleFailure } from '../puzzleLibrary.ts'
 import { TableTalk } from './tableTalk.tsx'
 import { ShareReplay } from './ShareReplay.tsx'
 import { RoomTitle } from './ViewingLinks.tsx'
@@ -51,10 +52,11 @@ function ResultScene({ b, chapter }: { b: Brief; chapter?: Chapter }) {
 }
 
 export function MatchResult({
-  snap, chapter, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary,
+  snap, chapter, puzzle, continueStory, fromBriefing, nav, voiceLevel, reviewed, review, online, room, heistCollection, boundary,
 }: {
   snap: Snapshot
   chapter?: Chapter
+  puzzle?: Puzzle
   continueStory?: () => void
   fromBriefing: boolean
   nav: Navigation
@@ -78,7 +80,6 @@ export function MatchResult({
   const next = complete && nextLesson(b, nav.games)
   const outcome = b.mission && chapter && (win ? chapter.winLine : chapter.lossLine)
   const { go, open, startLesson } = nav
-  const puzzle = b.puzzle && findPuzzle(b.puzzle)
   const { view } = snap
   const explain = !b.heistAbandoned && !heistEnding && (!puzzle || condition === 'flatline')
   const points = explain && !puzzle && resultUsesPoints({
@@ -105,8 +106,7 @@ export function MatchResult({
   }, [ready, b.id, b.branch])
   const heading = b.heist ? b.heistAbandoned ? 'Heist abandoned' :
     raidResult ? win ? 'Raid complete' : 'Raid lost' : debrief(b)
-    : puzzle ? win ? 'Puzzle solved' : condition === 'turnEnded' ? 'Turn ended' :
-      condition === 'flatline' ? 'Flatlined' : 'Goal missed'
+    : puzzle ? win ? 'Puzzle solved' : puzzleFailure(puzzle, condition)
     : complete ? next ? 'Lesson complete' : 'Course complete'
     : win && chapter && b.mission ? milestone(b.mission, condition)
     : win ? 'Victory' : 'Defeat'

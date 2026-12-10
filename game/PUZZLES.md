@@ -1,27 +1,42 @@
-# One-turn puzzles
+# Puzzles
 
-Choose **Puzzles** on the home screen. There are 22 Runner and 22 Corp positions. Start anywhere. Architect plays the other side. All 44 puzzles use a single turn, with as many retries as you like.
+Choose **Puzzles** on the home screen. The game comes with 26 Runner and 26 Corp positions. Start anywhere and retry as often as you like. Architect plays the other side.
 
 ## Choosing a challenge
 
 - **Daily three** changes at midnight UTC. Start with an Introductory puzzle, switch sides for an Intermediate one, then take on an Advanced or Expert finish. Play them in any order. **Next daily puzzle** takes you to one you still need today.
 - A daily pick uses the same board as its library entry. Solving it from either place counts that day. If you finished it on a previous day, **Restart** to try again for today's check mark. Your library credit stays. When the date changes, you can finish any open board at your own pace.
-- Search by puzzle title, goal or a card in the position. Combine a side, difficulty, goal and progress to narrow the list. **Surprise me** picks from that list, giving unsolved puzzles priority. **Clear filters** restores the whole library.
+- Search by puzzle title, goal or a card in the position. Combine side, difficulty, goal, turn limit and progress to narrow the list. **Surprise me** picks from that list, giving unsolved puzzles priority. **Clear filters** restores the whole library.
 - Return to the library to pick up where you left off, even after rotating the screen. If solving a puzzle removes it from the list, the next puzzle takes its place. At the end of the list, you’ll return to the last match or **Clear filters** if none remain.
-- Six positions ask you to **trash installed cards**. Look for a named target or a number to remove. Only opposing cards that you trash while they are installed count. Trashing a copy from R&D, paying a cost with your own card or losing a card to the game rules won't help.
+- For **Trash cards**, look for a named target or a number to remove. Only opposing cards that you trash while they are installed count. Trashing a copy from R&D, paying a cost with your own card or losing a card to the game rules won't help.
 
 | Difficulty | Runner | Corp | Total |
 | --- | ---: | ---: | ---: |
-| Introductory | 5 | 4 | 9 |
-| Intermediate | 6 | 6 | 12 |
-| Advanced | 4 | 7 | 11 |
-| Expert | 7 | 5 | 12 |
+| Introductory | 6 | 5 | 11 |
+| Intermediate | 7 | 7 | 14 |
+| Advanced | 5 | 8 | 13 |
+| Expert | 8 | 6 | 14 |
+
+## Multi-turn challenges
+
+Select **Multi-turn** under **Turn limit**. For a first try, start with **Incubation** as Runner or **Double Exposure** as Corp.
+
+| Side | Puzzle | Your turns | Challenge |
+| --- | --- | ---: | --- |
+| Runner | Incubation | 2 | Get through Kessleroid and still afford Bellona. |
+| Corp | Double Exposure | 2 | Score an agenda in each of two servers. |
+| Corp | After Hours | 2 | Score twice with only one click left this turn and the second agenda in Archives. |
+| Runner | Demolition Contract | 3 | Trash four assets before one of them wins the game for the Corp. |
+| Corp | Eviction Notice | 3 | Time a flatline against a Runner starting with a full grip. |
+| Runner | Musical Chairs | 2 | Reach an agenda behind three pieces of ice with no credits. |
 
 ## Playing a position
 
 The board opens during your action phase with the listed clicks left. **Starting position** describes what you know at that moment, including relevant hidden cards. On a small screen, open **Intel & Hints** to read it. Hover over an underlined card name for its full image or select it for the rules.
 
-You have until the end of this turn to meet the goal. There is no clock. Use the same board controls, breaker shortcuts, paid abilities and timing settings as in a regular match. You can still score or use an eligible paid ability after spending your last click. For a partial break, select the numbered subroutines and choose a source at the quoted price. To activate a breaker manually, inspect it with ⓘ or Shift-click.
+Meet the goal by the end of your final turn. The opening turn counts as your first. Between your turns, Architect gets a full turn and can win. The next turn starts normally, including new clicks, start-of-turn abilities and the Corp’s mandatory draw. The board keeps a running total when you need several scores, steals or trashes.
+
+There is no clock. Use the same board controls, breaker shortcuts, paid abilities and timing settings as in a regular match. You can still score or use an eligible paid ability after spending your last click. For a partial break, select the numbered subroutines and choose a source at the quoted price. To activate a breaker manually, inspect it with ⓘ or Shift-click.
 
 - **Step back** takes back your last decision and any opponent response. **Rewind** lets you choose an earlier decision while the puzzle is in play.
 - **Hints** offers two clues, then one solution step at a time. **Reveal solution** shows the whole line. Closing the dialog keeps your place while you play.
@@ -44,24 +59,48 @@ Choose **Expert** in the difficulty filter. Any line that reaches the goal count
 | Runner | Some Assembly Required | Take two agendas from R&D and another from Server 1. |
 | Runner | The Fourth Key | Steal an agenda from each of four servers. |
 | Runner | Controlled Burn | Trash five installed Corp cards with two clicks. |
+| Runner | Musical Chairs | Rearrange the defenses around Server 1 over two turns. |
 | Corp | Closing Bell | Start with one card in HQ and put seven points in the score area. |
 | Corp | Geometric Series | Start with one credit and flatline a Runner with seven cards in grip. |
 | Corp | Perfect Pitch | Flatline Zahya through a five-card grip. |
 | Corp | Grand Opening | Turn one credit and an empty score area into seven points. |
 | Corp | Open Pit | Start broke and trash all four cards in the Runner's rig. |
+| Corp | Critical Mass | Turn core damage and a stolen agenda into seven points. |
 
-## Adding a position
+## Exporting and adding puzzles
 
-Add a `Puzzle` to a [registered set](puzzles/index.ts). See the [Runner](puzzles/runnerExpansion.ts), [Corp](puzzles/corpExpansion.ts) and [trash](puzzles/specialOps.ts) examples. Give it a unique, permanent ID. A saved attempt refers to that ID and reconstructs the starting board before replaying the player's decisions. Use a new ID for a changed position or goal and retain the old definition for recovery.
+Start the local game once to initialize PostgreSQL. From `game/`, export the whole catalog or use an existing puzzle as a starting point.
 
-Specify the cards remaining in each zone. Both decks are ordered from the top. Ice is listed from innermost to outermost and defaults to rezzed. Corp root cards default to unrezzed. Specify starting counters explicitly. These are reduced inventories, so constructed deck size and ban lists do not apply. The server accepts only a published puzzle ID from the client.
+```sh
+npm run --silent puzzles:export > /tmp/puzzles.json
+npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
+```
 
-Starting a card rezzed reveals it to the Runner until it is derezzed. Each piece has a single orientation. A rezzed card becomes facedown on derez. An agenda can instead start faceup if its rules require it. The [solution checks](tests/server/puzzleSolution.test.ts) inspect the Runner’s view at every step for unrezzed ice, assets and upgrades that should be hidden. A remembered printing can still be inspected from the card back.
+The export is a JSON array of [published puzzles](puzzles/types.ts), even for a single ID. It contains the positions and answers only. Player attempts, decisions and solve dates stay private.
 
-[Placement and goals](engine/puzzle.ts) use the ordinary match engine after setup. Starting cards do not trigger install or score effects. The turn has already begun, including the Corp's mandatory draw. Steal and score targets count new events, optionally filtered by card or server. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. Ending the turn or winning a different way misses the goal.
+Change the ID and edit the position. Check it as often as you like before publishing.
 
-Design around an interaction where order, costs or optional effects matter. Give players enough information to plan without guessing hidden cards. Write two hints, a sequence of solution steps and a short explanation for the solved board. Test the published line using [the puzzle test driver](tests/puzzles/play.ts), which selects legal decisions and lets Architect respond. Exercise plausible mistakes and alternative lines where they distinguish the goal.
+```sh
+npm run puzzles:check -- /tmp/new-puzzle.json
+npm run puzzles:import -- /tmp/new-puzzle.json
+```
 
-Add the player's decision captions to [solution moves](puzzles/solutionMoves.ts). A pair of caption and one-based index selects a particular copy among identical options. The [demonstration](server/puzzleSolution.ts) starts a separate game, chooses legal actions by caption and lets Architect respond. It caches only the solving seat's view. The [solution test](tests/server/puzzleSolution.test.ts) checks every line against the current engine and runs in CI against the packaged server. Rerun it after changing decision labels or AI behavior.
+- **Check** needs no database. It checks fields, cards and placements and plays every demonstration to a win. With no filename it checks the release catalog. To build a line, start with `"moves": []`. At each missing or unrecognized move the checker lists the legal English captions.
+- **Import** runs the same checks and publishes the batch in one transaction. Reimporting an identical puzzle is safe. A conflicting ID rejects the entire batch. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
+- **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Clients can start a puzzle by ID and cannot submit positions.
 
-The match store saves one board per player and puzzle, including the solve flag and latest solve time. A solve without a timestamp still counts in the library. Hosted match and recording limits apply. If you maintain your own Node filesystem allowlist, include read access to `game/puzzles/`.
+## Designing a position
+
+Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expansion.json) as examples. Choose a permanent lowercase hyphenated ID. The ID also seeds the game, so check the final ID before publication.
+
+- Use card IDs for the inventory and artwork. List decks from the top and ice from innermost to outermost. Ice defaults to rezzed, root cards to unrezzed. Give cards their starting counters explicitly. Starting cards do not trigger install or score effects. Inventories need no constructed deck size or ban list.
+- `clicks` sets the solver's remaining clicks. `turns` allows 1 to 5 solver turns, including this one, and defaults to 1. The opener is already in the action phase, after any mandatory draw. Leave enough cards for subsequent draws and let Architect play intervening turns.
+- [Targets](engine/puzzle.ts) count new scores or steals, optionally by card and server, or opposing installed cards trashed by the solver. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. A different win or the end of the last allowed turn misses the goal.
+- Explain relevant hidden cards in `intel`. Supply two `hints`, a readable `solution` and an `insight` for the solved board. The separate `moves` array uses exact decision captions for the solving seat only. A pair such as `["Score Regulatory Capture", 2]` picks the second identical option. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
+- Exercise plausible mistakes and alternative solutions with the [test driver](tests/puzzles/play.ts). The [packaged solution checks](tests/server/puzzleSolution.test.ts) verify every bundled line and the visibility of unrezzed Corp cards. Rerun after changing decision labels or AI behavior. Add translations for release puzzles to the language catalogs. Untranslated imported text falls back to English.
+
+## Catalog and saves
+
+[Local startup](server/storage.ts) and [hosted database initialization](server/initialize.ts) seed `puzzle_catalog` from the [release JSON files](puzzles/index.ts). Use a new ID for a different starting board, turn limit or target. A release can correct its own text, artwork, difficulty and demonstration under the same ID. It cannot replace an imported puzzle or delete earlier entries. Use a disposable database when testing drafts.
+
+The match store keeps one attempt per player and puzzle, including the solve flag and latest solve time. The saved board carries the goal, count and turn limit for recovery and rewind. Older boards without a limit still last one turn. A solve without a timestamp still counts in the library. Hosted match and recording limits apply.

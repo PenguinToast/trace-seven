@@ -16,6 +16,7 @@
 !game/server/progressContracts.json
 !game/server/releaseNotes.json
 !game/puzzles/**/*.ts
+!game/puzzles/*.json
 !game/story/**/*.ts
 !game/tests/**/*.ts
 !game/tests/server/printIds.json

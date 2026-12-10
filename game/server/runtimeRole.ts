@@ -28,10 +28,10 @@ export async function checkRuntimeRole(db: pg.Client, role: string) {
       WHERE (c.relkind IN ('r', 'p') OR (c.relkind = 'v' AND c.relname = 'admin_reports')) AND (
         has_table_privilege(m.oid, c.oid, 'TRUNCATE, TRIGGER')
         OR has_any_column_privilege(m.oid, c.oid, 'REFERENCES')
-        OR (c.relname IN ('release_bundles','netrunner_migrations','game_releases','game_release_changes','bug_reports','admin_accounts') AND (
+        OR (c.relname IN ('release_bundles','puzzle_catalog','netrunner_migrations','game_releases','game_release_changes','bug_reports','admin_accounts') AND (
           has_table_privilege(m.oid, c.oid, 'DELETE') OR has_any_column_privilege(m.oid, c.oid, 'UPDATE')
         ))
-        OR (c.relname IN ('release_bundles','netrunner_migrations','admin_accounts','admin_reports')
+        OR (c.relname IN ('release_bundles','puzzle_catalog','netrunner_migrations','admin_accounts','admin_reports')
           AND has_any_column_privilege(m.oid, c.oid, 'INSERT'))
         OR (c.relname = 'lobby_messages' AND has_any_column_privilege(m.oid, c.oid, 'UPDATE'))
         OR (c.relname = 'bug_reports' AND EXISTS (
