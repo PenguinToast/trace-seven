@@ -9,13 +9,91 @@ import type { View } from '../../types.ts'
 import { cardPayouts, changeHistory, paymentReceipt, paymentTally, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
-import { logReceipts, playCaptions } from '../../ui/table/logReceipts.ts'
+import { clickCaptions, logReceipts, playCaptions } from '../../ui/table/logReceipts.ts'
 import { add, exercise, fixture, identity, idx, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function receipts(view: View, previous?: View, mode: ChangeStep['mode'] = 'live', lines = logWindow(view)) {
   const { batch } = projectStep(previous, view, 1, mode)
   return logReceipts(lines, view.logCount, [{ ...batch, rows: logRows(batch) }])
 }
+
+function clickLines(previous: View, view: View) {
+  const { batch, lines } = projectStep(previous, view, 1, 'history')
+  const priced = clickCaptions([batch])
+  const details = [...logReceipts(lines, view.logCount, [batch]).values()].flatMap(list => list.flatMap(r => r.rows))
+  assert.ok(!details.some(r => r.label.includes(' click')), 'click cost repeated in expanded details')
+  return lines.map((l, i) => priced(l, view.logCount! - lines.length + i + 1))
+    .filter(l => l.clickCost || l.raw.includes(' click'))
+    .map(l => l.clickCost ? [l.clickCost, l.raw] : l.raw)
+}
+
+test('A public install keeps its click through a replacement choice without revealing the card', () => {
+  const g = fixture(true)
+  install(g, 'whitespace', 'hq')
+  const ice = add(g, 'ping')
+  const opening = g.frame()
+  start(g)
+  const before = g.frame()
+  g.apply('corp', before.corp.actions.find(a => a.card === ice.uid && a.server === 'hq')!.key)
+  const paying = g.frame()
+  g.apply('corp', paying.corp.actions.find(a => a.mode === 'decline')!.key)
+  const after = g.frame()
+  step(g, 'draw')
+  for (const seat of ['corp', 'runner', 'spectator'] as const) {
+    assert.deepEqual(clickLines(opening[seat]!, before[seat]!), []) // mandatory draw
+    assert.deepEqual(clickLines(before[seat]!, paying[seat]!), [])
+    assert.deepEqual(clickLines(paying[seat]!, after[seat]!), [[1, 'Corp installs ice protecting HQ']])
+    const draw = g.project(seat)
+    assert.deepEqual(clickLines(after[seat]!, draw), [[1, 'corp draws 1 card']])
+    assert.deepEqual(clickLines(after[seat]!, { ...draw, boardReceipts: undefined }), [])
+  }
+})
+
+test('A refunded click and a run toll stay distinct from the original action', () => {
+  const g = fixture(true)
+  identity(g, 'nebula_talent_management_making_stars').marks.face = 1
+  const hedge = add(g, 'hedge_fund')
+  start(g)
+  const before = g.project('spectator')
+  step(g, 'play', hedge)
+  const after = g.project('spectator')
+  assert.equal(after.corp.clicks, before.corp.clicks)
+  const refund = clickLines(before, after)
+  assert.equal(refund.length, 2)
+  assert.deepEqual(refund[0], [1, 'corp plays Hedge Fund'])
+  assert.match(String(refund[1]), /gains 1 click/)
+
+  const run = fixture(true)
+  run.active = 'runner'
+  live(run, 'cold_site_server', 'hq').counters.power = 2
+  start(run)
+  const entrance = run.project('spectator')
+  run.apply('runner', run.project('runner').actions.find(a => a.kind === 'run' && a.server === 'hq')!.key)
+  assert.deepEqual(clickLines(entrance, run.project('spectator')),
+    ['runner spends 2 clicks · Cold Site Server', [1, 'Runner runs HQ']])
+})
+
+test('A Double shows its whole cost and a variable-cost play waits for its public caption', () => {
+  const g = fixture(true)
+  add(g, 'nico_campaign', 'discard')
+  const op = add(g, 'retirement_plan')
+  start(g)
+  const before = g.project('spectator')
+  step(g, 'play', op)
+  assert.deepEqual(clickLines(before, g.project('spectator')), [[2, 'corp plays Retirement Plan']])
+
+  const paying = fixture(true)
+  const variable = add(paying, 'ip_enforcement')
+  paying.runner.tags = 2
+  start(paying)
+  const hidden = paying.project('spectator')
+  step(paying, 'play', variable)
+  const choice = paying.project('spectator')
+  assert.deepEqual(clickLines(hidden, choice), [])
+  assert.equal(JSON.stringify(choice).includes(variable.id), false)
+  paying.apply('corp', paying.project('corp').actions[0].key)
+  assert.deepEqual(clickLines(choice, paying.project('spectator')), [[1, 'corp plays IP Enforcement']])
+})
 
 test('Nico Campaign payouts stay on their own copies across trash, private draws and the mandatory draw', () => {
   const g = fixture(true)

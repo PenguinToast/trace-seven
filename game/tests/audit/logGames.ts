@@ -12,7 +12,7 @@ import { move, start as startPuzzle } from '../puzzles/play.ts'
 import type { BoardDetail, BoardReceipt, BoardEvent, ResourceChange, View } from '../../types.ts'
 import { groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps } from '../../ui/table/logHistory.ts'
-import { summarizeChanges, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { hasDetails, summarizeChanges, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { checkBoardDetails } from './boardAudit.ts'
 import { checkPaymentClaims, checkPayments } from './paymentAudit.ts'
@@ -105,7 +105,18 @@ function game(c: string, r: string, index: number) {
         const all = lines.get(viewer)!
         all.push(...added)
         assert.equal(all.length, view.logCount)
-        const { rows } = summarizeChanges(before, view)
+        const { rows, clickCosts } = summarizeChanges(before, view)
+        const prices = new Map<number, number>()
+        const price = (at: number, cost: number, side: View['side']) => {
+          assert.ok(cost > 0 && !prices.has(at), 'Invalid or duplicate click cost')
+          assert.equal(all[at - 1].side, side, 'Click cost attributed to the wrong seat')
+          prices.set(at, cost)
+        }
+        for (const e of boardEvents(before, view))
+          if ((e.kind === 'play' || e.kind === 'purge') && e.clickCost) price(e.at, e.clickCost, e.side)
+        for (const fact of view.boardReceipts ?? [])
+          if (fact.kind === 'clickCost') price(fact.at, -fact.amount, fact.side)
+        assert.deepEqual(new Map(clickCosts), prices)
         checkOwners(viewer, view, rows, before)
         checkPayments(before, view, selected)
         checkBoardDetails(before, view, rows)
@@ -114,7 +125,7 @@ function game(c: string, r: string, index: number) {
         const cascades = view.cascades?.filter(c => c.complete)
         const batch: ChangeStep = {
           mode: viewer === 'omni' ? 'replay' : 'live', step, turn: view.turn, rows, cascades,
-          logCount: view.logCount, newLines: added.length, breaks: grouped,
+          logCount: view.logCount, newLines: added.length, breaks: grouped, clickCosts,
         }
         if (rows.length || cascades?.length) checkDisplay(view, batch, all)
         details += rows.length
@@ -134,7 +145,7 @@ function game(c: string, r: string, index: number) {
         }
         if (viewer === 'omni') {
           tape.push(recorded)
-          if (rows.length || cascades?.length) summaries.push(batch)
+          if (hasDetails(batch)) summaries.push(batch)
           breaks += grouped.length
         }
       } catch (error) {
@@ -205,7 +216,7 @@ const eventKinds: Record<BoardEvent['kind'], true> = {
   damage: true, draw: true, trash: true, sabotage: true, install: true, return: true,
 }
 const detailKinds: Record<BoardDetail['kind'], true> = {
-  clicks: true, counter: true, derez: true, flip: true, mark: true, move: true, rez: true, subtype: true,
+  clicks: true, clickCost: true, counter: true, derez: true, flip: true, mark: true, move: true, rez: true, subtype: true,
 }
 const resourceKinds: Record<ResourceChange['kind'], true> = {
   credits: true, storedCredits: true, runCredits: true, badPub: true, tags: true,

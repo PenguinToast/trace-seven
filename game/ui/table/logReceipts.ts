@@ -1,9 +1,22 @@
 import { cardAlias, joinMessages, labeled, msg } from '../../engine/messages.ts'
-import { line, plays, type StructuredLog } from '../../engine/logMessages.ts'
+import { clicks, line, plays, type StructuredLog } from '../../engine/logMessages.ts'
 import { stableJSON } from '../../stableJSON.ts'
 import type { ChangeRow, ChangeStep } from './changeSummary.ts'
 
 export type Receipt = Pick<ChangeStep, 'step' | 'rows' | 'cascades'> & { standalone: boolean }
+
+export type PricedLog = StructuredLog & { clickCost?: number }
+export const clickCostLabel = (cost: number) => msg('Spend {0}', clicks(cost))
+
+// Show the cost on the action itself, even with details collapsed. Apply
+// it after folding play notes and before grouping identical captions.
+export function clickCaptions(history: ChangeStep[]) {
+  const costs = new Map(history.flatMap(batch => batch.clickCosts ?? []))
+  return (entry: StructuredLog, at: number): PricedLog => {
+    const clickCost = costs.get(at)
+    return clickCost && clickCost > 0 ? { ...entry, clickCost } : entry
+  }
+}
 
 // Keep both ordinals in the recording. Fold a later note only while its
 // play is in this window and its own row has no attached receipt to show.

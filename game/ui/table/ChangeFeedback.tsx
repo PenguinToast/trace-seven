@@ -13,6 +13,7 @@ import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
 import { boardEvents, logWindow } from '../../logEvents.ts'
+import type { PricedLog } from './logReceipts.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { richText } from '../shared.tsx'
 import { cardPayouts, changeHistory, destinationName, runCreditChange, statusChange, subroutineReceipt, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
@@ -28,7 +29,7 @@ import { showEffectRelays } from './effectRelay.ts'
 import type { TableControls } from './useTableControls.ts'
 import './changes.css'
 
-type Observed = { history: ChangeStep[]; incoming?: StructuredLog[] }
+type Observed = { history: ChangeStep[]; incoming?: PricedLog[] }
 export type Feedback = Observed & { log: ReturnType<typeof useLiveLog> }
 
 type Position = { scope: string; tape?: Playback['tape']; step: number; view: View }

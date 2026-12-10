@@ -224,7 +224,7 @@ function* placeCorpCard({ g, p, site, position, faceup, nested, revealed }: Corp
   const row = ice ? site.ice : site.root
   const seenInHQ = hqVisible(g, p)
   if (seenInHQ) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(p), server: L.msg('HQ') })))
-  const origin = installOrigin(g, p)
+  const origin = { ...installOrigin(g, p), clickCost: g.takeCardClicks(p) }
   g.detach(p)
   p.server = site.id
   p.marks.notHQ = +(p.zone !== 'hand')
@@ -375,7 +375,8 @@ function* placeRunnerCard({ g, p, fee, recurring, origin }: RunnerPlacement): Fl
   p.zone = 'installed'
   p.faceup = true
   g.rig.push(p)
-  const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p) })), p, origin)
+  const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p) })), p,
+    { ...origin, clickCost: g.takeCardClicks(p) })
   g.transcript.resolving(entry, g.resources.publicOrigin())
   g.resources.claim(entry, 'install', p)
   g.resources.anchor(p, 'install', entry)

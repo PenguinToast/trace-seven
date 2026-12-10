@@ -90,7 +90,7 @@ export class Transcript {
   private histories = Object.values(this.seats)
   private placements: TransferEvent[] = []
   private resolutions?: Map<string, LogRef>
-  basicCost?: { side: Side; amount: number; kind: 'purge' | 'play'; uid?: string }
+  basicCost?: { side: Side; amount: number; kind: 'purge' | 'run' | 'draw' }
   breakCost?: Extract<BoardDetail, { kind: 'counter' }>
   private searched?: Set<Piece>
   private singleReveal?: { card: Piece; event: BoardEvent; at: LogRef }
@@ -120,8 +120,7 @@ export class Transcript {
   append(text: L.StructuredLog, audience?: Side, event?: PlayEvent): LogRef | undefined
   append(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
     const cost = this.basicCost
-    if (!audience && cost && event?.kind === cost.kind && event.side === cost.side &&
-        (event.kind === 'purge' || event.uid === cost.uid)) {
+    if (!audience && event?.kind === 'purge' && cost?.kind === 'purge' && event.side === cost.side) {
       event = { ...event, clickCost: cost.amount }
       this.basicCost = undefined
     }
@@ -131,11 +130,19 @@ export class Transcript {
     if (audience) return
     this.publicHistory?.push(text, event)
     const entry = this.mark()
+    if (event?.kind === 'run' && event.start && !event.start.sourceId) this.claimBasic(entry, 'run', event.side)
     if (event?.kind === 'run' && event.break && this.breakCost?.uid === event.break.source.uid) {
       this.detail(entry, this.breakCost)
       this.breakCost = undefined
     }
     return entry
+  }
+
+  private claimBasic(entry: LogRef, kind: 'draw' | 'run', side: Side) {
+    const cost = this.basicCost
+    if (cost?.kind !== kind || cost.side !== side) return
+    this.detail(entry, { kind: 'clickCost', side, amount: -cost.amount })
+    this.basicCost = undefined
   }
 
   playNote(p: Piece, note: L.Message) {
@@ -213,7 +220,9 @@ export class Transcript {
     const visible = { ...event, uids: Object.freeze(uids) }
     for (const history of this.histories)
       history.push(text, history.hasSeatView(side) ? visible : event)
-    return this.mark()
+    const entry = this.mark()
+    if (!source) this.claimBasic(entry, 'draw', side)
+    return entry
   }
 
   // A search may park the chosen card outside the deck just long enough
@@ -311,7 +320,7 @@ export class Transcript {
     this.append(L.line(side, 'other', text), undefined, batch.count ? { ...event, ...batch } : event)
   }
 
-  install(text: L.StructuredLog, card: Piece, origin: { zone: string; handUid?: string; source?: string }, swap = false) {
+  install(text: L.StructuredLog, card: Piece, origin: { zone: string; handUid?: string; source?: string; clickCost?: number }, swap = false) {
     const { uid, owner: side } = card
     // A swap can leave both pile sizes unchanged. Don't associate the
     // new slot with a private choice or a particular card in Archives.
@@ -325,7 +334,9 @@ export class Transcript {
       if (history.hasSeatView(side) && origin.handUid) event.handUid = origin.handUid
       history.push(text, event)
     }
-    return this.mark()
+    const entry = this.mark()
+    if (origin.clickCost) this.detail(entry, { kind: 'clickCost', side, amount: -origin.clickCost })
+    return entry
   }
 
   private returned(card: Piece, destination: 'hand' | 'deck', nextUid: string, source?: Piece, context?: ReturnContext) {
@@ -414,6 +425,15 @@ export class Transcript {
   }
 
   endStep() {
+    // A replacement draw or interrupted run might not have a caption.
+    // Record the basic spend before the next decision resets the details.
+    if (this.basicCost) {
+      const { side, amount } = this.basicCost
+      this.basicCost = undefined
+      const entry = this.append(L.line(side, 'economy', L.text(side === 'corp' ? 'Corp spends {clicks}' : 'Runner spends {clicks}',
+        { clicks: L.clicks(amount) })))
+      this.detail(entry, { kind: 'clicks', side, amount: -amount })
+    }
     this.singleReveal = undefined
     this.searched = undefined
     for (const move of this.placements) this.transfer(move)

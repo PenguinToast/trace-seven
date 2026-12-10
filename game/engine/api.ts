@@ -719,6 +719,8 @@ export type Definition = {
   // future occurrence, before its ordinal has been counted by the engine.
   couldReact?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   nonTrashAccess?: boolean
+  // The Runner may decline these access abilities together on faceup discards.
+  skipFaceupDiscards?: boolean
   oncePerTrash?: boolean
   accessAbilities?: (g: Game, p: Piece, target: Piece) => Option[]
   discardAbilities?: (g: Game, p: Piece) => Option[]

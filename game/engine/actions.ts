@@ -90,8 +90,9 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       ...o,
       exec: function* () {
         g.changeClicks(side, -cost, undefined, 'included')
-        if (o.kind === 'purge' || (o.kind === 'play' && actionKind(o) !== 'install'))
-          g.transcript.basicCost = { side, amount: cost, kind: o.kind, uid: o.card }
+        if (o.kind === 'play' && o.card) g.recordCardClicks(o.card, cost)
+        else if (o.kind === 'purge' || o.kind === 'run' || o.kind === 'draw')
+          g.transcript.basicCost = { side, amount: cost, kind: o.kind }
         return yield* resolve()
       },
     })
@@ -99,6 +100,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
   add(
     action('credit', msg('Gain 1 credit'), undefined, function* () {
       const entry = g.log(L.lower(L.line(side, 'economy', L.gain(side, 1))))
+      g.transcript.detail(entry, { kind: 'clickCost', side, amount: -1 })
       g.gain(side, 1, undefined, entry)
       return yield* g.emit('basicCredit', pl.identity)
     }),
@@ -212,11 +214,13 @@ const basicCost = mechanic('basic-action', function* (data: BasicCost): Flow {
     const entry = g.logBoard({ kind: 'counter', uid: p.uid, counter: 'advancement', amount: 1 }, L.corp(p.rezzed ? L.text('Corp advances {card}', { card: L.card(p) })
       : L.text('Corp advances {server}', { server: g.hiddenMessage(p) })))
     g.resources.claim(entry, 'advance', p)
+    g.transcript.detail(entry, { kind: 'clickCost', side: 'corp', amount: -1 })
     return yield* g.emit('advance', p)
   }
   if (data.remaining !== undefined) return yield* payTrashCost({ g, p, remaining: data.remaining })
   const entry = g.log(L.line('corp', 'economy', L.text('Corp spends {clicks} and {credits} to trash a resource',
     { clicks: L.clicks(1), credits: L.credits(2) }), ...g.resources.attribution(p)))
+  g.transcript.detail(entry, { kind: 'clicks', side: 'corp', amount: -1 })
   g.claimPayment(entry)
   return yield* payTrashCost({ g, p, remaining: g.mod('trashResource', p) })
 }, (child, state) =>
