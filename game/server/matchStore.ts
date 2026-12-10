@@ -7,6 +7,7 @@ import type { Match as Game } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
 import { boardEvents } from '../engine/logWindow.ts'
+import { countPosition, scorecards, type Counts } from './scorecards.ts'
 import { concede } from '../engine/logMessages.ts'
 import { canRecord, checkRevision } from './limits.ts'
 import { guestExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
@@ -117,6 +118,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // Bind the last recorded board to the verified engine instance. Rollback
   // and branch changes evict that instance along with its cached base.
   const bases = new WeakMap<Game, ArchiveBase>()
+  // Only the live engine retains this prefix. Eviction and rollback discard
+  // its counters with the base, without changing the saved delta or digest.
+  const totals = new WeakMap<ArchiveBase, Counts>()
   const heads = new WeakMap<Match, Head & { projected?: boolean }>()
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
@@ -167,6 +171,12 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent, cached)
     const { bytes, base } = traceSync('game.encode', () =>
       archiveStep({ frame: f, menu: game?.menu(), build: version, caption }, fact, m.revision, previous, game))
+    const prefix = previous && totals.get(previous)
+    if (!previous || prefix) {
+      const counts = countPosition(prefix, f, fact)
+      if (m.winner) m.scorecards = scorecards(m.branch, counts)
+      else totals.set(base, counts)
+    }
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
     if (!side || !f.reversible || m.winner) delete m.freeRewind
@@ -301,7 +311,13 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     check(last?.rev === m.head && path.every((step, i) => step.parent === (i ? path[i - 1].rev : after)),
       'This recording is incomplete.')
     if (tracingActive()) annotateStep({ steps: path.length })
-    const { game, base } = traceSync('game.recover', () => restoreGame(m, path, cached && bases.get(cached.game)))
+    const previous = cached && bases.get(cached.game)
+    const { game, base, playback } = traceSync('game.recover', () => restoreGame(m, path, previous))
+    // Recovery verifies only the destination. Reuse it for an opening or
+    // a one-step handoff. Never count just the tail of a cold branch.
+    const prefix = previous && totals.get(previous)
+    if (path.length === 1 && (playback.kind === 'opening' || prefix && playback.actor === last.side))
+      totals.set(base, countPosition(prefix, base.boards, playback))
     bases.set(game, base)
     return game
   }
@@ -421,6 +437,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.lessonPos = (await timeline(m)).length - 1 - (m.lessonRepeats?.length ?? 0)
     }
     delete m.replayLinks
+    delete m.scorecards
     delete m.rewind
     if (!m.room) {
       const { rows } = await db.query(`SELECT d.memory_rev, coalesce(d.memory, source.memory) AS memory

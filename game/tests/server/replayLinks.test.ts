@@ -107,6 +107,8 @@ test('publishing a multiplayer link closes rewind without granting the opponent 
   assert.deepEqual(tape.opponentClicks, { basicDraw: 1, basicCredit: 1 })
   assert.deepEqual(tape.moves!.slice(3), Array(3).fill({ kind: 'private', actor: 'corp' }))
   const totals = matchStats(tape)!
+  const { agendas, ...counts } = totals
+  assert.deepEqual(result.brief.totals, counts)
   assert.deepEqual([totals.corp.basicDraw, totals.corp.basicCredit, totals.runner.basicDraw], [1, 1, 0])
   assert.equal(JSON.parse(await replayJSON(tape).text()).opponentClicks, undefined)
   assert.equal((await runner.send('replay', { ...stats, stats: false })).opponentClicks, undefined)

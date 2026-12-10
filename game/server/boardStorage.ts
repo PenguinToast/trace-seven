@@ -275,21 +275,37 @@ function reuseLines(read: (entry: StructuredLog) => StructuredLog) {
 
 // Only the expanded replay restores captions in place. It needs independent
 // nested objects even when consecutive positions share the same facts.
-function projection(side: keyof Boards, kind: 'archive' | 'replay' | 'log') {
+function boardReader(side: keyof Boards, kind: 'archive' | 'replay' | 'log') {
   const compact = kind !== 'replay'
   const unavailable = kind === 'log' ? 'Public log unavailable' : 'This recording lacks that perspective'
-  const canonical = positionEncoder()
   const view = compact ? factReader(side) : (facts: Facts) => projectFacts(facts, side)[side]
   const validate = compact ? storedBoardReader() : checkStoredBoard
   const cleanLine = compact ? reuseLines(readLogEntry) : undefined
+  return (facts: Facts) => {
+    const raw = view(facts)
+    check(raw, unavailable)
+    return checkedBoard(raw, validate, cleanLine)
+  }
+}
+
+function checkedProjection<T>(read: (facts: Facts, chars: number) => T) {
+  const canonical = positionEncoder()
   return (saved: Archived, { rev, state }: ArchiveBase) => {
     const chars = checkPosition(rev, state, saved, saved.hash, canonical)
     // Storage v3 requires both player bits (corp = 1, runner = 2).
     check((state.facts.audience & 3) === 3, broken)
-    const raw = view(state.facts)
-    check(raw, unavailable)
-    return { board: checkedBoard(raw, validate, cleanLine), chars }
+    return read(state.facts, chars)
   }
+}
+
+function projection(side: keyof Boards, kind: 'archive' | 'replay' | 'log') {
+  const read = boardReader(side, kind)
+  return checkedProjection((facts, chars) => ({ board: read(facts), chars }))
+}
+
+export function seatProjection() {
+  const corp = boardReader('corp', 'archive'), runner = boardReader('runner', 'archive')
+  return checkedProjection(facts => ({ corp: corp(facts), runner: runner(facts) }))
 }
 
 export function archiveProjection(side: keyof Boards) {

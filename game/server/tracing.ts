@@ -321,9 +321,9 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
   type Queue = { waiting: number; running?: QueueWork; current?: Span }
   const queues: Record<'game' | 'archive', Queue> = { game: { waiting: 0 }, archive: { waiting: 0 } }
   return {
-    queued(work: QueueWork, run: () => Promise<void>, prior?: FrameRoute['op']) {
+    queued(work: QueueWork | 'archiveMaintenance', run: () => Promise<void>, prior?: FrameRoute['op']) {
       const arrived = performance.now()
-      const queue = work === 'archive' ? 'archive' : 'game'
+      const queue = work === 'archive' || work === 'archiveMaintenance' ? 'archive' : 'game'
       const state = queues[queue]
       const blocked_by = prior ? 'socket' : state.running ?? 'idle'
       // Dispatch resolves the allowlisted operation after arrival. Keep only
@@ -332,7 +332,7 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
       const queue_depth = state.waiting++
       return async () => {
         state.waiting--
-        state.running = work
+        state.running = work === 'archiveMaintenance' ? 'maintenance' : work
         try {
           if (work !== 'command' && work !== 'archive') return await run()
           const start = performance.now()

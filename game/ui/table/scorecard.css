@@ -175,6 +175,10 @@
   white-space: nowrap;
 }
 .creditTimeline { grid-area: graph; min-width: 0; align-self: center; }
+.creditSummary { padding-block: 14px; text-align: center; }
+.finalPools { display: flex; justify-content: center; gap: var(--gutter); margin: 14px 0 20px; }
+.finalPools span { min-width: 3.5em; color: var(--dim); font: 1rem cond; }
+.finalPools b { display: block; color: var(--c); font: 2rem cond; }
 .creditHeading { gap: 3px; }
 .creditHeading button.bare { padding: 2px; min-height: 36px; gap: 4px; color: var(--dim); font: .9rem cond; }
 .creditHeading .resetZoom { color: var(--c); }

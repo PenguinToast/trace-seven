@@ -43,8 +43,9 @@ export type Room = {
   messages?: ChatMessage[]
 }
 type RecordedPoint = HistoryPoint & { labelMessage: Message }
-export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared'> & {
+export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending'> & {
   seats: Record<Side, Seat>
+  scorecards?: { branch: number } & Record<Side, NonNullable<Brief['totals']>>
   head: number
   // Invalidate cached delta bases after an in-place recording migration.
   recordingEpoch?: number
@@ -317,6 +318,7 @@ export function brief(m: Match, s: Side): Brief {
       corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,
     } : m.identities,
     score: m.score,
+    totals: winner && m.scorecards && m.scorecards.branch === branch ? m.scorecards[s] : undefined,
     guestExpiresAt: m.guestExpiresAt,
     replayExpiresAt: winner ? m.guestExpiresAt ?? m.replayExpiresAt : undefined,
     replayExpired: expired || undefined,
@@ -491,8 +493,10 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     view = { ...view, [other]: { ...view[other], hand } }
   }
   const r = m.rewind
+  const result = brief(m, s)
+  if (m.winner && !result.totals) result.totalsPending = true
   return {
-    brief: brief(m, s),
+    brief: result,
     cardBacks: matchBacks(m),
     botTier: m.adaptive?.tier,
     ...matchViewing(m),

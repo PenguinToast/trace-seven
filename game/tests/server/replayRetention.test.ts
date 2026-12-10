@@ -5,6 +5,8 @@ import { decks } from '../../catalog.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { replayLifetime, sweepReplays } from '../../server/replayRetention.ts'
 import { gameSchema } from '../../server/schema.ts'
+import { recoverTotals, saveTotals } from '../../server/scorecards.ts'
+import { brief } from '../../server/model.ts'
 import { localServer, optOutOfReplaySharing, session, testDB } from './testServer.ts'
 
 test('a finished game expires on both seats before cleanup and retains its result afterwards', async t => {
@@ -43,13 +45,83 @@ test('a finished game expires on both seats before cleanup and retains its resul
   const result = back.lobby().games[0]
   assert.equal(result.replayExpired, true)
   assert.equal(result.opponent.name, 'Rook')
-  for (const key of ['id', 'title', 'at', 'winner', 'reason', 'score', 'identities'] as const)
+  assert.equal(result.totals?.corp.basicCredit, 0)
+  for (const key of ['id', 'title', 'at', 'winner', 'reason', 'score', 'identities', 'totals'] as const)
     assert.deepEqual(result[key], done.brief[key])
   const saved = await store.get('matches', match)
   assert.ok(!saved.seed && !saved.messages && !saved.rewind && !saved.seats.runner.deck)
   for (const table of ['steps', 'decisions'])
     assert.equal((await db.query('SELECT rev FROM ' + table + ' WHERE id=$1', [match])).rowCount, 0)
   assert.equal((await db.query('SELECT id FROM rooms WHERE id=$1', [room])).rowCount, 0)
+})
+
+test('two warm pods carry the same totals across handoffs as a verified branch scan', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const first = matchStore(db), second = matchStore(db)
+  const { id } = await first.create({
+    corp: { owner: 'corp', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'runner', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+  }, 'Ranked', { room: 'room' })
+  await second.head(await second.get('matches', id))
+  for (const [store, side, kind] of [
+    [first, 'corp', 'keep'], [second, 'runner', 'keep'], [first, 'corp', 'draw'], [second, 'corp', 'credit'],
+  ] as const) {
+    const m = await store.get('matches', id)
+    const action = (await store.head(m)).frame[side].actions.find(a => a.kind === kind)!
+    await store.move(m, side, action.key)
+  }
+  const m = await first.get('matches', id)
+  await first.move(m, 'corp', 'concede')
+  const saved = m.scorecards!
+  assert.equal(saved.runner.corp.draws, 2)
+  assert.equal(saved.corp.corp.basicCredit, 1)
+  delete m.scorecards
+  await first.save(m)
+  assert.deepEqual((await first.read(() => recoverTotals(db, id)))?.scorecards, saved)
+})
+
+test('a cold branch backfills both seats without overwriting a reopened result', async t => {
+  const { db } = await testDB(t)
+  await db.query(gameSchema)
+  const m = await matchStore(db).create({
+    corp: { owner: 'corp', name: 'Corp', ready: true, deck: decks['starter-corp'] },
+    runner: { owner: 'runner', name: 'Runner', ready: true, deck: decks['starter-runner'] },
+  }, 'Ranked', { room: 'room' })
+  let store = matchStore(db)
+  async function play(side: 'corp' | 'runner', kind: string) {
+    const action = (await store.head(m)).frame[side].actions.find(a => a.kind === kind)!
+    await store.move(m, side, action.key)
+  }
+  await play('corp', 'keep')
+  await play('runner', 'keep')
+  const to = m.head
+  store = matchStore(db) // A new pod has no counts for the first two decisions.
+  await play('corp', 'draw')
+  await store.move(m, 'corp', 'concede')
+  assert.equal(brief(m, 'corp').totals, undefined)
+  const missing = new Set<string>()
+  await store.write(() => sweepReplays(db, '', Date.now(), missing))
+  assert.deepEqual([...missing], [m.id])
+  const first = await store.read(() => recoverTotals(db, m.id))
+  assert.equal(first?.scorecards.runner.corp.basicDraw, 1)
+  await store.requestRewind(m, 'corp', to)
+  await store.answerRewind(m, 'runner', m.rewind!.proposal, true)
+  await play('corp', 'credit')
+  await store.move(m, 'corp', 'concede')
+  await store.write(() => saveTotals(db, first!))
+  assert.equal((await store.get('matches', m.id)).scorecards, undefined)
+  const second = await store.read(() => recoverTotals(db, m.id))
+  await store.write(() => saveTotals(db, second!))
+  assert.equal(await store.read(() => recoverTotals(db, m.id)), undefined)
+  await store.write(() => sweepReplays(db, '', m.replayExpiresAt!))
+  for (const owner of ['corp', 'runner']) {
+    const [game] = (await store.archive.page(owner, '', 2, 0, false)).games
+    assert.ok(game.replayExpired)
+    assert.equal(game.totals?.corp.basicDraw, 0)
+    assert.equal(game.totals?.corp.basicCredit, 1)
+    assert.equal(game.totals?.corp.draws, 1)
+  }
 })
 
 test('a rewind cancels cleanup; the next finish expires all branches while preserving a reused room', async t => {

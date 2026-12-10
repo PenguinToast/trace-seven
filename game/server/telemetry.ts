@@ -25,7 +25,7 @@ export type CommandOutcome = (typeof outcomes)[number]
 
 export interface GameTelemetry {
   gameplay?: GameplayTelemetry
-  queued(work: QueueWork, run: Job, prior?: FrameRoute['op']): Job
+  queued(work: QueueWork | 'archiveMaintenance', run: Job, prior?: FrameRoute['op']): Job
   exported?(outcome: 'sent' | 'failed' | 'dropped', count: number): void
   storage?(sample: Awaited<ReturnType<typeof storageUsage>>): void
   startHttp?: typeof startHttp
@@ -67,7 +67,8 @@ function queueMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
       observer.observe((ms + active) / 1000, { work })
     }
   })
-  return (work: QueueWork, run: Job): Job => {
+  return (job: QueueWork | 'archiveMaintenance', run: Job): Job => {
+    const work = job === 'archiveMaintenance' ? 'archive' : job
     const queue = work === 'archive' ? 'archive' : 'game'
     waiting[queue]++
     return async () => {

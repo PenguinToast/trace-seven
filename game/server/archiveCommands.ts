@@ -7,6 +7,7 @@ import type { Operation, PlayerConnection } from './commands.ts'
 import type { LegacyBookmark } from './history.ts'
 import type { MatchStore } from './matchStore.ts'
 import { isSolo, seat, type Match } from './model.ts'
+import { recoverTotals, type Backfill } from './scorecards.ts'
 import { linkedPerspective } from './replayLinks.ts'
 import { permitsViewing } from './spectator.ts'
 import { annotateCommand } from './tracing.ts'
@@ -17,7 +18,7 @@ import { check, identifier, plain, type Fields } from './validation.ts'
 const recording = { cost: 20, permission: 'guest' } as const
 const admin = { cost: 20, permission: 'admin' } as const
 export const archiveOperations = {
-  log: { ...recording, cost: 1 }, history: recording, replay: recording, linkedReplay: recording,
+  log: { ...recording, cost: 1 }, history: recording, matchTotals: recording, replay: recording, linkedReplay: recording,
   spectatorLog: { cost: 20, permission: 'account' }, adminLog: admin, adminReplay: admin,
 } as const
 export type ArchiveOperation = keyof typeof archiveOperations
@@ -32,7 +33,7 @@ export function archivePolicy(op: ArchiveOperation, guest: boolean) {
 
 type ArchiveStore = Pick<MatchStore, 'get' | 'logPage' | 'matchLog' | 'history' | 'replay' | 'playback'>
 export type ArchiveConnection = Pick<PlayerConnection, 'owner' | 'user' | 'following' | 'adminWatch'>
-export type ArchiveReply = { value?: unknown; gzipReplay?: Tape | CompactTape | PlaybackTape; bookmark?: number }
+export type ArchiveReply = { backfill?: Backfill; value?: unknown; gzipReplay?: Tape | CompactTape | PlaybackTape; bookmark?: number }
 
 function legacyBookmark(p: Fields): LegacyBookmark | undefined {
   if (p.formatVersion !== playbackVersion || p.legacyMove === undefined) return
@@ -108,6 +109,13 @@ export async function handleArchiveCommand(
   check(side, 'Table unavailable')
   if (op === 'log') return logReply(store, m, side, p)
   if (op === 'history') return { value: await store.history(m, side) }
+  if (op === 'matchTotals') {
+    check(m.winner && p.branch === m.branch, 'The replay changed. Open the match again.')
+    if (m.scorecards && m.scorecards.branch === m.branch) return { value: m.scorecards[side] }
+    const backfill = await recoverTotals(db, m.id)
+    check(backfill, 'Table unavailable')
+    return { value: backfill.scorecards[side], backfill }
+  }
   check(op === 'replay', 'Unknown request')
   check(p.perspective === 'omni' || p.perspective === 'corp' || p.perspective === 'runner')
   return replay(side, p.perspective)

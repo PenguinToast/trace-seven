@@ -57,7 +57,12 @@
 .recordStatus[data-status=Victory] strong { color: var(--mint); }
 .recordStatus[data-status=Defeat] strong { color: var(--ember); }
 .matchRecord footer { display: flex; flex-wrap: wrap; gap: 6px; justify-content: end; }
-.matchRecord footer:not(:has(button)) { color: var(--dim); font-size: .9rem; }
+.matchRecord footer.expired { align-items: center; color: var(--dim); font-size: .9rem; }
+dialog:has(.savedResult) { overflow-wrap: anywhere; }
+.savedSeats { display: grid; gap: 12px; border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+@container stats (min-width: 460px) {
+  .savedSeats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 .matchRecord button { padding: 6px 10px; gap: 5px; min-width: 42px; }
 .recordDeadline { flex-basis: 100%; text-align: right; color: #ffdc90; font-size: .86rem; }
 .recordOpen:active:not(:disabled) { scale: none; }
@@ -85,7 +90,7 @@
   /* A long localized expiry date can wrap below Resume. Keep the match
      status wide enough to read alongside it. */
   .matchRecord { grid-template-columns: minmax(7rem, 1fr) auto; gap: 7px; padding: 10px; }
-  .recordSeat { grid-column: 1 / -1; }
+  .matchRecord .recordSeat { grid-column: 1 / -1; }
   .recordArt { width: 33px; }
   .recordStatus, .matchRecord footer { padding-top: 4px; }
   .matchRecord button { padding-inline: 7px; }

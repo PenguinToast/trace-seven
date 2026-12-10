@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { advanceTotals, finishTotals, type TotalsState } from '../../engine/matchStats.ts'
 import { playedMove, type PlaybackMove } from '../../engine/playbackMove.ts'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { replayFormatVersion, type Tape } from '../../protocol.ts'
@@ -24,18 +25,46 @@ test('either seat sees post-setup draws even when the last mulligan and mandator
   }
   for (const seat of ['corp', 'runner', 'omni'] as const) {
     const recording = tape(frames.map(f => f[seat]!), seat, moves)
-    const stats = matchStats(restorePlayback(playbackTape(recording)))!
+    const visible = restorePlayback(playbackTape(recording))
+    const stats = matchStats(visible)!
     assert.equal(stats.corp.draws, 2)
     assert.equal(stats.runner.draws, 0)
     assert.equal(stats.corp.basicDraw, seat === 'runner' ? undefined : 1)
     assert.equal(stats.corp.basicCredit, seat === 'runner' ? undefined : 1)
     assert.equal(stats.runner.basicDraw, seat === 'corp' ? undefined : 0)
+    // The server counts the actual choices before masking the opponent.
+    // The replay carries only aggregate counts for the hidden inputs.
+    if (seat !== 'omni') visible.opponentClicks = seat === 'corp'
+      ? { basicDraw: 0, basicCredit: 0 } : { basicDraw: 1, basicCredit: 1 }
+    const { agendas, ...expected } = matchStats(visible)!
+    let progress: TotalsState | undefined
+    for (const [step, view] of recording.views.entries()) progress = advanceTotals(progress, view, moves[step])
+    assert.deepEqual(finishTotals(progress!), expected)
   }
   moves[3] = { kind: 'legacy', actor: 'corp', message: { key: 'Draw 1 card' } }
   const older = matchStats(tape(frames.map(f => f.omni!), 'omni', moves))!
   assert.equal(older.corp.basicDraw, undefined)
   assert.equal(older.corp.basicCredit, undefined)
   assert.equal(older.runner.basicDraw, 0)
+})
+
+test('scorecard branches keep independent silent event offsets and incomplete counts', () => {
+  const start = fixture().project('corp')
+  const first: BoardEvent = { at: 1, offset: 1, kind: 'install', side: 'corp', id: 'palisade' }
+  const opening = { ...start, turn: 1, logCount: 1, log: ['hidden'], events: [first] }
+  const parent = advanceTotals(undefined, opening, { kind: 'opening' })
+  const next = { ...opening, events: [first, { ...first, offset: 2 }] }
+  const selected = advanceTotals(parent, next, { kind: 'credit', actor: 'corp' })
+  assert.equal(finishTotals(selected).corp.installs, 2)
+  assert.equal(finishTotals(selected).corp.basicCredit, 1)
+  assert.doesNotMatch(JSON.stringify(selected), /hidden|palisade/)
+  const replayed = advanceTotals(parent, opening, { kind: 'private', actor: 'runner' })
+  assert.equal(finishTotals(replayed).corp.installs, 1)
+  assert.equal(finishTotals(replayed).corp.basicCredit, 0)
+  assert.equal(finishTotals(replayed).runner.basicDraw, undefined)
+  const gap = advanceTotals(replayed, { ...opening, logCount: 10 }, { kind: 'draw', actor: 'corp' })
+  const closed = advanceTotals(gap, { ...opening, logCount: 11 }, { kind: 'concede', actor: 'runner' })
+  assert.deepEqual(finishTotals(closed), { corp: { basicCredit: 0, basicDraw: 1 }, runner: {} })
 })
 
 test('a redirected run, interrupted ice and repeated split payments count once per occurrence', () => {
@@ -74,6 +103,8 @@ test('a redirected run, interrupted ice and repeated split payments count once p
   assert.deepEqual(stats.runner, { spent: 5, nonPool: 3, draws: 0, plays: 1, installs: 0, agendas: 1 })
   assert.equal(stats.corp.installs, 1)
   assert.deepEqual(stats.agendas, [{ step: 4, turn: 1, side: 'runner', id: 'offworld_office', points: 2, server: 'HQ' }])
+  const repeated = [...views.slice(0, 4), { ...views[3], resources: undefined }, views[4]]
+  assert.equal(matchStats(tape(repeated))!.fired, 1, 'a repeated completed cascade must not fire twice')
 
   const older = matchStats(tape(views.map(v => ({ ...v, receipts: undefined }))))!
   assert.equal(older.runner.spent, undefined)

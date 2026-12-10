@@ -98,14 +98,19 @@ export type BasicClicks = { basicDraw: number; basicCredit: number }
 
 // Each basic action costs one click, even when it draws multiple cards.
 // Neither a private move nor an old caption identifies the action reliably.
+export function advanceBasicClicks(counts: BasicClicks | undefined, side: Side, move: PlaybackMove) {
+  if (!counts || move.kind === 'opening' || move.actor !== side) return counts
+  if (move.kind === 'legacy' || move.kind === 'private') return
+  if (move.kind === 'draw') return { ...counts, basicDraw: counts.basicDraw + 1 }
+  if (move.kind === 'credit') return { ...counts, basicCredit: counts.basicCredit + 1 }
+  return counts
+}
+
 export function basicClickCounter(side: Side) {
   let counts: BasicClicks | undefined = { basicDraw: 0, basicCredit: 0 }
   return {
     add(move: PlaybackMove) {
-      if (!counts || move.kind === 'opening' || move.actor !== side) return
-      if (move.kind === 'draw') counts.basicDraw++
-      if (move.kind === 'credit') counts.basicCredit++
-      if (move.kind === 'legacy' || move.kind === 'private') counts = undefined
+      counts = advanceBasicClicks(counts, side, move)
     },
     get counts() { return counts },
   }

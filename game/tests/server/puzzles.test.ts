@@ -52,8 +52,10 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.ok(solved.undo)
   const recap = { match, perspective: 'corp', formatVersion: playbackVersion, stats: true }
   await assert.rejects(other.send('replay', recap), /Table unavailable/)
+  await assert.rejects(other.send('matchTotals', { match, branch: solved.brief.branch }), /Table unavailable/)
   const solvedStats = matchStats(restorePlayback(await player.send('replay', recap)))
   assert.equal(solvedStats?.corp.agendas, 1)
+  assert.equal(solved.brief.totals?.corp.agendas, 1)
   assert.equal(solvedStats?.runner.basicCredit, 0)
   await player.send('rewind', { ...game.stamp(solved), to: 0 })
   await assert.rejects(player.send('replay', recap), /Complete the match/)
@@ -61,6 +63,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   const reset = await game.watch(player)
   assert.deepEqual(reset.view, opening.view)
   assert.equal(reset.brief.winner, undefined)
+  assert.equal(reset.brief.totals, undefined)
   await game.move(player, 'credit')
 
   await restart()
@@ -77,10 +80,20 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   const lostStats = matchStats(restorePlayback(await player.send('replay', recap)))
   assert.equal(lostStats?.corp.agendas, 0)
   assert.equal(lostStats?.corp.basicCredit, 1)
-  const end = (await game.watch(player)).brief.replayExpiresAt!
+  const result = (await game.watch(player)).brief
+  assert.ok(result.totalsPending)
+  const request = { match, branch: result.branch }
+  await assert.rejects(player.send('matchTotals', { ...request, branch: solved.brief.branch }), /replay changed/)
+  const totals = await player.send('matchTotals', request)
+  assert.equal(totals.corp.basicCredit, 1)
+  assert.deepEqual((await game.watch(player)).brief.totals, totals)
+  const end = result.replayExpiresAt!
   const store = matchStore(db)
   await store.write(() => sweepReplays(db, '', end))
   assert.ok((await store.get('matches', match)).solved)
+  const retained = (await store.get('matches', match)).scorecards!.corp
+  assert.equal(retained.corp.agendas, 0)
+  assert.equal(retained.corp.basicCredit, 1)
   const retry = await player.send('solo', { puzzle })
   assert.notEqual(retry, match)
   assert.deepEqual((await session(retry).watch(player)).view, opening.view)

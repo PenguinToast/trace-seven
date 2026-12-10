@@ -41,7 +41,11 @@ export function matchArchive(db: Client) {
         const m: Match = JSON.parse(data)
         const side = seat(m, owner)
         if (!side) continue
-        const entry = { xmin, game: brief(m, side), solo: isSolo(m) }
+        const game = brief(m, side)
+        // Until expiry the result receives totals with its seat snapshot.
+        // Keep ordinary lobby broadcasts and history pages small.
+        if (!game.replayExpired) delete game.totals
+        const entry = { xmin, game, solo: isSolo(m) }
         const key = owner + '/' + id
         cache.delete(key)
         cache.set(key, entry)

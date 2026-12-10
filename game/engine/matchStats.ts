@@ -1,0 +1,90 @@
+import type { BoardEvent, Side, View } from '../types.ts'
+import { eventOffset, eventsSince } from './logWindow.ts'
+import { advanceBasicClicks, type BasicClicks, type PlaybackMove } from './playbackMove.ts'
+
+type SeatTotals = { spent: number; nonPool: number; draws: number; installs: number; plays: number; agendas: number }
+type RunTotals = { runs: number; successfulRuns: number; broken: number; fired: number }
+type Details = Record<Side, SeatTotals> & RunTotals
+export type MatchTotals = Record<Side, Partial<SeatTotals & BasicClicks>> & Partial<RunTotals>
+
+// Each viewer has a separate log cursor. Keep only counts, never moves,
+// card identities, transcript text or the previous board.
+export type TotalsState = {
+  turn: number
+  logCount?: number
+  offset?: number
+  cascades?: Record<number, number>
+  clicks: Partial<Record<Side, BasicClicks>>
+  details?: Details
+}
+type Award = Extract<BoardEvent, { kind: 'score' | 'steal' }>
+const seat = (): SeatTotals => ({ spent: 0, nonPool: 0, draws: 0, installs: 0, plays: 0, agendas: 0 })
+const clicks = (): BasicClicks => ({ basicDraw: 0, basicCredit: 0 })
+
+// Leave the previous counters intact until the new decision commits.
+export function advanceTotals(previous: TotalsState | undefined, view: View, move: PlaybackMove | undefined,
+  award?: (event: Award, turn: number) => void): TotalsState {
+  if (previous && move?.kind === 'preference') return previous
+  const { turn, logCount } = view
+  const width = view.log?.length || view.logMessages?.length || 0
+  const state: TotalsState = { turn, clicks: {} }
+  if (logCount !== undefined) state.logCount = logCount
+  const offset = eventOffset(view)
+  if (offset) state.offset = offset
+  if (move) {
+    for (const side of ['corp', 'runner'] as const) {
+      const counts = advanceBasicClicks(previous ? previous.clicks[side] : clicks(), side, move)
+      if (counts) state.clicks[side] = counts
+    }
+  }
+  // Once a receipt or part of the event window is missing, the branch
+  // cannot provide complete totals. Replay jumps still use visible awards.
+  const old = previous?.details
+  if (view.receipts && logCount !== undefined && logCount - (previous?.logCount ?? 0) <= width) {
+    if (!previous) state.details = { corp: seat(), runner: seat(), runs: 0, successfulRuns: 0, broken: 0, fired: 0 }
+    else if (old) state.details = { ...old, corp: { ...old.corp }, runner: { ...old.runner } }
+  }
+  const totals = state.details
+  if (!totals && !award) return state
+  const events = previous ? eventsSince(view, previous.logCount, previous.offset) : view.events ?? []
+  // The final mulligan and first mandatory draw can share one move.
+  const header = turn !== previous?.turn ? view.logMessages?.findLastIndex(m => m.turn === turn) : undefined
+  const boundary = header !== undefined && header >= 0 && logCount !== undefined ? logCount - width + header + 1 : 0
+  for (const e of events) {
+    const eventTurn = e.at < boundary ? previous?.turn ?? 0 : turn
+    if ((e.kind === 'score' && e.side === 'corp') || (e.kind === 'steal' && e.side === 'runner')) {
+      if (totals) totals[e.side].agendas++
+      award?.(e, eventTurn)
+    }
+    if (!totals) continue
+    if (e.kind === 'draw' && eventTurn > 0) totals[e.side].draws += e.count
+    if (e.kind === 'install') totals[e.side].installs++
+    if (e.kind === 'play') totals[e.side].plays++
+    if (e.kind === 'run') {
+      if (e.start) totals.runs++
+      if (e.break) totals.broken += e.break.indices.length
+    }
+    if (e.kind === 'successfulRun') totals.successfulRuns++
+  }
+  if (!totals) return state
+  // Payments are per decision. Identical debits can be separate costs.
+  for (const r of view.resources ?? []) {
+    if (r.reason !== 'paid' || r.amount >= 0 || !['credits', 'storedCredits', 'runCredits'].includes(r.kind)) continue
+    totals[r.side].spent -= r.amount
+    if (r.kind !== 'credits') totals[r.side].nonPool -= r.amount
+  }
+  // The engine publishes every open cascade until it closes. Rows can
+  // shift during an interrupt, so count starts rather than row indices.
+  for (const c of view.cascades ?? []) {
+    const count = c.rows.filter(r => r.status === 'fired' || r.status === 'resolving').length
+    const seen = state.cascades?.[c.seq] ?? previous?.cascades?.[c.seq] ?? 0
+    totals.fired += Math.max(0, count - seen)
+    if (count || seen) (state.cascades ??= {})[c.seq] = Math.max(count, seen)
+  }
+  return state
+}
+
+export function finishTotals(state: TotalsState): MatchTotals {
+  const { corp, runner, ...runs } = state.details ?? {}
+  return { corp: { ...state.clicks.corp, ...corp }, runner: { ...state.clicks.runner, ...runner }, ...runs }
+}

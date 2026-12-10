@@ -5,6 +5,7 @@ import { readRecordings } from './boardStorage.ts'
 
 export const replayLifetime = 90 * 86400000
 export const guestLifetime = 30 * 86400000
+export const pendingScorecardLimit = 4096
 
 // Signup holds the exclusive owner lock. Lock matches too so a pending bot
 // move cannot restore a guest deadline. Keep the seeded deck key order.
@@ -46,12 +47,13 @@ function player({ owner, name, account, cardBack }: Seat): Seat {
 // Keep the same history and progression fields as the lobby. Recovery
 // inputs, private decks, chat, invitations and pending votes stop here.
 function resultOnly(m: Match): Match {
-  const { side, opponent, shared, share, rematch, rematched, swapSides, ...result } = brief(m, 'corp')
+  const { side, opponent, shared, share, rematch, rematched, swapSides, totals, ...result } = brief(m, 'corp')
   return {
     // A registered player may still advance a completed prep after its
     // recording expires. Keep the private package seed for the next job.
     ...(m.heist && m.heist.job !== 'hq' && { heistSeed: m.heistSeed }),
     ...result, replayExpired: true, version: m.version,
+    scorecards: totals && m.scorecards,
     seats: { corp: player(m.seats.corp), runner: player(m.seats.runner) },
     head: -1, seed: '', memory: {}, shares: [], votes: [],
     adaptiveFinished: m.adaptiveFinished,
@@ -62,14 +64,18 @@ function resultOnly(m: Match): Match {
 // Run in the game writer's transaction. Traverse the primary key in small
 // pages, yielding to players between pages and after at most four changes.
 // Recheck the locked row: another replica may have reopened or pruned it.
-export async function sweepReplays(db: Client, after = '', now = Date.now()) {
-  const page = await db.query<{ id: string; due: boolean }>(`
-    SELECT id, (data::json->>'guestExpiresAt')::bigint <= $2 OR (data::json->>'winner' IS NOT NULL
-       AND data::json->>'replayExpired' IS DISTINCT FROM 'true'
-       AND coalesce((data::json->>'replayExpiresAt')::bigint, 0) <= $2) AS due
-    FROM matches WHERE id > $1 ORDER BY id LIMIT 128`, [after, now])
+export async function sweepReplays(db: Client, after = '', now = Date.now(), missingTotals?: Set<string>) {
+  const page = await db.query<{ id: string; due: boolean; missing: boolean }>(`
+    SELECT id, g."guestExpiresAt" <= $2 OR (g.winner IS NOT NULL
+       AND g."replayExpired" IS NOT TRUE AND coalesce(g."replayExpiresAt", 0) <= $2) AS due,
+       g.winner IS NOT NULL AND g."replayExpired" IS NOT TRUE
+       AND (g.scorecards IS NULL OR g.scorecards->>'branch' IS DISTINCT FROM g.branch::text) AS missing
+    FROM matches CROSS JOIN LATERAL json_to_record(data::json) AS g(
+      winner text, "guestExpiresAt" bigint, "replayExpiresAt" bigint, "replayExpired" boolean, scorecards json, branch int)
+    WHERE id > $1 ORDER BY id LIMIT 128`, [after, now])
   let changed = 0
-  for (const { id, due } of page.rows) {
+  for (const { id, due, missing } of page.rows) {
+    if (missing && missingTotals && missingTotals.size < pendingScorecardLimit) missingTotals.add(id)
     if (!due) continue
     const { rows } = await db.query('SELECT data FROM matches WHERE id=$1 FOR UPDATE SKIP LOCKED', [id])
     if (!rows.length) continue

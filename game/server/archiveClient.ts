@@ -1,16 +1,17 @@
 import { archiveReader, type ArchiveRequest, type ArchiveResult } from './archiveReader.ts'
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
+import type { Backfill } from './scorecards.ts'
 import { annotateCommand, attachWorkerTrace, tracingActive, type WorkerTrace } from './tracing.ts'
 
-export type WorkerJob = { start: true; metrics: boolean } | { request: ArchiveRequest; trace: boolean; metrics: boolean }
-export type WorkerReply = 'ready' | { result: ArchiveResult; trace?: WorkerTrace }
+export type WorkerJob = { metrics: boolean } & ({ start: true } | { request: ArchiveRequest; trace: boolean } | { backfill: string })
+export type WorkerReply = 'ready' | { result: ArchiveResult; trace?: WorkerTrace } | { backfill?: Backfill }
 
 // Only the head of the bounded archive queue crosses the thread boundary.
 // The other jobs remain on the main thread where closed sockets are skipped.
 export async function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstruction'>) {
   const inline = process.env.GAME_ARCHIVE_WORKER === '0' ? archiveReader() : undefined
   let worker: Worker | undefined
-  let pending: Promise<ArchiveResult> | undefined
+  let pending: Promise<unknown> | undefined
   let closing: Promise<void> | undefined
 
   function start() {
@@ -51,7 +52,7 @@ export async function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstr
 
   async function send(request: ArchiveRequest) {
     const reply = await exchange({ request, trace: tracingActive(), metrics: !!gameplay })
-    if (reply === 'ready') throw Error('Unexpected archive worker reply')
+    if (reply === 'ready' || !('result' in reply)) throw Error('Unexpected archive worker reply')
     attachWorkerTrace(reply.trace)
     return reply.result
   }
@@ -72,19 +73,28 @@ export async function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstr
   if (!inline && await exchange({ start: true, metrics: !!gameplay }) !== 'ready')
     throw Error('Archive worker did not initialize')
 
+  // Both player requests and maintenance use the same read-only connection.
+  async function exclusive<T>(run: () => Promise<T>) {
+    if (closing || pending) throw Error('Archive reader unavailable')
+    const job = pending = run()
+    try { return await job } finally { pending = undefined }
+  }
   return {
-    async run(request: ArchiveRequest) {
-      // Never replace a pending reply handler with another player's.
-      if (closing || pending) throw Error('Archive reader unavailable')
-      annotateCommand({ archive_executor: inline ? 'inline' : 'worker' })
-      try {
-        pending = inline ? inline.run(request, !!gameplay) : send(request)
-        const { reply, measurements } = await pending
+    backfill(id: string) {
+      return exclusive(async () => {
+        if (inline) return inline.backfill(id, !!gameplay)
+        const reply = await exchange({ backfill: id, metrics: !!gameplay })
+        if (reply === 'ready' || 'result' in reply) throw Error('Unexpected archive worker reply')
+        return reply.backfill
+      })
+    },
+    run(request: ArchiveRequest) {
+      return exclusive(async () => {
+        annotateCommand({ archive_executor: inline ? 'inline' : 'worker' })
+        const { reply, measurements } = await (inline ? inline.run(request, !!gameplay) : send(request))
         for (const sample of measurements) gameplay?.reconstruction(...sample)
         return reply
-      } finally {
-        pending = undefined
-      }
+      })
     },
     close() { return closing ??= close() },
   }

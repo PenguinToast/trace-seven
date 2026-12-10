@@ -100,10 +100,13 @@ export function MatchResult({
     el.parentElement?.querySelector<HTMLButtonElement>(target)?.focus({ preventScroll: true })
     el.scrollTop = spot.scroll
   }, [returnSpot])
-  const ready = !!review.tab && online && available && !puzzle && !review.loading && !review.stats
+  const ready = online && available && !review.loading && !!review.tab &&
+    (review.countsOnly ? !review.counts : !review.recording && (review.tab === 'Economy' || !review.totals))
   useEffect(() => {
-    if (ready) review.openStats()
-  }, [ready, b.id, b.branch])
+    if (!ready) return
+    if (review.countsOnly) review.loadCounts()
+    else review.loadRecording()
+  }, [ready, review.countsOnly, b.id, b.branch])
   const heading = b.heist ? b.heistAbandoned ? 'Heist abandoned' :
     raidResult ? win ? 'Raid complete' : 'Raid lost' : debrief(b)
     : puzzle ? win ? 'Puzzle solved' : puzzleFailure(puzzle, condition)
@@ -193,7 +196,7 @@ export function MatchResult({
             <button onClick={() => go('archive')}>{t('Match history')}</button>
           )}
           {!puzzle && <button data-review="board" onClick={() => { leave('board'); review.finalBoard() }}>{t('Final board')}</button>}
-          <button data-review="replay" disabled={!available || (!online && !review.stats?.file) || review.loading}
+          <button data-review="replay" disabled={!available || (!online && !review.file) || review.loading}
             onClick={() => { leave('replay'); review.replay(b.side) }}>
             {t(review.loading ? 'Loading…' : b.room ? 'Replay' : 'Full replay')}
           </button>

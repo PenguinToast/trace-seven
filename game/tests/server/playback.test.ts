@@ -18,6 +18,7 @@ import {
 } from '../../server/boardStorage.ts'
 import { submitBugReport } from '../../server/bugReports.ts'
 import { matchStore } from '../../server/matchStore.ts'
+import { recoverTotals } from '../../server/scorecards.ts'
 import { seatView } from '../../server/model.ts'
 import { restorePosition, type Step } from '../../server/recording.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
@@ -350,6 +351,9 @@ test('replay rejects a one-step hand reveal even when every later checksum match
   await write(changed.hash)
   await assert.rejects(hands(), /incomplete/)
   await assert.rejects(matchStore(db).replay(game, 'corp', 'runner'), /incomplete/)
+  delete game.scorecards
+  await store.save(game)
+  await assert.rejects(store.read(() => recoverTotals(db, game.id)), /incomplete/)
 
   // With a matching digest the same delta produces a valid board and
   // exposes the card only on the affected decision.

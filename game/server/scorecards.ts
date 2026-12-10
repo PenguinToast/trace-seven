@@ -1,0 +1,67 @@
+import type { Client } from 'pg'
+import { advanceTotals, finishTotals, type TotalsState } from '../engine/matchStats.ts'
+import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { guestExpired, replayExpired, sides } from '../protocol.ts'
+import type { Side, View } from '../types.ts'
+import { seatProjection, type ArchiveBase } from './boardStorage.ts'
+import { visitBranch } from './archiveBranch.ts'
+import { checkSeatView, type Match } from './model.ts'
+import { timelineReader } from './timeline.ts'
+import { check } from './validation.ts'
+
+type SavedTotals = NonNullable<Match['scorecards']>
+export type Backfill = { id: string; xmin: string; scorecards: SavedTotals }
+
+export type Counts = Record<Side, TotalsState>
+
+export function countPosition(previous: Counts | undefined, views: Record<Side, View> | ArchiveBase['boards'], move: PlaybackMove): Counts {
+  return {
+    corp: advanceTotals(previous?.corp, views.corp as View, move),
+    runner: advanceTotals(previous?.runner, views.runner as View, move),
+  }
+}
+
+export function scorecards(branch: number, counts: Counts): SavedTotals {
+  return { branch, corp: finishTotals(counts.corp), runner: finishTotals(counts.runner) }
+}
+
+// A missing prefix or older result needs a branch scan. Use the worker's
+// read snapshot and stream checked positions without building either tape.
+export async function recoverTotals(db: Client, id: string): Promise<Backfill | undefined> {
+  const { rows } = await db.query<{ data: string; xmin: string }>(
+    'SELECT data,xmin::text FROM matches WHERE id=$1', [id])
+  if (!rows.length) return
+  const m: Match = JSON.parse(rows[0].data)
+  if (!m.winner || guestExpired(m) || replayExpired(m) || (m.scorecards && m.scorecards.branch === m.branch)) return
+  const path = await timelineReader(db).timeline(m)
+  check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head)
+  let counts: Counts | undefined
+  const project = seatProjection()
+  await visitBranch(db, id, path, (d, saved, base) => {
+    const move = readPlaybackMove(saved.playback)
+    check(d.rev === 0 ? move.kind === 'opening' : move.kind !== 'opening' && move.actor === d.side)
+    const boards = project(saved, base)
+    for (const side of sides) {
+      const view = boards[side] as View
+      const previous = counts?.[side]
+      checkSeatView(view, side)
+      check(d.rev === m.head ? view.winner === m.winner : !view.winner)
+      check(!previous || (view.turn >= previous.turn &&
+        (view.logCount === undefined || previous.logCount === undefined || view.logCount >= previous.logCount)))
+    }
+    counts = countPosition(counts, boards, move)
+  })
+  return { id, xmin: rows[0].xmin, scorecards: scorecards(m.branch, counts!) }
+}
+
+// Locks only the short write. A vote, rewind, expiry, or another replica's
+// backfill invalidates the snapshot. Preserve the seeded deck's key order.
+export async function saveTotals(db: Client, { id, xmin, scorecards }: Backfill) {
+  const { rows } = await db.query<{ data: string }>(
+    'SELECT data FROM matches WHERE id=$1 AND xmin=$2::xid FOR UPDATE SKIP LOCKED', [id, xmin])
+  if (!rows.length) return
+  const m: Match = JSON.parse(rows[0].data)
+  if (!m.winner || m.branch !== scorecards.branch || guestExpired(m) || replayExpired(m)) return
+  m.scorecards = scorecards
+  await db.query('UPDATE matches SET data=$2 WHERE id=$1', [id, JSON.stringify(m)])
+}

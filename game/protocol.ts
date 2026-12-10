@@ -125,6 +125,8 @@ export type Brief = {
   side: Side
   identities?: Record<Side, string>
   score?: { turn: number; corp: number; runner: number }
+  totalsPending?: boolean
+  totals?: import('./engine/matchStats.ts').MatchTotals
   replayExpiresAt?: number
   guestExpiresAt?: number
   replayExpired?: boolean

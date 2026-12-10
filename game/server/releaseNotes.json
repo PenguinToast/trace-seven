@@ -342,5 +342,12 @@
     "changes": [
       "In Hard Skirmish, the Corp may wait to advance an agenda if you could install an icebreaker and reach it on your next turn. The Runner can spot an unadvanced agenda when your decklist and the cards in view rule out every asset and upgrade."
     ]
+  },
+  {
+    "id": "saved-match-stats",
+    "title": "Saved match stats",
+    "changes": [
+      "If you’re signed in, Match history → Result keeps your totals for new matches even after the replay expires. Until then, open Economy to see credits move by move."
+    ]
   }
 ]

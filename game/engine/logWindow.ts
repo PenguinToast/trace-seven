@@ -21,10 +21,16 @@ export function firstNewLine(previous: Window | undefined, current: Window) {
 
 // Recover events across a missed frame while they are still in the window.
 // An older recording without structured events can still display the log.
-export function boardEvents(previous: View, current: View): BoardEvent[] {
-  const since = previous.logCount
-  if (previous.side !== current.side || since === undefined || !current.events) return []
-  const last = previous.events?.at(-1)
-  const offset = last?.at === since ? last.offset ?? 0 : 0
+export function eventOffset(view: View) {
+  const last = view.events?.at(-1)
+  return last?.at === view.logCount ? last?.offset : undefined
+}
+
+export function eventsSince(current: View, since: number | undefined, offset = 0): BoardEvent[] {
+  if (since === undefined || !current.events) return []
   return current.events.filter(e => e.at > since || (e.at === since && (e.offset ?? 0) > offset))
+}
+
+export function boardEvents(previous: View, current: View): BoardEvent[] {
+  return previous.side === current.side ? eventsSince(current, previous.logCount, eventOffset(previous)) : []
 }
