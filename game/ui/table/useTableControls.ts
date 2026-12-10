@@ -20,7 +20,7 @@ import { AccountStorage, stored, tab, useStored } from '../storage.ts'
 import type { RigOrder } from './rigOrder.ts'
 import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
-import { discardButton, focusTarget, followLesson, followPlay, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
+import { discardButton, focusTarget, followLesson, followPlay, handChoiceTarget, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
 export type TableProps = {
@@ -222,6 +222,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     setSelected(f)
   }
   const onMove = !snap.spectator && v.decision === side
+  const handChoice = live && onMove && !chosen && !!picks?.hand
   const covered = !!result && !review
   useLayoutEffect(() => {
     if (!covered) return
@@ -353,7 +354,11 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     // Reveal the source once, after the action panel has given back its space.
     const source = returnToHand.current
     returnToHand.current = undefined
-    if (taught || drag || zone || document.querySelector('dialog[open]')) return
+    if (taught || drag || zone) return
+    if (document.querySelector('dialog[open]')) {
+      if (handChoice) reframeBoard()
+      return
+    }
     if (!chosen && source && v[side].hand.includes(source)) {
       const card = document.querySelector<HTMLElement>('.hand .face[data-uid="' + CSS.escape(source.uid) + '"]')
       if (card) return keyboardMove.current ? focusTarget(card) : followPlay(card)
@@ -365,6 +370,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     const threat = decision.opportunity?.noBreak && !keyboardMove.current && !review && runTarget()
     const next =
       suggested ||
+      (handChoice && handChoiceTarget(motion.table.current!)) ||
       threat ||
       (choosingSite && serverChoice(siteRow.current, keyboardMove.current)) ||
       (pile && discardButton(pile)) ||
@@ -383,14 +389,14 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     else followPlay(tab ?? next)
     if (keyboardMove.current && (chosen || suggested || choosingSite || attention?.kind === 'select'))
       next.focus({ preventScroll: true })
-  }, [b.revision, chosen, advice, zone, quick, picking])
+  }, [b.revision, chosen, advice, zone, quick, picking, handChoice])
   useLayoutEffect(() => {
     if (!reading) return
     // The reader shortens the mat. Keep a highlighted answer in reach,
     // or the inspected card itself when the answers are in the panel.
     const target = attention && isCardPick(attention) && attention.card
     const face = (uid: string) => document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(uid) + '"]')
-    const button = (target && face(target)) || face(reading.uid)
+    const button = (handChoice && handChoiceTarget(motion.table.current!)) || (target && face(target)) || face(reading.uid)
     if (button) reveal(button, true)
   }, [reading])
   const eligible = zone?.discard && menu.piles[zone.discard]
@@ -414,7 +420,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
       v, actions, responses, menu, chosen, reading, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
-      discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
+      discard, selection, handChoice, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
       guide, taught, guidedPile, control, runKey, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },

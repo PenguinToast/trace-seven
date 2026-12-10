@@ -21,6 +21,31 @@ export const handInset = (row: HTMLElement) => parseFloat(getComputedStyle(row).
 
 const rowInset = 6
 
+function visibleHand(row: HTMLElement, fan: HTMLElement, bounds: DOMRect) {
+  // The paging arrows may still be catching up with a resize.
+  const edges = handEdges(row, fan)
+  const inset = handInset(row)
+  return {
+    left: bounds.left + (edges.left ? inset : 0),
+    right: bounds.right - (edges.right ? inset : 0),
+  }
+}
+
+// Keep the player's place in a wide hand if an eligible copy is already
+// there. Otherwise reveal the first legal card, even beyond the arrows.
+export function handChoiceTarget(table: HTMLElement) {
+  const choices = table.querySelectorAll<HTMLElement>('.hand [data-hand-choice]')
+  if (choices.length < 2) return choices[0]
+  const row = choices[0].closest<HTMLElement>('.hand')!
+  const fan = choices[0].closest('.cardWrap')!.parentElement!
+  const { left, right } = visibleHand(row, fan, row.getBoundingClientRect())
+  for (const card of choices) {
+    const tile = card.closest('.cardWrap')!.getBoundingClientRect()
+    if (tile.left >= left && tile.right <= right) return card
+  }
+  return choices[0]
+}
+
 // Keep a deliberate pan to a remote when a card lights up several servers.
 // Keyboard navigation starts at the first legal destination as usual.
 export function serverChoice(row: HTMLElement | null, keyboard: boolean) {
@@ -47,20 +72,15 @@ export function reveal(button: HTMLElement, localOnly = false) {
   const tile = site && site.offsetWidth + 12 <= row.clientWidth ? site : button.closest('.cardWrap, .site')!
   const bounds = row.getBoundingClientRect()
   const rect = tile.getBoundingClientRect()
-  let left = bounds.left + rowInset, right = bounds.right - rowInset
-  if (row.matches('.hand')) {
-    // An opponent can finish while the previous reply is still moving
-    // the hand. Pan to the card's landing spot, clear of the new guide.
-    if (button.hasAttribute('data-guide')) {
-      const shift = settledCenter(row, bounds).y - (bounds.top + bounds.height / 2)
-      bounds.y += shift
-      rect.y += shift
-    }
-    // ResizeObserver may not have updated the paging arrows yet.
-    const edges = handEdges(row, tile.parentElement!)
-    const inset = handInset(row)
-    if (edges.left) left = bounds.left + inset
-    if (edges.right) right = bounds.right - inset
+  const hand = row.matches('.hand')
+  const { left, right } = hand ? visibleHand(row, tile.parentElement!, bounds)
+    : { left: bounds.left + rowInset, right: bounds.right - rowInset }
+  // A decision may arrive while the hand is still moving. Aim for its
+  // landing spot, clear of the prompt.
+  if (hand && button.matches('[data-guide], [data-hand-choice]')) {
+    const shift = settledCenter(row, bounds).y - (bounds.top + bounds.height / 2)
+    bounds.y += shift
+    rect.y += shift
   }
   if (rect.left < left || rect.right > right)
     row.scrollLeft += rect.left - bounds.left - (row.clientWidth - rect.width) / 2
@@ -123,11 +143,12 @@ export function reframeBoard() {
   if (dialog) {
     // The Field guide can stay open through rotation, and Rewind can
     // restore a guided move before its confirmation dialog closes.
-    if (table.hasAttribute('data-lesson')) dialog.addEventListener('close', reframeBoard, { once: true })
+    if (table.hasAttribute('data-lesson') || table.querySelector('[data-hand-choice]'))
+      dialog.addEventListener('close', reframeBoard, { once: true })
     return
   }
   pan?.stop()
-  frameDecision(table, table.querySelector('button[data-guide], button[data-hint]'))
+  frameDecision(table, table.querySelector<HTMLElement>('button[data-guide], button[data-hint]') ?? handChoiceTarget(table))
 }
 
 function frameDecision(table: HTMLElement, mark: HTMLElement | null) {
