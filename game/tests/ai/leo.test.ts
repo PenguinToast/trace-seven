@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose } from '../../ai.ts'
+import { blocksByClicks } from '../../ai/corp/defense.ts'
+import { bioroidCost } from '../../ai/corp/leo.ts'
+import { agendaRoom } from '../../ai/corp/scoring.ts'
+import { observeDecision } from '../../ai/memory.ts'
 import type { Match } from '../../engine.ts'
 import { fixture, identity, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture as position, put, rez } from '../rulings/rigCases.ts'
+import { decisionView } from './pilot.ts'
 
 function attack(g: Match, server: string, budget: number) {
   identity(g, 'leo_construction_labor_solutions')
@@ -43,4 +49,61 @@ test('LEO waits for both layers to tax the Runner, then sacrifices cheaper ice t
   assert.equal(agenda.zone, 'installed')
   assert.equal(inner.zone, 'installed')
   assert.equal(outer.zone, 'discard')
+})
+
+function scoringPosition() {
+  const g = position('leo_construction_labor_solutions')
+  g.goal = 7
+  g.active = 'corp'
+  g.corp.clicks = 3
+  const f = add(g, 'melies_city_luxury_line')
+  g.runner.extraPoints = g.goal - 3
+  g.check()
+  function forecast(site: string) {
+    const v = decisionView(g, { phase: 'action', side: 'corp', options: [...g['basics']('corp')] })
+    const x = observeDecision(v, 'hard', {}, { cleaver: 1, sure_gamble: 8 })
+    return { x, s: x.server(site)!, agenda: x.face(f.uid)! }
+  }
+  return { g, forecast }
+}
+
+test('One Simulchip reload opens Brân once. LEO needs a second bioroid to force another pass.', () => {
+  const { g, forecast } = scoringPosition()
+  const site = rez(g, 'bran_1_0', 'new').server!
+  put(g, 'simulchip')
+  put(g, 'propeller').counters.power = 1
+  const score = () => {
+    const { x, s, agenda } = forecast(site)
+    return agendaRoom(x, s, agenda).score
+  }
+  assert.ok(score() < 0)
+  put(g, 'bumi_1_0', site)
+  assert.ok(score() > 0)
+  add(g, 'cleaver', 'discard').faceup = true
+  assert.ok(score() < 0)
+})
+
+test('LEO keeps the cheaper click barrier when the Runner can pay through the expensive ice', () => {
+  const { g, forecast } = scoringPosition()
+  const site = rez(g, 'bran_1_0', 'new').server!
+  rez(g, 'ansel_2_0', site)
+  put(g, 'carmen')
+  put(g, 'offworld_office', site)
+  const { x, s } = forecast(site)
+  assert.ok(bioroidCost(x, s, s.ice[1]) < bioroidCost(x, s, s.ice[0]))
+  put(g, 'self_modifying_code')
+  const after = forecast(site)
+  assert.equal(blocksByClicks(after.x, after.s, after.agenda, 20), false)
+})
+
+test('Stealing requires breaking Ansel’s access lock even when a run can reach the server', () => {
+  const { g, forecast } = scoringPosition()
+  const site = rez(g, 'ansel_1_0', 'new').server!
+  rez(g, 'ansel_1_0', site)
+  rez(g, 'mercia_b4ll4rd', site)
+  const { x, s, agenda } = forecast(site)
+  assert.equal(blocksByClicks(x, s, agenda, 0), true)
+  put(g, 'malandragem')
+  const after = forecast(site)
+  assert.equal(blocksByClicks(after.x, after.s, after.agenda, 0), false)
 })

@@ -4,6 +4,7 @@ import { cardHints, icePreview } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
+import { programPrice } from '../runner/programs.ts'
 import { classes, encounterInstallCost, heapSwapCost, hostedBypassCost, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
 import { counters, isAgenda, spec, threat } from '../shared.ts'
 
@@ -90,9 +91,9 @@ function canBypass(x: Context, ice: Face, s: Server) {
 
 // Pay for the defenses in the order the Runner encounters them. A
 // rezzed layer costs nothing. A facedown upgrade still needs a budget.
-export function serverDefense(x: Context, s: Server, budget: number, bypass?: Face) {
-  const pool = breakPool(x)
+export function serverDefense(x: Context, s: Server, budget: number, bypass?: Face, pool = breakPool(x)) {
   let clickBreak: { clicks: number; tax: number; required: boolean } | undefined
+  let removal = 0
   let tax = 0,
     toll = 0,
     paid = 0,
@@ -111,6 +112,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
         : removeIce(x, ice, s, x.v.runner.credits + 3, pool)
       if (answer) {
         spend(pool, answer.used)
+        removal = answer.cost
         tax += answer.cost
         paid += fee
         continue
@@ -184,7 +186,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
       tax += 2.5
     }
   }
-  return { tax, toll, paid, stop, ...(choice && { choice }), ...(clickBreak && { clickBreak }) }
+  return { tax, toll, paid, stop, ...(removal ? { removal } : {}), ...(choice && { choice }), ...(clickBreak && { clickBreak }) }
 }
 export const protection = (x: Context, s: Server, budget: number) => serverDefense(x, s, budget).tax
 
@@ -273,39 +275,84 @@ export function gripAnswerRisk(x: Context, ice: Face, s: Server) {
   return gripChance(runner, copies)
 }
 
-// A large bank cannot pay a click-only steal cost. Count just the
-// unconditional end-the-run subs, in batches, on funded layers that
-// the installed rig cannot break. A once-per-turn stop buys a retry,
-// but the sacrificed layer no longer charges anything on that run.
+// A search or a heap swap helps only if the accessible pile contains
+// an answer. Conservatively allow the Runner to clear memory for it.
+function installAnswer(x: Context, s: Server, ice: Face, bank: number) {
+  const { rig, runner } = x.v
+  const answers = (id: string, setup: number) => {
+    if (setup > bank) return false
+    const bypass = cardHints[id]?.bypassIce
+    if (bypass) return threat(x.v) >= bypass.removeAtThreat || iceStrength(x.v, ice, s) <= bypass.powerLimit
+    if (id === 'physarum_entangler') return !spec(ice).subtypes.includes('barrier')
+    return encounterInstallCost(x, id, ice, s, setup) <= bank
+  }
+  const active = rig.filter(t => !t.suppressed && !t.facedown)
+  const chips = active.filter(t => cardHints[t.id!]?.heapSwapDiscount !== undefined)
+  const heap = chips.length && active.some(t => spec(t).type === 'program')
+    ? [...runner.discard, ...active].filter(t => spec(t)?.type === 'program') : []
+  const search = [...active, ...heap].find(t => cardHints[t.id!]?.stackSearchCost !== undefined)
+  if (search && runner.deck && x.opponent?.list) {
+    const fee = cardHints[search.id!]!.stackSearchCost!
+    for (const id in x.opponent.list) {
+      if (cards[id].type === 'program' && cardHints[id]?.stackSearchCost === undefined &&
+          x.opponent.possible(id) && answers(id, fee + programPrice(x.v, id))) return 2
+    }
+  }
+  let passes = 0
+  for (const f of heap) {
+    if (cardHints[f.id!]?.stackSearchCost !== undefined || !answers(f.id!, heapSwapCost(chips[0].id!, f))) continue
+    // Reinstalling Propeller gives four counters, each worth +2
+    // strength for one encounter. A second trip may still cost clicks.
+    if (f.id !== 'propeller' || chips.length > 1 || iceStrength(x.v, ice, s) <= 4) return 2
+    passes = 1
+  }
+  return passes
+}
+
+// The first approach can concede an access lock. To steal on a
+// subsequent attempt the Runner has to break those subroutines too.
+export function bioroidClicks(x: Context, s: Server, f: Face, bank = x.v.runner.credits + 3) {
+  const batch = icePreview[f.id!]?.clicks
+  if (!batch || f.suppressed) return
+  const effects = f.rezzed && f.subs ? f.subs.map(t => t.subEffect) : iceEffects(f, s)
+  const stops = effects.filter(e => e?.end === 'run' || e?.noSteal)
+  if (!stops.length || canBypass(x, f, s) || hostedBypassCost(f, s) <= bank ||
+      removeIce(x, f, s, bank)) return
+  // A tool that can only break the last subroutine can still open the room.
+  const gate = { ...f, rezzed: true, subs: stops.map(subEffect => ({ subEffect, label: '', broken: false, fired: false })) }
+  if (Number.isFinite(planBreak(x, gate, s).cost) || gripAnswerRisk(x, gate, s) >= 0.5) return
+  const answers = installAnswer(x, s, gate, bank)
+  if (answers === 2) return
+  const price = (n: number) => batch * Math.ceil(n / batch)
+  const pass = price(stops.filter(e => e?.end === 'run').length)
+  const steal = price(stops.length)
+  return { single: answers ? 0 : steal, first: answers ? 0 : pass, repeat: answers ? pass : steal }
+}
+
+// LEO can stop the run after the last encounter. Sacrifice the
+// bioroid that gives up the fewest required clicks on the retry.
 export function blocksByClicks(x: Context, s: Server, agenda: Face, budget: number) {
   const { corp, runner, rig } = x.v
   if (!x.opponent?.list || !s.ice.some(f => icePreview[f.id!]?.clicks)) return false
   const sacrifice = !corp.identity.suppressed && cardHints[corp.identity.id!]?.trashToStop
   const steal = cardHints[agenda.id!]?.stealCost?.clicks ?? 0
-  let available = 4, extra = 0, hardest = 0
-  let retry = !!sacrifice && s.root.some(f =>
-    f.rezzed && spec(f).type === 'upgrade' && spec(f).subtypes.includes(sacrifice))
+  let available = 4, once = 1 + steal, twice = 2 + steal
+  let lost = sacrifice && s.root.some(f =>
+    f.rezzed && spec(f).type === 'upgrade' && spec(f).subtypes.includes(sacrifice)) ? 0 : Infinity
   for (const f of rig) {
-    if (f.suppressed || f.facedown) continue
-    const hint = cardHints[f.id!]
-    if (hint?.stackSearchCost !== undefined || hint?.heapSwapDiscount !== undefined) return false
-    available += hint?.extraClicks?.clicks ?? Number(f.id === 'swift')
+    if (!f.suppressed && !f.facedown) available += cardHints[f.id!]?.extraClicks?.clicks ?? Number(f.id === 'swift')
   }
+  const bank = runner.credits + available - 1
   for (let i = s.ice.length - 1; i >= 0; i--) {
     const f = s.ice[i], fee = f.rezzed ? 0 : iceFee(x, f, s)
     if (f.suppressed || fee > budget) continue
     budget -= fee
-    const batch = icePreview[f.id!]?.clicks
-    if (!batch || canBypass(x, f, s) || hostedBypassCost(f, s) <= runner.credits + available - 1 ||
-        removeIce(x, f, s, runner.credits + available - 1)) continue
-    const ends = iceEffects(f, s).filter(e => e?.end === 'run').length
-    if (!ends || Number.isFinite(planBreak(x, f, s).cost) || gripAnswerRisk(x, f, s) >= 0.5) continue
-    const clicks = batch * Math.ceil(ends / batch)
-    extra += clicks
-    if (sacrifice && spec(f).subtypes.includes(sacrifice)) {
-      retry = true
-      hardest = Math.max(hardest, clicks)
-    }
+    const clicks = bioroidClicks(x, s, f, bank)
+    once += clicks?.single ?? 0
+    twice += (clicks?.first ?? 0) + (clicks?.repeat ?? 0)
+    if (sacrifice && spec(f).subtypes.includes(sacrifice) &&
+        (clicks || ((f.rezzed || iceThreat(x, f, s) >= 2) && !removeIce(x, f, s, bank))))
+      lost = Math.min(lost, clicks?.repeat ?? 0)
   }
-  return 1 + extra + steal + (retry ? 1 + extra - hardest : 0) > available
+  return Math.max(once, twice - lost) > available
 }

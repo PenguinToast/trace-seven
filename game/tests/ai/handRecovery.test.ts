@@ -41,6 +41,39 @@ test('A forced shuffle keeps one target when only R&D is open and hides both whe
   }
 })
 
+test('Let Them Dream can pass the winning point through open HQ if there is time to protect it', () => {
+  for (const clicks of [0, 1]) {
+    const g = fixture()
+    g.active = 'corp'
+    g.corp.extraPoints = g.goal - 3
+    g.runner.extraPoints = g.goal - 1
+    g.corp.clicks = clicks
+    const room = rez(g, 'tatu_bola', 'new').server!
+    const dream = put(g, 'let_them_dream', room)
+    dream.counters.advancement = 4
+    const point = add(g, 'hybrid_release', 'deck')
+    const pilot = hardPilot(g, 'corp', { sure_gamble: 8 })
+    play(g.score(dream), pilot)
+    if (clicks) {
+      play(g['actionPhase']('corp', g.corp), pilot)
+      assert.equal(point.server, room)
+    } else assert.equal(g.corp.deck.at(-1), point)
+  }
+})
+
+test('An open HQ can bury its only long agenda while keeping the chance of a faster score', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 1
+  const dream = put(g, 'let_them_dream', 'new')
+  dream.counters.advancement = 4
+  const exposed = add(g, 'send_a_message')
+  add(g, 'hedge_fund')
+  add(g, 'architect_deployment_test', 'deck')
+  play(g.score(dream), hardPilot(g, 'corp', { sure_gamble: 8 }))
+  assert.equal(g.corp.deck.at(-1), exposed)
+})
+
 test('Hard uses a stolen Next Big Thing to clear surplus agendas and keep a scoring target', () => {
   for (const depth of [3, 4, 8]) {
     const g = fixture()

@@ -11,7 +11,7 @@ import { centralAccesses } from './agendaRisk.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
 import { drawCount } from './drawCount.ts'
 import { nextScore } from './recycling.ts'
-import { defaultServer, findScoringLine, lethalScore, scoringPoints } from './scoring.ts'
+import { agendaRoom, defaultServer, findScoringLine, lethalScore, scoringPoints } from './scoring.ts'
 import { lethalTagDamage } from './tactics.ts'
 
 const printed = (id: string, i: number): Face => ({ id, uid: 'look-' + i })
@@ -260,13 +260,22 @@ function dreamTarget(x: Context, f: Face) {
     const rest = c.hand.filter(t => t !== inHQ)
     if (finish(x, rest) < finish(x, c.hand)) return bottom(-1)
     const risk = centralExposure(x, 'hq')
-    const saved = risk.win - centralExposure(x, 'hq', inHQ).win
+    // The bottomed copy is outside the random R&D window. Keep it
+    // accounted for while estimating what remains reachable.
+    const corp = { ...c, hand: rest, other: c.other.concat(inHQ) }
+    const saved = centralDanger(x) - centralDanger({ ...x, v: { ...x.v, corp } })
+    if (saved < 0) return bottom(-1)
     if (saved > 0) return bottom(30 + saved + points / 100)
+    // A long agenda that can't reach a score next turn gives the
+    // Runner several turns to find it. Don't keep it just because
+    // it is the only one, especially when it gives up three points.
+    if (points >= 3 && left(f) > c.clicks + 2 && risk.hit >= 0.5 && c.deck > 3)
+      return bottom(10 + points)
     return bottom(rest.some(isAgenda) && risk.hit > 0 ? 10 + points : -1)
   }
   const hand = c.hand.concat(f), discard = c.discard.filter(t => t !== archive)
   const corp = { ...c, hand, discard, deck: c.deck - Number(!archive) }
-  const next = { ...x, v: { ...x.v, phase: 'action' as const, corp } }
+  const next = { ...x, rd: archive ? x.rd : undefined, v: { ...x.v, phase: 'action' as const, corp } }
   const take = (score: number) => ({ score, destination: 'hq' })
   if (c.clicks && winningHand(next) && !winningHand({ ...x, v: { ...x.v, phase: 'action' } }))
     return take(100)
@@ -274,8 +283,17 @@ function dreamTarget(x: Context, f: Face) {
     return take(40 + scoringPoints(next, f))
   // Taking the last card without winning can cost the mandatory draw.
   const safe = corp.deck > 0 && hand.length <= c.handSize + c.clicks &&
-    centralExposure(next, 'hq').win <= centralExposure(x, 'hq').win
-  const gain = safe ? nextScore(next, hand, discard) - nextScore(x, c.hand, c.discard) : 0
+    centralDanger(next) <= centralDanger(x)
+  const score = safe ? nextScore(next, hand, discard) : 0
+  const gain = score ? score - nextScore(x, c.hand, c.discard) : 0
+  if (gain > 0 && c.points + score >= c.goal) return take(39)
+  // HQ can be a waypoint. Before burying the winning points,
+  // check if the remaining clicks can put them behind funded ice.
+  if (corp.deck && c.clicks && c.points + scoringPoints(next, f) >= c.goal &&
+      !x.roots.some(isAgenda) && next.v.servers.some(s =>
+        remote(s) && s.ice.length && s.root.every(t => spec(t).type === 'upgrade') &&
+        agendaRoom(next, s, f).score >= 10))
+    return take(38 - left(f) / 10)
   if (gain > 0) return take(20 + gain)
   if (archive) return bottom(15 + points + (points >= r.goal - r.points ? 20 : 0))
   if (safe && !c.hand.some(isAgenda) && !x.roots.some(isAgenda) &&

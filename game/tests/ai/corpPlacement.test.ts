@@ -1,10 +1,37 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { decide } from '../../ai.ts'
 import { context } from '../../ai/context.ts'
 import { installIce } from '../../ai/corp/icePlacement.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { skip } from '../../ai/shared.ts'
-import { add, fixture, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+
+test('A spare layer can move the last winning steal from HQ to a funded scoring remote', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 2
+  g.runner.credits = 8
+  g.runner.extraPoints = g.goal - 2
+  g.check()
+  const site = rez(g, 'palisade', 'new').server
+  add(g, 'project_ingatan')
+  const layer = add(g, 'palisade')
+  add(g, 'end_of_the_line')
+  for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  function choose(credits: number, gauss: number) {
+    g.corp.credits = credits
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    return decide(g.project('corp'), 'hard', {}, { gauss, boomerang: 2 }).action
+  }
+  // Boomerang can answer either layer. Gauss could answer both.
+  assert.equal(choose(12, 0).server, site)
+  assert.equal(choose(12, 2).server, 'hq')
+  assert.equal(choose(5, 0).server, 'hq')
+  play(g.install(layer, site, Infinity))
+  g.corp.clicks = 1
+  assert.equal(choose(11, 0).id, 'project_ingatan')
+})
 
 test('A new outer layer must leave enough money to improve the whole route', () => {
   const g = fixture()

@@ -82,6 +82,16 @@ test('Overclock can pay for one expensive breach without funding a repeat run', 
   assert.equal(held('overclock').win, 0.25)
 })
 
+test('When Arruaceiras Crew can trash the only ice, later HQ runs are free', () => {
+  const { g, view } = board()
+  rez(g, 'maskirovka')
+  put(g, 'arruaceiras_crew')
+  g.runner.credits = 2
+  assert.equal(centralExposure(view(), 'hq').win, 0)
+  put(g, 'leech').counters.virus = 1
+  assert.equal(centralExposure(view(), 'hq').win, 1 - 0.75 ** 4)
+})
+
 test('Known and possible HQ events widen one breach at a price', () => {
   const { g, view } = board()
   add(g, 'sure_gamble')
