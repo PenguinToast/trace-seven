@@ -1,0 +1,116 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { add, fixture, label, next, play, put, rez, run, use } from '../rulings/rigCases.ts'
+import type { Decision } from '../../engine/api.ts'
+
+const automatic = () => assert.fail('Unexpected payment choice')
+const spend = (d: Decision, amount: number) => d.options.findIndex(a => a.mode === amount)
+
+test('ordinary run payments save stealth for Penrose, which spends recurring stealth before stored credits', () => {
+  const g = fixture()
+  const penrose = put(g, 'penrose'), toolkit = put(g, 'penumbral_toolkit')
+  const mantle = put(g, 'mantle'), cezve = put(g, 'cezve')
+  const r = run(g, rez(g, 'whitespace'))
+  r.phase = 'encounter-ice'
+  r.credits = 1
+  const pool = g.runner.credits
+  play(g.fund('runner', 4, { purpose: 'ability', target: penrose }), automatic)
+  assert.deepEqual([r.credits, cezve.counters.credit, g.runner.credits], [0, 0, pool - 1])
+  assert.deepEqual([mantle.counters.credit, toolkit.counters.credit], [1, 4])
+  use(g, penrose, r.phase, automatic)
+  assert.deepEqual([mantle.counters.credit, toolkit.counters.credit, g.runner.credits], [0, 4, pool - 1])
+})
+
+test('Aircheck keeps the pool locked and spends its expiring stealth before the Toolkit', () => {
+  const g = fixture(), toolkit = put(g, 'penumbral_toolkit')
+  const asset = add(g, 'regolith_mining_license')
+  const pool = g.runner.credits
+  play(g.play(add(g, 'aircheck')), d => {
+    if (d.phase !== 'access') return next(d)
+    assert.equal(g.money('runner', 'trash', asset), 8)
+    return label(d, /Trash/)
+  })
+  assert.equal(asset.zone, 'discard')
+  assert.equal(g.runner.credits, pool - 1)
+  assert.equal(toolkit.counters.credit, 4)
+})
+
+test('a later source can earn The Twinning, but only a rezzed, unused Shackleton Grid warns of damage', () => {
+  const g = fixture(), grid = put(g, 'shackleton_grid', 'hq')
+  const toolkit = put(g, 'penumbral_toolkit'), twin = put(g, 'the_twinning')
+  for (let i = 0; i < 4; i++) add(g, 'sure_gamble')
+  run(g).credits = 1
+  let offers = 0
+  const pay = () => play(g.fund('runner', 1), d => {
+    if (!d.funding) return label(d, /^Yes/)
+    offers++
+    assert.equal(d.funding.warning, grid.rezzed ? grid.id : undefined)
+    assert.deepEqual(d.funding.sources.find(s => s.uid === toolkit.uid)?.rewards, [twin.id])
+    assert.equal(d.funding.sources.find(s => s.suggested)?.kind, grid.rezzed ? 'pool' : 'run')
+    return spend(d, 1)
+  })
+  pay() // Take the run credit and leave the bonus available.
+  play(g.rez(grid, Infinity))
+  pay() // Use the Toolkit and resolve both effects.
+  assert.equal(offers, 2)
+  assert.equal(twin.counters.power, 1)
+  assert.equal(g.runner.hand.length, 0)
+  play(g.fund('runner', 1), automatic)
+  assert.equal(toolkit.counters.credit, 3)
+})
+
+test('one payment can earn separate bonuses from a companion and hardware', () => {
+  const g = fixture(), taka = put(g, 'trickster_taka'), keiko = put(g, 'keiko')
+  const back = put(g, 'the_back'), stone = put(g, 'touchstone'), target = put(g, 'unity')
+  const twin = put(g, 'the_twinning')
+  g.serial++
+  delete g.flags.companion
+  taka.counters.credit = stone.counters.credit = 1
+  const pool = g.runner.credits
+  run(g)
+  play(g.fund('runner', 2, { purpose: 'ability', target }), d => {
+    if (!d.funding) return next(d)
+    const sources = d.funding.sources
+    if (sources[0].assigned === undefined) {
+      assert.deepEqual(sources.map(s => s.rewards), [[keiko.id, twin.id], [back.id, twin.id], undefined])
+      assert.deepEqual(sources.map(s => s.suggested), [0, 0, 2])
+    }
+    return spend(d, 1)
+  })
+  assert.equal(g.runner.credits, pool + 1)
+  assert.equal(back.counters.power, 1)
+  assert.equal(twin.counters.power, 1)
+})
+
+test('a suggested install payment leaves the last credit on Open Market unless the Runner spends it', () => {
+  for (const empty of [false, true]) {
+    const g = fixture(), market = put(g, 'open_market')
+    market.counters.credit = 5
+    const pool = g.runner.credits
+    play(g.install(add(g, 'red_team')), d => {
+      assert.deepEqual(d.funding?.sources.map(s => s.suggested), [4, 1])
+      assert.ok(d.funding?.sources[0].trashOnEmpty)
+      return spend(d, empty ? 5 : 4)
+    })
+    assert.equal(market.zone, empty ? 'discard' : 'installed')
+    assert.equal(g.runner.credits, empty ? pool : pool - 1)
+  }
+})
+
+test('Trickster Taka spends only enough stealth to avoid the end-of-turn penalty', () => {
+  const g = fixture(), taka = put(g, 'trickster_taka'), target = put(g, 'unity')
+  taka.counters.credit = 3
+  run(g)
+  let asked = false
+  play(g.fund('runner', 2, { purpose: 'ability', target }), d => {
+    asked = true
+    assert.deepEqual(d.funding?.sources.map(s => s.suggested), [1, 1])
+    return spend(d, 1)
+  })
+  assert.ok(asked)
+  assert.equal(taka.counters.credit, 2)
+  g.run = undefined
+  play(g.emit('turnEnd'), automatic)
+  assert.equal(taka.zone, 'installed')
+  assert.equal(g.runner.tags, 0)
+})

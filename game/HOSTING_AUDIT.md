@@ -1,6 +1,6 @@
 # Hosted cards and credit payments
 
-December 2, 2026 · [Results](CHECKS.md) · [Turn-start triggers](REACTION_AUDIT.md)
+December 10, 2026 · [Results](CHECKS.md) · [Turn-start triggers](REACTION_AUDIT.md)
 
 On the rig, a hosted card slides behind its host with its top edge exposed. On ice, the card folds into a round portrait. This socket stays on the exposed edge when ice overlaps. The active encounter gets extra clearance when raising the ice would cover a later attachment. Hover or hold the strip or portrait to read the visible card. Tap to open the list without activating the host or running its server. Opponents see card backs for hidden cards.
 
@@ -10,7 +10,15 @@ Drag a program onto the highlighted ice, or a connection directly onto Hackerspa
 
 In a compact search for two different titles, the first card stays in its slot marked **Chosen** while you choose the second. This keeps another card from sliding under a second tap. Returning from **View board** shows only the remaining options. The first choice stays recorded.
 
-Automatic payments take temporary run credits first, then credits on the initiating event, other eligible cards and finally the pool. **Match → Choose credit sources manually** asks only where there’s a choice. The panel identifies the cost, amounts already assigned, the current card and what each amount leaves to pay. When there are more than nine amounts, the two extremes are visible and **Other amounts** opens the rest. Cards keep their credits until the whole cost is assigned.
+A play or install from a host keeps the original card as its target even after it leaves the host. A choice, payment or reconnect during that action keeps the same copy. Actions from the discard pile follow the same rule.
+
+## Credit sources
+
+Eligibility comes first. Stealth costs can only use stealth, and a locked pool cannot contribute. For ordinary costs the suggested order is run credits, event credits, companion credits above the safe end-of-turn balance, recurring credits, other hosted credits and the pool. During a run the suggestion saves stealth until ordinary funds run out. Outside a run it also saves nonrecurring stealth. Within stealth, expiring and recurring credits come first. The last credit on a card that trashes itself is a last resort.
+
+The Runner gets a choice if paying entirely from the pool would avoid a ready, rezzed Corp reaction. Other prompts cover a missed first-use bonus, emptying a card, and trading stealth against an install during a run, the last pool credit or a companion penalty. The game never uses hidden Corp cards to decide whether to prompt. **Match → Choose credit sources manually** opens the editor for every flexible payment.
+
+Each eligible card has its own row. Changing a number balances the payment using untouched sources first, favoring the pool. The oldest edits give way first if necessary. Clicking a highlighted card adds one credit and shows its row. At the maximum it just shows the row. The card’s credit counter keeps its actual balance until **Pay**. The server verifies each copy, its eligibility, the amounts and the total before spending. A payment saved partway through the old chooser keeps earlier assignments, including zeros.
 
 Both seats see a receipt after settlement. The engine captures public paying cards before they move and masks private costs. Open **Match log** to see the total and each contribution when several balances paid together. Controls and readouts remain available with reduced motion. Old recordings may lack the payment details or the distinction between installed and uninstalled cards.
 

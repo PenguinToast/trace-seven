@@ -1,88 +1,132 @@
+import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { cards } from '../../catalog.ts'
+import type { Action, Face, Funding } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import type { ReactNode } from 'react'
-import type { Action, Funding } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { richText } from '../shared.tsx'
+import { Details, Modal, richText } from '../shared.tsx'
 import { cardLocations, fundingName } from './choiceLabels.ts'
+import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
 import { useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './fundingPanel.css'
-
-type Source = Funding['sources'][number]
 
 export function FundingPanel({ payment, board, actions, log }: {
   payment: Funding; board: BoardControls; actions: Action[]; log: ReactNode
 }) {
   const language = useLanguage()
-  const { t, phrase, translate, text } = language
+  const { t, translate, text } = language
   const faceArt = useFaceArt()
-  const { v, control, pressed, disabled, preview, open } = board
+  const hints = useId()
+  const { v, control, pressed, disabled, preview } = board
   const { reason, sources, cost, restriction } = payment
-  const places = cardLocations(v)
-  const name = (s: Source) => s.kind === 'pool' ? t('Pool') : s.kind === 'run' ? t('Run credits')
-    : (s.uid && fundingName(v, s.uid, places, language)) || t('Card')
+  const [detail, inspect] = useState<Face>()
+  const { paymentDraft, editPayment: setDraft } = board
+  const focusRow = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (paymentDraft?.focus) {
+      setEntry(undefined)
+      focusRow.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [paymentDraft])
+  const [entry, setEntry] = useState<{ index: number; value: string; before: Split; invalid: boolean }>()
   const at = sources.findIndex(s => s.assigned == null)
   if (at < 0) return null
-  const source = sources[at]
-  const label = name(source)
-  const assigned = sources.slice(0, at).filter(s => s.assigned)
-  const next = sources.slice(at + 1)
-  const later = next.reduce((sum, s) => sum + s.total, 0)
-  const ready = assigned.reduce((sum, s) => sum + s.assigned!, 0)
-  const remaining = cost - ready
-  const min = Math.max(0, remaining - later)
-  const note = source.kind === 'run' ? 'Expires after run' : source.recurring ? 'Recurring'
-    : source.trashOnEmpty && source.total <= remaining ? 'Trashed when empty' : undefined
-  function spend(a: Action) {
-    if (typeof a.mode !== 'number') return null
-    const rest = remaining - a.mode
-    const title = a.mode ? t('Use {0}₡', { 0: a.mode }) : t('Skip')
-    const outcome = !rest ? t('Pays in full')
-      : next.length === 1 ? t('{0} pays {1}₡', { 0: t(next[0].kind === 'pool' ? 'Pool' : 'Card'), 1: rest })
-      : rest === later ? t('Use all left') : t('{n}₡ to go', { n: rest })
-    const empties = [
-      ...(a.mode === source.total ? [source] : []),
-      ...(rest === later ? next : []),
-    ].filter(s => s.trashOnEmpty).map(name)
-    return <button key={a.key} {...control(a)} onClick={() => pressed(a.key)}
-      data-empties={!!empties.length || undefined}
-      aria-description={empties.length ? t('Empties {0}', { 0: empties.join(', ') }) : undefined}
-      aria-label={text(title + (a.mode ? ' · ' : ' ') + label + ' · ' + outcome)}>
-      <b>{richText(title)}</b><span>{richText(outcome)}</span>
-    </button>
+  const places = cardLocations(v)
+  const ranges = paymentRanges(payment)
+  // Older recordings only name the current source and previous commitments.
+  const complete = sources[at].suggested != null
+  const initial: Split = { amounts: sources.map((s, i) => s.assigned ?? s.suggested ?? ranges[i].max), edited: [] }
+  const split = paymentDraft?.split ?? initial
+  const changed = split.amounts.some((amount, i) => amount !== initial.amounts[i])
+  const action = actions.find(a => a.mode === split.amounts[at])
+  const pay = () => {
+    if (!action || entry?.invalid) return
+    if (!complete) return pressed(action.key)
+    pressed(action.key, false, { fundingPlan: sources.slice(at).map((s, j) => ({
+      source: s.uid ?? s.kind, amount: split.amounts[at + j],
+    })) })
   }
-  const many = actions.length > 9
+  function adjust(i: number, n: number, base = split) {
+    setDraft(complete ? adjustSplit(payment, base, i, n)
+      : { ...base, amounts: base.amounts.map((a, j) => i === j ? n : a) })
+  }
   return <section className="fundingPanel" aria-label={t('Choose credit sources')}>
-    <header><b>{payment.reasonMessage ? translate(payment.reasonMessage) : reason}</b><span>{richText(ready ? t('{0}₡ left', { 0: remaining }) : t('Pay {0}₡', { 0: cost }))}</span>{log}</header>
-    <div className="fundingMeter" aria-hidden><i style={{ width: (ready / cost * 100) + '%' }} /></div>
-    <div key={at} className="fundingSource" aria-live="polite">
-      {source.uid && v.focus
-        ? <button className="bare" {...preview.link(undefined, source.uid)} data-preview={faceArt(v.focus)}
-            aria-label={t('Inspect') + ' ' + label} onClick={() => open('detail')}>{label} <Glyph name="info" /></button>
-        : <b>{label}</b>}
-      <span>{richText([t('{0}₡ available', { 0: source.total }), note && t(note),
-        min && t('Use at least {0}₡', { 0: min })].filter(Boolean).join(' · '))}</span>
+    <header><b>{payment.reasonMessage ? translate(payment.reasonMessage) : reason}</b>{log}</header>
+    <div id={hints} className="fundingHints">
+      {payment.warning && <div className="fundingRestriction">
+        {t('Spending outside your pool can trigger {0}.', { 0: language.title({ id: payment.warning }) })}
+      </div>}
+      {restriction && <div>{restriction === 'stealth' ? t('Stealth credits only') : t('Credit pool locked')}</div>}
+      {complete && actions.length > 0 && sources.length - at > 2 && <div>{t('Other amounts adjust to keep the total.')}</div>}
     </div>
-    {actions.length > 0 && <fieldset disabled={disabled}>
-      <div className="fundingOffers">
-        {(many ? [actions[0], actions[actions.length - 1]] : actions).map(spend)}
-      </div>
-      {many && <details key={board.decisionId}><summary>{t('Other amounts')}</summary>
-        <div className="fundingOffers">{actions.slice(1, -1).map(spend)}</div>
-      </details>}
-    </fieldset>}
-    {restriction && <b className="fundingRestriction">{restriction === 'stealth' ? t('Stealth credits only') : t('Credit pool locked')}</b>}
-    {sources.length > 2 && <div className="fundingLine">
-      <b>{richText(t('{0} of {1}₡ assigned', { 0: ready, 1: cost }))}</b>
-      <span>{ready ? richText(assigned.map(s => name(s) + ' ' + s.assigned + '₡').join(' · '))
-        : t('{0} sources left', { 0: sources.length - at })}</span>
-    </div>}
-    <div className="fundingLine">
-      <b>{next.length === 1 ? t('Rest from') : t('Next')}</b>
-      <span>{richText(next.map(s => {
-        const warn = s.trashOnEmpty && s.total <= remaining ? ' · ' + phrase('trashed when empty', 'Trashed when empty') : ''
-        return name(s) + ' (' + s.total + '₡' + warn + ')'
-      }).join(' · '))}</span>
+    <div className="fundingRows" aria-describedby={hints}>
+      {sources.map((s, i) => {
+        const name = s.kind === 'pool' ? t('Pool') : s.kind === 'run' ? t('Run credits')
+          : (s.uid && fundingName(v, s.uid, places, language)) || t('Card')
+        const face = s.uid && (places.get(s.uid)?.face ?? (v.focus?.uid === s.uid ? v.focus : undefined))
+        const amount = split.amounts[i]
+        const editable = actions.length > 0 && (complete ? i >= at : i === at)
+        const known = editable || s.assigned != null
+        const emptied = known && s.trashOnEmpty && amount === s.total
+        const note = s.kind === 'run' ? t('Expires after run') : s.recurring ? t('Recurring') : undefined
+        const { min, max } = ranges[i]
+        const input = entry?.index === i ? entry : undefined
+        const focused = !!s.uid && paymentDraft?.focus === s.uid
+        return <div key={s.uid ?? s.kind} ref={focused ? focusRow : undefined} data-focused={focused || undefined} className="fundingRow" data-spent={known && amount > 0 || undefined}>
+          <div className="fundingLabel">
+            {face && face.id
+              ? <button className="bare" {...preview.link(undefined, s.uid)} data-preview={faceArt(face)}
+                  aria-label={t('Inspect') + ' ' + name} onClick={() => inspect(face)}>{name} <Glyph name="info" /></button>
+              : <b>{name}</b>}
+            <span aria-live="polite" className={emptied ? 'fundingRestriction' : undefined}>
+              {richText([emptied ? t('Trashes this card') : known ? t('{0}₡ left', { 0: s.total - amount })
+                : t('{0}₡ available', { 0: s.total }), s.stealth && t('Stealth'), note].filter(Boolean).join(' · '))}
+            </span>
+          </div>
+          {editable ? <fieldset className="fundingStep" disabled={disabled}>
+            <button disabled={amount <= min} aria-label={t('Spend one less') + ' · ' + name}
+              onClick={() => adjust(i, amount - 1)}>−</button>
+            <input type="text" inputMode="numeric" role="spinbutton" value={input?.value ?? amount}
+              aria-label={t('Credits to spend') + ' · ' + name} aria-valuemin={min} aria-valuemax={max}
+              aria-valuenow={amount} aria-invalid={input?.invalid || undefined}
+              onFocus={e => e.currentTarget.select()} onBlur={() => setEntry(undefined)}
+              onChange={e => {
+                const value = e.currentTarget.value
+                const before = input?.before ?? split
+                const invalid = !/^\d+$/.test(value) || +value < min || +value > max
+                setEntry({ index: i, value, before, invalid })
+                if (!invalid) adjust(i, +value, before)
+                else setDraft(before)
+              }}
+              onKeyDown={e => {
+                if (e.key === 'Enter' || e.key === 'Escape') {
+                  e.preventDefault()
+                  if (e.key === 'Escape' && input) setDraft(input.before)
+                  e.currentTarget.blur()
+                } else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                  e.preventDefault()
+                  setEntry(undefined)
+                  adjust(i, Math.max(min, Math.min(max, amount + (e.key === 'ArrowUp' ? 1 : -1))))
+                }
+              }} />
+            <button disabled={amount >= max} aria-label={t('Spend one more') + ' · ' + name}
+              onClick={() => adjust(i, amount + 1)}>+</button>
+          </fieldset> : s.assigned != null && <strong>{richText(amount + '₡')}</strong>}
+          {input?.invalid && <span className="fundingRestriction" role="alert">{richText(min + '–' + max + '₡')}</span>}
+          {s.rewards && <span className="fundingBonus">{t('Spending from this card can trigger {0}.',
+            { 0: language.list(s.rewards.map(id => language.title({ id }))) })}</span>}
+        </div>
+      })}
     </div>
+    <div className="fundingFooter">
+      {actions.length > 0 && complete && (changed
+        ? <button className="bare" disabled={disabled} onClick={() => { setEntry(undefined); setDraft(undefined) }}>{t('Reset split')}</button>
+        : <span>{t('Suggested')}</span>)}
+      {action ? <button className="primary" {...control(action)} disabled={disabled || entry?.invalid}
+        aria-describedby={hints} aria-label={text(complete ? t('Pay {0}₡', { 0: cost }) : action.label)}
+        onClick={pay}>{richText(complete ? t('Pay {0}₡', { 0: cost }) : t('Use {0}₡', { 0: split.amounts[at] }))}</button>
+        : <b>{richText(t('Pay {0}₡', { 0: cost }))}</b>}
+    </div>
+    {detail && <Modal wide close={() => inspect(undefined)}><Details card={cards[detail.id!]} face={detail} /></Modal>}
   </section>
 }

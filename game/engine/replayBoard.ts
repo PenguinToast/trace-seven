@@ -215,8 +215,9 @@ const viewShape = shape({
   incomingDamage: opt(shape({ ...damage, prevented: count })),
   funding: opt(shape({
     cost: count, reason: caption, reasonMessage: opt(object), restriction: opt(oneOf('stealth', 'locked')),
+    warning: opt(card),
     sources: list(shape({ kind: oneOf('card', 'run', 'pool'), uid: opt(token), total: count,
-      assigned: opt(count), recurring: opt(bool), trashOnEmpty: opt(bool) })),
+      assigned: opt(count), suggested: opt(count), rewards: opt(list(card)), recurring: opt(bool), stealth: opt(bool), trashOnEmpty: opt(bool) })),
   })),
   psiBid: opt(shape({ id: card, uid: token, copiedFrom: opt(card), available: opt(shape({ corp: count, runner: count })),
     match: caption, differ: caption, matchMessage: opt(object), differMessage: opt(object) })),

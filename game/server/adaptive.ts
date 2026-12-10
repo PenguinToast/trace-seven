@@ -28,7 +28,7 @@ export function trackAdaptive(m: Match, before: View, key: string, plan: MovePla
   const s = before.side
   if (m.seats[s].owner !== 'AI') {
     const view = { ...privateBoard(before, s), decklist: m.seats[s].deck?.cards }
-    observePlayer(m.adaptive, view, key, !plan.trashInstalled?.length && !plan.breakPlan && !plan.discards && !plan.pickKeys && !plan.orderKeys)
+    observePlayer(m.adaptive, view, key, !plan.trashInstalled?.length && !plan.breakPlan && !plan.fundingPlan && !plan.discards && !plan.pickKeys && !plan.orderKeys)
   }
   if (before.active !== active && m.seats[active].owner === 'AI')
     startOpponentTurn(m.adaptive, rival(active))

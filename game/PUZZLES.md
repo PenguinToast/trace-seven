@@ -117,6 +117,8 @@ The [legal choices](server/puzzleMoves.ts) include the actor, card, target, mode
 
 Each object must match exactly one legal decision. The game regenerates localized captions and plays the opponent's turns. Edits to button text or order leave the line intact. A different price or a change to the available copies may require recording the step again.
 
+A `pay` move names the first source and its contribution. To record a whole split at once, include `remaining` with the other contributions in the offered order, even zeros. Each entry has `account` (`run`, `card` or `pool`), `credits` and, for cards, a `source` reference. Without `remaining`, the move answers only the current source. Watch solution supplies the original payments for the two unchanged early editions of Service Entrance and Leapfrog.
+
 ## Planning an opponent reply
 
 Add `replies` alongside `moves` when a specific opponent response matters. This example spends the Corp’s three clicks on a purge after the Runner’s first turn.

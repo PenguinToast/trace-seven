@@ -6,6 +6,7 @@ import type { Match as Game } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { eSub, grantSub } from '../../engine/cards/shared/ice.ts'
 import { answerQuestion } from '../../engine/effects.ts'
+import { checkPlayable } from '../../engine/interruption.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
 import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
@@ -133,6 +134,37 @@ function act(game: Game, command: string) {
   assert.ok(action, command + ' / ' + actions.map(a => a.label))
   game.apply(side, action.key)
 }
+
+test('Bling plays and installs resume with the hosted copy after it leaves the console', () => {
+  let g = deal(table)
+  const ice = install(g, 'palisade', 'hq')
+  install(g, 'palisade', 'rd')
+  const bling = install(g, 'bling')
+  const program = add(g, 'botulus', 'deck')
+  const event = add(g, 'privileged_access', 'deck')
+  const grip = add(g, event.id)
+  g.host(bling, program)
+  g.host(bling, event)
+  start(g)
+  for (const kind of ['credit', 'credit', 'credit', 'end-turn', 'select']) step(g, kind)
+
+  step(g, 'play', program)
+  checkPlayable(g)
+  g = resume(g)
+  checkPlayable(g)
+  step(g, 'select', ice)
+  assert.equal(g.rig.find(p => p.id === program.id)?.host?.uid, ice.uid)
+
+  step(g, 'play', event)
+  checkPlayable(g)
+  g = resume(g)
+  checkPlayable(g)
+  assert.equal(g.run?.server, 'archives')
+  step(g, 'continue')
+  assert.equal(g.runner.tags, 1)
+  assert.ok(g.runner.discard.some(p => p.uid === event.uid))
+  assert.ok(g.runner.hand.some(p => p.uid === grip.uid))
+})
 
 test('resuming an older puzzle hides a derezzed upgrade in an open access choice', () => {
   const puzzle = 'cold-call'

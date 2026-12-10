@@ -102,12 +102,15 @@ export type Player = {
 export type Server = { marked?: boolean; id: string; label: string; ice: Face[]; root: Face[] }
 // Indices always refer to the complete list on this ice, including broken rows.
 export type BreakPlan = { ice: string; subs: number[] }
+// Every unassigned account, in offer order. A card source is its physical UID.
+export type FundingPlan = { source: string; amount: number }[]
 // Only one plan may accompany a move. IDs refer to physical cards.
 export type MovePlan = {
   orderKeys?: string[]
   pickKeys?: string[]
   trashInstalled?: string[]
   breakPlan?: BreakPlan
+  fundingPlan?: FundingPlan
   discards?: string[]
   passOnApproach?: true
   keepTurnPass?: true
@@ -404,13 +407,18 @@ export type Funding = {
   cost: number
   reason: string
   reasonMessage?: Message
+  /** Public Corp card that can react to spending outside the pool. */
+  warning?: string
   restriction?: 'stealth' | 'locked'
   sources: {
     kind: 'card' | 'run' | 'pool'
     uid?: string
     total: number
     assigned?: number
+    suggested?: number
+    rewards?: string[]
     recurring?: boolean
+    stealth?: boolean
     trashOnEmpty?: boolean
   }[]
 }

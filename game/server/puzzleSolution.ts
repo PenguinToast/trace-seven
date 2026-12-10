@@ -1,5 +1,6 @@
+import { isDeepStrictEqual } from 'node:util'
 import { choose, type Memory } from '../ai.ts'
-import type { PlaybackMove } from '../engine/playbackMove.ts'
+import { moveMessage, type PlaybackMove } from '../engine/playbackMove.ts'
 import { english, joinMessages, msg } from '../engine/messages.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { Match } from '../engine.ts'
@@ -13,6 +14,18 @@ import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply } from './puzzleMoves
 // An edited demonstration must invalidate the old tape. Bound the cache
 // independently of the size of the catalog, and never cache player attempts.
 const demonstrations = new Map<string, Tape>()
+
+// Two original database seeds spent hosted credits automatically. Supply
+// their recorded payments only for playback of those exact positions and
+// lines. New submissions still have to specify every decision.
+export async function publishedSolution(p: PublishedPuzzle, line?: number) {
+  if ((p.id === 'service-entrance' || p.id === 'leapfrog') && !p.moves.some(m => m.kind === 'pay')) {
+    const { findPuzzle } = await import('../puzzles/index.ts')
+    const seed = findPuzzle(p.id)!
+    if (isDeepStrictEqual(p, { ...seed, moves: seed.moves.filter(m => m.kind !== 'pay') })) p = seed
+  }
+  return puzzleSolution(p, line)
+}
 
 export function puzzleSolution(p: PublishedPuzzle, line = 0): Tape {
   const key = JSON.stringify([line, p])
@@ -35,10 +48,10 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0): Tape {
     if (side === p.side) {
       const step = moves[index++]
       const v = views.at(-1)!
-      const { action, record } = puzzleChoice(v, step, id + ' · step ' + index, key => game.playbackMode(side, key))
+      const { action, record, plan } = puzzleChoice(v, step, id + ' · step ' + index, key => game.playbackMode(side, key))
       facts.push(record)
-      decisionMessages.push(joinMessages([msg(side), decisionMessage(v, action)]))
-      game.apply(side, action.key)
+      decisionMessages.push(joinMessages([msg(side), plan?.fundingPlan ? moveMessage(record) : decisionMessage(v, action)]))
+      game.apply(side, action.key, plan)
     } else {
       if (views.length > moves.length + 100) throw Error('Opponent stalled in ' + id)
       facts.push({ kind: 'private', actor: side })

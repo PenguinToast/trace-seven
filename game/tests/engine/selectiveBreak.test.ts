@@ -11,14 +11,16 @@ import { puzzleDecks } from '../../puzzles/setup.ts'
 import type { Puzzle, Slot } from '../../puzzles/types.ts'
 import type { Action, Side } from '../../types.ts'
 
-function position(ice: string, rig: Slot[], { shackleton = false, credits = 10 } = {}) {
+function position(ice: string, rig: Slot[], { shackleton = false, credits = 10, duringRun = '' } = {}) {
   const start = findPuzzle('pressure-test')!
   const p: Puzzle = {
     ...start,
     clicks: 3,
     rig,
     servers: [{ id: 'hq', ice: [ice], root: shackleton ? [{ id: 'shackleton_grid', rezzed: true }] : [] }],
-    runner: { ...start.runner, credits },
+    runner: { ...start.runner, credits, ...(duringRun && {
+      identity: 'arissana_rocha_nahu_street_artist', hand: [duringRun],
+    }) },
   }
   const { corp, runner } = puzzleDecks(p)
   const g = new Match('selective-break', corp, runner, undefined, p)
@@ -27,6 +29,11 @@ function position(ice: string, rig: Slot[], { shackleton = false, credits = 10 }
     g.apply('runner', key(g, (a) => a.kind === 'play' && a.id === 'overclock'))
     g.apply('runner', key(g, (a) => a.label === 'HQ'))
   } else g.apply('runner', key(g, (a) => a.kind === 'run' && a.server === 'hq'))
+  if (duringRun) {
+    g.apply('runner', key(g, a => a.kind === 'continue'))
+    g.apply('runner', key(g, a => a.id === p.runner.identity))
+    g.apply('runner', key(g, a => a.id === duringRun))
+  }
   assert.equal(g.project('runner').phase, 'encounter-ice')
   return g
 }
@@ -42,11 +49,80 @@ function select(g: Match, subs: number[], id?: string) {
   return g.apply('runner', a.key, { breakPlan: { ice: a.breakQuote!.ice, subs } })
 }
 
+function spendOverclock(g: Match, amount: number) {
+  assert.equal(g.project('runner').funding?.warning, 'shackleton_grid')
+  g.apply('runner', key(g, a => a.mode === amount))
+}
+
 const breaks = (g: Match, side: Side) =>
   g.project(side).events?.flatMap(e => e.kind === 'run' && e.break ? [e.break] : []) ?? []
 
 const boosts = (g: Match, side: Side) =>
   g.project(side).events?.flatMap(e => e.kind === 'run' && e.boost ? [e.boost] : []) ?? []
+
+test('Arissana’s Euler quotes only the boost on its install turn, even with no credits left to break', () => {
+  for (const manual of [false, true]) {
+    const g = position('hafrun', [], { duringRun: 'euler', credits: 3 })
+    if (manual) g.apply('runner', key(g, a => a.dynamic === 'pump'))
+    const v = g.project('runner')
+    const full = v.actions.find(a => a.dynamic === 'auto-pump-and-break')!
+    assert.equal(full.creditCost, manual ? 0 : 1)
+    assert.equal(full.boostCredits ?? 0, full.creditCost)
+    g.apply('runner', full.key)
+    assert.equal(g.project('runner').phase, 'movement')
+    assert.equal(g.runner.credits, 0)
+  }
+  const later = position('hafrun', ['euler'])
+  assert.equal(later.project('runner').actions.find(a => a.dynamic === 'auto-pump-and-break')?.creditCost, 3)
+})
+
+test('Euler repeats its free break on the selected rows, respecting Afshar and preserving the paid batch', () => {
+  const g = position('afshar', ['stick_and_poke'], { duringRun: 'euler' })
+  const v = g.project('runner')
+  assert.ok(v.actions.some(a => a.breakCount === 2 && a.creditCost === 2))
+  const offers = v.actions.filter(a => a.breakQuote && a.id === 'euler')
+  assert.equal(offers.length, 1)
+  assert.deepEqual(breakCost(offers[0].breakQuote!, 2), { credits: 0, clicks: 0 })
+  assert.throws(() => select(g, [1, 2]), InvalidBreak)
+  select(g, [0, 2])
+  assert.equal(g.runner.credits, 8)
+  assert.deepEqual(breaks(g, 'runner').map(b => b.indices), [[0], [2]])
+})
+
+const virtuals = ['amelia_earhart', 'trickster_taka', 'fencer_fueno']
+
+test('Odore resumes a paid boost into separate free breaks and stops if a virtual resource leaves play', () => {
+  const g = position('karuna', ['odore', ...virtuals], { shackleton: true })
+  const full = g.project('runner').actions.find(a => a.dynamic === 'auto-pump-and-break')!
+  assert.equal(full.creditCost, 3)
+  g.apply('runner', full.key)
+  spendOverclock(g, 3)
+  assert.match(g.project('corp').prompt!, /meat damage/)
+  const changed = reopen(g)
+  changed.move(changed.rig.find(p => p.id === virtuals[0])!, 'discard')
+  for (const game of [reopen(g), changed]) {
+    game.apply('corp', key(game, a => a.label === 'No', 'corp'))
+    assert.equal(game.project('runner').run!.credits, 2)
+    assert.deepEqual(breaks(game, 'runner').map(b => b.indices), game === changed ? [] : [[0], [1]])
+  }
+  assert.equal(changed.project('runner').actions.find(a => a.dynamic === 'auto-pump-and-break')?.creditCost, 2)
+})
+
+test('Utae can repeat its virtual break without spending its once-per-run ability and Penrose checks the install turn', () => {
+  const g = position('whitespace', ['utae', ...virtuals])
+  const v = g.project('runner')
+  const repeat = v.actions.find(a => a.abilityMode === 'virtual')!
+  assert.deepEqual(breakCost(repeat.breakQuote!, 2), { credits: 2, clicks: 0 })
+  g.apply('runner', key(g, a => a.dynamic === 'auto-pump-and-break'))
+  assert.equal(g.runner.credits, 8)
+  assert.deepEqual(breaks(g, 'runner').map(b => b.indices), [[0], [1]])
+  assert.ok(!g.run!.flags[repeat.card!])
+
+  const h = position('palisade', ['stick_and_poke'], { duringRun: 'penrose' })
+  select(h, [0, 1])
+  assert.deepEqual(breaks(h, 'runner').map(b => b.indices), [[0], [1]])
+  assert.equal(h.runner.credits, 5)
+})
 
 test('A boost can overshoot ice, but only a compatible breaker crosses its threshold', () => {
   for (const ice of ['karuna', 'pharos']) {
@@ -232,6 +308,7 @@ test('Counter boosts stay paid across a restored credit reaction', () => {
   const restored = reopen(g)
   for (const game of [g, restored]) {
     for (let i = 0; i < 2; i++) {
+      spendOverclock(game, 1)
       assert.match(game.project('corp').prompt!, /meat damage/)
       game.apply('corp', key(game, a => a.label === 'No', 'corp'))
     }
@@ -272,6 +349,7 @@ test('Revolver buys strength once, then spends one power per selected sentry row
 test('A saved Revolver boost resumes into counter payments and preserves the separate trash ability', () => {
   const g = position('karuna', [{ id: 'revolver', counters: { power: 3 } }], { shackleton: true })
   g.apply('runner', key(g, a => a.dynamic === 'auto-pump-and-break'))
+  spendOverclock(g, 2)
   assert.match(g.project('corp').prompt!, /meat damage/)
   assert.equal(g.rig[0].counters.power, 3)
   const resumed = reopen(g)

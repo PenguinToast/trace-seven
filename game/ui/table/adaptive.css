@@ -93,7 +93,7 @@
     max-height: calc(var(--mat-height) * 0.45);
     overflow: auto;
   }
-  .tablePage .table .desk:has(:is(.breakPicker,.traceBid,.accessFace,.lessonText,.cue,.finished,.prepareChoices)) {
+  .tablePage .table .desk:has(:is(.breakPicker,.traceBid,.fundingPanel,.accessFace,.lessonText,.cue,.finished,.prepareChoices)) {
     max-height: calc(var(--mat-height) * 0.58);
   }
   .desk .task { min-height: 76px; }
@@ -119,7 +119,7 @@
     }
     .tablePage .table .players { max-height: calc(var(--mat-height) * .48); }
     .tablePage .table .desk,
-    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.traceBid,.accessFace,.lessonText,.cue,.finished,.prepareChoices)) { max-height: 100%; }
+    .tablePage .table .desk:has(:is(.puzzleDesk,.breakPicker,.traceBid,.fundingPanel,.accessFace,.lessonText,.cue,.finished,.prepareChoices)) { max-height: 100%; }
     .tablePage .desk .task,
     .tablePage .desk .task:has(.lessonText) { max-height: none; }
     .table .task .commands { grid-template-columns: minmax(0, 1fr); }
@@ -365,6 +365,8 @@
     max-height: clamp(calc(var(--mat-height) * .48), 170px, calc(var(--mat-height) * .55));
   }
   .tablePage .desk .task { flex: none; order: -1; }
+  /* The payment editor keeps Pay pinned to the bottom of its scrollport. */
+  .tablePage .desk .task:has(> .fundingPanel) { flex-shrink: 1; }
 }
 /* On a tabletop fold the lower display is often wide but only a few
    hundred pixels high. Put the log or puzzle beside the decision. */

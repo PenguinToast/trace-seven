@@ -64,10 +64,13 @@ export function position(g, d = g.winner ? null : g.current, frame) {
     ...[p.hand, p.deck, p.scored, p.discard, p.other].map(zone => zone.map(piece))]
   // No UI text, shortcut, prompt wording, or button key in the comparison.
   const visible = p => [p.uid, p.id, p.hosted?.map(visible)]
+  // The frozen sources include eligibility, balances and committed amounts.
+  // Suggestions and their labels are derived when the decision is reopened.
+  const account = ({ suggested, rewards, stealth, ...source }) => source
   const view = v => [v.side, ...[v.corp, v.runner].map(p =>
     [p.hand.map(visible), p.discard.map(visible), p.other.map(visible), p.deckOrder]),
     v.servers.map(s => [s.id, s.ice.map(visible), s.root.map(visible)]), v.rig.map(visible),
-    v.psiBid?.corp, v.traceBid?.corp, v.funding?.sources, v.heist?.progress]
+    v.psiBid?.corp, v.traceBid?.corp, v.funding?.sources.map(account), v.heist?.progress]
   const sides = ['corp', 'runner', 'omni', ...(g.spectators ? ['spectator'] : [])]
   const views = d && sides.map(side => frame ? frame[side] : g.project(side, false, false))
   const r = g.run
@@ -145,6 +148,7 @@ function applyCold(item, previous, game, token) {
   const restored = restoreOffer(base, match(item.match), stored)
   const outcome = position(restored)
   assert.equal(outcome, position(game, game.current, frame), 'Successor changed on cold load')
+  if (game.current.funding) assert.deepEqual(restored.current.funding, game.current.funding)
   return { base, game: restored, outcome }
 }
 

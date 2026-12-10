@@ -63,6 +63,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   the_twinning: {
+    creditReward: g => !g.flags.spendInstalled,
     ai: { access: { cards: { counter: 'power', max: twinningAccess } } },
     turnLimits: [turnLimit('Power gain', g => g.flags.spendInstalled)],
     accessBonus: (_g, p) => Math.min(twinningAccess, power(p)),

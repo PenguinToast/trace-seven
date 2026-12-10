@@ -3,7 +3,7 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
 import { conditional, risk } from '../../encounterData.ts'
-import { def } from '../../pieces.ts'
+import { quickInterface } from '../../breakers.ts'
 import { choosePrints, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, TraceRule, Value } from '../../api.ts'
 import { actionChange, psi, resolveTrace, type TraceOrigin } from '../shared/events.ts'
@@ -36,7 +36,7 @@ function strengthMatters(g: Game, ice: Piece) {
   if (g.mod('preventBreak', ice) || !g.subs(ice).length) return false
   return g.rig.some(p => {
     if (!p.faceup) return false
-    const b = def(p).breaker
+    const b = quickInterface(g, p, ice)
     if (!b || (b.type !== 'all' && !g.subtype(ice, b.type))) return false
     const gap = g.strength(ice) - g.strength(p)
     if (gap < 0) return false

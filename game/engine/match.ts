@@ -2340,11 +2340,14 @@ export class Match implements Game {
       const o = decision.options[index]
       if (o.kind === 'end-turn') return yield* g.finishActions()
       const side = decision.side, pl = g[side]
+      // Keep the selected copy through a suspended action, even when it
+      // starts on a host or in the discard pile and changes zones.
+      const selected = (p: Piece) => p.uid === o.card
       const target = o.card
-        ? [...g.activeCards(), ...g.installed('corp'), ...pl.hand].find(t => t.uid === o.card)
+        ? pl.hand.find(selected) ?? pl.other.find(selected) ?? g.activeCards().find(selected) ??
+          g.installed('corp').find(selected) ?? pl.discard.find(selected)
         : undefined
-      const source = o[sourcePiece] ?? basicSource(o.kind) ?? target ??
-        pl.discard.find(p => p.uid === o.card) ?? pl.other.find(p => p.uid === o.card)
+      const source = o[sourcePiece] ?? basicSource(o.kind) ?? target
       const cost = o.kind === 'expend' ? 'expend' : undefined
       if (paidOptions.has(o)) return yield* Match.actionPhaseResolution.resolve({ g, timing: paidOrigin(o) }, g.controlled(side, o.exec!, source, cost))
       const kind = actionKind(o)
@@ -2767,7 +2770,7 @@ export class Match implements Game {
     if (prepared !== undefined)
       this.prepared = prepared === 'prepare/cancel' ? undefined : this.preparation(side)?.plans.get(prepared)
   }
-  apply(side: Side, key: string, { trashInstalled, breakPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
+  apply(side: Side, key: string, { trashInstalled, breakPlan, fundingPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
     if (keepTurnPass !== undefined && (keepTurnPass !== true || control(key) || passOnApproach || orderKeys ||
         pickKeys || discards || breakPlan || trashInstalled)) throw new InvalidPick('Invalid turn pass')
     if (passOnApproach !== undefined && (passOnApproach !== true || control(key) || orderKeys || pickKeys ||
@@ -2786,6 +2789,12 @@ export class Match implements Game {
     if (breakPlan !== undefined && (trashInstalled !== undefined || control(key)))
       throw new InvalidBreak('Invalid subroutine selection')
     if (trashInstalled !== undefined && control(key)) throw new InvalidInstall('Invalid install plan')
+    if (fundingPlan !== undefined) {
+      if (control(key) || trashInstalled !== undefined || breakPlan !== undefined || discards !== undefined ||
+          pickKeys !== undefined || orderKeys !== undefined || passOnApproach !== undefined || keepTurnPass !== undefined)
+        throw new InvalidPick('That action is unavailable')
+      Payments.plan(this.current, this.wireIndex(side, key), fundingPlan)
+    }
     this.responsePlayed = false
     const barrier = this.disclosure
     if (responseControl(key)) {

@@ -18,7 +18,7 @@ import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { listPuzzles } from './puzzleCatalog.ts'
-import { puzzleSolution } from './puzzleSolution.ts'
+import { publishedSolution } from './puzzleSolution.ts'
 import { adminDirectory, closeReport } from './adminDirectory.ts'
 import { adminSnapshot } from './adminPlayback.ts'
 import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
@@ -96,6 +96,13 @@ function parseMove(side: Side, p: Fields) {
   const selective = prefix === movePrefix.break
   const discard = prefix === movePrefix.discard
   const canTarget = /^\d+\.\d+$/.test(key) || /^next\/\d+\.[\w-]{43}$/.test(key)
+  if (prefix === movePrefix.fund || p.fundingPlan !== undefined) {
+    const split = p.fundingPlan
+    check(prefix === movePrefix.fund && /^\d+\.\d+$/.test(key) && trashInstalled === undefined &&
+      Array.isArray(split) && split.length && split.length <= 512 &&
+      split.every(a => isRecord(a) && identifier(a.source) && Number.isSafeInteger(a.amount)), 'Invalid request')
+    plan.fundingPlan = split
+  }
   if (prefix === movePrefix.keepTurn || p.keepTurnPass !== undefined) {
     check(prefix === movePrefix.keepTurn && p.keepTurnPass === true && /^\d+\.\d+$/.test(key) &&
       trashInstalled === undefined, 'Invalid turn pass')
@@ -439,7 +446,7 @@ export async function handleCommand(
       check(m.puzzle, 'This table isn’t a puzzle.')
       const puzzle = await store.getPuzzle(m.puzzle)
       check(puzzle, 'This puzzle has no demonstration.')
-      const { moves, ...tape } = puzzleSolution(puzzle, m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak)
+      const { moves, ...tape } = await publishedSolution(puzzle, m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak)
       return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
     }
     case 'share':

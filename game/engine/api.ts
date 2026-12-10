@@ -657,6 +657,10 @@ export type Definition = {
   payExtra?: Effect
   blanksIdentities?: boolean
   creditFor?: (g: Game, p: Piece, purpose: string, target?: Piece) => boolean
+  /** Holding this many credits at turn end incurs a penalty. */
+  creditUpkeep?: number
+  /** Would spending from this installed source earn a first-use bonus? */
+  creditReward?: (g: Game, p: Piece, source: Piece) => boolean
   empty?: Effect
   play?: Effect
   canPlay?: (g: Game, p: Piece) => boolean
@@ -702,6 +706,9 @@ export type Definition = {
   // A repeatable interface paid only with this card's counters. The
   // matching manual ability still owns targeting, restrictions and payment.
   counterBreak?: { counter: 'power' | 'virus'; cost: number; amount: number; mode?: string }
+  // An additional repeatable interface for one subroutine. Its condition
+  // excludes strength so the planner can quote the required boosts too.
+  alternateBreak?: { type: string; cost: number; enabled: (g: Game, p: Piece) => boolean; mode?: string }
   breaker?: {
     type: string
     pumpCost: number | Value

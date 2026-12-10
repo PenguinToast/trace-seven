@@ -31,6 +31,20 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Runner payments, quick breaks and hosted cards · December 10, 2026
+
+Two English table walkthroughs passed all 68 emulated layouts in Chromium and WebKit. With a freshly installed Euler, checked **Break all** for 1 credit to boost and 0 to break, a free break after boosting, and two selected subroutines for free. Checked the prices and actions for Odore, Penrose and Utae. Played Privileged Access from Bling through both the decision panel and the hosted card, and installed Botulus from Bling onto the chosen ice.
+
+The browser checks used local tables and verified the submitted choices. Separately applied the reported plays and reloaded the resulting saves locally. The duplicate event stayed in the grip. Chromium suppressed some rapid taps as double taps, so the passing runs allowed half a second after opening the hosted cards or switching breaker examples. These walkthroughs used touch and mouse. Keyboard, rotation during a choice and physical devices were untested.
+
+Two payment walkthroughs passed all 68 layouts. Switched among English and all 12 translations at 320×568 and 568×320 in both browsers, rotating languages elsewhere. Checked the Afterimage install, a five-source Winchester trace, simultaneous bonus and damage hints, trash on empty, saved commitments and older offers. Typed amounts, used the step buttons, reset, toggled manual funding and submitted the full split. Tapping the card scrolled its row into view and stopped at the limit. Checked inspection, hover and that Pay stayed visible on short screens. These walkthroughs used local projections, simulated submissions and some synthetic warnings. Physical devices and screen readers remain untested.
+
+The [payment sequences](tests/audit/paymentSequences.mjs) applied the choices from both seats in Chromium at 390×844, 568×320 and 1440×900. Tapping each of two identical Cezves chose that copy. A two-player WebSocket check restarted a local PostgreSQL room during a payment, spent from just the second Mantle and the pool, and reopened the history after another restart. The split took one decision. The other player couldn't see the draft. Wrong-seat, stale and duplicate submissions failed.
+
+Replayed all three legal install splits in the reported run. With no Methuselah credits spent on the install, both Afterimage’s bypass and the boost followed by a full break of Ansel 1.0 worked. Updated the Service Entrance and Leapfrog demonstrations to spend the same amounts they used before the new prompts. All 580 historical recovery samples kept their expected outcomes. The comparison checks the new payment hints separately at restore.
+
+All 2,731 tests, 54 puzzle solutions, language and release history checks and the build passed. Recovery checked 67 local games. Of those, 44 needed at least one menu reissued and none were blocked. Verified that the restarted server on port 4310 served the new HTML, JavaScript and CSS.
+
 ## Replies to bug reports · December 10, 2026
 
 All 68 emulated layouts passed in Chromium and WebKit, including the ten iPhone Duo sizes, short landscape phones, the fold and safe-area overrides and both mixed-input modes. Checked the new release note, the signed-in report form, empty state, cancel, submission, saved report number, dismissal and guest sign-in prompt. On touch screens the draft survived rotation and back. Checked the privacy disclosure, account requests link, reload and Back and Forward navigation. No physical devices were tested.
