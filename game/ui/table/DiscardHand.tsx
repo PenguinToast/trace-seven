@@ -3,10 +3,11 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
-import { inspectMenu } from '../cards/inspectMenu.ts'
+import { ChoiceTile, useFullArt } from '../cards/ChoiceTile.tsx'
 import { Details, Modal } from '../shared.tsx'
 import { cards } from '../../catalog.ts'
 import { missingKeeps } from '../../story/keep.ts'
+import { rigCopies } from './choiceLabels.ts'
 import { breakerAdvice, discardAdvice, lessonAdvice } from './discardAdvice.ts'
 import { displayKeywords } from './keywordText.tsx'
 import { useFaceArt, here } from './presentation.ts'
@@ -22,6 +23,8 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
   const { end, count, choices, coachingDeck, required } = controls.discard!
   const corp = v.side === 'corp'
   const hand = v[v.side].hand
+  const copies = rigCopies(hand)
+  const spread = useFullArt(hand.length)
   const available = new Set(end ? hand.map(f => f.uid) : choices.map(a => a.card!))
   const keep = available.size - count
   const locked = hand.length - available.size
@@ -33,10 +36,9 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
   const left = count - marked.length
   const ready = !left && !missing.length
   const guided = !!required && !controls.chosen
+  const command = end ? msg('Discard & end turn') : msg('Discard {0}', count + locked)
   const label = left > 0 ? msg(marked.length ? 'Select {0} more' : 'Select {0}', left)
-    : left < 0 ? msg('Deselect {0}', Math.abs(left))
-    : end ? msg('Discard & end turn')
-    : msg('Discard {0}', count + locked)
+    : left < 0 ? msg('Deselect {0}', Math.abs(left)) : command
   const confirm = () => {
     const a = end ? choices[0] : choices.find(a => a.card === marked[0])
     if (a && ready) pressed(a.key, false, { discards: marked })
@@ -44,7 +46,7 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
   const tray = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     if (!required) tray.current?.scrollIntoView({ block: 'nearest' })
-  }, [])
+  }, [language.locale])
 
   return (
     <section ref={tray} className="discardHand" aria-label={t('End of turn discard')} tabIndex={-1}
@@ -58,14 +60,14 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
           disabled={disabled || !keep || !marked.length} onClick={() => mark([])}><Glyph name="retry" /></button>
         <button className="commitDiscards" data-shortcut="end"
           {...here(guided && ready)} disabled={disabled || !ready} onClick={confirm}>
-          <span aria-live="polite">{translate(label)}</span>
+          <span aria-live="polite" data-ready={translate(command)}><span>{translate(label)}</span></span>
         </button>
       </div>
       {hint && <div className="discardAdvice" role="status" data-warning={!!missing.length || advice?.warning || undefined}>
         {displayKeywords(hint, undefined, language)}
       </div>}
       <div className="discardScroll">
-        <div className="discardSpread" style={{ '--hand-count': hand.length } as CSSProperties}>
+        <div ref={spread} className="discardSpread" style={{ '--hand-count': hand.length } as CSSProperties}>
           {hand.map((face, i) => {
             const uid = face.uid
             const fixed = !available.has(uid)
@@ -76,18 +78,13 @@ export function DiscardHand({ controls }: { controls: BoardControls }) {
               mark(ids => ids.includes(uid) ? ids.filter(id => id !== uid) : count === 1 ? [uid] : [...ids, uid])
             }
             return (
-              <div key={uid} className="discardSlot" data-uid={uid} data-preview={faceArt(face)}
-                onContextMenu={e => inspectMenu(e, () => inspect(face))}>
-                <button className="markDiscard" aria-pressed={selected} aria-disabled={fixed || !keep || disabled}
-                  aria-label={t('Discard') + ' ' + name + ' · ' + t('card') + ' ' + (i + 1)}
-                  onClick={e => e.shiftKey || e.ctrlKey ? inspect(face) : toggle()}>
-                  <img alt="" src={faceArt(face)} draggable={false} />
-                  {selected && <span className="discardMark"><Glyph name="check" /> {t(fixed ? 'Chosen' : 'Discard')}</span>}
-                  <b>{name}</b>
-                </button>
-                <button className="inspectDiscard" aria-label={t('Inspect') + ' ' + name} aria-haspopup="dialog"
-                  onClick={() => inspect(face)}><Glyph name="info" /></button>
-              </div>
+              <ChoiceTile key={uid} discard destructive face={face} art={faceArt(face)} title={name}
+                copy={copies.get(uid)} inspect={() => inspect(face)} marked={fixed ? <Glyph name="lock" /> : selected}
+                button={{
+                  'aria-pressed': selected, 'aria-disabled': fixed || !keep || disabled,
+                  'aria-label': t(fixed ? 'Chosen' : 'Discard') + ' ' + name + ' · ' + t('card') + ' ' + (i + 1),
+                  onClick: toggle,
+                }} />
             )
           })}
         </div>

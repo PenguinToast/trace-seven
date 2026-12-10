@@ -228,5 +228,12 @@
     "changes": [
       "During an encounter, choose Audrey v2 to break all or selected subroutines, then choose which cards to trash from your grip for strength."
     ]
+  },
+  {
+    "id": "review-card-choices",
+    "title": "Review your card choices",
+    "changes": [
+      "When choosing several cards in a dialog, tap the count to review or deselect cards before confirming."
+    ]
   }
 ]

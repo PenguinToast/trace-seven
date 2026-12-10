@@ -190,7 +190,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
         ? origin : undefined
       focusAfter.current = { revision: b.revision, basic }
     }
-    if (!planning) motion.rememberPlay(a, plan.trashInstalled, drop)
+    if (!planning) motion.rememberPlay(a, plan, drop)
     setPending(decisionId)
     // Hold the selected destination layout until its replacement arrives.
     // Clearing it here collapses New remote and the hand between frames.

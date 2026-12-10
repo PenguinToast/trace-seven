@@ -4,7 +4,8 @@ import { duration } from '../animationSpeed.ts'
 import { stopBoardAnimations } from './motionLifecycle.ts'
 import { useLayoutEffect, useRef, useState } from 'react'
 import type { View, Action } from '../../types.ts'
-import type { Snapshot } from '../../protocol.ts'
+import type { BoardPlan, Snapshot } from '../../protocol.ts'
+import { handPicks } from '../cards/pickMotion.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { PlayMotion } from './playMotion.ts'
 import { rememberLockdown } from './lockdownMotion.ts'
@@ -44,6 +45,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
   const [plays] = useState(() => new PlayMotion())
   const flight = useRef<{ uid: string; box: DOMRect } | undefined>(undefined)
   const grid = useRef<ReturnType<typeof discardGrid>>(undefined)
+  const paid = useRef<ReturnType<typeof handPicks>>(undefined)
   const prev = useRef<View>(v),
     positions = useRef(new Map<string, DOMRect>())
   // A final payout can remove its own source before the balance renders.
@@ -105,10 +107,12 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       window.removeEventListener('resize', locate)
     }
   }, [watchHand])
-  function rememberPlay(a?: Action, trashInstalled?: string[], drop?: DOMRect) {
+  function rememberPlay(a: Action | undefined, plan: BoardPlan, drop?: DOMRect) {
     if (a?.discardCount) grid.current = discardGrid(table.current!)
+    const keys = plan.gripBreak?.cards ?? plan.pickKeys ?? (a?.pickPurpose === 'trash' ? [a.key] : undefined)
+    paid.current = keys && handPicks(table.current!, keys)
     // The player may have scrolled to the card since the last frame.
-    for (const uid of [a?.card, ...(trashInstalled ?? a?.replaces ?? [])]) {
+    for (const uid of [a?.card, ...(plan.trashInstalled ?? a?.replaces ?? [])]) {
       if (!uid || !positions.current.has(uid)) continue
       const el = document.querySelector('.arena [data-uid="' + CSS.escape(uid) + '"]')
       if (el) positions.current.set(uid, flightTile(el).getBoundingClientRect())
@@ -134,7 +138,11 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
       .filter(e => e.kind === 'sabotage' || (e.zone && !e.removed))
     const { transfers, discards, reveals } = showPile && !rewound && p !== v ? zoneMoves(events, p, v) : { transfers: [], discards: [], reveals: [] }
     const picker = grid.current
-    if (v !== p || rewound) grid.current = undefined
+    const payment = paid.current
+    if (v !== p || rewound) {
+      grid.current = undefined
+      paid.current = undefined
+    }
     const shuffles = showPile ? events.filter(e => e.kind === 'shuffle') : []
     const handArrivals = new Set<string>()
     for (const deal of [...redraws, ...draws]) for (const uid of deal.cards.keys()) handArrivals.add(uid)
@@ -257,7 +265,7 @@ export function useTableMotion(snap: Snapshot, review: Review | undefined, stack
         track(animatePointChange(table.current!, side, p[side].points))
     }
     if (hits.length && !v.winner) track(animateDamage(hits, p, v, positions.current, cardArt))
-    if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt))
+    if (trash.length) track(animateTrash(trash, p, v, positions.current, cardArt, payment))
     if (discards.length) track(animateDiscards(discards, p, positions.current, picker, cardArt))
     for (const redraw of redraws) track(animateRedraw(redraw, p, positions.current, cardArt))
     for (const draw of draws) {

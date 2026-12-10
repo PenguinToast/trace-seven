@@ -87,7 +87,7 @@ export const runnerBreakers: Lesson = {
     {
       ...runner(
         'Which lines will you break?',
-        'Tithe can cost you a random card and give the Corp 1 credit. Pay 1 credit per line you want to stop. There’s more ice ahead.',
+        'Tithe can cost you a random card and give the Corp 1 credit. Mark the lines to stop, then choose a breaker. Pay 1 credit per line. More ice lies ahead.',
         'dynamic-ability', 'carmen',
       ),
       practice: true,

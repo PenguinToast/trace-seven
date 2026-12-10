@@ -35,7 +35,6 @@
 }
 .pickTile { position: relative; min-width: 0 }
 .pickTile .pickCard[data-keycap]::before { position: absolute; top: 5px; left: 5px }
-.pickTile .pickCard[data-keycap]:has(.pickRank)::before { top: 30px }
 .pickCard {
   display: grid;
   width: 100%;
@@ -139,20 +138,20 @@
 
 .pickHint { color: #c7dbe8; line-height: 1.33; font-size: .96rem; text-wrap: pretty }
 .pickHint + .pickHint { color: var(--c) }
-.pickSheet .pickCard[aria-pressed=true] {
+.pickSheet .pickCard:not(.choiceFace)[aria-pressed=true] {
   border-color: var(--c);
   background: color-mix(in srgb, var(--c) 14%, #112536);
   box-shadow: inset 3px 0 var(--c);
 }
 .pickSheet .pickCard[aria-disabled=true] { background: #0b1723; cursor: default }
 .pickSheet .pickCard[aria-disabled=true] img { opacity: .65 }
-.pickCard[aria-pressed] { grid-template-columns: 46px minmax(0,1fr) }
+.pickCard[aria-pressed]:not(.choiceFace) { grid-template-columns: 46px minmax(0,1fr) }
 .pickCard[aria-pressed] img { width: 46px; height: auto }
 .pickCard[aria-pressed] small { margin: 2px 0 }
 .pickCard[aria-pressed] b { font-size: .95rem; line-height: 1 }
 @media (max-width: 550px), (max-height: 480px) {
   .pickList:not(.deckOrder) { gap: 6px }
-  .pickList .pickCard { grid-template-columns: 43px minmax(0,1fr); gap: 10px }
+  .pickList .pickCard:not(.choiceFace) { grid-template-columns: 43px minmax(0,1fr); gap: 10px }
   .pickList .pickCard img { width: 43px; height: auto }
   .pickCard small { margin: 2px 0 }
 }
@@ -234,9 +233,66 @@
   box-shadow: 0 5px 20px #0009;
 }
 
-/* A small group fits on the table as whole cards. Larger searches
-   keep the compact list and its filter, with the same selection tray. */
-.pickFaces, .deckOrder {
+/* Keep cards in the same columns across partial rows and filtering. */
+.pickSheet .pickFaces {
+  grid-template-columns: repeat(auto-fit, minmax(min(114px, 30%), 1fr));
+  grid-auto-rows: max-content;
+  gap: 7px;
+  min-height: 0;
+  align-content: start;
+  overflow-anchor: none;
+}
+.pickSheet .pickFaces.searchable { grid-template-columns: repeat(auto-fill, minmax(min(114px, 30%), 1fr)); }
+.pickFaces .pickTile { width: 100%; max-width: 164px; justify-self: center; }
+.pickSheet[data-trash] { --choice-tone: #ffc08e; }
+.pickSheet:has(.pickFaces) {
+  gap: 8px;
+  .pickSummary h2 { font-size: clamp(18px, 2.8dvh, 23px); line-height: 1.07; text-wrap: pretty; }
+  .pickSource { min-height: 32px; }
+  .gripPayment { font: 1rem/1.1 cond; gap: 4px 10px; padding: 7px 9px; border-left: 2px solid #61cab7; background: #0b1b27; }
+  .gripPayment b + span { color: #bcd8e4; }
+}
+.pickSheet[data-trash]:has(.gripPayment):not([data-group]) h2 { color: var(--choice-tone); }
+.pickFooter:has(.reviewPicks) {
+  gap: 6px;
+  padding-top: 7px;
+  border-top: 1px solid #315062;
+  align-items: center;
+}
+.pickFooter:has(.reviewPicks) > button {
+  padding: 3px 8px;
+  min-height: 44px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 1rem/1.1 cond;
+}
+.pickFooter:has(.reviewPicks) > button.bare { max-width: 28%; }
+.pickFooter:has(.reviewPicks) > .primary { letter-spacing: .03em; }
+.pickSheet[data-trash] .pickFooter > .primary:enabled { color: #091d26; background: var(--choice-tone); }
+.pickFooter:has(.reviewPicks) > .primary:disabled { background: #22394a; color: #b4cad8; opacity: 1; }
+/* A single decline and the eventual confirmation occupy the same slot. */
+.pickFooter:has(.pickReview + button:last-child) {
+  flex-wrap: nowrap;
+  > button:last-child { flex: 0 1 43%; }
+}
+@media (min-height: 740px) and (orientation: portrait) {
+  .pickSheet:has(.pickFaces.searchable) {
+    max-height: min(86dvh, calc(var(--dialog-height) - 48px));
+    .searchable { height: min(456px, 54dvh); }
+  }
+}
+@media (min-width: 540px) and (max-height: 480px), (vertical-viewport-segments: 2) {
+  .pickSheet .pickFooter:has(.reviewPicks) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 3px;
+    > button { min-height: 36px; }
+    > button.bare { max-width: none; }
+    > button:not(.reviewPicks,.bare) { grid-column: 1 / -1; }
+  }
+}
+
+.deckOrder {
   display: flex;
   flex-wrap: wrap;
   align-content: start;
@@ -245,13 +301,13 @@
   margin: 0;
   list-style: none;
 }
-.pickFaces .pickTile, .deckOrder li {
+.deckOrder li {
   position: relative;
   flex: 1 1 106px;
   min-width: 0;
   max-width: 164px;
 }
-.pickFaces .pickCard, .deckOrder .orderFace {
+.deckOrder .orderFace {
   display: flex;
   flex-direction: column;
   justify-content: start;
@@ -274,8 +330,8 @@
 }
 .deckOrder li[data-top] { border-color: #8ccbf2 }
 .deckOrder li:is([data-armed],[data-drag]) { outline: 2px solid var(--c); color: var(--c) }
-.pickFaces .pickCard strong, .orderFace span { padding: 0 3px; font: 1.05rem/1.12 cond; overflow-wrap: anywhere }
-.pickFaces .pickCard img, .deckOrder .orderFace img {
+.orderFace span { padding: 0 3px; font: 1.05rem/1.12 cond; overflow-wrap: anywhere }
+.deckOrder .orderFace img {
   position: relative;
   pointer-events: none;
   width: 100%;
@@ -283,9 +339,7 @@
   aspect-ratio: 5/7;
   border-radius: 5%;
 }
-.pickFaces .pickCard[aria-pressed=true] { box-shadow: 0 0 0 1px var(--c) }
-.pickFaces .pickCard[aria-pressed=true] img { opacity: .68 }
-.pickRank, .orderNumber {
+.orderNumber {
   position: absolute;
   z-index: 2;
   left: 0;
@@ -306,7 +360,7 @@
   cursor: grab;
   user-select: none;
 }
-:is(.pickFaces, .deckOrder) .pickInfo {
+.deckOrder .pickInfo {
   position: absolute;
   z-index: 2;
   right: -4px; top: -4px;
@@ -315,7 +369,7 @@
   color: var(--c);
   background: none;
 }
-:is(.pickFaces, .deckOrder) .pickInfo svg {
+.deckOrder .pickInfo svg {
   background: #091824;
   padding: 4px;
   width: 27px; height: 27px;
@@ -323,7 +377,7 @@
   border-radius: 50%;
 }
 .deckOrder .orderFace { flex: 1 }
-.pickFaces .pickCard small, .orderFace small {
+.orderFace small {
   display: block;
   color: #bfd1df;
   font: .9rem/1.1 cond;
@@ -341,11 +395,11 @@
 .orderArrows svg { rotate: -90deg }
 @media(max-width:550px), (max-height:480px) {
   .deckOrder { gap: 5px }
-  .pickFaces .pickTile, .deckOrder li { flex-basis: 28%; max-width: 112px }
+  .deckOrder li { flex-basis: 28%; max-width: 112px }
   .pickSteps > div { gap: 4px; padding: 3px }
   .pickSteps img, .pickSlots img { height: 29px }
   .pickSlots > * { min-height: 39px; gap: 4px }
-  .pickFaces .pickCard strong, .orderFace span { font-size: 1rem }
+  .orderFace span { font-size: 1rem }
 }
 @media(max-width:360px) {
   dialog[open]:has(> div > .pickSheet[data-group]) { padding-inline: 10px }
@@ -354,12 +408,10 @@
   .pickSheet:has(.deckOrder) { grid-template-rows: minmax(0,1fr) auto auto }
   .pickSheet:has(.deckOrder) .deckOrder { grid-row-end: 4 }
   .pickSheet .pickSteps > div { flex-direction: column; text-align: center }
-  .pickFaces .pickTile { max-width: 86px }
   .task .pickSlots > * { min-height: 32px; flex-basis: 104px }
   .task .pickSlots img { height: 21px }
 }
 
-.pickCheck { background: var(--c) }
 /* Keep all three reorder handles and the apply button reachable together
    on short phones. Use equal-sized cards on a partial second row. */
 @media(max-width:540px) and (max-height:730px) {
@@ -374,13 +426,5 @@
   .pickSteps > div { min-height: 42px; font-size: 14px }
 }
 @media(max-width:540px) and (max-height:730px), (max-height:480px) {
-  .pickFaces:has(.pickTile:nth-child(4)) .pickTile {
-    flex: 0 0 min(31%,16dvh);
-  }
-  .pickFaces .pickCard strong, .orderFace span { padding: 0; font-size: 14px }
-  .pickFaces .pickCard small { font-size: 13px }
-}
-@media(min-width:540px) and (max-height:480px) {
-  .pickFaces:has(.pickTile:nth-child(4)) .pickTile { flex-basis: min(31%, 20dvh) }
-  .pickFaces .pickRank { font-size: 13px; padding: 4px }
+  .orderFace span { padding: 0; font-size: 14px }
 }

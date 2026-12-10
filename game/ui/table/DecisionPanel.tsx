@@ -571,7 +571,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <button className="primary" data-commit-picks disabled={!draft.canCommit}
               {...keyboard.button(draft.canCommit ? 'end' : undefined)}
               onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(translate(draft.labelMessage))}</button>}
-          {!chosen && picks && (picks.automatic || picks.items.length > 4) && (
+          {!chosen && picks && (picks.automatic || picks.items.length > (picks.hand ? 1 : 4)) && (
             <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
               {t(v.pickProgress?.orderedPrints ? 'Arrange R&D' :
                 draft?.keys.length ? 'Review selection' :

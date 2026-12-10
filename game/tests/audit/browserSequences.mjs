@@ -18,7 +18,7 @@ export async function walkthrough(p, press, sent, touch) {
       await press(control)
       const commands = await sent()
       assert.equal(commands.length, 1, target.id)
-      g.record(side, commands[0].key, commands[0].plan)
+      g.apply(side, commands[0].key, commands[0].plan)
       await render()
     }
     await render()

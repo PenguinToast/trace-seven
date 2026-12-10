@@ -1,6 +1,7 @@
 import { msg, serverName } from '../../engine/messages.ts'
 import { motionText } from './motionText.ts'
 import type { Artwork } from '../cards/artwork.ts'
+import type { handPicks } from '../cards/pickMotion.ts'
 import type { SabotageEvent, TrashEvent, View } from '../../types.ts'
 import { cardFlight, type CardFlight } from './cardFlight.ts'
 import { part, sever, shred } from './trashCut.ts'
@@ -54,7 +55,8 @@ function labelY(pile: Pile, room: number, mat: DOMRect, { fx }: CardFlight) {
   return Math.max(mat.top + 16, Math.min(mat.bottom - 16, y))
 }
 
-export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: View, after: View, positions: Map<string, DOMRect>, cardArt: Artwork) {
+export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: View, after: View, positions: Map<string, DOMRect>,
+  cardArt: Artwork, payment?: ReturnType<typeof handPicks>) {
   const table = document.querySelector<HTMLElement>('.table')!
   return afterBoardScroll(table, () => {
     const mat = table.querySelector('.arena')!.getBoundingClientRect()
@@ -95,8 +97,11 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         }
       }
       for (const e of batch) {
-        if (shown.size >= 3) break
-        const box = departureBox(table, before.side, e, positions, mat)
+        // A grip payment can stop early. Only a recorded trash event
+        // for the viewer's own copy can take a tile out of the chooser.
+        const pick = side === before.side && e.zone === 'hand' && e.uid && e.id ? payment?.get(e.uid) : undefined
+        if (shown.size >= 3 && !pick) continue
+        const box = pick?.box ?? departureBox(table, before.side, e, positions, mat)
         if (!box) continue
         const slot = box.left + ',' + box.top
         if (shown.has(slot)) continue
@@ -105,7 +110,7 @@ export function animateTrash(events: (TrashEvent | SabotageEvent)[], before: Vie
         // A facedown replacement has no ID for the Runner. A paid trash
         // during access, by contrast, can reveal the face to both players.
         const face = e.id && prior?.id === e.id ? prior : { id: e.id, uid: e.uid ?? '' }
-        arrival = Math.max(arrival, sever(overlay, box, end, previousFace(side, face, cardArt), side, count * stagger, batch.length > 1))
+        arrival = Math.max(arrival, sever(overlay, box, end, pick?.tile ?? previousFace(side, face, cardArt), side, count * stagger, batch.length > 1))
         count++
         // The centrals may fill the vacated slot when a remote vanishes.
         const gone = e.from && !after.servers.some(s => s.id === e.from)

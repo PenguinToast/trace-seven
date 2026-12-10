@@ -18,7 +18,9 @@
   display: block;
 }
 .discardBar small {
-  font-size: 12px;
+  font: 14px/1.1 cond;
+  letter-spacing: 0;
+  text-transform: none;
   color: #b7cadd;
 }
 .discardBar .resetDiscards {
@@ -30,12 +32,22 @@
   visibility: hidden;
 }
 .discardBar .commitDiscards {
-  min-width: 150px;
-  font-size: 14px;
-  padding: 8px;
+  flex: none;
+  width: 150px;
+  min-height: 44px;
+  font: 16px/1.1 cond;
+  padding: 3px 6px;
   border-color: var(--discard);
   background: var(--discard);
   color: #26180f;
+}
+/* Reserve space when the translated confirmation wraps. */
+.commitDiscards [data-ready] { display: grid; align-items: center; }
+.commitDiscards [data-ready]::after { content: attr(data-ready); visibility: hidden; }
+.commitDiscards [data-ready]::after,
+.commitDiscards [data-ready] > span { grid-area: 1 / 1; }
+@media (min-width: 1081px) {
+  .discardHand:has(.markDiscard[data-keycap]) .commitDiscards { width: 194px; }
 }
 .discardBar .commitDiscards:disabled {
   background: #213040;
@@ -62,105 +74,49 @@
 }
 .discardSpread {
   flex-wrap: wrap;
+  gap: 6px;
   padding-top: 3px;
+  align-items: stretch;
 }
-.discardSlot {
-  position: relative;
-  width: clamp(82px, calc(100% / var(--hand-count) - 8px), min(70cqh, 150px));
+.discardSpread .discardSlot {
+  flex: none;
+  width: clamp(80px, (100% + 6px) / var(--hand-count) - 6px, 124px);
 }
-.discardSlot .markDiscard {
-  display: block;
-  position: relative;
-  padding: 0;
-  width: 100%;
-  max-height: max(92px, 100cqh - 11px);
-  aspect-ratio: 5 / 7;
-  border-radius: 7px;
-  overflow: hidden;
-  border: 1px solid #708094;
-}
-.markDiscard img {
-  position: absolute;
-  inset: 0;
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: top;
-}
-.markDiscard b {
-  position: absolute;
-  inset: auto 0 0;
-  color: white;
-  background: #0b1423f2;
-  text-align: center;
-  text-wrap: balance;
-  overflow-wrap: anywhere;
-  padding: 4px 2px;
-  font: 14px/1.06 cond;
-}
-.discardSlot .markDiscard[aria-pressed=true] {
-  border-color: var(--discard);
-  box-shadow: 0 0 0 2px var(--discard);
-}
-.discardMark {
-  position: absolute;
-  top: 28%;
-  left: 0;
-  background: var(--discard);
-  padding: 4px;
-  border-radius: 0 5px 5px 0;
-  color: #23150d;
-  font: 14px/1 cond;
-}
-.markDiscard[aria-pressed=true] img {
-  filter: brightness(.56);
-}
-.discardSlot .inspectDiscard {
-  position: absolute;
+/* Share the marked corner with the hand shortcut, clear of the title. */
+.table .choiceFace.markDiscard[data-keycap][aria-pressed=true]::before {
+  content: '✓' attr(data-keycap) / '';
   top: 0;
-  right: 0;
-  min-height: 28px;
-  width: 28px;
-  padding: 0;
-  background: #0b1423ed;
-  color: white;
-  border-radius: 0 6px 0 6px;
-}
-@media (hover: hover) and (not (any-pointer: coarse)) {
-  .discardSlot:not(:hover):not(:focus-within) .inspectDiscard { opacity: 0; }
-}
-@media (any-hover: hover) {
-  .discardSlot:hover .markDiscard { border-color: var(--discard); }
+  left: 0;
+  min-width: 26px;
+  min-height: 26px;
+  border: none;
+  border-radius: 0 0 7px 0;
+  color: #091a21;
+  background: var(--choice-tone);
+  box-shadow: none;
 }
 @media (max-width: 850px) {
-  .discardScroll { container-type: normal; max-height: 36dvh; }
-  .discardSlot { width: clamp(76px, calc(100% / var(--hand-count) - 8px), 120px); }
   .discardBar { gap: 4px; font-size: 14px; }
-  .discardBar .commitDiscards { min-width: 0; width: 117px; padding: 6px 2px; font: 15px cond; }
+  .discardBar .commitDiscards { width: 117px; padding: 3px 2px; font-size: 15px; }
   .discardBar .resetDiscards { margin: 0; padding: 2px 4px; }
 }
 /* The discard tray takes over from the action panel. Keep the tools
    in place even on a portrait tablet with the log above them. */
 .task[hidden] + .tools { margin-top: auto; }
-@media (min-width: 851px) and (max-width: 1180px) {
-  .discardSlot { width: clamp(63px, calc(100% / var(--hand-count) - 6px), min(70cqh, 128px)); }
-  .discardSpread { gap: 6px; }
+@container (max-width: 545px) {
+  .discardSpread .discardSlot { width: min(124px, (100% + 6px) / min(4, var(--hand-count)) - 6px); }
 }
 @media (max-width: 380px) {
-  .discardBar small { font: 13px cond; text-transform: none; letter-spacing: 0; }
-  .table .arena .discardSlot { width: min(76px, 25% - 6px); }
+  .discardBar small { font-size: 13px; }
 }
-/* Keep the names and confirmation together on a short mat. Scroll a
-   single row rather than hiding the next row under the action panel. */
-@media (max-height: 465px) and (orientation: landscape) {
+/* On short mats, keep the controls and a whole row of cards together. */
+@media (max-height: 480px) and (orientation: landscape), (vertical-viewport-segments: 2) {
   .table .discardHand {
     .discardBar { padding: 5px; }
-    .discardBar small { font: 13px cond; text-transform: none; letter-spacing: 0; }
-    .discardBar button { min-height: 34px; }
+    .discardBar small { font-size: 13px; }
+    .discardBar button { min-height: 40px; padding-block: 2px; }
     .discardAdvice { padding-bottom: 3px; }
-    .discardSpread { gap: 6px; flex-wrap: nowrap; justify-content: safe center; }
-    .discardSlot { flex: none; width: clamp(66px, 25dvh - 18px, 85px); }
-    .markDiscard { max-height: clamp(75px, 45dvh - 69px, 120px); }
+    .discardSpread { flex-wrap: nowrap; justify-content: safe center; }
+    .discardSlot { width: 84px; }
   }
 }
