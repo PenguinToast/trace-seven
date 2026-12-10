@@ -3,6 +3,24 @@ import { messages } from './messages.ts'
 // Catalan, German, Spanish, French, Italian, Japanese, Korean, Polish,
 // Portuguese, Russian, Simplified Chinese, Traditional Chinese.
 export const common = messages({
+  'Chinese card faces': [
+    'Cartes en xinès', 'Chinesische Kartenbilder', 'Cartas en chino', 'Cartes en chinois', 'Carte in cinese',
+    '中国語のカード画像', '중국어 카드 이미지', 'Chińskie wersje kart', 'Cartas em chinês', 'Карты на китайском', '中文牌面', '中文牌面',
+  ],
+  'In Simplified Chinese, every card in the deck workshop now has a Chinese image. You can still search and import decklists using the old names.': [
+    'En xinès simplificat, totes les cartes del taller de baralles ja tenen la imatge en xinès. Pots continuar cercant cartes i important llistes de baralles amb els noms antics.',
+    'Auf vereinfachtem Chinesisch zeigt der Deckbau jetzt alle Kartenbilder auf Chinesisch. Die bisherigen Namen funktionieren weiterhin bei der Suche und beim Import von Decklisten.',
+    'En chino simplificado, todas las cartas del taller de mazos tienen ahora su imagen en chino. Puedes seguir usando los nombres anteriores para buscar cartas e importar listas de mazos.',
+    'En chinois simplifié, toutes les cartes de l’atelier de decks ont désormais un visuel en chinois. Les anciens noms fonctionnent toujours pour la recherche et l’import de listes de decks.',
+    'In cinese semplificato, tutte le carte del laboratorio mazzi hanno ora un’immagine in cinese. Puoi ancora usare i vecchi nomi per cercare le carte e importare le liste dei mazzi.',
+    '簡体字中国語を選ぶと、デッキ編集画面の全カードが中国語の画像で表示されます。以前のカード名でも検索やデッキリストの読み込みができます。',
+    '중국어 간체를 선택하면 덱 편집 화면의 모든 카드가 중국어 이미지로 표시됩니다. 이전 카드 이름으로도 검색하거나 덱 목록을 가져올 수 있습니다.',
+    'W wersji w uproszczonym chińskim wszystkie karty w edytorze talii mają teraz tekst po chińsku na obrazach kart. Nadal można wyszukiwać karty i importować listy talii ze starymi nazwami.',
+    'Em chinês simplificado, todas as cartas da tela Criar baralhos agora têm imagens em chinês. Você ainda pode usar os nomes antigos para buscar cartas e importar listas de decks.',
+    'Если выбран упрощённый китайский, в редакторе колод теперь все карты показаны на китайском. Прежние названия по-прежнему подходят для поиска и импорта списков колод.',
+    '选择简体中文后，组牌工坊里的每张牌都有中文牌面。搜索卡牌和导入牌表时仍可使用旧译名。',
+    '選擇簡體中文後，組牌工坊裡的每張牌都有中文牌面。搜尋卡牌和匯入牌表時仍可使用舊譯名。',
+  ],
   Language: ['Idioma','Sprache','Idioma','Langue','Lingua','言語','언어','Język','Idioma','Язык','语言','語言'],
   'Use browser language': ['Idioma del navegador','Browsersprache','Idioma del navegador','Utiliser la langue du navigateur','Usa la lingua del browser','ブラウザーの言語を使う','브라우저 언어 사용','Język przeglądarki','Idioma do navegador','Язык браузера','使用浏览器语言','使用瀏覽器語言'],
   'Story audio is in English. Subtitles and game text follow your language.': [

@@ -2,6 +2,23 @@
 
 Use the in-game Field Guide to look up English or translated terms. The [definitions](ui/table/lessonTerms.ts), [language packs](data/languages/), [interface translations](ui/i18n/) and [card labels](ui/cards/labels.ts) supply the displayed wording. The English card identifiers and game events stay the same when switching languages.
 
+## Chinese card text and printings
+
+F2PDrafer shared the *Translation Glossary for Matecat*, the [Simplified Chinese card catalog](https://gitee.com/chengjianlong1/ringsdb-zh/raw/master/data/nrdb-zh-cards.json) and the [Sneakdoor Beta card images](https://printing.sneakdoorbeta.net/zhCN/xlarge/34005.webp). The December 9, 2026 catalog covers all 613 stock cards. The workbook supplies zh-CN terms on the Everything and Subtypes sheets. Its zh-TW columns are empty.
+
+For future updates, match the catalog by printing code and check the English rules, including the reverse of each identity. Split the Chinese text at the same ability and choice boundaries as the English text. Keep numbers, icons and named card references intact. The packs use individual English rules lines as keys, so a shared line also updates choices and subroutine labels. Check optional payments, mandatory effects, faceup cards and host cards against the current rules. For example, paying for Vasilisa is optional. Once paid, placing the advancement counter is required.
+
+Use the glossary in game instructions. Follow the actual print when a subtype differs. Location and Priority read 场所 and 优先, and Mandate reads 命令. Keep searching a deck (搜寻) distinct from using a search box (搜索). The Traditional text was adapted with OpenCC and the Traditional printings. Keep their card names and terms such as 操作器, 接近, 身分, 指令, 計分區 and 網路傷害.
+
+The [source index](data/translatedArtSources.json) pins individual images for Liberation, remastered Ashes and System Gateway, four Borealis corrections and Dewi’s front in Elevation. Sneakdoor Beta numbers the first reverse `-0`, which corresponds to `/1` in the game. Compare the illustration, title, subtype and rules with the current face before changing an image. Keep the printed name in [printedTitles.json](data/printedTitles.json) and earlier or alternative spellings in [zhHansAliases.json](data/zhHansAliases.json). Regenerate [translations.json](data/translations.json) with `python3 data/translations.py` from the game directory.
+
+Both online resources can change. SHA-256 digests of the reviewed text inputs are recorded here. The original workbook and the full external database are outside Git.
+
+| Input | SHA-256 |
+| --- | --- |
+| Matecat glossary | `c33881880ea76126d534fd21a0bc641c4800e1c0d65a7a4e0525e3ca2f041423` |
+| nrdb-zh-cards.json | `473596cd920193978c8ec2d3aa8bcc9a3aa97be3ec97682c3b6cca43a5342e44` |
+
 ## Reference cards and game text · December 9, 2026
 
 The first review used playable card faces. The [card extractor](data/translatedArt.py) skips the reference inserts. This follow-up checked the inserts in the four PDFs from the [December 2025 translation update](https://nullsignal.games/blog/december-2025-translation-update/) and the other available print-and-play editions below. The page links use PDF page numbers. A dash means no local insert for that set was reviewed.

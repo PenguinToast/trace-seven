@@ -40,6 +40,8 @@ def clean(value):
 # A printed name takes precedence even if it is unchanged from English.
 # Keep different archive spellings for deck search and import.
 printed_names = json.loads((here / 'printedTitles.json').read_text())
+# Decklists can still use names from before the Simplified Chinese reprints.
+chinese_aliases = json.loads((here / 'zhHansAliases.json').read_text())
 
 # These archived rules use an older title in the body. Transcribe the
 # corresponding print wording so it agrees with the title on the image.
@@ -72,6 +74,15 @@ for lang, rows in sorted(packs.items()):
             fields['title'] = name
         elif name and name != printed and name != card['title']:
             fields['alias'] = name
+        if locale == 'zh-Hans':
+            alias = chinese_aliases.get(card['code'])
+            if alias:
+                assert printed and printed != alias and fields.get('alias', alias) == alias
+                fields['alias'] = alias
+            # The Ashes archive predates the remaster. Use the reviewed
+            # current rules in the language pack for these printings.
+            if card['code'].startswith('26'):
+                text = ''
         text = printed_text.get((locale, card['code']), text)
         if locale == 'ja' and card['code'] == '26099' and printed:
             text = text.replace('大脳の上書き', printed)

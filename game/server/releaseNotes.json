@@ -257,5 +257,12 @@
       "When choosing from your grip, HQ or installed cards, tap the only option in the prompt or open the list if there are several.",
       "In multiplayer, if you activate Audrey v2 directly on the Corp’s turn, you can cancel the strength boost before trashing a card."
     ]
+  },
+  {
+    "id": "chinese-card-faces",
+    "title": "Chinese card faces",
+    "changes": [
+      "In Simplified Chinese, every card in the deck workshop now has a Chinese image. You can still search and import decklists using the old names."
+    ]
   }
 ]
