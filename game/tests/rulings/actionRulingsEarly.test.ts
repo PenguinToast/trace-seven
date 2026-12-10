@@ -209,14 +209,14 @@ test('NRDB 381 · Whistleblower steals before any access trigger and ignores add
 })
 test('NRDB 386 · Fully Operational counts defended occupied remotes after the first choice, then locks the count (install-on-draw fixture)', () => {
   const g = fixture('corp')
-  const s = installed(g, 'nico_campaign', 'new').server!,
-    t = create(g, 'palisade')
+  const remotes = [installed(g, 'nico_campaign', 'new'), installed(g, 'nico_campaign', 'new')]
   pile(g, 'hedge_fund', 6)
   let n = 0
   proxy(g, 'corp', {
     on: {
-      beforeDraw: function* (g) {
-        if (!n++) yield* g.install(t, s)
+      beforeDraw: function* () {
+        const remote = remotes[n++]
+        if (remote) yield* g.install(create(g, 'palisade'), remote.server)
       },
     },
   })
@@ -229,6 +229,14 @@ test('NRDB 386 · Fully Operational counts defended occupied remotes after the f
   })
   assert.equal(n, 2)
   assert.equal(g.corp.hand.length, 4)
+  for (const side of ['corp', 'runner'] as const) {
+    const log = g.project(side).log.filter(line => line.includes('Fully Operational'))
+    assert.deepEqual(log.slice(1), [
+      'corp draws 2 cards · Fully Operational',
+      'Fully Operational · Repeats: 1 (one per qualifying remote)',
+      'corp draws 2 cards · Fully Operational',
+    ])
+  }
 })
 test('NRDB 391 · Complete Image waits for the damage-triggered draw before naming a second target (I’ve Had Worse fixture)', () => {
   const g = fixture('corp')

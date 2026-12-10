@@ -5291,6 +5291,7 @@
   "Repeat encounter": "再びエンカウント",
   "Repeat last order": "前回の解決順を使う",
   "Repeat or switch effects": "同じ効果を繰り返すか別の効果に変更",
+  "Repeats: {0} (one per qualifying remote)": "追加で{0}回解決（条件を満たす遠隔サーバーごとに1回）",
   "Replace": "入れ替え",
   "Replace Boomerang to cover ice blocking a live route.": "Boomerangを置き直し、使える経路をふさぐアイスに対応しよう。",
   "Replace a trashed card": "トラッシュされたカードを置き換える",

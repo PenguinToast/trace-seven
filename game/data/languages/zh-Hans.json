@@ -5306,6 +5306,7 @@
   "Repeat encounter": "再次遭遇",
   "Repeat last order": "沿用上次的结算顺序",
   "Repeat or switch effects": "重复或切换效果",
+  "Repeats: {0} (one per qualifying remote)": "额外结算{0}次（每台符合条件的远程服务器一次）",
   "Replace": "替换",
   "Replace Boomerang to cover ice blocking a live route.": "重新部署 Boomerang，应对挡在可行路线上的防火墙。",
   "Replace a trashed card": "替换被销毁的牌",

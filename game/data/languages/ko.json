@@ -5303,6 +5303,7 @@
   "Repeat encounter": "다시 대면",
   "Repeat last order": "이전 해결 순서 재사용",
   "Repeat or switch effects": "같은 효과 반복 또는 다른 효과로 변경",
+  "Repeats: {0} (one per qualifying remote)": "추가 해결 {0}회 (조건을 충족하는 원격 서버마다 1회)",
   "Replace": "교체",
   "Replace Boomerang to cover ice blocking a live route.": "Boomerang을 다시 배치해 이용 가능한 경로를 막는 아이스에 대비하세요.",
   "Replace a trashed card": "폐기된 카드 교체",
