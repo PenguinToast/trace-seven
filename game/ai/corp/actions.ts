@@ -9,6 +9,7 @@ import { corpInstall } from './install.ts'
 import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
+import { nextScore } from './scoreAgain.ts'
 import { basicPurge } from './purge.ts'
 import { spendsLastTurns, unsafeArcology, unsafeOperation } from './drawCount.ts'
 import { exposesTop, moveTopAgenda, winningDraw } from './research.ts'
@@ -237,7 +238,12 @@ function advance(x: Context, f: Face): Plan {
     // Avoid identifying a facedown agenda when the following turn already
     // has enough clicks to score, including a possible Seamless Launch.
     const nextTurn = 3 + (easy ? 0 : bonusAdvance(x))
-    if (left(f) <= 0 || (f.installedThisTurn && left(f) <= nextTurn && !scoreNow)) return skip
+    if (left(f) <= 0) return skip
+    if (f.installedThisTurn && left(f) <= nextTurn && !scoreNow) {
+      const need = location && nextScore(x, location, f)?.now
+      return need ? plan(need === v.corp.clicks ? 11 : 8,
+        'Advance now to score and install the next agenda behind the same ice next turn.') : skip
+    }
     if (scoreNow && f.installedThisTurn) return plan(27, 'Finish scoring before the Runner gets a turn.')
     if (
       !scoreNow &&

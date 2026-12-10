@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
-import { add, fixture, next, play, put } from '../rulings/rigCases.ts'
+import { add, type Answer, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
 
 function turn(credits: number, tags: number, grip: number, hand: string[], clicks = 3, draw?: string) {
@@ -35,6 +35,33 @@ function pilot(g: ReturnType<typeof fixture>, cards: string[], opponent: Record<
   }
   return { actions, winner: g.winner }
 }
+
+test('Gaslight finds a second hit and HQ keeps both through discard for a later tagged turn', () => {
+  const g = fixture()
+  g.active = 'corp'
+  rez(g, 'gaslight', 'new')
+  const hand = ['end_of_the_line', 'send_a_message', 'send_a_message', 'oppo_research', 'bigger_picture']
+  for (const id of hand) add(g, id)
+  add(g, 'public_trail', 'deck')
+  const second = add(g, 'end_of_the_line', 'deck')
+  const pick: Answer = d => {
+    if (d.side !== 'corp') return next(d)
+    const v = decisionView(g, d)
+    v.decklist = { end_of_the_line: 2, oppo_research: 3, gaslight: 2, send_a_message: 3, public_trail: 1 }
+    const key = choose(v, 'hard', {}, { sure_gamble: 3 })
+    return v.actions.findIndex(a => a.key === key)
+  }
+  play(g.emit('turnStart'), pick)
+  assert.equal(second.zone, 'hand')
+  play(g.endTurn('corp', g.corp), pick)
+  assert.equal(g.corp.hand.filter(f => f.id === 'end_of_the_line').length, 2)
+  assert.equal(g.corp.hand.filter(f => f.id === 'send_a_message').length, 2)
+  g.corp.clicks = 3
+  g.corp.credits = 5
+  g.runner.tags = 2
+  for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  assert.equal(pilot(g, [...hand, 'end_of_the_line']).winner, 'corp')
+})
 
 test('A tagged Runner with three cards can be finished by taking two credits before the hit', () => {
   const result = turn(1, 2, 3, ['hedge_fund', 'fujii_asset_retrieval', 'end_of_the_line'])

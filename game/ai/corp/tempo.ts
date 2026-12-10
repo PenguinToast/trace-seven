@@ -1,14 +1,51 @@
 import { cardHints } from '../../registry.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { isAgenda, left, type Plan, remote, spec, stealValue } from '../shared.ts'
+import { counters, isAgenda, left, type Plan, remote, spec, stealValue } from '../shared.ts'
 import { iceFee } from '../encounters.ts'
 import { recyclingPlan } from './recyclePlan.ts'
 import { agendaRisk, alternateAccesses, centralAccesses } from './agendaRisk.ts'
+import { winningContest } from './contest.ts'
 import { scoringDefense } from './defense.ts'
 import { bonusAdvance, defaultServer, findScoringLine, incomeOnAdvance, lethalScore, scoringPoints } from './scoring.ts'
 
 type Pick = Plan & { action: Action }
+
+// A fresh set of clicks may let the Corp score directly from HQ.
+// Prefer that route if the remote is contestable or the hand protected.
+// Count only known cards, and leave the money for HQ's ice untouched.
+export function bankScore(x: Context, best: Pick, options: Pick[]): Pick {
+  const { v } = x, c = v.corp
+  if (!x.opponent?.list || !c.deck || best.score >= 20 || best.install || x.roots.some(isAgenda)) return best
+  const target = best.action.kind === 'play' ? x.face(best.action.card) : undefined
+  const expose = target && isAgenda(target)
+  if (!expose && (best.score >= 9 || best.action.kind === 'credit' || best.action.kind === 'ability')) return best
+  const money = c.credits + c.clicks
+  const next = { ...x, v: { ...v, corp: { ...c, clicks: 3, credits: money, deck: c.deck - 1 } } }
+  for (const card of c.hand) {
+    if (!isAgenda(card) || cardHints[card.id!]?.advancement) continue
+    const wins = c.points + scoringPoints(x, card) >= c.goal
+    if (expose && card !== target && !wins) continue
+    const line = findScoringLine(next, defaultServer, card, true)
+    if (!line || (line.uid && !c.hand.some(t => t.uid === line.uid))) continue
+    const cost = line.cost + Math.max(0, left(card) - line.amount)
+    if (cost > money || (!expose && cost <= c.credits)) continue
+    const hq = x.server('hq')!
+    const entry = scoringDefense(x, hq, money - cost)
+    if (!entry.stop && entry.toll <= v.runner.credits + 3) {
+      if (!expose || c.hand.length < 3 || x.strategy.multiHQ) continue
+      const site = x.server(best.action.server) ?? defaultServer
+      if (!winningContest(x, site, target, scoringDefense(x, site, c.credits), c.credits)) continue
+    }
+    // Cash out exposed income before thinning HQ with a transaction.
+    const income = options.find(t => t.action.kind === 'ability' && t.action.id === 'regolith_mining_license' &&
+      counters(x.face(t.action.card), 'credit') >= 3) ??
+      options.find(t => t.action.kind === 'play' && t.action.id === 'hedge_fund') ??
+      options.find(t => t.action.kind === 'credit')
+    if (income) return { ...income, score: best.score, reason: 'Bank the credits and keep the agenda in HQ for a score next turn.' }
+  }
+  return best
+}
 
 // Compare actual alternatives before committing to an install. Do not
 // interrupt choices, an agenda already on the table or a winning score.

@@ -1,11 +1,11 @@
-import { cardHints } from '../../registry.ts'
+import { advanceable, cardHints } from '../../registry.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { arissanaCost, breakCost, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { ambushBuffer, centralRisk, encounterBudget, facingBangun, runShield, successDraw } from './targets.ts'
 import { centralPrizes } from './prizes.ts'
-import { has, plan, type Plan, remote, skip, strength } from '../shared.ts'
+import { has, isAgenda, plan, type Plan, remote, skip, strength } from '../shared.ts'
 
 function partialBreak(a: Action, breaker: Face, ice: Face) {
   return a.breakCount !== undefined || (a.dynamic === 'pump' && strength(breaker) < strength(ice))
@@ -44,6 +44,15 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
       const credits = encounterBudget(v)
       const quote = planBreak(x, blocker, site, x.m.runCard, pool, { credits })
       if (rule && quote.cost <= credits) {
+        // Revolver's first and last shots have the same credit price. A
+        // break tied to this ice can save those shots for another server.
+        if (x.opponent?.list && rule.target && rule.kind === 'break' && !quote.used[f.uid] &&
+            x.breakers.some(b => b.id === 'revolver' && supports(b.id, blocker))) {
+          const other = { ...x, breakers: x.breakers.filter(b => b.id !== 'revolver') }
+          const alternative = planBreak(other, blocker, site, x.m.runCard, pool, { credits })
+          if (alternative.cost > quote.cost || alternative.used[f.uid])
+            return plan(20, 'Stop the dangerous subroutines using the available counters or credits.')
+        }
         if (rule.gripPump && a.dynamic === 'pump') {
           if (!quote.used[f.uid] || strength(f) >= strength(blocker)) return skip
           return plan(18, 'Reach the strength required to use this breaker.')
@@ -72,6 +81,13 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     if (a.dynamic === 'auto-pump-and-break' && (a.creditCost ?? 0) > price(x, blocker)) return skip
   }
   if (!blocker || !f) return skip
+  // When Syailendra can only advance ice, spending several credits
+  // just to prevent one counter may cost us the breach or the next run.
+  if (x.opponent?.list && blocker.id === 'syailendra' && blocker.subs?.length === 3 &&
+      !blocker.subs[0].subEffect && blocker.subs[1].broken && blocker.subs[2].broken &&
+      (a.dynamic === 'auto-pump-and-break' || partialBreak(a, f, blocker)) &&
+      (a.dynamic === 'pump' ? breakCost(x, f, blocker, x.server(v.run.server), x.m.runCard) : a.creditCost ?? 0) >= 3 &&
+      !v.servers.some(s => s.root.some(t => !t.id || isAgenda(t) || advanceable.has(t.id)))) return skip
   if (hard && blocker.id === 'envelopment' && supports(id, blocker) && classes[id]) {
     // Leave the final self-trash subroutine intact.
     if (!blocker.subs?.some(endsRun)) return skip
@@ -80,8 +96,11 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
       return plan(12, 'Break only the subroutines that end the run. Let this ice trash itself.')
   }
   if (a.dynamic === 'auto-pump-and-break') {
+    // Break ties in favor of a repeatable answer. A single credit saved
+    // still takes priority when the next layer or steal needs that credit.
+    const limited = x.opponent?.list && (a.counterBoost?.count || a.breakCounter?.count)
     return plan(
-      14 - 0.3 * (a.creditCost ?? 4) - (id === 'mayfly' ? 2 : 0),
+      14 - 0.3 * (a.creditCost ?? 4) - (id === 'mayfly' ? 2 : 0) - (limited ? 0.01 : 0),
       'Break the remaining subroutines before they fire.',
     )
   }

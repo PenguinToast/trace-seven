@@ -54,6 +54,18 @@ The [Hard Runner](ai/runner/closing.ts) estimates how many unidentified cards co
 
 See the [endgame comparison](bench/worlds2026/endgames.md) for the effects of changing each seat separately and examples where the pilots still stall.
 
+### Planning two scores
+
+The [Hard Corp](ai/corp/scoreAgain.ts) looks for the fewest advances now that let it score and install another agenda next turn. It can score a payout first to fund the second agenda. Unless the pair would win, that opportunity weighs less than an extra point on the first score. It reserves rez credits, spends each Seamless Launch once and checks for likely answers in the Runner's deck before revealing a safe-looking agenda with a counter. It can also [keep an agenda in HQ](ai/corp/tempo.ts), collect income and use a known accelerator to install and score in one turn.
+
+The [other possibility](ai/corp/followUp.ts) is that the Runner steals the first agenda. The Corp checks which ice will still stop a run, how much the Runner can earn between attacks and which tools return. Botulus gets its next counter once before the Runner turn, even after a purge. A marked Boomerang may be spent. Audrey v2 can gain strength from basic draws if the stack and spare clicks allow it. The Corp checks for a winning split across servers on both installs. If either agenda wins for the Corp, offering fewer points first can keep the Runner out of winning range on the next access.
+
+The [Runner](ai/runner/encounter.ts) can spend an answer tied to one ice to save Revolver for a different server. It favors a repeatable break at equal credit cost and can let Syailendra advance ice when preventing it is expensive and there is no plausible target in a root.
+
+When the Corp has Oppo Research and multiple copies of End of the Line in its list, the [search and discard policy](ai/corp/choices.ts) values the second copy. Gaslight can assemble the pair. Keeping both gives the Corp a way to win when the Runner ends a turn with two tags, even if a breaker has opened the scoring remote.
+
+These are short forecasts using visible cards and registered lists. The pilots reconsider the plan at each actual decision. See the [consecutive scores study](bench/worlds2026/contests.md) for human examples, paired games and limits.
+
 ### Revealed cards and planning the turn
 
 Each Hard Skirmish pilot [remembers](ai/revealed.ts) up to eight positions at the top of R&D and distinct cards seen in the opposing hand. It reads its own private looks, numbered access choices and public movements. A filtered look can leave gaps. Drawing a known top card moves that information to HQ. Shuffles, ambiguous movements and missing history invalidate the affected knowledge. A rewind restores the observation cursor and the cards together. An opponent’s starting list supplies possible cards and copy counts, never their locations.

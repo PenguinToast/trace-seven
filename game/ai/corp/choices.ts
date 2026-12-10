@@ -95,6 +95,11 @@ export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
     if (capacity && available.length > 1 && picked + c.discard.filter(isAgenda).length < capacity)
       return plan(24 + left(f), 'Keep a scoring target and recycle surplus agendas from Archives.')
   }
+  // Two hits can flatline a full grip. Keep the pair ahead of
+  // replaceable cards, behind agendas and a live scoring tool.
+  if (f?.id === 'end_of_the_line' && a.discardCount && damagePair(x) &&
+      x.v.actions.filter(t => t.id === f.id && t.discardCount).length <= 2)
+    return plan(7, 'Keep enough damage for the next turn with two tags.')
   // The end-of-turn picker emits selects. Keep one-turn scoring
   // tools ahead of replaceable cards when expanding for a payoff.
   if (f?.id && (a.kind === 'discard' && x.m.corpStyle?.fast ||
@@ -272,6 +277,11 @@ function boardChoice(x: Context, a: Action, f?: Face) {
   }
 }
 
+function damagePair(x: Context) {
+  const list = x.v.decklist
+  return !!x.opponent?.list && !!list?.oppo_research && list.end_of_the_line >= 2
+}
+
 function handChoice(x: Context, a: Action, f?: Face) {
   const source = x.v.focus?.id
   const { v } = x
@@ -283,6 +293,13 @@ function handChoice(x: Context, a: Action, f?: Face) {
   if (source === 'kingmaking' && a.pickPurpose === 'draw')
     return plan(10 - Math.abs(Number(a.mode) - Math.min(3, Math.max(0, c.deck - 1))),
       'Draw to find a small agenda and leave a card for the next mandatory draw.')
+  if (source === 'gaslight' && f?.id && damagePair(x)) {
+    const held = c.hand.filter(t => t.id === 'end_of_the_line').length
+    if (f.id === 'end_of_the_line' && held < 2)
+      return plan(21, 'Prepare enough damage to flatline the Runner on a tagged turn.')
+    if (held && f.id === 'public_trail' && !has(c.hand, f.id))
+      return plan(20, 'Pair your damage operation with a source of tags.')
+  }
   if (source === 'malapert_data_vault' && f?.id) {
     if (f.id === 'end_of_the_line' && (!has(c.hand, f.id) || (v.runner.tags ?? 0) >= 2))
       return plan(21, 'Find a damage operation to punish the next tag.')

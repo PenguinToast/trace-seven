@@ -2,6 +2,7 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
+import { breakGrowth } from '../breakDiscounts.ts'
 import { activeBreakers, iceEffects, iceFee } from '../encounters.ts'
 import { gripChance } from '../opponent.ts'
 import { publicRunCredits } from '../runEconomy.ts'
@@ -17,7 +18,8 @@ const hint = (f: Face) => f.id && !f.suppressed && f.hostedState !== 'held' ? ca
 // counter. In particular, Botulus can still break a lone subroutine.
 function project(x: Context, clear: (f: Face) => boolean, start: boolean) {
   function update(f: Face) {
-    const n = (clear(f) ? 0 : count(f)) + (start ? hint(f)?.virus?.growth ?? 0 : 0)
+    const growth = start && !breakGrowth(x, f) ? hint(f)?.virus?.growth ?? 0 : 0
+    const n = (clear(f) ? 0 : count(f)) + growth
     return n === count(f) ? f : { ...f, counters: { ...f.counters, virus: n } }
   }
   function ice(f: Face) {

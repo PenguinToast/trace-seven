@@ -6,6 +6,7 @@ import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, prin
 import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defense.ts'
 import { centralDanger } from './centralAccess.ts'
 import { centralRace, forceContest, installDanger, winningContest } from './contest.ts'
+import { followUp } from './followUp.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { unsafeArcology } from './drawCount.ts'
 import { archivePrize } from './regenesis.ts'
@@ -128,6 +129,13 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
     return tool(Number(inHand), Math.min(capacity, spare))
   }
   switch (p.id) {
+    case 'slash_and_burn_agriculture':
+      // This puts two live points in Archives. Spend a second agenda
+      // only when the score wins before the Runner gets a turn.
+      if (x.opponent?.list && p.uid !== agenda.uid && corp.hand.includes(p) &&
+          corp.points + (spec(agenda).points ?? 0) >= corp.goal)
+        return tool(1, 2, 1)
+      return
     case 'nanomanagement':
       return tool(-1, 0)
     case 'big_deal':
@@ -222,7 +230,8 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   if (!installed || !location) return
   const { corp: c, runner: r } = x.v
   const money = c.credits
-  if (line?.uid && a.card === line.uid && ['play', 'ability', 'rez'].includes(a.kind)) {
+  if (line?.uid && a.card === line.uid && (f?.id === 'slash_and_burn_agriculture' ? a.kind === 'expend' :
+      ['play', 'ability', 'rez'].includes(a.kind))) {
     // Keep the scoring remote and other assets intact during setup.
     if (a.kind === 'play' && f && spec(f).type === 'asset' && a.server !== 'new') return skip
     // Payouts, bonus clicks and the mandatory draw can make this tool redundant.
@@ -457,7 +466,8 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const income = now && !counters(f) ? incomeOnAdvance(x) : 0
   const reserve = Math.max(0, c.credits - now + income)
   const guard = scoringDefense(x, s, reserve)
-  if (!s.ice.length || guard.tax < 1.3) return skip
+  if (!s.ice.length) return skip
+  if (guard.tax < 1.3) return followUp(x, s, f, guard, reserve, now) ?? skip
   if (!guard.stop && blocksByClicks(x, s, f, reserve)) guard.stop = true
   const mission = x.v.mission?.id
   const late = mission === 'seal' && x.v.turn >= goal.sealTurns - 3
@@ -518,6 +528,8 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
       const points = scoringPoints(x, f) + (f.id === 'regenesis' ? archivePrize(x) : 0)
       const race = centralRace(x, s, f, guard, reserve, points, relief)
       if (race) return race
+      const follow = followUp(x, s, f, guard, reserve, now)
+      if (follow) return follow
     }
     // Keep safer scores and useful defenses ahead of this fallback.
     // Even at the deadline, require a funded score next turn.
@@ -528,6 +540,14 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     if (!press && !loses) score += relief
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45
     if (c.points + (spec(f)?.points ?? 0) >= c.goal) score += 1.4
+    // At match point more printed points do nothing for us, but a
+    // bigger steal can put the Runner in range of winning on R&D.
+    if (compare && !unsafe && !press && !guard.stop && c.points + scoringPoints(x, f) >= c.goal &&
+        c.hand.some(t => t !== f && isAgenda(t) && stealValue(t.id!) > stealValue(f.id!) &&
+          c.points + scoringPoints(x, t) >= c.goal)) {
+      const follow = followUp(x, s, f, guard, reserve, now)
+      if (follow) return plan(score + 1, follow.reason)
+    }
     // When the last draws force a race, prefer a score that wins for
     // us and leaves another turn if the Runner gets in.
     if (loses) score -= 2

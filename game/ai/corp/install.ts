@@ -6,6 +6,7 @@ import type { Context } from '../context.ts'
 import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 import { scoringDefense, trap } from './defense.ts'
 import { winningContest } from './contest.ts'
+import { nextScore } from './scoreAgain.ts'
 import { installIce } from './icePlacement.ts'
 import { agendaRoom, canConcealAgenda, findScoringLine } from './scoring.ts'
 import { acceleration, damage, economy, agendasInArchives } from './tactics.ts'
@@ -76,6 +77,13 @@ function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan 
     return plan(replacement.score - 1, 'Free a defended remote to score while the Runner lacks an answer.')
   }
   const room = agendaRoom(x, s, f)
+  if (room.score >= 10 && room.score < 20 && x.opponent?.list && v.phase === 'action' && c.hand.includes(f)) {
+    const next = nextScore(x, s, f, true)
+    // Keep the bonus below the value of one extra point on the first
+    // score unless the second agenda would finish the game.
+    if (next) return plan(room.score + (next.wins ? 0.9 : 0.3),
+      'Score this agenda first to open a second scoring window next turn.')
+  }
   if (v.mission && room !== skip) {
     const { id: mission, progress, targets } = v.mission
     if (mission === 'line' && s.ice.length)

@@ -320,5 +320,13 @@
     "changes": [
       "In Hard Skirmish, the Corp pushes to score before R&D runs out. The Runner attacks HQ more often when it’s likely to hold the winning agenda."
     ]
+  },
+  {
+    "id": "hard-skirmish-consecutive-agendas",
+    "title": "One agenda after another",
+    "changes": [
+      "In Hard Skirmish, the Corp plans to score a second agenda in the same server if stealing the first would drain your resources. The Runner saves icebreaker counters for the next run when it can.",
+      "In Hard Skirmish, even when the Corp can’t score agendas, it can save operations over several turns to deal lethal damage in a single turn once you’re tagged."
+    ]
   }
 ]
