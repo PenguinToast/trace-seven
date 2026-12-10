@@ -195,8 +195,8 @@ const placeRevealedAgendaChoice = ask({ card: 'let_them_dream', choose: 'agenda-
     'corp',
     msg('Where should the revealed agenda go?'),
     [
-      { value: 'hq', ...labeled(msg(t.zone === 'hand' ? 'Keep in HQ' : 'Add to HQ')) },
-      { value: 'bottom', ...labeled(msg('Bottom of R&D')) },
+      { value: 'hq', mode: 'hq', ...labeled(msg(t.zone === 'hand' ? 'Keep in HQ' : 'Add to HQ')) },
+      { value: 'bottom', mode: 'bottom', ...labeled(msg('Bottom of R&D')) },
     ],
     t,
   ),

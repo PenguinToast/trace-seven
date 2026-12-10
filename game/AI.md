@@ -32,6 +32,14 @@ A nonwinning steal can enable Measured Response. The [Runner](ai/runner/targets.
 
 See the [December 9 replay review](bench/worlds2026/steal-risks.md) for restored decisions, matched games and remaining weaknesses.
 
+### Choosing where to keep agendas
+
+The [Hard Corp](ai/corp/centralAccess.ts) estimates how many different cards the Runner could reach on the next turn and whether those cards could supply the missing points. Repeated HQ breaches can sample the same card again. R&D breaches overlap until the Runner can reach deeper or change the top. The forecast budgets credits and clicks across runs, including clicks spent on bioroids, and distinguishes one-use bonuses, Conduit, Cataloguer and alternate routes. It weights possible events and tools in the grip by the copies still unaccounted for. R&D uses remembered positions and the Corp’s starting list minus cards in known zones.
+
+The Corp compares both piles before spending its last click on ice, drawing a known agenda or shuffling away a winning steal. An install costs credits and takes cover out of HQ. A funded scoring line can remove the most dangerous agenda from HQ or make the Runner contest a remote. Let Them Dream can search for the next score or put an exposed agenda at the bottom of R&D. A forced shuffle can keep the last scoring target in protected HQ.
+
+Each central gets its own turn budget. The Corp uses the higher risk when comparing placements. This estimate can miss combinations across servers, draws during the turn, and changes after a steal. See the [HQ and R&D replay review](bench/worlds2026/central-losses.md) for results and limits.
+
 ### Revealed cards and planning the turn
 
 Each Hard Skirmish pilot [remembers](ai/revealed.ts) up to eight positions at the top of R&D and distinct cards seen in the opposing hand. It reads its own private looks, numbered access choices and public movements. A filtered look can leave gaps. Drawing a known top card moves that information to HQ. Shuffles, ambiguous movements and missing history invalidate the affected knowledge. A rewind restores the observation cursor and the cards together. An opponent’s starting list supplies possible cards and copy counts, never their locations.

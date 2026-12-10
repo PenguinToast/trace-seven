@@ -10,7 +10,8 @@ import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
 import { basicPurge } from './purge.ts'
-import { exposesTop, winningDraw } from './research.ts'
+import { exposesTop, moveTopAgenda, winningDraw } from './research.ts'
+import { centralExposure } from './centralAccess.ts'
 import { afterArchives } from './contest.ts'
 import { assetAbility, rezAsset } from './rezAssets.ts'
 import { upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
@@ -86,11 +87,8 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
           if (winningDraw(x, n, c.clicks - n))
             return plan(32, 'Draw the card that completes the win this turn.')
         if (exposesTop(x, 1)) return skip
-        const rd = x.server('rd')!
-        if (x.rd[0] && c.hand.length < c.handSize && c.deck > 1 &&
-            isAgenda({ id: x.rd[0], uid: '' }) && x.strategy.breach(rd)?.win === 1 &&
-            !scoringDefense(x, rd, money).stop)
-          return plan(13, 'Move the known winning agenda off R&D.')
+        const move = moveTopAgenda(x)
+        if (move) return move
       }
       if (setupDamage(x, 'draw')) return plan(12, 'Find a damage operation while the Runner is tagged.')
       return draw(x, position, reserve)
@@ -328,8 +326,8 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face): Pla
     // The counter is usable from either score area. Draw before shuffling,
     // so the Corp must be able to take all four cards.
     if (x.opponent?.list && id === 'next_big_thing' && c.deck >= 4) {
-      if (c.hand.filter(isAgenda).length >= 2)
-        return plan(10, 'Use the agenda counter to replace surplus agendas in HQ.')
+      if (c.hand.filter(isAgenda).length >= 2 || centralExposure(x, 'hq').win >= 0.25)
+        return plan(10, 'Use the agenda counter to protect the agendas in HQ.')
       if (c.hand.length + 2 <= c.handSize)
         return plan(8, 'Refill HQ and keep the cards that support your next score.')
     }

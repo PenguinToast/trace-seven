@@ -5,10 +5,11 @@ import { gripChance, type Opponent } from '../opponent.ts'
 import type { Context } from '../context.ts'
 import { classes, iceEffects, supports } from '../encounters.ts'
 import { afterRunIncome, contestBank, publicRunCredits } from '../runEconomy.ts'
-import { isAgenda, left, spec, stealValue } from '../shared.ts'
+import { isAgenda, left, plan, spec, stealValue } from '../shared.ts'
 import { engineCards } from '../traits.ts'
 import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
+import { centralExposure } from './centralAccess.ts'
 import { programFits, programPrice } from '../runner/programs.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
 
@@ -145,6 +146,40 @@ function runRebate(x: Context, opponent: NonNullable<Opponent>, s: Server, toll:
   }
   if (!copies) return 0
   return gripChance(runner, copies) * savings / copies
+}
+
+// Compare leaving this particular agenda in HQ with a funded score next
+// turn. The two central estimates each consume a turn, so don't add them.
+export function centralRace(
+  x: Context, s: Server, f: Face, guard: Defense, reserve: number, points: number,
+) {
+  const { opponent, v: { corp: c, runner: r } } = x
+  if (!opponent?.list || x.v.phase !== 'action' || !c.hand.includes(f) || x.roots.some(isAgenda)) return
+  if (c.clicks > 1 && payableContest(x, s, f, guard)) return
+  const hq = centralExposure(x, 'hq')
+  if (hq.hit < 0.5 && centralExposure(x, 'rd').hit < 0.5) return
+  const after = centralExposure(x, 'hq', f)
+  // Taking out a small or costly agenda can concentrate a winning steal.
+  const relief = hq.win - after.win
+  if (relief < 0) return
+  const wins = c.points + points >= c.goal
+  if (!winningContest(x, s, f, guard, reserve))
+    return plan(11 + Number(wins) + 0.45 * points + 0.1 * relief, 'Move the agenda to a safer remote before repeated central runs.')
+
+  // Use spare clicks for income or a better defense. A last-click
+  // install stays unadvanced and can still score next turn.
+  const prize = stealValue(f.id!)
+  if (c.clicks !== 1 || r.points + prize >= r.goal) return
+  const movesRisk = relief >= 0.2 || hq.hit - after.hit >= 0.2
+  const favorable = wins || points > prize || f.id === 'oracle_thinktank'
+  if (favorable ? guard.tax < 2 : !movesRisk || r.points < 2) return
+  const steal = cardHints[f.id!]?.stealCost
+  const toll = Math.max(0, guard.toll - publicRunCredits(x.v, s))
+  const price = toll + (steal?.credits ?? 0)
+  const burden = price + (steal?.clicks ?? 0) - runRebate(x, opponent, s, toll, price)
+  if (!favorable && burden < Math.max(3, prize)) return
+  return plan(5 + Number(favorable) + 2 * relief + 0.1 * Math.min(8, burden),
+    'Threaten a score before repeated central runs, leaving the Runner short of victory if they contest.')
 }
 
 // A contest can cost a setup turn even when the remote isn't safe.

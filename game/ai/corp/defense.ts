@@ -92,6 +92,7 @@ function canBypass(x: Context, ice: Face, s: Server) {
 // rezzed layer costs nothing. A facedown upgrade still needs a budget.
 export function serverDefense(x: Context, s: Server, budget: number, bypass?: Face) {
   const pool = breakPool(x)
+  let clickBreak: { clicks: number; tax: number; required: boolean } | undefined
   let tax = 0,
     toll = 0,
     paid = 0,
@@ -126,6 +127,16 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
         (tag === 'passWithoutDecoder' && !x.breakers.some(f => spec(f).subtypes.includes('decoder'))) ||
         (!Number.isFinite(cost) && iceEffects(ice, s).some(fx => fx?.tag))) tagged = true
     tax += value
+    // Keep the usual deterrence score, but let a full-turn forecast
+    // budget clicks for the subs that would prevent a winning steal.
+    const batch = icePreview[ice.id!]?.clicks
+    if (batch && value && x.opponent?.list) {
+      const stops = iceEffects(ice, s).filter(e => e?.end || e?.noSteal).length
+      clickBreak ??= { clicks: 0, tax: 0, required: false }
+      clickBreak.clicks += batch * Math.ceil(stops / batch)
+      clickBreak.tax += value
+      clickBreak.required ||= !!stops && !Number.isFinite(cost)
+    }
     // Damage, tags and the option to click through a bioroid can all
     // deter a run without taking credits out of the Runner's next turn.
     if (Number.isFinite(cost) && !spec(ice).subtypes.includes('bioroid') &&
@@ -173,7 +184,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
       tax += 2.5
     }
   }
-  return { tax, toll, paid, stop, ...(choice && { choice }) }
+  return { tax, toll, paid, stop, ...(choice && { choice }), ...(clickBreak && { clickBreak }) }
 }
 export const protection = (x: Context, s: Server, budget: number) => serverDefense(x, s, budget).tax
 

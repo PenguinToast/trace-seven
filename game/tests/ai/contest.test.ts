@@ -116,6 +116,59 @@ test('Survivable damage and program loss on the last ice do not prevent an immed
   assert.ok(offer({ carmen: 3 }))
 })
 
+test('Among equal scores, remove the agenda that can win from HQ', () => {
+  const { g, offer } = race(['palisade'])
+  add(g, 'let_them_dream')
+  // Both score two, but Let Them Dream is worth only one when stolen.
+  for (const clicks of [5, 3]) {
+    g.corp.clicks = clicks
+    assert.ok(offer({ sure_gamble: 3 }))
+  }
+})
+
+test('A steal cost can protect a winning agenda outside HQ if the Corp can finish the score', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 3
+  g.corp.credits = 12
+  g.runner.credits = 6
+  g.runner.extraPoints = g.goal - 3
+  g.check()
+  rez(g, 'n_pot', 'new')
+  add(g, 'bellona')
+  add(g, 'project_ingatan')
+  for (let i = 0; i < 5; i++) add(g, 'jailbreak')
+  function move(events: number) {
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    return decide(g.project('corp'), 'hard', {}, { overclock: events }).action.id
+  }
+  assert.equal(move(0), 'bellona')
+  assert.notEqual(move(2), 'bellona')
+  g.corp.credits = 4
+  assert.notEqual(move(0), 'bellona')
+})
+
+test('Repeated R&D accesses justify a concealed last-click score behind a contestable defense', () => {
+  const { g } = race(['bran_1_0'])
+  g.runner.extraPoints = 0
+  g.check()
+  rez(g, 'palisade', 'hq')
+  add(g, 'oracle_thinktank')
+  add(g, 'send_a_message', 'deck')
+  add(g, 'offworld_office', 'deck')
+  function move(clicks: number) {
+    g.corp.clicks = clicks
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    const v = g.project('corp')
+    v.decklist = { hedge_fund: 8, send_a_message: 1, offworld_office: 2, oracle_thinktank: 1, bran_1_0: 1, palisade: 1 }
+    return decide(v, 'hard', {}, { conduit: 1, sure_gamble: 3 }).action.id
+  }
+  assert.notEqual(move(1), 'oracle_thinktank')
+  put(g, 'conduit').counters.virus = 3
+  assert.notEqual(move(2), 'oracle_thinktank')
+  assert.equal(move(1), 'oracle_thinktank')
+})
+
 test('A spare R&D layer earns priority only with a live prize and no winning HQ steal', () => {
   const g = fixture()
   g.active = 'corp'

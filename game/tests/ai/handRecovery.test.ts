@@ -2,7 +2,44 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
 import { decision, window } from './rezPilot.ts'
-import { hardPilot } from './pilot.ts'
+import { decide } from '../../ai.ts'
+import { decisionView, hardPilot } from './pilot.ts'
+
+test('Let Them Dream removes a winning agenda from the exposed pile or finds the final score', () => {
+  for (const zone of ['hand', 'discard', 'deck'] as const) {
+    const g = fixture()
+    g.active = 'corp'
+    g.runner.extraPoints = 4
+    g.corp.clicks = 0
+    const dream = put(g, 'let_them_dream', 'new')
+    dream.counters.advancement = 4
+    const target = add(g, 'send_a_message', zone)
+    if (zone === 'hand') add(g, 'let_them_dream')
+    play(g.score(dream), hardPilot(g, 'corp', { jailbreak: 1 }))
+    assert.equal(g.corp.deck.at(-1), target)
+  }
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.extraPoints = 3
+  g.corp.clicks = 3
+  const dream = put(g, 'let_them_dream', 'new')
+  dream.counters.advancement = 4
+  const winning = add(g, 'hybrid_release', 'deck')
+  add(g, 'send_a_message', 'deck')
+  play(g.score(dream), hardPilot(g, 'corp', { jailbreak: 1 }))
+  assert.equal(winning.zone, 'hand')
+})
+
+test('A forced shuffle keeps one target when only R&D is open and hides both when HQ is open', () => {
+  for (const protectedHQ of [true, false]) {
+    const g = fixture()
+    g.active = 'corp'
+    if (protectedHQ) rez(g, 'palisade', 'hq')
+    const agendas = [add(g, 'send_a_message'), add(g, 'send_a_message')]
+    play(g.play(add(g, 'sprint')), hardPilot(g, 'corp', { jailbreak: 1 }))
+    assert.equal(agendas.filter(f => f.zone === 'hand').length, Number(protectedHQ))
+  }
+})
 
 test('Hard uses a stolen Next Big Thing to clear surplus agendas and keep a scoring target', () => {
   for (const depth of [3, 4, 8]) {
@@ -21,6 +58,25 @@ test('Hard uses a stolen Next Big Thing to clear surplus agendas and keep a scor
     assert.equal(surplus.zone, 'deck')
     assert.equal(g.corp.hand.length, 5)
   }
+})
+
+test('Next Big Thing can hide even the last agenda if HQ gives up the game and R&D is closed', () => {
+  const g = fixture()
+  const stolen = add(g, 'next_big_thing')
+  play(g.access(stolen))
+  g.active = 'corp'
+  g.runner.extraPoints = g.goal - 2 - g.runner.points
+  g.check()
+  rez(g, 'palisade', 'rd')
+  const target = add(g, 'offworld_office')
+  for (let i = 0; i < 3; i++) add(g, 'hedge_fund')
+  g.corp.clicks = 1
+  play(g['actionPhase']('corp', g.corp), d => {
+    const v = decisionView(g, d)
+    v.decklist = { next_big_thing: 1, palisade: 1, hedge_fund: 11, offworld_office: 1 }
+    return v.actions.indexOf(decide(v, 'hard', {}, { sure_gamble: 8 }).action)
+  })
+  assert.equal(target.zone, 'deck')
 })
 
 test('Spin Doctor lets a flooded HQ discard surplus agendas and protects them on an Archives run', () => {

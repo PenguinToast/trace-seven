@@ -292,5 +292,12 @@
     "changes": [
       "In the deck workshop and at the table, every standard card now has an image in your chosen language, including both sides of double-sided identities."
     ]
+  },
+  {
+    "id": "hard-skirmish-central-defense",
+    "title": "Defending HQ and R&D",
+    "changes": [
+      "In Hard Skirmish, when you can access several cards in HQ or R&D, the Corp is more likely to add ice, move agendas out of reach or score them sooner."
+    ]
   }
 ]
