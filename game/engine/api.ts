@@ -485,7 +485,7 @@ export type CardModes = {
   }>
   first?: (count: number) => Message
   optional?: (count: number) => boolean
-  repeatAfterFirst?: (g: Game) => number
+  repeatAfterFirst?: (g: Game, p: Piece) => number
 }
 
 export type Definition = {
@@ -757,6 +757,7 @@ export interface Game {
   hiddenMessage(p: Piece): L.Message
   log(text: L.StructuredLog): LogRef
   log(text: L.StructuredLog, audience?: Side): void
+  logPlayNote(p: Piece, note: Message): void
   claimPayment(entry: LogRef): void
   logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog): LogRef
   logSelection(side: Side, text: L.StructuredLog): void

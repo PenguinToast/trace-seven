@@ -1,8 +1,31 @@
 import { cardAlias, joinMessages, labeled, msg } from '../../engine/messages.ts'
-import type { StructuredLog } from '../../engine/logMessages.ts'
+import { line, plays, type StructuredLog } from '../../engine/logMessages.ts'
+import { stableJSON } from '../../stableJSON.ts'
 import type { ChangeRow, ChangeStep } from './changeSummary.ts'
 
 export type Receipt = Pick<ChangeStep, 'step' | 'rows' | 'cascades'> & { standalone: boolean }
+
+// Keep both ordinals in the recording. Fold a later note only while its
+// play is in this window and its own row has no attached receipt to show.
+export function playCaptions(lines: StructuredLog[], logCount: number | undefined, receipts: Map<number, Receipt[]>) {
+  const captions = new Map<number, StructuredLog | null>()
+  if (logCount === undefined) return captions
+  const first = logCount - lines.length + 1
+  for (const [i, note] of lines.entries()) {
+    const at = note.playAt
+    if (at === undefined || at < first || at >= first + i || receipts.get(i + 1)?.some(r => !r.standalone)) continue
+    const play = lines[at - first]
+    // Require a two-part source caption and the matching public card reference.
+    const { 0: card, 1: suffix, 2: extra } = note.message.args ?? {}
+    if (!play.side || note.side !== play.side || note.message.key !== '@join' ||
+        typeof card !== 'object' || card.key !== '@card' || typeof suffix !== 'object' || extra !== undefined ||
+        stableJSON(play.message) !== stableJSON(plays(play.side, card))) continue
+    const previous = captions.get(at) ?? play
+    captions.set(at, line(play.side, play.kind, previous.message, suffix))
+    captions.set(first + i, null)
+  }
+  return captions
+}
 
 // Keep the effect cue together on the board. In the transcript a cost
 // belongs to the play or payment, even if the same card later pays out.

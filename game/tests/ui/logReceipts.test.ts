@@ -4,11 +4,12 @@ import { checkOwners } from '../audit/receiptChecks.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
 import { cardAlias, msg } from '../../engine/messages.ts'
 import { card, corp, gain, line } from '../../engine/logMessages.ts'
+import { compactView, restoreView } from '../../engine/recordedMessages.ts'
 import type { View } from '../../types.ts'
 import { cardPayouts, changeHistory, paymentReceipt, paymentTally, summarizeChanges, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
-import { logReceipts } from '../../ui/table/logReceipts.ts'
+import { logReceipts, playCaptions } from '../../ui/table/logReceipts.ts'
 import { add, exercise, fixture, identity, idx, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function receipts(view: View, previous?: View, mode: ChangeStep['mode'] = 'live', lines = logWindow(view)) {
@@ -158,6 +159,41 @@ test('Play costs and destinations stay with the play when the same card pays out
     assert.deepEqual(gain.map(r => [r.destination, r.deltas.map(d => d.amount)]), [[undefined, [9]]])
     const tail = receipts(view, before[seat], 'replay', logWindow(view).slice(-1))
     assert.deepEqual(tail.get(1)?.[0].rows, gain)
+  }
+})
+
+test('Fully Operational annotates each viewer’s play only after the first effect and keeps both payouts separate', () => {
+  const g = fixture(true)
+  install(g, 'palisade', install(g, 'nico_campaign', 'new').server)
+  const op = add(g, 'fully_operational')
+  start(g)
+  g.logSelection('corp', corp(card(op)))
+  const frames = [g.frame()]
+  step(g, 'play', op)
+  frames.push(g.frame())
+  for (let i = 0; i < 2; i++) {
+    g.apply('corp', g.project('corp').actions.find(a => a.mode === 'gain-2-credits')!.key)
+    frames.push(g.frame())
+  }
+  assert.notEqual(frames[1].corp.logCount, frames[1].runner.logCount)
+  for (const seat of ['corp', 'runner', 'spectator'] as const) {
+    const views = frames.map(f => restoreView(JSON.parse(JSON.stringify(compactView(f[seat]!)))))
+    const playAt = views[1].logCount!
+    const history: ChangeStep[] = []
+    for (let i = 1; i < views.length; i++) {
+      const view = views[i], lines = logWindow(view).slice(playAt - view.logCount! - 1)
+      history.unshift(projectStep(views[i - 1], view, i, 'replay').batch)
+      const all = logReceipts(lines, view.logCount, history)
+      const captions = playCaptions(lines, view.logCount, all)
+      assert.equal(captions.size, i === 1 ? 0 : 2)
+      if (i === 1) continue
+      assert.equal(captions.get(playAt)?.raw, 'Corp plays Fully Operational · Repeats: 1 (one per qualifying remote)')
+      assert.equal(captions.get(playAt + 2), null)
+      const tail = lines.slice(1)
+      assert.equal(playCaptions(tail, view.logCount, logReceipts(tail, view.logCount, history)).size, 0)
+      if (i === 3) assert.deepEqual([1, 2, 4].map(at =>
+        all.get(at)![0].rows.flatMap(row => row.deltas.map(d => d.amount))), [[-1], [2], [2]])
+    }
   }
 })
 

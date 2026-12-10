@@ -390,6 +390,9 @@ export class Match implements Game {
   claimPayment(entry: LogRef) {
     this.resources.claimIncluded(entry)
   }
+  logPlayNote(p: Piece, note: L.Message) {
+    this.transcript.playNote(p, note)
+  }
   logBoard(detail: BoardDetail | BoardDetail[], text: L.StructuredLog) {
     const entry = this.log(text)
     this.transcript.resolving(entry, this.resources.publicOrigin())
@@ -1634,7 +1637,7 @@ export class Match implements Game {
     if (origin !== 'hand') p.marks.replay = 1
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
     const entry = this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin },
-      L.lower(L.line(p.owner, 'other', L.text(p.owner === 'corp' ? 'Corp plays {card}' : 'Runner plays {card}', { card: L.card(p) }))))
+      L.lower(L.line(p.owner, 'other', L.plays(p.owner, L.card(p)))))
     this.resources.claim(entry, 'play', p)
     this.resources.anchor(p, 'play', entry)
     if (sub(p, 'double')) this.flags.double = 1
