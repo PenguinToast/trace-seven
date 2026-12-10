@@ -481,6 +481,8 @@ When you must choose from your grip or HQ, the tiles open right away. **View boa
 
 While a choice is pending, tap an unrelated card on the board to read it above the play area. You can answer the question or choose a highlighted card with the reader open. Tap a stat beside the title for its name and meaning, or the title for the full card. Close the reader with × or Escape.
 
+In the picker, tap the name above the question to inspect the card that prompted it. When a subroutine gives you a tag and Sebastião offers an install, tap the row with the tag to see the ice and its subroutines. When choosing a breaker during a run, the ice type and strength stay visible beside the choices.
+
 Hover over a visible card to read it up close. During access the preview sits beside the decision panel when space allows, keeping the choices in view. In your hand it opens above the cards if it fits, so you can move along the fan. Hold a card on a touchscreen to keep it enlarged after you lift your finger.
 
 Cards overlap more as your hand fills. A faded edge and an arrow mean there are more cards on that side. Swipe along the hand or use the arrow to see them. The arrow disappears at the end. Opening a card’s actions keeps it in view unless you need to pick a target elsewhere on the board.

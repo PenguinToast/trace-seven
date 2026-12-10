@@ -9,17 +9,37 @@
   font: 1.56rem/1.13 cond;
   text-wrap: balance;
 }
-.pickSheet .pickSource {
-  align-self: start;
+.pickSources {
+  display: flex;
+  align-items: center;
   flex-wrap: wrap;
-  justify-content: start;
-  max-width: calc(100% - 28px);
-  row-gap: 2px;
-  padding: 0;
-  color: var(--c);
-  font: 1rem cond;
+  gap: 2px 12px;
+  margin-right: 32px;
+  min-height: 32px;
 }
+.pickSources:has(> .pickSource:first-child + .pickPool) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(36%);
+}
+.pickPool { margin-left: auto; font: .94rem/1.1 cond; color: #d7e5ef; text-align: right; overflow-wrap: anywhere; }
+.pickSheet .pickSource {
+  display: flex;
+  justify-self: start;
+  justify-content: start;
+  max-width: 100%;
+  gap: 2px 6px;
+  padding: 0;
+  text-align: left;
+  color: var(--c);
+  font: 1rem/1.1 cond;
+}
+.pickSource:has(.changeDestination) { flex-wrap: wrap; }
+.pickSource > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.pickSource > .glyph { flex: none; }
+.pickSheet:has(.pickSources) h2 { margin-right: 0; }
 .pickSource .changeDestination { font: 14px cond; }
+.pickSummary .choiceAward { gap: 5px; flex-wrap: wrap; overflow-wrap: anywhere; }
+.pickSummary .choiceAward img { width: 24px; height: 20px; }
 .pickList {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(216px,100%),1fr));
@@ -168,7 +188,17 @@
 .pickSheet .pickCard[aria-disabled=true]:has([data-trash]) { opacity: 1; color: #b5c5d1 }
 
 .choiceChanges:has(.pickCascade) { max-height: max(3.2em, 13dvh) }
-.pickCascade summary { color: #d0dce6; line-height: 1.22; cursor: pointer }
+.pickCascade { margin-bottom: 0; }
+.pickCascade summary {
+  color: #d0dce6;
+  font: 1rem/1.2 cond;
+  padding: 9px;
+  background: #0b1b27;
+  border-left: 2px solid #f6ac78;
+  cursor: pointer;
+}
+.pickCascade summary::marker { color: #f6ac78; }
+.choiceChanges:has(.pickCascade[open]) { max-height: 24dvh; }
 .pickSheet .pickHint { flex: none }
 .pickProgress button { padding: 4px 6px; font: 1rem/1.2 cond }
 .pickProgress button svg { color: var(--c) }
@@ -252,7 +282,6 @@
   .gripPayment { font: 1rem/1.1 cond; gap: 4px 10px; padding: 7px 9px; border-left: 2px solid #61cab7; background: #0b1b27; }
   .gripPayment b + span { color: #bcd8e4; }
 }
-.pickSheet[data-trash]:has(.gripPayment):not([data-group]) h2 { color: var(--choice-tone); }
 .pickFooter:has(.reviewPicks) {
   gap: 6px;
   padding-top: 7px;

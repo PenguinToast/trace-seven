@@ -14,7 +14,9 @@ import { ChoiceTile, useFullArt } from './ChoiceTile.tsx'
 import { Details, Modal, richText, text } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
-import { IdentitySignature } from '../table/IdentitySignature.tsx'
+import { CurrentResources } from '../table/ChangeFeedback.tsx'
+import { abilityLimitNote } from './AbilityLimits.tsx'
+import { identityName } from './names.ts'
 import { InstallPreference } from '../table/InstallPreference.tsx'
 import { pickIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
@@ -48,7 +50,7 @@ function nextCard(cards: HTMLButtonElement[], from: HTMLElement, key: string) {
 }
 
 export function CardChooser({
-  feedback, signature, agenda, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
+  feedback, signature, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
   revealed = [], cardBacks, keyboard, payment,
 }: {
   keyboard?: TableShortcuts
@@ -57,7 +59,6 @@ export function CardChooser({
   cardBacks?: TableBacks
   feedback?: ReactNode
   signature?: Face
-  agenda?: ReactNode
   choices: NonNullable<ReturnType<typeof cardChoices>>
   view: View
   close: () => void
@@ -153,7 +154,6 @@ export function CardChooser({
   const notes = choiceLabels(view, items.map(({ a }) => a), language)
   const source = view.focus ?? resolvingCard(view)
   const group = draft?.group
-  const pile = source?.otherZone && extraPiles[source.otherZone]
   // Keep the chosen title in place so the next one doesn't slide under a
   // second tap. Restore it before filtering so its slot stays put in a search.
   const held = hostPick && hostPick.remaining.length === items.length &&
@@ -170,6 +170,10 @@ export function CardChooser({
   const installing = items.some(({ a }) => a.pickPurpose === 'install')
   const ice = installing && view.run && ['approach-ice', 'encounter-ice'].includes(view.run.phase)
     ? view.servers.flatMap(s => s.ice).find(f => f.uid === view.run?.ice && f.rezzed && f.id) : undefined
+  // Keep the ice beside potential breakers. For a resource install during
+  // a subroutine, its existing disclosure can also carry the ice details.
+  const foldIce = ice && view.cascades?.some(c => c.ice.uid === ice.uid) &&
+    items.every(item => cards[item.face.id ?? '']?.type === 'resource')
   // A known hand can still use tiles with a filter. Keep deck searches
   // (which have no visible location) and large piles in title rows.
   const handCopies = hand ? rigCopies(view[view.side].hand) : undefined
@@ -181,6 +185,23 @@ export function CardChooser({
   const large = !!ordering || table || items.length > 6 || rows.length > 6
   const promptMessage = choices.prompt ?? view.promptMessage
   const prompt = promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
+  const pool = items.some(({ a }) => a.installCost != null) && t('{0}₡ in pool', { 0: view[view.side].credits })
+  const showCount = !draft && !steps && !payment &&
+    (!table || searchable || count > 3 || count !== results.length || flipChoices)
+  function sourceButton(face: Face) {
+    const identity = cards[face.id!].type === 'identity'
+    const pile = face.otherZone && extraPiles[face.otherZone]
+    return <button key={face.uid} className={'bare pickSource ' + cards[face.id!].side}
+      data-identity-signature={identity ? face.id : undefined} data-limit-note={abilityLimitNote(face)}
+      data-reacting={!identity && !!view.reaction?.source || undefined} aria-haspopup="dialog"
+      aria-label={t('Inspect') + ' ' + title(face)} aria-description={pile && t(pile.title)}
+      data-preview={faceArt(face)} onClick={() => inspect(face)}>
+      <span>{identity ? identityName(title(face)) : title(face)}</span> <Glyph name="info" />
+      {pile && <span className="changeDestination" data-destination={face.otherZone}>
+        <Glyph name={pile.icon} /> {t(pile.title)}
+      </span>}
+    </button>
+  }
   function optionLabel(a: Action) {
     const completion = pickCompletion(view, a)
     return completion ? translate(completion) : actionLabel(a)
@@ -189,37 +210,28 @@ export function CardChooser({
     <Modal close={close} wide={large} label={ordering ? t('Arrange R&D') : prompt}>
       <div className="pickSheet" ref={sheet} data-trash={trash || undefined} data-group={!!group || !!steps || undefined}>
         <div className="pickSummary">
-          {signature && (
-            <IdentitySignature key={signature.uid} face={signature} inspect={() => inspect(signature)}>
-              {agenda}
-            </IdentitySignature>
-          )}
-          {source?.id && source.uid !== signature?.uid && (
-            <button key={source.uid} data-reacting={!!view.reaction?.source || undefined} className="bare pickSource" aria-label={t('Inspect') + ' ' + title(source)} aria-description={pile && t(pile.title)}
-              data-preview={cards[source.id]?.art} onClick={() => inspect(source)}>
-              {title(source)} <Glyph name="info" />
-              {pile && <span className="changeDestination" data-destination={source.otherZone}>
-                <Glyph name={pile.icon} /> {t(pile.title)}
-              </span>}
-            </button>
-          )}
+          {(signature || source?.id || pool) && <div className="pickSources">
+            {signature && sourceButton(signature)}
+            {source?.id && source.uid !== signature?.uid && sourceButton(source)}
+            {pool && <span className="pickPool">{richText(pool)}</span>}
+          </div>}
           <ReactionPath view={view} named={signature?.id ?? source?.id} />
           {steps && <PickSteps steps={steps} />}
           <h2>{ordering ? t('Arrange the top of R&D') : richText(prompt)}</h2>
-          {ice && <div className="pickIce">
-            <button className="bare" data-preview={cards[ice.id!]?.art} onClick={() => inspect(ice)}>
+          {ice && !foldIce && <div className="pickIce">
+            {ice.uid !== source?.uid && <button className="bare" data-preview={faceArt(ice)} onClick={() => inspect(ice)}>
               {title(ice)} <Glyph name="info" />
-            </button>
+            </button>}
             <IceStats ice={ice} />
           </div>}
           {view.pickHint && <div className="pickHint">{richText(view.pickHintMessage ? translate(view.pickHintMessage) : view.pickHint)}</div>}
           {(!draft || (ordering && draft.fixed > 0)) && <PickProgress view={view} disabled={disabled} />}
-          {!draft && !steps && !payment && <small aria-live="polite">
+          {showCount && <small aria-live="polite">
             {count !== results.length && (quantity(results.length, 'choice') + ' · ')}
             {quantity(count, 'card')}{flipChoices && ' ' + t('revealed')}
-            {items.some(({ a }) => a.installCost != null) && richText(' · ' + t('{0}₡ in pool', { 0: view[view.side].credits }))}
           </small>}
           {feedback}
+          {!payment && <CurrentResources view={view} ice={foldIce ? ice : undefined} inspect={inspect} />}
           <InstallPreference view={view} actions={items.map(({ a }) => a)}
             editInstall={editInstall} setEditInstall={setEditInstall} />
           {searchable && (

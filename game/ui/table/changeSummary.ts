@@ -51,6 +51,20 @@ export type ChangeStep = {
   mode: 'live' | 'replay' | 'history'
 }
 
+// A receipt beside a subroutine must describe that instruction on that copy.
+// Leave other changes separate, including old records without a public source.
+export function subroutineReceipt(cascades: View['cascades'], rows: ChangeRow[]) {
+  if (cascades?.length !== 1 || rows.length !== 1) return
+  const [cascade] = cascades
+  const [row] = rows
+  const [delta] = row.deltas
+  if (row.deltas.length !== 1 || row.destination || delta.sourceUid !== cascade.ice.uid ||
+      delta.sourceId !== cascade.ice.id || row.labelMessage?.key !== '@card') return
+  const current = cascade.rows.find(s => s.status === 'resolving')
+  if (current?.effects?.some(e => e.kind === delta.kind && e.side === delta.side &&
+      e.after - e.before === delta.amount)) return row
+}
+
 // Keep only receipts observed from this perspective. The transcript itself
 // can be loaded independently, including turns before we joined.
 export function changeHistory(history: ChangeStep[], batch: ChangeStep) {

@@ -1,5 +1,4 @@
 import { useLanguage } from '../i18n/language.tsx'
-import type { ReactNode } from 'react'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { identityName } from '../cards/names.ts'
@@ -10,10 +9,9 @@ import './identitySignature.css'
 
 // A choice can belong to the other seat's identity. Its illustration,
 // colour and name always follow the projected source, never the chooser.
-export function IdentitySignature({ face, inspect, children }: {
+export function IdentitySignature({ face, inspect }: {
   face: Face
   inspect: () => void
-  children?: ReactNode
 }) {
   const { title, t } = useLanguage()
   const faceArt = useFaceArt()
@@ -29,7 +27,6 @@ export function IdentitySignature({ face, inspect, children }: {
         aria-label={t('Inspect') + ' ' + name} aria-haspopup="dialog" onClick={inspect}>
         {identityName(name)} <Glyph name="info" />
       </button>
-      {children}
     </div>
   </div>
 }

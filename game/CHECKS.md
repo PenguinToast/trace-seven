@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Card chooser header · December 9, 2026
+
+On a 390×844 phone, inspected Palisade at R&D while F2P was active at HQ. The reader covered part of the Corp’s servers. The rig, all three grip cards and the decision stayed visible. Tapping Manuel Lattes de Moura paid Audrey’s outstanding strength boost in one position and installed Manuel for 0₡ through Sebastião in the other. The two-Connection picker went from 592 to 437 CSS pixels tall.
+
+On the 68 layouts above, inspected the source and ice, expanded a resolving subroutine, returned to the board, reviewed ordered payments and installed from the picker. Also checked searches, hidden targets, grouped copies, damage and scoring receipts, queued abilities, replacements and R&D ordering. Fixed wrapping on the Polish scoring receipt. Repeated the payment and install checks in all 13 languages at 320×568 and 568×320, including rotation with an open picker. Verified the identity highlight on first arrival, reopening and reduced motion.
+
+All 332 UI tests, nine guided lessons and the browser choice sequences passed, along with the build, language and release history checks. These were emulated screens and representative games. Physical devices and screen readers remain untested.
+
 ## Shared card choices · December 9, 2026
 
 Reviewed [the choice paths](CHOICE_AUDIT.md#where-a-player-chooses-a-card--december-9-2026) for both seats. The engine, ruling and Heist tests generated card menus naming 223 distinct source cards. For projected choices in those tests, checked that every offered copy and alternative survived grouping and that direct offers identified only visible cards on the board. All 2,574 tests, the build, release history and language checks passed.
