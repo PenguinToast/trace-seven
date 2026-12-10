@@ -4,7 +4,7 @@ import { useState, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Action, Face, View } from '../../types.ts'
 import type { TableBacks } from '../../protocol.ts'
 import type { cardChoices } from '../table/board.ts'
-import { cardLocations, choiceLabels, zoneLabel, isTrashPick, pickCompletion, pickVerbMessage, resolvingCard, rigCopies } from '../table/choiceLabels.ts'
+import { cardLocations, choiceLabels, zoneLabel, isTrashPick, pickCompletion, resolvingCard, rigCopies } from '../table/choiceLabels.ts'
 import { useFaceArt } from '../table/presentation.ts'
 import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
@@ -16,7 +16,7 @@ import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
 import { IdentitySignature } from '../table/IdentitySignature.tsx'
 import { InstallPreference } from '../table/InstallPreference.tsx'
-import { installIntent } from '../table/installIntent.ts'
+import { pickIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
 import { IceStats } from '../table/Subroutines.tsx'
 import { matchingTypes, programRole } from '../table/runWindows.ts'
@@ -179,7 +179,8 @@ export function CardChooser({
   const trash = !ordering && items.every(({ a }) => isTrashPick(view, a) || a.pickPurpose === 'discard')
   const sharedZone = table && items.every(p => p.zone === items[0].zone)
   const large = !!ordering || table || items.length > 6 || rows.length > 6
-  const prompt = view.promptMessage ? translate(view.promptMessage) : view.prompt || t('Choose a card')
+  const promptMessage = choices.prompt ?? view.promptMessage
+  const prompt = promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
   function optionLabel(a: Action) {
     const completion = pickCompletion(view, a)
     return completion ? translate(completion) : actionLabel(a)
@@ -242,21 +243,19 @@ export function CardChooser({
           {rows.map((item, index) => {
             const { a, face, zone, copies } = item
             const chosen = held?.item === item
-            const install = installIntent(view, a, editInstall)
+            const { install, verb, move: singleMove } = pickIntent(view, a, editInstall)
             const installHint = install && translate(install.hintMessage)
             const picked = draft?.picked(a)
             const duplicate = !picked && draft?.duplicate(a)
             const blocked = draft?.blocked(a)
             const binding = !chosen && !blocked ? shortcuts?.binding(slots[index]) : undefined
-            const verb = pickVerbMessage(view, a)
             const remainder = draft?.full && !picked && !duplicate && group?.remainder
               ? group.remainderMessage ?? msg('@legacy', group.remainder) : undefined
             const groupMove = picked ? (a.pickGain != null ? verb : group && (group.commitMessage ?? msg('@legacy', group.commit)))
               : duplicate ? msg('Copy selected') : remainder ?? (a.pickGain != null ? verb : undefined)
-            const move = chosen ? msg('Chosen') : group ? groupMove
-              : install?.labelMessage ?? (a.installCost != null ? msg('Install · {0}₡', a.installCost) : verb)
+            const move = chosen ? msg('Chosen') : group ? groupMove : singleMove
             const destructive = !!remainder || (!chosen && !duplicate && isTrashPick(view, a))
-            const checkOnly = table && (payment || (picked && !group?.remainder && a.pickGain == null))
+            const checkOnly = table && ((payment && group) || (picked && !group?.remainder && a.pickGain == null))
             const number = payment && picked ? draft!.keys.indexOf(a.key) + 1 : undefined
             const rank = steps && a.deckPosition && (a.deckPosition === 1 ? t('Top') : '#' + a.deckPosition)
             const c = cards[face.id || '']
@@ -308,7 +307,7 @@ export function CardChooser({
           {!results.length && <button className="bare" onClick={() => filter('')}>{t('No matches · Clear filter')}</button>}
         </div>}
         <div className="pickFooter">
-          <button className="bare" onClick={close} disabled={payment && disabled}>{t(payment ? 'Cancel' : 'View board')}</button>
+          <button className="bare" onClick={close} disabled={payment && disabled}>{t(payment ? 'Cancel' : choices.offer ? 'Back' : 'View board')}</button>
           {draft && !ordering && <PickReview view={view} draft={draft} disabled={disabled} payment={payment} copies={handCopies} />}
           {draft && (draft.keys.length > 0 || !alternatives.length) ?
             <button className="primary" disabled={disabled || !draft.canCommit} data-commit-picks

@@ -50,6 +50,23 @@ test('A grip pump stays available when ice restrictions or missing counters prev
   assert.equal(encounter('semak_samun').pump.gripBreak, undefined)
 })
 
+test('A Corp hold interrupts a direct response without retaining the grip payment', () => {
+  const game = fixture()
+  install(game, 'audrey_v2')
+  const card = add(game, 'strike_fund')
+  start(game)
+  const response = game.project('runner').responses!.find(a => a.gripPump)!
+  game.applyTiming({ side: 'corp', settings: { holding: true } })
+  for (const step of gripBreakMoves(game, response.key, { cards: [card.uid], subs: [] }))
+    game.apply('runner', step.key, step.plan)
+  const priority = game.project('corp')
+  assert.equal(priority.decision, 'corp')
+  assert(!JSON.stringify(priority).includes(card.uid))
+  game.apply('corp', priority.actions.find(a => a.kind === 'continue')!.key)
+  assert(game.runner.hand.includes(card))
+  assert(game.project('runner').actions.some(a => a.pickPurpose === 'trash' && a.card === card.uid))
+})
+
 test('A full grip break pays one virus counter per pair, including the last odd row', () => {
   const { game, breaker, pump, plan } = encounter('pharos', 2)
   const attack = game.run!

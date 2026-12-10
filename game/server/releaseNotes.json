@@ -249,5 +249,13 @@
     "changes": [
       "When a card asks you to choose, the question and its options stay visible as you read other cards on the board."
     ]
+  },
+  {
+    "id": "choose-cards-from-prompt",
+    "title": "Choose cards from the prompt",
+    "changes": [
+      "When choosing from your grip, HQ or installed cards, tap the only option in the prompt or open the list if there are several.",
+      "In multiplayer, if you activate Audrey v2 directly on the Corp’s turn, you can cancel the strength boost before trashing a card."
+    ]
   }
 ]

@@ -13,6 +13,53 @@ export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> =
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Choose from {0}': [
+    'Tria entre {0}', 'Aus {0} wählen', 'Elige entre {0}', 'Choisir parmi {0}', 'Scegli tra {0}',
+    '{0}件から選ぶ', '{0}개 중 선택', 'Wybierz spośród {0}', 'Escolha entre {0}', 'Выбрать из {0}',
+    '从{0}项中选择', '從{0}項中選擇',
+  ],
+  'Install a Connection for 2₡ less?': [
+    'Vols instal·lar un contacte per 2₡ menys?', 'Einen Kontakt für 2₡ weniger installieren?',
+    '¿Instalar un contacto por 2₡ menos?', 'Installer un Contact pour 2₡ de moins ?',
+    'Installare un contatto pagando 2₡ in meno?', '2₡少なく払ってコネをインストールしますか？',
+    '2₡을 덜 내고 연결 리소스를 설치할까요?', 'Zainstalować Kontakt za 2₡ mniej?',
+    'Instalar um contato por 2₡ a menos?', 'Установить контакт на 2₡ дешевле?',
+    '是否少支付2₡安装一张人脉资源？', '是否少支付2₡安裝一張人脈資源？',
+  ],
+  'Choose cards from the prompt': [
+    'Tria cartes des de la pregunta', 'Karten direkt bei der Abfrage wählen', 'Elige cartas desde la pregunta',
+    'Choisir des cartes à partir de la question', 'Scegli le carte dalla richiesta', '選択画面からカードを選ぶ',
+    '선택 창에서 카드 고르기', 'Wybieraj karty przy pytaniu', 'Escolha cartas na própria pergunta',
+    'Выбор карт в окне запроса', '直接在提示中选牌', '直接在提示中選牌',
+  ],
+  'When choosing from your grip, HQ or installed cards, tap the only option in the prompt or open the list if there are several.': [
+    'Quan triïs entre les cartes de l’empunyadura, de la SC o ja instal·lades, toca l’única opció que apareix sota la pregunta o obre la llista si n’hi ha més d’una.',
+    'Wählst du aus dem Griff, dem HQ oder den installierten Karten, tippe bei nur einer Option direkt in der Abfrage darauf. Gibt es mehrere, öffne die Liste.',
+    'Al elegir entre las cartas de tu empuñadura, de la SC o ya instaladas, toca la única opción que aparece bajo la pregunta o abre la lista si hay varias.',
+    'Pour choisir parmi les cartes de la main du Runner, du QG ou déjà installées, touchez l’unique option sous la question ou ouvrez la liste s’il y en a plusieurs.',
+    'Quando scegli tra le carte del grip, del QG o già installate, tocca l’unica opzione sotto la domanda oppure apri l’elenco se le opzioni sono più di una.',
+    'グリップ、HQ、インストール済みのカードから選ぶとき、候補が1つなら選択画面でそのままタップできます。複数ある場合は一覧を開いて選べます。',
+    '그립, HQ 또는 설치된 카드 중에서 고를 때 선택지가 하나면 선택 창에서 바로 누르세요. 여러 개면 목록을 열어 고르세요.',
+    'Gdy wybierasz kartę z garści, KG lub spośród zainstalowanych kart, dotknij jedynej opcji pod pytaniem albo otwórz listę, jeśli jest ich kilka.',
+    'Ao escolher entre as cartas da mão do Runner, do QG ou já instaladas, toque na única opção abaixo da pergunta ou abra a lista se houver várias.',
+    'При выборе из руки Бегущего, HQ или установленных карт нажмите на единственный вариант в окне запроса. Если вариантов несколько, откройте список.',
+    '从操控器、总部或已安装的卡牌中选牌时，若只有一个选项，可直接在提示中点选。若有多个选项，可展开列表。',
+    '從操作器、總部或已安裝的卡牌中選牌時，若只有一個選項，可直接在提示中點選。若有多個選項，可展開清單。',
+  ],
+  'In multiplayer, if you activate Audrey v2 directly on the Corp’s turn, you can cancel the strength boost before trashing a card.': [
+    'En una partida multijugador, si actives Audrey v2 directament durant el torn de la Corp, pots cancel·lar l’augment de força abans de destruir una carta.',
+    'Aktivierst du Audrey v2 im Mehrspielermodus direkt im Zug des Konzerns, kannst du die Stärkeerhöhung abbrechen, bevor du eine Karte zerstörst.',
+    'En una partida multijugador, si activas a Audrey v2 directamente durante el turno de la Corp, puedes cancelar el aumento de fuerza antes de destruir una carta.',
+    'En multijoueur, si vous activez Audrey v2 directement pendant le tour de la Corpo, vous pouvez annuler le gain de force avant d’effacer une carte.',
+    'In multigiocatore, se attivi Audrey v2 direttamente durante il turno della Corp, puoi annullare l’aumento di forza prima di eliminare una carta.',
+    '対人戦でコーポのターン中にオードリーv2を直接起動した場合、カードをトラッシュする前なら強度上昇をキャンセルできます。',
+    '멀티플레이에서 기업 차례에 오드리 v2를 직접 활성화했다면 카드를 폐기하기 전에 힘 증가를 취소할 수 있습니다.',
+    'W grze wieloosobowej, jeśli aktywujesz Audrey v2 bezpośrednio w turze Korpo, możesz anulować zwiększenie siły przed skasowaniem karty.',
+    'No modo multijogador, se você ativar Audrey v2 diretamente no turno da Corp, pode cancelar o aumento de força antes de excluir uma carta.',
+    'Если в сетевой игре вы сами активируете Одри v2 в ход Корпа, то до сноса карты можно отменить повышение силы.',
+    '在多人对战中，若你在公司的回合直接发动奥黛丽v2，可以在销毁卡牌前取消强度提升。',
+    '在多人對戰中，若你在公司的回合直接發動奧黛莉二世，可以在銷毀卡牌前取消強度提升。',
+  ],
   'Read cards while choosing': [
     'Consulta les cartes mentre tries', 'Beim Auswählen Karten lesen', 'Consulta las cartas mientras eliges',
     'Consulter les cartes avant de choisir', 'Leggi le carte mentre scegli', '選択中にカードを確認', '선택 중 카드 확인',

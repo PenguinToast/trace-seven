@@ -144,7 +144,8 @@ function parseMove(side: Side, p: Fields) {
   }
   if (prefix === movePrefix.gripBreak || p.gripBreak !== undefined) {
     const pick = p.gripBreak
-    check(prefix === movePrefix.gripBreak && side === 'runner' && /^\d+\.\d+$/.test(key) &&
+    const pump = /^\d+\.\d+$/.test(key) || /^respond\/\d+\.[\w-]{43}$/.test(key)
+    check(prefix === movePrefix.gripBreak && side === 'runner' && pump &&
       isRecord(pick) && (pick.ice === undefined || identifier(pick.ice)) &&
       Array.isArray(pick.subs) && pick.subs.every(Number.isSafeInteger) &&
       Array.isArray(pick.cards) && pick.cards.every(identifier), 'Invalid card selection')

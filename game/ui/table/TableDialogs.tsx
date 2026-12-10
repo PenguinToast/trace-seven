@@ -231,7 +231,8 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const pickerKey = v.pickSteps ? 'steps/' + b.id
     : hostSearch ? [b.id, b.branch, 'host', v.prompt].join('/') : decisionId
   const { signature } = controls.decision
-  const focus = popup === 'readCard' ? controls.board.reading : controls.decision.focus
+  const focus = popup === 'readCard' ? controls.board.reading
+    : popup === 'offerCard' ? picks?.items[0]?.face : controls.decision.focus
   const reading = controls.lesson.instruction?.reading
   const example = lesson && (reading?.card === focus?.id ? reading : examples.find(e => e.card === focus?.id))
   const card = (f: Face) =>
@@ -343,7 +344,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           <Details card={cards[signature.id]} face={signature} />
         </Modal>
       )}
-      {(popup === 'detail' || popup === 'readCard') && focus && (
+      {(popup === 'detail' || popup === 'readCard' || popup === 'offerCard') && focus && (
         <Modal label={title(focus)} close={() => open('')} wide>
           <Details card={cards[focus.id || '']} face={focus}>
             {example && <ReadingButton lesson={example} />}

@@ -265,10 +265,17 @@ export function cardChoices(v: View, actions: Action[]) {
   }
   if (items.every(item => item.a.deckPosition !== undefined))
     items.sort((a, b) => a.a.deckPosition! - b.a.deckPosition!)
-  return {
-    items,
-    hand: items.every(item => v[v.side].hand.includes(item.face)),
-    automatic: items.some(item => !item.onBoard),
-    alternatives: actions.filter(a => !isCardPick(a)),
-  }
+  const hand = items.every(item => v[v.side].hand.includes(item.face))
+  const alternatives = actions.filter(a => !isCardPick(a))
+  const offBoard = items.some(item => !item.onBoard)
+  // Required hand choices open on the tiles. View board can still
+  // edit and commit a hand draft without reopening the sheet each tap.
+  const automatic = offBoard || (hand && !alternatives.length)
+  const access = items.some(({ a }) => a.pickPurpose === 'access')
+  const offer = !automatic && !access && !v.pickGroup && !v.pickSteps && !v.pickProgress &&
+    items.every(item => !!item.face.id)
+  const prompt = hand && items.every(({ a }) => a.pickPurpose === 'install') &&
+    v.focus?.id === 'sebastiao_souza_pessoa_activist_organizer'
+    ? msg('Install a Connection for 2₡ less?') : undefined
+  return { items, hand, alternatives, offBoard, automatic, offer, prompt }
 }

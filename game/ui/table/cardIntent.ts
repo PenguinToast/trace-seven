@@ -3,8 +3,8 @@ import { titleMessage } from '../cards/names.ts'
 import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
 import { abilityMessage, corpShortcut, isCardPick } from './board.ts'
-import { isTrashPick, pickVerbMessage } from './choiceLabels.ts'
-import { installIntent } from './installIntent.ts'
+import { isTrashPick } from './choiceLabels.ts'
+import { installIntent, pickIntent } from './installIntent.ts'
 import { breakPrice, cardActionMessage, fullBreakPrice, priceLabel } from './presentation.ts'
 
 type Context = {
@@ -91,10 +91,9 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   const normal = taught ? v.actions.filter(a => a.card === f.uid && !a.secondary) : plays
   const only = normal.length === 1 ? plays[0] : undefined
   if (only && isCardPick(only)) {
-    const install = installIntent(v, only, ctx.editInstall)
+    const { install, move } = pickIntent(v, only, ctx.editInstall)
     const dialog = install?.dialog || !!only.replaces?.length
-    const badgeMessage = install?.labelMessage ?? (only.installCost != null ? msg('Install {0}₡', only.installCost)
-      : pickVerbMessage(v, only) ?? msg('Select'))
+    const badgeMessage = move ?? msg('Select')
     const prompt = v.promptMessage ?? (v.prompt ? msg('@legacy', v.prompt) : actionMessage(only))
     const note = install ? { note: install.hint, noteMessage: install.hintMessage }
       : describe(joinMessages([dialog ? msg('Review replacement') : badgeMessage, prompt]))

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { randomUUID } from 'node:crypto'
 import { decks } from '../../catalog.ts'
 import { playbackBoard } from '../../engine/playback.ts'
-import type { Tape } from '../../protocol.ts'
+import { movePrefix, type Tape } from '../../protocol.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { localServer, nextRevision, session, type Peer } from './testServer.ts'
 
@@ -12,6 +12,48 @@ async function table(corp: Peer, runner: Peer) {
   await runner.send('join', { room, side: 'runner' })
   return room
 }
+
+test('A direct Audrey response pays the chosen copy only if it wins the window, then waits for Strike Fund', async t => {
+  const { peer, db } = await localServer(t)
+  const corp = await peer('a'), runner = await peer('b')
+  const store = matchStore(db)
+  const room = await store.get('rooms', await table(corp, runner))
+  const deck = decks['starter-runner']
+  const match = await store.create({
+    corp: { ...room.seats.corp!, ready: true },
+    runner: { ...room.seats.runner!, ready: true, deck: { ...deck, cards: { ...deck.cards, audrey_v2: 1, strike_fund: 2 } } },
+  }, room.title, {
+    room: room.id, seed: 'audrey-response',
+    setup: { rig: ['audrey_v2'], runner: { hand: ['strike_fund', 'strike_fund'] } },
+  })
+  room.match = match.id
+  await store.saveRoom(room)
+  const { watch, stamp, move } = session(match.id)
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  const before = await watch(runner)
+  const [kept, paid] = before.view.runner.hand.filter(f => f.id === 'strike_fund')
+  const payment = (state: typeof before) => ({
+    ...stamp(state), key: movePrefix.gripBreak + state.view.responses!.find(a => a.gripPump)!.key,
+    gripBreak: { subs: [], cards: [paid.uid] },
+  })
+  const expired = payment(before)
+  await move(corp, 'credit')
+  await assert.rejects(runner.send('move', expired), /board changed/)
+  const current = payment(await watch(runner))
+  await assert.rejects(runner.send('move', { ...current, key: expired.key }))
+  await assert.rejects(runner.send('move', { ...current, gripBreak: { subs: [], cards: [before.view.rig[0].uid] } }))
+  const receipt = randomUUID()
+  assert.equal(await runner.send('move', current, receipt), current.revision + 2)
+  assert.equal(await runner.send('move', current, receipt), current.revision + 2)
+  const prompt = (await watch(runner)).view
+  assert(prompt.runner.hand.some(f => f.uid === kept.uid))
+  assert(prompt.runner.discard.some(f => f.uid === paid.uid))
+  assert.equal(prompt.runner.credits, before.view.runner.credits)
+  assert(!JSON.stringify((await watch(corp)).view).includes(kept.uid))
+  await move(runner, prompt.actions.find(a => a.answer === true)!.key)
+  assert.equal((await watch(runner)).view.runner.credits, before.view.runner.credits + 2)
+})
 
 test('a bluff and a credit cannot both claim the same open window', async t => {
   const { peer } = await localServer(t)
