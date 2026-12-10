@@ -2,7 +2,10 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal } from '../shared.tsx'
-import { Quantity, restriction, type CardActions, type CardSelection } from './cards.tsx'
+import { cards } from '../../catalog.ts'
+import { PrintedRules } from '../cards/PrintedRules.tsx'
+import { identityMatch } from './identityMatch.ts'
+import { identityUse, Quantity, restriction, type CardActions, type CardSelection } from './cards.tsx'
 
 export function CardBrowser({ selection, actions, counts, close }: {
   selection: CardSelection; actions: CardActions; counts: Record<string, number>; close: () => void
@@ -16,6 +19,8 @@ export function CardBrowser({ selection, actions, counts, close }: {
   const step = useCallback((n: number) => setIndex(i => (i + n + list.length) % list.length), [list])
   const card = list[index]
   const blocked = restriction(actions.deck, card, t)
+  const identity = cards[actions.deck.identity]
+  const why = !blocked && identityUse(identity, localize(identity).title, identityMatch(identity.id, card), t)
   useEffect(() => {
     if (list.length < 2) return
     const dialog = browser.current!.closest('dialog')!
@@ -44,7 +49,13 @@ export function CardBrowser({ selection, actions, counts, close }: {
         </div>
       </header>
       <div className="ws-reading" key={card.id}>
-        <Details card={card} />
+        <Details card={card}>
+          {why && <details className="ws-identity-rule rulesText">
+            <summary>{why}</summary>
+            <PrintedRules id={identity.id} rules={identity.text} />
+            {identity.faces.map((face, i) => <PrintedRules key={i} id={identity.id} face={i + 1} rules={face.text} />)}
+          </details>}
+        </Details>
       </div>
     </div>
   </Modal>
