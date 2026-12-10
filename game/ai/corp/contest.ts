@@ -44,27 +44,36 @@ function opensContest(x: Context, s: Server, f: Face, guard: Defense, budget: nu
   if (hint?.runIncome?.funding) return payableContest(x, s, f, guard, 0, price, hint.runIncome.funding)
   if (hint?.refill?.credits)
     return payableContest(x, s, f, guard, hint.refill.loseClick ? 2 : 1, price, hint.refill.credits)
+  // The full-turn reveal forecast also budgets new hosted counters.
+  if (hint?.discount?.target === 'host') return false
+  return tryContestInstall(x, s, id, (alt, target, fee) => {
+    const route = serverDefense(alt, target, budget)
+    return payableContest(alt, target, f, route, 1, fee) && !blocksByClicks(alt, target, f, budget)
+  })
+}
+
+export function tryContestInstall(x: Context, s: Server, id: string,
+  opens: (alt: Context, target: Server, fee: number) => boolean, bank?: number) {
+  const hint = cardHints[id], price = cards[id].cost ?? 0
   const marked = hint?.discount?.target === 'marked'
-  const hosted = id === 'chromatophores' || id === 'physarum_entangler'
+  const hosted = id === 'chromatophores' || id === 'physarum_entangler' || hint?.discount?.target === 'host'
   if (!marked && !hosted && (!classes[id] || !s.ice.some(t => supports(id, t)))) return false
   if (!marked && !programFits(x.v, id)) return false
   const fee = marked ? price : programPrice(x.v, id)
-  if (fee > contestBank(x.v, 2)) return false
+  if (fee > (bank ?? contestBank(x.v, 2))) return false
+  // For a new Botulus the single counter projected by breakPool is
+  // its install counter. It does not get a turn-start counter as well.
   const tool = { uid: 'prospective', id }
-  function opens(alt: Context, target = s) {
-    const route = serverDefense(alt, target, budget)
-    return payableContest(alt, target, f, route, 1, fee) && !blocksByClicks(alt, target, f, budget)
-  }
   if (hosted) return s.ice.some(host => {
     const target = { ...s, ice: s.ice.map(t => t !== host ? t :
       { ...t, hosted: [...t.hosted ?? [], tool], iceTypes: id === 'chromatophores' ? undefined : t.iceTypes }) }
-    return opens({ ...x, v: { ...x.v, servers: x.v.servers.map(t => t === s ? target : t) } }, target)
+    return opens({ ...x, v: { ...x.v, servers: x.v.servers.map(t => t === s ? target : t) } }, target, fee)
   })
   const next = {
     ...x, v: { ...x.v, rig: x.v.rig.concat(tool) },
     breakers: marked ? x.breakers : x.breakers.concat(tool),
   }
-  return marked ? s.ice.some(t => opens({ ...next, m: { ...x.m, marks: { ...x.m.marks, [tool.uid]: t.uid } } })) : opens(next)
+  return marked ? s.ice.some(t => opens({ ...next, m: { ...x.m, marks: { ...x.m.marks, [tool.uid]: t.uid } } }, s, fee)) : opens(next, s, fee)
 }
 
 export function winningContest(x: Context, s: Server, f: Face, guard: Defense, budget: number) {

@@ -1,5 +1,6 @@
 // From game/: BASELINE=/path/to/old/game/ai.ts ./with-bun bun bench/endgames.ts split-public/0/2190
 // Use TRACE=1 for decisions, or --exhausted / --fresh / --holdout / --contests for a batch.
+// --first-advance [contests/1/275] uses BASELINE at ca9d2228 and OLDER at 0038a2c6.
 import { resolve } from 'node:path'
 import { decide, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
@@ -27,6 +28,8 @@ function compare(seed: string, exhaustedOnly = false) {
     if (process.env.TRACE) console.error(seed, c.identity, r.identity,
       'Corp', corp === old ? 'baseline' : 'current', 'Runner', runner === old ? 'baseline' : 'current')
     let firstScore = 0, surplusCredits = 0
+    let inspected = -1
+    const threeAdvance = { installed: 0, concealed: 0 }
     // Track the actual copy. Installation changes its public handle.
     let scored = -1, stolen = -1
     const afterScore = { installs: 0, scores: 0 }, afterSteal = { installs: 0, scores: 0 }
@@ -36,6 +39,14 @@ function compare(seed: string, exhaustedOnly = false) {
       const pilot = side === 'corp' ? corp : runner
       const list = side === 'corp' ? r.cards : c.cards
       const { action, reason } = pilot(v, 2, memory[side], list, true, policyRoll(seed, v))
+      if (game.active === 'runner' && game.turn !== inspected) {
+        inspected = game.turn
+        for (const s of game.servers) for (const t of s.root) {
+          if (t.installed !== game.serial - 1 || t.card.type !== 'agenda' || t.card.advancement !== 3) continue
+          threeAdvance.installed++
+          if (!t.counters.advancement) threeAdvance.concealed++
+        }
+      }
       if (side === 'corp' && action.kind === 'score') {
         firstScore ||= game.turn
         if (follow && action.card === follow.card.uid && game.turn <= follow.by) follow.count.scores++
@@ -58,7 +69,7 @@ function compare(seed: string, exhaustedOnly = false) {
     }
     const end = game.project('corp')
     return { winner: game.winner, condition: game.winCondition ?? 'limit', turn: game.turn,
-      firstScore, surplusCredits, points: [end.corp.points, end.runner.points], afterScore, afterSteal }
+      firstScore, surplusCredits, points: [end.corp.points, end.runner.points], afterScore, afterSteal, threeAdvance }
   }
   const prior = play(old, old)
   if (exhaustedOnly && prior.winner && prior.condition !== 'exhaustion') return
@@ -66,7 +77,21 @@ function compare(seed: string, exhaustedOnly = false) {
 }
 
 const query = process.argv[2]
-if (query === '--exhausted') {
+if (query === '--first-advance') {
+  const { firstAdvance } = await import('./firstAdvance.ts')
+  if (!process.env.OLDER) throw Error('Set OLDER to the earlier game/ai.ts')
+  const older: typeof decide = (await import(resolve(process.env.OLDER))).decide
+  if (typeof older !== 'function') throw Error('Expected a pilot exporting decide')
+  const seed = process.argv[3]
+  const index = Number(seed?.split('/').at(-1))
+  if (seed && (!/\/\d+$/.test(seed) || !pairs[index])) throw Error('Unknown deal seed')
+  for (const [j, [c, r]] of pairs.entries()) {
+    if (seed ? j !== index : (c.format === 'starter') !== (r.format === 'starter')) continue
+    const row = firstAdvance(seed ?? `contests/1/${j}`, c, r, old, older)
+    if (row) console.log(JSON.stringify(row))
+    else if (seed) console.error('First difference was not a discretionary advance.')
+  }
+} else if (query === '--exhausted') {
   for (let i = 0; i < 2; i++) for (let j = 0; j < pairs.length; j += 3)
     compare(`split-public/${i}/${j}`, true)
 } else if (query === '--fresh' || query === '--holdout' || query === '--contests') {
@@ -77,4 +102,4 @@ if (query === '--exhausted') {
     else if (j % 3 === 0) compare(`holdout/0/${j}`)
   }
 } else if (query && /\/\d+$/.test(query)) compare(query)
-else throw Error('Supply a deal seed, --exhausted, --fresh, --holdout or --contests')
+else throw Error('Supply a deal seed, --exhausted, --fresh, --holdout, --contests or --first-advance')

@@ -3,8 +3,8 @@ import test from 'node:test'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
 
-function table(list: Record<string, number> = { sure_gamble: 3 }) {
-  const g = fixture()
+function table(list: Record<string, number> = { sure_gamble: 3 }, corp?: string) {
+  const g = fixture(corp)
   g.active = 'corp'
   g.corp.clicks = 3
   const pilot = hardPilot(g, 'corp', list)
@@ -55,14 +55,84 @@ test('Take three points in one scoring window over two smaller scores for the sa
   assert.equal(pick().card, big.uid)
 })
 
-test('Keep the first agenda concealed when a likely fracter could open the remote', () => {
+test('Keep the first agenda concealed if the Runner can draw, install a fracter and run', () => {
   const { g, pick } = table({ marjanah: 3, sure_gamble: 8 })
   const ice = rez(g, 'palisade', 'new')
   put(g, 'project_ingatan', ice.server)
   add(g, 'project_ingatan')
   g.corp.clicks = 1
+  g.runner.credits = 0
+  assert.notEqual(pick().kind, 'advance')
+  // The same protected series is worth a counter if it ends the game.
+  g.corp.extraPoints = g.goal - 4
+  g.check()
   assert.equal(pick().kind, 'advance')
+  g.runner.credits = 5
+  assert.equal(g.runner.hand.length, 0)
+  assert.notEqual(pick().kind, 'advance')
   for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  assert.notEqual(pick().kind, 'advance')
+})
+
+test('Built to Last can earn money on a safe first counter and free a click for a second score', () => {
+  const { g, act } = table(undefined, 'weyland_consortium_built_to_last')
+  const wall = rez(g, 'palisade', 'new')
+  put(g, 'project_ingatan', wall.server)
+  add(g, 'project_ingatan')
+  g.corp.credits = 10
+  g.corp.clicks = 1
+  assert.equal(act().kind, 'advance')
+  assert.equal(g.corp.credits, 11)
+})
+
+test('Risk a rare answer to win a turn sooner, but never offer the winning steal for that click', () => {
+  const { g, pick } = table({ boomerang: 1, sure_gamble: 15 })
+  const wall = rez(g, 'palisade', 'new')
+  put(g, 'project_ingatan', wall.server)
+  add(g, 'project_ingatan')
+  for (let i = 0; i < 7; i++) add(g, 'sure_gamble', 'deck')
+  add(g, 'boomerang', 'deck')
+  g.corp.clicks = 1
+  g.corp.extraPoints = g.goal - 4
+  g.check()
+  // Two draws among sixteen unknown cards, then install and run.
+  assert.equal(pick().kind, 'advance')
+  g.runner.extraPoints = g.goal - 2
+  g.check()
+  assert.notEqual(pick().kind, 'advance')
+})
+
+test('Use the last click for defense and all three clicks next turn for an unadvanced agenda', () => {
+  const { g, act, nextTurn } = table({ boomerang: 2, sure_gamble: 6 })
+  rez(g, 'palisade', 'hq')
+  rez(g, 'palisade', 'rd')
+  const wall = rez(g, 'palisade', 'new')
+  const first = put(g, 'project_ingatan', wall.server)
+  add(g, 'project_ingatan')
+  const layer = add(g, 'palisade')
+  g.corp.credits = 12
+  g.corp.clicks = 1
+  const defend = act()
+  assert.equal(defend.id, layer.id)
+  assert.equal(defend.server, wall.server)
+  assert.ok(!first.counters.advancement)
+  nextTurn()
+  for (let i = 0; i < 3; i++) assert.equal(act().kind, 'advance')
+  assert.equal(g.corp.clicks, 0)
+  assert.equal(act().kind, 'score')
+})
+
+test('Keep the counter hidden when the next agenda can score just as soon from HQ', () => {
+  const { g, pick } = table()
+  const wall = rez(g, 'palisade', 'new')
+  put(g, 'project_ingatan', wall.server)
+  add(g, 'project_ingatan')
+  g.corp.credits = 18
+  g.corp.clicks = 1
+  g.corp.extraPoints = g.goal - 4
+  g.check()
+  assert.equal(pick().kind, 'advance')
+  add(g, 'nanomanagement')
   assert.notEqual(pick().kind, 'advance')
 })
 

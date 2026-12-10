@@ -45,7 +45,7 @@ We used losses on the `contests/0` deals to check how early advances give away i
 
 * `contests/0/153` — Two points from Offworld Office plus one from Superconducting Hub require two scoring windows. Send a Message earns all three in one. The final pilot gives the prospect of scoring again less weight than an extra point on the first agenda unless the pair wins. It retains the old Corp win here.
 * `contests/0/2049` — Kessleroid appeared to stop an empty-handed Runner. Drawing just one card to pump Audrey v2 would let it break both subroutines and win on turn 12. The revised Corp counts the draw click and available cards, reinforces the remote and wins by flatline on turn 15.
-* `contests/0/357` — Still a loss. Advancing Project Ingatan tells the Runner to attack. Four credits cover Sang Kancil and Overclock, with two clicks left for Manegarm. Together the cards open a server neither card alone would open. The old Corp kept the agenda concealed, collected Regolith income and won on turn 15.
+* `contests/0/357` — Still a loss in this study. Advancing Project Ingatan tells the Runner to attack. The Runner used Sang Kancil and Overclock, with two clicks left for Manegarm. A later check found a cheaper route in cards. Starting with four credits, one basic credit and Overclock alone pay all three N-Pot tolls. The old Corp kept the agenda concealed, collected Regolith income and won on turn 15.
 
 ## A different way to win
 
@@ -97,4 +97,4 @@ The Corp estimates the second attack from surviving ice, public breakers, expect
 
 The human sample describes play before these changes. Agreement on a recorded menu says little about later moves once a policy changes the board. The paired games reuse lists and opponents across deals. A gain in this field does not establish a gain against people or unfamiliar decks.
 
-The next comparison should price a concealed install plus an economy or defense click against showing the first counter. On the Runner side, remote steals often require installing a card and running in the same turn. Consider the cost of clearing tags or surviving the return turn alongside the cost of opening the server.
+The [advance timing study](concealment.md) revisits those 311 games, including all 48 reversals. It compares early advancement with spending the click elsewhere and accounts for installing and running in the same turn.

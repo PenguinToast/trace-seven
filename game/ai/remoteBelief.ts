@@ -3,6 +3,7 @@ import model from '../data/belief.json' with { type: 'json' }
 import openModel from '../data/openBelief.json' with { type: 'json' }
 import type { Server, View } from '../types.ts'
 import type { Opponent } from './opponent.ts'
+import { remote } from './shared.ts'
 
 export type Observed = Record<string, number>
 
@@ -49,7 +50,7 @@ export function features(v: View, s: Server, seen: Observed = {}) {
 
 // A facedown root competes with the Corp's remaining assets and upgrades.
 // Only use the registered counts less cards accounted for by the Runner.
-export function openFeatures(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {
+function remainingRoots(opponent: Opponent) {
   if (!opponent?.list) throw Error('Expected a registered opponent list')
   let agendas = 0, assets = 0, upgrades = 0, traps = 0
   for (const id in opponent.list) {
@@ -59,12 +60,31 @@ export function openFeatures(v: View, s: Server, seen: Observed | undefined, opp
     if (card.type === 'upgrade') upgrades += n
     if (card.subtypes.includes('ambush')) traps += n
   }
+  return { agendas, assets, upgrades, traps }
+}
+
+function listedFeatures(v: View, s: Server, seen: Observed | undefined, counts: ReturnType<typeof remainingRoots>) {
+  const { agendas, assets, upgrades, traps } = counts
   const roots = Math.max(1, agendas + assets + upgrades)
   return [
     ...features(v, s, seen),
     agendas / roots, assets / roots, upgrades / roots, traps / roots,
     Math.min(1, agendas / 12), Math.min(1, v.runner.credits / 12),
   ]
+}
+
+export function openFeatures(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {
+  return listedFeatures(v, s, seen, remainingRoots(opponent))
+}
+
+export function openProbability(v: View, s: Server, seen: Observed | undefined, opponent: Opponent) {
+  const counts = remainingRoots(opponent)
+  // Only an agenda, asset or upgrade can occupy a remote root. Counters
+  // alone prove nothing: Mitosis can place them even on an ordinary asset.
+  if (v.side === 'runner' && remote(s) && counts.agendas && !counts.assets && !counts.upgrades &&
+      s.root.filter(f => !f.id).length === 1 && s.root.every(f => !f.id || cards[f.id].type === 'upgrade'))
+    return 1
+  return probability(listedFeatures(v, s, seen, counts))
 }
 
 // Small MLP fit using supervised targets from local simulations. Training

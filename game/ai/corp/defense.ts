@@ -21,15 +21,15 @@ function tagOnPass(x: Context, ice: Face) {
 
 // A basic clear costs two credits and a click. A non-decoder break
 // still concedes the tag. Preserve paid tools when taking the tag is cheaper.
-function passage(x: Context, ice: Face, s: Server, pool = breakPool(x), rezBudget = Infinity) {
+function passage(x: Context, ice: Face, s: Server, pool = breakPool(x), rezBudget = Infinity, via = '') {
   if (!tagOnPass(x, ice)) {
-    const broken = planBreak(x, ice, s, '', pool, { rezBudget })
+    const broken = planBreak(x, ice, s, via, pool, { rezBudget })
     const bypass = x.opponent?.list ? hostedBypassCost(ice, s) : Infinity
     return bypass < broken.cost ? { cost: bypass, used: {}, grip: 0 } : broken
   }
   const breakers = x.breakers.filter(f => spec(f).subtypes.includes('decoder'))
   const tools = pool.tools.filter(t => t.rule.kind === 'weaken')
-  const clean = planBreak({ ...x, breakers }, ice, s, '', { ...pool, tools }, { rezBudget })
+  const clean = planBreak({ ...x, breakers }, ice, s, via, { ...pool, tools }, { rezBudget })
   return clean.cost <= 3 ? clean : { cost: 3, used: {}, grip: 0 }
 }
 
@@ -91,7 +91,7 @@ function canBypass(x: Context, ice: Face, s: Server) {
 
 // Pay for the defenses in the order the Runner encounters them. A
 // rezzed layer costs nothing. A facedown upgrade still needs a budget.
-export function serverDefense(x: Context, s: Server, budget: number, bypass?: Face, pool = breakPool(x)) {
+export function serverDefense(x: Context, s: Server, budget: number, bypass?: Face, pool = breakPool(x), via = '') {
   let clickBreak: { clicks: number; tax: number; required: boolean } | undefined
   let removal = 0
   let tax = 0,
@@ -118,7 +118,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
         continue
       }
     }
-    const { cost, used, grip } = passage(x, ice, s, pool, budget - paid - fee)
+    const { cost, used, grip } = passage(x, ice, s, pool, budget - paid - fee, via)
     const value = iceThreat(x, ice, s, cost)
     spend(pool, used, grip)
     // Even a free passage can consume a tool needed farther in.

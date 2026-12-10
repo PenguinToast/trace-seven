@@ -1,9 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards, decks } from '../../catalog.ts'
-import { fixture, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { context } from '../../ai/context.ts'
 import { features, observe, openFeatures, probability } from '../../ai/remoteBelief.ts'
+import { hardPilot } from './pilot.ts'
 
 test('Swapping an unseen agenda for an ambush or renaming handles cannot change the Runner belief', () => {
   const g = fixture()
@@ -63,4 +64,36 @@ test('Only the open-list Runner counts unseen alternatives to an agenda, indepen
   assert.deepEqual(read(), before)
   rez(g, 'nico_campaign', 'new')
   assert.deepEqual(read().slice(-6, -2), [2 / 4, 1 / 4, 1 / 4, 1 / 4])
+})
+
+test('Use the last click on an unadvanced remote once every asset and upgrade is accounted for', () => {
+  const g = fixture()
+  const prize = put(g, 'above_the_law', 'new')
+  const asset = add(g, 'nico_campaign', 'discard')
+  const upgrade = add(g, 'manegarm_skunkworks', 'discard')
+  add(g, 'sure_gamble')
+  g.runner.credits = 5
+  g.runner.clicks = 1
+  const list = { above_the_law: 1, send_a_message: 1, nico_campaign: 1, manegarm_skunkworks: 1, hedge_fund: 8 }
+  function belief() {
+    const x = context(g.project('runner'), 'hard', {}, list)
+    const s = x.server(prize.server)!
+    assert.ok(!s.root[0].id)
+    return x.agendaProbability(s)
+  }
+  asset.faceup = true
+  upgrade.faceup = false
+  assert.ok(belief() < 1)
+  asset.faceup = false
+  upgrade.faceup = true
+  assert.ok(belief() < 1)
+  asset.faceup = true
+  assert.equal(belief(), 1)
+
+  const choose = hardPilot(g, 'runner', list)
+  const options = [...g['basics']('runner')]
+  const attack = options[choose({ phase: 'action', side: 'runner', options })]
+  assert.equal(attack.server, prize.server)
+  play(attack.exec!(), choose)
+  assert.ok(g.runner.scored.includes(prize))
 })
