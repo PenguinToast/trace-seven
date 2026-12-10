@@ -387,6 +387,36 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
   }
 }
 
+// Hermes can deny a score without entering the remote. With a click
+// left, removing its last ice may let us steal the card instead.
+function returnToHQ(x: Context, f: Face) {
+  const { v, m } = x
+  for (const site of v.servers) {
+    if (!site.root.includes(f) && !site.ice.includes(f)) continue
+    const ice = site.ice.includes(f)
+    if (remote(site)) {
+      const unknown = site.root.filter(t => !t.id && !m.checked?.includes(t.uid))
+      const read = (t: Face) => m.agendas?.includes(t.uid) || spec(t)?.type === 'agenda' ? 1 :
+        unknown.includes(t) ? x.agendaProbability(site) / unknown.length : 0
+      if (!ice && (counters(f) || read(f) >= 0.6))
+        return plan(10 + Math.min(4, counters(f)) + read(f), 'Return a scoring threat to HQ and remove its counters.')
+      if (ice && v.active === 'runner' && v.runner.clicks > 0 && site.ice.length === 1 &&
+          site.root.some(t => read(t) >= 0.6)) {
+        const next = { ...x, v: { ...v, phase: 'action' as const, run: undefined } }
+        if (run(next, { ...site, ice: [] }).score >= 8)
+          return plan(18, 'Remove the last ice and run the scoring remote with a remaining click.')
+      }
+    }
+    if (ice) {
+      const central = site.id === 'hq' || site.id === 'rd'
+      const value = central ? (site.id === 'rd' ? 5 : 4) + (site.ice.length === 1 ? 2 : 0)
+        : remote(site) ? 3 : 1
+      return plan(value, 'Force the Corp to reinstall ice or leave the server easier to breach.')
+    }
+    return plan(0, 'Return the unrezzed card to HQ.')
+  }
+}
+
 export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   const { v } = x,
     r = v.runner
@@ -404,6 +434,7 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  if (source === 'hermes' && f && x.opponent?.list) return returnToHQ(x, f)
   const extraCost = cardHints[source]?.access?.cost
   if (x.opponent?.list && extraCost && v.run?.phase === 'breach' && a.answer !== undefined &&
       encounterBudget(v) - extraCost < remainingFee(x))

@@ -58,12 +58,14 @@ The remaining six reversals all kept the early advance. Four ended on a central 
 
 | Deal in `contests/1` | What happened after advancing | Winning steal | Alternative click in the wait branch |
 | --- | --- | --- | --- |
-| 404 | Transfer of Wealth and the HQ defense drained the bank. Project Ingatan missed its scoring turn. | R&D | Install Regolith Mining License |
+| 404 | The Runner stole Send a Message from HQ and used Hermes to return the advanced Project Ingatan to HQ. | R&D | Install Regolith Mining License |
 | 603 | Scored both agendas and reached six points. | HQ | Install Doomscroll on R&D |
 | 2150 | Scored both agendas on turns four and five. Another Hub brought the Corp to four points on turn 15. | Remote | Draw |
 | 4155 | The Runner let Doomscroll fire and stole Let Them Dream in both branches. | Remote | Draw |
 | 5223 | Scored both agendas and reached five points. | R&D | Install Mr. Hendrik |
 | 6428 | Scored Embedded Reporting, then offered Kingmaking while six points were already scored. | R&D | Play Predictive Planogram |
+
+The [follow-up](pressure.md) revisits all 311 deals and corrects the explanation of deal 404. Nico Campaign would have paid enough to finish the score.
 
 ## Two more deals per pairing
 

@@ -349,5 +349,12 @@
     "changes": [
       "If you’re signed in, Match history → Result keeps your totals for new matches even after the replay expires. Until then, open Economy to see credits move by move."
     ]
+  },
+  {
+    "id": "hard-skirmish-central-pressure",
+    "title": "Scoring under pressure",
+    "changes": [
+      "In Hard Skirmish, the Corp plans how to defend HQ and R&D while scoring. After a steal, the Runner can use Hermes to send your next agenda back to HQ or clear the way for a run on your remote."
+    ]
   }
 ]

@@ -26,16 +26,17 @@ function hold(pilot: typeof decide, [view, level, memory, ...args]: Parameters<t
 export function firstAdvance(seed: string, c: Deck, r: Deck, baseline: typeof decide, older: typeof decide) {
   let at = -1, turn = 0, server = '', uid = ''
   let start: { agenda: string; requirement: number; counters: number; ice: string[]; bank: number[]; risk: number } | undefined
-  function play(branch: 'older' | 'advance' | 'hold' | 'current') {
+  function play(branch: 'older' | 'advance' | 'hold' | 'fromDecision' | 'current') {
     const g = new Match(seed, c, r)
     const memory: Record<Side, Memory> = { corp: {}, runner: {} }, shadow: Memory = {}
-    const corp = branch === 'older' ? older : branch === 'current' ? decide : baseline
     const stats = { run: false, setup: [] as string[], installedBeforeRun: 0, installsAtSteal: [] as string[], stolen: false,
       scored: false, clicksLeft: 0, follow: '', followStolen: false, followScored: false }
     let first: Piece | undefined, second: Piece | undefined, move = ''
     for (let k = 0; !g.winner && k <= 4000; k++) {
       const side = g.actingSeat, v = g.project(side), roll = policyRoll(seed, v)
       const args: Parameters<typeof decide> = [v, 2, memory[side], side === 'corp' ? r.cards : c.cards, true, roll]
+      const current = branch === 'current' || (branch === 'fromDecision' && k >= at)
+      const corp = current ? decide : branch === 'older' || branch === 'fromDecision' ? older : baseline
       const { action: a, reason } = side === 'runner' ? older(...args)
         : branch === 'hold' && k >= at && v.active === 'corp' && v.turn === turn ? hold(baseline, args) : corp(...args)
       if (process.env.TRACE) console.error(seed, branch, k, v.turn, side, v.corp.credits, v.runner.credits, a.label, reason)
@@ -99,5 +100,6 @@ export function firstAdvance(seed: string, c: Deck, r: Deck, baseline: typeof de
   }
   const prior = play('older')
   if (at < 0) return
-  return { seed, at, turn, server, start, older: prior, advance: play('advance'), hold: play('hold'), current: play('current') }
+  return { seed, at, turn, server, start, older: prior, advance: play('advance'), hold: play('hold'),
+    fromDecision: play('fromDecision'), current: play('current') }
 }

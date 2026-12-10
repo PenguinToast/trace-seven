@@ -28,6 +28,7 @@ function compare(seed: string, exhaustedOnly = false) {
     if (process.env.TRACE) console.error(seed, c.identity, r.identity,
       'Corp', corp === old ? 'baseline' : 'current', 'Runner', runner === old ? 'baseline' : 'current')
     let firstScore = 0, surplusCredits = 0
+    let lastSteal: string | undefined
     let inspected = -1
     const threeAdvance = { installed: 0, concealed: 0 }
     // Track the actual copy. Installation changes its public handle.
@@ -53,7 +54,12 @@ function compare(seed: string, exhaustedOnly = false) {
         const f = v.servers.flatMap(s => s.root).find(t => t.uid === action.card)
         if (f && !f.installedThisTurn) scored = game.turn
       }
-      if (action.access === 'steal' && v.run?.server.startsWith('remote')) stolen = game.turn
+      if (action.access === 'steal') {
+        // A central can be breached from another server or outside a run.
+        const from = v.accessing?.from
+        lastSteal = from?.startsWith('remote') ? 'remote' : from
+        if (lastSteal === 'remote') stolen = game.turn
+      }
       if (side === 'corp' && action.kind === 'play' && action.server) {
         const count = scored === game.turn ? afterScore : stolen === game.turn - 1 ? afterSteal : undefined
         const card = count && game.corp.hand.find(t => t.uid === action.card && t.card.type === 'agenda')
@@ -69,7 +75,7 @@ function compare(seed: string, exhaustedOnly = false) {
     }
     const end = game.project('corp')
     return { winner: game.winner, condition: game.winCondition ?? 'limit', turn: game.turn,
-      firstScore, surplusCredits, points: [end.corp.points, end.runner.points], afterScore, afterSteal, threeAdvance }
+      firstScore, surplusCredits, lastSteal, points: [end.corp.points, end.runner.points], afterScore, afterSteal, threeAdvance }
   }
   const prior = play(old, old)
   if (exhaustedOnly && prior.winner && prior.condition !== 'exhaustion') return

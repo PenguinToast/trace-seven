@@ -4,6 +4,7 @@ import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, isAgenda, left, spec, stealValue } from '../shared.ts'
 import { scoringDefense, blocksByClicks } from './defense.ts'
+import { centralExposure } from './centralAccess.ts'
 import { winningContest } from './contest.ts'
 import { revealRisk } from './revealRisk.ts'
 import { agendaRoom, findScoringLine, incomeOnAdvance, scoringPoints } from './scoring.ts'
@@ -73,8 +74,15 @@ export function nextScore(x: Context, s: Server, first: Face, install = false) {
       // advancing pays now. The second window may never materialize.
       if (signal && left(first) === 3 && !wins && !refund) return
 
-      const risk = revealRisk(x, s, first, guard, funds, now)
+      let risk = revealRisk(x, s, first, guard, funds, now)
       if (risk && v.runner.points + stealValue(first.id!) >= v.runner.goal) return
+      // A steal on another server lets Hermes return this agenda to
+      // HQ and wipe the counters, even if the remote can't be entered.
+      if ((install || first.facedown) && v.rig.some(t => t.id === 'hermes' && !t.suppressed && !t.facedown)) {
+        const paid = { ...x, v: { ...v, corp: { ...c, credits: funds } } }
+        risk = Math.max(risk, centralExposure(paid, 'hq', install ? first : undefined).hit,
+          centralExposure(paid, 'rd').hit)
+      }
       // Price each optional counter as a click and a credit lost on
       // theft. A first counter can invite a run that costs the entire
       // scoring window. Discount the spare click unless the pair wins.

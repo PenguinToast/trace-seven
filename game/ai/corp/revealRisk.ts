@@ -6,7 +6,7 @@ import type { Context } from '../context.ts'
 import { contestBank, publicRunCredits } from '../runEconomy.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
 import { counters } from '../shared.ts'
-import { tryContestInstall } from './contest.ts'
+import { stealBuffer, tryContestInstall } from './contest.ts'
 import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
 
 type Defense = ReturnType<typeof serverDefense>
@@ -38,13 +38,14 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
   const publicGuard = held.length
     ? scoringDefense({ ...x, opponent: { ...opponent, held: undefined } }, s, budget) : guard
 
-  function canPay(wall: Defense, spare: number, upfront: number, gain: number) {
+  function canPay(wall: Defense, spare: number, upfront: number, gain: number, grip = 0) {
     if (wall.stop) return false
     const { clickBreak, choice } = wall
+    const saving = wall.absorb && wall.absorb.grip + stealBuffer(x, agenda) <= grip ? wall.absorb.tax : 0
     for (const b of clickBreak ? clickBreak.required ? [clickBreak] : [undefined, clickBreak] : [undefined]) {
       for (const gate of choice ? [0, choice.clicks] : [0]) {
         const cash = bank[spare - (b?.clicks ?? 0) - gate] ?? -Infinity
-        const toll = Math.max(wall.toll, wall.tax - (b?.tax ?? 0) - (choice?.tax ?? 0))
+        const toll = Math.max(wall.toll, wall.tax - saving - (b?.tax ?? 0) - (choice?.tax ?? 0))
         if (cash >= upfront && cash - upfront + gain >= toll + (gate ? 0 : choice?.credits ?? 0) + fee)
           return true
       }
@@ -72,7 +73,7 @@ export function revealRisk(x: Context, s: Server, agenda: Face, guard: Defense, 
         if (!wall || gripPump)
           wall = serverDefense(alt, target, budget, undefined, breakPool(alt, grip), via)
         if (!via) ordinary = wall
-        if (!canPay(wall, spare, upfront, gain)) continue
+        if (!canPay(wall, spare, upfront, gain, grip)) continue
         blocked ??= blocksByClicks(alt, target, agenda, budget)
         if (blocked) return false
         if (!need.length) return true
