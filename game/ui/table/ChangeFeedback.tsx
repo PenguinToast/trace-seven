@@ -25,7 +25,7 @@ import { showHandLimit } from './handLimitMotion.ts'
 import { showSplice } from './subroutineMotion.ts'
 import { identityCues } from './identityFeedback.ts'
 import { showEffectRelays } from './effectRelay.ts'
-import type { useTableMotion } from './motion.tsx'
+import type { TableControls } from './useTableControls.ts'
 import './changes.css'
 
 type Observed = { history: ChangeStep[]; incoming?: StructuredLog[] }
@@ -58,7 +58,7 @@ function stepChanges(position: Position, language: Language, before?: Position &
   return { ...position, start, added, incoming, advancing, targets, rows, cues, tags, badPub, pass, history }
 }
 
-export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useTableMotion>, open: boolean, replay?: Playback): Feedback {
+export function useChangeFeedback(snap: Snapshot, { motion, popup, covered }: TableControls, replay?: Playback): Feedback {
   const language = useLanguage()
   const { counters, timeline: scope, origins } = motion
   const cardArt = useCardArt()
@@ -137,7 +137,9 @@ export function useChangeFeedback(snap: Snapshot, motion: ReturnType<typeof useT
       if (mark?.server && !view.winner) stopMark.current = showMark(mark.server, !tape && !view.run && !view.prompt)
     } else counters.clear()
   }, [frame])
-  const log = useLiveLog(snap, open, frame.start, frame.added, frame.history)
+  // The result covers the live board. Final board resumes at this same
+  // join point, while playback supplies its own history from the tape.
+  const log = useLiveLog(snap, popup === 'log', covered ? undefined : frame.start, frame.added, frame.history)
   return { history: frame.history, incoming: frame.incoming, log }
 }
 

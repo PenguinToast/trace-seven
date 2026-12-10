@@ -30,8 +30,9 @@ type Span = {
   error?: boolean
 }
 type Trace = { spans: Span[]; closed: boolean }
+type Verification = { verified_steps: number; verify_us: number; digest_us: number }
 type ExportOutcome = 'sent' | 'failed' | 'dropped'
-const active = new AsyncLocalStorage<{ trace: Trace; index: number }>()
+const active = new AsyncLocalStorage<{ trace: Trace; index: number; verification?: Verification }>()
 const maxSpans = 32
 const batchLimit = 256
 
@@ -41,6 +42,10 @@ function context() {
 }
 
 export function tracingActive() { return !!context() }
+
+// A batch can apply many earlier deltas without projecting any of them.
+// Keep the totals on this expansion, never on a reusable archive cursor.
+export function verificationTotals() { return context()?.verification }
 
 // Runtime support varies. Never substitute process CPU: it includes the
 // other thread, GC helpers and concurrent work unrelated to this request.
@@ -116,6 +121,7 @@ export function annotateStep(fields: StepFields) {
 export function annotateCommand(fields: {
   archive_executor?: 'worker' | 'inline'
   archive_failure?: 'timeout' | 'unavailable'
+  scorecard?: 0 | 1
   write_result?: 'committed' | 'replayed' | 'rolled_back' | 'unknown'
   error_type?: 'validation' | 'syntax' | 'database' | 'internal'
 }) {
@@ -135,9 +141,10 @@ function child(name: Step) {
     return
   }
   const start = performance.now()
-  const span: Span = { name, start, end: -1, fields: {}, parent: index }
+  const verification = name === 'game.expand' ? { verified_steps: 0, verify_us: 0, digest_us: 0 } : undefined
+  const span: Span = { name, start, end: -1, fields: verification ?? {}, parent: index }
   trace.spans.push(span)
-  return { trace, span, index: trace.spans.length - 1 }
+  return { trace, span, index: trace.spans.length - 1, verification }
 }
 
 export function traceStep<T>(name: Step, run: () => Promise<T>): Promise<T> {
@@ -162,7 +169,7 @@ export function traceSync<T>(name: SyncStep, run: () => T): T {
   const item = child(name)
   const cpu = item && threadCpu()
   try {
-    return run()
+    return item?.verification ? active.run(item, run) : run()
   } catch (error) {
     if (item) item.span.error = true
     throw error

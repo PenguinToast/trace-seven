@@ -18,7 +18,7 @@ import type { Frame, View } from '../types.ts'
 import type { Recording, Step } from './recording.ts'
 import { captureEngine, type EngineImage } from './engineState.ts'
 import { check, isRecord } from './validation.ts'
-import { annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
+import { annotateStep, traceStep, traceSync, tracingActive, verificationTotals } from './tracing.ts'
 
 // Distinct from both the recovery schema and the downloadable file format.
 export const storageVersion = 3
@@ -84,8 +84,23 @@ function positionHash(rev: number, state: Position, header: Header) {
   return digest(stableJSON(positionRecord(rev, state, header)))
 }
 
+function checkPosition(rev: number, state: Position, header: Header, hash: string, canonical: (record: object) => string) {
+  const totals = verificationTotals()
+  const start = totals ? performance.now() : 0
+  const json = canonical(positionRecord(rev, state, header))
+  const encoded = totals ? performance.now() : 0
+  check(digest(json) === hash, broken)
+  if (totals) {
+    const end = performance.now()
+    totals.verified_steps++
+    totals.verify_us += Math.round((end - start) * 1000)
+    totals.digest_us += Math.round((end - encoded) * 1000)
+  }
+  return json.length
+}
+
 export function verifyPosition(base: ArchiveBase, saved: Archived) {
-  check(positionHash(base.rev, base.state, saved) === saved.hash, broken)
+  checkPosition(base.rev, base.state, saved, saved.hash, stableJSON)
 }
 
 export function encodePosition(header: Header, rev: number, state: Position, previous?: ArchiveBase) {
@@ -166,7 +181,7 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
     get boards() {
       if (!boards) {
         // Verify the visibility masks before restoring any seat.
-        check(positionHash(rev, state, header) === hash, broken)
+        checkPosition(rev, state, header, hash, stableJSON)
         const projected = projectFacts(state.facts)
         for (const seat of seats) if (projected[seat]) projected[seat] = checkedBoard(projected[seat])
         check(projected.corp && projected.runner, broken)
@@ -267,13 +282,12 @@ function projection(side: keyof Boards, kind: 'archive' | 'replay' | 'log') {
   const validate = compact ? storedBoardReader() : checkStoredBoard
   const cleanLine = compact ? reuseLines(readLogEntry) : undefined
   return (saved: Archived, { rev, state }: ArchiveBase) => {
-    const json = canonical(positionRecord(rev, state, saved))
-    check(digest(json) === saved.hash, broken)
+    const chars = checkPosition(rev, state, saved, saved.hash, canonical)
     // Storage v3 requires both player bits (corp = 1, runner = 2).
     check((state.facts.audience & 3) === 3, broken)
     const raw = view(state.facts)
     check(raw, unavailable)
-    return { board: checkedBoard(raw, validate, cleanLine), chars: json.length }
+    return { board: checkedBoard(raw, validate, cleanLine), chars }
   }
 }
 

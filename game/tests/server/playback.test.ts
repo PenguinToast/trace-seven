@@ -10,7 +10,9 @@ import { applyBoard, type Board } from '../../engine/playbackDelta.ts'
 import { packBoard, playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { compactView, compactTape } from '../../engine/recordedMessages.ts'
 import { collectLog } from '../../logEvents.ts'
+import { playbackVersion } from '../../protocol.ts'
 import { adminReplay } from '../../server/adminPlayback.ts'
+import { handleArchiveCommand } from '../../server/archiveCommands.ts'
 import {
   archiveStep, encodePosition, expandArchive, readRecordings, readStored, storageVersion, verifyPosition, type ArchiveBase,
 } from '../../server/boardStorage.ts'
@@ -19,6 +21,7 @@ import { matchStore } from '../../server/matchStore.ts'
 import { seatView } from '../../server/model.ts'
 import { restorePosition, type Step } from '../../server/recording.ts'
 import { accountSchema, adminSchema, bugReportSchema, gameSchema } from '../../server/schema.ts'
+import { captureWorkerTrace } from '../../server/tracing.ts'
 import type { Frame } from '../../types.ts'
 import { originalPositionHash } from './savedPosition.ts'
 import { trackStepWrites } from './stepWrites.ts'
@@ -363,6 +366,18 @@ test('warm replicas advance from the head row alone and only fill gaps back to t
   assert.deepEqual(reads(), [turns + 12])
 })
 
+test('a seat replay reports scorecard work only when the negotiated format includes it', async t => {
+  const { db, store, game } = await fixture(t)
+  await store.move(game, 'corp', 'concede')
+  for (const [options, scorecard] of [[{ stats: true }, 0], [{ formatVersion: playbackVersion }, 0],
+    [{ formatVersion: playbackVersion, stats: true }, 1]] as const) {
+    const { result, trace } = await captureWorkerTrace(true, () => handleArchiveCommand(db, store, 'replay',
+      { match: game.id, perspective: 'corp', compression: 'gzip', ...options }, { owner: 'P', user: null }))
+    assert.equal(trace!.fields.scorecard, scorecard)
+    assert.equal('opponentClicks' in result.gzipReplay!, !!scorecard)
+  }
+})
+
 test('long logs and both replay formats carry the board across batches without rereading earlier frames', async t => {
   const { db, store, game } = await fixture(t)
   // A cold seek crosses 256 unprojected ancestors before the 64-position page.
@@ -379,7 +394,11 @@ test('long logs and both replay formats carry the board across batches without r
   const legacy = await matchStore(db).replay(game, 'corp', 'corp')
   assert.deepEqual(frameReads(), revisions)
   assert.equal(legacy.views.length, revisions.length)
-  const current = restorePlayback(await matchStore(db).playback(game, 'corp', 'corp'))
+  const playback = await captureWorkerTrace(true, () => matchStore(db).playback(game, 'corp', 'corp'))
+  const current = restorePlayback(playback.result)
+  const batches = playback.trace!.spans.filter(s => s.name === 'game.expand')
+  assert.equal(batches.reduce((sum, s) => sum + Number(s.fields.verified_steps), 0), current.views.length,
+    'timing-only decisions consume deltas without projecting a replay board')
   assert.deepEqual(frameReads(), revisions)
   const expected = collectLog(legacy.views)
   assert.deepEqual(collectLog(current.views), expected)
@@ -396,7 +415,9 @@ test('long logs and both replay formats carry the board across batches without r
   // In a resumed game an arbitrary number of silent steps can separate
   // the first visible entry from its opening. The context must not replay it.
   const fresh = matchStore(db)
-  const initial = await fresh.logPage(game, 'corp', through)
+  const { result: initial, trace } = await captureWorkerTrace(true, () => fresh.logPage(game, 'corp', through))
+  assert.deepEqual(trace!.spans.filter(s => s.name === 'game.expand').map(s => s.fields.verified_steps), [0, 65],
+    'only the recent page and its parent need verification, not the earlier deltas')
   assert.deepEqual(frameReads(), revisions.slice(0, through + 1))
   assert.deepEqual(await reader.logPage(game, 'corp', through), initial)
   assert.deepEqual(frameReads(), [], 'the transcript already checked the ribbon and its context')
