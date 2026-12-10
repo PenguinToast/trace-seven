@@ -442,5 +442,13 @@
       "Players and spectators can see how many clicks an action cost in the match log.",
       "In the deck workshop, catalog rows now show every printed subtype."
     ]
+  },
+  {
+    "id": "fewer-repeated-run-choices",
+    "title": "Fewer repeated choices",
+    "changes": [
+      "With Smart timing, interchangeable copies share a button when you can bypass ice or host a card from Archives. You can decline all copies for that encounter or card.",
+      "When you breach Archives with Smart timing, you can skip a hosting ability for all faceup discards. Other access effects still resolve."
+    ]
   }
 ]

@@ -155,6 +155,7 @@ export const programCards: Record<string, Definition> = {
   rezeki: turn(earn(1)),
   odore: { ...breaker('sentry', 2, 999, 3, 3), ...repeatableBreak('sentry', 0, threeVirtual) },
   afterimage: {
+    declineRest: { timing: 'encounter' },
     ai: { optional: { kind: 'bypass', cost: { credits: 2 } } },
     turnLimits: [turnLimit('Sentry bypass')],
     ...breaker('sentry', 1, 2, 0, 0),

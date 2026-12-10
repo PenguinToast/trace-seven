@@ -314,7 +314,7 @@ export function CardChooser({
               onClick={() => commit(draft.keys)}>
               {richText(translate(draft.labelMessage))}
             </button> : alternatives.map(a => (
-            <button data-action={a.key} key={a.key} disabled={disabled} onClick={() => choose(a)}>
+            <button data-action={a.key} data-skip={a.mode === 'skip-faceup' || undefined} key={a.key} disabled={disabled} onClick={() => choose(a)}>
               {richText(optionLabel(a))}
             </button>
           ))}

@@ -149,6 +149,80 @@ test('Leaving one card keeps hosting open. Skipping Cupellation covers the other
   assert.equal(g.runner.credits, money - 1)
 })
 
+test('Declining every Heliamphora for one card preserves the steal and offers every copy on the last card', () => {
+  const { g, r } = archives()
+  const hosts = [install(g, 'heliamphora'), install(g, 'heliamphora'), install(g, 'heliamphora')]
+  const agenda = add(g, 'offworld_office', 'discard')
+  const last = add(g, 'hedge_fund', 'discard')
+  let offers = 0
+  exercise(g.breach('archives'), d => {
+    if (d.options[0].pickPurpose === 'access') return idx(d, agenda)
+    if (d.options[0].trigger) {
+      const skip = d.options.findIndex(o => o.id === 'heliamphora' && o.mode === 'skip-card')
+      assert.equal(skip, hosts.length)
+      assert.equal(d.focus, ++offers === 1 ? agenda : last)
+      return d.focus === agenda ? skip : idx(d, hosts[1])
+    }
+    if (d.phase === 'access') return d.options.findIndex(o => o.access === 'steal')
+    assert.equal(d.focus, hosts[1])
+    return d.options.findIndex(o => o.answer === true)
+  })
+  assert.equal(offers, 2)
+  assert.equal(r.accessed, 1)
+  assert.equal(agenda.zone, 'scored')
+  assert.deepEqual(g.hosted(hosts[1]), [last])
+})
+
+test('Declining Heliamphora on faceup discards suppresses every copy without replacing any accesses', () => {
+  const { g, r } = archives()
+  const hosts = [install(g, 'heliamphora'), install(g, 'heliamphora')]
+  const agenda = add(g, 'offworld_office', 'discard')
+  const pile = Array.from({ length: 15 }, () => add(g, 'hedge_fund', 'discard'))
+  const decisions: string[] = []
+  exercise(g.breach('archives'), d => {
+    decisions.push(d.phase)
+    if (d.phase === 'access') {
+      assert.equal(d.focus, agenda)
+      return d.options.findIndex(o => o.access === 'steal')
+    }
+    const skips = d.options.filter(o => o.mode === 'skip-faceup')
+    assert.deepEqual(skips.map(o => o.accessSource), ['heliamphora'])
+    return d.options.indexOf(skips[0])
+  })
+  assert.deepEqual(decisions, ['choice', 'access'])
+  assert.equal(r.accessed, 16)
+  assert.equal(agenda.zone, 'scored')
+  assert.ok(hosts.every(h => h.marks.breach === undefined && !g.hosted(h).length))
+
+  // Next breach either copy can replace an access again. Only the actual
+  // accesses count, and the unused copy can still decline the rest.
+  exercise(g.breach('archives'), d => {
+    if (d.options[0].pickPurpose === 'access')
+      return pile[0].zone === 'discard' ? idx(d, pile[0]) : d.options.findIndex(o => o.mode === 'skip-faceup')
+    if (d.focus && hosts.includes(d.focus)) return d.options.findIndex(o => o.answer === true)
+    return 0
+  })
+  assert.equal(r.accessed, 30)
+  assert.deepEqual(hosts.flatMap(h => g.hosted(h)), [pile[0]])
+})
+
+test('Heliamphora can still replace access to a new faceup discard after declining the original pile', () => {
+  const { g, r } = archives()
+  const host = install(g, 'heliamphora')
+  const ice = live(g, 'lamplighter', 'archives')
+  add(g, 'hedge_fund', 'discard')
+  add(g, 'offworld_office', 'discard')
+  exercise(g.breach('archives'), d => {
+    if (d.options[0].pickPurpose === 'access') return d.options.findIndex(o => o.mode === 'skip-faceup')
+    if (d.phase === 'access') return d.options.findIndex(o => o.access === 'steal')
+    assert.equal(d.focus, host)
+    assert.equal(ice.zone, 'discard')
+    return d.options.findIndex(o => o.answer === true)
+  })
+  assert.deepEqual(g.hosted(host), [ice])
+  assert.equal(r.accessed, 2)
+})
+
 test('Skipping faceup hosting preserves the root, Mavirus, Heliamphora and a hidden card added during the breach', () => {
   const { g, r } = archives()
   const cup = install(g, 'cupellation')
@@ -164,7 +238,7 @@ test('Skipping faceup hosting preserves the root, Mavirus, Heliamphora and a hid
     if (d.options[0].pickPurpose === 'access') {
       if (!skipped) {
         skipped = true
-        return d.options.findIndex(o => o.mode === 'skip-faceup')
+        return d.options.findIndex(o => o.mode === 'skip-faceup' && o.accessSource === cup.id)
       }
       if (idx(d, root) >= 0) {
         assert.equal(d.options[idx(d, root)].id, undefined)
@@ -290,6 +364,28 @@ test('Charm Offensive can see a copy before The Basalt Spire takes it out of Arc
     assert.equal(copy.zone, 'hand')
     assert.equal(target.zone, seeFirst ? 'discard' : 'installed')
   }
+})
+
+test('Smart orders independent Archives effects but still records each Charm Offensive target', () => {
+  const g = fixture()
+  g.active = 'runner'
+  identity(g, 'bangun_when_disaster_strikes')
+  install(g, 'cupellation')
+  const first = live(g, 'palisade', 'hq')
+  const second = live(g, 'tithe', 'rd')
+  for (const id of ['palisade', 'tithe', 'mavirus', 'mavirus']) add(g, id, 'discard')
+  let orders = 0
+  exercise(g.play(add(g, 'charm_offensive')), d => {
+    if (d.options[0].pickPurpose === 'access') {
+      orders++
+      return d.options.findIndex(o => o.accessSource === 'cupellation')
+    }
+    if (idx(d, first) >= 0 && idx(d, second) >= 0) return idx(d, second)
+    return pass(d)
+  })
+  assert.equal(orders, 1)
+  assert.equal(first.zone, 'installed')
+  assert.equal(second.zone, 'discard')
 })
 
 test('Accessing Mavirus before trashing the root can protect Audrey’s new counter', () => {

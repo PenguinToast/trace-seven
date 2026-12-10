@@ -1,5 +1,13 @@
 import { cardAlias, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
+export type DeclineMode = 'skip-faceup' | 'skip-encounter' | 'skip-card'
+export function declineRestMessage(mode: DeclineMode, title: Message) {
+  if (mode === 'skip-card') return msg('Skip {0} for this card', title)
+  return mode === 'skip-faceup'
+    ? msg('Skip {0} on faceup discards this breach', title)
+    : msg('Skip {0} this encounter', title)
+}
+
 // These domains also define the engine's menu order. Only public choices
 // belong here. The private value used to resolve a decision stays on Option.
 export const iceKinds = [

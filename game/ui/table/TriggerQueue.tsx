@@ -8,6 +8,7 @@ import { richText } from '../shared.tsx'
 import { identityName } from '../cards/names.ts'
 import { TurnOrder } from './TurnOrder.tsx'
 import { orderDescription, triggerPlaces } from './Reaction.tsx'
+import { rigCopies, sourceDetails } from './choiceLabels.ts'
 import { useFaceArt } from './presentation.ts'
 
 export type TriggerEntry = { a: Action; face: Face; name: string; detail: string; place: string }
@@ -25,9 +26,10 @@ function groups(items: TriggerEntry[]) {
   return [...groups.values()].sort(([a], [b]) => a.name.localeCompare(b.name))
 }
 
-export function TriggerQueue({ board, actions, face, label }: {
+export function TriggerQueue({ board, actions, counts, face, label }: {
   board: BoardControls
   actions: Action[]
+  counts?: Map<Action, number>
   face: (a: Action) => Face
   label: (a: Action) => string
 }) {
@@ -37,19 +39,23 @@ export function TriggerQueue({ board, actions, face, label }: {
   const { v, pressed, select, control, preview } = board
   const [show, setShow] = useState(false)
   const sites = triggerPlaces(v)
+  const copies = v.actions.some(a => a.mode === 'skip-encounter' || a.mode === 'skip-card') ? rigCopies(v.rig) : undefined
   const entries = actions.map(a => {
     const f = face(a)
     const name = display(f)
     const site = sites.get(f.uid)
     const full = label(a)
-    const place = site ? translate(site) : full === name ? '' :
+    const count = counts?.get(a)
+    const copy = copies?.get(f.uid)
+    const place = count ? '' : copy ? ['#' + copy, sourceDetails(v, f, language)].filter(Boolean).join(' · ')
+      : site ? translate(site) : full === name ? '' :
       full.startsWith(name + ' · ') ? full.slice(name.length + 3) : full
     const amount = a.triggerIncome
     const held = amount && f.counters?.credit
     const detail = amount
       ? '+' + amount + '₡' + (held ? ' · ' + t('{0}₡ left', { 0: held - amount }) : '')
       : orderDescription(a, f, language)
-    return { a, face: f, name: identityName(name), detail, place }
+    return { a, face: f, name: identityName(name) + (count ? ' ×' + count : ''), detail, place }
   })
   function renderGroup(group: TriggerEntry[]) {
     const { name, a } = group[0]

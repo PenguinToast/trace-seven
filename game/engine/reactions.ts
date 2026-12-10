@@ -9,6 +9,7 @@ import { noteOccurrence } from './turnHistory.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import type { Match } from './match.ts'
 import { enforceMemory } from './memory.ts'
+import { declinedInArchives, declineRestOption } from './declineRest.ts'
 import { action, def } from './pieces.ts'
 import { isVisible, publicCard, type Viewer } from './projection.ts'
 import { central, other, sides, type Occurrence } from './state.ts'
@@ -129,6 +130,7 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
       const d = def(p)
       const effect = d.on?.[e]
       if (!effect || d.when?.[e]?.(g, p, t) === false) continue
+      if (e === 'beforeArchivesAccess' && t && declinedInArchives(g, p, t, e)) continue
       if (d.nonrecursiveTrigger === e && resolvingTrigger(g.resolving, p, e)) continue
       // "One or more" matches only once. Preserve the target of a trash
       // instruction even if it changes zones during subsequent reactions.
@@ -323,7 +325,9 @@ function explainOrder(g: Match, d: Decision, list: Pending[], grouped: boolean):
         option.triggerMessage = msg('Gain {0}₡.', hint.income)
       }
     }
-    const note = def(p.card).orderText?.[option.trigger!]
+    const rule = def(card)
+    const note = rule.orderText?.[p.trigger] ?? (g.run?.flags.reactionShortcuts &&
+      rule.declineRest?.timing === p.trigger ? rule.declineRest.hint : undefined)
     if (hint === 'unavailable') option.triggerMessage = msg('Can’t use this ability right now.')
     else if (note) option.triggerMessage = typeof note === 'function' ? note(g, p.card) : note
     else if (hint === 'dormant' || hint === 'noTargets' || hint === 'inert')
@@ -405,21 +409,52 @@ function* startReactions({ queue, ...window }: Matched): Flow {
   })
 }
 
+// A decline must have no other effect. Only opted-in printed abilities
+// at one occurrence can share an answer across copies.
+function declineSources({ event, batch }: Reactions, ready: Pending[]) {
+  if (batch || (event !== 'encounter' && event !== 'beforeArchivesAccess')) return
+  const target = ready[0].target
+  if (event === 'beforeArchivesAccess' && (target?.zone !== 'discard' || !target.faceup)) return
+  const seen = new Set<string>(), repeated = new Map<string, Piece>()
+  for (const { card, trigger, intrinsic } of ready) {
+    if (intrinsic || trigger !== event || def(card).declineRest?.timing !== event) continue
+    if (seen.has(card.id)) repeated.set(card.id, card)
+    seen.add(card.id)
+  }
+  if (repeated.size) return [...repeated.values()]
+}
+
 type ReactionOrder = { reactions: Reactions; ready?: Pending[] }
-function orderDecision({ reactions: { g, side, batch, turnOrder, list }, ready }: ReactionOrder): Decision {
+function orderDecision({ reactions, ready }: ReactionOrder): Decision {
+  const { g, side, event, batch, turnOrder, list } = reactions
   const offered = ready ?? list
   const decision = explainOrder(g, reactionMenu(side, offered), offered, batch)
+  const declines = g.run?.flags.reactionShortcuts && declineSources(reactions, offered)
+  if (declines) {
+    const mode = event === 'encounter' ? 'skip-encounter' : 'skip-card'
+    if (mode === 'skip-card') decision.focus = offered[0].target
+    for (const card of declines)
+      decision.options.push({ ...declineRestOption(card, mode), [sourcePiece]: card })
+  }
   if (turnOrder) decision.turnOrder = turnOrder
   return decision
 }
 
-const onOrder = reply(function* ({ reactions, ready }: ReactionOrder, index: number): Flow {
+const onOrder = reply(function* ({ reactions, ready }: ReactionOrder, { decision, index }: { decision: Decision; index: number }): Flow {
+  const chosen = decision.options[index]
+  if (reactions.g.run) delete reactions.g.run.flags.reactionShortcuts
+  if (chosen.mode === 'skip-encounter' || chosen.mode === 'skip-card') {
+    // Drop just this title's matched copies in this window. A later
+    // encounter or access (even of the same card) starts a fresh queue.
+    reactions.list = reactions.list.filter(p => p.intrinsic || p.trigger !== reactions.event || p.card.id !== chosen.id)
+    return yield* nextReaction(reactions)
+  }
   const selected = ready ? reactions.list.indexOf(ready[index]) : index
   if (selected < 0) throw Error('Missing matched ability')
   return yield* takeReaction(reactions, selected)
 })
 
-const chooseOrder = domainQuestion({ choose: 'trigger-order' }, orderDecision, onOrder)
+const chooseOrder = domainQuestion({ choose: 'trigger-order' }, orderDecision, onOrder, true)
 
 function* nextReaction(reactions: Reactions): Flow {
   const { g, event, changed } = reactions
@@ -452,7 +487,11 @@ function* nextReaction(reactions: Reactions): Flow {
       if (pick !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[pick]))
     }
     reactions.ordered = true
-    const order = { reactions, ready: ready.length > 1 && ready.length < list.length ? ready : undefined }
+    const order: ReactionOrder = { reactions, ready: ready.length > 1 && ready.length < list.length ? ready : undefined }
+    // As with Archives, remember whether this offer included shortcuts.
+    // The existing saved list identifies the copies, even after a restart.
+    if (g.run && !g.manualTiming(side) && declineSources(reactions, ready))
+      g.run.flags.reactionShortcuts = 1
     if (reactions.learnOrder)
       reactions.turnOrder ??= new TurnOrder(g.turnOrders ??= new Map(), side + '/' + g.active, orderDecision(order).options)
     return yield* chooseOrder(order)

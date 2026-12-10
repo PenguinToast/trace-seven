@@ -8,6 +8,7 @@ import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
 import { def, modifierSources } from './pieces.ts'
 import { isVisible } from './projection.ts'
+import { declinedInArchives, declineRestOption } from './declineRest.ts'
 
 export type BreachStep = {
   breach: Breach
@@ -31,11 +32,10 @@ function archivesObservers(g: Match) {
   })
 }
 
-// Like exclusions from an installation, a decline belongs to one breach, even
-// if the same run reaches Archives again. A new copy or hidden access is fresh.
-function declinedInArchives(g: Match, tool: Piece, p: Piece) {
-  return p.zone === 'discard' && p.faceup && !!g.flags['breach:archives'] &&
-    g.run?.flags['decline:' + tool.id + ':' + p.uid] === g.flags['breach:archives']
+function beforeArchivesAccess(g: Match, tool: Piece, p: Piece) {
+  const d = def(tool)
+  return d.on?.beforeArchivesAccess && !declinedInArchives(g, tool, p, 'beforeArchivesAccess') &&
+    d.when?.beforeArchivesAccess?.(g, tool, p) !== false
 }
 
 function optionalArchivesAbility(g: Match, tool: Piece, p: Piece) {
@@ -43,11 +43,11 @@ function optionalArchivesAbility(g: Match, tool: Piece, p: Piece) {
   return d.nonTrashAccess && !declinedInArchives(g, tool, p) && d.accessAbilities?.(g, tool, p).some(o => o.exec)
 }
 
-function observedAccess(g: Match, p: Piece, observers: Piece[]) {
+function observedAccess(g: Match, p: Piece, observers: Piece[], ignoreRecords = false) {
   return observers.some(t => {
     const d = def(t)
-    return (d.on?.beforeArchivesAccess && d.when?.beforeArchivesAccess?.(g, t, p) !== false) ||
-      (d.on?.access && d.when?.access?.(g, t, p) !== false) ||
+    return beforeArchivesAccess(g, t, p) ||
+      (d.on?.access && !(ignoreRecords && d.recordsAccess) && d.when?.access?.(g, t, p) !== false) ||
       optionalArchivesAbility(g, t, p)
   })
 }
@@ -61,11 +61,14 @@ function needsAccessOrder(g: Match, p: Piece, observers: Piece[]) {
   return g.run?.freeStealTitles?.has(p.id) || stealOptions(g, p, []).some(o => o.exec)
 }
 
-// A dormant effect still needs its normal access. It is safe to choose a
-// first card only when none of the remaining choices can enable another.
-function dormantAccess(g: Match, p: Piece) {
+// Run each access normally for dormant effects and observers that record
+// titles. Auto-order only if no remaining access can change another.
+function independentAccess(g: Match, p: Piece, observers: Piece[]) {
   if (p.zone !== 'discard' || !p.faceup || p.card.type === 'agenda') return false
-  const hint = accessAbility(g, p)?.order
+  if (observedAccess(g, p, observers, true)) return false
+  const effect = accessAbility(g, p)
+  if (!effect) return true
+  const hint = effect.order
   return (typeof hint === 'function' ? hint(g, p, p) : hint) === 'dormant'
 }
 
@@ -130,13 +133,16 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   if (server === 'archives') {
     const smart = !excluded && !individualOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
     const observers = smart ? archivesObservers(g) : []
-    shortcuts = observers.some(t => def(t).skipFaceupDiscards)
+    shortcuts = observers.some(t => {
+      const timing = def(t).declineRest?.timing
+      return timing === 'access' || timing === 'beforeArchivesAccess'
+    })
     for (const p of g.corp.discard) {
       if (!newCard(p)) continue
       if (excluded ? excluded.has(p.uid) : smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
       else visible.push(p)
     }
-    independent = smart && !observers.length && visible.length > 1 && visible.every(p => dormantAccess(g, p))
+    independent = smart && visible.length > 1 && visible.every(p => independentAccess(g, p, observers))
   }
   if (!excluded && individualOrder && visible.length && !limited && !r.flags.accessLimit && !g.manualWindows.runner &&
       visible.every(p => p.faceup && p.zone === 'discard' && p.card.type !== 'agenda' && !def(p).access) &&
@@ -177,7 +183,7 @@ function* nextAccess(breach: Breach): Flow {
       // not reapply timing policy or copy either central pile into the save.
       const pending = { breach, automatic: automatic.length ? automatic.map(p => p.uid) : undefined }
       // Older pending orders keep their exact offer and keys on recovery.
-      if (order.shortcuts) r.flags.archivesShortcuts = 1
+      if (order.shortcuts) r.flags.archivesShortcuts = 2
       return yield* chooseOrder(pending)
     }
     return yield* takeAccess(order, 0)
@@ -233,19 +239,22 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
       ...labeled(msg(server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')),
       [choiceValue]: 'central/' + server,
     })
-  if (server === 'archives' && g.run!.flags.archivesShortcuts) {
+  const shortcuts = g.run!.flags.archivesShortcuts
+  if (server === 'archives' && shortcuts) {
     const discards = visible.filter(p => p.zone === 'discard' && p.faceup)
     const offered = new Set<string>()
     for (const t of g.activeCards('runner')) {
-      if (!def(t).skipFaceupDiscards || offered.has(t.id)) continue
+      if (offered.has(t.id)) continue
+      const timing = def(t).declineRest?.timing
+      // Earlier saved menus could decline access abilities but not replacements.
+      const canUse = timing === 'access' ? optionalArchivesAbility
+        : timing === 'beforeArchivesAccess' && shortcuts >= 2 ? beforeArchivesAccess : undefined
+      if (!canUse) continue
       let eligible = 0
-      for (const p of discards) if (optionalArchivesAbility(g, t, p) && ++eligible === 2) break
+      for (const p of discards) if (canUse(g, t, p) && ++eligible === 2) break
       if (eligible < 2) continue
       offered.add(t.id)
-      options.push({
-        kind: 'choice', mode: 'skip-faceup', accessSource: t.id, [choiceValue]: 'skip-faceup/' + t.id,
-        ...labeled(msg('Skip {0} on faceup discards this breach', cardName(t))),
-      })
+      options.push(declineRestOption(t, 'skip-faceup'))
     }
   }
   return {

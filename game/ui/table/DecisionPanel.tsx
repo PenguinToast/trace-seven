@@ -21,6 +21,7 @@ import { HostButton, hostedStatus } from './HostedCards.tsx'
 import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
 import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
 import { TriggerQueue } from './TriggerQueue.tsx'
+import { sourceChoices } from './duplicateGroups.ts'
 import { IdentitySignature } from './IdentitySignature.tsx'
 import { ChoiceOffer } from './ChoiceOffer.tsx'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
@@ -188,11 +189,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const lessonSource = instruction && !guide?.back && focus && !access && !cascadeFocus && reading?.card !== focus.id
   const effects = !guide && !chosen ? v.effectChoices : undefined
   const ordering = list.some(a => !!a.trigger)
-  const queue = ordering && !chosen && !guide && list.length >= (v.reaction?.order ? 2 : 3) &&
-    list.every(a => a.id && a.card && a.trigger) && new Set(list.map(a => a.card)).size === list.length
+  const pending = ordering ? list.filter(a => a.trigger) : list
+  const { shown, counts } = sourceChoices(list, !chosen && !guide && !advice ? v.interchangeable : undefined)
+  const queue = ordering && !chosen && !guide && list.length >= (v.reaction?.order || counts?.size ? 2 : 3) &&
+    pending.every(a => a.id && a.card) && new Set(pending.map(a => a.card)).size === pending.length
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
-  const labels = commandLabels(v, list, chosen, controls.board.editInstall, language)
+  const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language)
   const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined
@@ -225,6 +228,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const { label, spoken } = override ? { label: t(override), spoken: t(override) } : labels(a)
     const tool = a.accessSource && cards[a.accessSource]
     const route = accessCommand(a, reveal, label, v.actions.length === 1, language)
+    if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
     const row = effects?.rows.find(r => r.mode === a.mode)
     const left = incoming && a.pickPurpose === 'preventDamage' && typeof a.mode === 'number'
       ? incoming.amount - a.mode : undefined
@@ -254,6 +258,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {...control(a)}
         {...keyboard.button(fires ? 'fire' : controls.board.runKey(a) ?? actionShortcut(a))}
         data-kind={a.kind}
+        data-skip={a.mode === 'skip-encounter' || a.mode === 'skip-card' || undefined}
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
         title={hint}
@@ -371,7 +376,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                     {t(opportunity?.heading || 'Your chance to act')}
                   </Readout>
                 : ordering
-                ? t(orderHeading(list))
+                ? t(orderHeading(pending))
                 : effects
                 ? <EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} />
                 : snap.independent || b.runId === 'lessons'
@@ -464,7 +469,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 : instruction
                 ? <span>{prose(instruction.title, true)}</span>
                 : ordering
-                ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={list.length}>{list.length} {t('pending')}</small></span> : t('Choose what resolves next')
+                ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={pending.length}>{pending.length} {t('pending')}</small></span> : t('Choose what resolves next')
                 : picks?.prompt
                 ? <LessonContent references={references} source={english(picks.prompt)}>{language.parts(picks.prompt)}</LessonContent>
                 : v.prompt
@@ -589,8 +594,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               <Glyph name="launch" />
             </button>
           )}
-          {queue ? <TriggerQueue board={controls.board} actions={list} face={actionFace} label={a => labels(a).label} /> :
-          !funding && effectSlots(effects, draft?.keys.length ? list.filter(a => a.mode !== 'decline') : list).map((a) =>
+          {queue ? <>
+            <TriggerQueue board={controls.board} actions={shown.filter(a => a.trigger)} counts={counts} face={actionFace} label={a => labels(a).label} />
+            {list.filter(a => !a.trigger).map(btn)}
+          </> :
+          !funding && effectSlots(effects, draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown).map((a) =>
             'taken' in a ? <ResolvedEffect key={a.mode} row={a} /> :
             (a.kind === 'select' || a.trigger) && a.id && !chosen ? (
               <div className="candidate" key={a.key}>

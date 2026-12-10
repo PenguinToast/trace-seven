@@ -574,6 +574,8 @@ export type View = {
   rig: Face[]
   servers: Server[]
   actions: Action[]
+  // Acting seat only. Each copy keeps its own action key and board target.
+  interchangeable?: string[][]
   // Only the waiting seat sees these. An empty list still permits a bluff.
   responses?: Action[]
   responding?: Side

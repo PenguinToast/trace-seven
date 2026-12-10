@@ -95,6 +95,7 @@
 .table .triggerGroup .candidate > button { padding: 5px 6px; }
 .table .triggerCopies .candidate > button { padding-inline: 3px; }
 .triggerCopies .reactionOption strong { color: inherit; font-weight: 500; }
+.table .commands > button[data-skip] { justify-content: center; text-align: center; text-wrap: balance; }
 .reactionPath summary { cursor: pointer; }
 .reactionPath details > div { margin-top: 3px; }
 

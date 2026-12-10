@@ -64,7 +64,7 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
-import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
+import { accessAudience, boardView, decisionView, interchangeableRig, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { accessOrigin, prevented, def, printed, sub, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
@@ -2980,7 +2980,7 @@ export class Match implements Game {
         decision.actions[index].passOnApproach = true
       }
     }
-    return {
+    const view: View = {
       side,
       ...(turnPasses?.length && { turnPasses }),
       ...(responses && { responses: responses.map(o => publicAction(this, o, this.responseKey(side, o))) }),
@@ -3041,6 +3041,11 @@ export class Match implements Game {
         { accessing: this.accessing.access }),
       ...decision,
     }
+    if (viewer === 'runner' && d.side === viewer && !this.objective && !this.mission && !this.heist) {
+      const groups = interchangeableRig(this, d, view)
+      if (groups) view.interchangeable = groups
+    }
+    return view
   }
   frame(offerResponses = true): Frame {
     return {

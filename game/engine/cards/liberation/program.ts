@@ -104,6 +104,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   curupira: {
+    declineRest: { timing: 'encounter' },
     ai: { optional: { kind: 'bypass', cost: 'power' } },
     chargeBefore: (g, p, window) => window === 'approach-ice' && p.counters.power === 2 &&
       !!g.run?.ice && g.subtype(g.run.ice, 'barrier'),
@@ -123,6 +124,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   laser_pointer: {
+    declineRest: { timing: 'encounter' },
     ai: { optional: { kind: 'bypass', cost: 'trash' } },
     when: { encounter: (g, p, t) => is(t, 'ap') || is(t, 'destroyer') || is(t, 'observer') },
     on: {
@@ -193,16 +195,16 @@ export const programCards: Record<string, Definition> = {
     3,
   ),
   heliamphora: {
+    declineRest: { timing: 'beforeArchivesAccess', hint: msg('Host this card instead of accessing it.') },
     ai: { onPurge: heliamphora },
     when: {
       beforeArchivesAccess: (g, p, t) =>
         !!t && p.marks.breach !== g.serial * 10000 + g.flags['breach:archives'],
     },
     on: {
-      beforeArchivesAccess: function* (g, p, t) {
-        if (t?.zone !== 'discard') return
-        return yield* heliamphoraHostConfirm({ g, p, t })
-      },
+      beforeArchivesAccess: optionalWhen((_g, _p, t) => t?.zone === 'discard', function* (g, p, t) {
+        return yield* heliamphoraHostConfirm({ g, p, t: t! })
+      }),
       purge: function* (g, p) {
         const hand = g.corp.hand.slice(),
           chosen: Piece[] = []
@@ -216,7 +218,7 @@ export const programCards: Record<string, Definition> = {
     accessBonus: (g, p, { server }) =>
       server === 'hq' && g.hosted(p).length ? cupellationAccess : 0,
     nonTrashAccess: true,
-    skipFaceupDiscards: true,
+    declineRest: { timing: 'access' },
     accessAbilities: (g, p, t) =>
       !is(t, 'agenda') && money(g, p) > 0 && !g.hosted(p).length
         ? [
@@ -240,6 +242,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   malandragem: {
+    declineRest: { timing: 'encounter' },
     ai: { bypassIce },
     turnLimits: [turnLimit('Power counter bypass')],
     install: place(2),
@@ -259,6 +262,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   physarum_entangler: {
+    declineRest: { timing: 'encounter' },
     ai: { optional: { kind: 'bypass', cost: 'perSub' }, onPurge: { trashBypass: true } },
     hostIce: true,
     needsEncounterCredits: (g, p, ice) =>

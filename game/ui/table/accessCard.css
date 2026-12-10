@@ -99,6 +99,8 @@
   grid-column: 1 / -1;
 }
 .task[data-accessing] .accessRoute {
+  min-width: 0;
+  overflow-wrap: anywhere;
   font: 15px/1.12 cond;
 }
 .task[data-accessing] .accessRoute b {
