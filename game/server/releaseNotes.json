@@ -406,5 +406,12 @@
       "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.",
       "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make."
     ]
+  },
+  {
+    "id": "clear-payment-split",
+    "title": "Split a payment from scratch",
+    "changes": [
+      "In the payment panel, choose Clear to start from zero and set each source’s amount independently."
+    ]
   }
 ]

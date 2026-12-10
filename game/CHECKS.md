@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Clearing a payment · December 10, 2026
+
+The Afterimage install and a five-source Winchester trace passed across all 68 emulated layouts in Chromium and WebKit. Checked Clear, typing, step buttons, board taps, inspection and hover. Pay stayed disabled until the cost was covered. Lowering a completed amount reopened the balance. Suggested restored automatic adjustments. Older offers and previously committed amounts still worked. Checked English and all 12 translations at 320×568 and 568×320. A separate 123-credit example in both browsers and all languages fit at four sizes without breaking words.
+
+These walkthroughs used recreated positions and simulated submissions. The [payment sequences](tests/audit/paymentSequences.mjs) also applied a cleared Corp payment to the engine at 390×844, 568×320 and 1440×900. All 2,732 tests, language and release history checks and the build passed. Verified the new bundles on port 4310. Physical devices and screen readers remain untested.
+
 ## Runner payments, quick breaks and hosted cards · December 10, 2026
 
 Two English table walkthroughs passed all 68 emulated layouts in Chromium and WebKit. With a freshly installed Euler, checked **Break all** for 1 credit to boost and 0 to break, a free break after boosting, and two selected subroutines for free. Checked the prices and actions for Odore, Penrose and Utae. Played Privileged Access from Bling through both the decision panel and the hosted card, and installed Botulus from Bling onto the chosen ice.

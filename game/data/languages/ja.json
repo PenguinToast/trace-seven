@@ -10949,5 +10949,7 @@
   "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "ラン中の自動支払いでは、できるだけステルスクレジットを温存します。支払い元によって結果が変わる場合は、自分で選べます。",
   "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "支払い元ごとに金額を調整できます。強調表示されたカードをタップすると、そのカードから支払う額が1クレジット増えます。「払う」でまとめて確定します。",
   "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "「すべてブレイク」でも、選んだサブルーチンだけをブレイクする場合でも、アイスブレイカーに繰り返し使える低コストの能力があれば、そちらを使うようになりました。",
-  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "《きらびやかな装飾》に搭載したカードをプレイまたはインストールする際、途中で選択を求められてもゲームが止まらなくなりました。"
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "《きらびやかな装飾》に搭載したカードをプレイまたはインストールする際、途中で選択を求められてもゲームが止まらなくなりました。",
+  "Split a payment from scratch": "支払いの配分をゼロから決める",
+  "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "支払い画面で「クリア」を選ぶと、ゼロから支払い元ごとに金額を個別に設定できます。"
 }

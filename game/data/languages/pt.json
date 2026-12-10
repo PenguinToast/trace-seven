@@ -10932,5 +10932,7 @@
   "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Durante os corres, o pagamento automático poupa créditos de furtividade sempre que possível. Quando a fonte dos créditos importa, o jogo pede que você a escolha.",
   "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Ao dividir um pagamento, ajuste cada valor ou toque em uma carta destacada para usar mais um crédito dela. Confirme o pagamento inteiro com “Pagar”.",
   "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Tanto ao usar “Quebrar todas” quanto ao quebrar as sub-rotinas escolhidas, o quebra-gelo agora usa a habilidade repetível mais barata quando disponível.",
-  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Ao jogar ou instalar uma carta hospedada em Bling, a partida não trava mais se você precisar fazer outra escolha."
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Ao jogar ou instalar uma carta hospedada em Bling, a partida não trava mais se você precisar fazer outra escolha.",
+  "Split a payment from scratch": "Divida um pagamento do zero",
+  "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "No painel de pagamento, selecione “Limpar” para começar do zero e definir separadamente quanto gastar de cada fonte."
 }

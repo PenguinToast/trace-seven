@@ -10968,5 +10968,7 @@
   "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "潜袭期间，自动支付会尽量保留隐匿信用点。信用点来源会影响结果时，游戏会让你选择来源。",
   "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "分配支付金额时，你可以调整各来源的金额，也可以点按高亮的卡牌，让该牌多支付1信用点。点按“支付”即可一次确认。",
   "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "无论使用“全部破解”还是只破解选中的子进程，只要破解器有费用更低且可重复使用的能力，游戏就会优先使用它。",
-  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "打出或安装附载于《炫灵》的卡牌时，即使中途需要再次选择，游戏也不会再卡住。"
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "打出或安装附载于《炫灵》的卡牌时，即使中途需要再次选择，游戏也不会再卡住。",
+  "Split a payment from scratch": "从零开始分配支付金额",
+  "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "在支付面板中选择“清空”，就能从零开始，单独设置每个来源的支付金额。"
 }

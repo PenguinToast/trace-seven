@@ -2,6 +2,7 @@
 .desk .task:has(> .fundingPanel) { max-height: none; scroll-padding-block-end: 48px; }
 .fundingPanel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; text-align: left; font: 1rem/1.2 cond; overflow-wrap: anywhere; hyphens: none; }
 .fundingPanel header { display: flex; gap: 8px; align-items: center; justify-content: space-between; font-size: 1.15rem; }
+.fundingCount { margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .table .fundingPanel .compactLog { margin: 0; padding: 0; }
 .fundingHints:empty { display: none; }
 .fundingHints, .fundingLabel > span, .fundingBonus { color: var(--dim); font-size: .94rem; }
@@ -21,11 +22,20 @@
 .table .fundingStep input[aria-invalid] { outline: 1px solid #ffda86; }
 .fundingRow[data-spent] input { color: var(--c); }
 .fundingFooter {
-  display: grid; grid-template-columns: 1fr 1.3fr; align-items: center; gap: 4px;
+  display: grid; grid-template-columns: minmax(max-content, .8fr) minmax(max-content, 1fr) minmax(min-content, 1.25fr); gap: 4px;
+  container-type: inline-size;
   position: sticky; bottom: 0; z-index: 1; background: #101f2c; box-shadow: 0 0 0 4px #101f2c;
 }
-.fundingFooter > span { color: var(--dim); text-align: center; }
-.table .fundingFooter button { min-width: 0; min-height: 42px; font: 1.08rem/1.12 cond; padding: 4px; }
+.table .fundingFooter button { min-width: 0; min-height: 42px; font: min(1rem, 6.7cqi)/1.1 cond; padding: 4px 2px; overflow-wrap: normal; }
+.table .fundingFooter button.primary { font-size: min(1.08rem, 6.7cqi); }
+@container (max-width: 275px) {
+  .table .fundingFooter button.primary { text-transform: none; letter-spacing: normal; }
+}
+.table .fundingFooter button[data-incomplete] {
+  position: relative; background: #213646; color: var(--dim); opacity: 1; letter-spacing: normal;
+  text-transform: none; clip-path: none; padding-block-end: 6px; border: 0;
+}
+.fundingFooter [data-incomplete] i { position: absolute; bottom: 0; left: 0; height: 3px; background: var(--c); }
 .fundingFooter > :only-child { grid-column: 1 / -1; }
 @media (max-width: 700px) {
   .fundingRow { padding-block: 2px; }

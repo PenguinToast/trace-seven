@@ -10910,5 +10910,7 @@
   "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Automatische Zahlungen sparen bei Runs nach Möglichkeit Heimlichkeit-Credits. Wenn es auf die Quelle der Credits ankommt, fragt dich das Spiel.",
   "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Beim Aufteilen einer Zahlung kannst du jeden Betrag anpassen oder eine hervorgehobene Karte antippen, um einen weiteren Credit von ihr zu nehmen. Bestätige die gesamte Zahlung mit „Zahlen“.",
   "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Bei „Alle ausschalten“ und beim Ausschalten ausgewählter Subroutinen nutzt dein ICE-Brecher jetzt die günstigere wiederholbare Fähigkeit, sofern sie verfügbar ist.",
-  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Wenn du eine auf Klunker gehostete Karte spielst oder installierst, bleibt das Spiel bei einer weiteren Entscheidung nicht mehr hängen."
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Wenn du eine auf Klunker gehostete Karte spielst oder installierst, bleibt das Spiel bei einer weiteren Entscheidung nicht mehr hängen.",
+  "Split a payment from scratch": "Eine Zahlung neu aufteilen",
+  "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "Wähle im Zahlungsfenster „Löschen“, um bei null anzufangen und den Betrag für jede Quelle einzeln festzulegen."
 }

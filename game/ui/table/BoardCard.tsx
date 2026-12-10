@@ -221,7 +221,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           <small data-host-state={f.hostedState}>{hostCaption}</small>
         </span>}
         {pay && <span className="cardChip activation" aria-hidden="true">
-          {richText(pay.amount + '₡')} {pay.full ? <Glyph name="check" /> : '+'}
+          {richText(pay.amount + '₡')} {pay.full ? pay.amount > 0 && <Glyph name="check" /> : '+'}
         </span>}
         {!pay && intent?.badgeMessage && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>

@@ -10915,5 +10915,7 @@
   "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Durant les incursions, el pagament automàtic reserva els crèdits de sigil sempre que pot. Si la font dels crèdits importa, el joc et demana que la triïs.",
   "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Quan reparteixis un pagament, ajusta cada import o toca una carta ressaltada per aportar un crèdit més d’aquella carta. Confirma tot el pagament amb «Paga».",
   "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Tant amb «Trenca-les totes» com quan tries les subrutines, el joc fa servir l’habilitat repetible més barata del trencagels si està disponible.",
-  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Quan jugues o instal·les una carta allotjada a Quincalla de luxe, la partida ja no es bloqueja si has de fer una altra tria."
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Quan jugues o instal·les una carta allotjada a Quincalla de luxe, la partida ja no es bloqueja si has de fer una altra tria.",
+  "Split a payment from scratch": "Reparteix un pagament des de zero",
+  "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "Al tauler de pagament, tria «Esborra» per començar de zero i decidir per separat quant gastar de cada font."
 }

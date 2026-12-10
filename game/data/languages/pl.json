@@ -10934,5 +10934,7 @@
   "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Podczas włamu gra w miarę możliwości oszczędza kredyty z niewykrywalnych kart przy automatycznych płatnościach. Gdy źródło kredytów ma znaczenie, prosi cię o wybór.",
   "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Dzieląc płatność, zmień poszczególne kwoty lub dotknij podświetlonej karty, by wydać z niej o jeden kredyt więcej. Potwierdź całość przyciskiem „Zapłać”.",
   "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Przy użyciu „Złam wszystkie” lub łamaniu wybranych poleceń lodołamacz korzysta teraz z tańszej powtarzalnej zdolności, jeśli jest dostępna.",
-  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Gdy zagrywasz lub instalujesz kartę umieszczoną na karcie „Błyskotki”, gra nie zatrzymuje się już, jeśli musisz dokonać kolejnego wyboru."
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Gdy zagrywasz lub instalujesz kartę umieszczoną na karcie „Błyskotki”, gra nie zatrzymuje się już, jeśli musisz dokonać kolejnego wyboru.",
+  "Split a payment from scratch": "Podziel płatność od zera",
+  "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "W panelu płatności wybierz „Wyczyść”, aby zacząć od zera i osobno ustalić kwotę dla każdego źródła."
 }
