@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Reading cards during a pending choice · December 9, 2026
+
+Used sample games on all 68 emulated layouts above. Opened an unrelated card while paying Audrey v2 from the grip, answering Strike Fund or installing a Connection with Sebastião. The decision stayed in place. Paid from the board, answered Yes and No, installed and declined with one or several eligible cards, and checked Quick Play on and off. Also opened full card details, dismissed the reader, rotated ordinary touch layouts and checked keyboard focus. Heap selections and R&D order survived inspecting a card from **View board**.
+
+Rotated English and the 12 translations through the layouts. Rechecked the install labels in every language at 320×568 and 667×320 with landscape safe areas. Short screens can require scrolling the reader or decision panel. A rapid second tap at the same spot can be ignored by the existing double-tap guard. A fresh tap paid once. Physical devices and screen readers remain untested.
+
+All 2,571 gameplay tests, the build, release history and language checks passed. Ran all nine guided lessons and the browser choice sequences at 390×844, 568×320 and 1440×900.
+
 ## Stack searches with no legal install · December 9, 2026
 
 In private multiplayer games on all 68 emulated layouts above, the Runner used Self-modifying Code before the Corp’s mandatory draw with no programs left in the stack. Verified the 2₡ payment, trash and private message. The Corp had no actions until the Runner chose **Shuffle only**. Checked the shuffle event and subsequent rez offer, rotation on ordinary touch layouts, keyboard, mouse, touch, safe areas and both hinge orientations.

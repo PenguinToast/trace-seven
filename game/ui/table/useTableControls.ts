@@ -57,7 +57,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const language = useLanguage()
   const tip = tutorial && command && !instruction && coaching ? coach(v, language.t) : undefined
-  const [chosen, setChosen] = useState<Face>(),
+  const [selected, setSelected] = useState<Face>(),
     [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),
     [popup, open] = useState(''),
@@ -97,6 +97,11 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     return prompt && { ...prompt, coachingDeck, required: instruction?.keep }
   }, [allActions, instruction, v, coachingDeck])
   const actions = useMemo(() => discard ? allActions.filter(a => !a.discardCount) : allActions, [allActions, discard])
+  // Reading a card with no answer on it mustn't filter the pending menu.
+  // Inspecting an eligible copy still shows its own actions.
+  const reading = selected && live && v.decision === side && v.phase === 'choice' && !discard &&
+    !actions.some(a => a.card === selected.uid) ? selected : undefined
+  const chosen = reading ? undefined : selected
   const menu = useMemo(() => board(v, actions, chosen, !!instruction), [v, actions, chosen, !!instruction])
   const lockdown = useMemo(() => activeLockdown(v), [v])
   const links = useMemo(() => choiceLinks(v, language, lockdown?.face), [v, language, lockdown])
@@ -142,18 +147,19 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const cancel = () => {
     setReturnZone(undefined)
     breaks.clear()
-    setChosen(undefined)
+    setSelected(undefined)
+    if (popup === 'readCard') open('')
     setMore(false)
     setAdvice(undefined)
   }
   const back = () => {
     if (chosen && !returnZone && menu.targets.size && v[side].hand.includes(chosen)) {
       returnToHand.current = chosen
-    } else if (keyboardMove.current && chosen) {
-      const s = sides.find((s) => v[s].discard.includes(chosen))
+    } else if (keyboardMove.current && selected) {
+      const s = sides.find((s) => v[s].discard.includes(selected))
       const origin = s
         ? discardButton(s)
-        : document.querySelector<HTMLElement>('.table [data-uid="' + CSS.escape(chosen.uid) + '"]')
+        : document.querySelector<HTMLElement>('.table [data-uid="' + CSS.escape(selected.uid) + '"]')
       origin?.focus()
     }
     cancel()
@@ -213,7 +219,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     cancel()
     if (zone) setReturnZone(zone)
     if (breaks.sources.some(a => a.card === f.uid)) breaks.pick(breaks.picked)
-    setChosen(f)
+    setSelected(f)
   }
   const onMove = !snap.spectator && v.decision === side
   const covered = !!result && !review
@@ -338,7 +344,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     const routes = chosen ? board(v, actions) : menu
     const face = routes.cards.get(result.action)
     const direct = document.querySelector('.arena .face[data-action="' + CSS.escape(result.action.key) + '"]')
-    if (face && !direct) setChosen(face)
+    if (face && !direct) setSelected(face)
     if (routes.extra.includes(result.action)) setMore(true)
     setAdvice(result)
   }
@@ -378,6 +384,15 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     if (keyboardMove.current && (chosen || suggested || choosingSite || attention?.kind === 'select'))
       next.focus({ preventScroll: true })
   }, [b.revision, chosen, advice, zone, quick, picking])
+  useLayoutEffect(() => {
+    if (!reading) return
+    // The reader shortens the mat. Keep a highlighted answer in reach,
+    // or the inspected card itself when the answers are in the panel.
+    const target = attention && isCardPick(attention) && attention.card
+    const face = (uid: string) => document.querySelector<HTMLElement>('.arena .face[data-uid="' + CSS.escape(uid) + '"]')
+    const button = (target && face(target)) || face(reading.uid)
+    if (button) reveal(button, true)
+  }, [reading])
   const eligible = zone?.discard && menu.piles[zone.discard]
   useEffect(() => {
     if (eligible?.size) {
@@ -398,7 +413,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     board: {
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
-      v, actions, responses, menu, chosen, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
+      v, actions, responses, menu, chosen, reading, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
       guide, taught, guidedPile, control, runKey, siteRow,
       pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
