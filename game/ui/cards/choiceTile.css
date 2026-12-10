@@ -1,3 +1,4 @@
+.choiceTile, .slipCard { --choice-radius: 4px; }
 .choiceTile {
   position: relative;
   min-width: 0;
@@ -23,7 +24,7 @@
   overflow: hidden;
   background: #102430;
   border: 1px solid #476377;
-  border-radius: 7px;
+  border-radius: var(--choice-radius);
   text-align: center;
 }
 .choiceArt {
@@ -84,7 +85,7 @@
   color: #091a21;
   background: var(--choice-tone);
   box-shadow: 1px 1px 4px #0005;
-  border-radius: 0 0 7px 0;
+  border-radius: 0 0 var(--choice-radius) 0;
   font: 1rem/1.05 cond;
 }
 .pickTile .choiceFace[data-keycap]:has(.choiceMark)::before { display: none; }
@@ -112,7 +113,7 @@
   min-height: 0;
   padding: 0;
   border: none;
-  border-radius: 0 6px 0 9px;
+  border-radius: 0 calc(var(--choice-radius) - 1px) 0 var(--choice-radius);
   color: #d4e8f4;
   background: #081520ed;
 }

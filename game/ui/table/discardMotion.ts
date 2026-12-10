@@ -99,8 +99,8 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
       const left = Math.max(0, bounds.left - box.left)
       const right = Math.max(0, box.right - bounds.right)
       fx(el, [
-        { clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round 7px)` },
-        { clipPath: 'inset(-12px round 7px)' },
+        { clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round var(--choice-radius))` },
+        { clipPath: 'inset(-12px round var(--choice-radius))' },
       ], 103, delay)
       if (cell.crop) fx(image, [{ transform: cell.crop }, { transform: 'none' }], 103, delay)
       el.append(tile)
