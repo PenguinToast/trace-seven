@@ -46,6 +46,7 @@ export type ChangeStep = {
   newLines?: number
   turn: number
   rows: ChangeRow[]
+  clickCosts?: [at: number, cost: number][]
   cascades?: View['cascades']
   breaks?: import('./breakLog.ts').BreakLog[]
   mode: 'live' | 'replay' | 'history'
@@ -65,10 +66,14 @@ export function subroutineReceipt(cascades: View['cascades'], rows: ChangeRow[])
       e.after - e.before === delta.amount)) return row
 }
 
+export function hasDetails(batch: ChangeStep) {
+  return batch.rows.length || batch.clickCosts?.length || batch.cascades?.length || batch.breaks?.length
+}
+
 // Keep only receipts observed from this perspective. The transcript itself
 // can be loaded independently, including turns before we joined.
 export function changeHistory(history: ChangeStep[], batch: ChangeStep) {
-  const changed = batch.rows.length || batch.cascades?.length || batch.breaks?.length
+  const changed = hasDetails(batch)
   if (batch.mode !== 'live') return changed ? [batch] : []
   if (!changed) return history
   // Keep the projected rows, never the full board snapshots. A seat,
@@ -273,7 +278,9 @@ export function statusChange(previous: View, current: View, kind: 'tags' | 'badP
 export function summarizeChanges(previous: View | undefined, current: View) {
   const targets = previous ? boardChanges(previous, current) : []
   const rows = resourceRows(previous, current, targets)
-  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, captioned, faces, revealed, advanceFrom, destination, standalone } of targets.flatMap(t => t.parts ?? [t])) {
+  const clickCosts: [at: number, cost: number][] = []
+  for (const { side, label, labelMessage, logMessage, compactMessage, compactLabel, played, break: hit, bypass, award, outcome, prevention, bidResult, psi, blockedSteal, drawAt, logAt, captioned, clickCost, faces, revealed, advanceFrom, destination, standalone } of targets.flatMap(t => t.parts ?? [t])) {
+    if (clickCost && logAt) clickCosts.push([logAt, clickCost])
     if (!label) continue
     // A paid play already has its own line. Keep other effects of that card.
     const paid = played && logAt && rows.find(r => r.side === side && r.logAt === logAt && r.deltas.some(d => d.reason === 'paid'))
@@ -310,7 +317,7 @@ export function summarizeChanges(previous: View | undefined, current: View) {
     }
     rows.push(row)
   }
-  return { rows, targets }
+  return { rows, targets, clickCosts }
 }
 
 export function signedResource({ kind, amount, bank, reason }: Pick<ResourceChange, 'kind' | 'amount' | 'bank' | 'reason'>, compact = false) {

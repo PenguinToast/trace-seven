@@ -9,6 +9,8 @@ import { answerQuestion } from '../../engine/effects.ts'
 import { checkPlayable } from '../../engine/interruption.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
+import { packBoard, playbackWriter, restorePlayback, visibleMove } from '../../engine/playback.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
 import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
@@ -34,6 +36,55 @@ function resume(game: Game) {
   assert.deepEqual(restored.menu(), game.menu())
   return restored
 }
+
+test('An older Archives picker keeps its keys. A later hosting decline survives recovery and private replay.', () => {
+  let game = deal(table)
+  start(game)
+  for (const kind of ['credit', 'credit', 'credit', 'end-turn']) step(game, kind)
+  step(game, 'select', game.corp.hand.find(p => p.id === 'offworld_office'))
+  install(game, 'cupellation')
+  const first = add(game, 'hedge_fund', 'discard')
+  add(game, 'hedge_fund', 'discard')
+  add(game, 'mavirus', 'discard')
+  game.apply('runner', game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'archives')!.key)
+  step(game, 'continue')
+
+  // An old build stored the same order without the new shortcut.
+  delete game.run!.flags.archivesShortcuts
+  const frame = game.frame(false)
+  assert.equal(frame.runner.actions.pop()!.mode, 'skip-faceup')
+  const menu = game.menu().slice(0, -1)
+  const { bytes } = archiveStep({ frame, menu, build: 'older-archives' }, { kind: 'opening' }, 0, undefined, game)
+  game = restoreGame(table, [{ rev: 0, parent: -1, side: 'runner', frame: bytes }]).game
+  assert.deepEqual(game.project('runner').actions, frame.runner.actions)
+  game.apply('runner', frame.runner.actions.find(a => a.card === first.uid)!.key)
+  const access = game.project('runner').actions
+  assert.deepEqual(access.map(a => a.access), ['leave', 'ability'])
+  game = resume(game)
+  game.apply('runner', access[0].key)
+
+  const before = game.project('runner')
+  const skip = before.actions.find(a => a.mode === 'skip-faceup')!
+  const move = playedMove(before, skip.key)
+  const writer = playbackWriter({ version: table.version, perspective: 'runner', branch: 0 })
+  writer.append({ kind: 'opening' }, () => packBoard(before))
+  const restored = resume(game)
+  for (const g of [game, restored]) g.apply('runner', skip.key)
+  const after = game.project('runner')
+  assert.deepEqual(restored.project('runner').actions, after.actions)
+  assert.deepEqual(after.actions.map(a => a.id), ['mavirus', 'offworld_office'])
+  writer.append(move, () => packBoard(after))
+  assert.match(restorePlayback(JSON.parse(JSON.stringify(writer.tape))).decisions[1], /Skip Cupellation on faceup discards this breach/)
+  assert.deepEqual(visibleMove(move, 'corp'), { kind: 'private', actor: 'runner' })
+
+  for (const g of [game, resume(restored)]) {
+    g.apply('runner', after.actions[0].key)
+    const steal = g.project('runner').actions.find(a => a.access === 'steal')!
+    g.apply('runner', steal.key)
+    assert.equal(g.runner.points, 2)
+    assert.equal(g.project('runner').phase, 'action')
+  }
+})
 
 test('two copies of a variable instruction remain independently breakable alongside a granted subroutine', () => {
   const game = deal(table)

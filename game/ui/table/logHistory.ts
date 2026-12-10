@@ -5,17 +5,18 @@ import { restoreView } from '../../engine/recordedMessages.ts'
 import { logWindow, newLogMessages } from '../../logEvents.ts'
 import type { View } from '../../types.ts'
 import { breakCaptions, groupBreakLog } from './breakLog.ts'
-import { summarizeChanges, type ChangeStep } from './changeSummary.ts'
+import { hasDetails, summarizeChanges, type ChangeStep } from './changeSummary.ts'
+import { clickCaptions } from './logReceipts.ts'
 
 // Project an observed move once for both the board and the transcript.
 // Omniscient recordings can change which seat is nearest between frames.
 export function projectStep(previous: View | undefined, view: View, step: number, mode: ChangeStep['mode'], consecutive = true) {
   if (mode !== 'live' && previous && previous.side !== view.side)
     previous = { ...previous, side: view.side }
-  const { rows, targets } = summarizeChanges(previous, view)
+  const { rows, targets, clickCosts } = summarizeChanges(previous, view)
   const lines = previous ? newLogMessages(previous, view) : []
   const batch: ChangeStep = {
-    step, turn: view.turn, mode, logCount: view.logCount, newLines: lines.length, rows,
+    step, turn: view.turn, mode, logCount: view.logCount, newLines: lines.length, rows, clickCosts,
     cascades: view.cascades?.filter(c => c.complete),
     breaks: previous && consecutive ? groupBreakLog(previous, view, lines, rows) : [],
   }
@@ -32,10 +33,11 @@ function opponentPreview(previous: View, view: View, batch: ChangeStep, lines: S
     return clipped || lines.some(l => l.turn === undefined && l.side !== view.side) ? [] : undefined
   }
   const captions = breakCaptions(batch.breaks ?? [])
+  const priced = clickCaptions([batch])
   const preview = lines.flatMap((line, i) => {
     const at = (view.logCount ?? 0) - lines.length + i + 1
     const group = captions.get(at)
-    return !group ? [line] : group.last === at ? [group.caption] : []
+    return group && group.last !== at ? [] : [priced(group?.caption ?? line, at)]
   }).filter(line => line.turn === undefined && (line.side ?? previous.decision) !== view.side)
   return preview.length ? preview : undefined
 }
@@ -59,7 +61,7 @@ export function earlierReplaySteps(views: readonly View[], index: number, count:
       batch = projectStep(views[step - 1], shown, step, 'replay').batch
       steps.set(step, batch)
     }
-    if (batch.rows.length || batch.cascades?.length || batch.breaks?.length) earlier.push(batch)
+    if (hasDetails(batch)) earlier.push(batch)
   }
   return earlier
 }
@@ -82,7 +84,7 @@ export function projectLogPage(page: LogPage, near?: View['side']) {
     const view = restore(board)
     const { batch, lines: added } = projectStep(previous, view, entry.step, 'history')
     lines.push(...(previous ? added : logWindow(view)))
-    if (batch.rows.length || batch.cascades?.length || batch.breaks?.length) history.push(batch)
+    if (hasDetails(batch)) history.push(batch)
     previous = view
   }
   return { lines, history: history.reverse() }

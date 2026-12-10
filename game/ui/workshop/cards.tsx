@@ -88,27 +88,38 @@ export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (c
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
   const influence = card.faction !== id.faction && card.type !== 'identity' ? card.influence ?? 0 : 0
   const perCopy = influence ? t('{0} influence per copy', { 0: influence }) : undefined
-  const roles = card.subtypes.filter(s => iceAndBreakerRoles.has(s))
-  const subtypes = roles.length ? roles : compact ? [] : card.subtypes.slice(0, 1)
+  const dots = influence > 0 && <span className="ws-faction ws-dots" title={perCopy}>
+    {Array.from({ length: influence }, (_, i) => <i key={i} />)}
+  </span>
+  const traits = (compact ? card.subtypes.filter(s => iceAndBreakerRoles.has(s)) : card.subtypes)
+    .map(s => typeLabel(s, t))
+  const subtypes = traits.join(compact ? ' / ' : ' • ')
+  const faction = t(factionName(card.faction))
+  const type = typeLabel(card.type, t)
+  const price = card.points != null ? <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>
+    : card.cost != null ? <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span> : null
+  const description = [card.points != null ? t('Advancements / points') + ' ' + card.advancement + ' / ' + card.points
+    : card.cost != null && t('Cost') + ' ' + card.cost, type, subtypes, faction, perCopy, warning]
   return <div className="ws-card" data-faction={card.faction}>
     <button className="bare ws-inspect" data-preview={cardArt(card.art)}
-      aria-label={t('Inspect') + ' ' + title} aria-description={warning || perCopy} onClick={() => inspect(card)}>
-      {!compact && <img loading="lazy" src={cardArt(card.art)} alt="" />}
-      <span>
+      aria-label={t('Inspect') + ' ' + title} aria-description={description.filter(Boolean).join(' · ')}
+      onClick={() => inspect(card)}>
+      {compact ? <span>
         <strong>{title}</strong>
-        {!compact && <span className="ws-meta">
-          <span className="ws-faction">{t(factionName(card.faction))}</span> · {typeLabel(card.type, t)}
-        </span>}
         {warning ? <span className="ws-warning">{warning}</span> :
-          <span className="ws-stats">
-            {card.cost != null && <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span>}
-            {card.points != null && <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>}
-            {subtypes.length > 0 && <span className="ws-subtype">{subtypes.map(s => typeLabel(s, t)).join(' / ')}</span>}
-            {influence > 0 && <span className="ws-faction" title={perCopy}>
-              {compact ? Array.from({ length: influence }, (_, i) => <i key={i} />) : influence + ' ' + t('influence')}
-            </span>}
-          </span>}
-      </span>
+          <span className="ws-stats">{price}{subtypes && <span className="ws-subtype">{subtypes}</span>}{dots}</span>}
+      </span> : <>
+        <img loading="lazy" src={cardArt(card.art)} alt="" />
+        <span className="ws-heading"><strong>{title}</strong><span className="ws-stats">{price}</span></span>
+        <span className="ws-foot">
+          <span className="ws-meta">
+            {subtypes && <span className="ws-subtype">{traits.map((s, i) =>
+              <span key={card.subtypes[i]}>{i > 0 && ' • '}<span>{s}</span></span>)}</span>}
+            {type} · <span className="ws-faction">{faction} {dots}</span>
+          </span>
+          {warning && <span className="ws-warning">{warning}</span>}
+        </span>
+      </>}
     </button>
     <Quantity {...props} />
   </div>

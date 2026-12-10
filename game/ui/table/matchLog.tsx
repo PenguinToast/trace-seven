@@ -25,10 +25,12 @@ import { receiptFaces, receiptText } from './feedbackText.ts'
 import { describeChange, type ChangeStep } from './changeSummary.ts'
 import { breakCaptions, logRows } from './breakLog.ts'
 import { earlierReplaySteps } from './logHistory.ts'
-import { logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
+import { english } from '../../engine/messages.ts'
+import { LogClickCost } from './LogClickCost.tsx'
+import { clickCaptions, clickCostLabel, logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { at?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
+type Entry = { at?: number; clickCost?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -59,6 +61,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   const captions = breakCaptions(history.flatMap(batch => batch.breaks ?? []))
   const receipts = logReceipts(lines, logCount, history.map(batch => ({ ...batch, rows: logRows(batch) })))
   const plays = playCaptions(lines, logCount, receipts)
+  const priced = clickCaptions(history)
   function addReceipts(at: number) {
     for (const receipt of receipts.get(at) ?? []) {
       const prev = group.entries.at(-1)
@@ -79,18 +82,18 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       addReceipts(index + 1)
       continue
     }
-    const entry = play ?? summary?.caption ?? line
-    const { raw, turn, side } = entry
+    const entry = priced(play ?? summary?.caption ?? line, ordinal)
+    const { raw, turn, side, clickCost } = entry
     if (turn !== undefined) {
       if (group.entries.length) groups.push(group)
       group = { turn: solver && side ? puzzleTurn({ turn, active: side }, solver) : turn, side, entries: [] }
     } else {
       const prev = group.entries.at(-1)
-      if (prev?.raw === raw && !prev.receipt && !receipts.has(index + 1)) prev.count++
+      if (prev?.raw === raw && prev.clickCost === clickCost && !prev.receipt && !receipts.has(index + 1)) prev.count++
       else {
         const display = displayLog(entry, language, systems)
         const event = { kind: entry.kind, tagChange: entry.tagChange, side, parts: display }
-        group.entries.push({ at: ordinal - 1, original: summary?.original, raw, event, display, count: 1 })
+        group.entries.push({ at: ordinal - 1, original: summary?.original, raw, clickCost, event, display, count: 1 })
       }
     }
     addReceipts(index + 1)
@@ -224,6 +227,7 @@ const Entries = memo(function Entries({
         {entries.map((entry, i) => (
           <EventLine key={entry.at === undefined ? 'silent-' + i : entry.at + '/' + entry.receipt?.step + '/' + detailed}
             entry={entry} expanded={detailed} link={receiptLink}>
+            {entry.clickCost && <LogClickCost cost={entry.clickCost} />}
             {entry.display.map((p, j) => {
               if (p.kind === 'card' && p.id) return cardLink(p, 'eventCard', j)
               return p.kind === 'text' ? (
@@ -334,9 +338,11 @@ export function MatchLog({ snap, log, replay, close, detailed, setDetailed }: { 
       .map((g) => ({
         ...g,
         entries: g.entries.filter(
-          ({ raw, original, event, display, receipt }) =>
+          ({ raw, original, clickCost, event, display, receipt }) =>
             (!only || highlights.has(event.kind)) &&
             (!term || fold(text(raw)).includes(term) ||
+              (clickCost && (fold(english(clickCostLabel(clickCost))).includes(term) ||
+                fold(language.translate(clickCostLabel(clickCost))).includes(localTerm))) ||
               fold(language.text(display.map(p => p.text).join(''))).includes(localTerm) ||
               original?.some(line => fold(text(line.raw)).includes(term) ||
                 fold(language.text(language.translate(line.message))).includes(localTerm)) ||
