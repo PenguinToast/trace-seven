@@ -410,7 +410,7 @@ function* takeMode(order: ModeOrder, selected: number, automatic = false): Flow 
 
 const modes = mechanic('card-modes', function* (order: ModeOrder): Flow {
   const { repeatAfterFirst } = registry[order.copiedFrom ?? order.p.id].modes!
-  if (repeatAfterFirst && order.taken.length === 1) order.count += repeatAfterFirst(order.g)
+  if (repeatAfterFirst && order.taken.length === 1) order.count += repeatAfterFirst(order.g, order.p)
   if (order.taken.length < order.count) return yield* chooseMode(order)
 }, (child, order) => {
   const choices = checkModes(order, true)

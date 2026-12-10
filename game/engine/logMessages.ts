@@ -21,6 +21,8 @@ export type StructuredLog = Omit<LogEvent, 'parts'> & {
   raw: string
   message: Message
   turn?: number
+  // A later public note can share the caption of this viewer's earlier play.
+  playAt?: number
 }
 
 // Unambiguous constructed titles and older records resolve by printed name.
@@ -43,6 +45,8 @@ export const event = (...clauses: Clause[]) => line(undefined, 'other', ...claus
 export const corp = (...clauses: Clause[]) => line('corp', 'other', ...clauses)
 export const runner = (...clauses: Clause[]) => line('runner', 'other', ...clauses)
 export const run = (...clauses: Clause[]) => line('runner', 'run', ...clauses)
+export const plays = (side: Side, card: Message) =>
+  named(side === 'corp' ? 'Corp plays {card}' : 'Runner plays {card}', { card })
 export function source(title: NamedCard, ...clauses: Clause[]) {
   const c = 'card' in title ? title.card : cards[title.id]
   return line(c ? c.side : undefined, c && c.type === 'ice' ? 'ice' : 'other', cardName(title), ...clauses)
@@ -103,9 +107,10 @@ export function validLog(value: unknown, raw: string): value is StructuredLog {
   return entry.raw === raw && validFields(entry) && validMessageData(entry.message) && spelling(entry.message, raw) !== false
 }
 
-const logFields = new Set(['raw', 'kind', 'side', 'turn', 'tagChange', 'message'])
+const logFields = new Set(['raw', 'kind', 'side', 'turn', 'tagChange', 'message', 'playAt'])
 function validFields(entry: StructuredLog) {
   if (typeof entry.raw !== 'string' || !kinds.includes(entry.kind) ||
+      (entry.playAt !== undefined && (!Number.isSafeInteger(entry.playAt) || entry.playAt < 1)) ||
       (entry.side !== undefined && entry.side !== 'corp' && entry.side !== 'runner') ||
       (entry.tagChange !== undefined && entry.tagChange !== 'gain' && entry.tagChange !== 'loss')) return false
   if (entry.turn !== undefined && (!Number.isSafeInteger(entry.turn) || !entry.side ||

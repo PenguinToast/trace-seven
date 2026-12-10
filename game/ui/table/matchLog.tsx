@@ -24,7 +24,7 @@ import { receiptFaces, receiptText } from './feedbackText.ts'
 import { describeChange, type ChangeStep } from './changeSummary.ts'
 import { breakCaptions, logRows } from './breakLog.ts'
 import { earlierReplaySteps } from './logHistory.ts'
-import { logReceipts, type Receipt } from './logReceipts.ts'
+import { logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
 type Entry = { at?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
@@ -57,6 +57,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   let group: Group = { turn: partial ? undefined : 0, entries: [] }
   const captions = breakCaptions(history.flatMap(batch => batch.breaks ?? []))
   const receipts = logReceipts(lines, logCount, history.map(batch => ({ ...batch, rows: logRows(batch) })))
+  const plays = playCaptions(lines, logCount, receipts)
   function addReceipts(at: number) {
     for (const receipt of receipts.get(at) ?? []) {
       const prev = group.entries.at(-1)
@@ -72,7 +73,12 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
     const ordinal = (logCount ?? lines.length) - lines.length + index + 1
     const summary = captions.get(ordinal)
     if (summary && ordinal !== summary.last) continue
-    const entry = summary?.caption ?? line
+    const play = plays.get(ordinal)
+    if (play === null) {
+      addReceipts(index + 1)
+      continue
+    }
+    const entry = play ?? summary?.caption ?? line
     const { raw, turn, side } = entry
     if (turn !== undefined) {
       if (group.entries.length) groups.push(group)
