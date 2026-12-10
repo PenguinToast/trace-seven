@@ -139,23 +139,38 @@ Add `replies` alongside `moves` when a specific opponent response matters. This 
 Put `preferWhen` alongside `replies` on any plan. At the first reply window, Architect considers only plans with a legal first move. A matching preference takes priority over all other legal plans. Here is the preference on the Cordon plan in Branch Office.
 
 ```json
-{ "preferWhen": [{ "rigMissing": "fermenter" }] }
+{ "preferWhen": { "zone": "rig", "card": "fermenter", "equals": 0 } }
 ```
 
 Without Fermenter the Runner cannot afford the steal under Cordon. With Fermenter, Cordon and NEXT tie. The game randomly picks the first plan in the tie order when you open the puzzle. Restart moves the start of that order past the last plan played. Repeating an opening after an ordinary rewind keeps the same tie order.
 
-Any one of up to eight conditions can give a plan priority. All fields in a condition must match. Match Point gives Cleaver priority if the Corp replaced the original ice, or kept both pieces but left the agenda unadvanced.
+Match Point gives Cleaver priority if Flyswatter is gone, or if Akhet is protecting an unadvanced Lightning Laboratory.
 
 ```json
 {
-  "preferWhen": [
-    { "facedownArchives": 1 },
-    { "server": "remote1", "ice": 2, "advancement": 0 }
-  ]
+  "preferWhen": {
+    "any": [
+      { "zone": "ice", "server": "remote1", "card": "flyswatter", "equals": 0 },
+      { "all": [
+        { "zone": "ice", "server": "remote1", "card": "akhet", "atLeast": 1 },
+        { "zone": "root", "server": "remote1", "card": "lightning_laboratory", "counter": "advancement", "equals": 0 }
+      ] }
+    ]
+  }
 }
 ```
 
-Counts are exact. `ice` counts all ice protecting the named server. `advancement` totals the counters on cards in its root. `facedownArchives` counts facedown cards in Archives. `rigMissing` checks for the absence of a faceup card with that ID in the rig. The selector uses only the opponent’s view. It never consults hidden card identities or the solver’s demonstration.
+Use one comparison (`equals`, `atLeast` or `atMost`) with an integer from 0 to 9999. Combine comparisons with `all` or `any`. Each group takes 1 to 8 children, with up to 4 levels of groups and 64 nodes per preference.
+
+| What to compare | How to select it |
+| --- | --- |
+| Number of cards | Use the [intel zones](#goals-and-starting-intel) and optionally `server`, `start` and `count`. Select the range first, then filter by `card` (the print ID). For example, `{"zone":"rd","count":3,"card":"hedge_fund","atLeast":1}` checks the top three cards of R&D. |
+| Total counters | Add `counter` to an installed or scored zone. This sums counters across matching cards. For example, `advancement` measures counters placed on the card. Only use `count: 1` when you want a single slot. |
+| Player resource | Use a side and a numeric resource, for example `{"side":"runner","resource":"credits","atMost":3}`. Either side can have credits or clicks. Only the Runner has tags. |
+
+Slots start at 1. Decks start at the top and ice starts nearest the server. Selectors look at the top-level cards in a zone, excluding hosted cards. An empty selection gives zero cards or counters. To require a card with zero counters, combine a presence check with the counter check. A condition on a nonexistent server never matches.
+
+**Intel** describes selected facts from the starting position. **Conditions** read the full live board at the reply window, including hidden cards and deck order. Give players enough intel to plan for the possible replies. **Moves** still use the acting seat’s legal choices and replay references for individual copies. The ordinary AI and the solver’s playback keep their usual perspectives. No move history, replay UID or solution steps are used to rank plans.
 
 Once selected, the plan stays in effect. If no first reply is legal or a later reply becomes unavailable, Architect plays normally and skips the rest of the script. Undoing the choice restores an undecided position. Before a choice, **Watch solution** uses the first plan in the tie order.
 

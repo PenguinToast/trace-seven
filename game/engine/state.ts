@@ -5,6 +5,7 @@ export const sides: Side[] = ['corp', 'runner']
 export const other = (s: Side): Side => (s === 'corp' ? 'runner' : 'corp')
 export const bag = () => Object.create(null) as Record<string, number>
 export const centralIds: readonly string[] = ['hq', 'rd', 'archives']
+export const serverZones = ['ice', 'root'] as const
 export function serverLabel(id: string) {
   if (id === 'hq') return 'HQ'
   if (id === 'rd') return 'R&D'

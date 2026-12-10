@@ -4,6 +4,7 @@ import { cards } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import { registry } from '../../registry.ts'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
+import { matchesBoard } from '../../puzzles/conditions.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { checkPuzzle } from '../../server/puzzleValidation.ts'
@@ -75,11 +76,36 @@ test('Every opponent plan needs distinct, playable replies and a winning continu
   assert.throws(() => validate([first, second, { ...first, clicks: 6 }]), /Unplayed reply/)
   assert.throws(() => validate([first, second], p.moves), /Invalid solution|Unknown move/)
   assert.throws(() => validate([second]), /first reply window/)
-  for (const rule of [{ grip: 'unity' }, { ice: 1 }, { rigMissing: 'akhet' }, { facedownArchives: -1 }])
-    assert.throws(() => checkPuzzle({ ...p, preferWhen: [rule] }), /preferWhen/)
+  for (const preferWhen of [
+    { all: [] }, { any: [{ zone: 'rig', atMost: -1 }] },
+    { zone: 'rig', equals: 0, atLeast: 1 }, { zone: 'ice', equals: 2 },
+    { zone: 'ice', server: 'remote1', id: 'akhet', equals: 0 },
+    { zone: 'ice', server: 'remote1', position: 1, equals: 0 },
+    { zone: 'rig', uid: 'rig.1', equals: 1 },
+    { zone: 'stack', counter: 'virus', equals: 0 }, { side: 'corp', resource: 'tags', equals: 0 },
+    { side: 'runner', resource: 'credits', zone: 'grip', atMost: 1 },
+  ]) assert.throws(() => checkPuzzle({ ...p, preferWhen }), /preferWhen/)
   // Both demonstrations have two ice. A preference that always picks
   // Cleaver there makes the advertised Unity continuation unreachable.
-  assert.throws(() => checkPuzzle({ ...p, preferWhen: [{ server: 'remote1', ice: 2 }] }), /Unreachable opponent plan/)
+  assert.throws(() => checkPuzzle({ ...p, preferWhen: { zone: 'ice', server: 'remote1', equals: 2 } }), /Unreachable opponent plan/)
+})
+
+test('reply conditions count copies within a pile range and sum counters across installed cards', () => {
+  const p = puzzles.find(p => p.id === 'last-word')!
+  const setup = { ...p, corp: { ...p.corp, deck: ['hedge_fund', 'ping', 'hedge_fund'] } }
+  const { corp, runner } = puzzleDecks(setup)
+  const v = new Match(puzzleSeed(p), corp, runner, undefined, setup).project('omni')
+  assert.ok(matchesBoard(v, { all: [
+    { zone: 'rd', card: 'hedge_fund', equals: 2 },
+    { zone: 'rd', card: 'hedge_fund', count: 2, equals: 1 },
+    { zone: 'rd', card: 'hedge_fund', start: 3, equals: 1 },
+    { zone: 'rig', counter: 'power', atLeast: 3 },
+    { zone: 'rig', card: 'endurance', counter: 'power', equals: 0 },
+    { any: [{ side: 'runner', resource: 'credits', atLeast: 2 }, { side: 'corp', resource: 'credits', atMost: 0 }] },
+  ] }))
+  assert.ok(!matchesBoard(v, { zone: 'rig', card: 'cataloguer', counter: 'power', atLeast: 3 }))
+  assert.ok(matchesBoard(v, { zone: 'ice', server: 'hq', equals: 0 }))
+  assert.ok(!matchesBoard(v, { zone: 'ice', server: 'remote1', equals: 0 }))
 })
 
 test('A missing breaker permits the other plan, and a failed install cannot force a follow-up run', () => {
@@ -93,7 +119,8 @@ test('A missing breaker permits the other plan, and a failed install cannot forc
       g.apply('corp', g.project('corp').actions.find(a => a.kind === kind)!.key)
     const memory = {}
     const view = g.project('runner')
-    const key = puzzleReply(view, plan, memory)
+    const board = () => g.project('omni')
+    const key = puzzleReply(view, plan, memory, board)
     if (hand.length) {
       assert.equal(view.actions.find(a => a.key === key)?.id, 'cleaver')
     } else {
@@ -101,7 +128,7 @@ test('A missing breaker permits the other plan, and a failed install cannot forc
       g.apply('runner', view.actions.find(a => a.kind === 'credit')!.key)
       const next = g.project('runner')
       assert.ok(next.actions.some(a => a.kind === 'run' && a.server === 'remote1'))
-      assert.equal(puzzleReply(next, plan, memory), undefined)
+      assert.equal(puzzleReply(next, plan, memory, board), undefined)
     }
   }
 })

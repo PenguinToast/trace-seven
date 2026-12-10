@@ -1,4 +1,5 @@
 import type { PlaybackMove } from '../engine/playbackMove.ts'
+import { serverZones } from '../engine/state.ts'
 import type { Side, View } from '../types.ts'
 
 export const puzzleStartTurn = 5
@@ -21,22 +22,23 @@ type Seat = {
 }
 
 export const puzzleZones = [
-  'hq', 'rd', 'archives', 'grip', 'stack', 'heap', 'rig', 'corpScored', 'runnerScored', 'ice', 'root',
+  'hq', 'rd', 'archives', 'grip', 'stack', 'heap', 'rig', 'corpScored', 'runnerScored', ...serverZones,
 ] as const
 export type PuzzleZone = typeof puzzleZones[number]
 export const puzzleCounters = ['advancement', 'agenda', 'credit', 'power', 'virus', 'badPub'] as const
 export type PuzzleCounter = typeof puzzleCounters[number]
 export type PuzzleResource = 'credits' | 'tags' | 'clicks' | 'mark'
-export type PuzzleIntel = string | { side: Side; resource: PuzzleResource } | {
+export type PuzzleSelection = {
   zone: PuzzleZone
   server?: string
-  // One-based, in setup order. Omit count for the rest of the zone.
+  // One-based slots. count limits the range before any card filter.
   start?: number
   count?: number
-  show?: 'cards' | 'contents' | 'types' | 'count'
-  // Names a single installed card and discloses only this counter.
   counter?: PuzzleCounter
 }
+type ResourceSelection = { side: Side; resource: Exclude<PuzzleResource, 'mark'> }
+export type PuzzleIntel = string | ResourceSelection | { side: 'runner'; resource: 'mark' }
+  | (PuzzleSelection & { show?: 'cards' | 'contents' | 'types' | 'count' })
 
 export type Puzzle = {
   id: string
@@ -64,16 +66,13 @@ export type Puzzle = {
 // A reply is offered once, in the opponent's action phase after this
 // solver turn. Architect handles all other decisions.
 export type PuzzleReply = { turn: number; clicks: number; move: PlaybackMove }
-// Any matching clause gives a legal plan priority. All fields in a
-// clause must match public information at the first reply window.
-export type PuzzleCondition = {
-  rigMissing?: string
-  facedownArchives?: number
-  server?: string
-  ice?: number
-  advancement?: number
-}
-export type PuzzleScript = { replies: PuzzleReply[]; preferWhen?: PuzzleCondition[] }
+// Compare a resource, number of matching cards, or total of their counters.
+type Measure = ResourceSelection | (PuzzleSelection & { card?: string })
+export type PuzzleCondition =
+  | (Measure & ({ equals: number } | { atLeast: number } | { atMost: number }))
+  | { all: PuzzleCondition[] }
+  | { any: PuzzleCondition[] }
+export type PuzzleScript = { replies: PuzzleReply[]; preferWhen?: PuzzleCondition }
 export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[] }
 export type PuzzleLine = { moves: PlaybackMove[] } & Partial<PuzzleScript>
 export type PublishedPuzzle = Puzzle & PuzzleLine & { alternatives?: PuzzleLine[] }

@@ -169,17 +169,19 @@ test('A three-turn goal keeps its count and deadline across opponent turns, reco
   assert.ok(solved.brief.solved)
 })
 
-test('Architect reconsiders a changed opening, preserves the reply on recovery and rotates ties on Restart', async t => {
+test('Architect can react to a hidden card, preserve the reply on recovery and rotate ties on Restart', async t => {
   const { db, peer, restart } = await localServer(t)
   let player = await peer('a')
   const p = (await getPuzzle(db, 'branch-office'))!
   const alternate = p.alternatives![0]
-  const imported = { ...p, id: 'other-office' }
+  const imported: PublishedPuzzle = {
+    ...p, id: 'other-office', intel: [], preferWhen: { zone: 'stack', card: 'fermenter', atLeast: 1 },
+  }
   const extra = { ...alternate, replies: alternate.replies!.map(r => ({
     ...r, comment: 'private', move: { ...r.move, caption: 'private' },
   })) }
   await importPuzzle(db, { ...imported, alternatives: [extra],
-    preferWhen: imported.preferWhen!.map(r => ({ ...r, notes: 'private' })) })
+    preferWhen: { ...imported.preferWhen, notes: 'private' } })
   assert.deepEqual(await getPuzzle(db, imported.id), imported)
   const listing: PuzzleListing = (await player.send('puzzles')).find((v: PuzzleListing) => v.id === imported.id)
   assert.equal(listing.plans, 2)
@@ -202,12 +204,24 @@ test('Architect reconsiders a changed opening, preserves the reply on recovery a
     challenges.push(lockdown)
     if (lockdown === 'next_activation_command') {
       await player.send('rewind', { ...game.stamp(position), to: 0 })
+      // The rig stays the same in both openings. Only taking a credit
+      // leaves Fermenter in the stack when the Corp chooses a plan.
+      const drawn = await play([{ kind: 'draw', actor: 'runner' }, { kind: 'end-turn', actor: 'runner' }])
+      assert.equal(drawn.view.runner.hand[0].id, 'fermenter')
+      assert.equal(drawn.view.corp.other[0].id, lockdown)
+      await player.send('rewind', { ...game.stamp(drawn), to: 0 })
       const weak = await play([{ kind: 'credit', actor: 'runner' }, { kind: 'end-turn', actor: 'runner' }])
       assert.equal(weak.view.corp.other[0].id, 'napd_cordon')
+      assert.equal(weak.view.runner.deckOrder, undefined)
+      assert.equal(weak.view.corp.deckOrder, undefined)
+      assert.ok(weak.view.corp.hand.length && weak.view.corp.hand.every(c => !c.id))
       await restart()
       player = await peer('a')
       assert.deepEqual((await ready()).view, weak.view)
-      const counter = await player.send('puzzleSolution', { match })
+      const counter = await player.send('puzzleSolution', { match, perspective: 'omni' })
+      assert.equal(counter.perspective, 'runner')
+      assert.ok(counter.views.every((v: typeof weak.view) =>
+        !v.runner.deckOrder && !v.corp.deckOrder && v.corp.hand.every(c => !c.id)))
       assert.ok(counter.views.some((v: typeof weak.view) => v.corp.other[0]?.id === 'napd_cordon'))
       await player.send('rewind', { ...game.stamp(weak), to: 0 })
       position = await play(opening)

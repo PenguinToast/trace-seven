@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Shared puzzle selectors · December 10, 2026
+
+The new zone and counter conditions preserved the reply for all 94 openings in Match Point and Branch Office with both tie orders. An imported puzzle chose a different reply after a hidden card left the stack. The live board and Watch solution concealed HQ and both deck orders, including after server recovery and rewind. Verified copy counts, counter totals, missing servers and malformed conditions.
+
+All 2,714 game tests, 54 puzzle checks, the build, release history and language checks passed. Both updated definitions round-tripped individually through PostgreSQL. All 12 local puzzle saves were unchanged and all 67 local games passed recovery. Verified the restarted build on port 4310. The UI and replay format are unchanged.
+
 ## Conditional puzzle replies · December 10, 2026
 
 Ran both tie orders against 62 Match Point openings and 32 Branch Office openings. Tested the losses from leaving either piece of ice alone, skipping the agenda advancement or installing Cleaver early. Both replies remain winnable from the intended opening in each puzzle. These checks cover the authored defenses. They do not prove optimal play through every continuation.
