@@ -124,18 +124,18 @@ export function RaidResult({ site, heist, after, condition }: { site: Site; heis
       </div>
       {(addedLoot || added > 0) && <details className="raidChanges">
         <summary><Glyph name="chevron" />{t(addedLoot ? 'Deck changes' : 'Opening hand')}
-          {added > 0 && <span>+{added} {t(pinOnly(heist) ? 'support' : 'sideboard')} {t(added === 1 ? 'choice' : 'choices')}</span>}
+          {added > 0 && <span>+{added} {t(added === 1 ? 'choice' : 'choices')}</span>}
         </summary>
         {addedLoot && <p className="raidLootSwap">{lootSwap(heist, loot, language)}
           {leadsFor(after).length === 2 && <> {t('Redraw keeps your lead and support.')}</>}
         </p>}
         {!!gains.length && <section className="raidGains">
           <div className="gainHeading">
-            <small>{t(pinOnly(heist) ? 'Support cards' : 'Sideboard')} {t('· This heist')}</small>
-            <Readout className="heistTipLink gainTotal" label={t(pinOnly(heist) ? 'Opening choices' : 'Sideboard choices')}
+            <small>{t(pinOnly(heist) ? 'Support cards' : 'Available cards')} {t('· This heist')}</small>
+            <Readout className="heistTipLink gainTotal" label={t(pinOnly(heist) ? 'Opening choices' : 'Available cards')}
               help={t(pinOnly(heist)
                 ? 'Start with your lead, one support and three random cards.'
-                : 'Six sideboard slots. One card starts in hand as your support.')}>
+                : 'Your lead is your signature or loot. Support is one of six deck slots you can edit from heist 2.')}>
               {poolFor(heist).length} → {poolFor(after).length}
             </Readout>
           </div>

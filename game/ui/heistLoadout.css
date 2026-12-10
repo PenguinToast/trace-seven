@@ -5,7 +5,7 @@
   background-position: center 25%;
   background-size: auto 310%;
 }
-.heistSide, .boardEntry {
+.heistSide {
   display: flex;
   gap: 8px;
   align-items: center;
@@ -13,59 +13,66 @@
   padding: 0 10px 0 0;
   min-height: 52px;
 }
-:is(.heistSide, .boardEntry) small { display: block; font-size: .69rem; letter-spacing: .04em; }
-:is(.heistSide, .boardEntry) strong { font: 1.12rem cond; white-space: normal; }
-:is(button.heistSide, .boardEntry) > :last-child { color: var(--mint); margin-left: auto; }
+.heistSide small { display: block; font-size: .69rem; letter-spacing: .04em; }
+.heistSide strong { font: 1.12rem cond; white-space: normal; }
+button.heistSide > :last-child { color: var(--mint); margin-left: auto; }
 .heistRoster { display: grid; gap: 9px; margin-top: 20px; }
 .heistRoster .loadoutArt { width: 20%; }
 .heistRoster .heistCaption { padding: 10px 14px; }
 .heistRoster .heistCaption > :is(small, strong) { padding-right: 32px; }
-.heistActions .boardEntry {
-  grid-column: 1 / -1;
-  min-width: 0;
-  min-height: 48px;
-  padding-inline: var(--inset);
-  background: #1e3946;
-  border: 0;
-  border-bottom: 1px solid var(--line);
+/* Keep the hand together, separate from the deck and the job action. */
+.heistSheet .heistActions:has(.openingPair) {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 28%);
 }
-/* Wait until the draft closes, including when keeping the default kit.
-   The new lead and support choices are obscured by the modal until then. */
-.heistSheet:not(:has(.lootDraft)) .boardEntry[data-gains] { animation: pinArrive .55s ease-out; }
-.heistSheet:not(:has(.lootDraft)) .boardEntry[data-gains] b { animation: pinCount .5s ease-out; }
+.heistActions > button.primary { grid-column: -2; align-self: stretch; }
+.heistActions > button.heistDeckButton { align-self: stretch; min-height: 44px; padding-inline: 14px; color: var(--mint); }
+.heistDeckButton b, .openingButton small b { color: #ffda8e; }
+.openingPair {
+  align-self: stretch;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: auto repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+.openingStats {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding-inline: 14px;
+  color: var(--dim);
+  font: .9rem/1.2 cond;
+}
+.openingStats strong { font: 1.12rem/1.1 cond; color: white; }
+.openingPair button.openingButton, .boardTargets button.pinChoice {
+  position: relative; isolation: isolate; min-width: 0; overflow: hidden;
+  padding: 6px 10px; text-align: left; min-height: 48px; background: #102033;
+}
+:is(.openingButton, .pinChoice) .loadoutArt {
+  position: absolute; inset: 0 0 0 auto; z-index: -1;
+  width: 72%; background-size: cover;
+  mask-image: linear-gradient(to right, transparent, #000a);
+}
+.openingName { flex: 1; min-width: 0; }
+.openingButton svg { flex: none; color: var(--mint); }
+.openingButton:not([data-fixed]) svg { transform: rotate(-90deg); }
+.openingName strong, .pinChoice strong {
+  display: block; color: white; font: 1.13rem/1.13 cond;
+  text-shadow: 0 1px 5px #071722, 0 0 8px #071722;
+}
 .heistSide strong, .openingName strong { animation: heistRead .2s ease-out; }
+.openingName small, .openingName strong { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.openingName small { color: var(--mint); font-size: .68rem; }
+.heistSheet:not(:has(.lootDraft)) :is(.openingName, .heistDeckButton) b { animation: pinCount .5s ease-out; }
 @keyframes pinCount {
   30% { color: white; text-shadow: 0 0 8px #ffcf66; }
 }
-@keyframes pinArrive {
-  from { box-shadow: inset 0 2px var(--mint); }
-  to { box-shadow: inset 0 2px transparent; }
-}
-.boardEntry .openingButton {
-  align-self: stretch;
-  flex: 1;
-  min-width: 0;
-  min-height: 44px;
-  padding: 0;
-  gap: 8px;
-  border: none;
-  background: none;
-  text-align: left;
-}
-.boardEntry .openingButton:hover { background: #274957; }
-.openingName { flex: 1; min-width: 0; }
-.openingButton svg { flex: none; color: var(--mint); transform: rotate(-90deg); }
-.boardEntry .openingButton strong {
-  display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #fff;
-}
-.openingButton small { color: var(--mint); }
-.boardEntry b { color: #ffda8e; }
-.manageBoard { border-left: 1px solid var(--line); padding-left: 8px; }
-.manageBoard > button {
-  width: 100%; font: 1.08rem cond; color: var(--mint);
-  margin: 0; padding: 0; background: none; border: 0; min-height: 44px;
-}
-.manageBoard > button:hover { color: white; }
+.starterPreview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; overflow-wrap: anywhere; }
+.starterPreview h2 { padding-right: 38px; }
+.starterPreview p { margin: 0; }
+.starterPreview del { color: var(--dim); }
+.starterPreview > strong { color: var(--mint); }
+.starterPreview > div:last-child { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+.starterPreview > div:last-child button { padding-inline: 12px; }
 
 dialog.wide[open]:has(> div > .openingMenu) {
   width: min(96vw, 755px);
@@ -103,14 +110,7 @@ dialog.wide[open]:has(> div > .openingMenu) {
   .openingPick:only-of-type .heistArt { width: 100%; height: clamp(42px, 17dvh, 126px); background-size: 130% auto; }
   .openingPick:only-of-type .heistCaption { justify-content: start; padding: 11px; }
 }
-@media (orientation: landscape) and (max-height: 485px) {
-  .boardEntry .openingButton strong { font-size: .94rem; }
-  .heistActions .boardEntry .openingButton { padding-left: 0; gap: 3px; }
-  .boardEntry .openingButton small { font-size: .63rem; }
-  .boardEntry .openingButton svg { font-size: .78rem; }
-}
 .boardIntro { margin: 8px 0; color: var(--dim); }
-.boardPresets { margin-top: 5px; }
 dialog.wide[open]:has(> div > .boardEditor) {
   --padding: clamp(12px, 2vw, 22px);
   padding: var(--padding);
@@ -121,16 +121,18 @@ dialog.wide[open]:has(> div > .boardEditor) {
   flex-direction: column;
   max-height: calc(min(94dvh, var(--dialog-height)) - 2 * var(--padding) - 4px);
 }
-.boardEditor h2 { padding-right: 36px; }
 
 .boardAdded { font: .86rem bar; color: var(--mint); white-space: nowrap; }
-.boardEditor h2 span, .boardBrief strong { color: #ffda8e; }
+.boardBrief strong { color: #ffda8e; }
 .boardPool { overflow: auto; padding: 4px 0; overscroll-behavior: contain; }
+.boardBrowse { width: 100%; justify-content: space-between; white-space: normal; }
+.boardLoan + .boardBrowse, .boardBrief { margin-top: 8px; }
+.boardBrowse[aria-expanded=true] svg { transform: rotate(180deg); }
 .boardBrief { background: #1e3946; padding: 8px 10px; border-left: 2px solid #ffda8e; }
 .boardBrief > div { color: var(--dim); }
-.boardPresets { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.boardPresets { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin-top: 5px; }
 .boardNext { color: #ffda8e; font-size: .9rem; }
-.boardPresets button { text-transform: capitalize; padding: 6px 3px; font: 1rem cond; }
+.boardPresets button { white-space: normal; overflow-wrap: anywhere; padding: 6px 3px; font: 1rem cond; }
 .boardLoan {
   margin-top: 8px;
   padding: 7px 10px;
@@ -166,39 +168,32 @@ dialog.wide[open]:has(> div > .boardEditor) {
 .boardRow button span + span { padding: 5px 4px 5px 0; color: var(--dim); font: .85rem bar; }
 .boardRow strong { display: block; font: 1.06rem cond; color: white; }
 .boardRow[data-used] strong, .boardRow button:hover strong { color: var(--mint); }
+.boardEditor > header, .boardSave { display: flex; align-items: center; gap: 8px; }
+.boardEditor > header { padding-right: 36px; }
+.boardEditor h2 { margin: 0; padding: 0; }
 .boardSave {
+  justify-content: flex-end;
   border-top: 1px solid var(--line);
   padding-top: 7px;
-  max-height: 42dvh;
-  overflow: auto;
-  flex: none;
 }
-.boardSave > div { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-.boardSave button { font: 1rem cond; padding: 5px 9px; min-height: 38px; }
-.heistActions .boardSave button.primary { min-width: 96px; padding: 6px 8px; justify-content: center; }
-.boardSave .boardTargets { justify-content: start; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
-.boardTargets button { gap: 4px; }
-@media (min-width: 675px) {
-  .heistActions:has(.boardEntry) { grid-template-columns: 4fr 2fr 4fr; }
-  .heistActions .boardEntry { grid-column: 1; padding: 0 12px 0 0; align-self: stretch; }
-  .heistActions:has(.boardEntry) > :is(span,button.deck-inspect) {
-    justify-self: center;
-    margin: 0;
-    padding-inline: 5px;
-    white-space: normal;
-    text-align: center;
-  }
-  .heistActions:has(.boardEntry) .deck-inspect svg { display: none; }
-  .heistActions .heistProblem { grid-row: 1; }
+.boardSave button { font: 1.07rem cond; padding: 5px 10px; min-height: 42px; }
+.boardSave button.primary { min-width: 96px; padding: 6px 8px; justify-content: center; }
+.boardPool .chosenSlots { margin-top: 0; }
+.chosenSlots > small, .chosenSlots > strong { display: block; }
+.chosenSlots > strong { margin: 4px 0 8px; font: 1rem bar; }
+.boardTargets { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 47%), 1fr)); gap: 7px; }
+.boardTargets > div { display: grid; grid-template-columns: 40px minmax(0,1fr); grid-template-rows: 1fr auto; }
+.boardTargets button.pinChoice {
+  grid-column: 1 / -1; flex-direction: column; align-items: start; white-space: normal;
+  min-height: 66px; overflow-wrap: anywhere; gap: 4px;
 }
-@media (min-width: 675px) and (max-width: 959px) {
-  .heistActions .boardEntry .loadoutArt { display: none; }
-  .heistActions .boardEntry { padding-left: 10px; }
-  .manageBoard .boardEditWord, .boardEntry[data-gains] .manageBoard > button > svg { display: none; }
-
-}
+.pinChoice[aria-pressed=true] { border-color: #ffda8e; }
+.pinChoice strong + span { font: .93rem cond; color: #ffda8e; }
+.boardTargets button:not(.pinChoice) { font: 1rem cond; border-top: 0; min-height: 36px; padding: 4px; white-space: normal; }
+.boardTargets button[data-preview] { border-right: 0; }
+.boardPool section:has(.boardGroup:empty) { display: none; }
+.boardRow:has(.boardSwap) { grid-template-columns: minmax(0,1fr) 44px; }
 @media (max-height: 500px) {
-  .boardPool > p, .boardPool > small { display: none; }
   .boardSave { padding-top: 4px; }
 }
 @media (max-width: 760px) {
@@ -206,20 +201,16 @@ dialog.wide[open]:has(> div > .boardEditor) {
 }
 @media (max-width: 520px) {
   .boardPool:has(.boardLoan) > p { margin: 4px 0; font: .88rem bar; }
-  .boardPool:has(.boardLoan) > small { display: none; }
   .heistSide { gap: 5px; padding-right: 6px; }
   .heistSide .loadoutArt { width: 36px; }
-  .heistSide strong, .boardEntry strong { font-size: .97rem; }
-  .heistSide > svg, .boardEntry svg { font-size: .82rem; }
+  .heistSide strong { font-size: .97rem; }
+  .heistSide > svg { font-size: .82rem; }
   .heistRoster .heistCaption { padding: 8px; }
   .boardRow .loadoutArt { width: 36px; }
   .boardPresets button { font-size: .95rem; }
 }
 @media (max-width: 360px) {
   .heistSide .loadoutArt { width: 25px; }
-  .boardEntry .loadoutArt, .manageBoard .boardEditWord { display: none; }
-  .boardEntry > button { gap: 5px; }
-  .boardEntry[data-gains] .manageBoard > button > svg { display: none; }
   .boardPool > p { margin: 6px 0; font-size: .91rem; }
   .boardPool section { margin-block: 8px; }
   .boardPresets button { font-size: .88rem; }
@@ -229,25 +220,28 @@ dialog.wide[open]:has(> div > .boardEditor) {
 .boardKit { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
 .boardKit button { color: var(--mint); min-height: 36px; padding: 5px 10px; font: 1rem cond; }
 
-/* Leads and sideboard pins are independent. Keep both within reach on
-   the planning and Headquarters screens, including narrow phone views. */
-.heistActions[data-leads] .leadSlot {
-  border-right: 1px solid #47616e;
-  background: #16323e;
+@media (max-width: 1010px), (horizontal-viewport-segments: 2) {
+  .openingPair { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1px; }
+  .openingStats { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; padding: 0 6px; }
+  .openingStats, .openingStats strong { font: .9rem/1.1 cond; }
+  .openingPair button.openingButton { min-height: 42px; padding: 3px 6px; gap: 3px; }
+  .openingButton svg, .heistActions .heistDeckButton svg { display: none; }
+  .openingName strong { font-size: 1rem; }
+  .openingName small { letter-spacing: 0; font-size: .65rem; }
+  .heistActions > button.heistDeckButton { font: 1rem cond; padding-inline: 7px; gap: 3px; }
 }
-.leadSlot .loadoutArt { width: 42px; }
-@media (min-width: 675px) {
-  .heistActions[data-leads]:has(.boardEntry) {
-    grid-template-columns: minmax(0, 21fr) minmax(0, 37fr) minmax(0, 14fr) minmax(0, 28fr);
+@media (max-width: 674px) and (orientation: portrait), (max-width: 539px) {
+  .heistSheet .heistActions:has(.openingPair) { grid-template-columns: auto minmax(0,1fr); }
+  .openingPair { grid-column: 1 / -1; }
+  .heistActions > button.heistDeckButton { padding-inline: 12px; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .heistSheet .heistActions:has(.openingPair) {
+    grid-template-columns: var(--page) var(--gutter) auto minmax(0,1fr);
+    column-gap: 0;
   }
-  .heistActions[data-leads] > .boardEntry:not(.leadSlot) { grid-column: 2; }
+  .openingPair ~ .heistDeckButton { grid-column: 3; }
 }
-@media (max-width: 674px) {
-  .heistActions[data-leads] > .boardEntry { grid-column: 2; padding-inline: 6px; gap: 4px; align-self: stretch; }
-  .heistActions[data-leads] > .leadSlot { grid-column: 1; }
-  .heistActions[data-leads] .boardEntry .loadoutArt, .heistActions[data-leads] .boardEditWord,
-  .heistActions[data-leads] .manageBoard > button > svg { display: none; }
-  .heistActions[data-leads] .openingButton { gap: 4px; }
-  .heistActions[data-leads] .manageBoard { padding-left: 4px; }
-  .heistActions[data-leads] .manageBoard b { display: block; }
+@media (vertical-viewport-segments: 2) and (max-width: 674px) {
+  .screen .heistSheet[data-raid]:has(.openingPair) { --actions: 120px; }
 }

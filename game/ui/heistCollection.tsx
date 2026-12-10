@@ -30,7 +30,7 @@ export function Guide({ learn }: { learn?: () => void }) {
     <details>
       <summary>{t('What’s in my starting hand?')}</summary>
       <p>{t('One lead, one support card and three random cards. You can redraw the random cards once.')}</p>
-      <p>{t('Your lead is your signature or a loot card. Support comes from your six-card sideboard, editable from heist 2.')}</p>
+      <p>{t('Your lead is your signature or loot. Support is one of six deck slots you can edit from heist 2.')}</p>
     </details>
     <details>
       <summary>{t('How do raids help in the finale?')}</summary>
@@ -44,7 +44,7 @@ export function Guide({ learn }: { learn?: () => void }) {
     </details>
     <details>
       <summary>{t('What can I keep?')}</summary>
-      <p>{t('At debrief, keep one new loot card as a starting kit, even after a loss. Your crew, contacts and records stay. Hardware, intel and credits reset.')}</p>
+      <p>{t('At debrief, keep one new loot card as a starting signature, even after a loss. Your crew, contacts and records stay. Hardware, intel and credits reset.')}</p>
       <p>{t('From heist')} {firstTrial}{t(', trial kits are an alternative to loot. They expire at debrief.')}</p>
     </details>
     {!learn && <details>
@@ -68,7 +68,7 @@ function MasteryGallery({ c, runner, signature, choose }: {
   return <KitGallery id={id} mastery
     header={<small>{t('Runner signatures ·')} {earned.length}/{runnerIds.length}</small>}
     status={runnerName(pick) + ' · ' + t(factionNames[faction])}
-    plan={unlocked && choose && { label: runner === as ? t('Use this kit') : t('Plan as {name}', { name: runnerName(as) }), choose: () => choose(id, as) }}
+    plan={unlocked && choose && { label: runner === as ? t('Use this signature') : t('Plan as {name}', { name: runnerName(as) }), choose: () => choose(id, as) }}
     footer={<span>{!unlocked ? masteryRequirement(c, pick, t) : !choose && signature === id ? t('Your current signature') :
       t('Available to all {faction} Runners.', { faction: t(factionNames[faction]) })}</span>}>
     {runnerIds.map(r => {

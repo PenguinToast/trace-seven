@@ -128,14 +128,15 @@ function GearBadge({ state }: { state: GearState }) {
   return <span className="gearState" data-state={state}><Glyph name={icon} />{t(label)}</span>
 }
 
-export function CardLink({ id, note, state }: { id: string; note?: string; state?: GearState }) {
+export function CardLink({ id, note, state, thumbnail }: { id: string; note?: string; state?: GearState; thumbnail?: boolean }) {
   const { card: localize, t } = useLanguage()
   const [detail, show] = useState(false)
   const card = localize(cards[id])
   const art = useCardArt()(card.art)
   return <>
-    <button className="heistLink" data-preview={art} aria-label={t('Inspect') + ' ' + card.title}
+    <button className={thumbnail ? 'heistLink cityReward' : 'heistLink'} data-preview={art} aria-label={t('Inspect') + ' ' + card.title}
       aria-description={state && t(gearStates[state].label)} aria-haspopup="dialog" onClick={() => show(true)}>
+      {thumbnail && <i aria-hidden="true" style={{ backgroundImage: 'url(' + art + ')' }} />}
       {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : kitTitle(card)}
       {state && <GearBadge state={state} />}
     </button>

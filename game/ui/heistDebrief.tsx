@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { firstTrial } from '../heist/drafts.ts'
+import { contactIds, network } from '../heist/contacts.ts'
 import { unlocks } from '../heist/kits.ts'
 import { nextLesson } from '../heist/lesson.ts'
 import { contacts, currentSignature, jobNames, maxSecurity, signatures, type Collection } from '../heist/model.ts'
@@ -90,13 +91,15 @@ export function Debrief({ match, games, before, after, options, picked, choose }
   return <>
     <section>
       {picked ? <>
-        <h2>{t(options.length > 1 ? 'Keep one card for future heists' : 'New starting kit')}</h2>
+        <h2>{t(options.length > 1 ? 'Keep one card for future heists' : 'New signature')}</h2>
         <div className="heistChoices" role="group" aria-label={t("Signature unlock")}>
           {options.map(id => {
             const other = pairedKit(id)
+            const contact = contactIds.find(key => network[key].name === contacts[id])!
+            const person = network[contact].person
             const old = !h.edition && h.loot.find(card => currentSignature(h, card) === id)
             const note = old && old !== id ? t('Replaces {card}', { card: kitName(old) })
-              : other && before.unlocked.includes(other) ? t('Recruit {name}', { name: t(contacts[id]) }) : t(contacts[id]) + ' · ' + t('1/2 kits')
+              : other && before.unlocked.includes(other) ? t('Recruit {name}', { name: person }) : person + ' · 1/2 ' + t('signatures')
             return <HeistCard key={id} h={h} id={id} note={note} unlock={id}
               selected={id === picked} select={options.length > 1 ? () => choose(id) : undefined} />
           })}
@@ -104,7 +107,7 @@ export function Debrief({ match, games, before, after, options, picked, choose }
       </> : <>
         <h2>{t('No new loot to keep')}</h2>
         <p>{h.loot.some(id => !signatures.includes(currentSignature(h, id))) ? t('Trial kits expire here.') :
-          h.loot.length ? t('All recovered kits are already in your collection.') : t('Your crew and records carry over.')}</p>
+          h.loot.length ? t('You already own these signatures.') : t('Your crew and records carry over.')}</p>
       </>}
       {!h.edition && <p>{t('Your records carry over to the {kit} kit.', { kit: kitName(currentSignature(h, h.signature)) })}</p>}
       <details className="heistReport">
@@ -118,13 +121,13 @@ export function Debrief({ match, games, before, after, options, picked, choose }
       <small>{t('Safehouse progress')}</small>
       <Recruitment before={before} after={after} runner={h.runner ?? 'criminal'} />
       {h.attempt === 1 && <div className="raidNewContact">
-        <b>{t('Next heist')}</b><span>{t('Runner selection, starting sites and the six-card sideboard are now open.')}</span>
+        <b>{t('Next heist')}</b><span>{t('Choose your Runner, entrance and six cards in your deck.')}</span>
       </div>}
       {h.attempt === firstTrial - 1 && <div className="raidNewContact">
         <b>{t('Mastery trials unlocked')}</b><span>{t('A raid win now offers site loot or a temporary kit.')}</span>
       </div>}
       {unlocked.map(step => <div className="raidNewContact" key={step.count}>
-        <b>{step.count} {t('signatures · Sideboard')}</b><span>{t(step.reward)}</span>
+        <b>{step.count} {t('signatures') + ' · ' + t('Deck')}</b><span>{t(step.reward)}</span>
       </div>)}
       <NewFavors c={before} next={after} partner={canRecruit && picked ? pairedKit(picked) : undefined} />
       {security > maxSecurity(before) && <p className="securityUnlock"><b>{t('Security')} {levels[security - 1]} {t('unlocked.')}</b></p>}

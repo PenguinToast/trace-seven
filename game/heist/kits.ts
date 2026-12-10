@@ -454,6 +454,21 @@ export function presets(h: Loadout) {
 }
 export const sideboardFor = (h: Loadout) => h.sideboard ?? presets(h).signature
 
+// Preserve the opening hand and edits wherever possible. Only copies that
+// lose their lender need replacing. Each vacant slot leaves at least one
+// copy of the six-card signature preset unused.
+export function changeLender(h: Loadout, lender: Loadout['lender']) {
+  if (!h.lender || h.lender === lender || !h.sideboard) return h.sideboard
+  const loan = network[h.lender].card
+  if (!h.sideboard.includes(loan) || poolFor({ ...h, lender }).includes(loan)) return h.sideboard
+  const spare = presets(h).signature
+  for (const card of h.sideboard) {
+    const index = spare.indexOf(card)
+    if (index >= 0) spare.splice(index, 1)
+  }
+  return h.sideboard.map(card => card === loan ? spare.shift()! : card)
+}
+
 export function startWith(list: string[], id: string) {
   const at = list.indexOf(id)
   if (at <= 0) return list

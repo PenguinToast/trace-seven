@@ -41,7 +41,7 @@ export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | '
   const gap = missingBreaker(h, reveal.ice)
   if (gap) return {
     title: '11 of 15 pieces of ice were ' + gap.against,
-    text: 'Your equipment and sideboard had no permanent breaker for this class.' +
+    text: 'Your equipment and six editable cards had no permanent breaker for this class.' +
       (h.dossier?.ice ? '' : ' The R&D report was missing.'),
   }
   const plan = planFor({ ...h, dossier: reveal })!

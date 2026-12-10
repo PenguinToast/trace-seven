@@ -8,6 +8,7 @@ import { useLayoutEffect, useState } from 'react'
 import { cards } from '../catalog.ts'
 import { useCardArt } from './cards/artwork.ts'
 import { handoff } from './heistMotion.ts'
+import { HeistTips } from './heistTips.tsx'
 import { SiteScene } from './art/SiteScene.tsx'
 import { CorpBrief, RivalName } from './heistOpposition.tsx'
 import { FinaleIntel, iceName } from './heistIntel.tsx'
@@ -25,10 +26,10 @@ import { prepTurns, finaleTurns, timedFinale } from '../heist/timing.ts'
 import { guestExpired, type Brief } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { SessionFrame } from './Frame.tsx'
-import { InspectDeck, factions as factionNames } from './deckPicker.tsx'
-import { LeadPicker, Sideboard } from './heistLoadout.tsx'
+import { factions as factionNames } from './deckPicker.tsx'
+import { DeckButton, OpeningSlot, LeadPicker, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
-import { CardLink, Kit, HeistCard, goals, useHeistText, type GearState, type HeistText } from './heistCards.tsx'
+import { CardLink, Kit, HeistCard, HeistDetails, goals, useHeistText, type GearState, type HeistText } from './heistCards.tsx'
 import { chooseLender, contactIds, network, type Contact } from '../heist/contacts.ts'
 import { raidServer } from './table/raidGoals.ts'
 import { responseFor, finaleBudget } from '../heist/response.ts'
@@ -37,6 +38,7 @@ import { breakerAdvice } from '../heist/lesson.ts'
 import { district, districtFor, districts, freightCredits, localLift, nextChoices, routeChoices } from '../heist/routes.ts'
 import { CollectionBook, Guide } from './heistCollection.tsx'
 import { Invite, Response, currentMission, missionName } from './heistContracts.tsx'
+import { routePreview } from './raidMap.tsx'
 import { Crew, Briefing, Network } from './heistRoute.tsx'
 import { levels } from './heistSymbols.ts'
 import { identityName, Modal, two } from './shared.tsx'
@@ -122,10 +124,10 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
     <header className="hideout">
       <div>
         <small><Glyph name="heist" /> {t('Heist')} {two(attempted)} · {t(completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted, c.citySeed)].name)}</small>
-        <h1>{t('Safehouse')}</h1>
+        <div className="heistHeading"><h1>{t('Safehouse')}</h1><HeistTips /></div>
         {!hasBrief && <p>{c.attempts <= 2
           ? t('{name} joined your crew.', { name: runnerFor({ edition: heistEdition, runner: featured }).title }) + ' '
-          : ''}{t('Starting kit ·')} {kitName(signature)}</p>}
+          : ''}{t('Starting signature')} · {kitName(signature)}</p>}
       </div>
       <div className="homeHeistActions">
         <button className="primary" onClick={() => live ? nav.watch(match!.id) : nav.go('heist')}>
@@ -141,9 +143,13 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
     <footer className="safeTools">
       {hasBrief ? <button className="safeProgress" aria-pressed={contactsOpen} onClick={() => showContacts(!contactsOpen)}>
         <Glyph name={contactsOpen ? 'back' : 'camp'} />{t(contactsOpen ? 'Overview' : 'Contacts')}
-      </button> : <span className="safeProgress">{crew.length}/{contactIds.length} {t('contacts')}{upcoming
-        ? ' · ' + stockLevel(c) + '/' + upcoming.count + ' ' + t('signatures to next upgrade')
-        : ' · ' + t('Security') + ' ' + levels[tier - 1]}</span>}
+      </button> : <div className="safeProgress">
+        {crew.length}/{contactIds.length} {t('contacts')} · {upcoming
+          ? <Readout className="bare nextDeckUnlock" label="Next deck unlock" help={t(upcoming.reward)}>
+              {stockLevel(c)}/{upcoming.count} {t('signatures')} <Glyph name="info" />
+            </Readout>
+          : t('Security') + ' ' + levels[tier - 1]}
+      </div>}
       <button onClick={() => show('runners')} aria-haspopup="dialog"><Glyph name="runner" />{t('Runners')}<span>{runners.length}/{runnerIds.length}</span></button>
       <button data-heist-slot="collection" onClick={() => show('collection')} aria-haspopup="dialog"><Glyph name="deck" />{t('Collection')}</button>
       <button onClick={() => show('records')} aria-haspopup="dialog"><Glyph name="log" />{t('Records')}</button>
@@ -492,6 +498,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const starters = signaturesFor(c, runner)
   const [sideboard, edit] = useState<string[]>()
   const [security, level] = useState(maxSecurity(c))
+  const [path, trace] = useState<Prep[]>([])
   const [destination, choose] = useState<Prep | undefined>(() => 'destination' in nav.route ? nav.route.destination : undefined)
   const [selectedContact, invite] = useState<Contact | undefined>(() => 'invitation' in nav.route ? nav.route.invitation : undefined)
   const [sponsor, setSponsor] = useState<Contact | undefined>(() => 'sponsor' in nav.route ? nav.route.sponsor : undefined)
@@ -505,6 +512,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const [abandoning, askAbandon] = useState(false)
   const [gear, equip] = useState<string[]>([])
   const [selectingKit, pickKit] = useState(false)
+  const [starter, previewStarter] = useState<{ signature: string; runner: RunnerKey }>()
   const [pending, replace] = useState<string>()
   const [spareMenu, showSpares] = useState(false)
   const [preparing, prepare] = useState(false)
@@ -540,14 +548,38 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const banked = done ? bank(c, match, picked) : c
   const mission = currentMission(h)
   const liveRaid = !done && mission.site
+  const preview = liveRaid && !resume ? routePreview(h, path) : []
   const targets = !liveRaid ? [] : resume ? [liveRaid] : routeChoices(h)
-  const action = done ? picked ? t('Keep {card}', { card: kitName(picked) }) : t('Return to Safehouse') :
+  const gearHint = gear.some(isTool) ? 'Pick a breaker' : gear.length ? 'Pick one more' : 'Pick two cards'
+  const action = fitting && !validGear(gear, h) ? t(gearHint) :
+    done ? picked ? t('Keep {card}', { card: kitName(picked) }) : t('Return to Safehouse') :
     finale && !fitting ? t('Choose equipment') :
     !resume && targets.length ? <span className="raidVariants">{targets.map(site =>
       <span key={site.job} inert={site.job !== h.job}>{t('Enter {name}', { name: t(urgentAudit(h, site) ? 'urgent Audit' : missionName(site)) })}</span>
     )}</span> :
     t(resume ? 'Resume {name}' : 'Enter {name}', { name: t(mission.name) }) +
       (!resume && timedFinale(h) ? ' · ' + finaleTurns + ' ' + t('turns') : '')
+
+  const lockedSignature = !!previous || starters.length === 1
+  const proposed = starter && { ...planHeist(starter.signature, h.security, c, destination, contact), runner: starter.runner }
+  const slots = (loadout: Heist) => {
+    const list = sideboardFor(loadout)
+    return [...new Set(list)].map(id => list.filter(card => id === card).length + '× ' + kitName(id)).join(' · ')
+  }
+
+  function changeStarter(id: string, as = runner) {
+    if (h.signature === id) {
+      if (h.runner === as) return pickKit(false)
+      const current = sideboardFor(h)
+      const proposed = sideboardFor({ ...h, runner: as, sideboard: undefined })
+      if (proposed.every((card, i) => card === current[i])) {
+        setRunner(as)
+        edit(undefined)
+        return
+      }
+    }
+    previewStarter({ signature: id, runner: as })
+  }
 
   function chooseLoot(id: string) {
     if (canRefit && focus === picked) refit(id)
@@ -605,7 +637,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     <header>
       {h.sites && (done || fitting) && <SiteScene job={done ? 'homecoming' : 'headquarters'} />}
       <div>{!introduction && <small>{h.corp && <><RivalName h={h} faction={h.corp} /> · </>}{t('Heist')} {two(h.attempt)} {t('· Security')} {levels[h.security - 1]}</small>}
-        <h1>{t(heading)}</h1>
+        <div className="heistHeading"><h1>{t(heading)}</h1>{!resume && !done && <HeistTips />}</div>
         {introduction && <p>{t('Three raids for loot. Then race to 7 agenda points.')}</p>}
       </div>
       <button aria-haspopup="dialog" onClick={() => showBook(true)}
@@ -624,15 +656,20 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       </div>
     </header>
 
-    {!previous && <Crew h={h} c={c} runner={id => {
-      setRunner(id)
-      if (!signaturesFor(c, id).includes(signature)) select(featuredSignature(c))
-      edit(undefined)
-    }} signature={() => pickKit(true)} level={level} />}
-    {liveRaid ? <Briefing h={h} choices={targets} collection={c} target={!previous ? destination : undefined} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
-      invite={!previous && <Invite c={c} contact={contact} lender={lender} setLender={setSponsor}
-        set={id => { invite(id); choose(id ? network[id].job : undefined) }} />}
-      intel={<Intel h={h} />} opening={<Opening h={h} />} /> : <div className="heistGrid" data-fitting={fitting || undefined} data-debrief={done || undefined}>
+    {!previous && <Crew h={h} c={c} runner={id =>
+      changeStarter(signaturesFor(c, id).includes(h.signature) ? h.signature : featuredSignature(c), id)} level={level} />}
+    {liveRaid ? <Briefing h={h} preview={preview} trace={trace} choices={targets} collection={c} target={!previous ? destination : undefined} choose={resume ? undefined : choose} borrow={resume || pinnedOpening(h) ? undefined : borrow}
+      invite={!previous && <Invite c={c} h={h} contact={contact} sponsor={sponsor}
+        set={(choice, cards) => {
+          invite(choice.contact)
+          setSponsor(choice.sponsor)
+          edit(cards)
+          if (choice.contact !== contact) {
+            trace([])
+            choose(choice.contact ? network[choice.contact].job : h.first)
+          }
+        }} />}
+      intel={<Intel h={h} />} opening={(introduction || !editable || !pinnedOpening(h)) && <Opening h={h} />} /> : <div className="heistGrid" data-fitting={fitting || undefined} data-debrief={done || undefined}>
       {done ? <Debrief match={match} games={nav.games} before={c} after={banked}
         options={options} picked={picked} choose={chooseLoot} /> : fitting ? <>
         <Equipment h={h} pending={pending} choose={chooseGear} intel={() => showIntel(true)} pack={() => showSpares(true)} />
@@ -661,7 +698,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
           <small>{t(debrief(match!))}{h.edition && ' · +' + prepCreditBonus + ' ' + t('finale credits')}</small>
           <p>{t(canRefit ? 'Add one card. You can change your support kit.' : 'Your pick starts in hand next job.')}</p>
           {choices}
-          {editable && <small>{kitName(picked!)} {t('adds two options to your sideboard')}</small>}
+          {editable && <small>{kitName(picked!)} · {t('{n} new choices', { n: 2 })}</small>}
           {canRefit && <Refit h={h} choose={refit} />}
           <section>
             <h3>{t('Deck changes')}</h3>
@@ -689,42 +726,71 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
       </>}
     </div>}
 
-    <footer className="heistActions" data-leads={canLead && !pending || undefined}>
-      {canLead && !pending && <LeadPicker h={h} choose={setLead} fresh={!!previous && h.loot.length > previous.loot.length} />}
-      {editable && !pending && <Sideboard h={h} gains={gains} reset={!!sideboard && !usable} save={edit}
-        sparesFirst={spareMenu} closeSpares={() => showSpares(false)} />}
+    <footer className="heistActions">
+      {editable && !pending && <section className="openingPair" aria-label={t('Opening hand')}
+        data-heist-tip={pinnedOpening(h) && !canLead ? 'hand' : undefined}>
+        <div className="openingStats"><strong>{t('Opening hand ·')} {h.job === 'hq' ? headquartersCredits(h) : prepKit(h).credits}₡</strong>
+          {pinnedOpening(h) && <span>{t('2 chosen + 3 drawn')}</span>}</div>
+        {canLead ? <LeadPicker h={h} choose={setLead} fresh={!!previous && h.loot.length > previous.loot.length} /> :
+          <OpeningSlot kind="signature" id={h.signature} fixed={lockedSignature} choose={() => pickKit(true)} />}
+        <Sideboard h={h} gains={gains} reset={!!sideboard && !usable} save={edit}
+          sparesFirst={spareMenu} closeSpares={() => showSpares(false)} />
+      </section>}
       {conn.heistProblem && <p role="status" className="heistProblem">{t(conn.heistProblem)}</p>}
       {pending ? <div className="heistReplace" role="group" aria-label={t("Replace equipment")}>
         <span aria-live="polite">{t('Swap in')} {kitName(pending)}</span>
         {gear.map(id => <button key={id} onClick={() => chooseGear(id)}>{t('Replace')} {kitName(id)}</button>)}
         <button className="bare" onClick={() => replace(undefined)}>{t('Cancel')}</button>
       </div> : <>
-        {finale && (!fitting || !validGear(gear, h)) ?
-          <span aria-live="polite">{!fitting ? kitName(picked!) : t(
-            gear.some(isTool) ? 'Pick a breaker' : gear.length ? 'Pick one more' : 'Pick two cards')}</span> :
-          <InspectDeck id="heist" deck={heistDeck(h)} />}
-        <button className="primary" disabled={!conn.online || !!conn.heistProblem || (fitting && !validGear(gear, h))}
-          onClick={e => advance(e.currentTarget)}>{done && picked ? <span className="keepKit" key={picked}>{action}</span> : action}<Icon name="arrow" /></button>
+        <DeckButton h={h} gains={gains} complete={!finale || (fitting && validGear(gear, h))} save={editable ? edit : undefined} />
+        {preview.length ? <button className="primary routeReturn" onClick={() => trace([])}>
+          <Icon name="back" />{t('Back to {name}', { name: t(mission.name) })}
+        </button> : <button className="primary" disabled={!conn.online || !!conn.heistProblem || (fitting && !validGear(gear, h))}
+          onClick={e => advance(e.currentTarget)}>{done && picked ? <span className="keepKit" key={picked}>{action}</span> : action}<Icon name="arrow" /></button>}
       </>}
     </footer>
     {abandoning && match && !done && <AbandonHeist match={match} close={() => askAbandon(false)} />}
-    {selectingKit && <Modal label={t(starters.length > 1 ? 'Choose signature' : 'Your signature')} close={() => pickKit(false)}>
-      <h2>{t(starters.length > 1 ? 'Choose signature' : 'Your signature')}</h2>
-      <p>{t('Your signature starts in hand. After a raid, you can give that spot to loot instead.')}</p>
-      <div className="heistRoster">{starters.map(id =>
-        <HeistCard key={id} h={h} id={id} unlock={id} selected={h.signature === id} slot="signature"
-          note={signatures.includes(id) ? undefined : t(factionNames[factionOf(runner)]) + ' ' + t('mastery')}
-          select={starters.length > 1 ? () => { select(id); edit(undefined); pickKit(false) } : undefined} />)}</div>
+    {selectingKit && (lockedSignature ? <HeistDetails id={h.signature} unlock={h.signature} h={h} close={() => pickKit(false)} /> :
+      <Modal label={t('Choose signature')} close={() => pickKit(false)}>
+        <h2>{t('Choose signature')}</h2>
+        <p>{t('Your signature starts in hand. After a raid, you can give that spot to loot instead.')}</p>
+        <div className="heistRoster">{starters.map(id =>
+          <HeistCard key={id} h={h} id={id} unlock={id} selected={h.signature === id}
+            note={signatures.includes(id) ? undefined : t(factionNames[factionOf(runner)]) + ' ' + t('mastery')}
+            select={() => changeStarter(id)} />)}</div>
+      </Modal>)}
+    {proposed && <Modal label={t('Deck changes')} close={() => previewStarter(undefined)}>
+      <section className="starterPreview">
+        <h2>{t('Deck changes')}</h2>
+        <HeistCard id={proposed.signature} h={proposed} unlock={proposed.signature}
+          note={runnerFor(proposed).title + ' · ' + t('Starting signature')} />
+        <small>{t('Replace all six')} · {t('Editable cards')}</small>
+        <del>{slots(h)}</del>
+        <strong>{slots(proposed)}</strong>
+        <p>{t('Opening hand ·')} {kitName(proposed.signature)} + {kitName(sideboardFor(proposed)[0])}</p>
+        {proposed.sites?.map(site => {
+          const old = h.sites?.find(s => s.job === site.job)
+          return old && old.loot !== site.loot && <p key={site.job}>{t(missionName(site))} · {t('Loot')}<br />
+            {kitName(old.loot)} → {kitName(site.loot)}</p>
+        })}
+        <div>
+          <button onClick={() => previewStarter(undefined)}>{t('Cancel')}</button>
+          <button className="primary" onClick={e => {
+            handoff(e.currentTarget.closest('.starterPreview')?.querySelector('.heistArt') ?? null, art(cards[proposed.signature].art), 'signature')
+            setRunner(proposed.runner)
+            select(proposed.signature)
+            edit(undefined)
+            previewStarter(undefined)
+            pickKit(false)
+          }}>{t('Apply')}</button>
+        </div>
+      </section>
     </Modal>}
     {book && (!c.attempts ? <Modal wide label={t("Heist guide")} close={() => showBook(false)}>
       <h2>{t('Heist guide')}</h2>
       <Guide learn={() => { showBook(false); nav.open('learn') }} />
     </Modal> : <CollectionBook choice={profile} collection={c} signature={currentSignature(h, h.signature)}
       migrated={!!profile.data.heist && !profile.data.heist.edition}
-      runner={h.runner} choose={previous ? undefined : (id, as) => {
-        if (as) setRunner(as)
-        select(id)
-        edit(undefined)
-      }} close={() => showBook(false)} />)}
+      runner={h.runner} choose={previous ? undefined : changeStarter} close={() => showBook(false)} />)}
   </main>
 }

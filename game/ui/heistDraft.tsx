@@ -27,7 +27,7 @@ export function LootDraft({ before, options, picked, choose, owned }: {
       <section className="lootDraft">
         <header>
           <small>{t('Raid')} {before.stage} · {t(missionName(raid(before)!))}</small>
-          <h2>{t('Choose one kit')}</h2>
+          <h2>{t('Choose loot')}</h2>
         </header>
         <div className="draftPair">
           {options.map((id, index) => {
@@ -46,7 +46,7 @@ export function LootDraft({ before, options, picked, choose, owned }: {
             </section>
           })}
         </div>
-        <p>{t('Both support cards become sideboard options. You can switch kits until the next job starts.')}</p>
+        <p>{t('Both cards below your pick become deck options. You can change loot until the next job starts.')}</p>
       </section>
     </Modal>}
   </>
