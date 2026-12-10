@@ -64,5 +64,16 @@ export type Puzzle = {
 // A reply is offered once, in the opponent's action phase after this
 // solver turn. Architect handles all other decisions.
 export type PuzzleReply = { turn: number; clicks: number; move: PlaybackMove }
-export type PuzzleLine = { moves: PlaybackMove[]; replies?: PuzzleReply[] }
+// Any matching clause gives a legal plan priority. All fields in a
+// clause must match public information at the first reply window.
+export type PuzzleCondition = {
+  rigMissing?: string
+  facedownArchives?: number
+  server?: string
+  ice?: number
+  advancement?: number
+}
+export type PuzzleScript = { replies: PuzzleReply[]; preferWhen?: PuzzleCondition[] }
+export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[] }
+export type PuzzleLine = { moves: PlaybackMove[] } & Partial<PuzzleScript>
 export type PublishedPuzzle = Puzzle & PuzzleLine & { alternatives?: PuzzleLine[] }

@@ -32,7 +32,7 @@ Look for **2 turns** or **3 turns** on the puzzle cards and daily picks. For a f
 | Corp | Eviction Notice | 3 | Time a flatline against a Runner starting with a full grip. |
 | Runner | Musical Chairs | 2 | Reach an agenda behind three pieces of ice with no credits. |
 
-**Match Point** and **Branch Office** each start with a randomly chosen opponent plan. The starting intel shows the cards Architect might use. Watch what it plays before committing to your response. Winning against either plan earns a solve. **Restart** switches plans, while **Step back**, **Rewind** and reconnecting keep the same one. **Watch solution** follows the current plan.
+In **Match Point** and **Branch Office**, Architect chooses a reply after your first turn. The starting intel shows the cards it might use. Watch what it plays before committing to your response. Winning against either plan earns a solve. **Restart** can change the reply when both plans fit equally well. **Step back** or **Rewind** before the choice and a different opening can draw a different reply. Reconnecting preserves the choice. **Watch solution** shows a winning opening and how to beat the plan you faced.
 
 ## Playing a position
 
@@ -130,9 +130,34 @@ Add `replies` alongside `moves` when a specific opponent response matters. This 
 ```
 
 - `turn` counts completed solver turns. `clicks` is the opponent’s remaining clicks at the start of an action. Each pair can appear once per plan, with up to 24 replies. Use the same structured move format as the solver. Architect handles reactions and all other decisions.
-- For different replies from the same opening, add `alternatives` with up to seven more objects. Each contains `replies` and its own complete `moves` from the starting board. Export `match-point` for an example. The puzzle board shows how many plans are available. The server keeps their moves and the chosen plan private.
-- Checking and importing require each reply to match one legal move during its demonstration. A missing window, duplicate plan or losing demonstration fails the check. In live play, a different opening can disrupt a reply. Architect then chooses a legal move as usual. Step back restores which replies have already been tried.
+- For different replies, add `alternatives` with up to seven more objects. Each contains `replies` in play order and its own complete `moves` from the starting board. All plans must start at the same `turn` and `clicks`. The library keeps the scripts and their selection rules private.
+- Checking and importing play each demonstration with that plan first in the tie order. The plan must actually be selected, every scripted move must match one legal choice, and the solver must win. A missed window, duplicate plan or unreachable demonstration fails the check.
 - Test the same opening against every plan. Give players enough information to prepare for each, and a visible cue before their responses must differ. Try swapping the responses to check that the choice matters. The checker verifies the supplied lines without searching for other defenses or shortcuts.
+
+### Choosing between plans
+
+Put `preferWhen` alongside `replies` on any plan. At the first reply window, Architect considers only plans with a legal first move. A matching preference takes priority over all other legal plans. Here is the preference on the Cordon plan in Branch Office.
+
+```json
+{ "preferWhen": [{ "rigMissing": "fermenter" }] }
+```
+
+Without Fermenter the Runner cannot afford the steal under Cordon. With Fermenter, Cordon and NEXT tie. The game randomly picks the first plan in the tie order when you open the puzzle. Restart moves the start of that order past the last plan played. Repeating an opening after an ordinary rewind keeps the same tie order.
+
+Any one of up to eight conditions can give a plan priority. All fields in a condition must match. Match Point gives Cleaver priority if the Corp replaced the original ice, or kept both pieces but left the agenda unadvanced.
+
+```json
+{
+  "preferWhen": [
+    { "facedownArchives": 1 },
+    { "server": "remote1", "ice": 2, "advancement": 0 }
+  ]
+}
+```
+
+Counts are exact. `ice` counts all ice protecting the named server. `advancement` totals the counters on cards in its root. `facedownArchives` counts facedown cards in Archives. `rigMissing` checks for the absence of a faceup card with that ID in the rig. The selector uses only the opponent’s view. It never consults hidden card identities or the solver’s demonstration.
+
+Once selected, the plan stays in effect. If no first reply is legal or a later reply becomes unavailable, Architect plays normally and skips the rest of the script. Undoing the choice restores an undecided position. Before a choice, **Watch solution** uses the first plan in the tie order.
 
 ## Goals and starting intel
 

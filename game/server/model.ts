@@ -60,7 +60,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   fullKey?: string
   replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
   lessonPos?: number
-  puzzlePlan?: { line: number; replies?: import('../puzzles/types.ts').PuzzleReply[] }
+  puzzlePlan?: import('../puzzles/types.ts').PuzzlePlans
   // A partial break can take several decisions within a single instruction.
   lessonRepeats?: number[]
   heistSeed?: string

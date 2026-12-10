@@ -1,12 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { cards } from '../../catalog.ts'
+import { Match } from '../../engine.ts'
 import { registry } from '../../registry.ts'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { puzzles } from '../../puzzles/index.ts'
+import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { checkPuzzle } from '../../server/puzzleValidation.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
-import { puzzleChoice } from '../../server/puzzleMoves.ts'
+import { puzzleChoice, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
 
 test('A solution identifies the intended copy independently of captions, button order and puzzle seed', () => {
   const p = puzzles.find(p => p.id === 'pocket-change')!
@@ -72,4 +74,34 @@ test('Every opponent plan needs distinct, playable replies and a winning continu
   assert.throws(() => validate([first, { ...second, move: { ...second.move, server: 'remote9' } }]), /reply 2 · Unknown move/)
   assert.throws(() => validate([first, second, { ...first, clicks: 6 }]), /Unplayed reply/)
   assert.throws(() => validate([first, second], p.moves), /Invalid solution|Unknown move/)
+  assert.throws(() => validate([second]), /first reply window/)
+  for (const rule of [{ grip: 'unity' }, { ice: 1 }, { rigMissing: 'akhet' }, { facedownArchives: -1 }])
+    assert.throws(() => checkPuzzle({ ...p, preferWhen: [rule] }), /preferWhen/)
+  // Both demonstrations have two ice. A preference that always picks
+  // Cleaver there makes the advertised Unity continuation unreachable.
+  assert.throws(() => checkPuzzle({ ...p, preferWhen: [{ server: 'remote1', ice: 2 }] }), /Unreachable opponent plan/)
+})
+
+test('A missing breaker permits the other plan, and a failed install cannot force a follow-up run', () => {
+  const p = puzzles.find(p => p.id === 'match-point')!
+  const plan = puzzlePlan(p, 1)
+  for (const hand of [['cleaver'], []]) {
+    const position = { ...p, runner: { ...p.runner, hand } }
+    const { corp, runner } = puzzleDecks(position)
+    const g = new Match(puzzleSeed(p), corp, runner, undefined, position)
+    for (const kind of ['advance', 'end-turn'])
+      g.apply('corp', g.project('corp').actions.find(a => a.kind === kind)!.key)
+    const memory = {}
+    const view = g.project('runner')
+    const key = puzzleReply(view, plan, memory)
+    if (hand.length) {
+      assert.equal(view.actions.find(a => a.key === key)?.id, 'cleaver')
+    } else {
+      assert.equal(key, undefined)
+      g.apply('runner', view.actions.find(a => a.kind === 'credit')!.key)
+      const next = g.project('runner')
+      assert.ok(next.actions.some(a => a.kind === 'run' && a.server === 'remote1'))
+      assert.equal(puzzleReply(next, plan, memory), undefined)
+    }
+  }
 })

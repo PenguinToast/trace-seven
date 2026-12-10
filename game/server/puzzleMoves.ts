@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import { decisionLabel } from '../decisionLabels.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
-import { puzzleTurn, type PublishedPuzzle, type PuzzleLine, type PuzzleReply } from '../puzzles/types.ts'
+import { puzzleTurn, type PublishedPuzzle, type PuzzleCondition, type PuzzleLine, type PuzzlePlans } from '../puzzles/types.ts'
 import { jsonEncoder } from '../stableJSON.ts'
 import type { Face, View } from '../types.ts'
 
@@ -58,8 +58,7 @@ export function puzzleOptions(view: View, mode?: Mode) {
   })
 }
 
-function matchMove(view: View, step: PlaybackMove | undefined, where?: string, mode?: Mode) {
-  const options = puzzleOptions(view, mode)
+function matchMove(view: View, step: PlaybackMove | undefined, where?: string, options = puzzleOptions(view)) {
   const matches = options.filter(o => isDeepStrictEqual(o.move, step))
   if (matches.length === 1) return matches[0]
   if (where === undefined) return
@@ -69,7 +68,7 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, m
 }
 
 export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
-  return matchMove(view, step, where, mode)!
+  return matchMove(view, step, where, puzzleOptions(view, mode))!
 }
 
 export function puzzleLine(p: PublishedPuzzle, index: number): PuzzleLine {
@@ -78,22 +77,63 @@ export function puzzleLine(p: PublishedPuzzle, index: number): PuzzleLine {
   return line
 }
 
-export function puzzlePlan(p: PublishedPuzzle, line: number) {
-  return { line, replies: puzzleLine(p, line).replies }
+// Save only the scripts. The winning solver moves never enter live play.
+export function puzzlePlan(p: PublishedPuzzle, tieBreak: number): PuzzlePlans | undefined {
+  if (!p.replies?.length) return
+  const scripts = [p, ...(p.alternatives ?? [])].map(({ replies, preferWhen }) => ({ replies: replies!, preferWhen }))
+  return { tieBreak, scripts }
 }
 
-// Match only the opponent's legal offers. Unusual player moves can make
-// a planned reply unavailable. Fall back to the normal pilot in that case.
-export function puzzleReply(view: View, replies: PuzzleReply[] | undefined, memory: Memory, verify?: string) {
-  if (!replies || view.active !== view.side || view.phase !== 'action') return
+function matchesBoard(v: View, rule: PuzzleCondition) {
+  if (rule.rigMissing && v.rig.some(c => !c.facedown && c.id === rule.rigMissing)) return false
+  if (rule.facedownArchives !== undefined &&
+      v.corp.discard.filter(c => !c.id || c.facedown).length !== rule.facedownArchives) return false
+  if (rule.server) {
+    const site = v.servers.find(s => s.id === rule.server)
+    if (!site || (rule.ice !== undefined && site.ice.length !== rule.ice)) return false
+    if (rule.advancement !== undefined &&
+        site.root.reduce((n, c) => n + (c.counters?.advancement ?? 0), 0) !== rule.advancement) return false
+  }
+  return true
+}
+
+function selectLine(view: View, { scripts, tieBreak }: PuzzlePlans, verify?: string) {
+  const options = puzzleOptions(view)
+  let fallback
+  for (let i = 0; i < scripts.length; i++) {
+    const line = (tieBreak + i) % scripts.length
+    const script = scripts[line]
+    const where = verify && line === tieBreak ? verify + ' · reply 1' : undefined
+    const found = matchMove(view, script.replies[0].move, where, options)
+    if (!found) continue
+    const choice = { line, action: found.action }
+    if (script.preferWhen?.some(rule => matchesBoard(view, rule))) return choice
+    fallback ??= choice
+  }
+  return fallback
+}
+
+// Choose at the shared opening window. Later replies depend on the earlier
+// ones having played. Normal Architect handles all unscripted decisions.
+export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: Memory, verify?: string) {
+  if (!plan || view.active !== view.side || view.phase !== 'action') return
+  const state = memory.puzzle
+  if (state === null) return
+  const reply = state ? plan.scripts[state.line].replies[state.next] : plan.scripts[0].replies[0]
   const turn = puzzleTurn(view, view.side === 'corp' ? 'runner' : 'corp')
-  const index = replies.findIndex(r => r.turn === turn && r.clicks === view[view.side].clicks)
-  if (index < 0 || memory.puzzleReplies?.includes(index)) return
-  memory.puzzleReplies ??= []
-  memory.puzzleReplies.push(index)
-  const found = matchMove(view, replies[index].move, verify && verify + ' · reply ' + (index + 1))
-  if (!found) return
-  const { action } = found
+  if (!reply || reply.turn !== turn || reply.clicks !== view[view.side].clicks) return
+
+  let action
+  if (!state) {
+    const choice = selectLine(view, plan, verify)
+    if (verify && choice?.line !== plan.tieBreak) throw Error('Unreachable opponent plan in ' + verify)
+    memory.puzzle = choice ? { line: choice.line, next: 1 } : null
+    action = choice?.action
+  } else {
+    action = matchMove(view, reply.move, verify && verify + ' · reply ' + (state.next + 1))?.action
+    state.next = action ? state.next + 1 : -1
+  }
+  if (!action) return
   rememberAction(observeDecision(view, 'hard', memory, undefined, false), action, memory)
   return action.key
 }

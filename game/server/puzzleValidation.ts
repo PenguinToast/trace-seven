@@ -71,7 +71,7 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies alternatives')
+  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen alternatives')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
   require(text(p.title, 120), 'title')
@@ -93,27 +93,45 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
   }
   const solver = p.side
   const plans = new Set<string>()
+  const alternatives = items(p.alternatives, 'alternatives', 0, 7)
+  let firstWindow: string | undefined
   function line(l: Record<string, unknown>, prefix: string) {
     require(Array.isArray(l.moves), prefix + 'moves')
     l.moves = items(l.moves, prefix + 'moves', 0, 300).map((m, i) => decision(m, prefix + 'moves[' + i + ']', solver))
     const windows: Record<string, PlaybackMove> = {}
-    for (const [i, entry] of items(l.replies, prefix + 'replies', 0, 24).entries()) {
+    let opening: string | undefined
+    for (const [i, entry] of items(l.replies, prefix + 'replies', alternatives.length ? 1 : 0, 24).entries()) {
       const field = prefix + 'replies[' + i + ']'
       const r = object(entry, field, 'turn clicks move')
       require(integer(r.turn, 1, Number(p.turns ?? 1) - 1) && integer(r.clicks, 1, 12), field + ' action window')
       const key = r.turn + '/' + r.clicks
+      opening ??= key
       require(!windows[key], field + ' duplicate action window')
       windows[key] = r.move = decision(r.move, field + '.move', solver === 'corp' ? 'runner' : 'corp')
     }
     const plan = stableJSON(windows)
     require(!plans.has(plan), prefix + 'duplicate opponent plan')
     plans.add(plan)
+    firstWindow ??= opening
+    require(opening === firstWindow, prefix + 'first reply window')
+    if (l.preferWhen !== undefined) {
+      require(alternatives.length, prefix + 'preferWhen without alternatives')
+      for (const [i, entry] of items(l.preferWhen, prefix + 'preferWhen', 1, 8).entries()) {
+        const field = prefix + 'preferWhen[' + i + ']'
+        const rule = object(entry, field, 'rigMissing facedownArchives server ice advancement')
+        require(Object.keys(rule).length, field)
+        if ('rigMissing' in rule) card(rule.rigMissing, field, 'runner', ['program', 'hardware', 'resource'])
+        for (const count of ['facedownArchives', 'ice', 'advancement'])
+          if (count in rule) require(integer(rule[count]), field + '.' + count)
+        const site = 'ice' in rule || 'advancement' in rule
+        require(site ? serverId(rule.server) : !('server' in rule), field + '.server')
+      }
+    }
   }
   line(p, '')
-  for (const [i, entry] of items(p.alternatives, 'alternatives', 0, 7).entries()) {
+  for (const [i, entry] of alternatives.entries()) {
     const field = 'alternatives[' + i + ']'
-    const other = object(entry, field, 'moves replies')
-    require(Array.isArray(other.replies) && other.replies.length, field + ' replies')
+    const other = object(entry, field, 'moves replies preferWhen')
     line(other, field + '.')
   }
 
