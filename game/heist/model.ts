@@ -68,24 +68,23 @@ type LeadPool = Pick<Heist, 'edition' | 'signature' | 'loot' | 'lead'>
 export const leadsFor = (h: LeadPool) => (h.edition ?? 1) >= 16 ? [h.signature, ...h.loot] : [h.signature]
 export const leadFor = (h: LeadPool) => h.lead && leadsFor(h).includes(h.lead) ? h.lead : h.signature
 
-const oldContacts: Record<string, string> = {
-  jailbreak: 'Courier',
-  docklands_pass: 'Dockworker', swift: 'Dockworker',
-  bravado: 'Fence', boomerang: 'Fence',
-  tread_lightly: 'Technician', conduit: 'Technician',
-  overclock: 'Courier',
-}
-// Existing matches keep their original deck, loot and choices through
-// headquarters. Convert the permanent collection, never an active board.
-const replacements: Record<string, string> = {
-  jailbreak: 'docklands_pass', docklands_pass: 'wake_implant_v2a_jrj',
-  swift: 'swift', bravado: 'pichacao', boomerang: 'chisel',
-  tread_lightly: 'tsakhia_bankhar_gantulga', conduit: 'conduit', overclock: 'jeitinho',
-}
+// Loot is shuffled in this order. The first column maps older collections
+// to current cards while active matches keep their original choices.
+const signatureCards: [original: string, current: string, contact: string][] = [
+  ['jailbreak', 'docklands_pass', 'Courier'],
+  ['docklands_pass', 'wake_implant_v2a_jrj', 'Dockworker'],
+  ['swift', 'swift', 'Dockworker'],
+  ['bravado', 'pichacao', 'Fence'],
+  ['boomerang', 'chisel', 'Fence'],
+  ['tread_lightly', 'tsakhia_bankhar_gantulga', 'Technician'],
+  ['conduit', 'conduit', 'Technician'],
+  ['overclock', 'jeitinho', 'Courier'],
+]
+const replacements = Object.fromEntries(signatureCards.map(([old, id]) => [old, id]))
 export const starterSignature = replacements.jailbreak
-export const signatures = Object.values(replacements)
+export const signatures = signatureCards.map(([, id]) => id)
 export const totalKits = signatures.length + runnerIds.length
-export const contacts = Object.fromEntries(Object.entries(oldContacts).map(([id, name]) => [replacements[id], name]))
+export const contacts = Object.fromEntries(signatureCards.map(([, id, name]) => [id, name]))
 export const currentSignature = (h: Heist, id: string) => h.edition ? id : replacements[id]
 export const jobNames: Record<Job, string> = {
   warehouse: 'Warehouse', lab: 'Test lab', relay: 'Relay', evidence: 'Evidence room',
@@ -316,7 +315,7 @@ export function validCollection(value: unknown): value is Collection {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false
   const { edition, unlocked, attempts, clears, perfect, records, favors, crews, raids, opposition, citySeed, legacy } = value as Collection
   const earned = (id: string) => unlocked.includes(id) || (!!edition && Object.values(mastery).includes(id))
-  const legal = edition ? signatures : Object.keys(oldContacts)
+  const legal = edition ? signatures : Object.keys(replacements)
   return (edition === undefined || edition === 2 || edition === collectionEdition) &&
     Object.keys(value).length === (edition ? 5 : 4) + Number(records !== undefined) + Number(favors !== undefined) + Number(crews !== undefined) +
       Number(raids !== undefined) + Number(opposition !== undefined) + Number(citySeed !== undefined) + Number(legacy !== undefined) &&

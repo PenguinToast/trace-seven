@@ -5,7 +5,7 @@ import { archiveStep, expandArchive, readStored } from '../../server/boardStorag
 import { positionEncoder } from '../../server/positionJSON.ts'
 import { stableJSON } from '../../stableJSON.ts'
 import { withSavedPosition } from './savedPosition.ts'
-import { deal, restoreGame, restorePosition } from '../../server/recording.ts'
+import { deal, restoreGame, restoreOffer, restorePosition } from '../../server/recording.ts'
 import type { Match } from '../../server/model.ts'
 import type { Action } from '../../types.ts'
 import { validateProgress, validateSelection } from '../../server/progressSchema.ts'
@@ -271,7 +271,10 @@ test('A Teia and a trashed AMAZE Amusements retain one installation until the br
   act('choice', a => a.access === 'trash')
 
   const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
-  const restored = restorePosition(expandArchive(readStored(bytes), 0), table)
+  // Reorder every JSON object. The original checksum, decision keys and
+  // references between the run and turn declarations must still work.
+  const saved = JSON.parse(stableJSON(readStored(bytes)))
+  const restored = restoreOffer(expandArchive(saved, 0), table, saved)
   for (const g of [game, restored]) {
     const snapshot = g.run!.persistent![0]
     assert.equal(snapshot.uid, target)

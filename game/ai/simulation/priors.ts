@@ -1,6 +1,7 @@
 /** Public card pools only. A Corp has no access to the Runner's pinned
  * card, chosen signature, spare six or private scouting report. */
 import type { Face, View } from '../../types.ts'
+import { deckCopies } from '../../catalog.ts'
 import { sparringPool } from '../../lists.ts'
 import { heistEdition, planHeist, runnerIds, signatures } from '../../heist/model.ts'
 import { equipmentFor, kitCards, presets, runnerFor, validGear, type Loadout } from '../../heist/kits.ts'
@@ -9,8 +10,11 @@ import { heistCardIds } from '../../heist/physical.ts'
 
 export function sparLists(v: View, side: 'runner' | 'corp') {
   const identity = v[side].identity.id
-  return ['faction', 'advanced'].flatMap(family =>
-    Object.values(sparringPool(family)).filter(d => d.side === side && d.identity === identity).map(d => d.cards))
+  return ['faction', 'advanced'].flatMap(family => {
+    const pool = sparringPool(family)
+    return Object.keys(pool).sort().map(key => pool[key])
+      .filter(d => d.side === side && d.identity === identity).map(d => d.cards)
+  })
 }
 
 // Only Headquarters starts with free equipment. Use the public finale pool
@@ -47,7 +51,8 @@ export function runnerLists(v: View, gear?: string[]) {
     }
     for (const items of loot) {
       const kit: Loadout = { edition, job: 'hq', runner, gear, signature, loot: items }
-      for (const sideboard of Object.values(presets(kit))) lists.push(kitCards({ ...kit, sideboard }))
+      const { signature: base, faction, protection, denial, pressure } = presets(kit)
+      for (const sideboard of [base, faction, protection, denial, pressure]) lists.push(kitCards({ ...kit, sideboard }))
     }
   }
   cache.set(key, lists)
@@ -61,7 +66,7 @@ export function runnerPools(lists: Record<string, number>[], visible: Face[], hi
   for (const f of visible) if (f.id && !heistCardIds.has(f.id)) known[f.id] = (known[f.id] ?? 0) + 1
   const need = Object.entries(known)
   return lists.filter(deck => need.every(([id, n]) => (deck[id] ?? 0) >= n)).flatMap(deck => {
-    const pool = Object.entries(deck).flatMap(([id, n]) => Array<string>(n - (known[id] ?? 0)).fill(id))
+    const pool = deckCopies(deck, known)
     return pool.length === hidden ? [pool] : []
   })
 }

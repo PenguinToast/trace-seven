@@ -57,7 +57,7 @@ export async function recoverTotals(db: Client, id: string): Promise<Backfill | 
 }
 
 // Locks only the short write. A vote, rewind, expiry, or another replica's
-// backfill invalidates the snapshot. Preserve the seeded deck's key order.
+// backfill invalidates the snapshot.
 export async function saveTotals(db: Client, { id, xmin, scorecards }: Backfill) {
   const { rows } = await db.query<{ data: string }>(
     'SELECT data FROM matches WHERE id=$1 AND xmin=$2::xid FOR UPDATE SKIP LOCKED', [id, xmin])

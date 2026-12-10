@@ -21,6 +21,33 @@ const table: Match = {
   },
 }
 
+test('Deck count key order cannot change a seeded deal, a mulligan or a resumed draw', () => {
+  const reordered = structuredClone(table)
+  for (const seat of Object.values(reordered.seats)) {
+    const deck = seat.deck!
+    deck.cards = Object.fromEntries(Object.entries(deck.cards).reverse())
+  }
+  const original = deal(table)
+  const { bytes } = archiveStep({ frame: original.frame(false), menu: original.menu() },
+    { kind: 'opening' }, 0, undefined, original)
+  const restored = restorePosition(expandArchive(readStored(bytes), 0), reordered)
+  const games = [original, deal(reordered), restored]
+  function piles(game: Game) {
+    return [game.corp, game.runner].map(p =>
+      [p.deck, p.hand].map(zone => zone.map(card => [card.id, card.uid])))
+  }
+  for (const game of games.slice(1)) {
+    assert.equal(game.dealFingerprint(), original.dealFingerprint())
+    assert.deepEqual(piles(game), piles(original))
+  }
+  for (const kind of ['mulligan', 'mulligan', 'draw']) {
+    const side = original.actingSeat
+    const action = original.project(side).actions.find(a => a.kind === kind)!
+    for (const game of games) game.apply(side, action.key)
+    for (const game of games.slice(1)) assert.deepEqual(piles(game), piles(original))
+  }
+})
+
 function reverseActiveCards(t: test.TestContext) {
   const original = Game.prototype.activeCards
   t.mock.method(Game.prototype, 'activeCards', function (this: Game, side?: Side) {

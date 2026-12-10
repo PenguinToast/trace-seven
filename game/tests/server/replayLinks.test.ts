@@ -34,6 +34,8 @@ test('replay links grant one seat only, independently of opponent sharing and ta
     await assert.rejects(corp.send('setReplayLink', { ...create, perspective }), /own view/)
 
   const link = await corp.send('setReplayLink', create, 'publish')
+  // Rewriting the metadata through jsonb must preserve retry receipts.
+  await db.query('UPDATE matches SET data=data::jsonb::text WHERE id=$1', [match])
   assert.deepEqual(await corp.send('setReplayLink', create, 'publish'), link)
   assert.deepEqual(await corp.send('replayLink', target), link)
   assert.equal(await runner.send('replayLink', target), null)

@@ -14,7 +14,7 @@ function rename(table: Room | Match, owner: string, name: string) {
 // Called under the account lock. A concurrent ready can turn a waiting room
 // into a match, so lock waiting rooms first, then active matches and their
 // attached rooms in the same order as a game command. Keep finished history
-// and deck key order intact. Notifications are delivered only on commit.
+// intact. Notifications are delivered only on commit.
 export async function renameLiveSeats(db: Client, schema: string, owner: string, name: string) {
   const channel = clusterChannel(schema, 'game')
   const waiting = await db.query(`SELECT data FROM rooms WHERE data::json->>'match' IS NULL AND

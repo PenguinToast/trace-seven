@@ -11,7 +11,7 @@ export const districts = {
 } as const
 export type District = keyof typeof districts
 
-const districtIds = Object.keys(districts) as District[]
+const districtIds: District[] = ['river', 'underway', 'beanstalk', 'floodplain']
 
 // Learn each landmark once. After that every circuit visits each
 // district twice, once on an Audit night and once without one.

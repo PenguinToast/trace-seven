@@ -2,9 +2,11 @@ import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
 import type { Collection, Heist } from './model.ts'
 import { commonIce } from './reinforcement.ts'
-import { corps, divisionFor, divisions, lineups, nightmareArchives, pairedCentrals, type Division, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
+import { corps, divisionFor, divisions, factionKeys, lineups, nightmareArchives, pairedCentrals, type Division, type CorpKey, type CorpPlan, type IceClass, type Profile } from './plans.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
+// Preserve the original draw order even when a guard table is reordered.
+export const guardPool = (guards: Record<IceClass, string>) => classes.map(kind => guards[kind])
 
 // Every list has 44 cards and 18 points. Only the 15 ice slots depend
 // on the second draw. Two copies of each common defense plus nine
@@ -181,7 +183,7 @@ const specialties: Partial<Record<Division, [string, string]>> = {
 // Draw the faction independently of the plan and ice. A new heist
 // always faces a different faction, including after an abandonment.
 export function drawCorp(seed: string, last?: CorpKey): CorpKey {
-  const pool = (Object.keys(corps) as CorpKey[]).filter(id => id !== last)
+  const pool = factionKeys.filter(id => id !== last)
   const draw = createHash('sha256').update('heist-corp/' + seed).digest().readUInt32BE()
   return pool[draw % pool.length]
 }
@@ -217,7 +219,7 @@ export function pairedGuard(h: Heist, { plan, ice }: Profile) {
 export function corpIce(draw: Buffer, faction: CorpKey) {
   const { ice } = fromDraw(draw, faction)
   const { common, specialist } = defenses[faction]
-  return [...Object.values(common), ...specialist[ice]]
+  return [...guardPool(common), ...specialist[ice]]
 }
 
 export function corpDeal(h: Heist, draw: Buffer) {
@@ -238,7 +240,7 @@ export function corpDeal(h: Heist, draw: Buffer) {
     cards[incoming] = cards[out]
     delete cards[out]
   }
-  for (const id of Object.values(common)) cards[id] = 2
+  for (const id of guardPool(common)) cards[id] = 2
   for (const id of specialist[ice]) cards[id] = 3
   const corp: Deck = {
     name: corps[faction].name, side: 'corp', format: 'open',

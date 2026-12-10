@@ -1,7 +1,8 @@
 import type { Central, Heist } from './model.ts'
 
 // Public briefing text. Deck composition and the draw live on the server.
-export type CorpKey = 'jinteki' | 'nbn' | 'weyland' | 'hb'
+export const factionKeys = ['jinteki', 'nbn', 'weyland', 'hb'] as const
+export type CorpKey = typeof factionKeys[number]
 export type CorpPlan = 'assets' | 'damage' | 'rush' | 'blackout' | 'paywall' | 'demolition' | 'fortress' | 'skunkworks' | 'overwrite' | 'recall' | 'broadcast' | 'seizure' | 'assembly'
 export type IceClass = 'barrier' | 'code gate' | 'sentry'
 export type Profile = { plan: CorpPlan; ice: IceClass }
@@ -89,7 +90,6 @@ export const lineups: Record<CorpKey, Division[]> = {
 }
 export const divisionFor = (h: Pick<Heist, 'corp' | 'division'>) => h.division ?? h.corp ?? 'jinteki'
 export const opponent = (h: Pick<Heist, 'corp' | 'division'>) => divisions[divisionFor(h)]
-export const factionKeys = Object.keys(corps) as CorpKey[]
 export function factionFor(identity?: string) {
   return factionKeys.find(f => lineups[f].some(d => divisions[d].identity === identity))
 }
