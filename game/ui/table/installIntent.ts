@@ -2,6 +2,15 @@ import type { Action, View } from '../../types.ts'
 import { titleMessage } from '../cards/names.ts'
 import { cardAlias, creditMessage, english, joinMessages, labeled, msg, serverName as serverMessage, type Message } from '../../engine/messages.ts'
 import { isCardPick } from './board.ts'
+import { pickVerbMessage } from './choiceLabels.ts'
+
+// Keep prices and replacement reviews identical on a prompt and its tiles.
+export function pickIntent(view: View, action: Action, edit = false) {
+  const install = installIntent(view, action, edit)
+  const verb = pickVerbMessage(view, action)
+  const move = install?.labelMessage ?? (action.installCost != null ? msg('Install {0}₡', action.installCost) : verb)
+  return { install, verb, move }
+}
 
 export function serverName(view: View, id: string) {
   if (id === 'new') return 'New remote'

@@ -124,7 +124,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const taught = instruction && allActions.find(a => a.key === instruction.key)
   // Keep the installed card's ordinary boost. Only the encounter picker
   // treats a boost paid from the grip as an offer to break subroutines.
-  const canPickGrip = live && !planning && side === 'runner' && v.decision === side
+  const canPickGrip = live && !planning && side === 'runner' && (v.decision === side || !!responses)
   const breakActions = useMemo(() => canPickGrip
     ? actions.map(a => a.gripBreak ? { ...a, breakQuote: a.gripBreak } : a)
     : actions, [actions, canPickGrip])
@@ -148,7 +148,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     setReturnZone(undefined)
     breaks.clear()
     setSelected(undefined)
-    if (popup === 'readCard') open('')
+    if (popup === 'readCard' || popup === 'offerCard') open('')
     setMore(false)
     setAdvice(undefined)
   }
@@ -177,7 +177,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       selection.toggle(a)
       inspect(undefined)
       cancel()
-      if (picks?.automatic) showPicks(true)
+      if (picks?.offBoard) showPicks(true)
       return
     }
     if (a?.serverInstall && plan.trashInstalled === undefined) {

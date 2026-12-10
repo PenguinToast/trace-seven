@@ -6,6 +6,23 @@ This pass follows [the full-pool control and outcome checks](CARD_AUDIT.md). We 
 
 The [run and access audit](RUN_AUDIT.md) continues these walkthroughs from both seats.
 
+## Where a player chooses a card · December 9, 2026
+
+The table classifies the choosing player's legal actions in [cardChoices](ui/table/board.ts). The prompt, art tiles and highlighted cards share [the action and price](ui/table/installIntent.ts) and [the same checks before committing](ui/table/useTableControls.ts). The picker keeps every alternative and uses the exact copy chosen. Reading a card never submits a move.
+
+| Decision | Where it appears |
+| --- | --- |
+| Optional grip or HQ install, or a single target among visible installed cards | One eligible card appears in the prompt with its action and ⓘ. With several, **Choose from…** opens the tiles. **Back** preserves the decision. Required replacements always get a review. |
+| Required grip or HQ choice | Tiles open even for one card. **View board** leaves the choice pending. A group can be edited and confirmed from either place. |
+| Audrey strength or combined break | A fresh activation opens cancellable tiles, including a direct multiplayer response. Multiple cards have a payment order. Once a response has fired, an outstanding cost uses the required hand choice. |
+| End-of-turn discard | The same tiles show the hand. The discard count, confirmation and animation stay with the end-turn controls. |
+| Piles, hosted or set-aside cards outside the board, mixed zones | The picker opens with all eligible copies. Searches keep title rows, filters and counts for interchangeable copies. |
+| Hidden targets and access order | Only the choosing player's information appears. A hidden target never gets an identifying thumbnail in the prompt. |
+| Groups, multi-step choices and R&D ordering | Keep the selection count, progress or ordering controls. A single remaining card does not convert an unfinished group to a one-tap offer. |
+| Abilities, effects, timing, credit sources, bids and guided instructions | Keep their own controls. An action associated with a card is only a target choice when the game explicitly marks it as one. |
+
+The [verification notes](CHECKS.md#shared-card-choices--december-9-2026) describe the coverage and limits.
+
 ## Interchangeable copies · December 2, 2026
 
 All 22 cards with printed search instructions use the same deck picker. A search followed by a shuffle now offers one tile per matching print and shows how many copies are eligible. Choosing **Cleaver ×3** installs, reveals or moves one Cleaver as the effect directs. The player can still decline, even with a single title. Tocsin labels each subtype it can skip.

@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Shared card choices · December 9, 2026
+
+Reviewed [the choice paths](CHOICE_AUDIT.md#where-a-player-chooses-a-card--december-9-2026) for both seats. The engine, ruling and Heist tests generated card menus naming 223 distinct source cards. For projected choices in those tests, checked that every offered copy and alternative survived grouping and that direct offers identified only visible cards on the board. All 2,574 tests, the build, release history and language checks passed.
+
+On the 68 emulated layouts above, tested Sebastião with one and several Connections, inspection, Back, Decline, the discounted install and the grip shortcut. Rotated ordinary windows with the picker open. Retested the Russian Decline button after fixing clipping and repeated both offer sizes in all 13 languages at 320×568 and 568×320. Narrow panels can omit the thumbnail to keep the action and price legible.
+
+Checked Audrey's direct and prepared multiplayer responses, cancellation, stale choices, reopening an outstanding payment, ordered trashing and animations with and without a Steelskin interruption. Also exercised A Teia’s required replacement, Ansel 1.0 targeting duplicate programs, hidden ice and HQ access, Anoetic Void’s two-card payment, Realloc, Simulation Reset, Harmony AR Therapy and R&D ordering. All nine guided lessons and the browser choice sequences passed at 390×844, 568×320 and 1440×900.
+
+Browser walkthroughs used representative game positions. They leave physical devices, screen readers and other card combinations untested.
+
 ## Card reader spacing · December 9, 2026
 
 On the 68 emulated layouts above, read F2P during Audrey’s pending grip payment. Checked the inset of both subroutine arrows, opened glossary and stat help, scrolled the rules, opened the full card, closed the reader and paid from the grip. Repeated the Strike Fund and Sebastião choices with no movement of the prompt or buttons. Checked all 13 languages at 320×568, including a wrapped title with two stat badges. Short landscape screens still need scrolling. Physical devices and screen readers remain untested.

@@ -20,8 +20,11 @@ function* trashForStrength(game: Match, pump: Action, uid: string) {
 export function* gripBreakMoves(
   game: Match, key: string, { ice, subs, cards }: NonNullable<BoardPlan['gripBreak']>,
 ): Generator<{ key: string; plan?: MovePlan }> {
-  let next = game.project('runner', false, false)
-  const first = next.actions.find(a => a.key === key)
+  // Keep the ordinary response key so a Corp hold still takes priority.
+  // Only an immediate payment prompt can consume the Runner's chosen copy.
+  const responding = key.startsWith('respond/')
+  let next = game.project('runner', false, responding)
+  const first = (responding ? next.responses : next.actions)?.find(a => a.key === key)
   const source = game.rig.find(p => p.uid === first?.card)
   check(first?.gripPump && source && cards.length && cards.length <= game.runner.hand.length &&
     new Set(cards).size === cards.length && cards.every(uid => game.runner.hand.some(p => p.uid === uid)),

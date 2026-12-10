@@ -250,18 +250,35 @@ test('Heap choices use the exact visible copy and never identify concealed Archi
   assert.deepEqual(picker.alternatives, [order])
 })
 
-test('A mixed-zone choice offers every eligible copy while a hand-only choice stays on the board', () => {
+test('A hand offer keeps its alternative, a required payment opens the picker and a mixed choice keeps both copies', () => {
   const g = fixture()
   const grip = add(g, 'cleaver')
   const heap = add(g, 'cleaver', 'discard')
   const v = { ...g.project('runner'), phase: 'choice' }
   const options = [grip, heap].map(p => ({ key: p.uid, kind: 'select', card: p.uid, id: p.id, label: p.card.title }))
   const decline = { key: 'skip', kind: 'choice', label: 'Decline' }
-  assert.equal(cardChoices(v, [options[0], decline])?.automatic, false)
+  const optional = cardChoices(v, [options[0], decline])!
+  assert(optional.offer && !optional.automatic)
+  assert.deepEqual(optional.alternatives, [decline])
+  const payment = cardChoices(v, [{ ...options[0], pickPurpose: 'trash' }])!
+  assert(payment.automatic && !payment.offBoard && !payment.offer)
+  assert.deepEqual(payment.alternatives, [])
   const picks = cardChoices(v, [...options, decline])!
-  assert.equal(picks.automatic, true)
+  assert(picks.automatic && picks.offBoard && !picks.offer)
   assert.deepEqual(picks.items.map(({zone, a}) => [zone, a.key]), [['Grip', grip.uid], ['Heap', heap.uid]])
   assert.deepEqual(picks.alternatives, [decline])
+})
+
+test('An installed target gets a direct offer only when its identity is visible to the choosing seat', () => {
+  const g = fixture()
+  const ice = install(g, 'palisade', 'hq')
+  const choices = () => cardChoices({ ...g.project('runner'), phase: 'choice' }, [
+    { kind: 'select', label: 'Mark', card: ice.uid, key: '0', pickPurpose: 'markIce' },
+  ])!
+  assert.equal(choices().items[0].face.id, undefined)
+  assert(!choices().offer)
+  ice.faceup = true
+  assert(choices().offer)
 })
 
 test('Choosing an agenda keeps both the install destination and the expend ability', () => {

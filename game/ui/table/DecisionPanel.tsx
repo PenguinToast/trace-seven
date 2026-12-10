@@ -22,6 +22,7 @@ import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effect
 import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
 import { TriggerQueue } from './TriggerQueue.tsx'
 import { IdentitySignature } from './IdentitySignature.tsx'
+import { ChoiceOffer } from './ChoiceOffer.tsx'
 import { identityName } from '../cards/names.ts'
 import { cardLocations, rigCopies, zoneLabel } from './choiceLabels.ts'
 import { quickAbility } from './cardIntent.ts'
@@ -130,8 +131,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const quickActions = !guide && !advice && !chosen && controls.board.quick && v.run
     ? [...menu.cards.keys()] : []
   const fullBreaks = quickActions.filter(a => a.dynamic === 'auto-pump-and-break' || controls.board.fullGrip(a))
+  const offer = !chosen && picks?.offer
   const { encountered, trace, manual, picker, selecting, list } = panelActions(v, commands, {
-    chosen, guided: !!guide && !instruction?.practice, automaticPicks: picks?.automatic,
+    chosen, guided: !!guide && !instruction?.practice, automaticPicks: picks?.automatic || offer,
     breakOffers: breaks.offers.length, picked: breaks.picked.length, fullBreaks: !!fullBreaks.length, advice: advice?.action,
   })
   const funding = !chosen && !guide ? v.funding : undefined
@@ -241,7 +243,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
-              (!pointer && !choosingSite && list.length === 1 && !a.emptyPurge && !(basicTurn && offers?.credit)) ||
+              (!offer && !pointer && !choosingSite && list.length === 1 && !a.emptyPurge && !(basicTurn && offers?.credit)) ||
               (a.kind === 'continue' && (v.phase === 'movement' || liveSubs === 0))
             ? 'primary'
             : ''
@@ -458,6 +460,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 ? <span>{prose(instruction.title, true)}</span>
                 : ordering
                 ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={list.length}>{list.length} {t('pending')}</small></span> : t('Choose what resolves next')
+                : picks?.prompt
+                ? <LessonContent references={references} source={english(picks.prompt)}>{language.parts(picks.prompt)}</LessonContent>
                 : v.prompt
                 ? <LessonContent references={references} source={v.prompt}>{language.parts(v.promptMessage ?? msg('@legacy', v.prompt))}</LessonContent>
                 : encountered?.id
@@ -541,7 +545,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             ))}
           </div>
         )}
-        {pointer && !rez && !source && !fullBreaks.length && !runAbilities.length && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
+        {pointer && !offer && !rez && !source && !fullBreaks.length && !runAbilities.length && !windowTools && !v.pickProgress && !picker && !picks?.automatic && !guide && !advice && !(tip && attention?.kind === 'rez') && (
           <p className="boardCue" role="status">
             <LessonContent references={references} source={english(pointer)}>{language.parts(pointer)}</LessonContent>
           </p>
@@ -559,6 +563,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         )}
         {basicTurn && !instruction && resolution}
         <fieldset className="commands" disabled={disabled || selecting}
+          data-offer={offer && list.length === 1 && list[0].mode === 'decline' || undefined}
           data-prevention={!!incoming && list.every(a => a.pickPurpose === 'preventDamage') || undefined}
           data-secret={!!psi || undefined}
           data-effects={!!effects || undefined}
@@ -567,11 +572,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {retryEncounter && <button onClick={() => pressed('undo')}>
             <Glyph name="undo" /> {t('Retry this encounter')}
           </button>}
-          {!chosen && draft && !picks?.automatic && (draft.keys.length > 0 || !picks?.alternatives.length) &&
+          {!chosen && draft && !picks?.offBoard && (draft.keys.length > 0 || !picks?.alternatives.length) &&
             <button className="primary" data-commit-picks disabled={!draft.canCommit}
               {...keyboard.button(draft.canCommit ? 'end' : undefined)}
               onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(translate(draft.labelMessage))}</button>}
-          {!chosen && picks && (picks.automatic || picks.items.length > (picks.hand ? 1 : 4)) && (
+          {offer ? <ChoiceOffer board={controls.board} picks={picks} show={() => showPicks(true)} /> : !chosen && picks && (
             <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
               {t(v.pickProgress?.orderedPrints ? 'Arrange R&D' :
                 draft?.keys.length ? 'Review selection' :

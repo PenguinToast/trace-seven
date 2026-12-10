@@ -53,6 +53,7 @@ type Props = {
   destructive?: boolean
   discard?: boolean
   row?: boolean
+  compact?: boolean
   matches?: boolean
   button: ComponentProps<'button'> & { [key: `data-${string}`]: string | boolean | undefined }
   inspect: () => void
@@ -61,7 +62,7 @@ type Props = {
 
 // The owner decides what a tap does. Inspection must never pay a cost or
 // change a selection, even on a disabled or already committed card.
-export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive, discard, row,
+export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive, discard, row, compact,
   matches, button, inspect, children }: Props) {
   const language = useLanguage()
   const number = copy ? ' #' + copy : ''
@@ -69,11 +70,11 @@ export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive
     ? <img src={art} alt="" draggable={false} loading="lazy" width="58" height="81" />
     : <Glyph name="outlineDiamond" />)
   return (
-    <div className={'choiceTile ' + (discard ? 'discardSlot' : 'pickTile')} data-uid={discard ? face.uid : undefined}
+    <div className={'choiceTile ' + (compact ? 'offerCard' : discard ? 'discardSlot' : 'pickTile')} data-uid={discard ? face.uid : undefined}
       data-preview={discard ? art : undefined} data-ice-match={matches || undefined}
       data-ice-art={cards[face.id ?? '']?.type === 'ice' || undefined}
       data-destructive={destructive || undefined} onContextMenu={e => inspectMenu(e, inspect)}>
-      <button {...button} className={(discard ? 'markDiscard' : 'pickCard') + (row ? '' : ' choiceFace')}
+      <button {...button} className={compact ? 'offerFace' : (discard ? 'markDiscard' : 'pickCard') + (row ? '' : ' choiceFace')}
         data-preview={discard ? undefined : art}
         onClick={e => e.shiftKey || e.ctrlKey ? inspect() : button.onClick?.(e)}>
         {row ? image : <span className="choiceArt">{image}</span>}

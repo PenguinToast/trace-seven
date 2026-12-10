@@ -1,0 +1,100 @@
+/* Keep the alternative in the same slot whether one card or a list is offered. */
+.table .task .commands[data-offer] {
+  grid-template-columns: minmax(0, 1fr) fit-content(39%);
+}
+.commands[data-offer] > button[data-action] {
+  justify-content: center;
+  min-width: 76px;
+  padding-inline: 8px;
+  text-align: center;
+  overflow-wrap: anywhere;
+  border-radius: 4px;
+}
+.commands:not([data-offer]) > :is(.offerCard, .offerList) { grid-column: 1 / -1; }
+.commands :is(.offerCard, .offerList) {
+  min-height: 56px;
+  container-type: inline-size;
+  border: 1px solid var(--choice-tone, var(--c));
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--choice-tone, var(--c)) 10%, #0c202a);
+}
+.commands .offerCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.offerCard .offerFace {
+  display: flex;
+  padding: 0;
+  gap: 0;
+  border: 0;
+  background: transparent;
+}
+.offerCard .choiceArt {
+  position: relative;
+  align-self: stretch;
+  overflow: hidden;
+  flex: 0 0 48px;
+  border-radius: 3px 0 0 3px;
+  aspect-ratio: auto;
+}
+.offerCard .choiceArt img {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  width: 185%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+  object-position: center var(--art-position, 20%);
+}
+.offerCard .choiceCaption { min-width: 0; padding: 4px 8px; overflow-wrap: anywhere; }
+.offerCard .choiceCaption strong { display: block; color: #e6f4fa; font: 15px/1.1 cond; text-wrap: balance; }
+.offerCard .choiceCaption b { display: block; margin-top: 2px; color: var(--choice-tone); font: 17px/1.1 cond; }
+.offerCard .choiceInspect.bare {
+  justify-content: center;
+  width: 36px;
+  padding: 0;
+  border-left: 1px solid #536e7e;
+  color: var(--choice-tone);
+}
+.commands button.offerList {
+  gap: 10px;
+  padding: 4px 8px;
+  color: var(--c);
+  font: 18px/1.12 cond;
+}
+.offerList .glyph { margin-left: auto; }
+.offerList > span { text-wrap: balance; min-width: 0; }
+.offerFan { display: flex; flex: none; }
+.offerFan img { width: 29px; height: 40px; border: 1px solid #081928; border-radius: 3px; }
+.offerFan img + img { margin-left: -16px; }
+@container (max-width: 210px) {
+  .offerCard .choiceArt { display: none; }
+  .offerCard .choiceCaption { padding-inline: 5px; }
+}
+@container (max-width: 170px) {
+  .offerFan, .offerList .glyph { display: none; }
+  .offerList > span { margin-inline: auto; text-align: center; }
+  /* Let prices use the width below Inspect in a narrow side panel. */
+  .offerCard .choiceInspect.bare {
+    position: absolute;
+    inset: 0 0 auto auto;
+    width: 32px;
+    min-height: 32px;
+    border: 0;
+  }
+  .offerCard .choiceCaption strong { padding-right: 28px; min-height: 28px; }
+  .offerCard .choiceCaption b { font-size: 15px; }
+}
+.commands[data-offer] { container-type: inline-size; }
+@container (max-width: 250px) {
+  .commands[data-offer] > button[data-action] { font: 15px/1.1 cond; padding-inline: 3px; }
+}
+@media (max-height: 640px) {
+  .task:has(.commands[data-offer]) {
+    .identitySignature { grid-template-columns: 48px minmax(0, 1fr); }
+    .signatureCrop, .signatureCopy button.signatureInspect { min-height: 38px; }
+    .signatureCopy button.signatureInspect { font-size: 16px; }
+    &:has(.cascade [data-status="resolving"]) .iceStats { display: none; }
+  }
+}
