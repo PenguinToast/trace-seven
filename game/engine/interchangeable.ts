@@ -4,6 +4,8 @@ import { choiceValue, sourcePiece, type Decision, type Game, type Piece } from '
 import type { Match } from './match.ts'
 import { choiceView } from './persistentChoices.ts'
 import { boardView, publicAction } from './projection.ts'
+import { def } from './pieces.ts'
+import { isRunSource, usedThisRun } from './runLimits.ts'
 
 // A scored agenda no longer occupies its original server. Its score receipt
 // describes that event. Live counters, limits and declarations still matter.
@@ -51,9 +53,13 @@ export function interchangeableSources(
       const option = d.options[i]
       const p = option[sourcePiece]!
       if (!comparableSource(g, p, d.side) ||
-          copies.has(p.uid) || g.run?.source === p || g.run?.flags[p.uid] || g.run?.boosts[p.uid] ||
+          copies.has(p.uid) || isRunSource(g, p) || usedThisRun(g, p) || g.run?.boosts[p.uid] ||
           g.run?.flags['noBreak' + p.uid] ||
           choices?.some(c => c.card === p.uid || c.source === p.uid)) break
+      if (p === d.orderSubject) {
+        const rule = def(p).declineRest
+        if (!rule?.sameOnSelf || rule.timing !== option.trigger) break
+      }
       const face = faceOf(p)
       if (face.hosted?.length || face.suppressed) break
       const { uid, installedThisTurn, ...status } = face

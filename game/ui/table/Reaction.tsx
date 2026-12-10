@@ -67,8 +67,7 @@ export function ReactionOption({ label, description, identity }: { label: string
   </span>
 }
 
-// Only the direct confirmation has both a per-copy answer and a shortcut
-// for the same source. Count the current copy and its remaining siblings.
+// The direct confirmation covers the current copy and its remaining siblings.
 export function repeatedOffer(view: View, actions: Action[]) {
   const { source, pending, ordering } = view.reaction ?? {}
   if (ordering || !source || source !== view.focus?.id || !pending?.length ||
@@ -81,6 +80,7 @@ export function repeatedOffer(view: View, actions: Action[]) {
     label(a: Action) {
       if (a === skip) return a.mode === 'skip-card' ? msg('Skip all for this card')
         : a.mode === 'skip-encounter' ? msg('Skip all this encounter') : msg('Skip all this time')
+      // Older pending decisions retain their original per-copy decline.
       if (a.answer === false || a.mode === 'decline') return msg('Skip one')
       if (a.answer && a.labelMessage?.key === 'Yes') return msg('Use one')
     },

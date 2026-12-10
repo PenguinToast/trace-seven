@@ -34,8 +34,17 @@ function retain(x: Context, id: string) {
   return cards[id]?.type === 'ice' ? 3 : 2
 }
 export function choice(x: Context, a: Action, f?: Face): Plan {
-  // Evaluate each copy and access separately, even if the player can decline several.
-  if (isDeclineRestMode(a.mode)) return skip
+  if (isDeclineRestMode(a.mode)) {
+    // Prefer individual decisions in order pickers, Archives and older
+    // confirmations. Rate a sole joint decline like the answer it replaces.
+    const { actions, focus, reaction } = x.v
+    if (!a.id || a.id !== focus?.id || reaction?.ordering ||
+        actions.some(o => o.answer === false || o.mode === 'decline')) return skip
+    const use = actions.find(o => o.answer || o.pickPurpose === 'mode')
+    if (!use) return skip
+    return choice(x, { ...a, id: undefined, pickPurpose: use.pickPurpose,
+      mode: use.answer ? undefined : 'decline', answer: use.answer ? false : undefined })
+  }
   const suggested = x.v.funding?.sources.find(s => s.assigned == null)?.suggested
   if (suggested !== undefined && typeof a.mode === 'number')
     return plan(a.mode === suggested ? 10 : 0, 'Choose credit sources')

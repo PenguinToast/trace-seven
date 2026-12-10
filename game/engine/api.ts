@@ -168,6 +168,8 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   priority?: 'first' | 'last'
   // Only sibling order prompts share this plan.
   turnOrder?: TurnOrder
+  // Private to the order picker. A source responding to itself may be distinct.
+  orderSubject?: Piece
   side: Side
   options: Option[]
   focus?: Piece
@@ -727,7 +729,12 @@ export type Definition = {
   couldReact?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   nonTrashAccess?: boolean
   // Only this optional ability can be declined across copies for one window.
-  declineRest?: { timing: 'access' | 'beforeArchivesAccess' | 'encounter' | 'runStart' | 'score' | 'steal' | 'turnEnd'; hint?: Message }
+  declineRest?: {
+    timing: 'access' | 'beforeArchivesAccess' | 'encounter' | 'runStart' | 'score' | 'steal' | 'turnEnd'
+    hint?: Message
+    // The effect is identical when this copy is the subject of the trigger.
+    sameOnSelf?: true
+  }
   // on.access only records information for later, without changing choices this breach.
   recordsAccess?: boolean
   oncePerTrash?: boolean

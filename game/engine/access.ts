@@ -8,7 +8,7 @@ import type { View } from '../types.ts'
 import { poolAfter } from './payments.ts'
 import { def, modifierSources } from './pieces.ts'
 import { isVisible } from './projection.ts'
-import { declinedInArchives, declineRestOption } from './declineRest.ts'
+import { declineFaceupDiscards, declinedInArchives, declineRestOption } from './declineRest.ts'
 
 export type BreachStep = {
   breach: Breach
@@ -271,8 +271,7 @@ const onOrder = reply(function* (order: AccessOrder, { decision, index }: { deci
   const tool = decision.options[index].accessSource
   delete g.run!.flags.archivesShortcuts
   if (!tool) return yield* takeAccess(candidates, index)
-  for (const p of candidates.visible)
-    if (p.zone === 'discard' && p.faceup) g.run!.flags['decline:' + tool + ':' + p.uid] = g.flags['breach:archives']
+  declineFaceupDiscards(g, tool, candidates.visible)
   return yield* nextAccess(breach)
 })
 const chooseOrder = domainQuestion({ choose: 'access-order' }, (order: AccessOrder) => orderMenu(offeredAccess(order)), onOrder, true)

@@ -227,6 +227,7 @@ export const programCards: Record<string, Definition> = {
               creditCost: 1,
               poolAfter: poolAfter(g, 'runner', 1, money(g, p)),
               ...labeled(msg('Host on Cupellation · 1₡')),
+              pickPurpose: 'host',
               pickVerb: 'Host · 1₡',
               exec: function* () {
                 return yield* cupellationRule.resolve({ payment: 'access', g, p, t }, pay(g, p, 1))

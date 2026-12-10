@@ -37,7 +37,7 @@ test('Skipping one bypass title preserves other reactions and all copies at the 
   assert.ok(g.flags.success)
 })
 
-test('Manual timing and individual declines keep every remaining bypass available', () => {
+test('Smart offers one decision while Manual can decline and use a later bypass copy', () => {
   for (const manual of [true, false]) {
     const g = fixture()
     rez(g, 'palisade')
@@ -51,15 +51,33 @@ test('Manual timing and individual declines keep every remaining bypass availabl
         return 0
       }
       if (d.focus?.id === 'malandragem') {
-        assert.equal(d.options.some(o => o.mode === 'skip-encounter'), !manual && answers < 2)
+        assert.deepEqual(d.options.map(o => o.mode), manual ? ['decline', 'spend'] : ['spend', 'skip-encounter'])
         return ++answers === 3 ? 1 : 0
       }
       return next(d)
     })
     assert.deepEqual(orders, manual ? [0, 0] : [])
-    assert.equal(answers, 3)
-    assert.deepEqual(copies.map(p => p.counters.power), [2, 2, 1])
+    assert.equal(answers, manual ? 3 : 1)
+    assert.deepEqual(copies.map(p => p.counters.power), manual ? [2, 2, 1] : [1, 2, 2])
     assert.ok(g.flags.success)
+  }
+})
+
+test('An interchangeable Threat 4 bypass keeps both costs and applies only the chosen one', () => {
+  for (const mode of ['spend', 'remove', 'skip-encounter']) {
+    const g = fixture()
+    rez(g, 'palisade')
+    const first = put(g, 'malandragem'), second = put(g, 'malandragem')
+    for (let i = 0; i < 2; i++) g.move(add(g, 'offworld_office'), 'scored', 'runner')
+    play(g.makeRun('hq'), d => {
+      if (d.focus !== first) return next(d)
+      assert.deepEqual(d.options.map(o => o.mode), ['spend', 'remove', 'skip-encounter'])
+      return d.options.findIndex(o => o.mode === mode)
+    })
+    assert.equal(!!g.flags.success, mode !== 'skip-encounter')
+    if (mode === 'remove') assert.ok(!g.rig.includes(first))
+    else assert.equal(first.counters.power, mode === 'spend' ? 1 : 2)
+    assert.equal(second.counters.power, 2)
   }
 })
 
