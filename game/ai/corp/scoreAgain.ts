@@ -1,10 +1,12 @@
+import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { counters, isAgenda, left, spec } from '../shared.ts'
+import { counters, isAgenda, left, spec, stealValue } from '../shared.ts'
 import { scoringDefense, blocksByClicks } from './defense.ts'
 import { winningContest } from './contest.ts'
-import { agendaRoom, incomeOnAdvance, scoringPoints } from './scoring.ts'
+import { revealRisk } from './revealRisk.ts'
+import { agendaRoom, findScoringLine, incomeOnAdvance, scoringPoints } from './scoring.ts'
 import { immediateIncome } from './turnAssets.ts'
 
 // Find the fewest advances now that let the Corp score, install again
@@ -45,14 +47,41 @@ export function nextScore(x: Context, s: Server, first: Face, install = false) {
     const corp = { ...c, hand, clicks, credits, points, deck: c.deck - draws, scored,
       discard: [...c.discard, ...used] }
     const next = { ...x, v: { ...v, servers, corp }, roots, rd: x.rd?.slice(draws) }
-    const targets = hand.filter(t => isAgenda(t) && credits - guard.paid + incomeOnAdvance(x) >= left(t))
-    if (install) targets.sort((a, b) => scoringPoints(next, b) - scoringPoints(next, a))
-    const target = targets.find(t => agendaRoom(next, room, t).score >= 10)
+    const targets = hand.filter(isAgenda).sort((a, b) => scoringPoints(next, b) - scoringPoints(next, a))
+    const target = targets.find(t => credits - guard.paid + incomeOnAdvance(x) >= left(t) &&
+      agendaRoom(next, room, t).score >= 10)
     if (!target) continue
-    // The first counter tells the Runner where to attack. Keep it
-    // concealed if a likely answer in their deck opens the server.
+    const wins = points + scoringPoints(next, target) >= c.goal
+    // Keep the existing check for soft ice and answers already in hand.
     if (!counters(first) && !blocksByClicks(x, s, first, funds) &&
         winningContest(x, s, first, guard, funds)) return
-    return { now, wins: points + scoringPoints(next, target) >= c.goal }
+    const required = Math.max(0, left(first) - 3 - launches.length)
+    if (now > required) {
+      // Don't rush a small score at the expense of the winning one.
+      // If the second agenda can be installed and scored in one full
+      // turn anyway, the spare click doesn't bring that score forward.
+      if (!wins && points + scoringPoints(next, targets[0]) >= c.goal) return
+      const later = { ...next, v: { ...next.v, corp: { ...corp, clicks: 3, credits: credits - guard.paid } } }
+      if (!findScoringLine(next, room, target, true) && findScoringLine(later, room, target, true)) return
+
+      const firstCounter = !required && !counters(first)
+      const signal = firstCounter && (install || first.facedown) && (!v.decklist ||
+        Object.keys(v.decklist).some(id => cards[id].type === 'asset' || cards[id].type === 'upgrade'))
+      const refund = firstCounter ? incomeOnAdvance(x) : 0
+      // Three ordinary advances fit in the scoring turn. Keep the
+      // disguise unless the extra click completes a winning pair or
+      // advancing pays now. The second window may never materialize.
+      if (signal && left(first) === 3 && !wins && !refund) return
+
+      const risk = revealRisk(x, s, first, guard, funds, now)
+      if (risk && v.runner.points + stealValue(first.id!) >= v.runner.goal) return
+      // Price each optional counter as a click and a credit lost on
+      // theft. A first counter can invite a run that costs the entire
+      // scoring window. Discount the spare click unless the pair wins.
+      const sunk = 2 * (now - required) - refund
+      const loss = sunk + (signal ? 1 + left(first) : 0)
+      if (risk * loss >= (1 - risk) * (wins ? 1 : 0.5)) return
+    }
+    return { now, wins }
   }
 }

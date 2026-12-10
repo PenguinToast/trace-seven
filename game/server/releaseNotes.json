@@ -335,5 +335,12 @@
     "changes": [
       "In Puzzles, Watch solution replaces the written steps. Open the move list to jump to any decision."
     ]
+  },
+  {
+    "id": "hard-skirmish-hidden-agendas",
+    "title": "Hidden agendas",
+    "changes": [
+      "In Hard Skirmish, the Corp may wait to advance an agenda if you could install an icebreaker and reach it on your next turn. The Runner can spot an unadvanced agenda when your decklist and the cards in view rule out every asset and upgrade."
+    ]
   }
 ]

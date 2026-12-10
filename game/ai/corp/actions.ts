@@ -240,8 +240,10 @@ function advance(x: Context, f: Face): Plan {
     const nextTurn = 3 + (easy ? 0 : bonusAdvance(x))
     if (left(f) <= 0) return skip
     if (f.installedThisTurn && left(f) <= nextTurn && !scoreNow) {
-      const need = location && nextScore(x, location, f)?.now
-      return need ? plan(need === v.corp.clicks ? 11 : 8,
+      const next = location && nextScore(x, location, f)
+      // A spare click next turn should not displace urgent income or
+      // a defense we need this turn, even on the last click.
+      return next?.now ? plan(next.wins ? 7 : 4.8,
         'Advance now to score and install the next agenda behind the same ice next turn.') : skip
     }
     if (scoreNow && f.installedThisTurn) return plan(27, 'Finish scoring before the Runner gets a turn.')

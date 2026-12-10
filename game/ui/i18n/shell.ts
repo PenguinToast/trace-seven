@@ -733,6 +733,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Hidden agendas': [
+    'Plans ocults', 'Verborgene Agenden', 'Planes ocultos', 'Projets cachés',
+    'Obiettivi nascosti', '隠された計画書', '숨겨진 아젠다', 'Ukryte projekty',
+    'Agendas ocultas', 'Скрытые проекты', '隐藏的议案', '隱藏的議案',
+  ],
+  'In Hard Skirmish, the Corp may wait to advance an agenda if you could install an icebreaker and reach it on your next turn. The Runner can spot an unadvanced agenda when your decklist and the cards in view rule out every asset and upgrade.': [
+    'A Escaramussa en mode Difícil, la Corp pot esperar a fer avançar un pla si al teu pròxim torn pots instal·lar un trencagels i arribar fins al pla. El Runner pot reconèixer un pla sense comptadors d’avançament si la llista de la teva baralla i les cartes visibles permeten descartar tots els actius i totes les millores.',
+    'Im Gefecht auf „Schwer“ wartet der Konzern mitunter mit der Entwicklung einer Agenda, wenn du in deinem nächsten Zug einen ICE-Brecher installieren und die Agenda erreichen könntest. Der Runner erkennt eine Agenda auch ohne Entwicklungsmarker, wenn deine Deckliste und die sichtbaren Karten alle Aktivposten und Upgrades ausschließen.',
+    'En Escaramuza en Difícil, la Corp puede esperar para avanzar un plan si en tu próximo turno puedes instalar un rompehielos y llegar hasta el plan. El Runner puede reconocer un plan sin contadores de avance si la lista de tu mazo y las cartas visibles permiten descartar todas las ventajas y mejoras.',
+    'En Escarmouche au niveau Difficile, la Corpo peut attendre avant d’avancer un projet si vous pouvez installer un brise-glace et atteindre le projet à votre prochain tour. Le Runner peut reconnaître un projet sans pion Avancement si la liste de votre deck et les cartes visibles permettent d’exclure tous les avoirs et toutes les extensions.',
+    'In Schermaglia a livello Difficile, la Corp può aspettare a far progredire un obiettivo se nel tuo prossimo turno puoi installare un icebreaker e raggiungerlo. Il Runner può riconoscere un obiettivo senza segnalini progresso se la lista del tuo mazzo e le carte visibili permettono di escludere tutti gli asset e le migliorie.',
+    '対AI戦の上級では、あなたが次のターンにアイスブレイカーをインストールして計画書にたどり着けそうなら、コーポはアドバンスを見送ることがあります。ランナーは、あなたのデッキリストと見えているカードから資財や強化の可能性をすべて除外できれば、アドバンスカウンターがない計画書も見抜けます。',
+    'AI 대전의 어려움 난이도에서 기업은 플레이어가 다음 턴에 아이스브레이커를 설치하고 아젠다에 도달할 수 있다면 아젠다 발전을 미루기도 합니다. 러너는 플레이어의 덱 목록과 공개된 카드로 자산이나 개선일 가능성을 모두 배제할 수 있으면 발전되지 않은 아젠다도 알아봅니다.',
+    'W potyczce na trudnym poziomie Korpo może wstrzymać się z rozwijaniem projektu, jeśli w następnej turze możesz zainstalować lodołamacz i dotrzeć do projektu. Runner potrafi rozpoznać nierozwinięty projekt, gdy lista twojej talii i widoczne karty pozwalają wykluczyć wszystkie aktywa i rozszerzenia.',
+    'No Confronto em nível Difícil, a Corp pode esperar para avançar uma agenda se você puder instalar um quebra-gelo e chegar até ela no seu próximo turno. O Runner pode reconhecer uma agenda sem marcadores de avanço quando a lista do seu baralho e as cartas visíveis permitem descartar a possibilidade de ser um ativo ou upgrade.',
+    'В «Схватке» на сложном уровне Корп может отложить продвижение проекта, если в свой следующий ход вы сможете установить ледоруб и добраться до проекта. Бегущий может распознать проект без жетонов продвижения, если по списку вашей колоды и открытым картам можно исключить все активы и улучшения.',
+    '在人机对战的困难难度下，如果你能在下个回合安装破解器并攻入议案所在的服务器，公司可能会暂缓推进议案。潜袭者若能根据你的牌组清单和可见的牌排除所有资产和升级，就能识别尚未推进的议案。',
+    '在人機對戰的困難難度下，如果你能在下個回合安裝破解器並攻入議案所在的伺服器，公司可能會暫緩推進議案。潛襲者若能根據你的牌組清單和可見的牌排除所有資產和升級，就能辨認尚未推進的議案。',
+  ],
   'In Puzzles, Watch solution replaces the written steps. Open the move list to jump to any decision.': [
     'A Reptes, «Mira la solució» substitueix els passos escrits. Obre la llista de jugades per anar a qualsevol decisió.',
     'In Rätsel ersetzt „Lösung ansehen“ die schriftliche Anleitung. Öffne die Liste der Spielzüge, um zu einer beliebigen Entscheidung zu springen.',
