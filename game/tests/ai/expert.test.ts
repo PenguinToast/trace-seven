@@ -23,9 +23,22 @@ function window(g: Match, target: Side) {
   throw Error('Missing action window')
 }
 
+test('Reordering the projected card counts preserves sampled deals for both seats', () => {
+  for (const seat of ['corp', 'runner'] as const) {
+    const { v, mem } = window(spar('count-order', 0, 'faction'), seat)
+    const deal = (view: View) => {
+      const x = observeDecision(view, 2, structuredClone(mem))
+      return sample(x, information(x)!, 0)!.puzzle
+    }
+    const decklist = Object.fromEntries(Object.entries(v.decklist!).reverse())
+    assert.deepEqual(deal({ ...v, decklist }), deal(v))
+  }
+})
+
 test('Search stops when a challenger cannot qualify and keeps a tie at the support threshold eligible', () => {
   for (const seat of ['runner', 'corp'] as const) {
-    const { v, mem } = window(spar('search-bound', seat === 'runner' ? 2 : 1, 'faction'), seat)
+    const seed = seat === 'runner' ? 'search-bound' : 'search-bound-50'
+    const { v, mem } = window(spar(seed, seat === 'runner' ? 2 : 1, 'faction'), seat)
     const config = { ...standard, worlds: 6, width: 2, support: seat === 'runner' ? .6 : 5 / 6 }
     const full = counters(), fast = counters()
     const a = structuredClone(mem), b = structuredClone(mem)

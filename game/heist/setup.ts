@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { Deck } from '../catalog.ts'
 import { library } from '../lists.ts'
 import type { MissionSetup } from '../types.ts'
-import { corpDeal, corpIce, fromDraw, pairedGuard, profile } from './corp.ts'
+import { corpDeal, corpIce, fromDraw, guardPool, pairedGuard, profile } from './corp.ts'
 import { archiveGuard, bossFor, divisionFor, relayGuards, warehouseGuards, type CorpPlan } from './plans.ts'
 import { bonusProgram, rigFor } from './kits.ts'
 import { landmarks, raid, urgentAudit, usesEquipment, usesRoster, type Central, type Heist } from './model.ts'
@@ -18,6 +18,9 @@ const packages = [
   ['whitespace', 'anemone', 'boto'],
   ['n_pot', 'anemone', 'palisade'],
 ]
+
+const scoutSites = ['hq', 'rd'] as const
+const defenseSites = [...scoutSites, 'archives'] as const
 
 // Use the same private draw for the briefing and the actual installation.
 // Only the entries earned by breaching a central may cross the wire.
@@ -93,19 +96,20 @@ export function heistDeal(h: Heist, seed: string) {
     h.job === 'warehouse' ? { ...warehouseGuards(h.edition, corp.identity), archives: 'sentry' as const } : undefined
   // The Dockworker knows the Archives route. HQ's breaker covers both.
   const archives = raid(h)?.contract === 'dockworker' ? lanes!.hq : lanes?.archives ?? 'sentry'
+  const placement = defenses(h, draw)
   const setup: MissionSetup = h.job === 'hq' ? {
     runner: { hand: openingGrip(h), ...(h.edition && { credits: headquartersCredits(h) }) },
     ...(usesEquipment(h) && { rig: rigFor(h) }),
     ...(program && { rigPower: { [program]: 2 } }),
     servers: [
-      ...Object.entries(defenses(h, draw)).flatMap(([id, ice]) => ice ? [{ id, ice: [ice] }] : []),
+      ...defenseSites.flatMap(id => placement[id] ? [{ id, ice: [placement[id]] }] : []),
       ...(usesEquipment(h) ? [remote] : []),
     ],
   } : {
     runner: prep, rig,
     ...(usesRoster(h) && { heistIntel: {
-      profile: fromDraw(draw, divisionFor(h)), guards: defenses(h, draw),
-      known: Object.keys(h.scouts ?? {}) as Central[],
+      profile: fromDraw(draw, divisionFor(h)), guards: placement,
+      known: scoutSites.filter(id => h.scouts?.[id] !== undefined),
     } }),
     corp: { credits: 9 },
     servers: [
@@ -122,7 +126,7 @@ export function heistDeal(h: Heist, seed: string) {
   if (hidden) {
     // Deal independently from the public route and the finale's specialist.
     // The Corp must pay the printed rez cost at the normal window.
-    const pool = Object.values(commonIce[h.corp ?? 'jinteki'])
+    const pool = guardPool(commonIce[h.corp ?? 'jinteki'])
     const outer = pool[draw[12 + h.stage] % pool.length]
     // The Vault and each district landmark keep their specialist inside.
     const fortified = h.job === 'vault' || landmarks.some(job => job === h.job)
@@ -140,7 +144,7 @@ export function heistDeal(h: Heist, seed: string) {
     setup.corp = { ...setup.corp, readyIce: 'remote1' }
   }
   if (h.job === 'hq') {
-    for (const lane of ['hq', 'rd'] as const) {
+    for (const lane of scoutSites) {
       const guard = reinforced(h, lane)
       if (guard && !setup.servers!.some(s => s.id === lane && s.ice?.length))
         setup.servers!.push({ id: lane, ice: [guard.id] })
@@ -156,7 +160,7 @@ export function heistDeal(h: Heist, seed: string) {
   }
   if (h.job === 'sluice' && setup.heistIntel) {
     // The cargo office offers a second way in if the Corp scores the system.
-    const ice = Object.values(guards).find(id => !remote.ice.includes(id))!
+    const ice = guardPool(guards).find(id => !remote.ice.includes(id))!
     setup.servers!.push({ id: 'remote2', root: remote.root, ice: [ice] })
   }
   if (h.job === 'vault' && setup.heistIntel) {
@@ -166,7 +170,7 @@ export function heistDeal(h: Heist, seed: string) {
     if (draw[16 + h.stage] % 2) roots.reverse()
     // One of each guard is already on a central. Leave the prize's
     // second copy alone and take two different guards from the rest.
-    const pool = Object.values(guards).filter(id => !remote.ice.includes(id))
+    const pool = guardPool(guards).filter(id => !remote.ice.includes(id))
     for (const [i, root] of roots.entries()) {
       const ice = pool.splice(draw[20 + 2 * h.stage + i] % pool.length, 1)
       setup.servers!.push({ id: 'remote' + (i + 2), root, ice })

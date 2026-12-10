@@ -96,7 +96,12 @@ export const systems = {
 // System abilities that can control an interrupted transaction.
 export const systemSources = { backup: systems.backup.name }
 export type System = keyof typeof systems
-export const systemIds = Object.keys(systems) as System[]
+// The first ten slots are the original two-raid pool. Both editions
+// shuffle this sequence, independent of the order of the descriptions.
+export const systemIds: System[] = [
+  'switchboard', 'index', 'voltage', 'salvage', 'express', 'perimeter', 'backup', 'probe', 'slipstream', 'workbench',
+  'haven', 'capacitor', 'crosslink', 'afterimage',
+]
 const introduced: Partial<Record<System, number>> = { haven: 3, probe: 5, capacitor: 5, crosslink: 8, afterimage: 12 }
 export const legacySystemIds = systemIds.slice(0, 10)
 export const systemPool = (attempt: number) => systemIds.filter(id => attempt >= (introduced[id] ?? 1))

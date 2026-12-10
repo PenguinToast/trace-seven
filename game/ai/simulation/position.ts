@@ -1,7 +1,7 @@
 /** Offline, seat-perspective positions. Nothing in this module takes a live
  * Match, a real seed, the opposing decklist, or a private input transcript. */
 import { remote } from '../shared.ts'
-import { cards, type Deck } from '../../catalog.ts'
+import { cards, deckCopies, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
 import type { Puzzle, Slot } from '../../puzzles/types.ts'
@@ -17,7 +17,6 @@ import type { Context } from '../context.ts'
 import type { Memory } from '../memory.ts'
 
 const classes: IceClass[] = ['barrier', 'code gate', 'sentry']
-const copies = (list: Record<string, number>) => Object.entries(list).flatMap(([id, n]) => Array<string>(n).fill(id))
 
 // Use a separate generator for the hypothetical order. A handle is an
 // address only. Its bits, the live shuffle and the deal index are never inputs.
@@ -119,7 +118,7 @@ export function information(x: Context, evidence: Evidence = {}) {
     }
   }
   for (const list of lists) {
-    const pool = copies(list)
+    const pool = deckCopies(list)
     if (!subtract(pool, seen) || pool.length !== seen.filter(f => !f.id).length + c.deck) continue
     hypotheses.push(pool)
   }

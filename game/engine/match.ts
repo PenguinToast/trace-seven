@@ -5,7 +5,7 @@ import * as L from './logMessages.ts'
 import { createHash, createHmac } from 'node:crypto'
 import { stableJSON } from '../stableJSON.ts'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
-import { activePrint, cards, type Deck } from '../catalog.ts'
+import { activePrint, cards, deckCopies, type Deck } from '../catalog.ts'
 import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
@@ -358,9 +358,7 @@ export class Match implements Game {
     const piece = (id: string, zone = 'deck') => this.makePiece(id, deck.side, zone)
     return {
       identity: piece(deck.identity, 'identity'),
-      deck: Object.keys(deck.cards)
-        .sort()
-        .flatMap((id) => Array.from({ length: deck.cards[id] }, () => piece(id))),
+      deck: deckCopies(deck.cards).map(id => piece(id)),
       hand: [],
       discard: [],
       // The scenario grants this agenda outside the shuffled list. Its

@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import { decisionLabel } from '../decisionLabels.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { jsonEncoder } from '../stableJSON.ts'
 import type { Face, View } from '../types.ts'
 
 // Match UIDs change with the puzzle seed. When the print alone can't
@@ -32,22 +33,24 @@ function locations(v: View) {
 }
 
 type Mode = (key: string) => string | undefined
+const withoutUIDs = jsonEncoder(key => key === 'uid')
 
 // A puzzle stores the same facts as a replay, with portable card references.
 // The actual tape retains the live UIDs for highlighting cards on the board.
 export function puzzleOptions(view: View, mode?: Mode) {
-  const encode = (move: PlaybackMove, at?: Map<string, string>) =>
-    JSON.stringify(move, (key, value) => key === 'uid' ? at?.get(value) : value)
   const counts = new Map<string, number>()
   const options = view.actions.map(action => {
     const record = playedMove(view, action.key, {}, view.side, mode?.(action.key))
-    const json = encode(record)
+    const json = withoutUIDs(record)
     counts.set(json, (counts.get(json) ?? 0) + 1)
     return { action, record, json }
   })
   let at: Map<string, string> | undefined
   return options.map(({ action, record, json }) => {
-    if (counts.get(json)! > 1) json = encode(record, at ??= locations(view))
+    if (counts.get(json)! > 1) {
+      const slots = at ??= locations(view)
+      json = JSON.stringify(record, (key, value) => key === 'uid' ? slots.get(value) : value)
+    }
     const move: PlaybackMove = JSON.parse(json)
     return { action, record, move }
   })

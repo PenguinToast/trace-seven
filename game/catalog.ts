@@ -169,6 +169,18 @@ export function factionLocked(identity: Card, card: Card) {
     !(identity.id === ampere && card.type === 'agenda')
 }
 
+// Real deals and simulated hidden piles must start from the same order
+// even when storage or an import reorders the card counts.
+export function deckCopies(deck: Deck['cards'], known?: Deck['cards']) {
+  const copies: string[] = []
+  for (const id of Object.keys(deck).sort()) {
+    const n = deck[id] - (known?.[id] ?? 0)
+    if (!Number.isSafeInteger(n) || n < 0) throw Error('Invalid card count for ' + id)
+    for (let i = 0; i < n; i++) copies.push(id)
+  }
+  return copies
+}
+
 export function deckStats(deck: Deck) {
   const id = cards[deck.identity]
   let size = 0,

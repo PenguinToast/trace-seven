@@ -13,7 +13,9 @@ function permitted(m: Match, side: Side, perspective: ReplayLink['perspective'])
 export function replayLink(m: Match, side: Side, branch: unknown) {
   check(m.winner, 'Complete the match first')
   check(branch === m.branch, 'The match was rewound. Reopen the result.')
-  return m.replayLinks?.branch === branch ? m.replayLinks[side] ?? null : null
+  const link = m.replayLinks?.branch === branch ? m.replayLinks[side] : undefined
+  // Existing retry receipts hash the grant in its original wire order.
+  return link ? { key: link.key, perspective: link.perspective, guests: link.guests } : null
 }
 
 export const linkChanged = 'The replay link changed. Reopen sharing to see the current link.'

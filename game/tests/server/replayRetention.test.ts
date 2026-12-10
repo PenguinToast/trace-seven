@@ -135,7 +135,7 @@ test('a rewind cancels cleanup; the next finish expires all branches while prese
   m.at -= 2 * replayLifetime
   await store.move(m, 'corp', 'concede')
   // Legacy games had no finish timestamp or score. A second sweep must
-  // preserve the first deadline and the exact ordering of the seeded deck.
+  // preserve the first deadline and both seats.
   delete m.replayExpiresAt
   await store.save(m)
   const start = Date.now() - 86400000
@@ -145,7 +145,7 @@ test('a rewind cancels cleanup; the next finish expires all branches while prese
   const finished = await store.get('matches', m.id)
   const deadline = start + replayLifetime
   assert.equal(finished.replayExpiresAt, deadline)
-  assert.equal(JSON.stringify(finished.seats), JSON.stringify(m.seats))
+  assert.deepEqual(finished.seats, m.seats)
   await store.requestRewind(finished, 'corp', 0)
   const peer = new pg.Client({ connectionString: url })
   await peer.connect()

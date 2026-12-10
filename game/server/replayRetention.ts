@@ -7,7 +7,7 @@ export const replayLifetime = 90 * 86400000
 export const guestLifetime = 30 * 86400000
 
 // Signup holds the exclusive owner lock. Lock matches too so a pending bot
-// move cannot restore a guest deadline. Keep the seeded deck key order.
+// move cannot restore a guest deadline.
 export async function claimGuestGames(db: Client, owner: string, name: string) {
   const now = Date.now()
   let after = ''
@@ -90,8 +90,8 @@ export async function sweepReplays(db: Client, after = '', now = Date.now(), que
     }
     if (!m.winner || m.replayExpired) continue
     if (m.replayExpiresAt === undefined) {
-      // Old saves have only a start date. Preserve deck key order for
-      // recovery and allow a full export window from the first sweep.
+      // Old saves have only a start date. Allow a full export window
+      // from the first sweep.
       m.replayExpiresAt = now + replayLifetime
     } else if (replayExpired(m, now)) {
       if (!m.score) {
