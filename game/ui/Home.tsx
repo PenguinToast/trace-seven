@@ -5,6 +5,7 @@ import { cards } from '../catalog.ts'
 import { jobNames, raidCount } from '../heist/model.ts'
 import { usePuzzleCatalog } from './puzzleCatalog.ts'
 import { playerName, rival, type Brief } from '../protocol.ts'
+import { puzzleGoalMessage } from '../puzzles/messages.ts'
 import { getChapter } from '../story/index.ts'
 import { course } from '../story/course.ts'
 import type { SessionFrame } from './Frame.tsx'
@@ -17,7 +18,7 @@ import { homeArt, type HomeScene } from './art/sources.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { destinations, matchTitle } from './navigation.ts'
 import { sideName } from './playerName.ts'
-import { nextPuzzle, puzzleDuration, puzzleGoal } from './puzzleLibrary.ts'
+import { nextPuzzle, puzzleDuration } from './puzzleLibrary.ts'
 import { identityName, two } from './shared.tsx'
 import { AccountStorage, useStored } from './storage.ts'
 
@@ -136,7 +137,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       return {
         title: 'Puzzles',
         subtitle: next && t(next.title) + ' · ' + t(sideName(next.side)) + ' · ' + puzzleDuration(next, t),
-        description: next ? puzzleGoal(next, language) : t('Every puzzle solved. Try a different way to win.'),
+        description: next ? language.translate(puzzleGoalMessage(next)) : t('Every puzzle solved. Try a different way to win.'),
         action: next ? { label, run: () => nav.solo({ puzzle: next.id }), connected: true } : browse,
         more: next ? browse : undefined,
       }

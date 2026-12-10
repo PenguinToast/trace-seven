@@ -7,20 +7,24 @@ import type { Side } from '../types.ts'
 import { isRecord, plain } from './validation.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
 
-// This is an authoring boundary. Reject typos and illegal placements before
-// playing the demonstration. These inventories aren't constructed decklists.
+// Validate a private copy and discard unknown fields at each level. Extra
+// authoring data must not change ID comparisons or reach the public catalog.
 const serverId = (id: unknown) => typeof id === 'string' && /^(hq|rd|archives|remote[1-9]\d?)$/.test(id)
 const integer = (n: unknown, min = 0, max = 99) => Number.isSafeInteger(n) && Number(n) >= min && Number(n) <= max
 const text = (s: unknown, max = 2000) => plain(s, max) && !!s.trim()
 
-function validate(value: unknown, label: string): asserts value is PublishedPuzzle {
+function validate(value: unknown, label: string, ignored?: Set<string>): asserts value is PublishedPuzzle {
   function require(ok: unknown, field: string): asserts ok {
     if (!ok) throw Error(label + ' · Invalid ' + field)
   }
   function object(v: unknown, field: string, keys: string) {
     require(isRecord(v), field)
     const allowed = keys.split(' ')
-    for (const key of Object.keys(v)) require(allowed.includes(key), field + '.' + key)
+    for (const key of Object.keys(v)) {
+      if (allowed.includes(key)) continue
+      ignored?.add(field + '.' + key)
+      delete v[key]
+    }
     return v
   }
   function items(v: unknown, field: string, min = 0, max = 100): unknown[] {
@@ -49,7 +53,7 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side difficulty art goal intel hints insight target clicks turns corp runner rig servers flags moves')
+  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
   require(text(p.title, 120), 'title')
@@ -58,7 +62,6 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
   require(integer(p.clicks, 0, 12), 'clicks')
   require(p.turns === undefined || integer(p.turns, 1, 5), 'turn limit')
   card(p.art, 'art')
-  if (p.goal !== undefined) require(text(p.goal), 'goal')
   require(text(p.insight), 'insight')
   for (const s of items(p.hints, 'hints', 2, 2)) require(text(s), 'hint')
   require(Array.isArray(p.moves), 'moves')
@@ -101,22 +104,22 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
     const flags = object(p.flags, 'flags', 'lastSteal mark:hq mark:rd mark:archives')
     for (const [key, n] of Object.entries(flags)) require(integer(n), 'flag ' + key)
   }
-  if (typeof p.intel === 'string') require(text(p.intel), 'intel')
-  else for (const [i, entry] of items(p.intel, 'intel', 0, 24).entries()) {
+  for (const [i, entry] of items(p.intel, 'intel', 0, 24).entries()) {
     const field = 'intel[' + i + ']'
     if (typeof entry === 'string') {
       require(text(entry) && !/\{\w+\}/.test(entry), field + ' note')
       continue
     }
-    if (isRecord(entry) && 'resource' in entry) {
-      const { side, resource } = object(entry, field, 'side resource')
+    const spec = object(entry, field, 'side resource zone server start count show counter')
+    if ('resource' in spec || 'side' in spec) {
+      const { side, resource } = spec
+      require(Object.keys(spec).every(k => k === 'resource' || k === 'side'), field + ' resource')
       require(side === 'runner' || side === 'corp', field + ' side')
       if (resource === 'mark') require(side === 'runner' && markedServers(p as Puzzle).length === 1, field + ' marked server')
       else require(resource === 'credits' || (resource === 'tags' && side === 'runner') ||
         (resource === 'clicks' && side === p.side), field + ' resource')
       continue
     }
-    const spec = object(entry, field, 'zone server start count show counter')
     const zone = puzzleZones.find(z => z === spec.zone)
     require(zone, field + ' zone')
     const { server, start = 1, count, show, counter } = spec
@@ -132,13 +135,12 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
   }
 }
 
-export function checkPuzzles(input: unknown): PublishedPuzzle[] {
+export function checkPuzzles(input: unknown, ignored?: Set<string>): PublishedPuzzle[] {
   if (!Array.isArray(input) || !input.length) throw Error('Expected a nonempty array of puzzles')
   const ids = new Set<string>()
   return input.map((entry: unknown, index) => {
-    // Older exports carried written steps. Only moves drive playback.
-    const { solution, ...p } = isRecord(entry) ? entry : {}
-    validate(p, 'Puzzle ' + (index + 1))
+    const p = structuredClone(entry)
+    validate(p, 'Puzzle ' + (index + 1), ignored)
     if (ids.has(p.id)) throw Error('Duplicate puzzle ID ' + p.id)
     ids.add(p.id)
     puzzleSolution(p)

@@ -17,9 +17,6 @@ import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
-import { english } from '../engine/messages.ts'
-import { puzzleFormatVersion } from '../puzzles/types.ts'
-import { puzzleGoalMessage, puzzleIntelMessages } from '../puzzles/messages.ts'
 import { listPuzzles } from './puzzleCatalog.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
 import { adminDirectory, closeReport } from './adminDirectory.ts'
@@ -268,17 +265,8 @@ export async function handleCommand(
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
 
   switch (op) {
-    case 'puzzles': {
-      const catalog = await listPuzzles(context.db)
-      return { value: catalog.map(({ moves, ...entry }) => {
-        if (p.formatVersion === puzzleFormatVersion) return entry
-        // Older tabs need a written step to unlock the hints. Use the
-        // author's explanation, leaving the published puzzle unchanged.
-        const previous = { ...entry, solution: [entry.insight] }
-        if (p.formatVersion === 2) return previous
-        return { ...previous, goal: english(puzzleGoalMessage(entry)), intel: puzzleIntelMessages(entry).map(english).join(' · ') }
-      }) }
-    }
+    case 'puzzles':
+      return { value: (await listPuzzles(context.db)).map(({ moves, ...entry }) => entry) }
     case 'adminDirectory':
       return { value: await adminDirectory(context.db, p) }
     case 'adminCloseReport':

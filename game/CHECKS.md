@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle intel and imports · December 10, 2026
+
+The [multi-turn walkthrough](tests/audit/puzzlePages.mjs) passed on all 68 emulated layouts. Checked **Hints** without starting intel in After Hours and Incubation, inspected hidden cards and a turn-history note in Dead Drop, and checked search, home resume, rotation, both hints, playback, progress, rewind and restart. Game decisions used a second connection.
+
+At 320×568, 568×320 and 1440×900 in both browsers, switched through all 12 translations with an imported puzzle and checked the goal, card links, facts and original French prose. Physical devices and native-speaker review remain untested.
+
+Compared the 52 exported positions with the previous catalog. Only intel changed, from 179 entries to 75. Seventeen positions omit it. Checked that adding unknown fields throughout the catalog preserved every supported field and winning line. All 2,681 tests, the build, release history and language checks passed. Verified the served files and all 12 puzzle saves after restarting on port 4310.
+
 ## Puzzle solutions on the board · December 10, 2026
 
 Played After Hours and an imported version of Cover Charge on all 68 emulated layouts above. Checked both hints, card inspection, dismissal, rotation, playback and return to the attempt, the solved explanation, step back and restart. Watching never awarded a solve. The English walkthrough used a second connection for game decisions. WebKit at 844×390 timed out selecting the second puzzle after Back and passed on retry.

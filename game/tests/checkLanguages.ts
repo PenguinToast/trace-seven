@@ -101,9 +101,8 @@ function inspect(path: string) {
 }
 
 for (const path of paths) inspect(path)
-for (const { id, title, goal, intel, insight, hints } of puzzles) {
-  const notes = typeof intel === 'string' ? [intel] : intel ?? []
-  for (const key of [title, goal, ...notes, insight, ...hints])
+for (const { id, title, intel = [], insight, hints } of puzzles) {
+  for (const key of [title, ...intel, insight, ...hints])
     if (typeof key === 'string') keys.set(key, 'puzzle · ' + id)
 }
 for (const [name, lesson] of Object.entries(lessons))

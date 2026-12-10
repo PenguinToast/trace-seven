@@ -38,8 +38,7 @@ const idOf = (s: Slot) => typeof s === 'string' ? s : s.id
 // Use the original setup, even after a draw or rewind. A partial selection
 // must never disclose cards outside the range, nor a hidden deck order.
 export function puzzleIntelFacts(p: Puzzle): IntelFact[] {
-  const intel = typeof p.intel === 'string' ? [p.intel] : p.intel ?? []
-  return intel.map((entry): IntelFact => {
+  return (p.intel ?? []).map((entry): IntelFact => {
     if (typeof entry === 'string') return { kind: 'note', text: entry }
     if ('resource' in entry) {
       const { side, resource } = entry

@@ -17,7 +17,7 @@ import { Glyph, Icon } from './icons.tsx'
 import { clampPage, Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
 import {
-  allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzleDuration, puzzleFailure, puzzleGoal, puzzlePageSize,
+  allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzleDuration, puzzleFailure, puzzlePageSize,
   puzzleProgress, statuses, utcDay,
   type Filters, type PuzzleVisit,
 } from './puzzleLibrary.ts'
@@ -219,7 +219,7 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
                 <Level p={p} />
               </span>
               <strong>{t(p.title)}</strong>
-              <span>{puzzleGoal(p, language)}</span>
+              <span>{language.translate(puzzleGoalMessage(p))}</span>
               <span className="puzzleCost">
                 {(p.turns ?? 1) > 1 ? <TurnBadge p={p} /> :
                   <span><Glyph name="click" /> {language.quantity(p.clicks, 'click')}</span>}
@@ -304,10 +304,10 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const intel = useMemo(() => {
     const rows = puzzleIntelRows(p)
     if (!rows.length) return
-    return <><small>{t('Starting position')}</small>{rows.map(({ label, value }, i) =>
-      <span className="puzzleFact" key={i}>{label ? <>
-        <b>{language.translate(label)}</b> · {messageMentions(value, inspect, language)}
-      </> : mention(value.key)}</span>)}</>
+    return <><small>{t('Starting position')}</small>{rows.map((row, i) =>
+      <span className="puzzleFact" key={i}>{typeof row === 'string' ? mention(row) : <>
+        <b>{language.translate(row.label)}</b> · {messageMentions(row.value, inspect, language)}
+      </>}</span>)}</>
   }, [p, language, mention, t])
   const condition = winCondition(view)
   const fail = puzzleFailure(p, condition)
@@ -319,7 +319,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     {turns > 1 && !b.winner && <span className="puzzleTurns" data-last={last || undefined} title={deadline} aria-live="polite">
       {view.active !== p.side ? t('Opponent’s turn') :
         last ? t('Final turn') + ' · ' + turn + '/' + turns : t('Turn {n} of {total}', { n: turn, total: turns })}
-    </span>} {p.goal ? mention(p.goal) : messageMentions(puzzleGoalMessage(p), inspect, language)}{' '}
+    </span>} {messageMentions(puzzleGoalMessage(p), inspect, language)}{' '}
     {view.puzzleCount !== undefined && 'count' in p.target && p.target.count && <span className="puzzleProgress" aria-live="polite">
       {Math.min(view.puzzleCount, p.target.count)}/{p.target.count}
     </span>}

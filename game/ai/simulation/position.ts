@@ -202,7 +202,7 @@ export function sample(x: Context, info: Information, index: number) {
   if (h?.systems?.corp.includes('afterimage')) flags.runs = Object.values(x.m.runs ?? {}).reduce((n, count) => n + count, 0)
   if (r.playedRunEvent) flags.playedRunEvent = 1
   const puzzle: Puzzle = {
-    id: 'rollout', side: v.side, title: 'Rollout', goal: '', difficulty: 1, intel: '', insight: '',
+    id: 'rollout', side: v.side, title: 'Rollout', difficulty: 1, insight: '',
     hints: ['', ''], art: '', target: { kind: 'points' }, clicks: v[v.side].clicks, flags,
     corp: { identity: c.identity.id!, credits: c.credits, hand: c.hand.map(name), discard: [...c.discard, ...c.other].map(name),
       deck: pool, scored: c.scored.map(name) },

@@ -32,7 +32,7 @@ Select **Multi-turn** under **Turn limit**. For a first try, start with **Incuba
 
 ## Playing a position
 
-The board opens during your action phase with the listed clicks left. **Starting position** describes what you know at that moment, including relevant hidden cards. On a small screen, open **Intel & Hints** to read it. Hover over an underlined card name for its full image or select it for the rules.
+The board opens during your action phase. Some puzzles give you extra knowledge under **Starting position**, such as the top card of R&D or what happened last turn. On a small screen, open **Intel & Hints** to read it. If everything you need is on the table, the button simply says **Hints**. Hover over an underlined card name for its full image or select it for the rules.
 
 Meet the goal by the end of your final turn. The opening turn counts as your first. Between your turns, Architect gets a full turn and can win. The next turn starts normally, including new clicks, start-of-turn abilities and the Corp’s mandatory draw. The board keeps a running total when you need several scores, steals or trashes.
 
@@ -89,6 +89,8 @@ npm run puzzles:import -- /tmp/new-puzzle.json
 - **Import** runs the same checks and publishes the batch in one transaction. Reimporting an identical puzzle is safe. A conflicting ID rejects the entire batch. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
 - **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Clients can start a puzzle by ID and cannot submit positions.
 
+Check and import list and ignore unknown fields, including extra fields on a target, seat, server, installed card or intel entry. Review that list for typos before publishing. Only supported fields are published and exported, so keep the original file if your editor stores extra data. Unsupported target kinds, invalid values and lines that fail to win still prevent publication.
+
 ## Designing a position
 
 Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expansion.json) as examples. Choose a permanent lowercase hyphenated ID. The ID also seeds the game, so check the final ID before publication.
@@ -102,18 +104,16 @@ Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expan
 
 ## Goals and starting intel
 
-Omit `goal` to show the win condition in the player's language. Set `target.kind` to `score`, `steal`, `trash`, `points` or `flatline`. For a score, steal or trash, `count` defaults to one. Add `card` to require a specific card ID or `server` to limit where a score or steal counts. The displayed goal follows those restrictions.
+The game generates the localized goal from `target`. Set `kind` to `score`, `steal`, `trash`, `points` or `flatline`. For a score, steal or trash, `count` defaults to one. Add `card` to require a specific card ID or `server` to limit where a score or steal counts. The displayed goal follows those restrictions.
 
-Use `intel` to choose which facts to show under **Starting position**. Values come from the opening board and stay the same as the solver plays. For example, these fields ask the Runner to steal from R&D and disclose the top three cards in order, the size of HQ and the Corp's credits.
+Read the opening board from the solver's seat. Use `intel` for facts they need but can't see, like the identity of an unrezzed card or whether a once-per-turn ability has already fired. Skip open servers, visible resources and facts the goal already gives away. Put tactical advice in the hints.
+
+The facts under **Starting position** stay the same as the solver plays. This example asks the Runner to steal a specific agenda from R&D and discloses the top three cards in order.
 
 ```json
 {
   "target": { "kind": "steal", "card": "orbital_superiority", "server": "rd" },
-  "intel": [
-    { "zone": "rd", "count": 3 },
-    { "zone": "hq", "show": "count" },
-    { "side": "corp", "resource": "credits" }
-  ]
+  "intel": [{ "zone": "rd", "count": 3 }]
 }
 ```
 
@@ -128,8 +128,6 @@ Use `intel` to choose which facts to show under **Starting position**. Values co
 Omit `intel` if there's nothing to disclose. Check the range carefully before sharing a position. A bare `{"zone":"rd"}` reveals the entire deck in order. The full setup is also in the JSON export and browser catalog.
 
 Standard goals, facts and the moves in **Watch solution** work across all game languages. Add a plain string among the facts for a special rule or a clue about an earlier turn. Custom notes, titles, hints and insights stay in the author's language unless the language pack contains a translation. The bundled puzzles include those translations.
-
-Older exports with a string `intel` or an explicit `goal` still work. Remove the old `goal` when adapting one to use the generated wording. Import ignores the old written `solution` field. The winning line in `moves` is required. Keep your original file if you want to save the prose, since new exports omit it.
 
 ## Catalog and saves
 

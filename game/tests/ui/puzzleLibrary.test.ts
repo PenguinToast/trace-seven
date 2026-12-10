@@ -4,7 +4,7 @@ import type { Brief } from '../../protocol.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleGoalMessage } from '../../puzzles/messages.ts'
 import { language as localize } from '../../ui/i18n/translator.ts'
-import { allPuzzles, dayMs, dailyThree, matchingPuzzles, nextPuzzle, puzzleGoal, puzzleProgress, utcDay } from '../../ui/puzzleLibrary.ts'
+import { allPuzzles, dayMs, dailyThree, matchingPuzzles, nextPuzzle, puzzleProgress, utcDay } from '../../ui/puzzleLibrary.ts'
 
 const day = utcDay(Date.UTC(2026, 11, 4))
 const midnight = day * dayMs
@@ -61,7 +61,7 @@ test('Translated goals and card names stay searchable when advancing in a filter
     'Steal {n} agendas.': 'Roba {n} planes.',
     'Server {n}': 'Servidor {n}',
   })
-  assert.equal(puzzleGoal(first, language), 'Roba Oficina Extraterrestre de Servidor 1.')
+  assert.equal(language.translate(puzzleGoalMessage(first)), 'Roba Oficina Extraterrestre de Servidor 1.')
   const progress = puzzleProgress([], day)
   for (const query of ['Fondo de Cobertura', 'Fondos de Riesgo', 'Hedge Fund', 'Oficina Extraterrestre', 'Cover Charge'])
     assert.equal(matchingPuzzles(puzzles, { ...allPuzzles, query }, progress, language)[0], first)
@@ -89,6 +89,5 @@ test('A translated goal keeps its count, named card and server even when the lan
   const parts = language.parts(puzzleGoalMessage(p))
   assert.equal(parts[0].server, 'R&D')
   assert.equal(parts.find(part => part.id)?.id, p.target.card)
-  assert.match(puzzleGoal(p, language), /2 × /)
-  assert.equal(puzzleGoal({ ...p, goal: 'Mon défi personnel' }, language), 'Mon défi personnel')
+  assert.match(language.translate(puzzleGoalMessage(p)), /2 × /)
 })

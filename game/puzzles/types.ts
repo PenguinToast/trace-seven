@@ -19,7 +19,6 @@ type Seat = {
   tags?: number
 }
 
-export const puzzleFormatVersion = 3
 export const puzzleZones = [
   'hq', 'rd', 'archives', 'grip', 'stack', 'heap', 'rig', 'corpScored', 'runnerScored', 'ice', 'root',
 ] as const
@@ -44,8 +43,7 @@ export type Puzzle = {
   side: Side
   difficulty: 1 | 2 | 3 | 4
   art: string
-  goal?: string
-  intel?: string | PuzzleIntel[]
+  intel?: PuzzleIntel[]
   hints: [string, string]
   insight: string
   target:

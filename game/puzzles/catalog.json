@@ -5,13 +5,6 @@
     "side": "runner",
     "difficulty": 1,
     "art": "manegarm_skunkworks",
-    "intel": [
-      {
-        "zone": "root",
-        "server": "remote1"
-      },
-      "All three central servers are open."
-    ],
     "hints": [
       "You have to pay Manegarm before the run can succeed.",
       "Clean Getaway pays out on a successful run, even if there’s nothing to steal there."
@@ -76,9 +69,6 @@
       {
         "zone": "root",
         "server": "remote1"
-      },
-      {
-        "zone": "rig"
       }
     ],
     "hints": [
@@ -143,22 +133,6 @@
     "side": "corp",
     "difficulty": 1,
     "art": "project_ingatan",
-    "intel": [
-      {
-        "side": "corp",
-        "resource": "clicks"
-      },
-      {
-        "zone": "hq"
-      },
-      {
-        "zone": "archives"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "Installing Ingatan and advancing it three times takes four clicks. Can you earn money without losing a click?",
       "Open Archives before taking your first action. Read the last line of Petty Cash."
@@ -217,14 +191,6 @@
     "difficulty": 1,
     "art": "gauss",
     "intel": [
-      {
-        "side": "runner",
-        "resource": "credits"
-      },
-      {
-        "zone": "ice",
-        "server": "remote1"
-      },
       "Gauss has been in your rig since last turn."
     ],
     "hints": [
@@ -285,11 +251,7 @@
     "intel": [
       {
         "zone": "rd"
-      },
-      {
-        "zone": "runnerScored"
-      },
-      "All three central servers are open."
+      }
     ],
     "hints": [
       "Read Project Vacheron before taking it. Those four counters would leave you waiting.",
@@ -335,21 +297,6 @@
     "side": "corp",
     "difficulty": 1,
     "art": "wage_workers",
-    "intel": [
-      {
-        "side": "corp",
-        "resource": "clicks"
-      },
-      {
-        "zone": "root",
-        "server": "remote1",
-        "counter": "advancement"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "The agenda needs four advances. Look for an asset that rewards repetition.",
       "Wage Workers needs to be rezzed when you finish your third advance."
@@ -416,14 +363,6 @@
     "art": "tomorrows_headline",
     "intel": [
       {
-        "zone": "grip",
-        "show": "count"
-      },
-      {
-        "side": "runner",
-        "resource": "tags"
-      },
-      {
         "zone": "rd"
       },
       "You have given no tags this turn."
@@ -482,25 +421,6 @@
     "side": "runner",
     "difficulty": 1,
     "art": "pinhole_threading",
-    "intel": [
-      {
-        "zone": "root",
-        "server": "remote1"
-      },
-      {
-        "zone": "rig"
-      },
-      {
-        "side": "runner",
-        "resource": "credits"
-      },
-      {
-        "side": "runner",
-        "resource": "clicks"
-      },
-      "The upgrade costs 4 credits to trash.",
-      "All three central servers are open."
-    ],
     "hints": [
       "The server you run and the server you access can be different.",
       "Spend your last credit on the run. Carnivore can pay for the trash with cards instead."
@@ -576,21 +496,6 @@
     "side": "corp",
     "difficulty": 1,
     "art": "drago_ivanov",
-    "intel": [
-      {
-        "side": "runner",
-        "resource": "tags"
-      },
-      {
-        "zone": "root",
-        "server": "remote1",
-        "counter": "advancement"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "Retribution needs a tag and 1 credit. Spend your starting credit on the tag.",
       "Read your identity before choosing the reward for tagging the Runner."
@@ -822,20 +727,7 @@
     "difficulty": 2,
     "art": "prana_condenser",
     "intel": [
-      {
-        "zone": "grip",
-        "show": "count"
-      },
-      "The Runner cannot prevent damage.",
-      {
-        "zone": "root",
-        "server": "remote1",
-        "counter": "advancement"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
+      "The Runner cannot prevent damage."
     ],
     "hints": [
       "Four damage is enough. How much of the first hit can you afford to give up?",
@@ -1046,10 +938,6 @@
     "art": "maglectric_rapid_748_mod",
     "intel": [
       {
-        "zone": "root",
-        "server": "remote1"
-      },
-      {
         "zone": "hq"
       },
       {
@@ -1137,10 +1025,6 @@
       {
         "zone": "ice",
         "server": "remote1"
-      },
-      {
-        "side": "runner",
-        "resource": "tags"
       }
     ],
     "hints": [
@@ -1202,25 +1086,6 @@
     "side": "corp",
     "difficulty": 2,
     "art": "bigger_picture",
-    "intel": [
-      {
-        "side": "runner",
-        "resource": "credits"
-      },
-      {
-        "side": "runner",
-        "resource": "tags"
-      },
-      {
-        "zone": "root",
-        "server": "remote1",
-        "counter": "advancement"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "Big Deal ends your action phase. Find a fourth point before you play it.",
       "Two tags buy all 10 of the Runner’s credits. Keep one tag for Backroom Machinations."
@@ -1286,17 +1151,6 @@
     "side": "corp",
     "difficulty": 2,
     "art": "flood_the_market",
-    "intel": [
-      {
-        "side": "corp",
-        "resource": "clicks"
-      },
-      "Servers 1 and 3 have both ice and a card in the root. Server 2 has just a root card.",
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "Flood the Market counts protected remotes with a card in the root. The ice can be unrezzed.",
       "Use Key Performance Indicators to improve the count and place an advancement counter in the same action."
@@ -1377,27 +1231,6 @@
     "side": "corp",
     "difficulty": 2,
     "art": "see_how_they_run",
-    "intel": [
-      {
-        "side": "runner",
-        "resource": "credits"
-      },
-      "The Runner has taken no core damage.",
-      {
-        "zone": "root",
-        "server": "remote1",
-        "counter": "advancement"
-      },
-      {
-        "zone": "root",
-        "server": "remote2",
-        "counter": "advancement"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "Net damage and core damage both cost the Runner a card. Only one changes the second agenda’s requirement.",
       "The Runner can only bid zero in the Psi Game. Spend just enough to force a different bid."
@@ -1465,22 +1298,6 @@
     "side": "corp",
     "difficulty": 2,
     "art": "angelique_garza_correa",
-    "intel": [
-      {
-        "zone": "corpScored"
-      },
-      {
-        "zone": "runnerScored"
-      },
-      {
-        "zone": "grip",
-        "show": "count"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "Count the copies of Sting! in the other score area. An empty grip still needs one more hit.",
       "Look at the ability on Angelique Garza Correa in HQ again once you have 3 points."
@@ -1544,15 +1361,6 @@
     "side": "runner",
     "difficulty": 2,
     "art": "arruaceiras_crew",
-    "intel": [
-      "Palisade has 4 strength on a remote.",
-      {
-        "zone": "rig",
-        "start": 2,
-        "counter": "virus"
-      },
-      "Archives is empty and unprotected."
-    ],
     "hints": [
       "Count the strength reductions you have now. Where can you pick up one more?",
       "Keep both credits. Use the first ability on Arruaceiras Crew before sacrificing it."
@@ -1624,12 +1432,7 @@
         "start": 8,
         "count": 1
       },
-      "There are no other agendas to steal.",
-      {
-        "zone": "ice",
-        "server": "hq",
-        "counter": "advancement"
-      }
+      "There are no other agendas to steal."
     ],
     "hints": [
       "Deep Dive needs all three centrals and a spare click for the second agenda. Swift can buy you that click.",
@@ -1719,23 +1522,6 @@
     "side": "corp",
     "difficulty": 3,
     "art": "ip_enforcement",
-    "intel": [
-      {
-        "side": "runner",
-        "resource": "tags"
-      },
-      {
-        "zone": "runnerScored"
-      },
-      {
-        "zone": "root",
-        "server": "remote1"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "The tags lower one agenda’s requirement. A score can lower another card’s rez cost.",
       "Score Freedom of Information before paying for IP Enforcement. Bring Stoke the Embers back to the server with Hype Machine."
@@ -1804,15 +1590,7 @@
     "art": "blood_in_the_water",
     "intel": [
       "Both installed agendas were here before this turn.",
-      {
-        "zone": "grip",
-        "show": "count"
-      },
-      "The Runner cannot prevent damage.",
-      {
-        "zone": "rd",
-        "show": "types"
-      }
+      "The Runner cannot prevent damage."
     ],
     "hints": [
       "Issuaq rewards scores that use no basic advances. Placing counters with card effects keeps you eligible.",
@@ -1902,17 +1680,6 @@
     "intel": [
       {
         "zone": "rd"
-      },
-      {
-        "zone": "runnerScored"
-      },
-      {
-        "zone": "grip",
-        "show": "count"
-      },
-      {
-        "zone": "stack",
-        "show": "count"
       }
     ],
     "hints": [
@@ -1999,9 +1766,6 @@
       },
       {
         "zone": "hq"
-      },
-      {
-        "zone": "rig"
       }
     ],
     "hints": [
@@ -2163,15 +1927,7 @@
     "difficulty": 3,
     "art": "slash_and_burn_agriculture",
     "intel": [
-      "You have taken no actions this turn.",
-      {
-        "zone": "root",
-        "server": "remote1"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
+      "You have taken no actions this turn."
     ],
     "hints": [
       "The Holo Man can only supply two counters after an install from HQ. Find three more without repeating an action.",
@@ -2235,13 +1991,6 @@
     "difficulty": 3,
     "art": "greenmail",
     "intel": [
-      {
-        "zone": "corpScored"
-      },
-      {
-        "side": "corp",
-        "resource": "credits"
-      },
       {
         "zone": "rd"
       },
@@ -2325,17 +2074,6 @@
     "difficulty": 3,
     "art": "reanimation_protocol",
     "intel": [
-      "You have no bad publicity.",
-      {
-        "zone": "root",
-        "server": "remote2",
-        "counter": "advancement"
-      },
-      {
-        "zone": "root",
-        "server": "remote3",
-        "counter": "advancement"
-      },
       {
         "zone": "rd",
         "show": "contents"
@@ -2433,11 +2171,6 @@
         "zone": "rd",
         "count": 1
       },
-      {
-        "zone": "rd",
-        "start": 2,
-        "show": "types"
-      },
       "No cards have been trashed from R&D this turn.",
       "Hybrid Release was installed last turn."
     ],
@@ -2516,23 +2249,7 @@
     "difficulty": 3,
     "art": "game_over",
     "intel": [
-      "The Runner stole Tomorrowʼs Headline last turn.",
-      {
-        "side": "runner",
-        "resource": "tags"
-      },
-      {
-        "side": "runner",
-        "resource": "credits"
-      },
-      {
-        "zone": "rig",
-        "show": "types"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
+      "The Runner stole Tomorrowʼs Headline last turn."
     ],
     "hints": [
       "Count what the Runner can save after you take 5 credits. You need to leave them with less than 3.",
@@ -2607,7 +2324,8 @@
       },
       {
         "zone": "root",
-        "server": "remote1"
+        "server": "remote1",
+        "count": 1
       },
       "You haven’t run or gained clicks this turn."
     ],
@@ -2726,21 +2444,10 @@
     "art": "baker",
     "intel": [
       {
-        "side": "runner",
-        "resource": "mark"
-      },
-      {
         "zone": "hq"
       },
       {
         "zone": "rd"
-      },
-      {
-        "zone": "archives"
-      },
-      {
-        "side": "corp",
-        "resource": "credits"
       }
     ],
     "hints": [
@@ -2849,10 +2556,6 @@
     "difficulty": 4,
     "art": "esa_afontov_eco_insurrectionist",
     "intel": [
-      {
-        "zone": "hq",
-        "show": "count"
-      },
       {
         "zone": "rd",
         "count": 2
@@ -2965,10 +2668,6 @@
     "difficulty": 4,
     "art": "curupira",
     "intel": [
-      {
-        "zone": "ice",
-        "server": "rd"
-      },
       {
         "zone": "rd"
       },
@@ -3084,11 +2783,6 @@
         "zone": "rd",
         "count": 2
       },
-      {
-        "zone": "rd",
-        "start": 3,
-        "show": "types"
-      },
       "You have not installed a card or played a mandate this turn."
     ],
     "hints": [
@@ -3203,18 +2897,13 @@
     "difficulty": 4,
     "art": "unleash",
     "intel": [
-      {
-        "zone": "grip",
-        "show": "count"
-      },
       "The Runner cannot prevent damage.",
       "No tags have been removed this turn.",
       {
         "zone": "rd",
         "start": 5,
         "count": 1
-      },
-      "The rest of R&D holds Whitespace and Tithe."
+      }
     ],
     "hints": [
       "Freedom of Information can reach zero advancement requirement. Where else could you put all four counters?",
@@ -3341,7 +3030,8 @@
       },
       {
         "zone": "root",
-        "server": "remote1"
+        "server": "remote1",
+        "count": 1
       },
       {
         "zone": "stack"
@@ -3433,18 +3123,11 @@
     "art": "the_wizards_chest",
     "intel": [
       {
-        "side": "runner",
-        "resource": "mark"
-      },
-      {
         "zone": "hq"
       },
       {
         "zone": "rd",
         "count": 1
-      },
-      {
-        "zone": "archives"
       },
       {
         "zone": "root",
@@ -3569,11 +3252,7 @@
       {
         "zone": "grip"
       },
-      "You have neither revealed a card nor trashed a Criminal card this turn.",
-      {
-        "zone": "rd",
-        "show": "types"
-      }
+      "You have neither revealed a card nor trashed a Criminal card this turn."
     ],
     "hints": [
       "Two pairs in the grip share a card type. Which pair can you shuffle away and still have a Criminal card left to trash?",
@@ -3655,10 +3334,6 @@
     "intel": [
       {
         "zone": "rd"
-      },
-      {
-        "side": "runner",
-        "resource": "tags"
       },
       "No installs this turn."
     ],
@@ -3783,18 +3458,6 @@
     "art": "light_the_fire",
     "intel": [
       {
-        "zone": "archives"
-      },
-      {
-        "zone": "root",
-        "server": "archives",
-        "counter": "power"
-      },
-      {
-        "zone": "ice",
-        "server": "remote1"
-      },
-      {
         "zone": "stack"
       }
     ],
@@ -3890,29 +3553,6 @@
     "side": "corp",
     "difficulty": 4,
     "art": "kimberlite_field",
-    "intel": [
-      {
-        "side": "runner",
-        "resource": "tags"
-      },
-      {
-        "zone": "root",
-        "server": "remote1",
-        "counter": "advancement"
-      },
-      {
-        "zone": "ice",
-        "server": "rd",
-        "counter": "advancement"
-      },
-      {
-        "zone": "archives"
-      },
-      {
-        "zone": "rd",
-        "show": "types"
-      }
-    ],
     "hints": [
       "You need one effect to trash two cards. Check what the second subroutine on Colossus can do with one more advancement.",
       "Two operations need the same tag. Resolve the one that keeps it first. You need a rezzed card expensive enough to trade for Carnivore."
