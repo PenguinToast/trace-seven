@@ -85,11 +85,11 @@ npm run puzzles:check -- /tmp/new-puzzle.json
 npm run puzzles:import -- /tmp/new-puzzle.json
 ```
 
-- **Check** needs no database. It checks fields, cards and placements and plays every demonstration to a win. With no filename it checks the release catalog. To build a line, start with `"moves": []`. At each missing or unrecognized move the checker lists the legal English captions.
+- **Check** needs no database. It checks fields, cards and placements and plays every demonstration to a win. With no filename it checks the release catalog. To build a line, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
 - **Import** runs the same checks and publishes the batch in one transaction. Reimporting an identical puzzle is safe. A conflicting ID rejects the entire batch. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
 - **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Clients can start a puzzle by ID and cannot submit positions.
 
-Check and import list and ignore unknown fields, including extra fields on a target, seat, server, installed card or intel entry. Review that list for typos before publishing. Only supported fields are published and exported, so keep the original file if your editor stores extra data. Unsupported target kinds, invalid values and lines that fail to win still prevent publication.
+Check and import list and ignore unknown fields, including extra fields on targets, installed cards, intel, moves and card references. Review that list for typos before publishing. Only supported fields are published and exported, so keep the original file if your editor stores extra data. Unsupported target or move kinds, invalid values and lines that fail to win still prevent publication.
 
 ## Designing a position
 
@@ -98,9 +98,21 @@ Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expan
 - Use card IDs for the inventory and artwork. List decks from the top and ice from innermost to outermost. Ice defaults to rezzed, root cards to unrezzed. Give cards their starting counters explicitly. Starting cards do not trigger install or score effects. Inventories need no constructed deck size or ban list.
 - `clicks` sets the solver's remaining clicks. `turns` allows 1 to 5 solver turns, including this one, and defaults to 1. The opener is already in the action phase, after any mandatory draw. Leave enough cards for subsequent draws and let Architect play intervening turns.
 - [Targets](engine/puzzle.ts) count new scores or steals, optionally by card and server, or opposing installed cards trashed by the solver. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. A different win or the end of the last allowed turn misses the goal.
-- Record a winning line in `moves` using exact English decision captions for the solving seat only. A pair such as `["Score Regulatory Capture", 2]` picks the second identical option. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
+- Record only the solver's decisions in `moves`. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
 - Supply two `hints` and an `insight` explaining why the line works. Players see the insight after solving.
-- Exercise plausible mistakes and alternative solutions with the [test driver](tests/puzzles/play.ts). The [packaged solution checks](tests/server/puzzleSolution.test.ts) verify every bundled line and the visibility of unrezzed Corp cards. Rerun after changing decision labels or AI behavior.
+- Exercise plausible mistakes and alternative solutions with the [test driver](tests/puzzles/play.ts). The [packaged solution checks](tests/server/puzzleSolution.test.ts) verify every bundled line and the visibility of unrezzed Corp cards. Rerun after changing rules or AI behavior.
+
+## Recording moves
+
+Puzzle decisions use the [replay move format](engine/playbackMove.ts). For example, the first move in Pocket Change plays the copy of Petty Cash in Archives.
+
+```json
+{ "kind": "play", "actor": "corp", "card": { "id": "petty_cash", "uid": "archives.1" }, "credits": 3 }
+```
+
+The [legal choices](server/puzzleMoves.ts) include the actor, card, target, mode and cost when applicable. Most card references need only the print ID. When two plays look identical, a portable `uid` identifies the card by its location at that step. Positions start at 1. For example, `remote1.root.2` means the second root card in Server 1. A face-down card uses its public server, zone and position.
+
+Each object must match exactly one legal decision. The game regenerates localized captions and plays the opponent's turns. Edits to button text or order leave the line intact. A different price or a change to the available copies may require recording the step again.
 
 ## Goals and starting intel
 

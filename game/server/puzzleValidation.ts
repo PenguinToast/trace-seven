@@ -2,6 +2,7 @@ import { cards } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import { puzzleCounters, puzzleZones, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
 import { central } from '../engine/state.ts'
+import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { markedServers, puzzleZone } from '../puzzles/intel.ts'
 import type { Side } from '../types.ts'
 import { isRecord, plain } from './validation.ts'
@@ -12,6 +13,21 @@ import { puzzleSolution } from './puzzleSolution.ts'
 const serverId = (id: unknown) => typeof id === 'string' && /^(hq|rd|archives|remote[1-9]\d?)$/.test(id)
 const integer = (n: unknown, min = 0, max = 99) => Number.isSafeInteger(n) && Number(n) >= min && Number(n) <= max
 const text = (s: unknown, max = 2000) => plain(s, max) && !!s.trim()
+
+// The replay reader owns the schema, including nested costs and card
+// references. Report only the paths it removed, never the supplied values.
+function reportRemoved(before: unknown, after: unknown, path: string, ignored: Set<string>) {
+  if (before === after) return
+  if (Array.isArray(before) && Array.isArray(after)) {
+    before.forEach((v, i) => reportRemoved(v, after[i], path + '[' + i + ']', ignored))
+  } else if (isRecord(before) && isRecord(after)) {
+    for (const key of Object.keys(before)) {
+      const field = path + '.' + key
+      if (Object.hasOwn(after, key)) reportRemoved(before[key], after[key], field, ignored)
+      else ignored.add(field)
+    }
+  }
+}
 
 function validate(value: unknown, label: string, ignored?: Set<string>): asserts value is PublishedPuzzle {
   function require(ok: unknown, field: string): asserts ok {
@@ -65,8 +81,16 @@ function validate(value: unknown, label: string, ignored?: Set<string>): asserts
   require(text(p.insight), 'insight')
   for (const s of items(p.hints, 'hints', 2, 2)) require(text(s), 'hint')
   require(Array.isArray(p.moves), 'moves')
-  for (const s of items(p.moves, 'moves', 0, 300))
-    require(text(s) || Array.isArray(s) && s.length === 2 && text(s[0]) && integer(s[1], 1), 'move')
+  p.moves = items(p.moves, 'moves', 0, 300).map((input, i) => {
+    const field = 'moves[' + i + ']'
+    let move: PlaybackMove
+    try { move = readPlaybackMove(input) }
+    catch { throw Error(label + ' · Invalid ' + field + '. Expected a structured replay move.') }
+    require(move.kind !== 'opening' && move.kind !== 'private' && move.kind !== 'legacy' && move.actor === p.side,
+      field + '. Expected a decision by the solving seat.')
+    if (ignored) reportRemoved(input, move, field, ignored)
+    return move
+  })
 
   const t = object(p.target, 'target', 'kind card count server')
   const agenda = t.kind === (p.side === 'runner' ? 'steal' : 'score')

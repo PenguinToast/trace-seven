@@ -15,8 +15,8 @@ export async function getPuzzle(db: Client, id: string): Promise<PublishedPuzzle
   return rows[0]?.definition
 }
 
-// Only the release owner may revise bundled editorial fields and playback
-// captions. Attempts and solves refer to a permanent position and objective.
+// Only the release owner may revise bundled editorial fields and winning
+// lines. Attempts and solves refer to a permanent position and objective.
 function position({ title, difficulty, art, intel, hints, insight, moves, ...board }: PublishedPuzzle) {
   return board
 }

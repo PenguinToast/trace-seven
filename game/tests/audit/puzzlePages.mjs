@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { decisionLabel } from '../../decisionLabels.ts'
+import { puzzleChoice } from '../../server/puzzleMoves.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzlePageSize as size } from '../../ui/puzzleLibrary.ts'
 import { session } from '../server/testServer.ts'
@@ -141,9 +141,7 @@ async function follow(player, game, moves) {
       await new Promise(resolve => setTimeout(resolve, 50))
       snap = await game.watch(player)
     }
-    const [label, copy] = typeof step === 'string' ? [step, 1] : step
-    const action = snap.view.actions.filter(a => decisionLabel(snap.view, a) === label)[copy - 1]
-    assert(action, label)
+    const { action } = puzzleChoice(snap.view, step, 'Solver')
     await player.send('move', { ...game.stamp(snap), key: action.key })
   }
 }

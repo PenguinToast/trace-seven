@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { decisionLabel } from '../../decisionLabels.ts'
+import { puzzleChoice } from '../../server/puzzleMoves.ts'
 import type { PublishedPuzzle, Puzzle } from '../../puzzles/types.ts'
 import { getPuzzle, importPuzzles, listPuzzles } from '../../server/puzzleCatalog.ts'
 import { localServer, session } from './testServer.ts'
@@ -128,20 +128,19 @@ test('A three-turn goal keeps its count and deadline across opponent turns, reco
   async function play(moves: typeof p.moves) {
     for (const step of moves) {
       const snap = await ready()
-      const [label, copy] = typeof step === 'string' ? [step, 1] as const : step
-      const action = snap.view.actions.filter(a => decisionLabel(snap.view, a) === label)[copy - 1]
-      assert.ok(action, label)
+      const { action } = puzzleChoice(snap.view, step, 'Solver')
       await player.send('move', { ...game.stamp(snap), key: action.key })
     }
     return ready()
   }
-  const last = p.moves.lastIndexOf('End turn') + 1
+  const last = p.moves.map(m => m.kind).lastIndexOf('end-turn') + 1
   const finalTurn = await play(p.moves.slice(0, last))
   assert.equal(finalTurn.view.puzzleCount, 2)
   await restart()
   player = await peer('a')
   assert.deepEqual((await ready()).view, finalTurn.view)
-  const missed = await play([...Array<string>(4).fill('Gain 1 credit'), 'End turn'])
+  const credit = { kind: 'credit', actor: 'runner' } as const
+  const missed = await play([credit, credit, credit, credit, { kind: 'end-turn', actor: 'runner' }])
   assert.equal(missed.view.winCondition, 'turnEnded')
   assert.ok(!missed.brief.solved)
   await player.send('rewind', { ...game.stamp(missed), to: finalTurn.step })
@@ -164,8 +163,11 @@ test('An imported position is playable without a build, retains its ID, and roun
     ...p, draft: { notes: ['private'] },
     corp: { ...p.corp, label: 'Seat 1' }, target: { ...p.target, label: 'Finish' },
     intel: p.intel!.map(f => typeof f === 'string' ? f : { ...f, label: 'Clue' }),
+    moves: p.moves.map(m => m.kind === 'play' ? { ...m, note: 'Draft', card: { ...m.card, art: 1 } } : m),
   }
-  assert.equal(await importPuzzles(db, [newer]), 1)
+  const ignored = new Set<string>()
+  assert.equal(await importPuzzles(db, [newer], ignored), 1)
+  assert.ok(ignored.has('moves[0].note') && ignored.has('moves[0].card.art'))
   assert.equal(newer.corp.label, 'Seat 1')
   assert.deepEqual(await getPuzzle(db, p.id), p)
   assert.equal(await importPuzzles(db, [p]), 0)
@@ -183,6 +185,10 @@ test('An imported position is playable without a build, retains its ID, and roun
   await assert.rejects(importPuzzles(db, [next, { ...p, moves: moves.slice(0, -1) }]), /Incomplete solution/)
   await assert.rejects(importPuzzles(db, [{ ...next, rig: ['project_ingatan'] }]), /rig card/)
   await assert.rejects(importPuzzles(db, [{ ...newer, target: { kind: 'unknown' } }]), /target kind/)
+  for (const move of [{ kind: 'credit', actor: 'runner' }, { kind: 'private', actor: 'corp' },
+    { kind: 'invented', actor: 'corp' }, 'Gain 1 credit']) {
+    await assert.rejects(importPuzzles(db, [{ ...next, moves: [move] }]), /Invalid moves\[0\]/)
+  }
   for (const selector of [
     { zone: 'hq', side: 'runner', resource: 'credits' },
     { zone: 'rd', start: 3, count: 2 }, { zone: 'root', server: 'remote1' },

@@ -6,6 +6,21 @@ import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { checkPuzzles } from '../../server/puzzleValidation.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
+import { puzzleChoice } from '../../server/puzzleMoves.ts'
+
+test('A solution identifies the intended copy independently of captions, button order and puzzle seed', () => {
+  const p = puzzles.find(p => p.id === 'pocket-change')!
+  const [v] = puzzleSolution({ ...p, id: 'another-pocket' }).views
+  const actions = [...v.actions].reverse().map(a => ({ ...a, label: '', labelMessage: undefined }))
+  const step = p.moves[0]
+  const { action } = puzzleChoice({ ...v, actions }, step, p.id)
+  assert.equal(action.card, v.corp.discard[0].uid)
+  assert.notEqual(action.card, v.corp.hand[0].uid)
+  assert.throws(() => puzzleChoice(v, { kind: 'play', card: { id: 'petty_cash' }, actor: 'corp', credits: 3 }, p.id),
+    /archives\.1/)
+  const duplicate = { ...action, key: 'another-button' }
+  assert.throws(() => puzzleChoice({ ...v, actions: [...actions, duplicate] }, step, p.id), /Ambiguous move/)
+})
 
 test('Every demonstration plays legal moves to a win and only shows the solving seat', () => {
   assert.equal(new Set(puzzles.map(p => p.id)).size, puzzles.length)

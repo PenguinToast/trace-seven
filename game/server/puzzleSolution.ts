@@ -1,15 +1,16 @@
 import { choose, type Memory } from '../ai.ts'
-import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import type { PlaybackMove } from '../engine/playbackMove.ts'
 import { english, joinMessages, msg } from '../engine/messages.ts'
-import { decisionLabel, decisionMessage } from '../decisionLabels.ts'
+import { decisionMessage } from '../decisionLabels.ts'
 import { Match } from '../engine.ts'
 import { replayFormatVersion, type Tape } from '../protocol.ts'
 import type { PublishedPuzzle } from '../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { version } from '../version.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
+import { puzzleChoice } from './puzzleMoves.ts'
 
-// A corrected playback caption must invalidate the old tape. Bound the cache
+// An edited demonstration must invalidate the old tape. Bound the cache
 // independently of the size of the catalog, and never cache player attempts.
 const demonstrations = new Map<string, Tape>()
 
@@ -32,14 +33,8 @@ export function puzzleSolution(p: PublishedPuzzle): Tape {
     if (side === p.side) {
       const step = moves[index++]
       const v = views.at(-1)!
-      const [label, copy] = Array.isArray(step) ? step : [step, 1]
-      const action = v.actions.filter(a => decisionLabel(v, a) === label)[copy - 1]
-      if (!action) {
-        const problem = step ? 'Unknown move ' + JSON.stringify(step) : 'Incomplete solution'
-        const options = v.actions.map(a => JSON.stringify(decisionLabel(v, a)))
-        throw Error(id + ' · ' + problem + ' at step ' + index + '. Choose from ' + options.join(', '))
-      }
-      facts.push(playedMove(v, action.key, {}, side, game.playbackMode(side, action.key)))
+      const { action, record } = puzzleChoice(v, step, id + ' · step ' + index, key => game.playbackMode(side, key))
+      facts.push(record)
       decisionMessages.push(joinMessages([msg(side), decisionMessage(v, action)]))
       game.apply(side, action.key)
     } else {
