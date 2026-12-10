@@ -178,6 +178,10 @@ test('one opening plus one delta per move preserves every perspective across res
     assert.deepEqual(collectLog(decoded.views), collectLog(views))
     assert.deepEqual(await store.matchLog(game, seat, game.head), collectLog(views))
     assert.deepEqual(persisted(playbackTape(decoded)), JSON.parse(json))
+    // The expanded client gets independently restored boards. Repacking
+    // those with the same masked moves must produce the same seat's deltas.
+    const legacy = await store.replay(game, 'corp', seat)
+    assert.deepEqual(persisted(playbackTape({ ...decoded, views: legacy.views })), JSON.parse(json), seat)
   }
 
   // Rebuild an earlier decision from a delta and resume on a different branch.
@@ -303,6 +307,56 @@ test('a newer archive verifies its original metadata while exposing only known f
   verifyPosition(replayed, next)
   assert.ok(!JSON.stringify(replayed.state).includes('futureDetail'))
   assert.deepEqual(persisted(replayed.boards), persisted(child.base.boards))
+})
+
+test('replay rejects a one-step hand reveal even when every later checksum matches', async t => {
+  const { db, store, game } = await fixture(t)
+  for (const side of ['corp', 'runner'] as const) {
+    const keep = (await store.head(game)).frame[side].actions.find(a => a.kind === 'keep')!
+    await store.move(game, side, keep.key)
+  }
+  const rev = game.head
+  const view = (await store.head(game)).frame.corp
+  const drawn = view.corp.hand.at(-1)!
+  const install = view.actions.find(a => a.card === drawn.uid && a.server === 'hq')!
+  await store.move(game, 'corp', install.key)
+  await store.move(game, 'corp', 'concede')
+  const hands = async () => restorePlayback(await matchStore(db).playback(game, 'corp', 'runner')).views.map(v => v.corp.hand)
+  const clean = await hands()
+  assert.ok(clean[rev].every(card => !card.id))
+
+  // The mandatory draw appends one masked card. Installing it on the next
+  // step drops that slot, so a head-only check cannot detect this reveal.
+  const { rows } = await db.query<Step>('SELECT rev,frame FROM steps WHERE id=$1 ORDER BY rev', [game.id])
+  const row = rows[rev]
+  const changed = readStored(row.frame)
+  const delta = changed.delta as { facts: { board: { corp: { hand: [number, number, { id: { $v: [number, string] } }] } } } }
+  const mask = delta.facts.board.corp.hand[2].id.$v
+  assert.deepEqual(mask, [5, drawn.id])
+  mask[0] |= 2
+  const write = (hash: string) => db.query('UPDATE steps SET frame=$1 WHERE id=$2 AND rev=$3', [
+    Buffer.concat([row.frame.subarray(0, 3), deflateSync(JSON.stringify({ ...changed, hash }))]), game.id, rev,
+  ])
+  let base: ArchiveBase | undefined
+  let changedHash = ''
+  for (const step of rows) {
+    const saved = step.rev === rev ? changed : readStored(step.frame)
+    base = expandArchive(saved, step.rev, base)
+    if (step.rev === rev) {
+      assert.throws(() => verifyPosition(base!, saved), /incomplete/)
+      changedHash = originalPositionHash(saved, step.rev, base.state)
+    } else verifyPosition(base, saved)
+  }
+  await write(changed.hash)
+  await assert.rejects(hands(), /incomplete/)
+  await assert.rejects(matchStore(db).replay(game, 'corp', 'runner'), /incomplete/)
+
+  // With a matching digest the same delta produces a valid board and
+  // exposes the card only on the affected decision.
+  await write(changedHash)
+  const exposed = await hands()
+  assert.deepEqual(exposed[rev].filter(card => card.id).map(card => card.id), [drawn.id])
+  assert.deepEqual(exposed.slice(rev + 1), clean.slice(rev + 1))
 })
 
 test('a corrupt private position cannot be resumed or silently replaced from the deal', async t => {

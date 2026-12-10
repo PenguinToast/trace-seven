@@ -1,40 +1,21 @@
 import { MessageError } from './messageError.ts'
 import { isCardBack, maxReplayBytes, playbackVersion, replayFormatVersion, type PlaybackTape, type Tape } from '../protocol.ts'
-import type { Face, Player, View } from '../types.ts'
+import type { View } from '../types.ts'
 import { winLabels } from '../outcomes.ts'
 import { english, joinMessages, msg, type Message } from './messages.ts'
 import { moveMessage, readPlaybackMove, validPlaybackMove, type PlaybackMove } from './playbackMove.ts'
-import { applyBoard, boardDelta, playbackFields as fields, type Board } from './playbackDelta.ts'
+import { applyBoard, boardDelta, type Board } from './playbackDelta.ts'
+import { archiveBoards, playbackBoard } from './playbackBoard.ts'
 import { object, checkStoredBoard } from './replayBoard.ts'
 import { compactView, restoreView } from './recordedMessages.ts'
+
+export { playbackBoard }
 
 export function invalidPosition(move: number) {
   return new MessageError(msg('Invalid position or unavailable card at move {0}.', move))
 }
 
 const utf8 = new TextEncoder()
-
-function visibleCard({ selected, hosted, ...face }: Face): Face {
-  return hosted ? { ...face, hosted: hosted.map(visibleCard) } : face
-}
-function visiblePlayer({ identityAbility, identity, hand, discard, scored, other, ...state }: Player): Player {
-  return { ...state, identity: visibleCard(identity), hand: hand.map(visibleCard), discard: discard.map(visibleCard),
-    scored: scored.map(visibleCard), other: other.map(visibleCard) }
-}
-
-// Works on both the expanded board and the private compact frame. In the
-// latter case no live prompt or offered action is decoded, even on the server.
-export function playbackBoard(view: View) {
-  const board = Object.fromEntries(fields.flatMap(key => view[key] === undefined ? [] : [[key, view[key]]]))
-  board.corp = visiblePlayer(view.corp)
-  board.runner = visiblePlayer(view.runner)
-  board.rig = view.rig.map(visibleCard)
-  board.servers = view.servers.map(({ root, ice, ...site }) =>
-    ({ ...site, root: root.map(visibleCard), ice: ice.map(visibleCard) }))
-  if (view.focus) board.focus = visibleCard(view.focus)
-  if (view.winCondition && view.reason === winLabels[view.winCondition]) delete board.reason
-  return board as Pick<View, typeof fields[number]>
-}
 
 export function packBoard(view: View) {
   const { actions, ...board } = compactView({ ...playbackBoard(view), log: view.log, actions: [] } as View) as View
@@ -63,12 +44,19 @@ function importedMove(tape: Tape, i: number): PlaybackMove {
   return { kind: 'legacy', actor: tape.views[i - 1].decision, message }
 }
 
-// Use the same encoder for stored matches, demonstrations and downloads.
+type Header = Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'cardBacks'>
+
+export function playbackWriter(header: Header, tooLarge = () => new Error('Replay exceeds 32 MiB.')) {
+  return writer(header, tooLarge, board => utf8.encode(boardJSON(board)).byteLength)
+}
+
+export function archivePlaybackWriter(header: Header, tooLarge: () => Error) {
+  const { project, size } = archiveBoards()
+  return { ...writer(header, tooLarge, size), project }
+}
+
 // Request boards lazily so timing-only revisions cost no projection work.
-export function playbackWriter(
-  { version, perspective, branch, cardBacks }: Pick<PlaybackTape, 'version' | 'perspective' | 'branch' | 'cardBacks'>,
-  tooLarge = () => new Error('Replay exceeds 32 MiB.'),
-) {
+function writer({ version, perspective, branch, cardBacks }: Header, tooLarge: () => Error, size: (board: Board) => number) {
   const tape: PlaybackTape = { formatVersion: playbackVersion, version, perspective, branch, cardBacks, steps: [] }
   let previous: Board | undefined
   // Leave space for the RPC envelope and optional report cursor.
@@ -80,7 +68,7 @@ export function playbackWriter(
       const board = project()
       const entry = { move: visibleMove(move, perspective), board: boardDelta(previous, board) }
       bytes += utf8.encode(JSON.stringify(entry)).byteLength + 1
-      expanded += utf8.encode(boardJSON(board)).byteLength
+      expanded += size(board)
       if (bytes > maxReplayBytes || expanded > maxReplayBytes) throw tooLarge()
       tape.steps.push(entry)
       previous = board
