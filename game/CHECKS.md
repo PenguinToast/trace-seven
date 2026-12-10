@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle filters and turn counts · December 10, 2026
+
+Both [puzzle walkthroughs](tests/audit/puzzlePages.mjs) passed on all 68 emulated layouts in Chromium and WebKit. Checked badges across all three pages, combined side, difficulty, goal and progress filters, search, Clear filters, Surprise me, return focus and Next puzzle. Checked rotation, hints, scoring, playback and rewind. Game decisions used a second connection.
+
+Long translations initially clipped on desktop. After widening the menus, repeated both walkthroughs at all 12 desktop and mixed-input configurations. At 320×568, 568×320, 382×580 and 1440×900 in both browsers, switched through all 12 translations with filters selected and checked Surprise me and return focus. At the same sizes, advanced the browser clock to open daily picks marked **2 turns** and **3 turns**. Physical devices and native-speaker review remain untested.
+
+All 25 focused puzzle and release tests passed, as did the build, language and release history checks. Publishing the catalog in a disposable database showed only the corrected puzzle highlight and recorded both IDs. Verified the restarted server on port 4310 against the checkout and browser build.
+
 ## Heist planning and first-time tips · December 10, 2026
 
 The map, Safehouse, loadout and spotlight walkthroughs each passed all 68 emulated layouts above across runs. They used the built game, disposable PostgreSQL accounts and staged progress. Each walkthrough rotated English and the 12 translations among layouts. Chromium also ran the Floodplain spotlight in every language at 320×568 and 568×320, switching languages while it was open. This was not a full language-by-viewport matrix.

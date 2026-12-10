@@ -14,7 +14,7 @@ async function fits(page) {
     const safe = side => parseFloat(getComputedStyle(root).getPropertyValue('--safe-' + side))
     const panes = window.viewport?.segments ?? [{ left: 0, right: innerWidth }]
     if (root.scrollWidth > innerWidth + 1) issues.push('page overflow')
-    for (const item of document.querySelectorAll('.puzzleEntry, .puzzleDaily button, .puzzleFilters select, .puzzleTurns, .pagination, .pagination button, .pageJump, .puzzleDesk, .puzzleNotes, .puzzleFact, .puzzleFact .card-mention')) {
+    for (const item of document.querySelectorAll('.puzzleEntry, .puzzleDaily button, .puzzleTools button, .puzzleFind, .puzzleFilters select, .puzzleTurns, .pagination, .pagination button, .pageJump, .puzzleDesk, .puzzleNotes, .puzzleFact, .puzzleFact .card-mention')) {
       const r = item.getBoundingClientRect()
       if (!r.width) continue
       if (item.scrollWidth > item.clientWidth + 2) issues.push(item.className + ' overflow')
@@ -38,6 +38,8 @@ responsive('Puzzle library pages', async ({ server, open, press, touch, viewport
     const expected = entries.slice(index * size, (index + 1) * size)
     await rows.first().getByText(expected[0].title, { exact: true }).waitFor()
     assert.deepEqual(await rows.locator('strong').allTextContents(), expected.map(p => p.title))
+    assert.deepEqual(await rows.evaluateAll(items => items.map(row => row.querySelector('.puzzleTurns')?.textContent ?? '')),
+      expected.map(p => p.turns > 1 ? p.turns + ' turns' : ''))
     assert.equal(await pages.count(), entries.length > size ? 2 : 0)
     if (entries.length > size) {
       for (const bar of [top, bottom]) {
@@ -150,18 +152,19 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   const player = await server.peer('Solver')
   t.after(() => player.ws.close())
   const page = await open('/puzzles', player)
-  const turns = page.getByLabel('Turn limit')
+  const difficulty = page.getByLabel('Difficulty', { exact: true })
+  const objective = page.getByLabel('Goal', { exact: true })
+  const progress = page.getByLabel('Progress', { exact: true })
   const rows = page.locator('.puzzleEntry')
   await rows.first().waitFor()
-  await turns.selectOption('one')
-  assert.equal(await rows.locator('.puzzleTurns').count(), 0)
-  await turns.selectOption('multi')
-  const multi = puzzles.filter(p => p.turns > 1)
-  assert.deepEqual(await rows.locator('strong').allTextContents(), multi.map(p => p.title))
-  assert.deepEqual(await rows.locator('.puzzleTurns').allTextContents(), multi.map(p => p.turns + ' turns'))
+  await difficulty.selectOption('2')
+  await objective.selectOption('score')
+  const practice = puzzles.filter(p => p.difficulty === 2 && p.target.kind === 'score')
+  assert.deepEqual(await rows.locator('strong').allTextContents(), practice.map(p => p.title))
   await fits(page)
-  const p = multi.find(p => p.id === 'after-hours')
+  const p = practice.find(p => p.id === 'after-hours')
   const row = rows.filter({ hasText: p.title })
+  await row.getByText('2 turns', { exact: true }).waitFor()
   await row.getByText('Score 2 agendas.').waitFor()
   if (touch) await press(row)
   else await row.press('Enter')
@@ -246,8 +249,12 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   await badge.filter({ hasText: 'Turn 1 of 2' }).waitFor()
   await page.goBack()
   await row.waitFor()
-  assert.equal(await turns.inputValue(), 'multi')
+  assert.equal(await difficulty.inputValue(), '2')
+  assert.equal(await objective.inputValue(), 'score')
   assert.match(await row.innerText(), /Solved/)
+  await progress.selectOption('solved')
+  assert.deepEqual(await rows.locator('strong').allTextContents(), [p.title])
+  await press(button(page, 'Clear filters'))
   const goal = 'Steal Bellona from Server 1.'
   await page.getByRole('searchbox').fill(goal)
   await rows.getByText(goal).waitFor()

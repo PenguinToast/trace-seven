@@ -73,7 +73,7 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
   const entries = matchingPuzzles(puzzles, filters, progress, language)
   const page = clampPage(requested, entries.length, puzzlePageSize)
   const start = page * puzzlePageSize
-  const filtered = Object.values(filters).some(Boolean)
+  const filtered = !!(filters.side || filters.level || filters.goal || filters.status || filters.query)
   const total = puzzles.filter(p => progress.done.has(p.id)).length
   const count = daily.filter(p => progress.today.has(p.id)).length
   const browse = useRef<HTMLElement>(null)
@@ -183,11 +183,6 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
             <option value="">{t('All goals')}</option>
             {Object.entries(goals).map(([kind, label]) => <option key={kind} value={kind}>{t(label)}</option>)}
           </Select>
-          <Select aria-label={t('Turn limit')} value={filters.turns} onChange={e => set({ ...filters, turns: e.target.value as Filters['turns'] })}>
-            <option value="">{t('Turn limit')}</option>
-            <option value="one">{t('One turn')}</option>
-            <option value="multi">{t('Multi-turn')}</option>
-          </Select>
           <Select aria-label={t("Progress")} value={filters.status} onChange={e => set({ ...filters, status: e.target.value as Filters['status'] })}>
             <option value="">{t('Progress')}</option>
             {Object.entries(statuses).map(([id, label]) => <option key={id} value={id}>{t(label)}</option>)}
@@ -205,7 +200,7 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
       </div>}
       {!entries.length && <p className="puzzleEmpty">{t('No puzzles match. Try a different card or clear the filters.')}</p>}
       {controls}
-      <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.turns, filters.status].join('/')}>
+      <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.status].join('/')}>
         {entries.slice(start, start + puzzlePageSize).map((p, offset) => {
           // A visit stores the position in the entire filtered library.
           const i = start + offset
