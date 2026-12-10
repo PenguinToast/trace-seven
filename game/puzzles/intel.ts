@@ -2,22 +2,7 @@ import { cards } from '../catalog.ts'
 import { centralIds } from '../engine/state.ts'
 import type { Side } from '../types.ts'
 import type { Puzzle, PuzzleCounter, PuzzleResource, PuzzleZone, Slot } from './types.ts'
-
-export function puzzleZone(p: Puzzle, zone: PuzzleZone, server?: string): Slot[] {
-  switch (zone) {
-    case 'hq': return p.corp.hand ?? []
-    case 'rd': return p.corp.deck ?? []
-    case 'archives': return p.corp.discard ?? []
-    case 'grip': return p.runner.hand ?? []
-    case 'stack': return p.runner.deck ?? []
-    case 'heap': return p.runner.discard ?? []
-    case 'corpScored': return p.corp.scored ?? []
-    case 'runnerScored': return p.runner.scored ?? []
-    case 'rig': return p.rig ?? []
-    case 'root':
-    case 'ice': return p.servers?.find(s => s.id === server)?.[zone] ?? []
-  }
-}
+import { counterOn, puzzleZone, zoneRange } from './zones.ts'
 
 export const markedServers = (p: Puzzle) => centralIds.filter(id => p.flags?.['mark:' + id])
 
@@ -52,11 +37,10 @@ export function puzzleIntelFacts(p: Puzzle): IntelFact[] {
     const range = { zone, server, start, count, whole: start === 1 && count === pile.length }
     if (counter) {
       const slot = pile[start - 1]
-      const value = typeof slot === 'string' ? 0 : slot.counters?.[counter] ?? 0
-      return { ...range, kind: 'counter', id: idOf(slot), counter, value }
+      return { ...range, kind: 'counter', id: idOf(slot), counter, value: counterOn(slot, counter) }
     }
     if (show === 'count' || !count) return { ...range, kind: 'count' }
-    const slots = pile.slice(start - 1, start - 1 + count)
+    const slots = zoneRange(pile, range)
     const ids = slots.map(idOf)
     if (show === 'types') return { ...range, kind: 'types', types: ids.map(id => cards[id].type).sort() }
     const ordered = show === 'cards' && (zone === 'rd' || zone === 'stack' || zone === 'ice')

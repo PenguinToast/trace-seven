@@ -1,9 +1,10 @@
 import { cards } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import { puzzleCounters, puzzleZones, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
-import { central } from '../engine/state.ts'
+import { central, serverZones } from '../engine/state.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { markedServers, puzzleZone } from '../puzzles/intel.ts'
+import { markedServers } from '../puzzles/intel.ts'
+import { puzzleZone } from '../puzzles/zones.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Side } from '../types.ts'
 import { isRecord, plain } from './validation.ts'
@@ -11,7 +12,7 @@ import { puzzleSolution } from './puzzleSolution.ts'
 
 // Validate a private copy and discard unknown fields at each level. Extra
 // authoring data must not change ID comparisons or reach the public catalog.
-const serverId = (id: unknown) => typeof id === 'string' && /^(hq|rd|archives|remote[1-9]\d?)$/.test(id)
+const serverId = (id: unknown): id is string => typeof id === 'string' && /^(hq|rd|archives|remote[1-9]\d?)$/.test(id)
 const integer = (n: unknown, min = 0, max = 99) => Number.isSafeInteger(n) && Number(n) >= min && Number(n) <= max
 const text = (s: unknown, max = 2000) => plain(s, max) && !!s.trim()
 
@@ -92,6 +93,65 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
     return move
   }
   const solver = p.side
+  const sites = new Set<string>()
+  const comparisons = ['equals', 'atLeast', 'atMost']
+  // Keep fields from every variant until we've checked for mixed selectors.
+  // A dropped card filter or group could change which plan gets priority.
+  const selectorKeys = 'side resource zone server start count card counter show uid mark any all ' + comparisons.join(' ')
+  function selector(spec: Record<string, unknown>, field: string, live: boolean) {
+    require(!('uid' in spec || 'mark' in spec), field + ' selector')
+    if ('resource' in spec || 'side' in spec) {
+      const { side, resource } = spec
+      require(Object.keys(spec).every(k => k === 'resource' || k === 'side' || (live && comparisons.includes(k))), field + ' resource')
+      require(side === 'runner' || side === 'corp', field + ' side')
+      if (!live && resource === 'mark') require(side === 'runner' && markedServers(p as Puzzle).length === 1, field + ' marked server')
+      else require(resource === 'credits' || (resource === 'tags' && side === 'runner') ||
+        (resource === 'clicks' && (live || side === solver)), field + ' resource')
+      return
+    }
+    const zone = puzzleZones.find(z => z === spec.zone)
+    require(zone, field + ' zone')
+    const { server, start = 1, count, show, counter } = spec
+    const site = serverZones.some(z => z === zone)
+    if (site) require(serverId(server) && (live || sites.has(server) || central(server)), field + ' server')
+    else require(server === undefined, field + ' server')
+    if (counter !== undefined) {
+      const scored = zone === 'corpScored' || zone === 'runnerScored'
+      require((site || zone === 'rig' || (live && scored)) && puzzleCounters.some(c => c === counter), field + ' counter')
+    }
+    if (live) {
+      require(!('show' in spec), field + ' show')
+      if ('card' in spec) card(spec.card, field)
+      // Cards, servers and pile sizes can change before the reply.
+      require(integer(start, 1, 1000) && (count === undefined || integer(count, 1, 1000)), field + ' range')
+    } else {
+      require(!('card' in spec || 'any' in spec || 'all' in spec || comparisons.some(k => k in spec)), field + ' selector')
+      const size = puzzleZone(p as Puzzle, zone, server).length
+      require(integer(start, 1, Math.max(1, size)) && (count === undefined || integer(count, 1, size - Number(start) + 1)), field + ' range')
+      require(show === undefined || show === 'cards' || show === 'contents' || show === 'types' || show === 'count', field + ' format')
+      if (counter !== undefined) require(size && show === undefined && (count === undefined || count === 1), field + ' counter')
+    }
+  }
+  function condition(input: unknown, field: string) {
+    let nodes = 0
+    function visit(entry: unknown, path: string, depth: number) {
+      require(depth <= 4 && ++nodes <= 64, path + ' condition size')
+      const group = isRecord(entry) && ('any' in entry || 'all' in entry)
+      const rule = object(entry, path, group ? selectorKeys : selectorKeys + ' id position')
+      if (group) {
+        require(Object.keys(rule).length === 1, path + ' group')
+        const key = 'any' in rule ? 'any' : 'all'
+        const children = items(rule[key], path + '.' + key, 1, 8)
+        for (const [i, child] of children.entries()) visit(child, path + '.' + key + '[' + i + ']', depth + 1)
+        return
+      }
+      require(!('id' in rule || 'position' in rule), path + ' selector. Use card and start.')
+      const ops = comparisons.filter(k => k in rule)
+      require(ops.length === 1 && integer(rule[ops[0]], 0, 9999), path + ' comparison')
+      selector(rule, path, true)
+    }
+    visit(input, field, 0)
+  }
   const plans = new Set<string>()
   const alternatives = items(p.alternatives, 'alternatives', 0, 7)
   let firstWindow: string | undefined
@@ -116,16 +176,7 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
     require(opening === firstWindow, prefix + 'first reply window')
     if (l.preferWhen !== undefined) {
       require(alternatives.length, prefix + 'preferWhen without alternatives')
-      for (const [i, entry] of items(l.preferWhen, prefix + 'preferWhen', 1, 8).entries()) {
-        const field = prefix + 'preferWhen[' + i + ']'
-        const rule = object(entry, field, 'rigMissing facedownArchives server ice advancement')
-        require(Object.keys(rule).length, field)
-        if ('rigMissing' in rule) card(rule.rigMissing, field, 'runner', ['program', 'hardware', 'resource'])
-        for (const count of ['facedownArchives', 'ice', 'advancement'])
-          if (count in rule) require(integer(rule[count]), field + '.' + count)
-        const site = 'ice' in rule || 'advancement' in rule
-        require(site ? serverId(rule.server) : !('server' in rule), field + '.server')
-      }
+      condition(l.preferWhen, prefix + 'preferWhen')
     }
   }
   line(p, '')
@@ -157,10 +208,9 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
     for (const id of items(seat.scored, 'scored')) card(id, 'scored', 'corp', ['agenda'])
   }
   slots(p.rig, 'rig', 'runner', ['program', 'hardware', 'resource'])
-  const sites = new Set<string>()
   for (const v of items(p.servers, 'servers', 0, 24)) {
     const s = object(v, 'server', 'id ice root')
-    require(typeof s.id === 'string' && serverId(s.id) && !sites.has(s.id), 'server ID')
+    require(serverId(s.id) && !sites.has(s.id), 'server ID')
     sites.add(s.id)
     slots(s.ice, s.id, 'corp', ['ice'])
     const types = s.id.startsWith('remote') ? ['upgrade', 'asset', 'agenda'] : ['upgrade']
@@ -177,28 +227,7 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
       require(text(entry) && !/\{\w+\}/.test(entry), field + ' note')
       continue
     }
-    const spec = object(entry, field, 'side resource zone server start count show counter')
-    if ('resource' in spec || 'side' in spec) {
-      const { side, resource } = spec
-      require(Object.keys(spec).every(k => k === 'resource' || k === 'side'), field + ' resource')
-      require(side === 'runner' || side === 'corp', field + ' side')
-      if (resource === 'mark') require(side === 'runner' && markedServers(p as Puzzle).length === 1, field + ' marked server')
-      else require(resource === 'credits' || (resource === 'tags' && side === 'runner') ||
-        (resource === 'clicks' && side === p.side), field + ' resource')
-      continue
-    }
-    const zone = puzzleZones.find(z => z === spec.zone)
-    require(zone, field + ' zone')
-    const { server, start = 1, count, show, counter } = spec
-    const site = zone === 'root' || zone === 'ice'
-    require(site ? typeof server === 'string' && (sites.has(server) || central(server))
-      : server === undefined, field + ' server')
-    const size = puzzleZone(p as Puzzle, zone, server as string | undefined).length
-    require(integer(start, 1, Math.max(1, size)) && (count === undefined || integer(count, 1, size - Number(start) + 1)), field + ' range')
-    require(show === undefined || show === 'cards' || show === 'contents' || show === 'types' || show === 'count', field + ' format')
-    if (counter !== undefined)
-      require((site || zone === 'rig') && size && show === undefined && (count === undefined || count === 1) &&
-        puzzleCounters.some(c => c === counter), field + ' counter')
+    selector(object(entry, field, selectorKeys), field, false)
   }
 }
 

@@ -2,7 +2,9 @@ import { isDeepStrictEqual } from 'node:util'
 import { decisionLabel } from '../decisionLabels.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
-import { puzzleTurn, type PublishedPuzzle, type PuzzleCondition, type PuzzleLine, type PuzzlePlans } from '../puzzles/types.ts'
+import { serverZones } from '../engine/state.ts'
+import { matchesBoard } from '../puzzles/conditions.ts'
+import { puzzleTurn, type PublishedPuzzle, type PuzzleLine, type PuzzlePlans } from '../puzzles/types.ts'
 import { jsonEncoder } from '../stableJSON.ts'
 import type { Face, View } from '../types.ts'
 
@@ -17,10 +19,7 @@ function locations(v: View) {
       if (card.hosted) zone(slot + '.hosted', card.hosted)
     })
   }
-  for (const s of v.servers) {
-    zone(s.id + '.ice', s.ice)
-    zone(s.id + '.root', s.root)
-  }
+  for (const s of v.servers) for (const name of serverZones) zone(s.id + '.' + name, s[name])
   zone('rig', v.rig)
   zone('hq', v.corp.hand)
   zone('grip', v.runner.hand)
@@ -84,20 +83,10 @@ export function puzzlePlan(p: PublishedPuzzle, tieBreak: number): PuzzlePlans | 
   return { tieBreak, scripts }
 }
 
-function matchesBoard(v: View, rule: PuzzleCondition) {
-  if (rule.rigMissing && v.rig.some(c => !c.facedown && c.id === rule.rigMissing)) return false
-  if (rule.facedownArchives !== undefined &&
-      v.corp.discard.filter(c => !c.id || c.facedown).length !== rule.facedownArchives) return false
-  if (rule.server) {
-    const site = v.servers.find(s => s.id === rule.server)
-    if (!site || (rule.ice !== undefined && site.ice.length !== rule.ice)) return false
-    if (rule.advancement !== undefined &&
-        site.root.reduce((n, c) => n + (c.counters?.advancement ?? 0), 0) !== rule.advancement) return false
-  }
-  return true
-}
+type FullBoard = () => View | undefined
 
-function selectLine(view: View, { scripts, tieBreak }: PuzzlePlans, verify?: string) {
+function selectLine(view: View, { scripts, tieBreak }: PuzzlePlans, fullBoard: FullBoard, verify?: string) {
+  let board: View | undefined
   const options = puzzleOptions(view)
   let fallback
   for (let i = 0; i < scripts.length; i++) {
@@ -107,7 +96,11 @@ function selectLine(view: View, { scripts, tieBreak }: PuzzlePlans, verify?: str
     const found = matchMove(view, script.replies[0].move, where, options)
     if (!found) continue
     const choice = { line, action: found.action }
-    if (script.preferWhen?.some(rule => matchesBoard(view, rule))) return choice
+    if (script.preferWhen) {
+      board ??= fullBoard()
+      if (!board?.corp.deckOrder || !board.runner.deckOrder) throw Error('Missing full board for puzzle condition')
+      if (matchesBoard(board, script.preferWhen)) return choice
+    }
     fallback ??= choice
   }
   return fallback
@@ -115,7 +108,7 @@ function selectLine(view: View, { scripts, tieBreak }: PuzzlePlans, verify?: str
 
 // Choose at the shared opening window. Later replies depend on the earlier
 // ones having played. Normal Architect handles all unscripted decisions.
-export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: Memory, verify?: string) {
+export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: Memory, fullBoard: FullBoard, verify?: string) {
   if (!plan || view.active !== view.side || view.phase !== 'action') return
   const state = memory.puzzle
   if (state === null) return
@@ -125,7 +118,7 @@ export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: M
 
   let action
   if (!state) {
-    const choice = selectLine(view, plan, verify)
+    const choice = selectLine(view, plan, fullBoard, verify)
     if (verify && choice?.line !== plan.tieBreak) throw Error('Unreachable opponent plan in ' + verify)
     memory.puzzle = choice ? { line: choice.line, next: 1 } : null
     action = choice?.action

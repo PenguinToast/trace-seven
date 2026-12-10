@@ -44,7 +44,7 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0): Tape {
       facts.push({ kind: 'private', actor: side })
       decisionMessages.push(msg(side === 'corp' ? 'corp decision' : 'runner decision'))
       const v = game.project(side)
-      game.apply(side, puzzleReply(v, plan, memory, id) ?? choose(v, 'hard', memory, undefined, false))
+      game.apply(side, puzzleReply(v, plan, memory, () => game.project('omni'), id) ?? choose(v, 'hard', memory, undefined, false))
     }
     views.push(seat())
   }

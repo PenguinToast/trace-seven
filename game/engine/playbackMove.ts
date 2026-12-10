@@ -7,11 +7,12 @@ import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, iceKinds, pumpCounters, stealthChanges } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, recordedMessage, validMessageData, type Message } from './messages.ts'
 import { parseStop } from './timing.ts'
+import { serverZones } from './state.ts'
 
 // The format describes the chosen play. All identifiers come from the
 // acting seat's projection, never from a recovery option or its wire key.
 // A face-down target can be identified by its public slot, not its print.
-type CardRef = { id: string; uid?: string; face?: number } | { server: string; zone: 'ice' | 'root'; position: number } | { hidden: true }
+type CardRef = { id: string; uid?: string; face?: number } | { server: string; zone: typeof serverZones[number]; position: number } | { hidden: true }
 type Guard<T = unknown> = (value: unknown) => value is T
 type Fields = Record<string, Guard>
 type Value<G> = G extends Guard<infer T> ? T : never
@@ -40,7 +41,7 @@ const print: Guard<string> = (x): x is string => typeof x === 'string' && Object
 const server: Guard<string> = (x): x is string => typeof x === 'string' && /^(hq|rd|archives|remote[1-9]\d{0,5}|new)$/.test(x)
 const references: Fields[] = [
   { id: print, uid: optional(uid), face: optional(count) },
-  { server, zone: oneOf('ice', 'root'), position: count },
+  { server, zone: oneOf(...serverZones), position: count },
   { hidden: (flag): flag is true => flag === true },
 ]
 const ref: Guard<CardRef> = (x): x is CardRef => {
@@ -152,7 +153,7 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
 function visible(view: View, key?: string, id?: string): CardRef {
   if (key) {
     const find = (card: Face): Face | undefined => card.uid === key ? card : card.hosted?.map(find).find(Boolean)
-    for (const site of view.servers) for (const zone of ['ice', 'root'] as const) {
+    for (const site of view.servers) for (const zone of serverZones) {
       for (const [i, face] of site[zone].entries()) {
         const card = find(face)
         if (card?.id) return { id: card.id, uid: card.uid }

@@ -1,0 +1,23 @@
+import type { View } from '../types.ts'
+import type { PuzzleCondition } from './types.ts'
+import { counterOn, puzzleZone, zoneRange } from './zones.ts'
+
+// Only puzzle plan selection can consult the full projection. A condition
+// returns a boolean. No cards or handles are passed on to the pilot.
+export function matchesBoard(board: View, rule: PuzzleCondition): boolean {
+  if ('all' in rule) return rule.all.every(child => matchesBoard(board, child))
+  if ('any' in rule) return rule.any.some(child => matchesBoard(board, child))
+  let value = 0
+  if ('resource' in rule) value = board[rule.side][rule.resource] ?? 0
+  else {
+    const pile = puzzleZone(board, rule.zone, rule.server)
+    if (!pile) return false
+    for (const card of zoneRange(pile, rule)) {
+      if (rule.card && (typeof card === 'string' ? card : card.id) !== rule.card) continue
+      value += rule.counter ? counterOn(card, rule.counter) : 1
+    }
+  }
+  if ('equals' in rule) return value === rule.equals
+  if ('atLeast' in rule) return value >= rule.atLeast
+  return value <= rule.atMost
+}
