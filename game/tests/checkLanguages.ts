@@ -9,7 +9,6 @@ import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
 import { centralAliases } from '../ui/i18n/table.ts'
 import { cards } from '../catalog.ts'
-import { cardRole } from '../ui/workshop/cardRole.ts'
 import { heistCards } from '../heist/physical.ts'
 
 // Audit source at check time. Server errors arrive as English strings, and
@@ -102,11 +101,6 @@ function inspect(path: string) {
 }
 
 for (const path of paths) inspect(path)
-for (const card of Object.values(cards)) {
-  const role = cardRole(card)
-  if (!role) problems.push('Missing deckbuilding hint for ' + card.id)
-  else keys.set(role, 'deckbuilding hint · ' + card.id)
-}
 for (const { id, title, intel = [], insight, hints } of puzzles) {
   for (const key of [title, ...intel, insight, ...hints])
     if (typeof key === 'string') keys.set(key, 'puzzle · ' + id)

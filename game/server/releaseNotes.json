@@ -415,5 +415,15 @@
       "Players and spectators can see how many clicks an action cost in the match log.",
       "In the deck workshop, catalog rows show a key effect and all subtypes. For some identities, the list highlights the card types and subtypes their abilities use."
     ]
+  },
+  {
+    "id": "archives-click-costs-subtype-list",
+    "supersedes": "archives-click-costs-deckbuilding",
+    "title": "Archives, click costs and card subtypes",
+    "changes": [
+      "When breaching Archives, you can decline Cupellation for all faceup discards at once. You still access those cards.",
+      "Players and spectators can see how many clicks an action cost in the match log.",
+      "In the deck workshop, catalog rows now show every printed subtype."
+    ]
   }
 ]

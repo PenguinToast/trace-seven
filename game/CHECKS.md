@@ -31,13 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
-## Deck workshop card effects and identity matches · December 10, 2026
+## Deck workshop subtype layout · December 10, 2026
 
-The catalog walkthrough passed all 68 emulated layouts above in Chromium and WebKit. It covered English and both Chinese scripts, effect searches, restricted cards, changing identities, quantity controls, gallery and list views, hover, keyboard focus, touch, rotation and expanding the identity rule in the inspector. On Bring Them Home, Precision Design had no highlight, Editorial Division highlighted Black Ops and Nebula Talent Management highlighted Operation. Checked both faces of Nebula’s rule.
+The list view passed all 68 emulated layouts in the responsive matrix above. Checked Bring Them Home and four-subtype ice in English and both Chinese scripts, including short landscape, every iPhone Duo size, hinges, safe areas and mixed input. At 320×568, both of Bring Them Home’s subtypes fit on one line. Checked empty and restricted searches, changing quantities, gallery and list views, hover, keyboard focus, touch, opening and rotating the inspector, and the accessible subtype text. Confirmed that search finds printed subtypes and ignores the removed effect summaries.
 
-At 320×568, 568×320 and 1440×900, checked the other ten translations. Those three WebKit cases initially timed out when the walkthrough changed language and entered a query together. They passed after waiting for the language change before typing. With a Runner deck, checked a program with two matching traits, a breaker and a search for extra HQ access at 320×568, 382×580 and 1440×900.
+Sampled the other ten translations at 320×568, 568×320 and 1440×900. At 320×568, checked all 613 cards in both browsers with Corp and Runner decks in English and all 12 translations. All subtypes fit and the copy controls remained clear. In Chromium, the closing Japanese parenthesis on AirbladeX extends 3 pixels into the 6-pixel gap before the cost. Verified that it remains visible and clears the cost.
 
-At 320×568 in both browsers, loaded all 613 cards with Corp and Runner decks in English and all 12 translations. Found no empty descriptions, horizontal overflow or overlapping copy controls. All 2,727 game tests, the build, release history and language checks passed. Verified the preview’s browser bundle, styles, release notes and language packs on port 4317. Physical devices, screen readers and native-speaker review remain untested.
+All 2,721 game tests, the build, release history and language checks passed. Verified the preview’s browser bundle, styles, release notes and language packs on port 4317. Physical devices and screen readers remain untested.
 
 ## Archives, click costs and card subtypes · December 10, 2026
 

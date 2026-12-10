@@ -54,18 +54,6 @@ test('Out-of-pool matches require card names, not matches on a symbol, faction o
   for (const q of ['', 'cost=5', 'credit', 'neutral']) assert.deepEqual(searchTitles(q, outside), [])
 })
 
-test('Deckbuilding hints are bilingual fallback matches, never quoted rules or card names', () => {
-  const zh = language('zh-Hant', zhPack)
-  const pass = cards.docklands_pass
-  const candidates = [pass, cards.extract]
-  assert.deepEqual(searchCards('extra', candidates, zh), [cards.extract, pass])
-  assert.deepEqual(searchCards('extra HQ access hardware', candidates, zh), [pass])
-  assert.deepEqual(searchCards('額外讀取總部', candidates, zh), [pass])
-  assert.deepEqual(searchCards('"額外讀取總部"', candidates, zh), [])
-  assert.deepEqual(searchTitles('額外讀取總部', candidates, zh), [])
-  assert(!deckContains({ ...library['spar-anarch'], cards: { docklands_pass: 1 } }, '額外讀取總部', zh))
-})
-
 test('Workshop combines localized and English terms without replacing the card or leaking a previous language', () => {
   const spanish = cardLanguage('es').card
   for (const name of ['Fondo de Cobertura', 'Fondos de Riesgo', 'Hedge Fund'])
