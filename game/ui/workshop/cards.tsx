@@ -5,6 +5,10 @@ import { useCardArt } from '../cards/artwork.ts'
 import { cardLegality, cards, copyLimit, decks, factionLocked, fixedList, formats, type Card, type Deck } from '../../catalog.ts'
 import { supported } from '../../registry.ts'
 import { factionName, prettify, typeLabel } from '../cards/labels.ts'
+import { cardRole } from './cardRole.ts'
+import { identityMatch } from './identityMatch.ts'
+import { identityName } from '../cards/names.ts'
+import { richText } from '../richText.tsx'
 import { Glyph } from '../icons.tsx'
 
 export function useTitleOrder() {
@@ -76,41 +80,66 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
   </div>
 }
 
+export function identityUse(identity: Card, name: string, traits: string[], t: Translate) {
+  return traits.length ? t('{0} uses {1}', {
+    0: identityName(name, identity.title), 1: traits.map(trait => typeLabel(trait, t)).join(' / '),
+  }) : undefined
+}
+
 // Each row depends on the deck rules and its own count. Expanding the
 // catalog or editing a different card leaves the existing rows alone.
 export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (card: Card) => void }) {
   const cardArt = useCardArt()
   const { card, compact, count, deck, inspect } = props
-  const { card: localize, t } = useLanguage()
+  const { card: localize, t, text } = useLanguage()
   const title = localize(card).title
   const id = cards[deck.identity]
   const max = copyLimit(id, card)
-  const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
+  const blocked = restriction(deck, card, t)
+  const warning = blocked || (count > max ? t('Limit {n}', { n: max }) : '')
   const influence = card.faction !== id.faction && card.type !== 'identity' ? card.influence ?? 0 : 0
   const perCopy = influence ? t('{0} influence per copy', { 0: influence }) : undefined
-  const subtypes = (compact ? card.subtypes.filter(s => iceAndBreakerRoles.has(s)) : card.subtypes)
-    .map(s => typeLabel(s, t)).join(compact ? ' / ' : ' • ')
+  const dots = influence > 0 && <span className="ws-faction ws-dots" title={perCopy}>
+    {Array.from({ length: influence }, (_, i) => <i key={i} />)}
+  </span>
+  const role = !compact && cardRole(card)
+  const cue = role ? t(role).replace(/[.。]$/u, '') : ''
+  const used = compact || blocked ? [] : identityMatch(id.id, card)
+  const why = used.length ? identityUse(id, localize(id).title, used, t) : undefined
+  const traits = compact ? card.subtypes.filter(s => iceAndBreakerRoles.has(s))
+    : [...used.filter(s => s !== card.type), ...card.subtypes.filter(s => !used.includes(s))]
+  const subtypes = traits.map(s => typeLabel(s, t)).join(compact ? ' / ' : ' • ')
+  const trait = (s: string) => used.includes(s)
+    ? <span className="ws-match" title={why}>{typeLabel(s, t)}</span> : typeLabel(s, t)
+  const faction = t(factionName(card.faction))
+  const strength = !compact && card.strength != null ? t('Strength {0}', { 0: card.strength }) : ''
+  const price = card.points != null ? <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>
+    : card.cost != null ? <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span> : null
+  const description = [text(cue), card.points != null ? t('Advancements / points') + ' ' + card.advancement + ' / ' + card.points
+    : card.cost != null && t('Cost') + ' ' + card.cost, strength, typeLabel(card.type, t), subtypes, why, faction, perCopy, warning]
   return <div className="ws-card" data-faction={card.faction}>
     <button className="bare ws-inspect" data-preview={cardArt(card.art)}
-      aria-label={t('Inspect') + ' ' + title}
-      aria-description={[subtypes, warning || perCopy].filter(Boolean).join(' · ') || undefined} onClick={() => inspect(card)}>
-      {!compact && <img loading="lazy" src={cardArt(card.art)} alt="" />}
-      <span>
+      aria-label={t('Inspect') + ' ' + title} aria-description={description.filter(Boolean).join(' · ')}
+      onClick={() => inspect(card)}>
+      {compact ? <span>
         <strong>{title}</strong>
-        {!compact && <span className="ws-meta">
-          <span className="ws-faction">{t(factionName(card.faction))}</span> · {typeLabel(card.type, t)}
-          {subtypes && <span className="ws-subtype"> / {subtypes}</span>}
-        </span>}
         {warning ? <span className="ws-warning">{warning}</span> :
-          <span className="ws-stats">
-            {card.cost != null && <span title={t('Cost')}>{card.cost}<Glyph name="credits" /></span>}
-            {card.points != null && <span title={t('Advancements / points')}>{card.advancement} / {card.points}<Glyph name="points" /></span>}
-            {compact && subtypes && <span className="ws-subtype">{subtypes}</span>}
-            {influence > 0 && <span className="ws-faction" title={perCopy}>
-              {compact ? Array.from({ length: influence }, (_, i) => <i key={i} />) : influence + ' ' + t('influence')}
-            </span>}
-          </span>}
-      </span>
+          <span className="ws-stats">{price}{subtypes && <span className="ws-subtype">{subtypes}</span>}{dots}</span>}
+      </span> : <>
+        <img loading="lazy" src={cardArt(card.art)} alt="" />
+        <span className="ws-summary">
+          <span className="ws-heading"><strong>{title}</strong><span className="ws-stats">{price}</span></span>
+          {cue && <span className="ws-purpose">{richText(cue)}</span>}
+        </span>
+        <span className="ws-foot">
+          <span className="ws-meta">
+            {traits.length > 0 && <span className="ws-subtype">{traits.map((s, i) =>
+              <span key={s}>{i > 0 && ' • '}{trait(s)}</span>)}</span>}
+            {trait(card.type)}{strength && ' · ' + strength} · <span className="ws-faction">{faction} {dots}</span>
+          </span>
+          {warning && <span className="ws-warning">{warning}</span>}
+        </span>
+      </>}
     </button>
     <Quantity {...props} />
   </div>

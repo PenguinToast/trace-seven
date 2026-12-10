@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Deck workshop card effects and identity matches · December 10, 2026
+
+The catalog walkthrough passed all 68 emulated layouts above in Chromium and WebKit. It covered English and both Chinese scripts, effect searches, restricted cards, changing identities, quantity controls, gallery and list views, hover, keyboard focus, touch, rotation and expanding the identity rule in the inspector. On Bring Them Home, Precision Design had no highlight, Editorial Division highlighted Black Ops and Nebula Talent Management highlighted Operation. Checked both faces of Nebula’s rule.
+
+At 320×568, 568×320 and 1440×900, checked the other ten translations. Those three WebKit cases initially timed out when the walkthrough changed language and entered a query together. They passed after waiting for the language change before typing. With a Runner deck, checked a program with two matching traits, a breaker and a search for extra HQ access at 320×568, 382×580 and 1440×900.
+
+At 320×568 in both browsers, loaded all 613 cards with Corp and Runner decks in English and all 12 translations. Found no empty descriptions, horizontal overflow or overlapping copy controls. All 2,727 game tests, the build, release history and language checks passed. Verified the preview’s browser bundle, styles, release notes and language packs on port 4317. Physical devices, screen readers and native-speaker review remain untested.
+
 ## Archives, click costs and card subtypes · December 10, 2026
 
 Used the shared responsive runner with the built game and isolated PostgreSQL schemas. The catalog, Archives picker, match log and opponent recap walkthroughs each passed all 68 emulated layouts in Chromium and WebKit, including short landscape, every iPhone Duo size, hinges, safe areas and mixed input.

@@ -133,7 +133,33 @@
 .ws-inspect strong { font: 1.15rem/1.13 cond; display: block; }
 .ws-meta, .ws-stats, .ws-current, .ws-warning { display: block; font: .86rem/1.22 bar; margin-top: 4px; }
 .ws-meta, .ws-stats { color: var(--dim); }
-.ws-meta { white-space: normal; word-break: keep-all; text-wrap: balance; }
+/* Let the title and purpose use the space above the quantity controls.
+   The inspect button still covers the entire row behind those controls. */
+.ws-results[data-gallery=false] .ws-card {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto auto;
+  column-gap: 9px; row-gap: 4px; padding: 7px;
+}
+.ws-results[data-gallery=false] .ws-inspect {
+  display: grid; grid-area: 1 / 1 / 3 / 4; grid-template-columns: subgrid; grid-template-rows: subgrid;
+  gap: inherit; padding: 0; align-items: center;
+}
+.ws-results[data-gallery=false] .ws-inspect img { grid-area: 1 / 1 / 3 / 2; }
+.ws-summary { grid-area: 1 / 2 / 2 / 4; align-self: start; }
+.ws-heading { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; }
+.ws-heading strong { min-width: 0; }
+.ws-heading .ws-stats { margin: 0; font: 1.06rem cond; color: inherit; }
+.ws-purpose { display: block; margin-top: 2px; font: .94rem/1.2 bar; color: #d3e2ea; text-wrap: pretty; }
+.ws-foot { grid-area: 2 / 2 / 3 / 3; }
+.ws-inspect:only-child .ws-foot { grid-column-end: 4; }
+.ws-results[data-gallery=false] .ws-card > :nth-child(2) { grid-area: 2 / 3; z-index: 1; }
+.ws-results .ws-current { max-width: 7em; text-align: center; overflow-wrap: anywhere; }
+.ws-meta { margin: 0; white-space: normal; word-break: keep-all; }
+.ws-meta .ws-subtype { display: block; }
+.ws-meta .ws-dots { display: inline-flex; gap: 2px; vertical-align: middle; }
+.ws-match, .ws-identity-rule summary { color: var(--c); }
+.ws-match { text-decoration: underline dotted; text-underline-offset: .2em; }
+.ws-identity-rule { margin: .7em 0; }
+.ws-identity-rule summary { cursor: pointer; }
 .ws-current { color: var(--c); }
 .ws-stats { display: flex; flex-wrap: wrap; gap: 3px 9px; }
 .ws-stats:empty { display: none; }
@@ -177,7 +203,8 @@
 .ws-results[data-gallery=true] { grid-template-columns: repeat(auto-fill,minmax(min(135px,100%),1fr)); }
 .ws-results[data-gallery=true] .ws-card { flex-direction: column; padding: 4px 4px 9px; }
 .ws-results[data-gallery=true] .ws-inspect { flex-direction: column; text-align: center; gap: 5px; padding: 0; }
-.ws-results[data-gallery=true] .ws-meta, .ws-results[data-gallery=true] .ws-stats { display: none; }
+.ws-results[data-gallery=true] :is(.ws-meta, .ws-stats, .ws-purpose, .ws-foot:not(:has(.ws-warning))) { display: none; }
+.ws-results[data-gallery=true] .ws-summary { align-self: center; }
 .ws-results[data-gallery=true] img { width: 100%; }
 
 /* Deck rows align costs and quantities. Names and warnings can wrap. */
@@ -203,7 +230,7 @@
 .ws-group .ws-stats { margin: 0 0 0 auto; flex-wrap: nowrap; align-items: center; }
 .ws-group .ws-subtype { order: -2; text-overflow: ellipsis; overflow: hidden; }
 .ws-group .ws-faction { display: flex; gap: 2px; order: -1; }
-.ws-group .ws-faction i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.ws-dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 
 @container (max-width: 535px) {
   .ws-count > span span { display: none; }
