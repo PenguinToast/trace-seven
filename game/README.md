@@ -475,7 +475,9 @@ When a counter changes, the card’s edges light up and a signed number appears 
 
 When an effect offers cards outside the board, choose one directly, use ⓘ to read it, or select **View board** to look around without declining. **Choose a card** returns to the list. Long lists can be filtered by name, location, type or subtype.
 
-While a choice is pending, tap an unrelated card on the board to read it above the play area. You can answer the question or choose a highlighted card with the reader open. Tap the reader’s title for the full card, or close the reader with × or Escape.
+If an effect asks you to choose from your grip or HQ, tap a highlighted card in your hand. With two or more eligible cards, **View eligible cards** also opens the art tiles. This includes Sebastião’s optional Connection install and an Audrey payment that’s already pending, for example after activating her as a multiplayer response during the Corp’s turn. When you have priority, Audrey opens the cancellable payment picker before you commit her ability.
+
+While a choice is pending, tap an unrelated card on the board to read it above the play area. You can answer the question or choose a highlighted card with the reader open. Tap a stat beside the title for its name and meaning, or the title for the full card. Close the reader with × or Escape.
 
 Hover over a visible card to read it up close. During access the preview sits beside the decision panel when space allows, keeping the choices in view. In your hand it opens above the cards if it fits, so you can move along the fan. Hold a card on a touchscreen to keep it enlarged after you lift your finger.
 
