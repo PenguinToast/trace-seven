@@ -76,7 +76,7 @@ function positionRecord(rev: number, state: Position, header: Header) {
   return { formatVersion, rev, base, build, playback, caption, offer, reversible, state }
 }
 
-function digest(json: string) {
+function digest(json: string | Uint8Array) {
   return createHash('sha256').update(json).digest('base64url')
 }
 
@@ -84,23 +84,24 @@ function positionHash(rev: number, state: Position, header: Header) {
   return digest(stableJSON(positionRecord(rev, state, header)))
 }
 
-function checkPosition(rev: number, state: Position, header: Header, hash: string, canonical: (record: object) => string) {
+function checkPosition(rev: number, state: Position, header: Header, hash: string, canonical?: ReturnType<typeof positionEncoder>) {
   const totals = verificationTotals()
   const start = totals ? performance.now() : 0
-  const json = canonical(positionRecord(rev, state, header))
+  const record = positionRecord(rev, state, header)
+  const json = canonical ? canonical(record) : stableJSON(record)
   const encoded = totals ? performance.now() : 0
-  check(digest(json) === hash, broken)
+  check(digest(typeof json === 'string' ? json : json.bytes) === hash, broken)
   if (totals) {
     const end = performance.now()
     totals.verified_steps++
     totals.verify_us += Math.round((end - start) * 1000)
     totals.digest_us += Math.round((end - encoded) * 1000)
   }
-  return json.length
+  return typeof json === 'string' ? json.length : json.chars
 }
 
 export function verifyPosition(base: ArchiveBase, saved: Archived) {
-  checkPosition(base.rev, base.state, saved, saved.hash, stableJSON)
+  checkPosition(base.rev, base.state, saved, saved.hash)
 }
 
 export function encodePosition(header: Header, rev: number, state: Position, previous?: ArchiveBase) {
@@ -181,7 +182,7 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
     get boards() {
       if (!boards) {
         // Verify the visibility masks before restoring any seat.
-        checkPosition(rev, state, header, hash, stableJSON)
+        checkPosition(rev, state, header, hash)
         const projected = projectFacts(state.facts)
         for (const seat of seats) if (projected[seat]) projected[seat] = checkedBoard(projected[seat])
         check(projected.corp && projected.runner, broken)

@@ -1,64 +1,132 @@
-// Deltas share immutable JSON subtrees. Reuse short ones, but leave large
-// objects in pieces until the final join so we don't copy the whole engine
-// and board at every nesting level. SHA-256 still covers the writer's exact
-// bytes, including unknown fields.
+// Deltas share immutable JSON subtrees. Reuse their canonical UTF-8 bytes
+// across one reader, keeping the original UTF-16 length for the picker.
+type Fragment = { bytes: Uint8Array; chars: number }
+type Layout = { source: string[]; keys: string[]; prefixes: Fragment[] }
+const utf8 = new TextEncoder()
+const fragment = (json: string): Fragment => ({ bytes: utf8.encode(json), chars: json.length })
+const comma = 44, openArray = 91, closeArray = 93, openObject = 123, closeObject = 125
+const maxFragment = 8192
+const maxMemoBytes = 1024 * 1024
+
+// The caller must finish hashing before reusing this encoder.
 export function positionEncoder() {
-  const memo = new WeakMap<object, string>()
-  const prefixes = new Map<string, string>()
-  function append(value: unknown, parts: string[]) {
-    if (!value || typeof value !== 'object') {
-      parts.push(JSON.stringify(value))
+  let memo = new WeakMap<object, Fragment>()
+  let memoBytes = 0
+  const atoms = new Map<unknown, Fragment>()
+  const prefixes = new Map<string, Fragment>()
+  const shapes = new Map<string, Layout[]>()
+  let slots = 2048
+  let out = new Uint8Array(65536)
+  let length = 0, chars = 0
+
+  function reserve(n: number) {
+    if (length + n <= out.length) return
+    const next = new Uint8Array(Math.max(length + n, out.length * 2))
+    next.set(out)
+    out = next
+  }
+
+  function put({ bytes, chars: size }: Fragment) {
+    chars += size
+    reserve(bytes.length)
+    out.set(bytes, length)
+    length += bytes.length
+  }
+
+  function byte(c: number) {
+    reserve(1)
+    out[length++] = c
+    chars++
+  }
+
+  function shape(value: object) {
+    const source = Object.keys(value)
+    const tag = source[0]
+    const known = shapes.get(tag)
+    if (known) candidates: for (const shape of known) {
+      if (shape.source.length !== source.length) continue
+      for (let i = 1; i < source.length; i++) {
+        if (source[i] !== shape.source[i]) continue candidates
+      }
+      return shape
+    }
+    // Integer indices already come before string keys, in numeric order.
+    let first = 0
+    while (first < source.length) {
+      const key = source[first]
+      const n = Number(key)
+      if (!Number.isInteger(n) || n < 0 || n >= 0xffffffff || String(n) !== key) break
+      first++
+    }
+    const keys = source.slice(0, first).concat(source.slice(first).sort())
+    const encoded = keys.map(key => {
+      let prefix = prefixes.get(key)
+      if (!prefix) {
+        prefix = fragment(JSON.stringify(key) + ':')
+        if (prefixes.size < 512 && key.length <= 64) prefixes.set(key, prefix)
+      }
+      return prefix
+    })
+    const layout = { source, keys, prefixes: encoded }
+    if (source.length <= slots && (known?.length ?? 0) < 16 && keys.every(key => key.length <= 64)) {
+      slots -= source.length
+      if (known) known.push(layout)
+      else shapes.set(tag, [layout])
+    }
+    return layout
+  }
+
+  function append(value: unknown) {
+    if (typeof value !== 'object' || value === null) {
+      let atom = atoms.get(value)
+      if (!atom) {
+        atom = fragment(JSON.stringify(value ?? null))
+        if (atoms.size < 2048 && atom.bytes.length <= 128) atoms.set(value, atom)
+      }
+      put(atom)
       return
     }
     const hit = memo.get(value)
-    if (hit !== undefined) {
-      parts.push(hit)
-      return
-    }
-    const start = parts.length
+    if (hit) { put(hit); return }
+    const start = length, before = chars
     if (Array.isArray(value)) {
-      parts.push('[')
+      byte(openArray)
       for (let i = 0; i < value.length; i++) {
-        if (i) parts.push(',')
-        append(value[i], parts)
+        if (i) byte(comma)
+        append(value[i])
       }
-      parts.push(']')
+      byte(closeArray)
     } else {
       const fields = value as Record<string, unknown>
-      let keys = Object.keys(fields)
-      // JS enumerates integer indices first, even on the writer's sorted object.
-      if (keys.length > 1) {
-        const numeric = /^\d/.test(keys[0])
-        keys.sort()
-        if (numeric) keys = Object.keys(Object.fromEntries(keys.map(key => [key, null])))
+      const { keys, prefixes } = shape(fields)
+      byte(openObject)
+      for (let i = 0; i < keys.length; i++) {
+        const child = fields[keys[i]]
+        if (child === undefined) continue
+        if (length > start + 1) byte(comma)
+        put(prefixes[i])
+        append(child)
       }
-      parts.push('{')
-      for (const key of keys) {
-        if (fields[key] === undefined) continue
-        if (parts.length > start + 1) parts.push(',')
-        let prefix = prefixes.get(key)
-        if (prefix === undefined) {
-          prefix = JSON.stringify(key) + ':'
-          if (prefixes.size < 1024 && key.length <= 64) prefixes.set(key, prefix)
-        }
-        parts.push(prefix)
-        append(fields[key], parts)
-      }
-      parts.push('}')
+      byte(closeObject)
     }
-    let length = 0
-    for (let i = start; i < parts.length; i++) {
-      length += parts[i].length
-      if (length > 4096) return
+    const size = length - start
+    if (size >= 20 && size <= maxFragment && memoBytes + size <= maxMemoBytes) {
+      memo.set(value, { bytes: out.slice(start, length), chars: chars - before })
+      memoBytes += size
     }
-    const json = parts.slice(start).join('')
-    parts.length = start
-    parts.push(json)
-    memo.set(value, json)
   }
+
   return (record: object) => {
-    const parts: string[] = []
-    append(record, parts)
-    return parts.join('')
+    // Don't pin a large allocation on the cursor or stop caching new
+    // positions after traversing the first part of a long recording.
+    if (memoBytes > maxMemoBytes - maxFragment) {
+      memo = new WeakMap()
+      memoBytes = 0
+    }
+    length = chars = 0
+    append(record)
+    const bytes = out.subarray(0, length)
+    if (out.length > 256 * 1024) out = new Uint8Array(65536)
+    return { bytes, chars }
   }
 }

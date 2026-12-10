@@ -4,7 +4,7 @@ import { gzip } from 'node:zlib'
 import { english, joinMessages, labeled, msg, type Message } from '../engine/messages.ts'
 import type { Viewer } from '../engine/projection.ts'
 import { basicClickCounter, readPlaybackMove } from '../engine/playbackMove.ts'
-import { playbackBoard, playbackWriter } from '../engine/playback.ts'
+import { archivePlaybackWriter } from '../engine/playback.ts'
 import { archiveProjection, replayProjection } from './boardStorage.ts'
 import { branchCursor, visitBranch, type Reconstruction } from './archiveBranch.ts'
 import type { GameplayTelemetry, ReconstructionReader } from './gameplayTelemetry.ts'
@@ -139,10 +139,10 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
   async function playbackRecording(m: Match, s: Side, perspective: Side | 'omni', path: Decision[], reported?: number,
     bookmark?: LegacyBookmark, clicks?: ReturnType<typeof basicClickCounter>) {
     check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head, 'This recording is incomplete.')
-    const writer = playbackWriter({ version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m) },
+    const writer = archivePlaybackWriter({ version: m.version, perspective, branch: m.branch, cardBacks: matchBacks(m) },
       () => new Invalid('Replay exceeds 32 MiB. Open the final board or match log instead.'))
     const target = bookmark && path[Math.min(bookmark.move, path.length - 1)]
-    const project = archiveProjection(perspective)
+    const readBoard = archiveProjection(perspective)
     await visitBranch(db, m.id, path, (d, saved, base) => {
       const move = readPlaybackMove(saved.playback)
       check(d.rev === 0 ? move.kind === 'opening'
@@ -150,7 +150,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
       // Aggregate the two basic actions before masking every opponent input.
       clicks?.add(move)
       writer.append(move, () => {
-        const projected = playbackBoard(project(saved, base) as View)
+        const projected = writer.project(readBoard(saved, base) as View)
         if (perspective === 'omni') return { ...projected, side: s }
         const { actions, log, responses, ...board } = privateBoard({ ...projected, actions: [], log: [] }, perspective)
         return board

@@ -489,6 +489,23 @@ A separate check blocked an archive query in a disposable local schema, closed t
 
 With the scorecard changes from `5ea644ee` included, all 2,557 Node tests passed, along with the build, static checks and release-note validation. The archive refactor also passed 38 focused Bun tests in isolation. Port 4310 served matching assets and a current WebSocket version and rejected an unavailable table.
 
+## Verified replay reads in Bun · December 9, 2026
+
+Compared with `df0f0cf7` using [the two archive fixtures](bench/archiveFixture.ts) on Bun 1.4.4. A separate small-heap worker for each build read identical compressed rows in memory. Two passes reversed fixture and operation order and alternated builds. Each pass used three warmups and 12 measured rounds per perspective. Replay medians pool 72 pairs per recording across Corp, Runner and omniscient views. The percentage is the median CPU saving per pair. Reply time includes JSON, gzip and base64. Verification uses a separate traced run. All times are milliseconds.
+
+| Recording | Replay worker CPU | CPU saved | Reply elapsed | Verification elapsed |
+| --- | --- | --- | --- | --- |
+| Starter, 221 positions | 43.38 → 32.17 | 26.8% | 50.97 → 37.86 | 15.64 → 12.77 |
+| Worlds, 421 positions | 95.26 → 62.34 | 34.6% | 114.32 → 73.06 | 41.27 → 30.50 |
+
+These are synthetic prefixes. The benchmark supplies the authorized branch and times the production reader. Host contention varied. Worker CPU ends before compression. The raw tapes, gzip replies and logs matched. Every expanded size matched native UTF-8 JSON. Traces counted all 221 or 421 projected replay positions and 65 checks on each cold recent page. Cold page CPU changed from 16.32 to 15.56 ms and 24.98 to 21.83 ms. Each fixture was faster in 18 of 24 pairs.
+
+For a separate PostgreSQL comparison, run `REWIND_BENCH_SAMPLES=1 ./with-bun ./postgres run bun bench/rewindHistory.ts 5` in `game/`. Two runs per build in opposite orders returned identical digests on Starter. Median cold playback fell from 41.33 to 33.46 ms. Cold recent logs took 15.39 and 15.49 ms, cached logs 0.03 ms on both, and recent logs after rewind 15.85 and 17.20 ms. The PostgreSQL run includes cooperative pauses and excludes socket delivery.
+
+Keeping encoding buffers on all 64 history cursors increased retained heap from 45 to 75 MiB. Keeping only the four most recently used projections reduced it to 27 MiB. At 16 recent pages, retained heap fell from 7.52 to 5.01 MiB. These are differences before and after clearing caches with forced GC on independent Worlds copies. Alternating up to four advancing readers had similar CPU costs to baseline. Strict rotation through five added about 0.4 ms per advance to rebuild the evicted projection. Each still expanded one step.
+
+The [database test](tests/server/playback.test.ts) changes one card's visibility mask on the mandatory draw. Installing the card erases the discrepancy on the next step. Both readers rejected the replay despite valid checksums on every subsequent step. The [writer tests](tests/engine/playbackBoard.test.ts) cover both 32 MiB limits and independent live views. Passed 2,589 game tests, 167 focused Bun tests, the build, release and language checks, and the Chromium result and replay walkthrough with mouse and touch primary. Production latency and physical devices were outside this check.
+
 ## Cold expansion and logs after rewind · December 9, 2026
 
 On release 204 between 11:28 and 12:03 PST, nine of sixteen cold log reads started within 300 ms of a rewind. Each skipped the timeline query but still expanded 18–142 positions. Median expansion took 152 ms, including 131 ms of worker CPU. The frame query took a median 3 ms. The traces omit match identifiers, so timing alone cannot pair requests definitively.

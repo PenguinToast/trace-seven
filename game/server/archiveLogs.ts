@@ -26,9 +26,7 @@ type LogStep = {
   firstEvent?: StructuredLog
 }
 type LogBoard = Omit<View, 'actions' | 'log'>
-function logReader(db: Client, id: string, side: Viewer, base?: ArchiveBase) {
-  return { scan: branchCursor(db, id, base), project: logProjection(side) }
-}
+type LogReader = { scan: ReturnType<typeof branchCursor>; side: Viewer }
 
 // The picker often precedes a rewind and a new 64-step log. Timeline
 // objects survive only on the common prefix within a recording epoch.
@@ -60,7 +58,7 @@ function pickerPositions() {
 }
 
 type EventLog = {
-  read: ReturnType<typeof logReader>
+  read: LogReader
   recordingEpoch?: number
   entries: StructuredLog[]
   steps: LogStep[]
@@ -69,7 +67,7 @@ type EventLog = {
 type PageCursor = {
   branch: number
   epoch?: number
-  read: ReturnType<typeof logReader>
+  read: LogReader
   last: NonNullable<LogPage['previous']>
   tail?: LogPage
 }
@@ -103,6 +101,19 @@ function resumePage(first: Decision, cursor?: PageCursor): LogPage {
 
 export function archiveLogs(db: Client) {
   const picker = pickerPositions()
+  // Idle cursors retain their branch tip and checked results. Keep only
+  // a few sets of scratch buffers warm as players alternate requests.
+  const projections = new Map<LogReader, ReturnType<typeof logProjection>>()
+  function logReader(id: string, side: Viewer, base?: ArchiveBase): LogReader {
+    return { scan: branchCursor(db, id, base), side }
+  }
+  function projectFor(read: LogReader) {
+    const project = projections.get(read) ?? logProjection(read.side)
+    projections.delete(read)
+    projections.set(read, project)
+    if (projections.size > 4) projections.delete(projections.keys().next().value!)
+    return project
+  }
   // Read only the requested seat's events along the live branch. The view may
   // be a few revisions behind the server while the AI is taking a turn.
   const logs = new Map<string, EventLog>()
@@ -111,7 +122,7 @@ export function archiveLogs(db: Client) {
     let cached = logs.get(key)
     logs.delete(key)
     if (!cached || cached.recordingEpoch !== m.recordingEpoch)
-      cached = { recordingEpoch: m.recordingEpoch, entries: [], steps: [], read: logReader(db, m.id, side) }
+      cached = { recordingEpoch: m.recordingEpoch, entries: [], steps: [], read: logReader(m.id, side) }
 
     // Several rewinds can occur between requests. A matching revision
     // identifies the entire shared prefix within this recording epoch.
@@ -119,14 +130,14 @@ export function archiveLogs(db: Client) {
     const before = steps.length
     while (steps.length && steps.at(-1)!.rev !== line[steps.length - 1]?.rev) steps.pop()
     if (steps.length !== before)
-      cached.read = logReader(db, m.id, side, steps.length ? picker.get(line[steps.length - 1], side)?.base : undefined)
+      cached.read = logReader(m.id, side, steps.length ? picker.get(line[steps.length - 1], side)?.base : undefined)
     const last = steps.at(-1)
     entries.length = last?.end ?? 0
     const player = side === 'corp' || side === 'runner'
     let previous = last && { logCount: last.logCount, log: entries.slice(last.end - last.width).map(e => e.raw) }
-    const { scan, project } = cached.read
     for (let i = steps.length; i < line.length; i += 128) {
-      await scan(line, i, Math.min(line.length, i + 128), (link, saved, base) => {
+      const project = projectFor(cached.read)
+      await cached.read.scan(line, i, Math.min(line.length, i + 128), (link, saved, base) => {
         const { rev } = link
         const { board, messages, playback, caption, chars } = project(saved, base)
         if (player) checkSeatView(board, side)
@@ -195,10 +206,11 @@ export function archiveLogs(db: Client) {
       next++
       base = checked.base
     }
-    const read = !base && cursor ? cursor.read : logReader(db, m.id, side, base)
+    const read = !base && cursor ? cursor.read : logReader(m.id, side, base)
     while (next < end) {
       const stop = Math.min(Math.max(start, next) + recentSteps, end)
-      await read.scan(path, next, stop, ({ rev }, saved, base) => append(rev, read.project(saved, base).board), work)
+      const project = projectFor(read)
+      await read.scan(path, next, stop, ({ rev }, saved, base) => append(rev, project(saved, base).board), work)
       next = stop
       if (bytes >= pageBytes) break
     }
@@ -211,5 +223,5 @@ export function archiveLogs(db: Client) {
     return page
   }
 
-  return { eventLog, logPage, clear() { picker.clear(); logs.clear(); readers.clear() } }
+  return { eventLog, logPage, clear() { projections.clear(); picker.clear(); logs.clear(); readers.clear() } }
 }

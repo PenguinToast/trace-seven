@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
+import { positionEncoder } from '../../server/positionJSON.ts'
+import { stableJSON } from '../../stableJSON.ts'
 import { withSavedPosition } from './savedPosition.ts'
 import { deal, restoreGame, restorePosition } from '../../server/recording.ts'
 import type { Match } from '../../server/model.ts'
@@ -18,6 +20,23 @@ const match: Match = {
     runner: { owner: 'r', name: 'Runner', ready: true, deck: decks['starter-runner'] },
   },
 }
+
+test('archive checksums and picker sizes match the writer when deltas share multilingual facts', () => {
+  const encode = positionEncoder()
+  const keys = JSON.parse('{"__proto__":1,"10":2,"2":3,"01":4,"4294967294":5,"4294967295":6,"":7}')
+  const shared = { ['\uE000']: '雪😀', ['𐀀']: '\ud800', escape: '\t"\\\u0001', numbers: [0, -0, 1e21, 1e-7, null] }
+  // Adjacent positions can have the same first field and field count,
+  // different optional fields, and a common subtree that outlives a resize.
+  for (const record of [
+    { rev: 0, state: shared, keys }, { rev: 1, state: shared, caption: undefined },
+    { rev: 2, state: shared, caption: 'é'.repeat(150_000) }, { rev: 3, keys, state: shared },
+  ]) {
+    const expected = stableJSON(record)
+    const { bytes, chars } = encode(record)
+    assert.ok(Buffer.from(expected).equals(bytes))
+    assert.equal(chars, expected.length)
+  }
+})
 
 test('a new board fact remains checksummed across cold reads and rewind without entering an older export', () => {
   const game = deal(match)
