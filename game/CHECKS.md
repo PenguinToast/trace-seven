@@ -39,6 +39,12 @@ The [result walkthrough](tests/audit/resultRequests.mjs) checks the request orde
 
 On Chromium desktop and short landscape WebKit, also injected a failed stats reply, retried it and entered Replay during the download. Playback reused the pending recording and kept the selected move after reload. Physical devices and production traffic were outside these checks.
 
+## Open decisions after reconnecting · December 9, 2026
+
+On all 68 emulated layouts in Chromium and WebKit, delivered new boards without advancing the move number. Chat preserved the open inspector in Cold Call and a partial two-card selection in Realloc. Updated visibility showed the Seen badge. Replacing the choices closed the inspector and cleared the partial selection. The engine accepted the new access and both newly selected cards. This walkthrough simulated network delivery.
+
+Separately, kept Cold Call open in Chromium while switching local servers from `2498a34b` and `1eff5c9f` to the current build. The updated tab reconnected and accepted both an unchanged choice and a replacement choice without reloading. The oldest tab kept an expired button until **Refresh**. Clicking it left the match on the same move. Physical devices, production traffic and screen readers were outside these checks.
+
 ## Seen cards on the Runner’s board · December 9, 2026
 
 On all 68 emulated layouts in Chromium and WebKit, inspected Cold Call after derez, access and a public reveal. Tried the badge, card back, server inspector and access picker. Moving from the back to the badge kept the same preview open and changed the action hint to **Inspect**. Checked keyboard focus, a hold without making a play, ordinary selection, replay seeking and both seats in Heist. The 13 languages were distributed across layouts. Rotated a 320×568 phone with the preview open.

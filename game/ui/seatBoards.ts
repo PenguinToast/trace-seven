@@ -1,3 +1,4 @@
+import { sameJSON } from '../engine/playbackDelta.ts'
 import type { Snapshot } from '../protocol.ts'
 
 // Every tab gets updates for all of the player's seats. Keep the table being
@@ -8,15 +9,10 @@ export function receiveBoard(boards: Record<string, Snapshot>, watched: string |
   const prev = boards[id]
   if (prev?.brief.revision > revision) return boards
 
-  // Chat and votes keep selections intact. Switching out of a guided lesson
-  // or changing private timing preferences can change the view at this revision.
+  // Keep selections through chat and votes. A new server can also change the
+  // visible cards or reissue the choices without advancing the revision.
   const sameView = prev?.brief.revision === revision && prev.openHands === incoming.openHands &&
-    prev.view.holding === incoming.view.holding && prev.view.manualWindows === incoming.view.manualWindows &&
-    prev.view.manualFunding === incoming.view.manualFunding &&
-    prev.view.prepared === incoming.view.prepared &&
-    prev.view.nextAction?.key === incoming.view.nextAction?.key &&
-    JSON.stringify(prev.view.turnPasses) === JSON.stringify(incoming.view.turnPasses) &&
-    JSON.stringify(prev.view.stops) === JSON.stringify(incoming.view.stops)
+    sameJSON(prev.view, incoming.view)
   const next = { [id]: sameView ? { ...incoming, view: prev.view } : incoming }
   if (watched && watched !== id && Object.hasOwn(boards, watched)) next[watched] = boards[watched]
   return next

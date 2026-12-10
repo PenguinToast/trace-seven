@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Snapshot } from '../../protocol.ts'
 import { receiveBoard } from '../../ui/seatBoards.ts'
-import { fixture } from '../rulings/corpRulingsHelpers.ts'
+import { fixture, install } from '../rulings/corpRulingsHelpers.ts'
 
 function board(id: string, revision: number): Snapshot {
   return {
@@ -38,6 +38,29 @@ test('stale replies and votes preserve the active view, but a private timing cha
   const timing = board('live', 4)
   timing.view.manualFunding = !game.view.manualFunding
   assert.equal(receiveBoard(voted, 'live', timing).live.view, timing.view)
+})
+
+test('reconnecting at the same decision replaces expired choices in the acting seat', () => {
+  const game = fixture()
+  const old = board('live', 4)
+  old.brief.side = 'corp'
+  old.view = game.frame().corp
+  game.reissueMenu('updated')
+  const incoming = { ...old, view: game.frame().corp }
+  const { live } = receiveBoard({ live: old }, 'live', incoming)
+  assert.notEqual(live.view.actions[0].key, old.view.actions[0].key)
+  assert.doesNotThrow(() => game.apply('corp', live.view.actions[0].key))
+})
+
+test('a visibility correction reaches the waiting seat even when its choices are unchanged', () => {
+  const game = fixture()
+  const ice = install(game, 'palisade', 'rd')
+  const incoming = { ...board('live', 4), view: game.frame().runner }
+  const old = structuredClone(incoming)
+  old.view.servers.flatMap(s => s.ice).find(f => f.uid === ice.uid)!.id = ice.id
+  const { live } = receiveBoard({ live: old }, 'live', incoming)
+  assert.equal(live.view, incoming.view)
+  assert.ok(!live.view.servers.flatMap(s => s.ice).find(f => f.uid === ice.uid)!.id)
 })
 
 test('a private cancellation clears only the selected plan at the same revision', () => {
