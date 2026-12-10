@@ -3,7 +3,7 @@ import { matchSearchText } from '../matchSearch.ts'
 import { campaignId, guestExpired, matchPageSize, replayExpired, type Brief, type MatchHistoryPage } from '../protocol.ts'
 import { normalize } from '../searchText.ts'
 import { lobbyGames } from './lobbyGames.ts'
-import { brief, isSolo, seat, type Match } from './model.ts'
+import { brief, isSolo, savedScorecards, seat, type Match } from './model.ts'
 
 type Stamp = { id: string; xmin: string }
 type Entry = { xmin: string; game: Brief; solo: boolean; text?: string }
@@ -44,7 +44,7 @@ export function matchArchive(db: Client) {
         const game = brief(m, side)
         // Until expiry the result receives totals with its seat snapshot.
         // Keep ordinary lobby broadcasts and history pages small.
-        if (!game.replayExpired) delete game.totals
+        if (game.replayExpired) game.totals = savedScorecards(m)?.[side]
         const entry = { xmin, game, solo: isSolo(m) }
         const key = owner + '/' + id
         cache.delete(key)

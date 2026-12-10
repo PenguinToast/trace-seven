@@ -26,8 +26,8 @@ import { clientNetwork, publicOrigin, publicOrigins } from './server/network.ts'
 import { budget, listen, send, sendEncoded } from './server/transport.ts'
 import { archiveClient } from './server/archiveClient.ts'
 import type { ArchiveOperation } from './server/archiveCommands.ts'
-import { drainQueues, scheduleJob } from './server/queues.ts'
-import { createTelemetry, type MeasuredCommand, type CommandOutcome, type QueueWork } from './server/telemetry.ts'
+import { drainQueues, scheduleJob, type QueueJob } from './server/queues.ts'
+import { createTelemetry, type MeasuredCommand, type CommandOutcome } from './server/telemetry.ts'
 import { limits } from './server/limits.ts'
 import { submitBugReport } from './server/bugReports.ts'
 import { chatLines, postLobbyChat, readLobbyChat, spectatorChatEnabled } from './server/chat.ts'
@@ -35,14 +35,14 @@ import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
 import { linkChanged } from './server/replayLinks.ts'
 import { readReceipt, writeReceipt, sweepTransient } from './server/receipts.ts'
-import { pendingScorecardLimit, sweepReplays } from './server/replayRetention.ts'
+import { sweepReplays } from './server/replayRetention.ts'
 import { saveTotals, type Backfill } from './server/scorecards.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
 import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
 import type { ChatEvent, Perspective, Snapshot, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
+import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, savedScorecards, seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -65,6 +65,7 @@ const store = matchStore(db, telemetry.gameplay)
 const quota = limits(db)
 const connections = new Map<WebSocket, PlayerConnection>()
 const timers = new Set<string>()
+const missingTotals = new Set<string>()
 
 // The role in hello controls the interface only. Check membership after
 // session validation in the transaction that reads or changes private data.
@@ -85,7 +86,6 @@ function online(owner: string) {
   }
   return latest
 }
-const missingTotals = new Set<string>()
 async function publish(matchId: string, { reopened, renamed, rooms, privateTo, audienceEvent }: {
   reopened?: boolean; renamed?: boolean; rooms?: boolean; privateTo?: string; audienceEvent?: ChatEvent
 } = {}) {
@@ -93,7 +93,7 @@ async function publish(matchId: string, { reopened, renamed, rooms, privateTo, a
   await store.read(async () => {
     const m = await store.get('matches', matchId)
     if (replayExpired(m)) return
-    if (m.winner && !m.scorecards && missingTotals.size < pendingScorecardLimit) missingTotals.add(m.id)
+    if (m.winner && !savedScorecards(m)) queueTotals(m.id)
     const interested = [...connections].filter(([, c]) => privateTo ? c.owner === privateTo : c.user
       ? seat(m, c.owner) || c.following?.match === m.id || c.adminWatch?.match === m.id
       : isSolo(m) && seat(m, c.owner))
@@ -252,8 +252,9 @@ async function spectatorRoomChanged(room: string, seatedOwner?: string) {
   const seated = await store.read(async () => sendSpectatorRoom(await auth.authorizedSockets(players, db), room, seatedOwner))
   await cluster.audience.update(connections.values(), seated)
 }
-function enqueue(work: QueueWork, fn: () => Promise<void>) {
-  if (!stopping) scheduleJob(work, telemetry.queued(work, fn))
+function enqueue(work: QueueJob, fn: () => Promise<void>) {
+  if (stopping) return Promise.resolve()
+  return scheduleJob(work, telemetry.queued(work, fn))
 }
 function schedule(m: Match, prev: Head) {
   if (m.room || m.winner || timers.has(m.id) || store.botErrors.has(m.id)) return
@@ -324,8 +325,8 @@ async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, w
   if (!identity) return 'disconnected'
   const following = op === 'spectatorLog' ? connection.following : undefined
   const adminWatch = op === 'adminLog' ? connection.adminWatch : undefined
-  const reply = await archive.run({ op, wire, player: { ...identity, following, adminWatch } })
-  if (reply.status === 'ok' && reply.backfill) persistTotals(reply.backfill)
+  const { reply, backfill } = await archive.run({ op, wire, player: { ...identity, following, adminWatch } })
+  if (backfill) persistTotals(backfill)
   const connected = identity === auth.socket(ws)
   // Keep server failures visible even when the requester has gone away.
   if (reply.status === 'error') {
@@ -559,6 +560,9 @@ const stopListening = await listen(port, {
 
 // Repair cold finishes and results found by the retention sweep. Never hold the
 // gameplay queue or a match lock while reading the old recording.
+function queueTotals(id: string) {
+  if (missingTotals.size < 4096) missingTotals.add(id)
+}
 function persistTotals(result: Backfill) {
   enqueue('maintenance', () => store.write(() => saveTotals(db, result)))
 }
@@ -568,16 +572,16 @@ const totalsCheck = setInterval(() => {
   if (stopping || backfilling || !id) return
   missingTotals.delete(id)
   backfilling = true
-  void scheduleJob('archive', telemetry.queued('archiveMaintenance', async () => {
+  void enqueue('archiveMaintenance', async () => {
     const result = await archive.backfill(id)
     if (result) persistTotals(result)
-  })).finally(() => { backfilling = false })
+  }).finally(() => { backfilling = false })
 }, 30_000).unref()
 
 // Share the serialized game connection but let live decisions run between batches.
 function sweep(after?: string) {
   enqueue('maintenance', async () => {
-    const next = await store.write(() => sweepReplays(db, after, Date.now(), missingTotals))
+    const next = await store.write(() => sweepReplays(db, after, Date.now(), queueTotals))
     if (next) sweep(next)
   })
 }

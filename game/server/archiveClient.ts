@@ -4,7 +4,7 @@ import type { Backfill } from './scorecards.ts'
 import { annotateCommand, attachWorkerTrace, tracingActive, type WorkerTrace } from './tracing.ts'
 
 export type WorkerJob = { metrics: boolean } & ({ start: true } | { request: ArchiveRequest; trace: boolean } | { backfill: string })
-export type WorkerReply = 'ready' | { result: ArchiveResult; trace?: WorkerTrace } | { backfill?: Backfill }
+export type WorkerReply = 'ready' | { result: ArchiveResult; trace?: WorkerTrace } | { backfill: Backfill | undefined | 'failed' }
 
 // Only the head of the bounded archive queue crosses the thread boundary.
 // The other jobs remain on the main thread where closed sockets are skipped.
@@ -85,15 +85,16 @@ export async function archiveClient(gameplay?: Pick<GameplayTelemetry, 'reconstr
         if (inline) return inline.backfill(id, !!gameplay)
         const reply = await exchange({ backfill: id, metrics: !!gameplay })
         if (reply === 'ready' || 'result' in reply) throw Error('Unexpected archive worker reply')
+        if (reply.backfill === 'failed') throw Error('Scorecard recovery failed')
         return reply.backfill
       })
     },
     run(request: ArchiveRequest) {
       return exclusive(async () => {
         annotateCommand({ archive_executor: inline ? 'inline' : 'worker' })
-        const { reply, measurements } = await (inline ? inline.run(request, !!gameplay) : send(request))
+        const { reply, measurements, backfill } = await (inline ? inline.run(request, !!gameplay) : send(request))
         for (const sample of measurements) gameplay?.reconstruction(...sample)
-        return reply
+        return { reply, backfill }
       })
     },
     close() { return closing ??= close() },

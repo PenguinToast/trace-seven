@@ -24,7 +24,8 @@ import { annotateStep, traceStep, traceSync, tracingActive, verificationTotals }
 export const storageVersion = 3
 const signature = Buffer.from([0x54, 0x37, storageVersion])
 const seats = ['corp', 'runner', 'omni', 'spectator'] as const
-type Boards = { corp: Board; runner: Board; omni?: Board; spectator?: Board }
+type PackedBoard = Omit<ReturnType<typeof packBoard>, 'log'>
+type Boards = { corp: PackedBoard; runner: PackedBoard; omni?: PackedBoard; spectator?: PackedBoard }
 // Only nonterminal legacy boards without saved decisions may omit playable
 // state on a rewindable branch. They remain viewable after conversion.
 type Position = { facts: Facts; engine?: EngineImage; playbackOnly?: true }
@@ -184,9 +185,11 @@ function materialize(rev: number, state: Position, hash: string, header: Header)
         // Verify the visibility masks before restoring any seat.
         checkPosition(rev, state, header, hash)
         const projected = projectFacts(state.facts)
-        for (const seat of seats) if (projected[seat]) projected[seat] = checkedBoard(projected[seat])
         check(projected.corp && projected.runner, broken)
-        boards = { ...projected, corp: projected.corp, runner: projected.runner }
+        const all: Boards = { corp: checkedBoard(projected.corp), runner: checkedBoard(projected.runner) }
+        if (projected.omni) all.omni = checkedBoard(projected.omni)
+        if (projected.spectator) all.spectator = checkedBoard(projected.spectator)
+        boards = all
       }
       return boards
     },

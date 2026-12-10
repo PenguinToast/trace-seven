@@ -1,4 +1,5 @@
 import { english, joinMessages, msg, recordedMessage, serverName, type Message } from '../engine/messages.ts'
+import type { MatchTotals } from '../engine/matchStats.ts'
 import { compactAction, restoreAction } from '../engine/recordedMessages.ts'
 import { createHash, randomBytes } from 'node:crypto'
 import { cards, decks, type Deck } from '../catalog.ts'
@@ -42,10 +43,11 @@ export type Room = {
   // Use a distinct storage field so earlier seat-only chat stays private.
   messages?: ChatMessage[]
 }
+export type Scorecards = { branch: number } & Record<Side, MatchTotals>
 type RecordedPoint = HistoryPoint & { labelMessage: Message }
 export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 'share' | 'shared' | 'totals' | 'totalsPending'> & {
   seats: Record<Side, Seat>
-  scorecards?: { branch: number } & Record<Side, NonNullable<Brief['totals']>>
+  scorecards?: Scorecards
   head: number
   // Invalidate cached delta bases after an in-place recording migration.
   recordingEpoch?: number
@@ -300,6 +302,10 @@ export function matchChoices(m: Match): Flags | undefined {
   if (m.chapter === 10) flags.address = m.seats.corp.owner === 'AI' ? 'renew' : 'seal'
   return flags
 }
+export function savedScorecards(m: Match) {
+  return m.winner && m.scorecards?.branch === m.branch ? m.scorecards : undefined
+}
+
 export function brief(m: Match, s: Side): Brief {
   const { id, room, title, at, revision, branch, winner, chapter, runId, level } = m
   const other = rival(s)
@@ -318,7 +324,6 @@ export function brief(m: Match, s: Side): Brief {
       corp: m.seats.corp.deck.identity, runner: m.seats.runner.deck.identity,
     } : m.identities,
     score: m.score,
-    totals: winner && m.scorecards && m.scorecards.branch === branch ? m.scorecards[s] : undefined,
     guestExpiresAt: m.guestExpiresAt,
     replayExpiresAt: winner ? m.guestExpiresAt ?? m.replayExpiresAt : undefined,
     replayExpired: expired || undefined,
@@ -494,7 +499,10 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
   }
   const r = m.rewind
   const result = brief(m, s)
-  if (m.winner && !result.totals) result.totalsPending = true
+  if (m.winner) {
+    result.totals = savedScorecards(m)?.[s]
+    if (!result.totals) result.totalsPending = true
+  }
   return {
     brief: result,
     cardBacks: matchBacks(m),

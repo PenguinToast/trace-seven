@@ -1,27 +1,28 @@
 import type { Client } from 'pg'
-import { advanceTotals, finishTotals, type TotalsState } from '../engine/matchStats.ts'
+import { advanceTotals, finishTotals, type StatsView, type TotalsState } from '../engine/matchStats.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { guestExpired, replayExpired, sides } from '../protocol.ts'
-import type { Side, View } from '../types.ts'
-import { seatProjection, type ArchiveBase } from './boardStorage.ts'
+import type { Side } from '../types.ts'
+import { seatProjection } from './boardStorage.ts'
 import { visitBranch } from './archiveBranch.ts'
-import { checkSeatView, type Match } from './model.ts'
+import { checkSeatView, savedScorecards, type Match, type Scorecards } from './model.ts'
 import { timelineReader } from './timeline.ts'
 import { check } from './validation.ts'
 
-type SavedTotals = NonNullable<Match['scorecards']>
-export type Backfill = { id: string; xmin: string; scorecards: SavedTotals }
+export type Backfill = { id: string; xmin: string; scorecards: Scorecards }
 
 export type Counts = Record<Side, TotalsState>
 
-export function countPosition(previous: Counts | undefined, views: Record<Side, View> | ArchiveBase['boards'], move: PlaybackMove): Counts {
+export function countPosition(previous: Counts | undefined, views: Record<Side, StatsView>, move: PlaybackMove): Counts | undefined {
+  // Only an opening can start a complete count. Never report a cold tail.
+  if (!previous && move.kind !== 'opening') return
   return {
-    corp: advanceTotals(previous?.corp, views.corp as View, move),
-    runner: advanceTotals(previous?.runner, views.runner as View, move),
+    corp: advanceTotals(previous?.corp, views.corp, move),
+    runner: advanceTotals(previous?.runner, views.runner, move),
   }
 }
 
-export function scorecards(branch: number, counts: Counts): SavedTotals {
+export function scorecards(branch: number, counts: Counts): Scorecards {
   return { branch, corp: finishTotals(counts.corp), runner: finishTotals(counts.runner) }
 }
 
@@ -32,7 +33,7 @@ export async function recoverTotals(db: Client, id: string): Promise<Backfill | 
     'SELECT data,xmin::text FROM matches WHERE id=$1', [id])
   if (!rows.length) return
   const m: Match = JSON.parse(rows[0].data)
-  if (!m.winner || guestExpired(m) || replayExpired(m) || (m.scorecards && m.scorecards.branch === m.branch)) return
+  if (!m.winner || guestExpired(m) || replayExpired(m) || savedScorecards(m)) return
   const path = await timelineReader(db).timeline(m)
   check(path[0]?.rev === 0 && path.at(-1)?.rev === m.head)
   let counts: Counts | undefined
@@ -42,7 +43,7 @@ export async function recoverTotals(db: Client, id: string): Promise<Backfill | 
     check(d.rev === 0 ? move.kind === 'opening' : move.kind !== 'opening' && move.actor === d.side)
     const boards = project(saved, base)
     for (const side of sides) {
-      const view = boards[side] as View
+      const view = boards[side]
       const previous = counts?.[side]
       checkSeatView(view, side)
       check(d.rev === m.head ? view.winner === m.winner : !view.winner)
@@ -51,7 +52,8 @@ export async function recoverTotals(db: Client, id: string): Promise<Backfill | 
     }
     counts = countPosition(counts, boards, move)
   })
-  return { id, xmin: rows[0].xmin, scorecards: scorecards(m.branch, counts!) }
+  check(counts)
+  return { id, xmin: rows[0].xmin, scorecards: scorecards(m.branch, counts) }
 }
 
 // Locks only the short write. A vote, rewind, expiry, or another replica's

@@ -6,7 +6,7 @@ import { adminReplay } from './adminPlayback.ts'
 import type { Operation, PlayerConnection } from './commands.ts'
 import type { LegacyBookmark } from './history.ts'
 import type { MatchStore } from './matchStore.ts'
-import { isSolo, seat, type Match } from './model.ts'
+import { isSolo, savedScorecards, seat, type Match } from './model.ts'
 import { recoverTotals, type Backfill } from './scorecards.ts'
 import { linkedPerspective } from './replayLinks.ts'
 import { permitsViewing } from './spectator.ts'
@@ -33,7 +33,7 @@ export function archivePolicy(op: ArchiveOperation, guest: boolean) {
 
 type ArchiveStore = Pick<MatchStore, 'get' | 'logPage' | 'matchLog' | 'history' | 'replay' | 'playback'>
 export type ArchiveConnection = Pick<PlayerConnection, 'owner' | 'user' | 'following' | 'adminWatch'>
-export type ArchiveReply = { backfill?: Backfill; value?: unknown; gzipReplay?: Tape | CompactTape | PlaybackTape; bookmark?: number }
+export type ArchiveReply = { value?: unknown; gzipReplay?: Tape | CompactTape | PlaybackTape; bookmark?: number }
 
 function legacyBookmark(p: Fields): LegacyBookmark | undefined {
   if (p.formatVersion !== playbackVersion || p.legacyMove === undefined) return
@@ -84,7 +84,7 @@ export function checkSpectator(m: Match, side: Side | undefined) {
 // Only socket-owned grants enter this reader. The payload cannot create one.
 export async function handleArchiveCommand(
   db: Client, store: ArchiveStore, op: ArchiveOperation, p: Fields, connection: ArchiveConnection,
-): Promise<ArchiveReply> {
+): Promise<ArchiveReply & { backfill?: Backfill }> {
   check(p.name === undefined || plain(p.name, 24))
   if (op === 'adminReplay') {
     const bookmark = legacyBookmark(p)
@@ -111,7 +111,8 @@ export async function handleArchiveCommand(
   if (op === 'history') return { value: await store.history(m, side) }
   if (op === 'matchTotals') {
     check(m.winner && p.branch === m.branch, 'The replay changed. Open the match again.')
-    if (m.scorecards && m.scorecards.branch === m.branch) return { value: m.scorecards[side] }
+    const saved = savedScorecards(m)
+    if (saved) return { value: saved[side] }
     const backfill = await recoverTotals(db, m.id)
     check(backfill, 'Table unavailable')
     return { value: backfill.scorecards[side], backfill }
