@@ -23,7 +23,7 @@ test('an archive reply cannot change owners during a concurrent read or shutdown
   const refused = assert.rejects(archive.run(second), /unavailable/)
   const closing = archive.close()
   assert.equal(archive.close(), closing)
-  assert.deepEqual(await read, { status: 'invalid', reason: 'Sign in to use this feature.' })
+  assert.deepEqual((await read).reply, { status: 'invalid', reason: 'Sign in to use this feature.' })
   await Promise.all([refused, closing])
   await assert.rejects(archive.run(second), /unavailable/)
 })

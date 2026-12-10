@@ -16,13 +16,14 @@ export type ArchiveRequest = {
   player: SocketIdentity & ArchiveConnection
 }
 export type ArchiveResponse =
-  | { status: 'ok'; raw: string; size: number; backfill?: Backfill }
+  | { status: 'ok'; raw: string; size: number }
   | { status: 'session' | 'admin' }
   | { status: 'invalid'; reason: ConstructorParameters<typeof Invalid>[0] }
   | { status: 'error'; kind: 'database' | 'internal' }
 
 type Measurement = Parameters<GameplayTelemetry['reconstruction']>
-export type ArchiveResult = { reply: ArchiveResponse; measurements: Measurement[] }
+// Only reply is for the socket. The write-back contains both seats.
+export type ArchiveResult = { reply: ArchiveResponse; measurements: Measurement[]; backfill?: Backfill }
 
 // The archive queue runs one read at a time. Never return unmasked positions,
 // PostgreSQL errors or live engine objects across the worker boundary.
@@ -40,7 +41,7 @@ export function archiveReader() {
   }
   let reader: Awaited<ReturnType<typeof connect>> | undefined
 
-  async function execute({ op, wire, player }: ArchiveRequest, metrics: boolean): Promise<ArchiveResponse> {
+  async function execute({ op, wire, player }: ArchiveRequest, metrics: boolean): Promise<Omit<ArchiveResult, 'measurements'>> {
     try {
       // Transport validated the bounded JSON frame. Passing its text avoids
       // structured-cloning arbitrary, potentially deeply nested input.
@@ -53,17 +54,18 @@ export function archiveReader() {
         if (admin && (!player.user || !await isAdmin(db, player.owner))) return 'admin' as const
         return traceStep('ws.dispatch', () => handleArchiveCommand(db, store, op, fields, player))
       })
-      if (typeof reply === 'string') return { status: reply }
+      if (typeof reply === 'string') return { reply: { status: reply } }
       // Compression and wire encoding need no database transaction.
       const value = reply.gzipReplay ? await traceStep('ws.compress', () => compressReplay(reply.gzipReplay!)) : reply.value ?? null
-      return traceSync<ArchiveResponse>('ws.encode', () => {
+      const response = traceSync<ArchiveResponse>('ws.encode', () => {
         const raw = JSON.stringify({ id: fields.id, value: reply.bookmark === undefined ? value : { replay: value, bookmark: reply.bookmark } })
-        return { status: 'ok', raw, size: Buffer.byteLength(raw), ...(reply.backfill && { backfill: reply.backfill }) }
+        return { status: 'ok', raw, size: Buffer.byteLength(raw) }
       })
+      return { reply: response, backfill: reply.backfill }
     } catch (error) {
-      if (error instanceof Invalid) return { status: 'invalid', reason: error.detail ?? error.message }
+      if (error instanceof Invalid) return { reply: { status: 'invalid', reason: error.detail ?? error.message } }
       report(error)
-      return { status: 'error', kind: error instanceof DatabaseError ? 'database' : 'internal' }
+      return { reply: { status: 'error', kind: error instanceof DatabaseError ? 'database' : 'internal' } }
     }
   }
 
@@ -79,7 +81,7 @@ export function archiveReader() {
       if (measurements) throw Error('Concurrent archive read')
       measurements = []
       try {
-        return { reply: await execute(request, metrics), measurements }
+        return { ...await execute(request, metrics), measurements }
       } finally {
         measurements = undefined
       }

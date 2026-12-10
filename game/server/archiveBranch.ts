@@ -3,7 +3,7 @@ import { expandArchive, queryArchive, readStored, type ArchiveBase, type Archive
 import { archiveSlice } from './queues.ts'
 import type { Step } from './recording.ts'
 import { afterRevision } from './timeline.ts'
-import { traceStep, traceSync } from './tracing.ts'
+import { archiveYield, traceStep, traceSync } from './tracing.ts'
 import { check } from './validation.ts'
 
 type Link = Pick<Step, 'rev' | 'parent'>
@@ -37,7 +37,7 @@ async function fold<T extends Link>(db: Client, id: string, links: T[], visit: V
     base = expandArchive(saved, row.rev, base)
     visit(links[i], saved, base)
   }
-  const pause = archiveSlice()
+  const pause = archiveSlice(archiveYield)
   if (!pause) traceSync('game.expand', () => rows.forEach(apply))
   else await traceStep('game.expand', async () => {
     for (const [i, row] of rows.entries()) {

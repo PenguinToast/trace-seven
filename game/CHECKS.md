@@ -39,6 +39,8 @@ With 221 and 421 positions in memory, counting both seats took about 1.4 and 1.3
 
 The isolated game run passed 2,683 of 2,685 tests. Two asset tests rejected the temporary copy’s symlink to card art. All six file tests passed in the checkout with real assets. The release history, build, type and language checks passed. Verified the served JavaScript and CSS on port 4310.
 
+After the scorecard refactor, both walkthroughs passed again on all 68 layouts each. The isolated suite passed all 2,685 tests with local card art. After the final server changes and a concurrent AI update, all 36 focused tests passed in the checkout. A Bun worker rebuilt an older result, reported an incomplete recording as a failure and remained available for the next read. Totals matched the previous replay reader for both seats at all 642 positions in the two fixtures.
+
 ## Puzzle decisions in replay format · December 10, 2026
 
 Compared all 663 solver decisions across 52 puzzles before and after conversion. The replay records matched, including physical card copies, modes and costs. Blanking the labels and reversing every menu still picked the same actions. Checked the database export in Node and Bun and verified that extra fields on moves and their nested card references were discarded.

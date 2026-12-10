@@ -86,6 +86,7 @@ export function MatchResult({
     room: b.room, fullGame: b.fullGame, mission: view.mission?.id ?? b.mission, lesson: lesson?.key ?? b.lesson,
   }, condition)
   const available = canViewReplay(b, b.side)
+  const canPlay = available && (online || !!review.file) && !review.loading
   const scroll = useRef<HTMLDivElement>(null)
   const [more, expand] = useState(false)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -100,13 +101,6 @@ export function MatchResult({
     el.parentElement?.querySelector<HTMLButtonElement>(target)?.focus({ preventScroll: true })
     el.scrollTop = spot.scroll
   }, [returnSpot])
-  const ready = online && available && !review.loading && !!review.tab &&
-    (review.countsOnly ? !review.counts : !review.recording && (review.tab === 'Economy' || !review.totals))
-  useEffect(() => {
-    if (!ready) return
-    if (review.countsOnly) review.loadCounts()
-    else review.loadRecording()
-  }, [ready, review.countsOnly, b.id, b.branch])
   const heading = b.heist ? b.heistAbandoned ? 'Heist abandoned' :
     raidResult ? win ? 'Raid complete' : 'Raid lost' : debrief(b)
     : puzzle ? win ? 'Puzzle solved' : puzzleFailure(puzzle, condition)
@@ -177,7 +171,7 @@ export function MatchResult({
               )}
             </div>
           )}
-          <Scorecard {...{ view, review, lesson, explain, available, online, moving }} puzzle={!!puzzle}
+          <Scorecard {...{ view, review, lesson, explain, available, canPlay, online, moving }} puzzle={!!puzzle}
             replay={step => { leave('move'); review.replayStat(step) }} />
           {complete && <section className="lessonNext">
             <p>{next ? names(t(next.learns)) :
@@ -196,7 +190,7 @@ export function MatchResult({
             <button onClick={() => go('archive')}>{t('Match history')}</button>
           )}
           {!puzzle && <button data-review="board" onClick={() => { leave('board'); review.finalBoard() }}>{t('Final board')}</button>}
-          <button data-review="replay" disabled={!available || (!online && !review.file) || review.loading}
+          <button data-review="replay" disabled={!canPlay}
             onClick={() => { leave('replay'); review.replay(b.side) }}>
             {t(review.loading ? 'Loading…' : b.room ? 'Replay' : 'Full replay')}
           </button>

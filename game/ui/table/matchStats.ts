@@ -31,6 +31,7 @@ export function matchStats(tape: Tape): MatchStats | undefined {
     })
   }
   if (!state) return
-  if (perspective !== 'omni') state.clicks[rival(perspective)] = tape.opponentClicks
-  return { ...finishTotals(state), agendas }
+  // A seat recording can only disclose the opponent's supplied aggregates.
+  const clicks = perspective === 'omni' ? state.clicks : { ...state.clicks, [rival(perspective)]: tape.opponentClicks }
+  return { ...finishTotals(state, clicks), agendas }
 }

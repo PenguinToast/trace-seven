@@ -4,14 +4,13 @@ import { resourceFromAttributes } from '@opentelemetry/resources'
 import { AggregationTemporality, MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { commandNames, type commandPolicy, type FrameRoute } from './commands.ts'
 import { createTracing, startHttp, type HttpTrace } from './tracing.ts'
+import { queueLane, queueWork, type QueueJob, type QueueWork } from './queues.ts'
 import { seedHistogram } from './histogram.ts'
 import { storageTables, type storageUsage } from './storageUsage.ts'
 import { gameplayMetrics, type GameplayTelemetry } from './gameplayTelemetry.ts'
 
 const routes = ['health', 'api', 'asset', 'other'] as const
 const outcomes = ['ok', 'rejected', 'error', 'disconnected'] as const
-const jobs = ['command', 'bot', 'cluster', 'presence', 'maintenance', 'archive'] as const
-export type QueueWork = (typeof jobs)[number]
 type Job = () => Promise<void>
 const upgrades = ['accepted', 'unavailable', 'origin', 'capacity', 'rate_limit', 'protocol'] as const
 const closeReasons = [
@@ -25,7 +24,7 @@ export type CommandOutcome = (typeof outcomes)[number]
 
 export interface GameTelemetry {
   gameplay?: GameplayTelemetry
-  queued(work: QueueWork | 'archiveMaintenance', run: Job, prior?: FrameRoute['op']): Job
+  queued(work: QueueJob, run: Job, prior?: FrameRoute['op']): Job
   exported?(outcome: 'sent' | 'failed' | 'dropped', count: number): void
   storage?(sample: Awaited<ReturnType<typeof storageUsage>>): void
   startHttp?: typeof startHttp
@@ -48,11 +47,11 @@ const disabled: GameTelemetry = {
 function queueMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
   const waiting = { game: 0, archive: 0 }
   const running = new Map<QueueWork, number>()
-  const elapsed = new Map(jobs.map(work => [work, 0]))
+  const elapsed = new Map(queueWork.map(work => [work, 0]))
   const errors = meter.createCounter('trace7_queue_errors_total', {
     description: 'Jobs that reached the shared queue error handler.',
   })
-  for (const work of jobs) errors.add(0, { work })
+  for (const work of queueWork) errors.add(0, { work })
   meter.createObservableGauge('trace7_queue_waiting', {
     description: 'Jobs waiting for each queue, including earlier frames on their socket.',
   }).addCallback(observer => {
@@ -67,9 +66,9 @@ function queueMetrics(meter: ReturnType<MeterProvider['getMeter']>) {
       observer.observe((ms + active) / 1000, { work })
     }
   })
-  return (job: QueueWork | 'archiveMaintenance', run: Job): Job => {
+  return (job: QueueJob, run: Job): Job => {
     const work = job === 'archiveMaintenance' ? 'archive' : job
-    const queue = work === 'archive' ? 'archive' : 'game'
+    const queue = queueLane(job)
     waiting[queue]++
     return async () => {
       waiting[queue]--
@@ -239,8 +238,8 @@ function createMetrics(env: NodeJS.ProcessEnv): GameTelemetry {
       sockets = Math.max(0, sockets - 1)
       closes.add(1, { reason: closeReasons.includes(reason) ? reason : 'other' })
     },
-    queueWait(ms, work) {
-      if (Number.isFinite(ms) && ms >= 0) wait.record(ms / 1000, { work: work === 'archive' ? 'archive' : 'game' })
+    queueWait(ms, work = 'command') {
+      if (Number.isFinite(ms) && ms >= 0) wait.record(ms / 1000, { work: queueLane(work) })
     },
     command(request, outcome, ms) {
       if (!Number.isFinite(ms) || ms < 0) return

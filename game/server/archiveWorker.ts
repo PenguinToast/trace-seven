@@ -21,7 +21,8 @@ self.onmessage = async ({ data }: MessageEvent<WorkerJob | null>) => {
   if ('backfill' in data) {
     const backfill = await reader.backfill(data.backfill, data.metrics).catch(error => {
       report(error)
-      return undefined
+      // Distinguish a failed scan from an already saved or expired match.
+      return 'failed' as const
     })
     self.postMessage({ backfill } satisfies WorkerReply)
     return

@@ -1,4 +1,4 @@
-import type { BoardEvent, Side, View } from '../types.ts'
+import type { BoardEvent, CascadeRow, ResourceChange, Side, View } from '../types.ts'
 import { eventOffset, eventsSince } from './logWindow.ts'
 import { advanceBasicClicks, type BasicClicks, type PlaybackMove } from './playbackMove.ts'
 
@@ -7,6 +7,15 @@ type RunTotals = { runs: number; successfulRuns: number; broken: number; fired: 
 type Details = Record<Side, SeatTotals> & RunTotals
 export type MatchTotals = Record<Side, Partial<SeatTotals & BasicClicks>> & Partial<RunTotals>
 
+// Compact recordings omit the rendered log. Only the turn markers in
+// their structured entries are needed to separate setup from play.
+export type StatsView = Pick<View, 'turn' | 'logCount' | 'events' | 'receipts'> & {
+  log?: readonly string[]
+  logMessages?: readonly { turn?: number }[]
+  resources?: readonly Pick<ResourceChange, 'side' | 'reason' | 'kind' | 'amount'>[]
+  cascades?: readonly { seq: number; rows: readonly Pick<CascadeRow, 'status'>[] }[]
+}
+
 // Each viewer has a separate log cursor. Keep only counts, never moves,
 // card identities, transcript text or the previous board.
 export type TotalsState = {
@@ -14,37 +23,44 @@ export type TotalsState = {
   logCount?: number
   offset?: number
   cascades?: Record<number, number>
-  clicks: Partial<Record<Side, BasicClicks>>
+  clicks: Readonly<Partial<Record<Side, BasicClicks>>>
   details?: Details
 }
 type Award = Extract<BoardEvent, { kind: 'score' | 'steal' }>
 const seat = (): SeatTotals => ({ spent: 0, nonPool: 0, draws: 0, installs: 0, plays: 0, agendas: 0 })
-const clicks = (): BasicClicks => ({ basicDraw: 0, basicCredit: 0 })
+const zeroClicks = Object.freeze({ basicDraw: 0, basicCredit: 0 })
+
+function countClicks(previous: TotalsState | undefined, move: PlaybackMove | undefined) {
+  const clicks: Partial<Record<Side, BasicClicks>> = {}
+  if (!move) return clicks
+  for (const side of ['corp', 'runner'] as const) {
+    const counts = advanceBasicClicks(previous ? previous.clicks[side] : zeroClicks, side, move)
+    if (counts) clicks[side] = counts
+  }
+  return clicks
+}
+
+// Once a receipt or part of the event window is missing the branch cannot
+// provide complete totals. Replay jumps still use visible awards.
+function receiptTotals(previous: TotalsState | undefined, view: StatsView, width: number): Details | undefined {
+  if (!view.receipts || view.logCount === undefined || view.logCount - (previous?.logCount ?? 0) > width) return
+  if (!previous) return { corp: seat(), runner: seat(), runs: 0, successfulRuns: 0, broken: 0, fired: 0 }
+  const old = previous.details
+  if (old) return { ...old, corp: { ...old.corp }, runner: { ...old.runner } }
+}
 
 // Leave the previous counters intact until the new decision commits.
-export function advanceTotals(previous: TotalsState | undefined, view: View, move: PlaybackMove | undefined,
+export function advanceTotals(previous: TotalsState | undefined, view: StatsView, move: PlaybackMove | undefined,
   award?: (event: Award, turn: number) => void): TotalsState {
   if (previous && move?.kind === 'preference') return previous
   const { turn, logCount } = view
   const width = view.log?.length || view.logMessages?.length || 0
-  const state: TotalsState = { turn, clicks: {} }
+  const state: TotalsState = { turn, clicks: countClicks(previous, move) }
   if (logCount !== undefined) state.logCount = logCount
   const offset = eventOffset(view)
   if (offset) state.offset = offset
-  if (move) {
-    for (const side of ['corp', 'runner'] as const) {
-      const counts = advanceBasicClicks(previous ? previous.clicks[side] : clicks(), side, move)
-      if (counts) state.clicks[side] = counts
-    }
-  }
-  // Once a receipt or part of the event window is missing, the branch
-  // cannot provide complete totals. Replay jumps still use visible awards.
-  const old = previous?.details
-  if (view.receipts && logCount !== undefined && logCount - (previous?.logCount ?? 0) <= width) {
-    if (!previous) state.details = { corp: seat(), runner: seat(), runs: 0, successfulRuns: 0, broken: 0, fired: 0 }
-    else if (old) state.details = { ...old, corp: { ...old.corp }, runner: { ...old.runner } }
-  }
-  const totals = state.details
+  const totals = receiptTotals(previous, view, width)
+  if (totals) state.details = totals
   if (!totals && !award) return state
   const events = previous ? eventsSince(view, previous.logCount, previous.offset) : view.events ?? []
   // The final mulligan and first mandatory draw can share one move.
@@ -84,7 +100,7 @@ export function advanceTotals(previous: TotalsState | undefined, view: View, mov
   return state
 }
 
-export function finishTotals(state: TotalsState): MatchTotals {
+export function finishTotals(state: TotalsState, clicks = state.clicks): MatchTotals {
   const { corp, runner, ...runs } = state.details ?? {}
-  return { corp: { ...state.clicks.corp, ...corp }, runner: { ...state.clicks.runner, ...runner }, ...runs }
+  return { corp: { ...clicks.corp, ...corp }, runner: { ...clicks.runner, ...runner }, ...runs }
 }

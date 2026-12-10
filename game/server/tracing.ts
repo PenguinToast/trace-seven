@@ -5,7 +5,8 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomBytes } from 'node:crypto'
 import { accountOperation } from './accounts/operations.ts'
 import type { FrameRoute } from './commands.ts'
-import type { CommandOutcome, HttpRoute, MeasuredCommand, QueueWork } from './telemetry.ts'
+import { queueLane, type QueueJob, type QueueWork } from './queues.ts'
+import type { CommandOutcome, HttpRoute, MeasuredCommand } from './telemetry.ts'
 import type { ReconstructionReader, RestoreOutcome } from './gameplayTelemetry.ts'
 
 type Step = 'ws.authorize' | 'ws.dispatch' | 'ws.publish' | 'ws.compress' | 'db.receipt' |
@@ -321,9 +322,9 @@ export function createTracing(env: NodeJS.ProcessEnv, countExports: (outcome: Ex
   type Queue = { waiting: number; running?: QueueWork; current?: Span }
   const queues: Record<'game' | 'archive', Queue> = { game: { waiting: 0 }, archive: { waiting: 0 } }
   return {
-    queued(work: QueueWork | 'archiveMaintenance', run: () => Promise<void>, prior?: FrameRoute['op']) {
+    queued(work: QueueJob, run: () => Promise<void>, prior?: FrameRoute['op']) {
       const arrived = performance.now()
-      const queue = work === 'archive' || work === 'archiveMaintenance' ? 'archive' : 'game'
+      const queue = queueLane(work)
       const state = queues[queue]
       const blocked_by = prior ? 'socket' : state.running ?? 'idle'
       // Dispatch resolves the allowlisted operation after arrival. Keep only

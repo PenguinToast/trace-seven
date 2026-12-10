@@ -50,7 +50,11 @@ export type MatchOptions = Partial<Pick<Match,
 export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   const { timeline, clearHistory, matchLog, logPage, history, replay, playback } = matchHistory(db, gameplay)
   const archive = matchArchive(db)
-  const live = new Map<string, Pick<Match, 'head' | 'branch' | 'recordingEpoch'> & { game: Game }>()
+  // The recorded base and its optional complete counts belong to the same
+  // engine revision. Eviction, rewinds and rollback discard them together.
+  type LivePosition = { game: Game; base: ArchiveBase; counts?: Counts }
+  type Live = LivePosition & Pick<Match, 'branch' | 'recordingEpoch'>
+  const live = new Map<string, Live>()
   const botErrors = new Map<string, string>()
   let writing = false
   let observations: ((metrics: GameplayTelemetry) => void)[] | undefined
@@ -115,12 +119,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   // A Match object belongs to one queued request. Reuse its frame for
   // validation, broadcasts to both seats and the AI, without another read.
-  // Bind the last recorded board to the verified engine instance. Rollback
-  // and branch changes evict that instance along with its cached base.
-  const bases = new WeakMap<Game, ArchiveBase>()
-  // Only the live engine retains this prefix. Eviction and rollback discard
-  // its counters with the base, without changing the saved delta or digest.
-  const totals = new WeakMap<ArchiveBase, Counts>()
   const heads = new WeakMap<Match, Head & { projected?: boolean }>()
   function summarize(m: Match, game: Game | View) {
     if (m.guestExpiresAt !== undefined) m.guestExpiresAt = Date.now() + guestLifetime
@@ -158,25 +156,19 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    const base = await append(m, f, fact, side, game, caption)
-    bases.set(game, base)
-    cache(m, game)
+    await append(m, f, fact, side, game, caption)
     return f
   }
   async function append(m: Match, f: Frame, fact: PlaybackMove, side?: Side, game?: Game, caption?: Message) {
     const parent = m.head
-    const cached = game && bases.get(game)
+    const current = live.get(m.id)
+    const cached = current?.base.rev === parent && current.game === game ? current : undefined
     if (game && !game.winner) checkPlayable(game)
-    const previous = parent < 0 ? undefined :
-      cached?.rev === parent ? cached : await readArchiveBase(db, m.id, parent, cached)
+    const previous = parent < 0 ? undefined : cached?.base ?? await readArchiveBase(db, m.id, parent)
     const { bytes, base } = traceSync('game.encode', () =>
       archiveStep({ frame: f, menu: game?.menu(), build: version, caption }, fact, m.revision, previous, game))
-    const prefix = previous && totals.get(previous)
-    if (!previous || prefix) {
-      const counts = countPosition(prefix, f, fact)
-      if (m.winner) m.scorecards = scorecards(m.branch, counts)
-      else totals.set(base, counts)
-    }
+    const counts = countPosition(cached?.counts, f, fact)
+    if (m.winner && counts) m.scorecards = scorecards(m.branch, counts)
     // Extend the window while the same seat acts without learning anything
     // new. Even a voluntary opposing pass is a response.
     if (!side || !f.reversible || m.winner) delete m.freeRewind
@@ -191,7 +183,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     ]))
     heads.set(m, { rev: m.head, parent, side, frame: f, projected: true })
     await save(m)
-    return base
+    if (game && !m.winner) cache(m, { game, base, counts })
+    else release(m.id)
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
   // keeping each perspective, the original recording and any prior raid loot.
@@ -210,7 +203,6 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     summarize(m, finished.runner)
     m.revision++
     await append(m, finished, playedMove(frame.runner, 'concede'), 'runner')
-    release(m.id)
     botErrors.delete(m.id)
     observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
   }
@@ -243,10 +235,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // A write can create, advance or rebuild one live engine. Discard it on
   // rollback so the next decision resumes from the committed head.
   let changedEngine: string | undefined
-  function cache(m: Match, game: Game) {
+  function cache(m: Match, { game, base, counts }: LivePosition) {
     if (writing) changedEngine = m.id
     live.delete(m.id)
-    live.set(m.id, { head: m.head, branch: m.branch, recordingEpoch: m.recordingEpoch, game })
+    live.set(m.id, { branch: m.branch, recordingEpoch: m.recordingEpoch, game, base, counts })
     if (live.size > 64) release(live.keys().next().value!)
   }
   const commit = () => db.query('COMMIT')
@@ -294,8 +286,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // Each row carries one position delta. Fetch
   // each missing row once, excluding both the cached prefix and the head
   // already loaded for display. A one-move handoff needs no query here.
-  async function recover(m: Match, head?: Step, cached?: { head: number; game: Game }) {
-    const after = cached?.head ?? -1
+  async function recover(m: Match, head?: Step, cached?: Live) {
+    const after = cached?.base.rev ?? -1
     const through = head?.parent ?? m.head
     const path = through <= after ? [] : (await queryArchive<Step>(db, `
       WITH RECURSIVE line AS (
@@ -311,22 +303,18 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     check(last?.rev === m.head && path.every((step, i) => step.parent === (i ? path[i - 1].rev : after)),
       'This recording is incomplete.')
     if (tracingActive()) annotateStep({ steps: path.length })
-    const previous = cached && bases.get(cached.game)
-    const { game, base, playback } = traceSync('game.recover', () => restoreGame(m, path, previous))
-    // Recovery verifies only the destination. Reuse it for an opening or
-    // a one-step handoff. Never count just the tail of a cold branch.
-    const prefix = previous && totals.get(previous)
-    if (path.length === 1 && (playback.kind === 'opening' || prefix && playback.actor === last.side))
-      totals.set(base, countPosition(prefix, base.boards, playback))
-    bases.set(game, base)
-    return game
+    const { game, base, playback } = traceSync('game.recover', () => restoreGame(m, path, cached?.base))
+    // Only the destination was verified. A longer gap needs an archive scan.
+    const counts = path.length === 1 && (playback.kind === 'opening' || playback.actor === last.side)
+      ? countPosition(cached?.counts, base.boards, playback) : undefined
+    return { game, base, counts }
   }
   function cachedEngine(m: Match) {
     const cached = live.get(m.id)
-    if (!cached || cached.branch !== m.branch || cached.recordingEpoch !== m.recordingEpoch || cached.head > m.head) return
+    if (!cached || cached.branch !== m.branch || cached.recordingEpoch !== m.recordingEpoch || cached.base.rev > m.head) return
     // Reopen a position from another build once under the installed rules.
     // A projection in this request already verified the exact head.
-    if (m.version !== version && !(cached.head === m.head && heads.get(m)?.projected)) return
+    if (m.version !== version && !(cached.base.rev === m.head && heads.get(m)?.projected)) return
     if (!!m.spectators !== cached.game.spectators) return
     return cached
   }
@@ -337,24 +325,24 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const started = performance.now()
     const cached = cachedEngine(m)
     let outcome: RestoreOutcome
-    let game: Game
+    let position: LivePosition
     try {
       if (!cached) {
-        game = await recover(m, head)
+        position = await recover(m, head)
         outcome = 'cold'
-      } else if (cached.head === m.head) {
-        game = cached.game
+      } else if (cached.base.rev === m.head) {
+        position = cached
         outcome = 'cached'
       } else {
         // A failed attempt can leave the cached game partially advanced.
         // Evict first so a mismatch falls back to the saved parent chain.
         release(m.id)
         try {
-          game = await recover(m, head, cached)
+          position = await recover(m, head, cached)
           outcome = 'incremental'
         } catch (error) {
           if (!(error instanceof Invalid)) throw error
-          game = await recover(m, head)
+          position = await recover(m, head)
           outcome = 'fallback'
         }
       }
@@ -369,8 +357,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (tracingActive()) annotateStep({ outcome })
     // Persist only when the move or accepted rewind commits.
     m.version = version
-    cache(m, game)
-    return game
+    cache(m, position)
+    return position.game
   }
 
   async function create(seats: Record<Side, Seat>, title: string, extras: MatchOptions, puzzle?: Puzzle) {

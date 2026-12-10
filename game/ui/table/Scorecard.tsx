@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import type { MatchTotals } from '../../engine/matchStats.ts'
 import { serverName } from '../../engine/messages.ts'
@@ -147,9 +147,9 @@ function ResultMove({ view, review, lesson, puzzle, explain, canPlay, replay }: 
   </section>
 }
 
-export function Scorecard({ view, review, lesson, puzzle, explain, available, online, moving, replay }: {
+export function Scorecard({ view, review, lesson, puzzle, explain, available, canPlay, online, moving, replay }: {
   view: View; review: MatchReview; lesson?: Exercise; puzzle: boolean; explain: boolean; available: boolean; online: boolean
-  moving: boolean; replay: (n?: number) => void
+  canPlay: boolean; moving: boolean; replay: (n?: number) => void
 }) {
   const { t } = useLanguage()
   const { expandable, tab, selectTab, position, choose, totals, agendas } = review
@@ -160,26 +160,28 @@ export function Scorecard({ view, review, lesson, puzzle, explain, available, on
     if (expandable && tab && !previous.current) body.current?.scrollIntoView({ block: 'nearest' })
     previous.current = tab
   }, [tab, expandable])
-  const { file, recording, countsOnly, counts } = review
-  const error = recording?.error
+  const { file, recording, missingCounts, loadStats } = review
+  const canLoad = available && online
+  useEffect(() => {
+    if (canLoad) loadStats?.()
+  }, [canLoad, loadStats])
   useLayoutEffect(() => {
-    if (!focusGraph.current || (!file && !error)) return
+    if (!focusGraph.current || (!file && !recording.error)) return
     focusGraph.current = false
     if (document.activeElement === document.body)
       body.current?.querySelector<HTMLElement>('[role=slider], .statNotice button')?.focus()
-  }, [file, error])
-  const pending = available && online && !file && !error
-  const canPlay = available && (online || !!file) && !review.loading
+  }, [file, recording.error])
+  const hasSummary = !!totals || !!missingCounts
+  const pending = canLoad && !file && !recording.error
   const detail = <ResultMove {...{ view, review, explain, lesson, puzzle, canPlay, replay }} />
-  function status(error: string | undefined, retry: () => void, loading: boolean) {
+  function status({ error, load }: MatchReview['recording'], loading = pending) {
     return <div className="statNotice" role="status">
-      {error ? <>{t(error)} <button onClick={retry} disabled={!online}>{t('Retry')}</button></> :
+      {error ? <>{t(error)} <button onClick={load} disabled={!online}>{t('Retry')}</button></> :
         t(loading ? 'Loading…' : !online ? 'Reconnecting…' : 'Stats unavailable for this recording.')}
     </div>
   }
-  const recordingStatus = status(error, review.loadRecording, pending)
   return <section className="recap" ref={body} data-tab={tab} data-details={totals?.runs !== undefined || undefined}
-    data-ready={!!tab && (!!totals || countsOnly || pending) || undefined}>
+    data-ready={!!tab && (hasSummary || pending) || undefined}>
     {expandable && (explain || tab === 'Economy') && detail}
     {(available || !!totals) && <div className="statTabs" role="group" aria-label={t('Stats')}>
       {tabs.map(name => <button key={name} aria-pressed={expandable ? undefined : name === tab}
@@ -189,21 +191,20 @@ export function Scorecard({ view, review, lesson, puzzle, explain, available, on
       </button>)}
     </div>}
     {!expandable && detail}
-    {!tab ? null : !totals && !countsOnly ? recordingStatus : <>
-      {totals ? <Totals stats={totals} /> : status(counts?.error, review.loadCounts, available && online)}
-      {file && agendas ? !moving && <CreditTimeline tape={file.tape} agendas={agendas} position={position} puzzle={puzzle}
-        choose={p => { selectTab('Economy'); choose(p) }} replay={replay} /> :
-        <section className="creditTimeline creditSummary">
-          <h3>{t('Credit pools')}</h3>
-          <div className="finalPools">{sides.map(side =>
-            <span className={side} key={side}>{t(sideName(side))}<b>{view[side].credits}₡</b></span>
-          )}</div>
-          {available && !recording && tab !== 'Economy'
-            ? <button className="loadEconomy" onClick={() => { focusGraph.current = true; selectTab('Economy') }}>
-              {t('Economy')} <Glyph name="chevron" />
-            </button>
-            : recordingStatus}
-        </section>}
-    </>}
+    {tab && (totals ? <Totals stats={totals} /> : missingCounts ? status(missingCounts, canLoad) : status(recording))}
+    {tab && hasSummary && (file && agendas
+      ? !moving && <CreditTimeline tape={file.tape} agendas={agendas} position={position} puzzle={puzzle}
+        choose={p => { selectTab('Economy'); choose(p) }} replay={replay} />
+      : <section className="creditTimeline creditSummary">
+        <h3>{t('Credit pools')}</h3>
+        <div className="finalPools">{sides.map(side =>
+          <span className={side} key={side}>{t(sideName(side))}<b>{view[side].credits}₡</b></span>
+        )}</div>
+        {available && recording.idle && tab !== 'Economy'
+          ? <button className="loadEconomy" onClick={() => { focusGraph.current = true; selectTab('Economy') }}>
+            {t('Economy')} <Glyph name="chevron" />
+          </button>
+          : status(recording)}
+      </section>)}
   </section>
 }

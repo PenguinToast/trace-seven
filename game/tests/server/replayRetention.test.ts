@@ -6,7 +6,6 @@ import { matchStore } from '../../server/matchStore.ts'
 import { replayLifetime, sweepReplays } from '../../server/replayRetention.ts'
 import { gameSchema } from '../../server/schema.ts'
 import { recoverTotals, saveTotals } from '../../server/scorecards.ts'
-import { brief } from '../../server/model.ts'
 import { localServer, optOutOfReplaySharing, session, testDB } from './testServer.ts'
 
 test('a finished game expires on both seats before cleanup and retains its result afterwards', async t => {
@@ -99,10 +98,10 @@ test('a cold branch backfills both seats without overwriting a reopened result',
   store = matchStore(db) // A new pod has no counts for the first two decisions.
   await play('corp', 'draw')
   await store.move(m, 'corp', 'concede')
-  assert.equal(brief(m, 'corp').totals, undefined)
-  const missing = new Set<string>()
-  await store.write(() => sweepReplays(db, '', Date.now(), missing))
-  assert.deepEqual([...missing], [m.id])
+  assert.equal(m.scorecards, undefined)
+  const missing: string[] = []
+  await store.write(() => sweepReplays(db, '', Date.now(), id => missing.push(id)))
+  assert.deepEqual(missing, [m.id])
   const first = await store.read(() => recoverTotals(db, m.id))
   assert.equal(first?.scorecards.runner.corp.basicDraw, 1)
   await store.requestRewind(m, 'corp', to)
