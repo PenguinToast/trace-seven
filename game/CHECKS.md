@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Card reader spacing · December 9, 2026
+
+On the 68 emulated layouts above, read F2P during Audrey’s pending grip payment. Checked the inset of both subroutine arrows, opened glossary and stat help, scrolled the rules, opened the full card, closed the reader and paid from the grip. Repeated the Strike Fund and Sebastião choices with no movement of the prompt or buttons. Checked all 13 languages at 320×568, including a wrapped title with two stat badges. Short landscape screens still need scrolling. Physical devices and screen readers remain untested.
+
+Verified the difference between activating Audrey directly during a multiplayer response window and taking priority with **Respond** first. The first path asked for payment on the board. The second allowed cancellation in the tile picker. All nine guided lessons and the browser choice sequences passed at 390×844, 568×320 and 1440×900. The build, release history and language checks passed.
+
 ## Reading cards during a pending choice · December 9, 2026
 
 Used sample games on all 68 emulated layouts above. Opened an unrelated card while paying Audrey v2 from the grip, answering Strike Fund or installing a Connection with Sebastião. The decision stayed in place. Paid from the board, answered Yes and No, installed and declined with one or several eligible cards, and checked Quick Play on and off. Also opened full card details, dismissed the reader, rotated ordinary touch layouts and checked keyboard focus. Heap selections and R&D order survived inspecting a card from **View board**.

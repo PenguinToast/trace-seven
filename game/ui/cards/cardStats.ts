@@ -6,7 +6,7 @@ import { titleMessage } from './names.ts'
 
 export type CardStat = { kind: string; count: number | undefined; description: string }
 
-const counterNames = {
+export const counterNames: Record<string, string> = {
   advancement: 'advancement counter',
   agenda: 'agenda counter',
   credit: 'hosted credit',
