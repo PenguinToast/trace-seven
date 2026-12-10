@@ -5,6 +5,7 @@ The source index records 1-based PDF pages, in reading order across each 3x3 gri
 A dash skips an insert, duplicate, or blank. /1, /2, etc. select alternate faces.
 Individual WebPs are keyed by the same printing and face, with one digest per file.
 Sheets can omit superseded faces for a particular language.
+Local rules panels cover outdated text without replacing the illustration.
 """
 import argparse
 import hashlib
@@ -91,6 +92,9 @@ def extract(task):
     cards = {c['code']: c for c in json.loads((here / 'cards.json').read_text())}
     folder = public / 'translations' / locale
     folder.mkdir(parents=True, exist_ok=True)
+    corrections = set(source.get('corrections', ()))
+    if corrections:
+        pack = json.loads((here / 'languages' / f'{locale}.json').read_text())
     paths = {}
     for key, image in source_faces(cache, layout, locale, source):
         code, _, face = key.partition('/')
@@ -104,9 +108,19 @@ def extract(task):
             locale == 'ca' and key == '33053')
         if key in paths or (similarity < 0.63 and not reviewed):
             raise ValueError(f'Check {key} in {source["url"]}: {similarity:.3f}')
+        if key in corrections:
+            rules = '\n'.join(pack[line] for line in printed['text'].splitlines())
+            patch = here / 'printCorrections' / locale / (key.replace('/', '-') + '.png')
+            with Image.open(patch) as panel:
+                if panel.size != image.size or panel.text.get('Rules') != rules:
+                    raise ValueError(f'Review the rules panel for {locale} {key}')
+                overlay = panel.convert('RGBA')
+                image.paste(overlay, mask=overlay.getchannel('A'))
         output = folder / (key.replace('/', '-') + '.webp')
         image.save(output, quality=80)
         paths[key] = '/' + output.relative_to(public).as_posix()
+    if corrections - paths.keys():
+        raise ValueError(f'Unused corrections for {locale}: {corrections - paths.keys()}')
     print(f'{source["url"]}: {len(paths)} faces', flush=True)
     return locale, paths
 

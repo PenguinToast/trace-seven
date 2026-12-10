@@ -19,6 +19,22 @@ Both online resources can change. SHA-256 digests of the reviewed text inputs ar
 | Matecat glossary | `c33881880ea76126d534fd21a0bc641c4800e1c0d65a7a4e0525e3ca2f041423` |
 | nrdb-zh-cards.json | `473596cd920193978c8ec2d3aa8bcc9a3aa97be3ec97682c3b6cca43a5342e44` |
 
+### Local corrections on Chinese card faces
+
+The inspector and these three cards use the same rules in both scripts. The [live Simplified catalog](https://gitee.com/chengjianlong1/ringsdb-zh/raw/master/data/nrdb-zh-cards.json) and the images linked below still had the following wording when checked on December 9, 2026.
+
+| Card | Difference from the current rules |
+| --- | --- |
+| [Envelopment](https://printing.sneakdoorbeta.net/zhCN/large/33060.webp) | The older print places the added subroutines before the printed ones. They go before **all other** subroutines. |
+| [Raindrops Cut Stone](https://printing.sneakdoorbeta.net/zhCN/large/33068.webp) | The translation reverses two steps. Draw for the hosted power counters first, then gain 3 credits. |
+| [The Wizard’s Chest](https://printing.sneakdoorbeta.net/zhCN/large/34070.webp) | The older print omits **faceup**. The Traditional printing already specifies faceup. Both panels now use the inspector’s full wording. |
+
+Some differences are limited to the catalog. [Vasilisa](https://printing.sneakdoorbeta.net/zhCN/large/33054.webp) has an extra 可以 before placing the counter. [Gachapon](https://printing.sneakdoorbeta.net/zhCN/large/26069.webp) omits **faceup**. [Digital Rights Management](https://printing.sneakdoorbeta.net/zhCN/large/27006.webp) omits **from HQ** and the remote server’s **root**. [La Costa Grid](https://printing.sneakdoorbeta.net/zhCN/large/27005.webp) also omits **root**. [Cataloguer](https://printing.sneakdoorbeta.net/zhCN/large/34088.webp) drops the last character of 研发中心. The linked images and both inspector translations already include the correct wording for these details.
+
+These are local Trace Seven edits. The [source index](data/translatedArtSources.json) marks each affected printing with `corrections`. The [importer](data/translatedArt.py) layers a [transparent PNG](data/printCorrections/) over the rules box before WebP encoding. The background inside the box was restored with an image editor. The lettering and icons were typeset from the inspector. The title, illustration, frame, flavor text and attribution come from the original source.
+
+To revise a panel, typeset the new rules on the 450 × 630 transparent canvas and save the complete text, including line breaks and symbol tokens, in the PNG’s UTF-8 `Rules` field. The importer compares this field with the language pack before applying the panel. When a new printing matches the inspector, remove the correction from the source index and retire its PNG.
+
 ## Reference cards and game text · December 9, 2026
 
 The first review used playable card faces. The [card extractor](data/translatedArt.py) skips the reference inserts. This follow-up checked the inserts in the four PDFs from the [December 2025 translation update](https://nullsignal.games/blog/december-2025-translation-update/) and the other available print-and-play editions below. The page links use PDF page numbers. A dash means no local insert for that set was reviewed.

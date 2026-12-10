@@ -204,11 +204,17 @@
           "33054",
           "33056",
           "33057"
+        ],
+        "corrections": [
+          "33060"
         ]
       },
       "zh-Hant": {
         "url": "https://access.nullsignal.games/MS/Traditional%20Chinese/MSTraditionalChinese-A4%20Printable%20Sheets%201x.pdf",
-        "sha256": "7145529d43fb184963842b717625cb5f4dd3655c23e85b09742ae62085b4f9ec"
+        "sha256": "7145529d43fb184963842b717625cb5f4dd3655c23e85b09742ae62085b4f9ec",
+        "corrections": [
+          "33060"
+        ]
       }
     }
   },
@@ -242,6 +248,9 @@
         "sha256": "4d205f2edac5d23495b2a96610f57be93bc55229399bfb68f0ea0f3f29ca4d6d",
         "omit": [
           "33084"
+        ],
+        "corrections": [
+          "33068"
         ]
       }
     }
@@ -277,7 +286,10 @@
       },
       "zh-Hant": {
         "url": "https://access.nullsignal.games/PH/TraditionalChinese/ParhelionTraditionalChinese-A4%20Printable%20Sheets%201x.pdf",
-        "sha256": "e2e572086e5fe435865a8725a3ad2a642bfcb360f1a12f5b5f40e4aa2e0974f3"
+        "sha256": "e2e572086e5fe435865a8725a3ad2a642bfcb360f1a12f5b5f40e4aa2e0974f3",
+        "corrections": [
+          "33068"
+        ]
       }
     }
   },
@@ -304,7 +316,10 @@
       },
       "zh-Hant": {
         "url": "https://access.nullsignal.games/RWR/TraditionalChinesePNP/Liberation-Rebellion-Without-Rehearsal-TraditionalChinese-Printable-Sheets-A4-1x.pdf",
-        "sha256": "8c2896ec0de40584dece33b913ff3507b34a40a7b1740492aee09aea9467241c"
+        "sha256": "8c2896ec0de40584dece33b913ff3507b34a40a7b1740492aee09aea9467241c",
+        "corrections": [
+          "34070"
+        ]
       }
     }
   },
@@ -932,7 +947,10 @@
           "34129": "c6785179313a7e0a1ada053e6cdbd4e8507fd72f044bc56bb4532ddf4386531f",
           "34130": "a69888bdf87cf31a40849f241de9624d69dcd4d3fb9d8da2bf11d5a7093abd45",
           "35023": "9589b86023b0aeb8708f4aeb1d3c08d7e19c46669f6947aebe3086dc15cef9a2"
-        }
+        },
+        "corrections": [
+          "34070"
+        ]
       }
     }
   }
