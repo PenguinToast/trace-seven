@@ -40,7 +40,11 @@ const fullyOperationalModes = defineModes('fully_operational', 'play', (g, p) =>
   'draw-2-cards': { during: child => child.draw, ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
 }), {
   first: () => msg('Choose once, then once per remote with ice and a card in its root'),
-  repeatAfterFirst: defended,
+  repeatAfterFirst: g => {
+    const repeats = defended(g)
+    g.log(L.source(cards.fully_operational, msg('Repeats: {0} (one per qualifying remote)', repeats)))
+    return repeats
+  },
 })
 
 const redLevelClearanceModes = defineModes('red_level_clearance', 'play', (g, p) => ({

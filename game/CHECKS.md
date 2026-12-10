@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Fully Operational in the match log · December 9, 2026
+
+After the first effect resolves, both players see how many repeats the qualifying remotes grant. Checked zero, one and three repeats in all four recorded perspectives. The ruling test adds ice during both draws and verifies that the first installation counts and the second leaves the repeat count unchanged.
+
+Both seats passed all 68 emulated layouts in Simplified Chinese. Checked the recent log where visible, opened the full log, followed the card link, dismissed the reader and toggled detailed mode. The Runner’s full log also fit all 13 languages when rotating between 320×568 and 568×320 in Chromium and WebKit. Used local game positions. Physical devices, screen readers and live multiplayer were untested.
+
 ## Card chooser header · December 9, 2026
 
 On a 390×844 phone, inspected Palisade at R&D while F2P was active at HQ. The reader covered part of the Corp’s servers. The rig, all three grip cards and the decision stayed visible. Tapping Manuel Lattes de Moura paid Audrey’s outstanding strength boost in one position and installed Manuel for 0₡ through Sebastião in the other. The two-Connection picker went from 592 to 437 CSS pixels tall.
