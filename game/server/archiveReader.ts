@@ -4,6 +4,7 @@ import { archivePolicy, handleArchiveCommand, type ArchiveConnection, type Archi
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 import { compressReplay, matchHistory } from './history.ts'
 import { matchQueries } from './matchQueries.ts'
+import { recoverTotals, type Backfill } from './scorecards.ts'
 import { validSession, type SocketIdentity } from './session.ts'
 import { openArchive } from './storage.ts'
 import { traceStep, traceSync } from './tracing.ts'
@@ -15,7 +16,7 @@ export type ArchiveRequest = {
   player: SocketIdentity & ArchiveConnection
 }
 export type ArchiveResponse =
-  | { status: 'ok'; raw: string; size: number }
+  | { status: 'ok'; raw: string; size: number; backfill?: Backfill }
   | { status: 'session' | 'admin' }
   | { status: 'invalid'; reason: ConstructorParameters<typeof Invalid>[0] }
   | { status: 'error'; kind: 'database' | 'internal' }
@@ -57,7 +58,7 @@ export function archiveReader() {
       const value = reply.gzipReplay ? await traceStep('ws.compress', () => compressReplay(reply.gzipReplay!)) : reply.value ?? null
       return traceSync<ArchiveResponse>('ws.encode', () => {
         const raw = JSON.stringify({ id: fields.id, value: reply.bookmark === undefined ? value : { replay: value, bookmark: reply.bookmark } })
-        return { status: 'ok', raw, size: Buffer.byteLength(raw) }
+        return { status: 'ok', raw, size: Buffer.byteLength(raw), ...(reply.backfill && { backfill: reply.backfill }) }
       })
     } catch (error) {
       if (error instanceof Invalid) return { status: 'invalid', reason: error.detail ?? error.message }
@@ -68,6 +69,10 @@ export function archiveReader() {
 
   return {
     async open(metrics: boolean) { reader ??= await connect(metrics) },
+    async backfill(id: string, metrics: boolean) {
+      const { db, store } = reader ??= await connect(metrics)
+      return store.read(() => recoverTotals(db, id))
+    },
     async run(request: ArchiveRequest, metrics: boolean): Promise<ArchiveResult> {
       // A reader owns one connection and its history caches. Never
       // let a concurrent request inherit its transaction or measurements.

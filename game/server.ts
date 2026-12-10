@@ -35,7 +35,8 @@ import { matchStore } from './server/matchStore.ts'
 import { compressReplay } from './server/history.ts'
 import { linkChanged } from './server/replayLinks.ts'
 import { readReceipt, writeReceipt, sweepTransient } from './server/receipts.ts'
-import { sweepReplays } from './server/replayRetention.ts'
+import { pendingScorecardLimit, sweepReplays } from './server/replayRetention.ts'
+import { saveTotals, type Backfill } from './server/scorecards.ts'
 import { clusterEvents } from './server/clusterEvents.ts'
 import { commandPolicy, handleCommand, type PlayerConnection } from './server/commands.ts'
 import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
@@ -84,6 +85,7 @@ function online(owner: string) {
   }
   return latest
 }
+const missingTotals = new Set<string>()
 async function publish(matchId: string, { reopened, renamed, rooms, privateTo, audienceEvent }: {
   reopened?: boolean; renamed?: boolean; rooms?: boolean; privateTo?: string; audienceEvent?: ChatEvent
 } = {}) {
@@ -91,6 +93,7 @@ async function publish(matchId: string, { reopened, renamed, rooms, privateTo, a
   await store.read(async () => {
     const m = await store.get('matches', matchId)
     if (replayExpired(m)) return
+    if (m.winner && !m.scorecards && missingTotals.size < pendingScorecardLimit) missingTotals.add(m.id)
     const interested = [...connections].filter(([, c]) => privateTo ? c.owner === privateTo : c.user
       ? seat(m, c.owner) || c.following?.match === m.id || c.adminWatch?.match === m.id
       : isSolo(m) && seat(m, c.owner))
@@ -322,6 +325,7 @@ async function archiveMessage(ws: WebSocket, op: ArchiveOperation, id: string, w
   const following = op === 'spectatorLog' ? connection.following : undefined
   const adminWatch = op === 'adminLog' ? connection.adminWatch : undefined
   const reply = await archive.run({ op, wire, player: { ...identity, following, adminWatch } })
+  if (reply.status === 'ok' && reply.backfill) persistTotals(reply.backfill)
   const connected = identity === auth.socket(ws)
   // Keep server failures visible even when the requester has gone away.
   if (reply.status === 'error') {
@@ -553,10 +557,27 @@ const stopListening = await listen(port, {
   },
 })
 
+// Repair cold finishes and results found by the retention sweep. Never hold the
+// gameplay queue or a match lock while reading the old recording.
+function persistTotals(result: Backfill) {
+  enqueue('maintenance', () => store.write(() => saveTotals(db, result)))
+}
+let backfilling = false
+const totalsCheck = setInterval(() => {
+  const id = missingTotals.values().next().value
+  if (stopping || backfilling || !id) return
+  missingTotals.delete(id)
+  backfilling = true
+  void scheduleJob('archive', telemetry.queued('archiveMaintenance', async () => {
+    const result = await archive.backfill(id)
+    if (result) persistTotals(result)
+  })).finally(() => { backfilling = false })
+}, 30_000).unref()
+
 // Share the serialized game connection but let live decisions run between batches.
 function sweep(after?: string) {
   enqueue('maintenance', async () => {
-    const next = await store.write(() => sweepReplays(db, after))
+    const next = await store.write(() => sweepReplays(db, after, Date.now(), missingTotals))
     if (next) sweep(next)
   })
 }
@@ -572,6 +593,7 @@ sweep()
 const replayCheck = setInterval(() => sweep(), 86400000).unref()
 
 stopRuntime = async () => {
+  clearInterval(totalsCheck)
   clearInterval(presenceCheck)
   clearInterval(replayCheck)
   clearInterval(transientCheck)

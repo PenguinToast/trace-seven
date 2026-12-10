@@ -101,7 +101,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const isStory = isCurrentChapter(save, b) && save.phase === 'brief'
   const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
   const puzzle = b.puzzle ? puzzles.find(p => p.id === b.puzzle) : undefined
-  const showResult = !!b.winner && (!puzzle || !!review.stats)
+  const showResult = !!b.winner && (!puzzle || review.puzzleStats)
   const puzzleStats = !!puzzle && showResult
   const visit = nav.route.puzzles
   const day = usePuzzleDay(!!puzzle && visit?.daily !== undefined)
@@ -190,7 +190,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
           demonstrate: review.demonstrate, hintsButton, revealed, reveal,
           library: () => nav.go('puzzles'),
           review: () => review.replay(b.side),
-          stats: canViewReplay(b, b.side) ? review.openStats : undefined, statsButton,
+          stats: b.totals || canViewReplay(b, b.side) ? review.openStats : undefined, statsButton,
         }}
         opponentOnline={opponentOnline}
         waiting={!conn.online}

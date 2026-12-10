@@ -1,6 +1,5 @@
-import { boardEvents } from '../../engine/logWindow.ts'
-import { basicClickCounter, type BasicClicks } from '../../engine/playbackMove.ts'
-import type { Tape } from '../../protocol.ts'
+import { advanceTotals, finishTotals, type MatchTotals, type TotalsState } from '../../engine/matchStats.ts'
+import { rival, type Tape } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 
 export type AgendaMoment = {
@@ -11,102 +10,27 @@ export type AgendaMoment = {
   points?: number
   server?: string
 }
-type SeatTotals = {
-  spent: number
-  nonPool: number
-  draws: number
-  installs: number
-  plays: number
-  agendas: number
-}
-type SeatStats = Partial<SeatTotals & BasicClicks>
-export type MatchStats = Record<Side, SeatStats> & {
-  agendas: AgendaMoment[]
-  runs?: number
-  successfulRuns?: number
-  fired?: number
-  broken?: number
-}
-
-const seatTotals = (): SeatTotals => ({ spent: 0, nonPool: 0, draws: 0, installs: 0, plays: 0, agendas: 0 })
-function basicActions(tape: Tape, side: Side) {
-  if (tape.perspective !== 'omni' && tape.perspective !== side) return tape.opponentClicks
-  if (tape.moves?.length !== tape.views.length) return
-  const clicks = basicClickCounter(side)
-  for (const move of tape.moves) clicks.add(move)
-  return clicks.counts
-}
+export type MatchStats = MatchTotals & { agendas: AgendaMoment[] }
 
 // A Tape follows a single branch. Keep playback indexes, never database
 // revisions or transcript ordinals, as destinations for replay jumps.
 export function matchStats(tape: Tape): MatchStats | undefined {
   const { views, perspective } = tape
   if (!views.at(-1)?.winner) return
-  const totals = { corp: seatTotals(), runner: seatTotals() }
-  const result: MatchStats = {
-    corp: { ...basicActions(tape, 'corp') },
-    runner: { ...basicActions(tape, 'runner') },
-    agendas: [],
-  }
-  let detailed = true, runs = 0, successfulRuns = 0, broken = 0, fired = 0
-  const cascades = new Map<number, number>()
+  const agendas: AgendaMoment[] = []
+  const moves = tape.moves?.length === views.length ? tape.moves : undefined
+  let state: TotalsState | undefined
   for (const [step, view] of views.entries()) {
     const before = views[step - 1]
     if (perspective !== 'omni' && view.side !== perspective) return
     if (before && (before.winner || view.turn < before.turn ||
         (before.logCount !== undefined && view.logCount !== undefined && view.logCount < before.logCount))) return
-    if (!view.receipts || view.logCount === undefined ||
-        view.logCount - (before?.logCount ?? 0) > view.log.length) detailed = false
-
-    // Both hands share one transcript even when the deciding seat flips.
-    const previous = before && before.side !== view.side ? { ...before, side: view.side } : before
-    const events = previous ? boardEvents(previous, view) : view.events ?? []
-    // A single decision may include the last mulligan and the first
-    // mandatory draw. The turn divider separates them in this transcript.
-    const header = view.turn !== before?.turn ? view.logMessages?.findLastIndex(m => m.turn === view.turn) : undefined
-    const boundary = header !== undefined && header >= 0 && view.logCount !== undefined
-      ? view.logCount - view.log.length + header + 1 : 0
-    for (const e of events) {
-      const turn = e.at < boundary ? before?.turn ?? 0 : view.turn
-      if (e.kind === 'draw' && turn > 0) totals[e.side].draws += e.count
-      if (e.kind === 'install') totals[e.side].installs++
-      if (e.kind === 'play') totals[e.side].plays++
-      if (e.kind === 'run') {
-        if (e.start) runs++
-        if (e.break) broken += e.break.indices.length
-      }
-      if (e.kind === 'successfulRun') successfulRuns++
-      if ((e.kind === 'score' && e.side === 'corp') || (e.kind === 'steal' && e.side === 'runner')) {
-        totals[e.side].agendas++
-        const server = view.servers.find(s => s.id === e.from) ?? before?.servers.find(s => s.id === e.from)
-        result.agendas.push({ step, turn, side: e.side, id: e.id, points: e.points, server: server?.label })
-      }
-    }
-
-    // Payments are per decision. Identical debits can be separate costs.
-    // Hosted withdrawals, involuntary losses and expiry have no paid marker.
-    for (const r of view.resources ?? []) {
-      if (r.reason !== 'paid' || r.amount >= 0 || !['credits', 'storedCredits', 'runCredits'].includes(r.kind)) continue
-      totals[r.side].spent -= r.amount
-      if (r.kind !== 'credits') totals[r.side].nonPool -= r.amount
-    }
-    // An open cascade can span decisions and insert rows. Count how many
-    // instructions started firing in each sequence, including a lethal one.
-    for (const c of view.cascades ?? []) {
-      const count = c.rows.filter(r => r.status === 'fired' || r.status === 'resolving').length
-      const seen = cascades.get(c.seq) ?? 0
-      if (count > seen) {
-        fired += count - seen
-        cascades.set(c.seq, count)
-      }
-    }
+    state = advanceTotals(state, view, moves?.[step], (e, turn) => {
+      const server = view.servers.find(s => s.id === e.from) ?? before?.servers.find(s => s.id === e.from)
+      agendas.push({ step, turn, side: e.side, id: e.id, points: e.points, server: server?.label })
+    })
   }
-  // Old recordings can still show observed balances, scores and individual
-  // awards. Without complete receipts, missing events must not look like zero.
-  if (detailed) {
-    Object.assign(result.corp, totals.corp)
-    Object.assign(result.runner, totals.runner)
-    Object.assign(result, { runs, successfulRuns, broken, fired })
-  }
-  return result
+  if (!state) return
+  if (perspective !== 'omni') state.clicks[rival(perspective)] = tape.opponentClicks
+  return { ...finishTotals(state), agendas }
 }

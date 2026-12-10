@@ -5,13 +5,15 @@ import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../catalog.ts'
-import { matchPageSize, matchQueryLimit, replayExpired, rival, type Brief, type MatchHistoryPage } from '../protocol.ts'
+import { matchPageSize, matchQueryLimit, replayExpired, rival, sides, type Brief, type MatchHistoryPage } from '../protocol.ts'
 import { matchSummary } from '../matchSearch.ts'
 import type { Side } from '../types.ts'
 import { identityName } from './cards/names.ts'
 import { Glyph } from './icons.tsx'
 import type { ArchivePosition, Navigation } from './navigation.ts'
 import { sideName } from './playerName.ts'
+import { Modal } from './shared.tsx'
+import { Totals } from './table/Scorecard.tsx'
 import { ShareReplay } from './table/ShareReplay.tsx'
 import { ExportReplay } from './table/replayExport.tsx'
 import { rpc } from './client.ts'
@@ -60,12 +62,29 @@ function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
   </>
 }
 
-function MatchRow({ game: g, date, time, disabled, open, exportGame }: {
+function SavedResult({ game, close }: { game: Brief; close: () => void }) {
+  const { t } = useLanguage()
+  const { mode, opponent, status } = matchSummary(game, t)
+  return <Modal label={t('Match result')} close={close}>
+    <small>{mode}</small>
+    <h2>{t(status)}{game.reason && ' · ' + t(game.reason)}</h2>
+    <section className="matchStats savedResult">
+      <div className="savedSeats">{sides.map(side =>
+        <Seat key={side} g={game} side={side} name={side === game.side ? t('You') : opponent} />
+      )}</div>
+      {game.totals && <section className="recap" aria-label={t('Totals')}><Totals stats={game.totals} /></section>}
+      <small>{t('Replay expired')}</small>
+    </section>
+  </Modal>
+}
+
+function MatchRow({ game: g, date, time, disabled, open, showResult, exportGame }: {
   game: Brief
   date: Intl.DateTimeFormat
   time: Intl.DateTimeFormat
   disabled: boolean
   open: (to: 'board' | 'replay') => void
+  showResult: (game: Brief) => void
   exportGame: (game: Brief) => void
 }) {
   const { t } = useLanguage()
@@ -84,7 +103,11 @@ function MatchRow({ game: g, date, time, disabled, open, exportGame }: {
     <Seat g={g} side={g.side} name={t('You')} />
     <Seat g={g} side={rival(g.side)} name={opponent} />
     <div className="recordStatus" data-status={status}><strong>{t(status)}</strong>{reason && (g.winner ? t(reason) : reason)}</div>
-    {expired ? <footer>{t('Replay expired')}</footer> : <footer>
+    {expired ? <footer className="expired">
+      {g.totals && <button className="recordOpen" disabled={disabled} aria-haspopup="dialog"
+        onClick={() => showResult(g)}>{t('Result')}</button>}
+      {t('Replay expired')}
+    </footer> : <footer>
       <button className="recordOpen" disabled={disabled} onClick={() => open('board')}>
         {g.winner ? t('Result') : <><Glyph name="play" /> {t('Resume')}</>}
       </button>
@@ -166,6 +189,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
     ? { query: archive.query, status: archive.status, page: archive.page, asOf: archive.asOf }
     : allMatches, [archive])
   const [exporting, exportGame] = useState<Brief>()
+  const [result, showResult] = useState<Brief>()
   const { query, status } = filter
   const { loaded, rows, error, waiting } = useHistoryPage(filter, online, games)
   const results = loaded?.results
@@ -214,6 +238,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
       <ImportButton open={file => onImport(file, position())} />
     </header>
     {exporting && <ExportReplay game={exporting} close={() => exportGame(undefined)} />}
+    {result && <SavedResult game={result} close={() => showResult(undefined)} />}
     {results && !empty && <div className="archiveTools">
       <ChoiceGroup value={status} role="group" aria-label={t('Match status')}>
         {['All', 'In progress', 'Finished'].map((s, i) =>
@@ -243,7 +268,7 @@ export function MatchHistory({ nav, online, guest, onImport }: {
     </div>}
     {rows && <div className="archiveResults" aria-busy={!current}>
       {pages}
-      {rows.map(g => <MatchRow key={g.id} game={g} date={date} time={time} disabled={disabled} exportGame={exportGame}
+      {rows.map(g => <MatchRow key={g.id} game={g} date={date} time={time} disabled={disabled} showResult={showResult} exportGame={exportGame}
         open={to => nav.historyMatch(g.id, to, position())} />)}
       {pages}
     </div>}

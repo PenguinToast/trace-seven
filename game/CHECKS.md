@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Saved match totals · December 10, 2026
+
+The [results](tests/audit/resultRequests.mjs) and [multi-turn puzzles](tests/audit/puzzlePages.mjs) walkthroughs each passed all 68 emulated layouts in Chromium and WebKit. Checked saved and expired results, delayed totals, retry, older-server fallback, Economy, replay jumps, Final board, log, Back and Forward, lesson expansion, puzzle rewind and restart. Checked the Credits spent help after rotation and in folded layouts. The browser tests simulated missing totals by withholding them from the snapshot. Server tests covered the final backfill scheduling changes, a real restart, alternating pods, a corrupt intermediate position and a rewind during backfill. Physical devices remain untested.
+
+With 221 and 421 positions in memory, counting both seats took about 1.4 and 1.3 µs per decision. Recorded bytes stayed identical. In five alternating Bun worker runs, restoring the playable head took 18 and 23 ms of median CPU time. A separate verified scan for both scorecards took 58 and 97 ms. These measurements exclude SQL and queue wait. The two scorecards together took 578 and 582 bytes of JSON.
+
+The isolated game run passed 2,683 of 2,685 tests. Two asset tests rejected the temporary copy’s symlink to card art. All six file tests passed in the checkout with real assets. The release history, build, type and language checks passed. Verified the served JavaScript and CSS on port 4310.
+
 ## Puzzle decisions in replay format · December 10, 2026
 
 Compared all 663 solver decisions across 52 puzzles before and after conversion. The replay records matched, including physical card copies, modes and costs. Blanking the labels and reversing every menu still picked the same actions. Checked the database export in Node and Bun and verified that extra fields on moves and their nested card references were discarded.

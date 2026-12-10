@@ -2,6 +2,8 @@ import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { canViewReplay, rival, type Brief, type Tape } from '../../protocol.ts'
+import type { MatchTotals } from '../../engine/matchStats.ts'
+import { rpc } from '../client.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { duration, usePlaybackRate } from '../animationSpeed.ts'
 import { playingBoardMotion } from './motionLifecycle.ts'
@@ -16,15 +18,28 @@ import type { ReplayFile } from './replayFile.ts'
 import { fetchReplay } from './replayExport.tsx'
 import { Perspectives } from './Perspectives.tsx'
 import type { TimelinePosition } from './useCreditZoom.ts'
-import { matchStats, type MatchStats } from './matchStats.ts'
+import { matchStats } from './matchStats.ts'
 import './review.css'
 
 // Only consecutive steps share a motion timeline. Scrubs, even one notch
 // forward, restore a position and cancel flights from the abandoned one.
 export type Playback = ReplayFile & { index: number; segment: number; forward: boolean; solution?: boolean }
 type Selection = 'live' | 'final' | Playback
-type StatsSession = { file?: ReplayFile; totals?: MatchStats; error?: string; pending?: Promise<ReplayFile> }
 type ReturnSpot = { scroll: number; action: 'move' | 'board' | 'replay' }
+
+// Totals and Economy can arrive in either order. Clearing either read on
+// rewind or puzzle dismissal also invalidates its outstanding reply.
+function useResultRead<T>() {
+  const [result, set] = useState<{ value?: T; error?: string; pending?: Promise<T> }>()
+  function read(pending: Promise<T>) {
+    set({ pending })
+    pending.then(
+      value => set(current => current?.pending === pending ? { value } : current),
+      error => set(current => current?.pending === pending ? { error: error.message } : current),
+    )
+  }
+  return { result, set, read }
+}
 
 function usePlayback(b: Brief, initial: Selection) {
   const [selection, select] = useState(initial)
@@ -60,33 +75,30 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
   const { player, selection, select } = usePlayback(b, 'live')
   const [loading, load] = useState(!!start && !!b.winner)
   const request = useRef(0)
-  const [stats, showStats] = useState<StatsSession>()
+  const { result: recording, set: setRecording, read: readRecording } = useResultRead<ReplayFile>()
+  const { result: counts, set: setCounts, read: readCounts } = useResultRead<MatchTotals>()
+  const [puzzleStats, showPuzzleStats] = useState(false)
+  const file = recording?.value
+  const recorded = useMemo(() => file && matchStats(file.tape), [file])
+  const totals = b.totals ?? counts?.value ?? recorded
   const expandable = !!(b.chapter || b.lesson || b.runId === 'lessons' || (b.heist && b.heist.job !== 'hq'))
   const [tab, selectTab] = useState<'Totals' | 'Economy' | undefined>(expandable ? undefined : 'Totals')
   const [position, choose] = useState<TimelinePosition>()
   const returnSpot = useRef<ReturnSpot>(undefined)
   function closeStats() {
-    showStats(undefined)
+    setRecording(undefined)
+    setCounts(undefined)
+    showPuzzleStats(false)
     selectTab(expandable ? undefined : 'Totals')
     choose(undefined)
     returnSpot.current = undefined
   }
   useLayoutEffect(closeStats, [b.id, b.branch, b.side, b.winner])
 
-  // Keep the seat's recording, selection and fractional zoom above the
-  // table, which remounts on replay perspective changes. Ignore late replies
-  // from a rewound match or a dismissed puzzle recap.
-  function openStats() {
-    const pending = fetchReplay(b, b.side, { stats: true })
-    showStats({ pending })
-    pending.then(
-      file => {
-        const totals = matchStats(file.tape)
-        showStats(current => current?.pending === pending ? { file, totals } : current)
-      },
-      error => showStats(current => current?.pending === pending ? { error: error.message } : current),
-    )
-  }
+  // An older server can only provide totals through the seat's recording.
+  const countsOnly = tab === 'Totals' && !totals && !!b.totalsPending && !recording?.pending
+  const loadCounts = () => readCounts(rpc<MatchTotals>('matchTotals', { match: b.id, branch: b.branch }))
+  const loadRecording = () => readRecording(fetchReplay(b, b.side, { stats: true }))
   // A rewind or browser navigation invalidates the result and any download
   // in flight. A replay URL never grants access to the requested perspective.
   useLayoutEffect(() => {
@@ -123,11 +135,15 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
     try {
       // The player can enter replay while the result is still downloading.
       const cached = !entry?.legacy && perspective === b.side
-        ? stats?.file ?? (stats?.pending && await stats.pending) : undefined
+        ? file ?? (recording?.pending && await recording.pending) : undefined
       if (serial !== request.current) return
+      // If the player opens playback first, get both seats' click counts
+      // along with the timeline so returning to Totals needs no second scan.
+      const needsClicks = b.totalsPending && !totals && perspective === b.side
       const { tape, gzip, bookmark } = cached && cached.tape.branch === b.branch && cached.tape.perspective === perspective
-        ? cached : await fetchReplay(b, perspective, entry?.legacy ? { legacyMove: entry.move } : undefined)
+        ? cached : await fetchReplay(b, perspective, { legacyMove: entry?.legacy ? entry.move : undefined, stats: needsClicks || undefined })
       if (serial !== request.current) return
+      if (!cached && (b.totals || b.totalsPending) && perspective === b.side) setRecording({ value: { tape, gzip } })
       markReviewed()
       if (perspective !== 'omni') player.flip(perspective)
       select(current => {
@@ -146,7 +162,8 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
   }
   return { ...player, active: !!player.playback?.solution || (!!b.winner && selection !== 'live'),
     loading, closeReview, finalBoard, demonstrate, replay, source: 'table' as const,
-    stats, openStats, closeStats, expandable, tab, selectTab, position, choose, returnSpot,
+    file, recording, counts, countsOnly, totals, agendas: recorded?.agendas, loadCounts, loadRecording,
+    puzzleStats, openStats: () => showPuzzleStats(true), closeStats, expandable, tab, selectTab, position, choose, returnSpot,
     replayStat: (move?: number) => navigate({ move: move ?? 0, fromEnd: move === undefined ? 0 : undefined, perspective: b.side }) }
 }
 

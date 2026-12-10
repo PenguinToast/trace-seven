@@ -65,6 +65,6 @@ export function restoreGame(m: Match, path: Step[], base?: ArchiveBase) {
   }
   try {
     check(base && base.rev === m.head && stored)
-    return { game: restoreOffer(base, m, stored), base }
+    return { game: restoreOffer(base, m, stored), base, playback: stored.playback }
   } catch { throw mismatch(m.head) }
 }

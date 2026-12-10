@@ -18,6 +18,14 @@ self.onmessage = async ({ data }: MessageEvent<WorkerJob | null>) => {
     self.postMessage('ready' satisfies WorkerReply)
     return
   }
+  if ('backfill' in data) {
+    const backfill = await reader.backfill(data.backfill, data.metrics).catch(error => {
+      report(error)
+      return undefined
+    })
+    self.postMessage({ backfill } satisfies WorkerReply)
+    return
+  }
   // Only the main thread samples and exports. The payload is already JSON
   // so cloning the reply can't traverse thousands of boards on that thread.
   const reply: WorkerReply = await captureWorkerTrace(data.trace, () => reader.run(data.request, data.metrics))

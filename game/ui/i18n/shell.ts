@@ -733,6 +733,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Saved match stats': [
+    'Estadístiques desades', 'Gespeicherte Spielstatistik', 'Estadísticas guardadas', 'Statistiques conservées',
+    'Statistiche salvate', '対戦データの保存', '대전 통계 저장', 'Zapisane statystyki partii',
+    'Estatísticas salvas', 'Сохранённая статистика партий', '保存对战统计', '儲存對戰統計',
+  ],
+  'If you’re signed in, Match history → Result keeps your totals for new matches even after the replay expires. Until then, open Economy to see credits move by move.': [
+    'Si has iniciat sessió, a Historial → Resultat pots consultar els totals de les noves partides fins i tot quan la repetició ja ha caducat. Mentre estigui disponible, obre Economia per veure els crèdits jugada a jugada.',
+    'Wenn du angemeldet bist, findest du die Statistik deiner neuen Partien unter „Bisherige Partien“ → „Ergebnis“, auch nachdem die Aufzeichnung abgelaufen ist. Bis dahin kannst du unter „Wirtschaft“ sehen, wie viele Credits beide Seiten nach jeder Aktion hatten.',
+    'Si has iniciado sesión, en Historial → Resultado puedes consultar los totales de tus nuevas partidas incluso después de que caduque la repetición. Mientras siga disponible, abre Economía para ver los créditos jugada a jugada.',
+    'Si vous jouez avec votre compte, les totaux de vos nouvelles parties restent accessibles dans Historique → Résultat même après l’expiration du replay. Tant qu’il est disponible, ouvrez Économie pour consulter les crédits action par action.',
+    'Se hai effettuato l’accesso, in Cronologia → Risultato puoi consultare i totali delle nuove partite anche dopo la scadenza del replay. Finché è disponibile, apri Economia per vedere i crediti mossa per mossa.',
+    'ログインして新しく始めた対戦では、リプレイの期限が切れた後も「対戦履歴」→「結果」で合計を確認できます。期限内は「経済」を開くと、1手ごとのクレジットの推移を確認できます。',
+    '로그인한 상태에서 새로 플레이한 대전은 리플레이가 만료된 뒤에도 대전 기록 → 결과에서 합계를 확인할 수 있습니다. 만료 전에는 경제를 열어 행동마다 크레딧이 어떻게 변했는지 볼 수 있습니다.',
+    'Jeśli grasz po zalogowaniu, w sekcji Historia partii → Wynik znajdziesz podsumowanie każdej nowej partii nawet po wygaśnięciu powtórki. Dopóki jest dostępna, otwórz zakładkę Ekonomia, aby zobaczyć stan kredytów po każdym ruchu.',
+    'Se você jogar com sua conta, os totais das novas partidas ficam em Histórico → Resultado mesmo depois que o replay expira. Enquanto ele estiver disponível, abra Economia para ver os créditos jogada a jogada.',
+    'Если вы играете под своей учётной записью, статистика новых партий остаётся в разделе «История партий» → «Итог» даже после истечения срока хранения повтора. Пока повтор доступен, откройте раздел «Экономика», чтобы увидеть запас кредитов после каждого действия.',
+    '登录后，新对局的统计数据会保留在“对战记录”→“结果”中，回放过期后仍可查看。回放过期前，打开“经济”即可查看每一步的信用点变化。',
+    '登入後，新對局的統計資料會保留在「對戰紀錄」→「結果」中，重播過期後仍可查看。重播過期前，開啟「經濟」即可查看每一步的信用點變化。',
+  ],
   'Hidden agendas': [
     'Plans ocults', 'Verborgene Agenden', 'Planes ocultos', 'Projets cachés',
     'Obiettivi nascosti', '隠された計画書', '숨겨진 아젠다', 'Ukryte projekty',
