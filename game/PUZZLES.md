@@ -142,6 +142,8 @@ Standard goals, facts and the moves in **Watch solution** work across all game l
 
 ## Catalog and saves
 
+Each [catalog row](server/schema.ts) has a permanent `id`, a generated `ordinal` for publication order and a `jsonb` puzzle `definition`. PostgreSQL checks that the definition has the same ID. Exported object keys can change order. Decks, ice and moves are arrays and keep their order.
+
 [Online migration 12](server/initialize.ts) creates `puzzle_catalog`, seeds the 52 [initial positions](puzzles/index.ts) and grants the runtime read access in one transaction. [Standalone startup](server/storage.ts) seeds only when it creates the table. After that, the database owns the catalog. Restarts and repeat deployments preserve edits and imports. Changing a bundled file alone has no effect on existing databases. Publish new positions through the importer and make corrections to published data with a separate migration. Keep the starting board, turn limit and target fixed for each ID.
 
 The original 44 puzzle IDs are unchanged. During a rollback, the preceding server can resume those attempts. Attempts on new IDs need a server with database-backed puzzles again.

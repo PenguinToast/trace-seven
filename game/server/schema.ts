@@ -197,7 +197,6 @@ export const puzzleCatalogSchema = `
 CREATE TABLE IF NOT EXISTS puzzle_catalog (
   id text PRIMARY KEY,
   ordinal bigint GENERATED ALWAYS AS IDENTITY,
-  bundled boolean NOT NULL,
-  definition json NOT NULL CHECK ((definition->>'id' = id) IS TRUE)
+  definition jsonb NOT NULL CHECK ((definition->>'id' = id) IS TRUE)
 );
 `

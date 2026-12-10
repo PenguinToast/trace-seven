@@ -12,8 +12,8 @@ import { authClusterSchema } from './authClusterSchema.ts'
 export async function seedPuzzles(db: pg.Client) {
   const { puzzles } = await import('../puzzles/index.ts')
   await db.query(`
-    INSERT INTO puzzle_catalog (id, bundled, definition)
-    SELECT value->>'id', true, value FROM json_array_elements($1::json) WITH ORDINALITY ORDER BY ordinality
+    INSERT INTO puzzle_catalog (id, definition)
+    SELECT value->>'id', value FROM jsonb_array_elements($1::jsonb) WITH ORDINALITY ORDER BY ordinality
     ON CONFLICT (id) DO NOTHING`, [JSON.stringify(puzzles)])
 }
 

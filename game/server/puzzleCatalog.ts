@@ -3,11 +3,10 @@ import type { Client } from 'pg'
 import { puzzleListing } from '../puzzles/listing.ts'
 import type { PublishedPuzzle, Puzzle } from '../puzzles/types.ts'
 
-// The library needs the disclosed facts and searchable cards. Only a
-// single-puzzle lookup needs the demonstration and original JSON order.
+// Only fetch the winning line when loading an individual puzzle.
 export async function listPuzzles(db: Client) {
   const { rows } = await db.query<{ position: Puzzle }>(
-    "SELECT definition::jsonb - 'moves' AS position FROM puzzle_catalog ORDER BY ordinal")
+    "SELECT definition - 'moves' AS position FROM puzzle_catalog ORDER BY ordinal")
   return rows.map(r => puzzleListing(r.position)).sort((a, b) => a.difficulty - b.difficulty)
 }
 
@@ -22,7 +21,7 @@ export async function importPuzzle(db: Client, input: unknown, ignored?: Set<str
   const { checkPuzzle } = await import('./puzzleValidation.ts')
   const p = checkPuzzle(input, ignored)
   const { rowCount } = await db.query(`
-    INSERT INTO puzzle_catalog (id, bundled, definition) VALUES ($1, false, $2)
+    INSERT INTO puzzle_catalog (id, definition) VALUES ($1, $2)
     ON CONFLICT (id) DO NOTHING`, [p.id, JSON.stringify(p)])
   if (rowCount) return true
   if (!isDeepStrictEqual(p, await getPuzzle(db, p.id)))
