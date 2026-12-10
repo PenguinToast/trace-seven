@@ -19,7 +19,12 @@ export type PendingTiming = {
   forget?: Partial<Record<Side, Side[]>>
 }
 
-export type Piece = {
+type Orientation = 'facedown' | 'faceup' | 'rezzed'
+
+// Rez reveals a card until derez. An independent faceup state (e.g.
+// Bangun's agendas) and a rez can never coexist on the same piece.
+export class Piece {
+  #orientation: Orientation
   uid: string
   id: string
   card: Card
@@ -27,11 +32,49 @@ export type Piece = {
   zone: string
   server?: string
   host?: Piece
-  rezzed: boolean
-  faceup: boolean
   counters: Record<string, number>
   installed: number
   marks: Record<string, number>
+
+  constructor(fields: Pick<Piece, 'uid' | 'id' | 'card' | 'owner' | 'zone' | 'server' | 'host' | 'counters' | 'installed' | 'marks'>,
+    orientation: Orientation = 'facedown') {
+    this.#orientation = orientation
+    this.uid = fields.uid
+    this.id = fields.id
+    this.card = fields.card
+    this.owner = fields.owner
+    this.zone = fields.zone
+    this.server = fields.server
+    this.host = fields.host
+    this.counters = fields.counters
+    this.installed = fields.installed
+    this.marks = fields.marks
+  }
+
+  get faceup() { return this.#orientation === 'faceup' }
+  set faceup(up: boolean) {
+    if (this.rezzed) throw Error('Cannot turn a rezzed card faceup or facedown')
+    this.#orientation = up ? 'faceup' : 'facedown'
+  }
+
+  get rezzed() { return this.#orientation === 'rezzed' }
+  set rezzed(up: boolean) {
+    if (up === this.rezzed) return
+    if (this.faceup) throw Error('Cannot rez a faceup card')
+    this.#orientation = up ? 'rezzed' : 'facedown'
+    if (!up) this.rememberInstalled()
+  }
+
+  rememberInstalled() {
+    if (this.#orientation === 'facedown' && this.owner === 'corp' && this.zone === 'installed' && this.server && !this.host)
+      this.marks.runnerSeen = 1
+  }
+
+  // An effect can outlive a physical card's move. Snapshots retain the
+  // old installation's marks and counters by reference.
+  snapshot(changes?: Partial<Pick<Piece, 'marks' | 'host'>>): Piece {
+    return new Piece(changes ? { ...this, ...changes } : this, this.#orientation)
+  }
 }
 export type CardContext = { g: Game; p: Piece }
 export type ModifierObserver = (source: Piece, amount: number) => void
@@ -784,6 +827,8 @@ export interface Game {
   shuffle(side: Side, batch?: ShuffleBatch): void
   random(n: number): number
   install(p: Piece, server?: string, discount?: number, position?: number): Flow
+  /** The effect explicitly installs the revealed copy without a hidden choice. */
+  installRevealed(p: Piece, server?: string, discount?: number): Flow
   swapCorpCard(old: Piece, next: Piece, from?: 'hq'): Flow
   installAndRez(p: Piece, totalDiscount: number, source?: 'agenda'): Flow
   canInstall(p: Piece, discount?: number): boolean

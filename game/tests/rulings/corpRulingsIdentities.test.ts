@@ -839,6 +839,9 @@ test('NRDB 1161 · only previously accessed HQ cards are visible during Poétrï
     assert.ok(!log.join(' ').includes(hidden.card.title))
     delete r.flags['breaching:hq']
     assert.ok(!g.project('runner').corp.hand.some((t) => t.id))
+    const installed = g.project('runner').servers.flatMap(s => s.root)[0]
+    assert.equal(installed.id, undefined)
+    assert.equal(installed.seenId, known ? visible.id : undefined)
   }
 })
 test('NRDB 1170 1171 · Âu Cơ can spend power earned during turn-start and publishes the R&D index only', () => {

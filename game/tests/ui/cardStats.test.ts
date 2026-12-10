@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cardStats } from '../../ui/cards/cardStats.ts'
+import { cardStats, readingFace } from '../../ui/cards/cardStats.ts'
 import { choiceLabels } from '../../ui/table/choiceLabels.ts'
 import { add, exercise, fixture, install, live } from '../rulings/corpRulingsHelpers.ts'
 
@@ -58,7 +58,10 @@ test('Derezzing Echo hides its strength and leaves its counters and hosted card 
   assert.ok(!owner().facedown)
   ice.rezzed = false
   assert.equal(cardStats(owner(), { unrezzed: true })[0].description, 'Facedown · Unrezzed')
-  assert.deepEqual(stats(), ['Unrezzed', ...visible])
+  const hidden = g.project('runner').servers.find(s => s.id === 'rd')!.ice[0]
+  assert.deepEqual(readingFace(hidden), { uid: ice.uid, id: 'echo' })
+  assert.equal(hidden.id, undefined)
+  assert.deepEqual(stats(), ['Previously seen · Unrezzed', ...visible])
 })
 
 test('Scored and hosted counters retain their meanings and empty counters disappear', () => {

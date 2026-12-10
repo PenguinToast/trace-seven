@@ -315,7 +315,7 @@ test('Bankhar declines blind ice with a thin grip and can open a known stop when
   }
   const m: Memory = {}
   assert.equal(pick(prompt(), m).mode, 'decline')
-  ice.rezzed = ice.faceup = true
+  ice.rezzed = true
   assert.equal(pick(prompt(), m).mode, prize.server)
   assert.equal(m.bankhar, prize.server)
   assert.equal(pick(position(g, 'runner'), m).server, prize.server)

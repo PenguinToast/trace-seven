@@ -223,7 +223,7 @@ const arissanaRochaNahuStreetArtistRule = cardRule('arissana_rocha_nahu_street_a
         marks.arissana = 1
         // Another run can begin before this delayed trash resolves.
         turnChoice(g, p, { card: q, rule: 'trashOnRunEnd' })
-        ;(g.run!.deferred ??= []).push({ ...p, marks: { trashProgram: 1 } })
+        ;(g.run!.deferred ??= []).push(p.snapshot({ marks: { trashProgram: 1 } }))
       }
       return
     }

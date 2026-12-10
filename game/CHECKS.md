@@ -39,6 +39,12 @@ The [result walkthrough](tests/audit/resultRequests.mjs) checks the request orde
 
 On Chromium desktop and short landscape WebKit, also injected a failed stats reply, retried it and entered Replay during the download. Playback reused the pending recording and kept the selected move after reload. Physical devices and production traffic were outside these checks.
 
+## Seen cards on the Runner’s board · December 9, 2026
+
+On all 68 emulated layouts in Chromium and WebKit, inspected Cold Call after derez, access and a public reveal. Tried the badge, card back, server inspector and access picker. Moving from the back to the badge kept the same preview open and changed the action hint to **Inspect**. Checked keyboard focus, a hold without making a play, ordinary selection, replay seeking and both seats in Heist. The 13 languages were distributed across layouts. Rotated a 320×568 phone with the preview open.
+
+A second pass on all 68 layouts checked that a rewind cleared the inspector, a deferred right-click and any open preview of a newly unknown card. Checked the badge beside a hosted card and counters on stacked ice. After reducing the badge padding on overlapping cards, repeated the English and Traditional Chinese walkthrough in Chromium at 1528×794, 320×568 and 568×320. WebKit holds used simulated pointer events. Physical devices, screen readers and live multiplayer were outside this check.
+
 ## Derezzing starting cards · December 9, 2026
 
 On all 68 emulated Chromium and WebKit layouts, checked the derez target in Cold Call, the resulting card back and inspector, replay seeking and the public log. Checked starting ice and an upgrade at Heist IV from both seats. The Runner saw a card back after derez and the Corp could still inspect its card. The rezzed neighbor stayed visible.

@@ -1,8 +1,9 @@
-import { reopen } from './restore.ts'
+import { reopen, save } from './restore.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { InvalidInstall, type Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
+import { moveGrid } from '../../engine/cards/shared/resources.ts'
 import { add, exercise, fixture, identity, install, live, pass, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function destination(g: Match, card?: Piece, server = 'rd') {
@@ -73,14 +74,36 @@ test('Reprise returns the exact ice slot, keeping unrezzed ice and its new HQ ha
   }
 })
 
+test('Access remembers a facedown copy through a public move and resume, but never through HQ or a rewind', () => {
+  const g = fixture(true)
+  const a = install(g, 'la_costa_grid', 'new')
+  const b = install(g, 'la_costa_grid', 'new')
+  const before = save(g)
+  const slot = (game: Match, p: Piece) => game.project('runner').servers.flatMap(s => s.root).find(f => f.uid === p.uid)
+  exercise(g.access(a), d => d.options.findIndex(o => o.access === 'leave'))
+  assert.deepEqual(slot(g, a), { uid: a.uid, seenId: a.id })
+  assert.deepEqual(slot(g, b), { uid: b.uid })
+  assert.equal(g.project('spectator').servers.flatMap(s => s.root).find(f => f.uid === a.uid)?.seenId, undefined)
+  assert.deepEqual(slot(before(), a), { uid: a.uid })
+  exercise(moveGrid(g, a, 'hq'))
+  assert.deepEqual(slot(reopen(g), a), { uid: a.uid, seenId: a.id })
+  exercise(g.uninstall(a, 'hand'))
+  assert.ok(g.project('runner').corp.hand.every(f => !f.id && !f.seenId))
+  exercise(g.install(a, 'new'))
+  assert.deepEqual(slot(g, a), { uid: a.uid })
+})
+
 test('A swap gives the Runner a new slot without identifying the incoming copy or private choice of pile', () => {
   const g = fixture()
   const ice = install(g, 'karuna', 'hq')
   const next = add(g, 'palisade')
   const old = next.uid
   const slot = ice.uid
+  g.revealCards('corp', [ice])
+  g.revealCards('corp', [next])
   exercise(g.swapCorpCard(ice, next))
   const { corp, runner } = g.frame()
+  assert.deepEqual(runner.servers.find(s => s.id === 'hq')!.ice, [{ uid: next.uid }])
   const returned = corp.events!.find(e => e.kind === 'return')
   assert.equal(returned?.uid, slot)
   assert.equal(returned?.handUid, ice.uid)
@@ -210,9 +233,15 @@ test('Secure and Protect quotes its discount on the occupied destination only', 
   const a = destination(g)
   assert.deepEqual(a.serverInstall, { server: 'rd', zone: 'ice', cost: 1, minimum: 0 })
   const pool = g.corp.credits
+  const manual = reopen(g)
+  manual.apply('corp', destination(manual).key)
+  const resumed = reopen(manual)
+  resumed.apply('corp', resumed.project('corp').actions.find(o => o.mode === 'decline')!.key)
   g.apply('corp', a.key, { trashInstalled: [] })
   assert.equal(g.corp.credits, pool - 1)
   assert.equal(incoming.zone, 'installed')
+  for (const game of [g, resumed])
+    assert.deepEqual(game.project('runner').servers.find(s => s.id === 'rd')!.ice.at(-1), { uid: incoming.uid, seenId: incoming.id })
 })
 
 test('Reanimation Protocol still asks how to split the discount after the selected ice leaves', () => {

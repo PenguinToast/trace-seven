@@ -733,6 +733,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Cards you’ve seen': [
+    'Cartes que has vist', 'Bereits gesehene Karten', 'Cartas que has visto', 'Cartes déjà vues',
+    'Carte già viste', '一度見たカード', '이미 확인한 카드', 'Znane karty',
+    'Cartas que já viste', 'Известные карты', '见过的牌', '見過的卡牌',
+  ],
+  'As the Runner, hover over or press and hold a facedown card marked Seen to read it again. The badge stays only while you can track that installed card.': [
+    'Com a Runner, passa el cursor per sobre d’una carta de cara avall marcada com a «Vista» o mantén-la premuda per tornar-la a llegir. La marca només es manté mentre puguis seguir el rastre d’aquella carta instal·lada.',
+    'Als Runner kannst du verdeckte Karten mit der Markierung „Gesehen“ erneut lesen. Bewege den Zeiger über die Karte oder halte sie gedrückt. Die Markierung bleibt nur, solange du die installierte Karte eindeutig zuordnen kannst.',
+    'Como Runner, pasa el cursor sobre una carta boca abajo marcada como «Vista» o mantenla pulsada para volver a leerla. La marca solo permanece mientras puedas seguirle la pista a esa carta instalada.',
+    'Côté Runner, survolez une carte face cachée marquée « Vue » ou appuyez longuement dessus pour la relire. La mention reste visible tant que vous pouvez identifier cette carte installée.',
+    'Come Runner, passa il puntatore su una carta a faccia in giù contrassegnata come «Vista» o tienila premuta per rileggerla. Il contrassegno rimane solo finché puoi identificare quella carta installata.',
+    'ランナーは「既知」と表示された裏向きのカードにカーソルを合わせるか、長押しすると、もう一度その内容を読めます。表示は、インストールされたそのカードを見分けられる間だけ残ります。',
+    '러너는 ‘확인됨’ 표시가 있는 뒷면 카드에 마우스를 올리거나 카드를 길게 눌러 내용을 다시 볼 수 있습니다. 설치된 카드가 어느 것인지 구별할 수 있는 동안만 표시가 유지됩니다.',
+    'Grając Runnerem, najedź kursorem na zakrytą kartę z oznaczeniem „Znana” lub przytrzymaj ją, aby ponownie ją przeczytać. Oznaczenie pozostaje widoczne tylko dopóki możesz rozpoznać tę zainstalowaną kartę.',
+    'Como Runner, passa o cursor sobre uma carta virada para baixo marcada como «Vista» ou mantém-na premida para a releres. A marca só permanece enquanto conseguires identificar essa carta instalada.',
+    'Играя за Бегущего, наведите курсор на закрытую карту с пометкой «Известна» или нажмите и удерживайте её, чтобы перечитать текст. Пометка сохраняется, пока вы можете определить, какая из установленных карт перед вами.',
+    '作为潜袭者，将光标悬停在标有“已见”的面朝下的牌上，或长按该牌，就能再次查看牌面。只有在你仍能辨认出这张已安装的牌时，标记才会保留。',
+    '扮演潛襲者時，將游標移到標有「已見」的牌面朝下的卡牌上，或長按該卡牌，即可再次查看牌面。只有在你仍能辨認出這張已安裝的卡牌時，標記才會保留。',
+  ],
   'Derezzed cards': [
     'Cartes suspeses', 'Entladene Karten', 'Cartas suspendidas', 'Cartes désactivées',
     'Carte smaterializzate', 'デレゾしたカード', '디레즈된 카드', 'Dezaktywowane karty',

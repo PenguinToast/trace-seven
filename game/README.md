@@ -437,6 +437,8 @@ At your hand limit, end the turn normally. Above the limit, your hand spreads ou
 
 From the Corp seat, Archives, R&D and HQ run left to right. From either seat the ice nearest the Runner is the first they approach. Each central has a distinct border even with upgrades installed. A striped edge and a crossed-out eye mark a facedown card whose art you can see, including your own discards in Archives. A faceup agenda doesn’t need to be rezzed.
 
+On the Runner’s board, **Seen** marks a facedown Corp card you can still identify after an access, reveal or derez. Hover over the card, focus it with the keyboard or press and hold to read its printed text. Tap the badge to inspect without choosing an action. In a narrow stack the badge may show just its history icon. The card stays facedown. If it leaves play, a new installation starts out unknown unless an effect identifies it.
+
 When you install in **New remote**, the frame grows from the target you selected. The neighboring servers and hand glide into place. When the last card leaves a remote, its empty outline briefly fades. You can choose another install before the board settles.
 
 During a run, follow the mint arrow along the attacked server. It points toward the root from either seat. The next ice is outlined and ice behind the Runner fades. The arrow moves to the root when the Runner reaches the server.

@@ -67,7 +67,8 @@ test('Cold Call turns Manegarm facedown and draws the second card required by Da
   move(g, 'select', 'manegarm_skunkworks')
   for (const viewer of ['runner', 'spectator'] as const) {
     const cards = root(viewer)
-    assert.deepEqual(cards.find(c => c.uid === manegarm.uid), { uid: manegarm.uid })
+    assert.deepEqual(cards.find(c => c.uid === manegarm.uid), viewer === 'runner'
+      ? { uid: manegarm.uid, seenId: manegarm.id } : { uid: manegarm.uid })
     assert.ok(cards.find(c => c.id === 'daniela_jorge_inacio')?.rezzed)
   }
   assert.ok(root('corp').find(c => c.id === manegarm.id)?.facedown)

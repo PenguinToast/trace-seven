@@ -175,7 +175,9 @@ function IdentityFaces({ card, face }: { card: Card; face?: Face }) {
 
 export function Details({ card: c, face, children }: { card?: Card; face?: Face; children?: ReactNode }) {
   const cardArt = useCardArt()
-  const { t, card: localize, locale } = useLanguage()
+  const language = useLanguage()
+  const { t, card: localize, locale } = language
+  if (!c && face?.seenId) c = cards[face.seenId]
   const [zoom, enlarge] = useState(false)
   const localized = c && localize(c)
   const art = c && cardArt(c.art)
@@ -198,7 +200,7 @@ export function Details({ card: c, face, children }: { card?: Card; face?: Face;
         <small>{c ? <>{statText(t(c.type), c.type)}{subtypeText(c.subtypes)}</> : t('Encrypted')}</small>
         {multiple && c ? <IdentityFaces key={c.id} card={c} face={face} /> : <h2>{localized?.title || t('Facedown')}</h2>}
         {c && <PrintedStats card={c} face={face} />}
-        {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true })} />}
+        {face && <TokenSummary stats={cardStats(face, { strength: true, hosted: true, language })} />}
         {face && <AbilityLimitDetails face={face} />}
         {!multiple && c && (c.text || original?.title !== localized?.title) && (
           <div className="rulesText printedRules">

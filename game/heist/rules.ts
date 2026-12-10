@@ -192,7 +192,8 @@ export class HeistRules {
       p.installed = 0
       // Prize agendas and Runner hardware start faceup. An upgrade is
       // public only while rezzed, just like a normally installed upgrade.
-      p.faceup = spec.type === 'agenda' || installsFaceup(p)
+      if (spec.type === 'upgrade') p.rezzed = true
+      else p.faceup = spec.type === 'agenda' || installsFaceup(p)
       if (lane === 'rig' && spec.type === 'hardware') g.rig.push(p)
       else {
         const server = g.servers.find(s => s.id === lane)
@@ -200,7 +201,6 @@ export class HeistRules {
             (central(lane) || server.root.some(c => c.card.type !== 'upgrade'))))
           throw Error('Invalid system location')
         p.server = lane
-        p.rezzed = spec.type === 'upgrade'
         server.root.push(p)
       }
       pieces.set(id, p)

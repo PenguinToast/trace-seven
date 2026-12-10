@@ -4,6 +4,8 @@ import type { Face } from '../../types.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { inspectMenu } from './inspectMenu.ts'
+import { readingFace, seenStatus } from './cardStats.ts'
+import { StatGlyph } from './CardTokens.tsx'
 import './choiceTile.css'
 
 // The two grids have different height budgets. Try the full printing in
@@ -66,12 +68,15 @@ export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive
   matches, button, inspect, children }: Props) {
   const language = useLanguage()
   const number = copy ? ' #' + copy : ''
+  const seen = seenStatus(face, language)
+  const print = readingFace(face)
   const image = reveal ?? (art
     ? <img src={art} alt="" draggable={false} loading="lazy" width="58" height="81" />
-    : <Glyph name="outlineDiamond" />)
+    : seen ? <span className="tokenSummaryItem" data-stat="seen"><StatGlyph kind="seen" /></span> : <Glyph name="outlineDiamond" />)
   return (
     <div className={'choiceTile ' + (compact ? 'offerCard' : discard ? 'discardSlot' : 'pickTile')} data-uid={discard ? face.uid : undefined}
-      data-preview={discard ? art : undefined} data-ice-match={matches || undefined}
+      data-preview={seen ? cards[print.id!].art : discard ? art : undefined} data-seen={seen}
+      data-ice-match={matches || undefined}
       data-ice-art={cards[face.id ?? '']?.type === 'ice' || undefined}
       data-destructive={destructive || undefined} onContextMenu={e => inspectMenu(e, inspect)}>
       <button {...button} className={compact ? 'offerFace' : (discard ? 'markDiscard' : 'pickCard') + (row ? '' : ' choiceFace')}
@@ -86,8 +91,8 @@ export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive
           {children}
         </span>
       </button>
-      {art && <button className={'bare choiceInspect ' + (discard ? 'inspectDiscard' : 'pickInfo')}
-        aria-label={language.t('Inspect') + ' ' + language.title(face) + number} aria-haspopup="dialog"
+      {(art || seen) && <button className={'bare choiceInspect ' + (discard ? 'inspectDiscard' : 'pickInfo')}
+        aria-label={language.t('Inspect') + ' ' + language.title(print) + number} aria-description={seen} aria-haspopup="dialog"
         onClick={inspect}><Glyph name="info" /></button>}
     </div>
   )

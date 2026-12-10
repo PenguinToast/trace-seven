@@ -136,7 +136,7 @@ function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pen
         if (seen.has(p)) continue
         seen.add(p)
       }
-      const subject = batch && e === 'trash' && t ? { ...t } : t
+      const subject = batch && e === 'trash' && t ? t.snapshot() : t
       queue.push(pending(p, e, subject, i < activeCount))
     }
   }

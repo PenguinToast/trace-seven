@@ -16,3 +16,66 @@
   padding: 0;
   width: var(--unit);
 }
+
+/* The back stays visible. Use the exposed corner to read the remembered
+   print without triggering an action assigned to the rest of the card. */
+.tokenSummaryItem[data-stat='seen'] { --accent: #a4dced; }
+.tokenSummaryItem[data-stat='seen'] svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+.cardWrap > .seenBadge {
+  position: absolute;
+  z-index: 5;
+  inset: 3px auto auto 2px;
+  width: max-content;
+  max-width: calc(100% - 4px);
+  min-height: 0;
+  height: clamp(20px, .19 * var(--h), 25px);
+  padding: 0 2px;
+  border: 1px solid #87bed2;
+  border-radius: 4px;
+  background: #102838;
+  color: #caf1fb;
+  box-shadow: 0 2px 6px #0009;
+  font: clamp(11px, .11 * var(--h), 15px)/1 cond;
+  text-transform: uppercase;
+  letter-spacing: 0;
+  display: flex;
+  align-content: start;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  /* If a translated label won't fit on the strip, keep just the icon. */
+  flex-wrap: wrap;
+  overflow: hidden;
+}
+.seenBadge > svg { width: 1em; height: 100%; flex: none; }
+.seenBadge > span { flex: none; white-space: nowrap; }
+.cardWrap > .seenBadge:is(:hover, :focus-visible) { background: #20475b; color: white; }
+.table .rootStack .cardWrap:not(:last-child) > .seenBadge {
+  font-size: clamp(11px, .23 * var(--strip), 14px);
+  padding-inline: 1px;
+}
+.arena[data-lift=focus] .rootStack .cardWrap:has(:focus-visible) + .cardWrap > .seenBadge,
+.arena[data-lift=hover] .rootStack .cardWrap:hover + .cardWrap > .seenBadge { opacity: 0; }
+.icebank .cardWrap > .seenBadge {
+  top: calc(14.25% + 2px);
+  left: calc(-.1425 * var(--h) + 2px);
+  max-width: calc(var(--h) - 4px);
+}
+.icebank .cardWrap:has(.tokens, .hostTab) > .seenBadge { max-width: calc(var(--h) - 40px); }
+.icebank .cardWrap:has(.choiceBadge, .token:nth-child(2)) > .seenBadge,
+.icebank .cardWrap:has(.hostTab):has(.tokens) > .seenBadge,
+.roots .cardWrap:has(.choiceBadge, .hostTab) > .seenBadge { width: 21px; }
+.table .icebank .cardWrap[data-seen]:has(.token:nth-child(2), .hostTab) .tokens {
+  --unit: clamp(14px, .17 * var(--h), 21px);
+  justify-content: flex-start;
+  padding-left: 24px;
+}
+.icebank .cardWrap[data-seen] .hostName { display: none; }
+.table .roots .cardWrap[data-seen] > .choiceBadge { max-width: calc(100% - 24px); }

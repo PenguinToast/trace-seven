@@ -28,7 +28,7 @@ export function canRez(g: Match, p: Piece, discount = 0) {
   if (p.marks.noScoreRez === g.serial) return false
   return (
     p.zone === 'installed' &&
-    !p.rezzed &&
+    !p.rezzed && !p.faceup &&
     p.card.type !== 'agenda' &&
     (g.abilitiesOf(p).canRez?.(g, p, discount) ?? true) &&
     minimumRez(g, p, discount) <= g.money('corp', 'rez', p)

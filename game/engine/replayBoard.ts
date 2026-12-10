@@ -65,8 +65,8 @@ const subEffect = shape({
 })
 const faces = list((v, budget) => face(v, budget))
 const abilityLimits = opt(list(shape({ label: text, used: bool }), 8))
-const face: Rule = shape({
-  uid: token, id: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
+const faceShape = shape({
+  uid: token, id: opt(card), seenId: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
   hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
@@ -75,6 +75,8 @@ const face: Rule = shape({
   subs: opt(list(shape({ label: caption, labelMessage: opt(object), broken: bool, fired: bool, subEffect: opt(subEffect) }))),
   selected: legacyControl(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)
+const face: Rule = (v, budget) => faceShape(v, budget) && object(v) &&
+  (v.seenId === undefined || (v.id === undefined && !v.rezzed))
 const player = shape({
   identity: (v, budget) => face(v, budget) && object(v) && card(v.id, budget),
   identityAbility: legacyControl(shape({ caption: text, clickCost: count, creditCost: opt(count), used: opt(bool) })),

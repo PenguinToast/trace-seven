@@ -1,6 +1,6 @@
 import { ruleIndex } from '../engine/ruleIndex.ts'
 import { cards } from '../catalog.ts'
-import type { Piece, Site } from '../engine/api.ts'
+import { Piece, type Site } from '../engine/api.ts'
 import { EncounterRow } from '../engine/encounterSubs.ts'
 import { LiveCascadeRow, Resolution } from '../engine/cascades.ts'
 import { TurnOrder } from '../engine/turnOrder.ts'
@@ -102,10 +102,12 @@ export class PositionLinks {
   loadCards(data: Record<string, SavedCard>) {
     record(data)
     for (const [key, value] of Object.entries(data)) {
-      const { uid, host, ...fields } = card.read(value)
+      const { uid, host, rezzed, faceup, ...fields } = card.read(value)
       expect(key && (uid === undefined ? !key.includes('@') : key.startsWith(uid + '@')), 'piece handle')
       expect(Object.hasOwn(cards, fields.id) && !cards[fields.id].replayOnly, 'card print')
-      this.copies.set(key, { ...fields, uid: uid ?? key, card: cards[fields.id] })
+      // Old setups could store both flags. Rez already made the card public.
+      this.copies.set(key, new Piece({ ...fields, uid: uid ?? key, card: cards[fields.id] },
+        rezzed ? 'rezzed' : faceup ? 'faceup' : 'facedown'))
     }
     for (const [key, value] of Object.entries(data)) {
       const piece = this.copies.get(key)!

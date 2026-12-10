@@ -72,6 +72,28 @@ test('resuming a pre-receipt credit preserves its original attribution until the
   assert.equal(view.resources![0].owner, view.logCount)
 })
 
+test('a saved card with both legacy flags resumes rezzed and turns facedown on derez', () => {
+  const links = new PositionLinks()
+  links.loadCards({ guard: {
+    id: 'konjin', owner: 'corp', zone: 'installed', server: 'hq', installed: 0,
+    rezzed: true, faceup: true, counters: {}, marks: {},
+  } })
+  const guard = links.piece.read('guard')
+  assert.ok(guard.rezzed)
+  assert.equal(guard.faceup, false)
+  assert.throws(() => { guard.faceup = true }, /rezzed/)
+  const previous = guard.snapshot()
+  guard.rezzed = false
+  assert.equal(guard.faceup, false)
+  assert.ok(previous.rezzed)
+  const current = new PositionLinks()
+  current.piece.write(guard)
+  const saved = current.saveCards().guard
+  assert.equal(saved.rezzed, false)
+  assert.equal(saved.faceup, false)
+  assert.deepEqual({ ...guard.marks }, { runnerSeen: 1 })
+})
+
 test('a restored encounter keeps its own declarations and distinguishes earlier installations of the same piece', () => {
   const game = deal(match)
   for (const kind of ['keep', 'keep', 'play', 'credit', 'credit', 'end-turn', 'run', 'rez']) {
@@ -84,7 +106,7 @@ test('a restored encounter keeps its own declarations and distinguishes earlier 
   const ice = run.ice!
   // A lingering effect can retain a card as it was, including the previous
   // installation, even after that card has returned with the same handle.
-  run.persistent = [{ ...ice, marks: {} }]
+  run.persistent = [ice.snapshot({ marks: {} })]
   // Turn declarations are encoded before the run's lingering snapshot.
   // Both declarations must still belong to the earlier installation.
   game.turnChoices = (['scoreLock', 'scoreRezLock'] as const).map(rule => ({

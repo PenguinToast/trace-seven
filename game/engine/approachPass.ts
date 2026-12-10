@@ -32,7 +32,8 @@ function afterRez(g: Match, r: Run, ice: Piece, option: Option) {
   const d = g.abilitiesOf(ice), cost = option.creditCost
   if (ice.card.unique || d.rez || d.payRez || d.additionalRezCost || d.rezMarkPrefix || d.recurring || g.heistEffects ||
       cost == null || cost > g.corp.credits || (cost && g.money('corp', 'rez', ice) !== g.corp.credits)) return
-  const up = { ...ice, rezzed: true }
+  const up = ice.snapshot()
+  up.rezzed = true
   // Subtype and strength modifiers compare hosts by reference, including
   // GameDragon Pro on a breaker that is itself hosted on the ice.
   const copies = new Map<Piece, Piece>([[ice, up]])
@@ -42,7 +43,7 @@ function afterRez(g: Match, r: Run, ice: Piece, option: Option) {
     if (!p.host) return p
     const host = rehost(p.host)
     if (host === p.host) return p
-    const copy = { ...p, host }
+    const copy = p.snapshot({ host })
     copies.set(p, copy)
     return copy
   }

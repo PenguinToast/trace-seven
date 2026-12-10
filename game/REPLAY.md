@@ -179,6 +179,10 @@ To compare outcomes through subsequent decisions, set `REFERENCE_GAME` to a trus
 
 CI opens [frozen synthetic saves](tests/recovery/positions.br) using the candidate reader and compares subsequent play with [reviewed outcomes](tests/recovery/cases.json). The [coverage inventory](tests/recovery/coverage.json) records the strongest evidence for each decision, printed ability and persistable mechanic. The [test](tests/server/frozenPositions.test.ts) rejects unreviewed coverage changes. Isolated AI analysis cannot enter a save.
 
+The live piece has one orientation. The save format still carries two booleans for older readers. If both are true, recovery starts the card rezzed, so it turns facedown on derez. The Runner’s memory belongs to the installation and appears only on that seat’s hidden server cards as `seenId`. Each replay step uses the information recorded at that step. Older recordings without this field have no Seen badge.
+
+The orientation and Seen changes affected 330 of the 580 frozen examples. Of those, 318 stored both booleans on at least one piece. Reinstating the old flags on those pieces and omitting the new memory mark reproduced the previous checksums. Only the expected checksums changed. The input positions and coverage remain intact.
+
 | Level | What the test exercises |
 | --- | --- |
 | History | Every recorded prefix of an opening and its deltas. Scenarios cover Konjin, Winchester, Humanoid Resources, Týr, Tributary, Self-modifying Code and Warehouse. |

@@ -241,6 +241,9 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     setGrip(undefined)
     if (pending && pending !== decisionId) setPending(undefined)
     setReplace(undefined)
+    // A selected card's inspector belongs to this view. Don't reopen it
+    // on the next prompt's focus after a move or a replay seek.
+    if (selected && popup === 'detail') open('')
     cancel()
     inspect(undefined)
   }

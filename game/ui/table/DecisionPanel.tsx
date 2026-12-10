@@ -14,7 +14,7 @@ import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
 import { ambushAsset, board, isCardPick, panelActions, targetSite } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
-import { cardStats } from '../cards/cardStats.ts'
+import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
 import { TokenSummary } from '../cards/CardTokens.tsx'
 import { AbilityLimitDetails, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { HostButton, hostedStatus } from './HostedCards.tsx'
@@ -159,6 +159,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     : undefined
   const liveSubs = encountered?.subs?.filter((s) => !s.broken && !s.fired).length
   const reading = guide?.back ? undefined : instruction?.reading
+  const print = focus && readingFace(focus)
   const access = v.phase === 'access' && !chosen && !!focus?.id && focus.uid === v.focus?.uid
   const reveal = useAccessScan(snap, controls.board.timeline, access)
   const cascadeFocus = cascade && focus?.uid === cascade.ice.uid && !access
@@ -428,15 +429,16 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
-            ) : !cascadeFocus && (
-              <button className="bare focusCard" data-preview={faceArt(focus)} data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
-                {faceArt(focus) && <img key={focus.id} src={faceArt(focus)} alt="" />}
+            ) : !cascadeFocus && print && (
+              <button className="bare focusCard" data-preview={faceArt(print)} data-seen={seenStatus(focus, language)}
+                data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
+                {faceArt(print) && <img key={print.id} src={faceArt(print)} alt="" />}
                 <div>
                   {inspectingSeat && <span className="focusPlayer">
                     {inspectingSeat.name !== inspectingSeat.role && inspectingSeat.role + ' · '}
                     <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + t(inspectingSeat.presence)}
                   </span>}
-                  <h3>{title(focus)}</h3>
+                  <h3>{title(print)}</h3>
                   <small>{t('View full card')} <Glyph name="launch" /></small>
                 </div>
               </button>
@@ -633,9 +635,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           ? <details className="traceSubs"><summary>{t('Subroutines')}</summary>{resolution}</details>
           : resolution)}
         {(picker || access) && coach}
-        {chosen && !advice && (!guide || guide.back) && (!chosen.id || spec(chosen)?.text) && (
+        {chosen && print && !advice && (!guide || guide.back) && (!print.id || spec(print)?.text) && (
           <div className="rulesText printedRules">
-            {chosen.id ? <PrintedRules id={chosen.id} face={chosen.face} rules={spec(chosen)!.text} /> : t('Facedown')}
+            {print.id ? <PrintedRules id={print.id} face={print.face} rules={spec(print)!.text} /> : t('Facedown')}
           </div>
         )}
       </div>

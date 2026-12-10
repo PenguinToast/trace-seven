@@ -13,6 +13,11 @@ export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> =
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  Seen: ['Vista', 'Gesehen', 'Vista', 'Vue', 'Vista', '既知', '확인됨', 'Znana', 'Vista', 'Известна', '已见', '已見'],
+  'Previously seen': [
+    'Vista anteriorment', 'Zuvor gesehen', 'Vista anteriormente', 'Déjà vue', 'Già vista', '確認済み',
+    '이전에 확인함', 'Wcześniej widziana', 'Vista anteriormente', 'Уже видели', '之前见过', '先前看過',
+  ],
   'Choose from {0}': [
     'Tria entre {0}', 'Aus {0} wählen', 'Elige entre {0}', 'Choisir parmi {0}', 'Scegli tra {0}',
     '{0}件から選ぶ', '{0}개 중 선택', 'Wybierz spośród {0}', 'Escolha entre {0}', 'Выбрать из {0}',

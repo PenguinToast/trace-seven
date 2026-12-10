@@ -6,7 +6,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { stableJSON } from '../stableJSON.ts'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
 import { activePrint, cards, type Deck } from '../catalog.ts'
-import { registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
+import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
@@ -22,7 +22,6 @@ import type {
   PendingTiming,
   FundingOptions,
   ModifierObserver,
-  Piece,
   PickDetails,
   Question,
   MoveContext,
@@ -344,18 +343,16 @@ export class Match implements Game {
   }
   private makePiece(id: string, owner: Side, zone = 'deck'): Piece {
     if (!registry[id]) throw Error('Unsupported card: ' + id)
-    return {
+    return new Piece({
       id,
       card: cards[id],
       uid: this.uid(),
       owner,
       zone,
-      rezzed: false,
-      faceup: false,
       counters: bag(),
       marks: bag(),
       installed: -1,
-    }
+    }, zone === 'scored' ? 'faceup' : 'facedown')
   }
   private player(deck: Deck, scoredAgenda?: string): PlayerState {
     const piece = (id: string, zone = 'deck') => this.makePiece(id, deck.side, zone)
@@ -368,7 +365,7 @@ export class Match implements Game {
       discard: [],
       // The scenario grants this agenda outside the shuffled list. Its
       // static effects apply, but no score event or on-score draw occurs.
-      scored: scoredAgenda ? [{ ...piece(scoredAgenda, 'scored'), faceup: true }] : [],
+      scored: scoredAgenda ? [piece(scoredAgenda, 'scored')] : [],
       other: [],
       credits: 5,
       clicks: 0,
@@ -421,6 +418,7 @@ export class Match implements Game {
     if (!pieces.length) return
     this.disclose()
     this.transcript.reveal(side, pieces, this.resources.publicOrigin(), options)
+    if (!options?.hideOrigin) for (const p of pieces) p.rememberInstalled()
     if (!options?.hideOrigin && pieces.every(p => p.owner === 'runner' && p.zone === 'deck') &&
         this.stackInfo.revealed !== pieces[0].id)
       this.stackInfo = { changes: this.stackInfo.changes + 1, revealed: pieces[0].id }
@@ -993,10 +991,10 @@ export class Match implements Game {
     if (this.current && context !== 'draw' && context !== 'trash' && context !== 'shuffle')
       this.transcript.moved(p, zone, uid, this.resources.publicOrigin(), context)
     p.uid = uid
-    p.faceup = faceup
     p.zone = zone
-    this.heist?.moved(p)
     p.rezzed = false
+    p.faceup = faceup
+    this.heist?.moved(p)
     p.host = undefined
     // CR 1.13.13 preserves hosted counters between score areas.
     if (origin !== 'scored' || zone !== 'scored') p.counters = bag()
@@ -1077,7 +1075,7 @@ export class Match implements Game {
     const receipts: Occurrence[] = [],
       retained: Piece[] = []
     const active = this.activeCards()
-    const targets = [...affected].map((p) => ({ p, before: { ...p }, d: this.abilitiesOf(p) }))
+    const targets = [...affected].map((p) => ({ p, before: p.snapshot(), d: this.abilitiesOf(p) }))
     for (const { p, before, d } of targets) {
       const who = direct.get(p) ?? 'game'
       const prior = p.zone
@@ -1408,6 +1406,9 @@ export class Match implements Game {
   install(p: Piece, server?: string, discount = 0, position?: number): Flow {
     return install(this, p, server, discount, position)
   }
+  installRevealed(p: Piece, server?: string, discount = 0): Flow {
+    return install(this, p, server, discount, undefined, 'revealed')
+  }
   swapCorpCard(old: Piece, next: Piece, from?: 'hq'): Flow {
     return swapCorpCard(this, old, next, from)
   }
@@ -1601,7 +1602,7 @@ export class Match implements Game {
       }
       case 'ability': {
         const { g, p, removeAfter } = progress
-        if (p.marks.untilEndOfTurn) g.delayed.push({ ...p })
+        if (p.marks.untilEndOfTurn) g.delayed.push(p.snapshot())
         if (p.zone === 'other' && p.marks.resolving && !sub(p, 'lockdown')) {
           if (removeAfter) g.removeFromGame(p)
           else return yield* Match.playResolution.resolve({ g, p, playing: 'discard' }, g.trashMany([p], 'game'))
@@ -2617,6 +2618,7 @@ export class Match implements Game {
   // Keep access history for both individually resolved and batched cards.
   // An access replaced by hosting the candidate never reaches this point.
   noteAccess(p: Piece, server?: string) {
+    p.rememberInstalled()
     // A standalone access during a run is not part of that breach.
     if (server) this.heist?.accessed(server)
     this.flags.accessed = 1
