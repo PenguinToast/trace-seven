@@ -6,6 +6,7 @@ import { installIce } from '../../ai/corp/icePlacement.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { skip } from '../../ai/shared.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
 
 test('A spare layer can move the last winning steal from HQ to a funded scoring remote', () => {
   const g = fixture()
@@ -31,6 +32,65 @@ test('A spare layer can move the last winning steal from HQ to a funded scoring 
   play(g.install(layer, site, Infinity))
   g.corp.clicks = 1
   assert.equal(choose(11, 0).id, 'project_ingatan')
+})
+
+test('A funded scoring window can beat guarding the agendas together in HQ', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 3
+  g.runner.credits = 6
+  const ice = add(g, 'palisade')
+  add(g, 'offworld_office')
+  add(g, 'offworld_office')
+  function choose(credits: number) {
+    g.corp.credits = credits
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    return decide(g.project('corp'), 'hard', {}, { unity: 1 }).action
+  }
+  // Three to rez, one advance today and three next turn.
+  assert.equal(choose(6).server, 'hq')
+  assert.equal(choose(7).server, 'new')
+  play(g.install(ice, 'new', Infinity))
+  g.corp.clicks = 2
+  assert.equal(choose(7).server, ice.server)
+  assert.equal(choose(7).id, 'offworld_office')
+})
+
+test('Use the Petty Cash in Archives first to preserve all three clicks for the remote', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 3
+  g.corp.credits = 7
+  add(g, 'palisade')
+  add(g, 'offworld_office')
+  add(g, 'petty_cash')
+  const refund = add(g, 'petty_cash', 'discard')
+  const pilot = hardPilot(g, 'corp', { unity: 1 })
+  const pick = () => {
+    const options = [...g['basics']('corp')]
+    return options[pilot({ phase: 'action', side: 'corp', options })]
+  }
+  const first = pick()
+  assert.equal(first.card, refund.uid)
+  play(first.exec!(), pilot)
+  assert.equal(g.corp.clicks, 3)
+  assert.equal(g.corp.credits, 9)
+  assert.equal(pick().server, 'new')
+})
+
+test('A deck with scarce ice prepares a remote before the turn it must install and advance twice', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 1
+  g.corp.credits = 15
+  rez(g, 'palisade', 'hq')
+  rez(g, 'palisade', 'rd')
+  add(g, 'palisade')
+  add(g, 'melies_city_luxury_line')
+  g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+  const v = g.project('corp')
+  v.decklist = { palisade: 3, melies_city_luxury_line: 3, nico_campaign: 3, regolith_mining_license: 3, hedge_fund: 3 }
+  assert.equal(decide(v, 'hard', {}, { unity: 1 }).action.server, 'new')
 })
 
 test('A new outer layer must leave enough money to improve the whole route', () => {

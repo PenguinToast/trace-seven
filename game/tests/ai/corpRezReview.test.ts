@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
-import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
 
 function firstAction(m: ReturnType<typeof fixture>, credits: number, listed: string) {
@@ -54,6 +54,43 @@ test('Hard reserves the visible rez surcharge before committing to install and a
     // One advance this turn leaves three credits to rez Palisade.
     const action = firstAction(m, 4, 'fransofia_ward')
     assert.equal(action.card === agenda.uid && action.server === ice.server, !ward)
+  }
+})
+
+test('A diversion can cost the Corp its next score even after the remote ice is paid for', () => {
+  const m = fixture()
+  const site = rez(m, 'palisade', 'new').server
+  put(m, 'melies_city_luxury_line', site).counters.advancement = 2
+  const ice = put(m, 'scatter_field', 'hq')
+  add(m, 'send_a_message')
+  m.corp.credits = 3
+  run(m, ice)
+  function defends() {
+    const options = m['paid']('corp', 'approach-ice', true, false)
+    const v = decisionView(m, { side: 'corp', phase: 'approach-ice', options })
+    v.actions.push({ kind: 'continue', key: 'pass', label: 'Leave unrezzed' })
+    return choose(v, 'hard', {}, { sure_gamble: 8 }) !== 'pass'
+  }
+  assert.ok(!defends())
+  m.runner.extraPoints = m.goal - 3
+  m.check()
+  assert.ok(defends())
+  m.runner.extraPoints = 0
+  m.check()
+  rez(m, 'nico_campaign', 'new')
+  m.corp.credits = 3
+  assert.ok(defends())
+})
+
+test('A dormant asset can give up its ice for a score, but a working engine keeps its server', () => {
+  for (const active of [false, true]) {
+    const m = fixture()
+    const site = rez(m, 'palisade', 'new').server
+    if (active) rez(m, 'wage_workers', site)
+    else put(m, 'wage_workers', site)
+    const agenda = add(m, 'offworld_office')
+    const a = firstAction(m, 10, 'unity')
+    assert.equal(a.server === site && a.card === agenda.uid, !active)
   }
 })
 

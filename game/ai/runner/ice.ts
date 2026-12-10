@@ -1,8 +1,34 @@
 import { cards } from '../../catalog.ts'
-import { advanceable, icePreview } from '../../registry.ts'
+import { advanceable, cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { classes, iceFee, planBreak, supports } from '../encounters.ts'
+import { classes, iceFee, iceStrength, openIce, planBreak, supports } from '../encounters.ts'
+import { counters, spec, threat } from '../shared.ts'
+
+function canBypass(x: Context, tool: Face, ice: Face, s: Server) {
+  const rule = cardHints[tool.id!]?.bypassIce
+  return !!rule && !tool.suppressed && !tool.facedown &&
+    (threat(x.v) >= rule.removeAtThreat || (counters(tool, 'power') > 0 &&
+      !tool.turnLimits?.[0]?.used && iceStrength(x.v, ice, s) <= rule.powerLimit))
+}
+
+export function opensRoute(x: Context, ice: Face, s: Server) {
+  if (!x.opponent?.list || !x.v.rig.some(t => canBypass(x, t, ice, s))) return false
+  // Bypassing a bioroid leaves it rezzed. LEO can still sacrifice it.
+  const id = x.v.corp.identity
+  const stop = !id.suppressed && !id.turnLimits?.[0]?.used && cardHints[id.id!]?.trashToStop
+  return !stop || ![...s.root, ...s.ice].some(f => f.rezzed && spec(f)?.subtypes.includes(stop))
+}
+
+export function saveBypass(x: Context, tool: Face) {
+  const { run, runner } = x.v
+  const ice = x.face(run?.ice), s = x.server(run?.server)
+  const bank = runner.credits + (run?.credits ?? 0)
+  if (!ice || !s || planBreak(x, ice, s, x.m.runCard).cost > bank) return false
+  return s.ice.slice(0, s.ice.indexOf(ice)).some(t =>
+    t.rezzed && canBypass(x, tool, t, s) &&
+    planBreak(x, t, s, x.m.runCard).cost > bank && !openIce(x, t, s, runner.clicks, bank))
+}
 
 // Estimate how often a facedown layer could be rezzed against a gap in
 // this rig. With a candidate breaker, count only gaps it would cover.

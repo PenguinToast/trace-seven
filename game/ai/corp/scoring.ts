@@ -7,6 +7,7 @@ import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defen
 import { centralDanger } from './centralAccess.ts'
 import { centralRace, forceContest, installDanger, winningContest } from './contest.ts'
 import { extraAdvance } from './mirrormorph.ts'
+import { unsafeArcology } from './drawCount.ts'
 import { archivePrize } from './regenesis.ts'
 import { immediateIncome } from './turnAssets.ts'
 
@@ -32,7 +33,7 @@ export function deferredScore(x: Context, f: Face) {
 }
 function scoringBlocked(x: Context, f: Face, install: boolean) {
   return (
-    x.m.cannotScore || deferredScore(x, f) ||
+    x.m.cannotScore || deferredScore(x, f) || unsafeArcology(x, f) ||
     (f.id === 'vulnerability_audit' && (install || f.installedThisTurn)) ||
     (cardHints[f.id!]?.scoreTrashInstalled && onBoard(x) < (install ? 1 : 2))
   )
@@ -244,11 +245,25 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   const cost = optionalCost(a, location, installed, f) -
     (a.kind === 'rez' && f ? immediateIncome(x, f) : 0)
   if (cost > 0 && money - cost < fullBudget) return skip
-  if (x.opponent?.list && a.kind === 'rez' && cost > 0 && x.v.active === 'corp' && x.v.phase === 'start-window') {
+  if (x.opponent?.list && a.kind === 'rez' && cost > 0) {
+    let start = x
+    if (x.v.active === 'runner' && x.v.phase === 'approach-ice') {
+      // The Runner can bait a rez after the remote already stopped them.
+      // Let a low-risk breach go if paying would expose the agenda for
+      // a second turn. Don't assume a redirect will hit the approached pile.
+      const target = x.server(x.v.run?.server)
+      const source = x.v.runSource?.id
+      const wins = c.points + scoringPoints(x, installed) >= c.goal
+      if (!wins && r.clicks && c.deck > 2 * (c.goal - c.points)) return
+      if (!target || target.id === location.id || source === 'baker' ||
+          cardHints[source ?? '']?.alternateAccess || (x.strategy.breach(target)?.win ?? 1) >= 0.1) return
+      start = { ...x, v: { ...x.v, active: 'corp', phase: 'start-window', corp: { ...c, clicks: 3 } } }
+    } else if (x.v.active !== 'corp' || x.v.phase !== 'start-window') return
     // Compare both banks after pending income. Even an uniced agenda
     // has a budget when all three clicks are needed for advancement.
-    const cash = x.roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(x, t) : 0), money)
-    const scores = (credits: number) => canScoreByAdvancing({ ...x, v: { ...x.v, corp: { ...c, credits } } }, installed)
+    const cash = x.roots.reduce((n, t) => n + (t.rezzed && !t.suppressed ? immediateIncome(start, t) : 0), money)
+    const scores = (credits: number) => canScoreByAdvancing({ ...start,
+      v: { ...start.v, corp: { ...start.v.corp, credits } } }, installed)
     if (scores(cash) && !scores(cash - cost)) return skip
   }
 }
@@ -381,10 +396,31 @@ function saferScore(x: Context, f: Face, points: number, credits: number) {
   return 0.1 * (centralDanger(x) - centralDanger({ ...x, v: { ...x.v, corp } }))
 }
 
+// A two-turn score uses one mandatory draw. Starting another usually
+// takes two more. Leave one draw for a delay. Use printed points so
+// two scores don't count the same Kingmaking or Regenesis bonus twice.
+function lastScoringWindow(x: Context, f: Face) {
+  const c = x.v.corp
+  const need = c.goal - c.points
+  // Save Arcology's compulsory draw for the score that ends the game.
+  if (c.deck <= 2 || c.deck > 2 * need || f.id === 'midnight_3_arcology') return false
+  const value = (t: Face) => spec(t).points ?? 0
+  const points = c.hand.filter(isAgenda).map(value).sort((a, b) => b - a)
+  let total = 0
+  for (let i = 0; i < points.length; i++) {
+    total += points[i]
+    // The chosen card must fit in a shortest sequence from HQ.
+    if (total >= need)
+      return c.deck <= 2 * (i + 1) && total - points[i] + value(f) >= need
+  }
+  return false
+}
+
 export function agendaRoom(x: Context, s: Server, f: Face) {
   const { corp: c, runner: r } = x.v
   const needed = left(f)
   const line = findScoringLine(x, s, f, true)
+  if (!line && unsafeArcology(x, f, 1)) return skip
   if (line) {
     const points = scoringPoints(x, f)
     const budget = c.credits - line.cost - Math.max(0, needed - line.amount)
@@ -441,9 +477,10 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   const contest = x.strategy.aggressiveRace && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x) &&
     (r.credits <= guard.tax + 3 || c.hand.filter(isAgenda).length >= 3)
   const loses = !!x.opponent?.list && r.points + stealValue(f.id!) >= r.goal && winningContest(x, s, f, guard, reserve)
+  const deadline = compare && !spareClicks && lastScoringWindow(x, f)
   // The economic payoff from forcing a run disappears on a winning
   // steal. Wait for another layer while we can still afford to wait.
-  if (loses && c.deck > 2) return skip
+  if (loses && c.deck > 2 && !deadline) return skip
   const narrow = !guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest
   const press = narrow && !relieveHQ(x, f, guard.tax, reserve, now)
   if (x.hard && !c.credits && now) return skip
@@ -460,7 +497,7 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     const bank = reserve - guard.paid + spare
     const refund = !now && !counters(f) && bank > 0 && later > 0 ? incomeOnAdvance(x) : 0
     if (bank + refund < nextActions) {
-      if (narrow) return skip
+      if (narrow || (deadline && loses)) return skip
       // Passing twice gives the Runner another attack. Wait for income
       // unless holding the agenda in HQ is itself dangerous.
       if (x.opponent?.list && x.v.phase === 'action' && !split && !contest &&
@@ -476,13 +513,19 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     // same turn. Account for the next advance and the thinner hand.
     // When the deck is nearly gone, the Corp still has to race.
     const relief = compare ? centralDanger(x) - installDanger(x, s, f, reserve, now) : 0
-    if (c.deck > 2 && relief <= -0.2) return skip
-    if (!press && !loses) score += relief
-    if (press) {
+    const unsafe = loses || relief <= -0.2
+    if (press && !unsafe) {
       const points = scoringPoints(x, f) + (f.id === 'regenesis' ? archivePrize(x) : 0)
       const race = centralRace(x, s, f, guard, reserve, points, relief)
       if (race) return race
     }
+    // Keep safer scores and useful defenses ahead of this fallback.
+    // Even at the deadline, require a funded score next turn.
+    if (deadline && (unsafe || press) && bank + refund >= nextActions)
+      return plan(6 + Math.min(12, guard.tax) * 0.13 + scoringPoints(x, f) * 0.6 - Number(loses),
+        'Start scoring the agendas in HQ before mandatory draws empty R&D.')
+    if (c.deck > 2 && relief <= -0.2) return skip
+    if (!press && !loses) score += relief
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45
     if (c.points + (spec(f)?.points ?? 0) >= c.goal) score += 1.4
     // When the last draws force a race, prefer a score that wins for

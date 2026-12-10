@@ -10,6 +10,7 @@ import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
 import { basicPurge } from './purge.ts'
+import { spendsLastTurns, unsafeArcology, unsafeOperation } from './drawCount.ts'
 import { exposesTop, moveTopAgenda, winningDraw } from './research.ts'
 import { centralExposure } from './centralAccess.ts'
 import { afterArchives } from './contest.ts'
@@ -93,9 +94,11 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
         if (move) return move
       }
       if (setupDamage(x, 'draw')) return plan(12, 'Find a damage operation while the Runner is tagged.')
+      if (spendsLastTurns(x, 1)) return skip
       return draw(x, position, reserve)
     }
     case 'score':
+      if (f && unsafeArcology(x, f)) return skip
       return plan(40, 'This agenda is ready. Scoring it costs no click.')
     case 'advance':
       return f ? advance(x, f) : skip
@@ -137,6 +140,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
     }
     case 'play': {
       if (!f?.id) return skip
+      if (!a.server && unsafeOperation(x, f.id)) return skip
       if (!a.server) return advancedInstallPlay(x, a, f) ?? playOperation(x, f, installed)
       const site = x.server(a.server) ?? defaultServer
       const cover = coverDeferredScore(x, site, f)

@@ -249,6 +249,8 @@ export function playOperation(x: Context, f: Face, installed?: Face): Plan {
         'Cycle cards and return extra agendas to R&D.',
       )
     case 'petty_cash':
+      if (x.opponent?.list && c.discard.includes(f))
+        return plan(15, 'Take the credits from Archives while the operation still refunds the click.')
       return plan(9, economy)
     case 'nanomanagement':
     case 'big_deal':

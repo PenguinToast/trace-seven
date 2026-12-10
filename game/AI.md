@@ -44,6 +44,16 @@ Before moving an agenda from HQ, the Corp checks how much risk the remaining han
 
 See the [HQ and R&D review](bench/worlds2026/central-losses.md) and its [follow-up on split runs](bench/worlds2026/split-runs.md) for restored positions, comparisons and limits.
 
+### Scoring before R&D runs out
+
+The [Hard Corp](ai/corp/icePlacement.ts) can use a gap in the current rig to defend a remote and install an agenda this turn. It reserves credits for the rez and the score, and checks how easily the Runner’s deck could answer the ice. An asset deck with little ice can set up a scoring remote a turn early once both centrals have ice. A dormant asset can give up its server for a funded score.
+
+The Corp [compares the remaining draws with the number of scores it needs](ai/corp/scoring.ts). When the agendas in HQ could win but time is short, it can attempt a contested score. It can decline a rez on another server to retain the credits for advancement. It [budgets compulsory draws](ai/corp/drawCount.ts) from operations and score effects, including the exception when the agenda itself wins before its draw resolves.
+
+The [Hard Runner](ai/runner/closing.ts) estimates how many unidentified cards could yield the winning points. It leaves space for agendas in other hidden zones, uses remembered cards separately and budgets for steal costs. A crowded HQ can justify gaining credits or moving ice before the run. The Runner can also reserve a [limited bypass](ai/runner/ice.ts) for a deeper layer it cannot break.
+
+See the [endgame comparison](bench/worlds2026/endgames.md) for the effects of changing each seat separately and examples where the pilots still stall.
+
 ### Revealed cards and planning the turn
 
 Each Hard Skirmish pilot [remembers](ai/revealed.ts) up to eight positions at the top of R&D and distinct cards seen in the opposing hand. It reads its own private looks, numbered access choices and public movements. A filtered look can leave gaps. Drawing a known top card moves that information to HQ. Shuffles, ambiguous movements and missing history invalidate the affected knowledge. A rewind restores the observation cursor and the cards together. An opponent’s starting list supplies possible cards and copy counts, never their locations.
