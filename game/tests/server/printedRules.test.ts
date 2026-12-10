@@ -140,7 +140,7 @@ test('resuming an older puzzle hides a derezzed upgrade in an open access choice
   const match = { ...table, puzzle, seats: {
     corp: { ...table.seats.corp, deck: corp }, runner: { ...table.seats.runner, deck: runner },
   } }
-  const game = deal(match)
+  const game = deal(match, findPuzzle(puzzle))
   const upgrade = game.installed('corp').find(p => p.id === 'manegarm_skunkworks')!
   upgrade.rezzed = false
   delete upgrade.marks.runnerSeen

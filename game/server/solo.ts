@@ -7,7 +7,6 @@ import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, levels, rival, sides } from '../protocol.ts'
-import { findPuzzle } from '../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
 import { course, lessonFor } from '../story/course.ts'
@@ -33,7 +32,7 @@ function seatsFor(side: Side, player: Seat, bot: Seat) {
 // Puzzle decks describe a position and need not be legal constructed lists.
 // Only server-owned cards and settings may enter this branch.
 async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: unknown) {
-  const puzzle = identifier(id) && findPuzzle(id)
+  const puzzle = identifier(id) && await store.getPuzzle(id)
   check(puzzle, 'Unknown puzzle')
   const existing = await store.puzzleAttempt(player.owner, puzzle.id)
   if (existing) return { value: existing }
@@ -43,7 +42,7 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: u
   const bot = { owner: 'AI', ready: true, name: difficulty[2], deck: decks[rival(puzzle.side)] }
   const match = await store.create(seatsFor(puzzle.side, player, bot), puzzle.title, {
     puzzle: puzzle.id, seed: puzzleSeed(puzzle), level: 2,
-  })
+  }, puzzle)
   return { match, value: match.id }
 }
 

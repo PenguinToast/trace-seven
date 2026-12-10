@@ -303,7 +303,7 @@ export class Match implements Game {
       if (spec.heist.job === 'hq' && spec.heist.payload === 'publish') this.corp.badPub = 1
     }
     const setup = spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n)))
-    this.program = this.match(setup, puzzle && 'position' in puzzle ? puzzle : undefined)
+    this.program = this.match(setup, puzzle)
     this.next()
     this.program = undefined
     this.transcript.endStep()
@@ -660,7 +660,7 @@ export class Match implements Game {
     )
   }
   finish(winner: Side, condition: WinCondition, detail?: L.Message): never {
-    if (winner === this.objective?.position.side && !this.objective.accepts(condition)) {
+    if (winner === this.objective?.side && !this.objective.accepts(condition)) {
       winner = other(winner)
       condition = 'wrongGoal'
       detail = undefined
@@ -1140,7 +1140,7 @@ export class Match implements Game {
     if (sabotaged) this.transcript.sabotage(sabotaged, this.resources.publicOrigin())
     if (mode === 'damage') receipts.push({ event: 'damage' })
     // Count only direct trashes, once the entire simultaneous batch has moved.
-    if (this.objective?.trashed(direct)) this.finish(this.objective.position.side, 'puzzleSolved')
+    if (this.objective?.trashed(direct)) this.finish(this.objective.side, 'puzzleSolved')
     this.check()
     // Both instructions trash cards, but only a trash instruction can
     // interrupt the source's trash cost. Keep the cause on the window.
@@ -2209,11 +2209,10 @@ export class Match implements Game {
     state.timing === 'mandatory-draw' ? child.draw :
     child.event === state.timing)
 
-  private *match(setup?: MissionSetup, analysis?: AnalysisPosition): Flow {
-    const position = analysis?.position ?? this.objective?.position
-    if (!position) return yield* this.opening(setup)
-    this.installs.lastRemote = placePuzzle(this, position)
-    analysis?.restore(this)
+  private *match(setup?: MissionSetup, puzzle?: Puzzle | AnalysisPosition): Flow {
+    if (!puzzle) return yield* this.opening(setup)
+    this.installs.lastRemote = placePuzzle(this, 'position' in puzzle ? puzzle.position : puzzle)
+    if ('position' in puzzle) puzzle.restore(this)
     this.check()
     return yield* this.startActions()
   }
@@ -2479,7 +2478,7 @@ export class Match implements Game {
   }
 
   private *changeSides(side: Side): Flow {
-    if (this.objective) this.finish(other(side), 'turnEnded')
+    if (this.objective?.expires(side, this.turn)) this.finish(other(side), 'turnEnded')
     if (isolatedSeat(this)) return
     this.active = other(side)
     return yield* this.startTurn()
@@ -2974,6 +2973,7 @@ export class Match implements Game {
       ...(cascades ? { cascades } : {}),
       ...(flatline ? { flatline } : {}),
       ...(this.mission ? { mission: this.mission.view(this) } : {}),
+      ...(this.objective?.side === viewer && this.objective.progress !== undefined && { puzzleCount: this.objective.progress }),
       ...(this.heist ? { heist: this.heist.view(this, viewer === 'runner' || viewer === 'omni') } : {}),
       ...(this.agendaWin ? { agendaWin: { ...this.agendaWin } } : {}),
       ...(this.failedDraw ? { failedDraw: this.failedDraw } : {}),

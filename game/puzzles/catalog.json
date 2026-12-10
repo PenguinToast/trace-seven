@@ -1,0 +1,3693 @@
+[
+  {
+    "id": "cover-charge",
+    "title": "Cover Charge",
+    "side": "runner",
+    "difficulty": 1,
+    "art": "manegarm_skunkworks",
+    "goal": "Steal Offworld Office from Server 1.",
+    "intel": "Manegarm Skunkworks is guarding the agenda. All three central servers are open.",
+    "hints": [
+      "You have to pay Manegarm before the run can succeed.",
+      "Clean Getaway pays out on a successful run, even if there’s nothing to steal there."
+    ],
+    "insight": "An empty server can still pay. The successful run earns Clean Getaway’s credits before you have to pay Manegarm at the remote.",
+    "solution": [
+      "Play Clean Getaway on Archives for 6 credits.",
+      "Run Server 1, pay 5 credits to pass Manegarm and steal Offworld Office."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "offworld_office",
+      "server": "remote1"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "hand": [
+        "hedge_fund"
+      ],
+      "deck": [
+        "palisade"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 3,
+      "hand": [
+        "clean_getaway"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "offworld_office",
+          {
+            "id": "manegarm_skunkworks",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play Clean Getaway · 3₡",
+      "Archives",
+      "Approach Archives",
+      "Run Server 1",
+      "Approach Server 1",
+      "Pay 5 credits",
+      "Server 1 · root 1",
+      "Steal Offworld Office"
+    ]
+  },
+  {
+    "id": "change-of-address",
+    "title": "Change of Address",
+    "side": "runner",
+    "difficulty": 1,
+    "art": "tao_salonga_telepresence_magician",
+    "goal": "Steal both agendas.",
+    "intel": "The only card in HQ is Project Ingatan. Offworld Office is in Server 1. Unity is your only breaker.",
+    "hints": [
+      "What changes on the board when Tāo steals the first agenda?",
+      "Unity can break Flyswatter for 1 credit. You have enough to break it twice."
+    ],
+    "insight": "Tāo can move ice that’s impossible to break to a server you’ve already looted. One decoder can open both servers.",
+    "solution": [
+      "Run HQ, break Flyswatter with Unity and steal Project Ingatan.",
+      "Use Tāo to swap Flyswatter and Palisade.",
+      "Run Server 1, break Flyswatter again and steal Offworld Office."
+    ],
+    "target": {
+      "kind": "steal",
+      "count": 2
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "hand": [
+        "project_ingatan"
+      ],
+      "deck": [
+        "hedge_fund"
+      ]
+    },
+    "runner": {
+      "identity": "tao_salonga_telepresence_magician",
+      "credits": 2
+    },
+    "rig": [
+      "unity"
+    ],
+    "servers": [
+      {
+        "id": "hq",
+        "ice": [
+          "flyswatter"
+        ]
+      },
+      {
+        "id": "remote1",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          "offworld_office"
+        ]
+      }
+    ],
+    "moves": [
+      "Run HQ",
+      "Fully break Flyswatter · 1₡",
+      "Approach HQ",
+      "Steal Project Ingatan",
+      "Flyswatter",
+      "Run Server 1",
+      "Fully break Flyswatter · 1₡",
+      "Approach Server 1",
+      "Steal Offworld Office"
+    ]
+  },
+  {
+    "id": "pocket-change",
+    "title": "Pocket Change",
+    "side": "corp",
+    "difficulty": 1,
+    "art": "project_ingatan",
+    "goal": "Install and score Project Ingatan.",
+    "intel": "You have all three clicks. HQ and Archives each hold a copy of Petty Cash. Only ice remains in R&D.",
+    "hints": [
+      "Installing Ingatan and advancing it three times takes four clicks. Can you earn money without losing a click?",
+      "Open Archives before taking your first action. Read the last line of Petty Cash."
+    ],
+    "insight": "The same operation is worth an extra click in Archives. Petty Cash pays for Nanomanagement without using up a click you need to score.",
+    "solution": [
+      "Play Petty Cash from Archives first. It refunds your click and leaves you with 7 credits.",
+      "Play Nanomanagement and install Project Ingatan.",
+      "Advance it three times and score."
+    ],
+    "target": {
+      "kind": "score",
+      "card": "project_ingatan"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 5,
+      "hand": [
+        "petty_cash",
+        "nanomanagement",
+        "project_ingatan"
+      ],
+      "discard": [
+        "petty_cash"
+      ],
+      "scored": [
+        "send_a_message",
+        "architect_deployment_test"
+      ],
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 5,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "moves": [
+      "Play Petty Cash from Archives · 3₡",
+      "Play Nanomanagement · 4₡",
+      "Install Project Ingatan → New remote · 0₡",
+      "Advance Project Ingatan · 1₡",
+      "Advance Project Ingatan · 1₡",
+      "Advance Project Ingatan · 1₡",
+      "Score Project Ingatan"
+    ]
+  },
+  {
+    "id": "fresh-coat",
+    "title": "Fresh Coat",
+    "side": "runner",
+    "difficulty": 1,
+    "art": "gauss",
+    "goal": "Pass Palisade and steal Offworld Office with 1 credit.",
+    "intel": "Gauss has been in your rig since last turn. Palisade protects the only agenda.",
+    "hints": [
+      "Palisade is strength 4 here. You have enough to break its subroutine if you can match its strength for free.",
+      "Rejig lets you install the very same program you just returned to your grip."
+    ],
+    "insight": "Gauss gets its strength bonus on every install. Picking it up and putting it right back buys three strength for one click.",
+    "solution": [
+      "Play Rejig. Return Gauss to your grip and reinstall it at a discount of 2 credits.",
+      "Run Server 1. Break Palisade for 1 credit with your fresh Gauss and steal Offworld Office."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "offworld_office",
+      "server": "remote1"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "deck": [
+        "hedge_fund"
+      ]
+    },
+    "runner": {
+      "identity": "lat_ethical_freelancer",
+      "credits": 1,
+      "hand": [
+        "rejig",
+        "marjanah"
+      ]
+    },
+    "rig": [
+      "gauss"
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          "offworld_office"
+        ]
+      }
+    ],
+    "moves": [
+      "Play Rejig · 0₡",
+      "Gauss",
+      "Run Server 1",
+      "Fully break Palisade · 1₡",
+      "Approach Server 1",
+      "Steal Offworld Office"
+    ]
+  },
+  {
+    "id": "express-delivery",
+    "title": "Express Delivery",
+    "side": "runner",
+    "difficulty": 1,
+    "art": "project_vacheron",
+    "goal": "Get all 3 points from Project Vacheron this turn.",
+    "intel": "Project Vacheron is on top of R&D, above Hedge Fund and Ping. You have 4 points and both R&D and Archives are open.",
+    "hints": [
+      "Read Project Vacheron before taking it. Those four counters would leave you waiting.",
+      "Stargate lets you decide which card goes to Archives."
+    ],
+    "insight": "Project Vacheron checks where it came from. Taking it out of Archives skips the four-turn wait.",
+    "solution": [
+      "Use Stargate to run R&D. Trash Project Vacheron.",
+      "Run Archives and steal Project Vacheron for the full 3 points."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 0,
+      "deck": [
+        "project_vacheron",
+        "hedge_fund",
+        "ping"
+      ]
+    },
+    "runner": {
+      "identity": "rene_loup_arcemont_party_animal",
+      "credits": 0,
+      "scored": [
+        "offworld_office",
+        "project_ingatan"
+      ]
+    },
+    "rig": [
+      "stargate"
+    ],
+    "moves": [
+      "Run R&D · reveal 3 and trash 1",
+      "Approach R&D",
+      "Project Vacheron",
+      "Run Archives",
+      "Approach Archives",
+      "Steal Project Vacheron"
+    ]
+  },
+  {
+    "id": "paid-overtime",
+    "title": "Paid Overtime",
+    "side": "corp",
+    "difficulty": 1,
+    "art": "wage_workers",
+    "goal": "Score Offworld Office.",
+    "intel": "You have all three clicks. Offworld Office has no advancement counters. Only ice remains in R&D.",
+    "hints": [
+      "The agenda needs four advances. Look for an asset that rewards repetition.",
+      "Wage Workers needs to be rezzed when you finish your third advance."
+    ],
+    "insight": "Rezzing an asset costs no click. Wage Workers gives you a fourth click as soon as you finish the same action three times.",
+    "solution": [
+      "Rez Wage Workers for 2 credits. Save the other 4 credits for advances.",
+      "Advance Offworld Office three times. Spend the extra click on a fourth advance and score."
+    ],
+    "target": {
+      "kind": "score",
+      "card": "offworld_office"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 6,
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 5,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "offworld_office"
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "nico_campaign"
+        ]
+      },
+      {
+        "id": "remote3",
+        "root": [
+          "wage_workers"
+        ]
+      }
+    ],
+    "moves": [
+      "Rez Wage Workers · 2₡",
+      "Advance Offworld Office · 1₡",
+      "Advance Offworld Office · 1₡",
+      "Advance Offworld Office · 1₡",
+      "Advance Offworld Office · 1₡",
+      "Score Offworld Office"
+    ]
+  },
+  {
+    "id": "late-edition",
+    "title": "Late Edition",
+    "side": "corp",
+    "difficulty": 1,
+    "art": "tomorrows_headline",
+    "goal": "Flatline the Runner.",
+    "intel": "The Runner has three cards and no tags. Tithe sits on top of R&D, followed by End of the Line and Whitespace. You have given no tags this turn.",
+    "hints": [
+      "You can afford the operation if you save 3 credits. How can you draw two cards without spending a click?",
+      "Score Tomorrowʼs Headline and take the cards from NBN: Reality Plus."
+    ],
+    "insight": "The first tag also draws the operation that spends it. Four meat damage is enough to flatline a Runner with three cards.",
+    "solution": [
+      "Advance Tomorrowʼs Headline twice and score it to give the Runner a tag.",
+      "Draw two cards with NBN: Reality Plus. Play End of the Line for 3 credits and the tag."
+    ],
+    "target": {
+      "kind": "flatline"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 5,
+      "deck": [
+        "tithe",
+        "end_of_the_line",
+        "whitespace"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 3,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "tomorrows_headline",
+            "counters": {
+              "advancement": 1
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Tomorrowʼs Headline · 1₡",
+      "Advance Tomorrowʼs Headline · 1₡",
+      "Score Tomorrowʼs Headline",
+      "Draw 2 cards",
+      "Play End of the Line · 3₡"
+    ]
+  },
+  {
+    "id": "side-channel",
+    "title": "Side Channel",
+    "side": "runner",
+    "difficulty": 1,
+    "art": "pinhole_threading",
+    "goal": "Trash Djupstad Grid in Server 1.",
+    "intel": "You have one click, no breaker and 1 credit. The upgrade costs 4 credits to trash. All three centrals are open.",
+    "hints": [
+      "The server you run and the server you access can be different.",
+      "Spend your last credit on the run. Carnivore can pay for the trash with cards instead."
+    ],
+    "insight": "Pinhole Threading reaches past the ice. Carnivore works on that access just as it would on a direct run.",
+    "solution": [
+      "Play Pinhole Threading on Archives. Access Djupstad Grid in Server 1.",
+      "Choose Carnivore and trash both remaining cards from your grip to trash the upgrade."
+    ],
+    "target": {
+      "kind": "trash",
+      "card": "djupstad_grid"
+    },
+    "clicks": 1,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "hand": [
+        "hedge_fund"
+      ],
+      "deck": [
+        "whitespace",
+        "tithe",
+        "palisade"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 1,
+      "hand": [
+        "pinhole_threading",
+        "sure_gamble",
+        "jailbreak"
+      ]
+    },
+    "rig": [
+      "carnivore"
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          {
+            "id": "djupstad_grid",
+            "rezzed": true
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          {
+            "id": "nico_campaign",
+            "rezzed": true,
+            "counters": {
+              "credit": 3
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play Pinhole Threading · 1₡",
+      "Archives",
+      "Approach Archives",
+      "Djupstad Grid",
+      "Carnivore · trash 2 cards from grip to trash this card",
+      "Jailbreak"
+    ]
+  },
+  {
+    "id": "paid-in-full",
+    "title": "Paid in Full",
+    "side": "corp",
+    "difficulty": 1,
+    "art": "drago_ivanov",
+    "goal": "Trash the Runner’s Pennyshaver.",
+    "intel": "The Runner has no tags. Drago Ivanov has one advancement counter. Only ice remains in R&D.",
+    "hints": [
+      "Retribution needs a tag and 1 credit. Spend your starting credit on the tag.",
+      "Read your identity before choosing the reward for tagging the Runner."
+    ],
+    "insight": "Drago Ivanov spends counters to give the tag. That saves a click for Retribution, and Reality Plus pays for it.",
+    "solution": [
+      "Advance Drago Ivanov once. Use his two counters to give the Runner a tag and choose 2 credits from Reality Plus.",
+      "Play Retribution and trash Pennyshaver."
+    ],
+    "target": {
+      "kind": "trash",
+      "card": "pennyshaver"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 1,
+      "hand": [
+        "retribution"
+      ],
+      "deck": [
+        "whitespace",
+        "tithe",
+        "palisade"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 5,
+      "hand": [
+        "jailbreak",
+        "sure_gamble"
+      ]
+    },
+    "rig": [
+      "cleaver",
+      {
+        "id": "pennyshaver",
+        "counters": {
+          "credit": 4
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "drago_ivanov",
+            "rezzed": true,
+            "counters": {
+              "advancement": 1
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Drago Ivanov · 1₡",
+      "Spend 2 advancements · tag the Runner",
+      "Gain 2 credits",
+      "Play Retribution · 1₡",
+      "Pennyshaver"
+    ]
+  },
+  {
+    "id": "third-from-the-top",
+    "title": "Third from the Top",
+    "side": "runner",
+    "difficulty": 2,
+    "art": "gourmand",
+    "goal": "Steal Orbital Superiority from R&D.",
+    "intel": "Hedge Fund and Ping sit above the agenda, in that order. Your stack holds only two copies of Sure Gamble.",
+    "hints": [
+      "If you leave the top card in place, your next run will show it to you again.",
+      "Gourmand can trash Hedge Fund. Loup’s reward pays for another run, and Conduit lets you see past Ping."
+    ],
+    "insight": "Gourmand takes a card off the top. Conduit lets you reach a card deeper. Together they turn the third card into a steal on your second run.",
+    "solution": [
+      "Run R&D and break Palisade with Cleaver.",
+      "Trash Hedge Fund with Gourmand and take the virus counter on Conduit.",
+      "Start the next run from Conduit. Spend Loup’s credit to break Palisade, leave Ping and steal Orbital Superiority."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "orbital_superiority",
+      "server": "rd"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 0,
+      "deck": [
+        "hedge_fund",
+        "ping",
+        "orbital_superiority"
+      ]
+    },
+    "runner": {
+      "identity": "rene_loup_arcemont_party_animal",
+      "credits": 1,
+      "deck": [
+        "sure_gamble",
+        "sure_gamble"
+      ]
+    },
+    "rig": [
+      "gourmand",
+      "cleaver",
+      "conduit"
+    ],
+    "servers": [
+      {
+        "id": "rd",
+        "ice": [
+          "palisade"
+        ]
+      }
+    ],
+    "moves": [
+      "Run R&D",
+      "Fully break Palisade · 1₡",
+      "Approach R&D",
+      "Trash Gourmand to trash this card and draw 1",
+      "Yes",
+      "Run R&D · extra access per virus",
+      "Fully break Palisade · 1₡",
+      "Approach R&D",
+      "Leave card",
+      "Steal Orbital Superiority"
+    ]
+  },
+  {
+    "id": "seed-money",
+    "title": "Seed Money",
+    "side": "runner",
+    "difficulty": 2,
+    "art": "pennyshaver",
+    "goal": "Steal Project Ingatan from Server 1.",
+    "intel": "HQ holds three operations. Mutual Favor is on top of your stack, with Carmen just below it. Ballista is guarding the agenda.",
+    "hints": [
+      "Zahya gets paid for each access on a run on HQ or R&D. Where can she see three at once?",
+      "A successful run discounts Carmen and lets Mutual Favor install her. Pennyshaver can cover the cost of breaking Ballista."
+    ],
+    "insight": "An extra HQ access earns Zahya another credit even if you find nothing worth stealing. The same run unlocks Carmen’s discount.",
+    "solution": [
+      "Play Jailbreak on HQ. Draw Mutual Favor, access all three cards and claim 3 credits with Zahya.",
+      "Take 3 more from Pennyshaver.",
+      "Play Mutual Favor to install Carmen for 3.",
+      "Run Server 1, spend the last 3 to break Ballista and steal Project Ingatan."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "project_ingatan",
+      "server": "remote1"
+    },
+    "clicks": 4,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 5,
+      "hand": [
+        "hedge_fund",
+        "predictive_planogram",
+        "nanomanagement"
+      ],
+      "deck": [
+        "hedge_fund",
+        "hedge_fund"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 0,
+      "hand": [
+        "jailbreak"
+      ],
+      "deck": [
+        "mutual_favor",
+        "carmen"
+      ]
+    },
+    "rig": [
+      "docklands_pass",
+      {
+        "id": "pennyshaver",
+        "counters": {
+          "credit": 1
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          {
+            "id": "ballista",
+            "rezzed": false
+          }
+        ],
+        "root": [
+          "project_ingatan"
+        ]
+      }
+    ],
+    "moves": [
+      "Play Jailbreak · 0₡",
+      "HQ",
+      "Approach HQ",
+      "Leave card",
+      "Leave card",
+      "Leave card",
+      "Yes",
+      "Load 1 and take all credits",
+      "Play Mutual Favor · 0₡",
+      "Carmen",
+      "Yes",
+      "Run Server 1",
+      "Fully break Ballista · 3₡",
+      "Approach Server 1",
+      "Steal Project Ingatan"
+    ]
+  },
+  {
+    "id": "impulse-control",
+    "title": "Impulse Control",
+    "side": "corp",
+    "difficulty": 2,
+    "art": "prana_condenser",
+    "goal": "Flatline the Runner.",
+    "intel": "The Runner holds three cards and cannot prevent damage. Fujii Asset Retrieval needs two more advancements. Only ice remains in R&D.",
+    "hints": [
+      "Four damage is enough. How much of the first hit can you afford to give up?",
+      "Use Prāna Condenser to pay for Neurospike. You can decline the same ability later."
+    ],
+    "insight": "Prāna can turn damage into credits. Preventing 1 damage on the first hit buys 3 damage on the second.",
+    "solution": [
+      "Advance Fujii Asset Retrieval twice and score it.",
+      "Use Prāna Condenser to prevent 1 of the 2 net damage and gain 3 credits.",
+      "Play Neurospike and decline prevention. The 3 damage exceeds the two cards left in the grip."
+    ],
+    "target": {
+      "kind": "flatline"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "jinteki_restoring_humanity",
+      "credits": 2,
+      "hand": [
+        "neurospike"
+      ],
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 4,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "fujii_asset_retrieval",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          {
+            "id": "prana_condenser",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Fujii Asset Retrieval · 1₡",
+      "Advance Fujii Asset Retrieval · 1₡",
+      "Score Fujii Asset Retrieval",
+      "Prevent 1",
+      "Play Neurospike · 3₡",
+      "Decline"
+    ]
+  },
+  {
+    "id": "replacement-cost",
+    "title": "Replacement Cost",
+    "side": "corp",
+    "difficulty": 2,
+    "art": "azef_protocol",
+    "goal": "Score both installed agendas.",
+    "intel": "In order from the top, R&D holds Nico Campaign, Clearinghouse and a second copy of The Holo Man. No cards have been installed from HQ this turn.",
+    "hints": [
+      "Azef Protocol costs you an installed card. Check the printed rez costs of your ice.",
+      "Trash Palisade to search for a card that costs 2. Where The Holo Man comes from determines how many counters you get."
+    ],
+    "insight": "Trashing ice to score Azef can fetch The Holo Man through Ob. Installing it from R&D keeps its three-counter ability intact.",
+    "solution": [
+      "Advance Azef Protocol twice. Score it, trashing the rezzed Palisade.",
+      "Use Ob to install and rez The Holo Man from R&D in Server 2.",
+      "Spend your last click and 4 credits on its ability to place three counters on Off the Books. Score it."
+    ],
+    "target": {
+      "kind": "score",
+      "count": 2
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "ob_superheavy_logistics_extract_export_excel",
+      "credits": 6,
+      "hand": [
+        "the_holo_man"
+      ],
+      "deck": [
+        "nico_campaign",
+        "clearinghouse",
+        "the_holo_man"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 6,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          "tithe"
+        ],
+        "root": [
+          {
+            "id": "azef_protocol",
+            "counters": {
+              "advancement": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          "off_the_books"
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Azef Protocol · 1₡",
+      "Advance Azef Protocol · 1₡",
+      "Score Azef Protocol",
+      "Palisade",
+      "Yes",
+      "The Holo Man",
+      "Server 2",
+      "Decline",
+      "Spend 1 click and 4 credits for advancement counters",
+      "Off the Books",
+      "Score Off the Books"
+    ]
+  },
+  {
+    "id": "silent-running",
+    "title": "Silent Running",
+    "side": "runner",
+    "difficulty": 2,
+    "art": "banner",
+    "goal": "Steal the second card of R&D.",
+    "intel": "Hedge Fund sits above Orbital Superiority. Mercury hasn’t used their ability this turn.",
+    "hints": [
+      "Either fracter can get you through Kessleroid, but how will you get past Hedge Fund?",
+      "Mercury checks for broken subroutines. What happens if you let both subroutines resolve?"
+    ],
+    "insight": "Banner lets both subroutines fire harmlessly. With no broken subroutines on the run, Mercury can reach one card deeper.",
+    "solution": [
+      "Run R&D. Use Banner for 2 credits to stop Kessleroid from ending the run.",
+      "Let the subroutines resolve. Take the extra access with Mercury, leave Hedge Fund and steal Orbital Superiority."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "orbital_superiority",
+      "server": "rd"
+    },
+    "clicks": 1,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 0,
+      "deck": [
+        "hedge_fund",
+        "orbital_superiority"
+      ]
+    },
+    "runner": {
+      "identity": "mercury_chrome_libertador",
+      "credits": 2
+    },
+    "rig": [
+      "banner",
+      "cleaver"
+    ],
+    "servers": [
+      {
+        "id": "rd",
+        "ice": [
+          "kessleroid"
+        ]
+      }
+    ],
+    "moves": [
+      "Run R&D",
+      "Pay 2 credits to prevent this barrier ending the run",
+      "Let 2 subroutines fire",
+      "Approach R&D",
+      "Yes",
+      "Leave card",
+      "Steal Orbital Superiority"
+    ]
+  },
+  {
+    "id": "cold-call",
+    "title": "Cold Call",
+    "side": "runner",
+    "difficulty": 2,
+    "art": "maglectric_rapid_748_mod",
+    "goal": "Steal Project Ingatan past two rezzed upgrades.",
+    "intel": "Project Ingatan shares Server 1 with two rezzed upgrades. HQ holds only Hedge Fund. Sure Gamble is the last card in your stack.",
+    "hints": [
+      "Creative Commission would cover the toll, but how many clicks would you have left?",
+      "One run can turn off an upgrade and draw a card. Which upgrade can you afford to leave active?"
+    ],
+    "insight": "The Corp has no credits to rez Manegarm again. DreamNet supplies the second card you need for Daniela.",
+    "solution": [
+      "Run HQ. Trash Maglectric Rapid (748 Mod) to derez Manegarm Skunkworks. Draw Sure Gamble with DreamNet and leave Hedge Fund.",
+      "Run Server 1 and access Project Ingatan. Put both cards from your grip on the bottom of your stack to pay Daniela Jorge Inácio and steal the agenda."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "project_ingatan",
+      "server": "remote1"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "hand": [
+        "hedge_fund"
+      ],
+      "deck": [
+        "ping"
+      ]
+    },
+    "runner": {
+      "identity": "az_mccaffrey_mechanical_prodigy",
+      "credits": 1,
+      "hand": [
+        "creative_commission"
+      ],
+      "deck": [
+        "sure_gamble"
+      ]
+    },
+    "rig": [
+      "maglectric_rapid_748_mod",
+      "dreamnet"
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "project_ingatan",
+          {
+            "id": "manegarm_skunkworks",
+            "rezzed": true
+          },
+          {
+            "id": "daniela_jorge_inacio",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Run HQ",
+      "Approach HQ",
+      "Maglectric Rapid (748 Mod)",
+      "Yes",
+      "Manegarm Skunkworks",
+      "Leave card",
+      "Run Server 1",
+      "Approach Server 1",
+      "Server 1 · root 1",
+      "Steal Project Ingatan · return 2 random cards"
+    ]
+  },
+  {
+    "id": "inside-job",
+    "title": "Inside Job",
+    "side": "runner",
+    "difficulty": 2,
+    "art": "manuel_lattes_de_moura",
+    "goal": "Steal all 7 points in HQ and Server 1.",
+    "intel": "HQ holds just Offworld Office and Project Ingatan. An unrezzed Palisade protects Bellona in Server 1. You have no tags.",
+    "hints": [
+      "You need to see both cards in HQ on the same breach. A tag can be useful here.",
+      "Sebastião can bring in Manuel Lattes de Moura between the successful run and the breach."
+    ],
+    "insight": "Transfer of Wealth pays for Bellona and leaves the Corp too poor to rez Palisade. The tag puts Manuel to work just in time for the HQ breach.",
+    "solution": [
+      "Play Transfer of Wealth. When you take the tag, use Sebastião to install Manuel Lattes de Moura for free.",
+      "Steal both agendas in HQ. Run Server 1 and pay 5 of your 6 credits to steal Bellona."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 5,
+      "hand": [
+        "offworld_office",
+        "project_ingatan"
+      ],
+      "deck": [
+        "hedge_fund"
+      ]
+    },
+    "runner": {
+      "identity": "sebastiao_souza_pessoa_activist_organizer",
+      "credits": 0,
+      "hand": [
+        "transfer_of_wealth",
+        "manuel_lattes_de_moura"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          {
+            "id": "palisade",
+            "rezzed": false
+          }
+        ],
+        "root": [
+          "bellona"
+        ]
+      }
+    ],
+    "moves": [
+      "Play Transfer of Wealth · 0₡",
+      "Approach HQ",
+      "Manuel Lattes de Moura",
+      "Steal Offworld Office",
+      "Steal Project Ingatan",
+      "Run Server 1",
+      "Approach Server 1",
+      "Steal Bellona · 5₡"
+    ]
+  },
+  {
+    "id": "liquid-assets",
+    "title": "Liquid Assets",
+    "side": "corp",
+    "difficulty": 2,
+    "art": "bigger_picture",
+    "goal": "Turn three tags into the last four agenda points.",
+    "intel": "The Runner has 10 credits and three tags. Bellona already has one advancement counter. R&D holds only ice.",
+    "hints": [
+      "Big Deal ends your action phase. Find a fourth point before you play it.",
+      "Two tags buy all 10 of the Runner’s credits. Keep one tag for Backroom Machinations."
+    ],
+    "insight": "Bigger Picture can only take money the Runner has. The third tag buys no more credits, but Backroom Machinations turns it into a point.",
+    "solution": [
+      "Play Bigger Picture and remove two tags to take 10 credits.",
+      "Play Backroom Machinations for 2 credits and the last tag. You have 4 points and 17 credits.",
+      "Play Big Deal on Bellona and choose to score it."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 9,
+      "scored": [
+        "send_a_message"
+      ],
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ],
+      "hand": [
+        "bigger_picture",
+        "backroom_machinations",
+        "big_deal"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 10,
+      "tags": 3,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "bellona",
+            "counters": {
+              "advancement": 1
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play Bigger Picture · 0₡",
+      "Remove tags · take up to 5₡ each",
+      "Remove 2 · take 10₡",
+      "Play Backroom Machinations · 2₡",
+      "Play Big Deal · 17₡",
+      "Yes"
+    ]
+  },
+  {
+    "id": "coverage-map",
+    "title": "Coverage Map",
+    "side": "corp",
+    "difficulty": 2,
+    "art": "flood_the_market",
+    "goal": "Score Project Vacheron with three clicks.",
+    "intel": "Servers 1 and 3 have both ice and a card in the root. Server 2 has just a root card. Only ice remains in R&D.",
+    "hints": [
+      "Flood the Market counts protected remotes with a card in the root. The ice can be unrezzed.",
+      "Use Key Performance Indicators to improve the count and place an advancement counter in the same action."
+    ],
+    "insight": "A first piece of ice on Server 2 makes Flood the Market worth three counters. Another layer on an already protected server would add nothing.",
+    "solution": [
+      "Play Key Performance Indicators. Install Tithe on Server 2 and place a counter on Project Vacheron.",
+      "Spend both remaining clicks on Flood the Market. Put all three counters on Project Vacheron and score."
+    ],
+    "target": {
+      "kind": "score",
+      "card": "project_vacheron"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 4,
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ],
+      "hand": [
+        "key_performance_indicators",
+        "tithe",
+        "flood_the_market"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 6,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          {
+            "id": "project_vacheron",
+            "counters": {
+              "advancement": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "regolith_mining_license"
+        ]
+      },
+      {
+        "id": "remote3",
+        "ice": [
+          "whitespace"
+        ],
+        "root": [
+          "nico_campaign"
+        ]
+      }
+    ],
+    "moves": [
+      "Play Key Performance Indicators · 1₡",
+      "Install ice from HQ for free",
+      "Server 2",
+      "Place 1 advancement",
+      "Play Flood the Market · 3₡",
+      "Score Project Vacheron"
+    ]
+  },
+  {
+    "id": "foregone-conclusion",
+    "title": "Foregone Conclusion",
+    "side": "corp",
+    "difficulty": 2,
+    "art": "see_how_they_run",
+    "goal": "Score both agendas with two clicks.",
+    "intel": "The Runner has no credits and has taken no core damage. Both agendas need more advancements. Only ice remains in R&D.",
+    "hints": [
+      "Net damage and core damage both cost the Runner a card. Only one changes the second agenda’s requirement.",
+      "The Runner can only bid zero in the Psi Game. Spend just enough to force a different bid."
+    ],
+    "insight": "A Psi Game has a predictable outcome against an empty credit pool. Paying 1 credit guarantees the core damage that brings Ontological Dependence within reach.",
+    "solution": [
+      "Advance See How They Run once and score it. Bid 1 credit against the Runner’s forced zero.",
+      "Advance Ontological Dependence once. It now needs only three counters, so you can score it."
+    ],
+    "target": {
+      "kind": "score",
+      "count": 2
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "jinteki_restoring_humanity",
+      "credits": 3,
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 0,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "see_how_they_run",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          {
+            "id": "ontological_dependence",
+            "counters": {
+              "advancement": 2
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Advance See How They Run · 1₡",
+      "Score See How They Run",
+      "1₡",
+      "Advance Ontological Dependence · 1₡",
+      "Score Ontological Dependence"
+    ]
+  },
+  {
+    "id": "third-strike",
+    "title": "Third Strike",
+    "side": "corp",
+    "difficulty": 2,
+    "art": "angelique_garza_correa",
+    "goal": "Flatline a Runner holding three cards.",
+    "intel": "Both players have 2 points. The Runner stole two copies of Sting! and holds three cards. Only ice remains in R&D.",
+    "hints": [
+      "Count the copies of Sting! in the other score area. An empty grip still needs one more hit.",
+      "Look at the ability on Angelique Garza Correa in HQ again once you have 3 points."
+    ],
+    "insight": "Scoring Sting! both empties the grip and turns on Threat 3. Angelique Garza Correa can then strike directly from HQ.",
+    "solution": [
+      "Advance Sting! twice and score it. The two stolen copies bring the damage to three.",
+      "Spend your last click and credit to reveal and trash Angelique Garza Correa from HQ for 1 meat damage."
+    ],
+    "target": {
+      "kind": "flatline"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "jinteki_restoring_humanity",
+      "credits": 3,
+      "scored": [
+        "project_ingatan"
+      ],
+      "hand": [
+        "angelique_garza_correa"
+      ],
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 5,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen"
+      ],
+      "scored": [
+        "sting",
+        "sting"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "sting",
+            "counters": {
+              "advancement": 1
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Sting! · 1₡",
+      "Advance Sting! · 1₡",
+      "Score Sting!",
+      "Expend for 1 meat damage"
+    ]
+  },
+  {
+    "id": "stress-fracture",
+    "title": "Stress Fracture",
+    "side": "runner",
+    "difficulty": 2,
+    "art": "arruaceiras_crew",
+    "goal": "Trash the Palisade protecting Server 1.",
+    "intel": "Palisade has 4 strength on a remote. Leech starts with one virus counter. Archives is empty and unprotected.",
+    "hints": [
+      "Count the strength reductions you have now. Where can you pick up one more?",
+      "Keep both credits. Use the first ability on Arruaceiras Crew before sacrificing it."
+    ],
+    "insight": "A run on an empty central still feeds Leech. Its counters cover the extra strength Palisade gets on a remote.",
+    "solution": [
+      "Run Archives. The successful run gives Leech a second virus counter.",
+      "Run Server 1. Take a tag with Arruaceiras Crew and spend both Leech counters to reduce Palisade to 0 strength.",
+      "Pay 2 credits and trash Arruaceiras Crew to trash Palisade."
+    ],
+    "target": {
+      "kind": "trash",
+      "card": "palisade"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "hand": [
+        "hedge_fund"
+      ],
+      "deck": [
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 2
+    },
+    "rig": [
+      "arruaceiras_crew",
+      {
+        "id": "leech",
+        "counters": {
+          "virus": 1
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          "nico_campaign"
+        ]
+      }
+    ],
+    "moves": [
+      "Run Archives",
+      "Approach Archives",
+      "Run Server 1",
+      "Take 1 tag to give the ice −2 strength",
+      "Ice −1 strength · spend a virus",
+      "Ice −1 strength · spend a virus",
+      "Pay 2₡ · Trash Arruaceiras Crew and the encountered ice"
+    ]
+  },
+  {
+    "id": "pressure-test",
+    "title": "Pressure Test",
+    "side": "runner",
+    "difficulty": 3,
+    "art": "deep_dive",
+    "goal": "Reach 7 agenda points.",
+    "intel": "The only agendas left to steal are Offworld Office and Orbital Superiority, fifth and eighth in R&D. Pharos has no advancement counters.",
+    "hints": [
+      "Deep Dive needs all three centrals and a spare click for the second agenda. Swift can buy you that click.",
+      "Keep 2 credits for Deep Dive. On Pharos, select just the subroutines that would stop you."
+    ],
+    "insight": "Leaving the tag subroutine intact keeps the break within Overclock’s 5 credits. Your own credits can pay for Deep Dive.",
+    "solution": [
+      "Use Red Team on Archives for 3 credits, then run R&D.",
+      "Play Overclock on HQ to get a click back from Swift.",
+      "Select both “End the run” rows on Pharos and choose Cleaver for 5 credits, including the boosts. Let the tag subroutine fire.",
+      "Play Deep Dive and spend the spare click to steal both agendas."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 4,
+    "corp": {
+      "identity": "weyland_consortium_built_to_last",
+      "credits": 0,
+      "hand": [
+        "hedge_fund"
+      ],
+      "deck": [
+        "hedge_fund",
+        "ballista",
+        "hedge_fund",
+        "palisade",
+        "offworld_office",
+        "palisade",
+        "pharos",
+        "orbital_superiority"
+      ]
+    },
+    "runner": {
+      "identity": "captain_padma_isbister_intrepid_explorer",
+      "credits": 0,
+      "hand": [
+        "overclock",
+        "deep_dive"
+      ],
+      "scored": [
+        "send_a_message"
+      ]
+    },
+    "rig": [
+      "swift",
+      "cleaver",
+      {
+        "id": "red_team",
+        "counters": {
+          "credit": 3
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "hq",
+        "ice": [
+          "pharos"
+        ]
+      }
+    ],
+    "moves": [
+      "Run a new central · take 3₡ on success",
+      "Archives",
+      "Approach Archives",
+      "Run R&D",
+      "Approach R&D",
+      "Leave card",
+      "Play Overclock · 1₡",
+      "HQ",
+      "+1 strength · 2₡",
+      "+1 strength · 2₡",
+      "Break up to 2 · 1₡",
+      [
+        "↳ End the run.",
+        1
+      ],
+      "↳ End the run.",
+      "Let 1 subroutine fire",
+      "Approach HQ",
+      "Leave card",
+      "Play Deep Dive · 2₡",
+      "Offworld Office",
+      "Steal Offworld Office",
+      "Orbital Superiority",
+      "Steal Orbital Superiority"
+    ]
+  },
+  {
+    "id": "chain-of-title",
+    "title": "Chain of Title",
+    "side": "corp",
+    "difficulty": 3,
+    "art": "ip_enforcement",
+    "goal": "Score Freedom of Information and the stolen Stoke the Embers.",
+    "intel": "The Runner has three tags. Stoke the Embers is in their score area. Only ice remains in R&D.",
+    "hints": [
+      "The tags lower one agenda’s requirement. A score can lower another card’s rez cost.",
+      "Score Freedom of Information before paying for IP Enforcement. Bring Stoke the Embers back to the server with Hype Machine."
+    ],
+    "insight": "A tag can do double duty. It lowers Freedom of Information’s requirement and, once you score, you can spend it on IP Enforcement.",
+    "solution": [
+      "Advance Freedom of Information once and score it. Rez Hype Machine for free.",
+      "Spend 2 tags on IP Enforcement, returning Stoke the Embers to Server 1.",
+      "Reveal it and put its counter on itself. The remaining tag gives it a second counter.",
+      "Trash Hype Machine for the third, advance once and score."
+    ],
+    "target": {
+      "kind": "score",
+      "count": 2
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 3,
+      "hand": [
+        "ip_enforcement"
+      ],
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 3,
+      "tags": 3,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ],
+      "scored": [
+        "stoke_the_embers"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "freedom_of_information",
+          "hype_machine"
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Freedom of Information · 1₡",
+      "Score Freedom of Information",
+      "Rez Hype Machine · 0₡",
+      "Play IP Enforcement · X₡",
+      "2",
+      "Server 1",
+      "Decline",
+      "Yes",
+      "Stoke the Embers",
+      "Trash to add 1 advancement counter",
+      "Advance Stoke the Embers · 1₡",
+      "Score Stoke the Embers"
+    ]
+  },
+  {
+    "id": "low-tide",
+    "title": "Low Tide",
+    "side": "corp",
+    "difficulty": 3,
+    "art": "blood_in_the_water",
+    "goal": "Win on agenda points.",
+    "intel": "Both installed agendas were here before this turn. The Runner holds four cards and cannot prevent damage. R&D contains only ice.",
+    "hints": [
+      "Issuaq rewards scores that use no basic advances. Placing counters with card effects keeps you eligible.",
+      "Moon Pool can recycle the two agendas in HQ. Once Fujii scores, how many counters will Blood in the Water need?"
+    ],
+    "insight": "Placing counters through card effects keeps both agendas eligible for Issuaq. Fujii also shrinks the grip that sets Blood in the Water’s requirement.",
+    "solution": [
+      "Rez Moon Pool and use it to trash both agendas from HQ, then shuffle both back into R&D. Give each installed agenda one counter.",
+      "Use Business As Usual to add one to each again.",
+      "Use Seamless Launch on Fujii and score it. The 2 net damage lowers Blood in the Water’s requirement to two.",
+      "Score it. Issuaq’s two power counters make 5 points enough to win."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "issuaq_adaptics_sustaining_diversity",
+      "credits": 4,
+      "hand": [
+        "sericulture_expansion",
+        "send_a_message",
+        "business_as_usual",
+        "seamless_launch"
+      ],
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 3,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "fujii_asset_retrieval",
+            "counters": {
+              "advancement": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "blood_in_the_water"
+        ]
+      },
+      {
+        "id": "remote3",
+        "root": [
+          "moon_pool"
+        ]
+      }
+    ],
+    "moves": [
+      "Rez Moon Pool · 3₡",
+      "Remove · recycle cards and advance",
+      "Sericulture Expansion",
+      "Send a Message",
+      "Sericulture Expansion",
+      "Send a Message",
+      "Blood in the Water",
+      "Fujii Asset Retrieval",
+      "Play Business As Usual · 0₡",
+      "Place 1 advancement on each of up to 2 cards",
+      "Blood in the Water",
+      "Fujii Asset Retrieval",
+      "Play Seamless Launch · 1₡",
+      "Fujii Asset Retrieval",
+      "Score Fujii Asset Retrieval",
+      "Fujii Asset Retrieval",
+      "Score Blood in the Water"
+    ]
+  },
+  {
+    "id": "last-word",
+    "title": "Last Word",
+    "side": "runner",
+    "difficulty": 3,
+    "art": "cataloguer",
+    "goal": "Reach 7 points with an empty grip.",
+    "intel": "R&D holds Fujii Asset Retrieval, Hedge Fund, Ping and Offworld Office, in that order. You have 2 points. Your stack is empty.",
+    "hints": [
+      "You can get through Kessleroid only once. Can you rearrange R&D and still breach it?",
+      "The game ends as soon as you have 7 points. Which agenda can you safely steal only then?"
+    ],
+    "insight": "Cataloguer turns one run into a carefully ordered breach. Stealing Fujii last ends the game before its damage can flatline you.",
+    "solution": [
+      "Run R&D and break Kessleroid with Cleaver. Use Cataloguer to reorder the top four cards instead of breaching.",
+      "Put Offworld Office first, then Fujii Asset Retrieval. Put the other two cards underneath in either order.",
+      "Spend the last counter on Cataloguer to breach R&D. Use Devadatta Drone for a second access and steal both agendas in order."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "jinteki_restoring_humanity",
+      "credits": 0,
+      "deck": [
+        "fujii_asset_retrieval",
+        "hedge_fund",
+        "ping",
+        "offworld_office"
+      ]
+    },
+    "runner": {
+      "identity": "lat_ethical_freelancer",
+      "credits": 1,
+      "scored": [
+        "project_ingatan"
+      ]
+    },
+    "rig": [
+      "cleaver",
+      {
+        "id": "cataloguer",
+        "counters": {
+          "power": 2
+        }
+      },
+      {
+        "id": "devadatta_drone",
+        "counters": {
+          "power": 1
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "rd",
+        "ice": [
+          "kessleroid"
+        ]
+      }
+    ],
+    "moves": [
+      "Run R&D",
+      "Fully break Kessleroid · 1₡",
+      "Approach R&D",
+      "Reorder R&D",
+      "Offworld Office",
+      "Fujii Asset Retrieval",
+      "Hedge Fund",
+      "Spend a power counter to breach R&D",
+      "Spend 1",
+      "Steal Offworld Office",
+      "Steal Fujii Asset Retrieval"
+    ]
+  },
+  {
+    "id": "return-to-sender",
+    "title": "Return to Sender",
+    "side": "runner",
+    "difficulty": 3,
+    "art": "hermes",
+    "goal": "Steal all three agendas without a breaker.",
+    "intel": "Above the Law is on top of R&D. Server 1 holds Offworld Office and Server 2 holds Vulnerability Audit. HQ contains only Hedge Fund.",
+    "hints": [
+      "You can leave the ice right where it is. Move the agendas instead.",
+      "Both Hermes and Reprise can send an agenda to HQ. Docklands Pass and Mercury can then reach every card in a single breach."
+    ],
+    "insight": "With three cards in HQ and three accesses, the order no longer matters. You can steal both agendas without touching the ice.",
+    "solution": [
+      "Run R&D. Save Mercury’s extra access for later and steal Above the Law.",
+      "Use Hermes to send the facedown card in Server 1 to HQ. Play Reprise to send the facedown card in Server 2 there too.",
+      "Take the run on HQ. Use Mercury for a third access, leave Hedge Fund and steal both agendas."
+    ],
+    "target": {
+      "kind": "steal",
+      "count": 3
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "weyland_consortium_built_to_last",
+      "credits": 0,
+      "hand": [
+        "hedge_fund"
+      ],
+      "deck": [
+        "above_the_law",
+        "ping"
+      ]
+    },
+    "runner": {
+      "identity": "mercury_chrome_libertador",
+      "credits": 2,
+      "hand": [
+        "reprise"
+      ]
+    },
+    "rig": [
+      "hermes",
+      "docklands_pass"
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          "palisade"
+        ],
+        "root": [
+          "offworld_office"
+        ]
+      },
+      {
+        "id": "remote2",
+        "ice": [
+          "flyswatter"
+        ],
+        "root": [
+          "vulnerability_audit"
+        ]
+      }
+    ],
+    "moves": [
+      "Run R&D",
+      "Approach R&D",
+      "No",
+      "Steal Above the Law",
+      "Server 1 · root 1",
+      "Play Reprise · 2₡",
+      "Server 2 · root 1",
+      "Yes",
+      "HQ",
+      "Approach HQ",
+      "Yes",
+      "Steal Vulnerability Audit",
+      "Leave card",
+      "Steal Offworld Office"
+    ]
+  },
+  {
+    "id": "six-of-a-kind",
+    "title": "Six of a Kind",
+    "side": "runner",
+    "difficulty": 3,
+    "art": "khusyuk",
+    "goal": "Steal the sixth card of R&D.",
+    "intel": "Two copies of Hedge Fund, two copies of Ping and a Palisade cover Orbital Superiority. Your stack holds Euler above a T400 Memory Diamond. This is your first click.",
+    "hints": [
+      "Khusyuk counts printed costs. A discount won’t change the number you want to match.",
+      "In the Groove can give you the two cards and two credits you need. Draw twice during Illumination to fill the last two slots."
+    ],
+    "insight": "Illumination discounts three installs. Khusyuk still sees six cards with a printed cost of 2, enough to reach the last card in R&D.",
+    "solution": [
+      "Play In the Groove, then run R&D with Illumination.",
+      "Install Docklands Pass and Poison Vial for 1 credit each. Choose to draw after each install, picking up Euler and T400 Memory Diamond.",
+      "Install Euler with Illumination and take a credit. Leave Hedge Fund. Spend your third click installing T400 Memory Diamond and take another credit.",
+      "Spend your last 3 credits on Khusyuk. Choose a printed cost of 2 and steal Orbital Superiority from the six cards set aside."
+    ],
+    "target": {
+      "kind": "steal",
+      "card": "orbital_superiority"
+    },
+    "clicks": 4,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 0,
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "ping",
+        "ping",
+        "palisade",
+        "orbital_superiority"
+      ]
+    },
+    "runner": {
+      "identity": "lat_ethical_freelancer",
+      "credits": 6,
+      "hand": [
+        "in_the_groove",
+        "illumination",
+        "docklands_pass",
+        "poison_vial",
+        "khusyuk"
+      ],
+      "deck": [
+        "euler",
+        "t400_memory_diamond"
+      ]
+    },
+    "rig": [
+      "gauss",
+      "rezeki"
+    ],
+    "moves": [
+      "Play In the Groove · 0₡",
+      "Play Illumination · 0₡",
+      "Approach R&D",
+      "Docklands Pass",
+      "Draw 1 card",
+      "Poison Vial",
+      "Draw 1 card",
+      "Euler",
+      "Gain 1₡",
+      "Leave card",
+      "Install T400 Memory Diamond · 2₡",
+      "Gain 1₡",
+      "Play Khusyuk · 3₡",
+      "Approach R&D",
+      "2₡ · Set aside 6",
+      "Orbital Superiority",
+      "Steal Orbital Superiority"
+    ]
+  },
+  {
+    "id": "mixed-media",
+    "title": "Mixed Media",
+    "side": "corp",
+    "difficulty": 3,
+    "art": "slash_and_burn_agriculture",
+    "goal": "Install and score Send a Message from HQ.",
+    "intel": "You have taken no actions this turn. The Holo Man is already rezzed in Server 1. Only ice remains in R&D.",
+    "hints": [
+      "The Holo Man can only supply two counters after an install from HQ. Find three more without repeating an action.",
+      "Use the ability on Slash and Burn Agriculture in HQ. Save an unused action for MirrorMorph."
+    ],
+    "insight": "Installing, advancing, using an expendable card and activating The Holo Man are four distinct actions. MirrorMorph lets you take all four in three clicks.",
+    "solution": [
+      "Install Send a Message in Server 1 and advance it once.",
+      "Reveal and trash Slash and Burn Agriculture from HQ to place two more counters on Send a Message.",
+      "Choose to take a different action with MirrorMorph. Pay 4 credits to use The Holo Man, then score Send a Message."
+    ],
+    "target": {
+      "kind": "score",
+      "card": "send_a_message"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "mirrormorph_endless_iteration",
+      "credits": 6,
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ],
+      "hand": [
+        "send_a_message",
+        "slash_and_burn_agriculture"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 5,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "the_holo_man",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Install Send a Message → Server 1 · 0₡",
+      "Decline",
+      "Advance Send a Message · 1₡",
+      "Reveal and trash Slash and Burn Agriculture · 1₡",
+      "Take a different action",
+      "Spend 1 click and 4 credits for advancement counters",
+      "Send a Message",
+      "Score Send a Message"
+    ]
+  },
+  {
+    "id": "forfeit-clause",
+    "title": "Forfeit Clause",
+    "side": "corp",
+    "difficulty": 3,
+    "art": "greenmail",
+    "goal": "Win on agenda points with just 1 credit.",
+    "intel": "You have 3 points. The last two cards in R&D are Tithe and Greenmail, in that order. Nothing has been installed from HQ this turn.",
+    "hints": [
+      "Kingmaking can add a point without triggering a score ability. Drawing a third card loses the game.",
+      "One point in your score area can buy four credits. Use the additional cost of rezzing Plutus."
+    ],
+    "insight": "Greenmail pays nothing when Kingmaking adds it to your score area. Forfeiting it still pays 4 credits, exactly enough to trade that point for two.",
+    "solution": [
+      "Advance Kingmaking once and score it. Draw exactly two cards and add Greenmail to your score area.",
+      "Rez Plutus and forfeit Greenmail. You now have 5 points and 4 credits.",
+      "Use The Holo Man to place three counters on Project Ingatan. Score it for the win."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 1,
+      "scored": [
+        "send_a_message"
+      ],
+      "deck": [
+        "tithe",
+        "greenmail"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 4,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "kingmaking",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "project_ingatan",
+          {
+            "id": "the_holo_man",
+            "rezzed": true
+          }
+        ]
+      },
+      {
+        "id": "remote3",
+        "root": [
+          "plutus"
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Kingmaking · 1₡",
+      "Score Kingmaking",
+      "2",
+      "Greenmail",
+      "Rez Plutus · 0₡",
+      "Greenmail",
+      "Spend 1 click and 4 credits for advancement counters",
+      "Project Ingatan",
+      "Score Project Ingatan"
+    ]
+  },
+  {
+    "id": "bad-press",
+    "title": "Bad Press",
+    "side": "corp",
+    "difficulty": 3,
+    "art": "reanimation_protocol",
+    "goal": "Score all three agendas in two clicks.",
+    "intel": "You have no bad publicity. Both copies of Regulatory Capture have four counters. R&D contains Reanimation Protocol, Shipment from Vladisibirsk and Tithe.",
+    "hints": [
+      "One bad publicity lowers both requirements at once. Witch Hunt’s tags arrive only after your action phase.",
+      "Use Editorial Division to find Reanimation Protocol. Where you put Grubber determines whether you get the second bad publicity."
+    ],
+    "insight": "Grubber is a liability, so Reanimation Protocol gives no bad publicity. Grubber itself gives you one for protecting a central, saving an advance on each copy of Regulatory Capture.",
+    "solution": [
+      "Advance Witch Hunt once and score it. Take 1 bad publicity and search R&D for Reanimation Protocol.",
+      "Play Reanimation Protocol. Install and rez Grubber from Archives protecting HQ to take a second bad publicity.",
+      "Score both copies of Regulatory Capture. Each now needs only four counters."
+    ],
+    "target": {
+      "kind": "score",
+      "count": 3
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "editorial_division_ad_nihilum",
+      "credits": 3,
+      "discard": [
+        "grubber"
+      ],
+      "deck": [
+        "tithe",
+        "shipment_from_vladisibirsk",
+        "reanimation_protocol"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 4,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "witch_hunt",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          {
+            "id": "regulatory_capture",
+            "counters": {
+              "advancement": 4
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote3",
+        "root": [
+          {
+            "id": "regulatory_capture",
+            "counters": {
+              "advancement": 4
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Advance Witch Hunt · 1₡",
+      "Score Witch Hunt",
+      "Yes",
+      "Reanimation Protocol",
+      "Play Reanimation Protocol · 2₡",
+      "HQ",
+      [
+        "Score Regulatory Capture",
+        1
+      ],
+      "Score Regulatory Capture"
+    ]
+  },
+  {
+    "id": "dead-drop",
+    "title": "Dead Drop",
+    "side": "corp",
+    "difficulty": 3,
+    "art": "hybrid_release",
+    "goal": "Score Hybrid Release and Stoke the Embers.",
+    "intel": "Stoke the Embers is on top of R&D, with only ice below it. No cards have been trashed from R&D this turn. Hybrid Release was installed last turn.",
+    "hints": [
+      "Hybrid Release can install a facedown card from Archives. How can you get an agenda there and pay for the grid?",
+      "Nuvem lets you trash a card after an operation. Install the second agenda beside Vladisibirsk City Grid."
+    ],
+    "insight": "Nuvem puts the agenda where Hybrid Release can reach it. The two abilities on Nuvem and Stoke the Embers pay for the grid and the last advance.",
+    "solution": [
+      "Play Seamless Launch on Hybrid Release. Trash Stoke the Embers from R&D with Nuvem for 2 credits.",
+      "Score Hybrid Release. Install Stoke the Embers from Archives in Server 2, reveal it and put its counter on itself.",
+      "Rez Vladisibirsk City Grid and move its two counters to Stoke the Embers. Advance it once and score."
+    ],
+    "target": {
+      "kind": "score",
+      "count": 2
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "nuvem_sa_law_of_the_land",
+      "credits": 1,
+      "hand": [
+        "seamless_launch"
+      ],
+      "deck": [
+        "stoke_the_embers",
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 5,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "hybrid_release"
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          {
+            "id": "vladisibirsk_city_grid",
+            "counters": {
+              "advancement": 2
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play Seamless Launch · 1₡",
+      "Hybrid Release",
+      "Yes",
+      "Score Hybrid Release",
+      "Stoke the Embers",
+      "Server 2",
+      "Decline",
+      "Yes",
+      "Stoke the Embers",
+      "Rez Vladisibirsk City Grid · 3₡",
+      "Move 2 advancement counters",
+      "Advance Stoke the Embers · 1₡",
+      "Score Stoke the Embers"
+    ]
+  },
+  {
+    "id": "margin-call",
+    "title": "Margin Call",
+    "side": "corp",
+    "difficulty": 3,
+    "art": "game_over",
+    "goal": "Trash all three pieces of hardware.",
+    "intel": "The Runner stole Tomorrowʼs Headline last turn. They have one tag and 12 credits. Only ice remains in R&D.",
+    "hints": [
+      "Count what the Runner can save after you take 5 credits. You need to leave them with less than 3.",
+      "The two copies of Bigger Picture can use different modes. Build up the value of the second copy."
+    ],
+    "insight": "The second tag is worth 5 credits on each side of the table. Taking 10 at once pays for Game Over and leaves the Runner unable to save even one card.",
+    "solution": [
+      "Play Bigger Picture to give the Runner a second tag.",
+      "Play the other Bigger Picture. Remove both tags and take 10 credits, leaving the Runner with 2.",
+      "Play Game Over and choose hardware. All three cards go to the heap together."
+    ],
+    "target": {
+      "kind": "trash",
+      "count": 3
+    },
+    "clicks": 3,
+    "flags": {
+      "lastSteal": 1
+    },
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "hand": [
+        "bigger_picture",
+        "bigger_picture",
+        "game_over"
+      ],
+      "deck": [
+        "whitespace",
+        "tithe",
+        "palisade"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 12,
+      "tags": 1,
+      "hand": [
+        "sure_gamble"
+      ],
+      "scored": [
+        "tomorrows_headline"
+      ]
+    },
+    "rig": [
+      "carnivore",
+      "the_tungsten_tailor",
+      "simulchip",
+      "cleaver"
+    ],
+    "moves": [
+      [
+        "Play Bigger Picture · 0₡",
+        1
+      ],
+      "Give 1 tag",
+      "Play Bigger Picture · 0₡",
+      "Remove tags · take up to 5₡ each",
+      "Remove 2 · take 10₡",
+      "Play Game Over · 4₡",
+      "hardware · 3"
+    ]
+  },
+  {
+    "id": "wet-paint",
+    "title": "Wet Paint",
+    "side": "runner",
+    "difficulty": 4,
+    "art": "pichacao",
+    "goal": "Start with two clicks. Steal 7 points across three servers.",
+    "intel": "HQ holds only Above the Law. SDS Drone Deployment is on top of R&D. Offworld Office shares Server 1 with Daniela Jorge Inácio. You haven’t run or gained clicks this turn.",
+    "hints": [
+      "You need three runs and an install. Can you pass a single piece of ice twice before reaching HQ?",
+      "Palisade gets stronger on a remote. Which program do you want in the heap when you go there? And what two cards will you have in your grip?"
+    ],
+    "insight": "Sipa lets you pass the same painted wall twice. Pichação pays for two runs and returns to your grip just in time to help pay Daniela. Trashing Cleaver to steal SDS raises Rising Tide to strength 4 and covers the extra cost of using Simulchip.",
+    "solution": [
+      "Install Pichação on Palisade. Run HQ and fully break Palisade with Cleaver.",
+      "Take a click from Pichação. Use Sipa to swap Palisade with the inner Flyswatter on HQ. Break Palisade again. Take the second click and return Pichação to your grip.",
+      "Steal Above the Law. Use Tāo to swap Palisade with the ice on R&D. Run R&D, break Palisade and trash Cleaver to steal SDS Drone Deployment.",
+      "Swap Palisade onto Server 1. Use Simulchip to install Rising Tide. Run Server 1 and break Palisade for your last credit.",
+      "Access the facedown agenda. Put both grip cards on the bottom of your stack to pay Daniela Jorge Inácio and steal Offworld Office."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "weyland_consortium_built_to_last",
+      "credits": 0,
+      "hand": [
+        "above_the_law"
+      ],
+      "deck": [
+        "sds_drone_deployment"
+      ]
+    },
+    "runner": {
+      "identity": "tao_salonga_telepresence_magician",
+      "credits": 5,
+      "hand": [
+        "pichacao",
+        "sure_gamble"
+      ],
+      "discard": [
+        "rising_tide",
+        "marjanah",
+        "marjanah"
+      ]
+    },
+    "rig": [
+      "cleaver",
+      "sipa",
+      "simulchip"
+    ],
+    "servers": [
+      {
+        "id": "hq",
+        "ice": [
+          "flyswatter",
+          "palisade"
+        ]
+      },
+      {
+        "id": "rd",
+        "ice": [
+          "flyswatter"
+        ]
+      },
+      {
+        "id": "remote1",
+        "ice": [
+          "flyswatter"
+        ],
+        "root": [
+          "offworld_office",
+          {
+            "id": "daniela_jorge_inacio",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Install Pichação · 1₡",
+      "Palisade",
+      "Run HQ",
+      "Fully break Palisade · 1₡",
+      "Pichação",
+      "Yes",
+      [
+        "Flyswatter",
+        1
+      ],
+      "Approach next ice",
+      "Fully break Palisade · 1₡",
+      "Yes",
+      "Approach HQ",
+      "Approach server",
+      "Steal Above the Law",
+      "Palisade",
+      [
+        "Flyswatter",
+        2
+      ],
+      "Run R&D",
+      "Fully break Palisade · 1₡",
+      "Approach R&D",
+      "Approach server",
+      "Steal SDS Drone Deployment · trash 1 installed program",
+      "Cleaver",
+      "Palisade",
+      [
+        "Flyswatter",
+        3
+      ],
+      "Trash Simulchip · Install from heap for 3₡ less",
+      "Rising Tide",
+      "Run Server 1",
+      "Fully break Palisade · 1₡",
+      "Approach Server 1",
+      "Server 1 · root 1",
+      "Steal Offworld Office · return 2 random cards"
+    ]
+  },
+  {
+    "id": "service-entrance",
+    "title": "Service Entrance",
+    "side": "runner",
+    "difficulty": 4,
+    "art": "baker",
+    "goal": "Steal an agenda from each central and reach 7 points this turn.",
+    "intel": "HQ is your mark and holds only Bellona. R&D has Hedge Fund on top and False Lead just below it. Vulnerability Audit is in Archives. The Corp has no credits.",
+    "hints": [
+      "You can make money on a failed run. What could you do on a second attempt to leave the way open for good?",
+      "Check your heap. Baker changes which server you run. Eru changes only which server you breach. Sable and Flagship care which one you run."
+    ],
+    "insight": "The failed run and the retry both fund Methuselah. Baker turns a run on Archives into a successful run on your mark, earning you a click. Eru keeps the run on Archives, so Flagship cannot limit your R&D access.",
+    "solution": [
+      "Play Always Have a Backup Plan on Archives. Feed Methuselah one hardware card now and one at the start of each of the next three runs.",
+      "Let Kessleroid end the run. Run again. When you bypass Kessleroid, remove Capybara to derez it. Steal Vulnerability Audit to enable Threat 3.",
+      "Play Privileged Access. Take the tag and install both Eru Ayase-Pessoa and Baker from the heap.",
+      "Use Baker to run Archives. Switch to HQ for 1 stealth credit. Gain a click for running your mark and pay 5 credits to steal Bellona.",
+      "Spend that click on Eru Ayase-Pessoa. Breach R&D, leave Hedge Fund and steal False Lead on the second access."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 3,
+    "flags": {
+      "mark:hq": 1
+    },
+    "corp": {
+      "identity": "editorial_division_ad_nihilum",
+      "credits": 0,
+      "hand": [
+        "bellona"
+      ],
+      "deck": [
+        "hedge_fund",
+        "false_lead"
+      ],
+      "discard": [
+        "vulnerability_audit"
+      ]
+    },
+    "runner": {
+      "identity": "nyusha_sable_sintashta_symphonic_prodigy",
+      "credits": 3,
+      "hand": [
+        "always_have_a_backup_plan",
+        "privileged_access",
+        "mu_safecracker",
+        "lucky_charm",
+        "boomerang",
+        "docklands_pass"
+      ],
+      "discard": [
+        "baker",
+        "eru_ayase_pessoa"
+      ]
+    },
+    "rig": [
+      "methuselah",
+      "capybara"
+    ],
+    "servers": [
+      {
+        "id": "archives",
+        "ice": [
+          "kessleroid"
+        ]
+      },
+      {
+        "id": "hq",
+        "ice": [
+          "palisade",
+          "palisade"
+        ]
+      },
+      {
+        "id": "rd",
+        "root": [
+          {
+            "id": "flagship",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play Always Have a Backup Plan · 2₡",
+      "Archives",
+      "Mu Safecracker",
+      "Let 2 subroutines fire",
+      "Yes",
+      "Lucky Charm",
+      "Yes",
+      "Approach Archives",
+      "Steal Vulnerability Audit",
+      "Play Privileged Access · 0₡",
+      "Boomerang",
+      "Approach Archives",
+      "Install a resource from the heap for 2₡ less",
+      "Eru Ayase-Pessoa",
+      "Baker",
+      "Run Archives · may redirect for 1 stealth credit",
+      "Docklands Pass",
+      "Approach Archives",
+      "HQ",
+      "Steal Bellona · 5₡",
+      "Spend 1 click and take a tag to run Archives",
+      "Approach Archives",
+      "Next card from R&D",
+      "Leave card",
+      "Next card from R&D",
+      "Steal False Lead"
+    ]
+  },
+  {
+    "id": "scar-tissue",
+    "title": "Scar Tissue",
+    "side": "runner",
+    "difficulty": 4,
+    "art": "esa_afontov_eco_insurrectionist",
+    "goal": "Survive Thule and steal all 7 points in R&D.",
+    "intel": "HQ is empty. Two copies of Hedge Fund sit above Superconducting Hub and three copies of Offworld Office in R&D. Your stack holds two copies of Steelskin Scarring above two copies of Sure Gamble.",
+    "hints": [
+      "Thule will empty a three-card grip before the final steal. What card would you be glad to lose twice?",
+      "Use both abilities on Buffer Drive. Put the money on the bottom, then put a spent copy of Steelskin Scarring on top while you still have the other."
+    ],
+    "insight": "With three cards in your grip and three hits coming, one of them has to hit Strike Fund. Stealing the last agenda wins the game before Thule can hit you again.",
+    "solution": [
+      "Play Finality. Take 2 credits from Strike Fund. Put it on the bottom of the stack with Buffer Drive. Let Esâ draw and sabotage.",
+      "At Tree Line, trash Steelskin Scarring to boost Audrey v2. Draw two. Remove Buffer Drive to put that spent copy of Steelskin Scarring on top of the stack.",
+      "Trash the second copy for another boost and draw the first copy back. Trash it for a third boost and draw again. Break Tree Line. Your grip now holds two copies of Sure Gamble and Strike Fund.",
+      "Pay 3 credits to steal each agenda. As soon as Thule hits Strike Fund, take the 2 credits. With an empty grip and 3 credits left, steal the fourth agenda."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 1,
+    "corp": {
+      "identity": "thule_subsea_safety_below",
+      "credits": 0,
+      "deck": [
+        "hedge_fund",
+        "hedge_fund",
+        "superconducting_hub",
+        "offworld_office",
+        "offworld_office",
+        "offworld_office"
+      ]
+    },
+    "runner": {
+      "identity": "esa_afontov_eco_insurrectionist",
+      "credits": 10,
+      "hand": [
+        "finality",
+        "strike_fund"
+      ],
+      "deck": [
+        "steelskin_scarring",
+        "steelskin_scarring",
+        "sure_gamble",
+        "sure_gamble"
+      ]
+    },
+    "rig": [
+      "buffer_drive",
+      {
+        "id": "audrey_v2",
+        "counters": {
+          "virus": 1
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "rd",
+        "ice": [
+          {
+            "id": "tree_line",
+            "counters": {
+              "advancement": 5
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "magistrate_revontulet",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play Finality · 2₡",
+      "Strike Fund",
+      "Yes",
+      "Buffer Drive",
+      "Strike Fund",
+      "Yes",
+      "Trash 1 grip card for +3 strength",
+      "Steelskin Scarring",
+      "Yes",
+      "Remove Buffer Drive from the game · Put a heap card on top of your stack",
+      "Trash 1 grip card for +3 strength",
+      "Steelskin Scarring",
+      "Yes",
+      "Trash 1 grip card for +3 strength",
+      "Steelskin Scarring",
+      "Yes",
+      "Break 1 · 1 virus counter",
+      "Approach R&D",
+      "Steal Superconducting Hub · 3₡",
+      "Steal Offworld Office · 3₡",
+      "Yes",
+      "Steal Offworld Office · 3₡",
+      "Steal Offworld Office · 3₡"
+    ]
+  },
+  {
+    "id": "leapfrog",
+    "title": "Leapfrog",
+    "side": "runner",
+    "difficulty": 4,
+    "art": "curupira",
+    "goal": "Pass three pieces of ice and reach 7 points in one run.",
+    "intel": "R&D holds Next Big Thing, two copies of Hedge Fund and Bellona, in that order. Devadatta Drone is the last card in your stack.",
+    "hints": [
+      "Tithe can’t end the run. What does breaking the whole thing buy you?",
+      "Flux Capacitor fires on the first break. Curupira gets a counter on the last. Host the trojan where Curupira will already have a counter. Save your other charge for the breach."
+    ],
+    "insight": "Tithe gives Curupira its first counter. Palisade gives it two more. Bypassing Logjam still counts as passing it, so Into the Depths pays out all three rewards.",
+    "solution": [
+      "Run R&D with Into the Depths. Use Arissana to install Flux Capacitor on Palisade.",
+      "Give Tithe the barrier subtype with Pelangi. Fully break it with Curupira. Spending Trickster Taka’s credit puts the first counter on The Twinning.",
+      "Fully break Palisade with Curupira. Use Flux Capacitor to charge Curupira. Spend its three counters to bypass Logjam.",
+      "Take all three rewards. Gain 4 credits, charge The Twinning and install Devadatta Drone using Fencer Fueno’s credit.",
+      "Spend two counters from The Twinning and one from Devadatta Drone. Steal Next Big Thing to replenish Fencer Fueno. Leave both copies of Hedge Fund and spend the new credit toward Bellona’s steal cost."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 1,
+    "corp": {
+      "identity": "nbn_reality_plus",
+      "credits": 0,
+      "deck": [
+        "next_big_thing",
+        "hedge_fund",
+        "hedge_fund",
+        "bellona"
+      ]
+    },
+    "runner": {
+      "identity": "arissana_rocha_nahu_street_artist",
+      "credits": 4,
+      "scored": [
+        "superconducting_hub"
+      ],
+      "hand": [
+        "into_the_depths",
+        "flux_capacitor"
+      ],
+      "deck": [
+        "devadatta_drone"
+      ]
+    },
+    "rig": [
+      "curupira",
+      {
+        "id": "pelangi",
+        "counters": {
+          "virus": 1
+        }
+      },
+      "the_twinning",
+      {
+        "id": "trickster_taka",
+        "counters": {
+          "credit": 1
+        }
+      },
+      {
+        "id": "fencer_fueno",
+        "counters": {
+          "credit": 1
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "rd",
+        "ice": [
+          {
+            "id": "logjam",
+            "counters": {
+              "advancement": 6
+            }
+          },
+          "palisade",
+          "tithe"
+        ]
+      }
+    ],
+    "moves": [
+      "Play Into the Depths · 1₡",
+      "R&D",
+      "Install a program during the run · Only trojans stay",
+      "Palisade",
+      "Spend a virus counter to add an ice subtype",
+      "barrier",
+      "Fully break Tithe · 2₡",
+      "Approach next ice",
+      "Fully break Palisade · 2₡",
+      "Flux Capacitor",
+      "Curupira",
+      "Approach next ice",
+      "Yes",
+      "Approach R&D",
+      "Gain 4₡",
+      "Charge · add 1 power counter",
+      "Devadatta Drone",
+      "The Twinning",
+      "Spend 2 · +2 accesses",
+      "Spend 1",
+      "Steal Next Big Thing",
+      "Leave card",
+      "Leave card",
+      "Steal Bellona · 5₡"
+    ]
+  },
+  {
+    "id": "closing-bell",
+    "title": "Closing Bell",
+    "side": "corp",
+    "difficulty": 4,
+    "art": "myoshu",
+    "goal": "Turn 11 credits and one card in HQ into 7 agenda points.",
+    "intel": "Kakurenbo and Send a Message are on top of R&D, in that order. Only ice remains below them. You have not installed a card or played a mandate this turn.",
+    "hints": [
+      "You can still get points after scoring Luminal Transubstantiation. How many do you need before you score it?",
+      "The Holo Man cares where a card was installed from. Later, the two pieces of ice you cash in need to be worth 10 credits together."
+    ],
+    "insight": "Luminal Transubstantiation shuts down scoring, but Myōshu can still enter your score area. Scoring an agenda installed on an earlier turn is what lets you play Myōshu.",
+    "solution": [
+      "Rez Tranquility Home Grid. Play Sudden Commandment to draw two cards. Use it to play Kakurenbo.",
+      "Trash Send a Message from HQ and install it from Archives in Server 2. Take 2 credits from Tranquility Home Grid. Pay 3 for the extra click from Sudden Commandment.",
+      "Rez The Holo Man and use it to put three counters on Send a Message. Score it, rez Ansel 2.0 for free and retrieve realloc() with Precision Design.",
+      "Score Luminal Transubstantiation and retrieve Myōshu. Play realloc() on Ansel 2.0 and Whitespace for 10 credits, then play Myōshu."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 11,
+      "hand": [
+        "sudden_commandment"
+      ],
+      "deck": [
+        "kakurenbo",
+        "send_a_message",
+        "palisade",
+        "tithe"
+      ],
+      "discard": [
+        "myoshu",
+        "project_vacheron",
+        "realloc"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 3,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ],
+      "scored": [
+        "send_a_message"
+      ]
+    },
+    "servers": [
+      {
+        "id": "hq",
+        "ice": [
+          "whitespace"
+        ]
+      },
+      {
+        "id": "rd",
+        "ice": [
+          {
+            "id": "ansel_2_0",
+            "rezzed": false
+          }
+        ]
+      },
+      {
+        "id": "remote1",
+        "ice": [
+          {
+            "id": "ansel_1_0",
+            "rezzed": false
+          }
+        ],
+        "root": [
+          {
+            "id": "luminal_transubstantiation",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "tranquility_home_grid",
+          "the_holo_man"
+        ]
+      }
+    ],
+    "moves": [
+      "Rez Tranquility Home Grid · 1₡",
+      "Play Sudden Commandment · 1₡",
+      "Kakurenbo",
+      "Send a Message",
+      "Send a Message",
+      "Server 2",
+      "Decline",
+      "Gain 2 credits",
+      "Yes",
+      "Rez The Holo Man · 2₡",
+      "Spend 1 click and 4 credits for advancement counters",
+      "Send a Message",
+      "Score Send a Message",
+      "Send a Message",
+      "Ansel 2.0",
+      "realloc()",
+      "Score Luminal Transubstantiation",
+      "Myōshu",
+      "Play realloc() · 0₡",
+      "Whitespace",
+      "Play Myōshu · 10₡"
+    ]
+  },
+  {
+    "id": "geometric-series",
+    "title": "Geometric Series",
+    "side": "corp",
+    "difficulty": 4,
+    "art": "unleash",
+    "goal": "Flatline a Runner holding seven cards. You start with 1 credit.",
+    "intel": "The Runner holds seven cards and cannot prevent damage. No tags have been removed this turn. Vicsek is on the bottom of R&D. The four cards above it are Whitespace and Tithe.",
+    "hints": [
+      "Freedom of Information can reach zero advancement requirement. Where else could you put all four counters?",
+      "Malapert can find another copy of an installed card. Have it in HQ before you pay the first tag."
+    ],
+    "insight": "A tag buys a free install just before Unleash picks its ice. Vicsek doubles the tags left after payment, so its second hit is bigger than its first.",
+    "solution": [
+      "Play Shipment from Vladisibirsk. Put three counters on Drago Ivanov and one on Charlotte Caçador. Rez both assets.",
+      "Use Drago Ivanov twice to reach four tags. Trash Charlotte Caçador for 3 credits. Rez Malapert Data Vault, score Freedom of Information and fetch Vicsek.",
+      "Play Unleash. Removing a tag triggers Synapse Global. Install the second Vicsek, then rez either copy and fire its first subroutine. The Runner takes 3 net damage and now has six tags.",
+      "Play Unleash on the other copy. Fire its first subroutine for 5 net damage against a four-card grip."
+    ],
+    "target": {
+      "kind": "flatline"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "synapse_global_faster_than_thought",
+      "credits": 1,
+      "hand": [
+        "shipment_from_vladisibirsk",
+        "unleash",
+        "unleash"
+      ],
+      "deck": [
+        "whitespace",
+        "whitespace",
+        "tithe",
+        "tithe",
+        "vicsek"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 3,
+      "tags": 2,
+      "hand": [
+        "jailbreak",
+        "jailbreak",
+        "sure_gamble",
+        "sure_gamble",
+        "carmen",
+        "side_hustle",
+        "side_hustle"
+      ]
+    },
+    "rig": [
+      {
+        "id": "hippocampic_mechanocytes",
+        "counters": {
+          "power": 2
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "hq",
+        "ice": [
+          {
+            "id": "vicsek",
+            "rezzed": false
+          }
+        ]
+      },
+      {
+        "id": "remote1",
+        "root": [
+          "freedom_of_information",
+          "malapert_data_vault"
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          {
+            "id": "drago_ivanov",
+            "counters": {
+              "advancement": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote3",
+        "root": [
+          "charlotte_cacador"
+        ]
+      }
+    ],
+    "moves": [
+      "Play Shipment from Vladisibirsk · 1₡",
+      "Drago Ivanov",
+      "Drago Ivanov",
+      "Drago Ivanov",
+      "Charlotte Caçador",
+      "Rez Drago Ivanov · 0₡",
+      "Spend 2 advancements · tag the Runner",
+      "Spend 2 advancements · tag the Runner",
+      "Rez Charlotte Caçador · 0₡",
+      "Trash · gain 3",
+      "Rez Malapert Data Vault · 1₡",
+      "Score Freedom of Information",
+      "Yes",
+      "Vicsek",
+      [
+        "Play Unleash · 0₡",
+        1
+      ],
+      "Vicsek",
+      "R&D",
+      [
+        "Vicsek",
+        1
+      ],
+      "Do X net damage and give the Runner X tags. X is equal to the number of tags the Runner has.",
+      "Play Unleash · 0₡",
+      "Do X net damage and give the Runner X tags. X is equal to the number of tags the Runner has."
+    ]
+  },
+  {
+    "id": "some-assembly-required",
+    "title": "Some Assembly Required",
+    "side": "runner",
+    "difficulty": 4,
+    "art": "the_price",
+    "goal": "Steal two agendas from R&D and one from Server 1.",
+    "intel": "Offworld Office and SDS Drone Deployment top R&D. Bellona is in Server 1. Your stack holds Strike Fund, Steelskin Scarring, Pantograph, Endurance, Trick Shot and Whistleblower in that order.",
+    "hints": [
+      "Your first click can put a discounted console in play and a run event in your grip. Which console can get a connection into play?",
+      "Keep 5 credits for Manegarm Skunkworks. Which resource can waive Bellona’s cost if you install it before the second run succeeds?"
+    ],
+    "insight": "Trashing Strike Fund and Steelskin Scarring pays for Trick Shot and puts it in your grip. Pantograph lets you hire Whistleblower mid-run, so every remaining credit can go to Manegarm.",
+    "solution": [
+      "Play The Price. Take 2 credits from Strike Fund, draw Trick Shot and Whistleblower with Steelskin Scarring, and install Pantograph for free.",
+      "Play Trick Shot. Use Cleaver to break both copies of Palisade for 1 credit each.",
+      "Steal Offworld Office. Install Whistleblower with Pantograph. Trash Cleaver to steal SDS Drone Deployment and collect another credit.",
+      "Continue to Server 1 with Trick Shot. Spend your last 5 credits to pass Manegarm Skunkworks.",
+      "Trash Whistleblower and name Bellona. Access the facedown agenda to steal it for free."
+    ],
+    "target": {
+      "kind": "steal",
+      "count": 3
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "weyland_consortium_built_to_last",
+      "credits": 0,
+      "deck": [
+        "offworld_office",
+        "sds_drone_deployment"
+      ]
+    },
+    "runner": {
+      "identity": "lat_ethical_freelancer",
+      "credits": 1,
+      "hand": [
+        "the_price"
+      ],
+      "deck": [
+        "strike_fund",
+        "steelskin_scarring",
+        "pantograph",
+        "endurance",
+        "trick_shot",
+        "whistleblower"
+      ]
+    },
+    "rig": [
+      "cleaver"
+    ],
+    "servers": [
+      {
+        "id": "rd",
+        "ice": [
+          "palisade",
+          "palisade"
+        ]
+      },
+      {
+        "id": "remote1",
+        "root": [
+          "bellona",
+          {
+            "id": "manegarm_skunkworks",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play The Price · 1₡",
+      "Strike Fund",
+      "Yes",
+      "Yes",
+      "Pantograph",
+      "Play Trick Shot · 1₡",
+      "Fully break Palisade · 1₡",
+      "Approach next ice",
+      "Fully break Palisade · 1₡",
+      "Approach R&D",
+      "Steal Offworld Office",
+      "Whistleblower",
+      "Steal SDS Drone Deployment · trash 1 installed program",
+      "Cleaver",
+      "Run Server 1",
+      "Approach Server 1",
+      "Pay 5 credits",
+      "Yes",
+      "Bellona",
+      "Server 1 · root 1"
+    ]
+  },
+  {
+    "id": "the-fourth-key",
+    "title": "The Fourth Key",
+    "side": "runner",
+    "difficulty": 4,
+    "art": "the_wizards_chest",
+    "goal": "Steal an agenda from each of the four servers.",
+    "intel": "HQ is your mark and holds only SDS Drone Deployment. Greenmail tops R&D, Superconducting Hub is in Archives and Méliès City Luxury Line is in Server 1. Your stack holds Whistleblower and Hannah \"Wheels\" Pilintra.",
+    "hints": [
+      "You need five clicks for four basic runs and the final steal. Your mark gives one back. What can open the last door?",
+      "Mayfly won’t survive its first run. Spend it where the agenda also costs a program. Both resources in your stack can help you steal on your last click."
+    ],
+    "insight": "Mayfly can pay for the first steal before it trashes itself. The Wizard’s Chest pays for the last one by finding either a free run or a way to skip the steal cost.",
+    "solution": [
+      "Run HQ. Use Mayfly to break Flyswatter. Gain a click from Sable and a power counter on Endurance. Trash Mayfly to steal SDS Drone Deployment.",
+      "Run R&D. Spend both counters from Endurance to break Kessleroid and steal Greenmail. Both counters on Reduced Service are now gone.",
+      "Run Archives and steal Superconducting Hub. With one click left, trash The Wizard’s Chest and choose resource.",
+      "Install Hannah \"Wheels\" Pilintra for free. Use her first ability to run Server 1 and spend the refunded click to steal Méliès City Luxury Line."
+    ],
+    "target": {
+      "kind": "steal",
+      "count": 4
+    },
+    "clicks": 3,
+    "flags": {
+      "mark:hq": 1
+    },
+    "corp": {
+      "identity": "weyland_consortium_built_to_last",
+      "credits": 0,
+      "hand": [
+        "sds_drone_deployment"
+      ],
+      "deck": [
+        "greenmail"
+      ],
+      "discard": [
+        "superconducting_hub"
+      ]
+    },
+    "runner": {
+      "identity": "nyusha_sable_sintashta_symphonic_prodigy",
+      "credits": 1,
+      "deck": [
+        "whistleblower",
+        "hannah_wheels_pilintra"
+      ]
+    },
+    "rig": [
+      "mayfly",
+      {
+        "id": "endurance",
+        "counters": {
+          "power": 1
+        }
+      },
+      "the_wizards_chest"
+    ],
+    "servers": [
+      {
+        "id": "hq",
+        "ice": [
+          "flyswatter"
+        ]
+      },
+      {
+        "id": "rd",
+        "ice": [
+          "kessleroid"
+        ]
+      },
+      {
+        "id": "archives",
+        "root": [
+          {
+            "id": "reduced_service",
+            "rezzed": true,
+            "counters": {
+              "power": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote1",
+        "root": [
+          "melies_city_luxury_line"
+        ]
+      }
+    ],
+    "moves": [
+      "Run HQ",
+      "Fully break Flyswatter · 1₡",
+      "Approach HQ",
+      "Steal SDS Drone Deployment · trash 1 installed program",
+      "Mayfly",
+      "Run R&D",
+      "Spend 2 power counters to break up to 2 subroutines",
+      [
+        "↳ End the run.",
+        1
+      ],
+      "↳ End the run.",
+      "Approach R&D",
+      "Steal Greenmail",
+      "Run Archives",
+      "Approach Archives",
+      "Superconducting Hub",
+      "Steal Superconducting Hub",
+      "Leave card",
+      "Trash to find and install a card for free",
+      "resource",
+      "Hannah \"Wheels\" Pilintra",
+      "Spend and regain 1 click to run a remote",
+      "Approach Server 1",
+      "Steal Méliès City Luxury Line · spend 1 click"
+    ]
+  },
+  {
+    "id": "perfect-pitch",
+    "title": "Perfect Pitch",
+    "side": "corp",
+    "difficulty": 4,
+    "art": "storgotic_resonator",
+    "goal": "Flatline Zahya through a five-card grip.",
+    "intel": "Zahya holds Sure Gamble, Jailbreak, Carmen, Cleaver and DZMZ Optimizer. You have neither revealed a card nor trashed a Criminal card this turn. R&D holds only ice.",
+    "hints": [
+      "Two pairs in the grip share a card type. Which pair can you shuffle away and still have a Criminal card left to trash?",
+      "The reveal from Touch-ups buys the last credit you need. Have Vera and Storgotic Resonator rezzed before you score."
+    ],
+    "insight": "Returning Carmen to the stack would waste the only Criminal card in the grip. Trashing it charges Storgotic Resonator for the final point of damage.",
+    "solution": [
+      "Play Touch-ups on Fujii Asset Retrieval. Choose event and shuffle both Sure Gamble and Jailbreak into the stack. Hyoubu pays 1 credit for the reveal.",
+      "Rez Vera Ivanovna Shuyskaya and Storgotic Resonator for a total of 5 credits.",
+      "Score Fujii Asset Retrieval. Resolve Vera first and trash Carmen to charge the Resonator. The agenda deals 2 net damage to empty the grip.",
+      "Spend your last click and the power counter on Storgotic Resonator to deal 1 net damage."
+    ],
+    "target": {
+      "kind": "flatline"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "hyoubu_institute_absolute_clarity",
+      "credits": 6,
+      "hand": [
+        "touch_ups"
+      ],
+      "deck": [
+        "palisade",
+        "whitespace",
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 5,
+      "hand": [
+        "sure_gamble",
+        "jailbreak",
+        "carmen",
+        "cleaver",
+        "dzmz_optimizer"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "fujii_asset_retrieval",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          "vera_ivanovna_shuyskaya"
+        ]
+      },
+      {
+        "id": "remote3",
+        "root": [
+          "storgotic_resonator"
+        ]
+      }
+    ],
+    "moves": [
+      "Play Touch-ups · 2₡",
+      "event",
+      "Sure Gamble",
+      "Jailbreak",
+      "Rez Vera Ivanovna Shuyskaya · 3₡",
+      "Rez Storgotic Resonator · 2₡",
+      "Score Fujii Asset Retrieval",
+      "Vera Ivanovna Shuyskaya",
+      "Yes",
+      "Carmen",
+      "Spend 1 power · 1 net damage"
+    ]
+  },
+  {
+    "id": "grand-opening",
+    "title": "Grand Opening",
+    "side": "corp",
+    "difficulty": 4,
+    "art": "humanoid_resources",
+    "goal": "Turn 1 credit and an empty score area into 7 points.",
+    "intel": "R&D holds Méliès City Luxury Line, Shipment from Vladisibirsk, Tithe, Hype Machine, Nico Campaign and Whitespace, in that order. The Runner has two tags. No installs this turn.",
+    "hints": [
+      "Humanoid Resources spends every click. You need to score Méliès City Luxury Line to get one back. Leave Offworld Office until then.",
+      "Set up Remastered Edition to score first. Poétrï can find a second Hype Machine for the other new agenda."
+    ],
+    "insight": "At zero clicks you can still score, install through Poétrï and use paid abilities. Each free Hype Machine turns a score into an advancement counter, and Méliès buys one last action.",
+    "solution": [
+      "Rez and use Humanoid Resources. Install Méliès City Luxury Line in Server 1 and take 2 credits from Tranquility Home Grid. Install Remastered Edition in Server 2.",
+      "Play Shipment from Vladisibirsk, putting two counters on each new agenda. Rez Vladisibirsk City Grid and move its counters to Remastered Edition.",
+      "Score Remastered Edition. Install Hype Machine from R&D in Server 1 with Poétrï. Spend the agenda counter on Méliès, then rez and trash both copies of Hype Machine for two more counters.",
+      "Score Méliès City Luxury Line and decline the install. Spend the new click to advance Offworld Office and score it."
+    ],
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "poetri_luxury_brands_all_the_rage",
+      "credits": 1,
+      "hand": [
+        "remastered_edition"
+      ],
+      "deck": [
+        "melies_city_luxury_line",
+        "shipment_from_vladisibirsk",
+        "tithe",
+        "hype_machine",
+        "nico_campaign",
+        "whitespace"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 3,
+      "tags": 2,
+      "hand": [
+        "jailbreak",
+        "sure_gamble",
+        "carmen",
+        "side_hustle"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "tranquility_home_grid",
+            "rezzed": true
+          },
+          "hype_machine"
+        ]
+      },
+      {
+        "id": "remote2",
+        "root": [
+          {
+            "id": "vladisibirsk_city_grid",
+            "counters": {
+              "advancement": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote3",
+        "root": [
+          {
+            "id": "offworld_office",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote4",
+        "root": [
+          "humanoid_resources"
+        ]
+      }
+    ],
+    "moves": [
+      "Rez Humanoid Resources · 1₡",
+      "Trash · gain 4, draw 3, install and play",
+      "Méliès City Luxury Line",
+      "Server 1",
+      "Decline",
+      "Gain 2 credits",
+      "Remastered Edition",
+      "Server 2",
+      "Decline",
+      "Shipment from Vladisibirsk",
+      "Méliès City Luxury Line",
+      "Méliès City Luxury Line",
+      "Remastered Edition",
+      "Remastered Edition",
+      "Rez Vladisibirsk City Grid · 3₡",
+      "Move 2 advancement counters",
+      "Score Remastered Edition",
+      "Remastered Edition",
+      "Hype Machine",
+      "Server 1",
+      "Decline",
+      "Place 1 advancement counter",
+      "Méliès City Luxury Line",
+      [
+        "Rez Hype Machine · 0₡",
+        1
+      ],
+      "Trash to add 1 advancement counter",
+      "Rez Hype Machine · 0₡",
+      "Trash to add 1 advancement counter",
+      "Score Méliès City Luxury Line",
+      "Méliès City Luxury Line",
+      "Decline",
+      "Advance Offworld Office · 1₡",
+      "Score Offworld Office"
+    ]
+  },
+  {
+    "id": "controlled-burn",
+    "title": "Controlled Burn",
+    "side": "runner",
+    "difficulty": 4,
+    "art": "light_the_fire",
+    "goal": "Trash five installed Corp cards in two clicks.",
+    "intel": "Archives holds a second Pharos. The Red Room has a power counter. The outer ice on Server 1 is Pharos, with Palisade inside it. Your stack holds two copies of Sure Gamble.",
+    "hints": [
+      "One run can take out both an upgrade and a piece of ice. The copy in Archives is only a lead and won’t count toward five.",
+      "Gourmand can trash the upgrade on Archives for free. Count what you gain from the first trash and what Cleaver needs for Palisade."
+    ],
+    "insight": "Trashing The Red Room in Archives keeps it from ending the next run. Charm Offensive takes care of Pharos, leaving three cards for Light the Fire! in a single run.",
+    "solution": [
+      "Play Charm Offensive. Access The Red Room in the root of Archives and trash it with Gourmand. Finish accessing Archives.",
+      "Gain a credit each from Loup and Demolisher. At the end of the run, use Charm Offensive to trash the rezzed Pharos.",
+      "Use Light the Fire! to run Server 1. Take the core damage and use all 3 credits to break Palisade with Cleaver.",
+      "Continue to the server. ZATO City Grid and Manegarm Skunkworks have lost their abilities, and your successful run trashes all three cards in the root."
+    ],
+    "target": {
+      "kind": "trash",
+      "count": 5
+    },
+    "clicks": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 0,
+      "discard": [
+        "pharos"
+      ],
+      "deck": [
+        "tithe"
+      ]
+    },
+    "runner": {
+      "identity": "rene_loup_arcemont_party_animal",
+      "credits": 1,
+      "hand": [
+        "charm_offensive"
+      ],
+      "deck": [
+        "sure_gamble",
+        "sure_gamble"
+      ]
+    },
+    "rig": [
+      "light_the_fire",
+      "demolisher",
+      "gourmand",
+      "cleaver"
+    ],
+    "servers": [
+      {
+        "id": "archives",
+        "root": [
+          {
+            "id": "the_red_room",
+            "rezzed": true,
+            "counters": {
+              "power": 1
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote1",
+        "ice": [
+          "palisade",
+          "pharos"
+        ],
+        "root": [
+          {
+            "id": "nico_campaign",
+            "rezzed": true,
+            "counters": {
+              "credit": 6
+            }
+          },
+          {
+            "id": "manegarm_skunkworks",
+            "rezzed": true
+          },
+          {
+            "id": "zato_city_grid",
+            "rezzed": true
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play Charm Offensive · 0₡",
+      "Approach Archives",
+      "The Red Room",
+      "Trash Gourmand to trash this card and draw 1",
+      "Pharos",
+      "Trash and suffer 1 core damage to run a remote",
+      "Fully break Palisade · 3₡",
+      "Approach Server 1"
+    ]
+  },
+  {
+    "id": "open-pit",
+    "title": "Open Pit",
+    "side": "corp",
+    "difficulty": 4,
+    "art": "kimberlite_field",
+    "goal": "Trash all four installed Runner cards. You start with no credits.",
+    "intel": "The Runner has one tag. Kimberlite Field has three advancements and Colossus has two. Archives holds Ansel 2.0 and Tithe. Only ice remains in R&D.",
+    "hints": [
+      "You need one effect to trash two cards. Check what the second subroutine on Colossus can do with one more advancement.",
+      "Two operations need the same tag. Resolve the one that keeps it first. You need a rezzed card expensive enough to trade for Carnivore."
+    ],
+    "insight": "Trust Operation takes out one resource and supplies an expensive card for Kimberlite Field. Spending the tag last lets Colossus finish the program and the other resource together.",
+    "solution": [
+      "Play Trust Operation. Trash The Class Act, then install and rez Ansel 2.0 from Archives on HQ for free.",
+      "Play Business As Usual. Place one advancement counter each on Kimberlite Field and Colossus.",
+      "Score Kimberlite Field. Trash Ansel 2.0 to trash Carnivore, the only hardware.",
+      "Play Unleash to rez Colossus. Fire its second subroutine to trash Cleaver and Red Team."
+    ],
+    "target": {
+      "kind": "trash",
+      "count": 4
+    },
+    "clicks": 3,
+    "corp": {
+      "identity": "weyland_consortium_built_to_last",
+      "credits": 0,
+      "hand": [
+        "trust_operation",
+        "business_as_usual",
+        "unleash"
+      ],
+      "discard": [
+        "ansel_2_0",
+        "tithe"
+      ],
+      "deck": [
+        "whitespace",
+        "tithe",
+        "palisade"
+      ]
+    },
+    "runner": {
+      "identity": "zahya_sadeghi_versatile_smuggler",
+      "credits": 4,
+      "tags": 1,
+      "hand": [
+        "sure_gamble",
+        "jailbreak"
+      ]
+    },
+    "rig": [
+      "the_class_act",
+      "carnivore",
+      "cleaver",
+      {
+        "id": "red_team",
+        "counters": {
+          "credit": 6
+        }
+      }
+    ],
+    "servers": [
+      {
+        "id": "rd",
+        "ice": [
+          {
+            "id": "colossus",
+            "rezzed": false,
+            "counters": {
+              "advancement": 2
+            }
+          }
+        ]
+      },
+      {
+        "id": "remote1",
+        "root": [
+          {
+            "id": "kimberlite_field",
+            "counters": {
+              "advancement": 3
+            }
+          }
+        ]
+      }
+    ],
+    "moves": [
+      "Play Trust Operation · 0₡",
+      "The Class Act",
+      "Ansel 2.0",
+      "HQ",
+      "Play Business As Usual · 0₡",
+      "Place 1 advancement on each of up to 2 cards",
+      "Colossus",
+      "Kimberlite Field",
+      "Score Kimberlite Field",
+      "Ansel 2.0",
+      "Carnivore",
+      "Play Unleash · 0₡",
+      "Trash 1 installed program. If there are 3 or more hosted advancement counters, instead trash 1 installed program and 1 installed resource.",
+      "Cleaver",
+      "Red Team"
+    ]
+  }
+]

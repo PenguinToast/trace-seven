@@ -4,7 +4,7 @@ import { restoreEngine } from './engineState.ts'
 import { expandArchive, offerFingerprint, readStored, type Archived, type ArchiveBase } from './boardStorage.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import { scenarioFor } from '../story/index.ts'
-import { findPuzzle } from '../puzzles/index.ts'
+import type { Puzzle } from '../puzzles/types.ts'
 import type { Side, Frame } from '../types.ts'
 import { version } from '../version.ts'
 import type { Match } from './model.ts'
@@ -13,9 +13,8 @@ import { check, Invalid } from './validation.ts'
 export type Step = { rev: number; parent: number; side: Side; frame: Uint8Array }
 export type Recording = { caption?: import('../engine/messages.ts').Message; playback: PlaybackMove; frame: Frame }
 
-export function deal(m: Match) {
-  const puzzle = m.puzzle ? findPuzzle(m.puzzle) : undefined
-  check(!m.puzzle || puzzle, 'This puzzle is no longer available.')
+export function deal(m: Match, puzzle?: Puzzle) {
+  check(m.puzzle === puzzle?.id, 'This puzzle is no longer available.')
   const scenario = m.heist ? { setup: m.setup!, heist: m.heist } : scenarioFor(m)
   const corp = m.seats.corp.deck!, runner = m.seats.runner.deck!
   // Rooms validate both decks against the announced format. A solo or

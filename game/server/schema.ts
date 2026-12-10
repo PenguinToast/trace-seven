@@ -192,3 +192,12 @@ export const adminSchema = `
   UPDATE steps s SET reported=true FROM path p
     WHERE s.id=p.id AND s.rev=p.rev AND s.reported IS NOT TRUE AND octet_length(s.frame)>0;
 `
+
+export const puzzleCatalogSchema = `
+CREATE TABLE IF NOT EXISTS puzzle_catalog (
+  id text PRIMARY KEY,
+  ordinal bigint GENERATED ALWAYS AS IDENTITY,
+  bundled boolean NOT NULL,
+  definition json NOT NULL CHECK ((definition->>'id' = id) IS TRUE)
+);
+`

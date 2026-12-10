@@ -28,6 +28,8 @@ import { gripBreakMoves } from './gripBreak.ts'
 import { historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchQueries } from './matchQueries.ts'
+import type { Puzzle } from '../puzzles/types.ts'
+import { getPuzzle } from './puzzleCatalog.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, identifier, Invalid } from './validation.ts'
@@ -355,7 +357,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     return game
   }
 
-  async function create(seats: Record<Side, Seat>, title: string, extras: MatchOptions) {
+  async function create(seats: Record<Side, Seat>, title: string, extras: MatchOptions, puzzle?: Puzzle) {
     const m: Match = {
       id: id(),
       title,
@@ -381,7 +383,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const player = seats.corp.owner === 'AI' ? seats.runner : seats.corp
     if (isSolo(m) && player.account === false) m.guestExpiresAt = m.at + guestLifetime
     await initializeAdaptive(m, db)
-    const game = deal(m)
+    const game = deal(m, puzzle)
     const frame = await add(m, game, { kind: 'opening' })
     observations?.push(metrics => metrics.started(m, frame.corp))
     // Deal the first exercise at the Runner’s turn. Record the setup through
@@ -683,7 +685,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     }
   }
   return {
-    get, save, saveRoom, deleteRoom, archive, puzzleAttempt, latestHeist, listRooms, spectatorRoom,
+    get, save, saveRoom, deleteRoom, archive, latestHeist, listRooms, spectatorRoom,
+    getPuzzle: (id: string) => getPuzzle(db, id), puzzleAttempt,
     head, read, write, create, move, release,
     matchLog, logPage, history, replay, playback, requestRewind, answerRewind, botErrors,
   }

@@ -306,5 +306,12 @@
     "changes": [
       "In Hard Skirmish, before installing an agenda, the Corp now checks whether you could win by stealing from two servers in one turn."
     ]
+  },
+  {
+    "id": "multi-turn-puzzles",
+    "title": "Multi-turn puzzles",
+    "changes": [
+      "In Puzzles, filter by turn limit to find new Runner and Corp challenges where Architect plays between your turns."
+    ]
   }
 ]

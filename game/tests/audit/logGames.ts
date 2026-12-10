@@ -7,7 +7,7 @@ import { Match } from '../../engine.ts'
 import { canPair, library } from '../../lists.ts'
 import { boardEvents, logWindow, newLogMessages } from '../../logEvents.ts'
 import { policyRoll } from '../../policyRoll.ts'
-import { runnerExpert } from '../../puzzles/runnerExpert.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { move, start as startPuzzle } from '../puzzles/play.ts'
 import type { BoardDetail, BoardReceipt, BoardEvent, ResourceChange, View } from '../../types.ts'
 import { groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
@@ -161,7 +161,7 @@ function game(c: string, r: string, index: number) {
 // The seeded opponents don't use Pelangi. Exercise the actual subtype
 // choice between two consecutive puzzle frames, including the public view.
 function checkSubtype() {
-  const g = startPuzzle(runnerExpert.find(p => p.id === 'leapfrog')!, true)
+  const g = startPuzzle(findPuzzle('leapfrog')!, true)
   move(g, 'play', 'into_the_depths')
   move(g, /^R&D$/)
   move(g, /^Install a program during the run/)

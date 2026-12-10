@@ -1,13 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
-import { runnerPuzzles } from '../../puzzles/runner.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
 import { knownLocations, remainingCards } from '../../ui/table/deckInventory.ts'
 import { exercise, step } from '../rulings/corpRulingsHelpers.ts'
 
 function position() {
-  const base = runnerPuzzles[0]
+  const base = findPuzzle('cover-charge')!
   const setup = {
     ...base,
     corp: {

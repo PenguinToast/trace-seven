@@ -549,6 +549,7 @@ export type View = {
   cascades?: Cascade[]
   side: Side
   mission?: MissionView
+  puzzleCount?: number
   heist?: import('./heist/rules.ts').HeistView
   // Initial composition for the viewing seat. Never shuffled order or the other deck.
   decklist?: Record<string, number>

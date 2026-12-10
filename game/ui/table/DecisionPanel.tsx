@@ -644,7 +644,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       {offers && <BasicActions board={controls.board} keyboard={keyboard} offers={offers} labels={labels} />}
       {discardOnly && coaching && <div className="task" role="status">{coaching}</div>}
       {review && <>
-        {review.playback && <RecentLog detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
+        {review.playback && <RecentLog solver={b.puzzle ? b.side : undefined} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} replay={review.playback} open={() => open('log')} />}
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}

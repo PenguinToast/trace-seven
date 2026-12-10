@@ -17,6 +17,7 @@ import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
+import { listPuzzles } from './puzzleCatalog.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
 import { adminDirectory, closeReport } from './adminDirectory.ts'
 import { adminSnapshot } from './adminPlayback.ts'
@@ -33,7 +34,7 @@ const adminOperations = {
 }
 const operations = {
   ...adminOperations, ...archiveOperations,
-  playSpeed: read,
+  playSpeed: read, puzzles: { ...read, cost: 5 },
   reportBug: { ...write, cost: 10 },
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
   solo: { ...write, cost: 20 }, abandonHeist: write,
@@ -63,7 +64,7 @@ export type FrameRoute = ReturnType<typeof routeFrame>
 // solo game, even if an older guest credential once held a multiplayer seat.
 const guestOperations = new Set<LiveOperation>([
   'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'move', 'rewind', 'rematch',
-  'replayLink', 'setReplayLink', 'puzzleSolution',
+  'replayLink', 'setReplayLink', 'puzzles', 'puzzleSolution',
 ])
 
 export function commandPolicy(value: unknown, guest: boolean) {
@@ -264,6 +265,8 @@ export async function handleCommand(
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
 
   switch (op) {
+    case 'puzzles':
+      return { value: (await listPuzzles(context.db)).map(({ moves, ...p }) => p) }
     case 'adminDirectory':
       return { value: await adminDirectory(context.db, p) }
     case 'adminCloseReport':
@@ -428,7 +431,9 @@ export async function handleCommand(
       return decide(context, m, side, op, p)
     case 'puzzleSolution': {
       check(m.puzzle, 'This table isn’t a puzzle.')
-      const { moves, ...tape } = puzzleSolution(m.puzzle)
+      const puzzle = await store.getPuzzle(m.puzzle)
+      check(puzzle, 'This puzzle has no demonstration.')
+      const { moves, ...tape } = puzzleSolution(puzzle)
       return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
     }
     case 'share':

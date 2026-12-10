@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runnerExpert } from '../../puzzles/runnerExpert.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { start, move, decline, leave, steal, yes } from './play.ts'
 
-const attempt = (id: string) => start(runnerExpert.find((p) => p.id === id)!)
+const attempt = (id: string) => start(findPuzzle(id)!)
 
 function wetPaint(sacrifice: 'cleaver' | 'sipa') {
   const g = attempt('wet-paint')

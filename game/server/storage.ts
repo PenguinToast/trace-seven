@@ -1,5 +1,6 @@
 import pg from 'pg'
-import { bugReportSchema, lobbyChatSchema, originalGameSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
+import { bugReportSchema, lobbyChatSchema, originalGameSchema, puzzleCatalogSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
+import { seedPuzzles } from './puzzleCatalog.ts'
 import { publicOrigin } from './network.ts'
 import { verifyRuntimeSchema } from './initialize.ts'
 
@@ -73,6 +74,15 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
     if (!(await db.query(
       "SELECT 1 FROM pg_attribute WHERE attrelid='steps'::regclass AND attname='reported' AND NOT attisdropped",
     )).rowCount) await db.query(reportPathSchema)
+    if (!initialized) {
+      await db.query('BEGIN')
+      await db.query(puzzleCatalogSchema)
+      await seedPuzzles(db)
+      await db.query('COMMIT')
+    } else {
+      // The public runtime only reads the migration owner's catalog.
+      await db.query('SELECT id FROM puzzle_catalog LIMIT 0')
+    }
     for (const [table, sql] of [['bug_reports', bugReportSchema], ['lobby_messages', lobbyChatSchema]]) {
       if ((await db.query('SELECT to_regclass($1) AS ready', [table])).rows[0].ready) continue
       try {

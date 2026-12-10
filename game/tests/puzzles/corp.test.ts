@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { corpPuzzles } from '../../puzzles/corp.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { move, start, decline, yes } from './play.ts'
 
-const deal = (id: string) => start(corpPuzzles.find((p) => p.id === id)!)
+const deal = (id: string) => start(findPuzzle(id)!)
 
 test('Pocket Change needs the click refund on the copy in Archives', () => {
   for (const zone of ['hand', 'discard'] as const) {

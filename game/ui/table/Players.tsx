@@ -1,5 +1,6 @@
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
+import { puzzleTurn } from '../../puzzles/types.ts'
 import type { Player, Side } from '../../types.ts'
 import { rival } from '../../protocol.ts'
 import { identityName, richText, two } from '../shared.tsx'
@@ -14,14 +15,14 @@ import { ExtraPiles, SeatResources } from './SeatResources.tsx'
 import { SeatStats } from './SeatStats.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
 import { OpenHand } from './OpenHand.tsx'
-import type { BoardControls } from './useTableControls.ts'
+import type { BoardControls, TableProps } from './useTableControls.ts'
 import type { SeatMatch } from './playerSeat.ts'
 import { IdentityMasthead } from './IdentityMasthead.tsx'
 import { identityReminder } from './identityReminders.ts'
 
 type Props = {
   controls: BoardControls
-  match: SeatMatch
+  match: SeatMatch & Pick<TableProps, 'puzzle'>
   covered: boolean
   hitRevision?: number
 }
@@ -77,6 +78,7 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
   const { t } = useLanguage()
   const { v, select, open } = controls
   const { snap: { brief: b }, chapter } = match
+  const puzzle = match.puzzle?.position
   const intro = !match.review && match.snap.lessonBoard
   const scores = useScoreSpace(controls)
   const [expanded, expand] = useState(false)
@@ -117,7 +119,9 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
     <aside className="players" inert={covered} ref={scores.rail} data-expanded={expanded || undefined}>
       {pilot(them)}
       {b.puzzle ? (
-        <div className="clock"><small>{t('Puzzle')}</small><strong>{t('One turn')}</strong></div>
+        puzzle?.turns && puzzle.turns > 1 ? <div className="clock">
+          <small>{t('Turn')}</small><strong>{puzzleTurn(v, puzzle.side)} / {puzzle.turns}</strong>
+        </div> : <div className="clock"><small>{t('Puzzle')}</small>{puzzle && <strong>{t('One turn')}</strong>}</div>
       ) : !intro && ((match.snap.openHands && !match.review) || match.snap.perspective === 'omni') ? (
         <OpenHand controls={controls} />
       ) : v.mission ? (

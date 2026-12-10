@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import { decisionLabel } from '../../decisionLabels.ts'
 import { puzzles } from '../../puzzles/index.ts'
-import { solutionMoves } from '../../puzzles/solutionMoves.ts'
 import { puzzlePageSize as size } from '../../ui/puzzleLibrary.ts'
 import { session } from '../server/testServer.ts'
 import { responsive } from './responsive.mjs'
@@ -15,8 +14,9 @@ async function fits(page) {
     const safe = side => parseFloat(getComputedStyle(root).getPropertyValue('--safe-' + side))
     const panes = window.viewport?.segments ?? [{ left: 0, right: innerWidth }]
     if (root.scrollWidth > innerWidth + 1) issues.push('page overflow')
-    for (const item of document.querySelectorAll('.puzzleEntry, .pagination, .pagination button, .pageJump')) {
+    for (const item of document.querySelectorAll('.puzzleEntry, .puzzleDaily button, .puzzleFilters select, .puzzleTurns, .pagination, .pagination button, .pageJump, .puzzleDesk, .puzzleNotes')) {
       const r = item.getBoundingClientRect()
+      if (!r.width) continue
       if (item.scrollWidth > item.clientWidth + 2) issues.push(item.className + ' overflow')
       if (!panes.some(p => r.left >= p.left + safe('left') - 1 && r.right <= p.right - safe('right') + 1))
         issues.push(item.className + ' outside pane')
@@ -121,12 +121,7 @@ responsive('Puzzle library pages', async ({ server, open, press, touch, viewport
   // Next puzzle must advance past the page break in the same filtered list.
   const last = await openPuzzle(rows.last())
   const game = session(last)
-  for (const label of solutionMoves['coverage-map']) {
-    const snap = await game.watch(player)
-    const action = snap.view.actions.find(a => decisionLabel(snap.view, a) === label)
-    assert(action, label)
-    await player.send('move', { ...game.stamp(snap), key: action.key })
-  }
+  await follow(player, game, puzzles[size - 1].moves)
   await press(button(page, 'Next puzzle'))
   await page.waitForURL(url => url.pathname.startsWith('/match/') && !url.pathname.endsWith(last))
   const next = new URL(page.url()).pathname.split('/')[2]
@@ -137,4 +132,92 @@ responsive('Puzzle library pages', async ({ server, open, press, touch, viewport
   await check(0)
   assert(await rows.last().evaluate(el => document.activeElement === el))
   assert.match(await page.locator('.puzzleTotal').innerText(), /1\s*\//)
+})
+
+async function follow(player, game, moves) {
+  for (const step of moves) {
+    let snap = await game.watch(player)
+    for (let i = 0; i < 80 && !snap.view.actions.length && !snap.brief.winner; i++) {
+      await new Promise(resolve => setTimeout(resolve, 50))
+      snap = await game.watch(player)
+    }
+    const [label, copy] = typeof step === 'string' ? [step, 1] : step
+    const action = snap.view.actions.filter(a => decisionLabel(snap.view, a) === label)[copy - 1]
+    assert(action, label)
+    await player.send('move', { ...game.stamp(snap), key: action.key })
+  }
+}
+
+responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, feature, t }) => {
+  const player = await server.peer('Solver')
+  t.after(() => player.ws.close())
+  const page = await open('/puzzles', player)
+  const turns = page.getByLabel('Turn limit')
+  const rows = page.locator('.puzzleEntry')
+  await rows.first().waitFor()
+  await turns.selectOption('one')
+  assert.equal(await rows.locator('.puzzleTurns').count(), 0)
+  await turns.selectOption('multi')
+  const multi = puzzles.filter(p => p.turns > 1)
+  assert.deepEqual(await rows.locator('strong').allTextContents(), multi.map(p => p.title))
+  assert.deepEqual(await rows.locator('.puzzleTurns').allTextContents(), multi.map(p => p.turns + ' turns'))
+  await fits(page)
+  const p = multi.find(p => p.id === 'after-hours')
+  const row = rows.filter({ hasText: p.title })
+  if (touch) await press(row)
+  else await row.press('Enter')
+  const desk = page.locator('.puzzleDesk')
+  const badge = desk.locator('.puzzleTurns')
+  await badge.filter({ hasText: 'Turn 1 of 2' }).waitFor()
+  const path = new URL(page.url()).pathname
+  const game = session(path.split('/')[2])
+  await fits(page)
+  await press(desk.getByRole('button', { name: /Hints/ }))
+  const notes = page.locator('.puzzleNotes')
+  await notes.getByText(/Architect plays between/).waitFor()
+  await press(button(notes, 'Show hint 1'))
+  assert.equal(await notes.locator('section p').innerText(), p.hints[0])
+  if (touch && !feature) {
+    await page.setViewportSize({ width: viewport.height, height: viewport.width })
+    assert.equal(await notes.locator('section p').innerText(), p.hints[0])
+    await fits(page)
+    await page.setViewportSize(viewport)
+  }
+  await press(button(notes, 'Watch solution'))
+  await press(button(page, 'Browse moves'))
+  await page.getByLabel('Show moves by turn').selectOption({ label: 'Turn 2' })
+  await press(page.locator('.moveList button').first())
+  await press(button(page.locator('.scrub'), 'Match log'))
+  await page.getByLabel('Filter by turn').selectOption({ label: 'Turn 2' })
+  await page.keyboard.press('Escape')
+  await press(button(page, 'Back to puzzle'))
+  assert.equal(await desk.locator('.puzzleProgress').textContent(), '0/2')
+  await follow(player, game, p.moves.slice(0, -1))
+  await badge.filter({ hasText: 'Final turn' }).waitFor()
+  await desk.getByText('1/2', { exact: true }).waitFor()
+  await press(button(page, 'Rewind'))
+  await page.getByLabel('Jump to the first decision of a turn').selectOption({ label: 'Turn 2' })
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await badge.filter({ hasText: 'Final turn' }).waitFor()
+  await fits(page)
+  await follow(player, game, p.moves.slice(-1))
+  await desk.getByText('Puzzle solved').waitFor()
+  await desk.getByText('2/2', { exact: true }).waitFor()
+  await press(button(desk, 'Stats'))
+  await press(button(page, 'Back to puzzle'))
+  await press(button(desk, 'Step back'))
+  await desk.getByText('1/2', { exact: true }).waitFor()
+  await press(button(desk, 'Restart'))
+  await badge.filter({ hasText: 'Turn 1 of 2' }).waitFor()
+  await page.goBack()
+  await row.waitFor()
+  assert.equal(await turns.inputValue(), 'multi')
+  assert.match(await row.innerText(), /Solved/)
+  await press(rows.filter({ hasText: 'Incubation' }))
+  await badge.waitFor()
+  await page.goto(server.url())
+  await page.locator('.homeMessage strong').filter({ hasText: '2 turns' }).waitFor()
+  await press(button(page, 'Resume puzzle'))
+  await badge.waitFor()
 })

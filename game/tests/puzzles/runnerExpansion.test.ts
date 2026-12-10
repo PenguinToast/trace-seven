@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runnerExpansion } from '../../puzzles/runnerExpansion.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { start, move, leave, steal, yes } from './play.ts'
 
-const attempt = (id: string) => start(runnerExpansion.find((p) => p.id === id)!)
+const attempt = (id: string) => start(findPuzzle(id)!)
 
 test('Fresh Coat restores the install bonus by returning and reinstalling the same Gauss', () => {
   const g = attempt('fresh-coat')
@@ -55,7 +55,7 @@ test('Silent Running keeps the second access with Banner but loses it with a che
 })
 
 test('Cold Call turns Manegarm facedown and draws the second card required by Daniela', () => {
-  const g = start(runnerExpansion.find(p => p.id === 'cold-call')!, true)
+  const g = start(findPuzzle('cold-call')!, true)
   const root = (viewer: 'runner' | 'corp' | 'spectator') =>
     g.project(viewer).servers.find(s => s.id === 'remote1')!.root
   const manegarm = root('runner').find(c => c.id === 'manegarm_skunkworks')!

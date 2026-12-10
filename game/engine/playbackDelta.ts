@@ -4,7 +4,7 @@ import type { View } from '../types.ts'
 // timing preference or new field to a live projection cannot publish it.
 export const playbackFields = [
   'side', 'turn', 'active', 'decision', 'phase', 'corp', 'runner', 'rig', 'servers',
-  'mission', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
+  'mission', 'puzzleCount', 'heist', 'decklist', 'centralRuns', 'choices', 'receipts', 'boardReceipts', 'resources', 'clickChanges',
   'advancements', 'cascades', 'events', 'logMessages', 'logCount', 'incomingDamage',
   'focus', 'accessing', 'priorAccess', 'runSource', 'run', 'traceBid', 'psiBid',
   'agendaWin', 'failedDraw', 'winner', 'winCondition', 'reason', 'flatline',

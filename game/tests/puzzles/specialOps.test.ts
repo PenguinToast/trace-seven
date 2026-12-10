@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { specialOps } from '../../puzzles/specialOps.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { move, start, leave } from './play.ts'
 
-const deal = (id: string) => start(specialOps.find(p => p.id === id)!)
+const deal = (id: string) => start(findPuzzle(id)!)
 
 test('Side Channel requires the named upgrade even if Carnivore can trash another remote', () => {
   for (const target of ['nico_campaign', 'djupstad_grid']) {
@@ -36,7 +36,7 @@ test('Stress Fracture needs the second Leech counter to destroy the remote barri
 })
 
 test('Trashing a matching copy from R&D does not destroy the installed target', () => {
-  const p = specialOps.find(p => p.id === 'stress-fracture')!
+  const p = findPuzzle('stress-fracture')!
   const g = start({
     ...p, clicks: 1, rig: ['stargate'],
     corp: { ...p.corp, deck: ['palisade', 'tithe', 'hedge_fund'] },

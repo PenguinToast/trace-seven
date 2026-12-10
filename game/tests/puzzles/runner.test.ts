@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { runnerPuzzles } from '../../puzzles/runner.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { start, move, leave, steal, yes } from './play.ts'
 
-const attempt = (id: string) => start(runnerPuzzles.find((p) => p.id === id)!)
+const attempt = (id: string) => start(findPuzzle(id)!)
 
 test('Cover Charge accepts different ways to earn the toll, including empty Archives', () => {
   for (const central of [/^Archives$/, /^HQ$/]) {

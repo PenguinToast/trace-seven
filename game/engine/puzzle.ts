@@ -1,10 +1,10 @@
 import * as L from './logMessages.ts'
 import { installsFaceup } from './pieces.ts'
-import type { Puzzle, Slot } from '../puzzles/types.ts'
+import { puzzleStartTurn, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
 import type { Game, Piece } from './api.ts'
 
-const startSerial = (side: Side) => side === 'corp' ? 9 : 10
+const startSerial = (side: Side) => 2 * puzzleStartTurn - (side === 'corp' ? 1 : 0)
 // Starting cards were already in play on the solver's previous turn.
 export const puzzleInstallSerial = (side: Side) => startSerial(side) - 2
 
@@ -19,7 +19,7 @@ export function placePuzzle(g: Game, p: Puzzle) {
     return cards.splice(i, 1)[0]
   }
   g.active = p.side
-  g.turn = 5
+  g.turn = puzzleStartTurn
   g.serial = startSerial(p.side)
   Object.assign(g.flags, p.flags)
   for (const side of ['corp', 'runner'] as const) {
@@ -67,30 +67,38 @@ export function placePuzzle(g: Game, p: Puzzle) {
 }
 
 export class Objective {
-  readonly position: Puzzle
+  readonly id: string
+  readonly side: Side
+  readonly target: Puzzle['target']
+  readonly turns?: number
   private count = 0
 
-  constructor(p: Puzzle) {
-    this.position = p
+  constructor(p: Pick<Puzzle, 'id' | 'side' | 'target' | 'turns'>) {
+    this.id = p.id
+    this.side = p.side
+    this.target = p.target
+    this.turns = p.turns
   }
 
-  recoveryState() {
-    // The board already contains the setup. Only the target and solving
-    // seat influence later moves, independently of hints and artwork.
-    const { position, ...state } = this
-    return { ...state, side: position.side, target: position.target }
+  expires(active: Side, turn: number) {
+    return active === this.side && puzzleTurn({ active, turn }, this.side) >= (this.turns ?? 1)
+  }
+
+  get progress() {
+    const goal = 'count' in this.target ? this.target.count ?? 1 : 1
+    return goal > 1 ? Math.min(this.count, goal) : undefined
   }
 
   collected(side: Side, id: string, from?: string) {
-    const t = this.position.target
+    const t = this.target
     if (t.kind !== 'score' && t.kind !== 'steal') return false
-    if (side !== this.position.side || t.kind !== (side === 'corp' ? 'score' : 'steal')) return false
+    if (side !== this.side || t.kind !== (side === 'corp' ? 'score' : 'steal')) return false
     if ((t.card && t.card !== id) || (t.server && from !== t.server)) return false
     return ++this.count >= (t.count ?? 1)
   }
 
   trashed(batch: ReadonlyMap<Piece, Side | 'game'>) {
-    const { side, target } = this.position
+    const { side, target } = this
     if (target.kind !== 'trash') return false
     for (const [card, actor] of batch) {
       if (actor !== side || card.owner === side || !card.marks.fromInstalled) continue
@@ -100,7 +108,6 @@ export class Objective {
   }
 
   accepts(condition: import('../outcomes.ts').WinCondition) {
-    const { kind } = this.position.target
-    return condition === 'puzzleSolved' || condition === kind
+    return condition === 'puzzleSolved' || condition === this.target.kind
   }
 }

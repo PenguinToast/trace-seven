@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { corpExpert } from '../../puzzles/corpExpert.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
 import { move, start, decline, yes } from './play.ts'
 
 function closingBell() {
-  const g = start(corpExpert.find((p) => p.id === 'closing-bell')!)
+  const g = start(findPuzzle('closing-bell')!)
   move(g, 'rez', 'tranquility_home_grid')
   move(g, 'play', 'sudden_commandment')
   move(g, 'select', 'kakurenbo')
@@ -57,7 +57,7 @@ test('Scoring Luminal first locks out even a fully advanced Send a Message', () 
 })
 
 function geometricSeries() {
-  const g = start(corpExpert.find((p) => p.id === 'geometric-series')!)
+  const g = start(findPuzzle('geometric-series')!)
   move(g, 'play', 'shipment_from_vladisibirsk')
   for (let n = 0; n < 3; n++) move(g, 'select', 'drago_ivanov')
   move(g, 'select', 'charlotte_cacador')

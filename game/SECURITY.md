@@ -33,7 +33,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.rooms, public.matches, public.steps, public.decisions,
      public.receipts, public.accounts, public.sessions, public.account_attempts,
      public.email_verifications TO netrunner;
-GRANT SELECT ON public.netrunner_migrations TO netrunner;
+GRANT SELECT ON public.netrunner_migrations, public.puzzle_catalog TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases, public.game_release_changes TO netrunner;
 GRANT SELECT, INSERT, DELETE ON public.lobby_messages TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
@@ -71,6 +71,8 @@ Account creation, password changes and recovery accept passwords of 8–128 Unic
 - New guest matches expire in full after 30 days without a move. Pre-policy games retain their previous deadlines. For accounts, finished recordings expire after 90 days and unfinished matches and result metadata remain. Expired matches stop counting toward the per-player limit at the deadline, even before cleanup. See [retention and exports](REPLAY.md).
 
 ### Temporary state and rolling upgrades
+
+Online migration 12 adds the [puzzle catalog](PUZZLES.md#catalog-and-saves). The initializer seeds it with the release positions and grants the runtime SELECT only. Import additional positions with a trusted author login. A player can request a published position by ID. Catalog exports contain the answers and exclude all player data.
 
 Online migration 11 records which build first published each change in `game_release_changes`. The initializer copies existing release IDs and leaves the original notes and timestamps intact. Older replicas can keep serving during the upgrade. The runtime can read and append to both release tables.
 

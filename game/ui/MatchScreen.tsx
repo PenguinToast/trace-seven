@@ -3,7 +3,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { canViewReplay, movePrefix, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
-import { findPuzzle, puzzles } from '../puzzles/index.ts'
+import type { Puzzle } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
 import { Glyph } from './icons.tsx'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
@@ -72,9 +72,10 @@ function sendMove(b: Brief, key: string, plan: BoardPlan = {}) {
   return boardCommand(b, 'move', { key: prefix + key, ...plan })
 }
 
-export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
+export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed }: {
   frame: SessionFrame
   snap: Snapshot
+  puzzles?: Puzzle[]
   reviewed: boolean
   markReviewed: () => void
 }) {
@@ -99,12 +100,13 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
   }, [b.runId, b.chapter, b.campaign, b.fullGame, view.winCondition, view.reason])
   const isStory = isCurrentChapter(save, b) && save.phase === 'brief'
   const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
-  const puzzle = b.puzzle ? findPuzzle(b.puzzle) : undefined
+  const puzzle = b.puzzle ? puzzles.find(p => p.id === b.puzzle) : undefined
   const showResult = !!b.winner && (!puzzle || !!review.stats)
   const puzzleStats = !!puzzle && showResult
   const visit = nav.route.puzzles
   const day = usePuzzleDay(!!puzzle && visit?.daily !== undefined)
-  const daily = puzzle && visit?.daily === day ? dailyThree(day) : undefined
+  const picks = puzzle && visit?.daily === day ? dailyThree(puzzles, day) : undefined
+  const daily = puzzle && picks?.includes(puzzle) ? picks : undefined
   const [revealed, reveal] = useState(0)
   const hintsButton = useRef<HTMLButtonElement>(null)
   const statsButton = useRef<HTMLButtonElement>(null)
@@ -118,7 +120,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
     if (watchingSolution.current && !playback) hintsButton.current?.focus({ preventScroll: true })
     watchingSolution.current = !!playback?.solution
   }, [playback?.solution])
-  const following = puzzle && b.winner === b.side && nextPuzzle(puzzle.id, conn.lobby.games, visit, day, language)
+  const following = puzzle && b.winner === b.side && nextPuzzle(puzzles, puzzle.id, conn.lobby.games, picks && !daily ? undefined : visit, day, language)
   const solved = puzzle && b.winner && puzzleProgress([b, ...conn.lobby.games], day)
   const room = conn.lobby.rooms.find((r) => r.id === b.room)
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
@@ -184,7 +186,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
             previous: !!b.winner && b.winner === b.side && (!b.puzzleSolvedAt || utcDay(b.puzzleSolvedAt) !== day),
           },
           next: following ? () => nav.playPuzzle(following.id, visit) : undefined,
-          complete: !!solved && solved.done.size === puzzles.length,
+          complete: !!solved && puzzles.every(p => solved.done.has(p.id)),
           demonstrate: review.demonstrate, hintsButton, revealed, reveal,
           library: () => nav.go('puzzles'),
           review: () => review.replay(b.side),
@@ -197,7 +199,7 @@ export function MatchScreen({ frame, snap, reviewed, markReviewed }: {
         review={review.active ? review : undefined}
         result={showResult && (
           <MatchResult
-            {...{ snap, chapter, nav, review, reviewed, room, boundary }}
+            {...{ snap, chapter, puzzle, nav, review, reviewed, room, boundary }}
             fromBriefing={fromBriefing}
             continueStory={isStory ? continueStory : undefined}
             heistCollection={b.heist && pendingHeist(nav.games, profile.heist)?.id === b.id ? profile.heist : undefined}
