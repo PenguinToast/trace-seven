@@ -1,13 +1,18 @@
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, has, isAgenda, plan, skip, spec } from '../shared.ts'
-import { iceThreat } from './defense.ts'
+import { bioroidClicks, iceThreat } from './defense.ts'
 
 // Losing a rezzed layer opens this route on every subsequent run. Prefer
 // a replaceable root card or ice that the installed rig already beats.
 export function bioroidCost(x: Context, s: Server, f: Face) {
   const replacement = (spec(f).cost ?? 0) / 2
-  return replacement + (spec(f).type === 'ice' ? iceThreat(x, f, s) : 1)
+  if (spec(f).type !== 'ice') return replacement + 1
+  const retry = x.opponent?.list && x.v.runner.clicks > 0 && s.root.some(isAgenda)
+  // On a retry all subroutines refresh. Preserve mandatory clicks
+  // before considering the replacement cost of the sacrificed layer.
+  const clicks = retry ? bioroidClicks(x, s, f)?.single ?? 0 : 0
+  return replacement + iceThreat(x, f, s) + 10 * clicks
 }
 
 export function leoStop(x: Context, subtype: string) {

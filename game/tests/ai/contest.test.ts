@@ -51,10 +51,32 @@ test('Two expensive contests can exhaust a rich Runner, but only if the follow-u
   add(g, 'send_a_message')
   assert.ok(!install())
   add(g, 'send_a_message')
+  // At six points the Runner can win in one turn by taking one
+  // from the remote and the other from HQ. At seven, force the contest.
+  assert.ok(!install())
+  g.goal = 7
+  g.check()
   assert.ok(install())
   assert.ok(!install(3))
   g.corp.credits = 6
   assert.ok(!install())
+})
+
+test('Choose the remote agenda that leaves fewer winning targets for a follow-up HQ run', () => {
+  const { g, site } = contest()
+  rez(g, 'palisade', site)
+  g.corp.clicks = 3
+  g.runner.credits = 10
+  g.runner.extraPoints = g.goal - 3
+  g.check()
+  add(g, 'kingmaking')
+  const dreams = [add(g, 'let_them_dream'), add(g, 'let_them_dream')]
+  // Both score two. Stealing Kingmaking makes either Dream a winner.
+  // Stealing a Dream leaves just Kingmaking as a winning single access.
+  g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+  const { action } = decide(g.project('corp'), 'hard', {}, { marjanah: 1 })
+  assert.equal(action.server, site)
+  assert.ok(dreams.some(f => f.uid === action.card))
 })
 
 function race(ice: string[]) {

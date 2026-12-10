@@ -31,6 +31,28 @@ test('A full HQ digs for a multiaccess answer only with room and time to use it'
   assert.equal(act(3), 'credit')
 })
 
+test('A flooded Corp with reserves can spend a spare click looking for a live defense', () => {
+  const g = fixture()
+  for (let i = 0; i < 3; i++) add(g, 'send_a_message')
+  add(g, 'fujii_asset_retrieval')
+  const spare = add(g, 'end_of_the_line')
+  const defense = add(g, 'palisade', 'deck')
+  function act(clicks: number) {
+    const v = corp(g, clicks)
+    v.decklist = { send_a_message: 3, fujii_asset_retrieval: spare.zone === 'hand' ? 1 : 2,
+      end_of_the_line: 1, palisade: 1, hedge_fund: 8 }
+    return decide(v, 'hard', {}, { sure_gamble: 8 }).action.kind
+  }
+  assert.equal(act(2), 'draw')
+  assert.equal(act(1), 'credit')
+  g.move(defense, 'discard')
+  assert.equal(act(2), 'credit')
+  g.move(defense, 'deck')
+  g.move(spare, 'discard')
+  add(g, 'fujii_asset_retrieval')
+  assert.equal(act(2), 'credit')
+})
+
 test('A third agenda opens a funded scoring window unless the steal would win', () => {
   const g = fixture()
   const layer = put(g, 'bran_1_0', 'new')

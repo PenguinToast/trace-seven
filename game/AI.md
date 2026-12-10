@@ -38,7 +38,11 @@ The [Hard Corp](ai/corp/centralAccess.ts) estimates how many different cards the
 
 The Corp compares both piles before spending its last click on ice, drawing a known agenda or shuffling away a winning steal. An install costs credits and takes cover out of HQ. A funded scoring line can remove the most dangerous agenda from HQ or make the Runner contest a remote. Let Them Dream can search for the next score or put an exposed agenda at the bottom of R&D. A forced shuffle can keep the last scoring target in protected HQ.
 
-Each central gets its own turn budget. The Corp uses the higher risk when comparing placements. This estimate can miss combinations across servers, draws during the turn, and changes after a steal. See the [HQ and R&D replay review](bench/worlds2026/central-losses.md) for results and limits.
+The [two-server forecast](ai/corp/splitRuns.ts) considers attacks on HQ, R&D, Archives and the scoring remote in either order. It estimates the chance of enough points across both piles, paying for the runs and steals from one turn’s resources. It can allocate The Twinning’s counters across breaches or use Baker once to approach a central through Archives. It compares the best of these plans with the best attack on either central alone. It uses the public rig for split attacks. The single-server forecast can also try one card from the opposing list.
+
+Before moving an agenda from HQ, the Corp checks how much risk the remaining hand and the newly accessible prize create together. A winning score this turn takes priority. The Corp can build a defended scoring remote in two clicks, search for an agenda it can install there, and use spare draws to find ways out of a crowded hand. LEO checks which bioroid to sacrifice so the Runner still has to pay for a second trip, including clicks to break subroutines and steal the agenda.
+
+See the [HQ and R&D review](bench/worlds2026/central-losses.md) and its [follow-up on split runs](bench/worlds2026/split-runs.md) for restored positions, comparisons and limits.
 
 ### Revealed cards and planning the turn
 

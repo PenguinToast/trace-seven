@@ -299,5 +299,12 @@
     "changes": [
       "In Hard Skirmish, when you can access several cards in HQ or R&D, the Corp is more likely to add ice, move agendas out of reach or score them sooner."
     ]
+  },
+  {
+    "id": "hard-skirmish-two-server-steals",
+    "title": "Two servers in one turn",
+    "changes": [
+      "In Hard Skirmish, before installing an agenda, the Corp now checks whether you could win by stealing from two servers in one turn."
+    ]
   }
 ]

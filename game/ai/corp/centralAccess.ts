@@ -1,12 +1,13 @@
 import { cards } from '../../catalog.ts'
-import { projectedAccesses } from '../../engine/accessHints.ts'
+import { bakerRoute, extraCosts, hqSample, makeRoom, nextTurn } from './accessBudget.ts'
+import { splitDanger } from './splitRuns.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, supports } from '../encounters.ts'
 import { gripChance } from '../opponent.ts'
-import { contestBank, publicRunCredits } from '../runEconomy.ts'
-import { programFits, programPrice } from '../runner/programs.ts'
+import { publicRunCredits } from '../runEconomy.ts'
+import { programPrice } from '../runner/programs.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
 import { counters, isAgenda, stealValue, threat } from '../shared.ts'
 import { agendaRisk } from './agendaRisk.ts'
@@ -17,47 +18,13 @@ type Exposure = { distinct: number; hit: number; win: number }
 const empty = (): Exposure => ({ distinct: 0, hit: 0, win: 0 })
 const cache = new WeakMap<Context, Map<string, Exposure>>()
 const metrics = ['distinct', 'hit', 'win'] as const
-const extraCosts = Object.keys(cardHints).filter(id => cardHints[id]?.stealCost)
+
+export { splitDanger }
 
 // Each line can spend the Runner's whole turn. Compare the more
 // dangerous line when moving cards or credits between servers.
 export function centralDanger(x: Context) {
-  return Math.max(centralExposure(x, 'hq').win, centralExposure(x, 'rd').win)
-}
-
-// HQ samples without replacement within a breach. At the next breach
-// all retained cards can be seen again. Track the distribution of unique
-// positions, so two small agendas can win without counting either twice.
-function hqSample(size: number, first: number, repeat: number, runs: number, power: number) {
-  let mass: number[] = []
-  mass[Math.min(size, first)] = 1
-  for (let i = 1; i < runs && mass[size] !== 1; i++) {
-    const extra = Math.min(2, power)
-    power -= extra
-    for (let j = 0; j < Math.min(size, repeat + extra); j++) {
-      const next: number[] = []
-      mass.forEach((p, k) => {
-        const fresh = p * (size - k) / (size - j)
-        if (fresh) next[k + 1] = (next[k + 1] ?? 0) + fresh
-        if (fresh < p) next[k] = (next[k] ?? 0) + p - fresh
-      })
-      mass = next
-    }
-  }
-  return mass
-}
-
-// Make room by giving up recurring income or a breaker that does
-// nothing on this route. Keep access programs and their counters.
-function makeRoom(x: Context, site: Server, id: string) {
-  if (programFits(x.v, id)) return x
-  const { rig, runner } = x.v
-  const need = (cards[id].memory ?? 0) + (runner.memory ?? 0) - (runner.maxMemory ?? 4)
-  const spare = rig.find(f => (cards[f.id!]?.memory ?? 0) >= need &&
-    (f.id === 'cezve' || (classes[f.id!] && !site.ice.some(ice => supports(f.id!, ice)))))
-  if (!spare) return
-  return { ...x, breakers: x.breakers.filter(f => f !== spare),
-    v: { ...x.v, rig: rig.filter(f => f !== spare) } }
+  return Math.max(centralExposure(x, 'hq').win, centralExposure(x, 'rd').win, splitDanger(x))
 }
 
 // A hosted tool or bypass applies to one ice. A breaker can work
@@ -109,9 +76,7 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
   const target = v.servers.find(s => s.id === pile)!
   const size = pile === 'hq' ? corp.hand.length - Number(!!removed) : corp.deck
   if (!size || !target) return empty()
-  const rig = v.rig.filter(f => !f.suppressed && !f.facedown)
-  const clicks = 4 + rig.reduce((n, f) => n + (cardHints[f.id!]?.extraClicks?.clicks ?? 0), 0)
-  const bank = Array.from({ length: clicks }, (_, spare) => contestBank(v, spare))
+  const { rig, clicks, bank, accessWidth } = nextTurn(v)
   const fee = stealFee(x), program = installedProgram(v)
   const costs = extraCosts.filter(id => pile === 'rd' ? v.decklist?.[id] || x.rd?.includes(id) :
     corp.hand.some(f => f !== removed && f.id === id))
@@ -131,8 +96,6 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
   const best = empty()
   const possible = new Map<string, Exposure>()
   const access = [...rig, runner.identity].filter(f => !f.suppressed && cardHints[f.id!]?.access)
-  const fresh = { ...v, runner: { ...runner, identity: { ...runner.identity, turnLimits: undefined } },
-    rig: rig.map(f => f.turnLimits ? { ...f, turnLimits: undefined } : f) }
   const paid = access.find(f => cardHints[f.id!]?.access?.server === pile && cardHints[f.id!]?.access?.cost && f.hosted?.length)
   const bonusCost = paid ? cardHints[paid.id!]?.access?.cost ?? 0 : 0
   const conduit = pile === 'rd' && rig.find(f => f.id === 'conduit')
@@ -161,20 +124,14 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
     }
   }
 
-  function route(site: Server, actionClicks: number, alternate?: number) {
+  function route(site: Server, actionClicks: number, alternate?: number, baker?: ReturnType<typeof bakerRoute>) {
     const badPub = corp.badPub ?? 0
     const base = 1 + (alternate ?? 0)
-    const width = (via: string, credits: number, repeat = false, growth = 0) =>
-      projectedAccesses(fresh, target, cardHints, base + growth, {
-        via, credits, usable(id) {
-          const hint = cardHints[id]?.access
-          return !repeat || !(hint?.once || hint?.cost || typeof hint?.cards === 'object')
-        },
-      })
-    const repeat = width('', 0, true)
+    const repeat = accessWidth(target, base, '', 0, true)
     // Handle installs from grip below. Their click and setup cost are
     // paid once, including when a reveal makes the answer certain.
-    const installed = opp.held?.length ? { ...x, opponent: { ...opp, held: undefined } } : x
+    const approach = baker?.setup ?? x
+    const installed = opp.held?.length ? { ...approach, opponent: { ...opp, held: undefined } } : approach
     const guard = scoringDefense(installed, site, corp.credits)
     function attack(defense: typeof guard, card = '', setup?: Context) {
       if (defense.stop) return
@@ -183,7 +140,7 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
       if (click) attackLine({ ...defense, tax: defense.tax - click.tax }, actionClicks + click.clicks, card, setup)
     }
     function attackLine(defense: typeof guard, perRun: number, card: string, setup?: Context) {
-      const tools = setup?.v ?? v
+      const tools = setup?.v ?? approach.v
       const funding = publicRunCredits(tools, site) - badPub
       const out = !card || opp.held?.includes(card) ? best : possible.get(card) ?? empty()
       if (out !== best) possible.set(card, out)
@@ -192,29 +149,34 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
         (cards[event]?.cost ?? 0) - (cardHints[event]?.access?.discountPerIce ?? 0) * site.ice.length)
       const gift = event === 'trick_shot' ? 4 : cardHints[event]?.runIncome?.funding ?? 0
       const gate = defense.choice
-      const tax = Math.max(defense.toll, defense.tax - (gate?.tax ?? 0))
+      const removal = defense.removal ?? 0
+      const tax = Math.max(defense.toll, defense.tax - (gate?.tax ?? 0) - removal)
       const growing = conduit && alternate === undefined && !event
-      const arrange = pile === 'rd' && alternate === undefined && !event && counters(cataloguer, 'power') >= 2
-      const midRun = setup && runner.identity.id === 'arissana_rocha_nahu_street_artist' && !runner.identity.suppressed
+      const arrange = pile === 'rd' && (alternate === undefined || baker) && !event && counters(cataloguer, 'power') >= 2
+      const midRun = setup && card !== 'baker' && runner.identity.id === 'arissana_rocha_nahu_street_artist' && !runner.identity.suppressed
       const installClick = Number(!!setup && !midRun)
-      const once = cardHints[card]?.bypassIce || (midRun && !cards[card].subtypes.includes('trojan'))
+      const once = baker || cardHints[card]?.bypassIce || (midRun && !cards[card].subtypes.includes('trojan'))
       const max = once || (pile === 'rd' && !growing) ? 1 : Math.floor((clicks - installClick) / perRun)
       for (let runs = max; runs >= 1; runs--) {
         for (let gates = 0; gates <= (gate ? runs : 0); gates++) {
           const spare = clicks - installClick - runs * perRun - gates * (gate?.clicks ?? 0)
           if (spare < 0 || bank[spare] < price) break
-          const paid = tax + (gate?.credits ?? 0), firstTax = gates < runs ? paid : tax
-          const toll = gates * Math.max(0, tax - badPub) + (runs - gates) * Math.max(0, paid - badPub)
+          // A trashed ice is gone on subsequent runs. Pay its removal
+          // once, using that run's bad publicity and event credits.
+          const paid = tax + (gate?.credits ?? 0), first = gates < runs ? paid : tax
+          const firstTax = first + removal
+          const toll = gates * Math.max(0, tax - badPub) + (runs - gates) * Math.max(0, paid - badPub) +
+            Math.max(0, firstTax - badPub) - Math.max(0, first - badPub)
           // Bad publicity refreshes each run. Surplus event credits
           // pay for this breach only, never a later trip through the ice.
           const shared = funding - price - toll + Math.min(gift, Math.max(0, firstTax - badPub))
           if (bank[spare] + shared < 0) continue
           const money = shared + Math.max(0, badPub + gift - firstTax)
-          const charged = twin && funding && firstTax > badPub + gift ? 1 : 0
+          const charged = twin && (baker || (funding && firstTax > badPub + gift)) ? 1 : 0
           const extra = counters(twin, 'power') < 2 ? charged : 0
           const left = Math.max(0, counters(twin, 'power') + charged - 2)
           for (const payment of bonusCost && bank[spare] + money >= bonusCost ? [0, bonusCost] : [0]) {
-            const first = width(growing ? 'conduit' : event, payment, false, extra + (growing ? runs - 1 : 0))
+            const first = accessWidth(target, base + extra + (growing ? runs - 1 : 0), growing ? 'conduit' : event, payment)
             let eligible = bank[spare] + money - payment < fee ? -1 : 0
             if (eligible >= 0) costs.forEach((id, i) => {
               const cost = cardHints[id]!.stealCost!, spareClicks = spare - (cost.clicks ?? 0)
@@ -238,6 +200,7 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
         }
       }
     }
+    if (baker?.install) return attack(guard, 'baker', approach)
     attack(guard)
     if (!runner.hand.length) return
     for (const id in opp.list) {
@@ -249,10 +212,12 @@ function forecast(x: Context, pile: Pile, removed?: Face): Exposure {
           runner.hand.length > (event?.coreDamage ?? 0))
         attack(guard, id)
       if (!guard.stop && !guard.clickBreak?.required) continue
-      tryTool(x, site, id, attack)
+      tryTool(approach, site, id, attack)
     }
   }
   route(target, 1)
+  const baker = bakerRoute(x, target)
+  if (baker) route(baker.site, 1, 0, baker)
   if (pile === 'rd') for (const f of rig) {
     const via = cardHints[f.id!]?.alternateAccess
     if (!via || via.breach !== pile) continue

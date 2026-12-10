@@ -13,6 +13,8 @@ import { basicPurge } from './purge.ts'
 import { exposesTop, moveTopAgenda, winningDraw } from './research.ts'
 import { centralExposure } from './centralAccess.ts'
 import { afterArchives } from './contest.ts'
+import { remainingDeck } from '../remaining.ts'
+import { corpTraits } from '../traits.ts'
 import { assetAbility, rezAsset } from './rezAssets.ts'
 import { upgradeAbility, rezUpgrade, stoppedByUpgrade } from './rezUpgrades.ts'
 import { rezTurnAsset, turnAssetAbility } from './turnAssets.ts'
@@ -189,7 +191,20 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
     const agendas = c.hand.filter(isAgenda).length
     const canDig = (x.strategy.multiHQ || x.strategy.multiRD) &&
       c.clicks > c.hand.length - c.handSize + 1 && agendas < c.handSize - 1
-    if (agendas * 2 >= c.handSize && !canDig) return skip
+    if (agendas * 2 >= c.handSize && !canDig) {
+      // Once the reserve is full, an idle click can find a defense, a
+      // scoring tool or a way to recycle the flood. Leave time to use
+      // the draw and a non-agenda to discard even if the draw misses.
+      if (!installed && money >= reserve && c.deck > 6 && c.clicks >= 2 &&
+          c.hand.length === c.handSize && agendas < c.handSize && !isAgenda({ uid: '', id: x.rd?.[0] })) {
+        const pool = remainingDeck(x.v)
+        const useful = (id: string) => spec({ uid: '', id }).type === 'ice' ||
+          corpTraits.fastAdvance.has(id) || cardHints[id]?.recycleArchives || cardHints[id]?.recycleAdvance
+        if (pool && Object.keys(pool).some(id => pool[id] && useful(id)))
+          return plan(1.4, 'Find protection or a way to move agendas while a click remains.')
+      }
+      return skip
+    }
   }
   let score = 0
   if (!c.deck) score = -100

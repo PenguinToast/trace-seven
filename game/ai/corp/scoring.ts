@@ -4,8 +4,8 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, printedScoreDamage, remote, skip, spec, stealValue } from '../shared.ts'
 import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defense.ts'
-import { centralExposure } from './centralAccess.ts'
-import { centralRace, forceContest, winningContest } from './contest.ts'
+import { centralDanger } from './centralAccess.ts'
+import { centralRace, forceContest, installDanger, winningContest } from './contest.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
 import { immediateIncome } from './turnAssets.ts'
@@ -374,11 +374,11 @@ export function winsAfterHit(x: Context, op: Face, hit: number, paid: boolean) {
 
 // Between similarly valuable scores, prefer removing the winning steal.
 // The bonus stays smaller than the value of one more point.
-function saferHQ(x: Context, f: Face) {
+function saferScore(x: Context, f: Face, points: number, credits: number) {
   const c = x.v.corp
   if (!x.opponent?.list || !c.hand.includes(f) || !c.hand.some(t => t.id !== f.id && isAgenda(t))) return 0
-  const before = centralExposure(x, 'hq').win
-  return before ? 0.1 * Math.max(0, before - centralExposure(x, 'hq', f).win) : 0
+  const corp = { ...c, hand: c.hand.filter(t => t !== f), scored: c.scored.concat(f), credits, points: c.points + points }
+  return 0.1 * (centralDanger(x) - centralDanger({ ...x, v: { ...x.v, corp } }))
 }
 
 export function agendaRoom(x: Context, s: Server, f: Face) {
@@ -392,9 +392,10 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
       return plan(36, 'Score for enough damage to exhaust the Runner’s grip.')
     // A recycling accelerator can take the other agendas out of HQ too.
     const recycle = cardHints[x.face(line.uid)?.id ?? '']?.recycleAdvance
-    const priority = points + c.points >= c.goal ? 12 : recycle ? 0 : saferHQ(x, f)
+    const priority = points + c.points >= c.goal ? 12 : recycle ? 0 : saferScore(x, f, points, budget)
     return plan(27 + points + priority, 'Install, advance and score in one turn.')
   }
+  const compare = x.opponent?.list && x.v.phase === 'action' && c.hand.includes(f)
   if (!s.ice.length && !s.root.length) {
     if (
       !x.m.disableBluff &&
@@ -403,7 +404,8 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
       (spec(f).points ?? 0) + r.points < r.goal
     ) {
       const n = x.v.servers.filter(plausibleDecoy).length
-      if (n >= (x.m.bluffSlot ?? 2))
+      if (n >= (x.m.bluffSlot ?? 2) &&
+          (!compare || installDanger(x, s, f, c.credits) - centralDanger(x) < 0.2))
         return plan(
           11,
           'Conceal the unadvanced agenda among new facedown assets. Score before a second round of runs.',
@@ -469,13 +471,16 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
           return skip
       }
       score -= 3.2
-    } else if (!press && !loses) {
-      const relief = saferHQ(x, f)
-      if (relief && !winningContest(x, s, f, guard, reserve)) score += relief
     }
+    // The Runner may take this agenda and finish on a central in the
+    // same turn. Account for the next advance and the thinner hand.
+    // When the deck is nearly gone, the Corp still has to race.
+    const relief = compare ? centralDanger(x) - installDanger(x, s, f, reserve, now) : 0
+    if (c.deck > 2 && relief <= -0.2) return skip
+    if (!press && !loses) score += relief
     if (press) {
       const points = scoringPoints(x, f) + (f.id === 'regenesis' ? archivePrize(x) : 0)
-      const race = centralRace(x, s, f, guard, reserve, points)
+      const race = centralRace(x, s, f, guard, reserve, points, relief)
       if (race) return race
     }
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45

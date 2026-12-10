@@ -9,7 +9,7 @@ import { isAgenda, left, plan, spec, stealValue } from '../shared.ts'
 import { engineCards } from '../traits.ts'
 import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
-import { centralExposure } from './centralAccess.ts'
+import { centralDanger, centralExposure } from './centralAccess.ts'
 import { programFits, programPrice } from '../runner/programs.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
 
@@ -148,20 +148,30 @@ function runRebate(x: Context, opponent: NonNullable<Opponent>, s: Server, toll:
   return gripChance(runner, copies) * savings / copies
 }
 
-// Compare leaving this particular agenda in HQ with a funded score next
-// turn. The two central estimates each consume a turn, so don't add them.
+// One fewer random card in HQ can mean a guaranteed prize on another
+// run. Move the actual copy, keeping R&D's remaining counts intact.
+export function installDanger(x: Context, s: Server, f: Face, credits: number, advances = 0) {
+  const { v } = x
+  const agenda = { ...f, counters: { ...f.counters, advancement: (f.counters?.advancement ?? 0) + advances } }
+  const replaced = s.root.filter(t => spec(t).type === 'asset')
+  const root = s.root.filter(t => !replaced.includes(t)).concat(agenda)
+  const room = { ...s, root }
+  const servers = v.servers.filter(t => t.id !== s.id).concat(room)
+  const corp = { ...v.corp, hand: v.corp.hand.filter(t => t.uid !== f.uid), credits,
+    discard: v.corp.discard.concat(replaced) }
+  return centralDanger({ ...x, v: { ...v, corp, servers }, roots: servers.flatMap(t => t.root) })
+}
+
+// Compare leaving this particular agenda in HQ with a funded score next turn.
 export function centralRace(
-  x: Context, s: Server, f: Face, guard: Defense, reserve: number, points: number,
+  x: Context, s: Server, f: Face, guard: Defense, reserve: number, points: number, relief: number,
 ) {
   const { opponent, v: { corp: c, runner: r } } = x
   if (!opponent?.list || x.v.phase !== 'action' || !c.hand.includes(f) || x.roots.some(isAgenda)) return
   if (c.clicks > 1 && payableContest(x, s, f, guard)) return
   const hq = centralExposure(x, 'hq')
-  if (hq.hit < 0.5 && centralExposure(x, 'rd').hit < 0.5) return
+  if (relief < 0.2 && hq.hit < 0.5 && centralExposure(x, 'rd').hit < 0.5) return
   const after = centralExposure(x, 'hq', f)
-  // Taking out a small or costly agenda can concentrate a winning steal.
-  const relief = hq.win - after.win
-  if (relief < 0) return
   const wins = c.points + points >= c.goal
   if (!winningContest(x, s, f, guard, reserve))
     return plan(11 + Number(wins) + 0.45 * points + 0.1 * relief, 'Move the agenda to a safer remote before repeated central runs.')

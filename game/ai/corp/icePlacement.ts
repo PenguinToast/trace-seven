@@ -1,13 +1,13 @@
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { has, isAgenda, left, plan, type Plan, remote, skip, spec, stealValue } from '../shared.ts'
 import { iceFee } from '../encounters.ts'
 import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, serverDefense, trap } from './defense.ts'
 import { agendaRisk, alternateAccesses } from './agendaRisk.ts'
-import { centralDanger } from './centralAccess.ts'
+import { centralDanger, centralExposure } from './centralAccess.ts'
 import { afterArchives } from './contest.ts'
 import { protectMission } from './mission.ts'
-import { fortress } from './scoring.ts'
+import { agendaRoom, bonusAdvance, fortress, incomeOnAdvance } from './scoring.ts'
 
 type Placement = {
   budget: number
@@ -105,17 +105,20 @@ function centralPriority(x: Context, s: Server, site: Placement, redTeam: boolea
   return score
 }
 
-// On the last click, compare the strongest central attack before and
-// after this install. Paying for a layer can strand ice elsewhere, and
-// taking a non-agenda out of HQ makes the remaining prizes easier to find.
-function closeCentral(x: Context, s: Server, f: Face) {
+// Paying for a layer can strand ice elsewhere. Move the copy out of
+// HQ and onto the table so both central counts stay accurate.
+function withIce(x: Context, s: Server, f: Face) {
   const { v } = x, c = v.corp
+  const covered = { ...s, ice: s.ice.concat(f) }
+  const corp = { ...c, clicks: c.clicks - 1, hand: c.hand.filter(t => t !== f), credits: c.credits - s.ice.length }
+  const servers = v.servers.filter(t => t.id !== s.id).concat(covered)
+  return { covered, next: { ...x, v: { ...v, servers, corp } } }
+}
+
+function closeCentral(x: Context, s: Server, f: Face) {
   const before = centralDanger(x)
   if (before < 0.25) return
-  const covered = { ...s, ice: s.ice.concat(f) }
-  const corp = { ...c, hand: c.hand.filter(t => t !== f), credits: c.credits - s.ice.length }
-  const servers = v.servers.map(t => t === s ? covered : t)
-  const relief = before - centralDanger({ ...x, v: { ...v, servers, corp } })
+  const relief = before - centralDanger(withIce(x, s, f).next)
   if (relief >= 0.15)
     return plan(12 + relief * 4, 'Cut the risk of a winning steal across the Runner’s next turn.')
 }
@@ -160,6 +163,16 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     }
   }
   if (s.id === 'archives') {
+    if (x.opponent?.list && v.phase === 'action' && has(v.rig, 'baker') && cost + s.ice.length <= budget) {
+      const { next } = withIce(x, s, f)
+      const exposure = (state: Context) => Math.max(...(['hq', 'rd'] as const).map(pile => {
+        const risk = centralExposure(state, pile)
+        return risk.hit + risk.win
+      }))
+      const relief = exposure(x) - exposure(next)
+      if (relief >= 0.15)
+        return plan(10 + 2 * relief, 'Guard Archives to cut off a route past the ice on HQ and R&D.')
+    }
     if (!hard || s.ice.length || cost > budget) return skip
     const risk = x.strategy.breach(s)
     const urgent = risk ? risk.hit > 0 : c.discard.some(isAgenda)
@@ -188,6 +201,20 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     (s.root.some(isAgenda) || (!occupied && agendas.length > 0))
   const defense = scoring ? scoringDefense(x, s, budget).tax : protection(x, s, budget)
   const after = scoring ? scoringDefense(x, { ...s, ice: [...s.ice, f] }, budget - s.ice.length) : undefined
+  // The Runner can already win from HQ. Two clicks can remove its last
+  // agenda and protect it with another layer even if this remote alone
+  // would invite a winning steal. Reserve the rez and next turn's score.
+  if (after?.stop && !deployed && !occupied && c.clicks >= 2 && c.deck > 2 && agendas.length === 1 &&
+      v.runner.points + stealValue(agendas[0].id!) >= v.runner.goal &&
+      left(agendas[0]) <= 3 + bonusAdvance(x) &&
+      c.credits - s.ice.length - after.paid + incomeOnAdvance(x) >= 3 &&
+      !v.servers.some(t => remote(t) && t.ice.length && !t.root.some(p => spec(p).type === 'asset') &&
+        agendaRoom(x, t, agendas[0]).score > 0)) {
+    const { covered, next } = withIce(x, s, f)
+    if (agendaRoom(next, covered, agendas[0]).score >= 10)
+      return plan(13 + Math.min(20, after.tax) * 0.1 - after.paid * 0.02,
+        'Defend a remote to move the winning agenda out of HQ this turn.')
+  }
   let gain = 0
   if (x.opponent?.list && v.phase === 'action' && !(x.strategy.expandRemotes && remote(s))) {
     const remaining = budget - s.ice.length
