@@ -1,6 +1,7 @@
 import { useLanguage } from '../i18n/language.tsx'
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Icon, type IconName } from '../icons.tsx'
+import { paneBounds } from '../paneBounds.ts'
 import './readout.css'
 
 type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'disabled' | 'aria-label' | 'aria-describedby' | 'aria-haspopup'> & {
@@ -17,11 +18,17 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
 // The top layer escapes clipped, scrolling panels. Keep the
 // tip touching the button so the pointer can move onto it to read.
 function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
-  const { top, bottom, left, right } = anchor.getBoundingClientRect()
+  const rect = anchor.getBoundingClientRect()
+  const { top, bottom, left, right } = rect
+  const pane = anchor.closest('.safehouse, .heistSheet') ? paneBounds(rect) : undefined
+  if (pane) {
+    tip.style.maxWidth = pane.right - pane.left + 'px'
+    tip.style.maxHeight = pane.bottom - pane.top + 'px'
+  }
   const { width, height } = tip.getBoundingClientRect()
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
-  const dialog = (anchor.closest('dialog[open]') ?? anchor.closest('.matchStats'))?.getBoundingClientRect()
+  const dialog = pane ?? (anchor.closest('dialog[open]') ?? anchor.closest('.matchStats'))?.getBoundingClientRect()
   const desk = anchor.closest('.desk')?.getBoundingClientRect()
   const style = getComputedStyle(document.documentElement)
   const edge = (side: string) => Math.max(8, parseFloat(style.getPropertyValue('--safe-' + side)) || 0)

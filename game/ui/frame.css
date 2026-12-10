@@ -1,4 +1,8 @@
 :root {
+  --left-pane-end: env(viewport-segment-right 0 0, 0px);
+  --right-pane-start: env(viewport-segment-left 1 0, 0px);
+  --upper-pane-end: env(viewport-segment-bottom 0 0, 0px);
+  --lower-pane-start: env(viewport-segment-top 0 1, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);

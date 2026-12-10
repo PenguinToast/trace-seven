@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { contactIds, network } from '../../heist/contacts.ts'
-import { loanPreset, sideboardFor, validSideboard } from '../../heist/kits.ts'
+import { changeLender, loanPreset, sideboardFor, validSideboard } from '../../heist/kits.ts'
 import { planHeist, runnerIds, signatures, type Heist } from '../../heist/model.ts'
 import { heistDeck, openingGrip } from '../../heist/rules.ts'
 
@@ -17,6 +17,7 @@ test('Each contact preset only uses unlocked cards and preserves the deck and co
       assert.ok(validSideboard(selected, h))
       assert.ok(!validSideboard(selected, locked))
       const ready = { ...h, sideboard: selected }
+      assert.ok(validSideboard(changeLender(ready, undefined), { ...h, lender: undefined }))
       const counts = Object.values(heistDeck(ready).cards)
       assert.equal(counts.reduce((a, b) => a + b), 30)
       assert.ok(Math.max(...counts) <= 3)
@@ -43,4 +44,18 @@ test('Dockworker borrows an available run event at Relay and opens the finale wi
   assert.ok(validSideboard(loanPreset(afterFirst)!.cards, afterFirst))
   assert.equal(loanPreset({ ...relay, signature: 'chisel' })!.cards[0], 'overclock')
   assert.equal(loanPreset({ ...relay, job: 'hq' })!.cards[0], 'pennyshaver')
+})
+
+test('Losing a lender replaces only unavailable copies and keeps the selected support when possible', () => {
+  const h = planHeist('docklands_pass', 2, 6, 'warehouse', 'courier', true)
+  const sideboard = ['overclock', 'virtuoso', 'tailgate', 'tailgate', 'virtuoso', 'vrcation']
+  assert.ok(validSideboard(sideboard, h))
+  assert.equal(changeLender({ ...h, sideboard }, 'courier'), sideboard)
+  const next = changeLender({ ...h, sideboard }, 'fence')
+  assert.deepEqual(next, ['overclock', 'tread_lightly', 'tailgate', 'tailgate', 'tread_lightly', 'vrcation'])
+  assert.ok(validSideboard(next, { ...h, lender: 'fence' }))
+  const pinned = ['virtuoso', ...sideboard.slice(1)]
+  const removed = changeLender({ ...h, sideboard: pinned }, undefined)
+  assert.ok(validSideboard(removed, { ...h, lender: undefined }))
+  assert.equal(removed[0], 'tread_lightly')
 })

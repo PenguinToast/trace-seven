@@ -28,34 +28,25 @@
 .raidByline { color: #b1cad5; font: 1rem cond; }
 .raidCrew {
   display: grid;
-  grid-template-columns: 1.1fr 1.35fr 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 6px;
   padding: 0 var(--inset) 12px;
   background: linear-gradient(110deg,#091725 42%,#122737);
 }
 .raidCrew .heistSide { min-width: 0; }
-label.raidLevel {
-  margin: 0;
-  min-width: 0;
-  background: #162d3b;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  padding: 4px 10px;
-  border: 1px solid var(--line);
+button.raidSecurity { padding-inline: 12px; }
+.raidSecurity > svg:first-child { color: #ffdc87; flex: none; margin-right: 4px; }
+.securityPicker h2 { padding-right: 40px; }
+.securityPicker p, .securitySetup { text-wrap: pretty; }
+.securityPicker .securityOptions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.securityOptions button { min-width: 0; padding: 8px 4px; min-height: 44px; }
+.securityOptions button[aria-pressed=true] { border-color: var(--mint); background: #103a40; color: var(--mint); }
+.securitySetup {
+  display: grid; gap: 8px; margin-block: 12px;
+  background: #132d3d; padding: 14px; border-left: 2px solid #ffdc87;
 }
-.raidLevel small { font-size: .69rem; letter-spacing: .05em; }
-.raidLevel select { margin: 0; width: 100%; min-height: 24px; padding: 0; background: #162d3b; border: none; font: 1.05rem cond; }
-.raidOpponent {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 8px;
-  color: #c3d8e2;
-  font: 1.04rem cond;
-}
-.raidOpponent > svg { color: #ffdc87; flex: none; }
-.raidOpponent small { display: block; font-size: .69rem; letter-spacing: .05em; }
+.securitySetup strong { display: flex; align-items: center; gap: 6px; font: 1.24rem cond; color: #ffdc87; }
+.securityPicker > button.primary { width: 100%; }
 button.raidNextRunner {
   grid-column: 1 / -1;
   justify-self: end;
@@ -75,7 +66,7 @@ button.raidNextRunner {
 }
 .raidLayout {
   display: grid;
-  grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.53fr) minmax(0, 1fr);
   border-top: 1px solid var(--line);
 }
 .raidMenu { display: flex; min-width: 0; flex-direction: column; }
@@ -87,6 +78,19 @@ button.raidNextRunner {
   padding: 9px var(--inset) 14px;
   color: #c3d8e2; font: 1.07rem/1.22 cond;
 }
+.routeRail { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }
+button.routeChip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 32px;
+  padding: 5px 8px; background: #102837; color: #cfe7f3; font: inherit;
+  text-transform: none; letter-spacing: 0; text-align: left;
+  white-space: normal; max-width: 100%; min-width: 0;
+}
+.routeChip svg { flex: none; color: var(--mint); }
+.routeChip svg:last-child { color: #98bed0; font-size: .85em; }
+button.watchChip, .watchChip svg:first-child { color: #ffdc87; }
+button.watchChip[data-triggered] { color: var(--mint); }
+.heistSheet[data-raid] .heistActions > .primary { overflow-wrap: anywhere; }
+.heistSheet .heistActions button.routeReturn { background: #ffdc87; }
 .raidInstruction, .mapScout, .mapEdge .finaleIntel {
   display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center;
 }
@@ -200,7 +204,7 @@ button.raidNextRunner {
 @media (max-width: 760px) {
   .raidLayout { display: block; }
   .raidPreview { border: 0; border-top: 1px solid var(--line); }
-  .raidMenu .raidMap { min-height: clamp(265px, 67vw, 380px); --beacon: 29px; }
+  .raidMenu .raidMap { min-height: clamp(var(--map-floor, 265px), 67vw, 380px); --beacon: 29px; }
   .mapEdge { padding: 8px var(--inset); gap: 5px; font-size: .98rem; }
   .mapEdge .finaleIntel { padding-top: 5px; }
   .raidTarget { min-height: 116px; padding-block: 12px; }
@@ -208,11 +212,7 @@ button.raidNextRunner {
 }
 @media (max-width: 640px) {
   .raidCrew { row-gap: 3px; padding-bottom: 6px; }
-  .raidCrew .raidOpponent { padding-block: 2px; }
   .raidTarget small { font-size: .68rem; }
-  .raidFixedLevel { display: none; }
-  .raidFixedLevel + .raidOpponent { grid-column: 1 / -1; font-size: .92rem; }
-  .raidFixedLevel + .raidOpponent small { display: inline; margin-right: 6px; }
   button.raidNextRunner { min-height: 32px; padding: 0; font-size: .93rem; }
 }
 
@@ -220,11 +220,20 @@ button.raidNextRunner {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
   font: 1rem/1.25 cond; color: #ccdde6;
 }
-.raidInvite {
-  margin: 0 0 10px; border-bottom: 1px solid var(--line); padding-bottom: 10px;
+button.bare.raidInvite {
+  width: 100%; min-height: 36px; justify-content: start; gap: 3px 8px;
+  border-bottom: 1px solid var(--line); color: var(--mint); font: 1rem cond;
+  letter-spacing: 0; text-align: left; text-transform: none;
 }
-.raidInvite label { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--mint); }
-.raidInvite select { margin: 0; max-width: 100%; font: 1rem cond; }
+.raidInvite strong { color: white; font: inherit; }
+.raidInvite span { color: #ffda87; }
+.raidInvite svg:last-child { margin-left: auto; }
+.contactPlan { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; }
+.contactPlan :is(p,label,h2) { margin: 0; }
+.contactPlan p { color: var(--dim); }
+.contactPlan select { max-width: 100%; margin-top: 4px; }
+.contactOffer { display: grid; gap: 6px; border-left: 2px solid #ffda87; padding-left: 12px; }
+.contactOffer b { color: #ffda87; }
 .raidWatch { flex-wrap: nowrap; align-items: flex-start; margin: 8px 0; }
 .raidWatch svg { flex: none; color: #ffdc87; }
 .raidWatch b { color: #ffdc87; }
@@ -234,18 +243,10 @@ button.raidNextRunner {
 
 @media (max-width: 640px) {
   .raidMenu > .raidInvite { gap: 4px 10px; padding-block: 6px; }
-  .raidInvite label { min-width: 0; max-width: 100%; }
-  .raidInvite select { min-width: 0; }
-  .raidCrew label.raidLevel { padding-inline: 5px; }
-  .raidLevel select { font-size: .94rem; }
-  .raidInvite select { min-height: 34px; padding-block: 4px; }
 }
 
-.skippedSystem span { color: #bfd1dc; font: .97rem/1.22 bar; }
 .raidGuard .heistLink { margin-top: 6px; }
 .raidTerms > .guardCost { margin: 7px 0; display: block; font: .98rem/1.18 cond; color: #ffdc87; }
-.skippedSystem { display: grid; gap: 3px; border-left: 2px solid #ffa499; padding-left: 10px; }
-.skippedSystem small { color: #ffa499; }
 @media (min-width: 821px) and (max-height: 850px) {
   .heistSheet[data-raid] > header { padding-block: 10px; }
   .heistSheet .heistPath { margin-block: 6px; }
@@ -267,7 +268,6 @@ button.raidNextRunner {
   .heistGrid[data-fitting] .raidNetwork .raidSystem + .raidSystem { margin-top: 5px; }
   .heistGrid[data-fitting] .raidNetwork .heistCaption > span { font: .98rem/1.08 cond; }
   .heistGrid[data-debrief] .raidNetwork .raidEffect + .raidEffect { margin-top: 8px; }
-  .raidInvite select { min-height: 33px; padding-block: 5px; }
   .raidPreview .raidTarget { padding-block: 12px; }
   .raidPreview .raidSteps .heistCaption { gap: 3px; padding-block: 6px; }
 }
@@ -345,7 +345,7 @@ button.raidNextRunner {
 
 /* At the Warehouse there is only one entrance. Keep the two steps and
    the stakes together, with the rest of the route available to inspect. */
-.raidCrew[data-first] { grid-template-columns: minmax(0, 1fr) minmax(0, 1.14fr); }
+.raidCrew[data-first] { grid-template-columns: minmax(0, 1fr); }
 .raidLayout[data-first] .raidTarget::before {
   background: linear-gradient(0deg, #091c2b 0, #06131fc9 46%, #05142316 96%);
 }
@@ -411,8 +411,4 @@ button.raidNextRunner {
   .raidLayout[data-first] .warehousePath > span { grid-template-columns: auto; font-size: .84rem; }
   .raidLayout[data-first] .warehousePath > span > svg { display: none; }
   .raidLayout[data-first] .warehousePath { gap: 14px; }
-}
-@media (orientation: landscape) and (min-width: 540px) and (max-height: 485px) {
-  .heistSheet[data-raid]:has(.raidLayout) .raidCrew:not([data-first]) .raidOpponent small { display: block; }
-  .heistSheet[data-raid]:has(.raidLayout) .raidCrew .raidOpponent { font-size: .9rem; }
 }

@@ -15,13 +15,12 @@ import { RaidMap, RouteNotice, schedule } from './raidMap.tsx'
 import { headquartersSites } from '../heist/routes.ts'
 import { raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
-import { finaleBudget } from '../heist/response.ts'
-import { bonusText, missionName, missionGoal, payloadText, Response } from './heistContracts.tsx'
+import { finaleBudget, responseFor } from '../heist/response.ts'
+import { bonusText, missionName, missionGoal, payloadText, Response, watchText } from './heistContracts.tsx'
 import { network } from '../heist/contacts.ts'
 import { raidServer } from './table/raidGoals.ts'
 import { boardRaid, prizeId, prizeLane, systemId, corpLanes } from '../heist/physical.ts'
 import { CardLink, HeistCard, lootSwap, useHeistText } from './heistCards.tsx'
-import { signaturesFor } from '../heist/roster.ts'
 import { RunnerPicker } from './heistLoadout.tsx'
 import { FinaleIntel } from './heistIntel.tsx'
 import { levels, shortPower, shortThreat, systemIcons } from './heistSymbols.ts'
@@ -30,37 +29,55 @@ import { Glyph } from './icons.tsx'
 import { sitePainting } from './art/sources.ts'
 import './heistRoute.css'
 
-export function Crew({ h, c, runner, signature, level }: {
-  h: Heist; c: Collection; runner: (r: RunnerKey) => void
-  signature: () => void; level: (s: Security) => void
-}) {
-  const { t, kitName } = useHeistText()
-  const cardArt = useCardArt()
-  const playable = maxSecurity(c)
-  const next = c.unlocked.length === signatures.length && challenge(c, h)
-  const multiple = signaturesFor(c, h.runner ?? 'criminal').length > 1
-  const kit = <>
-    <span className="loadoutArt" style={{backgroundImage: 'url(' + cardArt(cards[h.signature].art) + ')'}} />
-    <span><small>{t('Signature')}</small><strong key={h.signature}>{kitName(h.signature)}</strong></span>
+function SecurityPicker({ h, playable, level }: { h: Heist; playable: Security; level: (s: Security) => void }) {
+  const { t, list } = useLanguage()
+  const [open, show] = useState(false)
+  const r = responseFor(h)
+  const close = () => show(false)
+  const guards = [raidServer('remote1', t)]
+  if (h.security === 2) guards.push(list([t('HQ'), t('R&D')], 'disjunction'))
+  if (h.security >= 3) guards.push(t('R&D'), list([t('HQ'), t('Archives')], 'disjunction'))
+  const setup = t('{n} ice', { n: guards.length }) + ' · ' + finaleBudget(h) + '₡'
+  const name = t('Security {0}', { 0: levels[h.security - 1] })
+  return <>
+    <button className="heistSide raidSecurity" data-heist-tip={playable > 1 ? 'level' : undefined}
+      aria-haspopup="dialog" onClick={() => show(true)}>
+      <Glyph name="corp" />
+      <span><small>{name} · {t('Finale')}</small><strong>{setup}</strong></span>
+      <Glyph name={playable > 1 ? 'swap' : 'info'} />
+    </button>
+    {open && <Modal label={t('Security')} close={close}>
+      <section className="securityPicker">
+        <h2>{t('Security')} · {t('Headquarters')}</h2>
+        <p>{t('The Corp is revealed on entry. Security changes the finale. Raid defenses stay the same.')}</p>
+        <div className="securityOptions" role="group" aria-label={t('Security')}>
+          {levels.map((rank, i) => <button key={rank} disabled={i >= playable} aria-pressed={i + 1 === h.security}
+            aria-label={t('Security {0}', { 0: rank })} onClick={() => level(i + 1 as Security)}>
+            {i >= playable && <Glyph name="lock" />} {rank}</button>)}
+        </div>
+        <div className="securitySetup" aria-live="polite">
+          <strong><Glyph name="corp" /> {t('Corp')} · {setup}</strong>
+          <span>{t('Ice protecting {0}', { 0: guards.join(' + ') })}</span>
+          {r && <span>{watchText(raidServer(r.target, t), t)}</span>}
+          {h.security === 4 && <span>{t('At Security IV, a commander takes over the finale.')} {t('One piece of ice starts rezzed.')}</span>}
+        </div>
+        {playable !== 4 && <p>{t('Win a finale on Security {current} to unlock Security {next}.',
+          { current: levels[playable - 1], next: levels[playable] })}</p>}
+        <button className="primary" onClick={close}>{t('Done')}</button>
+      </section>
+    </Modal>}
   </>
+}
+
+export function Crew({ h, c, runner, level }: {
+  h: Heist; c: Collection; runner: (r: RunnerKey) => void; level: (s: Security) => void
+}) {
+  const { t } = useLanguage()
+  const next = c.unlocked.length === signatures.length && challenge(c, h)
   const first = trainingRaid(h)
   return <div className="raidCrew" data-first={first || undefined}>
     <RunnerPicker h={h} runner={runner} collection={c} />
-    <button className="heistSide" data-heist-slot="signature" aria-label={multiple ? t('Choose signature') : t('Your signature') + ' · ' + kitName(h.signature)}
-      aria-haspopup="dialog" onClick={signature}>
-      {kit}<Glyph name={multiple ? 'swap' : 'info'} />
-    </button>
-    {!first && (playable > 1 ? <label className="raidLevel"><small>{t('Security')}</small>
-      <Select value={h.security} onChange={e => level(Number(e.target.value) as Security)}>
-        {['First breach', 'Extra ice', 'Response', 'Commander'].map((description, i) =>
-          <option key={i} value={i + 1} disabled={playable < i + 1}>
-            {levels[i]} · {t(description)}{playable < i + 1 && ' ' + t('(locked)')}
-          </option>)}
-      </Select>
-    </label> : <div className="raidOpponent raidFixedLevel"><span><small>{t('Security')}</small>{t('First breach')}</span></div>)}
-    {!first && <div className="raidOpponent">
-      <Glyph name="corp" /><span><small>{t('Corp ·')} {finaleBudget(h)}{t('₡ in finale')}</small>{t('Revealed on entry')}</span>
-    </div>}
+    {!first && <SecurityPicker h={h} playable={maxSecurity(c)} level={level} />}
     {next && <button className="raidNextRunner" onClick={() => runner(next.runner)}>
       {runnerFor({ ...h, runner: next.runner }).title} · {next.cleared}/{Object.keys(corps).length} {t('Corp factions cleared on')} {levels[h.security - 1]} <Glyph name="swap" />
     </button>}
@@ -165,13 +182,13 @@ function Warehouse({ h, site, opening }: { h: Heist; site: Site; opening: ReactN
   </>
 }
 
-function Objective({ h, active }: { h: Heist; active: boolean }) {
+function Objective({ h, active, preview }: { h: Heist; active: boolean; preview?: boolean }) {
   const { t } = useLanguage()
   const site = raid(h)!
   const { job } = site
   return <div className="raidTarget" inert={!active}>
     {active && <SiteScene job={job} />}
-    <small>{t(missionName(site))}{urgentAudit(h, site) && ' ' + t('· Urgent')}{site.contract && ' · ' + network[site.contract].name}
+    <small>{preview ? t('Preview {name}', { name: t(missionName(site)) }) + ' · ' + t('Raid') + ' ' + h.stage : t(missionName(site))}{urgentAudit(h, site) && ' ' + t('· Urgent')}{site.contract && ' · ' + network[site.contract].name}
       <span><Glyph name={job === 'relay' ? 'lock' : 'corp'} /> {schedule(h, job, t)}</span>
     </small>
     <h2>{t(missionGoal(site))}</h2>
@@ -222,31 +239,30 @@ function RaidTerms({ h, active, collection, borrow }: {
   </div>
 }
 
-export function Briefing({ h, choices, collection, target, choose, borrow, intel, opening, invite }: {
+export function Briefing({ h, choices, collection, target, choose, borrow, intel, opening, invite, preview, trace }: {
   h: Heist; choices: Site[]; collection: Collection; target?: Prep; choose?: (p: Prep) => void; borrow?: (id: string) => void
-  intel: ReactNode; opening: ReactNode; invite?: ReactNode
+  intel: ReactNode; opening: ReactNode; invite?: ReactNode; preview: Heist[]; trace: (path: Prep[]) => void
 }) {
   const { t } = useLanguage()
   const [reading, read] = useState(false)
   const site = raid(h)!
-  const first = trainingRaid(h) && boardRaid(h) && h.job === 'warehouse'
+  const focus = preview.at(-1)
+  const first = !focus && trainingRaid(h) && boardRaid(h) && h.job === 'warehouse'
   const previous = h.sites!.filter(s => s.result)
   const count = raidCount(h)
   const perfect = h.security >= 3 && previous.length > 0 && previous.every(s => s.result === 'stolen') && !collection.perfect.includes(h.signature)
   // Compare the available routes at their natural size. Only the selected
   // one owns a moving scene, and the map and scroll panes stay mounted.
-  const plans = choices.map(({ job }) => job === h.job ? h : { ...h, job, first: h.stage === 1 ? job : h.first })
+  const plans = focus ? [focus] : choices.map(({ job }) => job === h.job ? h : { ...h, job, first: h.stage === 1 ? job : h.first })
   return <div className="raidLayout" data-first={first || undefined}>
     <section className="raidMenu" aria-label={t('New Angeles')}>
       {invite}
-      <RaidMap h={h} choices={choices} collection={collection} target={target} choose={choose} />
+      <RaidMap h={h} choices={choices} collection={collection} target={target} choose={choose} preview={preview} trace={trace} />
       <div className="mapEdge">
-        <div className="raidVariants" aria-live="polite">
-          {plans.map(plan => <div key={plan.job} inert={plan.job !== h.job}>
-            <RouteNotice h={plan} committed={!choose} />
-          </div>)}
+        <div className="routeRail" aria-live="polite">
+          <RouteNotice h={focus ?? h} committed={!choose} />
+          <Response h={h} planning />
         </div>
-        <Response h={h} />
         {perfect && <span className="raidWatch">{t('Perfect heist ·')} {previous.length}/{count} {t('raid bonuses secured.')}</span>}
         {previous.length ? <FinaleIntel h={h} open={() => read(true)} /> : !first &&
           <div className="mapScout">
@@ -262,13 +278,13 @@ export function Briefing({ h, choices, collection, target, choose, borrow, intel
       <Warehouse h={h} site={site} opening={opening} />
     </section> : <section className="raidPreview" aria-live="polite">
       <div className="raidVariants raidObjectives">
-        {plans.map(plan => <Objective key={plan.job} h={plan} active={plan.job === h.job} />)}
+        {plans.map(plan => <Objective key={plan.job} h={plan} active={plan.job === (focus ?? h).job} preview={!!focus} />)}
       </div>
       <div className="raidSteps">
         <div className="raidVariants">
-          {plans.map(plan => <RaidTerms key={plan.job} h={plan} active={plan.job === h.job} collection={collection} borrow={borrow} />)}
+          {plans.map(plan => <RaidTerms key={plan.job} h={plan} active={plan.job === (focus ?? h).job} collection={collection} borrow={focus ? undefined : borrow} />)}
         </div>
-        {opening}
+        {!focus && opening}
       </div>
     </section>}
   </div>

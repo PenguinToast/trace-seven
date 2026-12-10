@@ -1,8 +1,12 @@
+import { Readout } from './table/Readout.tsx'
 import { raidServer } from './table/raidGoals.ts'
 import type { Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Select } from './Select.tsx'
-import { network, contactIds, lenders, outpost, theftTarget, type Contact } from '../heist/contacts.ts'
+import { useState } from 'react'
+import { changeLender } from '../heist/kits.ts'
+import { Modal } from './shared.tsx'
+import { network, contactIds, chooseLender, lenders, outpost, theftTarget, type Contact } from '../heist/contacts.ts'
 import { contacts, jobNames, recruited, raid, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
 import { responseFor } from '../heist/response.ts'
@@ -29,19 +33,27 @@ export const payloadText = (payload: Heist['payload'], t: Translate) => payload 
   ? t('Sold · +{n}₡ at Headquarters', { n: auditCredits }) : payload === 'publish'
   ? t('Published · 1 bad publicity at Headquarters') : t('Sell for +{n}₡ or publish for 1 bad publicity', { n: auditCredits })
 
-export function Response({ h, scouted }: { h: Heist; scouted?: Central[] }) {
+export function watchText(server: string, t: Translate) {
+  return t('Breach {server} in two different raids to move Server 1’s starting ice to {server} in the finale. Server 1 starts open.', { server })
+}
+
+export function Response({ h, scouted, planning }: { h: Heist; scouted?: Central[]; planning?: boolean }) {
   const { t } = useLanguage()
   const r = responseFor(h, scouted)
   if (!r) return null
   const central = raidServer(r.target, t)
   const noResponse = h.job === 'hq' || (h.stage === raidCount(h) && !r.first)
-  const status = r.triggered ? t('Diverted') : noResponse ? t('No response')
-    : t('{server} breaches · {n} raids', { server: central, n: r.first ? '1/2' : '0/2' })
+  const active = !r.triggered && !noResponse
+  const status = r.triggered ? t('Guard diverted to {server}', { server: central }) : noResponse ? t('No response')
+    : t('{server} watched · {n}/2 raids', { server: central, n: r.first ? 1 : 0 })
+  const detail = r.triggered ? t('Server 1 starts open. Its guard moves to the outside of {server}.', { server: central })
+    : noResponse ? t('Server 1 keeps its guard.') : watchText(central, t)
+  if (planning) return <Readout className="routeChip watchChip" label={status} localizedLabel help={detail}
+    data-heist-tip={active ? 'watch' : undefined} data-heist-value={r.target} data-triggered={r.triggered || undefined}>
+    <Glyph name="watch" />{status}<Glyph name="info" />
+  </Readout>
   return <div className="raidWatch" data-triggered={r.triggered || undefined}>
-    <Glyph name="corp" /><span><b>{status}</b> · {r.triggered
-      ? t('Server 1 starts open. Its guard moves to the outside of {server}.', { server: central })
-      : t(noResponse ? 'Server 1 keeps its guard.'
-      : 'At 2, Server 1’s guard moves here.')}</span>
+    <Glyph name="corp" /><span><b>{status}</b> · {detail}</span>
   </div>
 }
 
@@ -51,30 +63,72 @@ export function contractGoal(id: Contact, t: Translate) {
     : t(jobNames[spec.job]) + ' · ' + t('Trash the upgrade in {server}.', { server: raidServer(spec.target, t) })
 }
 
-export function Invite({ c, contact, lender, set, setLender }: {
-  c: Collection; contact?: Contact; lender?: Contact; set: (id?: Contact) => void; setLender: (id?: Contact) => void
-}) {
+export const invitationHelp = 'Invite one contact to change the bonus at their site. You can still skip it.'
+export const loanHelp = 'Open Deck to swap a card for the loan. You can borrow from one contact per heist.'
+export const outpostHelp = 'Earn the bonus with two different Runners to borrow without an invitation.'
+
+type Invitation = { contact?: Contact; sponsor?: Contact }
+type InviteProps = Invitation & {
+  c: Collection; h: Heist; set: (choice: Invitation, sideboard?: string[]) => void
+}
+
+export function Invite({ c, h, contact, sponsor, set }: InviteProps) {
   const { t, kitName } = useHeistText()
+  const [draft, pick] = useState<Invitation>()
   const available = contactIds.filter(id => recruited(c, id))
   if (!available.length || !c.attempts) return null
-  const choices = lenders(c, contact)
-  const hasOutpost = choices.some(id => outpost(c, id))
-  const earned = contact && c.favors?.[contact] !== undefined
-  return <div className="raidInvite">
-    <label>{t('Contact')}
-      <Select value={contact ?? ''} onChange={e => set(available.find(id => id === e.target.value))}>
-        <option value="">{t('Open route')}</option>
-        {available.map(id => <option key={id} value={id}>{t(network[id].name)} · {t(id === 'journalist' ? 'Audit trail' : jobNames[network[id].job])}</option>)}
-      </Select>
-    </label>
-    {hasOutpost && <label>{t('Lender')}
-      <Select value={lender ?? ''} onChange={e => setLender(choices.find(id => id === e.target.value))}>
-        {!earned && <option value="">{t('No loan')}</option>}
-        {choices.map(id => <option key={id} value={id}>{t(network[id].name)} · {kitName(network[id].card)}</option>)}
-      </Select>
-    </label>}
-    {contact && (!earned || !hasOutpost) && <span>{t(earned ? 'Loan' : 'Bonus unlocks')} · <b>{kitName(network[contact].card)}</b></span>}
-  </div>
+  const site = (id: Contact) => t(id === 'journalist' ? 'Audit trail' : jobNames[network[id].job])
+  const loan = h.lender && network[h.lender].card
+  const offered = draft?.contact
+  const choices = lenders(c, offered)
+  const lender = chooseLender(c, offered, draft?.sponsor)
+  const earned = offered && c.favors?.[offered] !== undefined
+  const sideboard = draft && changeLender(h, lender)
+  const close = () => pick(undefined)
+  return <>
+    <button className="raidInvite bare" data-heist-tip="contract" aria-haspopup="dialog"
+      onClick={() => pick({ contact, sponsor })}>
+      <Glyph name="account" />{t('Contact')}
+      <strong>{contact ? network[contact].person + ' · ' + site(contact) : t('No invitation')}</strong>
+      {loan && <span>{t(h.sideboard?.includes(loan) ? 'In deck' : 'Loan available')} · {kitName(loan)}</span>}
+      <Glyph name="chevron" />
+    </button>
+    {draft && <Modal label={t('Choose contact')} close={close}>
+      <section className="contactPlan">
+        <h2>{t('Contacts')}</h2>
+        <label>{t('Invite')}
+          <Select value={offered ?? ''} onChange={e => pick({ ...draft, contact: available.find(id => id === e.target.value) })}>
+            <option value="">{t('No invitation')}</option>
+            {available.map(id => <option key={id} value={id}>{network[id].person} · {t(network[id].name)} · {site(id)}</option>)}
+          </Select>
+        </label>
+        <p>{t(invitationHelp)}</p>
+        {offered && <div className="contactOffer" aria-live="polite">
+          <b>{site(offered)} · {t('Bonus')}</b>
+          <span>{offered === 'journalist' ? t('Steal the project, then finish both breaches.') :
+            t('Trash the upgrade in {server} and finish the job.', { server: raidServer(network[offered].target, t) })}</span>
+          {!earned ? <CardLink thumbnail id={network[offered].card} note={t('Earn the bonus to borrow on future invites')} /> :
+            <span>{t(outpost(c, offered) ? 'Outpost open. Borrow on any route.' : outpostHelp)}</span>}
+        </div>}
+        {choices.some(id => outpost(c, id)) && <label>{t('Lender')}
+          <Select value={lender ?? ''} onChange={e => pick({ ...draft, sponsor: choices.find(id => id === e.target.value) })}>
+            {!earned && <option value="">{t('No loan')}</option>}
+            {choices.map(id => <option key={id} value={id}>{network[id].person} · {kitName(network[id].card)}</option>)}
+          </Select>
+        </label>}
+        {lender && <CardLink thumbnail id={network[lender].card}
+          note={t(sideboard?.includes(network[lender].card) ? 'In deck' : 'Loan available')} />}
+        {lender && <p>{t(loanHelp)}</p>}
+        {sideboard && sideboard !== h.sideboard && <div className="contactOffer" role="status">
+          <b>{t('Deck changes')}</b>
+          {sideboard.map((id, i) => h.sideboard![i] !== id && <span key={i}>
+            {i === 0 && t('In hand') + ' · '}{kitName(h.sideboard![i])} → {kitName(id)}
+          </span>)}
+        </div>}
+        <button className="primary" onClick={() => { set(draft, sideboard); close() }}>{t('Apply')}</button>
+      </section>
+    </Modal>}
+  </>
 }
 
 export function NewFavors({ c, next, partner }: { c: Collection; next: Collection; partner?: string }) {
@@ -92,8 +146,8 @@ export function NewFavors({ c, next, partner }: { c: Collection; next: Collectio
     const beacon = joined && next.crews?.[id]?.length === 3
     if (!newly && !unlock && !upgraded && !joined) return null
     return <div className="raidNewContact" role="status" key={id}>
-      <b>{t(name)} · {beacon ? t('District beacon lit') : opened ? t('Outpost opened') : newly ? t('Recruited') : unlock ? t('Loan unlocked') : upgraded ? t('Cleared') + ' ' + levels[grade! - 1] : t('Crew expanded')}</b>
-      {newly && <CardLink id={stock} note={t('New sideboard card · Any route')} />}
+      <b>{network[id].person} · {t(name)} · {beacon ? t('District beacon lit') : opened ? t('Outpost opened') : newly ? t('Recruited') : unlock ? t('Loan unlocked') : upgraded ? t('Cleared') + ' ' + levels[grade! - 1] : t('Crew expanded')}</b>
+      {newly && <CardLink id={stock} note={t('Deck choice · Any heist')} />}
       {opened ? <span>{t('Borrow')} {kitName(card)} {t('on any route. Choose a lender when planning.')}</span> :
         unlock ? <span>{t('Invite next heist to borrow')} {kitName(card)}{t('. Earn the bonus with another Runner to open an outpost.')}</span>
         : newly ? <span>{t('Invite next heist for')} {contractGoal(id, t)}</span> : null}
@@ -108,8 +162,8 @@ export function NewFavors({ c, next, partner }: { c: Collection; next: Collectio
   return <>{changes}
     <div className="kitContact" aria-live="polite">
       <div key={preview} className={ready ? 'raidNewContact' : 'kitPartner'}>
-        <b>{t(name)} · {t(ready ? 'Recruited' : '1/2 kits')}</b>
-        <CardLink id={stock} note={t(ready ? 'New sideboard card' : 'Locked sideboard card')} />
+        <b>{network[preview].person} · {t(name)} · {ready ? t('Recruited') : '1/2 ' + t('signatures')}</b>
+        <CardLink id={stock} note={t(ready ? 'Deck choice · Any heist' : 'Locked')} />
         <span>{ready ? t('Invite next heist for {goal}', { goal: contractGoal(preview, t) })
           : t('Keep {card} in a later heist to recruit this contact.', { card: kitName(partner) })}</span>
       </div>

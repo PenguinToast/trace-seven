@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Heist planning and first-time tips · December 10, 2026
+
+The map, Safehouse, loadout and spotlight walkthroughs each passed all 68 emulated layouts above across runs. They used the built game, disposable PostgreSQL accounts and staged progress. Each walkthrough rotated English and the 12 translations among layouts. Chromium also ran the Floodplain spotlight in every language at 320×568 and 568×320, switching languages while it was open. This was not a full language-by-viewport matrix.
+
+- Checked all 11 introductions, focus in the popup, tapping the highlighted control, dismissal, reload, replay from **?**, skipping and re-enabling tips. Checked rotation, panel bounds, safe areas, both hinges and horizontal overflow. Repeated the first Warehouse hand tip and support selection as a guest at 1440×900 and 390×844.
+- Compared both middle sites, connected and offline exits, direct previews of later raids, return to the selected job, four Security levels and help for the watched server. Sampled Underway and Warehouse, locked tiers and resumed games with and without a diverted guard.
+- Checked both opening choices, signature changes, replacing cards, presets, inspection, cancellation and free installs at Headquarters. Exercised districts, the Collection, invitations, outposts, changes to a packed loan and recruitment at debrief after a loss.
+
+Early runs found overlapping translated pins, a narrow signature dialog, a tip appearing before its language pack and stale site names after a language switch. Retested the map and deck fixes against the final bundle in Russian at 320×568 and map fixes in Portuguese at 568×320 in both browsers. Repeated interrupted browser runs with fewer concurrent servers and waited for sign-in before navigation. These checks do not establish physical-device behavior, native-language quality or how well a first-time player understands the choices.
+
+All 2,703 game tests passed with three workers. The Heist and save subset passed all 154 tests, including lender changes across the signature presets. The build, release-note history check and language checks passed. Verified the restarted local server’s browser assets and all 12 language packs against the checkout.
+
 ## Puzzle database migration · December 10, 2026
 
 Ran the previous release’s initializer from `9542ca7b` and the new one under Bun on a disposable PostgreSQL 14 cluster. Migration 12 added 52 puzzles and granted the game login read access only. Exported After Hours, changed its ID and imported it twice with extra metadata. Both initializers accepted the resulting schema. The catalog still had 53 entries and the new export omitted the extra fields. A separate test upgraded under an active replica lease and preserved an editorial change on the next initialization.

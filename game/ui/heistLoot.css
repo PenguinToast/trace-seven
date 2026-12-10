@@ -84,7 +84,7 @@ button.bare.lootStage {
   min-height: 62px; align-self: end; padding-top: 14px; border-top: 1px solid var(--line);
   color: #b9d2dd;
 }
-.lootGallery .primary { font-size: 1.1rem; flex: none; }
+.lootGallery .primary { font-size: 1.1rem; flex: 0 1 auto; min-width: 0; white-space: normal; overflow-wrap: anywhere; }
 .lootGallery > p { grid-column: 1 / -1; margin: 10px 0 0; }
 .lootPeople, .lootPair { display: grid; gap: 7px; }
 .lootPeople { grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 18px 0 24px; }

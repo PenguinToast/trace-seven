@@ -26,7 +26,7 @@ function ContactBook({ c, initial, preview, close }: {
   const place = districts[id], spec = network[id], clear = c.favors?.[id]
   const goal = !joined ? id === 'journalist' ? t('Publish the stolen project on the Audit trail to meet Vera.') :
     missing.length === 1 ? t('Keep {kit} at debrief to meet {name}.', { kit: kitName(missing[0]), name: place.person }) :
-    t('Collect both kits to meet {name}. Keep one at each debrief, even after a loss.', { name: place.person }) :
+    t('Keep both signatures to meet {name}. You can keep one per heist.', { name: place.person }) :
     !loan ? t('Invite {name} before your first raid. Finish the job with the bonus to unlock the loan.', { name: place.person }) :
     live ? t('Outpost open. Borrow on any route.') :
     t(c.crews?.[id]?.length ? 'Earn the bonus with a different Runner to borrow on any route.' : 'Earn the bonus with two Runners to borrow on any route.')
@@ -39,7 +39,7 @@ function ContactBook({ c, initial, preview, close }: {
       </button>)}
     </div>
     <section className="lootContact" aria-live="polite">
-      <small>{t(place.district)} · {pair.length && !joined ? (pair.length - missing.length) + '/' + pair.length + ' ' + t('kits') : t(status)}</small>
+      <small>{t(place.district)} · {pair.length && !joined ? (pair.length - missing.length) + '/' + pair.length + ' ' + t('signatures') : t(status)}</small>
       <h2>{place.person} · {t(spec.name)}</h2>
       {!!pair.length && <div className="lootPair">{pair.map(kit =>
         <button key={kit} onClick={() => preview(kit)}>
@@ -51,7 +51,7 @@ function ContactBook({ c, initial, preview, close }: {
         {contractGoal(id, t)}
       </div>
       <div className="lootPair">
-        <CardLink id={spec.stock} note={t(joined ? 'Sideboard · Any route' : 'Recruit for sideboard')} />
+        <CardLink id={spec.stock} note={joined ? t('Deck choice · Any heist') : t('Deck choice when {name} joins', { name: place.person })} />
         <CardLink id={spec.card} note={t(!loan ? 'Locked loan' : live ? 'Loan · Any route' : 'Loan · By invitation')} />
       </div>
     </section>
@@ -79,7 +79,7 @@ export function KitGallery({ id, header, status, footer, plan, children, mastery
   const [reading, inspect] = useState(false)
   return <div className="lootGallery" data-mastery={mastery || undefined}>
     <header>{header}</header>
-    <div className="lootShelf" role="group" aria-label={t(mastery ? 'Preview Runner signatures' : 'Preview signature kits')}>
+    <div className="lootShelf" role="group" aria-label={t(mastery ? 'Preview Runner signatures' : 'Shared signatures')}>
       {children}
     </div>
     <button className="bare lootStage" aria-label={t('Inspect {card} and support cards', { card: cardName(id) })}
@@ -87,7 +87,7 @@ export function KitGallery({ id, header, status, footer, plan, children, mastery
       {/* The shelf has already loaded this print. Keep it visible while the large file decodes. */}
       <img ref={face} key={id} src={fullArt(thumbnail)} style={{ backgroundImage: 'url(' + thumbnail + ')' }}
         draggable="false" alt="" />
-      <span><Glyph name="search" />{t('Inspect kit')}</span>
+      <span><Glyph name="search" />{t('Inspect')}</span>
     </button>
     <section className="lootInfo" aria-live="polite">
       <div key={id}>
@@ -125,9 +125,9 @@ export function LootGallery({ c, signature, migrated, planning, choose, track }:
   }
   return <>
     <KitGallery id={id} migrated={migrated} status={record(id) + (!c.clears[id] ? ' · ' + t(contacts[id]) : '')}
-      plan={owned && choose && { label: t(planning ? 'Use this kit' : 'Plan with kit'), choose: () => choose(id) }}
+      plan={owned && choose && { label: t(planning ? 'Use this signature' : 'Plan with signature'), choose: () => choose(id) }}
       header={<>
-        <small>{t('Shared kits')}<span> · {c.unlocked.length}/{signatures.length}</span></small>
+        <small>{t('Shared signatures')}<span> · {c.unlocked.length}/{signatures.length}</span></small>
         <button className="bare" aria-haspopup="dialog" onClick={() => visit(true)}>
           <Glyph name="account" />{t('Contacts ·')} {contactIds.filter(key => recruited(c, key)).length}/{contactIds.length}<Glyph name="chevron" />
         </button>

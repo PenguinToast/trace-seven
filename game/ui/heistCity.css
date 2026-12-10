@@ -25,6 +25,8 @@
   display: flex; align-items: baseline; justify-content: space-between; padding: 13px 16px;
   color: #fff; text-shadow: 0 1px 4px #071523; font: 1rem cond;
 }
+.citySky button.bare { font: inherit; color: inherit; padding: 2px; min-height: 28px; letter-spacing: normal; text-transform: none; text-shadow: inherit; gap: 5px; }
+.citySky button svg { width: 16px; height: 16px; }
 .citySky small { color: inherit; }
 .cityLines { position: absolute; inset: 0; height: 100%; width: 100%; pointer-events: none; }
 .cityLines path { fill: none; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
@@ -35,6 +37,9 @@
   stroke: #ffcf72; stroke-width: 2.5; stroke-dasharray: 14 5;
   .ambient & { animation: districtSignal 5s linear infinite; }
 }
+.citySelection { stroke: white; stroke-width: 2; stroke-dasharray: 100; }
+.ambient .citySelection { animation: traceDistrict .4s ease-out; }
+@keyframes traceDistrict { from { stroke-dashoffset: 100; } }
 .cityLight { fill: #ffc87355; filter: blur(14px); }
 @keyframes districtSignal { to { stroke-dashoffset: -38; } }
 .cityHub, button.cityPin {
@@ -58,7 +63,7 @@ button.cityPin:is([data-state="Outpost"], [data-state="Full crew"]) { --signal: 
 button.cityPin[aria-pressed="true"] { color: white; background: #143649; outline: 2px solid #fff; outline-offset: 3px; z-index: 1; }
 button.cityPin:is(:hover,:focus-visible) { background: #20485a; outline: 3px solid var(--mint); outline-offset: 2px; }
 .cityInspector {
-  display: grid; align-items: center; min-width: 0; border-left: 1px solid var(--line);
+  display: grid; align-items: safe center; min-width: 0; overflow: auto; border-left: 1px solid var(--line);
   padding: clamp(14px, 1.7vw, 24px);
 }
 .cityStory { min-width: 0; }
@@ -68,21 +73,43 @@ button.cityPin:is(:hover,:focus-visible) { background: #20485a; outline: 3px sol
 .cityStory p { color: #e0ebf2; margin: 12px 0; line-height: 1.36; }
 .cityStory .cityQuote { color: #b7cbda; font-style: italic; }
 .cityStory .cityOffer { color: #ffda87; font: 1.03rem cond; }
-.cityPair, .cityCrew > div { display: flex; gap: 5px 10px; flex-wrap: wrap; }
-.cityPair span, .cityCrew span { display: flex; gap: 4px; align-items: center; font: 1rem cond; color: #c1cfda; }
-.cityPair [data-have="true"], .cityCrew [data-have="true"] { color: var(--mint); }
-.cityCrew > strong { display: block; font: 1.03rem cond; margin-bottom: 4px; }
-.cityPlan { width: 100%; margin-top: 10px; color: var(--mint); }
-.cityStory > button.bare { min-height: 44px; color: var(--mint); }
+.cityTitle { display: flex; align-items: center; gap: 8px; }
+dialog .cityTitle { padding-right: 32px; }
+.cityPair { display: flex; gap: 4px 10px; flex-wrap: wrap; }
+.cityPair button.bare, button.bare.cityCrew {
+  padding: 4px 0; min-height: 30px; gap: 5px; color: #c1cfda;
+  font: 1.03rem cond; text-transform: none; letter-spacing: normal;
+}
+.cityPair button[data-have="true"] { color: var(--mint); }
+button.bare.cityCrew { color: #ffda87; }
+.cityStory > .heistLink { width: 100%; }
+button.heistLink.cityReward {
+  width: 100%; display: grid; grid-template-columns: 54px minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr; align-items: start; gap: 2px 10px; min-height: 56px;
+  padding: 0 8px 0 0; overflow: hidden; font: 1.16rem/1.1 cond; background: #142d41;
+}
+.cityReward > i { grid-row: span 2; align-self: stretch; background: center 27% / auto 260% no-repeat; }
+.heistLink.cityReward > span { align-self: end; color: #ffda87; font: .9rem/1.13 bar; }
+button.heistLink.cityReward:hover { border-color: var(--mint); }
+.cityAction { display: grid; grid-template-columns: minmax(0,1fr) 36px; gap: 4px; margin-top: 9px; }
+.cityAction button { color: var(--mint); padding: 6px; white-space: normal; }
+.cityAction .cityPlan { background: #164444; border-color: #3e8b83; }
+.cityAction + .cityAction .cityPlan { background: #112839; border-color: var(--line); }
+.cityAction .cityPlan:hover { border-color: var(--mint); }
+.cityAction .bare { color: var(--dim); }
+.safeTools .safeProgress button.nextDeckUnlock {
+  display: inline-flex; min-height: 26px; padding: 2px; vertical-align: middle;
+  gap: 4px; font: inherit; color: #ffda87; text-transform: none; letter-spacing: normal;
+}
+.safeTools button.nextDeckUnlock svg { display: block; width: 14px; height: 14px; }
 @media (max-height: 780px), (max-width: 960px) {
   .cityStory .cityQuote { display: none; }
   .cityStory p { margin-block: 8px; }
-  .cityStory > button.bare { min-height: 36px; }
 }
 @media (max-width: 830px), (max-height: 660px) {
   .city { grid-template-columns: minmax(0, 1fr); }
   .cityInspector { display: none; }
-  button.cityPin[aria-pressed="true"] { outline: 0; }
+  button.cityPin[aria-pressed="true"] { outline-offset: 0; }
 }
 @media (max-width: 830px) and (min-height: 550px) {
   .city { grid-template-rows: minmax(0, 1fr) auto; }
@@ -109,7 +136,7 @@ button.cityPin:is(:hover,:focus-visible) { background: #20485a; outline: 3px sol
   .citySky small { font-size: .65rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .city :is([data-state="Outpost"], [data-state="Full crew"]) .cityWire { animation: none; }
+  .ambient .citySelection, .city :is([data-state="Outpost"], [data-state="Full crew"]) .cityWire { animation: none; }
 }
 
 @media (max-width: 830px) and (min-height: 550px) and (max-height: 689px) {
@@ -126,4 +153,13 @@ button.cityPin:is(:hover,:focus-visible) { background: #20485a; outline: 3px sol
   .cityPin b { font-size: .95rem; }
   .cityPin small { font-size: .76rem; }
   .cityHub { min-height: 34px; padding: 4px 7px; }
+}
+
+.cityPin .pinName { display: none; }
+@container (max-width: 540px) {
+  .cityPin b:not(.pinName), .cityPin small span { display: none; }
+  .cityPin .pinName { display: block; }
+  .cityPin:last-child { margin-left: -7%; }
+  button.cityPin { width: max-content; min-width: 20%; max-width: 30%; white-space: normal; }
+  .cityPin b, .cityPin small { min-width: 0; line-height: 1.12; overflow-wrap: anywhere; }
 }

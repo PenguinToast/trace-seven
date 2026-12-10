@@ -12,12 +12,16 @@
   background: linear-gradient(#06152712, transparent 42%, #06152721 82%, #071724bc);
   box-shadow: inset 0 0 30px #03132152;
 }
+/* The third row has three narrower labels and longer finale grid readouts. */
+.raidMap[data-light=floodplain] { --map-floor: 310px; }
 .raidMap[data-light=floodplain] .mapTower { top: 6%; }
 .cityTraces { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.cityTraces path { fill: none; vector-effect: non-scaling-stroke; stroke: #0318279c; stroke-width: 4; }
+.cityTraces path { fill: none; vector-effect: non-scaling-stroke; stroke: #0318279c; stroke-width: 5; }
 .cityTraces path:nth-child(2) { stroke: #e5f3ffda; stroke-width: 1.65; stroke-dasharray: 4 5; }
 .cityTraces [data-state=branch] path:nth-child(2) { stroke: white; stroke-dasharray: none; }
 .cityTraces [data-state=live] path:nth-child(2) { stroke: var(--mint); stroke-width: 3; stroke-dasharray: none; }
+.cityTraces [data-state=onward] path:nth-child(2) { stroke: var(--mint); stroke-width: 2.5; stroke-dasharray: none; }
+.cityTraces [data-state=preview] path:nth-child(2) { stroke: #ffdc87; stroke-width: 3; stroke-dasharray: none; }
 .cityTraces [data-state=past] path:nth-child(2) { stroke: #92e7da; stroke-dasharray: none; }
 .cityTraces [data-state=skip] path:nth-child(2) { stroke: #ff9a89; stroke-width: 2.5; }
 .cityTraces [data-state=live] path:nth-child(3) { stroke: white; stroke-width: 3; stroke-dasharray: 9 100; }
@@ -39,6 +43,11 @@
 .raidMarker[data-bank=right] { transform: translate(calc(-1 * var(--beacon)/2),-50%); }
 .raidMarker[data-state=live] { --signal: var(--mint); --base: #073337fa; }
 .raidMarker[data-state=available] { --signal: #d3fff8; --base: #0b2634fa; }
+.raidMarker[data-state=onward] { --signal: #99f6da; }
+.raidMarker[data-state=preview] { --signal: #ffdc87; --base: #342b1ced; }
+.raidMarker:is([data-focus],[data-state=onward],[data-state=skip]) .pinCallout { border-color: var(--signal); }
+.raidMarker[data-focus] .pinCallout { box-shadow: 0 0 0 1px var(--signal), 0 0 20px #ffdc8750; }
+.raidMarker[data-state=skip] .pinCallout > span { color: var(--signal); }
 .raidMarker[data-state=taken] { --signal: #99f6da; }
 .raidMarker:is([data-state=off],[data-state=later]) { --signal: #ccdeed; --base: #0c2031df; }
 .raidMarker[data-state=passed] { --signal: #bdc5cf; --base: #0b192bc9; }
@@ -87,17 +96,17 @@
 .raidMarker:is([data-state=later],[data-state=passed]) .pinBeacon { border-style: dashed; }
 .raidMarker[data-state=later] .pinCallout { border-style: dashed; }
 .raidMarker[data-state=later] .pinCallout > span { color: #c5d7df; }
-.raidMap[data-first] .raidMarker[data-state=later] .pinCallout {
-  min-height: 0; padding: 6px 9px; white-space: nowrap; max-width: none;
+.raidMap[data-first] .raidMarker:is([data-state=later],[data-state=onward]) .pinCallout {
+  min-height: 0; padding: 6px 9px;
 }
-.raidMap[data-first] .raidMarker[data-state=later] .pinCallout strong { font-size: 1rem; }
+.raidMap[data-first] .raidMarker:is([data-state=later],[data-state=onward]) .pinCallout strong { font-size: 1rem; }
 .raidMarker[data-state=available] .pinCallout {
   border-color: var(--signal); box-shadow: 0 0 0 1px #081a26, 0 3px 16px #081a2699;
 }
 .raidMarker[data-state=available] .mapPin:is(:hover, :focus-visible) .pinCallout {
   color: var(--mint); background: #104048;
 }
-.raidChoices .pinCallout::after {
+.raidChoices .raidMarker[data-state=live] .pinCallout::after {
   content: ""; position: absolute; width: 10px; height: 10px; right: -1px; bottom: -1px;
   background: var(--signal); clip-path: polygon(100% 0, 100% 100%, 0 100%);
 }
@@ -154,7 +163,7 @@
   .pinCallout strong { font-size: 1rem; }
   .pinCallout small { left: 50%; transform: translateX(-50%); padding: 1px 3px; font-size: .64rem; }
   .pinCallout i { margin-inline: 3px 0; }
-  .raidChoices .pinCallout::after { width: 6px; height: 6px; }
+  .raidChoices .raidMarker[data-state=live] .pinCallout::after { width: 6px; height: 6px; }
   .pinCallout > span { font-size: .88rem; }
   /* Leave room for the new-kit diamond even on three-stop rows. */
   .raidMarker[data-triple] .pinCallout strong { font-size: min(1rem, 4.65cqw); }

@@ -1,0 +1,54 @@
+.heistHeading { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.heistHeading h1 { min-width: 0; }
+button.heistTips {
+  padding: 0;
+  display: inline-grid; place-items: center; flex: none;
+  min-height: 34px; min-width: 34px;
+  color: var(--mint); background: transparent; border: 0;
+  font: 1.15rem/1 cond;
+  position: relative; align-self: center;
+}
+button.heistTips::before {
+  content: ''; position: absolute; width: 23px; height: 23px;
+  border: 1px solid currentColor; border-radius: 50%;
+}
+button.heistTips[hidden] { display: none; }
+.heistTipMenu { display: grid; gap: 6px; }
+.heistTipMenu button { min-height: 44px; }
+.heistTipMenu label { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0; }
+.heistTipMenu input { width: auto; margin: 0; accent-color: var(--mint); }
+dialog.heistSpot[open] {
+  position: fixed; inset: 0; margin: 0; padding: 0; width: 100%; height: 100%;
+  max-width: none; max-height: none; border: 0;
+  background: transparent; box-shadow: none; overflow: hidden;
+}
+dialog.heistSpot::backdrop { background: transparent; backdrop-filter: none; }
+dialog.heistSpot[open]::after { display: none; }
+.heistRing {
+  position: absolute; border-radius: 5px; cursor: pointer;
+  box-shadow: 0 0 0 2px #ffda8e, 0 0 22px #ffc14c85, 0 0 0 120vmax #03101bb0;
+}
+.heistCallout {
+  position: absolute; display: flex;
+  background: #102837; color: #eff8fd;
+  border: 1px solid #ffda8e; box-shadow: 0 8px 26px #020c18aa;
+}
+.heistCallout > div { padding: 12px 14px; min-width: 0; overflow: auto; flex: 1; }
+.heistCallout::before {
+  content: ''; position: absolute; width: 10px; height: 10px;
+  background: inherit; border: inherit; border-width: 1px 0 0 1px;
+}
+.heistCallout[data-side=above]::before { left: var(--pointer); bottom: -6px; transform: translateX(-50%) rotate(225deg); }
+.heistCallout[data-side=below]::before { left: var(--pointer); top: -6px; transform: translateX(-50%) rotate(45deg); }
+.heistCallout[data-side=left]::before { top: var(--pointer); right: -6px; transform: translateY(-50%) rotate(135deg); }
+.heistCallout[data-side=right]::before { top: var(--pointer); left: -6px; transform: translateY(-50%) rotate(-45deg); }
+.heistCallout h2 { font: 1.35rem/1.1 cond; color: #ffda8e; margin: 0; }
+.heistCallout p { margin: 5px 0 10px; font-size: 1rem; line-height: 1.3; overflow-wrap: anywhere; }
+.heistTipActions { display: flex; flex-direction: row-reverse; gap: 8px; align-items: center; justify-content: space-between; }
+.heistTipActions button { min-width: 0; font: 1rem/1.1 cond; min-height: 40px; white-space: normal; overflow-wrap: anywhere; }
+.heistTipActions .primary { padding: 7px 14px; letter-spacing: 0; }
+.heistTipActions .bare { padding: 5px 0; color: #c3d6e0; text-align: left; }
+@media (max-height: 480px) {
+  .heistCallout > div { padding: 7px 10px; }
+  .heistCallout p { font-size: .95rem; margin-block: 4px; }
+}
