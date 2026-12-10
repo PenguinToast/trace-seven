@@ -759,7 +759,7 @@ The [print source index](data/translatedArtSources.json) records 63 publisher PD
 | Simplified Chinese | 613 | 7 |
 | Traditional Chinese | 613 | 7 |
 
-To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. Run `python3 data/translatedArt.py --cache /tmp/trace-seven-sheets` from `game/`. The first run downloads several gigabytes. Keep the source files outside Git. The importer checks the source digests and compares each illustration with its English counterpart. Review any new layout, illustration or crop before changing a mapping. The standard browser build checks that every mapped image is available as a content-addressed asset.
+To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. The [Traditional Chinese rules panels](TERMINOLOGY.md#traditional-chinese-rules-panels) also require `opencv-python-headless`, Bun and the game's npm dependencies. Run `python3 data/translatedArt.py --cache /tmp/trace-seven-sheets` from `game/`. Add `--locale zh-Hant` to rebuild only Traditional Chinese. The first full run downloads several gigabytes. Keep the source files outside Git. The importer checks the source digests and compares each illustration with its English counterpart. Review any new layout, illustration or crop before changing a mapping. The standard browser build checks that every mapped image is available as a content-addressed asset.
 
 ## Public Kubernetes deployment
 

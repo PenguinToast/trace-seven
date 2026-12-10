@@ -59,6 +59,14 @@ On all 68 emulated Chromium and WebKit layouts, checked the derez target in Cold
 
 On desktop, checked that derez dismissed the open art preview in English and Traditional Chinese. Also rotated a 320×568 phone during access. Engine tests covered resuming a saved access choice and the Runner’s view throughout the puzzle solutions. Physical devices, screen readers and old saves in the browser were outside this check.
 
+## Traditional Chinese print update · December 9, 2026
+
+The inspector update changed 961 distinct rules lines across 610 faces. Three were corrected earlier. Rebuilt the other 607 plus Ballista, Karunā and No Free Lunch, whose original printings differed slightly from the existing wording. The [printer](TERMINOLOGY.md#traditional-chinese-rules-panels) uses the resolved inspector text for each face. Left seven matching originals untouched.
+
+Checked every new rules panel for complete text, symbols, stray ink and fit. Inspected contact sheets and the tightest layouts. Two independent imports from the nine pinned PDFs produced identical WebPs. The build, release history, language checks and a separate type check of the print script passed. Verified the restarted server’s bundle and the hashes of all 620 Traditional faces.
+
+In Chromium and WebKit, decoded all 620 images and checked 15 faces spanning all 10 card types in the Workshop and on a replay board. All 68 emulated layouts passed, including every iPhone Duo size and both pointer modes. Checked English and Chinese search, hover, inspection, identity backs, enlarged prints, English rules and rotation. Rechecked the affected sample and all image hashes after refining the program corners and punctuation. Physical devices, live games and independent Chinese proofreading remain untested.
+
 ## Corrected Chinese card faces · December 9, 2026
 
 Compared [Envelopment, Raindrops Cut Stone and The Wizard’s Chest](TERMINOLOGY.md#local-corrections-on-chinese-card-faces) with the inspector in both scripts. Rebuilt all six faces byte for byte and verified the restarted game served them. Changing the inspector text in a temporary pack caused the importer to reject the outdated panel. All nine Traditional publisher PDFs matched the pinned sources. The build and release history passed. The project check passed on retry after a concurrent card preview edit.
