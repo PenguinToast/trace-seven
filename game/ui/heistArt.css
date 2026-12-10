@@ -42,7 +42,8 @@ button.bare.printCard {
 .systemSwatches button {
   position: relative;
   display: flex; align-items: end;
-  min-width: 0; min-height: 0; padding: 0; isolation: isolate;
+  /* Leave room for two lines below the lock or equipped badge. */
+  width: 100%; min-width: 0; min-height: calc(2lh + 38px); padding: 0; isolation: isolate;
   aspect-ratio: 1.58; overflow: hidden;
   border: 1px solid #496275;
   text-transform: none; letter-spacing: 0; font: 1.04rem/1.05 cond;
@@ -134,7 +135,7 @@ button.bare.printCard {
     .printStage .printSwitch button { padding-inline: 1px; }
     .systemSwatches { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
     .systemSwatches button {
-      aspect-ratio: auto; height: clamp(37px, calc(10dvh - 20px), 80px);
+      aspect-ratio: auto; min-height: clamp(37px, calc(10dvh - 20px), 80px); padding-top: 22px;
       font-size: clamp(.88rem, 4.65cqw, 1.06rem); border-color: #344f60;
     }
     .systemSwatches svg { top: 2px; right: 2px; width: 15px; height: 15px; padding: 2px; }
@@ -156,7 +157,7 @@ button.bare.printCard {
   .printStatus { min-height: 48px; padding-top: 6px; }
   .printStage { gap: 6px; }
   .printStage .printCard { max-width: calc((min(94dvh, var(--dialog-height)) - 110px) * .714); }
-  .systemSwatches button { aspect-ratio: auto; height: clamp(35px, calc(19dvh - 25px), 70px); }
+  .systemSwatches button { aspect-ratio: auto; min-height: clamp(35px, calc(19dvh - 25px), 70px); padding-top: 22px; }
   .systemSwatches svg { top: 1px; right: 2px; width: 15px; height: 15px; padding: 2px; }
   .systemSwatches button > span { padding-bottom: 2px; }
   .artReward { padding: 0; }

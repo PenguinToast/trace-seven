@@ -1,4 +1,4 @@
-import { backupCards, centralCredits, expressCredits, perimeterCredits, probeCredits, type System } from '../../heist/systems.ts'
+import { backupCards, centralCredits, expressCredits, perimeterCredits, probeCredits, systems, type System } from '../../heist/systems.ts'
 import { systemId } from '../../heist/physical.ts'
 import type { Server, View } from '../../types.ts'
 import type { Context } from '../context.ts'
@@ -68,7 +68,7 @@ export function systemRun(x: Context, s: Server, via: string, extra: number, cli
   if (v.heist?.systems?.repeatTargets?.includes(s.id)) {
     income += 2
     if ((s.id === 'rd' ? c.deck : c.hand.length) > 1) bonus += 4.5
-    reason = 'Breach this server again for two more accesses from Afterimage.'
+    reason = `Breach this server again for two more accesses from ${systems.afterimage.name}.`
   }
   const fromHQ = 1 + extra + Number(has(v.rig, 'docklands_pass'))
   if (s.id === 'hq' && systemReady(v, 'switchboard')) {

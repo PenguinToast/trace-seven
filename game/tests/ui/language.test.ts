@@ -8,17 +8,17 @@ import translatedArt from '../../data/translatedArt.json' with { type: 'json' }
 import translations from '../../data/translations.json' with { type: 'json' }
 import { fullArt, previewTranslation } from '../../ui/cards/cardArt.ts'
 import { artworkFor } from '../../ui/cards/artwork.ts'
-import { identityName } from '../../ui/cards/names.ts'
+import { identityName, titleMessage } from '../../ui/cards/names.ts'
 import { cardLanguage } from '../../ui/i18n/cards.ts'
 import { preferredLocale, translated } from '../../ui/i18n/messages.ts'
-import { cardAlias, cardName, english, joinMessages, msg } from '../../engine/messages.ts'
+import { cardAlias, cardName, english, joinMessages, msg, named, validMessageData } from '../../engine/messages.ts'
 import { language as createLanguage } from '../../ui/i18n/translator.ts'
 import { displayLog } from '../../ui/i18n/log.ts'
 import { legacyLog } from '../../engine/legacyLog.ts'
 import { damageCalculationMessage } from '../../ui/table/damageCalculation.ts'
 import { resourceLabel } from '../../ui/table/feedbackText.ts'
 import { text } from '../../ui/symbols.ts'
-import { changeClicks, gain } from '../../engine/logMessages.ts'
+import { changeClicks, compactLog, gain, restoreLog } from '../../engine/logMessages.ts'
 
 test('An explicit language wins over browser preferences, including regional Chinese scripts', () => {
   assert.equal(preferredLocale('en', ['fr-CA']), 'en')
@@ -172,23 +172,42 @@ test('Printed titles, short references and alternate faces resolve without chang
   assert.equal(zh.names('René “Loup” Arcemont'), '吼涅·「野狼」·奧斯蒙')
   assert.equal(zh.card(cards.boomerang).title, '迴力鏢')
   assert.match(zh.card(cards.boomerang).text, /迴力鏢/)
-  assert.equal(zh.card(cards.heist_hardware_capacitor).title, zh.t('Capacitor'))
+  assert.equal(zh.card(cards.heist_hardware_capacitor).title, zh.t('Reserve Cell'))
   assert.equal(zh.card(cards.capacitor).title, '電容')
   assert.equal(earth.faces[0].title, 'Earth Station: Ascending to Orbit')
 })
 
-test('A visible design wins over legacy Heist title lookup for both text and card links', () => {
+test('Old Heist captions round-trip unchanged while links and labels distinguish the renamed systems', () => {
   const ja = pack('ja')
-  const upgrade = cards.heist_upgrade_afterimage
-  const systems = new Map([[upgrade.title, upgrade.id]])
-  for (const print of [upgrade, cards.afterimage]) {
-    const message = cardName(print)
-    const expected = { kind: 'card', id: print.id, text: ja.card(print).title }
-    assert.deepEqual(ja.parts(message), [expected])
-    assert.deepEqual(ja.parts(message, systems), [expected])
-    assert.equal(ja.translate(message), expected.text)
+  for (const [key, title] of [
+    ['afterimage', 'Afterimage'], ['capacitor', 'Capacitor'], ['slipstream', 'Slipstream'], ['salvage', 'Salvage'],
+  ]) {
+    for (const form of ['agenda', 'contract', 'hardware', 'upgrade']) {
+      const id = `heist_${form}_${key}`
+      const print = cards[id]
+      const old = named('@card', { 0: title, id })
+      const saved = { kind: 'other' as const, raw: title, message: old }
+      assert.deepEqual(restoreLog(compactLog(saved)), saved)
+      const expected = { kind: 'card', id, text: ja.card(print).title }
+      assert.deepEqual(ja.parts(old), [expected])
+      assert.deepEqual(ja.parts(cardName(print)), [expected])
+      assert.deepEqual(titleMessage({ uid: 'copy', id, title }), cardName(print))
+      assert.equal(ja.title({ id, title }), expected.text)
+      const systems = new Map([[title, id], [print.title, id]])
+      assert.deepEqual(ja.parts(cardAlias(title), systems), [expected])
+      if (!cards[key]) {
+        // A bare system name cannot identify which of its four forms to link.
+        assert.deepEqual(ja.parts(cardAlias(title)), [{ kind: 'text', text: expected.text }])
+        continue
+      }
+      const constructed = { kind: 'card', id: key, text: ja.card(cards[key]).title }
+      assert.notEqual(expected.text, constructed.text)
+      assert.deepEqual(ja.parts(cardAlias(title)), [constructed])
+      assert.deepEqual(ja.parts(cardName(cards[key]), systems), [constructed])
+    }
   }
-  assert.equal(ja.parts(cardAlias('Afterimage'), systems)[0].id, upgrade.id)
+  assert.equal(validMessageData(named('@card', { 0: 'Afterimage', id: 'heist_agenda_capacitor' })), false)
+  assert.equal(validMessageData(named('@card', { 0: 'Capacitor', id: 'heist_hardware_capacitor', face: 1 })), false)
 })
 
 test('The inspector keeps the printed name but identifies updated translations of older rules', () => {

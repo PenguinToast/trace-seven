@@ -30,9 +30,9 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
   const { translated } = await import('../ui/i18n/messages.ts')
   const { language } = await import('../ui/i18n/translator.ts')
   const builtIn = language('en')
-  const { heistCards } = await import('../heist/physical.ts')
+  const { formerSystemTitles, heistCards } = await import('../heist/physical.ts')
   const { cardReference } = await import('../catalog.ts')
-  const sharedTitles = new Set(heistCards.map(c => c.title))
+  const sharedTitles = new Set([...heistCards.map(c => c.title), ...formerSystemTitles.values()])
   const checked = new Set<string>()
   const packs = new Map<string, Record<string, string>>()
   function check(message: Message) {

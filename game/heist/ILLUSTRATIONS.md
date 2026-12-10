@@ -2,6 +2,8 @@
 
 The fourteen system paintings in [public/heist-art](../public/heist-art/) were generated with the built-in image generation tool. Each system uses one painting across its agenda, contract, upgrade and hardware forms. The SVG renderer reads the title, stats and rules from the scenario catalog. The two Corp upgrades have different rules, so each gets its own face and set number. No text or frame is baked into the paintings.
 
+The filenames and original prompts below retain the system IDs. Reserve Cell uses `capacitor.webp`, Echo Loop uses `afterimage.webp`, Tailwind uses `slipstream.webp` and Scrap Yard uses `salvage.webp`.
+
 Original illustrations were encoded as 960-pixel-wide WebP at quality 86. The release image needs the WebP files. Source PNGs, proofs and generated card faces stay out of Git.
 
 ## New Angeles
