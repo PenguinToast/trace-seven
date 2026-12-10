@@ -31,7 +31,7 @@ const fujiiDamage = 2
 
 export const agendaCards: Record<string, Definition> = {
   salvo_testing: {
-    declineRest: { timing: 'score' },
+    declineRest: { timing: 'score', sameOnSelf: true },
     scoreEffect: 'corp',
     on: {
       score: function* (g, p) {

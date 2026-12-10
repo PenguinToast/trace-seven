@@ -585,7 +585,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           data-secret={!!psi || undefined}
           data-effects={!!effects || undefined}
           data-order={ordering || undefined}
-          data-repeat={repeated && list.length === 3 || undefined}
+          data-repeat={!!repeated || undefined}
           data-pair={!ordering && !effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
           {retryEncounter && <button onClick={() => pressed('undo')}>
             <Glyph name="undo" /> {t('Retry this encounter')}

@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## One decline per group of interchangeable copies · December 10, 2026
+
+Backstitching, Heliamphora, Divested Trust and Malandragem passed the 68 layouts above. Checked the controls in English and all 12 translations, including short landscape, both mixed-input profiles and every Duo layout. Checked keyboard and touch, inspection, a mixed order, the two distinct bypass costs at Threat 4, and fresh choices at the next discard and steal. Retried cases where the board, viewport or language had not finished loading. Physical devices and screen readers remain untested.
+
+The Corp can deal zero, one or two core damage with two Salvo Testings. After spending one Sericulture Expansion counter and choosing a target, the Corp can decline both remaining copies. Manual timing can still select a later copy. The AI and hints can decline the whole group. Pending choices and completed skips survived cold restoration across `e3256529`, `3750c0cf` and `34d23e57`. Older confirmations retain their original options until answered. An open Cupellation access gets fresh button IDs when the action gains its hosting purpose. The stale IDs were rejected, and every new choice resumed correctly. Checked both hosting outcomes with and without the new purpose. Costs, recordings and logs matched.
+
+Checked both Cupellation buttons, their accessible names and the shared cost in every language at all 68 layouts. Chose one host per layout, varying the language and host, and verified where the card ended up after the run. The isolated suite passed all 2,763 tests. After switching the AI to the card's own bypass thresholds, all 555 AI and related timing tests passed again. The checkout build, language and schema checks, and release-note check passed.
+
 ## Heist system names and run credits · December 10, 2026
 
 Compared all 14 system names with [2,054 Netrunner card designs and available translations](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/92d6c9a4194844c77efdc3e1080ca7c76c23592b). The [name check](tests/heist/systemNames.test.ts) covers the archived English card list, all 613 playable designs, alternate faces, aliases, Runner kits and system names in English and the 12 translations. Adjusted the Italian and Korean names for Scrap Yard to keep them distinct from Loup’s kit. No system names still conflict.

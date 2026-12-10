@@ -4,12 +4,18 @@ import { def } from './pieces.ts'
 import { declineRestMessage, type DeclineMode } from './gameplayMessages.ts'
 import { cardName, labeled } from './messages.ts'
 
-// Like exclusions from an installation, a decline belongs to one breach, even
-// if the same run reaches Archives again. A newly discarded or hidden card is fresh.
+const declineKey = (tool: string, p: Piece) => 'decline:' + tool + ':' + p.uid
+
+// A decline covers only the faceup discards in the current menu and breach.
+export function declineFaceupDiscards(g: Match, tool: string, visible: Piece[]) {
+  for (const p of visible)
+    if (p.zone === 'discard' && p.faceup) g.run!.flags[declineKey(tool, p)] = g.flags['breach:archives']
+}
+
 export function declinedInArchives(g: Match, tool: Piece, p: Piece, timing: 'access' | 'beforeArchivesAccess' = 'access') {
   return def(tool).declineRest?.timing === timing &&
     p.zone === 'discard' && p.faceup && !!g.flags['breach:archives'] &&
-    g.run?.flags['decline:' + tool.id + ':' + p.uid] === g.flags['breach:archives']
+    g.run?.flags[declineKey(tool.id, p)] === g.flags['breach:archives']
 }
 
 // One choice per printed title. The owning window decides which occurrences

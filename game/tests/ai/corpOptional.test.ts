@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { choose } from '../../ai.ts'
+import { choose, recommend } from '../../ai.ts'
 import type { Decision } from '../../engine/api.ts'
 import { registry } from '../../registry.ts'
 import { exercise, fixture, install, live, run, scored } from '../rulings/corpRulingsHelpers.ts'
@@ -15,15 +15,19 @@ function pilot(g: ReturnType<typeof fixture>, list: Record<string, number> = { s
   }
 }
 
-test('Lightning Laboratory saves its counter on an empty or fully rezzed server', () => {
+test('Lightning Laboratory saves every counter on an empty or fully rezzed server', () => {
   const g = fixture()
-  const lab = scored(g, 'lightning_laboratory', 1)
   const ice = live(g, 'palisade', 'rd')
   g.active = 'runner'
   for (const server of ['hq', 'rd']) {
+    scored(g, 'lightning_laboratory', 1)
     run(g).server = server
-    exercise(g.emit('runStart'), pilot(g))
-    assert.equal(lab.counters.agenda, 1)
+    exercise(g.emit('runStart'), d => {
+      const hint = recommend(decisionView(g, d))!.action
+      assert.equal(hint.mode ?? hint.answer, server === 'rd' ? 'skip-window' : false)
+      return pilot(g)(d)
+    })
+    assert.ok(g.corp.scored.every(p => p.counters.agenda === 1))
     exercise(g.emit('turnEnd'), pilot(g))
     assert.ok(ice.rezzed)
   }

@@ -186,7 +186,7 @@ export function AccessCommands({ v, actions, button }: {
   const { t, translate, title } = language
   const copies = rigCopies(v.rig)
   const groups = copyGroups(actions, a => a.accessUid && copies.has(a.accessUid) && a.accessSource && a.pickVerb
-    ? JSON.stringify([a.accessSource, a.access, a.label, a.pickVerb, a.creditCost, a.poolAfter]) : undefined)
+    ? JSON.stringify([a.accessSource, a.access, a.label, a.pickPurpose, a.pickVerb, a.creditCost, a.poolAfter]) : undefined)
   return groups.map(group => {
     const first = group[0]
     if (group.length === 1) return button(first)
@@ -195,7 +195,7 @@ export function AccessCommands({ v, actions, button }: {
     const after = first.poolAfter === undefined ? undefined : translate(msg('{0}₡ left', first.poolAfter))
     // On a hosting choice, emphasize how long that host stays in play.
     // Keep counters and the source names when those distinguish other copies.
-    const temporary = first.access === 'ability' ? v.choices?.filter(c =>
+    const temporary = first.pickPurpose === 'host' ? v.choices?.filter(c =>
       c.leavesAtRunEnd && group.some(a => a.accessUid === c.card)) ?? [] : []
     return <div key={first.key} className="accessCopies" role="group" aria-label={language.text(name + ' · ' + verb)}>
       <div className="accessTerms">

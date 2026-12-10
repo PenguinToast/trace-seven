@@ -45,8 +45,10 @@ export function installValue(x: Context, id: string): number {
       x.server(route.breach)?.ice.length && v.corp.deck) return 7.2
   if (q.subtypes.includes('console') && subtypes(v, 'console')) return -3
   if (id === 'muse' && v.runner.deck && v.runner.credits >= 4) return 6.9
-  if (id === 'malandragem' && v.servers.some(s => s.ice.some(t =>
-    t.rezzed && (strength(t) <= 3 || threat(v) >= 4) && price(x, t, s) >= 3))) return 7.8
+  const bypass = cardHints[id]?.bypassIce
+  if (bypass && v.servers.some(s => s.ice.some(t =>
+    t.rezzed && (strength(t) <= bypass.powerLimit || threat(v) >= bypass.removeAtThreat) &&
+    price(x, t, s) >= 3))) return 7.8
   if (id === 'prognostic_q_loop' && v.runner.deck >= 4) return 6.1
   if (id === 'sipa' && x.breakers.length && v.servers.filter(s => s.ice.some(t => t.rezzed)).length > 1) return 6.2
   if (id === 'pan_weave' && v.runner.hand.length >= 4 && v.corp.hand.length) return 6.9

@@ -354,7 +354,8 @@ function reactionMenu(side: Side, list: Pending[]): Decision {
     trigger, [sourcePiece]: card,
     [choiceValue]: JSON.stringify([intrinsic ? trigger : 'on/' + trigger, target?.uid]),
   }))
-  return { side, phase: 'choice', ...promptFields(msg('Resolve which ability first?')), options }
+  // Grouping requires the same trigger and target on every option.
+  return { side, phase: 'choice', orderSubject: list[0].target, ...promptFields(msg('Resolve which ability first?')), options }
 }
 
 type Matched = {
@@ -430,33 +431,47 @@ function matchingCopy(p: Pending, event: string, id: string, target: Piece | und
   return !p.intrinsic && p.trigger === event && p.card.id === id && p.target === target
 }
 
-// Smart can go straight to the first copy's ordinary question. The shortcut
-// answers that question with its real decline and removes the siblings.
+// Each flag belongs to a single frozen offer. Earlier versions might
+// have answered an offer without recognizing one of its shortcuts.
+function clearReactionShortcuts(g: Match) {
+  delete g.flags.declineCopies
+  delete g.flags.jointDecline
+  if (g.run) delete g.run.flags.reactionShortcuts
+}
+
+// Both menus answer the printed ability by its original index. A joint
+// decline replaces the ordinary decline only on newly opened questions.
 export function reactionAnswers<T>(g: Match, focus: Piece | undefined, offer: Offer<T>): Offer<T> {
   const { flags, resolving } = g
-  if (!flags.declineCopies || !focus || resolving?.activeCard !== focus ||
+  const count = flags.declineCopies || flags.jointDecline
+  if (!count || !focus || resolving?.activeCard !== focus ||
       def(focus).declineRest?.timing !== resolving.event ||
-      !resolving.pending?.length || flags.declineCopies !== resolving.pending.length + 1) return offer
+      !resolving.pending?.length || count !== resolving.pending.length + 1) return offer
   const { event, pending } = resolving
   if (!pending.every(p => matchingCopy(p, event, focus.id, pending[0].target))) return offer
   const mode = event === 'encounter' ? 'skip-encounter' : event === 'beforeArchivesAccess' ? 'skip-card' : 'skip-window'
-  const decline = (d: Decision) => d.options.findIndex(o => o.answer === false || o.mode === 'decline')
+  let original: Decision, decline: number
   return {
     ...offer,
     open() {
-      const d = offer.open()
-      if (decline(d) >= 0) d.options.push(declineRestOption(focus, mode))
-      return d
+      original = offer.open()
+      decline = original.options.findIndex(o => o.answer === false || o.mode === 'decline')
+      if (decline < 0) return original
+      const options = original.options.slice()
+      if (!flags.declineCopies) options.splice(decline, 1)
+      options.push(declineRestOption(focus, mode))
+      return { ...original, options }
     },
     take(index, d) {
-      delete flags.declineCopies
-      if (d.options[index].mode === mode) {
+      clearReactionShortcuts(g)
+      const answer = d.options[index]
+      if (answer.mode === mode) {
         // The current seat's ordered list is shared with the window, even
         // after a restore. The opposing seat and later windows are untouched.
         pending.length = 0
-        index = decline(d)
+        return offer.take(decline, original)
       }
-      return offer.take(index, d)
+      return offer.take(original.options.indexOf(answer), original)
     },
   }
 }
@@ -480,8 +495,7 @@ function orderDecision({ reactions, ready }: ReactionOrder): Decision {
 const onOrder = reply(function* ({ reactions, ready }: ReactionOrder, { decision, index }: { decision: Decision; index: number }): Flow {
   const chosen = decision.options[index]
   // An order restored from an older build never implied a joint answer.
-  delete reactions.g.flags.declineCopies
-  if (reactions.g.run) delete reactions.g.run.flags.reactionShortcuts
+  clearReactionShortcuts(reactions.g)
   if (chosen.mode === 'skip-encounter' || chosen.mode === 'skip-card') {
     // Keep unavailable matches. An intervening ability can still enable one.
     const offered = ready ?? reactions.list
@@ -498,10 +512,7 @@ const chooseOrder = domainQuestion({ choose: 'trigger-order' }, orderDecision, o
 
 function* nextReaction(reactions: Reactions): Flow {
   const { g, event, changed } = reactions
-  // Each flag belongs to a single frozen offer. Earlier versions might
-  // have answered an offer without recognizing one of its shortcuts.
-  delete g.flags.declineCopies
-  if (g.run) delete g.run.flags.reactionShortcuts
+  clearReactionShortcuts(g)
   while (reactions.list.length || reactions.opposing.length) {
     if (windowClosed(g, event)) return
     if (!reactions.list.length) {
@@ -530,16 +541,13 @@ function* nextReaction(reactions: Reactions): Flow {
       const pick = ready.length === 1 ? 0 : smartOrder(g, ready)
       if (pick !== undefined) return yield* takeReaction(reactions, list.indexOf(ready[pick]))
       const { card, target } = ready[0]
-      const mayDecline = def(card).declineRest?.timing === event
-      // Salvo Testing gives the same offer for its own score as for another.
-      const includesSelf = event === 'score' && mayDecline
       if (!reactions.batch && !reactions.learnOrder && !reactions.turnOrder && ready.length === list.length &&
-          ready.every(p => (target !== p.card || includesSelf) && matchingCopy(p, event, card.id, target)) &&
+          ready.every(p => matchingCopy(p, event, card.id, target)) &&
           interchangeableOrder(g, explainOrder(g, reactionMenu(side, ready), ready, false))) {
         reactions.ordered = true
-        if (mayDecline &&
+        if (def(card).declineRest?.timing === event &&
             (event !== 'beforeArchivesAccess' || target?.zone === 'discard' && target.faceup))
-          g.flags.declineCopies = ready.length
+          g.flags.jointDecline = ready.length
         return yield* takeReaction(reactions, 0)
       }
     }

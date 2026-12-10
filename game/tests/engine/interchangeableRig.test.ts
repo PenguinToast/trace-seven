@@ -64,14 +64,15 @@ test('An access or replacement can group empty hosts, but a loaded Heliamphora s
     const view = () => g.project('runner')
     g.apply('runner', view().actions.find(a => a.kind === 'run' && a.server === 'archives')!.key)
     step(g, 'continue')
-    if (id === 'heliamphora' && !loaded) {
+    const direct = id === 'heliamphora' && !loaded
+    if (direct) {
       assert.equal(view().focus?.uid, copies[0].uid)
-      g.apply('runner', view().actions.find(a => a.answer === false)!.key)
+      assert.deepEqual(view().actions.map(a => a.answer ?? a.mode), [true, 'skip-card'])
     } else {
       assert.deepEqual(view().interchangeable, loaded ? undefined : [copies.map(p => p.uid)])
       g.apply('runner', view().actions.find(a => (a.card ?? a.accessUid) === copies[1].uid)!.key)
     }
     if (id === 'heliamphora') g.apply('runner', view().actions.find(a => a.answer)!.key)
-    assert.deepEqual(g.hosted(copies[1]), [target])
+    assert.deepEqual(g.hosted(copies[direct ? 0 : 1]), [target])
   }
 })

@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import type { Decision } from '../../engine/api.ts'
 import { add, agenda, exercise, fixture, install, live, pass, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+function repeated(d: Decision, use = false) {
+  assert.deepEqual(d.options.map(o => o.answer ?? o.mode), [true, 'skip-window'])
+  return use ? 0 : 1
+}
 
 test('A Divested Trust decline covers one steal. The Corp can still forfeit a copy on the next steal.', () => {
   const g = fixture()
@@ -14,16 +20,15 @@ test('A Divested Trust decline covers one steal. The Corp can still forfeit a co
   exercise(g.access(stolen), d => {
     if (d.side === 'runner') return d.options.findIndex(o => o.access === 'steal')
     questions++
-    return d.options.findIndex(o => o.mode === 'skip-window')
+    return repeated(d)
   })
   assert.equal(questions, 1)
   assert.deepEqual(g.runner.scored, [stolen])
   assert.deepEqual(g.corp.scored, [first, second])
   const recovered = add(g, 'offworld_office', 'discard')
-  exercise(g.access(recovered), d => d.side === 'runner' ? d.options.findIndex(o => o.access === 'steal') :
-    d.options.findIndex(o => o.answer === (d.focus === second)))
+  exercise(g.access(recovered), d => d.side === 'runner' ? d.options.findIndex(o => o.access === 'steal') : repeated(d, true))
   assert.deepEqual(g.runner.scored, [stolen])
-  assert.deepEqual(g.corp.scored, [first])
+  assert.deepEqual(g.corp.scored, [second])
   assert.ok(g.corp.hand.includes(recovered))
   assert.equal(g.corp.credits, money + 5)
 })
@@ -82,20 +87,21 @@ test('Only rezzed copies in the same root share an order button, and both still 
   assert.equal(hidden.counters.power, undefined)
 })
 
-test('On scoring a second Salvo both can be declined or each can do core damage', () => {
-  for (const skip of [true, false]) {
+test('On scoring a second Salvo the Corp can do zero, one or two core damage', () => {
+  for (const damage of [0, 1, 2]) {
     const g = fixture()
     g.goal = 7
     exercise(g.score(agenda(g, 'salvo_testing')), pass)
     let questions = 0
     exercise(g.score(agenda(g, 'salvo_testing')), d => {
       assert.equal(d.focus?.id, 'salvo_testing')
-      questions++
-      return d.options.findIndex(o => skip ? o.mode === 'skip-window' : o.answer === true)
+      if (++questions === 1) return repeated(d, damage > 0)
+      assert.deepEqual(d.options.map(o => o.answer), [true, false])
+      return d.options.findIndex(o => o.answer === (damage === 2))
     })
     assert.equal(g.corp.points, 6)
-    assert.equal(questions, skip ? 1 : 2)
-    assert.equal(g.runner.core, skip ? 0 : 2)
+    assert.equal(questions, damage ? 2 : 1)
+    assert.equal(g.runner.core, damage)
   }
 })
 
@@ -111,9 +117,25 @@ test('Declining repeated Laboratory and dividend offers preserves every agenda c
     exercise(running ? g.makeRun('hq') : g.emit('turnEnd'), d => {
       if (d.focus?.id !== name) return pass(d)
       questions++
-      return d.options.findIndex(o => o.mode === 'skip-window')
+      return repeated(d)
     })
     assert.equal(questions, 1, name)
     assert.deepEqual(copies.map(p => p.counters.agenda), [1, 1])
   }
+})
+
+test('Spending one dividend leaves both remaining copies available to skip after choosing a target', () => {
+  const g = fixture()
+  g.goal = 7
+  const copies = Array.from({ length: 3 }, () => scored(g, 'sericulture_expansion', 1))
+  const target = install(g, 'tithe', 'hq')
+  install(g, 'palisade', 'rd')
+  let offers = 0
+  exercise(g.emit('turnEnd'), d => {
+    if (d.options[0].pickPurpose === 'advance') return d.options.findIndex(o => o.card === target.uid)
+    return repeated(d, ++offers === 1)
+  })
+  assert.equal(offers, 2)
+  assert.equal(target.counters.advancement, 2)
+  assert.deepEqual(copies.map(p => p.counters.agenda), [0, 1, 1])
 })
