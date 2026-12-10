@@ -2,7 +2,7 @@ import { winCondition } from '../outcomes.ts'
 import type { Brief } from '../protocol.ts'
 import { breakerSlot, runnerFor, sideboardFor } from './kits.ts'
 import { planFor, type IceClass } from './plans.ts'
-import { control } from './systems.ts'
+import { control, systems } from './systems.ts'
 import { finaleTurns, timedFinale } from './timing.ts'
 import type { Heist } from './model.ts'
 
@@ -52,8 +52,10 @@ export function nextLesson(m: Pick<Brief, 'heist' | 'heistReveal' | 'winner' | '
     title: 'Retaliation', text: 'Six of nine agendas in this deck deal net damage when scored or stolen.',
   }
   const threat = control(h).corp
-  if (reveal.plan === 'assets' && threat.includes('salvage'))
-    return { title: 'Clinic kept Salvage', text: 'At the end of your turn, Salvage pays the Corp 1₡ per occupied remote.' }
+  if (reveal.plan === 'assets' && threat.includes('salvage')) {
+    const { name } = systems.salvage
+    return { title: `Clinic kept ${name}`, text: `At the end of your turn, ${name} pays the Corp 1₡ per occupied remote.` }
+  }
   const lane = threat.includes('index') ? 'R&D' : threat.includes('switchboard') ? 'HQ' : undefined
   if (lane && (m.score?.runner ?? 7) < 5) {
     const power = lane === 'R&D' ? 'Index' : 'Switchboard'

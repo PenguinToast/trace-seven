@@ -5,7 +5,7 @@ import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback, memo } from 'react'
 import { cards } from '../../catalog.ts'
 import { raid, type Heist } from '../../heist/model.ts'
-import { boardRaid, prizeId, systemId } from '../../heist/physical.ts'
+import { boardRaid, formerSystemTitles, prizeId, systemId } from '../../heist/physical.ts'
 import { control } from '../../heist/systems.ts'
 import { displayLog } from '../i18n/log.ts'
 import type { StructuredLog, LogEvent, LogPart } from '../../engine/logMessages.ts'
@@ -44,7 +44,12 @@ function systemNames(heist?: Heist) {
   const ids = [...runner.map(id => systemId(id, 'hardware')), ...corp.map(id => systemId(id, 'upgrade'))]
   const target = raid(heist)
   if (target && !target.audit) ids.push(prizeId(target))
-  return new Map(ids.map(id => [cards[id].title, id]))
+  const names = new Map(ids.map(id => [cards[id].title, id]))
+  for (const id of ids) {
+    const former = formerSystemTitles.get(id)
+    if (former) names.set(former, id)
+  }
+  return names
 }
 
 function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, history: ChangeStep[], view: View, heist?: Heist, replay?: Playback, solver?: Side): Group[] {

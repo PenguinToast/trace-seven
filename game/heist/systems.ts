@@ -38,7 +38,7 @@ export const systems = {
     threat: 'All ice gets +1 strength.',
   },
   salvage: {
-    name: 'Salvage',
+    name: 'Scrap Yard',
     ...boon(msg('Pay {0} fewer credits to trash accessed cards.', salvageDiscount)),
     threat: 'At the end of your turn, the Corp gains 1 credit per remote with cards in its root.',
   },
@@ -63,7 +63,7 @@ export const systems = {
     threat: `The Corp gains ${probeRefund} credits the first time each turn it rezzes ice during a run.`,
   },
   slipstream: {
-    name: 'Slipstream',
+    name: 'Tailwind',
     ...boon(msg('The first time each turn you make a run with a run event, gain {0} credits.', slipstreamCredits)),
     threat: `If the Runner ends their turn without a successful run, the Corp gains ${slipstreamPayout} credits.`,
   },
@@ -78,8 +78,8 @@ export const systems = {
     threat: `If the Runner ends their turn with fewer than 3 cards in their grip, the Corp gains ${havenCredits} credits.`,
   },
   capacitor: {
-    name: 'Capacitor',
-    ...boon(msg('The first time each turn you start a run with {0} credits or fewer in your pool, get {1} credits for that run.', capacitorLimit, capacitorCredits)),
+    name: 'Reserve Cell',
+    ...boon(msg('The first time each turn you start a run with {0} credits or fewer in your pool, get {1} credits for that run. Count your pool before run bonuses.', capacitorLimit, capacitorCredits)),
     threat: 'The Corp pays 1 credit less to rez each piece of ice.',
   },
   crosslink: {
@@ -88,7 +88,7 @@ export const systems = {
     threat: 'End a turn without breaching Archives and the Corp gains 2 credits.',
   },
   afterimage: {
-    name: 'Afterimage',
+    name: 'Echo Loop',
     ...boon(msg('On your second breach of HQ or your second breach of R&D, gain 2 credits and access {0} extra cards. Once per turn.', afterimageAccess)),
     threat: 'When the Runner starts their second run each turn, the Corp gains 3 credits.',
   },

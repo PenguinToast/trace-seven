@@ -187,7 +187,7 @@ test('Switchboard stacks with Docklands Pass and recharges independently of Inde
   assert.equal(g.runner.credits, nextTurn + 2 * centralCredits)
 })
 
-test('Afterimage remembers breaches of each main central and pays for only one repeat', () => {
+test('Echo Loop remembers breaches of each main central and pays for only one repeat', () => {
   const g = finale({ afterimage: 'stolen', index: 'stolen' })
   endTurn(g)
   const ready = () => g.project('runner').heist!.systems!.repeatTargets
@@ -210,7 +210,7 @@ test('Afterimage remembers breaches of each main central and pays for only one r
   assert.equal(accesses(g, 'hq'), 3)
 })
 
-test('Crosslink refunds one Archives breach, while Corp Afterimage counts even failed runs', () => {
+test('Crosslink refunds one Archives breach, while Corp Echo Loop counts even failed runs', () => {
   const g = finale({ crosslink: 'stolen', afterimage: 'lost' })
   endTurn(g)
   exercise(g.rez(install(g, 'palisade', 'hq')))
@@ -258,7 +258,7 @@ test('Haven checks the final grip. Its upgrade and Crosslink expose independent 
   assert.equal(other.corp.credits, before + 2)
 })
 
-test('Capacitor waits for a low pool, expires after one run and discounts only ice for the Corp', () => {
+test('Reserve Cell waits for a low pool, expires after one run and discounts only ice for the Corp', () => {
   const g = finale({ capacitor: 'stolen' })
   const target = install(g, 'nico_campaign', 'new')
   endTurn(g)
@@ -281,6 +281,27 @@ test('Capacitor waits for a low pool, expires after one run and discounts only i
   assert.equal(other.corp.credits, start - 2)
   exercise(other.rez(install(other, 'nico_campaign', 'new')))
   assert.equal(other.corp.credits, start - 4)
+})
+
+test('Reserve Cell checks the pool after the event cost and before Tailwind pays', () => {
+  for (const remaining of [2, 3]) {
+    const g = finale({ slipstream: 'stolen', capacitor: 'stolen' })
+    endTurn(g)
+    g.runner.credits = remaining + 1
+    let sawRun = false
+    exercise(g.play(add(g, 'tread_lightly')), d => {
+      if (g.run) {
+        sawRun = true
+        assert.equal(g.runner.credits, remaining + 4)
+        assert.equal(g.run.credits, remaining === 2 ? 3 : 0)
+      }
+      return pass(d)
+    })
+    assert.ok(sawRun)
+    assert.equal(g.runner.credits, remaining + 4)
+    assert.equal(used(g).includes('capacitor'), remaining === 2)
+    assert.ok(used(g).includes('slipstream'))
+  }
 })
 
 test('Express pays before the second distinct breach resolves so the credits can trash the accessed card', () => {
@@ -349,7 +370,7 @@ test('Only the first protected remote run gets Perimeter credits and unused cred
   assert.equal(second.zone, 'discard')
 })
 
-test('Salvage stacks with Demolisher on every access without discounting below zero', () => {
+test('Scrap Yard stacks with Demolisher on every access without discounting below zero', () => {
   const g = finale({ salvage: 'stolen' })
   endTurn(g)
   install(g, 'demolisher')
@@ -426,7 +447,7 @@ test('Pantograph can install a card drawn by Backup on the same steal', () => {
   assert.deepEqual(used(g), ['backup'])
 })
 
-test('Corp Salvage counts occupied remotes once each, excluding empty servers and centrals', () => {
+test('Corp Scrap Yard counts occupied remotes once each, excluding empty servers and centrals', () => {
   const g = finale({ salvage: undefined })
   const site = install(g, 'nico_campaign', 'new')
   install(g, 'manegarm_skunkworks', site.server)
@@ -436,7 +457,7 @@ test('Corp Salvage counts occupied remotes once each, excluding empty servers an
   const before = g.corp.credits
   endTurn(g)
   assert.equal(g.corp.credits, before + 2)
-  assert.ok(g.project('runner').resources?.some(r => r.amount === 2 && r.source === 'Salvage'))
+  assert.ok(g.project('runner').resources?.some(r => r.amount === 2 && r.source === 'Scrap Yard'))
 })
 
 test('Corp Backup deals preventable net damage on the first steal, never on a trash or second steal', () => {

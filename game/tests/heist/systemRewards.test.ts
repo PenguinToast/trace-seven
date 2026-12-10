@@ -59,7 +59,7 @@ test('Crosslink spends the first run click for Pichação, which returns to grip
   assert.equal(graffiti.zone, 'hand')
 })
 
-test('Slipstream pays after starting a run event, once per turn, even when ice stops the run', () => {
+test('Tailwind pays after starting a run event, once per turn, even when ice stops the run', () => {
   const g = finale('stolen')
   exercise(g.makeRun('archives'), pass)
   assert.deepEqual(systems(g).used, [])
@@ -99,7 +99,7 @@ test('Workbench ignores non-programs and pays after the first program is install
   assert.equal(g.runner.hand.length, hand + 1)
 })
 
-test('Corp Workbench charges on any Runner install, while a successful run cancels Slipstream’s end payment', () => {
+test('Corp Workbench charges on any Runner install, while a successful run cancels Tailwind’s end payment', () => {
   const g = finale('lost')
   const used = () => g.project('runner').servers.flatMap(s => s.root)
     .find(f => f.id === 'heist_upgrade_workbench')!.turnLimits?.[0].used
@@ -154,7 +154,7 @@ test('Reinstalling hardware cannot reclaim a missed first program or first centr
   }
 })
 
-test('Runner Afterimage can still take its one repeat on R&D after missing the second HQ breach', () => {
+test('Runner Echo Loop can still take its one repeat on R&D after missing the second HQ breach', () => {
   const g = finale('stolen', 'afterimage')
   const card = g.rig.find(p => p.id === 'heist_hardware_afterimage')!
   g.move(card, 'hand')
@@ -193,14 +193,14 @@ test('Rezzing Ghost Probe and Workbench after the first qualifying events cannot
   assert.equal(g.corp.credits, before - 3)
 })
 
-test('The Corp’s Afterimage stays distinct from the Runner program in public logs and recordings', () => {
+test('The Corp’s Echo Loop stays distinct from the Runner program in public logs and recordings', () => {
   const g = finale('lost', 'afterimage')
   exercise(g.makeRun('archives'), pass)
   exercise(g.makeRun('archives'), pass)
   const program = source(cards.afterimage)
   assert.equal(program.side, 'runner')
   for (const seat of ['runner', 'corp'] as const) {
-    const entry = g.project(seat).logMessages!.find(row => row.raw === 'Afterimage · Corp gains 3 credits')!
+    const entry = g.project(seat).logMessages!.find(row => row.raw === 'Echo Loop · Corp gains 3 credits')!
     assert.equal(entry.side, 'corp')
     assert.deepEqual(restoreLog(compactLog(entry)), entry)
     const upgrade = entry.message.args![0]
@@ -215,13 +215,13 @@ test('Eye for an Eye identifies the same public upgrade during access and paymen
   const g = finale('lost', 'afterimage')
   let prompts = 0
   exercise(g.play(add(g, 'eye_for_an_eye')), d => {
-    if (d.prompt?.includes('Afterimage')) {
+    if (d.prompt?.includes('Echo Loop')) {
       prompts++
       const upgrade = cards.heist_upgrade_afterimage
       assert.deepEqual(cardMention(d.promptMessage, upgrade), cardName(upgrade))
       assert.equal(cardMention(d.promptMessage, cards.afterimage), undefined)
     }
-    const choice = d.options.findIndex(o => o.label.includes('Afterimage') || o.label.includes('Trash a card from'))
+    const choice = d.options.findIndex(o => o.label.includes('Echo Loop') || o.label.includes('Trash a card from'))
     return choice >= 0 ? choice : pass(d)
   })
   assert.equal(prompts, 2)

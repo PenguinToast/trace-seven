@@ -1,15 +1,23 @@
 import { cardAlias, cardName, msg } from '../../engine/messages.ts'
 import { cards, printedFace } from '../../catalog.ts'
+import { formerSystemTitles } from '../../heist/physical.ts'
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
 import type { Face } from '../../types.ts'
 
-export const title = (f: Face) => f.title || cards[f.id || '']?.title || 'Facedown'
+// A replay may supply the former title alongside the public design ID.
+// In that case use the current printing. Keep other projected labels intact.
+export function titleOverride(f: Pick<Face, 'id' | 'title' | 'face'>) {
+  if (f.title && f.id && !f.face && f.title === formerSystemTitles.get(f.id)) return
+  return f.title
+}
+export const title = (f: Face) => titleOverride(f) || cards[f.id || '']?.title || 'Facedown'
 // The seat projection decides which public design and face may be named.
 export function titleMessage(f: Face) {
   const card = f.id && cards[f.id]
   if (!card) return f.title ? cardAlias(f.title) : msg('Facedown')
   const print = printedFace(card, f.face)
-  return f.title && f.title !== print.title ? cardAlias(f.title) : cardName(print)
+  const label = titleOverride(f)
+  return label && label !== print.title ? cardAlias(label) : cardName(print)
 }
 
 // A parent corporation's name identifies the faction. Its subtitle

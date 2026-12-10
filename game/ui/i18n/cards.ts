@@ -1,9 +1,9 @@
 import { cards, type Card } from '../../catalog.ts'
-import { heistCards } from '../../heist/physical.ts'
+import { formerSystemTitles, heistCards } from '../../heist/physical.ts'
 import translations from '../../data/translations.json' with { type: 'json' }
 import gameTitles from '../../data/gameTitles.json' with { type: 'json' }
 import printedTitles from '../../data/printedTitles.json' with { type: 'json' }
-import { identityName, nameKey } from '../cards/names.ts'
+import { identityName, nameKey, titleOverride } from '../cards/names.ts'
 import type { Face } from '../../types.ts'
 import { formatMessage, type Locale, type Translate } from './messages.ts'
 
@@ -21,8 +21,8 @@ const titleKey = (title: string) => nameKey(title).replace(/[“”]/g, '"')
 const mentions = new Map<string, { card: Card; face?: number; short?: boolean; subtitle?: boolean }>()
 const shortTitle = (title: string) => title.split(/\s*:\s+|\s*：\s*/u, 1)[0]
 for (const card of [...Object.values(cards), ...heistCards]) {
-  // Some Heist systems share their name with a constructed card. In that
-  // case the public ID, not the spelling, selects the system printing.
+  // Title-only lookup prefers constructed cards. System forms share a
+  // name and their public IDs select the individual printings.
   if (card.set !== 'heist' || !mentions.has(titleKey(card.title))) mentions.set(titleKey(card.title), { card })
   if (card.type === 'identity') {
     const prefix = shortTitle(card.title)
@@ -44,6 +44,12 @@ const printedNames = new RegExp('(?<![\\p{Script=Latin}\\p{N}])(?:' + [...mentio
   .sort((a, b) => b.length - a.length)
   .map(name => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/'/g, "['’ʼ]").replace(/"/g, '["“”]'))
   .join('|') + ')(?![\\p{Script=Latin}\\p{N}])', 'gu')
+
+// Old title-only card slots can use the current system name if no
+// constructed card claims it. Leave ordinary prose and kit names alone.
+for (const [id, title] of formerSystemTitles) {
+  if (!mentions.has(titleKey(title))) mentions.set(titleKey(title), { card: cards[id] })
+}
 
 // These printings predate the explicit installed-card conditions on
 // Cerebral Overwriter and Colossus and the two-click threshold on False Lead.
@@ -100,7 +106,8 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     // A flipped identity has its own title. A front translation must never
     // replace it, nor a name supplied by the projection for a different face.
     if (f.face) return printed(c, f.face) ?? f.title ?? c.title
-    return f.title && f.title !== c.title ? f.title : card(c).title
+    const label = titleOverride(f)
+    return label && label !== c.title ? label : card(c).title
   }
   return { card, title, name, names }
 }

@@ -2,7 +2,7 @@ import { english, msg, named, type Message } from './engine/messageFormat.ts'
 import cardData from './data/cards.json' with { type: 'json' }
 import deckData from './data/decks.json' with { type: 'json' }
 import restrictionData from './data/banLists.json' with { type: 'json' }
-import { heistCards } from './heist/physical.ts'
+import { formerSystemTitles, heistCards } from './heist/physical.ts'
 import { mediaUrl } from './mediaUrl.ts'
 import type { Side } from './types.ts'
 
@@ -128,10 +128,9 @@ export const activePrint = (piece: ActiveCard) => printedFace(piece.card, piece.
 // Historical titles and deliberately abbreviated names have no design.
 export const cardAlias = (text: string): Message => msg('@card', text)
 
-// A system's agenda, upgrade and hardware share their title, sometimes
-// with a constructed card too. These public designs need disambiguation.
-// Keep ordinary printed titles in the original compact wire format.
-const sharedTitles = new Set(heistCards.map(c => c.title))
+// Keep explicit IDs for current system forms and for constructed cards
+// whose titles can still mean a system in a resumed game.
+const sharedTitles = new Set([...heistCards.map(c => c.title), ...formerSystemTitles.values()])
 export function cardName(card: NamedCard): Message {
   const { title, id, face } = 'card' in card ? activePrint(card) : card
   if (!sharedTitles.has(title)) return msg('@card', title)
@@ -144,12 +143,13 @@ export function cardName(card: NamedCard): Message {
 // disclosed to this viewer. A private instance handle is never a design.
 export function cardReference(message: Message) {
   const args = message.args
-  if (message.key !== '@card' || !args || typeof args.id !== 'string') return
+  if (message.key !== '@card' || !args || typeof args.id !== 'string' || typeof args[0] !== 'string') return
   const { id, face } = args
   const card = cards[id]
   if (!card || (face !== undefined && (typeof face !== 'number' || !Number.isInteger(face) || face < 0))) return
   const print = face ? card.faces[face - 1] : card
-  if (print && print.title === args[0]) return { id, text: print.title, ...(face && { face }) }
+  if (print && (print.title === args[0] || (!face && formerSystemTitles.get(id) === args[0])))
+    return { id, text: print.title, ...(face && { face }) }
 }
 
 export function cardLegality(card: Card, format: string): 'legal' | 'banned' | 'outside' {

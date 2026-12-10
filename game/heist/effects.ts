@@ -118,7 +118,7 @@ export class Effects {
       g.gain('corp', 3, systems.afterimage.name, entry)
     }
     // Check the pool before any on-run rewards. Hosted and run-only credits
-    // (including Overclock and bad publicity) never switch Capacitor off.
+    // (including Overclock and bad publicity) never switch Reserve Cell off.
     const capacitor = g.runner.credits <= capacitorLimit &&
       this.trigger(g, 'capacitor', 'ordinal', L.text('{credits} for this run', { credits: L.credits(capacitorCredits) }))
     if (capacitor) {

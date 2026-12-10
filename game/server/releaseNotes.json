@@ -459,5 +459,12 @@
       "With Smart timing, both players can resolve interchangeable copies without choosing an order. For some optional abilities, you can skip all copies at once.",
       "When you breach Archives with Smart timing, you can skip a hosting ability for all faceup discards. Other access effects still resolve."
     ]
+  },
+  {
+    "id": "heist-system-names",
+    "title": "New names for Heist systems",
+    "changes": [
+      "In Heist, Capacitor is now Reserve Cell, Afterimage is Echo Loop, Slipstream is Tailwind and Salvage is Scrap Yard. Their abilities are unchanged."
+    ]
   }
 ]

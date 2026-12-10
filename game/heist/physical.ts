@@ -42,5 +42,14 @@ for (const id of systemIds) {
   }
 }
 export const heistCards = systemPrintings.map(print => print.card)
+// Recorded captions keep their original spelling. Only these public designs
+// may use the former titles. Two still belong to constructed cards here.
+const renamed: Partial<Record<System, string>> = {
+  capacitor: 'Capacitor', afterimage: 'Afterimage', slipstream: 'Slipstream', salvage: 'Salvage',
+}
+export const formerSystemTitles: ReadonlyMap<string, string> = new Map(systemPrintings.flatMap(({ card, system }) => {
+  const title = renamed[system]
+  return title ? [[card.id, title] as const] : []
+}))
 export const systemArtPaths = new Set(heistCards.map(card => card.art))
 export const heistCardIds = new Set(heistCards.map(c => c.id))

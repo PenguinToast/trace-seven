@@ -113,7 +113,7 @@ Win or lose, the first debrief unlocks editing all six editable deck slots for y
 |---|---|---|
 | Warehouse | Swift | Switchboard |
 | Test lab | Conduit | Index |
-| Evidence room | Pichação | Salvage |
+| Evidence room | Pichação | Scrap Yard |
 | Relay | Chisel | Perimeter |
 | Exchange | WAKE Implant | Express |
 
@@ -201,7 +201,7 @@ On most contact jobs, the target is a **rezzed upgrade** in a central server. Pa
 - **Finish without it.** Choose your loot and start Headquarters with 3 extra credits. An unclaimed system stays offline. If the Corp scored the agenda first, its upgrade is active in the finale even though you earned the cash.
 - **Lose a raid or pass up a connected site in the last row.** No loot or cash from that site. The Corp gets its upgrade at Headquarters. Reports from a lost raid still count. A flatline or concession ends the heist and earlier pickups still count at the debrief.
 
-At Headquarters, the Corp’s systems start as rezzed upgrades. In map order they occupy HQ, R&D, Archives and then Server 1. If you lose all three raids, all four are in play. Run the server and pay the printed trash cost on access. **Express** and **Salvage** cost 2 credits to trash. The other upgrades cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
+At Headquarters, the Corp’s systems start as rezzed upgrades. In map order they occupy HQ, R&D, Archives and then Server 1. If you lose all three raids, all four are in play. Run the server and pay the printed trash cost on access. **Express** and **Scrap Yard** (formerly Salvage) cost 2 credits to trash. The other upgrades cost 3. Contract targets still cost 3 during raids. Derez also switches it off until it is rezzed again. The cards use normal board slots and don’t enter either starting deck or the deck workshop.
 
 Stealing hardware never adds ice to Headquarters. On Security III and IV, breaching the watched central in two different raids can move a guard there.
 
@@ -215,22 +215,24 @@ A system keeps its [illustration](heist/ILLUSTRATIONS.md) when it changes hands.
 |---|---|---|
 | Switchboard | Gain 2 credits and access one extra card on your first HQ breach each turn | Gains 1 credit each Runner turn without an HQ breach |
 | Index | Gain 2 credits and access one extra card on your first R&D breach each turn | Gains 1 credit each Runner turn without an R&D breach |
-| Salvage | Pay 2 fewer credits to trash accessed cards | Gains 1 credit per remote with cards in its root at the end of each Runner turn |
+| Scrap Yard | Pay 2 fewer credits to trash accessed cards | Gains 1 credit per remote with cards in its root at the end of each Runner turn |
 | Express | Gain 2 credits once per turn when you breach two different servers | Agendas in Server 1 require one fewer advancement |
 | Backup | Draw two cards on the first steal or trash of a Corp card each turn | Deals 1 net damage on your first agenda steal each turn unless the steal wins the game |
 | Perimeter | On your first run on a protected remote each turn, get 1 run credit per ice, up to 2 | Ice on remotes gets +2 strength |
 | Voltage | All your icebreakers get +2 strength | All ice gets +1 strength |
-| Slipstream | Gain 4 credits when you make your first run with a run event each turn | Gains 2 credits at the end of your turn if you made no successful runs |
+| Tailwind | Gain 4 credits when you make your first run with a run event each turn | Gains 2 credits at the end of your turn if you made no successful runs |
 | Workbench | Gain 2 credits and draw a card the first time you install a program each turn | Gains 2 credits the first time you install any card each turn |
 | Ghost Probe | Once a turn, gain 5 credits and draw 1 card after a failed run in which the Corp rezzed ice, with the patched breaker installed. | Gains 2 credits on the first ice it rezzes during a run each turn. |
 | Haven · from heist 3 | +2 maximum hand size. End your turn with at least five cards to gain 2 credits | Gains 2 credits if you end your turn with fewer than three cards |
-| Capacitor · from heist 5 | The first time each turn you start a run with at most 2 credits in your pool, get 3 credits for that run | Pays 1 credit less to rez each ice |
+| Reserve Cell · from heist 5 | The first time each turn you start a run with at most 2 credits in your pool, get 3 credits for that run | Pays 1 credit less to rez each ice |
 | Crosslink · from heist 8 | Gain 1 click and 1 credit on your first Archives breach each turn | Gains 2 credits if you end a turn without breaching Archives |
-| Afterimage · from heist 12 | Once per turn, gain 2 credits and access two extra cards on your second HQ breach or second R&D breach | Gains 3 credits when you start your second run each turn |
+| Echo Loop · from heist 12 | Once per turn, gain 2 credits and access two extra cards on your second HQ breach or second R&D breach | Gains 3 credits when you start your second run each turn |
 
 Ghost Probe can appear from heist five onward. The Warehouse always has it on heist six. Once stolen it marks a breaker for the next raid. A breaker selected as support gets the patch. Otherwise the patch defaults to the killer at the Warehouse, the decoder at the Lab and the fracter at other sites. The briefing names the marked program. Install it to activate the patch. At Headquarters, your first equipped breaker in the equipment list gets the patch, regardless of selection order. The tracker shows its status. A failed run with only previously rezzed ice pays nothing.
 
-Afterimage counts HQ and R&D separately. Breaching HQ, then R&D, then HQ triggers it on the third breach. The tracker shows which server you’ve visited. The Corp’s upgrade counts runs, including failed runs.
+Reserve Cell (formerly Capacitor) checks your pool after you pay for a run event and before Tailwind (formerly Slipstream) pays. Hosted credits and run-only credits don’t count. If both systems are ready and paying for the event leaves you with 2 credits, you automatically get 3 credits for the run and 4 more in your pool. You can spend 9 in total. With 3 left after paying, only Tailwind pays and Reserve Cell stays ready.
+
+Echo Loop (formerly Afterimage) counts HQ and R&D separately. Breaching HQ, then R&D, then HQ triggers it on the third breach. The tracker shows which server you’ve visited. The Corp’s upgrade counts runs, including failed runs.
 
 ## Scout the Corp
 
