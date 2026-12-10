@@ -733,6 +733,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Defending HQ and R&D': [
+    'Defensa de la SC i d’R+D', 'HQ und F&E verteidigen', 'Defensa de la SC e I+D', 'Défense du QG et de R&D',
+    'Difesa del QG e di R&S', 'HQとR&Dの防衛', 'HQ와 R&D 방어', 'Obrona KG i DBR',
+    'Defesa do QG e de P&D', 'Защита HQ и R&D', '防守总部与研发中心', '防守總部與研發中心',
+  ],
+  'In Hard Skirmish, when you can access several cards in HQ or R&D, the Corp is more likely to add ice, move agendas out of reach or score them sooner.': [
+    'A Escaramussa en mode Difícil, si pots accedir a diverses cartes de la SC o d’R+D, és més probable que la Corp instal·li més gel, mogui els plans fora del teu abast o els puntuï abans.',
+    'Wenn du im Gefecht auf „Schwer“ auf mehrere Karten im HQ oder in F&E zugreifen kannst, installiert der Konzern häufiger zusätzliches ICE, bringt Agenden außer Reichweite oder punktet früher mit ihnen.',
+    'En Escaramuza en Difícil, si puedes acceder a varias cartas de la SC o de I+D, es más probable que la Corp instale más hielo, ponga los planes fuera de tu alcance o los puntúe antes.',
+    'En Escarmouche au niveau Difficile, si vous pouvez accéder à plusieurs cartes du QG ou de R&D, la Corpo aura davantage tendance à installer des glaces, à mettre ses projets hors de portée ou à les finaliser plus tôt.',
+    'In Schermaglia a livello Difficile, se puoi accedere a più carte del QG o di R&S, la Corp tende a installare altro ICE, a spostare gli obiettivi fuori dalla tua portata o a riscuoterli prima.',
+    '対AI戦の上級では、あなたがHQやR&Dの複数のカードにアクセスできると、コーポはアイスを増やしたり、計画書を盗まれにくい場所へ移したり、早めに得点したりするようになりました。',
+    'AI 대전의 어려움 난이도에서 플레이어가 HQ나 R&D의 카드 여러 장에 접근할 수 있으면, 기업은 아이스를 추가로 설치하거나 아젠다를 안전한 곳으로 옮기거나 더 일찍 득점하는 경향을 보입니다.',
+    'W potyczce na trudnym poziomie, gdy możesz uzyskać dostęp do kilku kart w KG lub DBR, Korpo częściej instaluje dodatkowy lód, przenosi projekty poza twój zasięg lub punktuje je wcześniej.',
+    'No Confronto em nível Difícil, se você puder acessar várias cartas do QG ou de P&D, a Corp tende a instalar mais gelo, mover as agendas para fora do seu alcance ou pontuá-las mais cedo.',
+    'В «Схватке» на сложном уровне, если вы можете получить доступ к нескольким картам в HQ или R&D, Корп чаще устанавливает дополнительный лёд, перемещает проекты туда, где их труднее украсть, или засчитывает их раньше.',
+    '在人机对战的困难难度下，如果你能读取总部或研发中心的多张牌，公司会更倾向于加装防火墙、把议案转移到你难以窃取的地方，或提前为议案计分。',
+    '在人機對戰的困難難度下，如果你能讀取總部或研發中心的多張牌，公司會更傾向於加裝防火牆、把議案移到你難以竊取的地方，或提早為議案計分。',
+  ],
   'Risky steals': [
     'Robatoris arriscats', 'Riskante Diebstähle', 'Robos arriesgados', 'Vols risqués',
     'Furti rischiosi', '危険な盗み出し', '위험한 아젠다 탈취', 'Ryzykowne kradzieże',

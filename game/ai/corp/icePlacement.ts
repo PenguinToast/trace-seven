@@ -4,6 +4,7 @@ import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../sha
 import { iceFee } from '../encounters.ts'
 import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, serverDefense, trap } from './defense.ts'
 import { agendaRisk, alternateAccesses } from './agendaRisk.ts'
+import { centralDanger } from './centralAccess.ts'
 import { afterArchives } from './contest.ts'
 import { protectMission } from './mission.ts'
 import { fortress } from './scoring.ts'
@@ -104,6 +105,21 @@ function centralPriority(x: Context, s: Server, site: Placement, redTeam: boolea
   return score
 }
 
+// On the last click, compare the strongest central attack before and
+// after this install. Paying for a layer can strand ice elsewhere, and
+// taking a non-agenda out of HQ makes the remaining prizes easier to find.
+function closeCentral(x: Context, s: Server, f: Face) {
+  const { v } = x, c = v.corp
+  const before = centralDanger(x)
+  if (before < 0.25) return
+  const covered = { ...s, ice: s.ice.concat(f) }
+  const corp = { ...c, hand: c.hand.filter(t => t !== f), credits: c.credits - s.ice.length }
+  const servers = v.servers.map(t => t === s ? covered : t)
+  const relief = before - centralDanger({ ...x, v: { ...v, servers, corp } })
+  if (relief >= 0.15)
+    return plan(12 + relief * 4, 'Cut the risk of a winning steal across the Runner’s next turn.')
+}
+
 export function installIce(x: Context, s: Server, f: Face, occupied: boolean): Plan {
   const { v, hard } = x
   const c = v.corp
@@ -121,6 +137,11 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     if (v.mission.id === 'ballots' && remote(s) && !v.mission.targets.includes(s.id)) return skip
   }
   const cost = x.opponent?.list ? iceFee(x, f, s) : spec(f).cost ?? 0
+  if (x.opponent?.list && v.phase === 'action' && c.clicks === 1 && !deployed &&
+      !remote(s) && cost + s.ice.length <= budget) {
+    const urgent = closeCentral(x, s, f)
+    if (urgent) return urgent
+  }
   // Don't pay to stack more ice on a vacant scoring server if we
   // couldn't even rez the new outer layer after installing it.
   if (hard && x.strategy.shared && v.phase === 'action' && remote(s) &&

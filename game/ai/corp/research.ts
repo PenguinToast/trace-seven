@@ -8,12 +8,23 @@ import { corpTraits } from '../traits.ts'
 import { scoringDefense, serverDefense } from './defense.ts'
 import { contestBank } from '../runEconomy.ts'
 import { centralAccesses } from './agendaRisk.ts'
+import { centralDanger, centralExposure } from './centralAccess.ts'
 import { drawCount } from './drawCount.ts'
 import { nextScore } from './recycling.ts'
 import { defaultServer, findScoringLine, lethalScore, scoringPoints } from './scoring.ts'
 import { lethalTagDamage } from './tactics.ts'
 
 const printed = (id: string, i: number): Face => ({ id, uid: 'look-' + i })
+
+export function moveTopAgenda(x: Context) {
+  const { corp } = x.v
+  const top = x.rd?.[0]
+  if (!top || cards[top].type !== 'agenda' || corp.hand.length >= corp.handSize || corp.deck <= 1) return
+  const next = { ...corp, deck: corp.deck - 1, hand: corp.hand.concat(printed(top, 0)) }
+  const relief = centralDanger(x) - centralDanger({ ...x, rd: x.rd!.slice(1), v: { ...x.v, corp: next } })
+  if (relief >= 0.15) return plan(13, 'Move the known agenda off R&D while HQ is safer.')
+  if (relief <= -0.15 && corp.clicks === 1) return skip
+}
 
 // Removing a cover card can promote the winner even when the Runner
 // has optional multiaccess. Check one ordinary access as well.
@@ -212,6 +223,18 @@ function shuffleSurplus(x: Context, f: Face) {
   const rest = hand.filter(t => t.uid !== f.uid)
   const refill = !corp.deck && hand.length === corp.hand.length
   const surplus = isAgenda(f) && (rest.some(isAgenda) || x.roots.some(isAgenda))
+  // All selected cards move together. Include earlier picks in R&D
+  // and forget its order when comparing the two possible shuffles.
+  if (!refill && isAgenda(f) && x.opponent?.list && remainingDeck(x.v) &&
+      finish(x, rest) >= finish(x, hand)) {
+    const danger = (keep: Face[]) => {
+      const deck = corp.deck + corp.hand.length - keep.length
+      return centralDanger({ ...x, rd: undefined, v: { ...x.v, corp: { ...corp, hand: keep, deck } } })
+    }
+    const relief = danger(hand) - danger(rest)
+    if (relief >= 0.15) return plan(36 + relief, 'Shuffle a winning steal out of HQ while R&D is safer.')
+    if (relief <= -0.15) return skip
+  }
   // Keep options for the remaining clicks. Only the end-turn hand is capped.
   if (!refill && !surplus && hand.length <= corp.handSize + corp.clicks) return skip
   const lost = finish(x, hand) - finish(x, rest)
@@ -224,10 +247,82 @@ function shuffleSurplus(x: Context, f: Face) {
     'Shuffle spare cards into R&D while keeping a scoring line and cover in HQ.')
 }
 
+// Let Them Dream can bury a prize without shuffling it into the
+// Runner's next R&D accesses. Search by remaining print counts;
+// recheck the actual copy when it's offered and again after the reveal.
+function dreamTarget(x: Context, f: Face) {
+  const { corp: c, runner: r } = x.v
+  const archive = c.discard.find(t => t.uid === f.uid)
+  const inHQ = c.hand.find(t => t.uid === f.uid)
+  const points = stealValue(f.id!, !!archive)
+  const bottom = (score: number) => ({ score, destination: 'bottom' })
+  if (inHQ) {
+    const rest = c.hand.filter(t => t !== inHQ)
+    if (finish(x, rest) < finish(x, c.hand)) return bottom(-1)
+    const risk = centralExposure(x, 'hq')
+    const saved = risk.win - centralExposure(x, 'hq', inHQ).win
+    if (saved > 0) return bottom(30 + saved + points / 100)
+    return bottom(rest.some(isAgenda) && risk.hit > 0 ? 10 + points : -1)
+  }
+  const hand = c.hand.concat(f), discard = c.discard.filter(t => t !== archive)
+  const corp = { ...c, hand, discard, deck: c.deck - Number(!archive) }
+  const next = { ...x, v: { ...x.v, phase: 'action' as const, corp } }
+  const take = (score: number) => ({ score, destination: 'hq' })
+  if (c.clicks && winningHand(next) && !winningHand({ ...x, v: { ...x.v, phase: 'action' } }))
+    return take(100)
+  if (corp.deck && c.clicks && findScoringLine(next, defaultServer, f, true))
+    return take(40 + scoringPoints(next, f))
+  // Taking the last card without winning can cost the mandatory draw.
+  const safe = corp.deck > 0 && hand.length <= c.handSize + c.clicks &&
+    centralExposure(next, 'hq').win <= centralExposure(x, 'hq').win
+  const gain = safe ? nextScore(next, hand, discard) - nextScore(x, c.hand, c.discard) : 0
+  if (gain > 0) return take(20 + gain)
+  if (archive) return bottom(15 + points + (points >= r.goal - r.points ? 20 : 0))
+  if (safe && !c.hand.some(isAgenda) && !x.roots.some(isAgenda) &&
+      centralExposure(next, 'hq').hit <= centralExposure(x, 'rd').hit)
+    return take(8 + points / Math.max(1, left(f)))
+  return bottom(2 + points)
+}
+
+function dream(x: Context, a: Action) {
+  const { v } = x, c = v.corp
+  const reason = 'Find a safe scoring target or bury an exposed agenda at the bottom of R&D.'
+  if (v.focus?.id === 'let_them_dream' && c.scored.some(f => f.uid === v.focus?.uid)) {
+    if (a.pickPurpose === 'targetServer') {
+      if (a.mode === 'decline') return plan(0, reason)
+      const pool = a.mode === 'rd' && remainingDeck(v)
+      const options = a.mode === 'hq' ? c.hand : a.mode === 'archives' ? c.discard :
+        pool ? Object.keys(pool).filter(id => pool[id]).map(printed) : []
+      return plan(Math.max(a.mode === 'rd' && !pool && c.deck ? 1 : -1,
+        ...options.filter(isAgenda).map(f => dreamTarget(x, f).score)), reason)
+    }
+    if (a.kind === 'select' && a.id && cards[a.id].type === 'agenda')
+      return plan(dreamTarget(x, x.face(a.card) ?? { id: a.id, uid: a.card! }).score, reason)
+  }
+  if (v.focus && isAgenda(v.focus) && (a.mode === 'hq' || a.mode === 'bottom') &&
+      v.actions.some(t => t.mode === 'bottom') && v.actions.some(t => t.mode === 'hq'))
+    return plan(a.mode === dreamTarget(x, v.focus).destination ? 15 : -1, reason)
+}
+
+// Sprint and other forced shuffles can strip the last scoring target
+// from a closed HQ. Earlier picks are still in hand until the group moves.
+function keepTarget(x: Context, a: Action) {
+  if (a.pickPurpose !== 'recycle' || !a.id || cards[a.id].type !== 'agenda' ||
+      x.v.actions.some(t => t.mode === 'decline') || x.roots.some(isAgenda)) return
+  const hand = x.v.corp.hand.filter(f => !x.v.pickProgress?.picked.includes(f.uid))
+  if (hand.some(f => f.uid === a.card) && hand.filter(isAgenda).length === 1 &&
+      !centralExposure(x, 'hq').hit)
+    return plan(-2, 'Keep a scoring target in protected HQ.')
+}
+
 export function research(x: Context, a: Action) {
   if (x.v.focus?.id === 'next_big_thing' && a.pickPurpose === 'recycle' && a.card) {
     const f = x.face(a.card)
     if (f && x.v.corp.hand.includes(f)) return shuffleSurplus(x, f)
+  }
+  if (x.v.active === 'corp' && x.opponent?.list) {
+    const result = dream(x, a) ?? keepTarget(x, a)
+    if (result) return result
   }
   const hint = cardHints[x.v.focus?.id ?? '']
   if (a.pickPurpose === 'draw') {

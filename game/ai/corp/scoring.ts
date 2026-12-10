@@ -4,7 +4,8 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, printedScoreDamage, remote, skip, spec, stealValue } from '../shared.ts'
 import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defense.ts'
-import { forceContest, winningContest } from './contest.ts'
+import { centralExposure } from './centralAccess.ts'
+import { centralRace, forceContest, winningContest } from './contest.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
 import { immediateIncome } from './turnAssets.ts'
@@ -371,6 +372,15 @@ export function winsAfterHit(x: Context, op: Face, hit: number, paid: boolean) {
   })
 }
 
+// Between similarly valuable scores, prefer removing the winning steal.
+// The bonus stays smaller than the value of one more point.
+function saferHQ(x: Context, f: Face) {
+  const c = x.v.corp
+  if (!x.opponent?.list || !c.hand.includes(f) || !c.hand.some(t => t.id !== f.id && isAgenda(t))) return 0
+  const before = centralExposure(x, 'hq').win
+  return before ? 0.1 * Math.max(0, before - centralExposure(x, 'hq', f).win) : 0
+}
+
 export function agendaRoom(x: Context, s: Server, f: Face) {
   const { corp: c, runner: r } = x.v
   const needed = left(f)
@@ -380,7 +390,10 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
     const budget = c.credits - line.cost - Math.max(0, needed - line.amount)
     if (c.points + points < c.goal && lethalScore(x, f, budget))
       return plan(36, 'Score for enough damage to exhaust the Runner’s grip.')
-    return plan(27 + points + (points + c.points >= c.goal ? 12 : 0), 'Install, advance and score in one turn.')
+    // A recycling accelerator can take the other agendas out of HQ too.
+    const recycle = cardHints[x.face(line.uid)?.id ?? '']?.recycleAdvance
+    const priority = points + c.points >= c.goal ? 12 : recycle ? 0 : saferHQ(x, f)
+    return plan(27 + points + priority, 'Install, advance and score in one turn.')
   }
   if (!s.ice.length && !s.root.length) {
     if (
@@ -431,7 +444,6 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   if (loses && c.deck > 2) return skip
   const narrow = !guard.stop && guard.tax < minTax && c.deck >= drawReserve && !split && !contest
   const press = narrow && !relieveHQ(x, f, guard.tax, reserve, now)
-  if (press && !forceContest(x, s, f, guard, reserve, now)) return skip
   if (x.hard && !c.credits && now) return skip
   let score = x.easy ? 5.7 : x.hard ? (fortress(x) ? 12 : 10) : 7.7
   score += Math.min(12, guard.tax) * 0.13
@@ -457,6 +469,14 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
           return skip
       }
       score -= 3.2
+    } else if (!press && !loses) {
+      const relief = saferHQ(x, f)
+      if (relief && !winningContest(x, s, f, guard, reserve)) score += relief
+    }
+    if (press) {
+      const points = scoringPoints(x, f) + (f.id === 'regenesis' ? archivePrize(x) : 0)
+      const race = centralRace(x, s, f, guard, reserve, points)
+      if (race) return race
     }
     score += f.id === 'offworld_office' && c.credits < 10 ? 1 : (spec(f).points ?? 0) * 0.45
     if (c.points + (spec(f)?.points ?? 0) >= c.goal) score += 1.4
@@ -466,8 +486,9 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   }
   // Use idle clicks for pressure. A real score, useful ice or productive
   // income beats trading an agenda for a few clicks of setup.
-  if (press) return plan(3.6 + Math.min(guard.toll, 9) * 0.12 - now * 0.2,
-    'Force a costly contest before the Runner can finish setting up.')
+  if (press) return forceContest(x, s, f, guard, reserve, now)
+    ? plan(3.6 + Math.min(guard.toll, 9) * 0.12 - now * 0.2,
+      'Force a costly contest before the Runner can finish setting up.') : skip
   if (narrow) return plan(score, 'Relieve pressure on HQ and make the Runner pay to contest the score.')
   if (split) return plan(Math.max(12, score), 'Spread the agendas across HQ and a defended scoring remote.')
   return plan(score, 'Keep the remote funded and finish this agenda on your next turn.')
