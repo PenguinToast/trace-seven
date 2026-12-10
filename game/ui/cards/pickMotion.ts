@@ -5,6 +5,34 @@ export function pickMotion(el: HTMLElement) {
   return !el.closest('.still') && !matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+// Preserve the caption and crop as the tile leaves its grid. The copy
+// must never participate in board lookups, inspection or shortcuts.
+export function copyChoiceTile(cell: HTMLElement, box: DOMRect) {
+  const tile = cell.cloneNode(true) as HTMLElement
+  tile.inert = true
+  for (const el of [tile, ...tile.querySelectorAll('button')]) {
+    for (const key of ['uid', 'preview', 'keycap', 'action', 'handCard']) delete el.dataset[key]
+  }
+  tile.querySelector('img')?.removeAttribute('loading')
+  tile.toggleAttribute('data-full-art', !!cell.closest('[data-full-art]'))
+  tile.style.height = box.height + 'px'
+  return tile
+}
+
+export function handPicks(table: HTMLElement, keys: string[]) {
+  const grid = table.querySelector<HTMLElement>('.pickSheet .pickFaces')
+  if (!grid || !pickMotion(grid)) return
+  const bounds = grid.getBoundingClientRect()
+  const picks = new Map<string, { box: DOMRect; tile: HTMLElement }>()
+  for (const button of grid.querySelectorAll<HTMLElement>('[data-hand-card]')) {
+    if (!keys.includes(button.dataset.action!)) continue
+    const cell = button.parentElement!, box = cell.getBoundingClientRect()
+    if (box.top < bounds.top || box.bottom > bounds.bottom) continue
+    picks.set(button.dataset.handCard!, { box, tile: copyChoiceTile(cell, box) })
+  }
+  return picks
+}
+
 // Animate an inert copy only. Never move a touch target, delay the choice,
 // or keep flying to a slot after the player has scrolled or chosen again.
 export function travelPick(from: DOMRect | undefined, slot: HTMLImageElement | null) {

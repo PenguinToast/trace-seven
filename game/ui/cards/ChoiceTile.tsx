@@ -1,0 +1,93 @@
+import { useCallback, type ComponentProps, type ReactNode } from 'react'
+import { cards } from '../../catalog.ts'
+import type { Face } from '../../types.ts'
+import { useLanguage } from '../i18n/language.tsx'
+import { Glyph } from '../icons.tsx'
+import { inspectMenu } from './inspectMenu.ts'
+import './choiceTile.css'
+
+// The two grids have different height budgets. Try the full printing in
+// the actual scrollport, including its captions and translated controls.
+export function useFullArt(count: number) {
+  const { locale } = useLanguage()
+  return useCallback((grid: HTMLDivElement | null) => {
+    if (!grid || !count) return
+    const port = grid.closest<HTMLElement>('.discardScroll') ?? grid
+    const fit = () => {
+      if (!grid.offsetWidth) return
+      const { scrollLeft, scrollTop } = port
+      grid.setAttribute('data-full-art', '')
+      if (port.scrollHeight > port.clientHeight + 1 || port.scrollWidth > port.clientWidth + 1)
+        grid.removeAttribute('data-full-art')
+      port.scrollLeft = scrollLeft
+      port.scrollTop = scrollTop
+    }
+    let frame = 0
+    const resize = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(fit)
+    }
+    const observer = new ResizeObserver(resize)
+    observer.observe(port)
+    window.addEventListener('resize', resize)
+    // Modal calls showModal after this ref mounts. Size the first frame
+    // before paint instead of waiting for the observer's second frame.
+    if (grid.offsetWidth) fit()
+    else resize()
+    return () => {
+      observer.disconnect()
+      window.removeEventListener('resize', resize)
+      cancelAnimationFrame(frame)
+      grid.removeAttribute('data-full-art')
+    }
+  }, [count, locale])
+}
+
+type Props = {
+  face: Face
+  art?: string
+  reveal?: ReactNode
+  title: ReactNode
+  copy?: number
+  marked?: ReactNode
+  destructive?: boolean
+  discard?: boolean
+  row?: boolean
+  matches?: boolean
+  button: ComponentProps<'button'> & { [key: `data-${string}`]: string | boolean | undefined }
+  inspect: () => void
+  children?: ReactNode
+}
+
+// The owner decides what a tap does. Inspection must never pay a cost or
+// change a selection, even on a disabled or already committed card.
+export function ChoiceTile({ face, art, reveal, title, copy, marked, destructive, discard, row,
+  matches, button, inspect, children }: Props) {
+  const language = useLanguage()
+  const number = copy ? ' #' + copy : ''
+  const image = reveal ?? (art
+    ? <img src={art} alt="" draggable={false} loading="lazy" width="58" height="81" />
+    : <Glyph name="outlineDiamond" />)
+  return (
+    <div className={'choiceTile ' + (discard ? 'discardSlot' : 'pickTile')} data-uid={discard ? face.uid : undefined}
+      data-preview={discard ? art : undefined} data-ice-match={matches || undefined}
+      data-ice-art={cards[face.id ?? '']?.type === 'ice' || undefined}
+      data-destructive={destructive || undefined} onContextMenu={e => inspectMenu(e, inspect)}>
+      <button {...button} className={(discard ? 'markDiscard' : 'pickCard') + (row ? '' : ' choiceFace')}
+        data-preview={discard ? undefined : art}
+        onClick={e => e.shiftKey || e.ctrlKey ? inspect() : button.onClick?.(e)}>
+        {row ? image : <span className="choiceArt">{image}</span>}
+        {marked && <span className="choiceMark" data-binding={button['data-keycap']}>
+          {marked === true ? <Glyph name="check" /> : marked}
+        </span>}
+        <span className="choiceCaption">
+          <strong>{title}{copy && <> <span className="choiceCopy">#{copy}</span></>}</strong>
+          {children}
+        </span>
+      </button>
+      {art && <button className={'bare choiceInspect ' + (discard ? 'inspectDiscard' : 'pickInfo')}
+        aria-label={language.t('Inspect') + ' ' + language.title(face) + number} aria-haspopup="dialog"
+        onClick={inspect}><Glyph name="info" /></button>}
+    </div>
+  )
+}

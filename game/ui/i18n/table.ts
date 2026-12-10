@@ -13,6 +13,43 @@ export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> =
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Payment order': [
+    'Ordre de pagament', 'Zahlungsreihenfolge', 'Orden de pago', 'Ordre de paiement', 'Ordine di pagamento',
+    '支払い順', '지불 순서', 'Kolejność płatności', 'Ordem de pagamento', 'Порядок оплаты', '支付顺序', '支付順序',
+  ],
+  'Tap a grip card to trash & break': [
+    'Toca una carta de l’empunyadura per destruir-la i trencar subrutines',
+    'Karte im Griff antippen, um sie zu zerstören und Subroutinen auszuschalten',
+    'Toca una carta de la empuñadura para destruirla y romper subrutinas',
+    'Touchez une carte de votre main pour l’effacer et neutraliser les routines',
+    'Tocca una carta del grip per eliminarla e infrangere le subroutine',
+    'グリップのカードをタップしてトラッシュし、サブルーチンをブレイク',
+    '그립의 카드를 눌러 폐기하고 서브루틴 깨기',
+    'Dotknij karty w garści, aby ją skasować i złamać podprogramy',
+    'Toque numa carta da mão para excluí-la e quebrar sub-rotinas',
+    'Нажмите на карту в руке Бегущего, чтобы снести её и сломать подпрограммы',
+    '点选操控器中的一张牌，将其销毁并破解子进程',
+    '點選操作器中的一張牌，將其銷毀並破解子進程',
+  ],
+  'Review your card choices': [
+    'Revisa les cartes triades', 'Kartenauswahl prüfen', 'Revisa las cartas elegidas', 'Vérifiez les cartes choisies',
+    'Controlla le carte scelte', '選択したカードの確認', '선택한 카드 확인', 'Sprawdź wybrane karty',
+    'Revise as cartas escolhidas', 'Проверьте выбранные карты', '查看已选卡牌', '查看已選卡牌',
+  ],
+  'When choosing several cards in a dialog, tap the count to review or deselect cards before confirming.': [
+    'Quan triïs diverses cartes en una finestra, toca el recompte per revisar-les o desmarcar-les abans de confirmar.',
+    'Wenn du im Auswahlfenster mehrere Karten wählst, tippe auf die Anzahl, um deine Auswahl vor dem Bestätigen zu prüfen oder Karten abzuwählen.',
+    'Al elegir varias cartas en una ventana, toca el contador para revisarlas o desmarcarlas antes de confirmar.',
+    'Dans la fenêtre de sélection de plusieurs cartes, touchez le nombre de cartes choisies pour les vérifier ou en désélectionner avant de confirmer.',
+    'Quando scegli più carte in una finestra, tocca il conteggio per controllarle o deselezionarle prima di confermare.',
+    'ダイアログで複数のカードを選ぶときは、選択枚数をタップすると、確定前に選択したカードを確認したり選択を解除したりできます。',
+    '선택 창에서 여러 장을 고를 때 선택한 카드 수를 누르면 확정 전에 카드를 확인하거나 선택을 해제할 수 있습니다.',
+    'Gdy wybierasz kilka kart w oknie, dotknij liczby wybranych kart, aby je sprawdzić lub odznaczyć przed zatwierdzeniem.',
+    'Ao escolher várias cartas em uma janela, toque na contagem para revisar ou desmarcar cartas antes de confirmar.',
+    'При выборе нескольких карт в окне нажмите на число выбранных карт, чтобы проверить их или снять отметки перед подтверждением.',
+    '在窗口中选择多张牌时，点按已选数量即可在确认前查看或取消选择。',
+    '在視窗中選擇多張牌時，點按已選數量即可在確認前查看或取消選取。',
+  ],
   'Trash & break': [
     'Destrueix i trenca', 'Zerstören & ausschalten', 'Destruir y romper', 'Effacer et neutraliser',
     'Elimina e infrangi', 'トラッシュしてブレイク', '폐기하고 깨기', 'Skasuj i złam', 'Excluir e quebrar',

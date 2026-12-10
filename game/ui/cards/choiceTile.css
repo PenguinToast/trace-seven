@@ -1,0 +1,131 @@
+.choiceTile {
+  position: relative;
+  min-width: 0;
+  --choice-tone: var(--c);
+}
+.choiceTile[data-destructive] { --choice-tone: #ffc08e; }
+.choiceTile[data-ice-art] { --art-position: 85%; --art-width: 142%; }
+[data-full-art] {
+  --choice-ratio: 5 / 7;
+  --choice-fit: fill;
+  --choice-width: 100%;
+  --choice-bottom: 0px;
+}
+.choiceTile .choiceFace {
+  position: relative;
+  display: grid;
+  grid-template: auto / minmax(0,1fr);
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  min-height: var(--choice-height, 76px);
+  overflow: hidden;
+  background: #102430;
+  border: 1px solid #476377;
+  border-radius: 7px;
+  text-align: center;
+}
+.choiceArt {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: var(--choice-height, auto);
+  aspect-ratio: var(--choice-ratio, 1 / 1);
+}
+.choiceArt .pickReveal { position: absolute; inset: 0; }
+.choiceTile .choiceFace .choiceArt img {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  translate: -50% 0;
+  width: var(--choice-width, var(--art-width, 120%));
+  max-width: none;
+  height: calc(100% - var(--choice-bottom, 23px));
+  object-fit: var(--choice-fit, cover);
+  object-position: center var(--art-position, 20%);
+  border-radius: 0;
+  pointer-events: none;
+}
+.choiceFace .choiceCaption {
+  grid-area: 1 / 1;
+  align-self: end;
+  position: relative;
+  margin-top: 32px;
+  padding: 7px 3px 6px;
+  background: #0b1929f5;
+  box-shadow: 0 -5px 9px #0b1929a6;
+  color: #f3f9ff;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.choiceTile .choiceFace .choiceCaption strong { display: block; padding: 0; font: 1rem/1.08 cond; }
+.choiceTile .choiceFace .choiceCaption :is(b, small) { display: block; margin: 3px 0 0; font: .9rem/1.1 cond; }
+.choiceCopy { color: #b6ccdc; white-space: nowrap; }
+.choiceTile .choiceFace[aria-disabled=true] { opacity: .78; }
+.choiceTile .choiceFace[aria-pressed=true] {
+  border-color: var(--choice-tone);
+  box-shadow: 0 0 0 1px var(--choice-tone);
+}
+.choiceFace[aria-pressed=true] .choiceCaption {
+  color: var(--choice-tone);
+  background: color-mix(in srgb, var(--choice-tone) 15%, #101823);
+}
+.choiceMark {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  min-width: 26px;
+  min-height: 26px;
+  max-width: calc(100% - 32px);
+  padding: 3px;
+  color: #091a21;
+  background: var(--choice-tone);
+  box-shadow: 1px 1px 4px #0005;
+  border-radius: 0 0 7px 0;
+  font: 1rem/1.05 cond;
+}
+.pickTile .choiceFace[data-keycap]:has(.choiceMark)::before { display: none; }
+.choiceTile:not([inert]) .choiceMark[data-binding] {
+  display: flex;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.choiceTile:not([inert]) .choiceMark[data-binding]::after {
+  content: attr(data-binding) / '';
+  background: #0a1825;
+  color: #ffdf91;
+  border-radius: 4px;
+  padding: 3px;
+  font: bold 13px/1 monospace;
+}
+.choiceTile .choiceFace + .choiceInspect {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0 6px 0 9px;
+  color: #d4e8f4;
+  background: #081520ed;
+}
+.choiceTile .choiceInspect svg { width: 18px; height: 18px; }
+@media (max-width: 360px), (max-height: 480px) {
+  .choiceTile .choiceFace .choiceCaption strong { font-size: 14px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .choiceFace[aria-pressed=true] .choiceMark:not(.still *, [inert] *) {
+    transform-origin: top left;
+    animation: markCard .14s ease-out;
+  }
+}
+@keyframes markCard {
+  from { opacity: .3; scale: .8; }
+}

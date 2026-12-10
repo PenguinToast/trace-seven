@@ -60,7 +60,7 @@ export function sever(
   const open = fan ? fanTime + cutDelay : 0
   const start = delay + (fan ? 0 : cutDelay)
   const roll = fan?.roll ?? 0, offset = fan?.offset ?? 0
-  if (box.width > box.height) {
+  if (box.width > box.height && !image.classList.contains('choiceTile')) {
     image.classList.add('sideways')
     Object.assign(image.style, { width: box.height + 'px', height: box.width + 'px', rotate: '90deg' })
   }

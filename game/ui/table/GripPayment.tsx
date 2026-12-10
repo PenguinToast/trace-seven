@@ -28,7 +28,8 @@ export function GripPayment({ board, source, subs, close, keyboard }: {
   const cost = quote && breakCost(quote, subs.length).breakCounter
   const verb = quote ? 'Trash & break' : 'Trash'
   const view: View = {
-    ...v, phase: 'choice', focus: breaker, promptMessage: trashGrip(count),
+    ...v, phase: 'choice', focus: breaker,
+    promptMessage: quote && count === 1 ? msg('Tap a grip card to trash & break') : trashGrip(count),
     pickGroup: count > 1 ? { commit: 'Trash', commitMessage: msg('Trash') } : undefined,
     pickProgress: count > 1 ? { picked: [], limit: count } : undefined,
   }
@@ -41,7 +42,7 @@ export function GripPayment({ board, source, subs, close, keyboard }: {
     gripBreak: { ...(quote && { ice: quote.ice }), subs, cards },
   })
   const strength = breaker.strength ?? 0
-  return <CardChooser choices={choices} view={view} keyboard={keyboard} close={close} cancelable
+  return <CardChooser choices={choices} view={view} keyboard={keyboard} close={close} payment
     editInstall={board.editInstall} setEditInstall={board.setEditInstall}
     disabled={board.disabled} choose={a => commit([a.key])} commit={commit}
     draft={draft?.canCommit ? { ...draft, labelMessage: msg(verb) } : draft}

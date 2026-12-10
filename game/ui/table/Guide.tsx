@@ -48,6 +48,7 @@ function topic(title: string, ...keywords: string[]) {
   return { title, index: ' ' + normalize([title, ...keywords].join(' ')) }
 }
 
+const iceExamples = [...breakerPairs.flatMap(p => [p.iceCard, p.breaker]), 'audrey_v2']
 const topics = {
   win: topic('How to win', 'how do I win winning victory goal agenda points scoring stealing'),
   panel: topic('How do I read the player panel?', 'example score badge points clicks credits memory tags bad publicity hand deck discard tap drag'),
@@ -58,8 +59,8 @@ const topics = {
   turn: topic('What can I do on my turn?', 'draw click credits mulligan redraw priority pass hand limit install drag swipe discard'),
   corp: topic('How does the Corp score and defend?', 'agenda points advance advancement install ice remote root rez Offworld Office'),
   runner: topic('How does the Runner steal an agenda?', 'run access breach hq R&D archives trash servers hand'),
-  ice: topic('How do I get past ice?', 'run subroutine jack out break icebreakers breakers strength barrier code gate sentry decoder fracter killer',
-    ...breakerPairs.flatMap(p => [cards[p.iceCard].title, cards[p.breaker].title])),
+  ice: topic('How do I get past ice?', 'run subroutine jack out break icebreakers breakers strength barrier code gate sentry decoder fracter killer grip payment',
+    ...iceExamples.map(id => cards[id].title)),
   damage: topic('Damage, tags and other ways to win', 'flatline core damage empty deck tags remove tag bad publicity'),
   symbols: topic('What do the symbols on my cards mean?', 'tokens counters power virus strength credits advancement suppression hosted once per turn once per run first time checkmark arrows chevrons'),
   replace: topic('Replacing cards and playing from Archives', 'trash installed replacement discard heap ice root'),
@@ -88,7 +89,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
   const matches = new Set(Object.values(topics).filter(page => {
     if (!words) return true
     const titles = page === topics.reading ? examples.map(e => e.card)
-      : page === topics.ice ? breakerPairs.flatMap(p => [p.iceCard, p.breaker]) : []
+      : page === topics.ice ? iceExamples : []
     const localized = normalize([t(page.title), ...titles.map(id => card(cards[id]).title)].join(' '))
     return parts.every(word => page.index.includes(' ' + word) || localized.includes(word))
   }))
@@ -221,7 +222,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <p><LessonText>{'Select a card in your hand to play or install it. This usually costs one click plus the price on the button. Events and operations have a one-time effect. A clock {click} before the colon on a card costs one click. Select the installed card to spend a diamond {diamond} on that ability.'}</LessonText></p>
         <p><LessonText>Swipe sideways to browse a full hand. Drag a card up to see where you can play it. Hold near an edge to scroll. Release outside the highlights or press Escape to cancel.</LessonText></p>
         <p><LessonText>Priority is a chance to act, even on your opponent’s turn. Choose the next step, such as Start turn, to pass without spending a click. Play moves on once both players pass in a row. Turn-start effects resolve before the Corp’s free draw.</LessonText></p>
-        <p><LessonText>At the end of your turn, discard down to your hand limit, usually 5 cards. A hand count of 6/5 means you must choose one card to discard.</LessonText></p>
+        <p><LessonText>{'Your hand limit is usually 5. At turn end, 6/5 means you must discard one card. Tap {info} to inspect a card. Tap the card to mark or unmark it, then confirm.'}</LessonText></p>
       </details>
       <details hidden={!show.has(topics.corp)}>
         <summary>{t(topics.corp.title)}</summary>
@@ -245,8 +246,9 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <BreakerExamples />
         <p><LessonText>Extra strength won’t help a fracter break a sentry. An AI icebreaker can often handle several types. Check its limits. Programs take up memory units in your rig.</LessonText></p>
         <p><LessonText>Before you discard, check your rig, grip and stack. A spare copy is often safe to discard. If every killer is in the heap, you can’t draw one when a sentry turns up. You’ll need a way to recover one or get past the ice another way.</LessonText></p>
-        <p><LessonText>Your breaker needs at least as much strength as the ice. Break all on the breaker pays for any needed strength boost and breaks all remaining subroutines for this encounter.</LessonText></p>
+        <p><LessonText values={{ all: t('Break all'), cost: '↑ ' + t('Strength') + ' + ' + t('Break') }}>{'Your breaker needs at least as much strength as the ice. With {all}, choose a breaker to pay for any boost and stop every remaining subroutine. Tap {cost} or its {info} icon to compare prices.'}</LessonText></p>
         <p><LessonText>{'To read a subroutine’s keywords without selecting it, use {info} beside the line. To break only some, select the numbered instructions you want to stop. Choose a breaker at the displayed price. Clear or Escape cancels the selection. Use the info button {info} on a breaker to boost strength or break subroutines individually.'}</LessonText></p>
+        <p><LessonText>If Audrey v2 needs one card from your grip, tapping it trashes it immediately. For several cards, mark them in payment order. Tap the count to review your choices, then confirm.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.damage)}>
         <summary>{t(topics.damage.title)}</summary>

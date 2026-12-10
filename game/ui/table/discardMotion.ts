@@ -1,6 +1,7 @@
 import { msg } from '../../engine/messages.ts'
 import type { Face, Side, View } from '../../types.ts'
 import type { Artwork } from '../cards/artwork.ts'
+import { copyChoiceTile } from '../cards/pickMotion.ts'
 import { cardFlight, pose } from './cardFlight.ts'
 import { handAngle } from './drawFeedback.ts'
 import { boardFlash, midX, midY, previousFace, visibleBox } from './motionElements.ts'
@@ -10,21 +11,35 @@ import { discardName } from './piles.ts'
 import type { ZoneMove } from './zoneMoves.ts'
 import './discardMotion.css'
 
-type Cell = { box: DOMRect; labels: Node[] }
+type Cell = { box: DOMRect; tile: HTMLElement; crop?: string }
+
+// Place the full face behind its tile's frame. Compact tiles center and
+// crop a larger image, with the illustration lower down on ice.
+function cropTransform(image: HTMLImageElement, box: DOMRect, full: boolean) {
+  const art = image.getBoundingClientRect()
+  const ratio = image.naturalWidth / image.naturalHeight || .715
+  const height = full ? art.height : Math.max(art.height, art.width / ratio)
+  const width = full ? art.width : height * ratio
+  const anchor = parseFloat(getComputedStyle(image).objectPosition.split(' ')[1]) / 100
+  const offset = midY(art) - midY(box) + (height - art.height) * (.5 - anchor)
+  return `translateY(${offset}px) scale(${width / box.width}, ${height * .715 / box.width})`
+}
 
 // The picker has its own scrollport. Read it on confirmation, while the
 // player can still see the checked copies and the ones they're keeping.
 export function discardGrid(table: HTMLElement) {
   const scroll = table.querySelector('.discardScroll')
-  if (!scroll) return
+  if (!scroll || document.documentElement.classList.contains('still')) return
   const bounds = scroll.getBoundingClientRect()
   const cells = new Map<string, Cell>()
   for (const cell of scroll.querySelectorAll<HTMLElement>('.discardSlot')) {
     const box = visibleBox(cell)
     if (!box || midY(box) < bounds.top || midY(box) >= bounds.bottom ||
         midX(box) < bounds.left || midX(box) >= bounds.right) continue
-    const labels = [...cell.querySelectorAll('.discardMark, b')].map(el => el.cloneNode(true))
-    cells.set(cell.dataset.uid!, { box, labels })
+    const tile = copyChoiceTile(cell, box)
+    const image = cell.querySelector('img')
+    const crop = image ? cropTransform(image, box, tile.hasAttribute('data-full-art')) : undefined
+    cells.set(cell.dataset.uid!, { box, tile, crop })
   }
   return { cells, mat: scroll.closest('.arena')!.getBoundingClientRect(), bounds }
 }
@@ -68,23 +83,28 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
     const el = document.createElement('div')
     el.className = 'slipCard ' + side
     el.style.width = width + 'px'
-    const image = previousFace(side, face, art)
+    const print = cell?.tile.querySelector('img')
+    if (print) print.className = 'cardart'
+    const image = print ?? previousFace(side, face, art)
     el.append(image)
     parent.append(el)
     if (cell) {
-      // Short landscape trays crop the art at the bottom. Unfold that
-      // edge during lift without shifting the printed title on frame one.
-      const cut = width / .715 - cell.box.height
-      if (cut > 1) fx(el, [
-        { translate: `-50% calc(-50% + ${cut / 2}px)`, clipPath: `inset(0 0 ${cut}px 0 round 6%)` },
-        { translate: '-50% -50%', clipPath: 'inset(0 round 6%)' },
-      ], 95, delay)
-      const labels = document.createElement('span')
-      labels.className = 'markDiscard'
-      labels.style.height = cell.box.height + 'px'
-      labels.append(...cell.labels)
-      el.append(labels)
-      fx(labels, [{ opacity: 1 }, { opacity: 0 }], 78)
+      // Start on the visible part of the actual tile, including the
+      // caption and crop. Reveal the full printing as this card lifts.
+      const { box, tile } = cell
+      const { mat, bounds } = grid!
+      const inset = (width / .715 - box.height) / 2
+      const top = inset + Math.max(0, mat.top - box.top, bounds.top - box.top)
+      const bottom = inset + Math.max(0, box.bottom - mat.bottom, box.bottom - bounds.bottom)
+      const left = Math.max(0, bounds.left - box.left)
+      const right = Math.max(0, box.right - bounds.right)
+      fx(el, [
+        { clipPath: `inset(${top}px ${right}px ${bottom}px ${left}px round 7px)` },
+        { clipPath: 'inset(-12px round 7px)' },
+      ], 103, delay)
+      if (cell.crop) fx(image, [{ transform: cell.crop }, { transform: 'none' }], 103, delay)
+      el.append(tile)
+      fx(tile, [{ opacity: 1 }, { opacity: 0 }], 68, delay, 'ease-out')
     }
     return { el, image }
   }
@@ -122,7 +142,7 @@ export function animateDiscards(events: ZoneMove[], before: View, positions: Map
       }
       const { cell, end, wait } = flight
       const { box } = cell
-      const { el } = card(fan, before.side, face, box.width, cell)
+      const { el } = card(fan, before.side, face, box.width, cell, wait)
       fx(el, [
         { ...pose(midX(box), midY(box), 0, 1), easing: 'ease-in-out' },
         { ...end, offset: .96 }, { ...end, opacity: 0 },

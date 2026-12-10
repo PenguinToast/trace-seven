@@ -78,8 +78,7 @@
   .table .divider small { padding: 5px 12px; }
   /* The cards size the scrolling rig, including on wide foldables. */
   .table .rig { container-type: normal; min-height: 32px; }
-  .table .discardScroll { container-type: normal; max-height: 40dvh; }
-  .table .discardSlot { width: clamp(72px, calc(100% / var(--hand-count) - 8px), 125px); }
+  .table .discardScroll { container-type: inline-size; max-height: 40dvh; }
   .tablePage .table .desk {
     grid-area: desk;
     position: static;

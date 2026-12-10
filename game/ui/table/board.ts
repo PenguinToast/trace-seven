@@ -267,6 +267,7 @@ export function cardChoices(v: View, actions: Action[]) {
     items.sort((a, b) => a.a.deckPosition! - b.a.deckPosition!)
   return {
     items,
+    hand: items.every(item => v[v.side].hand.includes(item.face)),
     automatic: items.some(item => !item.onBoard),
     alternatives: actions.filter(a => !isCardPick(a)),
   }

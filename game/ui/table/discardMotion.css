@@ -4,7 +4,6 @@
   z-index: 5;
   pointer-events: none;
   overflow: hidden;
-  --discard: #ffbd82;
 }
 .still .slipstream { display: none; }
 .slipFan { position: absolute; inset: 0; }
@@ -28,7 +27,7 @@
   aspect-ratio: .715;
   perspective: 620px;
 }
-.slipCard > :is(.cardart, .cardback, .markDiscard) {
+.slipCard > :is(.cardart, .cardback) {
   position: absolute;
   inset: 0;
   animation: none;
@@ -36,8 +35,9 @@
   backface-visibility: hidden;
   box-shadow: 0 6px 11px #030918a8;
 }
-.slipCard .markDiscard { overflow: hidden; }
-.slipCard .markDiscard:has(.discardMark) {
-  background: #030c1970;
-  box-shadow: 0 0 0 2px var(--discard);
+.slipCard .discardSlot {
+  position: absolute;
+  inset: 50% 0 auto;
+  translate: 0 -50%;
 }
+.slipCard .choiceTile .choiceFace { background: transparent; }
