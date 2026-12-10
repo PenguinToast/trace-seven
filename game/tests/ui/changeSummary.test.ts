@@ -3,8 +3,24 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { boardEvents, logWindow } from '../../logEvents.ts'
-import { cardPayouts, changeHistory, paymentReceipt, paymentTally, runCreditChange, summarizeChanges, statusChange, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { cardPayouts, changeHistory, paymentReceipt, paymentTally, runCreditChange, subroutineReceipt, summarizeChanges, statusChange, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import type { Cascade } from '../../types.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+
+test('A tag receipt belongs to the resolving subroutine only on the matching public copy of the ice', () => {
+  const ice = { id: 'f2p', uid: 'outer' }
+  const cascade: Cascade = { ice, seq: 1, complete: false, rows: [
+    { status: 'resolving', label: 'Give the Runner 1 tag.', effects: [{ kind: 'tags', side: 'runner', before: 2, after: 3 }] },
+  ] }
+  const row: ChangeRow = { side: 'runner', label: 'F2P', labelMessage: cardAlias('F2P'), deltas: [
+    { kind: 'tags', amount: 1, side: 'runner', source: 'F2P', sourceId: ice.id, sourceUid: ice.uid },
+  ] }
+  assert.equal(subroutineReceipt([cascade], [row]), row)
+  assert.equal(subroutineReceipt([{ ...cascade, ice: { ...ice, uid: 'inner' } }], [row]), undefined)
+  cascade.rows[0].status = 'fired'
+  cascade.rows.push({ status: 'resolving', label: 'End the run.' })
+  assert.equal(subroutineReceipt([cascade], [row]), undefined)
+})
 
 test('The full-break reward names the exact breaker and stays separate from every activation cost', () => {
   for (const [ice, id, cost, reward] of [

@@ -55,7 +55,7 @@
   html:not(.still) .reactionPath::before {
     animation: reactionLine calc(.26s * var(--play-duration, 1.75)) ease-out;
   }
-  html:not(.still) [data-reacting] {
+  html:not(.still) :is([data-reacting], .pickSource[data-reveal]) {
     animation: reactionSource calc(.48s * var(--play-duration, 1.75)) ease-out;
   }
 }

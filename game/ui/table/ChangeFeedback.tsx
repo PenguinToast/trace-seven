@@ -6,15 +6,16 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { AccessReceipt } from './AccessCard.tsx'
 import { IceCascade } from './Cascade.tsx'
+import { IceStats } from './Subroutines.tsx'
 import { Fragment, useLayoutEffect, useRef, useState } from 'react'
-import type { View } from '../../types.ts'
+import type { Face, View } from '../../types.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import { cards } from '../../catalog.ts'
 import { boardEvents, logWindow } from '../../logEvents.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { richText } from '../shared.tsx'
-import { cardPayouts, changeHistory, destinationName, runCreditChange, statusChange, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
+import { cardPayouts, changeHistory, destinationName, runCreditChange, statusChange, subroutineReceipt, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardMessage } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
 import { showMark } from './ServerMark.tsx'
@@ -223,23 +224,27 @@ export function ChoiceAgenda({ snap, changes }: { snap: Snapshot; changes: Feedb
 }
 
 // Choices and results can cover the balances immediately after a payment.
-export function CurrentResources({ view }: { view: View }) {
+export function CurrentResources({ view, ice, inspect }: { view: View; ice?: Face; inspect?: (f: Face) => void }) {
   const { t, card, label } = useLanguage()
   if (!view.resources?.length && !view.cascades?.length) return null
   const { rows } = summarizeChanges(undefined, view)
+  const receipt = view.phase === 'choice' && subroutineReceipt(view.cascades, rows)
   return <div className="choiceChanges">
     {view.cascades?.map(c => {
       if (view.phase !== 'choice') return <IceCascade key={c.seq} cascade={c} />
       const i = c.rows.findIndex(row => row.status === 'resolving')
       const next = i < 0 ? undefined : c.rows.slice(i + 1).find(row => row.status === 'live')
+      const current = ice?.uid === c.ice.uid ? ice : undefined
       return <details key={c.seq} className="pickCascade">
         <summary>{view.focus?.uid === c.ice.uid ? t('Subroutine') : card(cards[c.ice.id]).title}
           {i >= 0 && !c.standalone && ' #' + (i + 1)}
+          {receipt && <> · {t(receipt.side === 'corp' ? 'Corp' : 'Runner')} <Deltas row={receipt} concise /></>}
           {next && <> {t('· Next')} {richText(label(next))}</>}
         </summary>
-        <IceCascade cascade={c} />
+        {current && <div className="pickIce"><IceStats ice={current} /></div>}
+        <IceCascade cascade={c} inspect={current && inspect ? () => inspect(current) : undefined} />
       </details>
     })}
-    {rows.map((row, i) => <FullChange key={i} row={row} />)}
+    {!receipt && rows.map((row, i) => <FullChange key={i} row={row} />)}
   </div>
 }

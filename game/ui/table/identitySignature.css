@@ -53,19 +53,6 @@
   width: 16px;
   height: 16px;
 }
-.signatureCopy .choiceAward {
-  position: relative;
-  padding-bottom: 6px;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-.signatureCopy .choiceAward img { width: 24px; height: 20px; }
-.pickSummary > .identitySignature {
-  flex: none;
-  margin-right: 26px;
-  grid-template-columns: clamp(68px, 35%, 190px) minmax(0, 1fr);
-}
-.pickSummary > .identitySignature .signatureCrop { min-height: 64px; }
 @media (max-height: 650px) {
   /* A private target like the top of R&D keeps its inspection affordance. */
   .task:has(.identitySignature) .focusCard img { display: none; }
@@ -75,8 +62,7 @@
   .task:has(.identitySignature) .focusCard svg { width: 14px; height: 14px; }
 }
 @media (max-height: 480px) {
-  .pickSummary > .identitySignature .signatureCrop, .signatureCrop { min-height: 42px; }
-  .signatureCopy .choiceAward { padding-bottom: 3px; }
+  .signatureCrop { min-height: 42px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   html:not(.still) .identitySignature[data-reveal] .signatureCrop img {

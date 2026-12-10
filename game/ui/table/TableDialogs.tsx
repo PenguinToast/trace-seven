@@ -12,7 +12,7 @@ import { Modal, Details, richText, two } from '../shared.tsx'
 import { exercise } from '../../story/course.ts'
 import { MissionStory, Orders } from '../campaign/mission.tsx'
 import { AbandonHeist, HeistObjective } from '../heist.tsx'
-import { ChoiceAgenda, CurrentResources, type Feedback } from './ChangeFeedback.tsx'
+import { ChoiceAgenda, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
@@ -267,12 +267,10 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <CardChooser key={pickerKey} choices={picks} view={v} keyboard={keyboard}
           revealed={revealed} cardBacks={snap.cardBacks}
           signature={signature}
-          agenda={signature && <ChoiceAgenda snap={snap} changes={changes} />}
           feedback={<>
             <QueuedOrder board={controls.board} />
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
-            {!signature && <ChoiceAgenda snap={snap} changes={changes} />}
-            <CurrentResources view={v} />
+            <ChoiceAgenda snap={snap} changes={changes} />
           </>}
           editInstall={editInstall} setEditInstall={setEditInstall}
           draft={controls.board.selection}
