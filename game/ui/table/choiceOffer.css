@@ -57,13 +57,17 @@
   border-left: 1px solid #536e7e;
   color: var(--choice-tone);
 }
-.commands button.offerList {
+.commands button:is(.offerList, .pickOpener) {
   gap: 10px;
   padding: 4px 8px;
-  color: var(--c);
+  color: #f3fbff;
+  background: #102331;
+  border: 1px solid #9fb6bf;
+  border-radius: 4px;
   font: 18px/1.12 cond;
 }
-.offerList .glyph { margin-left: auto; }
+.commands:not([data-offer]) button.offerList { min-height: 46px; padding-block: 2px; }
+:is(.offerList, .pickOpener) .glyph { margin-left: auto; flex: none; color: var(--c); }
 .offerList > span { text-wrap: balance; min-width: 0; }
 .offerFan { display: flex; flex: none; }
 .offerFan img { width: 29px; height: 40px; border: 1px solid #081928; border-radius: 3px; }
@@ -73,7 +77,7 @@
   .offerCard .choiceCaption { padding-inline: 5px; }
 }
 @container (max-width: 170px) {
-  .offerFan, .offerList .glyph { display: none; }
+  .offerFan { display: none; }
   .offerList > span { margin-inline: auto; text-align: center; }
   /* Let prices use the width below Inspect in a narrow side panel. */
   .offerCard .choiceInspect.bare {

@@ -272,8 +272,11 @@ export function cardChoices(v: View, actions: Action[]) {
   // edit and commit a hand draft without reopening the sheet each tap.
   const automatic = offBoard || (hand && !alternatives.length)
   const access = items.some(({ a }) => a.pickPurpose === 'access')
-  const offer = !automatic && !access && !v.pickGroup && !v.pickSteps && !v.pickProgress &&
+  const visible = !offBoard && !access && !v.pickGroup && !v.pickSteps && !v.pickProgress &&
     items.every(item => !!item.face.id)
+  // An automatic picker always reopens from the prompt, even with one
+  // card left. Its opener must never turn into a one-tap payment.
+  const offer = !visible ? undefined : automatic || items.length > 1 ? 'picker' : 'card'
   const prompt = hand && items.every(({ a }) => a.pickPurpose === 'install') &&
     v.focus?.id === 'sebastiao_souza_pessoa_activist_organizer'
     ? msg('Install a Connection for 2₡ less?') : undefined

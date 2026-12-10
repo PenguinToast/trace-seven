@@ -475,13 +475,13 @@ When a counter changes, the card’s edges light up and a signed number appears 
 
 When an effect offers cards outside the board, choose one directly, use ⓘ to read it, or select **View board** to look around without declining. **Choose a card** returns to the list. Long lists can be filtered by name, location, type or subtype.
 
-When an effect offers one visible card, tap its action in the prompt or use ⓘ to read it. With several eligible cards, **Choose from…** opens the art tiles. **Back** returns to the prompt without declining. You can also tap the highlighted card in your grip, HQ, rig or server. For example, Sebastião shows what each Connection costs after the 2₡ discount. **Decline** skips the install.
+Card choices use the same cues on the board, in the prompt and on the tiles. A solid badge takes the action. An outline with ↗ opens another choice or a review. Tap ⓘ to read a card. With several eligible cards, **Choose from…** opens the tiles. **Back** returns to an optional offer without declining. You can also tap the highlighted card in your grip, HQ, rig or server. For example, Sebastião shows what each Connection costs after the 2₡ discount. **Decline** skips the install.
 
 When you must choose from your grip or HQ, the tiles open right away. **View board** leaves the choice pending and keeps any cards you’ve selected. You can finish from your hand or reopen the tiles. When you activate Audrey directly, even during the Corp’s turn, **Cancel** closes the picker before you pay. If you prepared a response and it has already fired, the payment is due and you get **View board**.
 
 While a choice is pending, tap an unrelated card on the board to read it above the play area. You can answer the question or choose a highlighted card with the reader open. Tap a stat beside the title for its name and meaning, or the title for the full card. Close the reader with × or Escape.
 
-In the picker, tap the name above the question to inspect the card that prompted it. When a subroutine gives you a tag and Sebastião offers an install, tap the row with the tag to see the ice and its subroutines. When choosing a breaker during a run, the ice type and strength stay visible beside the choices.
+Tap the portrait or name above the question to inspect the card that prompted it. When a subroutine gives you a tag and Sebastião offers an install, tap the row with the tag to see the ice and its subroutines. When choosing a breaker during a run, the ice type and strength stay visible beside the choices.
 
 Hover over a visible card to read it up close. During access the preview sits beside the decision panel when space allows, keeping the choices in view. In your hand it opens above the cards if it fits, so you can move along the fan. Hold a card on a touchscreen to keep it enlarged after you lift your finger.
 

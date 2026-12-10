@@ -13,7 +13,7 @@ The table classifies the choosing player's legal actions in [cardChoices](ui/tab
 | Decision | Where it appears |
 | --- | --- |
 | Optional grip or HQ install, or a single target among visible installed cards | One eligible card appears in the prompt with its action and ⓘ. With several, **Choose from…** opens the tiles. **Back** preserves the decision. Required replacements always get a review. |
-| Required grip or HQ choice | Tiles open even for one card. **View board** leaves the choice pending. A group can be edited and confirmed from either place. |
+| Required grip or HQ choice | Tiles open automatically. After **View board**, the outlined button reopens them even if only one card is eligible. Opening the picker spends nothing. A group can be edited and confirmed from either place. |
 | Audrey strength or combined break | A fresh activation opens cancellable tiles, including a direct multiplayer response. Multiple cards have a payment order. Once a response has fired, an outstanding cost uses the required hand choice. |
 | End-of-turn discard | The same tiles show the hand. The discard count, confirmation and animation stay with the end-turn controls. |
 | Piles, hosted or set-aside cards outside the board, mixed zones | The picker opens with all eligible copies. Searches keep title rows, filters and counts for interchangeable copies. |

@@ -91,8 +91,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   const normal = taught ? v.actions.filter(a => a.card === f.uid && !a.secondary) : plays
   const only = normal.length === 1 ? plays[0] : undefined
   if (only && isCardPick(only)) {
-    const { install, move } = pickIntent(v, only, ctx.editInstall)
-    const dialog = install?.dialog || !!only.replaces?.length
+    const { install, move, dialog } = pickIntent(v, only, ctx.editInstall)
     const badgeMessage = move ?? msg('Select')
     const prompt = v.promptMessage ?? (v.prompt ? msg('@legacy', v.prompt) : actionMessage(only))
     const note = install ? { note: install.hint, noteMessage: install.hintMessage }

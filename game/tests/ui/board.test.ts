@@ -258,10 +258,10 @@ test('A hand offer keeps its alternative, a required payment opens the picker an
   const options = [grip, heap].map(p => ({ key: p.uid, kind: 'select', card: p.uid, id: p.id, label: p.card.title }))
   const decline = { key: 'skip', kind: 'choice', label: 'Decline' }
   const optional = cardChoices(v, [options[0], decline])!
-  assert(optional.offer && !optional.automatic)
+  assert(optional.offer === 'card' && !optional.automatic)
   assert.deepEqual(optional.alternatives, [decline])
   const payment = cardChoices(v, [{ ...options[0], pickPurpose: 'trash' }])!
-  assert(payment.automatic && !payment.offBoard && !payment.offer)
+  assert(payment.automatic && !payment.offBoard && payment.offer === 'picker')
   assert.deepEqual(payment.alternatives, [])
   const picks = cardChoices(v, [...options, decline])!
   assert(picks.automatic && picks.offBoard && !picks.offer)
