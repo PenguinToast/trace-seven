@@ -22,10 +22,17 @@ export const table = messages({
     'Os outros valores se ajustam para manter o total.', 'Остальные суммы изменятся так, чтобы итог остался прежним.',
     '其他来源的支付金额会自动调整，总额保持不变。', '其他來源的支付金額會自動調整，總額保持不變。',
   ],
-  'Reset split': [
-    'Restableix el repartiment', 'Aufteilung zurücksetzen', 'Restablecer reparto', 'Réinitialiser la répartition',
-    'Ripristina ripartizione', '配分をリセット', '배분 초기화', 'Przywróć podział', 'Redefinir divisão',
-    'Сбросить распределение', '重置分配', '重設分配',
+  'Use suggested split': [
+    'Fes servir el repartiment recomanat', 'Empfohlene Aufteilung übernehmen', 'Usar el reparto sugerido',
+    'Utiliser la répartition conseillée', 'Usa la ripartizione consigliata', 'おすすめの配分を使う',
+    '추천 배분 사용', 'Zastosuj zalecany podział', 'Usar a divisão sugerida',
+    'Использовать предложенное распределение', '采用推荐的分配方案', '採用推薦的分配方案',
+  ],
+  'Set editable amounts to zero': [
+    'Posa a zero els imports que pots canviar', 'Änderbare Beträge auf null setzen', 'Poner a cero los importes editables',
+    'Mettre à zéro les montants modifiables', 'Azzera gli importi modificabili', '変更できる金額をゼロにする',
+    '조정할 수 있는 금액을 0으로 설정', 'Wyzeruj kwoty, które możesz zmienić', 'Zerar os valores editáveis',
+    'Обнулить суммы, которые можно изменить', '将可调整的金额归零', '將可調整的金額歸零',
   ],
   'Trashes this card': [
     'Aquesta carta es destruirà', 'Diese Karte wird zerstört', 'Se destruirá esta carta', 'Cette carte sera effacée',

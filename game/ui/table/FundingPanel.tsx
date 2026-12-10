@@ -5,7 +5,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { Details, Modal, richText } from '../shared.tsx'
 import { cardLocations, fundingName } from './choiceLabels.ts'
-import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
+import { adjustSplit, clearedSplit, paymentRanges, unassigned, type Split } from './fundingSplit.ts'
 import { useFaceArt } from './presentation.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './fundingPanel.css'
@@ -32,32 +32,44 @@ export function FundingPanel({ payment, board, actions, log }: {
   const at = sources.findIndex(s => s.assigned == null)
   if (at < 0) return null
   const places = cardLocations(v)
-  const ranges = paymentRanges(payment)
+  const ranges = paymentRanges(payment, paymentDraft?.split)
   // Older recordings only name the current source and previous commitments.
-  const complete = sources[at].suggested != null
+  const wholeSplit = sources[at].suggested != null
   const initial: Split = { amounts: sources.map((s, i) => s.assigned ?? s.suggested ?? ranges[i].max), edited: [] }
   const split = paymentDraft?.split ?? initial
-  const changed = split.amounts.some((amount, i) => amount !== initial.amounts[i])
-  const action = actions.find(a => a.mode === split.amounts[at])
+  const editing = actions.length > 0 && wholeSplit
+  const changed = split.independent || split.amounts.some((amount, i) => amount !== initial.amounts[i])
+  const left = wholeSplit ? unassigned(payment, split) : 0
+  const action = left === 0 ? actions.find(a => a.mode === split.amounts[at]) : undefined
+  const paymentLabel = left > 0 ? t('{n}₡ to go', { n: left })
+    : wholeSplit ? t('Pay {0}₡', { 0: cost }) : t('Use {0}₡', { 0: split.amounts[at] })
   const pay = () => {
     if (!action || entry?.invalid) return
-    if (!complete) return pressed(action.key)
+    if (!wholeSplit) return pressed(action.key)
     pressed(action.key, false, { fundingPlan: sources.slice(at).map((s, j) => ({
       source: s.uid ?? s.kind, amount: split.amounts[at + j],
     })) })
   }
   function adjust(i: number, n: number, base = split) {
-    setDraft(complete ? adjustSplit(payment, base, i, n)
+    setDraft(wholeSplit ? adjustSplit(payment, base, i, n)
       : { ...base, amounts: base.amounts.map((a, j) => i === j ? n : a) })
   }
   return <section className="fundingPanel" aria-label={t('Choose credit sources')}>
-    <header><b>{payment.reasonMessage ? translate(payment.reasonMessage) : reason}</b>{log}</header>
+    <header>
+      <b>{payment.reasonMessage ? translate(payment.reasonMessage) : reason}</b>
+      {editing && split.independent && <span className="fundingCount" role="progressbar"
+        aria-label={t('Choose credit sources')} aria-valuemin={0} aria-valuemax={cost} aria-valuenow={cost - left}
+        aria-valuetext={text(t('{0} of {1}₡ assigned', { 0: cost - left, 1: cost }))}>
+        {richText((cost - left) + ' / ' + cost + '₡')}
+      </span>}
+      {log}
+    </header>
     <div id={hints} className="fundingHints">
       {payment.warning && <div className="fundingRestriction">
         {t('Spending outside your pool can trigger {0}.', { 0: language.title({ id: payment.warning }) })}
       </div>}
       {restriction && <div>{restriction === 'stealth' ? t('Stealth credits only') : t('Credit pool locked')}</div>}
-      {complete && actions.length > 0 && sources.length - at > 2 && <div>{t('Other amounts adjust to keep the total.')}</div>}
+      {editing && !split.independent && sources.length - at > 2 && <div>{t('Other amounts adjust to keep the total.')}</div>}
     </div>
     <div className="fundingRows" aria-describedby={hints}>
       {sources.map((s, i) => {
@@ -65,7 +77,7 @@ export function FundingPanel({ payment, board, actions, log }: {
           : (s.uid && fundingName(v, s.uid, places, language)) || t('Card')
         const face = s.uid && (places.get(s.uid)?.face ?? (v.focus?.uid === s.uid ? v.focus : undefined))
         const amount = split.amounts[i]
-        const editable = actions.length > 0 && (complete ? i >= at : i === at)
+        const editable = actions.length > 0 && (wholeSplit ? i >= at : i === at)
         const known = editable || s.assigned != null
         const emptied = known && s.trashOnEmpty && amount === s.total
         const note = s.kind === 'run' ? t('Expires after run') : s.recurring ? t('Recurring') : undefined
@@ -119,13 +131,20 @@ export function FundingPanel({ payment, board, actions, log }: {
       })}
     </div>
     <div className="fundingFooter">
-      {actions.length > 0 && complete && (changed
-        ? <button className="bare" disabled={disabled} onClick={() => { setEntry(undefined); setDraft(undefined) }}>{t('Reset split')}</button>
-        : <span>{t('Suggested')}</span>)}
-      {action ? <button className="primary" {...control(action)} disabled={disabled || entry?.invalid}
-        aria-describedby={hints} aria-label={text(complete ? t('Pay {0}₡', { 0: cost }) : action.label)}
-        onClick={pay}>{richText(complete ? t('Pay {0}₡', { 0: cost }) : t('Use {0}₡', { 0: split.amounts[at] }))}</button>
-        : <b>{richText(t('Pay {0}₡', { 0: cost }))}</b>}
+      {editing && <>
+        <button className="fundingClear" disabled={disabled || !split.amounts.slice(at).some(Boolean)}
+          title={t('Set editable amounts to zero')} aria-description={t('Set editable amounts to zero')}
+          onClick={() => { setEntry(undefined); setDraft(clearedSplit(payment)) }}>{t('Clear')}</button>
+        <button className="fundingSuggested" disabled={disabled || !changed}
+          title={t('Use suggested split')} aria-description={t('Use suggested split')}
+          onClick={() => { setEntry(undefined); setDraft(undefined) }}>{t('Suggested')}</button>
+      </>}
+      {editing || action ? <button className="primary" {...control(action)} disabled={disabled || !action || entry?.invalid}
+        data-incomplete={left > 0 || undefined} aria-describedby={hints} aria-label={text(wholeSplit ? paymentLabel : action!.label)}
+        onClick={pay}>
+        <span aria-live="polite">{richText(paymentLabel)}</span>
+        {left > 0 && <i aria-hidden style={{ width: (100 * (cost - left) / cost) + '%' }} />}
+      </button> : <b>{richText(t('Pay {0}₡', { 0: cost }))}</b>}
     </div>
     {detail && <Modal wide close={() => inspect(undefined)}><Details card={cards[detail.id!]} face={detail} /></Modal>}
   </section>

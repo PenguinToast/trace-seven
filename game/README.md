@@ -297,7 +297,9 @@ The mint **Run** ticket beside the Runner’s credit pool shows temporary credit
 
 Automatic payments use expiring credits first and favor recurring credits over stored ones. During a run, the Runner saves stealth for abilities that require it. The game asks when the choice has a tradeoff, such as spending stealth on a mid-run install or triggering a rezzed upgrade. Turn on **Match → Choose credit sources manually** to review every cost with more than one legal split.
 
-The payment panel shows the suggested amount from each source and what would remain. Tap **+** or **−**, type an amount, or tap a highlighted card on the board to add one credit from it. Its badge shows how much you’ve assigned. Other amounts adjust to keep the total. **Reset split** restores the suggestion. **Pay** spends all the credits together. See [payment priorities](HOSTING_AUDIT.md#credit-sources) for details.
+The payment panel shows the suggested amount from each source and what would remain. Tap **+** or **−**, type an amount, or tap a highlighted card on the board to add one credit from it. Its badge shows how much you’ve assigned. Other amounts adjust to keep the total.
+
+Choose **Clear** to start from zero and set each amount independently. The panel shows how many credits you still need to assign. **Suggested** restores the original split and automatic adjustments. Once the full cost is assigned, **Pay** spends all the credits together. See [payment priorities](HOSTING_AUDIT.md#credit-sources) for details.
 
 **Ripple** lights only the click diamonds you gain or spend. When a card gives or takes several clicks at once, **Transfer** shows them moving between that card and the tracker. If the card has left play or scrolled out of sight, look for its name beside the tracker. **Match log** separates costs from gains, so you can see the click you spent to play Running Hot and the three it gave you. You can make your next play immediately.
 

@@ -236,10 +236,10 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   }
   const payCards = new Map<string, { amount: number; full: boolean; add(): void }>()
   if (live && onMove && payment && !busy && !waiting && !snap.rewind) {
-    const ranges = paymentRanges(payment)
     const split = paymentDraft?.split ?? { amounts: payment.sources.map(s => s.assigned ?? s.suggested ?? 0), edited: [] }
+    const ranges = paymentRanges(payment, split)
     payment.sources.forEach((s, i) => {
-      if (!s.uid || s.suggested == null || ranges[i].min === ranges[i].max) return
+      if (!s.uid || s.suggested == null) return
       const amount = split.amounts[i]
       payCards.set(s.uid, { amount, full: amount === ranges[i].max, add() {
         cancel()
