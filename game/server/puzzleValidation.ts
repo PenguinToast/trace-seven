@@ -1,6 +1,8 @@
 import { cards } from '../catalog.ts'
 import { supported } from '../registry.ts'
-import type { PublishedPuzzle } from '../puzzles/types.ts'
+import { puzzleCounters, puzzleZones, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
+import { central } from '../engine/state.ts'
+import { markedServers, puzzleZone } from '../puzzles/intel.ts'
 import type { Side } from '../types.ts'
 import { isRecord, plain } from './validation.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
@@ -56,7 +58,8 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
   require(integer(p.clicks, 0, 12), 'clicks')
   require(p.turns === undefined || integer(p.turns, 1, 5), 'turn limit')
   card(p.art, 'art')
-  for (const field of ['goal', 'intel', 'insight']) require(text(p[field]), field)
+  if (p.goal !== undefined) require(text(p.goal), 'goal')
+  require(text(p.insight), 'insight')
   for (const s of items(p.hints, 'hints', 2, 2)) require(text(s), 'hint')
   for (const s of items(p.solution, 'solution', 1)) require(text(s), 'solution step')
   require(Array.isArray(p.moves), 'moves')
@@ -98,6 +101,35 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
   if (p.flags !== undefined) {
     const flags = object(p.flags, 'flags', 'lastSteal mark:hq mark:rd mark:archives')
     for (const [key, n] of Object.entries(flags)) require(integer(n), 'flag ' + key)
+  }
+  if (typeof p.intel === 'string') require(text(p.intel), 'intel')
+  else for (const [i, entry] of items(p.intel, 'intel', 0, 24).entries()) {
+    const field = 'intel[' + i + ']'
+    if (typeof entry === 'string') {
+      require(text(entry) && !/\{\w+\}/.test(entry), field + ' note')
+      continue
+    }
+    if (isRecord(entry) && 'resource' in entry) {
+      const { side, resource } = object(entry, field, 'side resource')
+      require(side === 'runner' || side === 'corp', field + ' side')
+      if (resource === 'mark') require(side === 'runner' && markedServers(p as Puzzle).length === 1, field + ' marked server')
+      else require(resource === 'credits' || (resource === 'tags' && side === 'runner') ||
+        (resource === 'clicks' && side === p.side), field + ' resource')
+      continue
+    }
+    const spec = object(entry, field, 'zone server start count show counter')
+    const zone = puzzleZones.find(z => z === spec.zone)
+    require(zone, field + ' zone')
+    const { server, start = 1, count, show, counter } = spec
+    const site = zone === 'root' || zone === 'ice'
+    require(site ? typeof server === 'string' && (sites.has(server) || central(server))
+      : server === undefined, field + ' server')
+    const size = puzzleZone(p as Puzzle, zone, server as string | undefined).length
+    require(integer(start, 1, Math.max(1, size)) && (count === undefined || integer(count, 1, size - Number(start) + 1)), field + ' range')
+    require(show === undefined || show === 'cards' || show === 'contents' || show === 'types' || show === 'count', field + ' format')
+    if (counter !== undefined)
+      require((site || zone === 'rig') && size && show === undefined && (count === undefined || count === 1) &&
+        puzzleCounters.some(c => c === counter), field + ' counter')
   }
 }
 

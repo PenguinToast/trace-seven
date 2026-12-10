@@ -1,6 +1,7 @@
 import { useLanguage } from '../i18n/language.tsx'
 import type { Language } from '../i18n/translator.ts'
 import { Fragment } from 'react'
+import type { Message } from '../../engine/messages.ts'
 import { cards, type Card } from '../../catalog.ts'
 import { displayKeywords } from '../table/keywordText.tsx'
 import type { Term } from '../table/lessonTerms.ts'
@@ -22,6 +23,15 @@ export function cardMentions(ids: string[], pick: (id: string) => void, language
       return c ? <Mention key={i} c={c} pick={pick} /> : <Fragment key={i}>{prose(part, seen)}</Fragment>
     })
   }
+}
+
+// Structured messages already carry exact card IDs. Do not look up their
+// names in prose, where a translated title can also be an ordinary word.
+export function messageMentions(message: Message, pick: (id: string) => void, language: Language) {
+  const seen = new Set<Term>()
+  return language.parts(message).map(({ id, text }, i) => id
+    ? <Mention key={i} c={cards[id]} pick={pick} />
+    : <Fragment key={i}>{displayKeywords(text, seen, language)}</Fragment>)
 }
 
 function Mention({ c, pick }: { c: Card; pick: (id: string) => void }) {

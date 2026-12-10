@@ -3,13 +3,14 @@ import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
 import { winCondition, winMessage } from '../outcomes.ts'
 import type { Brief, ReplayResponse, Snapshot } from '../protocol.ts'
+import { puzzleGoalMessage, puzzleIntelRows } from '../puzzles/messages.ts'
 import { puzzleDecks } from '../puzzles/setup.ts'
 import { puzzleTurn, type Puzzle } from '../puzzles/types.ts'
 import { PuzzleHand } from './art/PuzzleHand.tsx'
 import { SceneFrame } from './art/SceneFrame.tsx'
 import { homeArt } from './art/sources.ts'
 import { useCardArt } from './cards/artwork.ts'
-import { cardMentions } from './cards/cardMentions.tsx'
+import { cardMentions, messageMentions } from './cards/cardMentions.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { rpc } from './client.ts'
 import { Glyph, Icon } from './icons.tsx'
@@ -301,6 +302,14 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     const render = cardMentions(Object.keys({ ...corp.cards, ...runner.cards }), inspect, language)
     return (text: string) => render(names(t(text)))
   }, [p, language, names, t])
+  const intel = useMemo(() => {
+    const rows = puzzleIntelRows(p)
+    if (!rows.length) return
+    return <><small>{t('Starting position')}</small>{rows.map(({ label, value }, i) =>
+      <span className="puzzleFact" key={i}>{label ? <>
+        <b>{language.translate(label)}</b> · {messageMentions(value, inspect, language)}
+      </> : mention(value.key)}</span>)}</>
+  }, [p, language, mention, t])
   const won = b.winner === b.side
   const steps = p.solution
   const shown = won ? steps.length : Math.max(0, revealed - p.hints.length)
@@ -314,7 +323,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     {turns > 1 && !b.winner && <span className="puzzleTurns" data-last={last || undefined} title={deadline} aria-live="polite">
       {view.active !== p.side ? t('Opponent’s turn') :
         last ? t('Final turn') + ' · ' + turn + '/' + turns : t('Turn {n} of {total}', { n: turn, total: turns })}
-    </span>} {mention(p.goal)}{' '}
+    </span>} {p.goal ? mention(p.goal) : messageMentions(puzzleGoalMessage(p), inspect, language)}{' '}
     {view.puzzleCount !== undefined && 'count' in p.target && p.target.count && <span className="puzzleProgress" aria-live="polite">
       {Math.min(view.puzzleCount, p.target.count)}/{p.target.count}
     </span>}
@@ -339,12 +348,10 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
         <p>{condition !== 'wrongGoal' && t(b.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · '}{language.translate(winMessage(condition))}</p>}
       {goal}
       {daily?.previous ? <p>{t('Restart to solve it again for today’s three. Your library credit stays.')}</p>
-        : won ? <p>{mention(p.insight)}</p> : !b.winner && (
-        <p className="puzzleIntel"><small>{t('Starting position')}</small>{mention(p.intel)}</p>
-      )}
+        : won ? <p>{mention(p.insight)}</p> : !b.winner && intel && <p className="puzzleIntel">{intel}</p>}
       <div className="puzzleActions">
         <button ref={puzzle.hintsButton} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          {won ? t('Solution') : <><span className="compactIntel">{t('Intel &')} </span>{t('Hints')}</>}
+          {won ? t('Solution') : <>{intel && <span className="compactIntel">{t('Intel &')} </span>}{t('Hints')}</>}
         </button>
         <button disabled={disabled || !snap.undo} onClick={() => press('undo')}>{t('Step back')}</button>
         <button disabled={disabled || !snap.undo} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
@@ -369,7 +376,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
             <h2>{t(p.title)}</h2>
             {goal}
             {turns > 1 && <p>{deadline}</p>}
-            <p><small>{t('Starting position')}</small>{mention(p.intel)}</p>
+            {intel && <p>{intel}</p>}
             <div ref={notes} aria-live="polite">
               {shown > 0 ? (
                 <section key="solution">

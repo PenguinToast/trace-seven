@@ -14,7 +14,7 @@ async function fits(page) {
     const safe = side => parseFloat(getComputedStyle(root).getPropertyValue('--safe-' + side))
     const panes = window.viewport?.segments ?? [{ left: 0, right: innerWidth }]
     if (root.scrollWidth > innerWidth + 1) issues.push('page overflow')
-    for (const item of document.querySelectorAll('.puzzleEntry, .puzzleDaily button, .puzzleFilters select, .puzzleTurns, .pagination, .pagination button, .pageJump, .puzzleDesk, .puzzleNotes')) {
+    for (const item of document.querySelectorAll('.puzzleEntry, .puzzleDaily button, .puzzleFilters select, .puzzleTurns, .pagination, .pagination button, .pageJump, .puzzleDesk, .puzzleNotes, .puzzleFact, .puzzleFact .card-mention')) {
       const r = item.getBoundingClientRect()
       if (!r.width) continue
       if (item.scrollWidth > item.clientWidth + 2) issues.push(item.className + ' overflow')
@@ -164,6 +164,7 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   await fits(page)
   const p = multi.find(p => p.id === 'after-hours')
   const row = rows.filter({ hasText: p.title })
+  await row.getByText('Score 2 agendas.').waitFor()
   if (touch) await press(row)
   else await row.press('Enter')
   const desk = page.locator('.puzzleDesk')
@@ -172,9 +173,26 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   const path = new URL(page.url()).pathname
   const game = session(path.split('/')[2])
   await fits(page)
+  async function inspect(root, name) {
+    const link = button(root, 'Inspect ' + name)
+    if (touch) await press(link)
+    else {
+      await link.hover()
+      await link.press('Enter')
+    }
+    const card = page.getByRole('dialog', { name, exact: true })
+    await card.locator('.details').waitFor()
+    if (touch) await press(button(card, 'Close'))
+    else await page.keyboard.press('Escape')
+    await card.waitFor({ state: 'hidden' })
+    if (!touch) assert(await link.evaluate(el => document.activeElement === el))
+  }
+  if (await desk.locator('.puzzleIntel').isVisible())
+    await inspect(desk.locator('.puzzleIntel'), 'Seamless Launch')
   await press(desk.getByRole('button', { name: /Hints/ }))
   const notes = page.locator('.puzzleNotes')
   await notes.getByText(/Architect plays between/).waitFor()
+  await inspect(notes.locator('.puzzleFact').filter({ hasText: 'Archives' }), 'Vulnerability Audit')
   await press(button(notes, 'Show hint 1'))
   assert.equal(await notes.locator('section p').innerText(), p.hints[0])
   if (touch && !feature) {
@@ -214,10 +232,15 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   await row.waitFor()
   assert.equal(await turns.inputValue(), 'multi')
   assert.match(await row.innerText(), /Solved/)
+  const goal = 'Steal Bellona from Server 1.'
+  await page.getByRole('searchbox').fill(goal)
+  await rows.getByText(goal).waitFor()
   await press(rows.filter({ hasText: 'Incubation' }))
   await badge.waitFor()
+  await inspect(desk.locator(':scope > strong'), 'Bellona')
   await page.goto(server.url())
   await page.locator('.homeMessage strong').filter({ hasText: '2 turns' }).waitFor()
+  await page.locator('.homeMessage').getByText(goal).waitFor()
   await press(button(page, 'Resume puzzle'))
   await badge.waitFor()
 })
