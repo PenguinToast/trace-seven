@@ -521,7 +521,7 @@ const museInstallTarget = ask({ card: 'muse', choose: 'non-daemon-program' },
       ),
       zone === 'deck',
       p,
-      { installDiscount: 0 },
+      { installDiscount: 0, emptyHint: zone === 'deck' ? msg('No card can be installed now') : undefined },
     )
   },
   function* ({ g, p, zone }, q): Flow {

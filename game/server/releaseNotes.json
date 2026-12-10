@@ -235,5 +235,12 @@
     "changes": [
       "When choosing several cards in a dialog, tap the count to review or deselect cards before confirming."
     ]
+  },
+  {
+    "id": "stack-search-no-match",
+    "title": "Stack searches with no matches",
+    "changes": [
+      "As Runner, if you search your stack for a card to install and find no match, you now see a message. Choose Shuffle only to continue."
+    ]
   }
 ]

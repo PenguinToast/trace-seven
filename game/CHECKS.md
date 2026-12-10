@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Stack searches with no legal install · December 9, 2026
+
+In private multiplayer games on all 68 emulated layouts above, the Runner used Self-modifying Code before the Corp’s mandatory draw with no programs left in the stack. Verified the 2₡ payment, trash and private message. The Corp had no actions until the Runner chose **Shuffle only**. Checked the shuffle event and subsequent rez offer, rotation on ordinary touch layouts, keyboard, mouse, touch, safe areas and both hinge orientations.
+
+Engine checks covered an empty grip, an unaffordable program, a free program, a prepared Corp rez and using a newly installed breaker during an encounter. Also resumed empty searches for Muse, Into the Depths, Beta Build and World Tree. Both historical World Tree memory choices reached their original outcomes after confirming the shuffle.
+
+All 2,571 tests, the build, release history and language checks passed. Browser checks used Self-modifying Code in English in Chromium and WebKit. Physical devices and screen readers remain untested.
+
 ## Art tiles for card choices · December 9, 2026
 
 - Rechecked the 4 px corners in all 68 emulated layouts. Inspected, selected and confirmed cards in 204 Audrey and heap choices. Checked the matching selection and inspection badges, shortcut hints and the animated corners as grip and HQ discards lift off the board.

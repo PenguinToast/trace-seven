@@ -207,6 +207,8 @@ export type PickDetails = {
   gain?: number | 'printedCost'
   visibleVerb?: 'returnCost' | 'limitCost' | 'trashOrReveal' | { hostFor: Piece; discount: number }
   hint?: Message
+  // Keep the decline choice visible with this hint if the pool is empty.
+  emptyHint?: Message
   declineLabel?: string | Message
   purpose?: Action['pickPurpose']
   installDiscount?: number
