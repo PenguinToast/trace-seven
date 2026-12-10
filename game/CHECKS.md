@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Conditional puzzle replies · December 10, 2026
+
+Ran both tie orders against 62 Match Point openings and 32 Branch Office openings. Tested the losses from leaving either piece of ice alone, skipping the agenda advancement or installing Cleaver early. Both replies remain winnable from the intended opening in each puzzle. These checks cover the authored defenses. They do not prove optimal play through every continuation.
+
+Played both plans in each puzzle across all 68 emulated layouts in Chromium and WebKit, including short landscape, every iPhone Duo layout and mixed input. Checked hints, Watch solution, the solved explanation and Restart. Three Chromium layouts per puzzle loaded the old build and passed on retry. Game decisions used a second connection. Checked the new text and both hints in all 12 translations at 320×568, 568×320, 382×580 and 1440×900 in both browsers. No physical devices or native-speaker review.
+
+All 2,713 game tests, 54 puzzle checks, the build, release history and language checks passed. Verified conditional replies after rewind and server recovery, matching demonstrations, and fallback when a breaker is unavailable. Both individual JSON exports round-tripped unchanged. The local catalog update preserved all 12 puzzle saves. All 67 local games passed recovery checks. The restarted server on port 4310 served the final build and translations.
+
 ## Opponent plans in puzzles · December 10, 2026
 
 The [Match Point and multi-turn walkthroughs](tests/audit/puzzlePages.mjs) each passed all 68 emulated layouts in Chromium and WebKit. Played both Match Point plans from the same opening, switched with Restart, and checked hints, the matching demonstration, solved insight and table layout. Repeated both plans in Branch Office and the library walkthrough on 15 configurations each, including short landscape, both fold orientations and mixed input. Game decisions used a second connection.

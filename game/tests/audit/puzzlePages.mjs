@@ -296,7 +296,7 @@ responsive('Puzzle opponent plans', async ({ server, open, press, t }) => {
   await press(page.locator('.puzzleEntry').filter({ hasText: p.title }))
   const desk = page.locator('.puzzleDesk')
   const notes = page.locator('.puzzleNotes')
-  const plans = 'Architect has 2 plans. Restart to face the next one.'
+  const plans = 'Architect adapts to your opening. If plans tie, restarting can change the reply.'
   await desk.waitFor()
   const game = session(new URL(page.url()).pathname.split('/')[2])
   const faced = []

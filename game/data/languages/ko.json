@@ -10958,6 +10958,7 @@
   "NAPD Cordon makes the steal cost 8 credits. Under NEXT Activation Command, Cleaver needs 5 credits to break Maskirovka.": "‘NAPD Cordon’이 발동하면 아젠다를 훔치는 데 8크레딧이 듭니다. ‘NEXT Activation Command’가 발동하면 ‘Cleaver’로 ‘Maskirovka’의 서브루틴을 깨는 데 5크레딧이 듭니다.",
   "One successful run on each turn gives Endurance two counters. You can cash out Fermenter to afford the steal or use World Tree to trade it for Cleaver.": "각 차례에 런을 성공시키면 ‘Endurance’에 카운터가 총 두 개 쌓입니다. ‘Fermenter’로 아젠다를 훔칠 크레딧을 마련하거나 ‘World Tree’로 ‘Fermenter’를 ‘Cleaver’와 바꿀 수 있습니다.",
   "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn. Keep 2 credits to rez Kessleroid.": "버리기 단계에 설치하면 다음 차례에 ‘Seamless Launch’를 플레이하고 ‘Vulnerability Audit’을 득점할 수 있습니다. ‘Kessleroid’를 레즈할 2크레딧을 남겨 두세요.",
-  "Architect has {n} plans. Restart to face the next one.": "설계자에게는 {n}가지 전략이 있습니다. 재시작하면 다음 전략에 맞설 수 있습니다.",
+  "Architect adapts to your opening. If plans tie, restarting can change the reply.": "설계자는 첫 차례에 한 행동에 맞춰 대응합니다. 전략이 여럿이고 효과가 같다면 재시작할 때 대응이 달라질 수 있습니다.",
+  "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "‘매치 포인트’와 ‘지사’ 퍼즐에서 설계자는 플레이어가 첫 차례에 한 행동에 맞춰 전략을 고릅니다.",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "퍼즐에서는 설계자의 차례를 내다보고 계획을 세우세요. ‘매치 포인트’나 ‘지사’를 재시작하면 같은 시작 상황에서도 설계자가 다르게 대응합니다."
 }

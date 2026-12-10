@@ -380,5 +380,14 @@
     "changes": [
       "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening."
     ]
+  },
+  {
+    "id": "adaptive-puzzle-replies",
+    "supersedes": "architect-puzzle-replies",
+    "title": "Multi-turn puzzles",
+    "changes": [
+      "In Puzzles, look for 2 or 3 turns on new Runner and Corp challenges. Architect plays between your turns.",
+      "In the Match Point and Branch Office puzzles, Architect adapts to your first turn."
+    ]
   }
 ]

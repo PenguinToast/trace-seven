@@ -769,6 +769,10 @@
         ]
       }
     ],
+    "preferWhen": [
+      {"facedownArchives": 1},
+      {"server": "remote1", "ice": 2, "advancement": 0}
+    ],
     "replies": [
       {"turn": 1, "clicks": 4, "move": {"kind": "install", "actor": "runner", "card": {"id": "cleaver"}, "credits": 3}},
       {"turn": 1, "clicks": 3, "move": {"kind": "run", "actor": "runner", "server": "remote1"}}
@@ -791,6 +795,7 @@
     ],
     "alternatives": [
       {
+        "preferWhen": [{"server": "remote1", "ice": 1, "facedownArchives": 0}],
         "replies": [
           {"turn": 1, "clicks": 4, "move": {"kind": "install", "actor": "runner", "card": {"id": "unity"}, "credits": 3}},
           {"turn": 1, "clicks": 3, "move": {"kind": "run", "actor": "runner", "server": "remote1"}}
@@ -900,6 +905,7 @@
       {"kind": "approach", "actor": "runner", "server": "remote1"},
       {"kind": "steal", "actor": "runner", "card": {"id": "offworld_office"}, "credits": 8}
     ],
+    "preferWhen": [{"rigMissing": "fermenter"}],
     "replies": [
       {"turn": 1, "clicks": 3, "move": {"kind": "play", "actor": "corp", "card": {"id": "napd_cordon"}, "credits": 0}},
       {"turn": 1, "clicks": 2, "move": {"kind": "advance", "actor": "corp", "card": {"id": "offworld_office"}, "credits": 1}},

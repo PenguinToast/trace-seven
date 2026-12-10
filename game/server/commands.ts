@@ -19,7 +19,6 @@ import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from '.
 import { soloRematch, startSolo } from './solo.ts'
 import { listPuzzles } from './puzzleCatalog.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
-import { puzzlePlan } from './puzzleMoves.ts'
 import { adminDirectory, closeReport } from './adminDirectory.ts'
 import { adminSnapshot } from './adminPlayback.ts'
 import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
@@ -212,14 +211,11 @@ async function decide(
     }
     case 'rewind':
       check(typeof p.to === 'number')
-      // Step back and ordinary rewinds keep the same opponent. Only an
-      // explicit restart from the opening rotates the hidden plan.
-      if (p.restart === true && m.puzzle && m.puzzlePlan && p.to === 0) {
-        const puzzle = await store.getPuzzle(m.puzzle)
-        if (puzzle?.alternatives?.length) {
-          const line = (m.puzzlePlan.line + 1) % (1 + puzzle.alternatives.length)
-          m.puzzlePlan = puzzlePlan(puzzle, line)
-        }
+      // Rewind restores the choice from the decision checkpoint. Restart
+      // also puts the next plan first if several replies tie.
+      if (p.restart === true && m.puzzlePlan && p.to === 0) {
+        const previous = m.memory.puzzle?.line ?? m.puzzlePlan.tieBreak
+        m.puzzlePlan.tieBreak = (previous + 1) % m.puzzlePlan.scripts.length
       }
       await store.requestRewind(m, side, p.to)
       break
@@ -443,7 +439,7 @@ export async function handleCommand(
       check(m.puzzle, 'This table isn’t a puzzle.')
       const puzzle = await store.getPuzzle(m.puzzle)
       check(puzzle, 'This puzzle has no demonstration.')
-      const { moves, ...tape } = puzzleSolution(puzzle, m.puzzlePlan?.line)
+      const { moves, ...tape } = puzzleSolution(puzzle, m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak)
       return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
     }
     case 'share':

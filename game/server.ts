@@ -284,7 +284,7 @@ async function playBot(scheduled: Match, side: Side) {
       quota.revision(current.revision)
       const view = { ...seatView(state.frame, side), decklist: current.seats[side].deck?.cards }
       const tier = current.adaptive?.tier ?? current.level!
-      let key = lessonStep(current, view)?.key ?? puzzleReply(view, current.puzzlePlan?.replies, current.memory)
+      let key = lessonStep(current, view)?.key ?? puzzleReply(view, current.puzzlePlan, current.memory)
       if (key === undefined) {
         const started = performance.now()
         try {

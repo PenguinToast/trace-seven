@@ -10906,6 +10906,7 @@
   "NAPD Cordon makes the steal cost 8 credits. Under NEXT Activation Command, Cleaver needs 5 credits to break Maskirovka.": "Amb NAPD Cordon, furtar el pla costa 8 crèdits. Amb NEXT Activation Command, Cleaver necessita 5 crèdits per trencar les subrutines de Maskirovka.",
   "One successful run on each turn gives Endurance two counters. You can cash out Fermenter to afford the steal or use World Tree to trade it for Cleaver.": "Amb una incursió reeixida cada torn, Endurance acumula dos comptadors. Pots cobrar els crèdits de Fermenter per furtar el pla o fer servir World Tree per canviar Fermenter per Cleaver.",
   "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn. Keep 2 credits to rez Kessleroid.": "Instal·lar durant la fase de descart et permet jugar Seamless Launch i puntuar Vulnerability Audit al torn següent. Reserva 2 crèdits per executar Kessleroid.",
-  "Architect has {n} plans. Restart to face the next one.": "L’Arquitecte té {n} plans. Reinicia el repte per enfrontar-te al següent.",
+  "Architect adapts to your opening. If plans tie, restarting can change the reply.": "L’Arquitecte s’adapta a la teva obertura. Si dos plans són igual de bons, en reiniciar pot respondre d’una altra manera.",
+  "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "Als reptes «Punt de partit» i «Sucursal», l’Arquitecte s’adapta al que fas el primer torn.",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "A Reptes, anticipa’t al torn de l’Arquitecte. Reinicia «Punt de partit» o «Sucursal» per afrontar una resposta diferent des de la mateixa posició inicial."
 }

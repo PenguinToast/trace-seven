@@ -169,7 +169,7 @@ test('A three-turn goal keeps its count and deadline across opponent turns, reco
   assert.ok(solved.brief.solved)
 })
 
-test('Architect keeps its hidden plan through recovery and rewind, switching only on Restart', async t => {
+test('Architect reconsiders a changed opening, preserves the reply on recovery and rotates ties on Restart', async t => {
   const { db, peer, restart } = await localServer(t)
   let player = await peer('a')
   const p = (await getPuzzle(db, 'branch-office'))!
@@ -178,11 +178,12 @@ test('Architect keeps its hidden plan through recovery and rewind, switching onl
   const extra = { ...alternate, replies: alternate.replies!.map(r => ({
     ...r, comment: 'private', move: { ...r.move, caption: 'private' },
   })) }
-  await importPuzzle(db, { ...imported, alternatives: [extra] })
+  await importPuzzle(db, { ...imported, alternatives: [extra],
+    preferWhen: imported.preferWhen!.map(r => ({ ...r, notes: 'private' })) })
   assert.deepEqual(await getPuzzle(db, imported.id), imported)
   const listing: PuzzleListing = (await player.send('puzzles')).find((v: PuzzleListing) => v.id === imported.id)
   assert.equal(listing.plans, 2)
-  for (const key of ['moves', 'replies', 'alternatives']) assert.ok(!(key in listing))
+  for (const key of ['moves', 'replies', 'preferWhen', 'alternatives']) assert.ok(!(key in listing))
   const match = await player.send('solo', { puzzle: imported.id })
   const game = session(match)
   const { ready, play } = solver(game, () => player)
@@ -195,10 +196,23 @@ test('Architect keeps its hidden plan through recovery and rewind, switching onl
   await player.send('rewind', { ...game.stamp(first), to: 0 })
   const challenges = []
   for (let i = 0; i < 2; i++) {
-    const position = await play(opening)
+    let position = await play(opening)
     if (!i) assert.deepEqual(position.view, first.view)
     const lockdown = position.view.corp.other[0].id
     challenges.push(lockdown)
+    if (lockdown === 'next_activation_command') {
+      await player.send('rewind', { ...game.stamp(position), to: 0 })
+      const weak = await play([{ kind: 'credit', actor: 'runner' }, { kind: 'end-turn', actor: 'runner' }])
+      assert.equal(weak.view.corp.other[0].id, 'napd_cordon')
+      await restart()
+      player = await peer('a')
+      assert.deepEqual((await ready()).view, weak.view)
+      const counter = await player.send('puzzleSolution', { match })
+      assert.ok(counter.views.some((v: typeof weak.view) => v.corp.other[0]?.id === 'napd_cordon'))
+      await player.send('rewind', { ...game.stamp(weak), to: 0 })
+      position = await play(opening)
+      assert.equal(position.view.corp.other[0].id, lockdown)
+    }
     const demo = await player.send('puzzleSolution', { match })
     assert.ok(demo.views.some((v: typeof position.view) => v.corp.other[0]?.id === lockdown))
     const line = lockdown === 'napd_cordon' ? p : alternate

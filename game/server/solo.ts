@@ -42,10 +42,10 @@ async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: u
   const decks = puzzleDecks(puzzle)
   player.deck = decks[puzzle.side]
   const bot = { owner: 'AI', ready: true, name: difficulty[2], deck: decks[rival(puzzle.side)] }
-  const line = puzzle.alternatives?.length ? randomInt(1 + puzzle.alternatives.length) : 0
+  const tieBreak = puzzle.alternatives?.length ? randomInt(1 + puzzle.alternatives.length) : 0
   const match = await store.create(seatsFor(puzzle.side, player, bot), puzzle.title, {
     puzzle: puzzle.id, seed: puzzleSeed(puzzle), level: 2,
-    puzzlePlan: puzzle.replies || puzzle.alternatives ? puzzlePlan(puzzle, line) : undefined,
+    puzzlePlan: puzzlePlan(puzzle, tieBreak),
   }, puzzle)
   return { match, value: match.id }
 }
