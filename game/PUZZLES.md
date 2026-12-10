@@ -96,8 +96,39 @@ Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expan
 - Use card IDs for the inventory and artwork. List decks from the top and ice from innermost to outermost. Ice defaults to rezzed, root cards to unrezzed. Give cards their starting counters explicitly. Starting cards do not trigger install or score effects. Inventories need no constructed deck size or ban list.
 - `clicks` sets the solver's remaining clicks. `turns` allows 1 to 5 solver turns, including this one, and defaults to 1. The opener is already in the action phase, after any mandatory draw. Leave enough cards for subsequent draws and let Architect play intervening turns.
 - [Targets](engine/puzzle.ts) count new scores or steals, optionally by card and server, or opposing installed cards trashed by the solver. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. A different win or the end of the last allowed turn misses the goal.
-- Explain relevant hidden cards in `intel`. Supply two `hints`, a readable `solution` and an `insight` for the solved board. The separate `moves` array uses exact decision captions for the solving seat only. A pair such as `["Score Regulatory Capture", 2]` picks the second identical option. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
-- Exercise plausible mistakes and alternative solutions with the [test driver](tests/puzzles/play.ts). The [packaged solution checks](tests/server/puzzleSolution.test.ts) verify every bundled line and the visibility of unrezzed Corp cards. Rerun after changing decision labels or AI behavior. Add translations for release puzzles to the language catalogs. Untranslated imported text falls back to English.
+- Supply two `hints`, a readable `solution` and an `insight` for the solved board. The separate `moves` array uses exact English decision captions for the solving seat only. A pair such as `["Score Regulatory Capture", 2]` picks the second identical option. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
+- Exercise plausible mistakes and alternative solutions with the [test driver](tests/puzzles/play.ts). The [packaged solution checks](tests/server/puzzleSolution.test.ts) verify every bundled line and the visibility of unrezzed Corp cards. Rerun after changing decision labels or AI behavior.
+
+## Goals and starting intel
+
+Omit `goal` to show the win condition in the player's language. Set `target.kind` to `score`, `steal`, `trash`, `points` or `flatline`. For a score, steal or trash, `count` defaults to one. Add `card` to require a specific card ID or `server` to limit where a score or steal counts. The displayed goal follows those restrictions.
+
+Use `intel` to choose which facts to show under **Starting position**. Values come from the opening board and stay the same as the solver plays. For example, these fields ask the Runner to steal from R&D and disclose the top three cards in order, the size of HQ and the Corp's credits.
+
+```json
+{
+  "target": { "kind": "steal", "card": "orbital_superiority", "server": "rd" },
+  "intel": [
+    { "zone": "rd", "count": 3 },
+    { "zone": "hq", "show": "count" },
+    { "side": "corp", "resource": "credits" }
+  ]
+}
+```
+
+| Field | What players learn |
+| --- | --- |
+| `zone` | Select `hq`, `rd`, `archives`, `grip`, `stack`, `heap`, `rig`, `corpScored` or `runnerScored`. Use `ice` or `root` with a `server` such as `hq` or `remote1`. |
+| `start`, `count` | Select a range in setup order. Position 1 is the top card of a deck or the innermost ice. Omitting both selects the whole zone. |
+| `show` | `cards` (default) names the cards and preserves deck or ice order. `contents` names them without showing their order. `types` gives only card types and quantities. `count` gives only the number of cards. |
+| `counter` | Name one installed card and show its `advancement`, `agenda`, `credit`, `power`, `virus` or `badPub` counters. For example, `{"zone":"rig","start":2,"counter":"virus"}` selects the second card in the rig. |
+| `side`, `resource` | Show either side's `credits`, the solver's remaining `clicks` or the Runner's `tags` or `mark`. For `mark`, exactly one central must be marked in `flags`. |
+
+Omit `intel` if there's nothing to disclose. Check the range carefully before sharing a position. A bare `{"zone":"rd"}` reveals the entire deck in order. The full setup is also in the JSON export and browser catalog.
+
+Standard goals and facts work across all game languages. Add a plain string among the facts for a special rule or a clue about an earlier turn. Custom notes, titles, hints, insights and written solution steps stay in the author's language unless the language pack contains a translation. The bundled puzzles include those translations. **Watch solution** uses the game's translated decisions even when the author's walkthrough is untranslated.
+
+Older exports with a string `intel` or an explicit `goal` still work. Remove the old `goal` when adapting one to use the generated wording.
 
 ## Catalog and saves
 

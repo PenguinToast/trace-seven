@@ -46,7 +46,8 @@ function score(game: Brief, t: Language['t']) {
 }
 
 function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, heist?: Brief): Spotlight {
-  const { card, t } = useLanguage()
+  const language = useLanguage()
+  const { card, t } = language
   const { nav, profile, conn } = frame
   const { online, skirmish, campaign, started, lesson, learning, completed } = activity
   const resume = (game: Brief, label: string): Action => ({ label, run: () => nav.watch(game.id), connected: true })
@@ -135,7 +136,7 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       return {
         title: 'Puzzles',
         subtitle: next && t(next.title) + ' · ' + t(sideName(next.side)) + ' · ' + puzzleDuration(next, t),
-        description: next ? puzzleGoal(next, { card, t }) : t('Every puzzle solved. Try a different way to win.'),
+        description: next ? puzzleGoal(next, language) : t('Every puzzle solved. Try a different way to win.'),
         action: next ? { label, run: () => nav.solo({ puzzle: next.id }), connected: true } : browse,
         more: next ? browse : undefined,
       }

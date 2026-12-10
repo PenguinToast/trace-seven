@@ -19,14 +19,33 @@ type Seat = {
   tags?: number
 }
 
+export const puzzleFormatVersion = 2
+export const puzzleZones = [
+  'hq', 'rd', 'archives', 'grip', 'stack', 'heap', 'rig', 'corpScored', 'runnerScored', 'ice', 'root',
+] as const
+export type PuzzleZone = typeof puzzleZones[number]
+export const puzzleCounters = ['advancement', 'agenda', 'credit', 'power', 'virus', 'badPub'] as const
+export type PuzzleCounter = typeof puzzleCounters[number]
+export type PuzzleResource = 'credits' | 'tags' | 'clicks' | 'mark'
+export type PuzzleIntel = string | { side: Side; resource: PuzzleResource } | {
+  zone: PuzzleZone
+  server?: string
+  // One-based, in setup order. Omit count for the rest of the zone.
+  start?: number
+  count?: number
+  show?: 'cards' | 'contents' | 'types' | 'count'
+  // Names a single installed card and discloses only this counter.
+  counter?: PuzzleCounter
+}
+
 export type Puzzle = {
   id: string
   title: string
   side: Side
   difficulty: 1 | 2 | 3 | 4
   art: string
-  goal: string
-  intel: string
+  goal?: string
+  intel?: string | PuzzleIntel[]
   hints: [string, string]
   insight: string
   solution: string[]

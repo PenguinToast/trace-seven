@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Brief } from '../../protocol.ts'
 import { puzzles } from '../../puzzles/index.ts'
-import { cardLanguage } from '../../ui/i18n/cards.ts'
+import { puzzleGoalMessage } from '../../puzzles/messages.ts'
+import { language as localize } from '../../ui/i18n/translator.ts'
 import { allPuzzles, dayMs, dailyThree, matchingPuzzles, nextPuzzle, puzzleGoal, puzzleProgress, utcDay } from '../../ui/puzzleLibrary.ts'
 
 const day = utcDay(Date.UTC(2026, 11, 4))
@@ -55,12 +56,12 @@ test('Search includes the cards in a position and Next respects the active pract
 
 test('Translated goals and card names stay searchable when advancing in a filtered practice set', () => {
   const [first, second] = puzzles
-  const language = {
-    card: cardLanguage('es').card,
-    t: (key: string) => key === first.goal ? 'Roba Offworld Office del servidor 1.' :
-      key === second.goal ? 'Roba ambos planes.' : key,
-  }
-  assert.equal(puzzleGoal(first, language), 'Roba Oficina Extraterrestre del servidor 1.')
+  const language = localize('es', {
+    'Steal {card} from {server}.': 'Roba {card} de {server}.',
+    'Steal {n} agendas.': 'Roba {n} planes.',
+    'Server {n}': 'Servidor {n}',
+  })
+  assert.equal(puzzleGoal(first, language), 'Roba Oficina Extraterrestre de Servidor 1.')
   const progress = puzzleProgress([], day)
   for (const query of ['Fondo de Cobertura', 'Fondos de Riesgo', 'Hedge Fund', 'Oficina Extraterrestre', 'Cover Charge'])
     assert.equal(matchingPuzzles(puzzles, { ...allPuzzles, query }, progress, language)[0], first)
@@ -80,4 +81,14 @@ test('Imported positions can be found and played next within the chosen turn lim
   assert.deepEqual(matchingPuzzles(catalog, { ...filters, turns: 'one' }, progress), [opening])
   assert.equal(nextPuzzle(catalog, multi.id, [], { filters, top: 0 }, day), longer)
   assert.equal(nextPuzzle(catalog, multi.id, [game(longer.id, { solved: true })], { filters, top: 0 }, day), undefined)
+})
+
+test('A translated goal keeps its count, named card and server even when the language puts the server first', () => {
+  const p = { ...puzzles[0], target: { kind: 'steal' as const, count: 2, card: 'offworld_office', server: 'rd' } }
+  const language = localize('ja', { 'Steal {card} from {server}.': '{server}から{card}を盗む。' })
+  const parts = language.parts(puzzleGoalMessage(p))
+  assert.equal(parts[0].server, 'R&D')
+  assert.equal(parts.find(part => part.id)?.id, p.target.card)
+  assert.match(puzzleGoal(p, language), /2 × /)
+  assert.equal(puzzleGoal({ ...p, goal: 'Mon défi personnel' }, language), 'Mon défi personnel')
 })

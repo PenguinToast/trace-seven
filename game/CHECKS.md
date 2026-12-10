@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle goals and starting intel · December 10, 2026
+
+The [multi-turn walkthrough](tests/audit/puzzlePages.mjs) passed on all 68 emulated layouts above. Searched for a generated goal, opened it from the library, resumed from home, and inspected named cards on the board and in **Intel & Hints**. Checked focus on return, rotation with a hint open, progress, solution playback, rewind and restart. WebKit at 1440×900 timed out loading the library once and passed on retry. Game decisions used a second connection.
+
+Imported a puzzle with French prose into disposable databases. Switched through all 12 language packs on the library and board at 320×568, 568×320 and 1440×900 in Chromium and WebKit. Checked translated card and server names, counts, links, layout and the original note, hint and written solution. Reviewed Six of a Kind in English and Simplified Chinese for the distinction between an unknown order and a specific deck position. Physical devices and native-speaker review remain untested.
+
+On the same six browser layouts, opened an older puzzle with a prose goal and a new one without intel. All 52 demonstrations passed with both the original and updated JSON. Compared the database export with the bundled positions and verified that only goals and intel changed. All 12 local puzzle saves, including seven solves, were unchanged across startup. The restarted server on port 4310 served the rebuilt page, script, styles, manifest and all 12 language packs.
+
+The release history and language checks passed. The checkout build passed on retry after an AI test failed during concurrent edits. All 2,656 tests passed in an isolated copy of the puzzle changes with the previously committed AI, a complete media build and a disposable database.
+
 ## Puzzle catalog and multi-turn play · December 9, 2026
 
 The [library and multi-turn walkthroughs](tests/audit/puzzlePages.mjs) passed on all 68 layouts above in Chromium and WebKit. Checked paging, filters, search, Surprise me, return focus and Next across a page break. Played After Hours across two turns, rotated with a hint open, and checked Watch solution, the move list, match log, rewind picker, reload, stats, step back and restart. The goal count went from 0/2 to 2/2 and dropped back to 1/2 on undo. Resumed Incubation from the home screen.

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Puzzle } from '../puzzles/types.ts'
+import { puzzleFormatVersion, type Puzzle } from '../puzzles/types.ts'
 import { rpc } from './client.ts'
 
 // The catalog is public and IDs are immutable. Share the request across
@@ -7,7 +7,7 @@ import { rpc } from './client.ts'
 let entries: Puzzle[] | undefined
 let pending: Promise<Puzzle[]> | undefined
 function fetchCatalog() {
-  return pending ??= rpc<Puzzle[]>('puzzles').then(data => entries = data)
+  return pending ??= rpc<Puzzle[]>('puzzles', { formatVersion: puzzleFormatVersion }).then(data => entries = data)
     .finally(() => { pending = undefined })
 }
 

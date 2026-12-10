@@ -22,7 +22,7 @@ const literals = new Set(['Trace Seven', 'Second', 'Shift', 'Enter', 'Esc'])
 // Include inferred literal unions (e.g. a variable choosing between two
 // warnings). Unbounded content such as story lines is audited as data.
 const paths = ['engine.ts', 'catalog.ts', 'decisionLabels.ts', 'main.tsx', 'server.ts']
-for (const dir of ['ui', 'server', 'engine', 'heist']) {
+for (const dir of ['ui', 'server', 'engine', 'heist', 'puzzles']) {
   for (const name of readdirSync(dir, { recursive: true, encoding: 'utf8' }))
     if (/\.tsx?$/.test(name) && !/^admin/i.test(name)) paths.push(join(dir, name))
 }
@@ -101,8 +101,11 @@ function inspect(path: string) {
 }
 
 for (const path of paths) inspect(path)
-for (const { id, title, goal, intel, insight, hints, solution } of puzzles)
-  for (const key of [title, goal, intel, insight, ...hints, ...solution]) keys.set(key, 'puzzle · ' + id)
+for (const { id, title, goal, intel, insight, hints, solution } of puzzles) {
+  const notes = typeof intel === 'string' ? [intel] : intel ?? []
+  for (const key of [title, goal, ...notes, insight, ...hints, ...solution])
+    if (typeof key === 'string') keys.set(key, 'puzzle · ' + id)
+}
 for (const [name, lesson] of Object.entries(lessons))
   for (const step of lesson.steps)
     for (const key of [step.title, step.text, step.watch, ...Object.values(step.feedback ?? {})])

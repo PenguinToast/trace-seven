@@ -323,6 +323,10 @@
 .puzzleDesk strong, .puzzleNotes strong { font: 1.22rem/1.15 cond; }
 .puzzleDesk p small, .puzzleNotes p small { display: block; margin-bottom: 3px; color: var(--c); }
 .puzzleDesk p { margin: 0; font: .93rem/1.28 bar; color: var(--dim); }
+.puzzleDesk .puzzleIntel { max-height: 23vh; overflow: auto; }
+.puzzleFact { display: block; overflow-wrap: anywhere; }
+.puzzleFact + .puzzleFact { margin-top: .24em; }
+.puzzleFact b { color: #e6eef2; font-family: cond; }
 .puzzleActions, .puzzleAfter { display: flex; align-items: stretch; gap: 5px; }
 .puzzleActions button, .puzzleAfter button {
   flex: 1 1 auto;

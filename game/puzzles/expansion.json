@@ -5,8 +5,9 @@
     "side": "runner",
     "difficulty": 1,
     "art": "botulus",
-    "goal": "Steal Bellona from Server 1.",
-    "intel": "Kessleroid has two subroutines. Bellona costs 5 credits to steal.",
+    "intel": [
+      "Kessleroid has two subroutines. Bellona costs 5 credits to steal."
+    ],
     "hints": [
       "Which card gets stronger while you wait?",
       "Install Botulus before ending your turn."
@@ -71,8 +72,17 @@
     "side": "runner",
     "difficulty": 3,
     "art": "superdeep_borehole",
-    "goal": "Trash all four assets.",
-    "intel": "Superdeep Borehole has one counter left. Sure Gamble is on top of your stack.",
+    "intel": [
+      {
+        "zone": "root",
+        "server": "remote1",
+        "counter": "badPub"
+      },
+      {
+        "zone": "stack",
+        "count": 1
+      }
+    ],
     "hints": [
       "Stop the Corp from winning at the start of its turn.",
       "Trash something every turn. Leave both Palisades until you can play Sure Gamble."
@@ -189,8 +199,12 @@
     "side": "corp",
     "difficulty": 2,
     "art": "project_ingatan",
-    "goal": "Score both agendas.",
-    "intel": "Project Ingatan is ready to score. Vulnerability Audit and Seamless Launch are in Archives.",
+    "intel": [
+      "Project Ingatan is ready to score.",
+      {
+        "zone": "archives"
+      }
+    ],
     "hints": [
       "You need both cards from Archives.",
       "One extra advancement buys an install at the end of your turn."
@@ -269,8 +283,13 @@
     "side": "corp",
     "difficulty": 3,
     "art": "clearinghouse",
-    "goal": "Flatline the Runner with Clearinghouse.",
-    "intel": "The Runner has a full grip and no way through Kessleroid. Your next draw is Seamless Launch.",
+    "intel": [
+      "The Runner has a full grip and no way through Kessleroid.",
+      {
+        "zone": "rd",
+        "count": 1
+      }
+    ],
     "hints": [
       "When does the Runner discard down to their hand size?",
       "Rez Dr. Vientiane Keeling before your second turn. Save Clearinghouse for your third."
@@ -357,8 +376,17 @@
     "side": "runner",
     "difficulty": 4,
     "art": "cordyceps",
-    "goal": "Steal Send a Message from Server 1.",
-    "intel": "Two cards remain in your stack. Endurance has no counters.",
+    "intel": [
+      {
+        "zone": "stack",
+        "show": "count"
+      },
+      {
+        "zone": "rig",
+        "start": 2,
+        "counter": "power"
+      }
+    ],
     "hints": [
       "Count how many hits from Tithe you can survive.",
       "Run a different central each turn to move two barriers."
@@ -467,8 +495,14 @@
     "side": "corp",
     "difficulty": 1,
     "art": "the_holo_man",
-    "goal": "Score both agendas.",
-    "intel": "Offworld Office has one advancement. Nothing was installed from HQ this turn.",
+    "intel": [
+      {
+        "zone": "root",
+        "server": "remote1",
+        "counter": "advancement"
+      },
+      "Nothing was installed from HQ this turn."
+    ],
     "hints": [
       "Spend all 4 credits now.",
       "The Holo Man can change servers next turn."
@@ -554,8 +588,18 @@
     "side": "corp",
     "difficulty": 4,
     "art": "salvo_testing",
-    "goal": "Reach 7 agenda points.",
-    "intel": "The Runner has three tags and a stolen Ontological Dependence. IP Enforcement is in Archives.",
+    "intel": [
+      {
+        "side": "runner",
+        "resource": "tags"
+      },
+      {
+        "zone": "runnerScored"
+      },
+      {
+        "zone": "archives"
+      }
+    ],
     "hints": [
       "Two scores in Server 1 can do 4 core damage.",
       "Leave the agenda in Server 2 untouched until it needs no advancements."
@@ -651,8 +695,13 @@
     "side": "runner",
     "difficulty": 2,
     "art": "always_have_a_backup_plan",
-    "goal": "Steal Offworld Office from Server 1.",
-    "intel": "Cold Site Server charges an extra click and credit. Pharos is the outer ice.",
+    "intel": [
+      "Cold Site Server charges an extra click and credit.",
+      {
+        "zone": "ice",
+        "server": "remote1"
+      }
+    ],
     "hints": [
       "Plan for your first run to fail.",
       "Save Boomerang for the inner ice."

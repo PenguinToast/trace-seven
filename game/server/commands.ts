@@ -17,6 +17,9 @@ import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
+import { english } from '../engine/messages.ts'
+import { puzzleFormatVersion } from '../puzzles/types.ts'
+import { puzzleGoalMessage, puzzleIntelMessages } from '../puzzles/messages.ts'
 import { listPuzzles } from './puzzleCatalog.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
 import { adminDirectory, closeReport } from './adminDirectory.ts'
@@ -265,8 +268,16 @@ export async function handleCommand(
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
 
   switch (op) {
-    case 'puzzles':
-      return { value: (await listPuzzles(context.db)).map(({ moves, ...p }) => p) }
+    case 'puzzles': {
+      // Tabs opened before structured intel expect two strings. The answer
+      // sequence remains server-side in both formats.
+      const catalog = await listPuzzles(context.db)
+      return { value: catalog.map(({ moves, ...entry }) => p.formatVersion === puzzleFormatVersion ? entry : {
+        ...entry,
+        goal: entry.goal ?? english(puzzleGoalMessage(entry)),
+        intel: puzzleIntelMessages(entry).map(english).join(' · '),
+      }) }
+    }
     case 'adminDirectory':
       return { value: await adminDirectory(context.db, p) }
     case 'adminCloseReport':
