@@ -58,7 +58,10 @@
       },
       "de": {
         "url": "https://nullsignal.games/wp-content/uploads/2021/03/Downfall_-_A4_Printable_Sheets_1x_de.pdf",
-        "sha256": "a4c9234420bcf760d0a0b05fd4b6cc2835f441f0cb8729a1eb5695851e34f45d"
+        "sha256": "a4c9234420bcf760d0a0b05fd4b6cc2835f441f0cb8729a1eb5695851e34f45d",
+        "corrections": [
+          "26046"
+        ]
       },
       "it": {
         "url": "https://nullsignal.games/wp-content/uploads/2021/03/Downfall_-_A4_Printable_Sheets_1x_it.pdf",
@@ -167,7 +170,10 @@
     "sources": {
       "ca": {
         "url": "https://nullsignal.games/wp-content/uploads/2022/07/MSCatalan-A4-Printable-Sheets-1x.pdf",
-        "sha256": "5755b2b5e86a90f40950100896b85e8a1fe40e08f8bdc1d4725aee52c9a3c4d8"
+        "sha256": "5755b2b5e86a90f40950100896b85e8a1fe40e08f8bdc1d4725aee52c9a3c4d8",
+        "corrections": [
+          "33023"
+        ]
       },
       "de": {
         "url": "https://access.nullsignal.games/MS/German/MSGerman-A4%20Printable%20Sheets%201x.pdf",
@@ -195,7 +201,10 @@
       },
       "pt": {
         "url": "https://access.nullsignal.games/MS/Portuguese/MSPortuguese-A4%20Printable%20Sheets%201x.pdf",
-        "sha256": "7409c38be8c0c0593e7a3217620b08db6a6d57588485c52f276cacbe4b6355eb"
+        "sha256": "7409c38be8c0c0593e7a3217620b08db6a6d57588485c52f276cacbe4b6355eb",
+        "corrections": [
+          "33023"
+        ]
       },
       "zh-Hans": {
         "url": "https://nullsignal.games/wp-content/uploads/2022/10/MSSimplifiedChinese-A4-Printable-Sheets-1x.pdf",
@@ -241,7 +250,10 @@
       },
       "pl": {
         "url": "https://nullsignal.games/wp-content/uploads/2023/02/ParhelionPolish-A4-Printable-Sheets-1x.pdf",
-        "sha256": "1d97fe9a109e74a8d67175aa7f157b7fb7cd385a4f17b0f5cd9c673d85da120c"
+        "sha256": "1d97fe9a109e74a8d67175aa7f157b7fb7cd385a4f17b0f5cd9c673d85da120c",
+        "corrections": [
+          "33068"
+        ]
       },
       "zh-Hans": {
         "url": "https://nullsignal.games/wp-content/uploads/2023/02/ParhelionSimplifiedChinese-A4-Printable-Sheets-1x.pdf",
@@ -536,7 +548,10 @@
       },
       "de": {
         "url": "https://nullsignal.games/wp-content/uploads/2021/03/Uprising_-_A4_Printable_Sheets_1x_de.pdf",
-        "sha256": "bc10d9477272e3bd20c8726642ff073e6277a28274ecbe590df2bdc4ad43e145"
+        "sha256": "bc10d9477272e3bd20c8726642ff073e6277a28274ecbe590df2bdc4ad43e145",
+        "corrections": [
+          "26070"
+        ]
       },
       "it": {
         "url": "https://nullsignal.games/wp-content/uploads/2021/03/Uprising_-_A4_Printable_Sheets_1x_it.pdf",

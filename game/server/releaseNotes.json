@@ -285,5 +285,12 @@
     "changes": [
       "In Hard Skirmish, the Corp checks whether a card in your deck could open a remote for a winning steal. The Runner plans for damage a steal could enable next turn."
     ]
+  },
+  {
+    "id": "localized-stock-images",
+    "title": "Card images in every language",
+    "changes": [
+      "In the deck workshop and at the table, every standard card now has an image in your chosen language, including both sides of double-sided identities."
+    ]
   }
 ]

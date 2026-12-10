@@ -8,7 +8,7 @@ Tap a translated card image in the inspector to enlarge it. The deck workshop ac
 
 The language setting also covers campaign subtitles and choices, lessons, the field guide, deck advice, puzzles, Heist, play prompts, the match log, spectator controls and account messages. Voices stay in English. You can read the subtitles with the voice volume off. Player names, chat and your own deck notes stay as written.
 
-Every card has a name and rules in each supported language. When Null Signal Games publishes a translated card image, the displayed name follows that image, even when the name stays the same in English. The workshop also recognizes alternate names from the publisher’s text archive. If only an English image is available, hover or press and hold to read the translated name and rules alongside it. **Trace Seven translation** marks wording supplied by the game. Some printings predate rules changes. Expand **English** in the inspector to compare a card or ruling with its original text. Unrecognized messages from older games keep their original wording.
+Every card has a name and rules in each supported language. When Null Signal Games publishes a translated card image, the displayed name follows that image, even when the name stays the same in English. The workshop also recognizes alternate names from the publisher’s text archive. For standard cards without a translated printing, Trace Seven puts the inspector’s localized name and rules and its own translation of the flavor text on the original artwork. **Trace Seven translation** marks wording supplied by the game. Some printings predate rules changes. Expand **English** in the inspector to compare a card or ruling with its original text. Unrecognized messages from older games keep their original wording.
 
 Choose **Settings → Your card back** or tap the card beside your name in a multiplayer room. **Classic** is the original patterned N. **Trace** uses the new seven. **Orbit** and **Koi** are AI-generated illustrations. This choice syncs to your account and applies to any deck you play. Guests save it in their browser.
 
@@ -736,30 +736,31 @@ The [Chinese translation notes](TERMINOLOGY.md#chinese-card-text-and-printings) 
 
 Each of the 7,440 combinations of language and face has one title source. Use the language and printing code as the key, adding `/1`, `/2` and so on for alternate faces.
 
-1. [Printed titles](data/printedTitles.json) cover all 4,625 translated images. Transcribe the name and subtitle from the actual face, including names that match English. For example, the Traditional Chinese printing of Carpe Diem reads 把握良機. The archived name 把握時機 remains searchable.
-2. The NSG archive supplies a further 263 titles without translated images.
+1. [Printed titles](data/printedTitles.json) cover 4,625 faces from translated printings. Transcribe the name and subtitle from the actual face, including names that match English. For example, the Traditional Chinese printing of Carpe Diem reads 把握良機. The archived name 把握時機 remains searchable.
+2. The NSG archive supplies 263 titles used on locally typeset faces.
 3. [Trace Seven titles](data/gameTitles.json) cover the remaining 2,552 faces. Include proper names and product codes that keep their spelling so a reviewed choice is distinguishable from a missing entry.
 
-When adding a printing, compare the title and subtitle with the image, regenerate the archive lookup and remove any superseded game title. Run the [language tests](tests/ui/language.test.ts) and check search, import and previews in each affected language. German and both Chinese scripts have translated images for all 613 cards and seven alternate faces.
+When adding a printing, compare the title and subtitle with the image, regenerate the archive lookup and remove any superseded game title. Run the [language tests](tests/ui/language.test.ts) and check search, import and previews in each affected language. Remove the corresponding [local flavor entry](data/printFlavor/) when an external printing replaces a locally typeset face.
 
-The [print source index](data/translatedArtSources.json) records 63 publisher PDFs and 344 Simplified Chinese images from Sneakdoor Beta. It pins the SHA-256 of each source, maps the sheets by page and skips superseded faces. The game ships 4,625 images, including 39 additional identity faces. Every language below has all 77 System Gateway cards. Counts exclude the game’s original Heist cards.
+All 12 languages cover 613 standard cards and seven additional identity faces each. The 7,440 images exclude original Heist cards and alternate illustrations. The [source index](data/translatedArtSources.json) records 63 publisher PDFs and 344 Simplified Chinese images from Sneakdoor Beta. It pins the SHA-256 of each source, maps the sheets by page and skips superseded faces. The [local printer](data/localPrint.py) fills gaps using the English printing.
 
-| Language | Distinct card fronts | Additional faces |
-| --- | ---: | ---: |
-| Catalan | 465 | 2 |
-| German | 613 | 7 |
-| Spanish | 287 | 2 |
-| French | 482 | 4 |
-| Italian | 335 | 2 |
-| Japanese | 272 | 2 |
-| Korean | 207 | 2 |
-| Polish | 335 | 2 |
-| Portuguese | 287 | 2 |
-| Russian | 77 | 0 |
-| Simplified Chinese | 613 | 7 |
-| Traditional Chinese | 613 | 7 |
+| Language | From translated printings | Typeset from English | Of those, with flavor text |
+| --- | ---: | ---: | ---: |
+| Catalan | 467 | 153 | 128 |
+| German | 620 | 0 | 0 |
+| Spanish | 289 | 331 | 274 |
+| French | 486 | 134 | 112 |
+| Italian | 337 | 283 | 231 |
+| Japanese | 274 | 346 | 289 |
+| Korean | 209 | 411 | 343 |
+| Polish | 337 | 283 | 231 |
+| Portuguese | 289 | 331 | 274 |
+| Russian | 77 | 543 | 455 |
+| Simplified Chinese | 620 | 0 | 0 |
+| Traditional Chinese | 620 | 0 | 0 |
+| **Total** | **4,625** | **2,815** | **2,337** |
 
-To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. The [Traditional Chinese rules panels](TERMINOLOGY.md#traditional-chinese-rules-panels) also require `opencv-python-headless`, Bun and the game's npm dependencies. Run `python3 data/translatedArt.py --cache /tmp/trace-seven-sheets` from `game/`. Add `--locale zh-Hant` to rebuild only Traditional Chinese. The first full run downloads several gigabytes. Keep the source files outside Git. The importer checks the source digests and compares each illustration with its English counterpart. Review any new layout, illustration or crop before changing a mapping. The standard browser build checks that every mapped image is available as a content-addressed asset.
+To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. The [Traditional Chinese rules panels](TERMINOLOGY.md#traditional-chinese-rules-panels) and [locally typeset faces](TERMINOLOGY.md#local-card-images-and-flavor-text) also require `opencv-python-headless`, Bun and the game's npm dependencies. Run `python3 data/translatedArt.py --cache /tmp/trace-seven-sheets` from `game/`. Add `--locale zh-Hant` to rebuild only Traditional Chinese. Use `--local-only` for the faces based on English stock, optionally with `--locale`. The first full run downloads several gigabytes. Keep the source files outside Git. The importer checks the source digests and compares each illustration with its English counterpart. Review any new layout, illustration or crop before changing a mapping. The standard browser build checks that every mapped image is available as a content-addressed asset.
 
 ## Public Kubernetes deployment
 

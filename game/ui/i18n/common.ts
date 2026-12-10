@@ -3,6 +3,7 @@ import { messages } from './messages.ts'
 // Catalan, German, Spanish, French, Italian, Japanese, Korean, Polish,
 // Portuguese, Russian, Simplified Chinese, Traditional Chinese.
 export const common = messages({
+  department: ['Departament', 'Bereich', 'Departamento', 'Département', 'Dipartimento', '学科', '학과', 'Wydział', 'Departamento', 'Кафедра', '科室', '科室'],
   'Chinese card faces': [
     'Cartes en xinès', 'Chinesische Kartenbilder', 'Cartas en chino', 'Cartes en chinois', 'Carte in cinese',
     '中国語のカード画像', '중국어 카드 이미지', 'Chińskie wersje kart', 'Cartas em chinês', 'Карты на китайском', '中文牌面', '中文牌面',

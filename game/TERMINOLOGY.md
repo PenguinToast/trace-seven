@@ -43,6 +43,24 @@ After changing Traditional rules, rebuild from `game/` with `python3 data/transl
 
 Review the changed images, especially line breaks, symbols, and the boundaries with flavor text and corner badges. If one of the seven untouched cards needs new wording, add its rectangle to the index first. Recheck rectangles when replacing a publisher PDF.
 
+## Local card images and flavor text
+
+For stock faces absent from [the translated printings](data/printedTitles.json), [the printer](data/localPrint.py) uses the English image pinned in [cardArt.json](data/cardArt.json). It takes the title, type, subtypes, rules and icons from [the inspector export](data/printRules.tsx). The [header rectangles](data/printHeaders.py) and [rules panels](data/printAreas.py) leave illustrations, stats, badges and credits in place. The font downloads are pinned by digest. After editing a language pack, rebuild from `game/` with, for example, `python3 data/translatedArt.py --local-only --locale pt --cache /tmp/trace-seven-sheets`.
+
+[Flavor text](data/printFlavor/) is a Trace Seven translation of the [archived English text](../library/raw/netrunnerdb-cards.json). It appears only on the image. Match the depicted printing, including attribution lines and identity backs. The archive combines some faces in a single entry. Matryoshka uses its first variant, and Méliès U has three different quotes on its backs. Preserve machine code and intentional glitches. Some translations retain the Latin mottos. The printer checks coverage against the archive and stops if text cannot fit or a glyph is missing. Inspect each changed face at full size, especially lines around credits and badges.
+
+When checking rules, compare timing, eligible targets, costs, zones and optional effects with the English card. In Catalan, distinguish passing ice from bypassing it. Use the same subtype names in effects and type lines. French printings use Crime for Job and Relation for Connection. For Japanese Self-modifying Code, prefer the language pack to the older archive text so the shuffle names the stack.
+
+Five existing printings have [saved rules panels](data/printCorrections/) that match the inspector. The [source index](data/translatedArtSources.json) marks these as corrections. Rebuild them from their PDFs without `--local-only`. The importer checks the saved text against the language pack before applying the panel.
+
+| Printing | Language | Rule clarified |
+| --- | --- | --- |
+| Into the Depths · 33023 | Catalan | Count every time the Runner passed ice, including repeated passes. |
+| Into the Depths · 33023 | Portuguese | Each option is available once per run. |
+| Raindrops Cut Stone · 33068 | Polish | Draw and gain credits when the run ends. |
+| Letheia Nisei · 26046 | German | If the Corp trashes the upgrade, the Runner moves to the outermost position and may jack out. |
+| Keiko · 26070 | German | Credits must be spent from an installed companion. |
+
 ## Reference cards and game text · December 9, 2026
 
 The first review used playable card faces. The [card extractor](data/translatedArt.py) skips the reference inserts. This follow-up checked the inserts in the four PDFs from the [December 2025 translation update](https://nullsignal.games/blog/december-2025-translation-update/) and the other available print-and-play editions below. The page links use PDF page numbers. A dash means no local insert for that set was reviewed.

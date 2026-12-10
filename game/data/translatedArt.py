@@ -132,27 +132,38 @@ def extract(task):
     return locale, paths
 
 
-def rebuild(cache, locale=None):
+def rebuild(cache, locale=None, local_only=False):
     layouts = json.loads((here / 'translatedArtSources.json').read_text())
     tasks = [(cache, layout, lang, source) for layout in layouts for lang, source in layout['sources'].items()
              if locale is None or lang == locale]
     if not tasks:
         raise ValueError(f'No print sources for {locale}')
-    if locale in (None, 'zh-Hant'):
+    locales = sorted({lang for _, _, lang, _ in tasks})
+    if local_only:
+        tasks = []
+    elif 'zh-Hant' in locales:
         download(traditionalPrint.font_source, cache / traditionalPrint.font_file)
     index = here / 'translatedArt.json'
-    manifest = json.loads(index.read_text()) if locale else {}
-    manifest.pop(locale, None)
+    manifest = json.loads(index.read_text()) if locale or local_only else {}
+    if not local_only:
+        manifest.pop(locale, None)
     with ProcessPoolExecutor(max_workers=3) as pool:
         for lang, paths in pool.map(extract, tasks):
             localized = manifest.setdefault(lang, {})
             if localized.keys() & paths.keys():
                 raise ValueError(f'Duplicate printing for {lang}')
             localized.update(paths)
-    if locale in (None, 'zh-Hant'):
+    if 'zh-Hant' in locales and not local_only:
         missing = traditionalPrint.printer(cache).boxes.keys() - manifest['zh-Hant'].keys()
         if missing:
             raise ValueError(f'Missing Traditional printings: {missing}')
+    published = json.loads((here / 'printedTitles.json').read_text())
+    for lang in locales:
+        if not local_only and published[lang].keys() != manifest[lang].keys():
+            raise ValueError('Review the printed title index for ' + lang)
+        manifest[lang] = {key: manifest[lang][key] for key in published[lang]}
+    import localPrint
+    localPrint.complete(cache, download, manifest, public, locales)
     index.write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
 
 
@@ -160,10 +171,11 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cache', type=Path)
     parser.add_argument('--locale', help='Rebuild a single language, e.g. zh-Hant')
+    parser.add_argument('--local-only', action='store_true', help='Only typeset faces without a translated printing')
     args = parser.parse_args()
     if args.cache:
         args.cache.mkdir(parents=True, exist_ok=True)
-        rebuild(args.cache, args.locale)
+        rebuild(args.cache, args.locale, args.local_only)
     else:
         with tempfile.TemporaryDirectory() as temp:
-            rebuild(Path(temp), args.locale)
+            rebuild(Path(temp), args.locale, args.local_only)
