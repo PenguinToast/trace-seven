@@ -7,8 +7,35 @@ import { initializeDatabase, verifyRuntimeSchema } from '../../server/initialize
 import { isAdmin } from '../../server/adminRole.ts'
 import { accountSchema, bugReportSchema, emailSchema, originalGameSchema } from '../../server/schema.ts'
 import { testDB } from './testServer.ts'
+import { puzzles } from '../../puzzles/index.ts'
 
 const lock = "hashtext('netrunner'), hashtext(current_schema())"
+
+test('Migration 12 publishes the puzzle library once while a previous replica serves', async t => {
+  const { db, url } = await testDB(t)
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  await db.query('DROP TABLE puzzle_catalog; DELETE FROM netrunner_migrations WHERE version >= 12')
+  const owner = new pg.Client({ connectionString: url })
+  await owner.connect()
+  try {
+    await db.query(`SELECT pg_advisory_lock_shared(${lock})`)
+    await initializeDatabase(owner, role)
+    await verifyRuntimeSchema(db)
+    const catalog = async () => (await db.query('SELECT definition FROM puzzle_catalog ORDER BY ordinal'))
+      .rows.map(r => r.definition)
+    assert.deepEqual(await catalog(), puzzles)
+
+    // A later pod may run the same initializer after the owner edits a puzzle.
+    const edited = { ...puzzles[0], title: 'Revised title' }
+    await db.query('UPDATE puzzle_catalog SET definition=$1 WHERE id=$2', [JSON.stringify(edited), edited.id])
+    await initializeDatabase(owner, role)
+    assert.deepEqual(await catalog(), [edited, ...puzzles.slice(1)])
+  } finally {
+    await db.query(`SELECT pg_advisory_unlock_shared(${lock})`)
+    await owner.end()
+  }
+})
 
 test('Production initialization refuses to run the game as the migration owner', async t => {
   const { db } = await testDB(t)

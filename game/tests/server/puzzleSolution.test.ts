@@ -4,7 +4,7 @@ import { cards } from '../../catalog.ts'
 import { registry } from '../../registry.ts'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { puzzles } from '../../puzzles/index.ts'
-import { checkPuzzles } from '../../server/puzzleValidation.ts'
+import { checkPuzzle } from '../../server/puzzleValidation.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
 import { puzzleChoice } from '../../server/puzzleMoves.ts'
 
@@ -25,7 +25,7 @@ test('A solution identifies the intended copy independently of captions, button 
 test('Every demonstration plays legal moves to a win and only shows the solving seat', () => {
   assert.equal(new Set(puzzles.map(p => p.id)).size, puzzles.length)
   for (const p of puzzles) {
-    checkPuzzles([p])
+    checkPuzzle(p)
     const tape = puzzleSolution(p)
     assert.equal(tape.views[0].winner, undefined, p.id)
     assert.equal(tape.views.at(-1)?.winner, p.side, p.id)

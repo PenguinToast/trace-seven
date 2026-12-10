@@ -1,11 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import type { Brief } from '../../protocol.ts'
-import { puzzles } from '../../puzzles/index.ts'
+import { puzzles as published } from '../../puzzles/index.ts'
+import { puzzleListing } from '../../puzzles/listing.ts'
 import { puzzleGoalMessage } from '../../puzzles/messages.ts'
 import { language as localize } from '../../ui/i18n/translator.ts'
 import { allPuzzles, dayMs, dailyThree, matchingPuzzles, nextPuzzle, puzzleProgress, utcDay } from '../../ui/puzzleLibrary.ts'
 
+const puzzles = published.map(puzzleListing)
 const day = utcDay(Date.UTC(2026, 11, 4))
 const midnight = day * dayMs
 function game(puzzle: string, extra: Partial<Brief>): Brief {

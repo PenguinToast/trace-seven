@@ -21,7 +21,7 @@ import { ResultOffers } from './ResultOffers.tsx'
 import { CurrentResources } from './ChangeFeedback.tsx'
 import { Scorecard, ScoreHeader } from './Scorecard.tsx'
 import { debrief } from '../heistProgress.tsx'
-import type { Puzzle } from '../../puzzles/types.ts'
+import type { PuzzleListing } from '../../puzzles/listing.ts'
 import { puzzleFailure } from '../puzzleLibrary.ts'
 import { TableTalk } from './tableTalk.tsx'
 import { ShareReplay } from './ShareReplay.tsx'
@@ -56,7 +56,7 @@ export function MatchResult({
 }: {
   snap: Snapshot
   chapter?: Chapter
-  puzzle?: Puzzle
+  puzzle?: PuzzleListing
   continueStory?: () => void
   fromBriefing: boolean
   nav: Navigation

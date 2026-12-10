@@ -1,8 +1,7 @@
 import pg from 'pg'
 import { bugReportSchema, lobbyChatSchema, originalGameSchema, puzzleCatalogSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
-import { seedPuzzles } from './puzzleCatalog.ts'
 import { publicOrigin } from './network.ts'
-import { verifyRuntimeSchema } from './initialize.ts'
+import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
 
 // A standalone game takes the exclusive schema lock. Active game replicas
 // hold it in shared mode on their game connection.
@@ -74,7 +73,8 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
     if (!(await db.query(
       "SELECT 1 FROM pg_attribute WHERE attrelid='steps'::regclass AND attname='reported' AND NOT attisdropped",
     )).rowCount) await db.query(reportPathSchema)
-    if (!initialized) {
+    if (!(await db.query("SELECT to_regclass('puzzle_catalog') AS ready")).rows[0].ready) {
+      if (initialized) throw Error('Run server/initDatabase.ts as the database owner to install puzzle_catalog.')
       await db.query('BEGIN')
       await db.query(puzzleCatalogSchema)
       await seedPuzzles(db)

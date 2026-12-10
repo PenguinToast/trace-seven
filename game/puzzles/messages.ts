@@ -2,13 +2,13 @@ import { cards } from '../catalog.ts'
 import { clicks, counter, credits, tags } from '../engine/logMessages.ts'
 import { cardName, joinMessages, msg, named, serverName, type Message } from '../engine/messages.ts'
 import { serverLabel } from '../engine/state.ts'
-import { puzzleIntelFacts, type IntelFact, type ZoneRange } from './intel.ts'
+import type { IntelFact, ZoneRange } from './intel.ts'
 import type { Puzzle, PuzzleCounter } from './types.ts'
 
 const site = (id: string) => serverName(serverLabel(id))
 const copies = (card: Message, n: number) => n > 1 ? joinMessages([msg('{0}', n), card], ' × ') : card
 
-export function puzzleGoalMessage(p: Puzzle): Message {
+export function puzzleGoalMessage(p: Pick<Puzzle, 'side' | 'target'>): Message {
   const target = p.target
   switch (target.kind) {
     case 'points': return msg('Win on agenda points.')
@@ -66,7 +66,7 @@ const typeNames = {
 } as const
 
 type IntelRow = string | { label: Message; value: Message }
-function intelRow(f: IntelFact): IntelRow {
+export function puzzleIntelRow(f: IntelFact): IntelRow {
   if (f.kind === 'note') return f.text
   if (f.kind === 'mark') return { label: msg('Marked server'), value: site(f.server) }
   if (f.kind === 'resource') return {
@@ -100,5 +100,3 @@ function intelRow(f: IntelFact): IntelRow {
   }
   return { label, value: joinMessages(entries, ordered ? ' → ' : ', ') }
 }
-
-export const puzzleIntelRows = (p: Puzzle) => puzzleIntelFacts(p).map(intelRow)

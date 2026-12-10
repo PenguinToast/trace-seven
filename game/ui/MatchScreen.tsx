@@ -3,7 +3,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { canViewReplay, movePrefix, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
-import type { Puzzle } from '../puzzles/types.ts'
+import type { PuzzleListing } from '../puzzles/listing.ts'
 import type { Side } from '../types.ts'
 import { Glyph } from './icons.tsx'
 import { connectionWarning, Frame, PlayNavigation, type SessionFrame } from './Frame.tsx'
@@ -75,7 +75,7 @@ function sendMove(b: Brief, key: string, plan: BoardPlan = {}) {
 export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed }: {
   frame: SessionFrame
   snap: Snapshot
-  puzzles?: Puzzle[]
+  puzzles?: PuzzleListing[]
   reviewed: boolean
   markReviewed: () => void
 }) {

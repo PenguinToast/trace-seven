@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
-import type { Puzzle } from '../puzzles/types.ts'
+import type { PuzzleListing } from '../puzzles/listing.ts'
 import { rpc } from './client.ts'
 
 // The catalog is public and IDs are immutable. Share the request across
 // spotlight, library and table without downloading it for other game modes.
-let entries: Puzzle[] | undefined
-let pending: Promise<Puzzle[]> | undefined
+let entries: PuzzleListing[] | undefined
+let pending: Promise<PuzzleListing[]> | undefined
 function fetchCatalog() {
-  return pending ??= rpc<Puzzle[]>('puzzles').then(data => entries = data)
+  return pending ??= rpc<PuzzleListing[]>('puzzles').then(data => entries = data)
     .finally(() => { pending = undefined })
 }
 
@@ -17,7 +17,7 @@ export function usePuzzleCatalog(enabled: boolean, id?: string) {
   const [attempt, retry] = useState(0)
   useEffect(() => {
     if (!enabled) return
-    const has = (data: Puzzle[]) => data.length && (!id || data.some(p => p.id === id))
+    const has = (data: PuzzleListing[]) => data.length && (!id || data.some(p => p.id === id))
     fail(false)
     if (entries && has(entries)) {
       set(entries)
