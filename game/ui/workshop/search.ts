@@ -4,7 +4,6 @@ import type { Language } from '../i18n/translator.ts'
 import type { LocalizedCard } from '../i18n/cards.ts'
 import { normalize } from '../../searchText.ts'
 import { text } from '../symbols.ts'
-import { cardRole } from './cardRole.ts'
 
 export { normalize }
 
@@ -33,11 +32,8 @@ function indexCard(card: Card, language: SearchLanguage) {
   if (card.faction === 'haas_bioroid') fields.push('hb')
   if (card.unique) fields.push('unique')
   const rules = faces.map(face => normalize(text(face.text)))
-  const role = cardRole(card)
-  const hints = role ? [normalize(text(role))] : []
   if (typeof language !== 'function') {
     const { t } = language
-    if (role && language.locale !== 'en') hints.push(normalize(language.text(t(role))))
     fields.push(t(prettify(card.side)), t(factionName(card.faction)), t(prettify(card.set)),
       ...types.map(type => typeLabel(type, t)))
     if (card.unique) fields.push(t('Unique'))
@@ -48,7 +44,7 @@ function indexCard(card: Card, language: SearchLanguage) {
     titles,
     joined: titles.map(compact),
     fields: fields.map(normalize).flatMap(value => value.includes(' ') ? [value, compact(value)] : value),
-    rules, hints,
+    rules,
   }
 }
 
@@ -159,23 +155,19 @@ function ranked(query: string, candidates: readonly Card[], titlesOnly: boolean,
   const title = compact(phrase)
   const quoted = terms.some(t => t.quoted)
   function rank(card: Card) {
-    const { titles, joined, fields, rules, hints } = lookup(card, localize)
+    const { titles, joined, fields, rules } = lookup(card, localize)
     // Match M.I.C., Boi-tatá and similar titles even without separators.
     if (joined.includes(title)) return terms.length * 7
     if (!quoted && joined.some(t => t.startsWith(title))) return terms.length * 6
     let score = 0
-    let hint = false
     for (const term of terms) {
       if (wordStart(titles, term)) score += 5
       else if (!titlesOnly && fields.includes(term.words)) score += 4
       else if (!titlesOnly && wordStart(fields, term)) score += 3
       else if (!term.quoted && term.words.length >= 4 && joined.some(t => t.includes(compact(term.words)))) score += 2
       else if (!titlesOnly && abilityMatch(rules, term)) score++
-      else if (!titlesOnly && !term.quoted && abilityMatch(hints, term)) hint = true
       else return 0
     }
-    // Keep every result that needed an editorial hint below printed matches.
-    if (hint) return (score + 1) / (terms.length * 5)
     // Prefer a complete ability, then adjacent words over scattered ones.
     if (!titlesOnly && rules.includes(phrase)) return score + 0.75
     if (!titlesOnly && terms.length > 1 && wordStart(rules, { words: phrase, quoted: true })) return score + 0.5
