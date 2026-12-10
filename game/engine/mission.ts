@@ -1,4 +1,5 @@
 import * as L from './logMessages.ts'
+import { installsFaceup } from './pieces.ts'
 import type { MissionId, MissionSetup, MissionView, Side } from '../types.ts'
 import type { Game, Piece, Site } from './api.ts'
 import { goal, receiptRoute } from '../story/setup.ts'
@@ -30,9 +31,10 @@ export function prepare(g: Game, side: Side, setup: MissionSetup): number {
           p.server = site.id
           p.zone = 'installed'
           p.installed = 0
+          p.faceup = installsFaceup(p)
           if (slot === 'ice' && setup.corp?.readyIce === site.id &&
               (setup.corp.readyIceIndex === undefined || setup.corp.readyIceIndex === site.ice.length))
-            p.rezzed = p.faceup = true
+            p.rezzed = true
           site[slot].push(p)
         }
       }

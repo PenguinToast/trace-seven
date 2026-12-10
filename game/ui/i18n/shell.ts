@@ -733,6 +733,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Derezzed cards': [
+    'Cartes suspeses', 'Entladene Karten', 'Cartas suspendidas', 'Cartes désactivées',
+    'Carte smaterializzate', 'デレゾしたカード', '디레즈된 카드', 'Dezaktywowane karty',
+    'Cartas suspensas', 'Свёрнутые карты', '已关闭的牌', '已關閉的卡牌',
+  ],
+  'In Puzzles and Heist, cards that start rezzed now turn facedown when derezzed.': [
+    'A Reptes i Cop, les cartes que ja estan executades a l’inici ara es giren de cara avall quan se suspenen.',
+    'In Rätsel und Raubzug werden Karten, die zu Beginn geladen sind, beim Entladen jetzt verdeckt.',
+    'En Retos y Golpe, las cartas que ya están ejecutadas al inicio ahora se ponen boca abajo al suspenderlas.',
+    'Dans les modes Défis et Casse, les cartes déjà activées au départ sont désormais retournées face cachée quand elles sont désactivées.',
+    'Nelle modalità Sfide e Colpo, le carte già materializzate all’inizio vengono ora girate a faccia in giù quando vengono smaterializzate.',
+    'パズルと強奪で、開始時からレゾされているカードをデレゾすると裏向きになるようになりました。',
+    '퍼즐과 강탈에서 시작할 때 이미 레즈된 카드를 디레즈하면 이제 뒷면이 보입니다.',
+    'W trybach Zagadki i Napad karty aktywowane już na początku gry są teraz zakrywane po dezaktywacji.',
+    'Nos modos Desafios e Assalto, as cartas que já começam acionadas agora ficam viradas para baixo quando são suspensas.',
+    'В режимах «Задачи» и «Ограбление» карты, развёрнутые в начале игры, теперь переворачиваются рубашкой вверх при свёртывании.',
+    '在谜题和劫案中，开局时已激活的牌现在会在关闭时翻为面朝下。',
+    '在謎題和劫案中，開局時已啟動的卡牌現在會在關閉時翻為牌面朝下。',
+  ],
   'Unread highlights': [
     'Novetats pendents', 'Ungelesene Neuigkeiten', 'Novedades sin leer', 'Nouveautés non lues',
     'Novità da leggere', '未読の更新情報', '읽지 않은 소식', 'Nieprzeczytane nowości',

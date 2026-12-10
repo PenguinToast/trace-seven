@@ -155,6 +155,7 @@ export function sample(x: Context, info: Information, index: number) {
     for (const f of unknown) {
       const allowed = (id: string) => {
         const t = cards[id].type
+        if (registry[id]?.faceup) return false
         if (info.evidence.remote && f.counters?.advancement && t !== 'agenda' && !registry[id]?.advanceable) return false
         return t === 'upgrade' || (remote(s) && !occupied && (t === 'asset' || t === 'agenda'))
       }
@@ -241,6 +242,9 @@ export function branch(x: Context, w: World) {
     if (f.face) p.marks.face = f.face
     if (f.counters) Object.assign(p.counters, f.counters)
     if (f.facedown || !f.id) p.faceup = false
+    // Bangun can install an ordinary agenda faceup. A remembered hidden
+    // agenda also has an ID in the Runner's context, but stays facedown.
+    else if (p.zone === 'installed' && p.card.type === 'agenda') p.faceup = true
     if (heistCardIds.has(p.id)) systems.set(p.id, p)
   }
   function link(f: Face[], p: Piece[]) { f.forEach((q, i) => pair(q, p[i])) }

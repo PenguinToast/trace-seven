@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Derezzing starting cards · December 9, 2026
+
+On all 68 emulated Chromium and WebKit layouts, checked the derez target in Cold Call, the resulting card back and inspector, replay seeking and the public log. Checked starting ice and an upgrade at Heist IV from both seats. The Runner saw a card back after derez and the Corp could still inspect its card. The rezzed neighbor stayed visible.
+
+On desktop, checked that derez dismissed the open art preview in English and Traditional Chinese. Also rotated a 320×568 phone during access. Engine tests covered resuming a saved access choice and the Runner’s view throughout the puzzle solutions. Physical devices, screen readers and old saves in the browser were outside this check.
+
 ## Chinese card text and images · December 9, 2026
 
 Compared all 620 Simplified Chinese faces with the [community sources](TERMINOLOGY.md#chinese-card-text-and-printings). Added 130 missing fronts. Replaced 209 remastered Ashes and Gateway faces, four corrected Borealis fronts and one corrected Elevation front. Kept the other 276 images and all Traditional Chinese images. Compared illustrations against the English cards and reviewed the titles of the 344 imports. Rebuilt one reverse and the retained Midnight Sun images from their pinned sources. Checked the local server against the build for all 1,240 Chinese image URLs.

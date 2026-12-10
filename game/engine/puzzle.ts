@@ -1,7 +1,12 @@
 import * as L from './logMessages.ts'
+import { installsFaceup } from './pieces.ts'
 import type { Puzzle, Slot } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
 import type { Game, Piece } from './api.ts'
+
+const startSerial = (side: Side) => side === 'corp' ? 9 : 10
+// Starting cards were already in play on the solver's previous turn.
+export const puzzleInstallSerial = (side: Side) => startSerial(side) - 2
 
 // Reconstruct a position at an action window. Nothing here is being
 // installed or scored now, so setup must not fire those triggers.
@@ -15,7 +20,7 @@ export function placePuzzle(g: Game, p: Puzzle) {
   }
   g.active = p.side
   g.turn = 5
-  g.serial = p.side === 'corp' ? 9 : 10
+  g.serial = startSerial(p.side)
   Object.assign(g.flags, p.flags)
   for (const side of ['corp', 'runner'] as const) {
     const seat = p[side]
@@ -35,9 +40,9 @@ export function placePuzzle(g: Game, p: Puzzle) {
     const { id, rezzed, counters } = typeof slot === 'string' ? { id: slot } : slot
     const f = take(side, id)
     f.zone = 'installed'
-    f.installed = g.serial - 2
+    f.installed = puzzleInstallSerial(p.side)
     f.rezzed = side === 'corp' && (rezzed ?? f.card.type === 'ice')
-    f.faceup = side === 'runner' || f.rezzed
+    f.faceup = installsFaceup(f)
     f.server = server
     Object.assign(f.counters, counters)
     return f

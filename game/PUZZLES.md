@@ -56,6 +56,8 @@ Add a `Puzzle` to a [registered set](puzzles/index.ts). See the [Runner](puzzles
 
 Specify the cards remaining in each zone. Both decks are ordered from the top. Ice is listed from innermost to outermost and defaults to rezzed. Corp root cards default to unrezzed. Specify starting counters explicitly. These are reduced inventories, so constructed deck size and ban lists do not apply. The server accepts only a published puzzle ID from the client.
 
+Starting a card rezzed reveals it to the Runner until it is derezzed. Keep the independent `faceup` flag for cards whose rules require it. The [solution checks](tests/server/puzzleSolution.test.ts) inspect the Runner’s view at every step for unrezzed ice, assets and upgrades that should be hidden.
+
 [Placement and goals](engine/puzzle.ts) use the ordinary match engine after setup. Starting cards do not trigger install or score effects. The turn has already begun, including the Corp's mandatory draw. Steal and score targets count new events, optionally filtered by card or server. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. Ending the turn or winning a different way misses the goal.
 
 Design around an interaction where order, costs or optional effects matter. Give players enough information to plan without guessing hidden cards. Write two hints, a sequence of solution steps and a short explanation for the solved board. Test the published line using [the puzzle test driver](tests/puzzles/play.ts), which selects legal decisions and lets Architect respond. Exercise plausible mistakes and alternative lines where they distinguish the goal.

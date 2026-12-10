@@ -8,7 +8,9 @@ import { eSub, grantSub } from '../../engine/cards/shared/ice.ts'
 import { answerQuestion } from '../../engine/effects.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
-import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
+import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
+import { puzzleDecks } from '../../puzzles/setup.ts'
 import type { Match } from '../../server/model.ts'
 import { registry } from '../../engine/api.ts'
 import { deal, restorePosition, restoreGame } from '../../server/recording.ts'
@@ -131,6 +133,33 @@ function act(game: Game, command: string) {
   assert.ok(action, command + ' / ' + actions.map(a => a.label))
   game.apply(side, action.key)
 }
+
+test('resuming an older puzzle hides a derezzed upgrade in an open access choice', () => {
+  const puzzle = 'cold-call'
+  const { corp, runner } = puzzleDecks(findPuzzle(puzzle)!)
+  const match = { ...table, puzzle, seats: {
+    corp: { ...table.seats.corp, deck: corp }, runner: { ...table.seats.runner, deck: runner },
+  } }
+  const game = deal(match)
+  const upgrade = game.installed('corp').find(p => p.id === 'manegarm_skunkworks')!
+  upgrade.faceup = true
+  upgrade.rezzed = false
+  for (const command of ['run', 'continue', 'continue']) act(game, command)
+  const frame = game.frame(false)
+  const old = frame.runner.actions.find(a => a.id === upgrade.id)!
+  assert.equal(old.pickPurpose, 'access')
+  const { bytes } = archiveStep({ frame, menu: game.menu(), build: match.version }, { kind: 'opening' }, 0, undefined, game)
+  const { game: resumed, base } = restoreGame(match, [{ rev: 0, parent: -1, side: 'runner', frame: bytes }])
+  verifyPosition(base, readStored(bytes))
+  assert.deepEqual(base.boards.runner.servers, frame.runner.servers)
+  const view = resumed.project('runner')
+  assert.equal(view.servers.flatMap(s => s.root).find(p => p.uid === upgrade.uid)!.id, undefined)
+  const slot = view.actions.find(a => a.card === upgrade.uid)!
+  assert.equal(slot.id, undefined)
+  assert.throws(() => resumed.apply('runner', old.key), /stale/)
+  resumed.apply('runner', slot.key)
+  assert.equal(resumed.project('runner').focus?.id, upgrade.id)
+})
 
 test('Ob and Buffer Drive resume on either side of turn-start damage without repeating it', () => {
   const identity = 'ob_superheavy_logistics_extract_export_excel'

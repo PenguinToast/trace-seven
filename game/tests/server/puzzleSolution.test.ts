@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { cards } from '../../catalog.ts'
+import { registry } from '../../registry.ts'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
@@ -21,6 +23,12 @@ test('Every demonstration plays legal moves to a win and only shows the solving 
     }
     for (const [i, v] of tape.views.entries()) {
       assert.equal(v.side, p.side)
+      if (p.side === 'runner') for (const server of v.servers) {
+        for (const f of [...server.ice, ...server.root]) {
+          if (f.id && !f.rezzed && !f.facedown && cards[f.id].type !== 'agenda')
+            assert.ok(registry[f.id].faceup, p.id + ' shows an unrezzed ' + f.id + ' at step ' + i)
+        }
+      }
       if (v.decision && v.decision !== p.side && !v.winner) {
         assert.equal(tape.decisions[i + 1], v.decision + ' decision')
         assert.deepEqual(v.actions, [])

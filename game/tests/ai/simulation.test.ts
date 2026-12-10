@@ -8,6 +8,7 @@ import { planHeist, type Heist } from '../../heist/model.ts'
 import { heistCardIds } from '../../heist/physical.ts'
 import { heistDeal, report } from '../../heist/setup.ts'
 import { divisions, factionKeys, lineups, type CorpKey, type Division } from '../../heist/plans.ts'
+import { exercise } from '../rulings/corpRulingsHelpers.ts'
 
 function firstAction(corp: CorpKey, security: 1 | 4, signature = 'jeitinho', division?: Division) {
   const seed = 'simulation-test/' + corp + '/' + security
@@ -35,6 +36,22 @@ test('Public identity and both reports narrow a simulation to the scouted deck, 
     const world = sample(x, info, 0)!
     assert.deepEqual(Object.fromEntries(Object.entries(world.corp.cards).filter(([id]) => !heistCardIds.has(id))), deck)
     assert.equal(branch(x, world)!.synthetic.corp.identity.id, divisions[division].identity)
+  }
+})
+
+test('Bangun simulations distinguish faceup agendas from facedown ones the Runner remembers', () => {
+  const { g, m } = firstAction('weyland', 1, 'jeitinho', 'bangun')
+  const [shown, hidden] = g.corp.deck.filter(p => p.card.type === 'agenda')
+  for (const p of [shown, hidden])
+    exercise(g.install(p, 'new', Infinity), d => d.options.findIndex(o => o.answer === (p === shown)))
+  m.knownRoots = { [hidden.uid]: hidden.id }
+  const x = observeDecision(g.project('runner'), 2, m)
+  const { g: copy, synthetic } = branch(x, sample(x, information(x)!, 0)!)!
+  for (const p of [shown, hidden]) {
+    const agenda = copy.servers.find(s => s.id === p.server)!.root[0]
+    assert.equal(agenda.id, p.id)
+    assert.equal(agenda.faceup, p === shown)
+    assert.equal(synthetic.servers.find(s => s.id === p.server)!.root[0].id, p === shown ? p.id : undefined)
   }
 })
 

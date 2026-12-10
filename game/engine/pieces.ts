@@ -10,6 +10,11 @@ export const def = (p: Piece): Definition => {
   if (p.marks.suppressHost > 0) return { subs: d.printedSubs ?? d.subs }
   return d
 }
+
+// Rez already makes a Corp card visible. Only an independent reason to
+// show its face should survive a derez, including on a prebuilt board.
+export const installsFaceup = (p: Piece) => p.owner === 'runner' || !!def(p).faceup
+
 // An inactive native ability (e.g. below Threat 4) never triggers. Its
 // existence must agree across Smart stops, ordering and interrupts.
 export function encounterAbility(g: Game, ice: Piece) {
