@@ -65,7 +65,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
 }
 
 function sendMove(b: Brief, key: string, plan: BoardPlan = {}) {
-  if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0 })
+  if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0, restart: true })
   const prefix = plan.orderKeys ? movePrefix.order : plan.pickKeys ? movePrefix.pick : plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break
     : plan.gripBreak ? movePrefix.gripBreak : plan.passOnApproach ? movePrefix.approach : plan.keepTurnPass ? movePrefix.keepTurn
     : plan.runServer ? movePrefix.run : plan.iceHost || plan.rigHost ? movePrefix.host : ''

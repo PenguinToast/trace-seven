@@ -42,7 +42,7 @@ export type MatchStore = ReturnType<typeof matchStore>
 
 export type MatchOptions = Partial<Pick<Match,
   'room' | 'openDecklists' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' |
-  'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'heist' | 'heistSeed' | 'setup' | 'at'
+  'level' | 'chapter' | 'campaign' | 'runId' | 'storyFlags' | 'mission' | 'fullGame' | 'seed' | 'lesson' | 'puzzle' | 'puzzlePlan' | 'heist' | 'heistSeed' | 'setup' | 'at'
 >>
 
 // Each process serializes work on its own connection. Row locks serialize

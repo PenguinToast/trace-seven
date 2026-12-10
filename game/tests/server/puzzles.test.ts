@@ -4,7 +4,7 @@ import { puzzleChoice } from '../../server/puzzleMoves.ts'
 import type { PuzzleListing } from '../../puzzles/listing.ts'
 import type { PublishedPuzzle } from '../../puzzles/types.ts'
 import { getPuzzle, importPuzzle } from '../../server/puzzleCatalog.ts'
-import { localServer, session } from './testServer.ts'
+import { localServer, session, type Peer } from './testServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { sweepReplays } from '../../server/replayRetention.ts'
 import { playbackVersion } from '../../protocol.ts'
@@ -125,28 +125,34 @@ test('Puzzle undo returns to the last player decision even across a bot rez or d
   assert.deepEqual((await game.watch(player)).view, opening.view)
 })
 
-test('A three-turn goal keeps its count and deadline across opponent turns, recovery and rewind', async t => {
-  const { db, peer, restart } = await localServer(t)
-  let player = await peer('a')
-  const p = (await getPuzzle(db, 'demolition-contract'))!
-  const game = session(await player.send('solo', { puzzle: p.id }))
+function solver(game: ReturnType<typeof session>, player: () => Peer) {
   async function ready() {
     for (let i = 0; i < 200; i++) {
-      const snap = await game.watch(player)
+      const snap = await game.watch(player())
       assert.equal(snap.botError, undefined)
+      assert.ok(!('puzzlePlan' in snap.brief))
       if (snap.view.actions.length || snap.view.winner) return snap
       await new Promise(resolve => setTimeout(resolve, 25))
     }
     throw Error('Architect did not finish its turn')
   }
-  async function play(moves: typeof p.moves) {
+  async function play(moves: PublishedPuzzle['moves']) {
     for (const step of moves) {
       const snap = await ready()
       const { action } = puzzleChoice(snap.view, step, 'Solver')
-      await player.send('move', { ...game.stamp(snap), key: action.key })
+      await player().send('move', { ...game.stamp(snap), key: action.key })
     }
     return ready()
   }
+  return { ready, play }
+}
+
+test('A three-turn goal keeps its count and deadline across opponent turns, recovery and rewind', async t => {
+  const { db, peer, restart } = await localServer(t)
+  let player = await peer('a')
+  const p = (await getPuzzle(db, 'demolition-contract'))!
+  const game = session(await player.send('solo', { puzzle: p.id }))
+  const { ready, play } = solver(game, () => player)
   const last = p.moves.map(m => m.kind).lastIndexOf('end-turn') + 1
   const finalTurn = await play(p.moves.slice(0, last))
   assert.equal(finalTurn.view.puzzleCount, 2)
@@ -161,6 +167,49 @@ test('A three-turn goal keeps its count and deadline across opponent turns, reco
   const solved = await play(p.moves.slice(last))
   assert.equal(solved.view.puzzleCount, 4)
   assert.ok(solved.brief.solved)
+})
+
+test('Architect keeps its hidden plan through recovery and rewind, switching only on Restart', async t => {
+  const { db, peer, restart } = await localServer(t)
+  let player = await peer('a')
+  const p = (await getPuzzle(db, 'branch-office'))!
+  const alternate = p.alternatives![0]
+  const imported = { ...p, id: 'other-office' }
+  const extra = { ...alternate, replies: alternate.replies!.map(r => ({
+    ...r, comment: 'private', move: { ...r.move, caption: 'private' },
+  })) }
+  await importPuzzle(db, { ...imported, alternatives: [extra] })
+  assert.deepEqual(await getPuzzle(db, imported.id), imported)
+  const listing: PuzzleListing = (await player.send('puzzles')).find((v: PuzzleListing) => v.id === imported.id)
+  assert.equal(listing.plans, 2)
+  for (const key of ['moves', 'replies', 'alternatives']) assert.ok(!(key in listing))
+  const match = await player.send('solo', { puzzle: imported.id })
+  const game = session(match)
+  const { ready, play } = solver(game, () => player)
+  const opening = p.moves.slice(0, p.moves.findIndex(m => m.kind === 'end-turn') + 1)
+  assert.deepEqual(alternate.moves.slice(0, opening.length), opening)
+  const first = await play(opening)
+  await restart()
+  player = await peer('a')
+  assert.deepEqual((await ready()).view, first.view)
+  await player.send('rewind', { ...game.stamp(first), to: 0 })
+  const challenges = []
+  for (let i = 0; i < 2; i++) {
+    const position = await play(opening)
+    if (!i) assert.deepEqual(position.view, first.view)
+    const lockdown = position.view.corp.other[0].id
+    challenges.push(lockdown)
+    const demo = await player.send('puzzleSolution', { match })
+    assert.ok(demo.views.some((v: typeof position.view) => v.corp.other[0]?.id === lockdown))
+    const line = lockdown === 'napd_cordon' ? p : alternate
+    const won = await play(line.moves.slice(opening.length))
+    assert.equal(won.brief.winner, 'runner')
+    if (!i) {
+      await player.send('rewind', { ...game.stamp(won), to: 0, restart: true })
+      assert.ok((await ready()).brief.solved)
+    }
+  }
+  assert.deepEqual(challenges.sort(), ['napd_cordon', 'next_activation_command'])
 })
 
 test('An imported position is playable without a build, retains its ID, and round-trips with its demonstration', async t => {

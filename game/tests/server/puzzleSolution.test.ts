@@ -24,9 +24,9 @@ test('A solution identifies the intended copy independently of captions, button 
 
 test('Every demonstration plays legal moves to a win and only shows the solving seat', () => {
   assert.equal(new Set(puzzles.map(p => p.id)).size, puzzles.length)
-  for (const p of puzzles) {
-    checkPuzzle(p)
-    const tape = puzzleSolution(p)
+  for (const puzzle of puzzles) checkPuzzle(puzzle)
+  for (const p of puzzles) for (let line = 0; line <= (p.alternatives?.length ?? 0); line++) {
+    const tape = puzzleSolution(p, line)
     assert.equal(tape.views[0].winner, undefined, p.id)
     assert.equal(tape.views.at(-1)?.winner, p.side, p.id)
     assert.equal(tape.decisions.length, tape.views.length)
@@ -59,4 +59,17 @@ test('Every demonstration plays legal moves to a win and only shows the solving 
       }
     }
   }
+})
+
+test('Every opponent plan needs distinct, playable replies and a winning continuation', () => {
+  const p = puzzles.find(p => p.id === 'match-point')!
+  const line = p.alternatives![0]
+  const [first, second] = line.replies!
+  const validate = (replies: unknown[], moves = line.moves) => checkPuzzle({ ...p, alternatives: [{ replies, moves }] })
+  assert.throws(() => validate([first, first]), /duplicate action window/)
+  assert.throws(() => validate([...p.replies!].reverse()), /duplicate opponent plan/)
+  assert.throws(() => validate([{ ...first, move: p.moves[0] }]), /Expected a decision by runner/)
+  assert.throws(() => validate([first, { ...second, move: { ...second.move, server: 'remote9' } }]), /reply 2 · Unknown move/)
+  assert.throws(() => validate([first, second, { ...first, clicks: 6 }]), /Unplayed reply/)
+  assert.throws(() => validate([first, second], p.moves), /Invalid solution|Unknown move/)
 })

@@ -1,7 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findPuzzle } from '../../puzzles/index.ts'
+import { puzzleChoice } from '../../server/puzzleMoves.ts'
 import { decline, move, start, yes } from './play.ts'
+
+test('After Hours punishes an exposed agenda and a missed rez', () => {
+  const p = findPuzzle('after-hours')!
+  for (const server of ['new', 'remote1']) {
+    const g = start(p)
+    for (const step of p.moves) {
+      if (step.kind === 'install') break
+      const { action } = puzzleChoice(g.project('corp'), step, p.id)
+      move(g, a => a.key === action.key)
+    }
+    move(g, a => a.server === server)
+    while (g.active === 'runner' && !g.winner) move(g, 'continue')
+    assert.deepEqual(g.runner.scored.map(f => f.id), ['vulnerability_audit'])
+  }
+})
 
 test('Demolition Contract can end in a Corp win before the Runner gets a second turn', () => {
   const g = start(findPuzzle('demolition-contract')!)

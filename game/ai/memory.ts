@@ -16,6 +16,8 @@ import { observeCards, rememberCards, type RevealedCards } from './revealed.ts'
 // belong to Context. Only facts available to this seat belong here.
 export type Difficulty = 'easy' | 'medium' | 'hard'
 export interface Memory {
+  // Authored opponent actions already tried on this puzzle timeline.
+  puzzleReplies?: number[]
   seen?: Record<string, number>
   shown?: Observations
   // For ablations in offline self-play only.

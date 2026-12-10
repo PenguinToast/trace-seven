@@ -8,17 +8,18 @@ import type { PublishedPuzzle } from '../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { version } from '../version.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
-import { puzzleChoice } from './puzzleMoves.ts'
+import { puzzleChoice, puzzleLine, puzzleReply } from './puzzleMoves.ts'
 
 // An edited demonstration must invalidate the old tape. Bound the cache
 // independently of the size of the catalog, and never cache player attempts.
 const demonstrations = new Map<string, Tape>()
 
-export function puzzleSolution(p: PublishedPuzzle): Tape {
-  const key = JSON.stringify(p)
+export function puzzleSolution(p: PublishedPuzzle, line = 0): Tape {
+  const key = JSON.stringify([line, p])
   const saved = demonstrations.get(key)
   if (saved) return saved
-  const { id, moves } = p
+  const id = line ? p.id + ' · line ' + (line + 1) : p.id
+  const { moves, replies } = puzzleLine(p, line)
   const { corp, runner } = puzzleDecks(p)
   const game = new Match(puzzleSeed(p), corp, runner, undefined, p)
   if (game.winner) throw Error(id + ' starts with the game already over')
@@ -41,11 +42,13 @@ export function puzzleSolution(p: PublishedPuzzle): Tape {
       if (views.length > moves.length + 100) throw Error('Opponent stalled in ' + id)
       facts.push({ kind: 'private', actor: side })
       decisionMessages.push(msg(side === 'corp' ? 'corp decision' : 'runner decision'))
-      game.apply(side, choose(game.project(side), 'hard', memory, undefined, false))
+      const v = game.project(side)
+      game.apply(side, puzzleReply(v, replies, memory, id) ?? choose(v, 'hard', memory, undefined, false))
     }
     views.push(seat())
   }
   if (game.winner !== p.side || index !== moves.length) throw Error('Invalid solution for ' + id)
+  if ((memory.puzzleReplies?.length ?? 0) !== (replies?.length ?? 0)) throw Error('Unplayed reply in ' + id)
   const tape: Tape = { formatVersion: replayFormatVersion, version, perspective: p.side, branch: 0, views, moves: facts, decisions: decisionMessages.map(english), decisionMessages }
   if (demonstrations.size >= 24) demonstrations.delete(demonstrations.keys().next().value!)
   demonstrations.set(key, tape)

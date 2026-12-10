@@ -309,6 +309,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const turn = puzzleTurn(view, p.side)
   const last = turn === turns
   const deadline = t('Meet the goal by the end of your last turn. Architect plays between your turns.')
+  const plans = p.plans && t('Architect has {n} plans. Restart to face the next one.', { n: p.plans })
   const goal = <strong>
     {turns > 1 && !b.winner && <span className="puzzleTurns" data-last={last || undefined} title={deadline} aria-live="polite">
       {view.active !== p.side ? t('Opponent’s turn') :
@@ -337,6 +338,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
       {b.winner && !won && condition && condition !== 'turnEnded' && condition !== 'flatline' && condition !== 'concession' &&
         <p>{condition !== 'wrongGoal' && t(b.winner === 'corp' ? 'Corp wins' : 'Runner wins') + ' · '}{language.translate(winMessage(condition))}</p>}
       {goal}
+      {plans && <p>{plans}</p>}
       {daily?.previous ? <p>{t('Restart to solve it again for today’s three. Your library credit stays.')}</p>
         : won ? <p>{mention(p.insight)}</p> : !b.winner && intel && <p className="puzzleIntel">{intel}</p>}
       <div className="puzzleActions">
@@ -366,6 +368,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
             <h2>{t(p.title)}</h2>
             {goal}
             {turns > 1 && <p>{deadline}</p>}
+            {plans && <p>{plans}</p>}
             {intel && <p>{intel}</p>}
             <div ref={notes} aria-live="polite">
               {won ? <section><p>{mention(p.insight)}</p></section> : p.hints.slice(0, revealed).map((h, i) => (
