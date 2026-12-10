@@ -2,7 +2,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, type CSSProperties } from 'react'
 import { Glyph } from '../icons.tsx'
 import { BoardCard } from './BoardCard.tsx'
-import { handEdges } from './focus.ts'
+import { handEdges, reframeBoard } from './focus.ts'
 import { observeLayout } from './observeLayout.ts'
 import type { BoardControls } from './useTableControls.ts'
 
@@ -20,7 +20,13 @@ export function Hand({ controls }: { controls: BoardControls }) {
       el.toggleAttribute('data-more-left', left)
       el.toggleAttribute('data-more-right', right)
     }
-    const stop = observeLayout(edges, el, spread)
+    let width = el.clientWidth
+    const stop = observeLayout(() => {
+      // Safe area insets can change after the window's rotation event.
+      if (width !== el.clientWidth && el.querySelector('[data-hand-choice]')) reframeBoard()
+      width = el.clientWidth
+      edges()
+    }, el, spread)
     el.addEventListener('scroll', edges)
     return () => {
       stop()

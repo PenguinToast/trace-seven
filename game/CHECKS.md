@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Bringing grip and HQ choices into view · December 9, 2026
+
+On all 68 emulated layouts, checked Sebastião on receiving the tag and on reopening the pending offer. Installed or declined, including with a 17-card grip. Checked Audrey’s required payment through the tiles and **View board**. In HQ, put 22 ineligible cards before A Teia’s replacement and the ice offered by Key Performance Indicators. Checked the visible tap area before scrolling, then completed the replacement or chose a server. Checked rotation, delayed safe-area changes and keeping an eligible card already visible at the far end of the hand.
+
+Manual scrolling interrupted the automatic pan. Keyboard selection, reduced motion, nine guided lessons, the browser choice sequences and all 333 UI tests passed. On desktop WebKit, hovering a card can cover its neighbor until the pointer moves away. The 13 languages were distributed across layouts. Physical devices, screen readers and live multiplayer were outside this check.
+
 ## Card portraits and action badges · December 9, 2026
 
 On the 68 layouts above, opened and dismissed the illustrated card picker, inspected its source, returned to the grip or HQ and made the same choice from the board. Repeated the payment and install checks in all 13 languages at 320×568 and 568×320. A required payment with one eligible card still reopened without paying. An immediate install spent the quoted credit. Replacement review spent nothing until confirmation. Also checked ordered payments, hidden targets, searches, R&D ordering, receipts and reduced motion.
