@@ -45,6 +45,8 @@ On all 68 emulated layouts in Chromium and WebKit, inspected Cold Call after der
 
 A second pass on all 68 layouts checked that a rewind cleared the inspector, a deferred right-click and any open preview of a newly unknown card. Checked the badge beside a hosted card and counters on stacked ice. After reducing the badge padding on overlapping cards, repeated the English and Traditional Chinese walkthrough in Chromium at 1528×794, 320×568 and 568×320. WebKit holds used simulated pointer events. Physical devices, screen readers and live multiplayer were outside this check.
 
+Repeated the Runner and Corp interactions in Korean on all 68 layouts. Checked **확인됨** and **이전에 확인함 · 레즈되지 않음** on the Runner’s board and in the access picker. Checked **뒷면 · 레즈되지 않음** on Corp ice and upgrades and **레즈되지 않음** while inspecting and changing selections in the install picker. WebKit holds used simulated touch events.
+
 ## Derezzing starting cards · December 9, 2026
 
 On all 68 emulated Chromium and WebKit layouts, checked the derez target in Cold Call, the resulting card back and inspector, replay seeking and the public log. Checked starting ice and an upgrade at Heist IV from both seats. The Runner saw a card back after derez and the Corp could still inspect its card. The rezzed neighbor stayed visible.
