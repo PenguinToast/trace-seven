@@ -269,13 +269,14 @@ export async function handleCommand(
 
   switch (op) {
     case 'puzzles': {
-      // Tabs opened before structured intel expect two strings. The answer
-      // sequence remains server-side in both formats.
       const catalog = await listPuzzles(context.db)
-      return { value: catalog.map(({ moves, ...entry }) => p.formatVersion === puzzleFormatVersion ? entry : {
-        ...entry,
-        goal: entry.goal ?? english(puzzleGoalMessage(entry)),
-        intel: puzzleIntelMessages(entry).map(english).join(' · '),
+      return { value: catalog.map(({ moves, ...entry }) => {
+        if (p.formatVersion === puzzleFormatVersion) return entry
+        // Older tabs need a written step to unlock the hints. Use the
+        // author's explanation, leaving the published puzzle unchanged.
+        const previous = { ...entry, solution: [entry.insight] }
+        if (p.formatVersion === 2) return previous
+        return { ...previous, goal: english(puzzleGoalMessage(entry)), intel: puzzleIntelMessages(entry).map(english).join(' · ') }
       }) }
     }
     case 'adminDirectory':

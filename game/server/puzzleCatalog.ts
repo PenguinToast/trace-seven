@@ -3,21 +3,27 @@ import type { Client } from 'pg'
 import { puzzles } from '../puzzles/index.ts'
 import type { PublishedPuzzle } from '../puzzles/types.ts'
 
+// Old imports remain untouched in PostgreSQL. Read and export only the
+// current fields, and compare imports independently of retired written steps.
+function definition({ solution, ...p }: PublishedPuzzle & { solution?: unknown }): PublishedPuzzle {
+  return p
+}
+
 // Read each request from the shared catalog so an import becomes available
 // on every replica. JSON keeps the authored order, including counter keys.
 export async function listPuzzles(db: Client): Promise<PublishedPuzzle[]> {
   const { rows } = await db.query('SELECT definition FROM puzzle_catalog ORDER BY ordinal')
-  return rows.map(r => r.definition as PublishedPuzzle).sort((a, b) => a.difficulty - b.difficulty)
+  return rows.map(r => definition(r.definition)).sort((a, b) => a.difficulty - b.difficulty)
 }
 
 export async function getPuzzle(db: Client, id: string): Promise<PublishedPuzzle | undefined> {
   const { rows } = await db.query('SELECT definition FROM puzzle_catalog WHERE id=$1', [id])
-  return rows[0]?.definition
+  return rows[0] && definition(rows[0].definition)
 }
 
 // Only the release owner may revise bundled editorial fields and playback
 // captions. Attempts and solves refer to a permanent position and objective.
-function position({ title, difficulty, art, goal, intel, hints, insight, solution, moves, ...board }: PublishedPuzzle) {
+function position({ title, difficulty, art, goal, intel, hints, insight, moves, ...board }: PublishedPuzzle) {
   return board
 }
 
@@ -33,12 +39,16 @@ async function publish(db: Client, entries: PublishedPuzzle[], bundled: boolean)
   const additions: PublishedPuzzle[] = []
   for (const p of entries) {
     const row = existing.get(p.id)
-    if (!row) additions.push(p)
-    else if (!isDeepStrictEqual(p, row.definition)) {
-      if (!bundled || !row.bundled || !isDeepStrictEqual(position(p), position(row.definition)))
-        throw Error('Already published a different puzzle as ' + p.id + '. Use a new ID.')
-      await db.query('UPDATE puzzle_catalog SET definition=$2 WHERE id=$1', [p.id, JSON.stringify(p)])
+    if (!row) {
+      additions.push(p)
+      continue
     }
+    const previous = definition(row.definition)
+    const revise = bundled && row.bundled
+    if (isDeepStrictEqual(p, revise ? row.definition : previous)) continue
+    if (!revise || !isDeepStrictEqual(position(p), position(previous)))
+      throw Error('Already published a different puzzle as ' + p.id + '. Use a new ID.')
+    await db.query('UPDATE puzzle_catalog SET definition=$2 WHERE id=$1', [p.id, JSON.stringify(p)])
   }
   if (additions.length) await db.query(`
     INSERT INTO puzzle_catalog (id, bundled, definition)

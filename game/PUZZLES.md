@@ -39,7 +39,7 @@ Meet the goal by the end of your final turn. The opening turn counts as your fir
 There is no clock. Use the same board controls, breaker shortcuts, paid abilities and timing settings as in a regular match. You can still score or use an eligible paid ability after spending your last click. For a partial break, select the numbered subroutines and choose a source at the quoted price. To activate a breaker manually, inspect it with ⓘ or Shift-click.
 
 - **Step back** takes back your last decision and any opponent response. **Rewind** lets you choose an earlier decision while the puzzle is in play.
-- **Hints** offers two clues, then one solution step at a time. **Reveal solution** shows the whole line. Closing the dialog keeps your place while you play.
+- **Hints** reveals two clues, one at a time. Closing the dialog keeps your place while you play. After you solve the puzzle, **Solution** explains why the winning line works.
 - **Watch solution** plays a winning line from the opening position on a separate board. Pause, change speed, step forward or back, scrub, or open the move list. **Back to puzzle** returns to your own attempt. Help is free. Watching a solution never awards a solve.
 - **Restart** restores the starting board, including the card order and credits. You can restart or step back even after solving or missing the goal.
 - **Review moves** replays the line you actually played. **Next puzzle** opens another unsolved position matching your library filters. Return to **All puzzles** to change the selection.
@@ -96,7 +96,8 @@ Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expan
 - Use card IDs for the inventory and artwork. List decks from the top and ice from innermost to outermost. Ice defaults to rezzed, root cards to unrezzed. Give cards their starting counters explicitly. Starting cards do not trigger install or score effects. Inventories need no constructed deck size or ban list.
 - `clicks` sets the solver's remaining clicks. `turns` allows 1 to 5 solver turns, including this one, and defaults to 1. The opener is already in the action phase, after any mandatory draw. Leave enough cards for subsequent draws and let Architect play intervening turns.
 - [Targets](engine/puzzle.ts) count new scores or steals, optionally by card and server, or opposing installed cards trashed by the solver. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. A different win or the end of the last allowed turn misses the goal.
-- Supply two `hints`, a readable `solution` and an `insight` for the solved board. The separate `moves` array uses exact English decision captions for the solving seat only. A pair such as `["Score Regulatory Capture", 2]` picks the second identical option. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
+- Record a winning line in `moves` using exact English decision captions for the solving seat only. A pair such as `["Score Regulatory Capture", 2]` picks the second identical option. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
+- Supply two `hints` and an `insight` explaining why the line works. Players see the insight after solving.
 - Exercise plausible mistakes and alternative solutions with the [test driver](tests/puzzles/play.ts). The [packaged solution checks](tests/server/puzzleSolution.test.ts) verify every bundled line and the visibility of unrezzed Corp cards. Rerun after changing decision labels or AI behavior.
 
 ## Goals and starting intel
@@ -126,9 +127,9 @@ Use `intel` to choose which facts to show under **Starting position**. Values co
 
 Omit `intel` if there's nothing to disclose. Check the range carefully before sharing a position. A bare `{"zone":"rd"}` reveals the entire deck in order. The full setup is also in the JSON export and browser catalog.
 
-Standard goals and facts work across all game languages. Add a plain string among the facts for a special rule or a clue about an earlier turn. Custom notes, titles, hints, insights and written solution steps stay in the author's language unless the language pack contains a translation. The bundled puzzles include those translations. **Watch solution** uses the game's translated decisions even when the author's walkthrough is untranslated.
+Standard goals, facts and the moves in **Watch solution** work across all game languages. Add a plain string among the facts for a special rule or a clue about an earlier turn. Custom notes, titles, hints and insights stay in the author's language unless the language pack contains a translation. The bundled puzzles include those translations.
 
-Older exports with a string `intel` or an explicit `goal` still work. Remove the old `goal` when adapting one to use the generated wording.
+Older exports with a string `intel` or an explicit `goal` still work. Remove the old `goal` when adapting one to use the generated wording. Import ignores the old written `solution` field. The winning line in `moves` is required. Keep your original file if you want to save the prose, since new exports omit it.
 
 ## Catalog and saves
 

@@ -377,16 +377,13 @@
   .desk:has(.breakPicker) .compactIntel { display: inline; }
   .desk:has(.breakPicker) .puzzleActions button { gap: 0; display: block; }
 }
-.puzzleNotes ol { padding-left: 1.5em; margin: 6px 0 0; color: #dbebef; font: 1.05rem/1.46 bar; }
-.puzzleNotes li::marker { color: var(--c); font-family: cond; }
-.puzzleNotes li + li { padding-top: 9px; }
 .puzzleDesk[data-solved] { border-color: var(--c); }
 .puzzleResult h2 .glyph { animation: puzzleCheck .42s ease-out; vertical-align: -.09em; }
 .puzzleDesk[data-solved] .puzzleResult h2 .glyph path { stroke-dasharray: 26; animation: puzzleDraw .36s ease-out; }
 @keyframes puzzleDraw { from { stroke-dashoffset: 26; } }
 .puzzleNotes h2, .puzzleNotes p { margin: 0; }
 .puzzleNotes > small { padding-right: 28px; }
-.puzzleNotes section, .puzzleNotes li { animation: puzzleReveal .26s ease-out; }
+.puzzleNotes section { animation: puzzleReveal .26s ease-out; }
 @keyframes puzzleReveal { from { opacity: .48; transform: translateY(5px); } }
 .puzzleWatch button:first-child { color: var(--c); }
 .puzzleWatch svg { vertical-align: -.1em; }

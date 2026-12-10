@@ -13,10 +13,6 @@
       "Install Botulus before ending your turn."
     ],
     "insight": "Botulus gets a counter on installation and another when your next turn begins.",
-    "solution": [
-      "Install Botulus on Kessleroid.",
-      "Next turn, gain 3 credits and run Server 1. Spend both counters to break Kessleroid, then pay 5 credits to steal Bellona."
-    ],
     "target": {
       "kind": "steal",
       "card": "bellona",
@@ -88,11 +84,6 @@
       "Trash something every turn. Leave both Palisades until you can play Sure Gamble."
     ],
     "insight": "Loup and Demolisher refund 2 credits on your first trash each turn. Spreading out the runs earns all 6 credits.",
-    "solution": [
-      "Run Server 1 and trash Superdeep Borehole. Draw Sure Gamble with Loup.",
-      "On your second turn, trash Balanced Coverage in Server 2 and gain 3 credits.",
-      "On your last turn, play Sure Gamble and gain 1 credit. Run Servers 3 and 4, breaking each Palisade with Cleaver and trashing both copies of Refuge Campaign."
-    ],
     "target": {
       "kind": "trash",
       "count": 4
@@ -210,11 +201,6 @@
       "One extra advancement buys an install at the end of your turn."
     ],
     "insight": "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn.",
-    "solution": [
-      "Advance Project Ingatan once more and score it. Return Seamless Launch to HQ.",
-      "End your turn. Spend the agenda counter to install Vulnerability Audit in Server 1.",
-      "Next turn, play Seamless Launch, advance twice and score."
-    ],
     "target": {
       "kind": "score",
       "count": 2
@@ -295,11 +281,6 @@
       "Rez Dr. Vientiane Keeling before your second turn. Save Clearinghouse for your third."
     ],
     "insight": "The Runner discards down to three cards before your last turn. Four advancements on Clearinghouse are enough.",
-    "solution": [
-      "Advance Clearinghouse once. Rez Dr. Vientiane Keeling.",
-      "Keep Clearinghouse next turn. Play Seamless Launch on it, gain 1 credit and advance it again.",
-      "When your third turn begins, trash Clearinghouse to do 4 meat damage."
-    ],
     "target": {
       "kind": "flatline"
     },
@@ -392,11 +373,6 @@
       "Run a different central each turn to move two barriers."
     ],
     "insight": "Each central run charges Endurance and lets Cordyceps swap a barrier for ice that can’t stop you.",
-    "solution": [
-      "Run Archives. Swap Tithe for Palisade.",
-      "Next turn, run HQ and swap Tithe for Reverb. Draw 2 cards.",
-      "Run Server 1. Let both copies of Tithe fire. Break Kessleroid with Endurance and steal Send a Message."
-    ],
     "target": {
       "kind": "steal",
       "card": "send_a_message",
@@ -508,10 +484,6 @@
       "The Holo Man can change servers next turn."
     ],
     "insight": "Offworld Office funds a second activation of The Holo Man in a different server.",
-    "solution": [
-      "Use The Holo Man to advance Offworld Office and score it.",
-      "Next turn, move The Holo Man to Server 2. Use him on Project Vacheron, advance twice and score."
-    ],
     "target": {
       "kind": "score",
       "count": 2
@@ -605,11 +577,6 @@
       "Leave the agenda in Server 2 untouched until it needs no advancements."
     ],
     "insight": "Each point of core damage lowers the scoring requirement on both copies of Ontological Dependence.",
-    "solution": [
-      "Rez Djupstad Grid. Play Seamless Launch on Salvo Testing and score it. Do 2 core damage and return IP Enforcement to HQ.",
-      "Play IP Enforcement for 2. Install the stolen agenda in Server 1 with one advancement.",
-      "Advance it once and score it for 2 more core damage. Score the copy in Server 2."
-    ],
     "target": {
       "kind": "points"
     },
@@ -707,10 +674,6 @@
       "Save Boomerang for the inner ice."
     ],
     "insight": "The second run ignores the extra cost and bypasses the ice that stopped you.",
-    "solution": [
-      "Install Boomerang and choose Palisade. Play Always Have a Backup Plan on Server 1.",
-      "Let Pharos end the run. Run again, bypass Pharos and break Palisade with Boomerang. Steal Offworld Office."
-    ],
     "target": {
       "kind": "steal",
       "card": "offworld_office",

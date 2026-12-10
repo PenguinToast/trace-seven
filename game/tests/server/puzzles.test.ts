@@ -160,22 +160,33 @@ test('An imported position is playable without a build, retains its ID, and roun
     intel: [{ zone: 'rd', start: 2, count: 1 }, { zone: 'grip', show: 'count' }, 'One card is known.'],
   }
   const old = { ...setup, id: 'legacy-line', goal: 'Score Project Ingatan.', intel: 'You have three clicks.' }
-  assert.equal(await importPuzzles(db, [p, old]), 2)
+  const oldFile = { ...old, solution: ['A retired written step.'] }
+  assert.equal(await importPuzzles(db, [p, oldFile]), 2)
+  const stored = async (id: string) => (await db.query('SELECT definition FROM puzzle_catalog WHERE id=$1', [id])).rows[0].definition
+  assert.deepEqual(await stored(old.id), old)
+  // Simulate records published before written steps were retired. A release
+  // can refresh its own entries, but must never rewrite an imported original.
+  for (const prior of [oldFile, { ...base, solution: oldFile.solution }])
+    await db.query('UPDATE puzzle_catalog SET definition=$2 WHERE id=$1', [prior.id, JSON.stringify(prior)])
   assert.deepEqual(await getPuzzle(db, old.id), old)
-  assert.equal(await importPuzzles(db, [p]), 0)
+  assert.equal(await importPuzzles(db, [p, oldFile]), 0)
+  assert.equal(await importPuzzles(db, [old]), 0)
   assert.deepEqual((await listPuzzles(db)).find(v => v.id === p.id), p)
   const { moves, ...visible } = p
   const listing: Puzzle[] = await player.send('puzzles', { formatVersion: puzzleFormatVersion })
   assert.deepEqual(listing.find(v => v.id === p.id), visible)
-  const legacy: Puzzle[] = await player.send('puzzles')
+  const previous: Puzzle[] = await player.send('puzzles', { formatVersion: 2 })
+  assert.deepEqual(previous.find(v => v.id === p.id), { ...visible, solution: [p.insight] })
+  const legacy: (Puzzle & { solution: string[] })[] = await player.send('puzzles')
   const fallback = legacy.find(v => v.id === p.id)!
+  assert.deepEqual(fallback.solution, [p.insight])
   assert.match(fallback.goal!, /Project Ingatan/)
   assert.equal(typeof fallback.intel, 'string')
   assert.match(fallback.intel as string, /Whitespace/)
   assert.doesNotMatch(fallback.intel as string, /Palisade|Tithe|Carmen/)
   const { moves: oldMoves, ...oldVisible } = old
   assert.deepEqual(listing.find(v => v.id === old.id), oldVisible)
-  assert.deepEqual(legacy.find(v => v.id === old.id), oldVisible)
+  assert.deepEqual(legacy.find(v => v.id === old.id), { ...oldVisible, solution: [old.insight] })
   const match = await player.send('solo', { puzzle: p.id })
   const game = session(match)
   await game.move(player, 'credit')
@@ -190,6 +201,8 @@ test('An imported position is playable without a build, retains its ID, and roun
   ]) await assert.rejects(importPuzzles(db, [{ ...next, intel: [selector] }]), /intel/)
   assert.equal(await getPuzzle(db, next.id), undefined)
   await restart()
+  assert.deepEqual(await stored(old.id), oldFile)
+  assert.deepEqual(await stored(base.id), base)
   player = await peer('a')
   assert.equal(await player.send('solo', { puzzle: p.id }), match)
   assert.deepEqual((await game.watch(player)).view, after.view)
