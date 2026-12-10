@@ -7,6 +7,7 @@ export type PuzzleListing = Pick<Puzzle,
 > & {
   cards: string[]
   intel: IntelFact[]
+  plans?: number
 }
 
 // Search and card links need the names, but only authored intel should reveal

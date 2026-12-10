@@ -4,6 +4,7 @@ import { puzzleCounters, puzzleZones, type PublishedPuzzle, type Puzzle } from '
 import { central } from '../engine/state.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { markedServers, puzzleZone } from '../puzzles/intel.ts'
+import { stableJSON } from '../stableJSON.ts'
 import type { Side } from '../types.ts'
 import { isRecord, plain } from './validation.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
@@ -70,7 +71,7 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves')
+  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies alternatives')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
   require(text(p.title, 120), 'title')
@@ -81,17 +82,40 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
   card(p.art, 'art')
   require(text(p.insight), 'insight')
   for (const s of items(p.hints, 'hints', 2, 2)) require(text(s), 'hint')
-  require(Array.isArray(p.moves), 'moves')
-  p.moves = items(p.moves, 'moves', 0, 300).map((input, i) => {
-    const field = 'moves[' + i + ']'
+  function decision(input: unknown, field: string, side: Side) {
     let move: PlaybackMove
     try { move = readPlaybackMove(input) }
     catch { throw Error(label + ' · Invalid ' + field + '. Expected a structured replay move.') }
-    require(move.kind !== 'opening' && move.kind !== 'private' && move.kind !== 'legacy' && move.actor === p.side,
-      field + '. Expected a decision by the solving seat.')
+    require(move.kind !== 'opening' && move.kind !== 'private' && move.kind !== 'legacy' && move.actor === side,
+      field + '. Expected a decision by ' + side + '.')
     if (ignored) reportRemoved(input, move, field, ignored)
     return move
-  })
+  }
+  const solver = p.side
+  const plans = new Set<string>()
+  function line(l: Record<string, unknown>, prefix: string) {
+    require(Array.isArray(l.moves), prefix + 'moves')
+    l.moves = items(l.moves, prefix + 'moves', 0, 300).map((m, i) => decision(m, prefix + 'moves[' + i + ']', solver))
+    const windows: Record<string, PlaybackMove> = {}
+    for (const [i, entry] of items(l.replies, prefix + 'replies', 0, 24).entries()) {
+      const field = prefix + 'replies[' + i + ']'
+      const r = object(entry, field, 'turn clicks move')
+      require(integer(r.turn, 1, Number(p.turns ?? 1) - 1) && integer(r.clicks, 1, 12), field + ' action window')
+      const key = r.turn + '/' + r.clicks
+      require(!windows[key], field + ' duplicate action window')
+      windows[key] = r.move = decision(r.move, field + '.move', solver === 'corp' ? 'runner' : 'corp')
+    }
+    const plan = stableJSON(windows)
+    require(!plans.has(plan), prefix + 'duplicate opponent plan')
+    plans.add(plan)
+  }
+  line(p, '')
+  for (const [i, entry] of items(p.alternatives, 'alternatives', 0, 7).entries()) {
+    const field = 'alternatives[' + i + ']'
+    const other = object(entry, field, 'moves replies')
+    require(Array.isArray(other.replies) && other.replies.length, field + ' replies')
+    line(other, field + '.')
+  }
 
   const t = object(p.target, 'target', 'kind card count server')
   const agenda = t.kind === (p.side === 'runner' ? 'steal' : 'score')
@@ -164,6 +188,6 @@ export function checkPuzzle(input: unknown, ignored?: Set<string>): PublishedPuz
   if (!isRecord(input)) throw Error('Expected a single puzzle object')
   const p = structuredClone(input)
   validate(p, ignored)
-  puzzleSolution(p)
+  for (let i = 0; i <= (p.alternatives?.length ?? 0); i++) puzzleSolution(p, i)
   return p
 }

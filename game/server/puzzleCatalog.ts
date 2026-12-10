@@ -3,11 +3,15 @@ import type { Client } from 'pg'
 import { puzzleListing } from '../puzzles/listing.ts'
 import type { PublishedPuzzle, Puzzle } from '../puzzles/types.ts'
 
-// Only fetch the winning line when loading an individual puzzle.
+// The library can announce multiple plans without exposing any moves.
 export async function listPuzzles(db: Client) {
-  const { rows } = await db.query<{ position: Puzzle }>(
-    "SELECT definition - 'moves' AS position FROM puzzle_catalog ORDER BY ordinal")
-  return rows.map(r => puzzleListing(r.position)).sort((a, b) => a.difficulty - b.difficulty)
+  const { rows } = await db.query<{ position: Puzzle; alternatives: number | null }>(`
+    SELECT definition - ARRAY['moves', 'replies', 'alternatives'] AS position,
+           jsonb_array_length(definition->'alternatives') AS alternatives
+    FROM puzzle_catalog ORDER BY ordinal`)
+  return rows.map(({ position, alternatives }) => ({
+    ...puzzleListing(position), ...(alternatives ? { plans: alternatives + 1 } : {}),
+  })).sort((a, b) => a.difficulty - b.difficulty)
 }
 
 export async function getPuzzle(db: Client, id: string): Promise<PublishedPuzzle | undefined> {

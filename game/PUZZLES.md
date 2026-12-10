@@ -1,6 +1,6 @@
 # Puzzles
 
-Choose **Puzzles** on the home screen. The game comes with 26 Runner and 26 Corp positions. Start anywhere and retry as often as you like. Architect plays the other side.
+Choose **Puzzles** on the home screen. The game comes with 27 Runner and 27 Corp positions. Start anywhere and retry as often as you like. Architect plays the other side.
 
 ## Choosing a challenge
 
@@ -13,8 +13,8 @@ Choose **Puzzles** on the home screen. The game comes with 26 Runner and 26 Corp
 | Difficulty | Runner | Corp | Total |
 | --- | ---: | ---: | ---: |
 | Introductory | 6 | 5 | 11 |
-| Intermediate | 7 | 7 | 14 |
-| Advanced | 5 | 8 | 13 |
+| Intermediate | 7 | 8 | 15 |
+| Advanced | 6 | 8 | 14 |
 | Expert | 8 | 6 | 14 |
 
 ## Multi-turn challenges
@@ -26,9 +26,13 @@ Look for **2 turns** or **3 turns** on the puzzle cards and daily picks. For a f
 | Runner | Incubation | 2 | Get through Kessleroid and still afford Bellona. |
 | Corp | Double Exposure | 2 | Score an agenda in each of two servers. |
 | Corp | After Hours | 2 | Score twice with only one click left this turn and the second agenda in Archives. |
+| Corp | Match Point | 2 | Protect the winning agenda against either of two breakers. |
+| Runner | Branch Office | 2 | Prepare to steal through either of two Corp lockdowns. |
 | Runner | Demolition Contract | 3 | Trash four assets before one of them wins the game for the Corp. |
 | Corp | Eviction Notice | 3 | Time a flatline against a Runner starting with a full grip. |
 | Runner | Musical Chairs | 2 | Reach an agenda behind three pieces of ice with no credits. |
+
+**Match Point** and **Branch Office** each start with a randomly chosen opponent plan. The starting intel shows the cards Architect might use. Watch what it plays before committing to your response. Winning against either plan earns a solve. **Restart** switches plans, while **Step back**, **Rewind** and reconnecting keep the same one. **Watch solution** follows the current plan.
 
 ## Playing a position
 
@@ -75,7 +79,7 @@ Start the local game once to initialize PostgreSQL. From `game/`, export a puzzl
 npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
 ```
 
-Each file contains one [puzzle object](puzzles/types.ts), including the full starting position and winning moves. Player attempts, decisions and solve dates stay private.
+Each file contains one [puzzle object](puzzles/types.ts), including the full starting position, any opponent plans and their winning moves. Player attempts, decisions and solve dates stay private.
 
 Change the ID and edit the position. Check it as often as you like before publishing.
 
@@ -84,7 +88,7 @@ npm run puzzles:check -- /tmp/new-puzzle.json
 npm run puzzles:import -- /tmp/new-puzzle.json
 ```
 
-- **Check** needs no database. It checks fields, cards and placements and plays the demonstration to a win. With no filename it checks all the positions bundled for the initial migration. To build a line, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
+- **Check** needs no database. It checks fields, cards and placements and plays every demonstration to a win. With no filename it checks all the positions bundled for the initial migration. To build a line, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
 - **Import** runs the same checks and publishes one puzzle. Reimporting an identical puzzle is safe. A different puzzle requires a new ID. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
 - **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Clients can start a puzzle by ID and cannot submit positions.
 
@@ -112,6 +116,23 @@ Puzzle decisions use the [replay move format](engine/playbackMove.ts). For examp
 The [legal choices](server/puzzleMoves.ts) include the actor, card, target, mode and cost when applicable. Most card references need only the print ID. When two plays look identical, a portable `uid` identifies the card by its location at that step. Positions start at 1. For example, `remote1.root.2` means the second root card in Server 1. A face-down card uses its public server, zone and position.
 
 Each object must match exactly one legal decision. The game regenerates localized captions and plays the opponent's turns. Edits to button text or order leave the line intact. A different price or a change to the available copies may require recording the step again.
+
+## Planning an opponent reply
+
+Add `replies` alongside `moves` when a specific opponent response matters. This example spends the Corp’s three clicks on a purge after the Runner’s first turn.
+
+```json
+{
+  "replies": [
+    { "turn": 1, "clicks": 3, "move": { "kind": "purge", "actor": "corp" } }
+  ]
+}
+```
+
+- `turn` counts completed solver turns. `clicks` is the opponent’s remaining clicks at the start of an action. Each pair can appear once per plan, with up to 24 replies. Use the same structured move format as the solver. Architect handles reactions and all other decisions.
+- For different replies from the same opening, add `alternatives` with up to seven more objects. Each contains `replies` and its own complete `moves` from the starting board. Export `match-point` for an example. The puzzle board shows how many plans are available. The server keeps their moves and the chosen plan private.
+- Checking and importing require each reply to match one legal move during its demonstration. A missing window, duplicate plan or losing demonstration fails the check. In live play, a different opening can disrupt a reply. Architect then chooses a legal move as usual. Step back restores which replies have already been tried.
+- Test the same opening against every plan. Give players enough information to prepare for each, and a visible cue before their responses must differ. Try swapping the responses to check that the choice matters. The checker verifies the supplied lines without searching for other defenses or shortcuts.
 
 ## Goals and starting intel
 
@@ -144,7 +165,7 @@ Standard goals, facts and the moves in **Watch solution** work across all game l
 
 Each [catalog row](server/schema.ts) has a permanent `id`, a generated `ordinal` for publication order and a `jsonb` puzzle `definition`. PostgreSQL checks that the definition has the same ID. Exported object keys can change order. Decks, ice and moves are arrays and keep their order.
 
-[Online migration 12](server/initialize.ts) creates `puzzle_catalog`, seeds the 52 [initial positions](puzzles/index.ts) and grants the runtime read access in one transaction. [Standalone startup](server/storage.ts) seeds only when it creates the table. After that, the database owns the catalog. Restarts and repeat deployments preserve edits and imports. Changing a bundled file alone has no effect on existing databases. Publish new positions through the importer and make corrections to published data with a separate migration. Keep the starting board, turn limit and target fixed for each ID.
+[Online migration 12](server/initialize.ts) creates `puzzle_catalog`, seeds the 54 [initial positions](puzzles/index.ts) and grants the runtime read access in one transaction. [Standalone startup](server/storage.ts) seeds only when it creates the table. After that, the database owns the catalog. Restarts and repeat deployments preserve edits and imports. Changing a bundled file alone has no effect on existing databases. Publish new positions through the importer and make corrections to published data with a separate migration. Keep the starting board, turn limit and target fixed for each ID.
 
 The original 44 puzzle IDs are unchanged. During a rollback, the preceding server can resume those attempts. Attempts on new IDs need a server with database-backed puzzles again.
 

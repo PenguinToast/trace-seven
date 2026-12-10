@@ -1,22 +1,23 @@
 import { choose, type Memory } from '../../ai.ts'
 import { Match } from '../../engine.ts'
-import type { Puzzle } from '../../puzzles/types.ts'
+import type { Puzzle, PuzzleReply } from '../../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
+import { puzzleReply } from '../../server/puzzleMoves.ts'
 import type { Action, Side, View } from '../../types.ts'
 
-const attempts = new WeakMap<Match, { player: Side; memory: Memory }>()
+const attempts = new WeakMap<Match, { player: Side; memory: Memory; replies?: PuzzleReply[] }>()
 function respond(g: Match) {
-  const { player, memory } = attempts.get(g)!
+  const { player, memory, replies } = attempts.get(g)!
   for (let n = 0; !g.winner && g.actingSeat !== player; n++) {
     if (n > 50) throw Error('Opponent stalled')
-    const seat = g.actingSeat
-    g.apply(seat, choose(g.project(seat), 'hard', memory))
+    const view = g.project(g.actingSeat)
+    g.apply(g.actingSeat, puzzleReply(view, replies, memory) ?? choose(view, 'hard', memory, undefined, false))
   }
 }
-export function start(p: Puzzle, spectators = false) {
+export function start(p: Puzzle & { replies?: PuzzleReply[] }, spectators = false) {
   const { corp, runner } = puzzleDecks(p)
   const g = new Match(puzzleSeed(p), corp, runner, undefined, p, spectators)
-  attempts.set(g, { player: p.side, memory: {} })
+  attempts.set(g, { player: p.side, memory: {}, replies: p.replies })
   respond(g)
   return g
 }

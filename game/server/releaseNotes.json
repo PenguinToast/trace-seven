@@ -372,5 +372,13 @@
     "changes": [
       "In Puzzles, look for 2 or 3 turns on new Runner and Corp challenges. Architect plays between your turns."
     ]
+  },
+  {
+    "id": "architect-puzzle-replies",
+    "supersedes": "multi-turn-puzzle-badges",
+    "title": "Multi-turn puzzles",
+    "changes": [
+      "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening."
+    ]
   }
 ]

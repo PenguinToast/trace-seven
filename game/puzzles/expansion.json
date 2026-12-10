@@ -6,10 +6,10 @@
     "difficulty": 1,
     "art": "botulus",
     "hints": [
-      "Which card gets stronger while you wait?",
-      "Install Botulus before ending your turn."
+      "How much will two installs cost on the same turn?",
+      "Install one Botulus each turn. Break one subroutine with each copy."
     ],
-    "insight": "Botulus gets a counter on installation and another when your next turn begins.",
+    "insight": "After the purge, the first Botulus regrows a counter and the second gets one on install. Using DZMZ Optimizer twice leaves 5 credits to steal Bellona.",
     "target": {
       "kind": "steal",
       "card": "bellona",
@@ -31,11 +31,15 @@
     },
     "runner": {
       "identity": "barry_baz_wong_tri_maf_veteran",
-      "credits": 4,
+      "credits": 5,
       "hand": [
+        "botulus",
         "botulus"
       ]
     },
+    "rig": [
+      "dzmz_optimizer"
+    ],
     "servers": [
       {
         "id": "remote1",
@@ -47,14 +51,19 @@
         ]
       }
     ],
+    "replies": [
+      {"turn": 1, "clicks": 3, "move": {"kind": "purge", "actor": "corp"}}
+    ],
     "moves": [
-      {"kind": "install", "actor": "runner", "card": {"id": "botulus"}, "credits": 2},
+      {"kind": "install", "actor": "runner", "card": {"id": "botulus", "uid": "grip.1"}, "credits": 1},
       {"kind": "end-turn", "actor": "runner"},
-      {"kind": "credit", "actor": "runner"},
+      {"kind": "install", "actor": "runner", "card": {"id": "botulus"}, "credits": 1},
       {"kind": "credit", "actor": "runner"},
       {"kind": "credit", "actor": "runner"},
       {"kind": "run", "actor": "runner", "server": "remote1"},
-      {"kind": "break", "actor": "runner", "breaker": {"id": "botulus"}, "ice": {"id": "kessleroid"}, "subroutines": [0, 1], "credits": 0, "clicks": 0, "breakCounter": {"type": "virus", "count": 2}},
+      {"kind": "ability", "actor": "runner", "source": {"id": "botulus", "uid": "remote1.ice.1.hosted.1"}, "mode": "break"},
+      {"kind": "subroutine", "actor": "runner", "ice": {"id": "kessleroid"}, "index": 0, "effect": "break"},
+      {"kind": "ability", "actor": "runner", "source": {"id": "botulus"}, "mode": "break"},
       {"kind": "approach", "actor": "runner", "server": "remote1"},
       {"kind": "steal", "actor": "runner", "card": {"id": "bellona"}, "credits": 5}
     ]
@@ -186,7 +195,7 @@
       "You need both cards from Archives.",
       "One extra advancement buys an install at the end of your turn."
     ],
-    "insight": "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn.",
+    "insight": "Installing during your discard phase lets you play Seamless Launch and score Vulnerability Audit next turn. Keep 2 credits to rez Kessleroid.",
     "target": {
       "kind": "score",
       "count": 2
@@ -195,7 +204,7 @@
     "turns": 2,
     "corp": {
       "identity": "haas_bioroid_precision_design",
-      "credits": 4,
+      "credits": 6,
       "deck": [
         "hedge_fund",
         "hedge_fund",
@@ -213,9 +222,7 @@
       "identity": "barry_baz_wong_tri_maf_veteran",
       "credits": 2,
       "deck": [
-        "sure_gamble",
-        "sure_gamble",
-        "sure_gamble"
+        "bravado"
       ]
     },
     "servers": [
@@ -230,7 +237,7 @@
           }
         ],
         "ice": [
-          "kessleroid"
+          {"id": "kessleroid", "rezzed": false}
         ]
       }
     ],
@@ -241,6 +248,7 @@
       {"kind": "end-turn", "actor": "corp"},
       {"kind": "choice", "actor": "corp", "source": {"id": "project_ingatan"}, "answer": true},
       {"kind": "install", "actor": "corp", "card": {"id": "vulnerability_audit"}, "server": "remote1", "credits": 0},
+      {"kind": "rez", "actor": "corp", "card": {"id": "kessleroid"}, "credits": 2},
       {"kind": "pass", "actor": "corp"},
       {"kind": "play", "actor": "corp", "card": {"id": "seamless_launch"}, "credits": 1},
       {"kind": "select", "actor": "corp", "source": {"id": "seamless_launch"}, "targets": [{"id": "vulnerability_audit"}], "purpose": "advance"},
@@ -345,9 +353,9 @@
     "art": "cordyceps",
     "hints": [
       "Count how many hits from Tithe you can survive.",
-      "Run a different central each turn to move two barriers."
+      "Swap once on each turn. Save Simulchip until after the purge."
     ],
-    "insight": "Each central run charges Endurance and lets Cordyceps swap a barrier for ice that can’t stop you.",
+    "insight": "Simulchip can trash and reinstall the same Cordyceps after a purge. Each central run swaps out a barrier and charges Endurance to break the last one.",
     "target": {
       "kind": "steal",
       "card": "send_a_message",
@@ -386,7 +394,8 @@
           "virus": 2
         }
       },
-      "endurance"
+      "endurance",
+      "simulchip"
     ],
     "servers": [
       {
@@ -413,14 +422,21 @@
         ]
       }
     ],
+    "replies": [
+      {"turn": 1, "clicks": 3, "move": {"kind": "purge", "actor": "corp"}}
+    ],
     "moves": [
       {"kind": "run", "actor": "runner", "server": "archives"},
       {"kind": "pass", "actor": "runner"},
       {"kind": "approach", "actor": "runner", "server": "archives"},
+      {"kind": "pass", "actor": "runner"},
       {"kind": "select", "actor": "runner", "targets": [{"id": "cordyceps"}], "purpose": "order"},
       {"kind": "select", "actor": "runner", "source": {"id": "cordyceps"}, "targets": [{"id": "tithe"}]},
       {"kind": "select", "actor": "runner", "source": {"id": "cordyceps"}, "targets": [{"id": "palisade"}]},
       {"kind": "end-turn", "actor": "runner"},
+      {"kind": "pass", "actor": "runner"},
+      {"kind": "ability", "actor": "runner", "source": {"id": "simulchip"}},
+      {"kind": "select", "actor": "runner", "source": {"id": "simulchip"}, "targets": [{"id": "cordyceps"}], "purpose": "trash"},
       {"kind": "run", "actor": "runner", "server": "hq"},
       {"kind": "pass", "actor": "runner"},
       {"kind": "approach", "actor": "runner", "server": "hq"},
@@ -683,6 +699,237 @@
       {"kind": "approach", "actor": "runner", "server": "remote1"},
       {"kind": "select", "actor": "runner", "targets": [{"server": "remote1", "zone": "root", "position": 1}], "purpose": "access"},
       {"kind": "steal", "actor": "runner", "card": {"id": "offworld_office"}, "credits": 0}
+    ]
+  },
+  {
+    "id": "match-point",
+    "title": "Match Point",
+    "side": "corp",
+    "difficulty": 2,
+    "art": "key_performance_indicators",
+    "intel": [
+      {
+        "zone": "grip"
+      }
+    ],
+    "hints": [
+      "How many times can you advance the agenda next turn?",
+      "Keep both pieces of ice. Watch which breaker the Runner installs."
+    ],
+    "insight": "Against Unity, Akhet places an advancement counter on your agenda and ends the run. Against Cleaver, rez only Flyswatter to keep 3 credits for next turn.",
+    "target": {
+      "kind": "points"
+    },
+    "clicks": 1,
+    "turns": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 6,
+      "hand": [
+        "key_performance_indicators",
+        "akhet"
+      ],
+      "deck": [
+        "retribution",
+        "retribution",
+        "retribution"
+      ],
+      "scored": [
+        "send_a_message",
+        "offworld_office"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 4,
+      "hand": [
+        "unity",
+        "cleaver"
+      ],
+      "deck": [
+        "sure_gamble",
+        "sure_gamble"
+      ],
+      "scored": [
+        "send_a_message",
+        "offworld_office"
+      ]
+    },
+    "servers": [
+      {
+        "id": "remote1",
+        "root": [
+          "lightning_laboratory"
+        ],
+        "ice": [
+          {
+            "id": "flyswatter",
+            "rezzed": false
+          }
+        ]
+      }
+    ],
+    "replies": [
+      {"turn": 1, "clicks": 4, "move": {"kind": "install", "actor": "runner", "card": {"id": "cleaver"}, "credits": 3}},
+      {"turn": 1, "clicks": 3, "move": {"kind": "run", "actor": "runner", "server": "remote1"}}
+    ],
+    "moves": [
+      {"kind": "play", "actor": "corp", "card": {"id": "key_performance_indicators"}, "credits": 1},
+      {"kind": "choice", "actor": "corp", "mode": "install-ice-for-free", "purpose": "mode", "source": {"id": "key_performance_indicators"}},
+      {"kind": "install", "actor": "corp", "card": {"id": "akhet"}, "credits": 0, "server": "remote1"},
+      {"kind": "choice", "actor": "corp", "mode": "decline", "purpose": "replace", "source": {"id": "akhet"}},
+      {"kind": "choice", "actor": "corp", "mode": "place-1-advancement-counter", "purpose": "mode", "source": {"id": "key_performance_indicators"}},
+      {"kind": "select", "actor": "corp", "purpose": "advance", "source": {"id": "key_performance_indicators"}, "targets": [{"id": "lightning_laboratory"}]},
+      {"kind": "end-turn", "actor": "corp"},
+      {"kind": "pass", "actor": "corp"},
+      {"kind": "rez", "actor": "corp", "card": {"id": "flyswatter"}, "credits": 2},
+      {"kind": "pass", "actor": "corp"},
+      {"kind": "advance", "actor": "corp", "card": {"id": "lightning_laboratory"}, "credits": 1},
+      {"kind": "advance", "actor": "corp", "card": {"id": "lightning_laboratory"}, "credits": 1},
+      {"kind": "advance", "actor": "corp", "card": {"id": "lightning_laboratory"}, "credits": 1},
+      {"kind": "score", "actor": "corp", "card": {"id": "lightning_laboratory"}}
+    ],
+    "alternatives": [
+      {
+        "replies": [
+          {"turn": 1, "clicks": 4, "move": {"kind": "install", "actor": "runner", "card": {"id": "unity"}, "credits": 3}},
+          {"turn": 1, "clicks": 3, "move": {"kind": "run", "actor": "runner", "server": "remote1"}}
+        ],
+        "moves": [
+          {"kind": "play", "actor": "corp", "card": {"id": "key_performance_indicators"}, "credits": 1},
+          {"kind": "choice", "actor": "corp", "mode": "install-ice-for-free", "purpose": "mode", "source": {"id": "key_performance_indicators"}},
+          {"kind": "install", "actor": "corp", "card": {"id": "akhet"}, "credits": 0, "server": "remote1"},
+          {"kind": "choice", "actor": "corp", "mode": "decline", "purpose": "replace", "source": {"id": "akhet"}},
+          {"kind": "choice", "actor": "corp", "mode": "place-1-advancement-counter", "purpose": "mode", "source": {"id": "key_performance_indicators"}},
+          {"kind": "select", "actor": "corp", "purpose": "advance", "source": {"id": "key_performance_indicators"}, "targets": [{"id": "lightning_laboratory"}]},
+          {"kind": "end-turn", "actor": "corp"},
+          {"kind": "rez", "actor": "corp", "card": {"id": "akhet"}, "credits": 3},
+          {"kind": "select", "actor": "corp", "purpose": "advance", "source": {"id": "akhet"}, "targets": [{"id": "lightning_laboratory"}]},
+          {"kind": "pass", "actor": "corp"},
+          {"kind": "advance", "actor": "corp", "card": {"id": "lightning_laboratory"}, "credits": 1},
+          {"kind": "advance", "actor": "corp", "card": {"id": "lightning_laboratory"}, "credits": 1},
+          {"kind": "score", "actor": "corp", "card": {"id": "lightning_laboratory"}}
+        ]
+      }
+    ]
+  },
+  {
+    "id": "branch-office",
+    "title": "Branch Office",
+    "side": "runner",
+    "difficulty": 3,
+    "art": "world_tree",
+    "intel": [
+      {
+        "zone": "hq"
+      },
+      {
+        "zone": "stack",
+        "show": "contents"
+      }
+    ],
+    "hints": [
+      "World Tree works once per turn. Which program could you trade away later if you don’t need its credits?",
+      "NAPD Cordon makes the steal cost 8 credits. Under NEXT Activation Command, Cleaver needs 5 credits to break Maskirovka."
+    ],
+    "insight": "One successful run on each turn gives Endurance two counters. You can cash out Fermenter to afford the steal or use World Tree to trade it for Cleaver.",
+    "target": {
+      "kind": "steal",
+      "card": "offworld_office",
+      "server": "remote1"
+    },
+    "clicks": 1,
+    "turns": 2,
+    "corp": {
+      "identity": "haas_bioroid_precision_design",
+      "credits": 2,
+      "hand": [
+        "napd_cordon",
+        "next_activation_command"
+      ],
+      "deck": [
+        "hedge_fund",
+        "hedge_fund"
+      ]
+    },
+    "runner": {
+      "identity": "barry_baz_wong_tri_maf_veteran",
+      "credits": 3,
+      "deck": [
+        "fermenter",
+        "cleaver"
+      ]
+    },
+    "rig": [
+      "world_tree",
+      "unity",
+      "endurance"
+    ],
+    "servers": [
+      {
+        "id": "remote1",
+        "ice": [
+          "maskirovka"
+        ],
+        "root": [
+          "offworld_office"
+        ]
+      },
+      {
+        "id": "hq",
+        "ice": [
+          "kessleroid"
+        ]
+      }
+    ],
+    "moves": [
+      {"kind": "run", "actor": "runner", "server": "archives"},
+      {"kind": "approach", "actor": "runner", "server": "archives"},
+      {"kind": "select", "actor": "runner", "purpose": "order", "targets": [{"id": "world_tree"}]},
+      {"kind": "select", "actor": "runner", "purpose": "trash", "source": {"id": "world_tree"}, "targets": [{"id": "unity"}]},
+      {"kind": "install", "actor": "runner", "card": {"id": "fermenter"}, "credits": 0},
+      {"kind": "end-turn", "actor": "runner"},
+      {"kind": "run", "actor": "runner", "server": "archives"},
+      {"kind": "approach", "actor": "runner", "server": "archives"},
+      {"kind": "select", "actor": "runner", "purpose": "order", "targets": [{"id": "endurance"}]},
+      {"kind": "choice", "actor": "runner", "mode": "decline", "purpose": "trash", "source": {"id": "world_tree"}},
+      {"kind": "ability", "actor": "runner", "source": {"id": "fermenter"}},
+      {"kind": "credit", "actor": "runner"},
+      {"kind": "run", "actor": "runner", "server": "remote1"},
+      {"kind": "break", "actor": "runner", "breakCounter": {"count": 2, "type": "power"}, "breaker": {"id": "endurance"}, "clicks": 0, "credits": 0, "ice": {"id": "maskirovka"}, "subroutines": [0, 1]},
+      {"kind": "approach", "actor": "runner", "server": "remote1"},
+      {"kind": "steal", "actor": "runner", "card": {"id": "offworld_office"}, "credits": 8}
+    ],
+    "replies": [
+      {"turn": 1, "clicks": 3, "move": {"kind": "play", "actor": "corp", "card": {"id": "napd_cordon"}, "credits": 0}},
+      {"turn": 1, "clicks": 2, "move": {"kind": "advance", "actor": "corp", "card": {"id": "offworld_office"}, "credits": 1}},
+      {"turn": 1, "clicks": 1, "move": {"kind": "advance", "actor": "corp", "card": {"id": "offworld_office"}, "credits": 1}}
+    ],
+    "alternatives": [
+      {
+        "moves": [
+          {"kind": "run", "actor": "runner", "server": "archives"},
+          {"kind": "approach", "actor": "runner", "server": "archives"},
+          {"kind": "select", "actor": "runner", "purpose": "order", "targets": [{"id": "world_tree"}]},
+          {"kind": "select", "actor": "runner", "purpose": "trash", "source": {"id": "world_tree"}, "targets": [{"id": "unity"}]},
+          {"kind": "install", "actor": "runner", "card": {"id": "fermenter"}, "credits": 0},
+          {"kind": "end-turn", "actor": "runner"},
+          {"kind": "run", "actor": "runner", "server": "archives"},
+          {"kind": "approach", "actor": "runner", "server": "archives"},
+          {"kind": "select", "actor": "runner", "purpose": "order", "targets": [{"id": "world_tree"}]},
+          {"kind": "select", "actor": "runner", "purpose": "trash", "source": {"id": "world_tree"}, "targets": [{"id": "fermenter"}]},
+          {"kind": "install", "actor": "runner", "card": {"id": "cleaver"}, "credits": 0},
+          {"kind": "credit", "actor": "runner"},
+          {"kind": "credit", "actor": "runner"},
+          {"kind": "run", "actor": "runner", "server": "remote1"},
+          {"kind": "break", "actor": "runner", "breaker": {"id": "cleaver"}, "clicks": 0, "credits": 5, "ice": {"id": "maskirovka"}, "subroutines": [0, 1]},
+          {"kind": "approach", "actor": "runner", "server": "remote1"},
+          {"kind": "steal", "actor": "runner", "card": {"id": "offworld_office"}, "credits": 0}
+        ],
+        "replies": [
+          {"turn": 1, "clicks": 3, "move": {"kind": "play", "actor": "corp", "card": {"id": "next_activation_command"}, "credits": 0}}
+        ]
+      }
     ]
   }
 ]

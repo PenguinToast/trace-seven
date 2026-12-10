@@ -14,6 +14,7 @@ import { replayExpired, rival, type Brief, type ReleaseInfo } from './protocol.t
 import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
+import { puzzleReply } from './server/puzzleMoves.ts'
 import { policyRoll } from './policyRoll.ts'
 import { practiceOpponentList, skirmishBot } from './server/solo.ts'
 import { storageUsage } from './server/storageUsage.ts'
@@ -283,7 +284,7 @@ async function playBot(scheduled: Match, side: Side) {
       quota.revision(current.revision)
       const view = { ...seatView(state.frame, side), decklist: current.seats[side].deck?.cards }
       const tier = current.adaptive?.tier ?? current.level!
-      let key = lessonStep(current, view)?.key
+      let key = lessonStep(current, view)?.key ?? puzzleReply(view, current.puzzlePlan?.replies, current.memory)
       if (key === undefined) {
         const started = performance.now()
         try {

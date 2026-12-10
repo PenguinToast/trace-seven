@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Opponent plans in puzzles · December 10, 2026
+
+The [Match Point and multi-turn walkthroughs](tests/audit/puzzlePages.mjs) each passed all 68 emulated layouts in Chromium and WebKit. Played both Match Point plans from the same opening, switched with Restart, and checked hints, the matching demonstration, solved insight and table layout. Repeated both plans in Branch Office and the library walkthrough on 15 configurations each, including short landscape, both fold orientations and mixed input. Game decisions used a second connection.
+
+On both new puzzles, switched through all 12 translations with both hints open at 320×568, 568×320, 382×580 and 1440×900 in both browsers. Checked card links for all five new or revised puzzles. Physical devices, native-speaker review and unaided difficulty remain untested.
+
+Both virus puzzles survived a purge. After Hours lost the exposed agenda with either an open server or a missed rez. Swapping the intended responses lost both plans in each new puzzle. Checked that reconnect and rewind preserve the plan, Restart changes it, and winning either plan earns a solve. An unavailable scripted install fell back to a legal action.
+
+All 2,709 game tests, the build, release history and language checks passed. The PostgreSQL catalog matched all 54 source positions and 56 demonstrations over 730 solver moves. Verified a single-puzzle export and import, no changes to 12 existing puzzle saves, and recovery of all 67 local games. Rehearsed the combined release notes in a disposable schema and verified the restarted game on port 4310.
+
 ## Puzzle filters and turn counts · December 10, 2026
 
 Both [puzzle walkthroughs](tests/audit/puzzlePages.mjs) passed on all 68 emulated layouts in Chromium and WebKit. Checked badges across all three pages, combined side, difficulty, goal and progress filters, search, Clear filters, Surprise me, return focus and Next puzzle. Checked rotation, hints, scoring, playback and rewind. Game decisions used a second connection.

@@ -61,5 +61,8 @@ export type Puzzle = {
   flags?: Record<string, number>
 }
 
-// Only the solver's decisions are authored. Architect supplies the rest.
-export type PublishedPuzzle = Puzzle & { moves: PlaybackMove[] }
+// A reply is offered once, in the opponent's action phase after this
+// solver turn. Architect handles all other decisions.
+export type PuzzleReply = { turn: number; clicks: number; move: PlaybackMove }
+export type PuzzleLine = { moves: PlaybackMove[]; replies?: PuzzleReply[] }
+export type PublishedPuzzle = Puzzle & PuzzleLine & { alternatives?: PuzzleLine[] }
