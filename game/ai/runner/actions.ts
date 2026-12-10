@@ -11,7 +11,7 @@ import { canRecharge, coreCost } from './core.ts'
 import { run } from './runs.ts'
 import { openTagDefense } from './tags.ts'
 import { drawForPressure } from './draw.ts'
-import { ambushBuffer, canRecover, clicksToClear, facingBangun, lethalTagOperation, responseRisk, runShield, scoreDamage, scoreExposure, stingDamage, successDraw, tagDamage, tagPunishment } from './targets.ts'
+import { ambushBuffer, canRecover, clicksToClear, facingBangun, lethalTagOperation, responseRisk, runShield, scoreDamage, scoreExposure, stingDamage, successDraw, successHitRisk, tagDamage, tagPunishment } from './targets.ts'
 import { counters, has, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
@@ -26,6 +26,11 @@ function defendResponse(x: Context, a: Action, f?: Face): Plan | undefined {
       if (!canRecover(x, hand, money, left)) {
         if (a.kind === 'draw' && r.deck && canRecover(x, hand + 1, money, left, r.deck - 1)) return plan(12, why)
         if (a.kind === 'credit' && canRecover(x, hand, money + 1, left)) return plan(11, why)
+      }
+      if (!left && successHitRisk(x, Math.min(hand, r.handSize), money, undefined, true)) {
+        const grip = Math.min(r.handSize, hand + Number(a.kind === 'draw' && r.deck > 0))
+        if (!successHitRisk(x, grip, money + Number(a.kind === 'credit'), undefined, true))
+          return plan(7, 'Cover a second copy of the Corp’s response with the last click.')
       }
     } else if (a.kind === 'play' && !cards[id].subtypes.includes('run') && !cardHints[id]?.allCentrals) {
       // A payout can itself be the defense. Count the event leaving the

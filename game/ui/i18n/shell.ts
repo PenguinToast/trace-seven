@@ -733,6 +733,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Risky steals': [
+    'Robatoris arriscats', 'Riskante Diebstähle', 'Robos arriesgados', 'Vols risqués',
+    'Furti rischiosi', '危険な盗み出し', '위험한 아젠다 탈취', 'Ryzykowne kradzieże',
+    'Roubos arriscados', 'Рискованные кражи', '窃取议案的风险', '竊取議案的風險',
+  ],
+  'In Hard Skirmish, the Corp checks whether a card in your deck could open a remote for a winning steal. The Runner plans for damage a steal could enable next turn.': [
+    'A Escaramussa en mode Difícil, la Corp comprova si amb una carta de la teva baralla podries entrar en un servidor remot i robar el pla que et donaria la victòria. El Runner es prepara per al dany que la Corp podria infligir el torn següent gràcies al robatori.',
+    'Im Gefecht auf „Schwer“ prüft der Konzern, ob du mit einer Karte aus deinem Deck in ein ausgelagertes System eindringen und die entscheidende Agenda stehlen könntest. Der Runner plant Schaden ein, den der Diebstahl im nächsten Zug ermöglichen könnte.',
+    'En Escaramuza en Difícil, la Corp comprueba si una carta de tu mazo te permitiría entrar en un servidor remoto y robar el plan que te daría la victoria. El Runner se prepara para el daño que el robo podría hacer posible en el siguiente turno.',
+    'En mode Escarmouche, au niveau Difficile, la Corpo vérifie si une carte de votre deck vous permettrait de pénétrer dans un serveur distant et de voler le projet décisif. Le Runner anticipe les dégâts que le vol pourrait permettre à la Corpo d’infliger au tour suivant.',
+    'In Schermaglia a livello Difficile, la Corp valuta se una carta del tuo mazzo ti permetterebbe di entrare in un server remoto e rubare l’obiettivo decisivo. Il Runner si prepara ai danni che la Corp potrebbe infliggergli nel turno successivo grazie al furto.',
+    '対AI戦の上級では、コーポはあなたのデッキのカードで遠隔サーバーの守りを突破し、勝利に必要な計画書を盗めるかを見極めます。ランナーは、計画書を盗むことで次のターンにコーポが与えられるようになるダメージに備えます。',
+    'AI 대전의 어려움 난이도에서 기업은 플레이어가 덱에 있는 카드로 원격 서버를 뚫고 승리에 필요한 아젠다를 훔칠 수 있는지 살핍니다. 러너는 아젠다를 훔친 뒤 다음 차례에 기업이 줄 수 있는 피해에 대비합니다.',
+    'W potyczce na trudnym poziomie Korpo sprawdza, czy karta z twojej talii pozwoli ci przełamać obronę zdalnego serwera i ukraść projekt dający zwycięstwo. Runner przygotowuje się na obrażenia, które kradzież może umożliwić Korpo w następnej turze.',
+    'No Confronto em nível Difícil, a Corp avalia se uma carta do seu baralho permitiria invadir um servidor remoto e roubar a agenda que daria a vitória. O Runner se prepara para o dano que o roubo pode permitir à Corp causar no turno seguinte.',
+    'В «Схватке» на сложном уровне Корп проверяет, позволит ли карта из вашей колоды проникнуть на удалённый сервер и украсть проект для победы. Бегущий готовится к урону, который Корп сможет нанести на следующем ходу благодаря краже.',
+    '在人机对战的困难难度下，公司会判断你的牌组中是否有牌能帮你突破远程服务器，窃取议案获胜。潜袭者也会提前防范窃取议案后公司可能在下一回合造成的伤害。',
+    '在人機對戰的困難難度下，公司會判斷你的牌組裡是否有牌能幫你突破遠端伺服器，竊取議案獲勝。潛襲者也會提前防範竊取議案後公司可能在下一回合造成的傷害。',
+  ],
   'Cards you’ve seen': [
     'Cartes que has vist', 'Bereits gesehene Karten', 'Cartas que has visto', 'Cartes déjà vues',
     'Carte già viste', '一度見たカード', '이미 확인한 카드', 'Znane karty',

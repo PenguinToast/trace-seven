@@ -20,7 +20,7 @@ import { psiFollowUp } from '../psi.ts'
 import { defaultServer, protectedRemotes, recoverable } from './scoring.ts'
 import { bioroidCost } from './leo.ts'
 import { bonusAction, mirrormorph } from './mirrormorph.ts'
-import { acceleration, lethalTagDamage, psiCover } from './tactics.ts'
+import { acceleration, lethalResponse, lethalTagDamage, psiCover } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 const damage = 'Take the damage line when it can exhaust the Runner’s grip.'
@@ -31,6 +31,8 @@ const protect = 'Keep agendas out of exposed servers and Archives.'
 // Apply the more specific card/phase rules before the shared fallbacks.
 export function corpChoice(x: Context, a: Action, f?: Face): Plan | undefined {
   if (f?.selected) return skip
+  if (a.pickPurpose === 'recover' && cardHints[f?.id ?? '']?.successDamage && lethalResponse(x) === a)
+    return plan(79, 'Recover the damage operation while you can still play it this turn.')
   if (x.skirmish) {
     const follow = psiFollowUp(x, a, f)
     if (follow) return follow

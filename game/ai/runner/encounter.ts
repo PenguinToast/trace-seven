@@ -1,11 +1,11 @@
 import { cardHints } from '../../registry.ts'
 import { breakPool } from '../breakDiscounts.ts'
-import type { Action, Face, View } from '../../types.ts'
+import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { arissanaCost, breakCost, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
-import { ambushBuffer, centralRisk, facingBangun, runFunding, runShield, successDraw } from './targets.ts'
+import { ambushBuffer, centralRisk, encounterBudget, facingBangun, runShield, successDraw } from './targets.ts'
 import { centralPrizes } from './prizes.ts'
-import { counters, has, plan, type Plan, remote, skip, strength } from '../shared.ts'
+import { has, plan, type Plan, remote, skip, strength } from '../shared.ts'
 
 function partialBreak(a: Action, breaker: Face, ice: Face) {
   return a.breakCount !== undefined || (a.dynamic === 'pump' && strength(breaker) < strength(ice))
@@ -41,7 +41,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     // a prior break, make a single paid break before the automatic full one.
     if (site && (rule || v.rig.some(t => cardHints[t.id!]?.discount?.afterBreak))) {
       const pool = breakPool(x)
-      const credits = optionsBudget(v)
+      const credits = encounterBudget(v)
       const quote = planBreak(x, blocker, site, x.m.runCard, pool, { credits })
       if (rule && quote.cost <= credits) {
         if (rule.gripPump && a.dynamic === 'pump') {
@@ -76,7 +76,7 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     // Leave the final self-trash subroutine intact.
     if (!blocker.subs?.some(endsRun)) return skip
     if (a.dynamic === 'auto-pump-and-break') return skip
-    if (partialBreak(a, f, blocker) && r.credits + (v.run.credits ?? 0) >= breakCost(x, f, blocker))
+    if (partialBreak(a, f, blocker) && encounterBudget(v) >= breakCost(x, f, blocker))
       return plan(12, 'Break only the subroutines that end the run. Let this ice trash itself.')
   }
   if (a.dynamic === 'auto-pump-and-break') {
@@ -109,16 +109,6 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
   return encounterValue(x, a, f, blocker) ?? skip
 }
 
-function optionsBudget(v: View) {
-  const s = v.servers.find((s) => s.id === v.run?.server)
-  return (
-    v.runner.credits +
-    (v.run?.credits || 0) +
-    (s ? runFunding(v, s, '') - (v.corp.badPub || 0) : 0) +
-    v.runner.other.reduce((n, t) => n + counters(t, 'credit'), 0)
-  )
-}
-
 function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undefined {
   const { v } = x
   if (v.phase !== 'encounter-ice') return
@@ -138,13 +128,13 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
     return plan(20, lower)
   if (id === 'banner') return plan(8, protection)
   if (a.abilityMode === 'install' && cardHints[id]?.batchPrograms) {
-    const budget = optionsBudget(v)
+    const budget = encounterBudget(v)
     if (price(x, ice, s) > budget && hostedBreakerCost(x, b, ice, s) <= budget)
       return plan(10, 'Install the stored breaker now and use its installation-turn bonus.')
     return skip
   }
   if (id === 'self_modifying_code' || id === 'simulchip' || id === 'arissana_rocha_nahu_street_artist') {
-    const budget = optionsBudget(v)
+    const budget = encounterBudget(v)
     if (price(x, ice, s) <= budget) return
     const cost = id === 'simulchip' ? simulchipCost(x, ice, s)
       : id === 'self_modifying_code' ? encounterInstallCost(x, id, ice, s, 0)
@@ -168,7 +158,7 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
     a.dynamic === 'pump'
   ) {
     const all = breakCost(x, b, ice, s)
-    const budget = optionsBudget(v)
+    const budget = encounterBudget(v)
     const partial = x.opponent?.list && all > budget && unbroken.some(t => t.subEffect?.core || t.subEffect?.trash)
     const limited = Number.isFinite(all) && !partial ? all : breakCost(x, b, { ...ice, subs: [unbroken[0]] }, s)
     if (limited <= budget)

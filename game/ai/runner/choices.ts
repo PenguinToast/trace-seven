@@ -12,8 +12,8 @@ import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
 import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
 import { run } from './runs.ts'
-import { afterSteal, ambushBuffer, centralRisk, exposedAgenda, lethalTagOperation, matchingDepth, payToll, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, tagDamage, valuable, winningArchives } from './targets.ts'
-import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength } from '../shared.ts'
+import { afterSteal, ambushBuffer, centralRisk, encounterBudget, exposedAgenda, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, valuable, winningArchives } from './targets.ts'
+import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
 function remainingRisk(x: Context) {
   const run = x.v.run
@@ -124,7 +124,8 @@ function accessChoice(x: Context, a: Action, source: string) {
       return plan(-5, 'Keep enough cards or credits to survive the Corp’s response to a successful run.')
     const backup = systemReady(v, 'backup') && r.deck > 0 && r.hand.length < r.handSize
     const { trash } = x.runnerStyle()
-    const urgent = v.heist?.job === 'hq' && v.heist.systems && dangerousAssets.has(source)
+    const urgent = (v.heist?.job === 'hq' && v.heist.systems && dangerousAssets.has(source)) ||
+      (x.opponent?.list && source === 'magistrate_revontulet' && v.focus?.rezzed && !v.focus.suppressed)
     const upgrade = upgradeValue(v, source)
     // Cash spent trashing an incidental HQ or R&D card can strand the
     // very next steal or a Sure Gamble, especially late in a race.
@@ -306,6 +307,14 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
   if (!id || !cards[id] || cards[id].side !== 'runner') return
   if (a.pickPurpose === 'install' && lethalCore(r, id, r.hand.some(t => t.uid === a.card)))
     return plan(-200, 'Choose an install that leaves you enough cards to survive.')
+  if (x.opponent?.list && !r.clicks && x.m.success && a.pickPurpose === 'install' &&
+      r.hand.some(t => t.uid === a.card) && cards[id].type === 'resource' &&
+      v.actions.some(t => t.mode === 'decline')) {
+    const level = v.run || cardHints[x.m.runCard ?? '']?.alternateAccess ? possibleStealThreat(x) : threat(v)
+    if (!successHitRisk(x, r.hand.length, r.credits, level) &&
+        successHitRisk(x, r.hand.length - 1, r.credits - (a.installCost ?? 0), level))
+      return plan(-50, 'Keep this card to survive a response if the last run finds points.')
+  }
   if (a.pickPurpose === 'host' && x.opponent?.list && cardHints[v.focus?.id ?? '']?.hostDrawLimit) {
     if (!r.deck) return skip
     const spare = has(v.rig, id) || r.hand.some(t => t.id === id && t.uid !== a.card)
@@ -324,7 +333,7 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
     const ice = x.face(v.run.ice)
     if (ice) {
       const cost = encounterInstallCost(x, id, ice, x.server(v.run.server), a.installCost)
-      if (cost <= r.credits + (v.run.credits ?? 0)) {
+      if (cost <= encounterBudget(v)) {
         // Arissana trashes ordinary programs. A trojan or a program
         // found with Self-modifying Code survives for the next run.
         const temporary = v.focus?.id === 'arissana_rocha_nahu_street_artist' &&
@@ -392,6 +401,10 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
+  const extraCost = cardHints[source]?.access?.cost
+  if (x.opponent?.list && extraCost && v.run?.phase === 'breach' && a.answer !== undefined &&
+      encounterBudget(v) - extraCost < remainingFee(x))
+    return plan(a.answer ? -1 : 5, 'Save the credits needed to steal an agenda.')
   if (x.opponent?.list && a.pickPurpose === 'access' && cardHints[id]?.optional?.kind === 'ambush' &&
       cards[id].type === 'upgrade') return plan(-1, 'Take the agenda before a damaging upgrade can consume your remaining clicks.')
   if (x.opponent?.list && a.pickPurpose === 'mode' && typeof a.mode === 'number' && !source) {

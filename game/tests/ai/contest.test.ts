@@ -57,6 +57,65 @@ test('Two expensive contests can exhaust a rich Runner, but only if the follow-u
   assert.ok(!install())
 })
 
+function race(ice: string[]) {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 3
+  g.corp.credits = 12
+  g.runner.credits = 12
+  g.runner.extraPoints = g.goal - 2
+  g.check()
+  const site = rez(g, ice[0], 'new').server!
+  for (const id of ice.slice(1)) rez(g, id, site)
+  for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  const agenda = add(g, 'offworld_office')
+  function offer(list: Record<string, number>) {
+    g['current'] = { side: 'corp', phase: 'action', options: [...g['basics']('corp')] }
+    return decide(g.project('corp'), 'hard', {}, list).action.card === agenda.uid
+  }
+  return { g, site, offer }
+}
+
+test('A listed breaker can open repeated layers to a winning steal, but one marked tool cannot', () => {
+  const { g, site, offer } = race(['palisade'])
+  assert.ok(offer({ buzzsaw: 3 }))
+  assert.ok(!offer({ boomerang: 3 }))
+  rez(g, 'palisade', site)
+  assert.ok(offer({ boomerang: 3 }))
+  assert.ok(!offer({ gauss: 2 }))
+  for (let i = 0; i < 2; i++) add(g, 'gauss', 'discard').faceup = true
+  assert.ok(offer({ gauss: 2 }))
+})
+
+test('A hosted bypass and one new trojan can open different layers of a scoring remote', () => {
+  const { g, site, offer } = race(['ballista'])
+  put(g, 'physarum_entangler')
+  rez(g, 'palisade', site)
+  put(g, 'umbrella')
+  // Another Entangler cannot bypass the barrier. Chromatophores
+  // turns it into a code gate and enables Umbrella at the same time.
+  assert.ok(offer({ physarum_entangler: 3 }))
+  assert.ok(!offer({ chromatophores: 2 }))
+})
+
+test('Income that arrives after the run cannot pay for a winning breach', () => {
+  const { g, offer } = race(['n_pot'])
+  g.runner.credits = 4
+  assert.ok(offer({ bravado: 2 }))
+  assert.ok(!offer({ overclock: 2 }))
+  assert.ok(!offer({ sure_gamble: 2 }))
+  g.runner.credits = 2
+  assert.ok(offer({ sure_gamble: 2 }))
+})
+
+test('Survivable damage and program loss on the last ice do not prevent an immediate win', () => {
+  const { g, offer } = race(['bumi_1_0', 'n_pot'])
+  g.runner.credits = 6
+  assert.ok(!offer({ carmen: 3 }))
+  g.runner.credits = 5
+  assert.ok(offer({ carmen: 3 }))
+})
+
 test('A spare R&D layer earns priority only with a live prize and no winning HQ steal', () => {
   const g = fixture()
   g.active = 'corp'
