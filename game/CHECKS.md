@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Localized card images · December 9, 2026
+
+Checked the 620 standard card faces in each of 12 languages for title coverage, numbers and game symbols. In five older translations of Self-modifying Code, the wording already specifies a single program without using a numeral. Targeted review of timing, costs, zones, subtypes and grammar changed 85 inspector texts across 66 cards. Compared the 44 existing printings among them and [corrected five rules panels](TERMINOLOGY.md#local-card-images-and-flavor-text). The other 41 edits appear on newly typeset faces.
+
+Checked layout, glyph coverage and complete text on all 2,815 new images, including 2,337 with localized flavor. Reviewed the smallest lettering at full size and checked the boundaries around badges and designer credits. A second render matched every new file byte for byte. The five corrected panels were applied to the pinned publisher PDFs. The server on port 4310 returned the expected build, all 12 language packs and all 7,440 image hashes. Chromium and WebKit each decoded the full image set.
+
+All 68 emulated layouts passed, including every iPhone Duo size, short landscape, hinges, safe areas and both mixed pointer modes. Rotated through the nine languages with new images. Checked the language selector and release notes, searched by English and translated titles, inspected all ten card types and identity backs in the workshop and on both sides of a replay board, enlarged images, rotated screens, and expanded the English text. Seven Chromium layouts needed another pass after timeouts, an update notice during the build or a measurement that included panel padding. No text was clipped on recheck. Physical devices, every language on every layout and independent native-speaker review remain untested.
+
 ## Board refresh and result loading · December 9, 2026
 
 Reproduced a cached **Match history → Result** sending the stats replay and log before the board refresh. Holding replies left the result and **Final board** usable. A fresh tab showed **Restoring the table…** until the first board arrived. Direct **Replay** showed **Loading replay…**.

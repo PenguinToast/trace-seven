@@ -111,13 +111,16 @@ test('Each translated face has one title source and preserves costs and symbols 
   const publisher: Record<string, Record<string, { title?: string; text?: string; alias?: string }>> = translations
   for (const locale of translated) {
     const language = pack(locale)
-    assert.deepEqual(Object.keys(sheets[locale]).sort(), Object.keys(translatedArt[locale]).sort())
+    const stock: Record<string, string> = translatedArt[locale]
+    const art = artworkFor([], false, locale)
     const missing = new Set(Object.keys(titles[locale] ?? {}))
     for (const card of Object.values(cards)) {
       const local = language.card(card)
       if (card.set !== 'heist') assert.notEqual(local.text, card.text, locale + ' ' + card.id)
       for (const [i, face] of [card, ...card.faces].entries()) {
         const key = card.code + (i ? '/' + i : '')
+        assert.ok(stock[key], locale + ' ' + key)
+        assert.equal(art(face.art), stock[key])
         const title = i ? local.faces[i - 1].title : local.title
         const supplied = titles[locale]?.[key]
         const sources = [sheets[locale][key], publisher[locale][key]?.title, supplied].filter(Boolean)
@@ -217,7 +220,7 @@ test('Localized stock covers System Gateway in each language and resolves altern
   const de = artworkFor([], false, 'de')
   assert.equal(de(earth.art), '/translations/de/26120.webp')
   assert.equal(de(earth.faces[0].art), '/translations/de/26120-1.webp')
-  assert.equal(artworkFor([], false, 'ru')(earth.art), earth.art)
+  assert.equal(artworkFor([], false, 'ru')(earth.art), '/translations/ru/26120.webp')
 })
 
 test('Only known action slots are translated and localized words cannot become legacy credit symbols', () => {

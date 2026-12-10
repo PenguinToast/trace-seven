@@ -27,6 +27,12 @@ def glyph(svg):
         return Image.frombytes('RGBA', (pixels.width, pixels.height), pixels.samples).getchannel('A')
 
 
+def inspector(locale):
+    bun = ['bun'] if shutil.which('bun') else ['./with-bun', 'bun']
+    return json.loads(subprocess.check_output(
+        [*bun, '--no-env-file', '--no-install', 'data/printRules.tsx', locale], cwd=here.parent))
+
+
 def can_break(prev, next_token):
     # Keep punctuation, signs and currency units with the corresponding text.
     return (prev not in opening + '•+-' and next_token not in closing + ':;'
@@ -58,9 +64,7 @@ def paper(image, box, program, trash_corner):
 class Printer:
     def __init__(self, path):
         self.boxes = json.loads((here / 'traditionalPanels.json').read_text())
-        bun = ['bun'] if shutil.which('bun') else ['./with-bun', 'bun']
-        data = json.loads(subprocess.check_output(
-            [*bun, '--no-env-file', '--no-install', 'data/printRules.tsx'], cwd=here.parent))
+        data = inspector('zh-Hant')
         self.rules = data['rules']
         self.symbols = {k: glyph(svg) for k, svg in data['symbols'].items()}
         self.font = ImageFont.truetype(str(path), 96, layout_engine=ImageFont.Layout.BASIC)

@@ -65,6 +65,10 @@ for lang, rows in sorted(packs.items()):
         design = by_id.get(key, {})
         name = clean(direct.get('title') or design.get('title') or other.get(key, {}).get('title'))
         text = clean(direct.get('text') or design.get('text'))
+        # The archived Japanese Self-modifying Code says deck where the
+        # current rules specify the stack. Use the reviewed language pack.
+        if locale == 'ja' and card['code'] == '26090':
+            text = ''
         # Some translated v2 records for Colossus contain the old English rules.
         if key == 'colossus' and text.startswith('Colossus can be advanced'):
             text = ''
