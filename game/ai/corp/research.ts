@@ -204,7 +204,31 @@ function draw(x: Context, count: number, start: boolean) {
   return plan(5, 'Refill HQ while leaving room for the next compulsory draw.')
 }
 
+// An optional HQ shuffle can keep any number of cards. Re-evaluate the
+// remaining hand after each pick so the last copy of a tool stays useful.
+function shuffleSurplus(x: Context, f: Face) {
+  const { corp, pickProgress } = x.v
+  const hand = corp.hand.filter(t => !pickProgress?.picked.includes(t.uid))
+  const rest = hand.filter(t => t.uid !== f.uid)
+  const refill = !corp.deck && hand.length === corp.hand.length
+  const surplus = isAgenda(f) && (rest.some(isAgenda) || x.roots.some(isAgenda))
+  // Keep options for the remaining clicks. Only the end-turn hand is capped.
+  if (!refill && !surplus && hand.length <= corp.handSize + corp.clicks) return skip
+  const lost = finish(x, hand) - finish(x, rest)
+  if (lost > 0 && !refill) return skip
+  const hint = cardHints[f.id!]
+  const payoff = !isAgenda(f) && !has(rest, f.id!) &&
+    (hint?.protectedRemotePayoff === 'advancement' || (hint?.tagDamage && x.m.corpStyle?.punish))
+  const rating = value(x, f, rest)
+  return plan(24 - (payoff ? Math.max(rating, 8) : rating) - (lost > 0 ? 8 : 0),
+    'Shuffle spare cards into R&D while keeping a scoring line and cover in HQ.')
+}
+
 export function research(x: Context, a: Action) {
+  if (x.v.focus?.id === 'next_big_thing' && a.pickPurpose === 'recycle' && a.card) {
+    const f = x.face(a.card)
+    if (f && x.v.corp.hand.includes(f)) return shuffleSurplus(x, f)
+  }
   const hint = cardHints[x.v.focus?.id ?? '']
   if (a.pickPurpose === 'draw') {
     const amount = drawCount(x, a)

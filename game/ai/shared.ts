@@ -34,6 +34,11 @@ export function visitRig(v: View, visit: (card: Face, ice?: Face) => void) {
 }
 
 export const counters = (c?: Face, type = 'advancement') => c?.counters?.[type] ?? 0
+// Each response must be paid for or absorbed in full.
+export function responsesCovered(hit: { damage: number; preventCost: number }, grip: number, cash: number) {
+  return Math.floor(Math.max(0, grip) / hit.damage) + Math.floor(Math.max(0, cash) / hit.preventCost)
+}
+
 export function upkeepTag(f: Face) {
   const rule = cardHints[f.id!]?.optional
   return rule?.kind === 'upkeep' && rule.cost === 'tag' && !f.suppressed && !f.facedown && counters(f, 'credit') + rule.atStart >= rule.threshold

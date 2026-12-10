@@ -6,7 +6,7 @@ import { responseRisk } from '../../ai/runner/targets.ts'
 import type { Decision } from '../../engine/api.ts'
 import { registry } from '../../registry.ts'
 import { add, fixture, next, play, put, rez, use } from '../rulings/rigCases.ts'
-import { decisionView } from './pilot.ts'
+import { decisionView, hardPilot } from './pilot.ts'
 
 type Game = ReturnType<typeof fixture>
 const kill = { public_trail: 1, end_of_the_line: 1, hedge_fund: 3 }
@@ -257,6 +257,81 @@ test('Bank the prevention cost over two clicks when the stack cannot refill the 
   g.runner.clicks = 2
   g.runner.credits = 6
   assert.equal(action(g, { measured_response: 1 }).kind, 'credit')
+})
+
+test('A last-click steal can turn on lethal retaliation, unless it wins or stops a winning score', () => {
+  const g = fixture()
+  const target = put(g, 'sacrifice_zone_expansion', 'new')
+  target.counters.advancement = 2
+  for (let n = 0; n < 3; n++) add(g, 'pinhole_threading')
+  g.runner.credits = 2
+  g.runner.clicks = 1
+  g.runner.extraPoints = 2
+  g.check()
+  const list = { measured_response: 1, sacrifice_zone_expansion: 1 }
+  assert.notEqual(action(g, list).server, target.server)
+  assert.equal(action(g, { sacrifice_zone_expansion: 1 }).server, target.server)
+  g.corp.extraPoints = 5
+  g.check()
+  assert.equal(action(g, list).server, target.server)
+  g.corp.extraPoints = 0
+  g.runner.extraPoints = 5
+  g.check()
+  assert.equal(action(g, list).server, target.server)
+})
+
+test('A charged Basalt Spire can replay one funded response, even from Archives', () => {
+  const g = fixture()
+  const spire = add(g, 'the_basalt_spire')
+  g.addToScore(spire, 'corp')
+  const risk = (grip: number, cash: number) =>
+    responseRisk(context(g.project('runner'), 'hard', {}, { measured_response: 1 }), grip, cash, 4)
+  spire.counters.agenda = 2
+  g.corp.credits = 9
+  assert.ok(risk(3, 8))
+  assert.equal(risk(4, 8), false)
+  assert.equal(risk(3, 16), false)
+  g.corp.credits = 8
+  assert.equal(risk(3, 8), false)
+  add(g, 'measured_response', 'discard').faceup = true
+  assert.ok(risk(3, 7))
+  spire.counters.agenda = 0
+  assert.equal(risk(3, 7), false)
+})
+
+test('Spend the last click to cover two possible hits plus a replay after success', () => {
+  const g = fixture()
+  add(g, 'hedge_fund')
+  const spire = add(g, 'the_basalt_spire')
+  g.addToScore(spire, 'corp')
+  spire.counters.agenda = 1
+  g.runner.extraPoints = 4
+  g.check()
+  play(g.makeRun('archives'))
+  for (let n = 0; n < 3; n++) add(g, 'pinhole_threading')
+  g.runner.credits = 18
+  g.runner.clicks = 1
+  put(g, 'debbie_downtown_moreira')
+  assert.equal(action(g, { measured_response: 2 }).kind, 'draw')
+  assert.notEqual(action(g, { measured_response: 1 }).kind, 'draw')
+})
+
+test('Sebastião keeps the fourth card when Eru’s last-click breach could turn on a response', () => {
+  for (const copies of [0, 1]) {
+    const g = fixture(undefined, 'sebastiao_souza_pessoa_activist_organizer')
+    const eru = put(g, 'eru_ayase_pessoa')
+    const connection = add(g, 'manuel_lattes_de_moura')
+    for (let n = 0; n < 3; n++) add(g, 'pinhole_threading')
+    g.runner.extraPoints = 3
+    g.check()
+    play(g.makeRun('archives'))
+    g.runner.credits = 1
+    g.runner.clicks = 1
+    const opponent = { measured_response: copies, sacrifice_zone_expansion: 1 }
+    const memory = { turn: g.turn, runCard: eru.id }
+    use(g, eru, 'action', hardPilot(g, 'runner', opponent, memory))
+    assert.equal(connection.zone, copies ? 'hand' : 'installed')
+  }
 })
 
 test('Khusyuk allows time to clear a lethal pass tag before committing to R&D', () => {

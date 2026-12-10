@@ -4,7 +4,7 @@ import { cardHints, icePreview } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
-import { classes, encounterInstallCost, heapSwapCost, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
+import { classes, encounterInstallCost, heapSwapCost, hostedBypassCost, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
 import { counters, isAgenda, spec, threat } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
@@ -21,7 +21,11 @@ function tagOnPass(x: Context, ice: Face) {
 // A basic clear costs two credits and a click. A non-decoder break
 // still concedes the tag. Preserve paid tools when taking the tag is cheaper.
 function passage(x: Context, ice: Face, s: Server, pool = breakPool(x), rezBudget = Infinity) {
-  if (!tagOnPass(x, ice)) return planBreak(x, ice, s, '', pool, { rezBudget })
+  if (!tagOnPass(x, ice)) {
+    const broken = planBreak(x, ice, s, '', pool, { rezBudget })
+    const bypass = x.opponent?.list ? hostedBypassCost(ice, s) : Infinity
+    return bypass < broken.cost ? { cost: bypass, used: {}, grip: 0 } : broken
+  }
   const breakers = x.breakers.filter(f => spec(f).subtypes.includes('decoder'))
   const tools = pool.tools.filter(t => t.rule.kind === 'weaken')
   const clean = planBreak({ ...x, breakers }, ice, s, '', { ...pool, tools }, { rezBudget })
@@ -281,7 +285,8 @@ export function blocksByClicks(x: Context, s: Server, agenda: Face, budget: numb
     if (f.suppressed || fee > budget) continue
     budget -= fee
     const batch = icePreview[f.id!]?.clicks
-    if (!batch || canBypass(x, f, s) || removeIce(x, f, s, runner.credits + available - 1)) continue
+    if (!batch || canBypass(x, f, s) || hostedBypassCost(f, s) <= runner.credits + available - 1 ||
+        removeIce(x, f, s, runner.credits + available - 1)) continue
     const ends = iceEffects(f, s).filter(e => e?.end === 'run').length
     if (!ends || Number.isFinite(planBreak(x, f, s).cost) || gripAnswerRisk(x, f, s) >= 0.5) continue
     const clicks = batch * Math.ceil(ends / batch)

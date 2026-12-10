@@ -21,6 +21,11 @@ function iceTypes(ice: Face) {
   // Chromatophores still opens this route to all three breaker classes.
   return ice.iceTypes ?? (ice.hosted?.some(f => f.id === 'chromatophores') ? coreIce : spec(ice)?.subtypes ?? [])
 }
+export function hostedBypassCost(ice: Face, s: Server) {
+  if (!ice.hosted?.some(t => t.id === 'physarum_entangler' && !t.suppressed) ||
+      iceTypes(ice).includes('barrier') || (!ice.rezzed && cardHints[ice.id!]?.purgeOnRez)) return Infinity
+  return ice.subs?.length ?? iceEffects(ice, s).length
+}
 // The exact quote is available only when the ice can actually rez.
 export function iceFee(x: Context, f: Face, s?: Server) {
   const modifier = (id?: string) => {

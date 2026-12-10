@@ -27,7 +27,7 @@ import {
   scoringPosition,
   type ScoringPosition,
 } from './scoring.ts'
-import { acceleration, damage, economy, fundTags, playOperation, setupDamage, agendasInArchives, tags } from './tactics.ts'
+import { acceleration, damage, economy, fundTags, lethalResponse, playOperation, setupDamage, agendasInArchives, tags } from './tactics.ts'
 import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
 
 export const hardReserve = 14
@@ -36,7 +36,9 @@ export const hardReserve = 14
 // strategy; otherwise secure the scoring line before considering other plays.
 export function corpPolicy(x: Context) {
   let position: ScoringPosition | undefined
+  const hit = x.v.phase === 'action' && lethalResponse(x)
   return (a: Action, f?: Face): Plan => {
+    if (a === hit) return plan(79, 'Play enough damage operations to exhaust both the Runner’s credits and grip.')
     const mission = missionAction(x, a, f)
     if (mission) return mission
     position ??= scoringPosition(x)
@@ -323,6 +325,14 @@ function ability(x: Context, position: ScoringPosition, a: Action, f: Face): Pla
       return plan(15, 'Trash Event Horizon to prevent this breach after the Runner has paid for the ice.')
   }
   if (own) {
+    // The counter is usable from either score area. Draw before shuffling,
+    // so the Corp must be able to take all four cards.
+    if (x.opponent?.list && id === 'next_big_thing' && c.deck >= 4) {
+      if (c.hand.filter(isAgenda).length >= 2)
+        return plan(10, 'Use the agenda counter to replace surplus agendas in HQ.')
+      if (c.hand.length + 2 <= c.handSize)
+        return plan(8, 'Refill HQ and keep the cards that support your next score.')
+    }
     if (cardHints[id!]?.installFromTop) {
       if (x.rd?.length && x.m.revealed?.declined === v.turn) return skip
       const holo = x.roots.find(t => t.id === 'the_holo_man')

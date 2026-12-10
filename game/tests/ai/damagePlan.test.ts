@@ -42,6 +42,30 @@ test('A tagged Runner with three cards can be finished by taking two credits bef
   assert.equal(result.winner, 'corp')
 })
 
+test('Recover a lethal response only in a live window, funding a second hit after prevention', () => {
+  for (const line of ['two hits', 'from Archives', 'no success']) {
+    const g = fixture()
+    const spire = add(g, 'the_basalt_spire')
+    g.addToScore(spire, 'corp')
+    spire.counters.agenda = 1
+    g.runner.extraPoints = 4
+    g.check()
+    if (line !== 'no success') play(g.makeRun('archives'))
+    g.active = 'corp'
+    play(g.beginTurn('corp', g.corp))
+    g.corp.credits = 9
+    g.runner.credits = line === 'two hits' ? 14 : 6
+    add(g, 'measured_response', line === 'two hits' ? 'hand' : 'discard')
+    for (let n = 0; n < 3; n++) add(g, 'sure_gamble')
+    const result = pilot(g, ['measured_response', 'the_basalt_spire'])
+    if (line !== 'no success') {
+      const start = line === 'two hits' ? ['measured_response', 'credit'] : []
+      assert.deepEqual(result.actions, [...start, 'the_basalt_spire', 'measured_response'])
+      assert.equal(result.winner, 'corp')
+    } else assert.equal(spire.counters.agenda, 1)
+  }
+})
+
 test('A tag can power a first hit and then be spent, but cannot pay for two hits', () => {
   const result = turn(4, 1, 4, ['mindscaping', 'end_of_the_line'])
   assert.deepEqual(result.actions, ['credit', 'mindscaping', 'end_of_the_line'])

@@ -22,6 +22,16 @@ The server derives one private sample per eligible decision. Repeating that deci
 
 ## Hard play under pressure
 
+### Pricing a steal on both turns
+
+Before putting a winning steal in a remote, the [Hard Corp](ai/corp/contest.ts) checks if one more card could let the Runner get through and pay for the agenda. A breaker can work across several layers. Boomerang and hosted programs apply to a particular ice. The Runner may also accept damage or a lost program on the last layer to win. A known answer counts directly. For unknown cards, the Corp estimates the chance of holding at least one affordable answer from the remaining copies and grip size. It tolerates more risk when the score would win. It can also use Next Big Thing from either score area to return surplus agendas while keeping a scoring target and useful plays.
+
+The [Runner](ai/runner/runs.ts) distinguishes money lost from the bank on encounter, credits available only for this run and the money needed at access. It can bank a credit before a breach or decline extra accesses to afford a steal. The encounter budget includes credits still on the installed card that started the run.
+
+A nonwinning steal can enable Measured Response. The [Runner](ai/runner/targets.ts) checks whether it can end the turn with enough cards or credits to cover each hit. The [Corp](ai/corp/tactics.ts) checks for a lethal sequence using cards in HQ, credit clicks and recovery from Archives with The Basalt Spire. Both sides reassess after each payment. These estimates can miss unobserved duplicates and combinations of several cards.
+
+See the [December 9 replay review](bench/worlds2026/steal-risks.md) for restored decisions, matched games and remaining weaknesses.
+
 ### Revealed cards and planning the turn
 
 Each Hard Skirmish pilot [remembers](ai/revealed.ts) up to eight positions at the top of R&D and distinct cards seen in the opposing hand. It reads its own private looks, numbered access choices and public movements. A filtered look can leave gaps. Drawing a known top card moves that information to HQ. Shuffles, ambiguous movements and missing history invalidate the affected knowledge. A rewind restores the observation cursor and the cards together. An opponent’s starting list supplies possible cards and copy counts, never their locations.

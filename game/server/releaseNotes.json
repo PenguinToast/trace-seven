@@ -278,5 +278,12 @@
     "changes": [
       "As the Runner, hover over or press and hold a facedown card marked Seen to read it again. The badge stays only while you can track that installed card."
     ]
+  },
+  {
+    "id": "hard-skirmish-agenda-risks",
+    "title": "Risky steals",
+    "changes": [
+      "In Hard Skirmish, the Corp checks whether a card in your deck could open a remote for a winning steal. The Runner plans for damage a steal could enable next turn."
+    ]
   }
 ]

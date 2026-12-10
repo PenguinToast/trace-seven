@@ -3,27 +3,96 @@ import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import { gripChance, type Opponent } from '../opponent.ts'
 import type { Context } from '../context.ts'
+import { classes, iceEffects, supports } from '../encounters.ts'
 import { afterRunIncome, contestBank, publicRunCredits } from '../runEconomy.ts'
 import { isAgenda, left, spec, stealValue } from '../shared.ts'
 import { engineCards } from '../traits.ts'
-import { scoringDefense } from './defense.ts'
+import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
+import { programFits, programPrice } from '../runner/programs.ts'
 import { installedProgram, stealFee } from '../runner/targets.ts'
+
+type Defense = ReturnType<typeof scoringDefense>
 
 // Compare the two ways through a gate. Its deterrence in the ice
 // placement estimate is not a mandatory credit payment.
-export function payableContest(x: Context, s: Server, f: Face, guard: ReturnType<typeof scoringDefense>) {
+function payableContest(x: Context, s: Server, f: Face, guard: Defense, clicks = 0, fee = 0, gain = 0) {
   if (guard.stop) return false
   const cost = cardHints[f.id!]?.stealCost
   if (cost?.trashProgram && !installedProgram(x.v)) return false
-  const spare = 3 - (cost?.clicks ?? 0)
+  const spare = 3 - clicks - (cost?.clicks ?? 0)
   const price = guard.tax + (cost?.credits ?? 0) + stealFee(x) - publicRunCredits(x.v, s)
+  function funded(available: number, price: number) {
+    const bank = contestBank(x.v, available)
+    return bank >= fee && bank - fee + gain >= price
+  }
   const rule = guard.choice
   if (rule) {
-    return contestBank(x.v, spare - rule.clicks) >= price - rule.tax ||
-      contestBank(x.v, spare) >= price - rule.tax + rule.credits
+    return funded(spare - rule.clicks, price - rule.tax) ||
+      funded(spare, price - rule.tax + rule.credits)
   }
-  return contestBank(x.v, spare) >= price
+  return funded(spare, price)
+}
+
+// Before offering the winning steal, look one card beyond the public rig.
+// Each candidate must open the whole route on its own. A marked tool can
+// help on only one layer and money paid after the run cannot fund entry.
+function opensContest(x: Context, s: Server, f: Face, guard: Defense, budget: number, id: string) {
+  const hint = cardHints[id], price = cards[id].cost ?? 0
+  if (hint?.runIncome?.funding) return payableContest(x, s, f, guard, 0, price, hint.runIncome.funding)
+  if (hint?.refill?.credits)
+    return payableContest(x, s, f, guard, hint.refill.loseClick ? 2 : 1, price, hint.refill.credits)
+  const marked = hint?.discount?.target === 'marked'
+  const hosted = id === 'chromatophores' || id === 'physarum_entangler'
+  if (!marked && !hosted && (!classes[id] || !s.ice.some(t => supports(id, t)))) return false
+  if (!marked && !programFits(x.v, id)) return false
+  const fee = marked ? price : programPrice(x.v, id)
+  if (fee > contestBank(x.v, 2)) return false
+  const tool = { uid: 'prospective', id }
+  function opens(alt: Context, target = s) {
+    const route = serverDefense(alt, target, budget)
+    return payableContest(alt, target, f, route, 1, fee) && !blocksByClicks(alt, target, f, budget)
+  }
+  if (hosted) return s.ice.some(host => {
+    const target = { ...s, ice: s.ice.map(t => t !== host ? t :
+      { ...t, hosted: [...t.hosted ?? [], tool], iceTypes: id === 'chromatophores' ? undefined : t.iceTypes }) }
+    return opens({ ...x, v: { ...x.v, servers: x.v.servers.map(t => t === s ? target : t) } }, target)
+  })
+  const next = {
+    ...x, v: { ...x.v, rig: x.v.rig.concat(tool) },
+    breakers: marked ? x.breakers : x.breakers.concat(tool),
+  }
+  return marked ? s.ice.some(t => opens({ ...next, m: { ...x.m, marks: { ...x.m.marks, [tool.uid]: t.uid } } })) : opens(next)
+}
+
+export function winningContest(x: Context, s: Server, f: Face, guard: Defense, budget: number) {
+  if (payableContest(x, s, f, guard)) return true
+  const { opponent, v: { runner, corp } } = x
+  // On the last encounter a lost breaker can't strand the Runner at
+  // another ice. They can accept survivable damage to win immediately.
+  const inner = s.ice[0]
+  if (!guard.stop && inner?.rezzed && !cardHints[f.id!]?.stealCost?.trashProgram) {
+    const effects = iceEffects(inner, s)
+    if (effects.length && effects.every(e =>
+      e && (e.trash || e.damage) && !e.end && !e.noSteal && !e.credit && !e.tag && !e.damagePerTag) &&
+      runner.hand.length > effects.reduce((n, e) => n + (e?.damage ?? 0), 0)) {
+      const outer = { ...s, ice: s.ice.slice(1) }
+      if (payableContest(x, s, f, serverDefense(x, outer, budget))) return true
+    }
+  }
+  if (!runner.hand.length || !opponent?.list) return false
+  let answers = 0
+  for (const id in opponent.list) {
+    const copies = opponent.possible(id)
+    if (!copies || !opensContest(x, s, f, guard, budget, id)) continue
+    if (opponent.held?.includes(id)) return true
+    answers += copies
+  }
+  // A score that ends the game is worth a larger risk. Exclude known
+  // non-answers from the sample of grip slots with unknown contents.
+  const unknown = { ...runner, hand: runner.hand.slice(opponent.held?.length ?? 0) }
+  const wins = corp.points + (spec(f).points ?? 0) >= corp.goal
+  return gripChance(unknown, answers) >= (wins ? 0.5 : 1 / 3)
 }
 
 // An exposed Archives steal can put the next central breach in winning

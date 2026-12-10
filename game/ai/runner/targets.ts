@@ -6,7 +6,7 @@ import type { Face, Server, View } from '../../types.ts'
 import { perimeterCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { backupDraw, systemReady } from './systems.ts'
-import { bank, counters, firstAgendaDamage, has, isAgenda, left, plan, printedScoreDamage, remote, spec, stealValue, threat, visitRig } from '../shared.ts'
+import { bank, counters, firstAgendaDamage, has, isAgenda, left, plan, printedScoreDamage, remote, responsesCovered, spec, stealValue, threat, visitRig } from '../shared.ts'
 
 const fixed: Record<string, string> = {
   illumination: 'rd',
@@ -307,6 +307,42 @@ const tagOperations = Object.keys(cardHints).filter(id => cardHints[id]?.tagDama
 const successTags = Object.keys(cardHints).filter(id => cardHints[id]?.avoidSuccessTag)
 const successHits = Object.keys(cardHints).filter(id => cardHints[id]?.successDamage)
 
+// A steal can turn on a response even if neither player started the
+// run at threat. Only an unaccounted, nonwinning agenda matters.
+export function possibleStealThreat(x: Context) {
+  const { opponent, v } = x, level = threat(v)
+  if (!opponent?.list || !successHits.some(id => opponent.list![id] &&
+      cardHints[id]!.successDamage!.threat > level)) return level
+  let next = level
+  for (const id in opponent.list) {
+    if (cards[id].type !== 'agenda' || !opponent.possible(id)) continue
+    const points = v.runner.points + stealValue(id)
+    if (points < v.runner.goal) next = Math.max(next, points)
+  }
+  return next
+}
+
+// Each operation is a separate payment or hit. Budget one unseen
+// copy unless HQ and the next draw both show one. A scored Basalt Spire can
+// bring one back from Archives, including the copy just played.
+export function successHitRisk(x: Context, grip: number, cash: number, level = threat(x.v), spareClick = false) {
+  const { opponent, v: { corp: c } } = x
+  if (!opponent?.list || !c.deck) return false
+  return successHits.some(id => {
+    const hit = cardHints[id]!.successDamage!
+    if (level < hit.threat || !opponent.list![id]) return false
+    const copies = opponent.possible(id)
+    const knownPair = opponent.held?.includes(id) && x.rd?.[0] === id
+    // When one spare click can buy another complete defense, also
+    // cover a second unconfirmed copy. Don't assume it for every run.
+    const live = Math.min(copies, c.hand.length + 1, spareClick || knownPair ? 2 : 1)
+    const recover = c.scored.filter(f => f.id === 'the_basalt_spire' && !f.suppressed && counters(f, 'agenda')).length
+    const available = live + (live || has(c.discard, id) ? Math.min(c.deck - 1, recover) : 0)
+    const funded = Math.floor((c.credits + 3) / (1 + (cards[id].cost ?? 0)))
+    return responsesCovered(hit, grip, cash) < Math.min(available, funded, 3)
+  })
+}
+
 export function lethalTagOperation(x: Context, grip: number, budget: number) {
   const { opponent } = x
   return !!opponent?.list && tagOperations.some(id => {
@@ -324,6 +360,7 @@ export function responseRisk(x: Context, grip: number, credits: number, level = 
   if (opponent?.list && c.deck && c.hand.length && successTags.some(id =>
     credits < cardHints[id]!.avoidSuccessTag! && opponent.possible(id) &&
     lethalTagOperation(x, grip, c.credits + 1 - (cards[id].cost ?? 0)))) return true
+  if (opponent?.list) return successHitRisk(x, grip, credits, level)
   return x.hard && successHits.some(id => {
     const hit = cardHints[id]!.successDamage!
     return grip < hit.damage && credits < hit.preventCost && level >= hit.threat &&
@@ -334,11 +371,11 @@ export function responseRisk(x: Context, grip: number, credits: number, level = 
 // Divide the remaining clicks between basic draws and credits. A card
 // above the hand limit won't survive the discard phase. Run credits
 // expire even earlier, before the Corp can play a response.
-export function canRecover(x: Context, hand: number, credits: number, clicks: number, deck = x.v.runner.deck) {
+export function canRecover(x: Context, hand: number, credits: number, clicks: number, deck = x.v.runner.deck, level = threat(x.v)) {
   const limit = x.v.runner.handSize
   const draws = Math.max(0, Math.min(clicks, deck, limit - hand))
   for (let n = 0; n <= draws; n++)
-    if (!responseRisk(x, Math.min(limit, hand + n), credits + clicks - n)) return true
+    if (!responseRisk(x, Math.min(limit, hand + n), credits + clicks - n, level)) return true
   return false
 }
 
@@ -499,7 +536,7 @@ export function installedProgram(v: View) {
 }
 
 export function magistrateCost(x: Context) {
-  return x.roots.reduce((n, f) => n + (f.rezzed && f.id === 'magistrate_revontulet' ? 3 : 0), 0)
+  return x.roots.reduce((n, f) => n + (f.rezzed && !f.suppressed && f.id === 'magistrate_revontulet' ? 3 : 0), 0)
 }
 
 // Before the next card is revealed, only reserve the fee common to all agendas.
@@ -560,7 +597,12 @@ export function exposedAgenda(x: Context, s: Server, agenda: Face, budget: Steal
     // A possible kill is worth risking if the Corp can otherwise score out.
     bonus -= safeGrip < tagDamage(x, tags) ? (deniesWin ? 8 : 24) : 3
   }
-  if (responseRisk(x, safeGrip, safeBank, Math.max(total, c.points))) bonus -= 5
+  const level = Math.max(total, c.points)
+  // Against a response that works even without tags, try spending
+  // every remaining click on defense before postponing this steal.
+  if (!deniesWin && successHitRisk(x, hand, reserve, level) &&
+      !canRecover(x, hand, reserve, clicks, r.deck, level)) bonus -= 21
+  else if (responseRisk(x, safeGrip, safeBank, level)) bonus -= 5
   return { ...plan(bonus, deniesWin ? 'Deny the Corp the points it needs to win.' : 'Steal the visible agenda.'), prize: points }
 }
 
@@ -571,4 +613,14 @@ export function runFunding(v: View, s: Server, id: string) {
   if (id === 'debbie_downtown_moreira') total += bank(v, id)
   if (remote(s) && s.ice.length && systemReady(v, 'perimeter')) total += perimeterCredits(s.ice.length)
   return total + publicRunCredits(v, s)
+}
+
+// Mid-run, event credits sit on the event in "other" and bad publicity
+// is already in run.credits. An installed source still holds its own cash.
+export function encounterBudget(v: View) {
+  const s = v.servers.find(s => s.id === v.run?.server)
+  const source = v.rig.find(f => f.uid === v.runSource?.uid)
+  return v.runner.credits + (v.run?.credits ?? 0) +
+    (s ? runFunding(v, s, source?.id ?? '') - (v.corp.badPub ?? 0) : 0) +
+    v.runner.other.reduce((n, t) => n + counters(t, 'credit'), 0)
 }

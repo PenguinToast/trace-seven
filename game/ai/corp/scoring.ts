@@ -4,7 +4,7 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, printedScoreDamage, remote, skip, spec, stealValue } from '../shared.ts'
 import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defense.ts'
-import { forceContest, payableContest } from './contest.ts'
+import { forceContest, winningContest } from './contest.ts'
 import { extraAdvance } from './mirrormorph.ts'
 import { archivePrize } from './regenesis.ts'
 import { immediateIncome } from './turnAssets.ts'
@@ -425,7 +425,7 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
   // away from a profitable central even if they can get in.
   const contest = x.strategy.aggressiveRace && x.v.turn >= 4 && guard.tax >= 4 && !fortress(x) &&
     (r.credits <= guard.tax + 3 || c.hand.filter(isAgenda).length >= 3)
-  const loses = !!x.opponent?.list && r.points + stealValue(f.id!) >= r.goal && payableContest(x, s, f, guard)
+  const loses = !!x.opponent?.list && r.points + stealValue(f.id!) >= r.goal && winningContest(x, s, f, guard, reserve)
   // The economic payoff from forcing a run disappears on a winning
   // steal. Wait for another layer while we can still afford to wait.
   if (loses && c.deck > 2) return skip

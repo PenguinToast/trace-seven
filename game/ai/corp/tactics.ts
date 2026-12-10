@@ -1,9 +1,9 @@
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
-import type { Face, Server } from '../../types.ts'
+import type { Face, Server, View } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
-import { has, isAgenda, left, plan, type Plan, skip, spec, threat } from '../shared.ts'
+import { has, isAgenda, left, plan, type Plan, responsesCovered, skip, spec, threat } from '../shared.ts'
 import { buyTags, clearWindow } from './pressure.ts'
 import { scoringDefense } from './defense.ts'
 import { clearOne } from './purge.ts'
@@ -15,6 +15,42 @@ export const acceleration = 'Keep a way to score without leaving the agenda expo
 
 export const tags = (x: Context) => x.v.runner.tags ?? 0
 export const agendasInArchives = (x: Context) => x.v.corp.discard.some(isAgenda)
+
+// A legal play proves the last run succeeded. If the operation is
+// already in Archives, look for a play this turn or a success since
+// the last Runner turn began. Don't guess when the transcript ran out.
+function responseWindow(v: View, id: string) {
+  if (!v.logMessages || v.logCount === undefined) return false
+  const start = v.logCount - v.logMessages.length
+  const corp = v.logMessages.findLastIndex(e => e.turn === v.turn && e.side === 'corp')
+  const runner = v.logMessages.findLastIndex(e => e.turn !== undefined && e.side === 'runner')
+  return v.events?.some(e =>
+    (e.kind === 'play' && e.id === id && e.at > start + corp + 1) ||
+    (e.kind === 'successfulRun' && e.at > start + runner + 1 && e.at <= start + corp))
+}
+
+// Re-evaluate after every shot. A prevention payment, a damage draw
+// or a spent Spire counter can change how many more hits are needed.
+export function lethalResponse(x: Context) {
+  const { v } = x, { corp: c, runner: r } = v
+  if (!x.opponent?.list || v.active !== 'corp' || !c.clicks) return
+  const recovering = v.phase === 'choice' && v.focus?.id === 'the_basalt_spire'
+  if (v.phase !== 'action' && !recovering) return
+  const id = 'measured_response', hit = cardHints[id]!.successDamage!
+  if (threat(v) < hit.threat) return
+  const need = responsesCovered(hit, r.hand.length, r.credits) + 1
+  const price = cards[id].cost!
+  if (need > c.clicks || need * price > c.credits + c.clicks - need) return
+  const copies = c.hand.filter(f => f.id === id).length
+  const spire = v.actions.find(a => a.kind === 'ability' && a.id === 'the_basalt_spire')
+  if (copies + Number(recovering || !!spire) < need || (!copies && !has(c.discard, id))) return
+  const play = v.actions.find(a => a.kind === 'play' && a.id === id)
+  if (play) return play
+  if (!responseWindow(v, id)) return
+  if (recovering) return v.actions.find(a => a.pickPurpose === 'recover' && a.id === id)
+  if (c.credits < price) return v.actions.find(a => a.kind === 'credit')
+  if (!copies) return spire
+}
 
 export function tagDamage(id: string, count: number) {
   const effect = cardHints[id]?.tagDamage

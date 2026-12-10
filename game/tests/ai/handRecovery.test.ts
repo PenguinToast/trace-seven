@@ -2,6 +2,26 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
 import { decision, window } from './rezPilot.ts'
+import { hardPilot } from './pilot.ts'
+
+test('Hard uses a stolen Next Big Thing to clear surplus agendas and keep a scoring target', () => {
+  for (const depth of [3, 4, 8]) {
+    const g = fixture()
+    const stolen = add(g, 'next_big_thing')
+    play(g.access(stolen))
+    g.active = 'corp'
+    g.corp.clicks = 1
+    g.corp.deck.length = depth
+    const target = add(g, 'offworld_office')
+    const surplus = add(g, 'send_a_message')
+    play(g['actionPhase']('corp', g.corp), hardPilot(g, 'corp', { docklands_pass: 2 }))
+    assert.equal(stolen.counters.agenda ?? 0, depth < 4 ? 1 : 0)
+    if (depth < 4) continue
+    assert.equal(target.zone, 'hand')
+    assert.equal(surplus.zone, 'deck')
+    assert.equal(g.corp.hand.length, 5)
+  }
+})
 
 test('Spin Doctor lets a flooded HQ discard surplus agendas and protects them on an Archives run', () => {
   for (const waiting of [0, 1, 2]) {

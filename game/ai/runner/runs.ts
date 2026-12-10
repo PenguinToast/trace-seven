@@ -3,7 +3,7 @@ import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
-import type { Server, View } from '../../types.ts'
+import type { Face, Server, View } from '../../types.ts'
 import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
@@ -14,8 +14,8 @@ import { centralPrizes, pointsInReach } from './prizes.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge, coreCost } from './core.ts'
 import {
-  ambushBuffer, bypassCount, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost,
-  payToll, responseRisk, runBonus, runClicks, runFunding, runShield, scoreExposure, successDraw, suitable, tagDamage, valuable, winningArchives,
+  ambushBuffer, bypassCount, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost, stealFee,
+  payToll, possibleStealThreat, responseRisk, runBonus, runClicks, runFunding, runShield, scoreExposure, successDraw, suitable, tagDamage, valuable, winningArchives,
 } from './targets.ts'
 import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec, threat } from '../shared.ts'
 
@@ -33,6 +33,15 @@ function extraAccesses(x: Context, via: string) {
   if (via === 'conduit') return counters(x.v.rig.find((f) => f.id === 'conduit'), 'virus')
   if (via === 'tailgate') return 2
   return via === 'jailbreak' ? 1 : 0
+}
+
+// Loss on encounter precedes breaking. A spent advancement no longer
+// threatens the next run, and the loss cannot reach hosted credits.
+function encounterDrain(ice: Face) {
+  if (ice.suppressed) return 0
+  const optional = cardHints[ice.id!]?.optional
+  if (optional?.kind === 'drain' && counters(ice)) return optional.amount
+  return ice.id === 'paywall' ? 1 : 0
 }
 
 // A spare click after all three runs can install Jeitinho just in time
@@ -56,21 +65,26 @@ function sweep(x: Context, s: Server, via: string) {
   const full = done.length === 2 ? 17 : (s.id === 'archives' ? 7 : 9) + Number(dive)
   // Before spending a whole turn on this, price the remaining centrals.
   // Hosted run credits can cover only this server. Leave cash for Deep Dive.
-  let budget = r.credits + slipstreamIncome(v, via) + (systemReady(v, 'express') ? expressCredits : 0) -
-    (payoff ? (cards[payoff.id!].cost ?? 0) : Number(!has(v.rig, 'jeitinho')))
-  budget += cardHints[via]?.runIncome?.success ?? 0
+  const reserve = payoff ? (cards[payoff.id!].cost ?? 0) : Number(!has(v.rig, 'jeitinho'))
+  const income = cardHints[via]?.runIncome?.success ?? 0
+  let budget = r.credits + slipstreamIncome(v, via) + (systemReady(v, 'express') ? expressCredits : 0) + income - reserve
   if (v.phase === 'action' && cards[via]?.type === 'event') budget -= cards[via].cost ?? 0
   const pool = breakPool(x)
   let spareClicks = spare - 1, installed = false
   for (const site of v.servers) {
     if (remote(site) || done.includes(site.id)) continue
     const event = site.id === s.id ? via : ''
+    const funding = event ? runFunding(v, site, event) : 0
     const layers = site.ice.length - bypassCount(v, event)
     let toll = 0
     for (let i = layers - 1; i >= 0; i--) {
       const ice = site.ice[i]
       if (!ice.rezzed) toll += 2
       else {
+        if (x.opponent?.list) {
+          const cash = budget + reserve - (event ? income : 0) - Math.max(0, toll - funding)
+          budget -= Math.min(Math.max(0, cash), encounterDrain(ice))
+        }
         const quote = planBreak(x, ice, site, event, pool)
         if (dive && x.opponent?.list && !Number.isFinite(quote.cost)) {
           // A missing breaker need not stop the turn. Reserve the click
@@ -87,7 +101,7 @@ function sweep(x: Context, s: Server, via: string) {
         spend(pool, quote.used, quote.grip)
       }
     }
-    budget -= Math.max(0, toll - (event ? runFunding(v, site, event) : 0))
+    budget -= Math.max(0, toll - funding)
   }
   if (ordinary) {
     // Start on a productive central. Commit to an empty Archives only
@@ -328,8 +342,8 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   const capacitor = systemReady(v, 'capacitor') && r.credits - priceToPlay <= capacitorLimit
   const funding = runFunding(v, s, via) + (capacitor ? capacitorCredits : 0)
   const entry = priceToPlay - slipstreamIncome(v, via)
-  const budget = r.credits + funding - entry + (target.charge && r.credits < 6 ? 2 : 0)
-  let cost = 0,
+  let budget = r.credits + funding - entry + (target.charge && r.credits < 6 ? 2 : 0)
+  let cost = 0, drained = 0,
     clicks = runClicks(v, via),
     tags = 0,
     damage = 0
@@ -363,6 +377,12 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       }
       if (via === 'tread_lightly' && c.credits > 0) reward += 0.65
       continue
+    }
+    if (x.opponent?.list) {
+      const cash = Math.max(0, budget - Math.max(funding, cost))
+      const loss = Math.min(cash, encounterDrain(ice))
+      budget -= loss
+      drained += loss
     }
     const quote = planBreak(x, ice, s, via, pool)
     let passage = quote.cost
@@ -440,7 +460,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   if (hard && v.heist?.job === 'warehouse' && s.id === 'archives' && !v.heist.progress &&
       damage && spec(c.identity)?.faction === 'jinteki' && r.deck && grip - damage + clicks < 2)
     return
-  const spent = entry + Math.max(0, cost - funding)
+  const spent = entry + drained + Math.max(0, cost - funding)
   return { spent, cost, clicks, damage, tags, grip: grip - target.shield, reward, risk, runCredits: Math.max(0, funding - cost) }
 }
 
@@ -498,6 +518,22 @@ export function run(x: Context, s: Server, via = ''): Plan {
     if (x.opponent?.tagPlan) risk += 3
   }
   const known = x.opponent?.list && centralPrizes(x, s, via, budget)
+  const blindAccess = x.opponent?.list && (remote(s) ? unknown > 0 :
+    !cardHints[via]?.skipsCentralAccess &&
+    (s.id !== 'archives' || !!cardHints[via]?.alternateAccess || c.discard.some(f => !f.id)))
+  if (x.opponent?.list) {
+    const available = budget.credits + budget.runCredits
+    // Every agenda has this fee, even before its identity is known.
+    // Keep income, replacement breaches and runs with other payoffs live.
+    if (blindAccess && !known && !installed && !income && !budget.afterRun && available < stealFee(x))
+      risk += 5
+    if (remote(s) && s.ice.every(f => f.rezzed) && s.root.length === 1 && s.root[0].id === 'magistrate_revontulet' &&
+        s.root[0].rezzed && !s.root[0].suppressed && available >= target.trashCost &&
+        !cardHints[via]?.skipsCentralAccess && via !== 'pinhole_threading') {
+      reward = Math.max(reward, 8)
+      reason = 'Remove the extra cost of stealing on every server.'
+    }
+  }
   const steal = installed ? exposedAgenda(x, s, installed, budget)
     : known || (usesAccessHistory(x) && !via && s.id === 'archives' ? winningArchives(x, s, c.discard, budget) : undefined)
   if (installed && (via === 'pinhole_threading' || !steal)) return skip
@@ -518,9 +554,17 @@ export function run(x: Context, s: Server, via = ''): Plan {
     reason = steal.reason
   } else {
     if (steal) reward += steal.score
-    const left = grip - damage + Number(via === 'jailbreak')
+    const left = (x.opponent?.list ? buffer : grip - damage) + Number(via === 'jailbreak')
     if (!clicks && responseRisk(x, left, budget.credits)) risk += 5
-    if (x.opponent?.list && !canRecover(x, left, budget.credits + budget.afterRun, clicks)) risk += 3
+    if (x.opponent?.list) {
+      const bank = budget.credits + budget.afterRun
+      if (!canRecover(x, left, bank, clicks)) risk += 3
+      else if (blindAccess) {
+        const level = possibleStealThreat(x)
+        if (level > threat(v) && !canRecover(x, left, bank, clicks, r.deck, level))
+          risk += remote(s) ? 10 : 2
+      }
+    }
     // A tag left by unbroken ice can make the very next operation
     // lethal. A visible winning steal still ends the game first.
     const exposed = (r.tags ?? 0) + route.tags
