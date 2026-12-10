@@ -42,7 +42,7 @@ const fullyOperationalModes = defineModes('fully_operational', 'play', (g, p) =>
   first: () => msg('Choose once, then once per remote with ice and a card in its root'),
   repeatAfterFirst: (g, p) => {
     const repeats = defended(g)
-    g.logPlayNote(p, msg('Repeats: {0} (one per qualifying remote)', repeats))
+    g.logPlayNote(p, msg(repeats === 1 ? '{0} repeat' : '{0} repeats', repeats))
     return repeats
   },
 })

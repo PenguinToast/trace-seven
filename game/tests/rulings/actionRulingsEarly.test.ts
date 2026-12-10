@@ -233,7 +233,7 @@ test('NRDB 386 · Fully Operational counts defended occupied remotes after the f
     const log = g.project(side).log.filter(line => line.includes('Fully Operational'))
     assert.deepEqual(log.slice(1), [
       'corp draws 2 cards · Fully Operational',
-      'Fully Operational · Repeats: 1 (one per qualifying remote)',
+      'Fully Operational · 1 repeat',
       'corp draws 2 cards · Fully Operational',
     ])
   }

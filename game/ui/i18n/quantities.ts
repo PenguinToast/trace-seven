@@ -20,6 +20,7 @@ const counters = {
 // Each row gives the one, few and many forms for integer counts.
 const amounts = {
   pl: {
+    repeat: ['powtórzenie', 'powtórzenia', 'powtórzeń'],
     card: ['karta', 'karty', 'kart'],
     credit: ['kredyt', 'kredyty', 'kredytów'],
     'stealth credit': ['kredyt z niewykrywalnej karty', 'kredyty z niewykrywalnych kart', 'kredytów z niewykrywalnych kart'],
@@ -37,6 +38,7 @@ const amounts = {
     'bad publicity counter': ['znacznik złej prasy', 'znaczniki złej prasy', 'znaczników złej prasy'],
   },
   ru: {
+    repeat: ['повтор', 'повтора', 'повторов'],
     card: ['карта', 'карты', 'карт'],
     credit: ['кредит', 'кредита', 'кредитов'],
     'stealth credit': ['скрытый кредит', 'скрытых кредита', 'скрытых кредитов'],

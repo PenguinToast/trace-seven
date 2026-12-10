@@ -5,7 +5,7 @@ import type { DamageType, Side } from '../types.ts'
 export { cardName as card, english, joinMessages as join, msg, named as text, type Message }
 
 export type LogPart = {
-  kind: 'text' | 'card' | 'damage' | 'points' | 'credits' | 'clicks' | 'tags' | 'counter' | 'server'
+  kind: 'text' | 'card' | 'damage' | 'points' | 'credits' | 'clicks' | 'tags' | 'counter' | 'server' | 'repeats'
   text: string
   id?: string
   face?: number
