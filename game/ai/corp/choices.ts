@@ -9,6 +9,7 @@ import { advancedInstallChoice, strandedInstall } from './advancedInstall.ts'
 import { corpInstall } from './install.ts'
 import { preserveArchives, regenesisChoice } from './regenesis.ts'
 import { recyclingPlan } from './recyclePlan.ts'
+import { spendsLastTurns, unsafeOperation } from './drawCount.ts'
 import { exposesTop, research } from './research.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { clearOne, counterValue, virusValue } from './purge.ts'
@@ -183,6 +184,7 @@ function boardChoice(x: Context, a: Action, f?: Face) {
   if (x.hard && a.pickPurpose === 'install' && f && v.runner.scored.includes(f) && recoverable(x, f, true))
     return plan(50, 'Recover the agenda you can score immediately.')
   if (f?.id && spec(f).type === 'operation' && (a.pickPurpose === 'playOperation' || a.pickPurpose === 'install')) {
+    if (unsafeOperation(x, f.id)) return skip
     if (f.id === 'flood_the_market') return x.roots.some(isAgenda) ? plan(20, acceleration) : skip
     return plan(keep(x, f), 'Use the free operation while it is available.')
   }
@@ -395,8 +397,10 @@ function effectMode(x: Context, a: Action) {
     if (x.hard) return bonusAction(x)
     if (x.roots.some(isAgenda)) return plan(10, 'Take another action to advance or protect your installed agenda.')
   }
-  if (source === 'mindscaping')
-    return plan(lethalTagDamage(x, v.focus!, 'paid') === (mode === 'deal-net-damage-per-tag-up-to-3') ? 12 : 0, damage)
+  if (source === 'mindscaping') {
+    const hit = lethalTagDamage(x, v.focus!, 'paid') || spendsLastTurns(x, 1)
+    return plan(hit === (mode === 'deal-net-damage-per-tag-up-to-3') ? 12 : 0, hit ? damage : funds)
+  }
   if (source === 'fully_operational' || source === 'red_level_clearance' || source === 'nbn_reality_plus') {
     if (mode === 'gain-1-click') return plan(13, 'Recover the click first.')
     const draw = c.deck >= 5 && c.hand.length <= c.handSize - 2 && c.credits >= 6

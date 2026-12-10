@@ -1,9 +1,50 @@
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
-import type { Action } from '../../types.ts'
+import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
 import { isAgenda, spec } from '../shared.ts'
+
+// Points end the game before score triggers. Otherwise Midnight's three
+// draws are compulsory, even if the Corp would prefer to skip them.
+export function unsafeArcology(x: Context, f: Face, draws = 0) {
+  const c = x.v.corp
+  return !!x.opponent?.list && f.id === 'midnight_3_arcology' &&
+    c.points + spec(f).points! < c.goal && c.deck - draws < 3
+}
+
+// Each spare card can buy a whole turn. Budget one mandatory draw per
+// remaining score, using the largest known prize in HQ or on the board.
+// Without a target, leave room to search and still take another turn.
+export function spendsLastTurns(x: Context, draws: number) {
+  if (!x.opponent?.list) return false
+  const c = x.v.corp, needed = c.goal - c.points
+  if (c.deck >= needed + draws + 3) return false
+  let largest = 0, forced = 0
+  for (const f of [...c.hand, ...x.roots]) {
+    if (!isAgenda(f)) continue
+    largest = Math.max(largest, spec(f).points ?? 0)
+    if (f.id === 'midnight_3_arcology' && x.roots.includes(f) && needed > spec(f).points!) forced = 3
+  }
+  return c.deck - draws < forced + (largest ? Math.ceil(needed / largest) : 1)
+}
+
+// Sprint and Mindscaping put cards back *after* drawing. The damage
+// mode of Mindscaping remains available even when R&D is empty.
+export function unsafeOperation(x: Context, id: string) {
+  if (!x.opponent?.list) return false
+  switch (id) {
+    case 'corporate_hospitality':
+    case 'sudden_commandment':
+    case 'top_down_solutions':
+      return spendsLastTurns(x, 2)
+    case 'sprint':
+      return x.v.corp.deck < 3 || spendsLastTurns(x, 1)
+    case 'mindscaping':
+      return !x.v.runner.tags && (x.v.corp.deck < 2 || spendsLastTurns(x, 1))
+    default: return false
+  }
+}
 
 // Numeric draw menus offer zero through the printed limit. Keep one
 // card for the next mandatory draw, even when fishing for the last point.

@@ -9,6 +9,7 @@ import { actionType } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
 import { neededInArchives } from './recycling.ts'
 import { exposesTop, winningDraw } from './research.ts'
+import { spendsLastTurns } from './drawCount.ts'
 import { preserveArchives } from './regenesis.ts'
 import { stealRisk, stoppedByUpgrade } from './rezUpgrades.ts'
 import { canConcealAgenda, plausibleDecoy, scoringPosition, type ScoringPosition } from './scoring.ts'
@@ -46,7 +47,7 @@ function clickAsset(x: Context, position: ScoringPosition, f: Face, mode?: strin
       return c.clicks >= 3 && (c.badPub || c.credits < reserve)
         ? plan(c.badPub ? 10 : 7.3, 'Gain six credits and remove bad publicity.') : skip
     case 'humanoid_resources':
-      return c.clicks >= 3 && c.deck > 3
+      return c.clicks >= 3 && c.deck > 3 && !spendsLastTurns(x, 3)
         ? plan(x.hard && !position.installed && c.deck > 5 ? 18 : 8.2,
             'Use three clicks for credits, cards and free plays.') : skip
     case 'calvin_b4l3y':

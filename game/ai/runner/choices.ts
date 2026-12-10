@@ -12,6 +12,7 @@ import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
 import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
 import { run } from './runs.ts'
+import { saveBypass } from './ice.ts'
 import { afterSteal, ambushBuffer, centralRisk, encounterBudget, exposedAgenda, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
@@ -170,6 +171,8 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
       'Approach a central server through Archives without encountering its ice.',
     )
   }
+  if (x.opponent?.list && cardHints[source]?.bypassIce && a.mode === 'decline' && v.focus && saveBypass(x, v.focus))
+    return plan(15, 'Save the bypass for ice deeper inside this server.')
   if (source === 'malandragem' && (a.mode === 'spend' || a.mode === 'remove'))
     return plan(a.mode === 'spend' ? 12 : 9, 'Bypass the ice without breaking subroutines. Spend a counter before giving up the whole program.')
   if (x.opponent?.list && cardHints[source]?.rdTop === 'order') {

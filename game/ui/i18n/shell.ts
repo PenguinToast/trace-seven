@@ -733,6 +733,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'The last few points': [
+    'Els últims punts', 'Die letzten Punkte', 'Los últimos puntos', 'Les derniers points',
+    'Gli ultimi punti', '勝利まであと数点', '승리까지 남은 점수', 'Ostatnie punkty',
+    'Os últimos pontos', 'Последние очки', '最后几分', '最後幾分',
+  ],
+  'In Hard Skirmish, the Corp pushes to score before R&D runs out. The Runner attacks HQ more often when it’s likely to hold the winning agenda.': [
+    'A Escaramussa en mode Difícil, la Corp s’afanya a puntuar plans abans que R+D es quedi sense cartes. El Runner ataca la SC més sovint si és probable que hi trobi el pla que li donaria la victòria.',
+    'Im Gefecht auf „Schwer“ versucht der Konzern, noch mit seinen Agenden zu punkten, bevor F&E leer ist. Der Runner greift das HQ häufiger an, wenn er dort die entscheidende Agenda vermutet.',
+    'En Escaramuza en Difícil, la Corp se apresura a puntuar planes antes de que I+D se quede sin cartas. El Runner ataca la SC más a menudo si es probable que allí encuentre el plan que le daría la victoria.',
+    'En Escarmouche au niveau Difficile, la Corpo se dépêche de finaliser ses projets avant que R&D ne soit à court de cartes. Le Runner attaque plus souvent le QG s’il a de bonnes chances d’y trouver le projet qui lui donnerait la victoire.',
+    'In Schermaglia a livello Difficile, la Corp si affretta a riscuotere gli obiettivi prima che R&S esaurisca le carte. Il Runner attacca più spesso il QG quando è probabile che vi trovi l’obiettivo che gli darebbe la vittoria.',
+    '対AI戦の上級では、コーポはR&Dのカードが尽きる前に計画書の得点を急ぎます。ランナーは、盗めば勝てる計画書がHQにありそうなとき、HQへのランをより積極的に仕掛けます。',
+    'AI 대전의 어려움 난이도에서 기업은 R&D의 카드가 바닥나기 전에 아젠다 득점을 서두릅니다. 러너는 훔치면 승리할 수 있는 아젠다가 HQ에 있을 가능성이 높을 때 HQ를 더 자주 공격합니다.',
+    'W potyczce na trudnym poziomie Korpo stara się punktować projekty, zanim w DBR skończą się karty. Runner częściej atakuje KG, gdy ma duże szanse znaleźć tam projekt, którego kradzież da mu zwycięstwo.',
+    'No Confronto em nível Difícil, a Corp se apressa para pontuar agendas antes que acabem as cartas de P&D. O Runner ataca o QG com mais frequência quando há uma boa chance de encontrar lá a agenda que lhe daria a vitória.',
+    'В «Схватке» на сложном уровне Корп спешит засчитать проекты, пока в R&D не закончились карты. Бегущий чаще атакует HQ, если там, скорее всего, есть проект, кража которого принесёт ему победу.',
+    '在人机对战的困难难度下，公司会争取在研发中心的牌耗尽前为议案计分。如果总部很可能藏有窃取后就能获胜的议案，潜袭者会更频繁地攻击总部。',
+    '在人機對戰的困難難度下，公司會爭取在研發中心的牌耗盡前為議案計分。如果總部很可能藏有竊取後就能獲勝的議案，潛襲者會更頻繁地攻擊總部。',
+  ],
   'Two servers in one turn': [
     'Dos servidors en un torn',
     'Zwei Server in einem Zug',

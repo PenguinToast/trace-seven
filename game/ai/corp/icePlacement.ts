@@ -199,21 +199,30 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   // remote for their operations, even before they can rez its ice.
   const scoring = x.opponent?.list && v.phase === 'action' && remote(s) &&
     (s.root.some(isAgenda) || (!occupied && agendas.length > 0))
-  const defense = scoring ? scoringDefense(x, s, budget).tax : protection(x, s, budget)
+  const before = scoring ? scoringDefense(x, s, budget) : undefined
+  const defense = before?.tax ?? protection(x, s, budget)
   const after = scoring ? scoringDefense(x, { ...s, ice: [...s.ice, f] }, budget - s.ice.length) : undefined
-  // The Runner can already win from HQ. Two clicks can remove its last
-  // agenda and protect it with another layer even if this remote alone
-  // would invite a winning steal. Reserve the rez and next turn's score.
-  if (after?.stop && !deployed && !occupied && c.clicks >= 2 && c.deck > 2 && agendas.length === 1 &&
-      v.runner.points + stealValue(agendas[0].id!) >= v.runner.goal &&
-      left(agendas[0]) <= 3 + bonusAdvance(x) &&
-      c.credits - s.ice.length - after.paid + incomeOnAdvance(x) >= 3 &&
-      !v.servers.some(t => remote(t) && t.ice.length && !t.root.some(p => spec(p).type === 'asset') &&
-        agendaRoom(x, t, agendas[0]).score > 0)) {
+  // Protect and install in one turn before the Runner finds a breaker.
+  // Removing the last winning steal from HQ can also justify reinforcing
+  // a room with an existing stop that the opposing list could answer.
+  if (after?.stop && !occupied && !deployed && agendas.length && c.clicks >= 2) {
+    const funds = c.credits - s.ice.length - after.paid
     const { covered, next } = withIce(x, s, f)
-    if (agendaRoom(next, covered, agendas[0]).score >= 10)
-      return plan(13 + Math.min(20, after.tax) * 0.1 - after.paid * 0.02,
-        'Defend a remote to move the winning agenda out of HQ this turn.')
+    for (const card of agendas) {
+      const rescue = agendas.length === 1 && c.deck > 2 &&
+        v.runner.points + stealValue(card.id!) >= v.runner.goal &&
+        left(card) <= 3 + bonusAdvance(x) && funds + incomeOnAdvance(x) >= 3
+      if (!rescue && (funds < 3 || funds + incomeOnAdvance(x) < left(card) ||
+          left(card) > c.clicks + 1 + bonusAdvance(x) || before?.stop)) continue
+      if (agendaRoom(next, covered, card).score < 10 || v.servers.some(room =>
+        remote(room) && room.ice.length && !room.root.some(t => spec(t).type === 'asset') &&
+        agendaRoom(x, room, card).score >= (rescue ? 1 : 10))) continue
+      if (rescue)
+        return plan(13 + Math.min(20, after.tax) * 0.1 - after.paid * 0.02,
+          'Defend a remote to move the winning agenda out of HQ this turn.')
+      return plan(11.5 + Math.min(after.tax, 10) / 10 - gripAnswerRisk(x, f, s),
+        'Defend a remote and threaten a funded score before the Runner finds a breaker.')
+    }
   }
   let gain = 0
   if (x.opponent?.list && v.phase === 'action' && !(x.strategy.expandRemotes && remote(s))) {
@@ -260,6 +269,13 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   // needs occupied remotes, keep the central threat checks above, but
   // let the next spare ice compete for a remote on its actual merits.
   if (x.m.corpStyle?.swarm && x.m.corpStyle.ice < 0.23 && !(x.opponent?.list && x.strategy.expandRemotes)) {
+    // A long agenda needs all three clicks next turn. Once both
+    // centrals have ice, use the spare stop to open a scoring server.
+    if (after?.stop && !occupied && !deployed &&
+        x.server('hq')?.ice.length && x.server('rd')?.ice.length &&
+        !v.servers.some(room => remote(room) && room.ice.length && scoringDefense(x, room, c.credits).stop) &&
+        agendas.some(card => c.credits >= s.ice.length + after.paid + left(card)))
+      return plan(9.2, 'Set up a scoring remote while both centrals have ice.')
     // Sparse ice protects cards in HQ and the top of R&D. An otherwise
     // undefended acceleration upgrade deserves the first spare layer.
     if (remote(s) && has(s.root, 'the_holo_man') && !s.ice.length)

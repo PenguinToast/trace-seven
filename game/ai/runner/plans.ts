@@ -4,6 +4,7 @@ import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { classes, price } from '../encounters.ts'
 import { remainingDeck } from '../remaining.ts'
+import { hqDensity } from './closing.ts'
 import { coreCost, lethalCore, sufferedCore } from './core.ts'
 import { basicCards } from './draw.ts'
 import { missionRun } from './mission.ts'
@@ -15,7 +16,7 @@ import { counters, has, isAgenda, plan, type Pick, remote, spec } from '../share
 
 function swapPriority(x: Context, server: Server) {
   if (server.id === 'rd') return has(x.v.rig, 'conduit') ? 4 : 2
-  if (server.id === 'hq') return has(x.v.rig, 'docklands_pass') ? 3 : 1.8
+  if (server.id === 'hq') return hqDensity(x) >= 1 / 3 ? 5 : has(x.v.rig, 'docklands_pass') ? 3 : 1.8
   if (remote(server)) return server.root.some((f) => counters(f) > 0) ? 3 : 1
   return 0
 }
@@ -166,6 +167,7 @@ export function prepareRemote(x: Context, best: Pick) {
       (x.opponent?.list && (best.prize ?? 0) >= v.runner.goal - v.runner.points)) return best
   const targets = v.servers.filter(
     (s) =>
+      (s.id === 'hq' && hqDensity(x) >= 1 / 3) ||
       (remote(s) && s.root.some((c) => isAgenda(c) || (!c.id && !x.m.checked?.includes(c.uid)) ||
         (x.hard && (c.id === 'clearinghouse' || c.id === 'magistrate_revontulet')))) ||
       ((v.mission || v.heist) && missionRun(x, s)),
@@ -210,15 +212,17 @@ export function prepareRemote(x: Context, best: Pick) {
               reason:
                 (v.mission && !remote(s)) || v.heist?.targets.includes(s.id)
                   ? 'Prepare to breach ' + s.label + ' for this objective.'
-                  : step.draw || drawFirst
-                    ? 'Draw before the run to survive damage from a possible ambush.'
-                    : step.install && needProgram && needsProgram(s)
-                      ? 'Install a program to pay the agenda’s steal cost.'
-                      : step.install?.id === 'gourmand'
-                        ? 'Install Gourmand to trash the threat without spending credits.'
-                        : step.install
-                          ? 'Install a matching breaker before contesting the scoring remote.'
-                          : 'Fund an attack on this remote before the Corp gets another turn.',
+                  : s.id === 'hq'
+                    ? 'Prepare to breach HQ while it could hold the winning points.'
+                    : step.draw || drawFirst
+                      ? 'Draw before the run to survive damage from a possible ambush.'
+                      : step.install && needProgram && needsProgram(s)
+                        ? 'Install a program to pay the agenda’s steal cost.'
+                        : step.install?.id === 'gourmand'
+                          ? 'Install Gourmand to trash the threat without spending credits.'
+                          : step.install
+                            ? 'Install a matching breaker before contesting the scoring remote.'
+                            : 'Fund an attack on this remote before the Corp gets another turn.',
             }
           }
         }

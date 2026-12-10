@@ -4,7 +4,7 @@ import { cardHints } from '../../registry.ts'
 import type { Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { remainingDeck } from '../remaining.ts'
-import { counters, stealValue, threat } from '../shared.ts'
+import { counters, remote, stealValue, threat } from '../shared.ts'
 import { acceptTag } from './tags.ts'
 import { paySteal, stealFee, type StealBudget } from './targets.ts'
 
@@ -29,6 +29,40 @@ export function accessWidth(x: Context, s: Server, via: string, budget: StealBud
       return cost?.kind !== 'tag' || cost.benefit !== 'access' || acceptTag(x, budget)
     },
   })
+}
+
+// Late in a game many unaccounted agendas can be concentrated in HQ.
+// Hidden ice and upgrades can't hold those points. Allow one slot per
+// unknown remote and keep facedown Archives cards in the sample.
+export function hqDensity(x: Context, budget?: StealBudget) {
+  const { opponent, v: { corp, runner, servers } } = x
+  if (!opponent?.list || !corp.hand.length || !corp.deck || runner.goal - runner.points > 3) return 0
+  const fee = stealFee(x)
+  const wins = (id: string) => cards[id].type === 'agenda' && stealValue(id) >= runner.goal - runner.points &&
+    (!budget || paySteal(x, budget, id, fee))
+  let slots = 0, prizes = 0
+  for (const id in opponent.list) {
+    const copies = opponent.possible(id)
+    slots += copies
+    if (copies && wins(id)) prizes += copies
+  }
+  for (const s of servers) {
+    for (const f of s.ice) if (!f.id) slots--
+    const roots = s.root.filter(f => !f.id).length
+    slots -= Math.max(0, roots - Number(remote(s)))
+  }
+  if (slots < corp.deck + corp.hand.length) return 0
+  for (const id of x.rd ?? []) if (id) {
+    slots--
+    if (wins(id)) prizes--
+  }
+  // Revealed HQ prizes already get a separate valuation. Estimate only
+  // the unknown part of the hand, including on a second random access.
+  const held = opponent.held ?? []
+  for (const id of held) if (wins(id)) prizes--
+  slots -= held.length
+  if (prizes <= 0 || slots < prizes) return 0
+  return prizes / slots * (1 - held.length / corp.hand.length)
 }
 
 // Conditional on finding an agenda. A steal can win immediately, while

@@ -313,5 +313,12 @@
     "changes": [
       "In Puzzles, filter by turn limit to find new Runner and Corp challenges where Architect plays between your turns."
     ]
+  },
+  {
+    "id": "hard-skirmish-endgame",
+    "title": "The last few points",
+    "changes": [
+      "In Hard Skirmish, the Corp pushes to score before R&D runs out. The Runner attacks HQ more often when it’s likely to hold the winning agenda."
+    ]
   }
 ]

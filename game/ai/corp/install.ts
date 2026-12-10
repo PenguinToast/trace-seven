@@ -3,8 +3,9 @@ import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { has, isAgenda, plan, type Plan, remote, skip, spec } from '../shared.ts'
-import { trap } from './defense.ts'
+import { has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { scoringDefense, trap } from './defense.ts'
+import { winningContest } from './contest.ts'
 import { installIce } from './icePlacement.ts'
 import { agendaRoom, canConcealAgenda, findScoringLine } from './scoring.ts'
 import { acceleration, damage, economy, agendasInArchives } from './tactics.ts'
@@ -47,12 +48,32 @@ function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan 
     // A full set of income servers must not strand an agenda in HQ.
     // Retire a replaceable economy asset only when the defense can
     // support an actual next-turn score. Keep engines and steal taxes.
-    if (!x.strategy.shared || !x.m.corpStyle?.horizontal || c.credits < 10 || !s.ice.length ||
-        !s.root.some(p => p.id === 'nico_campaign' || p.id === 'regolith_mining_license' ||
-          p.id === 'public_health_portal')) return skip
-    const replacement = agendaRoom(x, s, f)
+    if (!x.strategy.shared || !s.ice.length) return skip
+    const asset = s.root.find(p => spec(p).type === 'asset')
+    if (!asset) return skip
+    const income = x.m.corpStyle?.horizontal && c.credits >= 10 &&
+      ['nico_campaign', 'regolith_mining_license', 'public_health_portal'].includes(asset.id!)
+    // An unrezzed asset can occupy our best ice for the entire game.
+    // Keep active engines, stored cards and protection for other agendas.
+    if (!income) {
+      if (!x.opponent?.list || v.phase !== 'action' || asset.rezzed || asset.hosted?.length ||
+          asset.id === 'magistrate_revontulet' || cardHints[asset.id!]?.recycleArchives) return skip
+      // Scoring empties the root. Give decks building a Flood the Market
+      // finish time to assemble it while there are still plenty of draws.
+      if (x.strategy.expandRemotes && c.deck > 2 * c.goal &&
+          c.points + (spec(f).points ?? 0) < c.goal) return skip
+    }
+    const room = { ...s, root: s.root.filter(t => t !== asset) }
+    const servers = v.servers.map(t => t.id === s.id ? room : t)
+    const corp = { ...c, discard: [...c.discard, asset] }
+    const next = { ...x, v: { ...v, servers, corp }, roots: x.roots.filter(t => t !== asset) }
+    const replacement = agendaRoom(next, room, f)
     if (replacement === skip) return skip
-    return plan(replacement.score - 0.8, 'Replace an income asset to score behind its ice.')
+    if (income) return plan(replacement.score - 0.8, 'Replace an income asset to score behind its ice.')
+    const funds = c.credits - left(f)
+    if (replacement.score < 10 || funds < 0 ||
+        winningContest(next, room, f, scoringDefense(next, room, funds), funds)) return skip
+    return plan(replacement.score - 1, 'Free a defended remote to score while the Runner lacks an answer.')
   }
   const room = agendaRoom(x, s, f)
   if (v.mission && room !== skip) {

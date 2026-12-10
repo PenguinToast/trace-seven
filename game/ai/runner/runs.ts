@@ -8,8 +8,8 @@ import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, sal
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
 import { breakCost, classes, iceEffects, openIce, planBreak } from '../encounters.ts'
-import { risksHandLimit, risksPrograms, uncoveredIceShare } from './ice.ts'
-import { closingPressure } from './closing.ts'
+import { opensRoute, risksHandLimit, risksPrograms, uncoveredIceShare } from './ice.ts'
+import { closingPressure, hqDensity } from './closing.ts'
 import { centralPrizes, pointsInReach } from './prizes.ts'
 import { missionRun } from './mission.ts'
 import { canRecharge, coreCost } from './core.ts'
@@ -349,6 +349,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
     damage = 0
   const bypass = Math.min(s.ice.length, bypassCount(v, via))
   const pool = breakPool(x, target.grip)
+  let usedBypass = false
   if (bypass === 2) clicks--
   for (let i = s.ice.length - 1 - bypass; i >= 0; i--) {
     const ice = s.ice[i]
@@ -417,7 +418,13 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
     }
     if (!Number.isFinite(passage) || passage > budget - cost) {
       const alternative = openIce(x, ice, s, clicks, budget - cost, pool)
-      if (!alternative) return
+      if (!alternative) {
+        // Reserve one limited bypass for a layer the rig can't pass.
+        if (usedBypass || !opensRoute(x, ice, s)) return
+        usedBypass = true
+        risk += 4
+        continue
+      }
       passage = alternative.cost
       spend(pool, alternative.used)
       risk += alternative.risk
@@ -605,6 +612,15 @@ export function run(x: Context, s: Server, via = ''): Plan {
     if (pressure) {
       reward += pressure * (2.5 + Math.min(0.6 * tax, 3))
       reason = 'Contest a central while the next agenda could decide the game.'
+    }
+  }
+  if (blindAccess && (cardHints[via]?.alternateAccess?.breach ?? s.id) === 'hq' &&
+      via !== 'maintenance_access' && !steal?.prize) {
+    const density = hqDensity(x, budget)
+    if (density > 0.25) {
+      const facedown = c.credits > 0 ? s.ice.filter(f => !f.rezzed).length : 0
+      reward += 24 * (density - 0.25) / Math.max(1, Math.sqrt(facedown))
+      reason = 'Press HQ while many of the remaining cards could win the game.'
     }
   }
   const result = plan(reward - risk - tax, reason)

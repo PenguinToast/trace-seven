@@ -2,6 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { hardPilot } from './pilot.ts'
+import { context } from '../../ai/context.ts'
+import { hqDensity } from '../../ai/runner/closing.ts'
 
 function closing(points: number) {
   const g = fixture()
@@ -60,4 +62,40 @@ test('Reserve the public steal fee on an unfinished breach, spending only surplu
     assert.equal(g.runner.scored[0].id, 'kingmaking')
     assert.equal(g.corp.discard.includes(upgrade), credits === 5)
   }
+})
+
+test('A high concentration of possible winning steals warrants funding a run on HQ', () => {
+  const { g } = closing(3)
+  g.corp.deck.length = 1
+  add(g, 'bellona')
+  add(g, 'bellona')
+  g.runner.credits = 4
+  g.runner.clicks = 2
+  const pilot = hardPilot(g, 'runner', { bellona: 2, hedge_fund: 1 })
+  const act = () => {
+    const options = [...g['basics']('runner')]
+    return options[pilot({ side: 'runner', phase: 'action', options })]
+  }
+  const cash = act()
+  assert.equal(cash.kind, 'credit')
+  play(cash.exec!(), pilot)
+  const attack = act()
+  assert.equal(attack.server, 'hq')
+  assert.throws(() => play(attack.exec!(), pilot), () => g.winner === 'runner')
+})
+
+test('Known R&D prizes, hidden discards and printed steal values constrain the HQ estimate', () => {
+  const { g } = closing(4)
+  g.corp.deck.length = 0
+  add(g, 'offworld_office', 'deck')
+  add(g, 'let_them_dream')
+  add(g, 'offworld_office', 'discard')
+  put(g, 'palisade', 'hq')
+  const list = { palisade: 1, offworld_office: 2, let_them_dream: 1 }
+  const x = context(g.project('runner'), 'hard', {}, list)
+  assert.equal(hqDensity(x), 2 / 3)
+  assert.equal(hqDensity({ ...x, rd: ['offworld_office'] }), 1 / 2)
+  g.corp.discard[0].faceup = true
+  const revealed = context(g.project('runner'), 'hard', {}, list)
+  assert.equal(hqDensity({ ...revealed, rd: ['offworld_office'] }), 0)
 })

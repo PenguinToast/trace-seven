@@ -82,6 +82,53 @@ test('Save a charged bypass against cheap ice, spend it when a break is unafford
   assert.equal(counters(0), 0)
 })
 
+test('Plan a winning run and save Malandragem for the inner ice that has no matching breaker', () => {
+  const g = fixture()
+  g.runner.extraPoints = g.goal - 3
+  g.check()
+  const prize = put(g, 'send_a_message', 'new')
+  prize.faceup = true
+  const site = prize.server!
+  rez(g, 'flyswatter', site)
+  rez(g, 'ping', site)
+  const tool = put(g, 'malandragem')
+  const choose = pilot(g, { send_a_message: 1, flyswatter: 1, ping: 1, hedge_fund: 8 })
+  const pick = () => {
+    const options = [...g['basics']('runner')]
+    return options[choose({ phase: 'action', side: 'runner', options })]
+  }
+  // Two counters do not allow two bypasses this turn at threat 3.
+  assert.notEqual(pick().server, site)
+  put(g, 'curupira')
+  const attack = pick()
+  assert.equal(attack.server, site)
+  assert.throws(() => play(attack.exec!(), choose), () => g.winner === 'runner')
+  assert.equal(tool.counters.power, 1)
+})
+
+test('A bypass cannot secure a last-click steal until LEO spends its stop', () => {
+  const g = fixture('leo_construction_labor_solutions')
+  g.runner.extraPoints = g.goal - 2
+  g.check()
+  const prize = put(g, 'offworld_office', 'new')
+  prize.faceup = true
+  const site = prize.server!
+  rez(g, 'bran_1_0', site)
+  const tool = put(g, 'malandragem')
+  g.runner.clicks = 1
+  const choose = pilot(g, { offworld_office: 1, bran_1_0: 1, hedge_fund: 8 })
+  const pick = () => {
+    const options = [...g['basics']('runner')]
+    return options[choose({ phase: 'action', side: 'runner', options })]
+  }
+  assert.notEqual(pick().server, site)
+  g.corp.identity.marks.used = g.serial
+  const attack = pick()
+  assert.equal(attack.server, site)
+  assert.throws(() => play(attack.exec!(), choose), () => g.winner === 'runner')
+  assert.notEqual(tool.zone, 'installed')
+})
+
 test('A run toll or reveal can focus the same card without offering its upkeep', () => {
   const g = fixture()
   const t = put(g, 'trickster_taka')
