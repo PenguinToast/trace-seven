@@ -30,4 +30,4 @@ if (command === 'check') {
     await db.end()
   }
 }
-if (ignored.size) console.warn('Ignored unknown puzzle fields', [...ignored].sort())
+if (ignored.size) console.warn('Ignored unknown puzzle fields', JSON.stringify([...ignored].sort()))

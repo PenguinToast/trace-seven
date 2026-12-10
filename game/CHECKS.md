@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle decisions in replay format · December 10, 2026
+
+Compared all 663 solver decisions across 52 puzzles before and after conversion. The replay records matched, including physical card copies, modes and costs. Blanking the labels and reversing every menu still picked the same actions. Checked the database export in Node and Bun and verified that extra fields on moves and their nested card references were discarded.
+
+The multi-turn walkthrough passed on all 68 emulated layouts again, including solution playback. Checked library navigation across a page boundary at 382×580, 568×320 and 1440×900 in both browsers. Repeated the six-layout language check below with structured moves. Solves used a second connection. Physical devices remain untested.
+
+All 2,682 tests passed on rerun after a broken pipe in the guest registration test. The build, release history and language checks passed. Verified the served files on port 4310 and confirmed all 12 local puzzle saves were unchanged.
+
 ## Puzzle intel and imports · December 10, 2026
 
 The [multi-turn walkthrough](tests/audit/puzzlePages.mjs) passed on all 68 emulated layouts. Checked **Hints** without starting intel in After Hours and Incubation, inspected hidden cards and a turn-history note in Dead Drop, and checked search, home resume, rotation, both hints, playback, progress, rewind and restart. Game decisions used a second connection.

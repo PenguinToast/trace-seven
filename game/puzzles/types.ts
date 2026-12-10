@@ -1,3 +1,4 @@
+import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { Side, View } from '../types.ts'
 
 export const puzzleStartTurn = 5
@@ -60,5 +61,5 @@ export type Puzzle = {
   flags?: Record<string, number>
 }
 
-// Each caption selects a legal decision. A pair selects its one-based occurrence.
-export type PublishedPuzzle = Puzzle & { moves: (string | [string, number])[] }
+// Only the solver's decisions are authored. Architect supplies the rest.
+export type PublishedPuzzle = Puzzle & { moves: PlaybackMove[] }
