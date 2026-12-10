@@ -733,6 +733,20 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'In Puzzles, Watch solution replaces the written steps. Open the move list to jump to any decision.': [
+    'A Reptes, «Mira la solució» substitueix els passos escrits. Obre la llista de jugades per anar a qualsevol decisió.',
+    'In Rätsel ersetzt „Lösung ansehen“ die schriftliche Anleitung. Öffne die Liste der Spielzüge, um zu einer beliebigen Entscheidung zu springen.',
+    'En Retos, «Ver solución» sustituye los pasos escritos. Abre la lista de jugadas para ir a cualquier decisión.',
+    'Dans les Défis, « Voir la solution » remplace les étapes écrites. Ouvrez la liste des coups pour passer à la décision de votre choix.',
+    'In Sfide, «Guarda la soluzione» sostituisce i passaggi scritti. Apri l’elenco delle mosse per saltare a qualsiasi decisione.',
+    'パズルの解き方は、手順の文章に代わり「解き方のリプレイを見る」で確認できます。手順の一覧を開くと、好きな判断場面に移動できます。',
+    '퍼즐에서는 단계별 설명 대신 ‘풀이 영상 보기’로 풀이를 확인할 수 있습니다. 행동 기록을 열면 원하는 결정 시점으로 이동할 수 있습니다.',
+    'W Zagadkach opcja „Obejrzyj rozwiązanie” zastępuje pisemny opis kolejnych kroków. Otwórz listę ruchów, aby przejść do dowolnej decyzji.',
+    'Em Desafios, “Ver solução” substitui o passo a passo por escrito. Abra a lista de jogadas para ir a qualquer decisão.',
+    'В задачах кнопка «Посмотреть решение» заменяет пошаговое описание. Откройте список ходов, чтобы перейти к любому решению.',
+    '谜题中的“观看解法演示”取代了文字步骤。打开行动记录即可跳到任意决策。',
+    '謎題中的「觀看解法演示」取代了文字步驟。開啟行動記錄即可跳到任意決策。',
+  ],
   'One agenda after another': [
     'Un pla rere l’altre', 'Eine Agenda nach der anderen', 'Un plan tras otro', 'Un projet après l’autre',
     'Un obiettivo dopo l’altro', '次々と狙う計画書', '아젠다를 연달아', 'Projekt za projektem',

@@ -19,7 +19,7 @@ type Seat = {
   tags?: number
 }
 
-export const puzzleFormatVersion = 2
+export const puzzleFormatVersion = 3
 export const puzzleZones = [
   'hq', 'rd', 'archives', 'grip', 'stack', 'heap', 'rig', 'corpScored', 'runnerScored', 'ice', 'root',
 ] as const
@@ -48,7 +48,6 @@ export type Puzzle = {
   intel?: string | PuzzleIntel[]
   hints: [string, string]
   insight: string
-  solution: string[]
   target:
     | { kind: 'score' | 'steal'; count?: number; card?: string; server?: string }
     | { kind: 'trash'; count?: number; card?: string }

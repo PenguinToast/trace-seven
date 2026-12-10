@@ -49,7 +49,7 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side difficulty art goal intel hints insight solution target clicks turns corp runner rig servers flags moves')
+  const p = object(value, 'puzzle', 'id title side difficulty art goal intel hints insight target clicks turns corp runner rig servers flags moves')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
   require(text(p.title, 120), 'title')
@@ -61,7 +61,6 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
   if (p.goal !== undefined) require(text(p.goal), 'goal')
   require(text(p.insight), 'insight')
   for (const s of items(p.hints, 'hints', 2, 2)) require(text(s), 'hint')
-  for (const s of items(p.solution, 'solution', 1)) require(text(s), 'solution step')
   require(Array.isArray(p.moves), 'moves')
   for (const s of items(p.moves, 'moves', 0, 300))
     require(text(s) || Array.isArray(s) && s.length === 2 && text(s[0]) && integer(s[1], 1), 'move')
@@ -136,11 +135,13 @@ function validate(value: unknown, label: string): asserts value is PublishedPuzz
 export function checkPuzzles(input: unknown): PublishedPuzzle[] {
   if (!Array.isArray(input) || !input.length) throw Error('Expected a nonempty array of puzzles')
   const ids = new Set<string>()
-  for (const [index, p] of input.entries()) {
+  return input.map((entry: unknown, index) => {
+    // Older exports carried written steps. Only moves drive playback.
+    const { solution, ...p } = isRecord(entry) ? entry : {}
     validate(p, 'Puzzle ' + (index + 1))
     if (ids.has(p.id)) throw Error('Duplicate puzzle ID ' + p.id)
     ids.add(p.id)
     puzzleSolution(p)
-  }
-  return input
+    return p
+  })
 }

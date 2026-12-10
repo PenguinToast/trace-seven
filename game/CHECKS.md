@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle solutions on the board · December 10, 2026
+
+Played After Hours and an imported version of Cover Charge on all 68 emulated layouts above. Checked both hints, card inspection, dismissal, rotation, playback and return to the attempt, the solved explanation, step back and restart. Watching never awarded a solve. The English walkthrough used a second connection for game decisions. WebKit at 844×390 timed out selecting the second puzzle after Back and passed on retry.
+
+At 320×568, 568×320 and 1440×900 in Chromium and WebKit, switched through all 12 translations with the hints and move list open, jumped to the second turn and returned to the puzzle. Guest playback recovered after a failed request at the latter two sizes. Physical devices and native-speaker review remain untested.
+
+All 2,670 tests, the build, release history and language checks passed. Both earlier JSON formats and the new database export played all 52 demonstrations to a win. Only the written steps changed in the catalog. Verified that the rebuilt files were served on port 4310 and that all 12 local puzzle saves were unchanged.
+
 ## Puzzle goals and starting intel · December 10, 2026
 
 The [multi-turn walkthrough](tests/audit/puzzlePages.mjs) passed on all 68 emulated layouts above. Searched for a generated goal, opened it from the library, resumed from home, and inspected named cards on the board and in **Intel & Hints**. Checked focus on return, rotation with a hint open, progress, solution playback, rewind and restart. WebKit at 1440×900 timed out loading the library once and passed on retry. Game decisions used a second connection.

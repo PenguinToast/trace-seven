@@ -328,5 +328,12 @@
       "In Hard Skirmish, the Corp plans to score a second agenda in the same server if stealing the first would drain your resources. The Runner saves icebreaker counters for the next run when it can.",
       "In Hard Skirmish, even when the Corp can’t score agendas, it can save operations over several turns to deal lethal damage in a single turn once you’re tagged."
     ]
+  },
+  {
+    "id": "puzzle-solution-replays",
+    "title": "Watch solution",
+    "changes": [
+      "In Puzzles, Watch solution replaces the written steps. Open the move list to jump to any decision."
+    ]
   }
 ]

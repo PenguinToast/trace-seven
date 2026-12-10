@@ -247,7 +247,7 @@ export type PuzzleControls = {
   demonstrate: (file: ReplayFile) => void
   hintsButton: Ref<HTMLButtonElement>
   revealed: number
-  reveal: (step: number) => void
+  reveal: (hints: number) => void
   daily?: { index: number; count: number; previous: boolean }
   complete: boolean
 }
@@ -263,6 +263,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const language = useLanguage()
   const { t, card, names } = language
   const { brief: b, view } = snap
+  const won = b.winner === b.side
   const [open, setOpen] = useState(false)
   const [loading, load] = useState(false)
   const [error, report] = useState('')
@@ -271,10 +272,8 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const alert = useRef<HTMLParagraphElement>(null)
   useLayoutEffect(() => { alert.current?.scrollIntoView({ block: 'nearest' }) }, [error])
   useLayoutEffect(() => {
-    if (!open || !revealed) return
-    const latest = notes.current?.querySelector('li:last-child') ?? notes.current?.lastElementChild
-    latest?.scrollIntoView({ block: 'nearest' })
-  }, [open, revealed])
+    if (open) notes.current?.lastElementChild?.scrollIntoView({ block: 'nearest' })
+  }, [open, revealed, won])
   useEffect(() => () => { request.current++ }, [])
   function close() {
     request.current++
@@ -310,9 +309,6 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
         <b>{language.translate(label)}</b> · {messageMentions(value, inspect, language)}
       </> : mention(value.key)}</span>)}</>
   }, [p, language, mention, t])
-  const won = b.winner === b.side
-  const steps = p.solution
-  const shown = won ? steps.length : Math.max(0, revealed - p.hints.length)
   const condition = winCondition(view)
   const fail = puzzleFailure(p, condition)
   const turns = p.turns ?? 1
@@ -378,24 +374,13 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
             {turns > 1 && <p>{deadline}</p>}
             {intel && <p>{intel}</p>}
             <div ref={notes} aria-live="polite">
-              {shown > 0 ? (
-                <section key="solution">
-                  <small>{t('One solution')}</small>
-                  {steps.length === 1 ? <p>{mention(steps[0])}</p> :
-                    <ol>{steps.slice(0, shown).map((step, i) => <li key={i}>{mention(step)}</li>)}</ol>}
-                </section>
-              ) : p.hints.slice(0, revealed).map((h, i) => (
+              {won ? <section><p>{mention(p.insight)}</p></section> : p.hints.slice(0, revealed).map((h, i) => (
                 <section key={i}><small>{t('Hint')} {i + 1}</small><p>{mention(h)}</p></section>
               ))}
             </div>
-            {shown < steps.length && (
+            {!won && revealed < p.hints.length && (
               <div className="puzzleActions">
-                {revealed < p.hints.length ? <button onClick={() => reveal(revealed + 1)}>{t('Show hint')} {revealed + 1}</button>
-                  : steps.length > 1 && <button onClick={() => reveal(revealed + 1)}>
-                    {t('Show step {n} of {total}', { n: shown + 1, total: steps.length })}
-                  </button>}
-                {(!shown || shown + 1 < steps.length) &&
-                  <button onClick={() => reveal(p.hints.length + steps.length)}>{t('Reveal solution')}</button>}
+                <button onClick={() => reveal(revealed + 1)}>{t('Show hint')} {revealed + 1}</button>
               </div>
             )}
             <div className="puzzleActions puzzleWatch">

@@ -203,7 +203,7 @@ export function sample(x: Context, info: Information, index: number) {
   if (r.playedRunEvent) flags.playedRunEvent = 1
   const puzzle: Puzzle = {
     id: 'rollout', side: v.side, title: 'Rollout', goal: '', difficulty: 1, intel: '', insight: '',
-    hints: ['', ''], art: '', solution: [], target: { kind: 'points' }, clicks: v[v.side].clicks, flags,
+    hints: ['', ''], art: '', target: { kind: 'points' }, clicks: v[v.side].clicks, flags,
     corp: { identity: c.identity.id!, credits: c.credits, hand: c.hand.map(name), discard: [...c.discard, ...c.other].map(name),
       deck: pool, scored: c.scored.map(name) },
     runner: { identity: r.identity.id!, credits: r.credits, tags: r.tags, hand: r.hand.map(name),

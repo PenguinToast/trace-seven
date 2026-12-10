@@ -17,10 +17,6 @@
       "Clean Getaway pays out on a successful run, even if there’s nothing to steal there."
     ],
     "insight": "An empty server can still pay. The successful run earns Clean Getaway’s credits before you have to pay Manegarm at the remote.",
-    "solution": [
-      "Play Clean Getaway on Archives for 6 credits.",
-      "Run Server 1, pay 5 credits to pass Manegarm and steal Offworld Office."
-    ],
     "target": {
       "kind": "steal",
       "card": "offworld_office",
@@ -90,11 +86,6 @@
       "Unity can break Flyswatter for 1 credit. You have enough to break it twice."
     ],
     "insight": "Tāo can move ice that’s impossible to break to a server you’ve already looted. One decoder can open both servers.",
-    "solution": [
-      "Run HQ, break Flyswatter with Unity and steal Project Ingatan.",
-      "Use Tāo to swap Flyswatter and Palisade.",
-      "Run Server 1, break Flyswatter again and steal Offworld Office."
-    ],
     "target": {
       "kind": "steal",
       "count": 2
@@ -173,11 +164,6 @@
       "Open Archives before taking your first action. Read the last line of Petty Cash."
     ],
     "insight": "The same operation is worth an extra click in Archives. Petty Cash pays for Nanomanagement without using up a click you need to score.",
-    "solution": [
-      "Play Petty Cash from Archives first. It refunds your click and leaves you with 7 credits.",
-      "Play Nanomanagement and install Project Ingatan.",
-      "Advance it three times and score."
-    ],
     "target": {
       "kind": "score",
       "card": "project_ingatan"
@@ -246,10 +232,6 @@
       "Rejig lets you install the very same program you just returned to your grip."
     ],
     "insight": "Gauss gets its strength bonus on every install. Picking it up and putting it right back buys three strength for one click.",
-    "solution": [
-      "Play Rejig. Return Gauss to your grip and reinstall it at a discount of 2 credits.",
-      "Run Server 1. Break Palisade for 1 credit with your fresh Gauss and steal Offworld Office."
-    ],
     "target": {
       "kind": "steal",
       "card": "offworld_office",
@@ -314,10 +296,6 @@
       "Stargate lets you decide which card goes to Archives."
     ],
     "insight": "Project Vacheron checks where it came from. Taking it out of Archives skips the four-turn wait.",
-    "solution": [
-      "Use Stargate to run R&D. Trash Project Vacheron.",
-      "Run Archives and steal Project Vacheron for the full 3 points."
-    ],
     "target": {
       "kind": "points"
     },
@@ -377,10 +355,6 @@
       "Wage Workers needs to be rezzed when you finish your third advance."
     ],
     "insight": "Rezzing an asset costs no click. Wage Workers gives you a fourth click as soon as you finish the same action three times.",
-    "solution": [
-      "Rez Wage Workers for 2 credits. Save the other 4 credits for advances.",
-      "Advance Offworld Office three times. Spend the extra click on a fourth advance and score."
-    ],
     "target": {
       "kind": "score",
       "card": "offworld_office"
@@ -459,10 +433,6 @@
       "Score Tomorrowʼs Headline and take the cards from NBN: Reality Plus."
     ],
     "insight": "The first tag also draws the operation that spends it. Four meat damage is enough to flatline a Runner with three cards.",
-    "solution": [
-      "Advance Tomorrowʼs Headline twice and score it to give the Runner a tag.",
-      "Draw two cards with NBN: Reality Plus. Play End of the Line for 3 credits and the tag."
-    ],
     "target": {
       "kind": "flatline"
     },
@@ -536,10 +506,6 @@
       "Spend your last credit on the run. Carnivore can pay for the trash with cards instead."
     ],
     "insight": "Pinhole Threading reaches past the ice. Carnivore works on that access just as it would on a direct run.",
-    "solution": [
-      "Play Pinhole Threading on Archives. Access Djupstad Grid in Server 1.",
-      "Choose Carnivore and trash both remaining cards from your grip to trash the upgrade."
-    ],
     "target": {
       "kind": "trash",
       "card": "djupstad_grid"
@@ -630,10 +596,6 @@
       "Read your identity before choosing the reward for tagging the Runner."
     ],
     "insight": "Drago Ivanov spends counters to give the tag. That saves a click for Retribution, and Reality Plus pays for it.",
-    "solution": [
-      "Advance Drago Ivanov once. Use his two counters to give the Runner a tag and choose 2 credits from Reality Plus.",
-      "Play Retribution and trash Pennyshaver."
-    ],
     "target": {
       "kind": "trash",
       "card": "pennyshaver"
@@ -709,11 +671,6 @@
       "Gourmand can trash Hedge Fund. Loup’s reward pays for another run, and Conduit lets you see past Ping."
     ],
     "insight": "Gourmand takes a card off the top. Conduit lets you reach a card deeper. Together they turn the third card into a steal on your second run.",
-    "solution": [
-      "Run R&D and break Palisade with Cleaver.",
-      "Trash Hedge Fund with Gourmand and take the virus counter on Conduit.",
-      "Start the next run from Conduit. Spend Loup’s credit to break Palisade, leave Ping and steal Orbital Superiority."
-    ],
     "target": {
       "kind": "steal",
       "card": "orbital_superiority",
@@ -787,12 +744,6 @@
       "A successful run discounts Carmen and lets Mutual Favor install her. Pennyshaver can cover the cost of breaking Ballista."
     ],
     "insight": "An extra HQ access earns Zahya another credit even if you find nothing worth stealing. The same run unlocks Carmen’s discount.",
-    "solution": [
-      "Play Jailbreak on HQ. Draw Mutual Favor, access all three cards and claim 3 credits with Zahya.",
-      "Take 3 more from Pennyshaver.",
-      "Play Mutual Favor to install Carmen for 3.",
-      "Run Server 1, spend the last 3 to break Ballista and steal Project Ingatan."
-    ],
     "target": {
       "kind": "steal",
       "card": "project_ingatan",
@@ -891,11 +842,6 @@
       "Use Prāna Condenser to pay for Neurospike. You can decline the same ability later."
     ],
     "insight": "Prāna can turn damage into credits. Preventing 1 damage on the first hit buys 3 damage on the second.",
-    "solution": [
-      "Advance Fujii Asset Retrieval twice and score it.",
-      "Use Prāna Condenser to prevent 1 of the 2 net damage and gain 3 credits.",
-      "Play Neurospike and decline prevention. The 3 damage exceeds the two cards left in the grip."
-    ],
     "target": {
       "kind": "flatline"
     },
@@ -969,11 +915,6 @@
       "Trash Palisade to search for a card that costs 2. Where The Holo Man comes from determines how many counters you get."
     ],
     "insight": "Trashing ice to score Azef can fetch The Holo Man through Ob. Installing it from R&D keeps its three-counter ability intact.",
-    "solution": [
-      "Advance Azef Protocol twice. Score it, trashing the rezzed Palisade.",
-      "Use Ob to install and rez The Holo Man from R&D in Server 2.",
-      "Spend your last click and 4 credits on its ability to place three counters on Off the Books. Score it."
-    ],
     "target": {
       "kind": "score",
       "count": 2
@@ -1057,10 +998,6 @@
       "Mercury checks for broken subroutines. What happens if you let both subroutines resolve?"
     ],
     "insight": "Banner lets both subroutines fire harmlessly. With no broken subroutines on the run, Mercury can reach one card deeper.",
-    "solution": [
-      "Run R&D. Use Banner for 2 credits to stop Kessleroid from ending the run.",
-      "Let the subroutines resolve. Take the extra access with Mercury, leave Hedge Fund and steal Orbital Superiority."
-    ],
     "target": {
       "kind": "steal",
       "card": "orbital_superiority",
@@ -1124,10 +1061,6 @@
       "One run can turn off an upgrade and draw a card. Which upgrade can you afford to leave active?"
     ],
     "insight": "The Corp has no credits to rez Manegarm again. DreamNet supplies the second card you need for Daniela.",
-    "solution": [
-      "Run HQ. Trash Maglectric Rapid (748 Mod) to derez Manegarm Skunkworks. Draw Sure Gamble with DreamNet and leave Hedge Fund.",
-      "Run Server 1 and access Project Ingatan. Put both cards from your grip on the bottom of your stack to pay Daniela Jorge Inácio and steal the agenda."
-    ],
     "target": {
       "kind": "steal",
       "card": "project_ingatan",
@@ -1215,10 +1148,6 @@
       "Sebastião can bring in Manuel Lattes de Moura between the successful run and the breach."
     ],
     "insight": "Transfer of Wealth pays for Bellona and leaves the Corp too poor to rez Palisade. The tag puts Manuel to work just in time for the HQ breach.",
-    "solution": [
-      "Play Transfer of Wealth. When you take the tag, use Sebastião to install Manuel Lattes de Moura for free.",
-      "Steal both agendas in HQ. Run Server 1 and pay 5 of your 6 credits to steal Bellona."
-    ],
     "target": {
       "kind": "points"
     },
@@ -1297,11 +1226,6 @@
       "Two tags buy all 10 of the Runner’s credits. Keep one tag for Backroom Machinations."
     ],
     "insight": "Bigger Picture can only take money the Runner has. The third tag buys no more credits, but Backroom Machinations turns it into a point.",
-    "solution": [
-      "Play Bigger Picture and remove two tags to take 10 credits.",
-      "Play Backroom Machinations for 2 credits and the last tag. You have 4 points and 17 credits.",
-      "Play Big Deal on Bellona and choose to score it."
-    ],
     "target": {
       "kind": "points"
     },
@@ -1378,10 +1302,6 @@
       "Use Key Performance Indicators to improve the count and place an advancement counter in the same action."
     ],
     "insight": "A first piece of ice on Server 2 makes Flood the Market worth three counters. Another layer on an already protected server would add nothing.",
-    "solution": [
-      "Play Key Performance Indicators. Install Tithe on Server 2 and place a counter on Project Vacheron.",
-      "Spend both remaining clicks on Flood the Market. Put all three counters on Project Vacheron and score."
-    ],
     "target": {
       "kind": "score",
       "card": "project_vacheron"
@@ -1483,10 +1403,6 @@
       "The Runner can only bid zero in the Psi Game. Spend just enough to force a different bid."
     ],
     "insight": "A Psi Game has a predictable outcome against an empty credit pool. Paying 1 credit guarantees the core damage that brings Ontological Dependence within reach.",
-    "solution": [
-      "Advance See How They Run once and score it. Bid 1 credit against the Runner’s forced zero.",
-      "Advance Ontological Dependence once. It now needs only three counters, so you can score it."
-    ],
     "target": {
       "kind": "score",
       "count": 2
@@ -1570,10 +1486,6 @@
       "Look at the ability on Angelique Garza Correa in HQ again once you have 3 points."
     ],
     "insight": "Scoring Sting! both empties the grip and turns on Threat 3. Angelique Garza Correa can then strike directly from HQ.",
-    "solution": [
-      "Advance Sting! twice and score it. The two stolen copies bring the damage to three.",
-      "Spend your last click and credit to reveal and trash Angelique Garza Correa from HQ for 1 meat damage."
-    ],
     "target": {
       "kind": "flatline"
     },
@@ -1646,11 +1558,6 @@
       "Keep both credits. Use the first ability on Arruaceiras Crew before sacrificing it."
     ],
     "insight": "A run on an empty central still feeds Leech. Its counters cover the extra strength Palisade gets on a remote.",
-    "solution": [
-      "Run Archives. The successful run gives Leech a second virus counter.",
-      "Run Server 1. Take a tag with Arruaceiras Crew and spend both Leech counters to reduce Palisade to 0 strength.",
-      "Pay 2 credits and trash Arruaceiras Crew to trash Palisade."
-    ],
     "target": {
       "kind": "trash",
       "card": "palisade"
@@ -1729,12 +1636,6 @@
       "Keep 2 credits for Deep Dive. On Pharos, select just the subroutines that would stop you."
     ],
     "insight": "Leaving the tag subroutine intact keeps the break within Overclock’s 5 credits. Your own credits can pay for Deep Dive.",
-    "solution": [
-      "Use Red Team on Archives for 3 credits, then run R&D.",
-      "Play Overclock on HQ to get a click back from Swift.",
-      "Select both “End the run” rows on Pharos and choose Cleaver for 5 credits, including the boosts. Let the tag subroutine fire.",
-      "Play Deep Dive and spend the spare click to steal both agendas."
-    ],
     "target": {
       "kind": "points"
     },
@@ -1840,12 +1741,6 @@
       "Score Freedom of Information before paying for IP Enforcement. Bring Stoke the Embers back to the server with Hype Machine."
     ],
     "insight": "A tag can do double duty. It lowers Freedom of Information’s requirement and, once you score, you can spend it on IP Enforcement.",
-    "solution": [
-      "Advance Freedom of Information once and score it. Rez Hype Machine for free.",
-      "Spend 2 tags on IP Enforcement, returning Stoke the Embers to Server 1.",
-      "Reveal it and put its counter on itself. The remaining tag gives it a second counter.",
-      "Trash Hype Machine for the third, advance once and score."
-    ],
     "target": {
       "kind": "score",
       "count": 2
@@ -1924,12 +1819,6 @@
       "Moon Pool can recycle the two agendas in HQ. Once Fujii scores, how many counters will Blood in the Water need?"
     ],
     "insight": "Placing counters through card effects keeps both agendas eligible for Issuaq. Fujii also shrinks the grip that sets Blood in the Water’s requirement.",
-    "solution": [
-      "Rez Moon Pool and use it to trash both agendas from HQ, then shuffle both back into R&D. Give each installed agenda one counter.",
-      "Use Business As Usual to add one to each again.",
-      "Use Seamless Launch on Fujii and score it. The 2 net damage lowers Blood in the Water’s requirement to two.",
-      "Score it. Issuaq’s two power counters make 5 points enough to win."
-    ],
     "target": {
       "kind": "points"
     },
@@ -2031,11 +1920,6 @@
       "The game ends as soon as you have 7 points. Which agenda can you safely steal only then?"
     ],
     "insight": "Cataloguer turns one run into a carefully ordered breach. Stealing Fujii last ends the game before its damage can flatline you.",
-    "solution": [
-      "Run R&D and break Kessleroid with Cleaver. Use Cataloguer to reorder the top four cards instead of breaching.",
-      "Put Offworld Office first, then Fujii Asset Retrieval. Put the other two cards underneath in either order.",
-      "Spend the last counter on Cataloguer to breach R&D. Use Devadatta Drone for a second access and steal both agendas in order."
-    ],
     "target": {
       "kind": "points"
     },
@@ -2125,11 +2009,6 @@
       "Both Hermes and Reprise can send an agenda to HQ. Docklands Pass and Mercury can then reach every card in a single breach."
     ],
     "insight": "With three cards in HQ and three accesses, the order no longer matters. You can steal both agendas without touching the ice.",
-    "solution": [
-      "Run R&D. Save Mercury’s extra access for later and steal Above the Law.",
-      "Use Hermes to send the facedown card in Server 1 to HQ. Play Reprise to send the facedown card in Server 2 there too.",
-      "Take the run on HQ. Use Mercury for a third access, leave Hedge Fund and steal both agendas."
-    ],
     "target": {
       "kind": "steal",
       "count": 3
@@ -2221,12 +2100,6 @@
       "In the Groove can give you the two cards and two credits you need. Draw twice during Illumination to fill the last two slots."
     ],
     "insight": "Illumination discounts three installs. Khusyuk still sees six cards with a printed cost of 2, enough to reach the last card in R&D.",
-    "solution": [
-      "Play In the Groove, then run R&D with Illumination.",
-      "Install Docklands Pass and Poison Vial for 1 credit each. Choose to draw after each install, picking up Euler and T400 Memory Diamond.",
-      "Install Euler with Illumination and take a credit. Leave Hedge Fund. Spend your third click installing T400 Memory Diamond and take another credit.",
-      "Spend your last 3 credits on Khusyuk. Choose a printed cost of 2 and steal Orbital Superiority from the six cards set aside."
-    ],
     "target": {
       "kind": "steal",
       "card": "orbital_superiority"
@@ -2305,11 +2178,6 @@
       "Use the ability on Slash and Burn Agriculture in HQ. Save an unused action for MirrorMorph."
     ],
     "insight": "Installing, advancing, using an expendable card and activating The Holo Man are four distinct actions. MirrorMorph lets you take all four in three clicks.",
-    "solution": [
-      "Install Send a Message in Server 1 and advance it once.",
-      "Reveal and trash Slash and Burn Agriculture from HQ to place two more counters on Send a Message.",
-      "Choose to take a different action with MirrorMorph. Pay 4 credits to use The Holo Man, then score Send a Message."
-    ],
     "target": {
       "kind": "score",
       "card": "send_a_message"
@@ -2384,11 +2252,6 @@
       "One point in your score area can buy four credits. Use the additional cost of rezzing Plutus."
     ],
     "insight": "Greenmail pays nothing when Kingmaking adds it to your score area. Forfeiting it still pays 4 credits, exactly enough to trade that point for two.",
-    "solution": [
-      "Advance Kingmaking once and score it. Draw exactly two cards and add Greenmail to your score area.",
-      "Rez Plutus and forfeit Greenmail. You now have 5 points and 4 credits.",
-      "Use The Holo Man to place three counters on Project Ingatan. Score it for the win."
-    ],
     "target": {
       "kind": "points"
     },
@@ -2483,11 +2346,6 @@
       "Use Editorial Division to find Reanimation Protocol. Where you put Grubber determines whether you get the second bad publicity."
     ],
     "insight": "Grubber is a liability, so Reanimation Protocol gives no bad publicity. Grubber itself gives you one for protecting a central, saving an advance on each copy of Regulatory Capture.",
-    "solution": [
-      "Advance Witch Hunt once and score it. Take 1 bad publicity and search R&D for Reanimation Protocol.",
-      "Play Reanimation Protocol. Install and rez Grubber from Archives protecting HQ to take a second bad publicity.",
-      "Score both copies of Regulatory Capture. Each now needs only four counters."
-    ],
     "target": {
       "kind": "score",
       "count": 3
@@ -2588,11 +2446,6 @@
       "Nuvem lets you trash a card after an operation. Install the second agenda beside Vladisibirsk City Grid."
     ],
     "insight": "Nuvem puts the agenda where Hybrid Release can reach it. The two abilities on Nuvem and Stoke the Embers pay for the grid and the last advance.",
-    "solution": [
-      "Play Seamless Launch on Hybrid Release. Trash Stoke the Embers from R&D with Nuvem for 2 credits.",
-      "Score Hybrid Release. Install Stoke the Embers from Archives in Server 2, reveal it and put its counter on itself.",
-      "Rez Vladisibirsk City Grid and move its two counters to Stoke the Embers. Advance it once and score."
-    ],
     "target": {
       "kind": "score",
       "count": 2
@@ -2686,11 +2539,6 @@
       "The two copies of Bigger Picture can use different modes. Build up the value of the second copy."
     ],
     "insight": "The second tag is worth 5 credits on each side of the table. Taking 10 at once pays for Game Over and leaves the Runner unable to save even one card.",
-    "solution": [
-      "Play Bigger Picture to give the Runner a second tag.",
-      "Play the other Bigger Picture. Remove both tags and take 10 credits, leaving the Runner with 2.",
-      "Play Game Over and choose hardware. All three cards go to the heap together."
-    ],
     "target": {
       "kind": "trash",
       "count": 3
@@ -2768,13 +2616,6 @@
       "Palisade gets stronger on a remote. Which program do you want in the heap when you go there? And what two cards will you have in your grip?"
     ],
     "insight": "Sipa lets you pass the same painted wall twice. Pichação pays for two runs and returns to your grip just in time to help pay Daniela. Trashing Cleaver to steal SDS raises Rising Tide to strength 4 and covers the extra cost of using Simulchip.",
-    "solution": [
-      "Install Pichação on Palisade. Run HQ and fully break Palisade with Cleaver.",
-      "Take a click from Pichação. Use Sipa to swap Palisade with the inner Flyswatter on HQ. Break Palisade again. Take the second click and return Pichação to your grip.",
-      "Steal Above the Law. Use Tāo to swap Palisade with the ice on R&D. Run R&D, break Palisade and trash Cleaver to steal SDS Drone Deployment.",
-      "Swap Palisade onto Server 1. Use Simulchip to install Rising Tide. Run Server 1 and break Palisade for your last credit.",
-      "Access the facedown agenda. Put both grip cards on the bottom of your stack to pay Daniela Jorge Inácio and steal Offworld Office."
-    ],
     "target": {
       "kind": "points"
     },
@@ -2907,13 +2748,6 @@
       "Check your heap. Baker changes which server you run. Eru changes only which server you breach. Sable and Flagship care which one you run."
     ],
     "insight": "The failed run and the retry both fund Methuselah. Baker turns a run on Archives into a successful run on your mark, earning you a click. Eru keeps the run on Archives, so Flagship cannot limit your R&D access.",
-    "solution": [
-      "Play Always Have a Backup Plan on Archives. Feed Methuselah one hardware card now and one at the start of each of the next three runs.",
-      "Let Kessleroid end the run. Run again. When you bypass Kessleroid, remove Capybara to derez it. Steal Vulnerability Audit to enable Threat 3.",
-      "Play Privileged Access. Take the tag and install both Eru Ayase-Pessoa and Baker from the heap.",
-      "Use Baker to run Archives. Switch to HQ for 1 stealth credit. Gain a click for running your mark and pay 5 credits to steal Bellona.",
-      "Spend that click on Eru Ayase-Pessoa. Breach R&D, leave Hedge Fund and steal False Lead on the second access."
-    ],
     "target": {
       "kind": "points"
     },
@@ -3037,12 +2871,6 @@
       "Use both abilities on Buffer Drive. Put the money on the bottom, then put a spent copy of Steelskin Scarring on top while you still have the other."
     ],
     "insight": "With three cards in your grip and three hits coming, one of them has to hit Strike Fund. Stealing the last agenda wins the game before Thule can hit you again.",
-    "solution": [
-      "Play Finality. Take 2 credits from Strike Fund. Put it on the bottom of the stack with Buffer Drive. Let Esâ draw and sabotage.",
-      "At Tree Line, trash Steelskin Scarring to boost Audrey v2. Draw two. Remove Buffer Drive to put that spent copy of Steelskin Scarring on top of the stack.",
-      "Trash the second copy for another boost and draw the first copy back. Trash it for a third boost and draw again. Break Tree Line. Your grip now holds two copies of Sure Gamble and Strike Fund.",
-      "Pay 3 credits to steal each agenda. As soon as Thule hits Strike Fund, take the 2 credits. With an empty grip and 3 credits left, steal the fourth agenda."
-    ],
     "target": {
       "kind": "points"
     },
@@ -3153,13 +2981,6 @@
       "Flux Capacitor fires on the first break. Curupira gets a counter on the last. Host the trojan where Curupira will already have a counter. Save your other charge for the breach."
     ],
     "insight": "Tithe gives Curupira its first counter. Palisade gives it two more. Bypassing Logjam still counts as passing it, so Into the Depths pays out all three rewards.",
-    "solution": [
-      "Run R&D with Into the Depths. Use Arissana to install Flux Capacitor on Palisade.",
-      "Give Tithe the barrier subtype with Pelangi. Fully break it with Curupira. Spending Trickster Taka’s credit puts the first counter on The Twinning.",
-      "Fully break Palisade with Curupira. Use Flux Capacitor to charge Curupira. Spend its three counters to bypass Logjam.",
-      "Take all three rewards. Gain 4 credits, charge The Twinning and install Devadatta Drone using Fencer Fueno’s credit.",
-      "Spend two counters from The Twinning and one from Devadatta Drone. Steal Next Big Thing to replenish Fencer Fueno. Leave both copies of Hedge Fund and spend the new credit toward Bellona’s steal cost."
-    ],
     "target": {
       "kind": "points"
     },
@@ -3275,12 +3096,6 @@
       "The Holo Man cares where a card was installed from. Later, the two pieces of ice you cash in need to be worth 10 credits together."
     ],
     "insight": "Luminal Transubstantiation shuts down scoring, but Myōshu can still enter your score area. Scoring an agenda installed on an earlier turn is what lets you play Myōshu.",
-    "solution": [
-      "Rez Tranquility Home Grid. Play Sudden Commandment to draw two cards. Use it to play Kakurenbo.",
-      "Trash Send a Message from HQ and install it from Archives in Server 2. Take 2 credits from Tranquility Home Grid. Pay 3 for the extra click from Sudden Commandment.",
-      "Rez The Holo Man and use it to put three counters on Send a Message. Score it, rez Ansel 2.0 for free and retrieve realloc() with Precision Design.",
-      "Score Luminal Transubstantiation and retrieve Myōshu. Play realloc() on Ansel 2.0 and Whitespace for 10 credits, then play Myōshu."
-    ],
     "target": {
       "kind": "points"
     },
@@ -3406,12 +3221,6 @@
       "Malapert can find another copy of an installed card. Have it in HQ before you pay the first tag."
     ],
     "insight": "A tag buys a free install just before Unleash picks its ice. Vicsek doubles the tags left after payment, so its second hit is bigger than its first.",
-    "solution": [
-      "Play Shipment from Vladisibirsk. Put three counters on Drago Ivanov and one on Charlotte Caçador. Rez both assets.",
-      "Use Drago Ivanov twice to reach four tags. Trash Charlotte Caçador for 3 credits. Rez Malapert Data Vault, score Freedom of Information and fetch Vicsek.",
-      "Play Unleash. Removing a tag triggers Synapse Global. Install the second Vicsek, then rez either copy and fire its first subroutine. The Runner takes 3 net damage and now has six tags.",
-      "Play Unleash on the other copy. Fire its first subroutine for 5 net damage against a four-card grip."
-    ],
     "target": {
       "kind": "flatline"
     },
@@ -3543,13 +3352,6 @@
       "Keep 5 credits for Manegarm Skunkworks. Which resource can waive Bellona’s cost if you install it before the second run succeeds?"
     ],
     "insight": "Trashing Strike Fund and Steelskin Scarring pays for Trick Shot and puts it in your grip. Pantograph lets you hire Whistleblower mid-run, so every remaining credit can go to Manegarm.",
-    "solution": [
-      "Play The Price. Take 2 credits from Strike Fund, draw Trick Shot and Whistleblower with Steelskin Scarring, and install Pantograph for free.",
-      "Play Trick Shot. Use Cleaver to break both copies of Palisade for 1 credit each.",
-      "Steal Offworld Office. Install Whistleblower with Pantograph. Trash Cleaver to steal SDS Drone Deployment and collect another credit.",
-      "Continue to Server 1 with Trick Shot. Spend your last 5 credits to pass Manegarm Skunkworks.",
-      "Trash Whistleblower and name Bellona. Access the facedown agenda to steal it for free."
-    ],
     "target": {
       "kind": "steal",
       "count": 3
@@ -3658,12 +3460,6 @@
       "Mayfly won’t survive its first run. Spend it where the agenda also costs a program. Both resources in your stack can help you steal on your last click."
     ],
     "insight": "Mayfly can pay for the first steal before it trashes itself. The Wizard’s Chest pays for the last one by finding either a free run or a way to skip the steal cost.",
-    "solution": [
-      "Run HQ. Use Mayfly to break Flyswatter. Gain a click from Sable and a power counter on Endurance. Trash Mayfly to steal SDS Drone Deployment.",
-      "Run R&D. Spend both counters from Endurance to break Kessleroid and steal Greenmail. Both counters on Reduced Service are now gone.",
-      "Run Archives and steal Superconducting Hub. With one click left, trash The Wizard’s Chest and choose resource.",
-      "Install Hannah \"Wheels\" Pilintra for free. Use her first ability to run Server 1 and spend the refunded click to steal Méliès City Luxury Line."
-    ],
     "target": {
       "kind": "steal",
       "count": 4
@@ -3784,12 +3580,6 @@
       "The reveal from Touch-ups buys the last credit you need. Have Vera and Storgotic Resonator rezzed before you score."
     ],
     "insight": "Returning Carmen to the stack would waste the only Criminal card in the grip. Trashing it charges Storgotic Resonator for the final point of damage.",
-    "solution": [
-      "Play Touch-ups on Fujii Asset Retrieval. Choose event and shuffle both Sure Gamble and Jailbreak into the stack. Hyoubu pays 1 credit for the reveal.",
-      "Rez Vera Ivanovna Shuyskaya and Storgotic Resonator for a total of 5 credits.",
-      "Score Fujii Asset Retrieval. Resolve Vera first and trash Carmen to charge the Resonator. The agenda deals 2 net damage to empty the grip.",
-      "Spend your last click and the power counter on Storgotic Resonator to deal 1 net damage."
-    ],
     "target": {
       "kind": "flatline"
     },
@@ -3877,12 +3667,6 @@
       "Set up Remastered Edition to score first. Poétrï can find a second Hype Machine for the other new agenda."
     ],
     "insight": "At zero clicks you can still score, install through Poétrï and use paid abilities. Each free Hype Machine turns a score into an advancement counter, and Méliès buys one last action.",
-    "solution": [
-      "Rez and use Humanoid Resources. Install Méliès City Luxury Line in Server 1 and take 2 credits from Tranquility Home Grid. Install Remastered Edition in Server 2.",
-      "Play Shipment from Vladisibirsk, putting two counters on each new agenda. Rez Vladisibirsk City Grid and move its counters to Remastered Edition.",
-      "Score Remastered Edition. Install Hype Machine from R&D in Server 1 with Poétrï. Spend the agenda counter on Méliès, then rez and trash both copies of Hype Machine for two more counters.",
-      "Score Méliès City Luxury Line and decline the install. Spend the new click to advance Offworld Office and score it."
-    ],
     "target": {
       "kind": "points"
     },
@@ -4019,12 +3803,6 @@
       "Gourmand can trash the upgrade on Archives for free. Count what you gain from the first trash and what Cleaver needs for Palisade."
     ],
     "insight": "Trashing The Red Room in Archives keeps it from ending the next run. Charm Offensive takes care of Pharos, leaving three cards for Light the Fire! in a single run.",
-    "solution": [
-      "Play Charm Offensive. Access The Red Room in the root of Archives and trash it with Gourmand. Finish accessing Archives.",
-      "Gain a credit each from Loup and Demolisher. At the end of the run, use Charm Offensive to trash the rezzed Pharos.",
-      "Use Light the Fire! to run Server 1. Take the core damage and use all 3 credits to break Palisade with Cleaver.",
-      "Continue to the server. ZATO City Grid and Manegarm Skunkworks have lost their abilities, and your successful run trashes all three cards in the root."
-    ],
     "target": {
       "kind": "trash",
       "count": 5
@@ -4140,12 +3918,6 @@
       "Two operations need the same tag. Resolve the one that keeps it first. You need a rezzed card expensive enough to trade for Carnivore."
     ],
     "insight": "Trust Operation takes out one resource and supplies an expensive card for Kimberlite Field. Spending the tag last lets Colossus finish the program and the other resource together.",
-    "solution": [
-      "Play Trust Operation. Trash The Class Act, then install and rez Ansel 2.0 from Archives on HQ for free.",
-      "Play Business As Usual. Place one advancement counter each on Kimberlite Field and Colossus.",
-      "Score Kimberlite Field. Trash Ansel 2.0 to trash Carnivore, the only hardware.",
-      "Play Unleash to rez Colossus. Fire its second subroutine to trash Cleaver and Red Team."
-    ],
     "target": {
       "kind": "trash",
       "count": 4
