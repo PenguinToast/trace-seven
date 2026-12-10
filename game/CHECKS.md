@@ -51,6 +51,12 @@ On all 68 emulated Chromium and WebKit layouts, checked the derez target in Cold
 
 On desktop, checked that derez dismissed the open art preview in English and Traditional Chinese. Also rotated a 320×568 phone during access. Engine tests covered resuming a saved access choice and the Runner’s view throughout the puzzle solutions. Physical devices, screen readers and old saves in the browser were outside this check.
 
+## Corrected Chinese card faces · December 9, 2026
+
+Compared [Envelopment, Raindrops Cut Stone and The Wizard’s Chest](TERMINOLOGY.md#local-corrections-on-chinese-card-faces) with the inspector in both scripts. Rebuilt all six faces byte for byte and verified the restarted game served them. Changing the inspector text in a temporary pack caused the importer to reject the outdated panel. All nine Traditional publisher PDFs matched the pinned sources. The build and release history passed. The project check passed on retry after a concurrent card preview edit.
+
+Both scripts passed all 68 emulated Chromium and WebKit layouts. Searched the deck catalog by English and Chinese title, inspected each card there and on a replay board, enlarged its image and opened the English rules. Checked the image hashes, inspector paragraphs, symbols, hover previews, dismissal and rotation with zoom open in ordinary windows. Physical devices and live multiplayer remain untested.
+
 ## Chinese card text and images · December 9, 2026
 
 Compared all 620 Simplified Chinese faces with the [community sources](TERMINOLOGY.md#chinese-card-text-and-printings). Added 130 missing fronts. Replaced 209 remastered Ashes and Gateway faces, four corrected Borealis fronts and one corrected Elevation front. Kept the other 276 images and all Traditional Chinese images. Compared illustrations against the English cards and reviewed the titles of the 344 imports. Rebuilt one reverse and the retained Midnight Sun images from their pinned sources. Checked the local server against the build for all 1,240 Chinese image URLs.
