@@ -43,7 +43,11 @@ export type TableProps = {
 export function useTableControls({ snap, waiting, command, review, result }: TableProps) {
   const { view, brief: b } = snap
   const side = view.side
-  const decisionId = b.id + ':' + b.branch + ':' + b.revision
+  // A reconnect can replace the legal choices at this revision. A partial
+  // pick or bid belongs to the offer whose buttons the player used.
+  const decisionId = useMemo(() => JSON.stringify([
+    b.id, b.branch, b.revision, view.actions.map(a => a.key),
+  ]), [b.id, b.branch, b.revision, view.actions])
   const learning = b.runId === 'lessons'
   const [tutorial, setTutorial] = useStored(learning ? 'coaching' : 'campaign-tips', learning)
   const instruction = command && snap.instruction
