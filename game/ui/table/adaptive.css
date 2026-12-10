@@ -18,6 +18,12 @@
     grid-template-areas: 'players' 'arena' 'desk';
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
+    &:has(> .choiceReader) {
+      grid-template-areas: 'players' 'reader' 'arena' 'desk';
+      /* Keep the answer panel steady and leave enough of the hand visible
+         for a card's action and price on short portrait screens. */
+      grid-template-rows: minmax(0, auto) minmax(0, auto) minmax(min(108px, 20dvh), 1fr) max-content;
+    }
     padding: 0 var(--gutter) var(--bottom);
     gap: 4px var(--gutter);
   }
@@ -106,6 +112,10 @@
       grid-template-columns: minmax(0, 1fr) var(--desk-width);
       grid-template-rows: auto minmax(0, 1fr);
       grid-template-areas: 'players desk' 'arena desk';
+      &:has(> .choiceReader) {
+        grid-template-areas: 'players desk' 'reader desk' 'arena desk';
+        grid-template-rows: auto auto minmax(0, 1fr);
+      }
     }
     .tablePage .table .players { max-height: calc(var(--mat-height) * .48); }
     .tablePage .table .desk,
@@ -329,6 +339,11 @@
     grid-template-areas: 'players' 'arena' 'desk';
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) calc(env(viewport-segment-height 0 1) + var(--crease) - var(--bottom));
+    &:has(> .choiceReader) {
+      grid-template-areas: 'players' 'reader' 'arena' 'desk';
+      grid-template-rows: auto auto minmax(0, 1fr) calc(env(viewport-segment-height 0 1) + var(--crease) - var(--bottom));
+      .choiceReader { max-height: calc(env(viewport-segment-height 0 0) * .28); }
+    }
   }
   .tablePage .table .desk { margin-top: var(--crease); max-height: 100%; }
   .tablePage .table .players { --tablet-scores: 0; max-height: calc(env(viewport-segment-height 0 0) * .43); }

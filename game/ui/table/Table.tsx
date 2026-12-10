@@ -8,6 +8,7 @@ import { MatchOpening } from './MatchOpening.tsx'
 import { reframeBoard } from './focus.ts'
 import { useChoiceEcho } from './choiceEcho.ts'
 import { Arena } from './Arena.tsx'
+import { ChoiceReader } from './ChoiceReader.tsx'
 import { DecisionPanel } from './DecisionPanel.tsx'
 import { Players } from './Players.tsx'
 import { TableDialogs } from './TableDialogs.tsx'
@@ -81,6 +82,7 @@ export function Table(match: TableProps) {
       {!covered && <DamageFeedback impact={impact} />}
       <ChangeAnnouncement changes={changes} />
       <Players controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
+      {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
       <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
       <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />
       {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}

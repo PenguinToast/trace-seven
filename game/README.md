@@ -475,6 +475,8 @@ When a counter changes, the card’s edges light up and a signed number appears 
 
 When an effect offers cards outside the board, choose one directly, use ⓘ to read it, or select **View board** to look around without declining. **Choose a card** returns to the list. Long lists can be filtered by name, location, type or subtype.
 
+While a choice is pending, tap an unrelated card on the board to read it above the play area. You can answer the question or choose a highlighted card with the reader open. Tap the reader’s title for the full card, or close the reader with × or Escape.
+
 Hover over a visible card to read it up close. During access the preview sits beside the decision panel when space allows, keeping the choices in view. In your hand it opens above the cards if it fits, so you can move along the fan. Hold a card on a touchscreen to keep it enlarged after you lift your finger.
 
 Cards overlap more as your hand fills. A faded edge and an arrow mean there are more cards on that side. Swipe along the hand or use the arrow to see them. The arrow disappears at the end. Opening a card’s actions keeps it in view unless you need to pick a target elsewhere on the board.

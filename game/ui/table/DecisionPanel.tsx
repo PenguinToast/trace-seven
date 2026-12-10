@@ -436,7 +436,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 </div>
               </button>
             )}
-            {chosen && <TokenSummary stats={cardStats(focus, { strength: true })} />}
+            {chosen && <TokenSummary stats={cardStats(focus, { strength: true, language })} />}
             {chosen && <AbilityLimitDetails face={focus} />}
             {chosen && chosen.hostedState && <small>{hostedStatus(chosen, t)} · {zoneLabel(cardLocations(v).get(chosen.uid), language)}</small>}
             {chosen && !!focus.hosted?.length && <HostButton face={focus} controls={controls.board} inline />}

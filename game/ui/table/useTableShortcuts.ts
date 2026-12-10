@@ -112,8 +112,8 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   const hints = live && enabled && show
   const cancel = () => setPrefix(undefined)
   const toggle = () => { cancel(); setShow(!show) }
-  useLayoutEffect(cancel, [decisionId, chosen, playing, controls.popup, enabled, board.planning])
-  useLayoutEffect(() => setPreparing(false), [decisionId, v.prepared, chosen, live])
+  useLayoutEffect(cancel, [decisionId, chosen, board.reading, playing, controls.popup, enabled, board.planning])
+  useLayoutEffect(() => setPreparing(false), [decisionId, v.prepared, chosen, board.reading, live])
   useLayoutEffect(() => {
     const area = preparing && enabled && (keyboardMove.current || hints) ? 'prepare' : group
     if (area || hints) return showKeys(motion.table.current!, keys, area, playing)
@@ -146,7 +146,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         } else if (target.closest('.discardHand') && table.querySelector('.resetDiscards:enabled'))
           table.querySelector<HTMLButtonElement>('.resetDiscards')!.click()
         else if (breaks.picked.length) breaks.clear()
-        else if (chosen || options.more || options.advice) back()
+        else if (chosen || board.reading || options.more || options.advice) back()
         else if (board.planning) {
           e.preventDefault()
           board.togglePlan?.()

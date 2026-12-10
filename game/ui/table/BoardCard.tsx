@@ -54,7 +54,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const zone = inZone ? controls.zone : undefined
   const fromPile = zone?.discard && menu.piles[zone.discard].has(f)
   const plays = zone?.discard && !fromPile ? noPlays : menu.plays.get(f.uid) ?? noPlays
-  const picked = chosen?.uid === f.uid && !zone
+  const picked = (chosen ?? controls.reading)?.uid === f.uid && !zone
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
   const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
   const intent = picked ? undefined : cardIntent(v, f, plays, {
@@ -106,7 +106,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const note = [copy, actionHint, dragHint && t(dragHint), choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
-    if (picked) return open('detail')
+    if (picked) return open(controls.reading ? 'readCard' : 'detail')
     if (zone && !plays.length) return inspect({ ...zone, detail: f })
     select(f)
     if (taught?.card === f.uid) open('detail')

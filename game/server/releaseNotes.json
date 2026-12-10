@@ -242,5 +242,12 @@
     "changes": [
       "As Runner, if you search your stack for a card to install and find no match, you now see a message. Choose Shuffle only to continue."
     ]
+  },
+  {
+    "id": "keep-card-choices-visible",
+    "title": "Read cards while choosing",
+    "changes": [
+      "When a card asks you to choose, the question and its options stay visible as you read other cards on the board."
+    ]
   }
 ]

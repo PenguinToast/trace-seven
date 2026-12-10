@@ -13,6 +13,26 @@ export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> =
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Read cards while choosing': [
+    'Consulta les cartes mentre tries', 'Beim Auswählen Karten lesen', 'Consulta las cartas mientras eliges',
+    'Consulter les cartes avant de choisir', 'Leggi le carte mentre scegli', '選択中にカードを確認', '선택 중 카드 확인',
+    'Czytaj karty podczas wyboru', 'Leia as cartas enquanto escolhe', 'Читайте карты во время выбора',
+    '选择时查看卡牌', '選擇時查看卡牌',
+  ],
+  'When a card asks you to choose, the question and its options stay visible as you read other cards on the board.': [
+    'Quan una carta et demana que triïs, la pregunta i les opcions continuen visibles mentre consultes altres cartes del tauler.',
+    'Fordert dich eine Karte zu einer Entscheidung auf, bleiben die Frage und die Antwortmöglichkeiten sichtbar, während du andere Karten auf dem Spielfeld liest.',
+    'Cuando una carta te pide que elijas, la pregunta y las opciones siguen visibles mientras consultas otras cartas del tablero.',
+    'Lorsqu’une carte vous demande de choisir, la question et les réponses possibles restent visibles pendant que vous consultez d’autres cartes sur le plateau.',
+    'Quando una carta ti chiede di scegliere, la domanda e le opzioni restano visibili mentre leggi altre carte sul tavolo.',
+    'カードの効果で選択を求められたとき、盤面のほかのカードを読んでも、質問と選択肢が表示されたままになります。',
+    '카드 효과로 선택을 해야 할 때 보드의 다른 카드를 읽어도 질문과 선택지가 계속 표시됩니다.',
+    'Gdy karta wymaga podjęcia decyzji, możesz czytać inne karty na planszy. Pytanie i możliwe odpowiedzi pozostają widoczne.',
+    'Quando uma carta pede que você escolha, a pergunta e as opções continuam visíveis enquanto você lê outras cartas na mesa.',
+    'Если карта предлагает сделать выбор, вопрос и варианты ответа остаются на экране, пока вы читаете другие карты на игровом поле.',
+    '当卡牌要求你做出选择时，即使查看场上的其他卡牌，问题和选项也会一直显示。',
+    '當卡牌要求你做出選擇時，即使查看場上的其他卡牌，問題和選項也會持續顯示。',
+  ],
   'Payment order': [
     'Ordre de pagament', 'Zahlungsreihenfolge', 'Orden de pago', 'Ordre de paiement', 'Ordine di pagamento',
     '支払い順', '지불 순서', 'Kolejność płatności', 'Ordem de pagamento', 'Порядок оплаты', '支付顺序', '支付順序',
