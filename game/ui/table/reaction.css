@@ -95,7 +95,17 @@
 .table .triggerGroup .candidate > button { padding: 5px 6px; }
 .table .triggerCopies .candidate > button { padding-inline: 3px; }
 .triggerCopies .reactionOption strong { color: inherit; font-weight: 500; }
+.table .desk .task .commands[data-repeat] { display: flex; flex-wrap: wrap; }
+.task:has([data-repeat]) .iceStats { text-wrap: balance; }
+.table .desk .commands[data-repeat] > button {
+  flex: 1 1 0;
+  min-width: min-content;
+  padding-inline: 4px;
+}
+.table .desk .commands[data-repeat] > button[data-skip] { flex-basis: 100%; }
+.table .commands[data-repeat] > button,
 .table .commands > button[data-skip] { justify-content: center; text-align: center; text-wrap: balance; }
+.table .commands > button[data-skip] { grid-column: 1 / -1; }
 .reactionPath summary { cursor: pointer; }
 .reactionPath details > div { margin-top: 3px; }
 

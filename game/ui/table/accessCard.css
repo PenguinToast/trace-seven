@@ -109,6 +109,43 @@
   color: inherit;
 }
 .task[data-accessing] [data-access-tool] b { color: var(--mint); }
+.task[data-accessing] .commands > .accessCopies,
+.task[data-accessing] .commands > [data-access]:first-child:has(+ .accessCopies) {
+  grid-column: 1 / -1;
+}
+.accessCopies {
+  min-width: 0;
+  padding: 6px;
+  border: 1px solid #8cc6df44;
+  background: #0c202f;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.accessTerms {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 1px 3px 6px;
+  font: 16px/1.12 cond;
+}
+.accessTerms b { color: var(--mint); font-weight: normal; }
+.accessTerms small { margin-left: auto; font: 14px/1.12 cond; color: var(--dim); }
+.accessOptions { display: flex; flex-wrap: wrap; gap: 5px; }
+.task[data-accessing] .commands .accessOptions button {
+  min-width: 0;
+  flex: 1 1 98px;
+  padding: 5px 3px;
+}
+.accessCopy {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  font: 15px/1.12 cond;
+}
+.accessCopy b { font: 15px/1 monospace; }
 .accessTicks { display: inline-flex; gap: 3px; margin-left: auto; }
 .accessTicks i { width: 10px; height: 3px; background: #5186976b; }
 .accessTicks i[data-state=done] { background: #318e83; }

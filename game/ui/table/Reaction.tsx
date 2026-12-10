@@ -1,4 +1,5 @@
 import { msg, serverName, type Message } from '../../engine/messages.ts'
+import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import type { Action, Face, View } from '../../types.ts'
@@ -66,13 +67,34 @@ export function ReactionOption({ label, description, identity }: { label: string
   </span>
 }
 
+// Only the direct confirmation has both a per-copy answer and a shortcut
+// for the same source. Count the current copy and its remaining siblings.
+export function repeatedOffer(view: View, actions: Action[]) {
+  const { source, pending, ordering } = view.reaction ?? {}
+  if (ordering || !source || source !== view.focus?.id || !pending?.length ||
+      !pending.every(id => id === source)) return
+  const skip = actions.find(a => a.id === source && isDeclineRestMode(a.mode))
+  if (!skip) return
+  const count = 1 + pending.length
+  return {
+    count,
+    label(a: Action) {
+      if (a === skip) return a.mode === 'skip-card' ? msg('Skip all for this card')
+        : a.mode === 'skip-encounter' ? msg('Skip all this encounter') : msg('Skip all this time')
+      if (a.answer === false || a.mode === 'decline') return msg('Skip one')
+      if (a.answer && a.labelMessage?.key === 'Yes') return msg('Use one')
+    },
+  }
+}
+
 // The same path continues inside a picker. Omit the active source when
 // its existing inspection button already names it.
-export function ReactionPath({ view, named }: { view: View; named?: string }) {
+export function ReactionPath({ view, named, counted }: { view: View; named?: string; counted?: boolean }) {
   const { t, card } = useLanguage()
   const path = view.reaction
   if (!path) return null
-  const { parent, source, pending } = path
+  const { parent, source } = path
+  const pending = counted ? undefined : path.pending
   const active = source !== named ? source : undefined
   if (!parent && !active && !pending?.length) return null
   const ref = (id: string) => <b data-preview={cards[id].art}>{identityName(card(cards[id]).title)}</b>

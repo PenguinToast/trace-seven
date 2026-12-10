@@ -1,6 +1,6 @@
 import { joinMessages, msg, serverName } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Action, Face, View } from '../../types.ts'
@@ -14,6 +14,8 @@ import { boardFlash, midX, midY, svgNS, trace, visibleBox } from './motionElemen
 import { prepareFlight, clearFlight } from './motionLifecycle.ts'
 import { useFaceArt, spec } from './presentation.ts'
 import { bridgeArrival } from './runBridge.ts'
+import { rigCopies, sourceDetails } from './choiceLabels.ts'
+import { copyGroups } from './duplicateGroups.ts'
 import './accessCard.css'
 
 function currentAccess(v: View) {
@@ -171,6 +173,49 @@ export function accessCommand(a: Action, access: Access, label: string, only: bo
   }
   const to = a.access === 'steal' ? translate(msg('Score area')) : a.access === 'trash' ? translate(msg('Archives')) : undefined
   return { title: label, detail: [to, after].filter(Boolean).join(' · ') }
+}
+
+export type AccessCopy = { number: number; detail: string; hint?: string }
+
+// Keep distinct choices and their original board shortcuts. Only share the
+// heading when the same ability has the same terms on every displayed copy.
+export function AccessCommands({ v, actions, button }: {
+  v: View; actions: Action[]; button: (a: Action, copy?: AccessCopy) => ReactNode
+}) {
+  const language = useLanguage()
+  const { t, translate, title } = language
+  const copies = rigCopies(v.rig)
+  const groups = copyGroups(actions, a => a.accessUid && copies.has(a.accessUid) && a.accessSource && a.pickVerb
+    ? JSON.stringify([a.accessSource, a.access, a.label, a.pickVerb, a.creditCost, a.poolAfter]) : undefined)
+  return groups.map(group => {
+    const first = group[0]
+    if (group.length === 1) return button(first)
+    const name = title({ id: first.accessSource })
+    const verb = translate(first.pickVerbMessage ?? msg(first.pickVerb!))
+    const after = first.poolAfter === undefined ? undefined : translate(msg('{0}₡ left', first.poolAfter))
+    // On a hosting choice, emphasize how long that host stays in play.
+    // Keep counters and the source names when those distinguish other copies.
+    const temporary = first.access === 'ability' ? v.choices?.filter(c =>
+      c.leavesAtRunEnd && group.some(a => a.accessUid === c.card)) ?? [] : []
+    return <div key={first.key} className="accessCopies" role="group" aria-label={language.text(name + ' · ' + verb)}>
+      <div className="accessTerms">
+        <b>{name}</b><span>{richText(verb)}</span>
+        {after && <small>{richText(after)}</small>}
+      </div>
+      <div className="accessOptions">
+        {group.map(a => {
+          const uid = a.accessUid!
+          const linked = temporary.find(c => c.card === uid)
+          const detail = sourceDetails(v, v.rig.find(f => f.uid === uid)!, language)
+          return button(a, {
+            number: copies.get(uid)!,
+            detail: linked && temporary.length === 1 ? t('This run only') : detail || (temporary.length ? t('Stays installed') : ''),
+            hint: linked && detail + ' · ' + translate(linked.effectMessage ?? msg('@legacy', linked.effect)),
+          })
+        })}
+      </div>
+    </div>
+  })
 }
 
 export function AccessCard({ face, access, inspect }: { face: Face; access: Access; inspect: () => void }) {

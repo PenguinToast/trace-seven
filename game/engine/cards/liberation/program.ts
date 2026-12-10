@@ -247,9 +247,9 @@ export const programCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Power counter bypass')],
     install: place(2),
     orderText: { encounter: (g, p) => {
-      if (!canSpendOnMalandragem(g, p, g.run?.ice)) return msg('Remove Malandragem from the game to bypass this ice.')
-      if (p.counters.power === 1) return msg('Spend the last power counter to bypass this ice. Remove Malandragem from the game.')
-      return threat(g) >= bypassIce.removeAtThreat ? msg('Spend 1 power counter or remove Malandragem from the game to bypass this ice.')
+      if (!canSpendOnMalandragem(g, p, g.run?.ice)) return msg('Remove {0} from the game to bypass this ice.', cardName(p))
+      if (p.counters.power === 1) return msg('Spend the last power counter to bypass this ice. Remove {0} from the game.', cardName(p))
+      return threat(g) >= bypassIce.removeAtThreat ? msg('Spend 1 power counter or remove {0} from the game to bypass this ice.', cardName(p))
         : msg('Spend 1 power counter to bypass this ice.')
     } },
     on: {
@@ -374,7 +374,7 @@ const curupiraOnEncounterConfirm = ask({ card: 'curupira', choose: 'spend-power-
   })
 
 const laserPointerOnEncounterConfirm = ask({ card: 'laser_pointer', choose: 'trash-to-bypass' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Trash Laser Pointer to bypass this ice?'), p, 'optional'),
+  ({ g, p }: CardContext) => g.yes('runner', msg('Trash {0} to bypass this ice?', cardName(p)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       return yield* laserPointerRule.resolve({ g, p }, g.trash(p))
@@ -443,7 +443,7 @@ const malandragemOnEncounterChoice = ask({ card: 'malandragem', choose: 'bypass-
   ({ g, p, spend, t, banish }: { g: Game; p: Piece; spend: boolean; t: Piece; banish: boolean }) => {
     const question = msg('Bypass {0}?', cardName(t))
     const prompt = spend && p.counters.power === 1
-      ? joinMessages([question, msg('Spending the last counter removes Malandragem from the game.')], ' ') : question
+      ? joinMessages([question, msg('Spending the last counter removes {0} from the game.', cardName(p))], ' ') : question
     const opts = [
       { value: 'decline', ...labeled(msg('Don’t bypass')) },
       ...(spend ? [{ value: 'spend', ...labeled(msg(p.counters.power === 1

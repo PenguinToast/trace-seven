@@ -540,6 +540,7 @@ export type PersistentChoice = {
   source: string
   id: string
   card?: string
+  leavesAtRunEnd?: true
   server?: string
   value?: string
   valueMessage?: Message

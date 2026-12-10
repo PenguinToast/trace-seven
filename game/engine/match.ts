@@ -56,7 +56,7 @@ import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from 
 import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
 import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
-import { observes, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
+import { observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
@@ -64,7 +64,8 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
-import { accessAudience, boardView, decisionView, interchangeableRig, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
+import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
+import { interchangeableSources } from './interchangeable.ts'
 import { accessOrigin, prevented, def, printed, sub, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
 import { canPumpToBreak, InvalidBreak, plannedBreak } from './breakers.ts'
@@ -744,10 +745,10 @@ export class Match implements Game {
   ): Offer<number> {
     if (!choices.length) throw Error('No options for ' + english(question))
     const build = () => this.choiceMenu(side, question, choices, focus, publicPurpose, context)
-    return offer(build, index => index, () => {
+    return reactionAnswers(this, focus, offer(build, index => index, () => {
       if (publicPurpose !== 'run' || choices.length !== 1) return
       if (!this.manualTiming(side)) return { value: 0 }
-    })
+    }))
   }
   private usedOptional(side: Side, focus?: Piece) {
     if (side === 'runner' && this.run && focus?.card.type === 'hardware' && focus.zone === 'installed')
@@ -760,7 +761,7 @@ export class Match implements Game {
     const declined = repeatDuringBreak && focus
       ? this.declinedDuringBreak : undefined
     const key = declined ? side + '/' + focus!.uid + '/' + repeatDuringBreak : ''
-    return offer(() => ({
+    return reactionAnswers(this, focus, offer(() => ({
       side, phase: 'choice', focus,
       ...promptFields(declined ? msg('{0} ({1} skips repeats during this break.)', prompt, no) : prompt),
       options: [
@@ -773,7 +774,7 @@ export class Match implements Game {
       return index === 0
     }, () => {
       if (declined?.has(key)) return { value: false }
-    })
+    }))
   }
   hiddenName(p: Piece) { return english(this.hiddenMessage(p)) }
   hiddenMessage(p: Piece) {
@@ -868,6 +869,9 @@ export class Match implements Game {
   }
   manualTiming(side: Side) {
     return this.manualWindows[side] || this.holds[side]
+  }
+  groupSources(side: Side) {
+    return !this.manualTiming(side) && !this.objective && !this.mission && !this.heist
   }
   emit(event: string, target?: Piece): Flow {
     return this.triggers({ event, target })
@@ -3041,8 +3045,8 @@ export class Match implements Game {
         { accessing: this.accessing.access }),
       ...decision,
     }
-    if (viewer === 'runner' && d.side === viewer && !this.objective && !this.mission && !this.heist) {
-      const groups = interchangeableRig(this, d, view)
+    if (d.side === viewer && !view.reaction?.queued) {
+      const groups = interchangeableSources(this, d, face, choices, view.actions)
       if (groups) view.interchangeable = groups
     }
     return view

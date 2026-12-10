@@ -2,7 +2,6 @@ import { msg } from './messages.ts'
 import { def } from './pieces.ts'
 import { describeSub, liveInstruction, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
-import { stableJSON } from '../stableJSON.ts'
 import type { Action, Face, Player, RunTraversal, Side, View } from '../types.ts'
 import { choiceValue, duringRun, sourcePiece, type AbilityLimit, type Decision, type Game, type Option, type Piece, type Run } from './api.ts'
 
@@ -242,56 +241,6 @@ export function publicAction(g: Game, option: Option, key: string): Action {
     if (serverInstall.required) action.serverInstall.required = serverInstall.required.slice()
   }
   return { ...action, key }
-}
-
-// Presentation only. Keep the actual legal choices, including each physical
-// copy, in their original order. Never compare Corp cards or hidden zones.
-export function interchangeableRig(g: Game, d: Decision, view: View): View['interchangeable'] {
-  const first = d.options[0]
-  if ((!first?.trigger && d.phase !== 'access') || g.manualTiming('runner') ||
-      d.turnOrder || view.reaction?.queued || d.options.length < 2) return
-  const groups = new Map<string, number[]>()
-  for (const [i, o] of d.options.entries()) {
-    if (!o.trigger && !o.accessUid) continue
-    // Order identities include the matched target. Separate occurrences
-    // in the same batch can have identical public descriptions.
-    if (o.trigger && (o.trigger !== first.trigger || o[choiceValue] !== first[choiceValue])) return
-    const id = o[sourcePiece]?.id
-    if (!id) return
-    const group = groups.get(id)
-    if (group) group.push(i)
-    else groups.set(id, [i])
-  }
-  const result: string[][] = []
-  for (const indices of groups.values()) {
-    if (indices.length < 2) continue
-    const copies = new Set<string>()
-    let signature: string | undefined
-    for (const i of indices) {
-      const option = d.options[i]
-      const p = option[sourcePiece]!
-      const face = view.rig.find(f => f.uid === p.uid)
-      if (!face || !p.faceup || p.host || p.zone !== 'installed' || face.hosted?.length || face.suppressed ||
-          copies.has(p.uid) || g.run?.source === p || g.run?.flags[p.uid] || g.run?.boosts[p.uid] ||
-          g.run?.flags['noBreak' + p.uid] ||
-          view.choices?.some(c => c.card === p.uid || c.source === p.uid)) break
-      // An install receipt or an expired once-per-turn stamp can't change
-      // the choice. Other marks can link a copy to an effect like Beta Build.
-      if (Object.keys(p.marks).some(k => k !== 'installFee' && !(k === 'used' && p.marks.used < g.serial))) break
-      const { uid, installedThisTurn, ...status } = face
-      const { key, accessUid, ...offer } = view.actions[i]
-      // The order label names the specific copy. Keep the quoted effect,
-      // cost and all statuses, including strength and ability limits.
-      const effect = option.trigger ? { ...offer, card: undefined, label: undefined, labelMessage: undefined } : offer
-      // On the Corp's turn Seamless Launch distinguishes a fresh install.
-      const current = stableJSON([status, effect, g.active === 'corp' && installedThisTurn])
-      if (signature !== undefined && current !== signature) break
-      signature = current
-      copies.add(uid)
-    }
-    if (copies.size === indices.length) result.push([...copies])
-  }
-  return result.length ? result : undefined
 }
 
 export function decisionView(

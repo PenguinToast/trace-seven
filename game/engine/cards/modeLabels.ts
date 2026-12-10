@@ -1,5 +1,5 @@
 import type { Face, View } from '../../types.ts'
-import { msg, named, type Message } from '../messages.ts'
+import { cardAlias, msg, named, type Message } from '../messages.ts'
 
 // Presentation survives retirement of a card's executable rules. A mode
 // only identifies a printed choice together with the visible source.
@@ -41,7 +41,7 @@ export const choiceLabels = {
     'place-1-advancement-counter': msg('Place 1 advancement'),
   },
   khusyuk: { unmatched: msg('No match · No access') },
-  malandragem: { remove: msg('Remove Malandragem from game') },
+  malandragem: { remove: msg('Remove {0} from game', cardAlias('Malandragem')) },
   mindscaping: {
     'gain-4-credits-draw-2-return-1-to-r-d': msg('Gain 4₡, draw 2, then put 1 on top of R&D'),
     'deal-net-damage-per-tag-up-to-3': msg('Damage'),

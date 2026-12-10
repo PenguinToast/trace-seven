@@ -90,7 +90,7 @@ export const eventCards: Record<string, Definition> = {
   beta_build: {
     choice: (g, p) => {
       const card = g.rig.find(q => q.marks['beta:' + p.uid])
-      if (card) return { card, effect: msg('This program returns to the top of the stack when the run ends.') }
+      if (card) return { card, leavesAtRunEnd: true, effect: msg('This program returns to the top of the stack when the run ends.') }
     },
     play: function* (g, p) {
       return yield* betaBuildRule.resolve({ installed: null, g, p }, betaProgram({ g, p }))

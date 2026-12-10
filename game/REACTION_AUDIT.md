@@ -18,6 +18,8 @@ The engine remembers the actual sequence from the first ordering prompt, includi
 
 Without a plan, Smart timing reevaluates the remaining abilities after each resolution. Known independent choices go straight to their targets. An unknown combination can still prompt. This preserves control where order could change what a player learns, pays or can do. **Stop at all windows** keeps manual ordering. See the [card authoring notes](engine/cards/README.md) for the guarantees behind each shortcut.
 
+Interchangeable copies in the Runner's rig, the Corp's score area or the same server root can resolve without an order prompt. A repeated optional ability can offer **Skip one** and a skip for the whole group. On the Corp side this covers Lightning Laboratory at run start, Salvo Testing on a score, Divested Trust after a steal and the four end-of-turn agendas that spend agenda counters. Sisyphus Protocol still records each use separately. Two Cyberdex Sandbox payouts still allow a Zwicky draw between them. Ice positions and different remotes remain distinct, even when both copies are rezzed.
+
 ## Positions played
 
 | Position | Outcome checked |

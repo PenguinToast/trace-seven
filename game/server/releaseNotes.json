@@ -450,5 +450,14 @@
       "With Smart timing, interchangeable copies share a button when you can bypass ice or host a card from Archives. You can decline all copies for that encounter or card.",
       "When you breach Archives with Smart timing, you can skip a hosting ability for all faceup discards. Other access effects still resolve."
     ]
+  },
+  {
+    "id": "interchangeable-abilities",
+    "supersedes": "fewer-repeated-run-choices",
+    "title": "Fewer repeated choices",
+    "changes": [
+      "With Smart timing, both players can resolve interchangeable copies without choosing an order. For some optional abilities, you can skip all copies at once.",
+      "When you breach Archives with Smart timing, you can skip a hosting ability for all faceup discards. Other access effects still resolve."
+    ]
   }
 ]

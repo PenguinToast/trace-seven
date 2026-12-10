@@ -1,7 +1,12 @@
 import { cardAlias, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
-export type DeclineMode = 'skip-faceup' | 'skip-encounter' | 'skip-card'
+const declineModes = ['skip-faceup', 'skip-encounter', 'skip-card', 'skip-window'] as const
+export type DeclineMode = typeof declineModes[number]
+export function isDeclineRestMode(mode: unknown): mode is DeclineMode {
+  return typeof mode === 'string' && declineModes.includes(mode as DeclineMode)
+}
 export function declineRestMessage(mode: DeclineMode, title: Message) {
+  if (mode === 'skip-window') return msg('Skip {0} this time', title)
   if (mode === 'skip-card') return msg('Skip {0} for this card', title)
   return mode === 'skip-faceup'
     ? msg('Skip {0} on faceup discards this breach', title)

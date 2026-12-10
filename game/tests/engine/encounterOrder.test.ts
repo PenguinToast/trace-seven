@@ -14,18 +14,23 @@ test('Skipping one bypass title preserves other reactions and all copies at the 
       const skips = d.options.filter(o => o.mode === 'skip-encounter')
       offers.push(skips.map(o => o.id!))
       if (g.run!.ice === outer) {
-        if (skips.length === 2) return d.options.indexOf(skips.find(o => o.id === back[0].id)!)
-        return d.options.findIndex(o => o.card === mal[1].uid)
+        return d.options.indexOf(skips.find(o => o.id === back[0].id)!)
       }
       assert.equal(g.run!.ice, inner)
       if (skips.length) return d.options.indexOf(skips[0])
       return d.options.findIndex(o => o.card === chisel.uid)
     }
-    if (mal.includes(d.focus!)) return 1
+    if (mal.includes(d.focus!)) {
+      if (g.run!.ice === outer && d.focus === mal[0]) {
+        assert.ok(d.options.some(o => o.mode === 'skip-encounter'))
+        return 0
+      }
+      return 1
+    }
     assert.ok(!back.includes(d.focus!))
     return next(d)
   })
-  assert.deepEqual(offers, [['malandragem', 'backstitching'], ['malandragem'], ['backstitching'], []])
+  assert.deepEqual(offers, [['malandragem', 'backstitching'], ['backstitching'], []])
   assert.equal(chisel.counters.virus, 1)
   assert.ok(back.every(p => p.zone === 'installed'))
   assert.deepEqual(mal.map(p => p.counters.power), [1, 1])
@@ -45,10 +50,13 @@ test('Manual timing and individual declines keep every remaining bypass availabl
         orders.push(d.options.filter(o => o.mode === 'skip-encounter').length)
         return 0
       }
-      if (d.focus?.id === 'malandragem') return ++answers === 3 ? 1 : 0
+      if (d.focus?.id === 'malandragem') {
+        assert.equal(d.options.some(o => o.mode === 'skip-encounter'), !manual && answers < 2)
+        return ++answers === 3 ? 1 : 0
+      }
       return next(d)
     })
-    assert.deepEqual(orders, manual ? [0, 0] : [1, 1])
+    assert.deepEqual(orders, manual ? [0, 0] : [])
     assert.equal(answers, 3)
     assert.deepEqual(copies.map(p => p.counters.power), [2, 2, 1])
     assert.ok(g.flags.success)

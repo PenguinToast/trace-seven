@@ -157,17 +157,13 @@ test('Declining every Heliamphora for one card preserves the steal and offers ev
   let offers = 0
   exercise(g.breach('archives'), d => {
     if (d.options[0].pickPurpose === 'access') return idx(d, agenda)
-    if (d.options[0].trigger) {
-      const skip = d.options.findIndex(o => o.id === 'heliamphora' && o.mode === 'skip-card')
-      assert.equal(skip, hosts.length)
-      assert.equal(d.focus, ++offers === 1 ? agenda : last)
-      return d.focus === agenda ? skip : idx(d, hosts[1])
-    }
     if (d.phase === 'access') return d.options.findIndex(o => o.access === 'steal')
-    assert.equal(d.focus, hosts[1])
-    return d.options.findIndex(o => o.answer === true)
+    const skip = d.options.findIndex(o => o.id === 'heliamphora' && o.mode === 'skip-card')
+    assert.ok(skip >= 0)
+    assert.equal(d.focus, ++offers === 3 ? hosts[1] : hosts[0])
+    return offers === 1 ? skip : d.options.findIndex(o => o.answer === (offers === 3))
   })
-  assert.equal(offers, 2)
+  assert.equal(offers, 3)
   assert.equal(r.accessed, 1)
   assert.equal(agenda.zone, 'scored')
   assert.deepEqual(g.hosted(hosts[1]), [last])

@@ -1,4 +1,5 @@
 import { english, msg, serverName } from '../../engine/messages.ts'
+import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
@@ -7,7 +8,7 @@ import { useLayoutEffect } from 'react'
 import { IncomingDamage } from './DamageFeedback.tsx'
 import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
-import { AccessCard, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan } from './AccessCard.tsx'
+import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, accessLabel, useAccessScan, type AccessCopy } from './AccessCard.tsx'
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
@@ -19,7 +20,7 @@ import { TokenSummary } from '../cards/CardTokens.tsx'
 import { AbilityLimitDetails, abilityLimitNote } from '../cards/AbilityLimits.tsx'
 import { HostButton, hostedStatus } from './HostedCards.tsx'
 import { EffectLabel, EffectStep, ResolvedEffect, WarnedPlay, effectHint, effectSlots } from './EffectChoices.tsx'
-import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading } from './Reaction.tsx'
+import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeading, repeatedOffer } from './Reaction.tsx'
 import { TriggerQueue } from './TriggerQueue.tsx'
 import { sourceChoices } from './duplicateGroups.ts'
 import { IdentitySignature } from './IdentitySignature.tsx'
@@ -189,6 +190,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const lessonSource = instruction && !guide?.back && focus && !access && !cascadeFocus && reading?.card !== focus.id
   const effects = !guide && !chosen ? v.effectChoices : undefined
   const ordering = list.some(a => !!a.trigger)
+  const repeated = compactSource && !offer ? repeatedOffer(v, list) : undefined
   const pending = ordering ? list.filter(a => a.trigger) : list
   const { shown, counts } = sourceChoices(list, !chosen && !guide && !advice ? v.interchangeable : undefined)
   const queue = ordering && !chosen && !guide && list.length >= (v.reaction?.order || counts?.size ? 2 : 3) &&
@@ -221,11 +223,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     ? 'A pause is set for your next chance to act. Select again to cancel.'
     : 'Pause once at your next chance to act, even if Smart would skip it.') +
     (keyboard.binding('hold') ? ' (' + keyboard.keys.hold + ')' : '')
-  function btn(a: Action) {
+  function btn(a: Action, copy?: AccessCopy) {
     const toggle = draft && isCardPick(a)
     const override = togglePlan && a.kind === 'continue' ? 'Pass priority'
       : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
-    const { label, spoken } = override ? { label: t(override), spoken: t(override) } : labels(a)
+    const repeatedLabel = repeated?.label(a)
+    const custom = override ? t(override) : repeatedLabel && translate(repeatedLabel)
+    const { label, spoken } = custom ? { label: custom, spoken: custom } : labels(a)
     const tool = a.accessSource && cards[a.accessSource]
     const route = accessCommand(a, reveal, label, v.actions.length === 1, language)
     if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
@@ -238,6 +242,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       : a.kind === 'continue' ? passDescription
       : left != null ? t('{0} incoming', { 0: left })
       : a.emptyPurge ? t('No virus counters to remove or purge abilities to trigger.')
+      : copy?.hint ? copy.hint
       : a.access && a.poolAfter !== undefined ? t('Pool after payment, before other effects.')
       : effectHint(row, language)
     const fires = a.kind === 'continue' && priority?.fires
@@ -258,7 +263,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {...control(a)}
         {...keyboard.button(fires ? 'fire' : controls.board.runKey(a) ?? actionShortcut(a))}
         data-kind={a.kind}
-        data-skip={a.mode === 'skip-encounter' || a.mode === 'skip-card' || undefined}
+        data-skip={isDeclineRestMode(a.mode) || undefined}
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}
         title={hint}
@@ -266,7 +271,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-access={a.access}
         data-access-tool={!!tool || undefined}
         data-preview={tool ? cardArt(tool.art) : a.id ? faceArt(actionFace(a)) : undefined}
-        aria-label={text(route ? [route.title, route.detail].filter(Boolean).join(' · ') : spoken)}
+        aria-label={text(route ? [route.title, route.detail, copy?.detail && !route.detail.includes(copy.detail) && copy.detail].filter(Boolean).join(' · ') : spoken)}
         {...here(guide?.action === a.key)}
         disabled={(!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a))}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
@@ -278,7 +283,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[chosen.id].type)} />
         ) : left != null ? (
           <span>{richText(label)}<small data-risk={left > v.runner.hand.length || undefined}>{hint}</small></span>
-        ) : row ? <EffectLabel label={label} row={row} /> : route ? (
+        ) : row ? <EffectLabel label={label} row={row} /> : copy ? (
+          <span className="accessCopy"><b>#{copy.number}</b>{copy.detail && <span>{richText(copy.detail)}</span>}</span>
+        ) : route ? (
           <span className="accessRoute"><b>{richText(route.title)}</b>{richText(route.detail)}</span>
         ) : payment ? (
           <span className="commandBreak">
@@ -343,7 +350,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <ChoiceSource key={focus.uid} face={focus} reacting={!!v.reaction?.source} onBoard inspect={() => open('detail')} />
           ) : compactSource ? (
             <button key={focus.uid} className="bare pickContext" data-reacting={!!v.reaction?.source || undefined} data-preview={faceArt(focus)} onClick={() => open('detail')}>
-              {title(focus)} <Glyph name="info" />
+              {title(focus)}{repeated && ' ×' + repeated.count} <Glyph name="info" />
             </button>
           ) : basicTurn && !instruction && !waiting && !snap.independent && b.runId !== 'lessons' ? (
             <>
@@ -427,7 +434,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {incoming && <IncomingDamage threat={incoming} grip={v.runner.hand.length}
           source={incoming.source && prose(cards[incoming.source].title, true)} />}
         {!opponentMove && !chosen && !instruction && !incoming && !psi && !trace &&
-          <ReactionPath view={v} named={signature?.id ?? focus?.id} />}
+          <ReactionPath view={v} named={signature?.id ?? focus?.id} counted={!!repeated} />}
         {onMove && !chosen && !review && !instruction && <QueuedOrder board={controls.board} />}
         {psi && <PsiPanel bid={psi} sealed={v.decision === 'runner'} />}
         {focus && !identityFocus && !compactSource && !lessonSource && !funding && !trace && !psi && !(reading && reading.card === focus.id) && (
@@ -578,6 +585,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           data-secret={!!psi || undefined}
           data-effects={!!effects || undefined}
           data-order={ordering || undefined}
+          data-repeat={repeated && list.length === 3 || undefined}
           data-pair={!ordering && !effects && list.length === 2 && list.every(a => a.kind === 'choice' && a.label.length <= 12) || undefined}>
           {retryEncounter && <button onClick={() => pressed('undo')}>
             <Glyph name="undo" /> {t('Retry this encounter')}
@@ -596,8 +604,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           )}
           {queue ? <>
             <TriggerQueue board={controls.board} actions={shown.filter(a => a.trigger)} counts={counts} face={actionFace} label={a => labels(a).label} />
-            {list.filter(a => !a.trigger).map(btn)}
-          </> :
+            {list.filter(a => !a.trigger).map(a => btn(a))}
+          </> : access ? <AccessCommands v={v} actions={shown} button={btn} /> :
           !funding && effectSlots(effects, draft?.keys.length ? list.filter(a => a.mode !== 'decline') : ordering ? list : shown).map((a) =>
             'taken' in a ? <ResolvedEffect key={a.mode} row={a} /> :
             (a.kind === 'select' || a.trigger) && a.id && !chosen ? (

@@ -727,7 +727,7 @@ export type Definition = {
   couldReact?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   nonTrashAccess?: boolean
   // Only this optional ability can be declined across copies for one window.
-  declineRest?: { timing: 'access' | 'beforeArchivesAccess' | 'encounter'; hint?: Message }
+  declineRest?: { timing: 'access' | 'beforeArchivesAccess' | 'encounter' | 'runStart' | 'score' | 'steal' | 'turnEnd'; hint?: Message }
   // on.access only records information for later, without changing choices this breach.
   recordsAccess?: boolean
   oncePerTrash?: boolean
