@@ -6,17 +6,15 @@ import type { TableBacks } from '../../protocol.ts'
 import type { cardChoices } from '../table/board.ts'
 import { cardLocations, choiceLabels, zoneLabel, isTrashPick, pickCompletion, resolvingCard, rigCopies } from '../table/choiceLabels.ts'
 import { useFaceArt } from '../table/presentation.ts'
-import { extraPiles } from '../table/piles.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { Glyph } from '../icons.tsx'
+import { ChoiceSource } from './ChoiceSource.tsx'
 import { ChoiceTile, useFullArt } from './ChoiceTile.tsx'
 import { Details, Modal, richText, text } from '../shared.tsx'
 import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
 import { CurrentResources } from '../table/ChangeFeedback.tsx'
-import { abilityLimitNote } from './AbilityLimits.tsx'
-import { identityName } from './names.ts'
 import { InstallPreference } from '../table/InstallPreference.tsx'
 import { pickIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
@@ -188,20 +186,8 @@ export function CardChooser({
   const pool = items.some(({ a }) => a.installCost != null) && t('{0}₡ in pool', { 0: view[view.side].credits })
   const showCount = !draft && !steps && !payment &&
     (!table || searchable || count > 3 || count !== results.length || flipChoices)
-  function sourceButton(face: Face) {
-    const identity = cards[face.id!].type === 'identity'
-    const pile = face.otherZone && extraPiles[face.otherZone]
-    return <button key={face.uid} className={'bare pickSource ' + cards[face.id!].side}
-      data-identity-signature={identity ? face.id : undefined} data-limit-note={abilityLimitNote(face)}
-      data-reacting={!identity && !!view.reaction?.source || undefined} aria-haspopup="dialog"
-      aria-label={t('Inspect') + ' ' + title(face)} aria-description={pile && t(pile.title)}
-      data-preview={faceArt(face)} onClick={() => inspect(face)}>
-      <span>{identity ? identityName(title(face)) : title(face)}</span> <Glyph name="info" />
-      {pile && <span className="changeDestination" data-destination={face.otherZone}>
-        <Glyph name={pile.icon} /> {t(pile.title)}
-      </span>}
-    </button>
-  }
+  const sourceButton = (face: Face) =>
+    <ChoiceSource key={face.uid} face={face} reacting={!!view.reaction?.source} inspect={() => inspect(face)} />
   function optionLabel(a: Action) {
     const completion = pickCompletion(view, a)
     return completion ? translate(completion) : actionLabel(a)
@@ -255,7 +241,7 @@ export function CardChooser({
           {rows.map((item, index) => {
             const { a, face, zone, copies } = item
             const chosen = held?.item === item
-            const { install, verb, move: singleMove } = pickIntent(view, a, editInstall)
+            const { install, verb, move: singleMove, dialog } = pickIntent(view, a, editInstall)
             const installHint = install && translate(install.hintMessage)
             const picked = draft?.picked(a)
             const duplicate = !picked && draft?.duplicate(a)
@@ -293,7 +279,7 @@ export function CardChooser({
                   'data-action-note': installHint,
                   'aria-description': number ? t('Payment order') + ' · ' + number
                     : payment && verb ? translate(verb) : installHint,
-                  'aria-haspopup': install?.dialog ? 'dialog' : undefined,
+                  'aria-haspopup': dialog && !draft ? 'dialog' : undefined,
                   onClick: e => {
                     if (e.detail > 1 && !group) return
                     if (draft) draft.toggle(a)
@@ -308,8 +294,9 @@ export function CardChooser({
                   },
                 }}>
                 {!steps && detail && <small>{detail}</small>}
-                {move && !steps && !checkOnly && <b data-trash={destructive || undefined}>
+                {move && !steps && !checkOnly && <b className={table && !draft && !chosen ? 'choiceVerb' : undefined} data-trash={destructive || undefined}>
                   {picked && !table && <Glyph name="check" />} {richText(translate(move))}
+                  {dialog && !draft && <>&nbsp;<Glyph name="launch" /></>}
                 </b>}
                 {a.installCost != null && a.poolAfter != null && <small>{richText(t('{0}₡ left in pool', { 0: a.poolAfter }))}</small>}
                 {!install && !!a.replaces?.length && <b>{t('Replaces a card')}</b>}
@@ -319,7 +306,7 @@ export function CardChooser({
           {!results.length && <button className="bare" onClick={() => filter('')}>{t('No matches · Clear filter')}</button>}
         </div>}
         <div className="pickFooter">
-          <button className="bare" onClick={close} disabled={payment && disabled}>{t(payment ? 'Cancel' : choices.offer ? 'Back' : 'View board')}</button>
+          <button className="bare" onClick={close} disabled={payment && disabled}>{t(payment ? 'Cancel' : choices.offer && !choices.automatic ? 'Back' : 'View board')}</button>
           {draft && !ordering && <PickReview view={view} draft={draft} disabled={disabled} payment={payment} copies={handCopies} />}
           {draft && (draft.keys.length > 0 || !alternatives.length) ?
             <button className="primary" disabled={disabled || !draft.canCommit} data-commit-picks

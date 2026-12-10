@@ -23,6 +23,7 @@ import { QueuedOrder, ReactionPath, ReactionOption, orderDescription, orderHeadi
 import { TriggerQueue } from './TriggerQueue.tsx'
 import { IdentitySignature } from './IdentitySignature.tsx'
 import { ChoiceOffer } from './ChoiceOffer.tsx'
+import { ChoiceSource } from '../cards/ChoiceSource.tsx'
 import { identityName } from '../cards/names.ts'
 import { cardLocations, rigCopies, zoneLabel } from './choiceLabels.ts'
 import { quickAbility } from './cardIntent.ts'
@@ -133,7 +134,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const fullBreaks = quickActions.filter(a => a.dynamic === 'auto-pump-and-break' || controls.board.fullGrip(a))
   const offer = !chosen && picks?.offer
   const { encountered, trace, manual, picker, selecting, list } = panelActions(v, commands, {
-    chosen, guided: !!guide && !instruction?.practice, automaticPicks: picks?.automatic || offer,
+    chosen, guided: !!guide && !instruction?.practice, automaticPicks: picks?.automatic || !!offer,
     breakOffers: breaks.offers.length, picked: breaks.picked.length, fullBreaks: !!fullBreaks.length, advice: advice?.action,
   })
   const funding = !chosen && !guide ? v.funding : undefined
@@ -179,7 +180,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
   const cardChoice = v.phase === 'choice' && !trace && (v.reaction?.source || (v.run && !v.effectChoices))
-  const compactSource = !signature && focus && (v.pickGroup || incoming || cardChoice) &&
+  const compactSource = !signature && focus && (v.pickGroup || incoming || cardChoice || offer) &&
     !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
   // Keep the step in place while the learner picks a destination or
   // confirms a play. The card and its counters are still one tap away.
@@ -332,6 +333,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             />
           ) : signature ? (
             <IdentitySignature key={signature.uid} face={signature} inspect={() => open('signature')} />
+          ) : compactSource && offer && focus.id ? (
+            <ChoiceSource key={focus.uid} face={focus} reacting={!!v.reaction?.source} onBoard inspect={() => open('detail')} />
           ) : compactSource ? (
             <button key={focus.uid} className="bare pickContext" data-reacting={!!v.reaction?.source || undefined} data-preview={faceArt(focus)} onClick={() => open('detail')}>
               {title(focus)} <Glyph name="info" />
@@ -577,10 +580,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               {...keyboard.button(draft.canCommit ? 'end' : undefined)}
               onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(translate(draft.labelMessage))}</button>}
           {offer ? <ChoiceOffer board={controls.board} picks={picks} show={() => showPicks(true)} /> : !chosen && picks && (
-            <button className={picks.automatic ? 'primary' : 'bare'} onClick={() => showPicks(true)}>
+            <button className="pickOpener" aria-haspopup="dialog" onClick={() => showPicks(true)}>
               {t(v.pickProgress?.orderedPrints ? 'Arrange R&D' :
                 draft?.keys.length ? 'Review selection' :
                 picks.automatic ? (v.pickGroup ? 'Choose cards' : 'Choose a card') : 'View eligible cards')} · {draft?.keys.length || picks.items.length}
+              <Glyph name="launch" />
             </button>
           )}
           {queue ? <TriggerQueue board={controls.board} actions={list} face={actionFace} label={a => labels(a).label} /> :

@@ -9,7 +9,8 @@ export function pickIntent(view: View, action: Action, edit = false) {
   const install = installIntent(view, action, edit)
   const verb = pickVerbMessage(view, action)
   const move = install?.labelMessage ?? (action.installCost != null ? msg('Install {0}₡', action.installCost) : verb)
-  return { install, verb, move }
+  const dialog = !!install?.dialog || !!action.replaces?.length
+  return { install, verb, move, dialog }
 }
 
 export function serverName(view: View, id: string) {

@@ -22,7 +22,7 @@
   grid-template-columns: minmax(0, 1fr) fit-content(36%);
 }
 .pickPool { margin-left: auto; font: .94rem/1.1 cond; color: #d7e5ef; text-align: right; overflow-wrap: anywhere; }
-.pickSheet .pickSource {
+.pickSheet .pickSource, .task .row .pickContext:has(.pickPortrait) {
   display: flex;
   justify-self: start;
   justify-content: start;
@@ -33,11 +33,60 @@
   color: var(--c);
   font: 1rem/1.1 cond;
 }
-.pickSource:has(.changeDestination) { flex-wrap: wrap; }
-.pickSource > span:first-child { min-width: 0; overflow-wrap: anywhere; }
-.pickSource > .glyph { flex: none; }
+.pickName { min-width: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.pickName .glyph { display: inline-block; vertical-align: -.16em; }
+.pickSources:has(.pickPortrait), .task .row .pickContext:has(.pickPortrait) {
+  border-block: 1px solid #335368;
+  background: #0b1c29;
+  padding-right: 6px;
+}
+.task .row .pickContext:has(.pickPortrait) { flex: 1 1 0; min-width: 0; }
+.pickContext .pickPortrait { width: 52px; min-height: 32px; }
+.pickPortrait {
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  width: clamp(56px, 17vw, 88px);
+  min-height: 42px;
+  align-self: stretch;
+  mask-image: linear-gradient(90deg, #000 62%, transparent);
+}
+.pickPortrait img {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  translate: -50% 0;
+  height: 100%;
+  width: 140%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center 20%;
+}
+.pickPortrait[data-type=ice] img { object-position: center 85%; }
+.pickPortrait[data-type=identity] img { height: auto; translate: -50% -13%; }
+@media (max-width: 460px), (max-height: 480px), (vertical-viewport-segments: 2) {
+  /* The portrait spans both lines, leaving room for the name and balance. */
+  .pickSources:has(> .pickSource:first-child .pickPortrait):has(> .pickSource:first-child + .pickPool) {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1px 6px;
+    .pickSource {
+      display: grid;
+      grid-area: 1 / 1 / 3 / 3;
+      grid-template-columns: subgrid;
+      grid-template-rows: subgrid;
+      gap: inherit;
+      place-self: stretch;
+    }
+    .pickPortrait { grid-area: 1 / 1 / 3 / 2; }
+    .pickName { align-self: end; padding-top: 2px; }
+    .pickPool { grid-area: 2 / 2; place-self: start; margin: 0 0 2px; text-align: left; pointer-events: none; }
+  }
+}
+@media (max-height: 480px), (vertical-viewport-segments: 2) {
+  .pickPortrait { width: 48px; min-height: 36px; }
+}
 .pickSheet:has(.pickSources) h2 { margin-right: 0; }
-.pickSource .changeDestination { font: 14px cond; }
+.pickSource .changeDestination { display: block; padding-block: 2px; font: 14px/1.1 cond; white-space: normal; }
 .pickSummary .choiceAward { gap: 5px; flex-wrap: wrap; overflow-wrap: anywhere; }
 .pickSummary .choiceAward img { width: 24px; height: 20px; }
 .pickList {

@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Card portraits and action badges · December 9, 2026
+
+On the 68 layouts above, opened and dismissed the illustrated card picker, inspected its source, returned to the grip or HQ and made the same choice from the board. Repeated the payment and install checks in all 13 languages at 320×568 and 568×320. A required payment with one eligible card still reopened without paying. An immediate install spent the quoted credit. Replacement review spent nothing until confirmation. Also checked ordered payments, hidden targets, searches, R&D ordering, receipts and reduced motion.
+
+At 390×844, Audrey’s decision panel grew by 8 px and Sebastião’s two-card picker grew by 14 px. With Palisade open during a run on HQ, the rig and all eligible grip cards remained visible and tappable. On first opening Sebastião’s decision, the grip can be below the viewport. The prompt stays available. Long prompts such as Abaasy in Spanish can require scrolling on the smallest phones.
+
+The 332 UI tests, nine guided lessons and browser choice sequences passed, along with the build, language and release history checks. Retested the Japanese and French captions at 720×540 separately from the intentionally cropped card art. One WebKit reader check timed out at 1920×1080 and passed twice on retry. Physical devices and screen readers remain untested.
+
 ## Fully Operational in the match log · December 9, 2026
 
 After the first effect resolves, both players see how many repeats the qualifying remotes grant. Checked zero, one and three repeats in all four recorded perspectives. The ruling test adds ice during both draws and verifies that the first installation counts and the second leaves the repeat count unchanged.
