@@ -351,7 +351,7 @@ const secureInstallServer = ask({ card: 'secure_and_protect', choose: 'central-t
     return g.installDestination(q, msg('Protect a central'), sites, 3)
   },
   function* ({ g, q }, answer): Flow {
-    yield* g.install(q, answer, 3)
+    yield* g.installRevealed(q, answer, 3)
   })
 
 const scapenetRemoveCardTarget = ask({ card: 'scapenet', choose: 'chip-or-virtual-card-to-remove' },

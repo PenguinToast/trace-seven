@@ -41,8 +41,8 @@ export function placePuzzle(g: Game, p: Puzzle) {
     const f = take(side, id)
     f.zone = 'installed'
     f.installed = puzzleInstallSerial(p.side)
-    f.rezzed = side === 'corp' && (rezzed ?? f.card.type === 'ice')
-    f.faceup = installsFaceup(f)
+    if (side === 'corp' && (rezzed ?? f.card.type === 'ice')) f.rezzed = true
+    else f.faceup = installsFaceup(f)
     f.server = server
     Object.assign(f.counters, counters)
     return f

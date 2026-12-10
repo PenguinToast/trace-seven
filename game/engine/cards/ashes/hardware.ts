@@ -362,7 +362,7 @@ const boomerangMarkIceTarget = ask({ card: 'boomerang', choose: 'ice-to-mark' },
   })
 
 const boomerangRule = cardRule('boomerang', function* ({ g, p }: CardContext): Flow {
-    (g.run!.deferred ??= []).push({ ...p, marks: { returnCopy: 1 } })
+    (g.run!.deferred ??= []).push(p.snapshot({ marks: { returnCopy: 1 } }))
   }, child => child.trash)
 
 const boomerangShuffleBackTarget = ask({ card: 'boomerang', choose: 'copy-to-shuffle-into-stack' },

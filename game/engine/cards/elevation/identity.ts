@@ -278,7 +278,7 @@ const synapseInstallTarget = ask({ card: 'synapse_global_faster_than_thought', c
   function* ({ g }, c): Flow {
     if (c) {
       g.revealCards('corp', [c])
-      yield* g.install(c, undefined, Infinity)
+      yield* g.installRevealed(c, undefined, Infinity)
     }
   })
 

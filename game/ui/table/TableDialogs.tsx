@@ -5,6 +5,7 @@ import { ReportButton } from '../BugReport.tsx'
 import { Glyph } from '../icons.tsx'
 import { QueuedOrder } from './Reaction.tsx'
 import { CardChooser } from '../cards/CardChooser.tsx'
+import { readingFace } from '../cards/cardStats.ts'
 import { GripPayment } from './GripPayment.tsx'
 import type { Face } from '../../types.ts'
 import { cards } from '../../catalog.ts'
@@ -343,7 +344,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {(popup === 'detail' || popup === 'readCard' || popup === 'offerCard') && focus && (
-        <Modal label={title(focus)} close={() => open('')} wide>
+        <Modal label={title(readingFace(focus))} close={() => open('')} wide>
           <Details card={cards[focus.id || '']} face={focus}>
             {example && <ReadingButton lesson={example} />}
           </Details>

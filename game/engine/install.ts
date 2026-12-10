@@ -18,7 +18,7 @@ type InstallAndRez = RezOffer & { free: boolean }
 
 export function* installAndRez(g: Match, p: Piece, totalDiscount: number, source?: 'agenda'): Flow {
   const free = totalDiscount === Infinity
-  return yield* combined.resolve({ g, p, free, source, installed: false }, install(g, p, undefined, totalDiscount, undefined, !free))
+  return yield* combined.resolve({ g, p, free, source, installed: false }, install(g, p, undefined, totalDiscount, undefined, free ? undefined : 'split'))
 }
 
 type CombinedInstall = (InstallAndRez & { installed: boolean }) | (RezOffer & { rezAccepted: true })
@@ -51,7 +51,7 @@ function* revealUnrezzed({ g, p, source }: RezOffer): Flow {
   g.revealCards('corp', [p])
 }
 
-type CorpInstall = Install & { discount: number; position?: number; split: boolean; faceup: boolean }
+type CorpInstall = Install & { discount: number; position?: number; split: boolean; faceup: boolean; revealed?: true }
 type AtSite = CorpInstall & { site: Site; nested: boolean }
 type Replacements = AtSite & { replacing: Piece[] }
 
@@ -61,11 +61,12 @@ export function* install(
   server?: string,
   discount = 0,
   position?: number,
-  split = false,
+  mode?: 'split' | 'revealed',
 ): Flow {
   if (!g.canInstall(p, discount)) return
   if (p.owner === 'runner') return yield* installRunner(g, p, discount)
-  const data = { g, p, discount, position, split, faceup: installsFaceup(p) }
+  const data: CorpInstall = { g, p, discount, position, split: mode === 'split', faceup: installsFaceup(p) }
+  if (mode === 'revealed') data.revealed = true
   if (server) return yield* reserveSite(data, server)
   return yield* chooseSite(data)
 }
@@ -143,7 +144,7 @@ function* replaceCards({ replacing, ...data }: Replacements): Flow {
 // Until the cost has settled, the reserved server and incoming card
 // belong to this installation. Once the fee is quoted we no longer need
 // the discount policy, host candidates or replacement list.
-type CorpPlacement = Pick<AtSite, 'g' | 'p' | 'site' | 'position' | 'faceup' | 'nested'>
+type CorpPlacement = Pick<AtSite, 'g' | 'p' | 'site' | 'position' | 'faceup' | 'nested' | 'revealed'>
 type RunnerPlacement = Pick<RunnerInstall, 'g' | 'p' | 'origin' | 'recurring'> & { fee: number }
 type Installation =
   | (AtSite & { cost: 'replacement' })
@@ -214,14 +215,15 @@ function* fundCorpInstall(data: AtSite, discount: number): Flow {
   const { g, p, site } = data
   if (data.split) p.marks.rezAllowance = data.discount - discount
   const payment = g.fund('corp', installFee(g, p, discount, site.id), { purpose: 'install', target: p })
-  const { position, faceup, nested } = data
-  return yield* placement.resolve({ g, p, site, position, faceup, nested, cost: 'credits' }, payment)
+  const { position, faceup, nested, revealed } = data
+  return yield* placement.resolve({ g, p, site, position, faceup, nested, revealed, cost: 'credits' }, payment)
 }
 
-function* placeCorpCard({ g, p, site, position, faceup, nested }: CorpPlacement): Flow {
+function* placeCorpCard({ g, p, site, position, faceup, nested, revealed }: CorpPlacement): Flow {
   const ice = p.card.type === 'ice'
   const row = ice ? site.ice : site.root
-  if (hqVisible(g, p)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(p), server: L.msg('HQ') })))
+  const seenInHQ = hqVisible(g, p)
+  if (seenInHQ) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(p), server: L.msg('HQ') })))
   const origin = installOrigin(g, p)
   g.detach(p)
   p.server = site.id
@@ -229,8 +231,9 @@ function* placeCorpCard({ g, p, site, position, faceup, nested }: CorpPlacement)
   p.zone = 'installed'
   p.faceup = faceup
   if (p.faceup) g.resources.publish(p, 'install')
-  p.rezzed = false
   p.uid = g.uid()
+  delete p.marks.runnerSeen
+  if (revealed || seenInHQ) p.rememberInstalled()
   row.splice(position ?? row.length, 0, p)
   if (!nested) g.installs.pending.delete(site)
   // CR 6.2.4-6. An empty current position still exists. A default
@@ -392,7 +395,8 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
   const hosted = g.hosted(old)
   const r = g.run
   const position = r?.position
-  if (hqVisible(g, next)) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(next), server: L.msg('HQ') })))
+  const seenInHQ = hqVisible(g, next)
+  if (seenInHQ) g.log(L.corp(L.text('Corp installs {card} from {server}', { card: L.card(next), server: L.msg('HQ') })))
   // Only an ability that explicitly swaps with HQ announces the pile.
   // Mitra Aman can also choose from Archives without changing either count.
   const previousSlot = old.uid
@@ -404,7 +408,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
   next.marks = bag()
   next.marks.notHQ = +(origin.zone !== 'hand')
   next.faceup = installsFaceup(next)
-  next.rezzed = false
+  if (seenInHQ) next.rememberInstalled()
   if (origin.zone === 'hand') g.flags.installedHQ = 1
   row.splice(index, 0, next)
   if (r) {

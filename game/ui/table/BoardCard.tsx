@@ -5,7 +5,7 @@ import { useRef, type CSSProperties, type MouseEvent } from 'react'
 import { cardIntent } from './cardIntent.ts'
 import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isCardPick, playDrop } from './board.ts'
-import { cardStats } from '../cards/cardStats.ts'
+import { cardStats, readingFace } from '../cards/cardStats.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { CardTokens, StatGlyph } from '../cards/CardTokens.tsx'
 import { AbilityNotches, abilityLimitNote } from '../cards/AbilityLimits.tsx'
@@ -91,7 +91,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   })
   const actionHint = staged ? t('Deselect') : blocked ? t('Deselect another card first') : picked ? t('Back to board')
     : dest?.runHint ?? (intent && spoken(translate(intent.noteMessage)))
-  const name = title(f)
+  const seen = stats.find(s => s.kind === 'seen')?.description
+  const print = readingFace(f)
+  const name = title(print)
   const copy = copyNumber ? translate(msg('Copy #{0}', copyNumber)) : undefined
   // Keep the spoken number, but only print it when matching a copy
   // to a payment, card choice, or trigger order away from the rig.
@@ -111,12 +113,19 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     select(f)
     if (taught?.card === f.uid) open('detail')
   }
-  const inspectCard = (e: MouseEvent) => inspectMenu(e, showOptions)
+  // Some browsers defer this gesture to mouseup. A move or replay seek
+  // can change what the Runner knows about the same slot while it's held.
+  const currentFace = useRef(f)
+  currentFace.current = f
+  const inspectCard = (e: MouseEvent) => inspectMenu(e, () => {
+    if (currentFace.current === f) showOptions()
+  })
   return (
     <span
       className={'cardWrap' + (picked ? ' picked' : '')}
       data-choice-end={group && !inZone ? group.key : undefined}
-      data-preview={art ?? (stats.length || group ? '' : undefined)}
+      data-preview={art ?? (seen ? faceArt(print) : stats.length || group ? '' : undefined)}
+      data-seen={seen}
       data-system={card?.set === 'heist' || undefined}
       data-action-note={note || undefined}
       data-limit-note={limitNote}
@@ -217,23 +226,24 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           </span>
         )}
         {v.pickProgress?.picked.includes(f.uid) && <span className="cardChip"><Glyph name="check" /> {t('Chosen')}</span>}
-        <CardTokens stats={stats} />
+        <CardTokens stats={seen ? stats.filter(s => s.kind !== 'seen') : stats} />
         {limitNote && <AbilityNotches face={f} />}
       </button>
       {!inZone && !scoreRow && <ChoiceBadge group={group} controls={controls} />}
       {!!f.hosted?.length && !zone?.host && <HostButton face={f} controls={controls} />}
-      {(intent || picked) && (art || stats.length > 0) && (
+      {(seen || (intent || picked) && (art || stats.length > 0)) && (
         <button
-          className="peek"
+          className={seen ? 'seenBadge' : 'peek'}
           aria-label={t('Inspect') + ' ' + name + (copy ? ' · ' + copy : '')}
-          title={picked ? t('Read card') : intent?.partial ? t('Review selected breaks') : t('Inspect without playing')}
+          aria-description={seen}
+          title={seen ? undefined : picked ? t('Read card') : intent?.partial ? t('Review selected breaks') : t('Inspect without playing')}
           onClick={(e) => {
             e.stopPropagation()
             showOptions()
           }}
           onContextMenu={inspectCard}
         >
-          <Glyph name="info" />
+          {seen ? <><StatGlyph kind="seen" /><span>{t('Seen')}</span></> : <Glyph name="info" />}
         </button>
       )}
     </span>

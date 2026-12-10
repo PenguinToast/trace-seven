@@ -7,13 +7,21 @@ import { cardSurface, fullArt, previewTranslation } from './cardArt.ts'
 import { useCardArt } from './artwork.ts'
 import { systemPrintingForArt } from './systemArt.ts'
 import { systemPreview } from './SystemRules.tsx'
+import { counterIcon } from './CardTokens.tsx'
 
 // Mirror only the values this seat can see. A face-down card may have
 // public counters even though it has no art URL.
-function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate) {
+function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate, reading: boolean) {
   preview.querySelector('.tokenSummary')?.remove()
   const summary = document.createElement('div')
   summary.className = 'tokenSummary'
+  if (source.dataset.seen) {
+    const item = document.createElement('span')
+    item.className = 'tokenSummaryItem'
+    item.dataset.stat = 'seen'
+    item.append(counterIcon('seen'), source.dataset.seen)
+    summary.append(item)
+  }
   for (const token of source.querySelectorAll<HTMLElement>('.tokens .token[data-stat][data-description]')) {
     if (token.closest('[data-preview]') !== source) continue
     const item = document.createElement('span')
@@ -34,10 +42,12 @@ function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate) 
     const note = document.createElement('span')
     note.className = 'previewAction'
     // Action notes already contain localized card names, amounts and actions.
-    note.textContent = source.dataset.actionNote
+    note.textContent = reading && source.dataset.seen ? t('Inspect') : source.dataset.actionNote
     summary.append(note)
   }
-  if (summary.childElementCount) (preview.querySelector('.previewNotes') ?? preview).append(summary)
+  const notes = preview.querySelector('.previewNotes')
+  if (notes && source.dataset.seen) notes.prepend(summary)
+  else if (summary.childElementCount) (notes ?? preview).append(summary)
 }
 
 // Measure the full card even on an overlapping stack or a hosted-card tab.
@@ -192,6 +202,8 @@ export function CardPreview() {
     let dialog: HTMLDialogElement | undefined
     let timer: number | undefined
     let press: PointerEvent | undefined
+    let keyboard = false
+    let reading = false
     let consumed = false
     const clear = () => {
       clearTimeout(timer)
@@ -203,22 +215,26 @@ export function CardPreview() {
       dialog = undefined
       source = undefined
       press = undefined
+      keyboard = false
+      reading = false
     }
     const changes = new MutationObserver((records) => {
       const el = source
       if (!preview || !el?.isConnected || el.dataset.preview !== preview.dataset.thumb) return clear()
       if (records.some(record => el.contains(record.target))) {
-        updateSummary(preview, el, t)
+        if (!dialog && el.dataset.seen) reading = !!el.querySelector(keyboard ? '.seenBadge:focus' : '.seenBadge:hover')
+        updateSummary(preview, el, t, reading)
         if (!preview.childElementCount) return clear()
         if (!dialog) place(preview, el)
       }
     })
-    function schedule(el: HTMLElement, touch?: PointerEvent) {
+    function schedule(el: HTMLElement, touch?: PointerEvent, focus = false) {
       source = el
       press = touch
+      keyboard = focus
       const thumb = el.dataset.preview
       timer = window.setTimeout(() => {
-        if (!el.isConnected || thumb !== el.dataset.preview || (!touch && !el.matches(':hover'))) return clear()
+        if (!el.isConnected || thumb !== el.dataset.preview || (!touch && !el.matches(keyboard ? ':focus-within' : ':hover'))) return clear()
         preview = document.createElement('div')
         preview.className = 'hoverPreview'
         if (thumb !== undefined) preview.dataset.thumb = thumb
@@ -238,7 +254,7 @@ export function CardPreview() {
           label.textContent = t(el.dataset.choice ? 'Active choices' : 'Facedown')
           preview.append(label)
         }
-        updateSummary(preview, el, t)
+        updateSummary(preview, el, t, reading)
         if (!preview.childElementCount) return clear()
         if (touch) {
           consumed = true
@@ -252,11 +268,11 @@ export function CardPreview() {
           place(preview, el)
         }
         changes.observe(document.body, { childList: true, subtree: true })
-        changes.observe(el, { attributeFilter: ['data-preview', 'data-description', 'data-stat', 'data-action-note', 'data-limit-note'], subtree: true })
+        changes.observe(el, { attributeFilter: ['data-preview', 'data-seen', 'data-description', 'data-stat', 'data-action-note', 'data-limit-note'], subtree: true })
       }, touch ? 375 : 170)
     }
     const cardAt = (e: PointerEvent, selector: string) =>
-      e.target instanceof Element && e.target.closest<HTMLElement>(selector)
+      e.target instanceof Element ? e.target.closest<HTMLElement>(selector) : null
     const enter = (e: PointerEvent) => {
       if (dialog) return
       if (press) {
@@ -266,14 +282,30 @@ export function CardPreview() {
       }
       if (e.buttons || !isHoverMove(e)) return
       const el = cardAt(e, '[data-preview]:not([data-custom-hover])')
-      if (!el || el === source) return
+      if (!el) {
+        if (source) clear()
+        return
+      }
+      const badge = !!el.dataset.seen && !!cardAt(e, '.seenBadge')
+      if (el === source) {
+        keyboard = false
+        // Moving between the back and its inspect button changes the
+        // action hint without restarting the preview or loading the art again.
+        if (reading !== badge && preview) {
+          updateSummary(preview, el, t, badge)
+          place(preview, el)
+        }
+        reading = badge
+        return
+      }
       clear()
       // A wide match log already shows the card and its rules in the side pane.
       if (el.closest('.eventBody')?.querySelector<HTMLElement>('.eventPreview')?.offsetWidth) return
+      reading = badge
       schedule(el)
     }
     const leave = (e: PointerEvent) => {
-      if (press || dialog) return
+      if (press || dialog || keyboard) return
       if (source && (!(e.relatedTarget instanceof Node) || !source.contains(e.relatedTarget))) clear()
     }
     const down = (e: PointerEvent) => {
@@ -283,7 +315,10 @@ export function CardPreview() {
       // A blank back has no hover content. Still consume a hold on it
       // so releasing it doesn't start a run or select a hidden card.
       const el = e.isPrimary && e.pointerType === 'touch' && cardAt(e, '[data-preview], .cardWrap')
-      if (el) schedule(el, e)
+      if (el) {
+        reading = !!cardAt(e, '.seenBadge')
+        schedule(el, e)
+      }
     }
     const up = (e: PointerEvent) => {
       if (e.pointerId !== press?.pointerId) return
@@ -299,6 +334,16 @@ export function CardPreview() {
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
     document.addEventListener('pointermove', enter, options)
+    document.addEventListener('focusin', e => {
+      if (dialog || press || !(e.target instanceof Element) || !e.target.matches(':focus-visible')) return
+      const el = e.target.closest<HTMLElement>('[data-preview]')
+      if (el?.dataset.seen) {
+        clear()
+        reading = e.target.matches('.seenBadge')
+        schedule(el, undefined, true)
+      }
+    }, options)
+    document.addEventListener('focusout', () => { if (keyboard) clear() }, options)
     document.addEventListener('pointerout', leave, options)
     document.addEventListener('pointerdown', down, options)
     document.addEventListener('pointerup', up, options)

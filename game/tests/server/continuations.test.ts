@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { inflateSync } from 'node:zlib'
 import { cards, decks } from '../../catalog.ts'
-import type { Decision, Flow, Piece } from '../../engine/api.ts'
+import { Piece, type Decision, type Flow } from '../../engine/api.ts'
 import { createRun, other } from '../../engine/state.ts'
 import { archiveStep, expandArchive, readStored, verifyPosition, type ArchiveBase } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
@@ -33,8 +33,8 @@ function encounter() {
     while (!step.done) step = flow.next(0)
   }
   function ice(id: string, server: string) {
-    const p: Piece = { uid: id, id, card: cards[id], owner: 'corp', zone: 'hand', installed: -1,
-      marks: {}, counters: {}, rezzed: false, faceup: false }
+    const p = new Piece({ uid: id, id, card: cards[id], owner: 'corp', zone: 'hand', installed: -1,
+      marks: {}, counters: {} })
     game.corp.hand.push(p)
     finish(game.install(p, server, Infinity))
     finish(game.rez(p))

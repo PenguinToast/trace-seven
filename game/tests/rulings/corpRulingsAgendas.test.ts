@@ -285,6 +285,8 @@ test('NRDB 1033 · Stoke installed while set aside is not installed from HQ (fix
   exercise(g.install(p, 'new'))
   assert.equal(g.corp.credits, 7)
   assert.equal(p.counters.advancement, 1)
+  assert.deepEqual(g.project('runner').servers.find(s => s.id === p.server)!.root[0],
+    { uid: p.uid, seenId: p.id, counters: { advancement: 1 } })
 })
 test('NRDB 1041 1044 · Eminent Domain splits five credits across install and Logjam rez', () => {
   const g = fixture()

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import { AbilityLimitDetails } from '../cards/AbilityLimits.tsx'
-import { cardStats, counterNames } from '../cards/cardStats.ts'
+import { cardStats, counterNames, readingFace } from '../cards/cardStats.ts'
 import { StatGlyph, TokenSummary } from '../cards/CardTokens.tsx'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { useLanguage } from '../i18n/language.tsx'
@@ -19,8 +19,9 @@ import './choiceReader.css'
 export function ChoiceReader({ face, board, close }: { face: Face; board: BoardControls; close: () => void }) {
   const language = useLanguage()
   const { t, title } = language
-  const art = useFaceArt()(face)
-  const card = spec(face)
+  const print = readingFace(face)
+  const art = useFaceArt()(print)
+  const card = spec(print)
   const stats = cardStats(face, { strength: true, language })
   const badges = stats.filter(s => s.kind === 'strength' || Object.hasOwn(counterNames, s.kind)).slice(0, 2)
   const button = useRef<HTMLButtonElement>(null)
@@ -28,12 +29,12 @@ export function ChoiceReader({ face, board, close }: { face: Face; board: BoardC
     if (document.activeElement?.matches(':focus-visible')) button.current?.focus({ preventScroll: true })
   }, [])
   return (
-    <aside className="choiceReader" data-ice={cards[face.id ?? '']?.type === 'ice' || undefined}
-      aria-label={t('Inspect') + ' · ' + title(face)}>
+    <aside className="choiceReader" data-ice={cards[print.id ?? '']?.type === 'ice' || undefined}
+      aria-label={t('Inspect') + ' · ' + title(print)}>
       <button ref={button} className="bare readerTitle" aria-haspopup="dialog"
-        aria-label={t('View full card') + ' · ' + title(face)} onClick={() => board.open('readCard')}>
+        aria-label={t('View full card') + ' · ' + title(print)} onClick={() => board.open('readCard')}>
         {art && <span className="readerArt"><img src={art} alt="" /></span>}
-        <span>{title(face)}</span> <Glyph name="launch" />
+        <span>{title(print)}</span> <Glyph name="launch" />
       </button>
       <div className="readerStats">
         {badges.map(({ kind, count, description }) => {
@@ -50,7 +51,7 @@ export function ChoiceReader({ face, board, close }: { face: Face; board: BoardC
         <AbilityLimitDetails face={face} />
         {face.hostedState && <small>{hostedStatus(face, t)}</small>}
         {!!face.hosted?.length && <HostButton face={face} controls={board} inline />}
-        {face.id && card?.text && <div className="printedRules"><PrintedRules id={face.id} face={face.face} rules={card.text} /></div>}
+        {print.id && card?.text && <div className="printedRules"><PrintedRules id={print.id} face={print.face} rules={card.text} /></div>}
       </div>
     </aside>
   )

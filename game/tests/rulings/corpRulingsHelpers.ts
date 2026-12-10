@@ -2,14 +2,14 @@ import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { cards, decks } from '../../catalog.ts'
 import { discardEvents, registry } from '../../registry.ts'
-import type { Piece, Decision, Flow } from '../../engine/api.ts'
+import { Piece, type Decision, type Flow } from '../../engine/api.ts'
 import { createRun } from '../../engine/state.ts'
 
 const fixture = (spectators = false) => new Match('rules', decks['starter-corp'], decks['starter-runner'], undefined, undefined, spectators)
 function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
   const card = cards[id]
   assert.ok(card, id)
-  const p: Piece = {
+  const p = new Piece({
     id,
     card,
     owner: card.side,
@@ -18,9 +18,7 @@ function add(g: Match, id: string, zone: 'hand' | 'deck' | 'discard' = 'hand') {
     zone,
     counters: {},
     marks: {},
-    rezzed: false,
-    faceup: false,
-  }
+  })
   g[p.owner][zone].unshift(p)
   return p
 }

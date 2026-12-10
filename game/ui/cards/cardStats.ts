@@ -6,6 +6,18 @@ import { titleMessage } from './names.ts'
 
 export type CardStat = { kind: string; count: number | undefined; description: string }
 
+// Only readers and previews can substitute this printing. The board and
+// its actions must continue to use the original, unidentified face.
+export function readingFace(face: Face): Face {
+  return !face.id && face.seenId ? { uid: face.uid, id: face.seenId } : face
+}
+
+export function seenStatus(face: Face, language?: Language) {
+  if (face.id || !face.seenId) return
+  const status = cards[face.seenId].type === 'agenda' ? msg('Facedown') : msg('Unrezzed')
+  return (language?.translate ?? english)(joinMessages([msg('Previously seen'), status]))
+}
+
 export const counterNames: Record<string, string> = {
   advancement: 'advancement counter',
   agenda: 'agenda counter',
@@ -36,6 +48,8 @@ export function cardStats(
   opts: { strength?: boolean; unrezzed?: boolean; hosted?: boolean; language?: Language } = {},
 ): CardStat[] {
   const stats: CardStat[] = []
+  const seen = seenStatus(face, opts.language)
+  if (seen) stats.push({ kind: 'seen', count: undefined, description: seen })
   const render = opts.language?.translate ?? english
   function counter(kind: string, n: number, name: string) {
     switch (kind) {
@@ -58,7 +72,7 @@ export function cardStats(
     stats.push({ kind: 'facedown', count: undefined, description: render(
       opts.unrezzed ? joinMessages([msg('Facedown'), msg('Unrezzed')]) : msg('Facedown'),
     ) })
-  else if (opts.unrezzed && !face.rezzed)
+  else if (!seen && opts.unrezzed && !face.rezzed)
     stats.push({ kind: 'unrezzed', count: undefined, description: render(msg('Unrezzed')) })
   const counters = face.counters
   if (counters) {

@@ -271,5 +271,12 @@
     "changes": [
       "In Puzzles and Heist, cards that start rezzed now turn facedown when derezzed."
     ]
+  },
+  {
+    "id": "seen-installed-cards",
+    "title": "Cards you’ve seen",
+    "changes": [
+      "As the Runner, hover over or press and hold a facedown card marked Seen to read it again. The badge stays only while you can track that installed card."
+    ]
   }
 ]

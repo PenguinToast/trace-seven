@@ -16,6 +16,12 @@ test('Every demonstration plays legal moves to a win and only shows the solving 
     const restored = restorePlayback(JSON.parse(JSON.stringify(recording)))
     assert.equal(restored.views.at(-1)?.winner, p.side, p.id)
     assert.equal(restored.views.length, tape.views.length, p.id)
+    if (p.id === 'cold-call') {
+      const remembered = restored.views.map(v => v.servers.flatMap(s => s.root).some(f =>
+        !f.id && f.seenId === 'manegarm_skunkworks'))
+      assert.equal(remembered[0], false)
+      assert.ok(remembered.includes(true))
+    }
     for (const { move } of recording.steps) {
       assert.notEqual(move.kind, 'legacy', p.id)
       if (move.kind !== 'opening' && move.actor !== p.side)

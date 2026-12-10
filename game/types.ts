@@ -44,6 +44,9 @@ export type AbilityStatus = { label: string; used: boolean }
 export type Face = {
   uid: string
   id?: string
+  // The Runner knows this installed, facedown copy from a prior disclosure.
+  // Only for looking up its print. It grants no visibility into live abilities.
+  seenId?: string
   // A limit applies to one ability. An unused ability may still need
   // the right window, a legal target or a cost the player can pay.
   turnLimits?: AbilityStatus[]

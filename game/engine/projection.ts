@@ -121,6 +121,8 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
           })
         else f.subs = g.subs(p).map(s => ({ ...describeSub(s), broken: false, fired: false }))
       }
+    } else if (viewer === 'runner' && p.owner === 'corp' && p.zone === 'installed' && p.server && p.marks.runnerSeen) {
+      f.seenId = p.id
     }
     return f
   }

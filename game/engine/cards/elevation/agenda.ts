@@ -178,7 +178,7 @@ const denyExtraClickConfirm = ask({ card: 'aggressive_trendsetting', choose: 'sp
 const offTheBooksInstallConfirm = ask({ card: 'off_the_books', choose: 'install-or-add-to-hq' },
   ({ g, t }: { g: Game; t: Piece }) => g.yes('corp', msg('Install for free? If you decline, add it to HQ.'), t),
   function* ({ g, t }, install): Flow {
-    if (install) yield* g.install(t, undefined, Infinity)
+    if (install) yield* g.installRevealed(t, undefined, Infinity)
     else g.move(t, 'hand')
   })
 

@@ -517,7 +517,7 @@ const museInstallTarget = ask({ card: 'muse', choose: 'non-daemon-program' },
       'runner',
       msg('Choose a non-daemon program'),
       source.filter(
-        (t) => program(t) && !is(t, 'daemon') && g.canInstall(is(t, 'trojan') ? t : { ...t, host: p }),
+        (t) => program(t) && !is(t, 'daemon') && g.canInstall(is(t, 'trojan') ? t : t.snapshot({ host: p })),
       ),
       zone === 'deck',
       p,
