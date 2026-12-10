@@ -178,7 +178,12 @@ test('public HTTP and guest game commands reach the private OTLP collector witho
     assert.equal(tree.some(s => s.name === 'game.expand'), cold)
     if (cold) {
       assert.ok(Number(labels(child(archive, 'db.timeline')).rows) > 0)
-      if (labels(root).archive_executor === 'worker') assert.ok(Number(labels(child(archive, 'game.expand')).thread_cpu_us) >= 0)
+      const batch = labels(child(archive, 'game.expand'))
+      assert.equal(batch.verified_steps, labels(archive).steps)
+      assert.ok(Number(batch.verified_steps) > 1)
+      assert.ok(Number(batch.verify_us) >= Number(batch.digest_us) && Number(batch.digest_us) > 0)
+      assert.ok(tree.every(s => s.name === 'game.expand' || labels(s).verify_us === undefined))
+      if (labels(root).archive_executor === 'worker') assert.ok(Number(batch.thread_cpu_us) >= 0)
     }
     return labels(archive).outcome
   })

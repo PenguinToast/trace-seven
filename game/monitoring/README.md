@@ -65,7 +65,19 @@ Before listening or publishing a release, each game process starts one persisten
 
 On `ws.command`, `archive_executor` identifies `worker` or `inline`. `archive_cpu_us` measures CPU time on the worker thread during the job, excluding startup and delivery. A failed worker handoff sets `archive_failure`. `archive_yield_us` sums the pauses during recorded reconstruction spans. A truncated trace can undercount these pauses.
 
-For logs, history and both replay formats, `db.archive_read` reports fetched frame rows. Each subsequent `game.expand` batch folds the deltas, verifies and projects the requested positions, and assembles their output. Worker batches report `thread_cpu_us`. Inline batches can yield to gameplay, so their elapsed time includes pauses and they omit CPU time. The worker total already includes expansion and encoding. A cold seek still folds ancestors back to the opening deal. Only requested views need projection. Before this change, modern playback had no expansion span and log and legacy replay batches left some output assembly outside it. Compare total command time across releases.
+For logs, history and both replay formats, `db.archive_read` reports fetched frame rows. Each subsequent `game.expand` batch folds the deltas, verifies and projects the requested positions, and assembles their output. Worker batches report `thread_cpu_us`. Inline batches can yield to gameplay, so their elapsed time includes pauses and they omit CPU time. The worker total already includes expansion and encoding.
+
+Use `{ resource.service.name = "trace7" && name = "game.expand" && span.verified_steps > 0 }` to find checksum work. Each batch reports three integers.
+
+| Field | Meaning |
+| --- | --- |
+| `verified_steps` | Successful position checksum comparisons. A cold seek can apply many earlier deltas without projecting those positions. |
+| `verify_us` | Wall time in microseconds spent building the canonical position and checking its SHA-256 digest. Excludes decompression, applying deltas, validating the projected board and assembling the reply. |
+| `digest_us` | The portion of `verify_us` spent hashing the JSON and comparing the result. Subtract it to estimate canonical encoding time. |
+
+For a complete, successful trace, sum `verify_us` across batches and divide by their combined elapsed time in microseconds to estimate the share of expansion spent verifying. Include batches with zero checks. The counters omit failed checks, and `truncated=1` means some batches may be absent. Older releases can lack the fields entirely.
+
+On a seat's `replay` command, `scorecard=1` means the browser requested stats with the recording. Ordinary finished matches open Totals automatically and reuse that recording for playback. Other seat replay requests, including exports, have `scorecard=0`. The flag identifies the request type without exposing a player, match or URL. On table entry the browser requests `watch` before starting new archive reads, even when it already has a board to show. The result dialog defers the board's log read until the player opens Final board. Earlier commands already on the socket still run in order.
 
 To investigate stalls on the main thread, inspect `game.recover` inside `game.restore`, then `game.encode`, `game.apply` and `ws.reply`. Synchronous spans report `thread_cpu_us` when the runtime supports it. Compare it with elapsed time and the separate database spans. The archive's `ws.encode` runs on the selected executor. Its CPU time is already included in the worker total.
 

@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Board refresh and result loading · December 9, 2026
+
+Reproduced a cached **Match history → Result** sending the stats replay and log before the board refresh. Holding replies left the result and **Final board** usable. A fresh tab showed **Restoring the table…** until the first board arrived. Direct **Replay** showed **Loading replay…**.
+
+The [result walkthrough](tests/audit/resultRequests.mjs) checks the request order with real server replies held at the browser. Tested cold and cached results, the final board while stats are pending, log access, rotation, direct replay, seeking and browser Back/Forward. Also ran the [sharing walkthrough](tests/audit/replaySharing.mjs) for move links, guest access, reload and revocation. Both passed across the 68 emulated layouts above. The result walkthrough waits for the initial account lookup before reloading because interrupting it raised WebKit page errors.
+
+On Chromium desktop and short landscape WebKit, also injected a failed stats reply, retried it and entered Replay during the download. Playback reused the pending recording and kept the selected move after reload. Physical devices and production traffic were outside these checks.
+
 ## Derezzing starting cards · December 9, 2026
 
 On all 68 emulated Chromium and WebKit layouts, checked the derez target in Cold Call, the resulting card back and inspector, replay seeking and the public log. Checked starting ice and an upgrade at Heist IV from both seats. The Runner saw a card back after derez and the Corp could still inspect its card. The rezzed neighbor stayed visible.

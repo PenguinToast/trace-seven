@@ -91,12 +91,14 @@ export function useReview(b: Brief, markReviewed: () => void, start: ReplayStart
   // in flight. A replay URL never grants access to the requested perspective.
   useLayoutEffect(() => {
     select('live')
-    load(false)
-    if (start) {
-      if (b.winner) void fetchView(start.perspective ?? b.side, start)
-      else navigate(undefined, true)
-    }
+    load(!!start && !!b.winner)
+    if (start && !b.winner) navigate(undefined, true)
     return () => { request.current++ }
+  }, [start, b.branch])
+  // Invalidate the previous view before paint, but let navigation enqueue
+  // watch before a replay link starts reading the recording.
+  useEffect(() => {
+    if (start && b.winner) void fetchView(start.perspective ?? b.side, start)
   }, [start, b.branch])
   function closeReview() {
     if (start) navigate()

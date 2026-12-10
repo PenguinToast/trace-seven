@@ -205,33 +205,36 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     else solo({ runId: 'lessons', lesson: key, side, level: 0 }, fromBriefing)
   }
 
-  useEffect(() => {
-    if (route.page !== 'table') return
-    if (route.viewing) {
-      if (!conn.user || !conn.online) return
-      let active = true
-      conn.spectate({ match: route.match, ...route.viewing }).catch(e => {
-        if (!active) return
-        conn.report(e.message)
-        go('lobby', true)
-      })
-      return () => { active = false }
-    }
-    if (!conn.online) return
+  const seat = route.page === 'table' && !route.viewing ? route.match : undefined
+  // A retained board can mount the result and log immediately. Enqueue
+  // the fresh board before their passive effects on this ordered socket.
+  useLayoutEffect(() => {
+    if (!seat || !conn.online) return
     let active = true
     signIn(undefined)
-    conn.watch(route.match).catch((e) => {
+    conn.watch(seat).catch((e) => {
       if (!active) return
       // A guest can own a solo game. Try that seat first, then preserve
       // the bookmark for signing in on another browser.
-      if (!conn.user && e.message.startsWith('Table unavailable')) return signIn(route.match)
+      if (!conn.user && e.message.startsWith('Table unavailable')) return signIn(seat)
       conn.report(e.message)
-      go(route.fromHistory ? 'archive' : 'home', true)
+      go(route.page === 'table' && route.fromHistory ? 'archive' : 'home', true)
     })
     return () => { active = false }
-  }, [route.page, place, route.page === 'table' && route.viewing, conn.online, conn.user])
+  }, [seat, conn.online, conn.user])
 
   const following = conn.user && route.page === 'table' && route.viewing ? route.match : undefined
+  const viewing = route.page === 'table' ? route.viewing : undefined
+  useEffect(() => {
+    if (!following || !viewing || !conn.online) return
+    let active = true
+    conn.spectate({ match: following, ...viewing }).catch(e => {
+      if (!active) return
+      conn.report(e.message)
+      go('lobby', true)
+    })
+    return () => { active = false }
+  }, [following, viewing, conn.online, conn.user])
   useEffect(() => {
     if (following) return () => conn.unfollow(following)
   }, [following])

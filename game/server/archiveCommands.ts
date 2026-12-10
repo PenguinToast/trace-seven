@@ -9,6 +9,7 @@ import type { MatchStore } from './matchStore.ts'
 import { isSolo, seat, type Match } from './model.ts'
 import { linkedPerspective } from './replayLinks.ts'
 import { permitsViewing } from './spectator.ts'
+import { annotateCommand } from './tracing.ts'
 import { check, identifier, plain, type Fields } from './validation.ts'
 
 // The transport and the reader use the same allowlist. Neither the wire
@@ -113,8 +114,10 @@ export async function handleArchiveCommand(
 
   async function replay(viewer: Side, perspective: Side | 'omni') {
     const bookmark = legacyBookmark(p)
+    const scorecard = op === 'replay' && p.formatVersion === playbackVersion && p.stats === true
+    if (op === 'replay') annotateCommand({ scorecard: scorecard ? 1 : 0 })
     const tape = p.formatVersion === playbackVersion
-      ? await store.playback(m, viewer, perspective, bookmark, op === 'replay' && p.stats === true)
+      ? await store.playback(m, viewer, perspective, bookmark, scorecard)
       : await store.replay(m, viewer, perspective)
     return replayReply(tape, p, bookmark)
   }
