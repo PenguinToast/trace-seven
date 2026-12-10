@@ -1,4 +1,5 @@
 import { cardHints } from '../registry.ts'
+import { isDeclineRestMode } from '../engine/gameplayMessages.ts'
 import { optionalRun, runnerOptional } from './runner/optional.ts'
 import { corpOptional } from './corp/optional.ts'
 import { cards } from '../catalog.ts'
@@ -33,6 +34,8 @@ function retain(x: Context, id: string) {
   return cards[id]?.type === 'ice' ? 3 : 2
 }
 export function choice(x: Context, a: Action, f?: Face): Plan {
+  // Evaluate each copy and access separately, even if the player can decline several.
+  if (isDeclineRestMode(a.mode)) return skip
   const suggested = x.v.funding?.sources.find(s => s.assigned == null)?.suggested
   if (suggested !== undefined && typeof a.mode === 'number')
     return plan(a.mode === suggested ? 10 : 0, 'Choose credit sources')

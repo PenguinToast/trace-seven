@@ -6,7 +6,7 @@ import { def } from './pieces.ts'
 import { publicCard, type Viewer } from './projection.ts'
 
 type Declaration = { effect: Message } & (
-  | { card: Piece; value?: Message }
+  | { card: Piece; value?: Message; leavesAtRunEnd?: true }
   | { server: string; value?: Message }
   | { value: Message }
 )
@@ -44,6 +44,7 @@ function describe(p: Piece, target: Declaration): PersistentChoice | undefined {
   return {
     source: p.uid, id: p.id, effect: english(target.effect), effectMessage: target.effect,
     ...('card' in target && { card: target.card.uid }),
+    ...('card' in target && target.leavesAtRunEnd && { leavesAtRunEnd: true as const }),
     ...('server' in target && { server: target.server }),
     ...(target.value && { value: english(target.value), valueMessage: target.value }),
   }
@@ -72,6 +73,7 @@ export function describeChoice(choice: SavedChoice): PersistentChoice {
   return {
     source: choice.source, id: choice.id, effect: english(effect), effectMessage: effect,
     ...(choice.card && { card: choice.card }),
+    ...(choice.rule === 'trashOnRunEnd' && { leavesAtRunEnd: true as const }),
     ...(value && { value: english(value), valueMessage: value }),
   }
 }

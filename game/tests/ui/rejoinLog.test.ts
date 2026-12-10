@@ -93,18 +93,25 @@ test('A break at the page boundary stays grouped with a separate refund after re
   }
 })
 
-test('After choosing trigger order, each separate deposit still precedes its payout', () => {
-  const g = fixture(true)
-  g.active = 'runner'
-  for (let i = 0; i < 2; i++) install(g, 'side_hustle').counters.credit = 5
-  start(g)
-  step(g, 'run')
-  const before = g.project('runner')
-  g.apply('runner', before.actions[0].key)
-  const view = g.project('runner')
-  const { lines, history } = rejoin(before, [view])
-  const entries = logReceipts(lines, view.logCount, history.map(b => ({ ...b, rows: logRows(b) })))
-  const credits = [...entries].sort(([a], [b]) => a - b).flatMap(([, groups]) =>
-    groups.flatMap(r => r.rows.flatMap(row => row.deltas.map(d => d.amount))))
-  assert.deepEqual(credits, [1, 6, -6, 1, 6, -6])
+test('Each separate deposit precedes its payout with automatic or manual trigger order', () => {
+  for (const manual of [false, true]) {
+    const g = fixture(true)
+    g.active = 'runner'
+    for (let i = 0; i < 2; i++) install(g, 'side_hustle').counters.credit = 5
+    start(g)
+    g.manualWindows.runner = manual
+    let before = g.project('runner')
+    step(g, 'run')
+    assert.equal(!!g.project('runner').reaction?.ordering, manual)
+    if (manual) {
+      before = g.project('runner')
+      g.apply('runner', before.actions[0].key)
+    }
+    const view = g.project('runner')
+    const { lines, history } = rejoin(before, [view])
+    const entries = logReceipts(lines, view.logCount, history.map(b => ({ ...b, rows: logRows(b) })))
+    const credits = [...entries].sort(([a], [b]) => a - b).flatMap(([, groups]) =>
+      groups.flatMap(r => r.rows.flatMap(row => row.deltas.map(d => d.amount))))
+    assert.deepEqual(credits, [1, 6, -6, 1, 6, -6])
+  }
 })

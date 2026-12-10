@@ -24,6 +24,7 @@ function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effec
   const spendConfirm = ask({ card: id, choose: 'spend-agenda-counter' },
     ({ g, p }: CardContext) => g.yes('corp', msg('Spend 1 agenda counter to {0}?', benefit), p), spend)
   return {
+    declineRest: { timing: 'turnEnd' },
     score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
       setCounters(g, p, 'agenda', p.marks.excess * n)
     }),

@@ -4,7 +4,7 @@ import { printedMode, recordedMode } from './cards/modeLabels.ts'
 import type { Action, CounterCost, Face, MovePlan, Side, View } from '../types.ts'
 import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
-import { choiceAsMessage, declineRestMessage, iceKinds, pumpCounters, stealthChanges } from './gameplayMessages.ts'
+import { choiceAsMessage, declineRestMessage, iceKinds, isDeclineRestMode, pumpCounters, stealthChanges } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, recordedMessage, validMessageData, type Message } from './messages.ts'
 import { parseStop } from './timing.ts'
 import { serverZones } from './state.ts'
@@ -245,10 +245,10 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
     : { kind: a.access, actor, card: source ?? card, ...quote }
   if (a.access === 'ability') return { kind: 'ability', actor,
     source: visible(view, a.accessUid, a.accessSource), target: source, ...quote }
-  if (a.mode === 'skip-faceup' && a.accessSource)
-    return { kind: 'choice', actor, mode: a.mode, source: { id: a.accessSource } }
-  if ((a.mode === 'skip-encounter' || a.mode === 'skip-card') && a.id)
-    return { kind: 'choice', actor, mode: a.mode, source: { id: a.id } }
+  if (isDeclineRestMode(a.mode)) {
+    const id = a.mode === 'skip-faceup' ? a.accessSource : a.id
+    if (id) return { kind: 'choice', actor, mode: a.mode, source: { id } }
+  }
   if (typeof a.mode === 'number') {
     const contest = view.psiBid ? 'psi' : view.traceBid ? 'trace' : undefined
     if (contest) return { kind: 'bid', actor, contest, credits: a.mode, source }
@@ -446,7 +446,7 @@ export function moveMessage(move: PlaybackMove): Message {
         s.source ? name(s.source) : msg(s.account === 'run' ? 'Run credits' : 'Credit pool'))))
     }
     case 'choice': {
-      if ((move.mode === 'skip-faceup' || move.mode === 'skip-encounter' || move.mode === 'skip-card') && from)
+      if (isDeclineRestMode(move.mode) && from)
         return declineRestMessage(move.mode, from)
       if (move.purpose === 'access' && move.server) return msg(move.server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')
       const answer = move.answer === undefined ? undefined : msg(move.answer ? 'Yes' : 'No')

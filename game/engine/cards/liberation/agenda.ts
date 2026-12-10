@@ -31,6 +31,7 @@ const fujiiDamage = 2
 
 export const agendaCards: Record<string, Definition> = {
   salvo_testing: {
+    declineRest: { timing: 'score' },
     scoreEffect: 'corp',
     on: {
       score: function* (g, p) {
@@ -79,6 +80,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   slash_and_burn_agriculture: expend(advance(2, true)),
   lightning_laboratory: {
+    declineRest: { timing: 'runStart' },
     ai: { optional: { kind: 'rezIce', count: 2 } },
     choice: (g, p) => {
       const site = p.marks.used === g.serial && laboratorySite(g, p)

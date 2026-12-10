@@ -1,4 +1,5 @@
 import { msg } from '../../engine/messages.ts'
+import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useState } from 'react'
 import type { Action, Face } from '../../types.ts'
@@ -39,7 +40,7 @@ export function TriggerQueue({ board, actions, counts, face, label }: {
   const { v, pressed, select, control, preview } = board
   const [show, setShow] = useState(false)
   const sites = triggerPlaces(v)
-  const copies = v.actions.some(a => a.mode === 'skip-encounter' || a.mode === 'skip-card') ? rigCopies(v.rig) : undefined
+  const copies = v.actions.some(a => isDeclineRestMode(a.mode)) ? rigCopies(v.rig) : undefined
   const entries = actions.map(a => {
     const f = face(a)
     const name = display(f)

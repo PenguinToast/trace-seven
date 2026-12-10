@@ -13,6 +13,8 @@ export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> =
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Stays installed': ['Continua instal·lat', 'Bleibt installiert', 'Sigue instalado', 'Reste installé', 'Resta installato', 'インストールしたまま', '설치 유지', 'Pozostaje zainstalowany', 'Fica instalado', 'Остаётся в игре', '保持安装', '保持安裝'],
+  'This run only': ['Només aquesta incursió', 'Nur dieser Run', 'Solo esta incursión', 'Ce piratage seulement', 'Solo questa incursione', 'このラン中のみ', '이번 런만', 'Tylko ten włam', 'Só neste corre', 'Только на этот забег', '仅本次潜袭', '僅本次潛襲'],
   Suggested: ['Recomanat', 'Empfohlen', 'Sugerido', 'Conseillé', 'Consigliato', 'おすすめ', '추천', 'Zalecane', 'Sugestão', 'Совет', '推荐', '推薦'],
   'Other amounts adjust to keep the total.': [
     'Els altres imports s’ajusten per mantenir el total.', 'Die anderen Beträge passen sich an, damit die Summe gleich bleibt.',

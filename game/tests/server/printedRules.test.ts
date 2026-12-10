@@ -37,10 +37,11 @@ function resume(game: Game) {
   return restored
 }
 
-test('An older encounter order keeps its keys. The next order can skip the remaining bypasses after recovery.', () => {
+test('An older encounter order keeps its keys. A direct confirmation can skip the remaining bypasses after recovery.', () => {
   let game = deal(table)
   live(game, 'palisade', 'rd')
-  for (let i = 0; i < 3; i++) install(game, 'malandragem')
+  install(game, 'malandragem').counters.power = 1
+  for (let i = 0; i < 2; i++) install(game, 'malandragem')
   install(game, 'cleaver')
   game.active = 'runner'
   start(game)
@@ -53,8 +54,10 @@ test('An older encounter order keeps its keys. The next order can skip the remai
   game = restoreGame(table, [{ rev: 0, parent: -1, side: 'runner', frame: bytes }]).game
   assert.deepEqual(game.project('runner').actions, frame.runner.actions)
   game.apply('runner', frame.runner.actions[0].key)
+  assert.ok(!game.project('runner').actions.some(a => a.mode === 'skip-encounter'))
   game.apply('runner', game.project('runner').actions.find(a => a.mode === 'decline')!.key)
   const before = game.project('runner')
+  assert.equal(before.focus?.id, 'malandragem')
   const skip = before.actions.find(a => a.mode === 'skip-encounter')!
   const writer = playbackWriter({ version: table.version, perspective: 'runner', branch: 0 })
   writer.append({ kind: 'opening' }, () => packBoard(before))

@@ -261,7 +261,7 @@ const twinningSpendForAccessChoice = ask({ card: 'the_twinning', choose: 'power-
   })
 
 const backstitchingTrashResourceConfirm = ask({ card: 'backstitching', choose: 'trash-to-bypass-ice' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Trash Backstitching to bypass?'), p, 'optional'),
+  ({ g, p }: CardContext) => g.yes(R, msg('Trash {0} to bypass this ice?', cardName(p)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) return yield* backstitchingRule.resolve({ g, p }, g.trash(p))
   })

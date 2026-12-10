@@ -543,9 +543,9 @@ On an Archives breach, choose the order of cards that can affect play. You still
 
 With Smart timing, if Heliamphora or Cupellation can host at least two faceup discards, the Archives picker lets you skip that ability on those discards for this breach. Each title has its own button. Steals, purges and other effects still resolve. Cards in the root and new discards keep their usual choices. If you open one discard with several Heliamphoras ready, **Skip Heliamphora for this card** keeps them available for the next one.
 
-When several copies can bypass the same ice, **Skip Backstitching this encounter**, for example, declines every copy of that card. Another encounter with the same ice gives you a fresh choice. Choosing **No** on an individual copy still declines just once.
+Smart timing can go straight to an ability when only interchangeable copies would resolve. For example, **Backstitching ×3** offers **Use one**, **Skip one** and **Skip all this encounter**. A later encounter with the same ice gives you a fresh choice. The Corp can similarly decline all copies of Divested Trust for one steal. If another ability needs ordering, the game keeps the order picker. Manual timing keeps individual choices.
 
-Smart timing groups interchangeable Runner cards when choosing an ability to resolve or a tool to use during access. **Backstitching ×3** selects one of three copies. Copies with different counters, hosted cards or temporary effects keep separate controls. Individual cards remain on the board. Manual timing keeps the individual choices.
+The same check groups interchangeable cards in the order picker and during access. Copies with different counters, hosted cards, temporary effects or server locations keep separate controls. When several access tools of the same name cost the same, their buttons share that cost and show what distinguishes each copy. Each card stays on the board.
 
 When several abilities start a turn, use **Edit order** to drag them into sequence, or pick them one by one. **Repeat last order** uses the sequence you actually played in this match. **Review order** flags new, missing or changed abilities. Choices and payments stay live. During your next prompt, **Stop order** leaves the current ability open and clears any unsubmitted picks.
 

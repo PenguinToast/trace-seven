@@ -88,6 +88,7 @@ export const agendaCards: Record<string, Definition> = {
     abilities: paid('Place 1 advancement counter', msg('Place {0}', 1), advance(1), (g) => !!all(g).length),
   },
   divested_trust: {
+    declineRest: { timing: 'steal' },
     scoreEffect: 'corp',
     on: {
       steal: orderAs((g, _p, t) => t && g.runner.scored.includes(t) ? undefined : 'unavailable', function* (g, p, t) {
@@ -292,7 +293,7 @@ const yagiJackOutConfirm = ask({ card: 'project_yagi_uda', choose: 'jack-out' },
   })
 
 const divestTrustConfirm = ask({ card: 'divested_trust', choose: 'forfeit-agenda' },
-  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('corp', msg('Forfeit Divested Trust to recover {0}?', cardName(t)), p, 'forfeit'),
+  ({ g, p, t }: { g: Game; p: Piece; t: Piece }) => g.yes('corp', msg('Forfeit {0} to recover {1}?', cardName(p), cardName(t)), p, 'forfeit'),
   function* (data, accepted): Flow {
     if (accepted) return yield* divestedTrustRule.resolve(data, forfeit(data.g, data.p))
   })
