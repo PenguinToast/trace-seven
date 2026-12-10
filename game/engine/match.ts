@@ -1366,7 +1366,10 @@ export class Match implements Game {
       : purpose === 'endRun' ? (via ? 'removes {tags} to end the run' : 'Corp removes {tags} to end the run')
       : via ? 'removes {tags}' : corp ? 'Corp removes {tags}' : 'Runner removes {tags}', { tags: L.tags(n) })
     const entry = this.log({ ...L.line(corp ? 'corp' : 'runner', 'tags', via, change, cost), tagChange: 'loss' })
-    if (paid) this.claimPayment(entry)
+    if (paid) {
+      this.claimPayment(entry)
+      this.transcript.detail(entry, { kind: 'clicks', side: 'runner', amount: -1 })
+    }
     this.resources.record(entry, 'runner', 'tags', -n, source && this.resources.cause(source))
     this.flags.removedTags = (this.flags.removedTags || 0) + 1
     return yield* this.emit('removeTag')
@@ -1543,9 +1546,22 @@ export class Match implements Game {
       (def(p).canPlay?.(this, p) ?? true)
     )
   }
+  // Keep the cost private across choices until this copy is announced.
+  // Turn flags survive recovery without changing the card's rules state.
+  recordCardClicks(uid: string, cost: number) {
+    this.flags['cardClicks:' + uid] = cost
+  }
+  takeCardClicks(p: Piece) {
+    const key = 'cardClicks:' + p.uid
+    const cost = this.flags[key]
+    delete this.flags[key]
+    return cost
+  }
   *play(p: Piece, removeAfter = false): Flow {
     if (!this.canPlay(p)) return
-    this.changeClicks(p.owner, -this.extraClicks(p), p, 'included')
+    const extra = this.extraClicks(p)
+    this.changeClicks(p.owner, -extra, p, 'included')
+    if (extra) this.recordCardClicks(p.uid, extra)
     return yield* this.operation(p, this.playCost(p), removeAfter)
   }
   *operation(p: Piece, cost: number, removeAfter = false): Flow {
@@ -1635,7 +1651,8 @@ export class Match implements Game {
     if (d.blanksIdentities) this.flags.blank = 1
     if (origin !== 'hand') p.marks.replay = 1
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
-    const entry = this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin },
+    const clickCost = this.takeCardClicks(p)
+    const entry = this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin, ...(clickCost && { clickCost }) },
       L.lower(L.line(p.owner, 'other', L.plays(p.owner, L.card(p)))))
     this.resources.claim(entry, 'play', p)
     this.resources.anchor(p, 'play', entry)

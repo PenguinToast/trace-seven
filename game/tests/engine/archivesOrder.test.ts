@@ -110,7 +110,7 @@ test('Hosting choices disappear as soon as the tool is used. Only actual accesse
     exercise(g.breach('archives'), d => {
       if (d.options[0].pickPurpose === 'access') {
         orders++
-        assert.equal(d.options.length, 3)
+        assert.equal(d.options.filter(o => o.cardPick).length, 3)
         return idx(d, trap)
       }
       return d.options.findIndex(o => o.accessSource === id || o.answer === true)
@@ -119,6 +119,85 @@ test('Hosting choices disappear as soon as the tool is used. Only actual accesse
     assert.deepEqual(g.hosted(tool), [trap])
     assert.equal(r.accessed, id === 'cupellation' ? 3 : 2)
   }
+})
+
+test('Leaving one card keeps hosting open. Skipping Cupellation covers the other faceup discards for this breach alone.', () => {
+  const { g, r } = archives()
+  const tools = [install(g, 'cupellation'), install(g, 'cupellation')]
+  const pile = Array.from({ length: 15 }, () => add(g, 'hedge_fund', 'discard'))
+  const money = g.runner.credits
+  let orders = 0
+  exercise(g.breach('archives'), d => {
+    if (d.phase === 'access') {
+      assert.equal(d.focus, pile[0])
+      assert.equal(d.options.filter(o => o.access === 'ability').length, 2)
+      return d.options.findIndex(o => o.access === 'leave')
+    }
+    assert.equal(d.options.filter(o => o.mode === 'skip-faceup').length, 1)
+    return ++orders === 1 ? idx(d, pile[0]) : d.options.findIndex(o => o.mode === 'skip-faceup')
+  })
+  assert.equal(orders, 2)
+  assert.equal(r.accessed, 15)
+  assert.equal(g.runner.credits, money)
+  assert.ok(pile.every(p => p.faceup && p.zone === 'discard'))
+  exercise(g.breach('archives'), d => {
+    if (d.phase === 'access') return d.options.findIndex(o => o.accessUid === tools[1].uid)
+    return !g.hosted(tools[1]).length ? idx(d, pile[1]) : d.options.findIndex(o => o.mode === 'skip-faceup')
+  })
+  assert.deepEqual(g.hosted(tools[1]), [pile[1]])
+  assert.equal(r.accessed, 30)
+  assert.equal(g.runner.credits, money - 1)
+})
+
+test('Skipping faceup hosting preserves the root, Mavirus, Heliamphora and a hidden card added during the breach', () => {
+  const { g, r } = archives()
+  const cup = install(g, 'cupellation')
+  const hel = install(g, 'heliamphora')
+  const root = install(g, 'manegarm_skunkworks', 'archives')
+  const purge = add(g, 'mavirus', 'discard')
+  const old = add(g, 'hedge_fund', 'discard')
+  const agenda = add(g, 'offworld_office', 'discard')
+  g.corp.hand.length = 0
+  const fresh = add(g, 'hedge_fund')
+  let skipped = false, heliamphoraOffered = false
+  exercise(g.breach('archives'), d => {
+    if (d.options[0].pickPurpose === 'access') {
+      if (!skipped) {
+        skipped = true
+        return d.options.findIndex(o => o.mode === 'skip-faceup')
+      }
+      if (idx(d, root) >= 0) {
+        assert.equal(d.options[idx(d, root)].id, undefined)
+        return idx(d, root)
+      }
+      if (idx(d, purge) >= 0) return idx(d, purge)
+      assert.equal(d.options[idx(d, fresh)].id, undefined)
+      assert.equal(idx(d, old), -1)
+      return idx(d, agenda)
+    }
+    if (d.focus === hel) {
+      heliamphoraOffered = true
+      return d.options.findIndex(o => o.answer === false)
+    }
+    if (d.side === 'corp') {
+      assert.equal(d.focus, purge)
+      return d.options.findIndex(o => o.answer === true)
+    }
+    if (d.focus === agenda) {
+      assert.deepEqual(d.options.map(o => o.access), ['steal'])
+      return 0
+    }
+    assert.ok(d.options.some(o => o.accessSource === cup.id))
+    if (d.focus === root) return d.options.findIndex(o => o.access === 'leave')
+    assert.equal(d.focus, fresh)
+    assert.ok(!fresh.faceup)
+    return d.options.findIndex(o => o.accessSource === cup.id)
+  })
+  assert.ok(skipped && heliamphoraOffered)
+  assert.equal(hel.zone, 'discard')
+  assert.equal(agenda.zone, 'scored')
+  assert.deepEqual(g.hosted(cup), [fresh])
+  assert.equal(r.accessed, 5)
 })
 
 test('Empty wallets and empty purges do not create choices. Manual timing can still inspect every access.', () => {
@@ -139,6 +218,25 @@ test('Empty wallets and empty purges do not create choices. Manual timing can st
     assert.deepEqual(prompts, manual ? ['choice', 'choice', 'access', 'access'] : [])
     assert.equal(r.accessed, 2)
   }
+})
+
+test('Manual Archives timing keeps every hosting choice, even with multiple affordable targets', () => {
+  const { g, r } = archives()
+  install(g, 'cupellation')
+  g.manualWindows.runner = true
+  for (let i = 0; i < 2; i++) add(g, 'hedge_fund', 'discard')
+  let offers = 0
+  exercise(g.breach('archives'), d => {
+    if (d.options[0].pickPurpose === 'access') {
+      assert.ok(d.options.every(o => o.cardPick))
+      return 0
+    }
+    offers++
+    assert.ok(d.options.some(o => o.accessSource === 'cupellation'))
+    return d.options.findIndex(o => o.access === 'leave')
+  })
+  assert.equal(offers, 2)
+  assert.equal(r.accessed, 2)
 })
 
 test('A purge during Archives access can add a facedown card. It stays hidden until the Runner reads it.', () => {

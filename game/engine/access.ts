@@ -31,12 +31,24 @@ function archivesObservers(g: Match) {
   })
 }
 
+// Like exclusions from an installation, a decline belongs to one breach, even
+// if the same run reaches Archives again. A new copy or hidden access is fresh.
+function declinedInArchives(g: Match, tool: Piece, p: Piece) {
+  return p.zone === 'discard' && p.faceup && !!g.flags['breach:archives'] &&
+    g.run?.flags['decline:' + tool.id + ':' + p.uid] === g.flags['breach:archives']
+}
+
+function optionalArchivesAbility(g: Match, tool: Piece, p: Piece) {
+  const d = def(tool)
+  return d.nonTrashAccess && !declinedInArchives(g, tool, p) && d.accessAbilities?.(g, tool, p).some(o => o.exec)
+}
+
 function observedAccess(g: Match, p: Piece, observers: Piece[]) {
   return observers.some(t => {
     const d = def(t)
     return (d.on?.beforeArchivesAccess && d.when?.beforeArchivesAccess?.(g, t, p) !== false) ||
       (d.on?.access && d.when?.access?.(g, t, p) !== false) ||
-      (d.nonTrashAccess && d.accessAbilities?.(g, t, p).some(o => o.exec))
+      optionalArchivesAbility(g, t, p)
   })
 }
 
@@ -114,10 +126,11 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
     (!limited || !r.flags.othersAccessed || limited.uid === p.uid)
   const visible = site.root.filter(newCard)
   const automatic: Piece[] = []
-  let independent = false
+  let independent = false, shortcuts = false
   if (server === 'archives') {
     const smart = !excluded && !individualOrder && !limited && !r.flags.accessLimit && !g.manualTiming('runner')
     const observers = smart ? archivesObservers(g) : []
+    shortcuts = observers.some(t => def(t).skipFaceupDiscards)
     for (const p of g.corp.discard) {
       if (!newCard(p)) continue
       if (excluded ? excluded.has(p.uid) : smart && !needsAccessOrder(g, p, observers)) automatic.push(p)
@@ -142,7 +155,7 @@ function accessCandidates(breach: Breach, excluded?: Set<string>) {
   const accessed = r.accessed - breach.start
   const total = limited || r.flags.accessLimit ? undefined
     : accessed + visible.length + Math.min(hidden.length, Math.max(n, 0))
-  return { breach, visible, hidden, limited, independent, automatic, accessed, total }
+  return { breach, visible, hidden, limited, independent, shortcuts, automatic, accessed, total }
 }
 
 function* nextAccess(breach: Breach): Flow {
@@ -163,6 +176,8 @@ function* nextAccess(breach: Breach): Flow {
       // Preserve the automatic Archives partition. Reopening an order must
       // not reapply timing policy or copy either central pile into the save.
       const pending = { breach, automatic: automatic.length ? automatic.map(p => p.uid) : undefined }
+      // Older pending orders keep their exact offer and keys on recovery.
+      if (order.shortcuts) r.flags.archivesShortcuts = 1
       return yield* chooseOrder(pending)
     }
     return yield* takeAccess(order, 0)
@@ -218,6 +233,21 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
       ...labeled(msg(server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')),
       [choiceValue]: 'central/' + server,
     })
+  if (server === 'archives' && g.run!.flags.archivesShortcuts) {
+    const discards = visible.filter(p => p.zone === 'discard' && p.faceup)
+    const offered = new Set<string>()
+    for (const t of g.activeCards('runner')) {
+      if (!def(t).skipFaceupDiscards || offered.has(t.id)) continue
+      let eligible = 0
+      for (const p of discards) if (optionalArchivesAbility(g, t, p) && ++eligible === 2) break
+      if (eligible < 2) continue
+      offered.add(t.id)
+      options.push({
+        kind: 'choice', mode: 'skip-faceup', accessSource: t.id, [choiceValue]: 'skip-faceup/' + t.id,
+        ...labeled(msg('Skip {0} on faceup discards this breach', cardName(t))),
+      })
+    }
+  }
   return {
     side: 'runner', phase: 'choice', options, priorAccess: priorView(priorAccess),
     ...promptFields(joinMessages([serverName(site.label), total
@@ -226,8 +256,17 @@ function orderMenu({ breach, visible, hidden, limited, total, accessed, automati
   }
 }
 
-const onOrder = reply((order: AccessOrder, i: number) => takeAccess(offeredAccess(order), i))
-const chooseOrder = domainQuestion({ choose: 'access-order' }, (order: AccessOrder) => orderMenu(offeredAccess(order)), onOrder)
+const onOrder = reply(function* (order: AccessOrder, { decision, index }: { decision: Decision; index: number }): Flow {
+  const { breach } = order, { g } = breach
+  const candidates = offeredAccess(order)
+  const tool = decision.options[index].accessSource
+  delete g.run!.flags.archivesShortcuts
+  if (!tool) return yield* takeAccess(candidates, index)
+  for (const p of candidates.visible)
+    if (p.zone === 'discard' && p.faceup) g.run!.flags['decline:' + tool + ':' + p.uid] = g.flags['breach:archives']
+  return yield* nextAccess(breach)
+})
+const chooseOrder = domainQuestion({ choose: 'access-order' }, (order: AccessOrder) => orderMenu(offeredAccess(order)), onOrder, true)
 
 function* takeAccess({ breach, visible, hidden, limited, accessed, total, automatic }: ReturnType<typeof accessCandidates>, i: number): Flow {
   const { g, site: { id: server }, visited } = breach
@@ -373,7 +412,7 @@ function stealOptions(g: Match, p: Piece, restrictions: Restriction[]): Option[]
   return fee || grip || d.beforeSteal ? [steal, leave] : [steal]
 }
 
-function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Message[]) {
+function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Message[], step?: BreachStep) {
   const r = g.run
   const { grip, sources } = gripCost(g, p, 'trashGrip')
   const prohibited = !!g.mod('cannotTrash', p)
@@ -409,6 +448,7 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
   for (const tool of g.activeCards('runner')) {
     const d = def(tool)
     if (!d.accessAbilities || (!canTrash && !d.nonTrashAccess)) continue
+    if (step?.breach.site.id === 'archives' && declinedInArchives(g, tool, p)) continue
     const cost = d.nonTrashAccess ? 0 : grip
     for (const option of d.accessAbilities(g, tool, p)) {
       const use = option.exec
@@ -433,11 +473,11 @@ function offerAccessAbilities(g: Match, p: Piece, options: Option[], notes: Mess
   }
 }
 
-function accessChoices(g: Match, p: Piece) {
+function accessChoices(g: Match, p: Piece, step?: BreachStep) {
   const restrictions: Restriction[] = []
   const options = stealOptions(g, p, restrictions)
   const notes = restrictions.map(rule => restrictionHint(p.id, 'steal', rule))
-  offerAccessAbilities(g, p, options, notes)
+  offerAccessAbilities(g, p, options, notes, step)
   return { options, notes, restrictions }
 }
 
@@ -470,9 +510,9 @@ function priorView(prior?: PriorAccess): View['priorAccess'] {
   return { id, index, summary: english(summaryMessage), summaryMessage }
 }
 
-function automaticAccess(g: Match, p: Piece): AccessResult | undefined {
+function automaticAccess(g: Match, p: Piece, step?: BreachStep): AccessResult | undefined {
   if (p.zone !== 'discard' || !p.faceup || g.manualTiming('runner')) return
-  const { options, notes, restrictions } = accessChoices(g, p)
+  const { options, notes, restrictions } = accessChoices(g, p, step)
   if (options.length !== 1 || options[0].exec) return
   if (p.card.type === 'agenda') g.report(
     { kind: 'run', side: 'runner', blockedSteal: p.id },
@@ -483,7 +523,7 @@ function automaticAccess(g: Match, p: Piece): AccessResult | undefined {
 }
 
 function accessMenu(g: Match, p: Piece, step?: BreachStep): Decision {
-  const { options, notes } = accessChoices(g, p)
+  const { options, notes } = accessChoices(g, p, step)
   const hint = automaticHint(step?.automaticCount)
   const hints = hint ? [...notes, hint] : notes
   return {
@@ -510,7 +550,7 @@ function complete(data: Accessing, result: AccessResult) {
 }
 
 export function* accessDecision(data: Access): Flow {
-  const automatic = automaticAccess(data.g, data.p)
+  const automatic = automaticAccess(data.g, data.p, data.step)
   if (automatic) return yield* complete(data, automatic)
   return yield* chooseAccess(data)
 }
@@ -521,7 +561,7 @@ const onAccess = reply(function* (data: Accessing, answer: { decision: Decision;
   if (!chosen.exec) {
     if (p.card.type === 'agenda') {
       if (!chosen.canSteal) {
-        const { notes, restrictions } = accessChoices(g, p)
+        const { notes, restrictions } = accessChoices(g, p, data.step)
         g.logSelection('runner', L.source(p, joinMessages(notes, ' ')))
         return yield* complete(data, { kind: 'blocked', restrictions })
       }

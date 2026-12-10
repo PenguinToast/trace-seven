@@ -31,6 +31,30 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Combined payment and display changes · December 10, 2026
+
+All 2,739 tests, the build, release history and 12 language packs passed together. Rechecked catalog subtypes, spectator click costs and the Archives shortcut at 382×580, 568×320 and 1440×900 in Chromium and WebKit. The Chromium payment sequences passed at 390×844, 568×320 and 1440×900. Restoring between choices preserved one click per hosted install or play for both seats and spectators, including a split payment. Verified the combined build on port 4317. The full emulated layout checks for each change are recorded below.
+
+## Deck workshop subtype layout · December 10, 2026
+
+The list view passed all 68 emulated layouts in the responsive matrix above. Checked Bring Them Home and four-subtype ice in English and both Chinese scripts, including short landscape, every iPhone Duo size, hinges, safe areas and mixed input. At 320×568, both of Bring Them Home’s subtypes fit on one line. Checked empty and restricted searches, changing quantities, gallery and list views, hover, keyboard focus, touch, opening and rotating the inspector, and the accessible subtype text. Confirmed that search finds printed subtypes and ignores the removed effect summaries.
+
+Sampled the other ten translations at 320×568, 568×320 and 1440×900. At 320×568, checked all 613 cards in both browsers with Corp and Runner decks in English and all 12 translations. All subtypes fit and the copy controls remained clear. In Chromium, the closing Japanese parenthesis on AirbladeX extends 3 pixels into the 6-pixel gap before the cost. Verified that it remains visible and clears the cost.
+
+All 2,721 game tests, the build, release history and language checks passed. Verified the preview’s browser bundle, styles, release notes and language packs on port 4317. Physical devices and screen readers remain untested.
+
+## Archives, click costs and card subtypes · December 10, 2026
+
+Used the shared responsive runner with the built game and isolated PostgreSQL schemas. The catalog, Archives picker, match log and opponent recap walkthroughs each passed all 68 emulated layouts in Chromium and WebKit, including short landscape, every iPhone Duo size, hinges, safe areas and mixed input.
+
+- In the deck workshop, checked Bring Them Home and a four-subtype ice in English and both Chinese scripts at every size. Tried restricted and empty searches, changed quantities, switched between gallery and list, inspected cards and rotated the screen. Checked focus, hover and the accessible subtype description. Sampled the other ten translations at 320×568, 568×320 and 1440×900 in both browsers.
+- Opened Archives with 15 ordinary discards, two agendas and Mavirus. Tried leaving a single card, returning to the board, reopening the picker and declining Cupellation from the picker or board. The ordinary cards resolved automatically while the agendas and Mavirus remained selectable. Checked all 12 translations at 320×568 and 568×320 in both browsers.
+- Watched a public match in Traditional Chinese, reloaded and flipped the board, then opened the Runner’s replay in English. Compared free draws, paid draws, repeated credits and a purge. Checked icon labels, search, details, rotation and private card inspection. Opened and dismissed the opponent recap on small screens and checked the recent log where it was visible. A separate local replay showed the two-click cost of a Double beside the one-click actions with a repeat count.
+
+Rules tests covered two copies of Cupellation, manual timing, a new hidden card, the server root, a purge, another ability and a second breach during the same run. Opened an order and an access saved by `303bb490` with their original keys. The decline survived recovery and appeared only in authorized replay views. The previous build could read the new position and resumed ordinary hosting prompts.
+
+Cold recovery preserved a single click charge across replacement installs and variable-cost plays. The frozen Warehouse history caught a transient change to card state. Moving pending costs to private turn flags preserved its original outcomes. The log audit passed for 176 games and 168,332 views, checking price, seat and unique ownership. All 2,721 game tests, the build, release history and language checks passed. Verified the preview’s browser files, translated highlights and language packs on isolated port 4317. Physical devices, screen readers and native-speaker review remain untested.
+
 ## Clearing a payment · December 10, 2026
 
 The Afterimage install and a five-source Winchester trace passed across all 68 emulated layouts in Chromium and WebKit. Checked Clear, typing, step buttons, board taps, inspection and hover. Pay stayed disabled until the cost was covered. Lowering a completed amount reopened the balance. Suggested restored automatic adjustments. Older offers and previously committed amounts still worked. Checked English and all 12 translations at 320×568 and 568×320. A separate 123-credit example in both browsers and all languages fit at four sizes without breaking words.

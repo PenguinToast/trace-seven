@@ -56,6 +56,7 @@ export type BoardChange = {
   strength?: StrengthChange
   subroutines?: SubroutineChange
   suppression?: 'off' | 'on'
+  clickCost?: number
   clicks?: ClickMotion
   memory?: MemoryMotion
   handLimit?: HandLimitMotion
@@ -710,30 +711,35 @@ export function boardChanges(previous: View, current: View): BoardChange[] {
       side, target, ...(message && { ...labeled(message), standalone: target + ' balance' }),
     })
     const clicks = clickFeedback(previous, current, side, nextTurn)
-    if (clicks?.label) {
-      const facts = current.boardReceipts?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
-        r.side === side && r.at > (previous.logCount ?? 0) ? [r] : []) ?? []
-      for (const event of events) if ((event.kind === 'play' || event.kind === 'purge') && event.side === side && event.clickCost)
-        facts.push({ kind: 'clickCost', side, at: event.at, amount: -event.clickCost })
-      facts.sort((a, b) => a.at - b.at)
-      if (clicks.clicks && facts.length && facts.reduce((sum, r) => sum + r.amount, 0) === clicks.clicks.to - clicks.clicks.from) {
-        // A Double and an ability it triggers can both change the click
-        // balance. Preserve each caption even with just one path on the mat.
-        if (facts.length === 1) {
-          clicks.logAt = facts[0].at
-          if (facts[0].kind === 'clicks') clicks.captioned = true
-        } else clicks.parts = facts.map(f => ({
-          side, target: 'clicks', ...labeled(clickAmount(f.amount)), logAt: f.at, captioned: f.kind === 'clicks',
-        }))
-      } else if (nextTurn && !clicks.clicks) {
-        const lines = current.logMessages ?? []
-        const turn = lines.findLastIndex(l => l.turn === current.turn && l.side === side)
-        const at = (current.logCount ?? 0) - lines.length + turn + 1
-        if (turn >= 0 && previous.logCount !== undefined && at > previous.logCount) clicks.logAt = at
-        else clicks.standalone = 'click refresh'
-      } else clicks.standalone = 'click balance'
-    }
+    const facts = current.boardReceipts?.flatMap(r => (r.kind === 'clicks' || r.kind === 'clickCost') &&
+      r.side === side && r.at > (previous.logCount ?? 0) ? [r] : []) ?? []
+    for (const event of events) if ((event.kind === 'play' || event.kind === 'purge') && event.side === side && event.clickCost)
+      facts.push({ kind: 'clickCost', side, at: event.at, amount: -event.clickCost })
+    // The mat shows the balance. Each action owns its price even when a
+    // refund cancels it out or a choice delayed the public caption.
     if (clicks) changes.push(clicks)
+    if (nextTurn && clicks?.label && !clicks.clicks) {
+      const lines = current.logMessages ?? []
+      const turn = lines.findLastIndex(l => l.turn === current.turn && l.side === side)
+      const at = (current.logCount ?? 0) - lines.length + turn + 1
+      if (turn >= 0 && previous.logCount !== undefined && at > previous.logCount) clicks.logAt = at
+      else clicks.standalone = 'click refresh'
+    }
+    if (facts.length) {
+      const parts: BoardChange[] = facts.sort((a, b) => a.at - b.at).map(f => {
+        const amount = clickAmount(f.amount)
+        return { side, target: 'clicks', ...(clicks?.label && labeled(amount)), logAt: f.at,
+          captioned: true, ...(f.kind === 'clickCost' && { clickCost: -f.amount }) }
+      })
+      if (clicks?.clicks) clicks.parts = parts
+      else changes.push(...parts)
+    } else if (clicks?.clicks && clicks.label) {
+      // A paid action can pause before announcing its price. Keep the
+      // immediate balance on the mat without adding a second log charge.
+      if (current.receipts && current.phase === 'choice' && clicks.clicks.to < clicks.clicks.from)
+        clicks.captioned = true
+      else clicks.standalone = 'click balance'
+    }
     // Card searches and older recordings can change counts without a receipt.
     // Report the net changes without guessing the card or its origin.
     const hand = after.hand.length - before.hand.length
