@@ -2,6 +2,7 @@ import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import { gripChance, type Opponent } from '../opponent.ts'
+import { breakPool } from '../breakDiscounts.ts'
 import type { Context } from '../context.ts'
 import { classes, iceEffects, supports } from '../encounters.ts'
 import { afterRunIncome, contestBank, publicRunCredits } from '../runEconomy.ts'
@@ -69,6 +70,22 @@ function opensContest(x: Context, s: Server, f: Face, guard: Defense, budget: nu
 export function winningContest(x: Context, s: Server, f: Face, guard: Defense, budget: number) {
   if (payableContest(x, s, f, guard)) return true
   const { opponent, v: { runner, corp } } = x
+  // Audrey can spend newly drawn cards for strength. Share the grip
+  // and virus counters across all layers, without guessing card titles.
+  if (x.v.active === 'corp' && !x.v.run && runner.deck && opponent?.list?.audrey_v2 &&
+      x.breakers.some(t => t.id === 'audrey_v2' && t.counters?.virus)) {
+    const extra = x.v.rig.reduce((n, t) =>
+      n + (t.suppressed || t.facedown ? 0 : cardHints[t.id!]?.extraBasicDraw ?? 0), 0)
+    const spare = 3 - (cardHints[f.id!]?.stealCost?.clicks ?? 0)
+    for (let clicks = 1; clicks <= spare; clicks++) {
+      const drawn = Math.min(runner.deck, clicks + extra)
+      const pool = breakPool(x, runner.hand.length + drawn)
+      const route = serverDefense(x, s, budget, undefined, pool)
+      if (pool.grip < drawn && !route.clickBreak?.required && payableContest(x, s, f, route, clicks))
+        return true
+      if (drawn === runner.deck) break
+    }
+  }
   // On the last encounter a lost breaker can't strand the Runner at
   // another ice. They can accept survivable damage to win immediately.
   const inner = s.ice[0]
@@ -130,7 +147,7 @@ export function afterArchives(x: Context, site: Server, removed?: Face) {
 
 // Only one event can start the run. Discount the cost by the chance
 // of a rebate in an unknown grip, never by every copy on the list.
-function runRebate(x: Context, opponent: NonNullable<Opponent>, s: Server, toll: number, price: number) {
+export function runRebate(x: Context, opponent: NonNullable<Opponent>, s: Server, toll: number, price: number) {
   const { runner } = x.v
   let copies = 0, savings = 0
   for (const id in opponent.list) {

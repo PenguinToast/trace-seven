@@ -1,7 +1,7 @@
 import { goal } from '../story/setup.ts'
 import type { Action, Face } from '../types.ts'
 import type { Context } from './context.ts'
-import { protectCentral } from './corp/tempo.ts'
+import { bankScore, protectCentral } from './corp/tempo.ts'
 import { corpPolicy } from './corp/actions.ts'
 import { prepareAsset } from './corp/rezAssets.ts'
 import { prepareUpgrade } from './corp/rezUpgrades.ts'
@@ -111,7 +111,7 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number): (
   }
   if (best && roll !== undefined && options && options.length > 1) best = varyPlay(x, best, options, roll)
   if (best && x.v.side === 'corp') {
-    const guarded = protectCentral(x, best, scorePlay)
+    const guarded = protectCentral(x, options ? bankScore(x, best, options) : best, scorePlay)
     const next = options && guarded === best ? drawFirst(x, best, options) : guarded
     const prepared = prepareUpgrade(x, prepareAsset(x, next))
     if (prepared !== best) scores?.set(prepared.action.key, prepared.score)

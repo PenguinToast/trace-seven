@@ -82,6 +82,57 @@ test('Save a charged bypass against cheap ice, spend it when a break is unafford
   assert.equal(counters(0), 0)
 })
 
+test('Use a marked break on Biawak to keep Revolver available for the next scoring attempt', () => {
+  const g = fixture()
+  rez(g, 'biawak')
+  const marked = put(g, 'boomerang')
+  const killer = put(g, 'revolver')
+  killer.counters.power = 2
+  const first = add(g, 'send_a_message')
+  const choose = pilot(g, { biawak: 1, send_a_message: 2, ballista: 1 })
+  play(g.makeRun('hq'), choose)
+  assert.ok(g.runner.scored.includes(first))
+  assert.notEqual(marked.zone, 'installed')
+  assert.equal(killer.zone, 'installed')
+  assert.equal(killer.counters.power, 1)
+
+  const second = put(g, 'send_a_message', 'new')
+  rez(g, 'ballista', second.server!)
+  assert.throws(() => play(g.makeRun(second.server!), choose), () => g.winner === 'runner')
+  assert.ok(g.runner.scored.includes(second))
+})
+
+test('Prefer the reusable breaker when an automatic break costs the same credits plus counters', () => {
+  const g = fixture()
+  rez(g, 'f2p')
+  const killer = put(g, 'revolver')
+  put(g, 'carmen')
+  const first = add(g, 'send_a_message')
+  play(g.makeRun('hq'), pilot(g, { f2p: 1, send_a_message: 1 }))
+  assert.ok(g.runner.scored.includes(first))
+  assert.equal(killer.counters.power, 6)
+})
+
+test('Save the steal fee when Syailendra can only advance ice, but protect against a hidden agenda', () => {
+  function attack(remote: boolean) {
+    const g = fixture()
+    g.runner.extraPoints = g.goal - 2
+    g.check()
+    const ice = rez(g, 'syailendra')
+    put(g, 'shibboleth')
+    put(g, 'boomerang')
+    if (remote) put(g, 'send_a_message', 'new')
+    else add(g, 'bellona')
+    g.runner.credits = 5
+    const choose = pilot(g, { syailendra: 1, bellona: 1, send_a_message: 1 })
+    if (remote) play(g.makeRun('hq'), choose)
+    else assert.throws(() => play(g.makeRun('hq'), choose), () => g.winner === 'runner')
+    return ice.counters.advancement ?? 0
+  }
+  assert.equal(attack(false), 1)
+  assert.equal(attack(true), 0)
+})
+
 test('Plan a winning run and save Malandragem for the inner ice that has no matching breaker', () => {
   const g = fixture()
   g.runner.extraPoints = g.goal - 3

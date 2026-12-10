@@ -1,5 +1,5 @@
 // From game/: BASELINE=/path/to/old/game/ai.ts ./with-bun bun bench/endgames.ts split-public/0/2190
-// Use TRACE=1 for decisions, or --exhausted / --fresh / --holdout for a batch.
+// Use TRACE=1 for decisions, or --exhausted / --fresh / --holdout / --contests for a batch.
 import { resolve } from 'node:path'
 import { decide, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
@@ -27,12 +27,30 @@ function compare(seed: string, exhaustedOnly = false) {
     if (process.env.TRACE) console.error(seed, c.identity, r.identity,
       'Corp', corp === old ? 'baseline' : 'current', 'Runner', runner === old ? 'baseline' : 'current')
     let firstScore = 0, surplusCredits = 0
+    // Track the actual copy. Installation changes its public handle.
+    let scored = -1, stolen = -1
+    const afterScore = { installs: 0, scores: 0 }, afterSteal = { installs: 0, scores: 0 }
+    let follow: { card: { uid: string }; by: number; count: typeof afterScore } | undefined
     for (let k = 0; !game.winner && k <= 4000; k++) {
       const side = game.actingSeat, v = game.project(side)
       const pilot = side === 'corp' ? corp : runner
       const list = side === 'corp' ? r.cards : c.cards
       const { action, reason } = pilot(v, 2, memory[side], list, true, policyRoll(seed, v))
-      if (side === 'corp' && action.kind === 'score') firstScore ||= game.turn
+      if (side === 'corp' && action.kind === 'score') {
+        firstScore ||= game.turn
+        if (follow && action.card === follow.card.uid && game.turn <= follow.by) follow.count.scores++
+        const f = v.servers.flatMap(s => s.root).find(t => t.uid === action.card)
+        if (f && !f.installedThisTurn) scored = game.turn
+      }
+      if (action.access === 'steal' && v.run?.server.startsWith('remote')) stolen = game.turn
+      if (side === 'corp' && action.kind === 'play' && action.server) {
+        const count = scored === game.turn ? afterScore : stolen === game.turn - 1 ? afterSteal : undefined
+        const card = count && game.corp.hand.find(t => t.uid === action.card && t.card.type === 'agenda')
+        if (count && card) {
+          count.installs++
+          follow = { card, by: game.turn + 1, count }
+        }
+      }
       if (side === 'corp' && action.kind === 'credit' && v.corp.credits >= 15 &&
           !v.servers.some(s => s.root.some(f => f.counters?.advancement))) surplusCredits++
       if (process.env.TRACE) console.error(game.turn, side, v.corp.deck, action.label, reason)
@@ -40,7 +58,7 @@ function compare(seed: string, exhaustedOnly = false) {
     }
     const end = game.project('corp')
     return { winner: game.winner, condition: game.winCondition ?? 'limit', turn: game.turn,
-      firstScore, surplusCredits, points: [end.corp.points, end.runner.points] }
+      firstScore, surplusCredits, points: [end.corp.points, end.runner.points], afterScore, afterSteal }
   }
   const prior = play(old, old)
   if (exhaustedOnly && prior.winner && prior.condition !== 'exhaustion') return
@@ -51,11 +69,12 @@ const query = process.argv[2]
 if (query === '--exhausted') {
   for (let i = 0; i < 2; i++) for (let j = 0; j < pairs.length; j += 3)
     compare(`split-public/${i}/${j}`, true)
-} else if (query === '--fresh' || query === '--holdout') {
+} else if (query === '--fresh' || query === '--holdout' || query === '--contests') {
   for (const [j, [c, r]] of pairs.entries()) {
     if ((c.format === 'starter') !== (r.format === 'starter')) continue
-    if (query === '--fresh') compare(`endgames/0/${j}`)
+    if (query === '--contests') compare(`contests/${process.argv[3] ?? 1}/${j}`)
+    else if (query === '--fresh') compare(`endgames/0/${j}`)
     else if (j % 3 === 0) compare(`holdout/0/${j}`)
   }
 } else if (query && /\/\d+$/.test(query)) compare(query)
-else throw Error('Supply a deal seed, --exhausted, --fresh or --holdout')
+else throw Error('Supply a deal seed, --exhausted, --fresh, --holdout or --contests')

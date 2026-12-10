@@ -8,6 +8,14 @@ type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; s
 export type BreakPool = { tools: Tool[]; grip: number; usedHost?: boolean }
 export type Spend = Record<string, number>
 
+// On the Corp's turn a spent counter can return before the next
+// attack. Add it once per inventory, never again between two runs.
+export function breakGrowth(x: Context, f: Face) {
+  const hint = cardHints[f.id!]
+  return x.opponent?.list && x.v.side === 'corp' && x.v.active === 'corp' &&
+    !x.v.run && hint?.discount?.counter === 'virus' ? hint.virus?.growth ?? 0 : 0
+}
+
 // One inventory per route. Keep copies separate so a host, mark or
 // one-shot applies only to the instance that can actually pay for it.
 export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool {
@@ -19,7 +27,7 @@ export function breakPool(x: Context, grip = x.v.runner.hand.length): BreakPool 
       ? x.v.choices?.find(c => c.source === f.uid)?.card ?? x.m.marks?.[f.uid]
       : host?.uid
     if (rule.target && !target) return
-    const uses = rule.counter ? Math.floor(counters(f, rule.counter) / (rule.cost ?? 1)) : 1
+    const uses = rule.counter ? Math.floor((counters(f, rule.counter) + breakGrowth(x, f)) / (rule.cost ?? 1)) : 1
     if (uses) tools.push({ uid: f.uid, rule, uses, target, strength: strength(f) })
   }
   visitRig(x.v, add)
