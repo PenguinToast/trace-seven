@@ -37,12 +37,12 @@ COPY --from=media /export/ /
 FROM dependencies AS source
 COPY --link --exclude=public --exclude=deploy --exclude=server --exclude=server.ts \
     --exclude=tests/recovery --exclude=tests/server game/ ./
+# The audit and the browser build's rules tests both play puzzles.
+COPY --link game/server/puzzleMoves.ts ./server/
 
 # These checks and the browser build can run in parallel. Editing a server
 # route does not invalidate the browser bundle or its in-process rules tests.
 FROM source AS checked
-# The audit plays puzzles through the same reply selector as the server.
-COPY --link game/server/puzzleMoves.ts ./server/
 RUN npm run audit:log
 COPY --link game/server.ts ./
 COPY --link game/server/ ./server/
