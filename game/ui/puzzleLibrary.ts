@@ -6,7 +6,6 @@ import { english } from '../engine/messages.ts'
 import { puzzleGoalMessage } from '../puzzles/messages.ts'
 import { puzzleDecks } from '../puzzles/setup.ts'
 import type { Puzzle } from '../puzzles/types.ts'
-import { nameKey, nameMatcher } from './cards/names.ts'
 import { normalize } from '../searchText.ts'
 import type { Language } from './i18n/translator.ts'
 
@@ -70,13 +69,6 @@ export function puzzleProgress(games: Brief[], day: number) {
 
 type PuzzleLanguage = Pick<Language, 'card' | 't' | 'translate'>
 const original: PuzzleLanguage = { t: formatMessage, card: c => c, translate: english }
-// Puzzle goals also appear outside the table, where card names are plain text.
-export function puzzleGoal(p: Puzzle, { t, card, translate }: PuzzleLanguage) {
-  if (!p.goal) return translate(puzzleGoalMessage(p))
-  const { corp, runner } = puzzleDecks(p)
-  const names = new Map(Object.keys({ ...corp.cards, ...runner.cards }).map(id => [nameKey(cards[id].title), cards[id]]))
-  return nameMatcher(names)(t(p.goal)).map(({ ref, text }) => ref ? card(ref).title : text).join('')
-}
 
 const indexes = new WeakMap<PuzzleLanguage, Map<Puzzle, string>>()
 function searchable(p: Puzzle, language: PuzzleLanguage) {
@@ -89,7 +81,8 @@ function searchable(p: Puzzle, language: PuzzleLanguage) {
       const local = language.card(cards[id])
       return [cards[id].title, local.title, local.alias]
     })
-    titles.set(p, normalize([p.title, english(puzzleGoalMessage(p)), language.t(p.title), puzzleGoal(p, language), ...names].join(' ')))
+    const goal = puzzleGoalMessage(p)
+    titles.set(p, normalize([p.title, english(goal), language.t(p.title), language.translate(goal), ...names].join(' ')))
   }
   return titles.get(p)!
 }

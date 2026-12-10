@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decisionLabel } from '../../decisionLabels.ts'
-import { puzzleFormatVersion, type PublishedPuzzle, type Puzzle } from '../../puzzles/types.ts'
+import type { PublishedPuzzle, Puzzle } from '../../puzzles/types.ts'
 import { getPuzzle, importPuzzles, listPuzzles } from '../../server/puzzleCatalog.ts'
 import { localServer, session } from './testServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
@@ -154,39 +154,26 @@ test('An imported position is playable without a build, retains its ID, and roun
   const { db, peer, restart } = await localServer(t)
   let player = await peer('a')
   const base = (await getPuzzle(db, 'pocket-change'))!
-  const { goal, intel, ...setup } = base
   const p: PublishedPuzzle = {
-    ...setup, id: 'alternate-line', title: 'Alternate line',
+    ...base, id: 'alternate-line', title: 'Alternate line',
     intel: [{ zone: 'rd', start: 2, count: 1 }, { zone: 'grip', show: 'count' }, 'One card is known.'],
   }
-  const old = { ...setup, id: 'legacy-line', goal: 'Score Project Ingatan.', intel: 'You have three clicks.' }
-  const oldFile = { ...old, solution: ['A retired written step.'] }
-  assert.equal(await importPuzzles(db, [p, oldFile]), 2)
-  const stored = async (id: string) => (await db.query('SELECT definition FROM puzzle_catalog WHERE id=$1', [id])).rows[0].definition
-  assert.deepEqual(await stored(old.id), old)
-  // Simulate records published before written steps were retired. A release
-  // can refresh its own entries, but must never rewrite an imported original.
-  for (const prior of [oldFile, { ...base, solution: oldFile.solution }])
-    await db.query('UPDATE puzzle_catalog SET definition=$2 WHERE id=$1', [prior.id, JSON.stringify(prior)])
-  assert.deepEqual(await getPuzzle(db, old.id), old)
-  assert.equal(await importPuzzles(db, [p, oldFile]), 0)
-  assert.equal(await importPuzzles(db, [old]), 0)
+  // Editor metadata can appear on the position or on individual facts.
+  // Ignore it for publication, reimport and the public catalog.
+  const newer = {
+    ...p, draft: { notes: ['private'] },
+    corp: { ...p.corp, label: 'Seat 1' }, target: { ...p.target, label: 'Finish' },
+    intel: p.intel!.map(f => typeof f === 'string' ? f : { ...f, label: 'Clue' }),
+  }
+  assert.equal(await importPuzzles(db, [newer]), 1)
+  assert.equal(newer.corp.label, 'Seat 1')
+  assert.deepEqual(await getPuzzle(db, p.id), p)
+  assert.equal(await importPuzzles(db, [p]), 0)
+  assert.equal(await importPuzzles(db, [{ ...newer, draft: null }]), 0)
   assert.deepEqual((await listPuzzles(db)).find(v => v.id === p.id), p)
   const { moves, ...visible } = p
-  const listing: Puzzle[] = await player.send('puzzles', { formatVersion: puzzleFormatVersion })
+  const listing: Puzzle[] = await player.send('puzzles')
   assert.deepEqual(listing.find(v => v.id === p.id), visible)
-  const previous: Puzzle[] = await player.send('puzzles', { formatVersion: 2 })
-  assert.deepEqual(previous.find(v => v.id === p.id), { ...visible, solution: [p.insight] })
-  const legacy: (Puzzle & { solution: string[] })[] = await player.send('puzzles')
-  const fallback = legacy.find(v => v.id === p.id)!
-  assert.deepEqual(fallback.solution, [p.insight])
-  assert.match(fallback.goal!, /Project Ingatan/)
-  assert.equal(typeof fallback.intel, 'string')
-  assert.match(fallback.intel as string, /Whitespace/)
-  assert.doesNotMatch(fallback.intel as string, /Palisade|Tithe|Carmen/)
-  const { moves: oldMoves, ...oldVisible } = old
-  assert.deepEqual(listing.find(v => v.id === old.id), oldVisible)
-  assert.deepEqual(legacy.find(v => v.id === old.id), { ...oldVisible, solution: [old.insight] })
   const match = await player.send('solo', { puzzle: p.id })
   const game = session(match)
   await game.move(player, 'credit')
@@ -195,14 +182,14 @@ test('An imported position is playable without a build, retains its ID, and roun
   await assert.rejects(importPuzzles(db, [next, { ...p, clicks: p.clicks + 1 }]), /different puzzle/)
   await assert.rejects(importPuzzles(db, [next, { ...p, moves: moves.slice(0, -1) }]), /Incomplete solution/)
   await assert.rejects(importPuzzles(db, [{ ...next, rig: ['project_ingatan'] }]), /rig card/)
+  await assert.rejects(importPuzzles(db, [{ ...newer, target: { kind: 'unknown' } }]), /target kind/)
   for (const selector of [
+    { zone: 'hq', side: 'runner', resource: 'credits' },
     { zone: 'rd', start: 3, count: 2 }, { zone: 'root', server: 'remote1' },
     { zone: 'hq', counter: 'power' }, { zone: 'rd', show: 'card' }, { side: 'runner', resource: 'mark' },
   ]) await assert.rejects(importPuzzles(db, [{ ...next, intel: [selector] }]), /intel/)
   assert.equal(await getPuzzle(db, next.id), undefined)
   await restart()
-  assert.deepEqual(await stored(old.id), oldFile)
-  assert.deepEqual(await stored(base.id), base)
   player = await peer('a')
   assert.equal(await player.send('solo', { puzzle: p.id }), match)
   assert.deepEqual((await game.watch(player)).view, after.view)

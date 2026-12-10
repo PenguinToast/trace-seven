@@ -9,8 +9,9 @@ if (!['check', 'export', 'import'].includes(command) || extra.length || (command
   throw Error('Usage: puzzleTool.ts check [file.json] | export [id] | import file.json')
 
 const read = (file: string): unknown => JSON.parse(readFileSync(file, 'utf8'))
+const ignored = new Set<string>()
 if (command === 'check') {
-  const checked = checkPuzzles(arg ? read(arg) : puzzles)
+  const checked = checkPuzzles(arg ? read(arg) : puzzles, ignored)
   console.log('Verified ' + checked.length + ' puzzles.')
 } else {
   const connectionString = process.env.DATABASE_URL
@@ -23,9 +24,10 @@ if (command === 'check') {
       if (arg && !entries[0]) throw Error('Unknown puzzle ' + arg)
       console.log(JSON.stringify(entries, null, 2))
     } else {
-      console.log('Published ' + await importPuzzles(db, read(arg)) + ' new puzzles.')
+      console.log('Published ' + await importPuzzles(db, read(arg), ignored) + ' new puzzles.')
     }
   } finally {
     await db.end()
   }
 }
+if (ignored.size) console.warn('Ignored unknown puzzle fields', [...ignored].sort())

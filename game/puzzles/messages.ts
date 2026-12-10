@@ -9,7 +9,6 @@ const site = (id: string) => serverName(serverLabel(id))
 const copies = (card: Message, n: number) => n > 1 ? joinMessages([msg('{0}', n), card], ' × ') : card
 
 export function puzzleGoalMessage(p: Puzzle): Message {
-  if (p.goal) return msg(p.goal)
   const target = p.target
   switch (target.kind) {
     case 'points': return msg('Win on agenda points.')
@@ -66,9 +65,9 @@ const typeNames = {
   ice: 'Ice', agenda: 'Agenda', asset: 'Asset', operation: 'Operation', upgrade: 'Upgrade',
 } as const
 
-type IntelRow = { label?: Message; value: Message }
+type IntelRow = string | { label: Message; value: Message }
 function intelRow(f: IntelFact): IntelRow {
-  if (f.kind === 'note') return { value: msg(f.text) }
+  if (f.kind === 'note') return f.text
   if (f.kind === 'mark') return { label: msg('Marked server'), value: site(f.server) }
   if (f.kind === 'resource') return {
     label: msg(f.side === 'corp' ? 'Corp' : 'Runner'),
@@ -103,7 +102,3 @@ function intelRow(f: IntelFact): IntelRow {
 }
 
 export const puzzleIntelRows = (p: Puzzle) => puzzleIntelFacts(p).map(intelRow)
-
-// Flat messages are also readable by clients predating structured intel.
-export const puzzleIntelMessages = (p: Puzzle) => puzzleIntelRows(p).map(({ label, value }) =>
-  label ? joinMessages([label, value], ' — ') : value)
