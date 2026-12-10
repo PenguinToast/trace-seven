@@ -3,7 +3,7 @@ import test from 'node:test'
 import { decide } from '../../ai.ts'
 import { registry } from '../../registry.ts'
 import type { Flow } from '../../engine/api.ts'
-import { add, fixture, put, run } from '../rulings/rigCases.ts'
+import { add, fixture, put, rez, run } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
 
 // Resolve the card up to its real payment prompt. Keep the grip hidden
@@ -95,6 +95,21 @@ test('Nonequivalent Exchange keeps its first payout when the second funds a comp
   assert.equal(share(4, false), false)
   assert.equal(share(4, true), true)
   assert.equal(share(6, false), true)
+})
+
+test('Decline shared income that lets the Runner draw, install a fracter and steal', () => {
+  function share(credits: number) {
+    const g = fixture()
+    g.active = 'corp'
+    const ice = rez(g, 'palisade', 'new')
+    put(g, 'project_ingatan', ice.server)
+    g.runner.credits = credits
+    add(g, 'marjanah', 'deck')
+    const op = add(g, 'nonequivalent_exchange')
+    return accepts(g, registry[op.id].play!(g, op), { marjanah: 1, sure_gamble: 8 })
+  }
+  assert.equal(share(3), false)
+  assert.equal(share(10), true)
 })
 
 test('Hard counts the full HQ payment before using a tag to trash a resource', () => {

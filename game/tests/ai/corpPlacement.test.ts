@@ -6,7 +6,51 @@ import { installIce } from '../../ai/corp/icePlacement.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { skip } from '../../ai/shared.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
-import { hardPilot } from './pilot.ts'
+import { decisionView, hardPilot } from './pilot.ts'
+
+test('Cover HQ on a scoring turn only if the ice can deny steals and both servers are funded', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 1
+  g.runner.credits = 16
+  const room = put(g, 'palisade', 'new').server
+  const agenda = put(g, 'offworld_office', room)
+  add(g, 'project_ingatan')
+  add(g, 'palisade')
+  add(g, 'hedge_fund')
+  function choose(credits: number) {
+    g.corp.credits = credits
+    const v = decisionView(g, { side: 'corp', phase: 'action', options: [...g['basics']('corp')] })
+    return decide(v, 'hard', {}, { gauss: 1 }).action
+  }
+  // Offworld needs one advance now to finish with three clicks tomorrow.
+  assert.equal(choose(6).kind, 'advance')
+  agenda.counters.advancement = 1
+  assert.equal(choose(5).id, 'hedge_fund')
+  assert.equal(choose(6).server, 'hq')
+  put(g, 'gauss')
+  assert.equal(choose(6).id, 'hedge_fund')
+})
+
+test('Conduit makes guarding R&D worth a spare click on the agenda install turn', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 1
+  g.corp.credits = 8
+  put(g, 'project_ingatan', put(g, 'palisade', 'new').server)
+  add(g, 'palisade')
+  add(g, 'hedge_fund')
+  add(g, 'offworld_office', 'deck')
+  add(g, 'offworld_office', 'deck')
+  function choose() {
+    const v = decisionView(g, { side: 'corp', phase: 'action', options: [...g['basics']('corp')] })
+    v.decklist = { palisade: 2, hedge_fund: 9, offworld_office: 2, project_ingatan: 1 }
+    return decide(v, 'hard', {}, { gauss: 1, conduit: 1 }).action
+  }
+  assert.equal(choose().id, 'hedge_fund')
+  put(g, 'conduit')
+  assert.equal(choose().server, 'rd')
+})
 
 test('A spare layer can move the last winning steal from HQ to a funded scoring remote', () => {
   const g = fixture()
@@ -32,6 +76,29 @@ test('A spare layer can move the last winning steal from HQ to a funded scoring 
   play(g.install(layer, site, Infinity))
   g.corp.clicks = 1
   assert.equal(choose(11, 0).id, 'project_ingatan')
+})
+
+test('Use the first click to reinforce HQ when Gauss can afford one Pharos but not two', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 3
+  rez(g, 'pharos', 'hq')
+  put(g, 'gauss')
+  g.corp.credits = 10
+  g.runner.extraPoints = g.goal - 2
+  add(g, 'pharos')
+  add(g, 'offworld_office')
+  add(g, 'offworld_office')
+  add(g, 'end_of_the_line')
+  g.check()
+  function choose(credits: number) {
+    g.runner.credits = credits
+    const v = decisionView(g, { side: 'corp', phase: 'action', options: [...g['basics']('corp')] })
+    return decide(v, 'hard', {}, { gauss: 1, sure_gamble: 1 }).action
+  }
+  assert.equal(choose(3).server, 'hq')
+  // A rich Runner can still steal from the thinner HQ.
+  assert.equal(choose(20).server, 'new')
 })
 
 test('A funded scoring window can beat guarding the agendas together in HQ', () => {

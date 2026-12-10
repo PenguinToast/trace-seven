@@ -5,6 +5,7 @@ import { iceFee } from '../encounters.ts'
 import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, serverDefense, trap } from './defense.ts'
 import { agendaRisk, alternateAccesses } from './agendaRisk.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
+import { withIce } from './hqCover.ts'
 import { afterArchives } from './contest.ts'
 import { protectMission } from './mission.ts'
 import { agendaRoom, bonusAdvance, fortress, incomeOnAdvance } from './scoring.ts'
@@ -105,22 +106,13 @@ function centralPriority(x: Context, s: Server, site: Placement, redTeam: boolea
   return score
 }
 
-// Paying for a layer can strand ice elsewhere. Move the copy out of
-// HQ and onto the table so both central counts stay accurate.
-function withIce(x: Context, s: Server, f: Face) {
-  const { v } = x, c = v.corp
-  const covered = { ...s, ice: s.ice.concat(f) }
-  const corp = { ...c, clicks: c.clicks - 1, hand: c.hand.filter(t => t !== f), credits: c.credits - s.ice.length }
-  const servers = v.servers.filter(t => t.id !== s.id).concat(covered)
-  return { covered, next: { ...x, v: { ...v, servers, corp } } }
-}
-
 function closeCentral(x: Context, s: Server, f: Face) {
   const before = centralDanger(x)
   if (before < 0.25) return
   const relief = before - centralDanger(withIce(x, s, f).next)
   if (relief >= 0.15)
-    return plan(12 + relief * 4, 'Cut the risk of a winning steal across the Runner’s next turn.')
+    return plan(x.v.corp.clicks === 1 ? 12 + relief * 4 : 9 + relief,
+      'Cut the risk of a winning steal across the Runner’s next turn.')
 }
 
 export function installIce(x: Context, s: Server, f: Face, occupied: boolean): Plan {
@@ -128,7 +120,8 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   const c = v.corp
   const budget = c.credits + c.clicks - 1
   const agendas = c.hand.filter(isAgenda)
-  const deployed = x.roots.some(isAgenda)
+  const scoringRoom = v.servers.find(room => room.root.some(isAgenda))
+  const deployed = !!scoringRoom
   const attrition = hard && !!x.m.corpStyle?.attrition
   const id = f.id!
   if (c.credits < s.ice.length) return skip
@@ -161,6 +154,20 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
         return plan(10 + 2 * risk.win + Math.min(8, after.tax) * 0.15,
           'Protect the route the Runner can use to breach R&D.')
     }
+  }
+  if (x.opponent?.list && scoringRoom && (s.id === 'hq' || s.id === 'rd') && v.phase === 'action') {
+    // Reserve the scoring remote's rez costs. Compare whole turns before
+    // and after paying for the new layer and taking its card out of HQ.
+    const cash = budget - serverDefense(x, scoringRoom, Infinity).paid
+    if (cost + s.ice.length > cash) return skip
+    const state = cash === c.credits ? x : { ...x, v: { ...v, corp: { ...c, credits: cash } } }
+    const before = centralExposure(state, s.id)
+    if (!before.hit) return skip
+    const after = centralExposure(withIce(state, s, f).next, s.id)
+    const relief = before.hit - after.hit + 2 * (before.win - after.win)
+    if (relief < 0.1) return skip
+    // Keep a required advance ahead of any optional layer.
+    return plan(Math.min(10.5, 5 + 9 * relief), 'Lower the risk of a central steal while keeping the scoring remote funded.')
   }
   if (s.id === 'archives') {
     if (x.opponent?.list && v.phase === 'action' && has(v.rig, 'baker') && cost + s.ice.length <= budget) {
@@ -316,6 +323,13 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   if (after?.stop && !s.ice.length && c.hand.some(t => t !== f && spec(t).type === 'ice'))
     score -= gripAnswerRisk(x, f, s)
   score -= s.ice.length * 0.95 + (duplicate ? 1.3 : 0) + cost * 0.065
+  // Even a costly HQ can give up the game. Consider another layer
+  // before spending the ice elsewhere, below a funded scoring window.
+  if (s.id === 'hq' && x.opponent?.list && v.phase === 'action' && !deployed &&
+      c.clicks > 1 && agendas.length && score < 10) {
+    const urgent = closeCentral(x, s, f)
+    if (urgent && urgent.score > score) return urgent
+  }
   // Use a spare click to protect a payable R&D breach. Price the
   // whole route after installation and keep enough to defend HQ too.
   if (s.id === 'rd' && !deployed && risk?.hit && (risk.win || x.strategy.multiRD) &&

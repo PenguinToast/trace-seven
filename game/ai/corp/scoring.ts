@@ -2,12 +2,15 @@ import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
+import { iceEffects } from '../encounters.ts'
+import { encounterBudget, paySteal, stealFee } from '../runner/targets.ts'
 import { counters, firstAgendaDamage, has, isAgenda, left, plan, type Plan, printedScoreDamage, remote, skip, spec, stealValue } from '../shared.ts'
+import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { blocksByClicks, scoringDefense, serverDefense, rezPrice } from './defense.ts'
 import { centralDanger } from './centralAccess.ts'
 import { centralRace, forceContest, installDanger, winningContest } from './contest.ts'
 import { followUp } from './followUp.ts'
-import { extraAdvance } from './mirrormorph.ts'
+import { buyClicks, extraAdvance } from './mirrormorph.ts'
 import { unsafeArcology } from './drawCount.ts'
 import { archivePrize } from './regenesis.ts'
 import { immediateIncome } from './turnAssets.ts'
@@ -21,7 +24,7 @@ export const bonusAdvance = (x: Context) => x.v.corp.hand.filter((f) => f.id ===
 // Search short scoring lines. A tool either places counters, gives extra
 // clicks, or does both. Only known cards and current credits enter the
 // calculation; an unknown draw never completes a line.
-type Tool = { uid: string; clicks: number; cost: number; amount: number }
+type Tool = { uid: string; clicks: number; cost: number; amount: number; more?: string[] }
 export const protectedRemotes = (x: Context) =>
   x.v.servers.filter((s) => remote(s) && s.root.length && s.ice.length).length
 const onBoard = (x: Context) => x.v.servers.reduce((sum, s) => sum + s.root.length + s.ice.length, 0)
@@ -82,6 +85,12 @@ export function findScoringLine(x: Context, s: Server, f: Face, install: boolean
       if (nano && bank >= cost + fee && (!best || cost < best.cost))
         best = { ...t, uid: nano.uid, clicks: t.clicks - 1, cost }
     }
+  }
+  if (x.opponent?.list && clicks >= 1 && needed - clicks >= 2 &&
+      (c.hand.some(t => t.id === 'nanomanagement') || x.roots.some(t => t.id === 'bass_ch1r180g4'))) {
+    const extra = buyClicks(x, needed - clicks, install, install ? s.root : undefined)
+    if (extra && (!best || extra.cost < best.cost) && bank >= extra.cost + Math.max(1, needed - refund))
+      best = { ...extra, clicks: -1 - extra.more.length, amount: 0 }
   }
   return best
 }
@@ -225,11 +234,38 @@ function optionalCost(a: Action, location: Server, agenda: Face, f?: Face) {
   }
 }
 
+// The last ordinary run no longer competes with a later run on the
+// scoring remote. Release its ice reserve for a central stop, or on an
+// earlier click when a breach would give the Runner the winning points.
+function centralStop(x: Context, ice: Face) {
+  const { v } = x, { run, runner, corp } = v
+  const source = v.runSource?.id ?? ''
+  if (run?.ice !== ice.uid || source === 'baker' || source === 'maintenance_access' ||
+      cardHints[source]?.alternateAccess || cardHints[source]?.skipsCentralAccess) return
+  const site = x.server(run.server)
+  if (!site || remote(site) || !iceEffects(ice, site).some(e => e?.end)) return
+  const bank = encounterBudget(v)
+  const income = source === 'transfer_of_wealth' ? 2 * Math.min(corp.credits, 3) : 0
+  const budget = { credits: bank + income, clicks: runner.clicks, hand: runner.hand.length, runCredits: 0, afterRun: 0 }
+  const fee = stealFee(x)
+  const risk = agendaRisk(v, site, centralAccesses(v, site), undefined, id => !!paySteal(x, budget, id, fee), x.rd)
+  if (!risk?.hit || (runner.clicks && risk.win < 1)) return
+  const guard = scoringDefense(x, { ...site, root: [], ice: [ice] }, corp.credits)
+  if (guard.stop || guard.toll > bank ||
+      (guard.clickBreak?.required && runner.clicks < guard.clickBreak.clicks)) return risk
+}
+
 export function prioritizeScore(x: Context, position: ScoringPosition, a: Action, f?: Face): Plan | undefined {
   const { installed, location, line, fullBudget } = position
   if (!installed || !location) return
   const { corp: c, runner: r } = x.v
   const money = c.credits
+  // Mirrormorph's bonus action can't repeat the click source. Advance
+  // first so the remaining unrestricted clicks can use the next copy.
+  if (line && a.kind === 'advance' && f === installed && x.m.mirrorActions?.length === 3 &&
+      x.opponent?.list && line.clicks < 0 && !line.amount &&
+      !x.v.actions.some(t => t.card === line.uid && ['play', 'ability', 'rez'].includes(t.kind)))
+    return plan(29, 'Advance with the extra action and use the next accelerator to finish the score.')
   if (line?.uid && a.card === line.uid && (f?.id === 'slash_and_burn_agriculture' ? a.kind === 'expend' :
       ['play', 'ability', 'rez'].includes(a.kind))) {
     // Keep the scoring remote and other assets intact during setup.
@@ -253,7 +289,9 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   if (a.kind === 'rez' && x.v.window === 'approach-server' && x.v.run?.server === location.id) return
   const cost = optionalCost(a, location, installed, f) -
     (a.kind === 'rez' && f ? immediateIncome(x, f) : 0)
-  if (cost > 0 && money - cost < fullBudget) return skip
+  const short = cost > 0 && money - cost < fullBudget
+  const stop = short && x.opponent?.list && a.kind === 'rez' && f ? centralStop(x, f) : undefined
+  if (short && !stop) return skip
   if (x.opponent?.list && a.kind === 'rez' && cost > 0) {
     let start = x
     if (x.v.active === 'runner' && x.v.phase === 'approach-ice') {
@@ -265,7 +303,7 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
       const wins = c.points + scoringPoints(x, installed) >= c.goal
       if (!wins && r.clicks && c.deck > 2 * (c.goal - c.points)) return
       if (!target || target.id === location.id || source === 'baker' ||
-          cardHints[source ?? '']?.alternateAccess || (x.strategy.breach(target)?.win ?? 1) >= 0.1) return
+          cardHints[source ?? '']?.alternateAccess || (stop?.win ?? x.strategy.breach(target)?.win ?? 1) >= 0.1) return
       start = { ...x, v: { ...x.v, active: 'corp', phase: 'start-window', corp: { ...c, clicks: 3 } } }
     } else if (x.v.active !== 'corp' || x.v.phase !== 'start-window') return
     // Compare both banks after pending income. Even an uniced agenda

@@ -733,6 +733,25 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Scoring under pressure': [
+    'Puntuar sota pressió', 'Unter Druck punkten', 'Puntuar bajo presión', 'Finaliser un projet sous pression',
+    'Riscuotere sotto pressione', '攻撃をしのぎながら得点', '압박 속에서 득점하기', 'Punktowanie pod presją',
+    'Pontuar sob pressão', 'Очки под давлением', '在压力下计分', '在壓力下計分',
+  ],
+  'In Hard Skirmish, the Corp plans how to defend HQ and R&D while scoring. After a steal, the Runner can use Hermes to send your next agenda back to HQ or clear the way for a run on your remote.': [
+    'A Escaramussa en mode Difícil, la Corp preveu com defensar la SC i R+D mentre puntua plans. Després de robar un pla, el Runner pot fer servir Hermes per tornar el teu pla següent a la SC o obrir-se pas fins al teu servidor remot.',
+    'Im Gefecht auf „Schwer“ plant der Konzern, wie er HQ und F&E verteidigt, während er mit Agenden punktet. Nach einem Diebstahl kann der Runner mit Hermes deine nächste Agenda ins HQ zurückschicken oder den Weg für einen Run auf dein ausgelagertes System freimachen.',
+    'En Escaramuza en Difícil, la Corp planea cómo defender la SC e I+D mientras puntúa planes. Tras robar un plan, el Runner puede usar Hermes para devolver tu siguiente plan a la SC o abrirse paso hasta tu servidor remoto.',
+    'En Escarmouche au niveau Difficile, la Corpo prévoit comment défendre le QG et R&D tout en finalisant ses projets. Après avoir volé un projet, le Runner peut utiliser Hermes pour renvoyer votre prochain projet au QG ou ouvrir la voie à un piratage de votre serveur distant.',
+    'In Schermaglia a livello Difficile, la Corp pianifica come difendere il QG e R&S mentre riscuote gli obiettivi. Dopo aver rubato un obiettivo, il Runner può usare Hermes per rimandare il tuo prossimo obiettivo nel QG o aprirsi la strada per un’incursione sul tuo server remoto.',
+    '対AI戦の上級では、コーポは計画書の得点を狙いながら、HQとR&Dの守り方も考えます。ランナーは計画書を盗んだ後、Hermesを使って、あなたが次に得点しようとする計画書をHQに戻したり、遠隔サーバーへのランの道を開いたりできます。',
+    'AI 대전의 어려움 난이도에서 기업은 아젠다로 득점하면서 HQ와 R&D를 어떻게 방어할지도 계획합니다. 러너는 아젠다를 훔친 뒤 Hermes를 사용해 플레이어가 다음에 득점하려던 아젠다를 HQ로 돌려보내거나 원격 서버에 런할 길을 열 수 있습니다.',
+    'W potyczce na trudnym poziomie Korpo planuje, jak bronić KG i DBR, gdy punktuje projekty. Po kradzieży projektu Runner może użyć konsoli Hermes, by odesłać twój następny projekt do KG lub utorować sobie drogę do włamu na twój serwer zdalny.',
+    'No Confronto em nível Difícil, a Corp planeja como defender o QG e P&D enquanto pontua agendas. Após roubar uma agenda, o Runner pode usar Hermes para devolver sua próxima agenda ao QG ou abrir caminho para um corre no seu servidor remoto.',
+    'В «Схватке» на сложном уровне Корп продумывает, как защищать HQ и R&D, пока засчитывает проекты. Украв проект, Бегущий может с помощью Hermes вернуть в HQ следующий проект, который вы намерены засчитать, или расчистить путь для забега на ваш удалённый сервер.',
+    '在人机对战的困难难度下，公司在争取为议案计分时，也会考虑如何防守总部和研发中心。潜袭者窃取议案后，可以用《Hermes》将你接下来打算计分的议案送回总部，或为潜袭你的远程服务器扫清障碍。',
+    '在人機對戰的困難難度下，公司在爭取為議案計分時，也會考慮如何防守總部和研發中心。潛襲者竊取議案後，可以用《Hermes》將你接下來打算計分的議案送回總部，或為潛襲你的遠端伺服器掃清障礙。',
+  ],
   'Saved match stats': [
     'Estadístiques desades', 'Gespeicherte Spielstatistik', 'Estadísticas guardadas', 'Statistiques conservées',
     'Statistiche salvate', '対戦データの保存', '대전 통계 저장', 'Zapisane statystyki partii',

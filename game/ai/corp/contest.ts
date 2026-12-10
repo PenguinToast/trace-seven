@@ -6,19 +6,27 @@ import { breakPool } from '../breakDiscounts.ts'
 import type { Context } from '../context.ts'
 import { classes, iceEffects, supports } from '../encounters.ts'
 import { afterRunIncome, contestBank, publicRunCredits } from '../runEconomy.ts'
-import { isAgenda, left, plan, spec, stealValue } from '../shared.ts'
+import { firstAgendaDamage, isAgenda, left, plan, spec, stealValue } from '../shared.ts'
 import { engineCards } from '../traits.ts'
 import { blocksByClicks, scoringDefense, serverDefense } from './defense.ts'
 import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
 import { programFits, programPrice } from '../runner/programs.ts'
-import { installedProgram, stealFee } from '../runner/targets.ts'
+import { afterSteal, installedProgram, stealDamage, stealFee } from '../runner/targets.ts'
 
 type Defense = ReturnType<typeof scoringDefense>
 
+// A winning steal ends play before the reactions. Otherwise allow for
+// the agenda, the Corp identity and charged first-steal damage.
+export function stealBuffer(x: Context, f: Face) {
+  if (x.v.runner.points + stealValue(f.id!) >= x.v.runner.goal) return 0
+  return stealDamage(x, f.id!) + afterSteal(x, 0, 0).damage +
+    x.roots.reduce((n, t) => n + (t.rezzed ? firstAgendaDamage(t, true) : 0), 0)
+}
+
 // Compare the two ways through a gate. Its deterrence in the ice
 // placement estimate is not a mandatory credit payment.
-function payableContest(x: Context, s: Server, f: Face, guard: Defense, clicks = 0, fee = 0, gain = 0) {
+function payableContest(x: Context, s: Server, f: Face, guard: Defense, clicks = 0, fee = 0, gain = 0, drawn = 0) {
   if (guard.stop) return false
   const cost = cardHints[f.id!]?.stealCost
   if (cost?.trashProgram && !installedProgram(x.v)) return false
@@ -26,7 +34,15 @@ function payableContest(x: Context, s: Server, f: Face, guard: Defense, clicks =
   const price = guard.tax + (cost?.credits ?? 0) + stealFee(x) - publicRunCredits(x.v, s)
   function funded(available: number, price: number) {
     const bank = contestBank(x.v, available)
-    return bank >= fee && bank - fee + gain >= price
+    if (bank >= fee && bank - fee + gain >= price) return true
+    if (!guard.absorb) return false
+    const r = x.v.runner
+    const grip = r.hand.length + drawn - Number(!drawn && !!(clicks || gain))
+    const draws = Math.max(0, guard.absorb.grip + stealBuffer(x, f) - grip)
+    if (draws > r.deck - drawn || draws > available) return false
+    const cash = contestBank(x.v, available - draws)
+    const saving = Math.min(guard.absorb.tax, guard.tax - (guard.choice?.tax ?? 0) - guard.toll)
+    return cash >= fee && cash - fee + gain >= price - saving
   }
   const rule = guard.choice
   if (rule) {
@@ -90,7 +106,7 @@ export function winningContest(x: Context, s: Server, f: Face, guard: Defense, b
       const drawn = Math.min(runner.deck, clicks + extra)
       const pool = breakPool(x, runner.hand.length + drawn)
       const route = serverDefense(x, s, budget, undefined, pool)
-      if (pool.grip < drawn && !route.clickBreak?.required && payableContest(x, s, f, route, clicks))
+      if (pool.grip < drawn && !route.clickBreak?.required && payableContest(x, s, f, route, clicks, 0, 0, drawn))
         return true
       if (drawn === runner.deck) break
     }
@@ -104,7 +120,8 @@ export function winningContest(x: Context, s: Server, f: Face, guard: Defense, b
       e && (e.trash || e.damage) && !e.end && !e.noSteal && !e.credit && !e.tag && !e.damagePerTag) &&
       runner.hand.length > effects.reduce((n, e) => n + (e?.damage ?? 0), 0)) {
       const outer = { ...s, ice: s.ice.slice(1) }
-      if (payableContest(x, s, f, serverDefense(x, outer, budget))) return true
+      // This separate route spends the grip on the inner layer.
+      if (payableContest(x, s, f, { ...serverDefense(x, outer, budget), absorb: undefined })) return true
     }
   }
   if (!runner.hand.length || !opponent?.list) return false

@@ -102,6 +102,22 @@ test('Risk a rare answer to win a turn sooner, but never offer the winning steal
   assert.notEqual(pick().kind, 'advance')
 })
 
+test('Hermes can undo a protected advance by stealing from HQ', () => {
+  const { g, pick } = table({ hermes: 1, sure_gamble: 8 })
+  rez(g, 'palisade', 'rd')
+  const wall = rez(g, 'palisade', 'new')
+  put(g, 'project_ingatan', wall.server)
+  add(g, 'project_ingatan')
+  g.corp.extraPoints = g.goal - 4
+  g.corp.clicks = 1
+  g.check()
+  assert.equal(pick().kind, 'advance')
+  put(g, 'hermes')
+  assert.notEqual(pick().kind, 'advance')
+  rez(g, 'palisade', 'hq')
+  assert.equal(pick().kind, 'advance')
+})
+
 test('Use the last click for defense and all three clicks next turn for an unadvanced agenda', () => {
   const { g, act, nextTurn } = table({ boomerang: 2, sure_gamble: 6 })
   rez(g, 'palisade', 'hq')

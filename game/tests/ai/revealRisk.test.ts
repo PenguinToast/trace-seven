@@ -4,6 +4,7 @@ import { context } from '../../ai/context.ts'
 import { scoringDefense } from '../../ai/corp/defense.ts'
 import { revealRisk } from '../../ai/corp/revealRisk.ts'
 import { add, fixture, put, rez } from '../rulings/rigCases.ts'
+import { hardPilot } from './pilot.ts'
 
 function contest(ice: string, list: Record<string, number>) {
   const g = fixture()
@@ -91,6 +92,57 @@ test('Boomerang can break both stops on Boto only if the grip survives its net d
   const { g, risk } = contest('boto', { boomerang: 1, sure_gamble: 8 })
   put(g, 'boomerang')
   for (const f of [...g.runner.deck]) g.move(f, 'discard')
+  add(g, 'sure_gamble')
+  assert.equal(risk(), 0)
+  add(g, 'sure_gamble')
+  assert.equal(risk(), 1)
+})
+
+test('Avoid offering a winning steal when the Runner can draw through Doomscroll and pay for Ping', () => {
+  const list = { rising_tide: 1, sure_gamble: 8 }
+  const { g, room, risk } = contest('ping', list)
+  put(g, 'doomscroll', room)
+  put(g, 'rising_tide')
+  g.runner.credits = 0
+  g.corp.clicks = 2
+  g.runner.extraPoints = g.goal - 1
+  g.check()
+  function attempts() {
+    const options = [...g['basics']('corp')]
+    const choose = hardPilot(g, 'corp', list)
+    return options[choose({ phase: 'action', side: 'corp', options })].server === room
+  }
+  // With a tag already in play, three draws leave no click to fund Ping.
+  g.runner.tags = 1
+  assert.equal(risk(), 0)
+  assert.ok(attempts())
+  // With no tag, the last two damage won't fire. One draw is enough.
+  g.runner.tags = 0
+  assert.equal(risk(), 1)
+  assert.ok(!attempts())
+})
+
+test('Reserve grip for a nonwinning Fujii steal after taking unbroken damage', () => {
+  const { g, room, risk } = contest('ping', { rising_tide: 1, sure_gamble: 8 })
+  rez(g, 'bathynomus', room)
+  put(g, 'rising_tide')
+  const prize = add(g, 'fujii_asset_retrieval')
+  add(g, 'sure_gamble')
+  g.runner.credits = 0
+  assert.equal(risk([], prize), 1)
+  g.runner.extraPoints = 0
+  g.check()
+  assert.equal(risk([], prize), 0)
+})
+
+test('Newly drawn cards must cover both Doomscroll and Audrey’s strength on the inner Palisade', () => {
+  const { g, room, risk } = contest('palisade', { audrey_v2: 1, sure_gamble: 8 })
+  rez(g, 'doomscroll', room)
+  put(g, 'audrey_v2').counters.virus = 1
+  g.runner.credits = 0
+  g.runner.tags = 1
+  // Three draws before the run. Three cards absorb damage and
+  // another two raise Audrey to the remote Palisade's strength.
   add(g, 'sure_gamble')
   assert.equal(risk(), 0)
   add(g, 'sure_gamble')

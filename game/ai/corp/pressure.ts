@@ -6,6 +6,7 @@ import { welcomesTags } from '../decks.ts'
 import { remainingDeck } from '../remaining.ts'
 import { counters, isAgenda, left, plan, skip, spec } from '../shared.ts'
 import { corpTraits } from '../traits.ts'
+import { revealRisk } from './revealRisk.ts'
 import { scoringDefense } from './defense.ts'
 
 type Ambush = Extract<CardHints['optional'], { kind: 'ambush' }>
@@ -121,6 +122,13 @@ export function shareIncome(x: Context, amount: number) {
     if (r.tags && clearWindow(x, r.tags, true).left && !clearWindow(x, r.tags, true, r.credits + amount).left)
       return skip
     for (const s of servers) {
+      const agenda = s.root.find(isAgenda)
+      if (agenda && x.v.active === 'corp' && !x.v.run) {
+        const funds = c.credits + amount
+        const after = { ...x, v: { ...x.v, corp: { ...c, credits: funds }, runner: { ...r, credits: r.credits + amount } } }
+        const risk = revealRisk(after, s, agenda, scoringDefense(after, s, funds), funds)
+        if (risk > revealRisk(x, s, agenda, scoringDefense(x, s, c.credits), c.credits)) return skip
+      }
       if (!s.ice.length || !x.strategy.breach(s)?.win) continue
       const guard = scoringDefense(x, s, c.credits + amount)
       if (!guard.stop && guard.tax > r.credits && guard.tax <= r.credits + amount) return skip

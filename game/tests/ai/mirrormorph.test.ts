@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { choose } from '../../ai.ts'
+import { choose, decide } from '../../ai.ts'
 import { Match } from '../../engine.ts'
 import { library } from '../../lists.ts'
-import { start } from '../rulings/corpRulingsHelpers.ts'
+import { add, install, start } from '../rulings/corpRulingsHelpers.ts'
 
 function firstTurn(credits: number, hand: string[], draws: string[]) {
   const g = new Match('fourth shift', library['adv-hb'], library['adv-criminal'])
@@ -37,6 +37,33 @@ test('Mirrormorph does not count two different operations as two distinct action
   assert.equal(decisions[0].id, 'hedge_fund')
   assert.ok(g.corp.hand.some(f => f.id === 'project_ingatan'))
   assert.ok(g.corp.hand.some(f => f.id === 'nanomanagement'))
+})
+
+test('Hard chains paid clicks and the distinct advance to score an exposed agenda from HQ', () => {
+  for (const [bass, credits, target, scores] of [
+    [true, 12, 'melies_city_luxury_line', true],
+    [true, 11, 'melies_city_luxury_line', false],
+    [false, 11, 'architect_deployment_test', true],
+    [false, 13, 'melies_city_luxury_line', false],
+  ] as const) {
+    const r = library['adv-criminal']
+    const g = new Match('extended shift', library['adv-hb'], r)
+    for (const f of g.corp.hand.slice()) g.move(f, 'deck')
+    if (bass) install(g, 'bass_ch1r180g4', 'new')
+    else add(g, 'nanomanagement')
+    const prize = add(g, target)
+    add(g, 'nanomanagement', 'deck')
+    g.corp.credits = credits
+    start(g)
+    const memory = {}
+    for (let i = 0; g.active === 'corp' && g.actingSeat === 'corp' && i < 30; i++) {
+      const { action } = decide(g.project('corp'), 2, memory, r.cards, true)
+      if (!scores && action.card === prize.uid) assert.notEqual(action.kind, 'play')
+      g.apply('corp', action.key)
+      if (g.corp.scored.includes(prize)) break
+    }
+    assert.equal(g.corp.scored.includes(prize), scores, g.project('corp').log.slice(-8).join('\n'))
+  }
 })
 
 test('Mirrormorph takes a useful fourth action or banks the guaranteed credit', () => {

@@ -6,7 +6,7 @@ import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { programPrice } from '../runner/programs.ts'
 import { classes, encounterInstallCost, heapSwapCost, hostedBypassCost, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
-import { counters, isAgenda, spec, threat } from '../shared.ts'
+import { counters, isAgenda, remote, spec, threat } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
 export function rezPrice(a: Action, f?: Face) {
@@ -93,6 +93,9 @@ function canBypass(x: Context, ice: Face, s: Server) {
 // rezzed layer costs nothing. A facedown upgrade still needs a budget.
 export function serverDefense(x: Context, s: Server, budget: number, bypass?: Face, pool = breakPool(x), via = '') {
   let clickBreak: { clicks: number; tax: number; required: boolean } | undefined
+  const contest = x.opponent?.list && x.v.active === 'corp' && !x.v.run && remote(s)
+  const startingGrip = pool.grip
+  let damageTax = 0, hits = 0, doomTag = false
   let removal = 0
   let tax = 0,
     toll = 0,
@@ -124,6 +127,21 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     // Even a free passage can consume a tool needed farther in.
     if (!value && !Object.keys(used).length) continue
     paid += fee
+    // Keep damage as a deterrent when placing ice. For an agenda
+    // contest, also price a route that lets every plain damage sub fire.
+    if (contest && value && !icePreview[ice.id!]?.clicks) {
+      const effects = iceEffects(ice, s)
+      if (ice.id === 'doomscroll' && effects.length === 3 && effects[0]?.tag &&
+          effects[1]?.damage === 1 && effects[2]?.damage === 2) {
+        hits += tagged || doomTag || x.v.runner.tags ? 3 : 1
+        doomTag = true
+        damageTax += value
+      } else if (effects.length && effects.every(e => e?.damage && Object.keys(e).length === 1)) {
+        hits += effects.reduce((n, e) => n + e!.damage!, 0)
+        if (ice.id === 'anemone' && !ice.rezzed) hits += 2
+        damageTax += value
+      }
+    }
     const tag = cardHints[ice.id!]?.runTag
     if ((!ice.rezzed && tag === 'rez') ||
         (tag === 'passWithoutDecoder' && !x.breakers.some(f => spec(f).subtypes.includes('decoder'))) ||
@@ -186,7 +204,12 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
       tax += 2.5
     }
   }
-  return { tax, toll, paid, stop, ...(removal ? { removal } : {}), ...(choice && { choice }), ...(clickBreak && { clickBreak }) }
+  // An extra tag can close the route altogether. Grip spent on
+  // strength elsewhere on the route cannot absorb damage too.
+  const absorb = damageTax && !x.roots.some(f => cardHints[f.id!]?.spendTagToStopOtherServer) &&
+    !s.ice.some(f => f.id === 'starlit_knight')
+    ? { tax: damageTax, grip: hits + startingGrip - pool.grip } : undefined
+  return { tax, toll, paid, stop, ...(absorb && { absorb }), ...(removal ? { removal } : {}), ...(choice && { choice }), ...(clickBreak && { clickBreak }) }
 }
 export const protection = (x: Context, s: Server, budget: number) => serverDefense(x, s, budget).tax
 
@@ -220,7 +243,7 @@ export function scoringDefense(x: Context, s: Server, budget: number) {
     // A program hosted on the encountered ice need not be a conventional breaker.
     if (lone && !classes[id]) {
       const cost = encounterInstallCost(x, id, s.ice[0], s, setup)
-      if (Number.isFinite(cost) && (guard.stop || cost < guard.tax)) guard = { ...guard, stop: false, tax: cost, toll: 0 }
+      if (Number.isFinite(cost) && (guard.stop || cost < guard.tax)) guard = { ...guard, stop: false, tax: cost, toll: 0, absorb: undefined }
       return
     }
     const breaker = { id, uid: source?.uid ?? '' }

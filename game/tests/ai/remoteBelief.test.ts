@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards, decks } from '../../catalog.ts'
-import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, play, put, rez, run } from '../rulings/rigCases.ts'
 import { context } from '../../ai/context.ts'
 import { features, observe, openFeatures, probability } from '../../ai/remoteBelief.ts'
 import { hardPilot } from './pilot.ts'
@@ -96,4 +96,32 @@ test('Use the last click on an unadvanced remote once every asset and upgrade is
   assert.equal(attack.server, prize.server)
   play(attack.exec!(), choose)
   assert.ok(g.runner.scored.includes(prize))
+})
+
+test('After stealing from HQ, Hermes removes the last ice for a second run or denies the score outright', () => {
+  for (const clicks of [1, 0]) {
+    const g = fixture()
+    put(g, 'hermes')
+    put(g, 'palisade', 'rd')
+    const wall = put(g, 'palisade', 'new')
+    const agenda = put(g, 'offworld_office', wall.server)
+    agenda.counters.advancement = 1
+    add(g, 'offworld_office')
+    g.runner.clicks = clicks
+    const pilot = hardPilot(g, 'runner', { palisade: 2, offworld_office: 2, hedge_fund: 8 })
+    run(g)
+    play(g.breach('hq'), pilot)
+    if (!clicks) {
+      assert.equal(agenda.zone, 'hand')
+      assert.ok(!agenda.counters.advancement)
+      continue
+    }
+    assert.equal(wall.zone, 'hand')
+    g.run = undefined
+    const options = [...g['basics']('runner')]
+    const attack = options[pilot({ phase: 'action', side: 'runner', options })]
+    assert.equal(attack.server, agenda.server)
+    play(attack.exec!(), pilot)
+    assert.ok(g.runner.scored.includes(agenda))
+  }
 })

@@ -82,6 +82,41 @@ test('A diversion can cost the Corp its next score even after the remote ice is 
   assert.ok(defends())
 })
 
+test('On the last run Hard can fund a central stop out of the unused remote ice reserve', () => {
+  const m = fixture()
+  const site = put(m, 'ballista', 'new').server
+  put(m, 'superconducting_hub', site)
+  const ice = put(m, 'maskirovka', 'hq')
+  const prize = add(m, 'offworld_office')
+  run(m, ice)
+  m.corp.credits = 6
+  m.runner.clicks = 0
+  function defends(source?: string) {
+    const options = m['paid']('corp', 'approach-ice', true, false)
+    const v = decisionView(m, { side: 'corp', phase: 'approach-ice', options })
+    if (source) v.runSource = { uid: 'event', id: source }
+    v.actions.push({ kind: 'continue', key: 'pass', label: 'Leave unrezzed' })
+    return choose(v, 'hard', {}, { cleaver: 1, sure_gamble: 8 }) !== 'pass'
+  }
+  assert.ok(defends()) // Three credits left for the score.
+  m.corp.credits--
+  assert.ok(!defends())
+  m.corp.credits++
+  m.runner.clicks++
+  assert.ok(!defends()) // Another run could require Ballista.
+  m.runner.extraPoints = m.goal - 2
+  m.check()
+  assert.ok(defends()) // Every HQ access wins.
+  assert.ok(!defends('beatriz_friere_gonzalez')) // The breach is on R&D.
+  m.runner.clicks--
+  m.move(prize, 'discard')
+  add(m, 'melies_city_luxury_line')
+  assert.ok(!defends()) // Cannot spend a click to steal Méliès.
+  add(m, 'offworld_office')
+  put(m, 'cleaver')
+  assert.ok(!defends()) // The Runner can break both subroutines.
+})
+
 test('A dormant asset can give up its ice for a score, but a working engine keeps its server', () => {
   for (const active of [false, true]) {
     const m = fixture()

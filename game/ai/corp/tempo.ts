@@ -75,7 +75,8 @@ export function protectCentral(x: Context, best: Pick, evaluate: (a: Action, f: 
   if (immediate && !direct && !reclaim && lethalScore(x, agenda, budget)) return best
   const tool = reclaim?.tool ?? line?.uid
   const capacity = cardHints[x.face(tool)?.id ?? '']?.recycleAdvance
-  const remaining = c.hand.filter(t => t !== card && t !== agenda && t !== install?.cover && t.uid !== tool)
+  const remaining = c.hand.filter(t => t !== card && t !== agenda && t !== install?.cover &&
+    t.uid !== tool && !line?.more?.includes(t.uid))
   const payment = capacity && recyclingPlan({
     ...x, v: { ...v, corp: { ...c, hand: remaining, credits: budget } },
   }, agenda, capacity)
