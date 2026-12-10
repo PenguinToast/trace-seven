@@ -3,11 +3,15 @@ import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { Match as Game } from '../../engine.ts'
 import type { Allocation } from '../../engine/payments.ts'
-import { playedMove } from '../../engine/playbackMove.ts'
+import { moveMessage, playedMove, validPlaybackMove } from '../../engine/playbackMove.ts'
+import { english } from '../../engine/messages.ts'
+import { InvalidPick } from '../../engine/errors.ts'
 import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
 import { deal, restoreOffer, restorePosition } from '../../server/recording.ts'
 import type { Side } from '../../types.ts'
+import { recommend } from '../../ai.ts'
+import { add, install } from '../rulings/corpRulingsHelpers.ts'
 
 const table: Match = {
   id: 'funding', title: 'Two Mantles', seed: 'review', version: 'test', at: 0,
@@ -53,6 +57,57 @@ function pay(game: Game, amount: number) {
 function save(game: Game) {
   return archiveStep({ frame: game.frame(false), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
 }
+
+test('one payment can skip a specific copy and debit another and the pool after a cold resume', () => {
+  for (const partial of [false, true]) {
+    const opening = activate()
+    if (partial) pay(opening, 0)
+    const saved = save(opening)
+    const game = restorePosition(saved.base, table)
+    const before = game.project('runner')
+    const [first, second] = game.rig
+    const fundingPlan = [{ source: second.uid, amount: 1 }, { source: 'pool', amount: 1 }]
+    if (!partial) fundingPlan.unshift({ source: first.uid, amount: 0 })
+    const key = before.actions.find(a => a.mode === fundingPlan[0].amount)!.key
+    const move = playedMove(before, key, { fundingPlan })
+    assert.ok(validPlaybackMove(move))
+    assert.equal(english(moveMessage(move)), '1₡ from Mantle · 1₡ from Credit pool')
+    game.apply('runner', key, { fundingPlan })
+    assert.deepEqual([first.counters.credit, second.counters.credit, game.runner.credits], [1, 0, before.runner.credits - 1])
+    assert.equal(game.decisionState().choice.choose, 'install-card')
+    const recorded = archiveStep({ frame: game.frame(false), menu: game.menu() }, move, 1, saved.base, game)
+    const row = readStored(recorded.bytes)
+    assert.equal(row.playback.kind, 'pay')
+    assert.deepEqual(restoreOffer(expandArchive(row, 1, saved.base), table, row).menu(), game.menu())
+  }
+})
+
+test('invalid splits and stale or unauthorized offers leave the payment decision and all balances intact', () => {
+  const game = activate()
+  pay(game, 1)
+  const before = game.frame()
+  const key = game.project('runner').actions.find(a => a.mode === 0)!.key
+  const [first, second] = game.rig
+  const skip = { source: second.uid, amount: 0 }
+  const pool = { source: 'pool', amount: 1 }
+  const fundingPlan = [skip, pool]
+  for (const entries of [
+    [], [pool], [pool, skip], [skip, skip], [skip, { ...pool, source: 'run' }],
+    [{ ...skip, source: first.uid }, pool], [{ source: first.uid, amount: 1 }, skip, pool],
+    [{ ...skip, amount: 1 }, { ...pool, amount: 0 }],
+    ...[-1, 0, 0.5, 2, NaN].map(amount => [skip, { ...pool, amount }]),
+  ]) assert.throws(() => game.apply('runner', key, { fundingPlan: entries }), InvalidPick)
+  assert.throws(() => game.apply('corp', key, { fundingPlan }), InvalidPick)
+  assert.throws(() => game.apply('runner', 'funding', { fundingPlan }), InvalidPick)
+  assert.throws(() => game.apply('runner', key, { fundingPlan, pickKeys: [key] }), InvalidPick)
+  second.counters.credit++
+  assert.throws(() => game.apply('runner', key, { fundingPlan }), InvalidPick)
+  second.counters.credit--
+  assert.deepEqual(game.frame(), before)
+  game.apply('runner', key, { fundingPlan })
+  assert.deepEqual([first.counters.credit, second.counters.credit], [0, 1])
+  assert.throws(() => game.apply('runner', key, { fundingPlan }), InvalidPick)
+})
 
 test('a split payment keeps its original copies and open account across a change to active card order', t => {
   const game = activate()
@@ -121,12 +176,45 @@ test('missing, duplicate, ineligible and overcommitted funding sources fail befo
   assert.throws(() => save(game), /funding source/i)
 })
 
-test('automatic funding spends both Mantles before the pool without opening an allocation', () => {
+test('outside a run automatic funding spends recurring Mantles before the pool', () => {
   const game = activate(false)
   assert.equal(game.runner.credits, 3)
   assert.deepEqual(game.rig.map(p => p.counters.credit), [0, 0])
   assert.equal(game.runner.discard.filter(p => p.id === 'self_modifying_code').length, 1)
   assert.equal(game.decisionState().choice.choose, 'install-card')
+})
+
+test('a mid-run program search preserves stealth and every offered install split survives a cold resume', () => {
+  const game = setup(table, false)
+  game.move(game.rig[1], 'discard')
+  const console = install(game, 'methuselah')
+  console.counters.credit = 2
+  add(game, 'afterimage', 'deck')
+  game.runner.credits = 8
+  act(game, 'run')
+  game.apply('runner', 'hold')
+  act(game, 'continue')
+  act(game, 'ability', 'self_modifying_code')
+  assert.equal(game.runner.credits, 6)
+  act(game, 'select', 'afterimage')
+  const choice = game.project('runner')
+  assert.equal(choice.funding?.sources[0].suggested, 0)
+  assert.equal(choice.funding?.cost, 4)
+  assert.deepEqual(choice.funding?.sources.map(s => s.uid ?? s.kind), [console.uid, 'pool'])
+  assert.equal(recommend(choice)?.action.mode, 0)
+  assert.equal(game.project('corp').funding, undefined)
+  const opening = readStored(save(game).bytes)
+  for (const spend of [0, 1, 2]) {
+    const restored = restoreOffer(expandArchive(opening, 0), table, opening)
+    assert.deepEqual(restored.project('runner').funding, choice.funding)
+    pay(restored, spend)
+    const paid = readStored(save(restored).bytes)
+    const next = restoreOffer(expandArchive(paid, 0), table, paid)
+    const breaker = next.rig.find(p => p.id === 'afterimage')!
+    assert.ok(breaker)
+    assert.equal(next.runner.credits, 2 + spend)
+    assert.equal(next.money('runner', 'stealth', breaker), 3 - spend)
+  }
 })
 
 test('GameNET cannot collect for the Runner’s own split payment during an HQ run', () => {

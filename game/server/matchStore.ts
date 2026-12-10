@@ -562,7 +562,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         await save(m)
         return
       }
-      const refresh = !parent.projected || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.discards ||
+      const refresh = !parent.projected || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.fundingPlan || plan.discards ||
         (plan.trashInstalled && !v.actions.some((a) => a.key === key && a.serverInstall))
       let game: Game
       try {
@@ -579,7 +579,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         const action = before.nextActions?.find(a => a.key === key)
         const pass = before.actions.find(a => a.kind === 'continue')
         check(action && pass && !m.nextAction && !guidedLesson(m) && !m.puzzle &&
-          !plan.breakPlan && !plan.pickKeys && !plan.orderKeys && !plan.passOnApproach && !plan.keepTurnPass,
+          !plan.breakPlan && !plan.fundingPlan && !plan.pickKeys && !plan.orderKeys && !plan.passOnApproach && !plan.keepTurnPass,
           'That next action is unavailable.')
         if (plan.runServer || plan.iceHost || plan.rigHost) target(action, plan)
         const quote = game.validateNextClick(s, key, plan)

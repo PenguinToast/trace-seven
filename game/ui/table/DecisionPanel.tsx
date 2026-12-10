@@ -450,7 +450,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           </>
         )}
         {funding ? (
-          <FundingPanel payment={funding} board={controls.board} actions={controls.board.actions} log={!opponentMove && compactLog} />
+          <FundingPanel key={controls.board.decisionId} payment={funding} board={controls.board} actions={controls.board.actions} log={!opponentMove && compactLog} />
         ) : trace ? (
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />

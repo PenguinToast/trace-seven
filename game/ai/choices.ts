@@ -33,6 +33,9 @@ function retain(x: Context, id: string) {
   return cards[id]?.type === 'ice' ? 3 : 2
 }
 export function choice(x: Context, a: Action, f?: Face): Plan {
+  const suggested = x.v.funding?.sources.find(s => s.assigned == null)?.suggested
+  if (suggested !== undefined && typeof a.mode === 'number')
+    return plan(a.mode === suggested ? 10 : 0, 'Choose credit sources')
   // Other prompts can focus a target instead of the source, including
   // a reveal or a toll on a run initiated by the same card.
   if (a.answer !== undefined && a.pickPurpose === 'accessLimit')

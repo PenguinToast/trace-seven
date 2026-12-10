@@ -145,6 +145,7 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
   keiko: {
+    creditReward: (g, p, source) => !g.flags.companion && once(g, p) && is(source, 'companion'),
     turnLimits: [turnLimit('Companion credit', g => g.flags.companion)],
     mod: { mu: () => 2 },
     when: {

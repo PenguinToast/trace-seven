@@ -1,9 +1,10 @@
 import type { LogRef } from './transcript.ts'
-import { reply, mechanic, domainQuestion, publish, type Owner } from './effects.ts'
+import { reply, mechanic, domainQuestion, positionAt, publish, type Owner } from './effects.ts'
+import { InvalidPick } from './errors.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
-import type { Funding, Side } from '../types.ts'
-import { duringRun, type CostReason, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
+import type { Funding, FundingPlan, Side } from '../types.ts'
+import { duringRun, type CostReason, type Decision, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
 import { def, modifierSources, sub } from './pieces.ts'
 import { attribution } from './resources.ts'
@@ -112,36 +113,116 @@ function creditTerms(payment: Payment) {
 
 type Account = { source: 'run' | 'pool' | Piece; total: number; used: number }
 
+// Keep the order of the saved accounts separate from the order in which
+// we'd spend their credits. An older split may already have assigned zero
+// to a source, or spent part of it. Only plan the unassigned remainder.
+const priority = {
+  run: 0, event: 1, upkeep: 2, recurring: 3, hosted: 4, pool: 5,
+  stealthEvent: 6, stealthRecurring: 7, stealthBank: 8, empty: 9,
+} as const
+
+function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: number, owed: number) {
+  const remaining = accounts.slice(at)
+  const pool = remaining.find(a => a.source === 'pool')
+  const running = payment.side === 'runner' && duringRun(g)
+  // Never consult unrezzed cards. This choice can only avoid a reaction
+  // if no outside credits have been assigned and the pool can pay in full.
+  const warning = running && pool && pool.total >= owed && !accounts.slice(0, at).some(a => a.used)
+    ? g.activeCards('corp').find(p => p.rezzed && def(p).on?.spendOutside &&
+        def(p).when?.spendOutside?.(g, p) !== false)?.id
+    : undefined
+
+  const parts: { account: Account; rank: number; amount: number }[] = []
+  for (const account of remaining) {
+    const { source, total } = account
+    if (typeof source === 'string') {
+      parts.push({ account, rank: warning && source === 'pool' ? -1 : priority[source], amount: total })
+      continue
+    }
+    const rule = def(source)
+    const event = source.card.type === 'event'
+    const stealth = sub(source, 'stealth') && (running || !rule.recurring)
+    const rank = stealth
+      ? event ? priority.stealthEvent : rule.recurring ? priority.stealthRecurring : priority.stealthBank
+      : event ? priority.event : rule.recurring ? priority.recurring : priority.hosted
+    const excess = rule.creditUpkeep ? Math.max(0, total - rule.creditUpkeep + 1) : 0
+    const last = rule.empty?.subEffect?.selfTrash ? 1 : 0
+    if (excess) parts.push({ account, rank: priority.upkeep, amount: excess })
+    if (total > excess + last) parts.push({ account, rank, amount: total - excess - last })
+    if (last) parts.push({ account, rank: priority.empty, amount: last })
+  }
+
+  const split = new Map<Account, number>()
+  let left = owed
+  for (const { account, amount } of parts.sort((a, b) => a.rank - b.rank)) {
+    const spend = Math.min(left, amount)
+    split.set(account, (split.get(account) ?? 0) + spend)
+    left -= spend
+    if (!left) break
+  }
+  // Consider all alternatives before assigning even the first credit.
+  // An earlier source could otherwise spend the whole cost and hide
+  // a useful option on a later card.
+  const rewards = new Map<Account, string[]>()
+  const bonuses = g.activeCards(payment.side).filter(p => def(p).creditReward)
+  const fromPool = pool ? split.get(pool) ?? 0 : 0
+  let ask = !!warning
+  for (const account of remaining) {
+    const { source, total } = account
+    if (typeof source === 'string') continue
+    const suggested = split.get(account) ?? 0
+    const rule = def(source)
+    if (!suggested && source.zone === 'installed') {
+      const missed = bonuses.filter(p => {
+        const earns = def(p).creditReward!
+        return earns(g, p, source) && !accounts.some(a =>
+          (a.used || split.has(a)) && typeof a.source !== 'string' &&
+          a.source.zone === 'installed' && earns(g, p, a.source))
+      })
+      if (missed.length) rewards.set(account, [...new Set(missed.map(p => p.id))])
+    }
+    // A mid-run install can change which credits are useful immediately.
+    // Ask before draining the pool, risking upkeep or trashing a source.
+    if (sub(source, 'stealth') && pool && (
+      (fromPool > 0 && (running && payment.purpose === 'install' || fromPool === pool.total)) ||
+      (suggested > 0 && !!rule.creditUpkeep && total >= rule.creditUpkeep))) ask = true
+    if (rule.empty?.subEffect?.selfTrash && owed >= total && suggested >= total - 1) ask = true
+  }
+  return { split, warning, rewards, ask: ask || rewards.size > 0 }
+}
+
 // Only the paying seat sees this snapshot. Never put the private handle
 // of a card accessed from HQ or R&D in payment context.
-function funding(g: Match, payment: Payment, accounts: Account[], current: Account): Funding {
+function funding(g: Match, payment: Payment, accounts: Account[], at: number, owed: number): Funding {
   const { side, amount } = payment
   const { purpose, target, fees } = creditTerms(payment)
   const cause = g.resources.costMessage(side, purpose, target, fees)
   const verb = payment.purpose === 'steal' ? 'Steal cost' : fees ? 'Run cost'
-    : purpose === 'trash' ? 'Trash' : purpose === 'install' ? 'Install'
+    : payment.purpose === 'trace' ? 'Trace' : purpose === 'trash' ? 'Trash' : purpose === 'install' ? 'Install'
     : purpose === 'rez' ? 'Rez' : purpose === 'play' ? 'Play' : undefined
   const reasonMessage = verb ? cause && cause.key !== verb ? L.join([msg(verb), cause]) : msg(verb)
     : cause ?? msg('Payment')
-  const at = accounts.indexOf(current)
+  const { split, warning, rewards } = paymentAdvice(g, payment, accounts, at, owed)
   return {
     cost: amount,
+    warning,
     reason: L.english(reasonMessage), reasonMessage,
     restriction: purpose === 'stealth' ? 'stealth' : side === 'runner' && g.flags.freezePool ? 'locked' : undefined,
-    sources: accounts.map(({ source, total, used }, i) => {
-      const assigned = i < at ? used : undefined
-      if (typeof source === 'string') return { kind: source, total, assigned }
+    sources: accounts.map((account, i) => {
+      const { source, total, used } = account
+      const share = i < at ? { assigned: used } : { suggested: split.get(account) ?? 0 }
+      if (typeof source === 'string') return { kind: source, total, ...share }
       return {
-        kind: 'card', uid: source.uid, total, assigned,
+        kind: 'card', uid: source.uid, total, ...share, rewards: rewards.get(account),
+        stealth: sub(source, 'stealth') || undefined,
         recurring: !!def(source).recurring, trashOnEmpty: def(source).empty?.subEffect?.selfTrash,
       }
     }),
   }
 }
 
-// The default spends run credits first, followed by the initiating event,
-// other eligible cards and finally the pool. Manual choices use the same
-// order, and each choice must leave enough to complete the payment.
+// The pool is always last so a player can specify every card's exact
+// contribution. Each choice must leave enough to complete the payment.
 type Charge = { g: Match; payment: Payment }
 export type Allocation = Charge & {
   assigned: Pick<Account, 'source' | 'used'>[]
@@ -243,7 +324,7 @@ function fundingMenu(data: Allocation) {
       mode: n,
       ...labeled(msg('{0}₡ from {1}', n, label)),
     })),
-    card ?? target, undefined, { funding: funding(g, payment, accounts, a) },
+    card ?? target, undefined, { funding: funding(g, payment, accounts, assigned.length, owed) },
   )
 }
 
@@ -279,6 +360,9 @@ export function bidPaymentEvent(contest: 'psi' | 'trace', side: Side) {
 }
 
 export class Payments {
+  // Bound to a single question. Never carry the player's split into
+  // another payment, even if a reaction immediately asks for the same cost.
+  private static splits = new WeakMap<Allocation, Account[]>()
   private events = new Set<PendingEvent>()
   private emptied = new Set<Piece>()
   private playCost?: Occurrence[]
@@ -404,6 +488,37 @@ export class Payments {
     return yield* Payments.allocate({ g, payment })
   }
 
+  // Reject the whole request before resuming the interrupted effect. The
+  // wire supplies amounts, never eligibility, balances or prior commitments.
+  static plan(decision: Decision, index: number, plan: FundingPlan) {
+    const invalid = () => { throw new InvalidPick('That action is unavailable') }
+    const snapshot = decision.funding
+    if (!snapshot || !Array.isArray(plan) || decision.options[index]?.mode !== plan[0]?.amount) return invalid()
+    const { choice, selection } = positionAt(decision)
+    if (choice.choose !== 'funding-source') return invalid()
+    const data = selection as Allocation
+    if (data.payment.side !== decision.side || data.payment.amount !== snapshot.cost ||
+        decision.side === 'runner' && data.g.flags.noSpend) return invalid()
+    const { accounts, owed } = allocation(data)
+    const at = data.assigned.length
+    if (snapshot.sources.length !== accounts.length || plan.length !== accounts.length - at) return invalid()
+    let remaining = owed
+    for (const [i, a] of accounts.entries()) {
+      const offered = snapshot.sources[i]
+      const source = typeof a.source === 'string' ? a.source : a.source.uid
+      if ((offered.uid ?? offered.kind) !== source || offered.total !== a.total ||
+          offered.assigned !== (i < at ? a.used : undefined)) return invalid()
+      if (i < at) continue
+      const entry = plan[i - at]
+      if (!entry || entry.source !== source || !Number.isSafeInteger(entry.amount) ||
+          entry.amount < 0 || entry.amount > a.total || entry.amount > remaining) return invalid()
+      a.used = entry.amount
+      remaining -= entry.amount
+    }
+    if (remaining) return invalid()
+    Payments.splits.set(data, accounts)
+  }
+
   private static *allocate(data: Charge | Allocation, answer?: number): Flow {
     const { g, payment } = data
     const assigned = 'assigned' in data ? data.assigned : []
@@ -413,30 +528,39 @@ export class Payments {
       balance.available -= a.total
       const min = Math.max(0, balance.owed - balance.available)
       const max = Math.min(balance.owed, a.total)
-      if (answer === undefined && min < max && g.manualFunding[payment.side])
-        return yield* Payments.fundingSource({
-          ...data, assigned, remaining: accounts.slice(assigned.length).map(account => account.source),
-        })
-      a.used = max - (answer ?? 0)
+      if (answer !== undefined) a.used = max - answer
+      else if (min === max) a.used = max
+      else {
+        const advice = paymentAdvice(g, payment, accounts, assigned.length, balance.owed)
+        if (g.manualFunding[payment.side] || advice.ask)
+          return yield* Payments.fundingSource({
+            ...data, assigned, remaining: accounts.slice(assigned.length).map(account => account.source),
+          })
+        for (const [account, amount] of advice.split) account.used = amount
+        break
+      }
       answer = undefined
       balance.owed -= a.used
       assigned.push({ source: a.source, used: a.used })
     }
-    const debit = Payments.debit(g, payment, accounts)
-    if (payment.purpose !== 'advance') return yield* debit
-    // The single credit comes from exactly one account. Keep just that
-    // source through reactions, so the placement can credit its payer.
-    const payer = accounts.find(a => a.used)!.source
-    publish({ kind: 'advance-payer', payer: typeof payer === 'string' ? 'pool' : payer })
-    return yield* debit
+    return yield* Payments.debit(g, payment, accounts)
   }
 
-  private static readonly allocated = reply((data: Allocation, index: number) =>
-    Payments.allocate(data, index))
+  private static readonly allocated = reply((data: Allocation, index: number) => {
+    const split = Payments.splits.get(data)
+    if (!split) return Payments.allocate(data, index)
+    Payments.splits.delete(data)
+    return Payments.debit(data.g, data.payment, split)
+  })
 
   private static readonly fundingSource = domainQuestion({ choose: 'funding-source' }, fundingMenu, Payments.allocated)
 
   private static *debit(g: Match, payment: Payment, accounts: Account[]): Flow {
+    if (payment.purpose === 'advance') {
+      // Retain the single payer through reactions until placement.
+      const payer = accounts.find(a => a.used)!.source
+      publish({ kind: 'advance-payer', payer: typeof payer === 'string' ? 'pool' : payer })
+    }
     // No ability can intervene between allocation and debit. A restored
     // allocation runs under the same controller as its enclosing effect.
     const corpEffect = payment.side === 'runner' && g.effectController === 'corp'

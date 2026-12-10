@@ -354,6 +354,11 @@ test('Paying a steal cost before a Shackleton interrupt keeps the R&D access pri
   run(g).credits = 1
   let interrupted = false
   exercise(g.access(agenda), d => {
+    if (d.funding) {
+      assert.equal(d.funding.warning, grid.id)
+      assert.equal(d.funding.sources[0].suggested, 0)
+      return d.options.findIndex(o => o.mode === 1)
+    }
     if (d.side === 'runner') return idx(d, /^Steal/)
     assert.equal(d.focus, grid)
     assert.equal(agenda.zone, 'deck')

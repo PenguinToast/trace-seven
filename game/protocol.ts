@@ -8,7 +8,7 @@ import type { Reading } from './story/cardReadings.ts'
 // the ordinary move. Keep the prefixes identical at both ends of the wire.
 export const movePrefix = {
   order: 'order/', pick: 'pick/', discard: 'discard/', break: 'break/', run: 'run/', host: 'host/', approach: 'approach/',
-  keepTurn: 'keep-turn/', gripBreak: 'grip-break/',
+  keepTurn: 'keep-turn/', gripBreak: 'grip-break/', fund: 'fund/',
 } as const
 // The server expands these shortcuts into ordinary, individually recorded moves.
 export type BoardPlan = MovePlan & {

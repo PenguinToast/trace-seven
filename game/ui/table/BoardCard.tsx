@@ -89,7 +89,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       v.servers.some((s) => s.ice.includes(f) || s.root.includes(f)),
     hosted: !!zone?.host, language,
   })
-  const actionHint = staged ? t('Deselect') : blocked ? t('Deselect another card first') : picked ? t('Back to board')
+  const pay = controls.payCards.get(f.uid)
+  const actionHint = pay ? t('Use {0}₡', { 0: pay.amount }) + ' · ' + (pay.full ? t('Choose credit sources') : t('Spend one more'))
+    : staged ? t('Deselect') : blocked ? t('Deselect another card first') : picked ? t('Back to board')
     : dest?.runHint ?? (intent && spoken(translate(intent.noteMessage)))
   const seen = stats.find(s => s.kind === 'seen')?.description
   const print = readingFace(f)
@@ -108,6 +110,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const note = [copy, actionHint, dragHint && t(dragHint), choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
+    if (pay) return inspect({ title: name, faces: [f], detail: f })
     if (picked) return open(controls.reading ? 'readCard' : 'detail')
     if (zone && !plays.length) return inspect({ ...zone, detail: f })
     select(f)
@@ -155,18 +158,23 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         aria-pressed={picked || staged}
         data-run-play={v.run && v.window && plays.length > 0 || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
-        data-paying={v.funding?.sources.find(s => s.assigned == null)?.uid === f.uid || undefined}
+        data-paying={!!pay || undefined}
         data-staged={staged || undefined}
         data-blocked={blocked || undefined}
         data-draggable={canDrag || undefined}
         className={
           'face ' +
-          (plays.length && !dest ? 'available ' : '') +
+          (pay || plays.length && !dest ? 'available ' : '') +
           (f.uid === v.run?.ice && (v.run.phase === 'approach-ice' || v.run.phase === 'encounter-ice') ? 'encounter ' : '') +
           (picked ? 'lit' : '')
         }
         onClick={(e) => {
           e.stopPropagation()
+          if (pay) {
+            if (e.shiftKey || e.ctrlKey) showOptions()
+            else pay.add()
+            return
+          }
           // The install target and first advance can occupy the same
           // pixel. Never carry a burst of advances into Score or Rez.
           const advance = direct?.kind === 'advance' && !e.shiftKey && !e.ctrlKey
@@ -212,7 +220,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           <strong>{name}{copyNumber && ' #' + copyNumber}</strong>
           <small data-host-state={f.hostedState}>{hostCaption}</small>
         </span>}
-        {intent?.badgeMessage && !blocked && (
+        {pay && <span className="cardChip activation" aria-hidden="true">
+          {richText(pay.amount + '₡')} {pay.full ? <Glyph name="check" /> : '+'}
+        </span>}
+        {!pay && intent?.badgeMessage && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
             {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}
             {staged ? <><Glyph name="check" /> {t('Chosen')}</> : counters ? <>
@@ -231,7 +242,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       </button>
       {!inZone && !scoreRow && <ChoiceBadge group={group} controls={controls} />}
       {!!f.hosted?.length && !zone?.host && <HostButton face={f} controls={controls} />}
-      {(seen || (intent || picked) && (art || stats.length > 0)) && (
+      {(seen || (pay || intent || picked) && (art || stats.length > 0)) && (
         <button
           className={seen ? 'seenBadge' : 'peek'}
           aria-label={t('Inspect') + ' ' + name + (copy ? ' · ' + copy : '')}

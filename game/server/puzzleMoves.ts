@@ -6,7 +6,7 @@ import { serverZones } from '../engine/state.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { puzzleTurn, type PublishedPuzzle, type PuzzleLine, type PuzzlePlans } from '../puzzles/types.ts'
 import { jsonEncoder } from '../stableJSON.ts'
-import type { Face, View } from '../types.ts'
+import type { Face, MovePlan, View } from '../types.ts'
 
 // Match UIDs change with the puzzle seed. When the print alone can't
 // distinguish two legal plays, use the copy's location in the solver's view.
@@ -67,7 +67,23 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, o
 }
 
 export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
-  return matchMove(view, step, where, puzzleOptions(view, mode))!
+  const options = puzzleOptions(view, mode)
+  let plan: MovePlan | undefined
+  if (step?.kind === 'pay' && step.remaining) {
+    // Match the ordinary first-source key, then verify the complete
+    // portable split without enumerating every possible allocation.
+    const { remaining, ...first } = step
+    const selected = matchMove(view, first, where, options)!
+    const accounts = view.funding!.sources.filter(s => s.assigned === undefined)
+    if (accounts.length !== remaining.length + 1) throw Error(where + ' · Invalid payment')
+    plan = { fundingPlan: [first, ...remaining].map((s, i) => ({
+      source: accounts[i].uid ?? accounts[i].kind, amount: s.credits,
+    })) }
+    const record = playedMove(view, selected.action.key, plan)
+    if (!isDeepStrictEqual(JSON.parse(withoutUIDs(record)), step)) throw Error(where + ' · Invalid payment')
+    return { ...selected, move: step, record, plan }
+  }
+  return { ...matchMove(view, step, where, options)!, plan }
 }
 
 export function puzzleLine(p: PublishedPuzzle, index: number): PuzzleLine {

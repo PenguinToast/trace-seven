@@ -10912,5 +10912,10 @@
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "Nelle sfide «Punto decisivo» e «Filiale», l’Architetto si adatta a ciò che fai al primo turno.",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "In Sfide, preparati al turno dell’Architetto. Ricomincia «Punto decisivo» o «Filiale» per affrontare una risposta diversa dalla stessa posizione iniziale.",
   "Replies to bug reports": "Risposte alle segnalazioni di bug",
-  "When you report a bug, support can now reply to your account’s verified email address.": "Quando segnali un bug, l’assistenza ora può risponderti all’indirizzo email verificato del tuo account."
+  "When you report a bug, support can now reply to your account’s verified email address.": "Quando segnali un bug, l’assistenza ora può risponderti all’indirizzo email verificato del tuo account.",
+  "Runner credits and hosted cards": "Crediti e carte ospitate del Runner",
+  "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Durante le incursioni il pagamento automatico risparmia i crediti furtivi quando possibile. Se la fonte dei crediti è importante, il gioco ti chiede di sceglierla.",
+  "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Quando ripartisci un pagamento, regola ogni importo o tocca una carta evidenziata per usare un credito in più da quella carta. Conferma l’intero pagamento con «Paga».",
+  "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Sia con «Infrangi tutte» sia quando scegli le subroutine da infrangere, il tuo icebreaker ora usa l’abilità ripetibile più economica se disponibile.",
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Quando giochi o installi una carta ospitata su Gioielli vistosi, la partita non si blocca più se devi fare un’altra scelta."
 }

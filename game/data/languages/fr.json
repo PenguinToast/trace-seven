@@ -10910,5 +10910,10 @@
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "Dans les défis « Balle de match » et « Succursale », l’Architecte s’adapte à vos actions du premier tour.",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "Dans Défis, anticipez le tour de l’Architecte. Recommencez « Balle de match » ou « Succursale » pour affronter une autre riposte à partir de la même position.",
   "Replies to bug reports": "Réponses aux signalements de bugs",
-  "When you report a bug, support can now reply to your account’s verified email address.": "Lorsque vous signalez un bug, l’assistance peut désormais vous répondre à l’adresse e-mail vérifiée de votre compte."
+  "When you report a bug, support can now reply to your account’s verified email address.": "Lorsque vous signalez un bug, l’assistance peut désormais vous répondre à l’adresse e-mail vérifiée de votre compte.",
+  "Runner credits and hosted cards": "Crédits et cartes hébergées du Runner",
+  "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Pendant les piratages, le paiement automatique préserve autant que possible les crédits de furtivité. Le jeu vous demande de choisir leur source quand elle compte.",
+  "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Pour répartir un paiement, ajustez chaque montant ou touchez une carte en surbrillance pour y prélever un crédit de plus. Confirmez le paiement avec « Payer ».",
+  "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Avec « Tout neutraliser » ou quand vous choisissez les routines à neutraliser, votre brise-glace utilise désormais sa capacité répétable la moins chère si elle est disponible.",
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Quand vous jouez ou installez une carte hébergée sur Bling, la partie ne se bloque plus si vous devez faire un autre choix."
 }

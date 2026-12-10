@@ -10922,5 +10922,10 @@
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "En los retos «Punto de partido» y «Sucursal», el Arquitecto se adapta a lo que haces en tu primer turno.",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "En Retos, anticípate al turno del Arquitecto. Reinicia «Punto de partido» o «Sucursal» para enfrentarte a una respuesta distinta desde la misma posición inicial.",
   "Replies to bug reports": "Respuestas a informes de errores",
-  "When you report a bug, support can now reply to your account’s verified email address.": "Cuando envías un informe de error, el equipo de soporte ahora puede responderte a la dirección de correo verificada de tu cuenta."
+  "When you report a bug, support can now reply to your account’s verified email address.": "Cuando envías un informe de error, el equipo de soporte ahora puede responderte a la dirección de correo verificada de tu cuenta.",
+  "Runner credits and hosted cards": "Créditos y cartas alojadas del Runner",
+  "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Durante las incursiones, el pago automático reserva los créditos de sigilo siempre que puede. Si la fuente de los créditos importa, el juego te pide que la elijas.",
+  "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Al repartir un pago, ajusta cada importe o toca una carta resaltada para aportar un crédito más de esa carta. Confirma el pago completo con «Pagar».",
+  "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Tanto al usar «Romper todas» como al romper las subrutinas que elijas, el juego usa la habilidad repetible más barata del rompehielos si está disponible.",
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Al jugar o instalar una carta alojada en Joyería, la partida ya no se bloquea si tienes que tomar otra decisión."
 }

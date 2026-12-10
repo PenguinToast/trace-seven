@@ -10929,5 +10929,10 @@
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "W zagadkach „Piłka meczowa” i „Oddział” Architekt dostosowuje plan do twoich działań w pierwszej turze.",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "W Zagadkach planuj swoje ruchy z myślą o turze Architekta. Zacznij od nowa zagadkę „Piłka meczowa” lub „Oddział”, a z tej samej pozycji wyjściowej zmierzysz się z inną odpowiedzią.",
   "Replies to bug reports": "Odpowiedzi na zgłoszenia błędów",
-  "When you report a bug, support can now reply to your account’s verified email address.": "Gdy zgłosisz błąd, zespół pomocy może teraz odpowiedzieć na zweryfikowany adres e-mail przypisany do Twojego konta."
+  "When you report a bug, support can now reply to your account’s verified email address.": "Gdy zgłosisz błąd, zespół pomocy może teraz odpowiedzieć na zweryfikowany adres e-mail przypisany do Twojego konta.",
+  "Runner credits and hosted cards": "Kredyty Runnera i karty na innych kartach",
+  "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Podczas włamu gra w miarę możliwości oszczędza kredyty z niewykrywalnych kart przy automatycznych płatnościach. Gdy źródło kredytów ma znaczenie, prosi cię o wybór.",
+  "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Dzieląc płatność, zmień poszczególne kwoty lub dotknij podświetlonej karty, by wydać z niej o jeden kredyt więcej. Potwierdź całość przyciskiem „Zapłać”.",
+  "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Przy użyciu „Złam wszystkie” lub łamaniu wybranych poleceń lodołamacz korzysta teraz z tańszej powtarzalnej zdolności, jeśli jest dostępna.",
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Gdy zagrywasz lub instalujesz kartę umieszczoną na karcie „Błyskotki”, gra nie zatrzymuje się już, jeśli musisz dokonać kolejnego wyboru."
 }

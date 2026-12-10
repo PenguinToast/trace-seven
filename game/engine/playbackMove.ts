@@ -51,6 +51,8 @@ const ref: Guard<CardRef> = (x): x is CardRef => {
 }
 const actor = oneOf('corp', 'runner')
 const source = optional(ref)
+const payment = { account: oneOf('card', 'run', 'pool'), source, credits: count }
+const contribution: Guard<Fact<typeof payment>> = (x): x is Fact<typeof payment> => exact(x, payment)
 const purpose = optional(oneOf('access', 'markIce', 'hostOnIce', 'host', 'install', 'replace', 'trash', 'discard',
   'recover', 'order', 'run', 'targetServer', 'mode', 'jackOut', 'fireSub', 'playOperation', 'moveUpgrade',
   'advance', 'removeAdvancement', 'derez', 'recycle', 'returnToDeck', 'draw', 'forfeit', 'psiBid',
@@ -86,7 +88,7 @@ const facts = {
   discard: { actor, targets, endTurn: (x): x is boolean => typeof x === 'boolean' },
   select: { actor, targets, purpose, source },
   bid: { actor, contest: oneOf('psi', 'trace'), credits: count, source },
-  pay: { actor, account: oneOf('card', 'run', 'pool'), source, credits: count },
+  pay: { actor, ...payment, remaining: optional(list(contribution)) },
   choice: { actor, purpose, source, server: optional(server), mode: optional(mode), amount: optional(count),
     answer: optional((x): x is boolean => typeof x === 'boolean'), ...cost },
 } satisfies Record<string, Fields>
@@ -142,6 +144,9 @@ export function readPlaybackMove(value: unknown): PlaybackMove {
       else if ((key === 'counterBoost' || key === 'breakCounter') && field && typeof field === 'object' && !Array.isArray(field)) {
         const { type, count } = field as CounterCost
         move[key] = { type, count }
+      } else if (key === 'remaining' && Array.isArray(field) && field.length <= 512) {
+        move[key] = field.map(s => s && { account: s.account, credits: s.credits,
+          ...(s.source !== undefined && { source: knownReference(s.source) }) })
       } else if (Array.isArray(field) && field.length <= 512) move[key] = field.map(knownReference)
       else move[key] = knownReference(field)
     }
@@ -243,9 +248,15 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   if (typeof a.mode === 'number') {
     const contest = view.psiBid ? 'psi' : view.traceBid ? 'trace' : undefined
     if (contest) return { kind: 'bid', actor, contest, credits: a.mode, source }
-    const account = view.funding?.sources.find(s => s.assigned === undefined)
-    if (account) return { kind: 'pay', actor, account: account.kind, credits: a.mode,
-      source: account.kind === 'card' ? visible(view, account.uid) : undefined }
+    if (view.funding) {
+      const accounts = view.funding.sources.filter(s => s.assigned === undefined)
+      const share = (i: number, credits: number) => ({
+        account: accounts[i].kind, credits,
+        source: accounts[i].kind === 'card' ? visible(view, accounts[i].uid) : undefined,
+      })
+      const remaining = plan.fundingPlan?.slice(1).map(({ amount }, i) => share(i + 1, amount))
+      return { kind: 'pay', actor, ...share(0, a.mode), ...(remaining && { remaining }) }
+    }
   }
   switch (a.kind) {
     case 'keep': case 'mulligan': case 'end-turn': case 'jack-out':
@@ -425,7 +436,11 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'discard': return parts(move.endTurn ? msg('End turn') : undefined, msg('Discard {0}', joinMessages(move.targets.map(name), ', ')))
     case 'select': return parts(from, selection(move.purpose, joinMessages(move.targets.map(name), ', ')))
     case 'bid': return parts(from, msg(move.contest === 'psi' ? 'Psi game' : move.actor === 'corp' ? 'Boost trace' : 'Boost link'), price)
-    case 'pay': return msg('{0}₡ from {1}', move.credits, from ?? msg(move.account === 'run' ? 'Run credits' : 'Credit pool'))
+    case 'pay': {
+      const shares = move.remaining ? [move, ...move.remaining].filter(s => s.credits) : [move]
+      return joinMessages(shares.map(s => msg('{0}₡ from {1}', s.credits,
+        s.source ? name(s.source) : msg(s.account === 'run' ? 'Run credits' : 'Credit pool'))))
+    }
     case 'choice': {
       if (move.purpose === 'access' && move.server) return msg(move.server === 'hq' ? 'Random card from HQ' : 'Next card from R&D')
       const answer = move.answer === undefined ? undefined : msg(move.answer ? 'Yes' : 'No')

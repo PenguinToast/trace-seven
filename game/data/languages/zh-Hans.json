@@ -10963,5 +10963,10 @@
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "在“赛点”和“分公司”这两道谜题中，建筑师会根据你在第一回合的行动调整策略。",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "玩谜题时，要提前考虑建筑师下回合会怎么走。重玩“赛点”或“分公司”，就能从相同的开局应对建筑师的另一种走法。",
   "Replies to bug reports": "错误报告回复",
-  "When you report a bug, support can now reply to your account’s verified email address.": "提交错误报告后，客服现在可以通过你账号已验证的邮箱回复你。"
+  "When you report a bug, support can now reply to your account’s verified email address.": "提交错误报告后，客服现在可以通过你账号已验证的邮箱回复你。",
+  "Runner credits and hosted cards": "潜袭者的信用点与附载卡牌",
+  "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "潜袭期间，自动支付会尽量保留隐匿信用点。信用点来源会影响结果时，游戏会让你选择来源。",
+  "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "分配支付金额时，你可以调整各来源的金额，也可以点按高亮的卡牌，让该牌多支付1信用点。点按“支付”即可一次确认。",
+  "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "无论使用“全部破解”还是只破解选中的子进程，只要破解器有费用更低且可重复使用的能力，游戏就会优先使用它。",
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "打出或安装附载于《炫灵》的卡牌时，即使中途需要再次选择，游戏也不会再卡住。"
 }

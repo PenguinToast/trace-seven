@@ -35,7 +35,7 @@ export function canPumpToBreak(g: Game, p: Piece) {
     return false
   const d = def(p)
   if (d.pumpTarget) return d.pumpTarget(g, p, ice)
-  const b = d.breaker
+  const b = alternateInterface(g, p, ice, d) ?? d.breaker
   return (
     !!b &&
     (b.type === 'all' || g.subtype(ice, b.type)) &&
@@ -282,11 +282,27 @@ function* useIce(data: IceBreak): Flow {
 type PlannedBreak = {
   g: Game; p: Piece; ice: Piece; id: string; pending: Run['subs']
   pump: number; pumpCost: number; times: number; breaks: number; breakCost: number
+  alternate?: true
 }
 
-function usable({ g, p, ice, pending, id }: PlannedBreak) {
-  const b = def(p).breaker
-  if (b && p.id === id && p.zone === 'installed' && !g.run?.flags['noBreak' + p.uid] &&
+function alternateInterface(g: Game, p: Piece, ice: Piece, { breaker, alternateBreak }: Definition) {
+  if (breaker && alternateBreak && g.subtype(ice, alternateBreak.type) && alternateBreak.enabled(g, p))
+    return { ...breaker, type: alternateBreak.type, breaks: 1, breakCost: alternateBreak.cost }
+}
+
+// These repeatable alternatives are free or cover ice the ordinary
+// interface cannot break. Mixed costs and limited uses stay manual.
+export function quickInterface(g: Game, p: Piece, ice: Piece) {
+  const d = def(p)
+  return alternateInterface(g, p, ice, d) ?? d.breaker
+}
+
+function usable({ g, p, ice, pending, id, alternate }: PlannedBreak) {
+  // Keep the selected ability across payments and reactions. Never
+  // switch to a paid batch when a free break stops being legal.
+  const d = def(p)
+  const b = alternate ? alternateInterface(g, p, ice, d) : d.breaker
+  if (b && p.id === id && p.zone === 'installed' && p.faceup && !g.run?.flags['noBreak' + p.uid] &&
       (b.type === 'all' || g.subtype(ice, b.type)) &&
       !g.mod('preventBreak', ice) && g.breakLimit(ice, p) > 0 && available(g, p, ice, pending))
     return b
@@ -362,9 +378,14 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     })
   }
   for (const p of g.rig) {
-    const { breaker: b, counterBreak: rule } = def(p)
+    if (!p.faceup) continue
+    const d = def(p)
+    const { breaker: standard, counterBreak: rule } = d
+    const alternate = alternateInterface(g, p, ice, d)
+    const b = alternate ?? standard
     if (!b && !rule) continue
-    const manual = rule && abilities.find(o => o.card === p.uid && o.breakCount && o.abilityMode === rule.mode)
+    const special = rule ?? (alternate && d.alternateBreak)
+    const manual = special && abilities.find(o => o.card === p.uid && o.breakCount && o.abilityMode === special.mode)
     const money = g.money('runner', 'ability', p)
     const val = (v: number | Value) => value(g, p, ice, v)
     const pump = b ? val(b.pump) : 0,
@@ -406,7 +427,8 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
     if (valid && Number.isFinite(times) && money >= times * pumpCost + breakCost) {
       const quick = function* (subs?: number[]): Flow {
         const pending = subs?.map((i) => r.subs[i]) ?? r.subs.filter((s) => !s.fired && !s.broken)
-        const plan = { g, p, ice, pending, id: p.id, times, pump, pumpCost, breaks, breakCost }
+        const plan: PlannedBreak = { g, p, ice, pending, id: p.id, times, pump, pumpCost, breaks, breakCost }
+        if (alternate) plan.alternate = true
         if (counterBoost) {
           // Counter pumps settle synchronously. Use the same activation as
           // a manual boost before entering the interruptible credit payments.
@@ -444,22 +466,27 @@ export function breakers(g: Match, abilities: Option[] = []): Option[] {
         }
         opts.push(full)
       }
-      if (diff <= 0 && !rule)
-        opts.push({
+      // The ordinary printed batch remains a separate manual choice.
+      // Only the preferred interface gets the multi-activation quote.
+      if (diff <= 0 && !rule && standard && (!alternate || standard.type === 'all' || g.subtype(ice, standard.type))) {
+        const per = alternate ? val(standard.breaks) : breaks
+        const price = alternate ? Math.max(0, val(standard.breakCost)) : breakCost
+        if (per > 0 && money >= price) opts.push({
           ...priced(action(
             'ability',
-            breaks === 1 ? msg('Break {0}', 1) : breaks >= 999 ? msg('Break any number') : msg('Break up to {0}', breaks),
+            per === 1 ? msg('Break {0}', 1) : per >= 999 ? msg('Break any number') : msg('Break up to {0}', per),
             p,
             function* () {
-              const cost = g.fund('runner', breakCost, { purpose: 'ability', target: p, receipt: 'included' })
-              return yield* breaker.resolve({ kind: 'single', g, p, ice, per: breaks, price: breakCost }, cost)
+              const cost = g.fund('runner', price, { purpose: 'ability', target: p, receipt: 'included' })
+              return yield* breaker.resolve({ kind: 'single', g, p, ice, per, price }, cost)
             },
-          ), breakCost),
-          ...selective,
-          breakCount: breaks,
+          ), price),
+          ...(!alternate && selective),
+          breakCount: per,
           secondary: left === 1 && left <= max,
           [choiceValue]: 'break',
         })
+      }
     }
     if (pump > 0 && money >= pumpCost)
       opts.push({

@@ -8,8 +8,35 @@ import { matchesBoard } from '../../puzzles/conditions.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { checkPuzzle } from '../../server/puzzleValidation.ts'
-import { puzzleSolution } from '../../server/puzzleSolution.ts'
+import { publishedSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
 import { puzzleChoice, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
+
+test('Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles', async () => {
+  for (const id of ['service-entrance', 'leapfrog']) {
+    const seed = puzzles.find(p => p.id === id)!
+    const previous = { ...seed, moves: seed.moves.filter(m => m.kind !== 'pay') }
+    const tape = await publishedSolution(previous)
+    assert.equal(tape.views.at(-1)?.winner, 'runner')
+    assert.ok(tape.moves?.some(m => m.kind === 'pay'))
+    assert.throws(() => checkPuzzle(previous), /Unknown move/)
+    await assert.rejects(publishedSolution({ ...previous, title: 'Edited' }), /Unknown move/)
+  }
+})
+
+test('A puzzle records a whole funding split in one step and rejects a different source or total', () => {
+  const p = structuredClone(puzzles.find(p => p.id === 'service-entrance')!)
+  const payment = p.moves.find(m => m.kind === 'pay')!
+  payment.credits = 2
+  payment.remaining = [{ account: 'pool', credits: 1 }]
+  const tape = puzzleSolution(checkPuzzle(p))
+  const replay = restorePlayback(JSON.parse(JSON.stringify(playbackTape(tape))))
+  assert.equal(replay.views.at(-1)?.winner, 'runner')
+  assert.deepEqual(replay.moves?.find(m => m.kind === 'pay')?.remaining, payment.remaining)
+  payment.remaining[0].account = 'run'
+  assert.throws(() => checkPuzzle(p), /Invalid payment/)
+  payment.remaining[0] = { account: 'pool', credits: 0 }
+  assert.throws(() => checkPuzzle(p), /unavailable/)
+})
 
 test('A solution identifies the intended copy independently of captions, button order and puzzle seed', () => {
   const p = puzzles.find(p => p.id === 'pocket-change')!

@@ -1,3 +1,4 @@
+import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
 import { useState, useEffect, useContext, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
 import { msg, type Message } from '../../engine/messages.ts'
 import { canBreak } from '../../engine/breakPlan.ts'
@@ -226,6 +227,27 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     setSelected(f)
   }
   const onMove = !snap.spectator && v.decision === side
+  const payment = v.funding
+  const paymentId = payment && JSON.stringify([decisionId, payment.sources])
+  const [funds, setFunds] = useState<{ id: string; split: Split; focus?: string }>()
+  const paymentDraft = paymentId && funds?.id === paymentId ? funds : undefined
+  function editPayment(split?: Split, focus?: string) {
+    setFunds(paymentId && split ? { id: paymentId, split, focus } : undefined)
+  }
+  const payCards = new Map<string, { amount: number; full: boolean; add(): void }>()
+  if (live && onMove && payment && !busy && !waiting && !snap.rewind) {
+    const ranges = paymentRanges(payment)
+    const split = paymentDraft?.split ?? { amounts: payment.sources.map(s => s.assigned ?? s.suggested ?? 0), edited: [] }
+    payment.sources.forEach((s, i) => {
+      if (!s.uid || s.suggested == null || ranges[i].min === ranges[i].max) return
+      const amount = split.amounts[i]
+      payCards.set(s.uid, { amount, full: amount === ranges[i].max, add() {
+        cancel()
+        inspect(undefined)
+        editPayment(adjustSplit(payment, split, i, amount + 1), s.uid)
+      } })
+    })
+  }
   const handChoice = live && onMove && !chosen && !!picks?.hand
   const covered = !!result && !review
   useLayoutEffect(() => {
@@ -429,7 +451,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
       v, actions, responses, menu, chosen, reading, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,
       discard, selection, handChoice, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
       guide, taught, guidedPile, control, runKey, siteRow,
-      pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
+      payCards, paymentDraft, editPayment, pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint,

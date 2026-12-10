@@ -10962,5 +10962,10 @@
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "‘매치 포인트’와 ‘지사’ 퍼즐에서 설계자는 플레이어가 첫 차례에 한 행동에 맞춰 전략을 고릅니다.",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "퍼즐에서는 설계자의 차례를 내다보고 계획을 세우세요. ‘매치 포인트’나 ‘지사’를 재시작하면 같은 시작 상황에서도 설계자가 다르게 대응합니다.",
   "Replies to bug reports": "버그 신고 답변",
-  "When you report a bug, support can now reply to your account’s verified email address.": "버그를 신고하면 이제 지원팀에서 계정에 등록된 인증 이메일 주소로 답변을 보낼 수 있습니다."
+  "When you report a bug, support can now reply to your account’s verified email address.": "버그를 신고하면 이제 지원팀에서 계정에 등록된 인증 이메일 주소로 답변을 보낼 수 있습니다.",
+  "Runner credits and hosted cards": "러너의 크레딧과 호스트된 카드",
+  "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "런 중 자동 결제는 가능한 한 스텔스 크레딧을 아낍니다. 크레딧 출처에 따라 결과가 달라지면 게임에서 직접 선택하도록 안내합니다.",
+  "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "결제할 때 출처별 금액을 조정하거나 강조 표시된 카드를 눌러 그 카드에서 낼 크레딧을 하나 늘리세요. ‘지불’을 눌러 전체 결제를 확정하세요.",
+  "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "‘모두 깨기’를 쓰거나 선택한 서브루틴만 깰 때, 아이스브레이커에 반복해서 쓸 수 있는 더 저렴한 능력이 있으면 이제 그 능력을 사용합니다.",
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "‘번쩍이는 장신구’에 호스트된 카드를 플레이하거나 설치할 때 추가 선택이 필요해도 게임이 더 이상 멈추지 않습니다."
 }

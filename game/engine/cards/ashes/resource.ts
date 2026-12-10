@@ -43,6 +43,7 @@ const companionLimit = 3
 const companion = (allowed: Definition['creditFor'], excess: Effect, cost?: 'tag' | 'credit' | 'grip'): Definition => ({
   ai: cost && { optional: { kind: 'upkeep', cost, threshold: companionLimit, atStart: 1 } },
   creditFor: allowed,
+  creditUpkeep: companionLimit,
   when: { turnStart: own, turnEnd: (g, p) => own(g, p) && credit(p) >= companionLimit },
   on: { turnStart: startCredit, steal: startCredit, turnEnd: excess },
 })
@@ -183,6 +184,7 @@ export const resourceCards: Record<string, Definition> = {
     creditFor: duringRun,
   },
   the_back: {
+    creditReward: (g, p, source) => duringRun(g) && !g.flags.hardwareUsesInRun && once(g, p) && source.card.type === 'hardware',
     // A later install could reveal a private Q-Loop peek. Other viewers can
     // see this turn's new copy spend its limit only when it actually charges.
     turnLimits: [turnLimit('Power gain', g => g.flags.hardwareUsesInRun,

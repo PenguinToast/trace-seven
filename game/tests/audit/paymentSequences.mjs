@@ -5,6 +5,13 @@ import { browser, runTable } from './runTable.mjs'
 
 const pass = a => a.kind === 'continue'
 const panel = seat => seat.p.locator('.fundingPanel').innerText()
+const sources = seat => seat.p.locator('.fundingRow')
+async function assign(seat, i, amount) {
+  const input = sources(seat).nth(i).locator('input')
+  await input.fill(String(amount))
+  await input.press('Enter')
+}
+const pay = seat => seat.click('.fundingFooter .primary')
 
 async function start(g, width, flow) {
   g.program = (function* () {
@@ -114,13 +121,18 @@ async function trash(width) {
       assert.deepEqual(tools.map(p => p.counters.credit), [2, 2, 2])
       assert.equal(g.run.credits, 1)
       if (i >= 2) {
-        const source = runner.p.locator('.fundingSource')
-        assert((await source.innerText()).includes('Cezve #' + (i - 1)))
-        assert.equal(await runner.p.locator('[data-paying]').getAttribute('data-uid'), tools[i - 1].uid)
-      }
-      if (i === 3) assert.match(await panel(runner), /Pool pays 1₡/i)
-      await runner.pick(a => a.mode === n)
+        const row = sources(runner).nth(i)
+        assert((await row.innerText()).includes('Cezve #' + (i - 1)))
+        await assign(runner, i, 0)
+        const card = runner.p.locator('.rig [data-paying][data-uid="' + tools[i - 1].uid + '"]')
+        await runner.press(card)
+        assert.equal(await row.locator('input').inputValue(), '1')
+        assert.equal(await row.getAttribute('data-focused'), 'true')
+        assert.equal((await runner.sent()).length, 0)
+      } else await assign(runner, i, n)
     }
+    assert.equal(await sources(runner).last().locator('input').inputValue(), '1')
+    await pay(runner)
     assert.equal(g.runner.credits, 29)
     assert.deepEqual(tools.map(p => p.counters.credit), [0, 1, 1])
     assert.equal(top.zone, 'discard')
@@ -142,14 +154,15 @@ async function grid(width) {
     await corp.pick(a => a.kind === 'rez' && a.card === ice.uid)
     assert.match(await panel(corp), /Rez · Palisade/i)
     assert.match(await panel(corp), /Mahkota Langit Grid · HQ/i)
-    assert.match(await panel(corp), /Use at least 1₡/i)
+    assert.equal(await sources(corp).first().locator('input').getAttribute('aria-valuemin'), '1')
     assert(!corp.view().funding.sources.some(s => s.uid === distant.uid))
     assert(!runner.view().funding)
     assert.doesNotMatch(JSON.stringify(runner.view()), /palisade/i)
-    await corp.press('.fundingSource button')
+    await corp.press('.fundingLabel button')
     assert.match(await corp.p.locator('dialog[open]').innerText(), /Mahkota/i)
     await corp.p.keyboard.press('Escape')
-    await corp.pick(a => a.mode === 2)
+    await assign(corp, 0, 2)
+    await pay(corp)
     assert.equal(g.corp.credits, 1)
     assert.equal(local.counters.credit, 0)
     assert.equal(distant.counters.credit, 2)
@@ -172,10 +185,10 @@ async function aircheck(width) {
     await runner.pick(pass)
     await runner.pick(a => a.access === 'trash')
     assert.match(await panel(runner), /Credit pool locked/i)
-    assert.match(await panel(runner), /Penumbral Toolkit.*trashed when empty/i)
-    assert.match(await runner.p.locator('[data-empties]').innerText(), /Use 2₡/i)
     const before = g.runner.credits
-    await runner.pick(a => a.mode === 2)
+    await assign(runner, 0, 2)
+    assert.match(await panel(runner), /Penumbral Toolkit.*Trashes this card/is)
+    await pay(runner)
     assert.equal(g.runner.credits, before)
     assert.equal(top.zone, 'discard')
     assert.equal(kit.zone, 'discard')
@@ -199,7 +212,8 @@ async function stealth(width) {
     await runner.pick(a => a.answer)
     assert.match(await panel(runner), /Stealth credits only/i)
     assert.deepEqual(runner.view().funding.sources.map(s => s.uid), [taka.uid, mantle.uid])
-    await runner.pick(a => a.mode === 1)
+    await assign(runner, 0, 1)
+    await pay(runner)
     assert.equal(taka.counters.credit, 1)
     assert.equal(mantle.counters.credit, 0)
     assert.equal(cezve.counters.credit, 2)

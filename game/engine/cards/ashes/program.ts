@@ -1,5 +1,5 @@
 import { addCounters } from '../shared/counters.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
@@ -40,7 +40,7 @@ import {
 } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const virtual = (g: Game) => eligible(g, 'resource').filter((q) => is(q, 'virtual')).length
+const threeVirtual = (g: Game) => eligible(g, 'resource').filter((q) => is(q, 'virtual')).length >= 3
 
 const stackSearchCost = 2
 const currentTurn = (g: Game, p: Piece) => p.installed === g.serial
@@ -54,18 +54,16 @@ function canSetUpTrojan(g: Game, p: Piece) {
   return install - Math.max(0, 2 - abilityOnly) >= Math.max(0, 1 + g.mod('installCost', p))
 }
 
-const free: Effect = function* () {}
-
-const virtualBreak = (type: string, cost: number) =>
-  customBreak(
-    type,
-    1,
-    (g, p) => virtual(g) >= 3 && g.money('runner', 'ability', p) >= cost,
-    cost,
+function repeatableBreak(type: string, cost: number, enabled: (g: Game, p: Piece) => boolean, mode?: string) {
+  const manual = customBreak(type, 1, (g, p) => enabled(g, p) && extraBreak(g, p, cost, 'ability'), cost,
     function* (g, p) {
-      yield* g.fund('runner', cost, { purpose: 'ability', target: p })
-    },
-  )
+      if (cost) yield* g.fund('runner', cost, { purpose: 'ability', target: p })
+    })
+  return { alternateBreak: { type, cost, enabled, mode }, abilities: mode ? abilityMode(mode, manual) : manual }
+}
+
+const utaeVirtual = repeatableBreak('code gate', 1, threeVirtual, 'virtual')
+const penroseBarrier = repeatableBreak('barrier', 1, currentTurn)
 
 // Swapping with subtype-restricted hosted ice requires public evidence
 // that the incoming ice is legal there. A past expose is insufficient.
@@ -120,8 +118,9 @@ export const programCards: Record<string, Definition> = {
   utae: {
     runLimits: [runLimit('Break X code gate subroutines')],
     ...switchPump('code gate', 1, 1),
+    alternateBreak: utaeVirtual.alternateBreak,
     abilities: alternatives(
-      abilityMode('virtual', virtualBreak('code gate', 1)),
+      utaeVirtual.abilities,
       abilityMode(
         'paid',
         customBreak(
@@ -154,7 +153,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   rezeki: turn(earn(1)),
-  odore: { ...breaker('sentry', 2, 999, 3, 3), abilities: virtualBreak('sentry', 0) },
+  odore: { ...breaker('sentry', 2, 999, 3, 3), ...repeatableBreak('sentry', 0, threeVirtual) },
   afterimage: {
     ai: { optional: { kind: 'bypass', cost: { credits: 2 } } },
     turnLimits: [turnLimit('Sentry bypass')],
@@ -188,7 +187,7 @@ export const programCards: Record<string, Definition> = {
   },
   euler: {
     ...breaker('code gate', 2, 2, 1, 1),
-    abilities: customBreak('code gate', 1, currentTurn, 0, free),
+    ...repeatableBreak('code gate', 0, currentTurn),
   },
   mantle: {
     recurring: 1,
@@ -196,22 +195,9 @@ export const programCards: Record<string, Definition> = {
       (type === 'ability' || type === 'stealth') && (rigIs(t, 'program') || rigIs(t, 'hardware')),
   },
   penrose: {
-    pumpTarget: (g, p, ice) =>
-      g.subtype(ice, 'code gate') || (g.subtype(ice, 'barrier') && p.installed === g.serial),
-
     ...breaker('code gate', 1, 1, 0, 0),
-    abilities: alternatives(
-      stealthPump('code gate', 3)!,
-      customBreak(
-        'barrier',
-        1,
-        (g, p) => currentTurn(g, p) && extraBreak(g, p, 1, 'ability'),
-        1,
-        function* (g, p) {
-          yield* g.fund('runner', 1, { purpose: 'ability', target: p })
-        },
-      ),
-    ),
+    alternateBreak: penroseBarrier.alternateBreak,
+    abilities: alternatives(stealthPump('code gate', 3)!, penroseBarrier.abilities),
   },
   self_modifying_code: {
     interrupted: (p, child) => child.origin === 'trigger' || (child.card === p.id ? child.selection.p === p :

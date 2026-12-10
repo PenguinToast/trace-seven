@@ -396,5 +396,15 @@
     "changes": [
       "When you report a bug, support can now reply to your account’s verified email address."
     ]
+  },
+  {
+    "id": "runner-credits-and-hosted-cards",
+    "title": "Runner credits and hosted cards",
+    "changes": [
+      "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.",
+      "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.",
+      "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.",
+      "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make."
+    ]
   }
 ]

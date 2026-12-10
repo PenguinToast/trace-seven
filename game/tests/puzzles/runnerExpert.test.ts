@@ -77,6 +77,7 @@ function serviceEntrance(fundFailedRun: boolean) {
   move(g, /Install a resource/)
   move(g, 'select', 'eru_ayase_pessoa')
   move(g, 'select', 'baker')
+  move(g, a => a.mode === 3) // Pay for Baker with Methuselah.
   move(g, 'ability', 'baker')
   move(g, 'select', 'docklands_pass')
   move(g, 'continue')
@@ -175,6 +176,7 @@ function breakTithe(host: 'tithe' | 'palisade') {
   move(g, /^Spend a virus/, 'pelangi')
   move(g, /^barrier$/)
   move(g, 'dynamic-ability', 'curupira')
+  move(g, a => a.mode === 1) // Spend Taka’s credit to charge The Twinning.
   return g
 }
 

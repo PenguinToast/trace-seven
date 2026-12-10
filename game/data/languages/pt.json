@@ -10927,5 +10927,10 @@
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "Nos desafios “Ponto decisivo” e “Filial”, o Arquiteto se adapta às suas jogadas do primeiro turno.",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "Em Desafios, planeje suas jogadas pensando no turno do Arquiteto. Reinicie “Ponto decisivo” ou “Filial” para enfrentar uma resposta diferente a partir da mesma posição inicial.",
   "Replies to bug reports": "Respostas a relatos de bugs",
-  "When you report a bug, support can now reply to your account’s verified email address.": "Quando você relata um bug, a equipe de suporte agora pode responder pelo e-mail verificado da sua conta."
+  "When you report a bug, support can now reply to your account’s verified email address.": "Quando você relata um bug, a equipe de suporte agora pode responder pelo e-mail verificado da sua conta.",
+  "Runner credits and hosted cards": "Créditos e cartas hospedadas do Runner",
+  "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "Durante os corres, o pagamento automático poupa créditos de furtividade sempre que possível. Quando a fonte dos créditos importa, o jogo pede que você a escolha.",
+  "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "Ao dividir um pagamento, ajuste cada valor ou toque em uma carta destacada para usar mais um crédito dela. Confirme o pagamento inteiro com “Pagar”.",
+  "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "Tanto ao usar “Quebrar todas” quanto ao quebrar as sub-rotinas escolhidas, o quebra-gelo agora usa a habilidade repetível mais barata quando disponível.",
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "Ao jogar ou instalar uma carta hospedada em Bling, a partida não trava mais se você precisar fazer outra escolha."
 }

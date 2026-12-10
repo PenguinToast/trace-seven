@@ -254,7 +254,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
           {rigSections(v.rig, controls.groupRig, controls.rigOrder).map(([type, faces]) => {
             const label = type === 'all' ? t('Runner rig') : type === 'facedown' ? t('Facedown')
               : type === 'program' ? t('Programs') : type === 'resource' ? t('Resources') : typeLabel(type, t)
-            const stacks = copyGroups(faces, f => controls.stackCopies && !controls.links.groups.has(f.uid) ? copyKey(f) : undefined)
+            const stacks = copyGroups(faces, f => controls.stackCopies && !controls.payCards.has(f.uid) && !controls.links.groups.has(f.uid) ? copyKey(f) : undefined)
             return <div key={type} className="rigGroup" data-type={type} role="group" aria-label={label}>
               {!intro && type !== 'all' && <span aria-hidden="true">{label}</span>}
               <div className="rigCards" data-reorder={!intro && stacks.length > 1 ? type : undefined}>

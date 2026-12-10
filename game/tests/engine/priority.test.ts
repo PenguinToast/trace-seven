@@ -492,7 +492,10 @@ for (const manual of [true, false])
       const index = n.value.options.findIndex((o) => o.dynamic === 'auto-pump-and-break')
       assert.notEqual(index, -1)
       n = run.next(index)
-      for (const remaining of manual ? [2, 0] : [2]) {
+      for (const remaining of [2, 0]) {
+        assert.ok(!n.done && n.value.funding?.warning === 'shackleton_grid')
+        n = run.next(n.value.options.findIndex(o => o.mode === 2))
+        if (!manual && !remaining) break
         assert.ok(!n.done && n.value.side === 'corp')
         assert.match(n.value.prompt!, /meat damage/)
         assert.equal(m.run!.credits, remaining)

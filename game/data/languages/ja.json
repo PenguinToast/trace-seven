@@ -10944,5 +10944,10 @@
   "In the Match Point and Branch Office puzzles, Architect adapts to your first turn.": "パズル「マッチポイント」と「支社」では、設計者があなたの最初のターンの行動に合わせて作戦を選びます。",
   "In Puzzles, plan ahead for Architect’s turn. Restart Match Point or Branch Office to face a different reply from the same opening.": "パズルでは設計者のターンを見越して行動しましょう。「マッチポイント」や「支社」を最初からやり直すと、同じ初期配置でも設計者が別の手を打ちます。",
   "Replies to bug reports": "不具合報告への返信",
-  "When you report a bug, support can now reply to your account’s verified email address.": "不具合を報告すると、サポートからアカウントの確認済みメールアドレスに返信できるようになりました。"
+  "When you report a bug, support can now reply to your account’s verified email address.": "不具合を報告すると、サポートからアカウントの確認済みメールアドレスに返信できるようになりました。",
+  "Runner credits and hosted cards": "ランナーのクレジットと搭載カード",
+  "During runs, automatic payments save stealth credits when possible. The game asks you to choose when the credit source matters.": "ラン中の自動支払いでは、できるだけステルスクレジットを温存します。支払い元によって結果が変わる場合は、自分で選べます。",
+  "When splitting a payment, adjust each amount or tap a highlighted card to add one credit from it. Confirm the whole payment with Pay.": "支払い元ごとに金額を調整できます。強調表示されたカードをタップすると、そのカードから支払う額が1クレジット増えます。「払う」でまとめて確定します。",
+  "Whether you use Break all or select subroutines, your icebreaker now uses its cheaper repeatable ability when available.": "「すべてブレイク」でも、選んだサブルーチンだけをブレイクする場合でも、アイスブレイカーに繰り返し使える低コストの能力があれば、そちらを使うようになりました。",
+  "Playing or installing a card hosted on Bling no longer stalls when you have another choice to make.": "《きらびやかな装飾》に搭載したカードをプレイまたはインストールする際、途中で選択を求められてもゲームが止まらなくなりました。"
 }
