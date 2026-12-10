@@ -72,7 +72,7 @@ Account creation, password changes and recovery accept passwords of 8–128 Unic
 
 ### Temporary state and rolling upgrades
 
-Online migration 12 adds the [puzzle catalog](PUZZLES.md#catalog-and-saves). The initializer seeds it with the release positions and grants the runtime SELECT only. Import additional positions with a trusted author login. A player can request a published position by ID. Catalog exports contain the answers and exclude all player data.
+Online migration 12 installs the [puzzle catalog](PUZZLES.md#catalog-and-saves) and its initial positions once. The runtime has SELECT access only. A trusted author can import individual puzzles. The browser library receives authored intel, hints, insights and a set of card IDs for search. The server loads the full position by ID for play and solution playback. A puzzle export includes the full setup and winning line. It excludes all player data.
 
 Online migration 11 records which build first published each change in `game_release_changes`. The initializer copies existing release IDs and leaves the original notes and timestamps intact. Older replicas can keep serving during the upgrade. The runtime can read and append to both release tables.
 

@@ -266,7 +266,7 @@ export async function handleCommand(
 
   switch (op) {
     case 'puzzles':
-      return { value: (await listPuzzles(context.db)).map(({ moves, ...entry }) => entry) }
+      return { value: await listPuzzles(context.db) }
     case 'adminDirectory':
       return { value: await adminDirectory(context.db, p) }
     case 'adminCloseReport':

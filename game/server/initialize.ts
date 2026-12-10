@@ -5,12 +5,21 @@ import {
   accountSchema, adminSchema, attemptSchema, bugReportSchema, emailSchema, legacyBundleSchema, lobbyChatSchema, originalGameSchema,
   puzzleCatalogSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, storageUpgradeSchema,
 } from './schema.ts'
-import { seedPuzzles } from './puzzleCatalog.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
+
+// The transition from the built-in library to a database happens once,
+// in the same transaction as the table and migration ledger entry.
+export async function seedPuzzles(db: pg.Client) {
+  const { puzzles } = await import('../puzzles/index.ts')
+  await db.query(`
+    INSERT INTO puzzle_catalog (id, bundled, definition)
+    SELECT value->>'id', true, value FROM json_array_elements($1::json) WITH ORDINALITY ORDER BY ordinality
+    ON CONFLICT (id) DO NOTHING`, [JSON.stringify(puzzles)])
+}
 
 // These migrations are append-only. An online change must support any
 // previous runtime that could still be serving during the rollout.
-type Migration = { sql: string; minimumRuntime: number; online?: true }
+type Migration = { sql: string; minimumRuntime: number; online?: true; seed?: (db: pg.Client) => Promise<void> }
 const migrations: Migration[] = [
   { sql: originalGameSchema + accountSchema, minimumRuntime: 1 },
   { sql: authClusterSchema + legacyBundleSchema, minimumRuntime: 1, online: true },
@@ -23,7 +32,7 @@ const migrations: Migration[] = [
   { sql: replaySharingSchema, minimumRuntime: 1, online: true },
   { sql: reportPathSchema + adminSchema, minimumRuntime: 1, online: true },
   { sql: releaseChangesSchema, minimumRuntime: 1, online: true },
-  { sql: puzzleCatalogSchema, minimumRuntime: 1, online: true },
+  { sql: puzzleCatalogSchema, seed: seedPuzzles, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications']
@@ -113,11 +122,11 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
         checksum text NOT NULL
       )`)
       await db.query(migration.sql)
+      await migration.seed?.(db)
       await db.query('INSERT INTO netrunner_migrations(version, minimum_runtime, checksum) VALUES ($1, $2, $3)',
         [version, migration.minimumRuntime, checksums[i]])
       previousMinimum = migration.minimumRuntime
     }
-    await seedPuzzles(db)
     if (!await runtimeGrants(db, runtimeRole)) {
       const { database, schema, role } = rows[0]
       await db.query(`GRANT CONNECT ON DATABASE ${database} TO ${role}`)

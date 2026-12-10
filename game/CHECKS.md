@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle database migration · December 10, 2026
+
+Ran the previous release’s initializer from `9542ca7b` and the new one under Bun on a disposable PostgreSQL 14 cluster. Migration 12 added 52 puzzles and granted the game login read access only. Exported After Hours, changed its ID and imported it twice with extra metadata. Both initializers accepted the resulting schema. The catalog still had 53 entries and the new export omitted the extra fields. A separate test upgraded under an active replica lease and preserved an editorial change on the next initialization.
+
+Generated saves for the original 44 winning lines and checked all 607 records under Node and Bun. All 563 decisions resumed with the same action keys. In a rollback check, the old server could resume the original positions but needed the new build to open the eight new IDs. No production database was accessed.
+
+Both [puzzle walkthroughs](tests/audit/puzzlePages.mjs) passed on all 68 emulated layouts. Checked search, filters, paging, home resume, hints, card inspection, rotation, scoring, replay, rewind and restart. In both browsers, a guest reloaded the library, retried a failed request and played a newly imported puzzle at 382×580, 568×320 and 1440×900. Checked an imported puzzle in all 12 translations at 320×568, 568×320 and 1440×900. Solves used a second connection. Physical devices remain untested.
+
+All 2,700 tests passed at lower concurrency after a guest registration connection reset and a replica shutdown timeout. All 14 initializer tests also passed under Bun. Build, release history, language and save checks passed. Verified the served files on port 4310 and unchanged checksums for all 52 local definitions and 12 puzzle saves.
+
 ## Saved match totals · December 10, 2026
 
 The [results](tests/audit/resultRequests.mjs) and [multi-turn puzzles](tests/audit/puzzlePages.mjs) walkthroughs each passed all 68 emulated layouts in Chromium and WebKit. Checked saved and expired results, delayed totals, retry, older-server fallback, Economy, replay jumps, Final board, log, Back and Forward, lesson expansion, puzzle rewind and restart. Checked the Credits spent help after rotation and in folded layouts. The browser tests simulated missing totals by withholding them from the snapshot. Server tests covered the final backfill scheduling changes, a real restart, alternating pods, a corrupt intermediate position and a rewind during backfill. Physical devices remain untested.

@@ -1,8 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { puzzleChoice } from '../../server/puzzleMoves.ts'
-import type { PublishedPuzzle, Puzzle } from '../../puzzles/types.ts'
-import { getPuzzle, importPuzzles, listPuzzles } from '../../server/puzzleCatalog.ts'
+import type { PuzzleListing } from '../../puzzles/listing.ts'
+import type { PublishedPuzzle } from '../../puzzles/types.ts'
+import { getPuzzle, importPuzzle } from '../../server/puzzleCatalog.ts'
 import { localServer, session } from './testServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { sweepReplays } from '../../server/replayRetention.ts'
@@ -179,34 +180,39 @@ test('An imported position is playable without a build, retains its ID, and roun
     moves: p.moves.map(m => m.kind === 'play' ? { ...m, note: 'Draft', card: { ...m.card, art: 1 } } : m),
   }
   const ignored = new Set<string>()
-  assert.equal(await importPuzzles(db, [newer], ignored), 1)
+  assert.equal(await importPuzzle(db, newer, ignored), true)
   assert.ok(ignored.has('moves[0].note') && ignored.has('moves[0].card.art'))
   assert.equal(newer.corp.label, 'Seat 1')
   assert.deepEqual(await getPuzzle(db, p.id), p)
-  assert.equal(await importPuzzles(db, [p]), 0)
-  assert.equal(await importPuzzles(db, [{ ...newer, draft: null }]), 0)
-  assert.deepEqual((await listPuzzles(db)).find(v => v.id === p.id), p)
-  const { moves, ...visible } = p
-  const listing: Puzzle[] = await player.send('puzzles')
-  assert.deepEqual(listing.find(v => v.id === p.id), visible)
+  assert.equal(await importPuzzle(db, p), false)
+  assert.equal(await importPuzzle(db, { ...newer, draft: null }), false)
+  const listing: PuzzleListing[] = await player.send('puzzles')
+  const visible = listing.find(v => v.id === p.id)!
+  assert.deepEqual(visible.target, p.target)
+  for (const key of ['moves', 'corp', 'runner', 'servers', 'rig', 'flags', 'draft']) assert.ok(!(key in visible))
+  assert.ok(visible.cards.includes('whitespace'))
+  assert.deepEqual(visible.cards, [...new Set(visible.cards)].sort())
+  assert.match(JSON.stringify(visible.intel), /whitespace/)
+  assert.doesNotMatch(JSON.stringify(visible.intel), /palisade|tithe|carmen/)
   const match = await player.send('solo', { puzzle: p.id })
   const game = session(match)
   await game.move(player, 'credit')
   const after = await game.watch(player)
   const next = { ...p, id: 'another-puzzle' }
-  await assert.rejects(importPuzzles(db, [next, { ...p, clicks: p.clicks + 1 }]), /different puzzle/)
-  await assert.rejects(importPuzzles(db, [next, { ...p, moves: moves.slice(0, -1) }]), /Incomplete solution/)
-  await assert.rejects(importPuzzles(db, [{ ...next, rig: ['project_ingatan'] }]), /rig card/)
-  await assert.rejects(importPuzzles(db, [{ ...newer, target: { kind: 'unknown' } }]), /target kind/)
+  await assert.rejects(importPuzzle(db, { ...p, clicks: p.clicks + 1 }), /different puzzle/)
+  await assert.rejects(importPuzzle(db, { ...next, moves: p.moves.slice(0, -1) }), /Incomplete solution/)
+  await assert.rejects(importPuzzle(db, { ...next, rig: ['project_ingatan'] }), /rig card/)
+  await assert.rejects(importPuzzle(db, { ...newer, target: { kind: 'unknown' } }), /target kind/)
   for (const move of [{ kind: 'credit', actor: 'runner' }, { kind: 'private', actor: 'corp' },
     { kind: 'invented', actor: 'corp' }, 'Gain 1 credit']) {
-    await assert.rejects(importPuzzles(db, [{ ...next, moves: [move] }]), /Invalid moves\[0\]/)
+    await assert.rejects(importPuzzle(db, { ...next, moves: [move] }), /Invalid moves\[0\]/)
   }
   for (const selector of [
     { zone: 'hq', side: 'runner', resource: 'credits' },
     { zone: 'rd', start: 3, count: 2 }, { zone: 'root', server: 'remote1' },
     { zone: 'hq', counter: 'power' }, { zone: 'rd', show: 'card' }, { side: 'runner', resource: 'mark' },
-  ]) await assert.rejects(importPuzzles(db, [{ ...next, intel: [selector] }]), /intel/)
+  ]) await assert.rejects(importPuzzle(db, { ...next, intel: [selector] }), /intel/)
+  await assert.rejects(importPuzzle(db, [next]), /single puzzle object/)
   assert.equal(await getPuzzle(db, next.id), undefined)
   await restart()
   player = await peer('a')

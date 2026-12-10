@@ -29,7 +29,8 @@ function reportRemoved(before: unknown, after: unknown, path: string, ignored: S
   }
 }
 
-function validate(value: unknown, label: string, ignored?: Set<string>): asserts value is PublishedPuzzle {
+function validate(value: unknown, ignored?: Set<string>): asserts value is PublishedPuzzle {
+  let label = 'Puzzle'
   function require(ok: unknown, field: string): asserts ok {
     if (!ok) throw Error(label + ' · Invalid ' + field)
   }
@@ -159,15 +160,10 @@ function validate(value: unknown, label: string, ignored?: Set<string>): asserts
   }
 }
 
-export function checkPuzzles(input: unknown, ignored?: Set<string>): PublishedPuzzle[] {
-  if (!Array.isArray(input) || !input.length) throw Error('Expected a nonempty array of puzzles')
-  const ids = new Set<string>()
-  return input.map((entry: unknown, index) => {
-    const p = structuredClone(entry)
-    validate(p, 'Puzzle ' + (index + 1), ignored)
-    if (ids.has(p.id)) throw Error('Duplicate puzzle ID ' + p.id)
-    ids.add(p.id)
-    puzzleSolution(p)
-    return p
-  })
+export function checkPuzzle(input: unknown, ignored?: Set<string>): PublishedPuzzle {
+  if (!isRecord(input)) throw Error('Expected a single puzzle object')
+  const p = structuredClone(input)
+  validate(p, ignored)
+  puzzleSolution(p)
+  return p
 }

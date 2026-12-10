@@ -69,14 +69,13 @@ Choose **Expert** in the difficulty filter. Any line that reaches the goal count
 
 ## Exporting and adding puzzles
 
-Start the local game once to initialize PostgreSQL. From `game/`, export the whole catalog or use an existing puzzle as a starting point.
+Start the local game once to initialize PostgreSQL. From `game/`, export a puzzle by ID to use as a starting point.
 
 ```sh
-npm run --silent puzzles:export > /tmp/puzzles.json
 npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
 ```
 
-The export is a JSON array of [published puzzles](puzzles/types.ts), even for a single ID. It contains the positions and answers only. Player attempts, decisions and solve dates stay private.
+Each file contains one [puzzle object](puzzles/types.ts), including the full starting position and winning moves. Player attempts, decisions and solve dates stay private.
 
 Change the ID and edit the position. Check it as often as you like before publishing.
 
@@ -85,8 +84,8 @@ npm run puzzles:check -- /tmp/new-puzzle.json
 npm run puzzles:import -- /tmp/new-puzzle.json
 ```
 
-- **Check** needs no database. It checks fields, cards and placements and plays every demonstration to a win. With no filename it checks the release catalog. To build a line, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
-- **Import** runs the same checks and publishes the batch in one transaction. Reimporting an identical puzzle is safe. A conflicting ID rejects the entire batch. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
+- **Check** needs no database. It checks fields, cards and placements and plays the demonstration to a win. With no filename it checks all the positions bundled for the initial migration. To build a line, start with `"moves": []`. At each missing or unmatched move, the checker lists legal choices with an English caption and a JSON object. Copy just the object into the array and check again.
+- **Import** runs the same checks and publishes one puzzle. Reimporting an identical puzzle is safe. A different puzzle requires a new ID. Reload the browser to see newly published positions. No build or server restart is needed. Daily picks rotate through the current catalog, so adding a position can change today's picks after a reload. Solves stay attached to their puzzle IDs.
 - **Database selection** follows the checkout's `./postgres` helper. Setting `DATABASE_URL` directs export and import to that database. Import requires a trusted author with write access. Public game replicas can only read the catalog. Clients can start a puzzle by ID and cannot submit positions.
 
 Check and import list and ignore unknown fields, including extra fields on targets, installed cards, intel, moves and card references. Review that list for typos before publishing. Only supported fields are published and exported, so keep the original file if your editor stores extra data. Unsupported target or move kinds, invalid values and lines that fail to win still prevent publication.
@@ -137,12 +136,14 @@ The facts under **Starting position** stay the same as the solver plays. This ex
 | `counter` | Name one installed card and show its `advancement`, `agenda`, `credit`, `power`, `virus` or `badPub` counters. For example, `{"zone":"rig","start":2,"counter":"virus"}` selects the second card in the rig. |
 | `side`, `resource` | Show either side's `credits`, the solver's remaining `clicks` or the Runner's `tags` or `mark`. For `mark`, exactly one central must be marked in `flags`. |
 
-Omit `intel` if there's nothing to disclose. Check the range carefully before sharing a position. A bare `{"zone":"rd"}` reveals the entire deck in order. The full setup is also in the JSON export and browser catalog.
+Omit `intel` if there's nothing to disclose. Check the range carefully before sharing a position. A bare `{"zone":"rd"}` reveals the entire deck in order. The browser library receives the selected facts and a sorted set of card names for search. The JSON export includes every card and its location.
 
 Standard goals, facts and the moves in **Watch solution** work across all game languages. Add a plain string among the facts for a special rule or a clue about an earlier turn. Custom notes, titles, hints and insights stay in the author's language unless the language pack contains a translation. The bundled puzzles include those translations.
 
 ## Catalog and saves
 
-[Local startup](server/storage.ts) and [hosted database initialization](server/initialize.ts) seed `puzzle_catalog` from the [release JSON files](puzzles/index.ts). Use a new ID for a different starting board, turn limit or target. A release can correct its own text, artwork, difficulty and demonstration under the same ID. It cannot replace an imported puzzle or delete earlier entries. Use a disposable database when testing drafts.
+[Online migration 12](server/initialize.ts) creates `puzzle_catalog`, seeds the 52 [initial positions](puzzles/index.ts) and grants the runtime read access in one transaction. [Standalone startup](server/storage.ts) seeds only when it creates the table. After that, the database owns the catalog. Restarts and repeat deployments preserve edits and imports. Changing a bundled file alone has no effect on existing databases. Publish new positions through the importer and make corrections to published data with a separate migration. Keep the starting board, turn limit and target fixed for each ID.
+
+The original 44 puzzle IDs are unchanged. During a rollback, the preceding server can resume those attempts. Attempts on new IDs need a server with database-backed puzzles again.
 
 The match store keeps one attempt per player and puzzle, including the solve flag and latest solve time. The saved board carries the goal, count and turn limit for recovery and rewind. Older boards without a limit still last one turn. A solve without a timestamp still counts in the library. Hosted match and recording limits apply.

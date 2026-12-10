@@ -3,9 +3,9 @@ import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
 import { winCondition, winMessage } from '../outcomes.ts'
 import type { Brief, ReplayResponse, Snapshot } from '../protocol.ts'
-import { puzzleGoalMessage, puzzleIntelRows } from '../puzzles/messages.ts'
-import { puzzleDecks } from '../puzzles/setup.ts'
-import { puzzleTurn, type Puzzle } from '../puzzles/types.ts'
+import { puzzleGoalMessage, puzzleIntelRow } from '../puzzles/messages.ts'
+import { puzzleTurn } from '../puzzles/types.ts'
+import type { PuzzleListing } from '../puzzles/listing.ts'
 import { PuzzleHand } from './art/PuzzleHand.tsx'
 import { SceneFrame } from './art/SceneFrame.tsx'
 import { homeArt } from './art/sources.ts'
@@ -41,7 +41,7 @@ export function usePuzzleDay(active = true) {
   return day
 }
 
-function Level({ p }: { p: Puzzle }) {
+function Level({ p }: { p: PuzzleListing }) {
   const { t } = useLanguage()
   return <span className="puzzleLevel">
     <span aria-hidden="true">{[1, 2, 3, 4].map(n => <i key={n} data-lit={n <= p.difficulty} />)}</span>
@@ -49,13 +49,13 @@ function Level({ p }: { p: Puzzle }) {
   </span>
 }
 
-function TurnBadge({ p }: { p: Puzzle }) {
+function TurnBadge({ p }: { p: PuzzleListing }) {
   const { t } = useLanguage()
   return <span className="puzzleTurns">{puzzleDuration(p, t)}</span>
 }
 
 export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
-  puzzles: Puzzle[]
+  puzzles: PuzzleListing[]
   games: Brief[]
   visit?: PuzzleVisit
   play: (id: string, visit: PuzzleVisit) => void
@@ -99,7 +99,7 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
   // entry takes its place. At the end, use the last remaining entry.
   const slot = visit?.daily === undefined ? visit?.slot : undefined
   const index = typeof slot === 'number' ? Math.min(slot, entries.length - 1) : undefined
-  function open(p: Puzzle, slot: number | 'shuffle', daily?: number) {
+  function open(p: PuzzleListing, slot: number | 'shuffle', daily?: number) {
     play(p.id, { filters, page, top: browse.current?.scrollTop || window.scrollY, daily, slot })
   }
   function shuffle() {
@@ -238,7 +238,7 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
 }
 
 export type PuzzleControls = {
-  position: Puzzle
+  position: PuzzleListing
   next?: () => void
   library: () => void
   review: () => void
@@ -297,12 +297,11 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   }
   const [info, inspect] = useState('')
   const mention = useMemo(() => {
-    const { corp, runner } = puzzleDecks(p)
-    const render = cardMentions(Object.keys({ ...corp.cards, ...runner.cards }), inspect, language)
+    const render = cardMentions(p.cards, inspect, language)
     return (text: string) => render(names(t(text)))
   }, [p, language, names, t])
   const intel = useMemo(() => {
-    const rows = puzzleIntelRows(p)
+    const rows = p.intel.map(puzzleIntelRow)
     if (!rows.length) return
     return <><small>{t('Starting position')}</small>{rows.map((row, i) =>
       <span className="puzzleFact" key={i}>{typeof row === 'string' ? mention(row) : <>
