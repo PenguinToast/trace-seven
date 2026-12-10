@@ -271,6 +271,8 @@ export function defineInstall<D extends { g: Game }>(
     return g.pick(side, prompt ?? msg('Choose a card to install'), eligible, optional, source, {
       installDiscount: discount, server,
       declineLabel: declineLabel ?? (search ? 'Shuffle only' : 'Skip install'),
+      // Skipping a private search would tell the Corp there was no legal install.
+      emptyHint: search ? msg('No card can be installed now') : undefined,
       hint: hint ?? (!search && side === R && discount > 0 && Number.isFinite(discount)
         ? msg('Costs shown include the {0}₡ discount.', discount) : undefined),
     })

@@ -799,7 +799,7 @@ export class Match implements Game {
       if (selected && optional) this.usedOptional(side, focus)
       return selected
     }, () => {
-      if (!list.length) return { value: undefined }
+      if (!list.length && !(optional && details?.emptyHint)) return { value: undefined }
       const actor = this.current?.side
       if (actor && actor !== side && list.some(p => !isVisible(actor, p))) this.disclose()
     })
@@ -838,7 +838,8 @@ export class Match implements Game {
     )
     return {
       side, phase: 'choice', ...promptFields(question), focus, options, reviewTarget,
-      pickGroup: details?.group, ...hintFields(details?.hint), pickSteps: details?.steps, pickProgress: details?.progress,
+      pickGroup: details?.group, ...hintFields(list.length ? details?.hint : details?.emptyHint ?? details?.hint),
+      pickSteps: details?.steps, pickProgress: details?.progress,
     }
   }
   *triggers(window: ReactionWindow): Flow {

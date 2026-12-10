@@ -165,6 +165,15 @@ function verifyMatch(item, ids) {
       base = child.base
       outcomes.push(child.outcome)
     }
+    // Both historical memory payments for World Tree led straight to a
+    // shuffle. Reopen the new private prompt and compare the same final board.
+    if (ids[0] === '/free-memory' && ids.includes('world_tree') && inputs.length === 1) {
+      assert.equal(idsFor(game)[0], 'world_tree/install-card')
+      assert.deepEqual(game.project('runner').actions.map(a => a.mode), ['decline'])
+      const shuffled = applyCold(item, base, game, inputId(game, 0))
+      game = shuffled.game
+      outcomes[outcomes.length - 1] = shuffled.outcome
+    }
     assert.ok(complete(game), 'Unfinished match resolution')
     return outcomes
   })

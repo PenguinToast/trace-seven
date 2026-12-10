@@ -320,6 +320,64 @@ test('Prepared Self-modifying Code pays two credits before the search and keeps 
   assert.deepEqual(g.project('corp').actions, [])
 })
 
+test('A prepared rez waits for the stack search even when the Runner cannot afford a program', () => {
+  function search(id: string) {
+    const g = fixture(true)
+    g.active = 'runner'
+    const smc = install(g, 'self_modifying_code')
+    install(g, 'palisade', 'rd')
+    add(g, id, 'deck')
+    start(g)
+    for (const p of [...g.runner.hand]) g.move(p, 'discard')
+    g.runner.credits = 2
+    g.apply('runner', 'stop/approach-ice/able')
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    prepare(g, 'corp', 'rez')
+    step(g, 'ability', smc)
+    assert.equal(smc.zone, 'discard')
+    assert.equal(g.runner.credits, 0)
+    assert.equal(g.project('runner').phase, 'choice')
+    assert.deepEqual(g.project('corp').actions, [])
+    assert.throws(() => g.apply('corp', 'respond'), /closed/)
+    return g
+  }
+  const miss = search('cleaver'), hit = search('self_modifying_code')
+  // Neither the timing nor the private hint reveals a zero-cost program.
+  for (const seat of ['corp', 'spectator'] as const) assert.deepEqual(miss.project(seat), hit.project(seat))
+  assert.deepEqual(miss.project('runner').actions.map(a => a.mode), ['decline'])
+  assert.ok(miss.project('runner').pickHint)
+  for (const g of [miss, reopen(miss), hit]) {
+    step(g, g === hit ? 'select' : 'choice')
+    assert.equal(g.rig.length, g === hit ? 1 : 0)
+    const corp = g.project('corp')
+    assert.equal(corp.events?.filter(e => e.kind === 'shuffle' && e.source === 'self_modifying_code').length, 1)
+    assert.equal(corp.window, 'approach-ice')
+    assert.ok(corp.actions.some(a => a.kind === 'rez'))
+  }
+})
+
+test('In an encounter the Runner can fetch and use a breaker before a prepared Corp ability', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const smc = install(g, 'self_modifying_code')
+  const breaker = add(g, 'cleaver', 'deck')
+  const spin = live(g, 'spin_doctor')
+  live(g, 'palisade', 'rd')
+  start(g)
+  g.runner.credits = 10
+  g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  pass(g) // Approach
+  assert.equal(g.project('runner').window, 'encounter-ice')
+  prepare(g, 'corp', 'ability', spin.id)
+  step(g, 'ability', smc)
+  assert.deepEqual(g.project('corp').actions, [])
+  step(g, 'select', breaker)
+  step(g, 'dynamic-ability', breaker)
+  assert.ok(g.run!.subs.every(s => s.broken))
+  assert.equal(spin.zone, 'installed')
+  assert.ok(g.project('corp').actions.some(a => a.card === spin.uid))
+})
+
 test('At the final jack-out the Corp can prepare the server toll without paying early', () => {
   const g = movement({ dark: 0 })
   const before = g.corp.credits
