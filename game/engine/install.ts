@@ -4,7 +4,7 @@ import * as L from './logMessages.ts'
 import type { Flow, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce } from './installPlan.ts'
-import { def, printed, sub } from './pieces.ts'
+import { def, installsFaceup, printed, sub } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { bag } from './state.ts'
 
@@ -65,7 +65,7 @@ export function* install(
 ): Flow {
   if (!g.canInstall(p, discount)) return
   if (p.owner === 'runner') return yield* installRunner(g, p, discount)
-  const data = { g, p, discount, position, split, faceup: !!def(p).faceup }
+  const data = { g, p, discount, position, split, faceup: installsFaceup(p) }
   if (server) return yield* reserveSite(data, server)
   return yield* chooseSite(data)
 }
@@ -403,7 +403,7 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
   next.server = site.id
   next.marks = bag()
   next.marks.notHQ = +(origin.zone !== 'hand')
-  next.faceup = !!def(next).faceup
+  next.faceup = installsFaceup(next)
   next.rezzed = false
   if (origin.zone === 'hand') g.flags.installedHQ = 1
   row.splice(index, 0, next)

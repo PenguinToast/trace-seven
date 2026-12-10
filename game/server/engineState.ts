@@ -1,4 +1,6 @@
 import { Match as Game } from '../engine.ts'
+import { installsFaceup } from '../engine/pieces.ts'
+import { puzzleInstallSerial } from '../engine/puzzle.ts'
 import { loadResolution, saveResolution, type ResolutionState } from './obligations.ts'
 import { loadPosition, savePosition, type Position, type Boards } from './position.ts'
 import { PositionLinks, type SavedCard } from './positionLinks.ts'
@@ -56,6 +58,14 @@ export function restoreEngine(image: EngineImage, boards: Boards, match: Match):
   const links = new PositionLinks()
   links.index(image.resolution)
   const game = restoreBoard(image, boards, match, links)
+  // Older setups also marked rezzed cards faceup. Repair only live setup
+  // pieces before rebuilding choices. Leave recorded boards untouched.
+  const puzzle = image.root.objective
+  const setupSerial = puzzle ? puzzleInstallSerial(puzzle.side) : match.heist ? 0 : undefined
+  if (setupSerial !== undefined) for (const p of game.installed('corp')) {
+    if (p.installed === setupSerial && p.faceup && p.card.type !== 'agenda' && !installsFaceup(p))
+      p.faceup = false
+  }
   const current = loadResolution(game, image.resolution, links.read)
   expect(current.options.length, 'decision')
   Object.assign(game, { current })

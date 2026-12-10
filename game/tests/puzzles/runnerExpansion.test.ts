@@ -54,13 +54,23 @@ test('Silent Running keeps the second access with Banner but loses it with a che
   }
 })
 
-test('Cold Call switches off Manegarm and draws the second card required by Daniela', () => {
-  const g = attempt('cold-call')
+test('Cold Call turns Manegarm facedown and draws the second card required by Daniela', () => {
+  const g = start(runnerExpansion.find(p => p.id === 'cold-call')!, true)
+  const root = (viewer: 'runner' | 'corp' | 'spectator') =>
+    g.project(viewer).servers.find(s => s.id === 'remote1')!.root
+  const manegarm = root('runner').find(c => c.id === 'manegarm_skunkworks')!
+  assert.ok(manegarm.rezzed)
   move(g, 'run', undefined, 'hq')
   move(g, 'continue')
   move(g, 'choice', 'maglectric_rapid_748_mod')
   move(g, yes)
   move(g, 'select', 'manegarm_skunkworks')
+  for (const viewer of ['runner', 'spectator'] as const) {
+    const cards = root(viewer)
+    assert.deepEqual(cards.find(c => c.uid === manegarm.uid), { uid: manegarm.uid })
+    assert.ok(cards.find(c => c.id === 'daniela_jorge_inacio')?.rezzed)
+  }
+  assert.ok(root('corp').find(c => c.id === manegarm.id)?.facedown)
   move(g, leave)
   assert.equal(g.runner.hand.length, 2)
   move(g, 'run', undefined, 'remote1')

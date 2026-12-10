@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { atRaid } from './finish.ts'
+import { atRaid, toHeadquarters } from './finish.ts'
 import { cards, cardLegality } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { derez } from '../../engine/cards/shared/rig.ts'
 import { choose, type Memory } from '../../ai.ts'
 import { nextHeist, planHeist, raid, type Heist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
@@ -20,6 +21,17 @@ function deal(h: Heist) {
 }
 const view = (g: Match) => g.project('runner').heist!
 const prize = (g: Match) => g.servers.find(s => s.id === 'remote1')!.root[0]
+
+test('A guard that starts rezzed at Headquarters turns facedown on derez', () => {
+  const g = deal(toHeadquarters(planHeist('docklands_pass', 4, 2)))
+  const guard = g.servers.flatMap(s => s.ice).find(p => p.rezzed)!
+  const face = () => g.project('runner').servers.flatMap(s => s.ice).find(f => f.uid === guard.uid)!
+  assert.equal(face().id, guard.id)
+  exercise(derez(g, guard))
+  assert.equal(face().id, undefined)
+  exercise(g.rez(guard, Infinity))
+  assert.equal(face().id, guard.id)
+})
 
 // Use normal runner clicks and accesses. The Corp passes on its two
 // central rezzes to isolate whether the optional card was actually taken.
@@ -62,6 +74,7 @@ test('Taking the actual agenda earns hardware. An overwritten copy can be recove
   const g = deal(h)
   const card = prize(g)
   assert.equal(card.id, 'heist_agenda_switchboard')
+  assert.equal(g.project('runner').servers.find(s => s.id === 'remote1')!.root[0].id, card.id)
   assert.equal(cardLegality(cards[card.id], 'open'), 'outside')
   assert.equal(Object.keys(cards).includes(card.id), false)
   exercise(g.agenda(card, 'runner'))
@@ -135,9 +148,11 @@ test('A Corp score gives a real trashable upgrade even if the Runner completes t
   assert.ok(!view(boss).systems!.corp.includes('switchboard'))
   boss.run = undefined
   assert.ok(view(boss).systems!.corp.includes('switchboard'))
-  corpUpgrade.rezzed = false
+  exercise(derez(boss, corpUpgrade))
+  assert.equal(boss.project('runner').servers.find(s => s.id === 'hq')!.root.find(f => f.uid === corpUpgrade.uid)!.id, undefined)
   assert.ok(!view(boss).systems!.corp.includes('switchboard'))
-  corpUpgrade.rezzed = true
+  exercise(boss.rez(corpUpgrade, Infinity))
+  assert.ok(view(boss).systems!.corp.includes('switchboard'))
   exercise(boss.trashMany([corpUpgrade], 'runner', 'faceup'))
   assert.ok(!view(boss).systems!.corp.includes('switchboard'))
 })

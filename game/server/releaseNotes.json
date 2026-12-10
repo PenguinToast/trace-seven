@@ -264,5 +264,12 @@
     "changes": [
       "In Simplified Chinese, every card in the deck workshop now has a Chinese image. You can still search and import decklists using the old names."
     ]
+  },
+  {
+    "id": "derezzed-cards-in-puzzles-and-heist",
+    "title": "Derezzed cards",
+    "changes": [
+      "In Puzzles and Heist, cards that start rezzed now turn facedown when derezzed."
+    ]
   }
 ]

@@ -7,6 +7,7 @@ import type { MissionSetup, Side } from '../types.ts'
 import { cards, type Deck } from '../catalog.ts'
 import type { Flow, Game, Piece } from '../engine/api.ts'
 import { central, centralIds } from '../engine/state.ts'
+import { installsFaceup } from '../engine/pieces.ts'
 import type { Match } from '../engine/match.ts'
 import { corpPlans, type CorpPlan, type IceClass, type IntelSetup } from './plans.ts'
 import { breakerSlot, breakersFor, gearFor, kitCards, kitFor, runnerFor, sideboardFor, type Loadout } from './kits.ts'
@@ -189,7 +190,9 @@ export class HeistRules {
       const spec = cards[id]
       const p = create(id, spec.side)
       p.installed = 0
-      p.faceup = true
+      // Prize agendas and Runner hardware start faceup. An upgrade is
+      // public only while rezzed, just like a normally installed upgrade.
+      p.faceup = spec.type === 'agenda' || installsFaceup(p)
       if (lane === 'rig' && spec.type === 'hardware') g.rig.push(p)
       else {
         const server = g.servers.find(s => s.id === lane)
