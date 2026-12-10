@@ -730,15 +730,17 @@ Some prompts, hints and rulings were drafted with an offline translation model. 
 
 [Null Signal Games’ card data](https://github.com/Null-Signal-Games/netrunner-cards-json/tree/dd06164a17d19fd798a00c4d6f18d49074f30e61/translations) supplies searchable names and the few translated rules available as text. Run `python3 data/translations.py` from `game/` to regenerate [the lookup](data/translations.json) from the local archive. It keeps text-only names even when they match English and records alternate spellings as search and import aliases. The inspector keeps the printed names and artwork for Cerebral Overwriter, Colossus and False Lead. For these three cards it prefers the game’s translation of the current rules, which spells out the installation or click requirements omitted from older printings. If that translation is unavailable, the inspector shows the current English rules. The installer and browser need no translation service.
 
+The [Chinese translation notes](TERMINOLOGY.md#chinese-card-text-and-printings) describe the community card text, glossary, Traditional Chinese adaptation and [alternate Simplified Chinese titles](data/zhHansAliases.json). Both Chinese language packs contain the revised rules. The game uses local copies of the text and images.
+
 Each of the 7,440 combinations of language and face has one title source. Use the language and printing code as the key, adding `/1`, `/2` and so on for alternate faces.
 
-1. [Printed titles](data/printedTitles.json) cover all 4,495 translated images. Transcribe the name and subtitle from the actual face, including names that match English. For example, the Traditional Chinese printing of Carpe Diem reads 把握良機. The archived name 把握時機 remains searchable.
+1. [Printed titles](data/printedTitles.json) cover all 4,625 translated images. Transcribe the name and subtitle from the actual face, including names that match English. For example, the Traditional Chinese printing of Carpe Diem reads 把握良機. The archived name 把握時機 remains searchable.
 2. The NSG archive supplies a further 263 titles without translated images.
-3. [Trace Seven titles](data/gameTitles.json) cover the remaining 2,682 faces. Include proper names and product codes that keep their spelling so a reviewed choice is distinguishable from a missing entry.
+3. [Trace Seven titles](data/gameTitles.json) cover the remaining 2,552 faces. Include proper names and product codes that keep their spelling so a reviewed choice is distinguishable from a missing entry.
 
-When adding a printing, compare the title and subtitle with the image, regenerate the archive lookup and remove any superseded game title. Run the [language tests](tests/ui/language.test.ts) and check search, import and previews in each affected language. German and Traditional Chinese have translated images for all 613 cards and seven alternate faces.
+When adding a printing, compare the title and subtitle with the image, regenerate the archive lookup and remove any superseded game title. Run the [language tests](tests/ui/language.test.ts) and check search, import and previews in each affected language. German and both Chinese scripts have translated images for all 613 cards and seven alternate faces.
 
-The [print source index](data/translatedArtSources.json) records 66 publisher PDFs, their SHA-256 digests and page layouts. The game ships 4,495 web images extracted from those sheets, including 39 additional identity faces. Every language below has all 77 System Gateway cards. Counts exclude the game’s original Heist cards.
+The [print source index](data/translatedArtSources.json) records 63 publisher PDFs and 344 Simplified Chinese images from Sneakdoor Beta. It pins the SHA-256 of each source, maps the sheets by page and skips superseded faces. The game ships 4,625 images, including 39 additional identity faces. Every language below has all 77 System Gateway cards. Counts exclude the game’s original Heist cards.
 
 | Language | Distinct card fronts | Additional faces |
 | --- | ---: | ---: |
@@ -752,10 +754,10 @@ The [print source index](data/translatedArtSources.json) records 66 publisher PD
 | Polish | 335 | 2 |
 | Portuguese | 287 | 2 |
 | Russian | 77 | 0 |
-| Simplified Chinese | 483 | 7 |
+| Simplified Chinese | 613 | 7 |
 | Traditional Chinese | 613 | 7 |
 
-To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. Run `python3 data/translatedArt.py --cache /tmp/trace-seven-sheets` from `game/`. The first run downloads about 4.6 GB. Keep the source PDFs outside Git. The importer checks the sheet digests and compares each illustration with its English counterpart. Review any new layout, illustration or crop before changing a mapping. The standard browser build checks that every mapped image is available as a content-addressed asset.
+To rebuild the images, use Python 3.11 or newer with Pillow and PyMuPDF. Run `python3 data/translatedArt.py --cache /tmp/trace-seven-sheets` from `game/`. The first run downloads several gigabytes. Keep the source files outside Git. The importer checks the source digests and compares each illustration with its English counterpart. Review any new layout, illustration or crop before changing a mapping. The standard browser build checks that every mapped image is available as a content-addressed asset.
 
 ## Public Kubernetes deployment
 

@@ -325,8 +325,8 @@ export const lobby = messages({
     'Wybierz talię System Gateway.',
     'Escolha um baralho de System Gateway.',
     'Выберите колоду System Gateway.',
-    '请选择一套《入门套牌》的牌组。',
-    '請選擇一副《入門套牌》的牌組。',
+    '请选择一套《核心网关》的牌组。',
+    '請選擇一副《核心網關》的牌組。',
   ],
   'Choose a faction sparring deck or another legal deck.': [
     'Tria una baralla de pràctica de facció o una altra de vàlida.',

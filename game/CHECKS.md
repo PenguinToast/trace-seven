@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Chinese card text and images · December 9, 2026
+
+Compared all 620 Simplified Chinese faces with the [community sources](TERMINOLOGY.md#chinese-card-text-and-printings). Added 130 missing fronts. Replaced 209 remastered Ashes and Gateway faces, four corrected Borealis fronts and one corrected Elevation front. Kept the other 276 images and all Traditional Chinese images. Compared illustrations against the English cards and reviewed the titles of the 344 imports. Rebuilt one reverse and the retained Midnight Sun images from their pinned sources. Checked the local server against the build for all 1,240 Chinese image URLs.
+
+Checked both scripts against the current rules for all 613 cards and seven extra identity faces. Numbers, symbols and paragraph breaks matched. Each of the 712 Simplified and 625 Traditional names and aliases resolved in search and deck import. The build, release history, language checks and 333 UI tests passed.
+
+Both scripts passed all 68 emulated layouts above. Opened and dismissed What’s new, searched the Field Guide, imported a deck, searched the catalog by English and Chinese titles, filtered by subtype, inspected and enlarged the translated face and opened the English rules. Both 战旗 and 旗帜 found Banner. Used hints and solutions across four puzzles, rotated with notes open, encountered ice and chose an extra R&D access. Six Chromium runs passed on retry after a concurrent build refreshed and the walkthrough waited for the preceding action to resolve.
+
+Heist records and faction selection passed all 68 sizes in both scripts, alternating locked and unlocked Corp files. Checked the longer faction names, opened and dismissed the rival tooltips in an active Heist fixture in one script per layout, and rotated ordinary windows. Used local games and emulated devices. Physical devices, live multiplayer and independent native-speaker review remain untested.
+
 ## Bringing grip and HQ choices into view · December 9, 2026
 
 On all 68 emulated layouts, checked Sebastião on receiving the tag and on reopening the pending offer. Installed or declined, including with a 17-card grip. Checked Audrey’s required payment through the tiles and **View board**. In HQ, put 22 ineligible cards before A Teia’s replacement and the ice offered by Key Performance Indicators. Checked the visible tap area before scrolling, then completed the replacement or chose a server. Checked rotation, delayed safe-area changes and keeping an eligible card already visible at the far end of the hand.

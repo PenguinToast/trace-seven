@@ -1,8 +1,10 @@
-"""Rebuild localized stock faces from NSG print-and-play sheets (Pillow and PyMuPDF).
+"""Rebuild localized faces from print-and-play sheets and individual WebPs.
 
-Run with --cache /path/outside/the/repo to keep downloaded sheets for later runs.
+Run with --cache /path/outside/the/repo to keep downloaded sources for later runs.
 The source index records 1-based PDF pages, in reading order across each 3x3 grid.
 A dash skips an insert, duplicate, or blank. /1, /2, etc. select alternate faces.
+Individual WebPs are keyed by the same printing and face, with one digest per file.
+Sheets can omit superseded faces for a particular language.
 """
 import argparse
 import hashlib
@@ -28,9 +30,9 @@ def download(source, path):
                 path.with_suffix('.part').open('wb') as output:
             shutil.copyfileobj(response, output)
         path.with_suffix('.part').replace(path)
-    with path.open('rb') as pdf:
-        if hashlib.file_digest(pdf, 'sha256').hexdigest() != source['sha256']:
-            raise ValueError(f'Changed source, review the print layout before updating {path}')
+    with path.open('rb') as file:
+        if hashlib.file_digest(file, 'sha256').hexdigest() != source['sha256']:
+            raise ValueError(f'Changed source, review the printing before updating {path}')
 
 
 def crops(page, set_id, original):
@@ -58,38 +60,54 @@ def art_sample(image, ice):
     return small.crop((6, 28, 31, 46) if ice else (5, 8, 31, 23)).tobytes()
 
 
-def extract(task):
-    cache, layout, locale, source = task
+def source_faces(cache, layout, locale, source):
+    if 'faces' in source:
+        folder = cache / locale
+        folder.mkdir(exist_ok=True)
+        for key, digest in source['faces'].items():
+            # Sneakdoor Beta numbers the first alternate face -0.
+            code, _, face = key.partition('/')
+            suffix = f'-{int(face) - 1}' if face else ''
+            path = folder / f'{code}{suffix}.webp'
+            download({'url': source['url'] + path.name, 'sha256': digest}, path)
+            with Image.open(path) as image:
+                yield key, image.resize((450, 630), Image.Resampling.LANCZOS)
+        return
     set_id = layout['set']
     original = layout.get('original', False)
     edition = '-original' if original else ''
     pdf = cache / f'{set_id}{edition}-{locale}.pdf'
     download(source, pdf)
-    cards = {c['code']: c for c in json.loads((here / 'cards.json').read_text())}
-    folder = public / 'translations' / locale
-    folder.mkdir(parents=True, exist_ok=True)
-    paths = {}
     with pymupdf.open(pdf) as doc:
         for page, row in layout['pages'].items():
             sheets = crops(doc[int(page) - 1], set_id, original)
             for key, image in zip(row.split(), sheets, strict=True):
-                if key == '-':
-                    continue
-                code, _, face = key.partition('/')
-                card = cards[code]
-                printed = card['faces'][int(face) - 1] if face else card
-                ice = card['type'] == 'ice'
-                with Image.open(library / printed['art'].lstrip('/')) as english:
-                    similarity = statistics.correlation(art_sample(english, ice), art_sample(image, ice))
-                # These reviewed slots use a different art crop or illustration.
-                reviewed = (original and key in ('26008', '26010', '26019', '30025', '30053')) or (
-                    locale == 'ca' and key == '33053')
-                if key in paths or (similarity < 0.63 and not reviewed):
-                    raise ValueError(f'Check {key} on page {page} of {pdf}: {similarity:.3f}')
-                output = folder / (key.replace('/', '-') + '.webp')
-                image.save(output, quality=80)
-                paths[key] = '/' + output.relative_to(public).as_posix()
-    print(f'{pdf.stem}: {len(paths)} faces', flush=True)
+                if key != '-' and key not in source.get('omit', ()):
+                    yield key, image
+
+
+def extract(task):
+    cache, layout, locale, source = task
+    cards = {c['code']: c for c in json.loads((here / 'cards.json').read_text())}
+    folder = public / 'translations' / locale
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = {}
+    for key, image in source_faces(cache, layout, locale, source):
+        code, _, face = key.partition('/')
+        card = cards[code]
+        printed = card['faces'][int(face) - 1] if face else card
+        ice = card['type'] == 'ice'
+        with Image.open(library / printed['art'].lstrip('/')) as english:
+            similarity = statistics.correlation(art_sample(english, ice), art_sample(image, ice))
+        # These reviewed slots use a different art crop or illustration.
+        reviewed = (layout.get('original') and key in ('26008', '26010', '26019', '30025', '30053')) or (
+            locale == 'ca' and key == '33053')
+        if key in paths or (similarity < 0.63 and not reviewed):
+            raise ValueError(f'Check {key} in {source["url"]}: {similarity:.3f}')
+        output = folder / (key.replace('/', '-') + '.webp')
+        image.save(output, quality=80)
+        paths[key] = '/' + output.relative_to(public).as_posix()
+    print(f'{source["url"]}: {len(paths)} faces', flush=True)
     return locale, paths
 
 
