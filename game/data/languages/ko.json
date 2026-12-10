@@ -9919,6 +9919,8 @@
   "{0} random cards": "무작위 카드 {0}장",
   "{0} random cards from your grip": "그립에서 무작위 카드 {0}장",
   "{0} remaining": "{0} 남음",
+  "{0} repeat": "{0}회 반복",
+  "{0} repeats": "{0}회 반복",
   "{0} requests a rewind": "{0} 측에서 되감기를 요청했습니다",
   "{0} requires a whole quantity of 1 to {1}, or remove it.": "{0}의 수량을 1에서 {1} 사이의 정수로 지정하거나 덱에서 빼세요.",
   "{0} returned": "{0} 반환됨",

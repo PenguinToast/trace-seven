@@ -187,7 +187,7 @@ test('Fully Operational annotates each viewer’s play only after the first effe
       const captions = playCaptions(lines, view.logCount, all)
       assert.equal(captions.size, i === 1 ? 0 : 2)
       if (i === 1) continue
-      assert.equal(captions.get(playAt)?.raw, 'Corp plays Fully Operational · Repeats: 1 (one per qualifying remote)')
+      assert.equal(captions.get(playAt)?.raw, 'Corp plays Fully Operational · 1 repeat')
       assert.equal(captions.get(playAt + 2), null)
       const tail = lines.slice(1)
       assert.equal(playCaptions(tail, view.logCount, logReceipts(tail, view.logCount, history)).size, 0)

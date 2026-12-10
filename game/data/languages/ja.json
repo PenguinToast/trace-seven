@@ -9899,6 +9899,8 @@
   "{0} random cards": "無作為なカード{0}枚",
   "{0} random cards from your grip": "グリップから無作為に{0}枚",
   "{0} remaining": "残り{0}",
+  "{0} repeat": "追加で{0}回解決",
+  "{0} repeats": "追加で{0}回解決",
   "{0} requests a rewind": "{0}が巻き戻しをリクエストしました",
   "{0} requires a whole quantity of 1 to {1}, or remove it.": "{0}の枚数は1から{1}までの整数で指定するか、デッキから外してください。",
   "{0} returned": "{0}を戻した",

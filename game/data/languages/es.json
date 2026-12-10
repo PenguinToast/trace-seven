@@ -9802,6 +9802,8 @@
   "{0} random cards": "{0} cartas aleatorias",
   "{0} random cards from your grip": "{0} cartas al azar de tu empuñadura",
   "{0} remaining": "Quedan {0}",
+  "{0} repeat": "{0} repetición",
+  "{0} repeats": "{0} repeticiones",
   "{0} requests a rewind": "{0} pide retroceder",
   "{0} requires a whole quantity of 1 to {1}, or remove it.": "Indica un número entero de copias de {0} entre 1 y {1} o retira la carta.",
   "{0} returned": "Se devolvió {0}",

@@ -9919,6 +9919,8 @@
   "{0} random cards": "隨機{0}張牌",
   "{0} random cards from your grip": "操作器中隨機{0}張牌",
   "{0} remaining": "剩餘{0}",
+  "{0} repeat": "重複{0}次",
+  "{0} repeats": "重複{0}次",
   "{0} requests a rewind": "{0}請求回溯",
   "{0} requires a whole quantity of 1 to {1}, or remove it.": "請將{0}的數量設為1至{1}之間的整數，或將其移除。",
   "{0} returned": "已歸還{0}",

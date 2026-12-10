@@ -9777,6 +9777,8 @@
   "{0} random cards": "{0} zufällige Karten",
   "{0} random cards from your grip": "{0} zufällige Karten aus dem Griff",
   "{0} remaining": "Noch {0}",
+  "{0} repeat": "{0} Wiederholung",
+  "{0} repeats": "{0} Wiederholungen",
   "{0} requests a rewind": "{0} möchte zurückspulen",
   "{0} requires a whole quantity of 1 to {1}, or remove it.": "Gib für {0} eine ganze Zahl von 1 bis {1} ein oder entferne die Karte.",
   "{0} returned": "{0} zurückgegeben",

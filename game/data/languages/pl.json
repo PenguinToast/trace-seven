@@ -9808,6 +9808,8 @@
   "{0} random cards": "Losowe karty ({0})",
   "{0} random cards from your grip": "Losowe karty z garści ({0})",
   "{0} remaining": "Pozostało {0}",
+  "{0} repeat": "{0} powtórzenie",
+  "{0} repeats": "{0} powtórzeń",
   "{0} requests a rewind": "{0} prosi o cofnięcie gry",
   "{0} requires a whole quantity of 1 to {1}, or remove it.": "Dla karty {0} podaj liczbę całkowitą od 1 do {1} albo usuń kartę.",
   "{0} returned": "Zwrócono {0}",

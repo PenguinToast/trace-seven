@@ -59,6 +59,7 @@ export function messageParts(message: Message, lookup: (key: string, args?: Mess
       return
     }
     // The catalog has already checked that translations preserve every slot.
+    if (key === '{0} repeat' || key === '{0} repeats') kind = 'repeats'
     const template = lookup(key, args)
     if (key === 'Server {n}' && /^\d+$/.test(String(args.n))) {
       parts.push({ kind: 'server', server: 'Server ' + args.n, text: template.replace('{n}', String(args.n)) })

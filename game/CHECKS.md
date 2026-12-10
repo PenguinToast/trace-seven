@@ -41,9 +41,11 @@ The 332 UI tests, nine guided lessons and browser choice sequences passed, along
 
 ## Fully Operational in the match log · December 9, 2026
 
-After the first effect resolves, the play entry shows how many repeats the qualifying remotes grant. Checked zero, one and three repeats with two copies played in succession in all four recorded perspectives. The ruling test adds ice during both draws and verifies that the first installation counts and the second leaves the repeat count unchanged. The replay test checks the timing, the separate cost and payouts, and the standalone count when the play is outside the visible log.
+After the first effect resolves, the play entry ends with a short count such as “1 repeat” or “2 repeats”. Checked zero through three repeats with two copies played in succession in all four recorded perspectives. The ruling test adds ice during both draws and verifies that the first installation counts and the second leaves the repeat count unchanged. The replay test checks the timing, the separate cost and payouts, and the standalone count when the play is outside the visible log.
 
-Both seats passed all 68 emulated layouts in Simplified Chinese. Checked the recent log where visible, opened the full log, searched, expanded the play cost, followed the card link, dismissed the reader and toggled detailed mode. The Runner’s full log also fit all 13 languages when rotating between 320×568 and 568×320 in Chromium and WebKit. Used local game positions. Physical devices, screen readers and live multiplayer were untested.
+Both seats passed all 68 emulated layouts in Simplified Chinese. Checked the recent log where visible, opened the full log, searched, expanded the play cost, followed the card link, dismissed the reader and toggled detailed mode.
+
+Checked the short count in all 13 languages for 0, 1, 2 and 5 repeats, including Polish and Russian plural forms. Each count stayed together in the Runner’s recent log at 851×651 and full log when rotating between 320×568 and 568×320 in Chromium and WebKit. In WebKit at 320×568, the French singular used 1.5 pixels of right padding on a row without an expandable receipt. Nothing was clipped. Used local game positions. Physical devices, screen readers and live multiplayer were untested.
 
 ## Card chooser header · December 9, 2026
 

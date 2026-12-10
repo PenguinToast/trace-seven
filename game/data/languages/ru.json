@@ -9832,6 +9832,8 @@
   "{0} random cards": "Случайные карты ({0})",
   "{0} random cards from your grip": "Случайные карты из руки ({0})",
   "{0} remaining": "Осталось {0}",
+  "{0} repeat": "{0} повтор",
+  "{0} repeats": "{0} повторов",
   "{0} requests a rewind": "{0} просит отмотать игру",
   "{0} requires a whole quantity of 1 to {1}, or remove it.": "Введите для карты {0} целое число от 1 до {1} или удалите карту.",
   "{0} returned": "Возвращено — {0}",
