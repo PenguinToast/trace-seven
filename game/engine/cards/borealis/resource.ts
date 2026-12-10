@@ -79,6 +79,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   backstitching: {
+    declineRest: { timing: 'encounter', hint: msg('Trash this resource to bypass the ice.') },
     ai: { optional: { kind: 'bypass', cost: 'trash' } },
     when: { turnStart: own, encounter: (g) => !!g.flags['mark:' + g.run!.server] },
     on: {

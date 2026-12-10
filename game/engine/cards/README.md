@@ -82,6 +82,8 @@ A single answer can explain a consequence. Keep a decision for bids, declaring a
 
 For text on the accessed card itself, put the matching condition in `when.access` alongside `access`. The [breach loop](../access.ts) uses the same check on known Archives cards. An installed-only ambush in the discard pile cannot fire. A purge that currently has no targets can still matter if another access would place a virus, so check for a worthwhile purge inside the effect. Put abilities watching other accesses in `on.access` or `on.beforeArchivesAccess`. Never read a facedown candidate’s identity to decide whether to offer it.
 
+Set `recordsAccess` only if `on.access` records information for later without changing any choice during this breach. Smart can then order the last independent faceup discards automatically. Each access still runs the observer.
+
 For public Psi effects use [psi](shared/events.ts) with short `match` and `differ` consequences. The deciding player gets the available bids. The public view gets only the stakes until both players have committed. For damage that scales with a counter, pass `{ base, bonus, reason }` to `damage`. The reported amount includes prevention. Only viewers who can see the source get the calculation.
 
 Use [poolAfter](../payments.ts) with the actual cost and spendable amount for the payment. Leave the balance unquoted when other sources can pay. Keep the previous access and any private pick steps on the deciding seat’s view. Never use an opponent’s unrevealed cards to personalize a waiting message.
@@ -117,6 +119,10 @@ Put the reason to act on the relevant card. A virus payoff declares `purgeBefore
 The public room format or an identity exclusive to the fixed teaching lists can rule out a specialty bluff. Never consult either player's private list. A Corp pass just before a rezzed ice covers an unchanged offer on approach. Declare an approach trigger’s public scope using `couldReact` so a matching trigger invalidates the pass. Keep ability previews pure. [Approach shortcuts](../approachPass.ts) compare semantic choices and prices at the intended ice or server. The Runner can keep a pass through a plain Corp pass between ice. Encode distinct targets and modes in the choice identity so a changed offer gets a fresh decision.
 
 ### Simultaneous abilities
+
+Opt an optional ability into `declineRest` only when declining it has no side effects. Specify its `timing` and optionally a short localized `hint` for the order picker. `encounter` and `beforeArchivesAccess` can offer one skip for multiple copies at the current ice or faceup discard. `beforeArchivesAccess` and `access` can also skip hosting on the remaining known discards in the current breach. The engine retains the original choices and checks eligibility again after each effect. Declining a title never spends its ability limit.
+
+The [Runner projection](../projection.ts) separately checks whether the offered copies are interchangeable. Keep individual action keys and disclose groups only to the deciding player. A shared decline can be valid even when taking the ability has different consequences for each copy.
 
 `when` decides whether an ability matches an occurrence. To simplify ordering without changing that rule, wrap the effect in `orderAs(hint, effect)`. The hint may be a constant or a pure function of the current game, source and target. Leave it undefined unless a suitable guarantee holds. The [resolver](../reactions.ts) rechecks after each effect, including nested windows and removals. It executes the chosen ability normally.
 

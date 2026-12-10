@@ -2,6 +2,59 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { add, dynamic, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
 
+test('Skipping one bypass title preserves other reactions and all copies at the next ice', () => {
+  const g = fixture()
+  const inner = rez(g, 'palisade'), chisel = put(g, 'chisel'), outer = rez(g, 'palisade')
+  const mal = [put(g, 'malandragem'), put(g, 'malandragem')]
+  const back = [put(g, 'backstitching'), put(g, 'backstitching')]
+  g.flags['mark:hq'] = 1
+  const offers: string[][] = []
+  play(g.makeRun('hq'), d => {
+    if (d.options[0].trigger) {
+      const skips = d.options.filter(o => o.mode === 'skip-encounter')
+      offers.push(skips.map(o => o.id!))
+      if (g.run!.ice === outer) {
+        if (skips.length === 2) return d.options.indexOf(skips.find(o => o.id === back[0].id)!)
+        return d.options.findIndex(o => o.card === mal[1].uid)
+      }
+      assert.equal(g.run!.ice, inner)
+      if (skips.length) return d.options.indexOf(skips[0])
+      return d.options.findIndex(o => o.card === chisel.uid)
+    }
+    if (mal.includes(d.focus!)) return 1
+    assert.ok(!back.includes(d.focus!))
+    return next(d)
+  })
+  assert.deepEqual(offers, [['malandragem', 'backstitching'], ['malandragem'], ['backstitching'], []])
+  assert.equal(chisel.counters.virus, 1)
+  assert.ok(back.every(p => p.zone === 'installed'))
+  assert.deepEqual(mal.map(p => p.counters.power), [1, 1])
+  assert.ok(g.flags.success)
+})
+
+test('Manual timing and individual declines keep every remaining bypass available', () => {
+  for (const manual of [true, false]) {
+    const g = fixture()
+    rez(g, 'palisade')
+    const copies = [put(g, 'malandragem'), put(g, 'malandragem'), put(g, 'malandragem')]
+    g.manualWindows.runner = manual
+    const orders: number[] = []
+    let answers = 0
+    play(g.makeRun('hq'), d => {
+      if (d.options[0].trigger) {
+        orders.push(d.options.filter(o => o.mode === 'skip-encounter').length)
+        return 0
+      }
+      if (d.focus?.id === 'malandragem') return ++answers === 3 ? 1 : 0
+      return next(d)
+    })
+    assert.deepEqual(orders, manual ? [0, 0] : [1, 1])
+    assert.equal(answers, 3)
+    assert.deepEqual(copies.map(p => p.counters.power), [2, 2, 1])
+    assert.ok(g.flags.success)
+  }
+})
+
 test('Palisade only offers usable bypasses, including the separate Threat 4 cost', () => {
   for (const scenario of ['short counters', 'too strong', 'already spent', 'threat']) {
     const g = fixture()

@@ -37,6 +37,36 @@ function resume(game: Game) {
   return restored
 }
 
+test('An older encounter order keeps its keys. The next order can skip the remaining bypasses after recovery.', () => {
+  let game = deal(table)
+  live(game, 'palisade', 'rd')
+  for (let i = 0; i < 3; i++) install(game, 'malandragem')
+  install(game, 'cleaver')
+  game.active = 'runner'
+  start(game)
+  game.apply('runner', game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  delete game.run!.flags.reactionShortcuts
+  const frame = game.frame(false)
+  assert.equal(frame.runner.actions.pop()!.mode, 'skip-encounter')
+  const menu = game.menu().slice(0, -1)
+  const { bytes } = archiveStep({ frame, menu, build: 'older-encounter' }, { kind: 'opening' }, 0, undefined, game)
+  game = restoreGame(table, [{ rev: 0, parent: -1, side: 'runner', frame: bytes }]).game
+  assert.deepEqual(game.project('runner').actions, frame.runner.actions)
+  game.apply('runner', frame.runner.actions[0].key)
+  game.apply('runner', game.project('runner').actions.find(a => a.mode === 'decline')!.key)
+  const before = game.project('runner')
+  const skip = before.actions.find(a => a.mode === 'skip-encounter')!
+  const writer = playbackWriter({ version: table.version, perspective: 'runner', branch: 0 })
+  writer.append({ kind: 'opening' }, () => packBoard(before))
+  const restored = resume(game)
+  for (const g of [game, restored]) g.apply('runner', skip.key)
+  const after = restored.project('runner')
+  assert.deepEqual(after.actions, game.project('runner').actions)
+  assert.equal(after.phase, 'encounter-ice')
+  writer.append(playedMove(before, skip.key), () => packBoard(after))
+  assert.match(restorePlayback(JSON.parse(JSON.stringify(writer.tape))).decisions[1], /Skip Malandragem this encounter/)
+})
+
 test('An older Archives picker keeps its keys. A later hosting decline survives recovery and private replay.', () => {
   let game = deal(table)
   start(game)
@@ -84,6 +114,36 @@ test('An older Archives picker keeps its keys. A later hosting decline survives 
     assert.equal(g.runner.points, 2)
     assert.equal(g.project('runner').phase, 'action')
   }
+})
+
+test('A saved Cupellation-only picker gains the Heliamphora shortcut on its next decision', () => {
+  let game = deal(table)
+  start(game)
+  for (const kind of ['credit', 'credit', 'credit', 'end-turn']) step(game, kind)
+  step(game, 'select', game.corp.hand.find(p => p.id === 'offworld_office'))
+  install(game, 'cupellation')
+  install(game, 'heliamphora')
+  add(game, 'hedge_fund', 'discard')
+  add(game, 'hedge_fund', 'discard')
+  game.apply('runner', game.project('runner').actions.find(a => a.kind === 'run' && a.server === 'archives')!.key)
+  step(game, 'continue')
+
+  game.run!.flags.archivesShortcuts = 1
+  const frame = game.frame(false)
+  assert.equal(frame.runner.actions.pop()!.accessSource, 'heliamphora')
+  const menu = game.menu().slice(0, -1)
+  const { bytes } = archiveStep({ frame, menu, build: 'cupellation-only' }, { kind: 'opening' }, 0, undefined, game)
+  game = restoreGame(table, [{ rev: 0, parent: -1, side: 'runner', frame: bytes }]).game
+  assert.deepEqual(game.project('runner').actions, frame.runner.actions)
+  game.apply('runner', frame.runner.actions.find(a => a.accessSource === 'cupellation')!.key)
+  const skip = game.project('runner').actions.find(a => a.mode === 'skip-faceup')!
+  assert.equal(skip.accessSource, 'heliamphora')
+  game = resume(game)
+  game.apply('runner', skip.key)
+  game = resume(game)
+  game.apply('runner', game.project('runner').actions.find(a => a.access === 'steal')!.key)
+  assert.equal(game.runner.points, 2)
+  assert.equal(game.project('runner').phase, 'action')
 })
 
 test('two copies of a variable instruction remain independently breakable alongside a granted subroutine', () => {

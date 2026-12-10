@@ -131,6 +131,15 @@ export function fundingName(v: View, uid: string, places = cardLocations(v), lan
   return message && (language?.translate ?? english)(message)
 }
 
+// Show why two otherwise similar sources can lead to different outcomes.
+export function sourceDetails(v: View, face: Face, language?: Language) {
+  const render = language?.translate ?? english
+  const links = v.choices?.filter(c => c.card === face.uid)
+    .map(c => render(titleMessage({ uid: c.source, id: c.id }))) ?? []
+  const stats = cardStats(face, { language, hosted: true }).map(s => s.description)
+  return [...links, ...stats].join(' · ')
+}
+
 // Only the deciding seat can see explicitly granted positions. Never
 // infer them from the order in which a search offers eligible cards.
 export function choiceLabels(v: View, actions: Action[], language?: Language) {
@@ -158,8 +167,11 @@ export function choiceLabels(v: View, actions: Action[], language?: Language) {
       const uid = a.card ?? a.accessUid
       const spot = uid && (locations ??= cardLocations(v)).get(uid)
       if (!spot) return ''
+      if (a.accessUid) {
+        const copy = spot.copy ? '#' + spot.copy : zoneLabel(spot, language)
+        return [copy, sourceDetails(v, spot.face, language)].filter(Boolean).join(' · ')
+      }
       const stats = cardStats(spot.face, { language }).map(s => s.description)
-      if (a.accessUid) return stats.length ? render(msg('Has {0}', stats.join(', '))) : ''
       return [zoneLabel(spot, language), ...stats].join(' · ')
     })
     group.forEach((a, i) => {

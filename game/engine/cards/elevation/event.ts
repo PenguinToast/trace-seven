@@ -29,6 +29,7 @@ const cleanGetaway = { success: 6 }
 export const eventCards: Record<string, Definition> = {
   charm_offensive: {
     play: runAt('archives'),
+    recordsAccess: true,
     // A later steal can recover an unseen copy or rez a new target.
     // Never test the identity of a facedown installed card here.
     when: {

@@ -1,4 +1,4 @@
-import type { Face, Server, Side } from '../../types.ts'
+import type { Action, Face, Server, Side, View } from '../../types.ts'
 import { centrals, serverOrder } from './presentation.ts'
 
 // Lay copies beside the first one, preserving arrival order inside
@@ -25,6 +25,18 @@ export function groupByFirst<T>(items: readonly T[], key: (item: T) => string | 
 
 export const copyKey = (card: Face) => card.id && !card.facedown && !card.hosted?.length
   ? card.id + '/' + (card.face ?? 0) : undefined
+
+// Compact the decision panel only. Board shortcuts and saved menus still
+// address the original copies, including during inspection and replay.
+export function sourceChoices(actions: Action[], interchangeable: View['interchangeable']) {
+  if (!interchangeable?.length) return { shown: actions }
+  const first = new Map(interchangeable.flatMap(group => group.map(uid => [uid, group[0]] as const)))
+  const groups = copyGroups(actions, a => first.get((a.trigger ? a.card : a.accessUid) ?? ''))
+  return {
+    shown: groups.map(group => group[0]),
+    counts: new Map(groups.filter(group => group.length > 1).map(group => [group[0], group.length])),
+  }
+}
 
 export function remoteGroups(servers: Server[], side: Side, stack: boolean, objectives: readonly string[] = []) {
   // Always group from the Corp's seat. Mirroring afterwards keeps

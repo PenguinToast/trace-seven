@@ -541,7 +541,11 @@ When abilities trigger together, Smart offers the ones you can use now. If Ferme
 
 On an Archives breach, choose the order of cards that can affect play. You still access the other cards automatically. For example, Cerebral Overwriter needs to be installed to do damage, so a copy in the discard pile usually needs no input. You can still choose it for an ability like Cupellation. The count above the picker covers the individual accesses, with a separate note for the automatic ones.
 
-With Smart timing, if Cupellation can host at least two of the faceup discards, the picker offers **Skip Cupellation on faceup discards this breach**. This declines hosting on every copy of Cupellation for those discards. Other abilities, steals and access effects still resolve. You can still host cards in the root or cards that enter Archives later. Choose a card and leave it to decline hosting just once. The next breach starts with all hosting choices available again.
+With Smart timing, if Heliamphora or Cupellation can host at least two faceup discards, the Archives picker lets you skip that ability on those discards for this breach. Each title has its own button. Steals, purges and other effects still resolve. Cards in the root and new discards keep their usual choices. If you open one discard with several Heliamphoras ready, **Skip Heliamphora for this card** keeps them available for the next one.
+
+When several copies can bypass the same ice, **Skip Backstitching this encounter**, for example, declines every copy of that card. Another encounter with the same ice gives you a fresh choice. Choosing **No** on an individual copy still declines just once.
+
+Smart timing groups interchangeable Runner cards when choosing an ability to resolve or a tool to use during access. **Backstitching ×3** selects one of three copies. Copies with different counters, hosted cards or temporary effects keep separate controls. Individual cards remain on the board. Manual timing keeps the individual choices.
 
 When several abilities start a turn, use **Edit order** to drag them into sequence, or pick them one by one. **Repeat last order** uses the sequence you actually played in this match. **Review order** flags new, missing or changed abilities. Choices and payments stay live. During your next prompt, **Stop order** leaves the current ability open and clears any unsubmitted picks.
 

@@ -147,6 +147,14 @@
 .pickTile .pickInfo { position: absolute; top: 1px; right: 1px; padding: 0; width: 34px; height: 34px }
 .pickFooter { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding-top: 4px }
 .pickFooter .bare { margin-right: auto }
+.pickFooter:has([data-skip] + [data-skip]) [data-skip] {
+  flex: 1 1 180px;
+  min-width: 0;
+  text-wrap: balance;
+}
+@media (max-width: 480px) {
+  .pickFooter:has([data-skip] + [data-skip]) [data-skip] { flex-basis: 100%; }
+}
 @media(max-height: 430px) {
   .pickSheet { max-height: none }
   .pickList { max-height: 52dvh }

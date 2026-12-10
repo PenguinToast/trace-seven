@@ -726,8 +726,10 @@ export type Definition = {
   // future occurrence, before its ordinal has been counted by the engine.
   couldReact?: Record<string, (g: Game, p: Piece, target?: Piece) => boolean>
   nonTrashAccess?: boolean
-  // The Runner may decline these access abilities together on faceup discards.
-  skipFaceupDiscards?: boolean
+  // Only this optional ability can be declined across copies for one window.
+  declineRest?: { timing: 'access' | 'beforeArchivesAccess' | 'encounter'; hint?: Message }
+  // on.access only records information for later, without changing choices this breach.
+  recordsAccess?: boolean
   oncePerTrash?: boolean
   accessAbilities?: (g: Game, p: Piece, target: Piece) => Option[]
   discardAbilities?: (g: Game, p: Piece) => Option[]
