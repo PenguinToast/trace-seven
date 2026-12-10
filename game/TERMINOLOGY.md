@@ -35,6 +35,14 @@ These are local Trace Seven edits. The [source index](data/translatedArtSources.
 
 To revise a panel, typeset the new rules on the 450 × 630 transparent canvas and save the complete text, including line breaks and symbol tokens, in the PNG’s UTF-8 `Rules` field. The importer compares this field with the language pack before applying the panel. When a new printing matches the inspector, remove the correction from the source index and retire its PNG.
 
+### Traditional Chinese rules panels
+
+The Traditional deck uses the publisher's illustrations, titles, type lines, stats, flavor text and credits. Trace Seven typesets the rules for 610 faces, including all seven alternate identity faces. The three corrections above use saved panels. The remaining seven faces use their original printings.
+
+After changing Traditional rules, rebuild from `game/` with `python3 data/translatedArt.py --locale zh-Hant --cache /tmp/trace-seven-sheets`. The [inspector export](data/printRules.tsx) resolves card names and draws the game's icons. The [printer](data/traditionalPrint.py) uses a pinned copy of Noto Sans CJK TC Medium from the download cache. It clears the old lettering inside each [rules rectangle](data/traditionalPanels.json), fits the translated paragraphs and leaves space for the frame and badges. The rectangles use left, top, right and bottom pixel coordinates on the 450 × 630 face. Right and bottom are exclusive.
+
+Review the changed images, especially line breaks, symbols, and the boundaries with flavor text and corner badges. If one of the seven untouched cards needs new wording, add its rectangle to the index first. Recheck rectangles when replacing a publisher PDF.
+
 ## Reference cards and game text · December 9, 2026
 
 The first review used playable card faces. The [card extractor](data/translatedArt.py) skips the reference inserts. This follow-up checked the inserts in the four PDFs from the [December 2025 translation update](https://nullsignal.games/blog/december-2025-translation-update/) and the other available print-and-play editions below. The page links use PDF page numbers. A dash means no local insert for that set was reviewed.

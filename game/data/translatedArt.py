@@ -20,6 +20,8 @@ from pathlib import Path
 import pymupdf
 from PIL import Image
 
+import traditionalPrint
+
 here = Path(__file__).resolve().parent
 library = here.parents[1] / 'library'
 public = here.parent / 'public'
@@ -93,6 +95,7 @@ def extract(task):
     folder = public / 'translations' / locale
     folder.mkdir(parents=True, exist_ok=True)
     corrections = set(source.get('corrections', ()))
+    printer = traditionalPrint.printer(cache) if locale == 'zh-Hant' else None
     if corrections:
         pack = json.loads((here / 'languages' / f'{locale}.json').read_text())
     paths = {}
@@ -108,7 +111,11 @@ def extract(task):
             locale == 'ca' and key == '33053')
         if key in paths or (similarity < 0.63 and not reviewed):
             raise ValueError(f'Check {key} in {source["url"]}: {similarity:.3f}')
-        if key in corrections:
+        if printer and key in printer.boxes:
+            if key in corrections:
+                raise ValueError(f'Two rules panels for {locale} {key}')
+            printer.render(key, image, card['type'] == 'program')
+        elif key in corrections:
             rules = '\n'.join(pack[line] for line in printed['text'].splitlines())
             patch = here / 'printCorrections' / locale / (key.replace('/', '-') + '.png')
             with Image.open(patch) as panel:
@@ -125,26 +132,38 @@ def extract(task):
     return locale, paths
 
 
-def rebuild(cache):
+def rebuild(cache, locale=None):
     layouts = json.loads((here / 'translatedArtSources.json').read_text())
-    tasks = [(cache, layout, lang, source) for layout in layouts for lang, source in layout['sources'].items()]
-    manifest = {}
+    tasks = [(cache, layout, lang, source) for layout in layouts for lang, source in layout['sources'].items()
+             if locale is None or lang == locale]
+    if not tasks:
+        raise ValueError(f'No print sources for {locale}')
+    if locale in (None, 'zh-Hant'):
+        download(traditionalPrint.font_source, cache / traditionalPrint.font_file)
+    index = here / 'translatedArt.json'
+    manifest = json.loads(index.read_text()) if locale else {}
+    manifest.pop(locale, None)
     with ProcessPoolExecutor(max_workers=3) as pool:
-        for locale, paths in pool.map(extract, tasks):
-            localized = manifest.setdefault(locale, {})
+        for lang, paths in pool.map(extract, tasks):
+            localized = manifest.setdefault(lang, {})
             if localized.keys() & paths.keys():
-                raise ValueError(f'Duplicate printing for {locale}')
+                raise ValueError(f'Duplicate printing for {lang}')
             localized.update(paths)
-    (here / 'translatedArt.json').write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
+    if locale in (None, 'zh-Hant'):
+        missing = traditionalPrint.printer(cache).boxes.keys() - manifest['zh-Hant'].keys()
+        if missing:
+            raise ValueError(f'Missing Traditional printings: {missing}')
+    index.write_text(json.dumps(manifest, sort_keys=True, indent=2) + '\n')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cache', type=Path)
+    parser.add_argument('--locale', help='Rebuild a single language, e.g. zh-Hant')
     args = parser.parse_args()
     if args.cache:
         args.cache.mkdir(parents=True, exist_ok=True)
-        rebuild(args.cache)
+        rebuild(args.cache, args.locale)
     else:
         with tempfile.TemporaryDirectory() as temp:
-            rebuild(Path(temp))
+            rebuild(Path(temp), args.locale)
