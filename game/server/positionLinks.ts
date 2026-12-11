@@ -8,7 +8,7 @@ import { serverLabel } from '../engine/state.ts'
 import { verifyMatchedAbility } from '../engine/reactions.ts'
 import { installedSource } from '../engine/resources.ts'
 import {
-  type Codec, type Data, type Wire, expect, record, shape, list, string, count, integer, flags, bool, side, literal, component, textOr,
+  type Codec, type Data, type Wire, expect, record, shape, stateRecord, list, string, count, integer, flags, bool, side, literal, component, textOr,
 } from './positionSchema.ts'
 
 const arrow: Codec<readonly [string, string | number]> = {
@@ -24,7 +24,7 @@ const arrow: Codec<readonly [string, string | number]> = {
   },
 }
 
-const card = shape({
+const card = stateRecord({
   id: string, owner: side, zone: string, rezzed: bool, faceup: bool, installed: integer,
   counters: textOr(flags), marks: textOr(flags),
 }, { server: string, host: string, uid: string })
@@ -134,7 +134,7 @@ export class PositionLinks {
     },
   }
 
-  readonly server = shape({ id: string, root: list(this.piece), ice: list(this.piece) })
+  readonly server = stateRecord({ id: string, root: list(this.piece), ice: list(this.piece) })
   readonly site: Codec<string | Wire<typeof this.server>> = {
     write: (site: Site) => this.links.get(site)?.$server ?? this.server.write(site),
     read: key => {
