@@ -4,9 +4,24 @@ import { agendaRisk, centralAccesses } from './agendaRisk.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { cardHints } from '../../registry.ts'
 import { has, isAgenda, remote, spec } from '../shared.ts'
+import type { Context } from '../context.ts'
 
 const remoteIncome = Object.keys(cardHints).filter(id => cardHints[id]?.protectedRemotePayoff === 'economy')
 const remoteAdvance = Object.keys(cardHints).filter(id => cardHints[id]?.protectedRemotePayoff === 'advancement')
+
+// The third basic install can be free. Count only an active refund or
+// a legal rez that leaves enough credits for the income operation.
+export function cashOutAfterInstall(x: Context) {
+  if (x.strategy.prepareIncome) return true
+  const { v } = x, taken = x.m.wageActions?.install
+  if (!x.opponent?.list || v.phase !== 'action' || v.corp.clicks !== 1 || !taken) return false
+  return x.roots.some(f => {
+    if (f.suppressed || cardHints[f.id!]?.repeatClick !== taken + 1) return false
+    const fee = f.rezzed ? 0 : v.actions.find(t => t.kind === 'rez' && t.card === f.uid)?.creditCost
+    return fee != null && v.corp.hand.some(t =>
+      remoteIncome.includes(t.id!) && fee + (spec(t).cost ?? 0) <= v.corp.credits)
+  })
+}
 
 // Recheck each decision. Returning an operation from Archives or losing a
 // productive remote can make it worthwhile to spread out again.

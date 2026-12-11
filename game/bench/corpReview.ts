@@ -15,6 +15,7 @@ export function corpReview() {
     choice: string | number | boolean; purpose: string; options?: string[]
   }[] = []
   let scores = 0, fastScores = 0, peakProtected = 0, bankedCredits = 0
+  let scoreTurn = -1, turnScores = 0, mostScoresInTurn = 0
   // Pair the first surviving final-tag hit with the next Corp action.
   // A tag taken and cleared during the intervening turn isn't a follow-up.
   let lastTagHit: {
@@ -81,6 +82,9 @@ export function corpReview() {
     }
     if (a.kind === 'score') {
       scores++
+      turnScores = scoreTurn === v.turn ? turnScores + 1 : 1
+      scoreTurn = v.turn
+      mostScoresInTurn = Math.max(mostScoresInTurn, turnScores)
       if (v.servers.some(s => s.root.some(f => f.uid === a.card && f.installedThisTurn))) fastScores++
     }
     if (a.answer && a.pickPurpose === 'draw') drawsAccepted++
@@ -107,7 +111,7 @@ export function corpReview() {
     return {
       placed, rezzed, installed, declined, flooded, waiting,
       tagsGiven, iceTags, upkeepOffers, upkeepAccepted, basicClears, assetIncome, basicCredits, drawsAccepted,
-      scores, fastScores, peakProtected, bankedCredits,
+      scores, fastScores, mostScoresInTurn, peakProtected, bankedCredits,
       offeredOperations: [...offeredOperations], playedOperations: [...playedOperations],
       flatline: v.flatline, lastTagHit, research: research.length ? research : undefined,
       condition: v.winCondition, source: source?.startsWith('remote') ? 'remote' : source,

@@ -474,5 +474,12 @@
       "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.",
       "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later."
     ]
+  },
+  {
+    "id": "hard-skirmish-remote-servers",
+    "title": "Remote servers in Hard Skirmish",
+    "changes": [
+      "In Hard Skirmish, the Corp can use cards installed behind ice in several remotes to score two agendas in one turn. The Runner targets those cards to disrupt the plan."
+    ]
   }
 ]

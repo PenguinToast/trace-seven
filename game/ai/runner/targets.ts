@@ -205,6 +205,11 @@ export function accessDamage(x: Context, id: string, installed?: Face) {
   return rule.core && amount > x.v.runner.handSize ? Infinity : amount
 }
 
+export function installedTrashDamage(x: Context) {
+  return x.roots.filter(f => f.id === 'hostile_architecture' && f.rezzed &&
+    !f.suppressed && !f.turnLimits?.[0]?.used).length * 2
+}
+
 export function stealDamage(x: Context, id: string) {
   const rule = cardHints[id]?.stealDamage
   if (!rule) return 0

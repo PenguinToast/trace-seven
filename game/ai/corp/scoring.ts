@@ -151,11 +151,15 @@ function accelerator(x: Context, p: Face, target: ScoringTarget): Tool | undefin
       return needed <= 4 ? tool(1, 4) : undefined
     case 'shipment_from_vladisibirsk':
       return (runner.tags ?? 0) >= 2 ? tool(1, 4) : undefined
-    case 'flood_the_market':
-      return tool(
-        !corp.playedDouble && x.roots.some((t) => t.id === 'synchrocyclotron' && t.rezzed) ? 1 : 2,
-        protectedRemotes(x) + Number(install && s.ice.length > 0 && !s.root.length),
-      )
+    case 'flood_the_market': {
+      // Humanoid supplies an operation play after both installs. The
+      // additional cost of a double still applies without a live discount.
+      const offered = !!x.opponent?.list && x.v.focus?.id === 'humanoid_resources' && x.v.phase === 'choice'
+      const discount = !corp.playedDouble && x.roots.some(t =>
+        t.id === 'synchrocyclotron' && t.rezzed && !t.suppressed && !(install && s.root.includes(t)))
+      return tool(2 - Number(discount) - Number(offered),
+        protectedRemotes(x) + Number(install && s.ice.length > 0 && !s.root.length))
+    }
     case 'the_holo_man':
       return s.root.includes(p) ? tool(1, fromHQ || x.m.installedHQ ? 2 : 3, 4) : undefined
     case 'vladisibirsk_city_grid':
@@ -475,7 +479,11 @@ export function agendaRoom(x: Context, s: Server, f: Face) {
       return plan(36, 'Score for enough damage to exhaust the Runner’s grip.')
     // A recycling accelerator can take the other agendas out of HQ too.
     const recycle = cardHints[x.face(line.uid)?.id ?? '']?.recycleAdvance
-    const priority = points + c.points >= c.goal ? 12 : recycle ? 0 : saferScore(x, f, points, budget)
+    // A click refunded on score can pay for a second double. Its
+    // discount applies only to the first operation of that subtype.
+    const refund = x.opponent?.list && f.id === 'melies_city_luxury_line' &&
+      has(c.hand, 'flood_the_market') && c.hand.some(t => t !== f && isAgenda(t)) ? 0.4 : 0
+    const priority = points + c.points >= c.goal ? 12 : recycle ? 0 : refund + saferScore(x, f, points, budget)
     return plan(27 + points + priority, 'Install, advance and score in one turn.')
   }
   const compare = x.opponent?.list && x.v.phase === 'action' && c.hand.includes(f)
