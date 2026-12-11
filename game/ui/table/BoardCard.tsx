@@ -4,7 +4,7 @@ import { ChoiceBadge } from './ChoiceBadge.tsx'
 import { useRef, type CSSProperties, type MouseEvent } from 'react'
 import { cardIntent } from './cardIntent.ts'
 import { handAngle } from './drawFeedback.ts'
-import { hostDrop, installFollowup, isCardPick, playDrop } from './board.ts'
+import { hostDrop, installFollowup, isMovementDecision, isCardPick, playDrop } from './board.ts'
 import { cardStats, readingFace } from '../cards/cardStats.ts'
 import { breakCost } from '../../engine/breakPlan.ts'
 import { CardTokens, StatGlyph } from '../cards/CardTokens.tsx'
@@ -156,7 +156,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         aria-description={[hostCaption, choiceNote, limitNote && t(limitNote), ...stats.map(s => s.description),
           kept && t('Stays on redraw'), intent && t('Shift-click to inspect')].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
-        data-run-play={v.run && v.window && plays.length > 0 || undefined}
+        data-run-play={v.run && plays.length > 0 && (!!v.window || isMovementDecision(v)) || undefined}
         data-opened-window={v.pause?.key && plays.some(a => a.key === v.pause!.key) || undefined}
         data-paying={!!pay || undefined}
         data-staged={staged || undefined}
