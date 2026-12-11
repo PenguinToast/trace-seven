@@ -97,6 +97,7 @@ function chooseRun(id: string, targets: (g: Game) => Site[], choice: RunChoice =
       targets(g).map(s => ({ value: s.id, ...labeled(serverName(s.label)) })), p, 'run'), launch)
   return function* (g, p) {
     choice.before?.(g, p)
+    if (choice.refund) g.changeClicks('runner', choice.refund, p)
     if (targets(g).length) return yield* destination({ g, p })
     if (choice.runEnd) return yield* choice.runEnd.resolve({ g, p }, resolved())
   }

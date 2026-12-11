@@ -210,7 +210,7 @@ test('The Fourth Key accepts either a refunded click or a free steal on the fina
       move(g, yes)
       move(g, 'choice', 'melies_city_luxury_line')
     } else {
-      move(g, /regain 1 click/, resource)
+      move(g, a => a.abilityMode === 'run', resource)
       move(g, 'continue')
       move(g, steal, 'melies_city_luxury_line')
     }

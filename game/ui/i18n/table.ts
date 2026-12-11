@@ -180,6 +180,12 @@ export const table = messages({
     '대면 중인 아이스 폐기', 'Skasuj napotkany lód', 'Excluir o gelo encontrado',
     'Снести встреченный лёд', '销毁正在遭遇的防火墙', '銷毀正在遭遇的防火牆',
   ],
+  'Strength {0} or less': [
+    'Força {0} o menys', 'Stärke {0} oder weniger', 'Fuerza {0} o menos',
+    'Force de {0} ou moins', 'Forza {0} o meno', '強度{0}以下',
+    '힘 {0} 이하', 'Siła {0} lub mniej', 'Força {0} ou menos',
+    'Сила {0} или меньше', '强度不高于{0}', '強度不高於{0}',
+  ],
   'Strength 0 or less': [
     'Força 0 o menys', 'Stärke 0 oder weniger', 'Fuerza 0 o menos',
     'Force de 0 ou moins', 'Forza 0 o meno', '強度0以下',
