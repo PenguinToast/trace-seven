@@ -13,7 +13,7 @@ function define(label: string, help: string, ...aliases: string[]) {
   for (const form of [label, ...aliases]) forms.set(form.toLowerCase(), term)
 }
 
-export const clickHelp = 'Each filled clock is a click you can spend on an action. When space is tight, a number beside one clock shows how many are left. The Runner normally gets 4 per turn and the Corp gets 3. Unspent clicks expire.'
+export const clickHelp = 'Spend clicks on actions. The Runner normally gets 4 per turn and the Corp gets 3. Unspent clicks expire.'
 define('Click', clickHelp, 'clicks')
 define('Credit', 'Money to pay for cards and abilities. You can spend 1 click to gain 1 credit. Unspent credits carry over.', 'credits')
 define('Agenda', 'A Corp project worth points. The Corp tries to complete it before the Runner can steal it.', 'agendas')

@@ -164,7 +164,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           <dt><Icon name="points" /> 2/{goal}</dt>
           <dd><LessonText values={{ goal }}>{'The three hexagons mark agenda points. Here you have 2 of the {goal} you need.'}</LessonText></dd>
           <dt><ClickPips remaining={2} total={3} /></dt>
-          <dd><LessonText>The filled clocks show your 2 remaining clicks. The empty ring marks a spent click. When space is tight, you see 2[click].</LessonText></dd>
+          <dd><LessonText>The filled clocks show your 2 remaining clicks. The empty ring marks a spent click.</LessonText></dd>
           <dt className="guideCredits">{richText('5₡')}</dt>
           <dd><LessonText>The gem marks credits. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</LessonText></dd>
           <dt><Icon name="tags" /> 1</dt>
@@ -174,7 +174,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           <dt><Icon name="memory" /> 1/4</dt>
           <dd><LessonText>The Runner’s programs use 1 of 4 memory units. That leaves 3 free for new programs.</LessonText></dd>
         </dl>
-        <p><LessonText>In either player’s panel, tap the credits, click tracker or status badges for help. You can also hover or focus them with Tab. Checking costs no clicks.</LessonText></p>
+        <p><LessonText>In either player’s panel, tap the credits, click tracker or status badges for help. You can also hover or focus them with Tab.</LessonText></p>
         <p><LessonText>For the score, hand, deck and discard pile, hover or press and hold for help. A quick tap opens that area.</LessonText></p>
         <p><LessonText>{'A solid badge means tapping the card takes the action. An outlined badge with {launch} lets you choose or review the play first. Tap {info} to read the card and see its other plays without spending anything.'}</LessonText></p>
       </details>
@@ -202,7 +202,6 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       </details>
       <details hidden={!show.has(topics.piles)}>
         <summary>{t(topics.piles.title)}</summary>
-        <p><LessonText>Each side has its own names for the same three piles.</LessonText></p>
         <table aria-label={t('Card piles')}>
           <thead><tr><th scope="col">{t('Pile')}</th><th scope="col" className="corpColumn">{t('Corp')}</th><th scope="col" className="runnerColumn">{t('Runner')}</th></tr></thead>
           <tbody>
@@ -236,7 +235,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       <details hidden={!show.has(topics.runner)}>
         <summary>{t(topics.runner.title)}</summary>
         <p><LessonText>Spend a click on a run by selecting a Corp server marked Run. Get past the ice and continue to breach the server. Then you access cards, looking at one at a time. Steal an agenda for its points. You can pay to trash some other cards.</LessonText></p>
-        <p>{t('On a small screen, use')} <b>{t('Servers')}</b> {t('or')} <b>{t('Hand')}</b> {t('beside your click count to see the other end of the board. Moving the view costs no clicks.')}</p>
+        <p>{t('On a small screen, use')} <b>{t('Servers')}</b> {t('or')} <b>{t('Hand')}</b> {t('beside your click count to see the other end of the board.')}</p>
         <p><LessonText>At HQ, you normally see one random card from the Corp’s hand. At R&amp;D, you see the top card of its deck. At Archives, you see the discards. You can also access cards installed inside any server. Check a new remote before the Corp has time to score.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.ice)}>
@@ -278,14 +277,14 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       <details hidden={!show.has(topics.replace)}>
         <summary>{t(topics.replace.title)}</summary>
         <p><LessonText>Add keeps cards already installed. Trash installed ice… and Trash installed root cards… let you choose what to remove at that server. If an effect picks the server, check Choose installed cards to trash before selecting the new card. Nothing is trashed until you confirm. Required replacements always ask.</LessonText></p>
-        <p><LessonText>Open Archives when it shows Plays to play an eligible discard. Use the discard icon on a player panel to look through Archives or the heap without starting a run. On a small screen, tap the arrow beside either identity to show the piles.</LessonText></p>
+        <p><LessonText>Open Archives when it shows Plays to play an eligible discard. Use the discard icon on a player panel to look through Archives or the heap without starting a run.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.controls)}>
         <summary>{t(topics.controls.title)}</summary>
         <p><LessonText>Open Settings → Animation speed and choose Relaxed for more time to follow each play. Reduce motion keeps the readouts still.</LessonText></p>
-        <p><LessonText>{'Inspect a card with its info button {info}, a right-click or a Shift-click. Open Match to turn off one-click actions or choose which credits to spend. The back arrow leaves the table without conceding. On small screens, Menu includes navigation, settings and match controls.'}</LessonText></p>
+        <p><LessonText>{'Inspect a card with its info button {info}, a right-click or a Shift-click. Open Match or Menu to turn off one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.'}</LessonText></p>
         <p><LessonText>{'Between clicks in multiplayer, choose Respond to act before the next play. Pause next {pause} stops once at your next chance to act. Use the arrow beside it to open Timing and choose when to pause, even on the other player’s turn.'}</LessonText></p>
-        <p><LessonText>Press ? or select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable shortcuts in Match → Keyboard shortcuts or in Menu on small screens.</LessonText></p>
+        <p><LessonText>Press ? or select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.</LessonText></p>
         <p><LessonText>Undo takes back one decision immediately. Its arrow opens Rewind. When you can’t undo directly, select Rewind in the same spot. Choose the first decision to undo. Set Timing before replaying to catch a skipped window.</LessonText></p>
         <p><LessonText>On desktop, Chat starts open below the match log. Select its header to close or reopen it. Drag the divider to resize or move it to an edge to collapse a panel. Press Escape during a drag to cancel. Double-click the divider to reset the split.</LessonText></p>
         <p><LessonText>In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal, random result or opponent’s move. In multiplayer, your opponent sees how far you rewound. Choose Request rewind to go back further with their approval. In Heist, earlier decisions and finished raids are final.</LessonText></p>
