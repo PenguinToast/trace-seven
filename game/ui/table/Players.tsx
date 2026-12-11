@@ -11,6 +11,7 @@ import { FullGame, Tracker } from '../campaign/mission.tsx'
 import { HeistTracker } from '../heist.tsx'
 import { useFaceArt } from './presentation.ts'
 import { identityMove } from './commandLabels.ts'
+import { identityButtonActions, identityOffers } from './board.ts'
 import { ExtraPiles, SeatResources } from './SeatResources.tsx'
 import { SeatStats } from './SeatStats.tsx'
 import { ScoreArea, useScoreSpace } from './ScoreArea.tsx'
@@ -37,9 +38,9 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
   if (!ability) return null
   // Never fold a target selection, priority pass, or simultaneous trigger
   // into this control. Check the unfiltered menu too, even in a guided game.
-  const offers = (controls.responses ?? v.actions).filter(a => a.card === identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'))
-  const eligible = offers.filter(a => !a.secondary && !a.trigger && !a.cardPick && actions.includes(a))
-  const available = !identity.suppressed && !!eligible.length && !ability.used && !disabled && !breaks.picked.length &&
+  const offers = identityOffers(player, controls.responses ?? v.actions)
+  const eligible = identityButtonActions(player, actions)
+  const available = !!eligible.length && !disabled && !breaks.picked.length &&
     (!chosen || chosen.uid === identity.uid)
   const direct = quick && offers.length === 1 && available ? eligible[0] : undefined
   const review = available && !direct

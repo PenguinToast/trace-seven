@@ -33,13 +33,15 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 
 ## Paid abilities before jacking out · December 10, 2026
 
-The [two-seat and puzzle walkthrough](tests/audit/movementChoice.mjs) passed on all 68 emulated setups, including rotation with an interrupted choice. Checked both movement choices, the help text, a longer list of abilities, the private queue across a reload, a Corp interruption, changing the choice, and Approach & pass. The puzzle recorder installed and boosted a breaker before approaching an unprotected server with Smart timing and verified the win. On short phones, both choices remain visible and the ability list can scroll.
+The [two-seat and puzzle walkthrough](tests/audit/movementChoice.mjs) passed on all 68 emulated setups in Chromium and WebKit, including short landscape phones, every Duo layout, and rotation with an interrupted choice. Checked both movement choices, the private queue across a reload, a Corp interruption, changing the choice, and Approach & pass.
 
-Checked the interruption flow in all 12 translations in Chromium and WebKit at 320 × 568 and 568 × 320. Rechecked Traditional Chinese in both browsers at those sizes, 390 × 844, 382 × 580 and 594 × 368. After WebKit navigation timeouts during a rebuild, repeated the full matrix with a stylesheet check and batched WebKit runs.
+Rechecked the prompt without duplicate ability buttons. Inspected a highlighted card and backed out, spent credits directly from another card with Quick Play on, then opened and dismissed the identity review with Quick Play off after an interruption. In the recorder, used the identity button to install a breaker, paid for a boost from that card before approaching an unprotected server, and verified the win. Repeated activations on Hyperbaric kept its power counter visible and left both movement choices available on all 68 setups. The updated help and interruption flow passed in all 12 translations in both browsers at 320 × 568 and 568 × 320. The build, 350 UI and movement tests, language and schema checks and release-note validation passed for this UI revision.
+
+Earlier timing checks also covered Traditional Chinese in both browsers at 390 × 844, 382 × 580 and 594 × 368. After WebKit navigation timeouts during a rebuild, repeated the full matrix with a stylesheet check and batched WebKit runs.
 
 Rechecked the Runner’s waiting message for approaching R&D, approaching the next ice and jacking out across all 68 setups. All three messages fit in all 12 translations at 320 × 568 and 568 × 320 in both browsers. At 390 × 844, disconnecting the Corp preserved the Runner’s choice and showed an offline indicator. Reconnecting cleared the indicator. WebKit needed one retry to close the Corp tab.
 
-All 2,799 game tests and all 54 official puzzle solutions passed, including [movement timing](tests/engine/movementChoice.test.ts), [multiplayer privacy and replay](tests/server/preparedResponses.test.ts), and recovery of older games with their original choices. All 12 language packs, schema checks and release-note validation passed. Physical devices, screen readers and independent translation review remain untested.
+For the timing change, all 2,799 game tests and all 54 official puzzle solutions passed, including [movement timing](tests/engine/movementChoice.test.ts), [multiplayer privacy and replay](tests/server/preparedResponses.test.ts), and recovery of older games with their original choices. All 12 language packs, schema checks and release-note validation passed. Physical devices, screen readers and independent translation review remain untested.
 
 ## Pauses while recording puzzle solutions · December 10, 2026
 

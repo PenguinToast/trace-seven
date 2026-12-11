@@ -4,7 +4,7 @@ import { decisionMessage } from '../../decisionLabels.ts'
 import { cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
-import { isCardPick } from './board.ts'
+import { identityOffers, isCardPick } from './board.ts'
 import { choiceLabels, pickCompletion, pickVerbMessage } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
 import { fullBreakPrice, priceLabel } from './presentation.ts'
@@ -33,9 +33,8 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
   const render = language?.translate ?? english
   const notes = choiceLabels(v, list, language)
   const owner = v[v.side]
-  const singleIdentity = owner.identityAbility && (v.responses ?? v.actions).filter(a =>
-    a.card === owner.identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'),
-  ).length === 1 ? owner.identityAbility : undefined
+  const singleIdentity = owner.identityAbility && identityOffers(owner, v.responses ?? v.actions).length === 1
+    ? owner.identityAbility : undefined
   function shortLabel(a: Action): Message | undefined {
     if (a.pickPurpose === 'jackOut' && a.answer != null) return msg(a.answer ? 'Jack out' : 'Continue run')
     if (a.accessSource && a.pickVerb) return a.pickVerbMessage ?? msg(a.pickVerb)
@@ -65,13 +64,8 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
   return (a: Action) => {
     if (singleIdentity && a.kind === 'ability' && a.card === owner.identity.uid) {
       const effect = identityMove(singleIdentity, a, render)
-      const name = chosen ? '' : identityName(language?.title(owner.identity) ?? title(owner.identity)) + ' · '
-      const spoken = name + effect
-      // The movement panel already shows the run and the source. Keep
-      // the full ability in the accessible label, tooltip and card view.
-      const compact = v.movementChoice && !chosen && v.phase === 'movement' && !v.window &&
-        !singleIdentity.creditCost && !singleIdentity.clickCost && !a.playWarning
-      return { label: compact ? name + render(msg(singleIdentity.caption)) : spoken, spoken }
+      const label = chosen ? effect : identityName(language?.title(owner.identity) ?? title(owner.identity)) + ' · ' + effect
+      return { label, spoken: label }
     }
     const short = shortLabel(a)
     const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&

@@ -153,28 +153,6 @@
   overflow-wrap: anywhere;
 }
 .commands[data-moving] > :not([data-kind=continue], [data-kind=jack-out]) { grid-column: 1 / -1; }
-.movementAbilities {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
-  margin-top: 3px;
-}
-.movementAbilities > small { color: var(--dim); }
-.commands .movementAbilities button {
-  justify-content: flex-start;
-  gap: 8px;
-  text-align: left;
-  padding: 5px 8px;
-  overflow-wrap: anywhere;
-}
-.movementAbilities img {
-  flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: 4px;
-  object-fit: cover;
-  object-position: 50% 25%;
-}
 .movementNotice {
   --notice: var(--mint);
   display: flex;

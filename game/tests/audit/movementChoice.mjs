@@ -33,10 +33,10 @@ responsive('Runner movement choices', async ({ server, open, press, touch, viewp
   await runner.send('join', { room, side: 'runner' })
   const { id } = await store.create({
     corp: seat(corp, library.built, { charlotte_cacador: 1 }),
-    runner: seat(runner, library['adv-shaper'], { rising_tide: 1, trickster_taka: 1, the_twinning: 1 }),
+    runner: seat(runner, library['adv-shaper'], { rising_tide: 1, hyperbaric: 1 }),
   }, 'Open R&D', { room, seed: 'combine', setup: {
-    runner: { hand: ['rising_tide', 'sure_gamble', 'jailbreak', 'overclock', 'creative_commission'], credits: 1 },
-    rig: ['unity', 'carmen', 'trickster_taka', 'the_twinning'], servers: [{ id: 'remote1', root: ['charlotte_cacador'] }],
+    runner: { hand: ['rising_tide', 'sure_gamble', 'jailbreak', 'overclock', 'creative_commission'], credits: 3 },
+    rig: ['unity', 'hyperbaric'], servers: [{ id: 'remote1', root: ['charlotte_cacador'] }],
   } })
   await store.saveRoom({ ...await store.get('rooms', room), match: id })
   const { watch, move } = session(id)
@@ -54,15 +54,22 @@ responsive('Runner movement choices', async ({ server, open, press, touch, viewp
   await press(r.locator('.movementHeading'))
   const help = r.locator('.movementHeading + .statTip:popover-open[style*="top"]')
   await reachable(help)
+  assert.match(await help.innerText(), /identity button or a highlighted card/)
   assert.match(await help.innerText(), /private until the Corp passes/)
   await r.keyboard.press('Escape')
-  const abilities = r.locator('.movementAbilities')
-  const toggle = abilities.locator('button[aria-expanded]')
-  await press(toggle)
-  const plays = abilities.locator('[data-action]')
-  assert.equal(await plays.count(), 3)
-  for (const play of await plays.all()) await reachable(play)
-  await press(toggle)
+  // Abilities stay on the board even with several legal plays. Inspecting
+  // one and backing out must leave both movement choices available.
+  assert.equal(await r.getByRole('group', { name: 'Paid abilities' }).count(), 0)
+  assert.equal(await action(r, 'ability').count(), 0)
+  const identity = r.locator('.identityAbility:enabled')
+  const program = name => r.locator('.face.available[aria-label*="' + name + '"]')
+  await reachable(identity)
+  await press(program('Unity'))
+  await reachable(action(r, 'ability'))
+  await press(button(r.locator('.task'), 'Back'))
+  await press(program('Hyperbaric'))
+  await program('Hyperbaric').waitFor({ state: 'hidden' })
+  assert.equal((await watch(runner)).view.rig.find(p => p.id === 'hyperbaric').counters.power, 1)
   await reachable(action(r, 'continue'))
   await reachable(action(r, 'jack-out'))
   // A plain Corp pass resolves Jack out without asking the Runner again.
@@ -87,6 +94,7 @@ responsive('Runner movement choices', async ({ server, open, press, touch, viewp
   assert.match(await pending.innerText(), /approaching R&D/i)
   assert.equal((await watch(corp)).view.movementChoice, undefined)
   assert.equal(await c.locator('.movementNotice').count(), 0)
+  await r.evaluate(() => { localStorage.quickPlay = 'false' })
   await r.reload()
   await reachable(pending)
   const use = (await watch(corp)).view.actions.find(a => a.id === 'charlotte_cacador')
@@ -105,6 +113,12 @@ responsive('Runner movement choices', async ({ server, open, press, touch, viewp
     await reachable(interrupted)
     await r.setViewportSize(viewport)
   }
+  // Without one-click play the identity opens its review. Canceling that
+  // review must return to the same interruption and keep the choice open.
+  await press(identity)
+  await reachable(action(r, 'ability'))
+  await press(button(r.locator('.task'), 'Back'))
+  await reachable(interrupted)
   await press(action(r, 'jack-out'))
   await interrupted.waitFor({ state: 'hidden' })
   assert.equal((await watch(runner)).view.run, undefined)
@@ -127,15 +141,18 @@ responsive('Runner movement choices', async ({ server, open, press, touch, viewp
   }
   const draft = await runner.send('savePuzzleDraft', { puzzle })
   const page = r
+  await page.evaluate(() => { localStorage.quickPlay = 'true' })
   await page.goto(new URL('/puzzles/edit/' + draft.id, server.url()).href)
   await press(button(page, 'Record solution'))
   await press(button(page, 'Run R&D').first())
-  const ability = step(page, 'open').locator('.movementAbilities button')
-  await reachable(ability)
-  await press(ability)
+  await step(page, 'open').waitFor()
+  await press(identity)
   await press(page.locator('[data-action]:visible').filter({ hasText: 'Rising Tide' }).first())
-  await reachable(ability)
-  await press(ability)
+  await step(page, 'open').waitFor()
+  assert.equal(await action(page, 'ability').count(), 0)
+  await press(program('Rising Tide'))
+  await reachable(action(page, 'ability'))
+  await press(action(page, 'ability'))
   await press(action(page, 'continue'))
   await press(button(page, 'Spend 1 · +1 access'))
   await press(page.locator('[data-access=leave]'))

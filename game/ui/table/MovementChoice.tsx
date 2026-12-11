@@ -4,7 +4,7 @@ import { identityName } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 
-export const movementHelp = 'Use abilities before you decide. Your choice stays private until the Corp passes. If the Corp acts, you can choose again.'
+export const movementHelp = 'Use your identity button or a highlighted card before you decide. Your choice stays private until the Corp passes. If the Corp acts, you can choose again.'
 
 // Keep this on the Runner's board through nested decisions and reconnects.
 // Only ask for a new choice once the movement buttons are available again.

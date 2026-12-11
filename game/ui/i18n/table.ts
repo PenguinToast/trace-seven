@@ -6,7 +6,6 @@ import { messages } from './messages.ts'
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
-  'Paid abilities': ['Capacitats de pagament', 'Bezahlte Fähigkeiten', 'Habilidades con coste', 'Capacités payantes', 'Capacità pagate', '消費型能力', '지불 능력', 'Płatne zdolności', 'Habilidades pagas', 'Платные способности', '付费能力', '付費能力'],
   'Waiting for the Corp to pass before approaching {0}': [
     'Esperes que la Corp passi per apropar-te a {0}',
     'Sobald der Konzern passt, näherst du dich {0}',
@@ -53,19 +52,19 @@ export const table = messages({
   'The Corp used {0}.': ['La Corp ha fet servir {0}.', 'Der Konzern hat {0} genutzt.', 'La Corp usó {0}.', 'La Corpo a utilisé {0}.', 'La Corp ha usato {0}.', 'コーポが「{0}」を使用しました。', '기업이 {0} 카드를 사용했습니다.', 'Korpo użyło karty {0}.', 'A Corp usou {0}.', 'Корп использовала «{0}».', '公司使用了「{0}」。', '公司使用了「{0}」。'],
   'The Corp acted.': ['La Corp ha actuat.', 'Der Konzern hat gehandelt.', 'La Corp actuó.', 'La Corpo a agi.', 'La Corp ha agito.', 'コーポが行動しました。', '기업이 행동했습니다.', 'Korpo wykonało ruch.', 'A Corp agiu.', 'Корп сделала ход.', '公司采取了行动。', '公司採取了行動。'],
   'Choose again.': ['Torna a triar.', 'Wähle erneut.', 'Vuelve a elegir.', 'Choisissez à nouveau.', 'Scegli di nuovo.', 'もう一度選んでください。', '다시 선택하세요.', 'Wybierz ponownie.', 'Escolha de novo.', 'Выберите снова.', '请重新选择。', '請重新選擇。'],
-  'Use abilities before you decide. Your choice stays private until the Corp passes. If the Corp acts, you can choose again.': [
-    'Pots fer servir capacitats abans de decidir. La tria és secreta fins que la Corp passa. Si actua, pots tornar a triar.',
-    'Du kannst vor der Entscheidung Fähigkeiten nutzen. Deine Wahl bleibt geheim, bis der Konzern passt. Handelt er, kannst du neu wählen.',
-    'Puedes usar habilidades antes de decidir. Tu elección es secreta hasta que la Corp pase. Si actúa, puedes volver a elegir.',
-    'Vous pouvez utiliser des capacités avant de décider. Votre choix reste secret jusqu’à ce que la Corpo passe. Si elle agit, vous pouvez choisir à nouveau.',
-    'Puoi usare capacità prima di decidere. La scelta resta segreta finché la Corp non passa. Se agisce, puoi scegliere di nuovo.',
-    '決める前に能力を使えます。コーポがパスするまで選択は非公開です。コーポが行動したら選び直せます。',
-    '결정하기 전에 능력을 사용할 수 있습니다. 기업이 패스할 때까지 선택은 공개되지 않습니다. 기업이 행동하면 다시 선택할 수 있습니다.',
-    'Przed decyzją możesz używać zdolności. Twój wybór pozostaje tajny, dopóki Korpo nie spasuje. Jeśli wykona ruch, możesz wybrać ponownie.',
-    'Você pode usar habilidades antes de decidir. Sua escolha fica em segredo até a Corp passar. Se ela agir, você pode escolher de novo.',
-    'Перед выбором можно использовать способности. Выбор скрыт, пока Корп не спасует. Если она сделает ход, можно выбрать снова.',
-    '决定前可以使用能力。公司让过前，你的选择仅你可见。如果公司采取行动，你可以重新选择。',
-    '決定前可以使用能力。公司讓過前，你的選擇僅你可見。如果公司採取行動，你可以重新選擇。',
+  'Use your identity button or a highlighted card before you decide. Your choice stays private until the Corp passes. If the Corp acts, you can choose again.': [
+    'Abans de decidir, pots fer servir el botó de la teva identitat o una carta ressaltada. La tria és secreta fins que la Corp passa. Si actua, pots tornar a triar.',
+    'Bevor du dich entscheidest, kannst du die Schaltfläche deiner Identität oder eine hervorgehobene Karte nutzen. Deine Wahl bleibt geheim, bis der Konzern passt. Handelt er, kannst du neu wählen.',
+    'Antes de decidir, puedes usar el botón de tu identidad o una carta resaltada. Tu elección es secreta hasta que la Corp pase. Si actúa, puedes volver a elegir.',
+    'Avant de décider, vous pouvez utiliser le bouton de votre identité ou une carte en surbrillance. Votre choix reste secret jusqu’à ce que la Corpo passe. Si elle agit, vous pouvez choisir à nouveau.',
+    'Prima di decidere, puoi usare il pulsante della tua identità o una carta evidenziata. La scelta resta segreta finché la Corp non passa. Se agisce, puoi scegliere di nuovo.',
+    '決める前に、自分のIDボタンか強調表示されたカードで能力を使えます。コーポがパスするまで選択は非公開です。コーポが行動したら選び直せます。',
+    '결정하기 전에 내 ID 버튼이나 강조 표시된 카드로 능력을 사용할 수 있습니다. 기업이 패스할 때까지 선택은 공개되지 않습니다. 기업이 행동하면 다시 선택할 수 있습니다.',
+    'Przed podjęciem decyzji możesz użyć przycisku swojej tożsamości lub podświetlonej karty. Twój wybór pozostaje tajny, dopóki Korpo nie spasuje. Jeśli wykona ruch, możesz wybrać ponownie.',
+    'Antes de decidir, você pode usar o botão da sua identidade ou uma carta destacada. Sua escolha fica em segredo até a Corp passar. Se ela agir, você pode escolher de novo.',
+    'Перед выбором можно нажать кнопку своей роли или выбрать подсвеченную карту. Выбор скрыт, пока Корп не спасует. Если она сделает ход, можно выбрать снова.',
+    '决定前，你可以点击自己的特性按钮或高亮的卡牌来使用能力。公司让过前，你的选择仅你可见。如果公司采取行动，你可以重新选择。',
+    '決定前，你可以點選自己的身分按鈕或亮起的卡牌來使用能力。公司讓過前，你的選擇僅你可見。如果公司採取行動，你可以重新選擇。',
   ],
   'Stays installed': ['Continua instal·lat', 'Bleibt installiert', 'Sigue instalado', 'Reste installé', 'Resta installato', 'インストールしたまま', '설치 유지', 'Pozostaje zainstalowany', 'Fica instalado', 'Остаётся в игре', '保持安装', '保持安裝'],
   'This run only': ['Només aquesta incursió', 'Nur dieser Run', 'Solo esta incursión', 'Ce piratage seulement', 'Solo questa incursione', 'このラン中のみ', '이번 런만', 'Tylko ten włam', 'Só neste corre', 'Только на этот забег', '仅本次潜袭', '僅本次潛襲'],

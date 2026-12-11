@@ -2,7 +2,7 @@ import { english, joinMessages, msg, named, type Message } from '../../engine/me
 import { titleMessage } from '../cards/names.ts'
 import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
-import { abilityMessage, corpShortcut, isCardPick } from './board.ts'
+import { abilityMessage, corpShortcut, isMovementDecision, isCardPick } from './board.ts'
 import { isTrashPick } from './choiceLabels.ts'
 import { installIntent, pickIntent } from './installIntent.ts'
 import { breakPrice, cardActionMessage, fullBreakPrice, priceLabel } from './presentation.ts'
@@ -71,7 +71,7 @@ function menuIntent(plays: readonly Action[], scored?: boolean): Intent {
 // printed ability can opt in, and a lesson cannot hide competing modes.
 export function quickAbility(v: View, a: Action) {
   if (!a.quickAbility || a.kind !== 'ability' || !a.card || a.secondary || a.playWarning || a.breakQuote || a.runTargets?.length === 0 ||
-      (!v.window && v.phase !== 'action') || !v.actions.includes(a) ||
+      (!v.window && v.phase !== 'action' && !isMovementDecision(v)) || !v.actions.includes(a) ||
       v.actions.some(o => o.card === a.card && o !== a)) return
   return a.quickAbility
 }

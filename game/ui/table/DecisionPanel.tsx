@@ -12,7 +12,7 @@ import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, 
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
-import { ambushAsset, board, isCardPick, panelActions, targetSite } from './board.ts'
+import { ambushAsset, board, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
@@ -124,13 +124,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     : more
     ? [...menu.primary, ...menu.extra]
     : menu.primary
+  const movement = livePlayer && !instruction && !chosen && v.movementChoice
+  const moving = !!movement && onMove && isMovementDecision(v)
   // The practice picker sends a complete break plan. The raw ability on
   // an inspected breaker would open a separate target prompt instead.
-  const movement = livePlayer && !instruction && !chosen && v.movementChoice
-  const moving = !!movement && onMove && v.actions.some(a => a.kind === 'jack-out')
-  const movementPlays = moving ? controls.board.actions.filter(a => a.kind !== 'continue' && a.kind !== 'jack-out') : []
-  const commands = moving ? availableList.filter(a => !movementPlays.includes(a))
-    : instruction?.practice && chosen
+  const commands = instruction?.practice && chosen
     ? availableList.filter(a => !a.breakQuote)
     : basicTurn && offers
     ? availableList.filter(a => a !== offers.credit && a !== offers.draw && a !== offers.third)
@@ -202,7 +200,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     pending.every(a => a.id && a.card) && new Set(pending.map(a => a.card)).size === pending.length
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
-  const labels = commandLabels(v, moving ? [...shown, ...movementPlays] : shown, chosen, controls.board.editInstall, language)
+  const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language)
   const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined
@@ -237,7 +235,6 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const repeatedLabel = repeated?.label(a)
     const custom = override ? t(override) : repeatedLabel && translate(repeatedLabel)
     const { label, spoken } = custom ? { label: custom, spoken: custom } : labels(a)
-    const movementAbility = movementPlays.includes(a)
     const tool = a.accessSource && cards[a.accessSource]
     const route = accessCommand(a, reveal, label, v.actions.length === 1, language)
     if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
@@ -248,7 +245,6 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const payment = a.dynamic === 'auto-pump-and-break' && quotedPayment(a, 0)
     const hint = payment ? text(translate(splitPrice(payment)))
       : a.kind === 'continue' || (moving && a.kind === 'jack-out') ? passDescription
-      : movementAbility ? text(spoken)
       : left != null ? t('{0} incoming', { 0: left })
       : a.emptyPurge ? t('No virus counters to remove or purge abilities to trigger.')
       : copy?.hint ? copy.hint
@@ -301,10 +297,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             {chosen ? <>{t('Break all')} · <TotalPrice payment={payment} /></> : richText(label)}
             <span className="breakMath"><SplitPrice payment={payment} /></span>
           </span>
-        ) : movementAbility ? <>
-          {a.id && <img alt="" src={faceArt(actionFace(a))} />}
-          <span>{richText(label)}</span>
-        </> : richText(label)}
+        ) : richText(label)}
       </button>
     )
   }
@@ -655,14 +648,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             </Readout>
           )}
           {onMove && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}
-          {movementPlays.length > 0 && <div className="movementAbilities" role="group" aria-label={t('Paid abilities')}>
-            {movementPlays.length <= 2 ? <small>{t('Paid abilities')}</small> :
-              <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
-                <Glyph name={more ? 'minus' : 'plus'} /> {t('Paid abilities')} · {movementPlays.length}
-              </button>}
-            {(movementPlays.length <= 2 || more) && movementPlays.map(a => btn(a))}
-          </div>}
-          {!moving && !guide && (!selecting || !!fullBreaks.length) && !!menu.extra.length && (
+          {!guide && (!selecting || !!fullBreaks.length) && !!menu.extra.length && (
             <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
               {t(more ? 'Fewer options' : 'More options')}
             </button>

@@ -2,7 +2,7 @@ import { english, msg, type Message } from '../../engine/messages.ts'
 import { cardLocations } from './choiceLabels.ts'
 import { isTraceSpend } from './traceBids.ts'
 import { cards } from '../../catalog.ts'
-import type { Action, Face, Side, View } from '../../types.ts'
+import type { Action, Face, Player, Side, View } from '../../types.ts'
 
 export function ambushAsset(id?: string) {
   const card = id && cards[id]
@@ -34,6 +34,19 @@ export function abilityMessage(a: Action): Message {
 
 export function abilityLabel(a: Action) {
   return english(abilityMessage(a))
+}
+
+// The Runner has priority alongside Approach / Jack out without a separate window prompt.
+export const isMovementDecision = (v: View) =>
+  !!v.movementChoice && v.phase === 'movement' && v.actions.some(a => a.kind === 'jack-out')
+
+export function identityOffers(player: Player, actions: Action[]) {
+  return actions.filter(a => a.card === player.identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'))
+}
+
+export function identityButtonActions(player: Player, actions: Action[]) {
+  if (!player.identityAbility || player.identityAbility.used || player.identity.suppressed) return []
+  return identityOffers(player, actions).filter(a => !a.secondary && !a.trigger && !a.cardPick)
 }
 
 // Only these actions can be inferred from pointing at a card. In particular,
@@ -136,6 +149,11 @@ function cardTargets(v: View, targets: Map<string, Action>) {
 export function board(v: View, actions: Action[], chosen?: Face, guided = false) {
   const targets = serverTargets(v, actions, chosen, guided)
   const routed = new Set(targets.values())
+  // Keep the movement prompt focused on the decision. Inspecting the
+  // identity still opens its full menu, including with Quick Play off.
+  if (!guided && !chosen && isMovementDecision(v)) {
+    for (const a of identityButtonActions(v[v.side], actions)) routed.add(a)
+  }
   const direct = v.phase !== 'access' && actions.length ? cardTargets(v, targets) : undefined
   const piles = { corp: new Set<Face>(), runner: new Set<Face>() }
   const cards = new Map<Action, Face>()
