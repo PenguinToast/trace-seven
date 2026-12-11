@@ -118,7 +118,7 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'leo_construction_labor_solutions',
       { caption: 'Trash bioroid · end run', clickCost: 0, oncePerTurn: true },
-      'Trash a bioroid · end the run',
+      { effect: msg('End the run'), cost: msg('Trash 1 rezzed bioroid card in the root of or protecting the attacked server') },
       function* (g, p) {
         return yield* leoTrashBioroidTarget({ g, p })
       },
@@ -182,7 +182,7 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'synapse_global_faster_than_thought',
       { caption: 'Remove 1 tag · +2₡', clickCost: 1 },
-      'Remove a tag · gain 2 credits',
+      { effect: msg('Gain {0}₡', 2), creditGain: true, cost: msg('Remove 1 tag') },
       function* (g, p) {
         return yield* synapseGlobalFasterThanThoughtRule.resolve({ g }, g.removeTags(1, p))
       },

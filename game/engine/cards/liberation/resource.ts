@@ -43,6 +43,7 @@ const crewCost = 2, crewReduction = 2, crewThreshold = 0
 const friendIncome = { 'remove-tag': income(R, 5), 'take-tag': income(R, 9) }
 const trashCost = msg('trash this card')
 const oncePerTurn = msg('Once per turn')
+const breachRDInstead = msg('Breach {0} instead', msg('R&D'))
 
 const alternateRAndD = (bonus: number): Effect =>
   function* (g, p) {
@@ -88,7 +89,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: ability(
       {
         effect: msg('Run Archives'), cue: 'run', cost: msg('Take {0} tag', archivesAccess.tags),
-        detail: joinMessages([oncePerTurn, msg('Breach R&D instead'), joinMessages([
+        detail: joinMessages([oncePerTurn, breachRDInstead, joinMessages([
           msg('Threat {0}', archivesAccess.threat), msg('Access +{0}', archivesAccess.bonus),
         ], ' → ')]),
       },
@@ -183,7 +184,7 @@ export const resourceCards: Record<string, Definition> = {
     abilities: ability(
       {
         effect: msg('Run HQ'), cue: 'run',
-        detail: joinMessages([msg('Breach R&D instead'), msg('Access +{0}', hqAccess.bonus)]),
+        detail: joinMessages([breachRDInstead, msg('Access +{0}', hqAccess.bonus)]),
       },
       runAt(hqAccess.from),
       hqAccess.clicks,

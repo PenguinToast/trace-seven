@@ -1,6 +1,26 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Costs and choices on cards': [
+    'Costos i opcions de les cartes', 'Kosten und Wahlmöglichkeiten auf Karten', 'Costes y opciones de las cartas',
+    'Coûts et choix sur les cartes', 'Costi e scelte sulle carte', 'カードのコストと選択肢',
+    '카드의 비용과 선택지', 'Koszty i wybory na kartach', 'Custos e escolhas nas cartas',
+    'Стоимость и выбор эффектов карт', '卡牌费用与选项', '卡牌費用與選項',
+  ],
+  'When you inspect a card, its abilities now show costs like spending an agenda counter or trashing the card, and which effects you can decline.': [
+    'Quan consultes una carta, les seves capacitats ara indiquen costos com gastar un comptador de pla o destruir la carta, i quins efectes pots rebutjar.',
+    'Wenn du eine Karte ansiehst, zeigen ihre Fähigkeiten jetzt Kosten wie das Ausgeben eines Agendazählers oder das Zerstören der Karte. Du siehst auch, welche Effekte du ablehnen kannst.',
+    'Al consultar una carta, sus habilidades ahora indican costes como gastar un contador de plan o destruir la carta, y qué efectos puedes rechazar.',
+    'Quand vous examinez une carte, ses capacités indiquent désormais les coûts, comme dépenser un pion Projet ou effacer la carte, et les effets que vous pouvez refuser.',
+    'Quando esamini una carta, le sue capacità ora indicano costi come spendere un segnalino obiettivo o eliminare la carta e quali effetti puoi rifiutare.',
+    'カードを確認すると、計画カウンターの消費やそのカードのトラッシュなど、能力のコストと任意の効果がわかるようになりました。',
+    '카드를 살펴볼 때 능력에 아젠다 카운터 사용이나 카드 폐기 등의 비용과 거절할 수 있는 효과가 표시됩니다.',
+    'Gdy oglądasz kartę, jej zdolności pokazują teraz koszty, takie jak wydanie znacznika projektu lub skasowanie karty, oraz efekty, z których możesz zrezygnować.',
+    'Ao examinar uma carta, as habilidades agora mostram custos como gastar um marcador de agenda ou excluir a carta, além dos efeitos que você pode recusar.',
+    'При просмотре карты теперь видно, какие эффекты можно отклонить и чем оплачиваются способности, например жетоном проекта или сносом самой карты.',
+    '查看卡牌时，能力现在会列出花费议案指示物或销毁该牌等费用，并说明哪些效果可以放弃。',
+    '查看卡牌時，能力現在會列出花費議案指示物或銷毀該牌等費用，並說明哪些效果可以放棄。',
+  ],
   'Clocks for clicks': [
     'Rellotges per comptar els clics', 'Uhren für Klicks', 'Relojes para contar los clics',
     'Des horloges pour compter les clics', 'Orologi per contare i clic', '時計で残りクリックを表示',

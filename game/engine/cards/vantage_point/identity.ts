@@ -41,7 +41,7 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'virtual_intelligence_p_i_you_can_call_me_vic',
       { caption: 'Draw 1 · −1 tag', clickCost: 1, creditCost: 1, oncePerTurn: true },
-      'Pay 1 · draw 1 and remove 1 tag',
+      { effect: msg('Draw 1 · −1 tag') },
       drawAndUntag,
     ),
   },

@@ -1,3 +1,4 @@
+import { abilityTerms } from './abilityTerms.ts'
 import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
@@ -7,6 +8,7 @@ const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown',
 const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  ...abilityTerms,
   '{0}[click]': sameOrder('{0}[click]'),
   '{0} requires {1} or {2}₡ to pass. You can’t pay either cost.': [
     '{0} requereix {1} o {2}₡ per passar. No pots pagar cap dels dos costos.',
@@ -185,8 +187,8 @@ export const table = messages({
     'Fins a {0} amb capacitat de destrucció per comptador de poder.', 'Pro Wirkungszähler bis zu {0} mit Zerstörungsfähigkeit.',
     'Hasta {0} con habilidad de destrucción por contador de poder.', 'Jusqu’à {0} avec une capacité d’effacement par pion Pouvoir.',
     'Fino a {0} con un’abilità di eliminazione per segnalino potere.', 'パワーカウンター1個につきトラッシュ能力を持つカード最大{0}枚。',
-    '파워 카운터당 폐기 능력이 있는 카드 최대 {0}장.', 'Do {0} ze zdolnością kasowania za każdy znacznik mocy.',
-    'Até {0} com habilidade de exclusão por marcador de poder.', 'До {0} со способностью сноса за жетон силы.',
+    '파워 카운터당 폐기 능력이 있는 카드 최대 {0}장.', 'Do {0} ze zdolnością kasowania za każdy znacznik reakcji.',
+    'Até {0} com habilidade de exclusão por marcador de energia.', 'До {0} со способностью сноса за жетон энергии.',
     '每枚能量指示物至多选{0}张有销毁能力的牌。', '每枚能量指示物至多選{0}張有銷毀能力的牌。',
   ],
   'Runner may access 1 random card from HQ': [

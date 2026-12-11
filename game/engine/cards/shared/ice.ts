@@ -1,5 +1,5 @@
 import { publicCondition } from '../../publicQuestion.ts'
-import { payCredits, spendClicks } from '../../actionTerms.ts'
+import { payCredits, spendClicks, termsOffer } from '../../actionTerms.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -216,8 +216,7 @@ export function payOr(card: string, ordinal: number, n: number, penalty: Penalty
 
 export const payEnd = (card: string, ordinal: number, n: number) => payOr(card, ordinal, n, 'end')
 
-export function spendOr(card: string, penalty: Penalty): Effect {
-  const clickCost = 1
+export function spendOr(card: string, penalty: Penalty, clickCost = 1): Effect {
   const { effect, label } = penalties[penalty]
   const toll = ask({ card, choose: 'spend-clicks-on-ice' },
     ({ g, p }: IceSource) => g.choose('runner', cardName(p), [
@@ -402,6 +401,9 @@ export const alternatives =
 
 export const extraBreak = (g: Game, p: Piece, n: number, key: string) => g.money('runner', key, p) >= n
 
+export const weakenIceOffer = (amount: number, cost: Message) =>
+  termsOffer({ effect: msg('This ice gets −{0} strength this encounter', amount), cue: 'weaken', cost })
+
 export const stealthPump =
   (type: string, change: StealthChange): Definition['abilities'] =>
   (g, p, side, phase) => {
@@ -417,6 +419,7 @@ export const stealthPump =
       {
         kind: 'ability',
         ...choiceLabel({ kind: 'stealth', change }),
+        ...(change < 0 && weakenIceOffer(-change, creditMessage(1, 'stealth'))),
         ...(phase === 'outside-pump' && { terms: { effect: msg('+{0} strength', change), cost: creditMessage(1, 'stealth') } }),
         dynamic: 'pump',
         creditCost: 1,

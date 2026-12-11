@@ -3,7 +3,8 @@ import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
 import { trashMode } from '../shared/resources.ts'
-import { removeTag } from '../shared/abilityRules.ts'
+import { removeTag, trashSelf } from '../shared/abilityRules.ts'
+import { combinedCost, describe } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards } from '../shared/selection.ts'
 import { runChoice } from '../../persistentChoices.ts'
@@ -45,6 +46,8 @@ const keiko: Effect = orderAs('fixed', function* (g, p) {
 })
 
 const heapSwapDiscount = 3
+const gachapon = { top: 6, discount: 2, keep: 3 }
+const qLoopCost = 1
 const devilCharm = { kind: 'weaken', amount: 6, onEncounter: true } as const
 const boomerang = { kind: 'break', amount: 2, target: 'marked' } as const
 
@@ -128,9 +131,12 @@ export const hardwareCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      'Trash Gachapon · Choose which of the top 6 to keep',
+      {
+        cost: trashSelf.cost, cue: 'install', effect: msg('Set aside the top {0} stack cards faceup', gachapon.top),
+        detail: msg('You may install 1 program or virtual resource for {0}₡ less. Shuffle {1} back. Remove the rest from the game.', gachapon.discount, gachapon.keep),
+      },
       function* (g, p) {
-        return yield* gachaponRule.resolve({ cost: 'trash', g, p }, g.trash(p))
+        return yield* gachaponRule.resolve({ cost: 'trash', g, p }, trashSelf.pay(g, p))
       },
       (g) => !!g.runner.deck.length,
       'See top 6',
@@ -162,9 +168,12 @@ export const hardwareCards: Record<string, Definition> = {
       return yield* boomerangMarkIceTarget({ g, p })
     }),
     abilities: toolBreak(
-      'Trash Boomerang to break up to 2 subroutines', boomerang.amount, 'Trash',
+      describe('Trash Boomerang to break up to 2 subroutines', {
+        effect: msg('Break up to {0} subroutines', boomerang.amount), cost: trashSelf.cost,
+        detail: msg('If this run succeeds, you may shuffle a copy from your heap into your stack when it ends.'),
+      }), boomerang.amount, 'Trash',
       function* (g, p) {
-        return yield* boomerangRule.resolve({ g, p }, g.trash(p))
+        return yield* boomerangRule.resolve({ g, p }, trashSelf.pay(g, p))
       },
       (g, p) => !p.marks.chosen || !!p.marks[g.run!.ice!.uid],
     ),
@@ -203,12 +212,15 @@ export const hardwareCards: Record<string, Definition> = {
       }),
     },
     abilities: paid(
-      'Pay 1₡ · Reveal your top card to the Corp. You may install it if it’s a program or hardware.',
+      {
+        cost: msg('Pay {0}₡', qLoopCost), effect: msg('Reveal the top card of your stack'),
+        detail: msg('If it’s a program or hardware, you may pay to install it.'),
+      },
       function* (g, p) {
         p.marks.used = g.serial
-        return yield* prognosticQLoopRule.resolve({ g }, pay(g, p, 1))
+        return yield* prognosticQLoopRule.resolve({ g }, pay(g, p, qLoopCost))
       },
-      (g, p) => once(g, p) && money(g, p) > 0 && !!g.runner.deck.length,
+      (g, p) => once(g, p) && money(g, p) >= qLoopCost && !!g.runner.deck.length,
       'Reveal 1₡',
     ),
   },
@@ -227,8 +239,10 @@ export const hardwareCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      (g, p) => joinMessages([msg(g.flags.trashedProgram ? 'Trash {0}' : 'Trash {0} and a program', cardName(p)),
-        msg('Install from heap for {0}₡ less', heapSwapDiscount)]),
+      g => ({
+        cost: g.flags.trashedProgram ? trashSelf.cost : combinedCost(trashSelf.cost, msg('Trash a program')),
+        effect: msg('Install a program from your heap for {0}₡ less', heapSwapDiscount), cue: 'install',
+      }),
       function* (g, p) {
         if (!g.flags.trashedProgram) {
           return yield* simulchipProgramTarget({ g, p })
@@ -245,7 +259,10 @@ export const hardwareCards: Record<string, Definition> = {
 
     oncePerTrash: true,
     abilities: paid(
-      'Remove Buffer Drive from the game · Put a heap card on top of your stack',
+      (_g, p) => ({
+        cost: msg('Remove {0} from the game', cardName(p)), cue: 'remove',
+        effect: msg('Put a heap card on top of your stack'),
+      }),
       function* (g, p) {
         remove(g, p)
         return yield* bufferDriveReturnToTopTarget({ g, p })
@@ -320,7 +337,7 @@ const gachaponRule = cardRule('gachapon', function* (state: GachaponProgress): F
   switch (state.cost) {
     case 'trash': {
       const { g, p } = state
-      const setAside = g.runner.deck.slice(0, 6)
+      const setAside = g.runner.deck.slice(0, gachapon.top)
       for (const t of setAside) faced(g, t)
       return yield* gachaponInstallTarget({ g, p, setAside })
     }
@@ -441,19 +458,19 @@ const gachaponInstallTarget = ask({ card: 'gachapon', choose: 'set-aside-card-to
     'runner',
     msg('Install one for 2₡ less?'),
     setAside.filter(
-      (t) => (program(t) || (is(t, 'resource') && is(t, 'virtual'))) && g.canInstall(t, 2),
+      (t) => (program(t) || (is(t, 'resource') && is(t, 'virtual'))) && g.canInstall(t, gachapon.discount),
     ),
     true,
     p,
     {
-      installDiscount: 2, declineLabel: 'Skip install',
-      hint: setAside.length > 3 ? msg('Next, shuffle 3 back into your stack. Remove any cards left over from the game.') : msg('Any cards left over go back into your stack.'),
+      installDiscount: gachapon.discount, declineLabel: 'Skip install',
+      hint: setAside.length > gachapon.keep ? msg('Next, shuffle 3 back into your stack. Remove any cards left over from the game.') : msg('Any cards left over go back into your stack.'),
     },
   ),
   function* ({ g, p, setAside }, q): Flow {
     if (!q) return yield* chooseGachaponCards({ g, p, setAside })
     setAside.splice(setAside.indexOf(q), 1)
-    return yield* gachaponRule.resolve({ cost: 'install', g, p, setAside }, g.install(q, undefined, 2))
+    return yield* gachaponRule.resolve({ cost: 'install', g, p, setAside }, g.install(q, undefined, gachapon.discount))
   })
 
 function* chooseGachaponCards({ g, p, setAside }: CardContext & { setAside: Piece[] }): Flow {
@@ -483,7 +500,7 @@ const simulchipInstallTarget = ask({ card: 'simulchip', choose: 'program-from-he
 
 const gachaponKeep = selectCards('gachapon',
   ({ g, p, setAside }: CardContext & { setAside: Piece[] }) => {
-    const n = Math.min(3, setAside.length)
+    const n = Math.min(gachapon.keep, setAside.length)
     const removed = setAside.length - n
     return {
       side: 'runner', pieces: setAside, count: n,
@@ -554,7 +571,7 @@ const simulchipProgramTarget = ask({ card: 'simulchip', choose: 'program-to-tras
   })
 
 function* trashSimulchip({ g, p }: Hardware): Flow {
-  return yield* simulchipRule.resolve({ cost: 'hardware', g, p }, g.trash(p))
+  return yield* simulchipRule.resolve({ cost: 'hardware', g, p }, trashSelf.pay(g, p))
 }
 
 const installRevealedConfirm = ask({ card: 'prognostic_q_loop', choose: 'install-revealed-card' },

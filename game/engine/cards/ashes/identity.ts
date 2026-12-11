@@ -1,4 +1,4 @@
-import { termsOffer } from '../../actionTerms.ts'
+import { clickAmount, termsOffer } from '../../actionTerms.ts'
 import { income } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { choiceLabels } from '../modeLabels.ts'
@@ -63,7 +63,7 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'hyoubu_institute_absolute_clarity',
       { caption: 'Reveal a card', clickCost: 1 },
-      'Reveal a card in the grip or stack',
+      'Reveal 1 card from the grip at random or the top card of the stack',
       function* (g, p) {
         return yield* hyoubuRevealChoice({ g, p })
       },
@@ -120,13 +120,17 @@ export const identityCards: Record<string, Definition> = {
 }
 
 const mirrormorphIncome = income(C, 1)
+const mirrormorphDiscount = 1
 const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration', choose: 'credit-or-distinct-action' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('After {0} different actions', 3),
     [
       { value: 'gain', ...termsOffer(mirrormorphIncome.terms) },
-      { value: 'action', ...labeled(choiceLabels.mirrormorph_endless_iteration.action) },
+      { value: 'action', ...termsOffer({
+        effect: choiceLabels.mirrormorph_endless_iteration.action,
+        detail: msg('Costs {0} less', clickAmount(mirrormorphDiscount)),
+      }) },
     ],
     p,
     'mode',
@@ -134,15 +138,15 @@ const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration',
   function* ({ g, p }, answer): Flow {
     if (answer) {
       g.distinctAction = { fallbackCredits: mirrormorphIncome.amount, source: p }
-      g.changeClicks('corp', 1, p)
+      g.changeClicks('corp', mirrormorphDiscount, p)
     } else mirrormorphIncome.apply(g)
   })
 
 const hyoubuRevealChoice = ask({ card: 'hyoubu_institute_absolute_clarity', choose: 'grip-or-stack-to-reveal' },
   ({ g, p }: CardContext) => {
     const choices = [
-      ...(g.runner.hand.length ? [{ value: 'grip', ...labeled(msg('Grip')) }] : []),
-      ...(g.runner.deck.length ? [{ value: 'stack', ...labeled(msg('Stack')) }] : []),
+      ...(g.runner.hand.length ? [{ value: 'grip', ...termsOffer({ effect: msg('Grip'), detail: msg('1 random card') }) }] : []),
+      ...(g.runner.deck.length ? [{ value: 'stack', ...termsOffer({ effect: msg('Stack'), detail: msg('Top card') }) }] : []),
     ]
     return g.choose(C, msg('Reveal from'), choices, p)
   },

@@ -1,7 +1,8 @@
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
-import { drawCards, income, removeTag } from '../shared/abilityRules.ts'
+import { drawCards, income, removeTag, trashSelf } from '../shared/abilityRules.ts'
+import { combinedCost } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -58,15 +59,20 @@ const takeHostedCard = publicQuestion({ card: 'asmund_pudlat', choose: 'hosted-c
   },
 })
 
+const fireDamage = 1
+
 export const resourceCards: Record<string, Definition> = {
   avgustina_ivanovskaya: firstVirus('Sabotage', function* (g) {
     yield* sabotage(g, 1)
   }),
   light_the_fire: {
     abilities: ability(
-      'Trash and suffer 1 core damage to run a remote',
+      {
+        cost: combinedCost(trashSelf.cost, msg('{0} core damage', fireDamage)), effect: msg('Run a remote'), cue: 'run',
+        detail: msg('Root cards lose abilities · Trash them on success'),
+      },
       function* (g, p) {
-        return yield* lightTheFireRule.resolve({ cost: 'trash', g, p }, g.trash(p))
+        return yield* lightTheFireRule.resolve({ cost: 'trash', g, p }, trashSelf.pay(g, p))
       },
       1,
       (g) => thereIsRemote(g),
@@ -214,7 +220,7 @@ export const resourceCards: Record<string, Definition> = {
     ai: { clickDraw: nukaDraw.amount },
     install: loaded(2, 'power'),
     abilities: ability(
-      { ...nukaDraw.terms, cost: L.counter(nukaCost, 'power'), detail: msg('Trashed when empty') },
+      { ...nukaDraw.terms, cost: L.counter(nukaCost, 'power'), detail: msg('Trashed after the last power counter') },
       function* (g, p) {
         spendPower(g, p, nukaCost, { draw: nukaDraw.amount })
         return yield* drNukaVrolyckRule.resolve({ g }, !power(p) ? g.trash(p) : resolved())
@@ -232,7 +238,7 @@ const lightTheFireRule = cardRule('light_the_fire', function* (state: LightTheFi
   switch (state.cost) {
     case 'trash': {
       const { g, p } = state
-      return yield* lightTheFireRule.resolve({ cost: 'damage', g, p }, g.damage(1, 'core', p, true))
+      return yield* lightTheFireRule.resolve({ cost: 'damage', g, p }, g.damage(fireDamage, 'core', p, true))
     }
     case 'damage': {
       const { g, p } = state

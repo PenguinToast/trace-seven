@@ -1,4 +1,5 @@
-import { describe } from '../../actionTerms.ts'
+import { clickAmount, describe, termsOffer } from '../../actionTerms.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { choiceLabels, liabilityLabels } from '../modeLabels.ts'
 import { derez } from '../shared/extras.ts'
@@ -115,9 +116,12 @@ export const iceCards: Record<string, Definition> = {
             {
               kind: 'ability',
               card: p.uid,
-              ...labeled(msg('Trash M.I.C. to demand a click')),
+              ...termsOffer({
+                effect: msg('End the run'), cost: trashSelf.cost,
+                detail: msg('The Runner may spend {0} to continue.', clickAmount(micToll)),
+              }),
               exec: function* () {
-                return yield* mICRule.resolve({ g, p }, g.trash(p))
+                return yield* mICRule.resolve({ g, p }, trashSelf.pay(g, p))
               },
             },
           ]
@@ -158,7 +162,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [loss(1)],
   },
   tree_line: {
-    ...expend(function* (g, p) {
+    ...expend({ effect: msg('Place 3 advancement counters on 1 installed piece of ice') }, function* (g, p) {
       return yield* treeLineTarget({ g, p })
     }),
     advanceable: true,
@@ -240,7 +244,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [loss(3), net(2), tag()],
   },
   descent: {
-    ...expend(function* (g, p) {
+    ...expend({ effect: msg('Draw 1 card'), detail: msg('Reveal up to 2 agendas in HQ and/or Archives and shuffle them into R&D'), cue: 'draw' }, function* (g, p) {
       return yield* descentRule.resolve({ g, p }, g.draw('corp', 1))
     }),
     on: {
@@ -290,7 +294,8 @@ const ablativeBarrierRezTarget = ask({ card: 'ablative_barrier', choose: 'instal
     if (sites.length) return yield* installElsewhereServer({ g, p, q })
   })
 
-const demandClick = spendOr('m_i_c', 'end')
+const micToll = 1
+const demandClick = spendOr('m_i_c', 'end', micToll)
 const mICRule = cardRule('m_i_c', function* ({ g, p }: CardContext): Flow {
     yield* demandClick(g, p)
   }, child => child.trash)
@@ -336,7 +341,10 @@ const cloudEaterOnEncounterEndChoice = ask({ card: 'cloud_eater', choose: 'trash
     'runner',
     cardName(p),
     [
-      { value: 'trash', ...labeled(choiceLabels.cloud_eater.trash) },
+      { value: 'trash', ...describe(choiceLabels.cloud_eater.trash, {
+        cue: 'trash', effect: msg('Trash an installed Runner card'),
+        detail: msg(g.installed('runner').length ? 'Corp chooses' : 'No eligible installed card'),
+      }) },
       { value: 'tags', ...labeled(choiceLabels.cloud_eater.tags), subEffect: { tag: true } },
       { value: 'net', ...labeled(choiceLabels.cloud_eater.net), subEffect: { damage: 3 } },
     ],

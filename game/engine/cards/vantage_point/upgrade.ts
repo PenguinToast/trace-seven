@@ -8,6 +8,7 @@ import { mayAccessDuringRun } from '../../approach.ts'
 import { canSpendOutsidePool } from '../../payments.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { firstAgenda } from '../shared/assets.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import {
   C,
@@ -25,6 +26,15 @@ import {
   used,
 } from '../shared/resources.ts'
 
+const powerCost = 1
+const powerCounter = L.counter(powerCost, 'power')
+const spendPower = msg('Spend {0}', powerCounter)
+const protectCopies = {
+  effect: msg('Reveal 1 card from HQ'), cost: spendPower,
+  detail: msg('The Runner can’t steal or trash copies of this card for the rest of the run.'),
+}
+const hypeAdvance = msg('Place 1 advancement counter')
+
 export const upgradeCards: Record<string, Definition> = {
   perfect_recall: {
     smartRez: ({ game, window }) => window === 'approach-server' && !!game.corp.hand.length && mayAccessDuringRun(game),
@@ -34,12 +44,12 @@ export const upgradeCards: Record<string, Definition> = {
     when: { score: fromHere, steal: fromHere },
     on: { score: earned, steal: earned },
     abilities: ability(
-      'Spend 1 power to protect copies of a revealed HQ card',
+      protectCopies,
       function* (g, p) {
         return yield* recallCard({ g, p })
       },
       0,
-      (g, p) => duringRun(g) && power(p) > 0 && g.corp.hand.length > 0,
+      (g, p) => duringRun(g) && power(p) >= powerCost && g.corp.hand.length > 0,
     ),
   },
   the_red_room: {
@@ -52,14 +62,14 @@ export const upgradeCards: Record<string, Definition> = {
     when: { score: firstAgenda, steal: firstAgenda },
     on: { score: earned, steal: earned },
     abilities: ability(
-      'Spend 1 power to end this run',
+      { effect: msg('End the run'), cost: spendPower },
       function* (g, p) {
-        increase(p, 'power', -1)
-        g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'power') }), L.card(p)))
+        increase(p, 'power', -powerCost)
+        g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -powerCost }, L.corp(L.text('Corp spends {counter}', { counter: powerCounter }), L.card(p)))
         g.endRun()
       },
       0,
-      (g, p) => duringRun(g) && !attacks(g, p) && power(p) > 0,
+      (g, p) => duringRun(g) && !attacks(g, p) && power(p) >= powerCost,
     ),
   },
   hype_machine: {
@@ -68,7 +78,7 @@ export const upgradeCards: Record<string, Definition> = {
 
     cost: (g) => (g.flags.score || g.flags.steal ? -6 : 0),
     abilities: ability(
-      'Trash to add 1 advancement counter',
+      { effect: hypeAdvance, cost: trashSelf.cost, detail: msg('Choose another card you can advance in this server’s root.') },
       function* (g, p) {
         return yield* hypeMachineTarget({ g, p })
       },
@@ -99,13 +109,13 @@ export const upgradeCards: Record<string, Definition> = {
 }
 
 const recallCard = ask({ card: 'perfect_recall', choose: 'hq-card-to-protect' },
-  ({ g, p }: CardContext) => g.pick(C, msg('Reveal 1 card from HQ'), g.corp.hand, false, p, {
-    verb: 'Reveal', hint: msg('The Runner can’t steal or trash copies of this card for the rest of the run.'),
+  ({ g, p }: CardContext) => g.pick(C, protectCopies.effect, g.corp.hand, false, p, {
+    verb: 'Reveal', hint: protectCopies.detail,
   }),
   function* ({ g, p }, q): Flow {
     if (q) {
-      increase(p, 'power', -1)
-      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter} to protect copies of the revealed card', { counter: L.counter(1, 'power') }), L.card(p)))
+      increase(p, 'power', -powerCost)
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -powerCost }, L.corp(L.text('Corp spends {counter} to protect copies of the revealed card', { counter: powerCounter }), L.card(p)))
       g.revealCards(C, [q])
       const titles = g.run!.protectedTitles ??= new Map()
       titles.set(q.id, p.id)
@@ -116,7 +126,7 @@ const recallCard = ask({ card: 'perfect_recall', choose: 'hq-card-to-protect' },
 const hypeMachineTarget = ask({ card: 'hype_machine', choose: 'card-to-advance' },
   ({ g, p }: CardContext) => g.pick(
     C,
-    msg('Place 1 advancement counter'),
+    hypeAdvance,
     server(g, p)?.root.filter(advanceable) || [],
     false,
     undefined,
@@ -124,7 +134,7 @@ const hypeMachineTarget = ask({ card: 'hype_machine', choose: 'card-to-advance' 
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      return yield* hypeMachineRule.resolve({ g, p, target: q }, g.trash(p))
+      return yield* hypeMachineRule.resolve({ g, p, target: q }, trashSelf.pay(g, p))
     }
   })
 

@@ -35,7 +35,7 @@ type Intent = {
   clicks?: number
 }
 
-const actionMessage = (a: Action) => a.terms?.cost && a.kind === 'ability'
+const actionMessage = (a: Action) => a.terms && (a.kind === 'ability' || a.kind === 'expend' || a.dynamic === 'discard-action')
   ? termsOffer(a.terms).labelMessage : a.labelMessage ?? msg('@legacy', a.label)
 function describe(noteMessage: Message) {
   return { note: text(english(noteMessage)), noteMessage }
@@ -168,8 +168,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     const direct = !taught && !picked && quickAbility(v, only)
     if (direct) return shortcut(only, abilityMessage(only), actionMessage(only), { ...direct, clicks: only.clickCost })
     // Scored abilities without counters can forfeit or return the agenda.
-    if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only),
-      only.terms?.cost ? actionMessage(only) : msg('{0} · Spend 1 agenda counter', actionMessage(only)))
+    if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only), actionMessage(only))
     // A lesson can hide competing abilities. Check this copy's complete
     // menu, including secondary actions, before spending a click.
     if (!scored && only.singleClick && v.phase === 'action' && only.card === f.uid && !only.secondary &&

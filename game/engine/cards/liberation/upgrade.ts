@@ -71,7 +71,7 @@ export const upgradeCards: Record<string, Definition> = {
   },
   angelique_garza_correa: {
     ai: { optional: angelique },
-    ...expend((g, p) => g.damage(1, 'meat', p), {
+    ...expend({ effect: msg('Do 1 meat damage') }, (g, p) => g.damage(1, 'meat', p), {
       label: msg('Expend for 1 meat damage'),
       available: g => threat(g) >= 3,
     }),

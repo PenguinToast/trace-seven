@@ -67,7 +67,7 @@ export const agendaCards: Record<string, Definition> = {
 
     score: count(1),
     abilities: paid(
-      'Move the run to Archives',
+      { effect: msg('Move the run to the outermost position of Archives'), cue: 'move' },
       msg('Move'),
       function* (g) { redirectRun(g, 'archives', 'outside', L.run(L.text('Run redirected to {server}', { server: L.msg('Archives') }))) },
       (g) =>

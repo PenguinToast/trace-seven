@@ -1,7 +1,8 @@
+import { clickAmount, termsOffer } from '../../actionTerms.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { def, printed } from '../../pieces.ts'
 import { approachServers } from '../../approach.ts'
@@ -54,7 +55,8 @@ export const agendaCards: Record<string, Definition> = {
       setCounters(g, p, 'agenda', Math.max(0, p.marks.advanced - 3))
     }),
     abilities: paid(
-      'Spend 1 agenda counter to swap with HQ',
+      { effect: msg('Swap 1 card from HQ with 1 card in the root of or protecting the attacked server'),
+        detail: msg('The Runner may jack out'), cue: 'move' },
       msg('Swap'),
       function* (g, p) {
         const site = g.servers.find(s => s.id === g.run!.server)!
@@ -85,7 +87,7 @@ export const agendaCards: Record<string, Definition> = {
     },
 
     score: count(1),
-    abilities: paid('Place 1 advancement counter', msg('Place {0}', 1), advance(1), (g) => !!all(g).length),
+    abilities: paid({ effect: msg('Place 1 advancement counter on an installed card') }, msg('Place {0}', 1), advance(1), (g) => !!all(g).length),
   },
   divested_trust: {
     declineRest: { timing: 'steal' },
@@ -136,7 +138,8 @@ export const agendaCards: Record<string, Definition> = {
 
     score: count(5),
     abilities: paid(
-      'Reveal, draw 2 and return 1',
+      { effect: joinMessages([msg('Reveal the top card of R&D'), msg('Draw 2 cards')]),
+        detail: msg('Add 1 card from HQ to the top of R&D'), cue: 'draw' },
       msg('Reveal'),
       function* (g, p) {
         if (g.corp.deck.length) g.revealCards('corp', [g.corp.deck[0]])
@@ -153,7 +156,7 @@ export const agendaCards: Record<string, Definition> = {
 
     score: count(2),
     abilities: paid(
-      'Prevent successful run',
+      { effect: msg('Prevent successful run') },
       msg('Prevent'),
       function* (g) {
         g.run!.flags.noSuccess = 1
@@ -199,7 +202,11 @@ export const agendaCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              ...labeled(msg('Forfeit False Lead')), pickVerb: 'Forfeit',
+              ...termsOffer({
+                cost: msg('Forfeit this agenda'),
+                effect: msg('The Runner loses {0} if they have at least {1} left', clickAmount(lostClicks), lostClicks),
+              }),
+              pickVerb: 'Forfeit',
               exec: function* () {
                 return yield* falseLeadRule.resolve({ g, p }, forfeit(g, p))
               },
@@ -256,8 +263,9 @@ const cyberdexPurgeConfirm = ask({ card: 'cyberdex_sandbox', choose: 'purge-viru
     if (answer) yield* purge(g, p)
   })
 
+const lostClicks = 2
 const falseLeadRule = cardRule('false_lead', function* ({ g, p }: CardContext): Flow {
-    if (g.runner.clicks >= 2) g.changeClicks('runner', -2, p)
+    if (g.runner.clicks >= lostClicks) g.changeClicks('runner', -lostClicks, p)
   }, child => child.event === 'forfeit')
 
 const yagiSwapCardsTarget = ask({ card: 'project_yagi_uda', choose: 'replacement-from-hq' },

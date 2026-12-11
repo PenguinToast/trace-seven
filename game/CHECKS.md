@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Card ability costs and optional effects · December 11, 2026
+
+Compared the printed rules and engine offers for both seats. The audit covered all 138 cards with registered activated abilities, breaker controls, Expend or a discard action, plus three access tools. Added examples from choice prompts and all nine registered sets of printed modes. Across 194 cards, checked 559 distinct offers in English and all 12 translations, including amounts, symbols, who chooses and which steps can be declined. Game states and choice prompts were sampled. Short captions for targets and basic commands still rely on the surrounding question.
+
+Exercised card menus, identities, HQ, Archives, scored agendas, encounters and choices at all 68 emulated setups above. Checked dispatch against the engine's offered keys, with separate payment and resolution checks. Repeated representative menus in all 12 translations on short portrait and landscape phones. Checked inspection, Back, rotation, Quick Play and accessible labels. Reran overlapping hand taps with the card exposed and rapid taps with extra time between gestures. Long panels can require scrolling, including the jack-out note on Project Yagi-Uda at 320×568. Physical devices, screen readers and independent translation review remain untested.
+
+The [payment checks](tests/ui/cardMenu.test.ts) exercise both Basalt Spire costs and recovery of the trashed card, and declining Roughneck's optional removal after paying three clicks. All 2,858 tests and 54 puzzle solutions passed. The build, language and release history checks passed. Verified the rebuilt page, scripts, styles and manifest on port 4310.
+
 ## Learn to play · December 11, 2026
 
 Walked through the scripted parts of all nine lessons with motion enabled across all 68 emulated layouts above. The browser walkthrough used the real table, lesson deals and server snapshots. It included 8,160 moves, 1,292 hints, alternate choices, wrong-card feedback and the handoffs to independent play. Each translation ran in portrait and landscape in both browsers. The engine finished the independent parts of lessons 5, 8 and 9 with hints at all three difficulties.

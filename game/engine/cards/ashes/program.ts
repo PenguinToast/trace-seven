@@ -5,7 +5,7 @@ import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
-import { choiceLabel, iceKinds } from '../../gameplayMessages.ts'
+import { choiceLabel, iceKinds, programRunEffects } from '../../gameplayMessages.ts'
 import { runAt, searchAndInstall } from '../shared/events.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
 import { runChoice } from '../../persistentChoices.ts'
@@ -102,7 +102,7 @@ export const programCards: Record<string, Definition> = {
     turnLimits: [turnLimit('R&D run')],
     breachPreview: { from: 'rd', revealsPile: true },
     abilities: click(
-      'Run R&D · reveal 3 and trash 1',
+      { effect: msg('Run R&D'), cue: 'run', detail: programRunEffects.stargate },
       msg('Run R&D'),
       runAt('rd', function (g, p) { p.marks.used = g.serial }),
       (g, p) => once(g, p) && g.money('runner') >= g.runFee('rd'),

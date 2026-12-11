@@ -248,7 +248,10 @@ export const eventCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              ...labeled(msg('Spend 1 power counter to move an installed trojan')),
+              ...describe('Spend 1 power counter to move an installed trojan', {
+                effect: msg('Host 1 installed trojan program on a piece of ice protecting the attacked server'),
+                cost: L.counter(1, 'power'), cue: 'host',
+              }),
               exec: function* () {
                 return yield* spreeAbilitiesExecTarget({ g, p })
               },

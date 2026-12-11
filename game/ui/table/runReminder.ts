@@ -1,4 +1,5 @@
 import { cards } from '../../catalog.ts'
+import { programRunEffects } from '../../engine/gameplayMessages.ts'
 import { cardName, joinMessages, msg, serverName, type Message } from '../../engine/messages.ts'
 import type { Face, View } from '../../types.ts'
 
@@ -9,7 +10,7 @@ const reminders: Record<string, Message> = {
   alarm_clock: msg('First ice · May spend 2 clicks to bypass'),
   always_have_a_backup_plan: msg('Failed first run · May retry with a bypass'),
   bahia_bands: msg('On success, choose 2 rewards'),
-  baker: msg('At Archives, may pay 1 stealth ₡ to switch to HQ or R&D'),
+  baker: programRunEffects.baker,
   beatriz_friere_gonzalez: msg('On HQ success, breach R&D · Access +1'),
   beta_build: msg('At run end, return the new program to the stack if still installed'),
   bravado: msg('At run end, gain 6₡ plus 1₡ per ice passed'),
@@ -38,7 +39,7 @@ const reminders: Record<string, Message> = {
   s_dobrado: msg('Bypass the first ice you encounter'),
   shred: msg('First Corp stop · Reveal and trash 1 random HQ card per root card or the run continues'),
   spree: msg('Spend power counters to host trojans on ice'),
-  stargate: msg('Instead of breaching R&D, reveal 3 · Trash 1'),
+  stargate: programRunEffects.stargate,
   tailgate: msg('On HQ breach, access +2'),
   take_a_dive: msg('On success after a subroutine resolves, Corp takes 1 bad publicity'),
   transfer_of_wealth: msg('On HQ success, take 1 tag · Corp loses up to 3₡ · Gain double'),

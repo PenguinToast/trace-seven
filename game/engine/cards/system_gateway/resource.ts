@@ -1,14 +1,15 @@
 import { addCounters } from '../shared/counters.ts'
 import { ask } from '../../effects.ts'
-import { cardName, msg } from '../../messages.ts'
+import { cardName, joinMessages, msg } from '../../messages.ts'
 import { optionalWhen, type Definition, type Game, type Site, type Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { central, click, load, once, ownerTurn, source, take } from '../shared/gateway.ts'
+import { central, click, load, once, ownerTurn, source, take, takeByClick } from '../shared/gateway.ts'
 import { runEvent } from '../shared/runs.ts'
 
 const freshCentral = (s: Site, g: Game) => central(s.id) && !g.flags['ran:' + s.id]
 
 const extraBasicDraw = 1
+const redPayout = 3, smartwareDeposit = 3
 
 export const resourceCards: Record<string, Definition> = {
   cookbook: {
@@ -24,9 +25,12 @@ export const resourceCards: Record<string, Definition> = {
   red_team: {
     install: load(12, 'install'),
     when: { success: (g, p) => source(g, p) && !!g.run!.flags['eligible:' + g.run!.server] },
-    on: { success: take(3, true) },
+    on: { success: take(redPayout, true) },
     abilities: click(
-      'Run a new central · take 3₡ on success',
+      (_g, p) => ({
+        effect: msg('Run a central you haven’t run this turn'), cue: 'run',
+        detail: joinMessages([msg('Take {0}₡ on success', Math.min(redPayout, p.counters.credit || 0)), msg('Trashed when empty')]),
+      }),
       msg('Run'),
       runEvent('red_team', freshCentral),
       g => g.servers.some(s => freshCentral(s, g)),
@@ -35,10 +39,13 @@ export const resourceCards: Record<string, Definition> = {
   telework_contract: {
     turnLimits: [turnLimit('Payout')],
     install: load(9, 'install'),
-    abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true), once),
+    abilities: takeByClick(3, once),
   },
   smartware_distributor: {
-    abilities: click('Place 3 credits', msg('Place {0}₡', 3), load(3, 'click')),
+    abilities: click(
+      { effect: msg('Place {0}₡', smartwareDeposit), detail: msg('When your turn begins, take 1[credit] from this resource.') },
+      msg('Place {0}₡', smartwareDeposit), load(smartwareDeposit, 'click'),
+    ),
     when: { turnStart: (g, p) => ownerTurn(g, p) && !!p.counters.credit },
     on: { turnStart: take(1) },
   },

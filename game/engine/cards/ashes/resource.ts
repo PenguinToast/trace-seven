@@ -3,9 +3,9 @@ import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
-import { describe } from '../../actionTerms.ts'
-import { income, removeSelf } from '../shared/abilityRules.ts'
+import { cardName, joinMessages, labeled, msg, named, serverName } from '../../messages.ts'
+import { combinedCost, describe } from '../../actionTerms.ts'
+import { income, removeSelf, trashSelf } from '../shared/abilityRules.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { encountersThisRun, runLimit } from '../../runLimits.ts'
@@ -41,6 +41,7 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const artistIncome = income(R, 2), artistDiscount = 1
 const recoveryPerCounter = 2
+const bochkinTags = 1
 const artistEquipment = (g: Game) => (t: Piece) => equipment(t) && g.canInstall(t, artistDiscount)
 const cafeActivation = 1
 const chooseEquipment = msg('Choose a program or hardware from your grip.')
@@ -148,7 +149,11 @@ export const resourceCards: Record<string, Definition> = {
     when: { encounter: g => duringRun(g) && encountersThisRun(g) === 1 },
     on: { encounter: earned },
     abilities: ability(
-      'Trash Baklan · Derez if able and take 1 tag',
+      {
+        cost: combinedCost(trashSelf.cost, named('{n} power counters', { n: 'X' })),
+        effect: msg('Derez this ice if its strength is X or less'),
+        detail: msg('Take {0} tag either way.', bochkinTags),
+      },
       function* (g, p) {
         const t = g.run!.ice!
         const total = power(p)
@@ -377,7 +382,7 @@ const bochkinSpendPowerChoice = ask({ card: 'baklan_bochkin', choose: 'power-cou
   ),
   function* ({ g, p, total, t }, answer): Flow {
     const spentPower = total - answer
-    return yield* baklanBochkinRule.resolve({ cost: 'trash', g, p, t, spentPower }, g.trash(p))
+    return yield* baklanBochkinRule.resolve({ cost: 'trash', g, p, t, spentPower }, trashSelf.pay(g, p))
   })
 
 const classActBottomCardTarget = ask({ card: 'the_class_act', choose: 'card-to-bottom-of-stack' },
@@ -457,12 +462,12 @@ const baklanBochkinRule = cardRule('baklan_bochkin', function* (state: BaklanBoc
         t.rezzed = false
         return yield* baklanBochkinRule.resolve({ cost: 'derez', g }, g.emit('derez', t))
       }
-      yield* g.tag(1)
+      yield* g.tag(bochkinTags)
       return
     }
     case 'derez': {
       const { g } = state
-      yield* g.tag(1)
+      yield* g.tag(bochkinTags)
       return
     }
   }

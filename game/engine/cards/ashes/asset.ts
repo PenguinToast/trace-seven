@@ -3,8 +3,8 @@ import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
-import { termsOffer } from '../../actionTerms.ts'
-import { income, trashSelf } from '../shared/abilityRules.ts'
+import { clickAmount, termsOffer } from '../../actionTerms.ts'
+import { drawCards, income, spendCounters, trashSelf } from '../shared/abilityRules.ts'
 import { drawMode, defineModes, firstMode } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
@@ -16,6 +16,7 @@ import {
   ability,
   adv,
   atStart,
+  counterAbility,
   gain,
   ice,
   install,
@@ -53,26 +54,24 @@ const wallToWallModes = defineModes('wall_to_wall', 'turnStart', (g, p) => ({
 
 const firstWallMode = firstMode((g, p) => g.activeCards(C).some(t => t.card.type === 'asset' && t !== p) ? 1 : 3)
 
-const calvinDraw = 2
+const calvinDraw = drawCards(C, 2)
+const nanoetching = income(C, 2)
+const roughneck = income(C, 6)
+const publicity = 1
+const bassClicks = 2
+const resonatorDamage = 1
 export const assetCards: Record<string, Definition> = {
   calvin_b4l3y: {
-    ai: { optionalDraw: calvinDraw, clickDraw: calvinDraw },
+    ai: { optionalDraw: calvinDraw.amount, clickDraw: calvinDraw.amount },
     turnLimits: [turnLimit('Draw 2')],
-    abilities: click(
-      'Draw 2',
-      msg('Draw {0}', 2),
-      function* (g) {
-        yield* g.draw(C, calvinDraw)
-      },
-      once,
-    ),
+    abilities: click(calvinDraw.terms, msg('Draw {0}', calvinDraw.amount), calvinDraw.apply, once),
     trash: runnerTrash(function* (g, p) {
       return yield* calvinDrawConfirm({ g, p })
     }),
   },
   nanoetching_matrix: {
     turnLimits: [turnLimit('Gain 2 credits')],
-    abilities: click('Gain 2 credits', msg('Gain {0}₡', 2), gain(2), once),
+    abilities: click(nanoetching.terms, nanoetching.terms.effect, gain(nanoetching.amount), once),
     trash: runnerTrash(function* (g, p) {
       return yield* nanoetchingGainCreditsConfirm({ g, p })
     }),
@@ -95,16 +94,10 @@ export const assetCards: Record<string, Definition> = {
         !!t.marks.byCorp,
     },
     on: { trash: power },
-    abilities: ability(
-      'Spend 1 power · 1 net damage',
-      msg('Net damage'),
-      1,
-      function* (g, p) {
-        addCounters(g, p, 'power', -1)
-        yield* g.damage(1, 'net', p)
-      },
-      (g, p) => p.counters.power > 0,
-    ),
+    abilities: counterAbility(spendCounters('power', 1), {
+      terms: { effect: msg('Deal {0} net damage', resonatorDamage) },
+      apply: (g, p) => g.damage(resonatorDamage, 'net', p),
+    }, msg('Net damage'), 1),
   },
   daily_quest: {
     canRez: (g) => own(g) && !!g.flags.actionPhase,
@@ -126,10 +119,13 @@ export const assetCards: Record<string, Definition> = {
     on: { runStart: gain(1) },
   },
   roughneck_repair_squad: {
-    abilities: ability('Gain 6 and remove bad publicity', msg('Gain {0}', 6), 3, function* (g, p) {
-      g.gain(C, 6)
-      if (g.corp.badPub) return yield* removeBadPublicityConfirm({ g, p })
-    }),
+    abilities: ability(
+      g => ({ ...roughneck.terms, detail: g.corp.badPub ? msg('You may remove {0} bad publicity.', publicity) : undefined }),
+      roughneck.terms.effect, 3, function* (g, p) {
+        roughneck.apply(g)
+        if (g.corp.badPub) return yield* removeBadPublicityConfirm({ g, p })
+      },
+    ),
   },
   csr_campaign: {
     ai: { optionalStartDraw: true },
@@ -137,8 +133,8 @@ export const assetCards: Record<string, Definition> = {
     orderText: { turnStart: msg('You may draw 1 card.') },
   },
   bass_ch1r180g4: {
-    abilities: ability('Trash · gain 2 clicks', msg('Trash'), 1, function* (g, p) {
-      return yield* bassCh1r180g4Rule.resolve({ g, p }, g.trash(p))
+    abilities: ability({ effect: msg('Gain {0}', clickAmount(bassClicks)), cost: trashSelf.cost }, msg('Trash'), 1, function* (g, p) {
+      return yield* bassCh1r180g4Rule.resolve({ g, p }, trashSelf.pay(g, p))
     }),
   },
   cerebral_overwriter: {
@@ -188,19 +184,19 @@ export const assetCards: Record<string, Definition> = {
 }
 
 const calvinDrawConfirm = ask({ card: 'calvin_b4l3y', choose: 'draw-cards' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Draw {0} cards?', 2), p, 'draw'),
+  ({ g, p }: CardContext) => g.yes(C, msg('Draw {0} cards?', calvinDraw.amount), p, 'draw'),
   function* ({ g }, answer): Flow {
-    if (answer) yield* g.draw(C, calvinDraw)
+    if (answer) yield* calvinDraw.apply(g)
   })
 
 const nanoetchingGainCreditsConfirm = ask({ card: 'nanoetching_matrix', choose: 'gain-credits' },
   ({ g, p }: CardContext) => g.yes(C, msg('Gain 2 credits?'), p),
   function* ({ g }, answer): Flow {
-    if (answer) g.gain(C, 2)
+    if (answer) nanoetching.apply(g)
   })
 
 const bassCh1r180g4Rule = cardRule('bass_ch1r180g4', function* ({ g, p }: { g: Game; p: Piece }): Flow {
-  g.changeClicks('corp', 2, p)
+  g.changeClicks(C, bassClicks, p)
 }, { owns: child => child.trash })
 
 const vaporframeChooseServerTarget = ask({ card: 'vaporframe_fabricator', choose: 'free-install-from-hq' },
@@ -230,9 +226,9 @@ const wallToWallAdvanceTarget = ask({ card: 'wall_to_wall', choose: 'ice-to-adva
   })
 
 const removeBadPublicityConfirm = ask({ card: 'roughneck_repair_squad', choose: 'remove-bad-publicity' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Remove 1 bad publicity?'), p),
+  ({ g, p }: CardContext) => g.yes(C, msg('Remove {0} bad publicity?', publicity), p),
   function* ({ g }, accepted): Flow {
-    if (accepted) g.removeBadPublicity(1)
+    if (accepted) g.removeBadPublicity(publicity)
   })
 
 const pranaPreventConfirm = ask({ card: 'prana_condenser', choose: 'prevent-net-damage' },

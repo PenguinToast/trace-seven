@@ -1,11 +1,15 @@
 import { addCounters } from '../shared/counters.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
+import { gainCredits } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { labeled, msg } from '../../messages.ts'
+import { msg } from '../../messages.ts'
+import { counter } from '../../logMessages.ts'
 import { orderAs } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Value } from '../../api.ts'
+import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { add, central, click, ownerTurn, source } from '../shared/gateway.ts'
 import { derez } from '../shared/rig.ts'
+import { weakenIceOffer } from '../shared/ice.ts'
 import { runAt } from '../shared/runs.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
@@ -33,6 +37,7 @@ const virusCard = (fx = virus): Definition => ({
 const botulus = { kind: 'break', amount: 1, counter: 'virus', cost: 1, target: 'host' } as const
 const leech = { kind: 'weaken', amount: 1, counter: 'virus', cost: 1 } as const
 const fermenter = { growth: 1, cashPerCounter: 2 }
+const fermenterPayout = (p: Piece) => (p.counters.virus || 0) * fermenter.cashPerCounter
 const tranquilizer = { growth: 1, derezAt: 3 }
 
 export const programCards: Record<string, Definition> = {
@@ -56,10 +61,14 @@ export const programCards: Record<string, Definition> = {
     purgeBefore: { response: (_g, p) => p.counters.virus >= 2 },
     orderText: { turnStart: msg('Place 1 virus counter here.') },
     ...virusCard(),
-    abilities: click('Trash · gain twice the virus count', msg('Cash out'), function* (g, p) {
-      const amount = (p.counters.virus || 0) * fermenter.cashPerCounter
-      return yield* fermenterRule.resolve({ g, amount }, g.trash(p))
-    }, undefined, { additionalCost: true }),
+    abilities: click(
+      (_g, p) => ({ ...gainCredits(fermenterPayout(p)), cost: trashSelf.cost }),
+      msg('Cash out'),
+      function* (g, p) {
+        return yield* fermenterRule.resolve({ g, amount: fermenterPayout(p) }, trashSelf.pay(g, p))
+      },
+      undefined, { additionalCost: true },
+    ),
   },
   leech: {
     quickAbility: { repeat: true, spend: { type: leech.counter, count: leech.cost } },
@@ -73,7 +82,7 @@ export const programCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              ...labeled(msg('Ice −1 strength · spend a virus')),
+              ...weakenIceOffer(leech.amount, counter(leech.cost, leech.counter)),
               pickVerb: 'Weaken',
               exec: function* () {
                 const r = g.run!

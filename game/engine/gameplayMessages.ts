@@ -1,5 +1,11 @@
 import { cardAlias, creditMessage, joinMessages, labeled, msg, named, type Message } from './messages.ts'
 
+// Show the same consequence when starting a run and on its source ribbon.
+export const programRunEffects = {
+  baker: msg('At Archives, may pay 1 stealth ₡ to switch to HQ or R&D'),
+  stargate: msg('Instead of breaching R&D, reveal 3 · Trash 1'),
+}
+
 const declineModes = ['skip-faceup', 'skip-encounter', 'skip-card', 'skip-window'] as const
 export type DeclineMode = typeof declineModes[number]
 export function isDeclineRestMode(mode: unknown): mode is DeclineMode {

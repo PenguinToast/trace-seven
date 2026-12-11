@@ -1,5 +1,6 @@
 import { ask, cardRule } from '../../effects.ts'
 import { describe } from '../../actionTerms.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
 import { describeSub } from '../../encounterSubs.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
@@ -66,8 +67,8 @@ export const upgradeCards: Record<string, Definition> = {
       if (offerPurge(g)) return yield* mavirusPurgeConfirm({ g, p })
       return yield* mavirusDamage({ g, p })
     }),
-    abilities: ability('Trash to purge virus counters', function* (g, p) {
-      return yield* mavirusRule.resolve({ action: 'trash', g, p }, g.trash(p))
+    abilities: ability({ effect: msg('Purge virus counters'), cost: trashSelf.cost }, function* (g, p) {
+      return yield* mavirusRule.resolve({ action: 'trash', g, p }, trashSelf.pay(g, p))
     }),
   },
   vladisibirsk_city_grid: {

@@ -3,11 +3,12 @@ import test from 'node:test'
 import { labeled, msg } from '../../engine/messages.ts'
 import { board, cardMenu } from '../../ui/table/board.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
-import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
 
-test('A caption-only ability quotes the clicks it spends without changing the recorded move price', () => {
+test('Roughneck spends the quoted clicks even when the Corp declines to remove bad publicity', () => {
   const g = fixture()
   const source = live(g, 'roughneck_repair_squad')
+  g.corp.badPub = 1
   start(g)
   const v = g.project('corp')
   const chosen = v.servers.flatMap(s => s.root).find(f => f.uid === source.uid)!
@@ -15,12 +16,34 @@ test('A caption-only ability quotes the clicks it spends without changing the re
   assert.equal(list.length, 1)
   const [play] = list
   const { option } = commandLabels(v, list, chosen)(play)
-  assert.equal(option?.verb, play.label)
+  assert.equal(option?.verb, 'Gain 6₡')
+  assert.equal(option?.detail, 'You may remove 1 bad publicity.')
   assert.equal(play.clickCost, undefined)
   const clicks = g.corp.clicks
   g.apply('corp', play.key)
   assert.equal(clicks - g.corp.clicks, 3)
   assert.equal(option?.cost, `Spend ${clicks - g.corp.clicks}[click]`)
+  g.apply('corp', g.project('corp').actions.find(a => a.answer === false)!.key)
+  assert.equal(g.corp.badPub, 1)
+})
+
+test('Basalt quotes both costs and can recover the card just trashed from R&D', () => {
+  const g = fixture()
+  const source = scored(g, 'the_basalt_spire', 2)
+  add(g, 'hedge_fund', 'discard')
+  start(g)
+  const v = g.project('corp')
+  const chosen = v.corp.scored.find(f => f.uid === source.uid)!
+  const list = board(v, v.actions, chosen).primary
+  const [play] = list
+  const { option } = commandLabels(v, list, chosen)(play)
+  assert.equal(option?.cost, '1 agenda counter + Trash the top card of R&D')
+  const top = g.corp.deck[0]
+  g.apply('corp', play.key)
+  assert.equal(source.counters.agenda, 1)
+  assert.equal(top.zone, 'discard')
+  g.apply('corp', g.project('corp').actions.find(a => a.card === top.uid)!.key)
+  assert.equal(top.zone, 'hand')
 })
 
 test('Working Prototype quotes the payment and return it can resolve, even with no visible resource', () => {

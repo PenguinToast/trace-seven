@@ -39,17 +39,20 @@ export function termsOffer(terms: ActionTerms) {
 type AbilityTerms = ActionTerms & { regainClicks?: true }
 export type OfferLabel = string | Message | AbilityTerms | ReturnType<typeof describe>
 
-function withClicks(terms: AbilityTerms, clicks: number): ActionTerms {
-  if (!clicks) return terms
-  const { regainClicks, cost, ...rest } = terms
-  const spend = msg(regainClicks ? 'Spend and regain {0}' : 'Spend {0}', clickAmount(clicks))
-  return { ...rest, cost: cost ? combinedCost(spend, cost) : spend }
+// Builders pass the costs they charge. A card supplies only its additional costs.
+function withPayment(terms: AbilityTerms, clicks: number, payment?: Message): ActionTerms {
+  const { regainClicks, ...result } = terms
+  if (payment) result.cost = result.cost ? combinedCost(payment, result.cost) : payment
+  if (clicks) {
+    const spend = msg(regainClicks ? 'Spend and regain {0}' : 'Spend {0}', clickAmount(clicks))
+    result.cost = result.cost ? combinedCost(spend, result.cost) : spend
+  }
+  return result
 }
 
-// The same click count gates the offer, pays for it and prices it on the board.
-export function abilityOffer(label: OfferLabel, clicks: number) {
+export function abilityOffer(label: OfferLabel, clicks: number, payment?: Message): ReturnType<typeof labeled> & { terms?: ActionTerms } {
   if (typeof label === 'string') label = msg(label)
-  if ('effect' in label) return termsOffer(withClicks(label, clicks))
-  if ('terms' in label) return { ...label, terms: withClicks(label.terms, clicks) }
-  return clicks ? describe(label, withClicks({ effect: label }, clicks)) : labeled(label)
+  if ('effect' in label) return termsOffer(withPayment(label, clicks, payment))
+  if ('terms' in label) return { ...label, terms: withPayment(label.terms, clicks, payment) }
+  return clicks || payment ? describe(label, withPayment({ effect: label }, clicks, payment)) : labeled(label)
 }

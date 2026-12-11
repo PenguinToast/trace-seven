@@ -282,14 +282,14 @@ test('NRDB 637 · Cezve pays a remote trash cost during Pinhole on a central', (
 test('NRDB 656 889 · No Free Lunch cannot interrupt Ping or take priority before B-1001', () => {
   const g = fixture(),
     p = installed(g, 'no_free_lunch')
-  installed(g, 'b_1001', 'new')
+  const stop = chooseAbility(installed(g, 'b_1001', 'new'))
   advance(g.install(create(g, 'ping'), 'hq'))
   let paid = false
   advance(g.makeRun('hq'), (d) => {
     if (g.runner.tags) {
       assert.equal(d.side, 'corp')
       paid = true
-      return label(d, 'Remove a tag')
+      return stop(d)
     }
     return label(d, 'Rez Ping')
   })

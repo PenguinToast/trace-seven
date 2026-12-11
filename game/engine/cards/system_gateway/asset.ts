@@ -7,7 +7,7 @@ import { removeSelf } from '../shared/abilityRules.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
-import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
+import { campaignOrder, load, ownerTurn, take, takeByClick } from '../shared/gateway.ts'
 
 const recycleArchives = { count: 2, drawOnRez: 2 }
 const recycleOffer = termsOffer({
@@ -94,7 +94,7 @@ export const assetCards: Record<string, Definition> = {
   regolith_mining_license: {
     ai: { deferredIncome: true },
     rez: load(15, 'rez'),
-    abilities: click('Take 3 credits', msg('Take {0}₡', 3), take(3, true)),
+    abilities: takeByClick(3),
   },
 }
 

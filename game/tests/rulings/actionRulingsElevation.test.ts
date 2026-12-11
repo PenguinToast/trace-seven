@@ -9,6 +9,7 @@ import {
   installed,
   label,
   choose,
+  chooseAbility,
   play,
   pile,
   inRun,
@@ -224,7 +225,7 @@ test('NRDB 1192 1193 1194 1195 · Scrounge installs when affordable even at full
 })
 test('NRDB 1197 · Banner prohibition leaves Shred available at the next ice', () => {
   const g = fixture()
-  installed(g, 'banner')
+  const prevent = chooseAbility(installed(g, 'banner'))
   installed(g, 'palisade', 'hq')
   installed(g, 'palisade', 'hq')
   let n = 0
@@ -234,7 +235,7 @@ test('NRDB 1197 · Banner prohibition leaves Shred available at the next ice', (
       n++
       return 1
     }
-    if (g.flags.encounters === 1) return label(d, 'prevent this barrier')
+    if (g.flags.encounters === 1) return prevent(d)
   })
   assert.equal(n, 1)
   assert.equal(g.flags.success, 1)

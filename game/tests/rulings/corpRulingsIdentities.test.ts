@@ -60,7 +60,7 @@ test('NRDB 382 825 · MirrorMorph bonus has no intervening rez and terminal play
       assert.equal(g.corp.clicks, 0)
       assert.equal(g.corp.credits, 11)
     } else {
-      const bonus = g.project('corp').actions.find((a) => a.label === 'Take a different action')!
+      const bonus = g.project('corp').actions.find((a) => a.mode === 'action')!
       g.apply('corp', bonus.key)
       assert.ok(
         !g

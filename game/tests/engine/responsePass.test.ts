@@ -172,11 +172,11 @@ test('Q-Loop reacts to a new public stack reveal, even after Hyoubu already reve
     add(g, top, 'deck')
     step(g, 'end-turn')
     pass(g)
-    for (const pile of ['Grip', 'Stack', 'Stack']) {
+    for (const pile of ['grip', 'stack', 'stack']) {
       step(g, 'ability', id)
-      const choice = g.project('corp').actions.find(a => a.label === pile)!
+      const choice = g.project('corp').actions.find(a => g.playbackMode('corp', a.key) === pile)!
       g.apply('corp', choice.key)
-      if (pile === 'Stack' && g.corp.clicks === 1) {
+      if (pile === 'stack' && g.corp.clicks === 1) {
         assert.equal(g.actingSeat, 'runner')
         assert.ok(g.project('runner').actions.some(a => a.id === 'prognostic_q_loop'))
         pass(g)

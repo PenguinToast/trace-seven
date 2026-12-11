@@ -48,10 +48,11 @@ export const agendaLimit = (label: string) =>
 
 export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
 
-const counter = L.counter(1, 'agenda')
+const agendaCost = 1
+const counter = L.counter(agendaCost, 'agenda')
 export const paid =
   (
-    label: string | Omit<ActionTerms, 'cost'>,
+    terms: ActionTerms,
     badge: Message,
     fn: Effect,
     when: (g: Game, p: Piece) => boolean = () => true,
@@ -60,18 +61,18 @@ export const paid =
   (g, p, side, phase) =>
     side === 'corp' &&
     (!click || (phase === 'action' && g.corp.clicks > 0)) &&
-    p.counters.agenda > 0 &&
+    p.counters.agenda >= agendaCost &&
     when(g, p)
       ? [
           {
             kind: 'ability',
-            ...abilityOffer(typeof label === 'string' ? label : { ...label, cost: counter }, click ? 1 : 0),
+            ...abilityOffer(terms, click ? 1 : 0, counter),
             pickVerb: english(badge), pickVerbMessage: badge,
             exec: function* () {
-              p.counters.agenda--
+              p.counters.agenda -= agendaCost
               p.marks.used = g.serial
               if (click) g.changeClicks('corp', -1, p, 'included')
-              const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 } as const
+              const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -agendaCost } as const
               g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
                 : L.text('Corp spends {counter}', { counter }), L.card(p)))
               yield* fn(g, p)

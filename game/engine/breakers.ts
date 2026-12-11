@@ -2,6 +2,7 @@ import type { Interruption } from './interruption.ts'
 import { mechanic } from './effects.ts'
 import type { Match } from './match.ts'
 import { InvalidBreak } from './errors.ts'
+import { abilityOffer, type OfferLabel } from './actionTerms.ts'
 import { counterStrength, type PumpCounter } from './gameplayMessages.ts'
 import { counter } from './logMessages.ts'
 import { appendLabel, cardName, english, joinMessages, labeled, msg, named, type Message } from './messages.ts'
@@ -258,11 +259,11 @@ export function singleBreak(
 }
 
 export function toolBreak(
-  label: string, per: number, cost: string, pay: Effect, enabled: (g: Game, p: Piece) => boolean,
+  label: OfferLabel, per: number, cost: string, pay: Effect, enabled: (g: Game, p: Piece) => boolean,
 ): NonNullable<Definition['abilities']> {
   return (g, p, side, phase) =>
     side === 'runner' && phase === 'encounter-ice' && canUseTool(g, p) && enabled(g, p)
-      ? [{ kind: 'ability', ...labeled(msg(label)), ...singleBreak(g, p, per, msg(cost), pay) }]
+      ? [{ kind: 'ability', ...abilityOffer(label, 0), ...singleBreak(g, p, per, msg(cost), pay) }]
       : []
 }
 

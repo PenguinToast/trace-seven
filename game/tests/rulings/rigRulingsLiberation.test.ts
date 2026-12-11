@@ -201,7 +201,7 @@ test('NRDB 885 886 · M.I.C. can interrupt after the end-the-run breaks before E
   m.runner.clicks = 0
   play(m.encounterIce(ice), (d) => {
     if (d.phase === 'encounter-ice') {
-      const i = r.subs[0].broken ? label(d, /Trash M.I.C/) : label(d, /^Break 1/)
+      const i = r.subs[0].broken ? d.options.findIndex(o => o.kind === 'ability' && o.card === mic.uid) : label(d, /^Break 1/)
       if (i >= 0) return i
     }
     return next(d)
