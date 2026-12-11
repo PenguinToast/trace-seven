@@ -2,12 +2,16 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { english } from '../../engine/messages.ts'
+import { packBoard } from '../../engine/playback.ts'
+import { restoreView } from '../../engine/recordedMessages.ts'
+import { checkStoredBoard } from '../../engine/replayBoard.ts'
 import { nextHeist, offers, planHeist, type Heist, type Site } from '../../heist/model.ts'
 import { probeHost } from '../../heist/rules.ts'
 import { gridShift, gridStrength, nextChoices } from '../../heist/routes.ts'
 import { centralCredits, probeCredits, probeRefund, type System } from '../../heist/systems.ts'
 import type { Decision } from '../../engine/api.ts'
-import { add, exercise, install, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, install, live, pass, pick, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
 // Deterministic central accesses. Neither starter identity adds a trigger.
 function match(heist: Heist) {
@@ -35,6 +39,25 @@ function endTurn(g: Match) {
 }
 
 const used = (g: Match) => g.project('runner').heist!.systems!.used
+
+test('A finale separates the grid and the printed ability for each copy without identifying hidden ice', () => {
+  const first = planHeist('swift', 1, 5)
+  const second = nextHeist(first, offers(first)[0])
+  const site = nextChoices(second).find(s => s.grid === 'barrier')!
+  const third = nextHeist(second, offers(second)[0], undefined, site.job)
+  const g = match(nextHeist(third, site.loot))
+  const rd = live(g, 'scatter_field', 'rd'), hq = live(g, 'scatter_field', 'hq')
+  const hidden = install(g, 'rime', 'hq')
+  const board = { ...packBoard(g.project('runner')), actions: [] }
+  checkStoredBoard(board)
+  const guards = restoreView(board).servers.flatMap(s => s.ice)
+  const sources = (uid: string) => guards.find(f => f.uid === uid)!.strengthSources?.map(s => [english(s.label), s.amount])
+  assert.equal(g.strength(rd), 7)
+  assert.deepEqual(sources(rd.uid), [['Only ice on R&D', 4], ['Finale · Code gates', 3]])
+  assert.equal(g.strength(hq), 3)
+  assert.deepEqual(sources(hq.uid), [['Other ice on HQ', 0], ['Finale · Code gates', 3]])
+  assert.equal(sources(hidden.uid), undefined)
+})
 
 test('The last bank diverts power only in the finale, including after a lost job', () => {
   assert(!planHeist('swift', 1, 1).sites!.some(s => s.grid))
@@ -386,7 +409,11 @@ test('Scrap Yard stacks with Demolisher on every access without discounting belo
 test('Corp Perimeter and Voltage stack with Palisade on remotes while Runner Voltage boosts only breakers', () => {
   const g = finale({ voltage: 'lost', perimeter: undefined })
   assert.equal(g.strength(install(g, 'palisade', 'hq')), 3)
-  assert.equal(g.strength(install(g, 'palisade', 'new')), 7)
+  const remote = install(g, 'palisade', 'new')
+  const guard = g.project('corp').servers.flatMap(s => s.ice).find(f => f.uid === remote.uid)!
+  assert.equal(guard.strength, 7)
+  assert.deepEqual(guard.strengthSources?.map(s => [english(s.label), s.amount]),
+    [['Palisade', 2], ['Voltage', 1], ['Perimeter', 2]])
   assert.equal(g.strength(install(g, 'cleaver')), 3)
   const r = finale({ voltage: 'stolen', perimeter: 'off' })
   assert.equal(r.strength(install(r, 'palisade', 'new')), 4)

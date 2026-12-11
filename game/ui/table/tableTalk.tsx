@@ -12,9 +12,8 @@ import { Glyph, Icon } from '../icons.tsx'
 import { tab, useStored } from '../storage.ts'
 import { obscured, watchVisibility } from '../visibility.ts'
 import { ChatByline, Conversation } from './Conversation.tsx'
-import { RewindControls } from './rewind.tsx'
+import { RewindControls, RewindTool } from './rewind.tsx'
 import { ChatSplit } from './ChatSplit.tsx'
-import { Readout } from './Readout.tsx'
 import './tableTalk.css'
 
 function RewindReceipt({ receipt, side }: { receipt: Receipt; side: Side }) {
@@ -310,17 +309,7 @@ export function TableTalkControls({ snap, dock, offline, opponentOnline, chat, u
     <>
       {!r && canRewind && (b.winner
         ? <button aria-haspopup="dialog" disabled={!b.revision || offline} onClick={openHistory}>{t('Rewind')}</button>
-        : <div className="toolPair historyTools" role="group" aria-label={t('Take back moves')}>
-            <button disabled={offline || (!undo && !b.revision)} aria-disabled={undo?.busy || undefined}
-              onClick={undo ? () => { if (!undo.busy) undo.perform() } : openHistory}
-              aria-haspopup={undo ? undefined : 'dialog'} title={undo ? t('Undo your last decision immediately') : t('Rewind · Choose an earlier decision')}>
-              <Glyph name={guided && notice ? 'check' : undo ? 'undo' : 'archive'} />{t(undo ? 'Undo' : 'Rewind')}
-            </button>
-            {undo && <Readout className="toolArrow" label={t('Rewind')} help="Choose an earlier decision to return to."
-              disabled={offline || undo.busy} open={openHistory}>
-              <Glyph name="chevron" />
-            </Readout>}
-          </div>)}
+        : <RewindTool snap={snap} undo={undo} offline={offline} confirmed={!!(guided && notice)} openHistory={openHistory} />)}
       {canChat && (dock ? createPortal(
         <ChatSplit dock={dock} expanded={!!panel} expand={value => {
           setDockOpen(value)

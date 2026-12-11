@@ -104,6 +104,8 @@ test('A Runner pass survives restart and a plain Corp pass, but a private Hold a
   let { corp, runner } = table
   await move(corp, 'continue') // Leave the outer ice unrezzed.
   const movement = await watch(runner)
+  assert.equal(movement.lastDecisionBy, 'corp')
+  assert.equal(movement.undo, false)
   const approach = movement.view.actions.find(a => a.passOnApproach)!
   assert.equal(approach.kind, 'continue')
   await move(corp, 'stop/inward/always')
@@ -114,6 +116,7 @@ test('A Runner pass survives restart and a plain Corp pass, but a private Hold a
   const inward = await watch(corp)
   assert.equal(inward.view.window, 'inward')
   assert.equal(inward.view.decision, 'corp')
+  assert.equal(inward.lastDecisionBy, 'runner')
   assert.equal((await history(corp)).at(-1)!.label, 'Runner decision')
 
   await restart()
@@ -138,6 +141,7 @@ test('A Runner pass survives restart and a plain Corp pass, but a private Hold a
   await runner.send('answer', { ...stamp(proposal), proposal: proposal.rewind!.proposal, agree: true })
   const restored = await watch(corp)
   assert.equal(restored.step, inward.step)
+  assert.equal(restored.lastDecisionBy, 'runner')
   assert.deepEqual(restored.view, inward.view)
   await move(runner, 'hold')
   assert.deepEqual((await watch(corp)).view, restored.view)

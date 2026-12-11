@@ -5,6 +5,8 @@ export const factionKeys = ['jinteki', 'nbn', 'weyland', 'hb'] as const
 export type CorpKey = typeof factionKeys[number]
 export type CorpPlan = 'assets' | 'damage' | 'rush' | 'blackout' | 'paywall' | 'demolition' | 'fortress' | 'skunkworks' | 'overwrite' | 'recall' | 'broadcast' | 'seizure' | 'assembly'
 export type IceClass = 'barrier' | 'code gate' | 'sentry'
+const iceNames = { barrier: 'Barriers', 'code gate': 'Code gates', sentry: 'Sentries' } as const
+export const iceName = (type: IceClass) => iceNames[type]
 export type Profile = { plan: CorpPlan; ice: IceClass }
 
 // The Relay moves the same three central guards in a cycle. A previous

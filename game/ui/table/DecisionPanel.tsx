@@ -485,7 +485,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
             ) : !cascadeFocus && !cardHeading && focusLink()}
-            {chosen && <TokenSummary stats={cardStats(focus, { strength: true, language })} />}
+            {chosen && <TokenSummary face={focus} stats={cardStats(focus, { strength: true, language })} />}
             {chosen && <AbilityLimitDetails face={focus} />}
             {chosen && chosen.hostedState && <small>{hostedStatus(chosen, t)} · {zoneLabel(cardLocations(v).get(chosen.uid), language)}</small>}
             {chosen && !!focus.hosted?.length && <HostButton face={focus} controls={controls.board} inline />}

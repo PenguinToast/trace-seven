@@ -39,8 +39,9 @@
 }
 .keyGuide strong { color: #ffdf91; }
 .table .tools .keyGuide button {
-  flex: none;
-  white-space: nowrap;
+  flex: 0 1 auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--c);
   min-height: 28px;
   padding: 4px;

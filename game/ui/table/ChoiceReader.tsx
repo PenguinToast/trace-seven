@@ -3,7 +3,7 @@ import { cards } from '../../catalog.ts'
 import type { Face } from '../../types.ts'
 import { AbilityLimitDetails } from '../cards/AbilityLimits.tsx'
 import { cardStats, counterNames, readingFace } from '../cards/cardStats.ts'
-import { StatGlyph, TokenSummary } from '../cards/CardTokens.tsx'
+import { StatGlyph, StrengthReadout, TokenSummary } from '../cards/CardTokens.tsx'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
@@ -38,6 +38,7 @@ export function ChoiceReader({ face, board, close }: { face: Face; board: BoardC
       </button>
       <div className="readerStats">
         {badges.map(({ kind, count, description }) => {
+          if (kind === 'strength') return <StrengthReadout key={kind} face={face} compact />
           const term = glossaryEntry(kind === 'badPub' ? 'Bad publicity' : counterNames[kind] ?? kind)
           return <Readout key={kind} className="bare" label={description} localizedLabel
             help={term && <>{definitionText(term, language)}</>}>

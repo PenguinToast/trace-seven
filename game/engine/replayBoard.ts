@@ -6,6 +6,7 @@ import type { HeistView } from '../heist/rules.ts'
 import { systemIds } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
 import { cards } from '../catalog.ts'
+import { english, readMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
 import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, View } from '../types.ts'
 
@@ -65,10 +66,19 @@ const subEffect = shape({
 })
 const faces = list((v, budget) => face(v, budget))
 const abilityLimits = opt(list(shape({ label: text, used: bool }), 8))
+const strengthShape = shape({ label: object, amount: integer })
+const strengthSource: Rule = (v, budget) => {
+  if (!object(v) || !strengthShape(v, budget)) return false
+  const label = readMessageData(v.label)
+  if (!label || !text(english(label))) return false
+  if (label !== v.label) v.label = label
+  return true
+}
 const faceShape = shape({
   uid: token, id: opt(card), seenId: opt(card), otherZone: opt(oneOf('resolving', 'removed', 'aside')),
   rezzed: opt(bool), facedown: opt(bool), installedThisTurn: opt(bool), counters: opt(dictionary(token, integer)),
   hosted: opt(faces), strength: opt(integer), iceTypes: opt(list(text)), advancement: opt(integer),
+  strengthSources: opt(list(strengthSource)),
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
   turnLimits: abilityLimits, runLimits: abilityLimits,
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
@@ -76,7 +86,8 @@ const faceShape = shape({
   selected: legacyControl(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)
 const face: Rule = (v, budget) => faceShape(v, budget) && object(v) &&
-  (v.seenId === undefined || (v.id === undefined && !v.rezzed))
+  (v.seenId === undefined || (v.id === undefined && !v.rezzed)) &&
+  (v.strengthSources === undefined || (v.id !== undefined && v.strength !== undefined))
 const player = shape({
   identity: (v, budget) => face(v, budget) && object(v) && card(v.id, budget),
   identityAbility: legacyControl(shape({ caption: text, clickCost: count, creditCost: opt(count), used: opt(bool) })),

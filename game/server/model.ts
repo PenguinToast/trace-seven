@@ -523,6 +523,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     watchKey: m.spectators ? m.watchKey : undefined,
     fullKey: m.spectators ? m.fullKey : undefined,
     step: prev.rev,
+    lastDecisionBy: prev.side ?? undefined,
     view,
     instruction: lessonStep(m, view),
     independent: m.lesson && !lesson,

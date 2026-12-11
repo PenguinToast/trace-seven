@@ -201,6 +201,7 @@ export function RaidTrack({ h, view, details, jeitinho }: Props & { details: () 
           </span>)}{goal}</strong>}
       <Glyph name="info" />
     </span>
+    <GridReport h={h} compact />
     {target && !view.winner && <span className="raidTargetLine" aria-live="polite"
       data-preview={site && !site.audit ? art(cards[prizeId(site)].art) : undefined}
       data-claimed={target.status === 'stolen' || undefined} data-scored={target.status === 'scored' || undefined}>

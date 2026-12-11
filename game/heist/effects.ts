@@ -2,6 +2,7 @@ import type { Interruption } from '../engine/interruption.ts'
 import { mechanic } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
 import { central } from '../engine/state.ts'
+import { cardName, joinMessages, msg } from '../engine/messages.ts'
 import type { Side } from '../types.ts'
 import type { Flow, Game, ModifierObserver, Piece } from '../engine/api.ts'
 import { cards } from '../catalog.ts'
@@ -11,6 +12,7 @@ import type { Match } from '../engine/match.ts'
 import type { Heist } from './model.ts'
 import { raidCorpGoal, raceRaid } from './timing.ts'
 import { gridShift, gridStrength } from './routes.ts'
+import { iceName } from './plans.ts'
 import {
   afterimageAccess, backupCards, capacitorCredits, capacitorLimit, centralCredits, control, expressCredits,
   havenCards, havenCredits, perimeterCredits, probeCredits, probeRefund, salvageDiscount,
@@ -80,17 +82,37 @@ export class Effects {
       return 2
     }
     if (key === 'rezCost' && target?.card.type === 'ice' && corp.includes('capacitor')) return -1
-    if (key === 'strength') {
-      if (runner.includes('voltage') && target?.card.subtypes.includes('icebreaker')) return 2
-      if (target?.card.type === 'ice') {
-        const has = (type: string) => Number(target.card.subtypes.includes(type))
-        const shift = this.grid ? gridStrength * (has(this.grid.boosted) - has(this.grid.cut)) : 0
-        return shift + Number(corp.includes('voltage')) + (corp.includes('perimeter') && target.server && !central(target.server) ? 2 : 0)
+    if (key === 'strength' && target) {
+      if (runner.includes('voltage') && target.card.subtypes.includes('icebreaker'))
+        return this.bonus(target, 'voltage', 'hardware', 2, contribute)
+      if (target.card.type !== 'ice') return 0
+      let total = 0
+      // The grid shift lasts for the whole finale, independently of any
+      // upgrade. Both effects apply if an ice has both printed subtypes.
+      if (this.grid) for (const type of [this.grid.boosted, this.grid.cut]) {
+        if (!target.card.subtypes.includes(type)) continue
+        const amount = type === this.grid.boosted ? gridStrength : -gridStrength
+        contribute?.(target, amount, joinMessages([msg('Finale'), msg(iceName(type))]))
+        total += amount
       }
+      if (corp.includes('voltage')) total += this.bonus(target, 'voltage', 'upgrade', 1, contribute)
+      if (corp.includes('perimeter') && target.server && !central(target.server))
+        total += this.bonus(target, 'perimeter', 'upgrade', 2, contribute)
+      return total
     }
     if (key === 'trashCost' && this.trashDiscount) return -salvageDiscount
     if (key === 'advancement' && target?.server === 'remote1' && corp.includes('express')) return -1
     return 0
+  }
+
+  private bonus(target: Piece, system: System, form: 'hardware' | 'upgrade', amount: number, contribute?: ModifierObserver) {
+    if (contribute) {
+      const id = systemId(system, form)
+      const source = this.pieces?.get(id)
+      if (source) contribute(source, amount)
+      else contribute(target, amount, cardName(cards[id])) // Earlier raids have no physical system card.
+    }
+    return amount
   }
 
   // A first or second occurrence still passes while a system is offline.

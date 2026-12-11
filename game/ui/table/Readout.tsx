@@ -1,10 +1,10 @@
 import { useLanguage } from '../i18n/language.tsx'
-import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, type ComponentProps, type ReactNode } from 'react'
 import { Icon, type IconName } from '../icons.tsx'
 import { paneBounds } from '../paneBounds.ts'
 import './readout.css'
 
-type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'disabled' | 'aria-label' | 'aria-describedby' | 'aria-haspopup'> & {
+type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pressed' | 'disabled' | 'aria-disabled' | 'aria-label' | 'aria-describedby' | 'aria-haspopup'> & {
   icon?: IconName
   label: string
   localizedLabel?: boolean
@@ -20,12 +20,8 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
 function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const rect = anchor.getBoundingClientRect()
   const { top, bottom, left, right } = rect
-  const pane = anchor.closest('.safehouse, .heistSheet, .heistSpot') ? paneBounds(rect) : undefined
-  if (pane) {
-    tip.style.maxWidth = pane.right - pane.left + 'px'
-    tip.style.maxHeight = pane.bottom - pane.top + 'px'
-  }
-  const { width, height } = tip.getBoundingClientRect()
+  const reader = anchor.closest('.choiceReader')?.getBoundingClientRect()
+  const pane = reader || anchor.closest('.safehouse, .heistSheet, .heistSpot') ? paneBounds(rect) : undefined
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
   const dialog = pane ?? (anchor.closest('dialog[open]') ?? anchor.closest('.matchStats'))?.getBoundingClientRect()
@@ -33,9 +29,21 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const style = getComputedStyle(document.documentElement)
   const edge = (side: string) => Math.max(8, parseFloat(style.getPropertyValue('--safe-' + side)) || 0)
   // On a foldable the desk occupies the right or lower display.
-  const xMin = dialog?.left ?? (desk && matchMedia('(horizontal-viewport-segments: 2)').matches ? desk.left : edge('left'))
-  const yMin = dialog?.top ?? (desk && matchMedia('(vertical-viewport-segments: 2)').matches ? desk.top : edge('top'))
+  let xMin = dialog?.left ?? (desk && matchMedia('(horizontal-viewport-segments: 2)').matches ? desk.left : edge('left'))
+  let yMin = dialog?.top ?? (desk && matchMedia('(vertical-viewport-segments: 2)').matches ? desk.top : edge('top'))
   const xMax = dialog?.right ?? innerWidth - edge('right'), yMax = dialog?.bottom ?? innerHeight - edge('bottom')
+  // Keep the players and objective readable while explaining a card or
+  // action. The reading column can be beside them or stacked below.
+  const column = reader ?? (!dialog && desk)
+  if (preferAbove && column) {
+    xMin = Math.max(xMin, column.left)
+    const players = anchor.closest('.table')?.querySelector('.players')?.getBoundingClientRect()
+    if (players && players.bottom <= top && players.right > column.left)
+      yMin = Math.max(yMin, players.bottom)
+  }
+  tip.style.maxWidth = pane || preferAbove ? xMax - xMin + 'px' : ''
+  tip.style.maxHeight = pane || preferAbove ? yMax - yMin + 'px' : ''
+  let { width, height } = tip.getBoundingClientRect()
   const aboveSpace = top - yMin, belowSpace = yMax - bottom
   // Keep a lesson definition over the reading column. On a landscape
   // phone a right-aligned tip could cover the very ice it describes.
@@ -50,6 +58,11 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   // If it fits alongside, keep the button clear and tappable to close.
   const beside = (receipt || (preferAbove && !above) || Math.max(aboveSpace, belowSpace) < height) &&
     Math.max(left - xMin, xMax - right) >= width
+  // A long breakdown can scroll without hiding its own toggle.
+  if (preferAbove && !beside && Math.max(aboveSpace, belowSpace) < height) {
+    height = Math.max(aboveSpace, belowSpace)
+    tip.style.maxHeight = height + 'px'
+  }
   let y = beside ? (receipt ? bottom - height : (top + bottom - height) / 2) : above ? top - height : bottom
   // Touch needs no pointer path to the tip. Use spare space above the
   // lesson so the player can tap a second name without closing this one.
@@ -95,6 +108,12 @@ export function Readout({ icon, label, localizedLabel, heading, help, open, pass
     cancel()
     tracking.current?.abort()
   }, [])
+  // An opponent's move can change the explanation while it's open.
+  useLayoutEffect(() => {
+    const el = tip.current
+    if (preferAbove && el?.matches(':popover-open'))
+      place(el, el.previousElementSibling as HTMLElement, preferAbove)
+  }, [preferAbove, caption, help])
   function hide() {
     cancel()
     tip.current?.hidePopover()
@@ -169,6 +188,9 @@ export function Readout({ icon, label, localizedLabel, heading, help, open, pass
       onBeforeToggle={e => {
         tracking.current?.abort()
         if (e.newState !== 'open') return
+        // A popover under a stationary mouse can receive pointerleave
+        // as soon as it moves into place, dismissing keyboard or touch help.
+        e.currentTarget.style.visibility = 'hidden'
         const anchor = e.currentTarget.previousElementSibling as HTMLElement
         // A scroll can arrive before the deferred toggle event. Start
         // tracking now, and dismiss only when the anchor's panel moves.
@@ -187,7 +209,9 @@ export function Readout({ icon, label, localizedLabel, heading, help, open, pass
         }, { capture: true, signal })
       }}
       onToggle={e => {
-        if (e.newState === 'open') place(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement, preferAbove)
+        if (e.newState !== 'open') return
+        place(e.currentTarget, e.currentTarget.previousElementSibling as HTMLElement, preferAbove)
+        e.currentTarget.style.visibility = ''
       }}>
       <strong>{icon && <Icon name={icon} />}{heading ?? caption}</strong>
       <span id={id + '-help'}>{typeof help === 'string' ? t(help) : help}</span>

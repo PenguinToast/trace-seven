@@ -31,6 +31,19 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Strength, finale objectives and Undo · December 11, 2026
+
+Restored the two reported Heist positions. Scatter Field had 7 strength on R&D and 3 on HQ. Only the R&D copy received its own +4 bonus. Both received the +3 finale modifier. In the other game, the Runner could undo starting the run until the Corp responded. The Runner's help explains the boundary without identifying the response or the Corp's timing settings.
+
+- Walked through the built Heist, multiplayer and Skirmish UI on all 68 configurations above, rotating English and all 12 translations. Inspected strength during an encounter, expanded the player panels, opened the resolving pile and the finale briefing, and checked both modifiers while scrolling. Checked immediate Undo, the history arrow, Rewind, locked decisions, solo confirmation, multiplayer requests and keyboard shortcuts.
+- Repeated the Heist walkthrough in every language at 320×568 and 1440×900. Repeated the multiplayer and Skirmish language checks at those sizes and 568×320. Long toolbar captions can yield to icons. Hover, keyboard focus or a hold still shows the full label.
+- Checked the bounds of the two open tooltips in all 13 languages at all 29 ordinary sizes in both browsers. Neither covered the objective or its own control. Kept the tooltip open through an opponent response on desktop and three phones to check that it moved as its text grew.
+- Opened compact and full card details for ice, a boosted breaker and a negative total from an older recording across the 68 layouts. Checked rotation, touch dismissal, keyboard focus, Escape and returning to the mouse. Rechecked desktop and mixed inputs after fixing a tooltip that dismissed itself when the mouse was in the corner. A stacked-fold load and a 594×368 tap to dismiss timed out under load and passed on retry.
+
+The browser checks used isolated snapshots and captured commands. The server tests exercised real decisions, private responses, restart and rewind. WebKit holds used simulated pointer events. Physical devices, screen readers and independent translation review remain untested.
+
+All 2,863 tests passed across the full run and a rerun of the 416 server tests. The historical comparison now omits only the new strength labels and amounts when checking the original board hashes. It still compares the full board on every restore. A telemetry timeout passed at lower concurrency. Verified all 54 puzzles, the build, language packs, release history and the local server on port 4310.
+
 ## Reading the live match log across turns · December 11, 2026
 
 Reproduced the turn-change jump at 1280×720. The first private draw moved from 29 pixels below the top of the log to 100 pixels above it. With the fix, the same draw stayed 29 pixels below the top in Chromium and WebKit, including rapid discards.

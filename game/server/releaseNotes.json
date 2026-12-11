@@ -569,5 +569,14 @@
     "changes": [
       "In ongoing games with Smart timing, you can use paid abilities during certain choices starting with the next priority window. Your current prompt and pause settings stay the same."
     ]
+  },
+  {
+    "id": "live-strength-and-undo",
+    "title": "Strength and Undo explained",
+    "changes": [
+      "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.",
+      "In the Heist finale, the objective shows which ice types gained or lost strength.",
+      "At the table, Rewind explains when you can’t undo your last decision."
+    ]
   }
 ]
