@@ -35,7 +35,7 @@ function updateSummary(preview: HTMLElement, source: HTMLElement, t: Translate, 
   if (source.dataset.limitNote) {
     const limits = document.createElement('span')
     limits.className = 'ability-limit-detail'
-    limits.textContent = t(source.dataset.limitNote)
+    limits.textContent = source.dataset.limitNote
     summary.append(limits)
   }
   if (source.dataset.actionNote) {

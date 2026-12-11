@@ -67,6 +67,14 @@ export function pickVerb(v: View, a: Action) {
   return verb && english(verb)
 }
 
+// A joined action can have several appended costs. Keep other joins (a
+// destination, sum, or list of names) and all translated templates intact.
+export function captionParts(message: Message): Message[] {
+  return message.key === '@join' && message.args?.separator === ' · '
+    ? Object.values(message.args).flatMap(part => typeof part === 'object' ? captionParts(part) : [])
+    : [message]
+}
+
 // On a card with competing plays the target's title alone doesn't say
 // which effect it answers. Use the same labels in the preview and menu.
 export function priorityCardOption(v: View, a: Action) {
@@ -76,9 +84,7 @@ export function priorityCardOption(v: View, a: Action) {
     return { verb, detail: msg('For {0}', titleMessage(v.focus)), gain: a.pickGain == null ? undefined : msg('+{0}₡', a.pickGain) }
   }
   const play = a.labelMessage ?? msg('@legacy', a.label)
-  // Split structured action captions only. Localized text is never parsed.
-  const parts = play.key === '@join' && play.args?.separator === ' · '
-    ? Object.values(play.args).filter((part): part is Message => typeof part === 'object') : []
+  const parts = captionParts(play)
   return parts.length > 1
     ? { verb: parts[0], detail: joinMessages(parts.slice(1)) }
     : { verb: play }

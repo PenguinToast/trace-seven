@@ -208,6 +208,26 @@ export function board(v: View, actions: Action[], chosen?: Face, guided = false)
 
 export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick
 
+// Classify the buttons the player actually sees. Several install sites on
+// the board aren't several abilities, and a priority pass isn't an answer.
+export type CardMenu = 'priority' | 'actions' | 'effects'
+export function cardMenu(v: View, shown: Action[], chosen?: Face): CardMenu | undefined {
+  if (shown.length < 2) return
+  if (chosen) {
+    if (shown.some(a => a.earlyAnswer && isCardPick(a)) && shown.some(a => !a.earlyAnswer)) return 'priority'
+    if (shown.every(a => a.card === chosen.uid && !a.breakQuote && !a.gripBreak &&
+        a.dynamic !== 'auto-pump-and-break' && !a.trigger && !a.access && !isCardPick(a))) return 'actions'
+    return
+  }
+  const early = earlyChoicePass(v)
+  if ((!early && v.phase !== 'choice') || v.traceBid || v.psiBid || v.incomingDamage || v.funding ||
+      v.pickGroup || v.pickProgress || v.reaction?.ordering || (v.effectChoices && v.effectChoices.limit !== 1)) return
+  const answers = early ? shown.filter(a => a.earlyAnswer) : shown
+  if (answers.length >= 2 && answers.every(a => a.kind === 'choice' && !a.cardPick && !a.trigger &&
+      a.subIndex == null && !a.access && a.answer == null && (!a.pickPurpose || a.pickPurpose === 'mode')) &&
+      !answers.every(a => typeof a.mode === 'number')) return 'effects'
+}
+
 export function discardPrompt(v: View, actions: Action[]) {
   const choices = actions.filter(a => a.discardCount)
   if (!choices.length) return

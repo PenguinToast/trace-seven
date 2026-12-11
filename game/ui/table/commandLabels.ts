@@ -4,8 +4,9 @@ import { decisionMessage } from '../../decisionLabels.ts'
 import { cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
-import { identityOffers, isCardPick } from './board.ts'
-import { choiceLabels, pickCompletion, pickVerbMessage, priorityCardLabel } from './choiceLabels.ts'
+import { cardMenu, identityOffers, isCardPick } from './board.ts'
+import { captionParts, choiceLabels, pickCompletion, pickVerbMessage, priorityCardOption } from './choiceLabels.ts'
+import { actionCaption, clickAmount, type ActionCaption } from './actionCaptions.ts'
 import { installIntent } from './installIntent.ts'
 import { fullBreakPrice, priceLabel } from './presentation.ts'
 
@@ -29,7 +30,32 @@ function abbreviated(message: Message, verb: Message): Message {
   return { ...message, args: { ...message.args, 0: abbreviated(first, verb) } }
 }
 
-export function commandLabels(v: View, list: Action[], chosen?: Face, editInstall = false, language?: Language) {
+// A card needs no presentation metadata. Preserve the entire command if
+// there's no structured price or shorter localized caption for the effect.
+function menuCaption(a: Action, move: Message): ActionCaption {
+  const specific = actionCaption(a)
+  if (specific) return specific
+  const [verb, ...rest] = captionParts(move)
+  const basic = a.kind === 'advance' || a.kind === 'play'
+  const priced = basic || a.kind === 'rez' || a.kind === 'expend' || a.kind === 'trash-resource'
+  const cost = priced ? rest.filter(p => p.key === '{0}₡' || p.key === '{n} click' || p.key === '{n} clicks') : []
+  const detail = rest.filter(p => !cost.includes(p))
+  const amounts = cost.map(p => typeof p.args?.n === 'number' ? clickAmount(p.args.n) : p)
+  if (basic) amounts.unshift(clickAmount(a.clickCost ?? 1))
+  return {
+    verb, cost: amounts.length ? joinMessages(amounts, ' + ') : undefined,
+    detail: detail.length ? joinMessages(detail) : undefined,
+    icon: a.kind === 'advance' ? 'plus' : a.kind === 'rez' ? 'bolt' : a.kind === 'score' ? 'points' : undefined,
+  }
+}
+
+export type OptionText = {
+  verb: string; gain?: string; cost?: string; detail?: string; icon?: ActionCaption['icon']; immediate?: boolean
+  creditGain?: boolean
+}
+
+export function commandLabels(v: View, list: Action[], chosen?: Face, editInstall = false, language?: Language,
+  useRows = !!cardMenu(v, list, chosen)) {
   const render = language?.translate ?? english
   const notes = choiceLabels(v, list, language)
   const priorityTarget = chosen && list.some(a => a.earlyAnswer && isCardPick(a))
@@ -62,10 +88,14 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       return abbreviated(full(a), msg(verb))
     }
   }
-  return (a: Action) => {
+  return (a: Action): { label: string; spoken: string; option?: OptionText } => {
     if (priorityTarget) {
-      const label = render(priorityCardLabel(v, a))
-      return { label, spoken: label }
+      const { verb, gain, detail } = priorityCardOption(v, a)
+      const label = render(line(verb, gain, detail))
+      return { label, spoken: label, option: useRows ? {
+        verb: render(verb), gain: gain && render(gain), detail: detail && render(detail),
+        icon: a.earlyAnswer ? 'target' : 'bolt', immediate: !a.earlyAnswer,
+      } : undefined }
     }
     if (singleIdentity && a.kind === 'ability' && a.card === owner.identity.uid) {
       const effect = identityMove(singleIdentity, a, render)
@@ -78,8 +108,18 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       ? a.card === owner.identity.uid ? titleMessage(owner.identity) : cardName(cards[a.id]) : undefined
     const move = a.dynamic === 'auto-pump-and-break'
       ? line(msg('Break all'), fullBreakPrice(a)) : short ?? decisionMessage(v, a)
-    const cost = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? clicks(a.clickCost) : undefined
     const detail = notes.get(a)
+    if (useRows && (chosen || a.kind === 'choice') && !a.playWarning) {
+      const caption = menuCaption(a, move)
+      const option: OptionText = {
+        verb: render(caption.verb), icon: caption.icon, cost: caption.cost && render(caption.cost),
+        creditGain: caption.verb.key === 'Gain {0}₡',
+        detail: [caption.detail && render(caption.detail), detail].filter(Boolean).join(' · '),
+      }
+      const label = [option.verb, option.cost, option.detail].filter(Boolean).join(' · ')
+      return { label, spoken: label, option }
+    }
+    const cost = a.kind === 'play' && a.clickCost && a.clickCost > 1 ? clicks(a.clickCost) : undefined
     const label = a.emptyPurge
       ? render(a.clickCost ? msg('Purge 0 virus counters · {0} clicks', a.clickCost) : msg('Purge 0'))
       : [source && render(source), render(move), detail, cost && render(cost)].filter(Boolean).join(' · ')

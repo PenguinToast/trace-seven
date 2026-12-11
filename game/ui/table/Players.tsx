@@ -53,7 +53,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
       {...control(direct)}
       disabled={!available}
       data-preview={faceArt(identity)}
-      data-limit-note={abilityLimitNote(identity)}
+      data-limit-note={abilityLimitNote(identity, t)}
       data-action-note={ability.used && identity.turnLimits ? undefined : tooltip}
       aria-label={identityName(title(identity)) + ' · ' + tooltip}
       title={tooltip}

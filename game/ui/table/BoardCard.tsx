@@ -110,7 +110,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const group = controls.links.groups.get(f.uid)
   const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
   const choiceNote = repeated ? undefined : group?.note
-  const limitNote = abilityLimitNote(f)
+  const limitNote = abilityLimitNote(f, t)
   const note = [copy, actionHint, dragHint && t(dragHint), choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
@@ -157,7 +157,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {...here((!zone || fromPile) && guide?.card === f.uid)}
         aria-haspopup={controls.editor || intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
-        aria-description={[hostCaption, choiceNote, limitNote && t(limitNote), ...stats.map(s => s.description),
+        aria-description={[hostCaption, choiceNote, limitNote, ...stats.map(s => s.description),
           kept && t('Stays on redraw'), intent && t('Shift-click to inspect')].filter(Boolean).join('. ') || undefined}
         aria-pressed={picked || staged}
         data-run-play={v.run && plays.length > 0 && (!!v.window || isMovementDecision(v)) || undefined}

@@ -23,7 +23,7 @@ export function IdentitySignature({ face, inspect }: {
       {art && <img src={art} alt="" />}
     </div>
     <div className="signatureCopy">
-      <button className="bare signatureInspect" data-preview={art} data-limit-note={abilityLimitNote(face)}
+      <button className="bare signatureInspect" data-preview={art} data-limit-note={abilityLimitNote(face, t)}
         aria-label={t('Inspect') + ' ' + name} aria-haspopup="dialog" onClick={inspect}>
         {identityName(name)} <Glyph name="info" />
       </button>

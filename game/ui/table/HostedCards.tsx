@@ -40,7 +40,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
   const direct = face.hosted!
   const front = !rig && ready?.parent === face ? ready.face : direct.at(-1)!
   const art = faceArt(front)
-  const limitNote = abilityLimitNote(front)
+  const limitNote = abilityLimitNote(front, tr)
   const rear = direct.findLast(child => child.id !== front.id) ?? direct.findLast(child => child !== front)
   const rearArt = rear && faceArt(rear)
   const counters = cardStats(front, { hosted: true, language }).filter(s => s.count !== undefined)
@@ -62,7 +62,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
     data-kind={inline ? undefined : rig ? 'tuck' : 'socket'}
     data-hosting={inline ? undefined : rows.map(row => row.face.uid).join(' ')}
     aria-label={translate(msg(one ? 'View {0} hosted card on {1}' : 'View {0} hosted cards on {1}', rows.length, title(face)))}
-    aria-description={[note, limitNote && tr(limitNote)].filter(Boolean).join(' · ')}
+    aria-description={[note, limitNote].filter(Boolean).join(' · ')}
     data-limit-note={limitNote}
     data-ready={!!ready || install || undefined} data-preview={inline && rows.length > 1 ? '' : art ?? ''}
     data-action-note={note + ' · ' + view}

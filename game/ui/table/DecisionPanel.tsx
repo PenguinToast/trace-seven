@@ -12,7 +12,7 @@ import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, 
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
-import { ambushAsset, board, earlyChoicePass, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
+import { ambushAsset, board, cardMenu, earlyChoicePass, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
@@ -39,7 +39,8 @@ import { playerName } from '../playerName.ts'
 import { playerSeat } from './playerSeat.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
-import { ChoiceNotice, PriorityCardOption, earlyChoiceHelp, movementHelp } from './PriorityChoice.tsx'
+import { ChoiceNotice, earlyChoiceHelp, movementHelp } from './PriorityChoice.tsx'
+import { CardOption } from './CardOption.tsx'
 import { PrepareResponse } from './PrepareResponse.tsx'
 import { KeptPasses, PendingAction, PlanningHeader, TurnShortcuts } from './TurnShortcuts.tsx'
 import { Glyph } from '../icons.tsx'
@@ -202,9 +203,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     pending.every(a => a.id && a.card) && new Set(pending.map(a => a.card)).size === pending.length
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
-  const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language)
-  const competingPlays = !!chosen && !guide && shown.some(a => a.earlyAnswer && isCardPick(a)) &&
-    shown.some(a => !a.earlyAnswer)
+  const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
+    ? cardMenu(v, shown, chosen) : undefined
+  const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language, !!layout)
+  const cardHeading = layout && focus && !decidingEarly && !signature && !repeated && !cascadeFocus
   const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined
@@ -238,7 +240,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
     const repeatedLabel = repeated?.label(a)
     const custom = override ? t(override) : repeatedLabel && translate(repeatedLabel)
-    const { label, spoken } = custom ? { label: custom, spoken: custom } : labels(a)
+    const { label, spoken, option } = custom ? { label: custom, spoken: custom, option: undefined } : labels(a)
+    const caption = option ? <CardOption option={option} /> : richText(label)
     const tool = a.accessSource && cards[a.accessSource]
     const route = accessCommand(a, reveal, label, v.actions.length === 1, language)
     if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
@@ -261,7 +264,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         className={
           fires || a.playWarning || a.kind === 'jack-out'
             ? 'warn'
-            : a.kind === 'dynamic-ability' ||
+            : option ? '' : a.kind === 'dynamic-ability' ||
               a.access === 'steal' ||
               ['keep', 'score', 'steal'].includes(a.kind) ||
               (!offer && !pointer && !choosingSite && list.length === 1 && !a.emptyPurge && !(basicTurn && offers?.credit)) ||
@@ -285,7 +288,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {...here(guide?.action === a.key)}
         disabled={(!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a))}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
-        onClick={(e) => { if (e.detail < 2 || !(moving || decidingEarly || competingPlays || fires || a.playWarning || row?.warning)) pressed(a.key) }}
+        onClick={(e) => { if (e.detail < 2 || !(moving || decidingEarly || layout || fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
         {description ? <ReactionOption label={label} description={description} identity={!!a.id && cards[a.id].type === 'identity'} />
@@ -293,7 +296,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[chosen.id].type)} />
         ) : left != null ? (
           <span>{richText(label)}<small data-risk={left > v.runner.hand.length || undefined}>{hint}</small></span>
-        ) : row ? <EffectLabel label={label} row={row} /> : copy ? (
+        ) : row ? <EffectLabel row={row}>{caption}</EffectLabel> : copy ? (
           <span className="accessCopy"><b>#{copy.number}</b>{copy.detail && <span>{richText(copy.detail)}</span>}</span>
         ) : route ? (
           <span className="accessRoute"><b>{richText(route.title)}</b>{richText(route.detail)}</span>
@@ -302,7 +305,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             {chosen ? <>{t('Break all')} · <TotalPrice payment={payment} /></> : richText(label)}
             <span className="breakMath"><SplitPrice payment={payment} /></span>
           </span>
-        ) : competingPlays ? <PriorityCardOption view={v} action={a} /> : richText(label)}
+        ) : caption}
       </button>
     )
   }
@@ -326,7 +329,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   if (puzzle && v.winner) return <aside className="desk" inert={covered}>{puzzle}{match.editor?.finished}</aside>
   const focusLink = () => focus && print && (
     <button className="bare focusCard" data-preview={faceArt(print)} data-seen={seenStatus(focus, language)}
-      data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
+      data-limit-note={abilityLimitNote(focus, t)} onClick={() => open('detail')}>
       {faceArt(print) && <img key={print.id} src={faceArt(print)} alt="" />}
       <div>
         {inspectingSeat && <span className="focusPlayer">
@@ -351,7 +354,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-accessing={access || undefined}
         data-movement-choice={movement && movement.state || undefined}
         data-early-choice={early && early.state || undefined}
-        data-priority-card={competingPlays || undefined}
+        data-card-options={layout}
         data-ice={encountered?.uid}
         data-unrezzed={encountered && !encountered.rezzed || undefined}
         tabIndex={-1}
@@ -371,7 +374,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
-          ) : competingPlays ? focusLink() : decidingEarly && focus ? (
+          ) : cardHeading ? focusLink() : decidingEarly && focus ? (
             <>
               <button className="bare pickContext" data-preview={faceArt(focus)} onClick={() => open('detail')}>
                 {title(focus)}<Glyph name="launch" />
@@ -438,7 +441,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {instruction && !chosen && snap.openHands && <OpenHand controls={controls.board} compact />}
           {lessonSource && (
             <button className="bare lessonSource" data-read={t('Read')} aria-label={t('View full card') + ' · ' + title(focus)}
-              data-preview={faceArt(focus)} data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
+              data-preview={faceArt(focus)} data-limit-note={abilityLimitNote(focus, t)} onClick={() => open('detail')}>
               <span>{snap.openHands && !chosen ? t('Read') : identityName(title(focus))}</span><Glyph name="launch" />
             </button>
           )}
@@ -483,7 +486,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
-            ) : !cascadeFocus && !competingPlays && focusLink()}
+            ) : !cascadeFocus && !cardHeading && focusLink()}
             {chosen && <TokenSummary stats={cardStats(focus, { strength: true, language })} />}
             {chosen && <AbilityLimitDetails face={focus} />}
             {chosen && chosen.hostedState && <small>{hostedStatus(chosen, t)} · {zoneLabel(cardLocations(v).get(chosen.uid), language)}</small>}
@@ -496,7 +499,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && !moving && !psi && !competingPlays && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction) && (
+          {showStage && !moving && !psi && layout !== 'priority' && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction || layout === 'effects') && (
             <h3 className={picks?.items[0]?.a.earlyAnswer ? 'targetPrompt' : undefined}>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
@@ -508,6 +511,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 ? queue ? <span className="triggerCount">{t('Resolve next')} <small key={pending.length}>{pending.length} {t('pending')}</small></span> : t('Choose what resolves next')
                 : picks?.prompt
                 ? <LessonContent references={references} source={english(picks.prompt)}>{language.parts(picks.prompt)}</LessonContent>
+                : layout === 'effects' && (repeatTitle || !v.prompt || (focus && v.promptMessage?.key === '@card' && v.prompt === printedTitle(focus)))
+                ? t('Choose one effect')
                 : v.prompt
                 ? <LessonContent references={references} source={v.prompt}>{language.parts(v.promptMessage ?? msg('@legacy', v.prompt))}</LessonContent>
                 : encountered?.id
@@ -681,7 +686,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           ? <details className="traceSubs"><summary>{t('Subroutines')}</summary>{resolution}</details>
           : resolution)}
         {(picker || access) && coach}
-        {chosen && print && !competingPlays && !advice && (!guide || guide.back) && (!print.id || spec(print)?.text) && (
+        {chosen && print && !layout && !advice && (!guide || guide.back) && (!print.id || spec(print)?.text) && (
           <div className="rulesText printedRules">
             {print.id ? <PrintedRules id={print.id} face={print.face} rules={spec(print)!.text} /> : t('Facedown')}
           </div>
