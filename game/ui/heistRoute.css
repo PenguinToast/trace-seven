@@ -238,8 +238,14 @@ button.bare.raidInvite {
 .contactBonus { grid-template-columns: minmax(0, 1fr); align-content: center; }
 .contactHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
 .contactBonus > span { line-height: 1.24; }
-.contactBonus button.cityReward { grid-template-rows: auto auto; padding: 0 8px 0 0; min-height: 52px; }
-.contactBonus .cityReward > span { padding-top: 4px; }
+.loanCard { display: grid; grid-template-columns: minmax(0, 1fr) 36px; }
+.loanCard button.cityReward {
+  grid-template-rows: auto auto; padding: 0 8px 0 0; min-height: 52px;
+  overflow-wrap: anywhere; hyphens: auto;
+}
+.loanCard .cityReward > span { padding-top: 4px; hyphens: manual; }
+.loanCard button.loanInfo { padding: 0; margin-left: -1px; color: #ffda87; background: #142d41; }
+.loanCard button:is(:hover, :focus-visible, :has(+ :popover-open)) { z-index: 1; border-color: var(--mint); }
 .cityStory .contactBonus { margin: 12px 0; }
 .raidRewards .contactBonus { gap: 4px; padding-left: 9px; }
 .raidRewards .contactBonus .heistArt { max-width: 46px; }

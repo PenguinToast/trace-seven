@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Heist invitation and borrowing help · December 10, 2026
+
+The Invite spotlight and persistent loan help each passed the 68 layouts above. Checked the replacement target, earned and locked loans, Vera with and without a natural Audit, the invitation preview, a second lender, the raid panel and Deck. Checked card inspection separately from help, changing the deck, hover, keyboard focus, touch, rotation, Escape, dismissal and replay. Used Option-Tab for button focus in WebKit.
+
+Distributed English and all 12 translations across the walkthroughs. Also checked each language on small phones. The spotlight checks used 320 × 568 and inset 667 × 320 in Chromium and 568 × 320 in WebKit. The card and Deck checks used 320 × 568 and 568 × 320 in Chromium. Fixed a Russian definition covering its trigger and a clipped German loan name. Tested in emulation, without physical devices, screen readers or independent translation review. The build, language and schema checks, release-note validation and 147 Heist tests passed.
+
 ## Heist plans and contact bonuses · December 10, 2026
 
 Reproduced the lost Runner, Security, invitation, deck and opening hand on the previous build. Replayed the same choices on the built game at 1440 × 900 and 390 × 844. Checked Back, Forward, reload, separate accounts in the same browser, a new deal, loss of a loan and resumption of a live raid. The [planning tests](tests/heist/planning.test.ts) cover loadout legality, invitation and lender changes, and locked choices.

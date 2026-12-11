@@ -4,10 +4,11 @@ import { useLanguage } from './i18n/language.tsx'
 import { AccountStorage, local } from './storage.ts'
 import { Modal } from './shared.tsx'
 import { paneBounds } from './paneBounds.ts'
-import { contractSite, contractTask, invitationHelp, watchText } from './heistContracts.tsx'
+import { contractSite, contractTask, invitationEffect, invitationHelp, loanHelp, watchText } from './heistContracts.tsx'
 import { useHeistText, type HeistText } from './heistCards.tsx'
 import { isContact, network } from '../heist/contacts.ts'
 import { raidServer } from './table/raidGoals.ts'
+import { Readout } from './table/Readout.tsx'
 import './heistTips.css'
 
 // Order breaks ties when several mechanics unlock together. Introduce one
@@ -29,6 +30,15 @@ type Lesson = keyof typeof lessons
 const ordered = Object.keys(lessons) as Lesson[]
 const boundary = 'main, dialog'
 
+function BorrowTip({ card, earned }: { card: string; earned: boolean }) {
+  const { t, inline } = useLanguage()
+  const label = t('borrow {card}', { card })
+  const borrow = <Readout key="borrow" className="lessonTerm" label={label} localizedLabel heading={t('Loan')}
+    help={loanHelp}>{label}</Readout>
+  return earned ? inline('You can {borrow} without raiding here.', { borrow })
+    : inline('Earn the bonus to {borrow} on later invites.', { borrow })
+}
+
 function lessonText(lesson: Lesson, target: HTMLElement, { t, kitName, list }: HeistText) {
   const [title, body] = lessons[lesson]
   const { heistValue: value, state, heistMissing } = target.dataset
@@ -37,11 +47,11 @@ function lessonText(lesson: Lesson, target: HTMLElement, { t, kitName, list }: H
     const site = t(contractSite(value))
     const loan = kitName(card)
     if (lesson === 'invite') {
-      if (state === 'Loan')
-        return [t('Loan') + ' · ' + name,
-          t('Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.', { name, card: loan, site })]
-      return [site + ' · ' + t('Bonus'), contractTask(value, t) + ' ' +
-        t('That lets you borrow {card} when you invite {name} again.', { name, card: loan })]
+      return [
+        <>{site} · <Readout className="lessonTerm" label="Optional bonus"
+          help={contractTask(value, t)}>{t('Optional bonus')}</Readout></>,
+        <>{invitationEffect(value, !!target.dataset.naturalAudit, t)} <BorrowTip card={loan} earned={state === 'Loan'} /></>,
+      ]
     }
     const heading = t(title) + ' · ' + name
     if (lesson === 'outpost')
@@ -122,6 +132,8 @@ function Spotlight({ target, lesson, close }: {
         target.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
     }
     reveal()
+    // Keep keyboard focus off the inline definitions until the player asks.
+    d.querySelector<HTMLButtonElement>('.primary')!.autofocus = true
     d.showModal()
     const place = () => {
       if (!target.isConnected || !target.getClientRects().length || !position(target, ring, bubble)) close()
@@ -166,7 +178,7 @@ function Spotlight({ target, lesson, close }: {
         <h2 id={id}>{title}</h2>
         <p id={id + '-body'}>{body}</p>
         <div className="heistTipActions">
-          <button autoFocus className="primary" onClick={() => close('dismiss')}>{t('Got it')}</button>
+          <button className="primary" onClick={() => close('dismiss')}>{t('Got it')}</button>
           <button className="bare" onClick={() => close('skip')}>{t('Skip all tips')}</button>
         </div>
       </div>

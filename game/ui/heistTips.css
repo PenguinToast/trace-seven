@@ -51,4 +51,5 @@ dialog.heistSpot[open]::after { display: none; }
 @media (max-height: 480px) {
   .heistCallout > div { padding: 7px 10px; }
   .heistCallout p { font-size: .95rem; margin-block: 4px; }
+  .heistCallout .statTip { width: 360px; padding: 6px 10px; }
 }

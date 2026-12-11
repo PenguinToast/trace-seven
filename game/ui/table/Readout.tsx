@@ -20,7 +20,7 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
 function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
   const rect = anchor.getBoundingClientRect()
   const { top, bottom, left, right } = rect
-  const pane = anchor.closest('.safehouse, .heistSheet') ? paneBounds(rect) : undefined
+  const pane = anchor.closest('.safehouse, .heistSheet, .heistSpot') ? paneBounds(rect) : undefined
   if (pane) {
     tip.style.maxWidth = pane.right - pane.left + 'px'
     tip.style.maxHeight = pane.bottom - pane.top + 'px'
@@ -57,7 +57,20 @@ function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
     const lessonTop = anchor.closest('.lessonText')?.getBoundingClientRect().top
     if (lessonTop !== undefined && lessonTop - desk.top >= height + 8) y = lessonTop - height
   }
-  const x = beside ? (left - xMin >= width ? left - width : right) : Math.max(desk?.left ?? 0, right - width)
+  let x = beside ? (left - xMin >= width ? left - width : right) : Math.max(desk?.left ?? 0, right - width)
+  // On touch, leave both the spotlight and its highlighted action visible
+  // if the pane has room. A mouse needs the tip adjacent to its anchor.
+  const callout = anchor.closest('.heistCallout')
+  if (callout && matchMedia('(any-hover: none)').matches) {
+    const box = callout.getBoundingClientRect()
+    const ring = callout.previousElementSibling!.getBoundingClientRect()
+    const lower = Math.max(box.bottom, ring.bottom) + 6
+    const upper = Math.min(box.top, ring.top) - height - 6
+    if (lower + height <= yMax || upper >= yMin) {
+      x = box.left + (box.width - width) / 2
+      y = lower + height <= yMax && (upper < yMin || lower - bottom < top - upper - height) ? lower : upper
+    }
+  }
   tip.style.left = Math.max(xMin, Math.min(xMax - width, x)) + 'px'
   tip.style.top = Math.max(yMin, Math.min(yMax - height, y)) + 'px'
 }
