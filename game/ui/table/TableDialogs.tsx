@@ -17,7 +17,7 @@ import { ChoiceAgenda, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
-import { stops, type Stop } from '../../engine/timing.ts'
+import { stops, timingPolicies, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
 import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
@@ -29,7 +29,7 @@ import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 import { commandLabels } from './commandLabels.ts'
 
 type Props = {
-  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation'>
+  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor'>
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
 }
 
@@ -44,7 +44,7 @@ function TimingDialog({ match, controls }: Props) {
   const { v, open, pressed } = controls.board
   return (
     <Modal label={t('Paid ability windows')} close={() => open('')}>
-      <small>{t('Private settings · this match')}</small>
+      <small>{t(match.editor ? 'Pause settings are recorded with the solution.' : 'Private settings · this match')}</small>
       <h2><LessonText>Paid ability windows</LessonText></h2>
       <details>
         <summary>{t('How timing works')}</summary>
@@ -81,16 +81,14 @@ function TimingDialog({ match, controls }: Props) {
       {v.manualWindows && <p>{t('Turn this off to use your saved settings below.')}</p>}
       {Object.entries(windowGroups).map(([group, ids]) =>
         <fieldset key={group} className="timingGroup" disabled={busy || waiting || v.manualWindows}>
-          <legend>{t(group + ' windows')}</legend>
+          <legend>{t(group === 'Turn' ? 'Turn windows' : 'Run windows')}</legend>
           {ids.map(id => {
             const mode = v.stops?.[id] ?? 'smart'
             return <label key={id} className="timingOption" data-mode={mode}>
               <span>{t(stops[id])}</span>
               <Select aria-label={t(stops[id])} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
-                <option value="smart">{t('Smart')}</option>
-                <option value="able">{t('If able')}</option>
-                <option value="always">{t('Always')}</option>
-                <option value="pass">{t('Pass')}</option>
+                {Object.entries(timingPolicies).map(([policy, label]) =>
+                  <option key={policy} value={policy}>{t(label)}</option>)}
               </Select>
             </label>
           })}

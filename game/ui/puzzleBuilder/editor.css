@@ -202,6 +202,11 @@
 .pbSolution button[aria-current] { border-color: var(--mint); background: #143c3c; }
 .pbSolution li svg { margin-left: auto; width: 15px; }
 .pbWarn, .pbApp .pbWarn { color: #ffbcad; }
+/* The recorder has room for a visible Timing label beside Pause next. */
+.pbApp.record .table .pauseTools .toolArrow { flex: 1; padding-inline: 5px; }
+@container tools (min-width: 185px) {
+  .pbApp.record .pauseTools > button:first-child:not([data-keycap]) > span { display: inline; }
+}
 .pbError {
   display: flex;
   gap: 7px;

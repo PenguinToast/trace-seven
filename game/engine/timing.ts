@@ -13,7 +13,8 @@ export const stops = {
   'approach-server': 'Before approaching server',
 }
 export type Stop = keyof typeof stops
-export type Policy = 'smart' | 'able' | 'always' | 'pass'
+export const timingPolicies = { smart: 'Smart', able: 'If able', always: 'Always', pass: 'Pass' } as const
+export type Policy = keyof typeof timingPolicies
 export type Policies = Partial<Record<Stop, Policy>>
 export function canPrepare({ prepare, manualWindows, holding, stops }: Pick<View, 'prepare' | 'manualWindows' | 'holding' | 'stops'>) {
   return !!prepare && !manualWindows && !holding && (stops?.[prepare.window] ?? 'smart') === 'smart' &&
@@ -24,7 +25,7 @@ export function parseStop(key: string) {
   if (
     prefix === 'stop' &&
     Object.hasOwn(stops, name) &&
-    ['always', 'smart', 'able', 'pass'].includes(mode) &&
+    Object.hasOwn(timingPolicies, mode) &&
     key === [prefix, name, mode].join('/')
   )
     return { name: name as Stop, mode: mode as Policy }

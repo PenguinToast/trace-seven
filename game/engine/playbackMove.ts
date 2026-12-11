@@ -6,7 +6,7 @@ import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, declineRestMessage, iceKinds, isDeclineRestMode, pumpCounters, stealthChanges } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, recordedMessage, validMessageData, type Message } from './messages.ts'
-import { parseStop } from './timing.ts'
+import { parseStop, stops, timingPolicies, type Policy, type Stop } from './timing.ts'
 import { serverZones } from './state.ts'
 
 // The format describes the chosen play. All identifiers come from the
@@ -70,6 +70,10 @@ const strength: Guard<typeof stealthChanges[number]> = (x): x is typeof stealthC
 // Writers and the selected move variant always require an exact match.
 const facts = {
   opening: {}, private: { actor }, legacy: { actor, message }, preference: { actor },
+  // Only an authored solution records explicit pauses. Ordinary match
+  // preferences stay private and are omitted by the replay writer.
+  pause: { actor, when: oneOf('next', 'all'), enabled: (x): x is boolean => typeof x === 'boolean' },
+  timing: { actor, window: oneOf(...Object.keys(stops) as Stop[]), policy: oneOf(...Object.keys(timingPolicies) as Policy[]) },
   concede: { actor }, respond: { actor }, 'cancel-order': { actor },
   keep: { actor }, mulligan: { actor }, 'end-turn': { actor }, pass: { actor }, 'jack-out': { actor },
   credit: { actor }, draw: { actor }, purge: { actor }, 'remove-tag': { actor },
@@ -398,6 +402,8 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'private': return msg(move.actor === 'corp' ? 'corp decision' : 'runner decision')
     case 'legacy': return move.message
     case 'preference': return msg('Change window preference')
+    case 'pause': return joinMessages([msg(move.when === 'next' ? 'Pause next' : 'Stop at all windows'), msg(move.enabled ? 'On' : 'Off')])
+    case 'timing': return joinMessages([msg(stops[move.window]), msg(timingPolicies[move.policy])])
     case 'concede': return msg('Concede')
     case 'respond': return msg('Respond between clicks')
     case 'cancel-order': return msg('Stop planned order')

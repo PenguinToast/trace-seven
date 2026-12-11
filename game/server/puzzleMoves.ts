@@ -1,6 +1,8 @@
 import { isDeepStrictEqual } from 'node:util'
 import { decisionLabel } from '../decisionLabels.ts'
-import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { labeled } from '../engine/messages.ts'
+import { parseStop } from '../engine/timing.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { serverZones } from '../engine/state.ts'
@@ -84,7 +86,25 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, o
   throw Error(where + ' · ' + problem + '. Choose from\n' + choices.join('\n'))
 }
 
+// Pauses change which decisions the solver will see. Record the desired
+// state so editing an earlier step can't silently invert a toggle.
+export function puzzlePause(view: View, key: string): PlaybackMove | undefined {
+  const actor = view.side
+  if (view.winner || view.decision !== actor) return
+  if (key === 'hold') return { kind: 'pause', actor, when: 'next', enabled: !view.holding }
+  if (key === 'windows') return { kind: 'pause', actor, when: 'all', enabled: !view.manualWindows }
+  const stop = parseStop(key)
+  if (stop && view.stops && !view.manualWindows && (view.stops[stop.name] ?? 'smart') !== stop.mode)
+    return { kind: 'timing', actor, window: stop.name, policy: stop.mode }
+}
+
 export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
+  if (step?.kind === 'pause' || step?.kind === 'timing') {
+    const key = step.kind === 'timing' ? 'stop/' + step.window + '/' + step.policy : step.when === 'next' ? 'hold' : 'windows'
+    if (!isDeepStrictEqual(puzzlePause(view, key), step)) throw Error(where + ' · Invalid timing change')
+    const action: Action = { key, kind: step.kind, ...labeled(moveMessage(step)) }
+    return { action, move: step, record: step, plan: undefined }
+  }
   const options = puzzleOptions(view, mode)
   let plan: MovePlan | undefined
   if (step?.kind === 'break' && !options.some(o => isDeepStrictEqual(o.move, step))) {
