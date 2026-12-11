@@ -5,17 +5,28 @@ import {
 } from './api.ts'
 import { offerKey } from './choices.ts'
 import { nextIce } from './priority.ts'
-import type { ChoiceWindow } from './publicQuestion.ts'
 import { joinMessages } from './messages.ts'
 import type { Offer } from './effects.ts'
 import { publicCard, type Viewer } from './projection.ts'
-import { precedesIce, type Stop } from './timing.ts'
+import { nextEvents, precedesIce, type ChoiceWindow, type NextEvent, type Stop } from './timing.ts'
 
-export type EarlyQuestion = { source: Piece; unavailable: boolean }
+export type EarlyQuestion = { source: Piece; unavailable: boolean; event?: NextEvent }
+
+// Before v5 only one question on a card could be queued.
+export function legacyEvent(p: Piece, window: ChoiceWindow) {
+  const event = nextEvents[window].find(e => registry[p.id].questions?.[e])
+  if (!event) throw Error('Missing saved trigger')
+  return event
+}
 
 // Only for the current apply(). Even if a prepared play ends the run
 // immediately, playback must record an uncommitted answer as a pass.
 export const deferredChoices = new WeakSet<Game>()
+
+// Finished puzzle walkthroughs can show a solver answer once it actually
+// resolved. Clearing an intent on interruption or redirection is not a commit.
+const committed = new WeakSet<PriorityIntent>()
+export const wasCommitted = (intent: PriorityIntent) => committed.has(intent)
 
 function queue(g: Game, intent: PriorityIntent) {
   g.priorityIntent = intent
@@ -23,6 +34,7 @@ function queue(g: Game, intent: PriorityIntent) {
 }
 
 export function commitIntent(g: Game) {
+  if (g.priorityIntent?.state === 'queued') committed.add(g.priorityIntent)
   delete g.priorityIntent
   deferredChoices.delete(g)
 }
@@ -61,30 +73,40 @@ export function interruptIntent(g: Game, window: Stop, side: Side, o: Option) {
 }
 
 // Ask and pass on one menu. A plain pass still leaves the trigger unanswered.
-export function withEarlyQuestion(g: Game, d: Decision, { source: p, unavailable }: EarlyQuestion): Decision {
-  const menu = registry[p.id].earlyChoice!.offer({ g, p }, 'preview').open()
+export function withEarlyQuestion(g: Game, d: Decision, trigger: EarlyQuestion): Decision {
+  const { source: p, unavailable, event = legacyEvent(p, (d.window ?? 'response') as ChoiceWindow) } = trigger
+  const menu = registry[p.id].questions![event]!.offer({ g, p }, 'preview').open()
   const answers = unavailable ? menu.options.filter(o => o.answer === false) : menu.options
-  return { ...menu, phase: d.phase === 'action' ? d.phase : menu.phase,
-    window: d.window, priority: d.priority, pause: d.pause, earlyChoice: true, options: [...answers, ...d.options] }
+  for (const o of answers) o.earlyAnswer = true
+  return { ...menu, focus: p, phase: d.phase === 'action' ? d.phase : menu.phase,
+    window: d.window, priority: d.priority, pause: d.pause, earlyChoice: event, options: [...answers, ...d.options] }
 }
 
-function quotedAmount(g: Game, p: Piece) {
+function quotedAmount(g: Game, p: Piece, event: NextEvent) {
   const d = registry[p.id]
-  return (d.earlyChoice?.amount ?? d.approachToll)?.(g, p)
+  return (d.questions?.[event]?.amount ?? (event === 'approachServer' ? d.approachToll : undefined))?.(g, p)
 }
+
+// Target selections use the physical copy, never its title or list index.
+const answerValue = (o: Option) => o.kind === 'select' ? o.card : o[choiceValue]
 
 export function queueEarlyAnswer(g: Game, d: Decision, answer: Option) {
-  const source = d.focus!
-  const choice = answer[choiceValue]
+  const source = d.focus!, event = d.earlyChoice!
+  const choice = answerValue(answer)
   if (choice === undefined || !answer.labelMessage) throw Error('Missing early answer')
-  const original = { side: d.side, phase: 'choice', focus: source, options: d.options.filter(o => o.kind === 'choice') }
+  const original = { side: d.side, phase: 'choice', focus: source, options: d.options.filter(o => o.earlyAnswer) }
   // The actual approach will set run.ice to this copy. Bind the answer to
   // that ice without advancing the run or revealing the facedown card.
   const run = g.run && precedesIce(d.window)
     ? { ...g.run, ice: nextIce(g) } : g.run
+  // Keep the original slot in the private notice even if a response
+  // moves the card. A title alone can't distinguish identical ice.
+  const slot = answer.kind === 'select' && answer.id && g.installed('corp').find(p => p.uid === answer.card)
   queue(g, {
     window: (d.window ?? 'response') as ChoiceWindow, state: 'queued', source, side: d.side, choice,
-    answer: answer.labelMessage, amount: quotedAmount(g, source), quote: offerKey(run, original),
+    event, key: registry[source.id].questions![event]!.key,
+    answer: slot ? joinMessages([answer.labelMessage, g.hiddenMessage(slot)]) : answer.labelMessage,
+    amount: quotedAmount(g, source, event), quote: offerKey(run, original),
     // A bare Yes/No needs the original question while the other seat acts.
     ...((answer.labelMessage.key === 'Yes' || answer.labelMessage.key === 'No') && { prompt: d.promptMessage }),
   })
@@ -92,20 +114,25 @@ export function queueEarlyAnswer(g: Game, d: Decision, answer: Option) {
 
 // Only the matching card's actual trigger may use the answer. Rebuild
 // its menu, including costs, and let the normal rule take the choice.
-export function useEarlyAnswer<T>({ g, p }: CardContext, offer: Offer<T>): Offer<T> {
+export function useEarlyAnswer<T>({ g, p }: CardContext, key: string, offer: Offer<T>): Offer<T> {
   const intent = g.priorityIntent
   if (intent?.window === 'movement' || intent?.source !== p) return offer
+  const { event } = intent
+  if (g.resolving?.activeCard !== p || g.resolving.event !== event) return offer
   return {
     ...offer,
     begin() {
       if (intent.state === 'queued') {
         const d = offer.open()
-        const i = d.options.findIndex(o => o[choiceValue] === intent.choice)
-        if (i !== -1 && quotedAmount(g, p) === intent.amount && offerKey(g.run, d) === intent.quote) {
+        const i = d.options.findIndex(o => answerValue(o) === intent.choice)
+        const quoted = d.focus ? d : { ...d, focus: p }
+        if (intent.key === key && i !== -1 &&
+            quotedAmount(g, p, event) === intent.amount && offerKey(g.run, quoted) === intent.quote) {
           commitIntent(g)
           return { value: offer.take(i, d) }
         }
         intent.state = 'interrupted'
+        intent.changed = true
       }
       return offer.begin?.()
     },
@@ -125,7 +152,8 @@ export function intentView(g: Game, d: Decision, viewer: Viewer): Pick<View, 'ea
     } else {
       const { state, source: p, prompt, interruptedBy } = intent
       const answer = prompt && state === 'queued' ? joinMessages([prompt, intent.answer]) : intent.answer
-      return { earlyChoice: { state, id: p.id, answer, ...(publicCard(interruptedBy) && { interruptedBy: interruptedBy.id }) } }
+      return { earlyChoice: { state, id: p.id, answer, ...(intent.changed && { changed: true }),
+        ...(publicCard(interruptedBy) && { interruptedBy: interruptedBy.id }) } }
     }
   }
   if (d.earlyChoice && viewer === d.side) return { earlyChoice: { state: 'open', id: d.focus!.id } }

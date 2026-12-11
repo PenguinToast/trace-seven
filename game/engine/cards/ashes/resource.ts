@@ -97,6 +97,14 @@ const maemiUpkeep = publicQuestion({ card: 'mystic_maemi', choose: 'trash-random
   },
 })
 
+const poemuUpkeep = publicQuestion({ card: 'paladin_poemu', choose: 'installed-card-to-trash' }, {
+  publicTargets: true,
+  offer: ({ g, p }) => g.pick(R, msg('Trash one installed card'), g.rig, false, p, { purpose: 'trash' }),
+  resolve: function* ({ g }, q): Flow {
+    if (q) yield* g.trash(q)
+  },
+})
+
 export const resourceCards: Record<string, Definition> = {
   climactic_showdown: {
     ...onStart(function* (g, p) {
@@ -206,9 +214,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   paladin_poemu: companion(
     (g, p, k, t) => !!t && k === 'install' && !g.subtype(t, 'connection'),
-    function* (g, p) {
-      return yield* paladinTrashCardTarget({ g, p })
-    },
+    poemuUpkeep,
   ),
   penumbral_toolkit: {
     cost: (g) => (g.flags['success:hq'] ? -2 : 0),
@@ -395,12 +401,6 @@ const whistleblowerOfferAgendasConfirm = ask({ card: 'whistleblower', choose: 't
   function* ({ g, p }, answer): Flow {
     if (!answer) return
     return yield* whistleblowerAgenda({ g, p })
-  })
-
-const paladinTrashCardTarget = ask({ card: 'paladin_poemu', choose: 'installed-card-to-trash' },
-  ({ g, p }: CardContext) => g.pick(R, msg('Trash one installed card'), g.rig, false, p, { purpose: 'trash' }),
-  function* ({ g }, q): Flow {
-    if (q) yield* g.trash(q)
   })
 
 const cafeHostTarget = ask({ card: 'paules_cafe', choose: 'equipment-to-host' },

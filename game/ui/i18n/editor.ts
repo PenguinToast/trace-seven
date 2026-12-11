@@ -1,6 +1,40 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Choosing cards with Smart timing': [
+    'Triar cartes amb pauses intel·ligents', 'Karten wählen mit intelligentem Timing', 'Elegir cartas con pausas inteligentes',
+    'Choisir des cartes avec les pauses intelligentes', 'Scegliere carte con le pause intelligenti', 'スマートタイミングでのカード選択',
+    '스마트 타이밍으로 카드 선택', 'Wybieranie kart z inteligentnymi pauzami', 'Escolher cartas com pausas inteligentes',
+    'Выбор карт с умными паузами', '使用智能时机选择卡牌', '使用智慧時機選擇卡牌',
+  ],
+  'In new games with Smart timing, you can use paid abilities while choosing a card for certain turn-start and turn-end effects. Tap a card with both options to choose what it does.': [
+    'En partides noves amb pauses intel·ligents, pots fer servir capacitats de pagament mentre tries una carta per a certs efectes d’inici o de final de torn. Si una carta ofereix totes dues opcions, toca-la per triar què vols fer.',
+    'In neuen Partien mit intelligentem Timing kannst du beim Wählen einer Karte für bestimmte Effekte zu Zugbeginn oder Zugende bezahlte Fähigkeiten einsetzen. Tippe auf eine Karte mit beiden Optionen, um dich zu entscheiden.',
+    'En partidas nuevas con pausas inteligentes, puedes usar habilidades de pago al elegir una carta para ciertos efectos de inicio o fin de turno. Si una carta ofrece ambas opciones, tócala para elegir qué hacer.',
+    'Dans les nouvelles parties avec les pauses intelligentes, vous pouvez utiliser des capacités payantes en choisissant une carte pour certains effets de début ou de fin de tour. Touchez une carte qui offre les deux options pour choisir quoi faire.',
+    'Nelle nuove partite con pause intelligenti puoi usare abilità a pagamento mentre scegli una carta per certi effetti di inizio o fine turno. Tocca una carta con entrambe le opzioni per scegliere cosa fare.',
+    '新しいゲームでタイミングを「スマート」にすると、ターン開始時や終了時の一部の効果でカードを選ぶ際に消費型能力を使えます。どちらも可能なカードは、タップして操作を選べます。',
+    '새 게임에서 스마트 타이밍을 사용하면 차례 시작이나 종료 시 일부 효과의 대상 카드를 고르면서 지불 능력을 사용할 수 있습니다. 둘 다 가능한 카드를 누르면 원하는 행동을 고를 수 있습니다.',
+    'W nowych grach z inteligentnymi pauzami możesz używać płatnych zdolności podczas wyboru karty dla niektórych efektów początku i końca tury. Dotknij karty z obiema opcjami, aby wybrać działanie.',
+    'Em novas partidas com pausas inteligentes, você pode usar habilidades pagas ao escolher uma carta para certos efeitos de início ou fim de turno. Toque numa carta com as duas opções para escolher o que fazer.',
+    'В новых партиях с умными паузами можно использовать платные способности при выборе карты для некоторых эффектов начала и конца хода. Нажмите на карту с обеими возможностями, чтобы выбрать действие.',
+    '在使用智能时机的新对局中，为某些回合开始或结束时的效果选择卡牌时，你也可以使用付费能力。如果两种操作都可用，点击该牌即可选择。',
+    '在使用智慧時機的新對局中，為某些回合開始或結束時的效果選擇卡牌時，你也可以使用付費能力。如果兩種操作都可用，點選該牌即可選擇。',
+  ],
+  'Puzzle walkthroughs now show the solver’s choice when it takes effect after the opponent passes.': [
+    'Les solucions pas a pas dels trencaclosques ara mostren la tria del jugador quan es fa efectiva després que el rival passi.',
+    'Rätsellösungen zeigen jetzt auch Entscheidungen, die erst wirksam werden, wenn die Gegenseite passt.',
+    'Las soluciones paso a paso de los puzles ahora muestran la elección del jugador cuando surte efecto después de que pase el rival.',
+    'Les solutions pas à pas des énigmes affichent désormais les choix du joueur qui prennent effet après que l’adversaire a passé.',
+    'Le soluzioni guidate degli enigmi ora mostrano anche le scelte del giocatore che hanno effetto dopo che l’avversario passa.',
+    'パズルの解答手順に、相手がパスした後に有効になる選択も表示されるようになりました。',
+    '퍼즐 풀이에서 상대가 패스한 뒤 적용되는 플레이어의 선택도 표시됩니다.',
+    'Rozwiązania łamigłówek pokazują teraz także decyzje gracza, które wchodzą w życie po spasowaniu przeciwnika.',
+    'As soluções passo a passo dos quebra-cabeças agora mostram as escolhas do jogador que entram em vigor depois que o oponente passa.',
+    'В пошаговых решениях головоломок теперь виден выбор игрока, который вступает в силу после паса соперника.',
+    '谜题解法现在也会显示解题者在对手让出优先权后才生效的选择。',
+    '謎題解法現在也會顯示解題者在對手讓出優先權後才生效的選擇。',
+  ],
   'More card choices with Smart timing': [
     'Més decisions de cartes amb pauses intel·ligents', 'Intelligentes Timing für weitere Kartenentscheidungen',
     'Más decisiones de cartas con pausas inteligentes', 'Les pauses intelligentes s’appliquent à plus de cartes',

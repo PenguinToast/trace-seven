@@ -67,6 +67,28 @@ export function pickVerb(v: View, a: Action) {
   return verb && english(verb)
 }
 
+// On a card with competing plays the target's title alone doesn't say
+// which effect it answers. Use the same labels in the preview and menu.
+export function priorityCardOption(v: View, a: Action) {
+  if (a.earlyAnswer && v.focus) {
+    const verb = a.pickPurpose === 'advance' ? msg('Advance')
+      : a.pickVerb ? a.pickVerbMessage ?? msg(a.pickVerb) : pickVerbMessage(v, a) ?? msg('Choose this card')
+    return { verb, detail: msg('For {0}', titleMessage(v.focus)), gain: a.pickGain == null ? undefined : msg('+{0}₡', a.pickGain) }
+  }
+  const play = a.labelMessage ?? msg('@legacy', a.label)
+  // Split structured action captions only. Localized text is never parsed.
+  const parts = play.key === '@join' && play.args?.separator === ' · '
+    ? Object.values(play.args).filter((part): part is Message => typeof part === 'object') : []
+  return parts.length > 1
+    ? { verb: parts[0], detail: joinMessages(parts.slice(1)) }
+    : { verb: play }
+}
+
+export function priorityCardLabel(v: View, a: Action) {
+  const { verb, gain, detail } = priorityCardOption(v, a)
+  return joinMessages([verb, ...(gain ? [gain] : []), ...(detail ? [detail] : [])])
+}
+
 export function pickCompletion(v: View, a: Action) {
   if (a.mode !== 'decline') return
   if (a.pickPurpose === 'replace') return msg('Continue install')

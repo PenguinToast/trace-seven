@@ -1,14 +1,14 @@
 import type { LogRef } from './transcript.ts'
 import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
-import type { ChoiceWindow, RegisteredDefinition } from './publicQuestion.ts'
+import type { RegisteredDefinition } from './publicQuestion.ts'
 import type { AccessHint } from './accessHints.ts'
 import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Card } from '../catalog.ts'
 import type { WinCondition } from '../outcomes.ts'
 import type { BoardDetail, Side, Action, BreachReplacement, CascadeRow, DamageFormula, DamageType, SubEffect, PlayEvent, View } from '../types.ts'
-import type { Stop } from './timing.ts'
+import type { ChoiceWindow, NextEvent, Stop } from './timing.ts'
 import type { TurnOrder } from './turnOrder.ts'
 import type { Viewer } from './projection.ts'
 import type { ChoiceTarget, RunChoice, TurnChoice } from './persistentChoices.ts'
@@ -170,6 +170,9 @@ export type PriorityIntent =
   | { window: 'movement'; side: 'runner' } & NonNullable<View['movementChoice']>
   | {
     window: ChoiceWindow
+    event: NextEvent
+    key: string
+    changed?: true
     state: 'queued' | 'interrupted'
     side: Side
     source: Piece
@@ -191,7 +194,7 @@ export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
 // instruction is present its structured form must travel with it.
 export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: never; promptMessage?: never }) &
   ({ pickHint: string; pickHintMessage: Message } | { pickHint?: never; pickHintMessage?: never }) & {
-  earlyChoice?: true
+  earlyChoice?: NextEvent
   // Once the other seat has passed, another pass will close this window.
   priority?: 'first' | 'last'
   // Only sibling order prompts share this plan.
@@ -794,6 +797,7 @@ export interface Game {
   distinctAction?: { fallbackCredits: number; source?: Piece }
   run?: Run
   priorityIntent?: PriorityIntent
+  resolving?: { event: string; activeCard: Piece }
   servers: Site[]
   rig: Piece[]
   breakLimit(ice: Piece, source: Piece): number

@@ -145,6 +145,7 @@ type ChoicePurpose =
   | 'recycle' | 'returnToDeck' | 'draw' | 'forfeit' | 'psiBid' | 'preventDamage' | 'removeTags' | 'recoverAgenda' | 'purge'
 
 export type Action = {
+  earlyAnswer?: true
   labelMessage?: Message
   // Optional on earlier recordings. The canonical label is kept for old clients.
   message?: import('./engine/gameplayMessages.ts').ChoiceMessage
@@ -552,7 +553,7 @@ export type View = {
   // Only the deciding seat sees an answer given before its trigger.
   earlyChoice?:
     | { state: 'open'; id: string }
-    | { state: 'queued' | 'interrupted'; id: string; answer: Message; interruptedBy?: string }
+    | { state: 'queued' | 'interrupted'; id: string; answer: Message; interruptedBy?: string; changed?: true }
   // Only the Runner sees an intention while 6.9.4b is still open.
   movementChoice?:
     | { state: 'open' }

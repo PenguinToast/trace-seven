@@ -5,7 +5,7 @@ import { inferQuestion } from '../../engine/publicQuestion.ts'
 import type { Match } from '../../engine.ts'
 import { msg } from '../../engine/messages.ts'
 import type { Side } from '../../types.ts'
-import { fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { fixture, identity, install, live, scored, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
 function lastClick(side: Side) {
@@ -89,6 +89,82 @@ test('A boost that could enable Supercorridor adds no stop of its own', () => {
   end(g) // The final click put the Runner one credit ahead.
   assert.equal(g.active, 'corp')
   assert.equal(g.runner.credits, g.corp.credits + 1)
+})
+
+test('Declining an unavailable draw leaves no pending answer during the opponent’s turn-end triggers', () => {
+  const g = lastClick('runner')
+  identity(g, 'lat_ethical_freelancer')
+  install(g, 'no_free_lunch')
+  g.runner.tags = 1
+  while (g.runner.hand.length > 3) g.move(g.runner.hand.at(-1)!, 'deck')
+  const lab = scored(g, 'lightning_laboratory')
+  for (let i = 0; i < 3; i++) live(g, 'palisade', 'hq')
+  lab.marks.used = lab.marks['ice:hq'] = g.serial
+  end(g)
+  assert.deepEqual(g.project('runner').actions.filter(a => a.earlyAnswer).map(a => a.answer), [false])
+  assert.equal(answer(g, false), 'deferred')
+  assert.equal(g.project('corp').focus?.uid, lab.uid)
+  assert.equal(g.project('runner').earlyChoice, undefined)
+})
+
+test('Manual timing can enable an empty-target dividend without blaming the opponent for an interruption', () => {
+  const g = lastClick('corp')
+  scored(g, 'project_ingatan', 1)
+  install(g, 'phat_gioan_baotixita', 'new')
+  end(g)
+  assert.deepEqual(g.project('corp').actions.filter(a => a.earlyAnswer).map(a => a.answer), [false])
+  g.apply('corp', 'hold')
+  answer(g, false)
+  const v = g.project('corp')
+  assert.equal(v.earlyChoice, undefined)
+  assert.equal(v.window, undefined)
+  assert.ok(v.actions.some(a => a.answer === true))
+})
+
+test('A saved answer for a different question cannot confirm a matching Yes on the same source', () => {
+  const g = lastClick('runner')
+  const house = live(g, 'clearinghouse')
+  house.counters.advancement = 2
+  g.apply('runner', 'stop/start-window/always')
+  end(g)
+  answer(g, true)
+  const intent = g.priorityIntent!
+  assert.equal(intent.window, 'start-window')
+  intent.key = 'clearinghouse/previous-question'
+  step(g, 'continue')
+  const restored = reopen(g)
+  const notice = restored.project('corp').earlyChoice
+  assert.equal(notice?.state, 'interrupted')
+  assert.equal(notice.changed, true)
+  assert.equal(restored.project('runner').earlyChoice, undefined)
+  answer(restored, false)
+  assert.ok(restored.installed('corp').some(p => p.uid === house.uid))
+})
+
+test('A pre-v5 queued answer recovers its trigger once and preserves the key on subsequent saves', () => {
+  const g = lastClick('runner')
+  Object.assign(g, { timingVersion: 4 })
+  const campaign = live(g, 'csr_campaign')
+  g.apply('runner', 'stop/start-window/always')
+  end(g)
+  answer(g, true)
+  const intent = g.priorityIntent!
+  assert.equal(intent.window, 'start-window')
+  Reflect.deleteProperty(intent, 'event')
+  Reflect.deleteProperty(intent, 'key')
+  const promoted = reopen(g)
+  const queued = promoted.priorityIntent!
+  assert.equal(queued.window, 'start-window')
+  assert.equal(queued.event, 'turnStart')
+  const valid = reopen(promoted)
+  step(valid, 'continue')
+  assert.equal(valid.corp.hand.length, g.corp.hand.length + 2)
+
+  queued.key = 'csr_campaign/previous-question'
+  const stale = reopen(promoted)
+  step(stale, 'continue')
+  assert.equal(stale.project('corp').focus?.uid, campaign.uid)
+  assert.equal(stale.corp.hand.length, g.corp.hand.length)
 })
 
 test('At an existing end-window stop a paid boost can bring Supercorridor into range', () => {
@@ -215,13 +291,12 @@ test('The Holo Man does not get to move ahead of another turn-start trigger', ()
   assert.equal(g.project('corp').earlyChoice, undefined)
 })
 
-test('Question inference skips unknown conditions, wrappers and competing questions without probing them', () => {
+test('Question inference skips unknown conditions and wrappers without probing them', () => {
   const turnStart = registry.clearinghouse.on!.turnStart
   const hidden = () => assert.fail('A private condition ran during registration')
   const candidates: Definition[] = [
     { on: { turnStart }, when: { turnStart: hidden } },
     { on: { turnStart: orderAs(hidden, turnStart) } },
-    { on: { turnStart, turnEnd: registry.supercorridor.on!.turnEnd } },
   ]
-  for (const d of candidates) assert.equal(inferQuestion(d).earlyChoice, undefined)
+  for (const d of candidates) assert.equal(inferQuestion(d).questions, undefined)
 })

@@ -1,5 +1,7 @@
 import type { Piece } from './api.ts'
 import type { Match } from './match.ts'
+import { def } from './pieces.ts'
+import type { NextEvent } from './timing.ts'
 
 // Older saves can stop in the middle of a priority decision. Their recorded
 // menus predate inference and must stay reproducible until the game ends.
@@ -9,6 +11,7 @@ const originalQuestions = new Set([
   'tsakhia_bankhar_gantulga', 'underdome_irregulars', 'vovo_ozetti',
 ])
 
-export function supportsEarlyQuestion(g: Match, source: Piece): boolean {
-  return !!g.publicQuestions || originalQuestions.has(source.id)
+export function supportsEarlyQuestion(g: Match, source: Piece, event: NextEvent): boolean {
+  if (g.publicPicks) return true
+  return !def(source).questions?.[event]?.publicTargets && (g.publicQuestions || originalQuestions.has(source.id))
 }

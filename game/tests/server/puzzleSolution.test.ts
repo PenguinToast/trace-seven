@@ -40,12 +40,37 @@ test('A complete solution migrates with identical choices. A partial draft keeps
   assert.equal(revised.view.window, 'approach-server')
 })
 
-test('Every bundled solver and opponent line migrates from the unversioned catalog without changing a decision', async () => {
+test('Every bundled solver and opponent line migrates from both previous catalogs without changing a decision', async () => {
   for (const p of puzzles) {
     const { solutionVersion, ...original } = p
     assert.equal(solutionVersion, currentSolutionVersion)
     assert.deepEqual(await catalogSolution(original), p, p.id)
+    assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 4 }), p, p.id)
   }
+})
+
+test('Walkthroughs show a committed choice at the step where it was made and keep a canceled choice private', () => {
+  const p = structuredClone(puzzles.find(p => p.id === 'cover-charge')!)
+  const tape = puzzleSolution(p)
+  assert.match(tape.decisions[6], /pay 5 credits/i)
+  const stored = playbackTape(tape)
+  const toll = stored.steps[6].move
+  assert.ok(toll.kind === 'choice' && toll.mode === 'pay' && toll.credits === 5)
+  assert.deepEqual(stored.steps[7].move, { kind: 'private', actor: 'corp' })
+  const { views } = restorePlayback(stored)
+  assert.equal(views[6].runner.credits, views[5].runner.credits)
+  assert.equal(views[7].runner.credits, views[6].runner.credits - 5)
+
+  // A rez cancels the Runner's intention to end the run. Only the new
+  // choice, made after that interruption, pays Manegarm.
+  p.servers![0].root!.push('mavirus')
+  p.corp.credits = 3
+  p.moves.splice(5, 0, { kind: 'choice', actor: 'runner', source: { id: 'manegarm_skunkworks' }, purpose: 'mode', mode: 'end' })
+  const interrupted = puzzleSolution(p)
+  assert.deepEqual(interrupted.moves![6], { kind: 'pass', actor: 'runner' })
+  assert.match(interrupted.decisions[6], /pass priority/i)
+  assert.ok(interrupted.moves!.some(m => m.kind === 'choice' && m.mode === 'pay'))
+  assert.equal(interrupted.views.at(-1)?.winner, 'runner')
 })
 
 test('Version 2 recordings keep the separate turn-start decision when a new line can answer before the trigger', () => {
@@ -84,6 +109,27 @@ test('A version 3 Holo Man recording keeps its explicit pass and destination aft
   assert.equal(puzzleAuthorPlay({ mode: 'record', puzzle: old, moves }).view.earlyChoice, undefined)
   assert.equal(puzzleAuthorPlay({ mode: 'record', puzzle: next, moves }).view.earlyChoice?.id, source.id)
   assert.equal(puzzleSolution(next).views.at(-1)?.winner, actor)
+})
+
+test('Version 4 resumes the original priority window until a complete La Costa pick can migrate', () => {
+  const p = puzzles.find(p => p.id === 'eviction-notice')!
+  const actor = 'corp', card = { id: 'offworld_office' }
+  const old = checkPuzzle({
+    ...p, solutionVersion: 4, target: { kind: 'score' },
+    servers: [{ ...p.servers![0], root: [{ ...card, counters: { advancement: 3 } }, { id: 'la_costa_grid', rezzed: true }] }],
+    moves: [
+      { kind: 'credit', actor }, { kind: 'end-turn', actor }, { kind: 'pass', actor },
+      { kind: 'select', actor, purpose: 'advance', targets: [card] }, { kind: 'score', actor, card },
+    ],
+  })
+  const partial = { ...old, moves: old.moves.slice(0, 2) }
+  assert.equal(migrateSolution(partial, true), partial)
+  const next = migrateSolution(old)
+  assert.equal(next.solutionVersion, currentSolutionVersion)
+  assert.deepEqual(next.moves, old.moves)
+  const resume = (puzzle: typeof old) => puzzleAuthorPlay({ mode: 'record', puzzle, moves: partial.moves })
+  assert.equal(resume(old).view.earlyChoice, undefined)
+  assert.equal(resume(next).view.earlyChoice?.id, 'la_costa_grid')
 })
 
 test('Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles', async () => {

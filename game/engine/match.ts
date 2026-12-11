@@ -13,7 +13,7 @@ import { Mission, prepare } from './mission.ts'
 import type { Heist } from '../heist/model.ts'
 import { HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
-import { parseStop, precedesIce, priorityPhase, type Policies, type Stop } from './timing.ts'
+import { currentTimingVersion, parseStop, precedesIce, priorityPhase, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { BoardDetail, Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
@@ -248,10 +248,12 @@ export class Match implements Game {
   private responseRequest?: { side: Side; choice?: string }
   // Saved per deal. Earlier matches have already offered the separate
   // jack-out decision and keep that order when resumed or rewound.
-  private readonly combinedMovement?: true = true
-  readonly openWindowOptions?: true = true
-  readonly turnWindowOptions?: true = true
-  readonly publicQuestions?: true = true
+  readonly timingVersion: number = currentTimingVersion
+  private get combinedMovement() { return this.timingVersion >= 1 }
+  get openWindowOptions() { return this.timingVersion >= 2 }
+  get turnWindowOptions() { return this.timingVersion >= 3 }
+  get publicQuestions() { return this.timingVersion >= 4 }
+  get publicPicks() { return this.timingVersion >= 5 }
   priorityIntent?: PriorityIntent
   private pendingApproach?: string
   private prepared?: Prepared
@@ -316,12 +318,7 @@ export class Match implements Game {
       this.objective = new Objective(puzzle)
       // Reconstruct saved choices at their original timing. A new attempt
       // at the same puzzle gets the full menu like any other new game.
-      if (puzzle.replay) {
-        const version = puzzle.solutionVersion ?? 1
-        if (version < 2) this.openWindowOptions = undefined
-        if (version < 3) this.turnWindowOptions = undefined
-        if (version < 4) this.publicQuestions = undefined
-      }
+      if (puzzle.replay) this.timingVersion = puzzle.solutionVersion ?? 1
     }
     if (spec && 'mission' in spec && spec.mission) this.mission = new Mission(spec.mission)
     if (spec?.heist) {
@@ -2124,10 +2121,15 @@ export class Match implements Game {
       recordRunPass(this, window, options)
       return
     }
-    const answer = decision.earlyChoice && o.kind === 'choice'
-    if (answer) queueEarlyAnswer(this, decision, o)
+    if (o.earlyAnswer) {
+      if (this.publicPicks && context.trigger?.unavailable) {
+        // The trigger has no question to consume a decline. Record a pass.
+        clearIntent(this, window)
+        deferredChoices.add(this)
+      } else queueEarlyAnswer(this, decision, o)
+    }
     if (o.exec) interruptIntent(this, window, side, o)
-    const passing = o.kind === 'continue' || answer
+    const passing = o.kind === 'continue' || o.earlyAnswer
     if (r && passing) recordRunPass(this, displaced ? 'movement' : window, options)
     if (offer && side === 'corp' && o.kind === 'continue' && precedesIce(window)) {
       offer.ice = nextIce(this)
@@ -2424,7 +2426,7 @@ export class Match implements Game {
       if (index === -1) return yield* g.nextAction()
       const o = decision.options[index]
       if (o.kind === 'end-turn') return yield* g.finishActions()
-      if (decision.earlyChoice && o.kind === 'choice') {
+      if (o.earlyAnswer) {
         queueEarlyAnswer(g, decision, o)
         return yield* g.finishActions()
       }

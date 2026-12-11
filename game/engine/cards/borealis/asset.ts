@@ -30,6 +30,23 @@ const gaslightSearch = publicQuestion({ card: 'gaslight', choose: 'trash-to-sear
   },
 })
 
+const excavatorIncome = 3
+const trashForCredits = publicQuestion({ card: 'svyatogor_excavator', choose: 'card-to-trash-for-credits' }, {
+  publicTargets: true,
+  optionalWhen: (g, p) => g.installed(C).some(t => t !== p),
+  offer: ({ g, p }) => g.pick(
+    C,
+    msg('Trash another card for {0} credits?', excavatorIncome),
+    g.installed(C).filter((q) => q !== p),
+    true,
+    p,
+    { purpose: 'trash', verb: 'Trash', gain: excavatorIncome },
+  ),
+  resolve: function* ({ g }, t): Flow {
+    if (t) return yield* svyatogorExcavatorRule.resolve({ g }, g.trash(t))
+  },
+})
+
 export const assetCards: Record<string, Definition> = {
   refuge_campaign: { ...atStart(gain(2)), ai: { deferredIncome: true } },
   trieste_model_bioroids: {
@@ -104,9 +121,7 @@ export const assetCards: Record<string, Definition> = {
       g.gain(C, adv(p))
     })),
   },
-  svyatogor_excavator: atStart(optionalWhen((g, p) => g.installed(C).some(t => t !== p), function* (g, p) {
-    return yield* excavatorTrashCardTarget({ g, p })
-  })),
+  svyatogor_excavator: atStart(trashForCredits),
   nightmare_archive: {
     revealFromRD: true,
     access: function* (g, p) {
@@ -176,19 +191,6 @@ const moonPoolRule = cardRule('moon_pool', function* ({ g, p }: CardContext): Fl
     return yield* moonPoolReveal({ g, p })
   }, { owns: child => child.choice === 'trash-from-hand' || child.trash })
 
-const excavatorTrashCardTarget = ask({ card: 'svyatogor_excavator', choose: 'card-to-trash-for-credits' },
-  ({ g, p }: CardContext) => g.pick(
-    C,
-    msg('Trash another card for {0} credits?', 3),
-    g.installed(C).filter((q) => q !== p),
-    true,
-    p,
-    { purpose: 'trash' },
-  ),
-  function* ({ g }, t): Flow {
-    if (t) return yield* svyatogorExcavatorRule.resolve({ g }, g.trash(t))
-  })
-
 const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'negative-point-or-core-damage' },
   ({ g, p }: CardContext) => g.choose(
     R,
@@ -256,7 +258,7 @@ const moonPoolAdvanceTarget = ask({ card: 'moon_pool', choose: 'card-to-advance'
   })
 
 const svyatogorExcavatorRule = cardRule('svyatogor_excavator', function* ({ g }: { g: Game }): Flow {
-  g.gain('corp', 3)
+  g.gain('corp', excavatorIncome)
 }, { owns: child => child.trash })
 
 const reaperFunctionRule = cardRule('reaper_function', function* ({ g, p }: { g: Game; p: Piece }): Flow {

@@ -297,13 +297,16 @@ export function cardChoices(v: View, actions: Action[]) {
   if (items.every(item => item.a.deckPosition !== undefined))
     items.sort((a, b) => a.a.deckPosition! - b.a.deckPosition!)
   const hand = items.every(item => v[v.side].hand.includes(item.face))
-  const alternatives = actions.filter(a => !isCardPick(a))
+  // The target chooser answers one question. Paid plays stay on the
+  // board, which must remain accessible even for faceup hosted targets.
+  const early = items.some(item => item.a.earlyAnswer)
+  const alternatives = actions.filter(a => !isCardPick(a) && (!early || a.earlyAnswer))
   const offBoard = items.some(item => !item.onBoard)
   // Required hand choices open on the tiles. View board can still
   // edit and commit a hand draft without reopening the sheet each tap.
-  const automatic = offBoard || (hand && !alternatives.length)
+  const automatic = !early && (offBoard || (hand && !alternatives.length))
   const access = items.some(({ a }) => a.pickPurpose === 'access')
-  const visible = !offBoard && !access && !v.pickGroup && !v.pickSteps && !v.pickProgress &&
+  const visible = (!offBoard || early) && !access && !v.pickGroup && !v.pickSteps && !v.pickProgress &&
     items.every(item => !!item.face.id)
   // An automatic picker always reopens from the prompt, even with one
   // card left. Its opener must never turn into a one-tap payment.

@@ -3,7 +3,7 @@ import { titleMessage } from '../cards/names.ts'
 import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
 import { abilityMessage, corpShortcut, isMovementDecision, isCardPick } from './board.ts'
-import { isTrashPick } from './choiceLabels.ts'
+import { isTrashPick, pickVerbMessage, priorityCardLabel } from './choiceLabels.ts'
 import { installIntent, pickIntent } from './installIntent.ts'
 import { breakPrice, cardActionMessage, fullBreakPrice, priceLabel } from './presentation.ts'
 
@@ -41,9 +41,10 @@ function describe(noteMessage: Message) {
 
 // An install can appear once per legal server. It's still one way to use
 // this card. Never merge separate abilities, even if their verbs coincide.
-function menuIntent(plays: readonly Action[], scored?: boolean): Intent {
+function menuIntent(plays: readonly Action[], scored?: boolean, priority?: View): Intent {
   const choices = plays.filter(a => !(a.kind === 'play' && a.server)).map(a => {
-    const message = actionMessage(a)
+    const message = priority ? priorityCardLabel(priority, a) : actionMessage(a)
+    if (priority && a.earlyAnswer) return { verb: pickVerbMessage(priority, a) ?? msg('Select'), message }
     switch (a.kind) {
       case 'advance': return { verb: msg('Advance'), rank: 1, message }
       case 'score': return { verb: msg('Score'), rank: 0, message: msg('Score') }
@@ -90,13 +91,17 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   // A lesson can hide alternatives. Preserve the ordinary path to its move.
   const normal = taught ? v.actions.filter(a => a.card === f.uid && !a.secondary) : plays
   const only = normal.length === 1 ? plays[0] : undefined
+  if (!only && normal.some(a => a.earlyAnswer && isCardPick(a))) return menuIntent(plays, scored, v)
   if (only && isCardPick(only)) {
     const { install, move, dialog } = pickIntent(v, only, ctx.editInstall)
     const badgeMessage = move ?? msg('Select')
     const prompt = v.promptMessage ?? (v.prompt ? msg('@legacy', v.prompt) : actionMessage(only))
     const note = install ? { note: install.hint, noteMessage: install.hintMessage }
       : describe(joinMessages([dialog ? msg('Review replacement') : badgeMessage, prompt]))
-    return { action: only, badge: english(badgeMessage), badgeMessage, dialog, ...note, trash: isTrashPick(v, only) }
+    // Keep an expiring boost on Inspect even when the tile picks a target.
+    const alternatives = only.earlyAnswer && v.actions.some(a => a.card === f.uid && a.secondary)
+    return { action: only, badge: english(badgeMessage), badgeMessage, dialog, ...note,
+      ...(alternatives && { alternatives }), trash: isTrashPick(v, only) }
   }
 
   function shortcut(a: Action, badgeMessage: Message, note: Message, options: Partial<Intent> = {}): Intent {
