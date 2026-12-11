@@ -3,6 +3,7 @@ import type { Snapshot } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { Review } from './table/Review.tsx'
 import { boardEvents } from '../logEvents.ts'
+import { mediaUrl } from '../mediaUrl.ts'
 import { alertLimiter, incomingChat, type MultiplayerAlert } from './audio/alerts.ts'
 import { createEffects, type Cue } from './audio/effects.ts'
 import type { MatchSound } from './audio/match.ts'
@@ -77,7 +78,9 @@ function createEngine(ctx: AudioContext) {
     mix.levels(live ? scoreLevel : 0, alerts ? fxLevel : 0)
     if (live && scoreLevel) {
       if (sleeping) void wake()?.catch(() => {})
-      else if (timer === undefined) tick()
+      // Creating the score's instruments is expensive. Give pending input
+      // a turn between opening the effects bus and starting the music.
+      else if (timer === undefined) timer = window.setTimeout(tick, 0)
     } else if (timer !== undefined) {
       clearTimeout(timer)
       timer = undefined
@@ -115,6 +118,26 @@ function activate() {
 function visibility() {
   engine?.sync()
   if (!document.hidden && engine) activate()
+}
+
+// Chromium can block in the first AudioContext constructor. Loading a tiny
+// silent clip primes its audio service asynchronously, without playing
+// anything. Browsers can ignore preload, so bound the wait and release it.
+function prepareOutput() {
+  return new Promise<void>(resolve => {
+    const clip = new Audio()
+    const timeout = setTimeout(done, 1000)
+    function done() {
+      clearTimeout(timeout)
+      clip.oncanplay = clip.onerror = null
+      clip.removeAttribute('src')
+      clip.load()
+      resolve()
+    }
+    clip.oncanplay = clip.onerror = done
+    clip.preload = 'auto'
+    clip.src = mediaUrl('/voice/silence.mp3')
+  }).catch(() => {})
 }
 export function cue(key: Cue, count?: number, delay?: number) {
   if (fxLevel && !document.hidden) engine?.play(key, count, delay)
@@ -172,12 +195,15 @@ export function useAudioSettings(page: string, snap?: Snapshot) {
   const [effects, setEffects] = useStored('effects', 0.55)
   const [buttons, setButtons] = useStored('buttonSounds', true)
   const [alerts, setAlerts] = useStored('backgroundAlerts', true)
+  const prepared = useRef<Promise<void> | undefined>(undefined)
   useLayoutEffect(() => { scene = currentScene }, [currentScene])
   useLayoutEffect(() => {
     clicks = buttons
     backgroundAlerts = alerts
     scoreLevel = muted ? 0 : music
     fxLevel = muted ? 0 : effects
+    if (!engine && window.AudioContext && !document.hidden && (scoreLevel || fxLevel))
+      prepared.current ??= prepareOutput()
     engine?.sync()
     changes.dispatchEvent(new Event('change'))
   }, [muted, music, effects, buttons, alerts])
@@ -185,27 +211,35 @@ export function useAudioSettings(page: string, snap?: Snapshot) {
     const controls = new AbortController()
     const { signal } = controls
     let opening = false
+    let selectedAt = -Infinity
+    async function openAfterPaint() {
+      opening = true
+      await Promise.all([
+        prepared.current ??= prepareOutput(),
+        new Promise<void>(resolve => requestAnimationFrame(() => setTimeout(resolve, 0))),
+      ])
+      opening = false
+      if (signal.aborted || engine || !navigator.userActivation.isActive) return
+      activate()
+      // Keep at most the latest button sound. A slow device must not play
+      // a sequence of stale taps after the player has moved on.
+      if (clicks && performance.now() - selectedAt < 250) cue('select')
+    }
     function gesture(e: Event) {
+      if (document.hidden || !(scoreLevel || fxLevel) || !window.AudioContext) return
       const button = e.target instanceof Element && e.target.closest('button:enabled')
       const select = e.type === 'click' && button && clicks
-      // Opening the audio device can block the first Home navigation. Where
-      // transient activation is available, let the destination paint first.
-      // Keep direct table gestures and explicit audio unlocks synchronous.
+      if (select) selectedAt = e.timeStamp
+      // A second gesture can arrive on the destination while output setup
+      // is pending. Share that work instead of opening synchronously.
+      if (opening && !engine) return
+      // Direct table gestures and explicit audio unlocks stay synchronous.
       if (!engine && button && navigator.userActivation?.isActive &&
-          e.composedPath().some(el => el instanceof Element && el.matches('main.home'))) {
-        if (e.type !== 'click' && !(e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ')) return
-        if (!opening) {
-          opening = true
-          requestAnimationFrame(() => setTimeout(() => {
-            opening = false
-            if (signal.aborted || !navigator.userActivation.isActive) return
-            activate()
-            if (select && clicks) cue('select')
-          }, 0))
-        }
+          e.composedPath().some(el => el instanceof Element && el.matches('main.home, .homePage > nav'))) {
+        if (e.type === 'click' || (e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' '))
+          void openAfterPaint()
         return
       }
-      if (opening && e.type === 'keyup') return
       activate()
       if (select) cue('select')
     }

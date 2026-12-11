@@ -56,6 +56,7 @@
 !game/public/credit.ttf
 !game/public/barlow*-OFL.txt
 !game/public/voice/r1-????????.mp3
+!game/public/voice/silence.mp3
 !library/art/objects/*/*.jpg
 !library/art/objects/*/*.png
 !library/art/objects/*/*.webp

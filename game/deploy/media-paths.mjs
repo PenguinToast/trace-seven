@@ -18,7 +18,7 @@ export function mediaPaths() {
     '/barlow-OFL.txt', '/barlowcondensed-OFL.txt',
     ...scenePaths(),
     ...Object.values(translatedArt).flatMap(prints => Object.values(prints)),
-    ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
+    '/voice/silence.mp3', ...[...script.keys()].map(key => '/voice/' + key + '.mp3'),
     ...systemArtPaths,
     ...styleArtPaths,
   ])

@@ -31,6 +31,35 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Campaign, Heist and the second Home tap · December 10, 2026
+
+Local Chromium at 4× CPU slowdown, with animated art and silent output. These are medians against `130df1ab`. Campaign used five pairs of fresh desktop browsers at 1440×900, changing only the heading. The audio comparison used eight fresh phone browsers per build at 390×844, with the normal touch default of music off. Two taps selected Skirmish and Heist about 100 ms apart.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Begin campaign, click to paint | 184 ms | 128 ms |
+| Layout during Campaign entry | 86 ms | 12 ms |
+| First audio context construction | 178 ms | 3 ms |
+| Second tap, click timestamp to first listener | 212 ms | 24 ms |
+| Second tap, click to paint | 260 ms | 60 ms |
+
+In the English chapter heading, Chromium loaded PingFang SC for one ideographic space before requesting either the scene or the narration. Barlow Condensed now supplies the whole heading, with the gap set in CSS. The Korean gap widened by about 4 px. All other sampled gaps changed by less than 0.4 px.
+
+**Plan a heist** opens the planner after the mode selection. The original 520 ms tap had no trace. Eight phone repeats on the old build took 120–168 ms, median 136 ms. Six during the full test suite took 120–176 ms, median 156 ms. Median input delay rose from 22 to 43 ms, while processing took 90 and 86 ms respectively. The traces show about 39 ms of style and layout while replacing Home and measuring the logo. Deferring the artwork didn't consistently help. The outlier remains unexplained and the planner is unchanged.
+
+With sound enabled, the visible page preloads a 168-byte silent MP3 without playing it. The first Home button lets the browser paint and waits up to one second for the preload before opening Web Audio. Further taps still navigate. Only the most recent button sound is eligible to play, for 250 ms. A browser can skip the preload or require another gesture. Direct table input and explicit sound unlocks still open synchronously. With music on, the first score update runs in a separate task and builds the keyboard waves on their first note.
+
+On desktop, even after preloading, opening effects and music together occupied the main thread for 51–53 ms in three runs. With separate tasks, the second click reached the listener before music setup in all five fresh desktop runs. In a separate five-round rapid benchmark of the final build, median second-click input delay was 27 ms on the phone and 15 ms on desktop. Median click to paint was 72 and 104 ms respectively. The desktop session in each round shared a browser with the phone.
+
+To collect Chrome performance traces for Campaign and Heist or measure rapid clicks, run either command from `game/` with the Playwright paths above. The tour reports input delay, processing time and approximate presentation delay from Chromium's rounded Event Timing entries. The rapid run submits both inputs without waiting for the browser to handle the first.
+
+```sh
+NAV_TRACE_DIR=/tmp/trace7-menu ./with-bun ./postgres run node --experimental-strip-types bench/navigation.mjs
+NAV_RAPID=1 ./with-bun ./postgres run node --experimental-strip-types bench/navigation.mjs
+```
+
+Across all 68 emulated Chromium and WebKit configurations, checks covered guest and signed-in navigation, focus, Continue, Previous, journal, rotation, Back and Forward, direct entry and reload. All 12 localized opening headings were sampled. Audio checks covered voice progress, settings, button cues, multiplayer unlock and rapid actions while preload was held, including muting on the destination. Eight configurations also exercised failed and timed-out preloads, rejected resume, expired activation and missing browser APIs. WebKit could skip the first button sound while resuming. Physical devices, audible output and production latency were not tested.
+
 ## Menu navigation · December 10, 2026
 
 Compared the built game with `bd2c0de0` on localhost in Chromium at 4× CPU slowdown. Each row gives the median of five real taps or clicks, from pointer down through the next animation frame and a timer. This estimates when the browser could paint the destination. It excludes later work and server replies.

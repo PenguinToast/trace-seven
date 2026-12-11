@@ -30,8 +30,8 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
   }
   const bass = wave(1, 0.39, 0.19, 0.06)
   const string = wave(1, 0.38, 0.24, 0.13, 0.1, 0.08, 0.03, 0.06, 0.02)
-  const felt = wave(1, 0.16, -0.07, 0.022)
-  const tine = wave(0, 0.68, 0.05, 0.52, 0, 0, 0.33, 0, -0.2, 0, 0.09)
+  // The opening chord has no keys. Build their wavetables on the first note.
+  let felt: PeriodicWave | undefined, tine: PeriodicWave | undefined
   const pluck = wave(1, -0.44, 0.22, -0.27, 0.19, -0.16, 0.11, -0.12, 0.1, -0.08)
 
   const noise = ctx.createBuffer(1, Math.ceil(ctx.sampleRate * 0.27), ctx.sampleRate)
@@ -86,6 +86,8 @@ export function instruments(ctx: BaseAudioContext, out: AudioNode, eighth: numbe
       }
     },
     key(at: number, pitch: number, level: number) {
+      felt ??= wave(1, 0.16, -0.07, 0.022)
+      tine ??= wave(0, 0.68, 0.05, 0.52, 0, 0, 0.33, 0, -0.2, 0, 0.09)
       start(tone(felt, pitch), melody, at, 0.084 * level, 0.027, 0.29, 4.3)
       start(tone(tine, pitch + 0.055), melody, at, 0.031 * level, 0.008, 0, 1.7)
     },

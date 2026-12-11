@@ -97,7 +97,7 @@ export function Campaign({
           {t(scene.time)} · <span>{t(scene.location)}</span>
         </small>
         <h2>
-          {two(number)}　{t(chapter.title)}
+          <span className="chapterNumber">{two(number)}</span> {t(chapter.title)}
         </h2>
         <div className="chapter-nav">
           {scene.reading && <span>{t('Playing {name}', { name: pointOfView(chapter, t) })}</span>}
