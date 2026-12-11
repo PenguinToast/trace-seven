@@ -1,4 +1,5 @@
 import { publicQuestion } from '../../publicQuestion.ts'
+import { clickAmount, describe, payCredits } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
@@ -63,8 +64,14 @@ export const upgradeCards: Record<string, Definition> = {
 function manegarmCosts(g: Game, allModes = false) {
   return [
     { value: 'end', ...labeled(msg('End the run')) },
-    ...(allModes || g.runner.clicks >= tollClicks ? [{ value: 'click', ...labeled(msg('Spend 2 clicks')), clickCost: tollClicks }] : []),
-    ...(allModes || g.money('runner') >= toll ? [{ value: 'pay', ...labeled(msg('Pay {0} credits', toll)), creditCost: toll }] : []),
+    ...(allModes || g.runner.clicks >= tollClicks ? [{
+      value: 'click', clickCost: tollClicks,
+      ...describe('Spend 2 clicks', { effect: msg('Spend {0}', clickAmount(tollClicks)) }),
+    }] : []),
+    ...(allModes || g.money('runner') >= toll ? [{
+      value: 'pay', creditCost: toll,
+      ...payCredits(toll, msg('Pay {0} credits', toll)),
+    }] : []),
   ]
 }
 

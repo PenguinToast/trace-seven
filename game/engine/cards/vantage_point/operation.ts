@@ -1,4 +1,5 @@
 import { choiceLabels } from '../modeLabels.ts'
+import { describe, gainCredits } from '../../actionTerms.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -74,18 +75,22 @@ export const operationCards: Record<string, Definition> = {
   },
 }
 
+const caveatRewards = [
+  { value: 'lose-click', credits: 6, change: -1, detail: msg('Runner gets 1 fewer click next turn.') },
+  { value: 'gain-click', credits: 10, change: 1, detail: msg('Runner gets 1 extra click next turn.') },
+] as const
 const caveatReward = ask({ card: 'caveat_emptor', choose: 'credits-and-runner-clicks' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('Adjust the Runner’s next turn'),
-    [
-      { value: 'lose-click', ...labeled(choiceLabels.caveat_emptor['lose-click']) },
-      { value: 'gain-click', ...labeled(choiceLabels.caveat_emptor['gain-click']) },
-    ],
+    caveatRewards.map(({ value, credits, detail }) => ({
+      value, ...describe(choiceLabels.caveat_emptor[value], { ...gainCredits(credits), detail }),
+    })),
     p,
   ),
-  function* ({ g, p }, more): Flow {
-    return yield* caveatEmptorRule.resolve({ g, p, change: more ? 1 : -1 }, g.gainFrom(p, more ? 10 : 6))
+  function* ({ g, p }, index): Flow {
+    const { change, credits } = caveatRewards[index]
+    return yield* caveatEmptorRule.resolve({ g, p, change }, g.gainFrom(p, credits))
   })
 
 type Realloc = { g: Game; p: Piece; remaining: Piece[] }
@@ -158,7 +163,10 @@ const scapegoatMode = ask({ card: 'scapegoat', choose: 'remove-bad-publicity-or-
     msg('Choose what the Corp gets to do'),
     [
       { value: 'publicity', ...labeled(msg('Remove {0} bad publicity', Math.min(g.corp.badPub, 2))) },
-      { value: 'shuffle', ...labeled(msg(g.rig.length ? 'Corp picks 1 installed card to shuffle into your stack' : 'Shuffle into stack · nothing installed')) },
+      { value: 'shuffle', ...describe(g.rig.length ? 'Corp picks 1 installed card to shuffle into your stack' : 'Shuffle into stack · nothing installed', {
+        effect: msg('Shuffle 1 installed card into your stack'),
+        detail: msg(g.rig.length ? 'Corp chooses' : 'No eligible installed card'),
+      }) },
     ],
     p,
   ),

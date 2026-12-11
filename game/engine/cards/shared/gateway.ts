@@ -1,6 +1,7 @@
+import { payCredits } from '../../actionTerms.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask } from '../../effects.ts'
-import { creditMessage, labeled, msg, type Message } from '../../messages.ts'
+import { labeled, msg, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
 import { risk } from '../../encounterData.ts'
 export { central } from '../../state.ts'
@@ -90,7 +91,7 @@ const avoidTagChoice = ask({ choose: 'pay-to-avoid-tag' },
     msg('Avoid {0} tag?', 1),
     [
       { value: 'take-tag', ...labeled(msg('Take 1 tag')), subEffect: { tag: true } },
-      { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(cost))), creditCost: cost },
+      { value: 'pay', ...payCredits(cost), creditCost: cost },
     ],
     p,
     'mode',

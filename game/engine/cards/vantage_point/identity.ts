@@ -1,7 +1,8 @@
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
+import { cardName, joinMessages, msg } from '../../messages.ts'
+import { describe } from '../../actionTerms.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { C, R, central, first, identityAbility, look, type } from '../shared/characters.ts'
@@ -24,11 +25,11 @@ const chooseCampus = publicQuestion({ card: 'melies_u_only_the_brightest', choos
   offer: ({ g, p }) => g.choose(
     C,
     msg('Secretly choose a campus'),
-    p.card.faces.map((f, i) => ({
-      value: i,
-      mode: central[i],
-      ...labeled(joinMessages([cardName({ id: p.id, title: f.title, face: i + 1 }), msg(['HQ', 'R&D', 'Archives'][i])])),
-    })),
+    p.card.faces.map((f, i) => {
+      const effect = cardName({ id: p.id, title: f.title, face: i + 1 })
+      const detail = msg(['HQ', 'R&D', 'Archives'][i])
+      return { value: i, mode: central[i], ...describe(joinMessages([effect, detail]), { effect, detail }) }
+    }),
     p,
   ),
   resolve: function* ({ p }, campus): Flow { p.marks.secret = campus + 1 },

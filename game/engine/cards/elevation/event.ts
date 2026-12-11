@@ -2,6 +2,7 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
+import { describe } from '../../actionTerms.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { preventRunEnd } from '../../pieces.ts'
@@ -132,7 +133,8 @@ const lieLowResolveModeChoice = ask({ card: 'lie_low', choose: 'draw-or-remove-t
     msg('Choose one effect'),
     [
       { value: 'draw', ...labeled(msg('Draw 4 cards')) },
-      { value: 'remove-tags', ...labeled(msg(g.runner.tags ? 'Remove up to 2 tags' : 'Remove tags · no tags')) },
+      { value: 'remove-tags', ...(g.runner.tags ? labeled(msg('Remove up to 2 tags')) :
+        describe('Remove tags · no tags', { effect: msg('Remove up to 2 tags'), detail: msg('No tags') })) },
     ],
     p, 'mode',
   ),

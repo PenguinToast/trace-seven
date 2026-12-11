@@ -1,7 +1,8 @@
 import { publicQuestion } from '../../publicQuestion.ts'
+import { describe } from '../../actionTerms.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, msg, named } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { choosePrints, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -10,6 +11,7 @@ import * as corpTiming from '../shared/corpTiming.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 
 const poolCapacity = 2
+const dragoCost = 2
 
 const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p) {
   return yield* veraRevealHandConfirm({ g, p })
@@ -103,14 +105,16 @@ export const assetCards: Record<string, Definition> = {
 
     advanceable: true,
     abilities: ability(
-      'Spend 2 advancements · tag the Runner',
+      describe('Spend 2 advancements · tag the Runner', {
+        effect: msg('Give 1 tag'), cue: 'tag', cost: msg('Spend {0} advancement counters', dragoCost),
+      }),
       msg('Tag'),
       0,
       function* (g, p) {
-        plus(p, 'advancement', -2)
+        plus(p, 'advancement', -dragoCost)
         yield* g.tag(1)
       },
-      (g, p) => own(g) && adv(p) >= 2,
+      (g, p) => own(g) && adv(p) >= dragoCost,
     ),
   },
   ubiquitous_vig: {
@@ -191,13 +195,18 @@ const moonPoolRule = cardRule('moon_pool', function* ({ g, p }: CardContext): Fl
     return yield* moonPoolReveal({ g, p })
   }, { owns: child => child.choice === 'trash-from-hand' || child.trash })
 
+const nightmarePoints = -1
 const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'negative-point-or-core-damage' },
   ({ g, p }: CardContext) => g.choose(
     R,
     cardName(p),
     [
-      { value: 'score', ...labeled(choiceLabels.nightmare_archive.score) },
-      { value: 'damage', ...labeled(choiceLabels.nightmare_archive.damage), subEffect: { core: true, damage: 1 } },
+      { value: 'score', ...describe(choiceLabels.nightmare_archive.score, {
+        effect: msg('Add to your score area'), detail: named('{n} agenda point', { n: nightmarePoints }),
+      }) },
+      { value: 'damage', ...describe(choiceLabels.nightmare_archive.damage, {
+        effect: choiceLabels.nightmare_archive.damage, detail: msg('Remove from game'),
+      }), subEffect: { core: true, damage: 1 } },
     ],
     p,
     'mode',
@@ -207,7 +216,7 @@ const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'n
       g.removeFromGame(p)
       yield* g.damage(1, 'core', p)
     } else {
-      g.addToScore(p, R, -1)
+      g.addToScore(p, R, nightmarePoints)
     }
   })
 

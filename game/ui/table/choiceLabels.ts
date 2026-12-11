@@ -5,6 +5,7 @@ import { rigCopies } from '../../decisionLabels.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { titleMessage } from '../cards/names.ts'
 import { cardStats } from '../cards/cardStats.ts'
+import { actionCaption } from './actionCaptions.ts'
 import { extraPile, extraPiles } from './piles.ts'
 
 export { rigCopies }
@@ -67,14 +68,6 @@ export function pickVerb(v: View, a: Action) {
   return verb && english(verb)
 }
 
-// A joined action can have several appended costs. Keep other joins (a
-// destination, sum, or list of names) and all translated templates intact.
-export function captionParts(message: Message): Message[] {
-  return message.key === '@join' && message.args?.separator === ' · '
-    ? Object.values(message.args).flatMap(part => typeof part === 'object' ? captionParts(part) : [])
-    : [message]
-}
-
 // On a card with competing plays the target's title alone doesn't say
 // which effect it answers. Use the same labels in the preview and menu.
 export function priorityCardOption(v: View, a: Action) {
@@ -83,11 +76,12 @@ export function priorityCardOption(v: View, a: Action) {
       : a.pickVerb ? a.pickVerbMessage ?? msg(a.pickVerb) : pickVerbMessage(v, a) ?? msg('Choose this card')
     return { verb, detail: msg('For {0}', titleMessage(v.focus)), gain: a.pickGain == null ? undefined : msg('+{0}₡', a.pickGain) }
   }
-  const play = a.labelMessage ?? msg('@legacy', a.label)
-  const parts = captionParts(play)
-  return parts.length > 1
-    ? { verb: parts[0], detail: joinMessages(parts.slice(1)) }
-    : { verb: play }
+  const caption = actionCaption(a, v)
+  if (!caption) return { verb: a.labelMessage ?? msg('@legacy', a.label) }
+  // Make removal explicit when the same card is also a target.
+  const { verb, cost, detail } = caption
+  if (a.terms?.cue === 'remove' && cost) return { verb: cost, detail: detail ? joinMessages([verb, detail]) : verb }
+  return { verb, detail: cost && detail ? joinMessages([cost, detail]) : cost ?? detail }
 }
 
 export function priorityCardLabel(v: View, a: Action) {

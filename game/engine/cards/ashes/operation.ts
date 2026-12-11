@@ -1,4 +1,5 @@
 import { choiceLabels } from '../modeLabels.ts'
+import { clickAmount, describe } from '../../actionTerms.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import { joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -47,13 +48,14 @@ const fullyOperationalModes = defineModes('fully_operational', 'play', (g, p) =>
   },
 })
 
+const clearanceClicks = 1
 const redLevelClearanceModes = defineModes('red_level_clearance', 'play', (g, p) => ({
   'gain-2-credits': { during: child => child.event === 'agendaOpCredit', ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
   'draw-2-cards': { during: child => child.draw, ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
   'gain-1-click': {
-    ...labeled(msg('Gain 1 click')),
+    ...describe('Gain 1 click', { effect: msg('Gain {0}', clickAmount(clearanceClicks)) }),
     effect: function* (g) {
-      g.changeClicks('corp', 1, p)
+      g.changeClicks('corp', clearanceClicks, p)
     },
   },
   'install-a-non-agenda': {
@@ -202,7 +204,12 @@ const gameOverChooseTargetsChoice = ask({ card: 'game_over', choose: 'card-type-
     const groups = types.map(type => gameOverTargets(g, type))
     return g.choose(C,
       msg('Game Over · Trash which type? Icebreakers are safe. The Runner can pay 3₡ per card to save it.'),
-      types.map((type, i) => ({ value: type, mode: type, ...labeled(joinMessages([msg(type), msg('{0}', groups[i].length)])) })),
+      types.map((type, i) => {
+        const effect = msg(type), count = groups[i].length
+        return { value: type, mode: type, ...describe(joinMessages([effect, msg('{0}', count)]), {
+          effect, detail: msg(count === 1 ? '{0} card' : '{0} cards', count),
+        }) }
+      }),
     )
   },
   function* ({ g, p }, index): Flow {

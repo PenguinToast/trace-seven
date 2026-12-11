@@ -30,6 +30,7 @@ const heliamphora = { trashHQ: 2 }
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= bypassIce.powerLimit
 const audrey = { kind: 'break', amount: 2, counter: 'virus', gripPump: 3 } as const
+const spikeBoost = { strength: 9, cost: 2 }
 const cupellationAccess = { cards: 2, cost: 1 }
 const powerIncome = { initial: 2, gain: 2 }
 
@@ -325,17 +326,20 @@ export const programCards: Record<string, Definition> = {
       (phase === 'encounter-ice' || phase === 'outside-pump') &&
       g.run &&
       !usedThisRun(g, p) &&
-      g.money(side, 'ability', p) >= 2 &&
+      g.money(side, 'ability', p) >= spikeBoost.cost &&
       threat(g) >= 4
         ? [
             {
               kind: 'ability',
               card: p.uid,
               ...labeled(msg('Pay 2 credits for +9 strength')),
+              ...(phase === 'outside-pump' && { terms: {
+                effect: msg('+{0} strength', spikeBoost.strength), cost: msg('{0}₡', spikeBoost.cost),
+              } }),
               dynamic: 'pump',
-              creditCost: 2,
+              creditCost: spikeBoost.cost,
               exec: function* () {
-                return yield* pressureSpikeRule.resolve({ g, p }, g.fund(side, 2, { purpose: 'ability', target: p }))
+                return yield* pressureSpikeRule.resolve({ g, p }, g.fund(side, spikeBoost.cost, { purpose: 'ability', target: p }))
               },
             },
           ]
@@ -492,9 +496,9 @@ const museInstallChoice = ask({ card: 'muse', choose: 'search-zone' },
 
 const pressureSpikeRule = cardRule('pressure_spike', function* ({ g, p }: CardContext): Flow {
     g.run!.flags[p.uid] = 1
-    g.boost(p, 9)
-  }, { owns: child => child.pays('runner', child.source, 2, 'ability'),
-    allows: (child, state) => child.pays(state.p.owner, state.p, 2, 'ability') })
+    g.boost(p, spikeBoost.strength)
+  }, { owns: child => child.pays('runner', child.source, spikeBoost.cost, 'ability'),
+    allows: (child, state) => child.pays(state.p.owner, state.p, spikeBoost.cost, 'ability') })
 
 const audreyV2Rule = cardRule('audrey_v2', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   g.boost(p, audrey.gripPump)

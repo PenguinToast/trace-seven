@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { labeled, msg } from '../../engine/messages.ts'
 import { board, cardMenu } from '../../ui/table/board.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
@@ -24,6 +25,15 @@ test('A hosted install totals a single quoted price but leaves a choice of price
     assert.equal(option.cost, several ? '1₡ + install cost' : 'Pay 4₡ total')
     assert.ok(spoken.includes(option.cost))
     if (!several) assert.match(spoken, /Cleaver.*1₡.*3₡/)
+    // A translated or rewritten command cannot change its quote. Conversely,
+    // a caption alone must never cause the UI to calculate a price.
+    const labels = commandLabels(v, list, chosen)
+    assert.deepEqual(labels({ ...play, ...labeled(msg('Install')) }).option, option)
+    assert.equal(labels({ ...play, terms: undefined }).option?.cost, undefined)
+    assert.ok(!g.project('corp').actions.some(a => a.card === cafe.uid))
+    play.terms!.cost = msg('Install')
+    const fresh = g.project('runner').actions.find(a => a.key === play.key)!
+    assert.equal(labels(fresh).option?.cost, option.cost)
   }
 })
 

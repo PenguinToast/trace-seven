@@ -1,8 +1,9 @@
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
+import { cardName, labeled, msg } from '../../messages.ts'
+import { describe } from '../../actionTerms.ts'
 import { selectCards } from '../shared/selection.ts'
-import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
+import { hostedInstallChoices, hostedInstallOffer } from '../../installPlan.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -104,7 +105,10 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'host',
         click(
-          'Spend 1 click to host programs from your grip',
+          describe('Spend 1 click to host programs from your grip', {
+            effect: msg('Host programs faceup'), cue: 'host',
+            detail: msg('Choose any number from your grip. They stay uninstalled.'),
+          }),
           msg('Host'),
           function* (g, p) {
             return yield* hostOnMadani(g, p, [])
@@ -115,7 +119,7 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'install',
         paid(
-          (g, p) => joinMessages([hostedInstallLabel(g, p, 0), msg('once per turn')]),
+          (g, p) => hostedInstallOffer(g, p, 0, { oncePerTurn: true }),
           function* (g, p) {
             p.marks.used = g.serial
             return yield* madaniInstallTarget({ g, p })

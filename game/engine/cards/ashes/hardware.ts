@@ -2,6 +2,7 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
+import { describe } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards } from '../shared/selection.ts'
 import { runChoice } from '../../persistentChoices.ts'
@@ -63,7 +64,7 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'jack-out',
         paid(
-          'Trash to jack out',
+          describe('Trash to jack out', { effect: msg('Jack out'), cue: 'return', cost: msg('Trash this card') }),
           function* (g, p) {
             return yield* flipSwitchRule.resolve({ ability: 'jack-out', g }, g.trash(p))
           },
@@ -73,7 +74,7 @@ export const hardwareCards: Record<string, Definition> = {
       abilityMode(
         'remove-tag',
         paid(
-          'Trash to remove a tag',
+          describe('Trash to remove a tag', { effect: msg('Remove 1 tag'), cue: 'tag', cost: msg('Trash this card') }),
           function* (g, p) {
             return yield* flipSwitchRule.resolve({ ability: 'remove-tag', g, p }, g.trash(p))
           },

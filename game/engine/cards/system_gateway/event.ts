@@ -1,3 +1,4 @@
+import { describe, gainCredits } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { duringRun, orderAs } from '../../api.ts'
@@ -9,6 +10,7 @@ const overclock = { funding: 5 }
 
 const commission = { credits: 5, loseClick: true }
 const vrcation = { draw: 4, loseClick: true }
+const wildcatCredits = 6
 const wildcatDraw = 4
 
 export const eventCards: Record<string, Definition> = {
@@ -67,7 +69,7 @@ const wildcatReward = ask({ card: 'wildcat_strike', choose: 'credits-or-cards-fo
     'corp',
     msg('Choose what the Runner receives'),
     [
-      { value: 'gain', ...labeled(msg('Gain 6 credits')) },
+      { value: 'gain', ...describe('Gain 6 credits', gainCredits(wildcatCredits)) },
       { value: 'draw', ...labeled(msg('Draw 4 cards')) },
     ],
     p,
@@ -76,7 +78,7 @@ const wildcatReward = ask({ card: 'wildcat_strike', choose: 'credits-or-cards-fo
   function* ({ g, p }, answer): Flow {
     if (answer)
       yield* g.draw('runner', wildcatDraw)
-    else yield* gain(6)(g, p)
+    else yield* gain(wildcatCredits)(g, p)
   })
 
 const mutualFavorBreaker = ask({ card: 'mutual_favor', choose: 'icebreaker-from-stack' },

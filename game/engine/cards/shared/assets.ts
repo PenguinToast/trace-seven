@@ -1,7 +1,8 @@
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
+import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 import type { CardContext } from '../../api.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
-import { cardName, creditMessage, english, labeled, msg, type Message } from '../../messages.ts'
+import { cardName, creditMessage, english, msg, type Message } from '../../messages.ts'
 import { registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { addCounters } from './counters.ts'
 
@@ -51,7 +52,7 @@ export const runnerTrash = (fx: Effect): Effect =>
 
 export const ability =
   (
-    label: string | Message,
+    label: OfferLabel,
     badge: Message,
     n: number,
     fx: Effect,
@@ -62,7 +63,7 @@ export const ability =
       ? [
           {
             kind: 'ability',
-            ...labeled(typeof label === 'string' ? msg(label) : label),
+            ...abilityOffer(label, n),
             pickVerb: english(badge), pickVerbMessage: badge,
             exec: function* () {
               g.spendClicks('corp', n, p)

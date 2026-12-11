@@ -11,7 +11,7 @@ import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
 import type { Heist } from '../heist/model.ts'
-import { HeistRules } from '../heist/rules.ts'
+import { auditBadPub, HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
 import { currentTimingVersion, parseStop, precedesIce, priorityPhase, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
@@ -323,7 +323,7 @@ export class Match implements Game {
     if (spec && 'mission' in spec && spec.mission) this.mission = new Mission(spec.mission)
     if (spec?.heist) {
       this.heist = new HeistRules(spec.heist, spec.setup.heistIntel)
-      if (spec.heist.job === 'hq' && spec.heist.payload === 'publish') this.corp.badPub = 1
+      if (spec.heist.job === 'hq' && spec.heist.payload === 'publish') this.corp.badPub = auditBadPub
     }
     const setup = spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n)))
     this.program = this.match(setup, puzzle)
@@ -748,6 +748,7 @@ export class Match implements Game {
         // (payment accounts, hidden copies) always stay in [choiceValue].
         const option: Option = { kind: 'choice', label, labelMessage, [choiceValue]: value }
         if (choice.message) option.message = choice.message
+        if (choice.terms) option.terms = choice.terms
         if (publicPurpose) option.pickPurpose = publicPurpose
         if (mode !== undefined || publicPurpose) option.mode = mode ?? value
         if (creditCost !== undefined) option.creditCost = creditCost

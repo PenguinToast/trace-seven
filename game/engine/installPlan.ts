@@ -1,4 +1,5 @@
 import { InvalidInstall } from './errors.ts'
+import { describe } from './actionTerms.ts'
 import { offer, type Offer } from './effects.ts'
 import { appendLabel, cardName, joinMessages, msg, serverName, type Message } from './messages.ts'
 import type { Side } from '../types.ts'
@@ -138,16 +139,37 @@ export function hostedInstallChoices(g: Game, host: Piece, discount: number, act
 
 // A single eligible card can install without opening the picker. Give
 // the player its name and the quoted cost before they use the host.
-export function hostedInstallLabel(g: Game, host: Piece, discount: number, activation = 0) {
+export function hostedInstallOffer(g: Game, host: Piece, discount: number,
+  { activation = 0, oncePerTurn = false }: { activation?: number; oncePerTurn?: boolean },
+) {
   const choices = hostedInstallChoices(g, host, discount, activation)
-  const price = (cost: Message) => activation ? msg('{0}₡ + {1}', activation, cost) : cost
-  if (!choices.length) return joinMessages([msg('Pay {0}₡', activation), msg('No card can be installed now')])
-  if (choices.length > 1) return joinMessages([msg('Install a hosted card'), price(msg('install cost'))])
-  const [card] = choices
-  const option = action('select', cardName(card), card)
-  quoteInstall(g, option, card, discount)
-  return joinMessages([msg('Install {0}', cardName(card)),
-    price(option.installCost === undefined ? msg('install cost') : msg('{0}₡', option.installCost))])
+  const label = (effect: Message, cost: Message) => {
+    const offer = joinMessages([effect, cost])
+    return oncePerTurn ? joinMessages([offer, msg('once per turn')]) : offer
+  }
+  if (!choices.length) {
+    const effect = msg('Pay {0}₡', activation)
+    const warning = msg('No card can be installed now')
+    return describe(label(effect, warning), {
+      effect, detail: oncePerTurn ? joinMessages([msg('Once per turn'), warning]) : warning,
+    })
+  }
+  const card = choices.length === 1 ? choices[0] : undefined
+  let price: number | undefined
+  if (card) {
+    const option = action('select', cardName(card), card)
+    quoteInstall(g, option, card, discount)
+    price = option.installCost
+  }
+  const effect = card ? msg('Install {0}', cardName(card)) : msg('Install a hosted card')
+  const install = price === undefined ? msg('install cost') : msg('{0}₡', price)
+  const cost = activation ? msg('{0}₡ + {1}', activation, install) : install
+  const detail = oncePerTurn ? [msg('Once per turn')] : []
+  if (activation && price !== undefined) detail.push(msg('{0}₡ to use the ability + {1}₡ to install.', activation, price))
+  return describe(label(effect, cost), {
+    effect, cue: 'install', cost: activation && price !== undefined ? msg('Pay {0}₡ total', activation + price) : cost,
+    ...(detail.length && { detail: joinMessages(detail) }),
+  })
 }
 
 function quoteServerInstall(g: Game, a: Option, p: Piece, server: string, fee: number, split = false) {

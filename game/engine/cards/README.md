@@ -22,6 +22,10 @@ The [game entry point](../../engine.ts) loads the packs through [registry.ts](..
 
 A player can move to another server at any decision. Register a choice and its answer together with [`ask`](../effects.ts). The offer builder may read the game and project legal options. It must be safe to call repeatedly. Only the answer may mutate the game. Return a final action with `return yield* action`.
 
+The board groups competing actions and single-effect questions automatically. Basic actions use the engine's price fields. For compound abilities or choices, return [`describe(label, { effect, cost, detail })`](../actionTerms.ts) from the offer builder. Use localized messages and the same quantities and conditions as payment and resolution. Shared ability builders include the clicks they spend. Show a fixed total only when the price is known. Keep anything the seat cannot see out of the offer.
+
+The full command label still serves other controls and recordings. Keep the choice value stable. A simple choice can use its existing localized label alone. Keep ordered instructions together if reversing the order changes the outcome. The menu never extracts costs or effects from wording or punctuation.
+
 When an ability can be interrupted and still has work of its own, give its print one `cardRule`. Describe what has actually happened in the game. For example, [Hansei Review](system_gateway/operation.ts) can stop when the Corp gains credits. After any reactions, the Corp must trash a card from HQ.
 
 ```ts

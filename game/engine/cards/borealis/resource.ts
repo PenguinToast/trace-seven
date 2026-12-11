@@ -1,6 +1,7 @@
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { describe, gainCredits } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -32,6 +33,8 @@ const bankharSite = (g: Game, p: Piece, site?: string) => p.marks['bankhar:' + s
 const bankharTarget = (g: Game, p: Piece) => g.servers.find(s => bankharSite(g, p, s.id) &&
   (!g.flags['encountered:' + s.id] || g.firstEncounters.some(t => t.server === s.id)))
 const lunchCredits = 3
+const chartRoomDraw = 2
+const trashCost = msg('Trash this card')
 const twinningAccess = 2
 
 const environmentalTestingRule = cardRule('environmental_testing', function* ({ g }: { g: Game }): Flow {
@@ -117,14 +120,16 @@ export const resourceCards: Record<string, Definition> = {
     abilities: both(
       abilityMode(
         'gain',
-        ability(msg('Trash to gain {0} credits', lunchCredits), function* (g, p) {
+        ability(describe(msg('Trash to gain {0} credits', lunchCredits), {
+          ...gainCredits(lunchCredits), cue: 'credits', cost: trashCost,
+        }), function* (g, p) {
           return yield* noFreeLunchRule.resolve({ ability: 'gain', g }, g.trash(p))
         }),
       ),
       abilityMode(
         'remove-tag',
         ability(
-          'Trash to remove 1 tag',
+          describe('Trash to remove 1 tag', { effect: msg('Remove 1 tag'), cue: 'tag', cost: trashCost }),
           function* (g, p) {
             return yield* noFreeLunchRule.resolve({ ability: 'remove-tag', g, p }, g.trash(p))
           },
@@ -169,14 +174,18 @@ export const resourceCards: Record<string, Definition> = {
     abilities: both(
       abilityMode(
         'draw',
-        ability('Trash to draw 2 cards', function* (g, p) {
+        ability(describe('Trash to draw 2 cards', {
+          effect: msg('Draw {0} cards', chartRoomDraw), cue: 'draw', cost: trashCost,
+        }), function* (g, p) {
           return yield* stoneshipChartRoomRule.resolve({ ability: 'draw', g }, g.trash(p))
         }),
       ),
       abilityMode(
         'charge',
         ability(
-          'Trash to charge an installed card',
+          describe('Trash to charge an installed card', {
+            effect: msg('Charge an installed card'), cue: 'charge', cost: trashCost,
+          }),
           function* (g, p) {
             return yield* stoneshipChartRoomRule.resolve({ ability: 'charge', g, p }, g.trash(p))
           },
@@ -311,7 +320,7 @@ const stoneshipChartRoomRule = cardRule('stoneship_chart_room', function* (state
   switch (state.ability) {
     case 'draw': {
       const { g } = state
-      yield* g.draw('runner', 2)
+      yield* g.draw('runner', chartRoomDraw)
       return
     }
     case 'charge': {

@@ -65,15 +65,25 @@ export function outsidePumps(g: Game, offer: 'all' | 'retained' | 'expiring') {
     const value = (v: number | Value) => (typeof v === 'number' ? v : v(g, p))
     const pump = value(b.pump)
     const fee = Math.max(0, value(b.pumpCost))
-    if (pump > 0 && fee <= g.money('runner', 'ability', p))
+    if (pump > 0 && fee <= g.money('runner', 'ability', p)) {
+      const effect = msg('+{0} strength', pump)
+      const cost = msg('{0}₡', fee)
       options.push({
         dynamic: 'pump',
         creditCost: fee,
-        ...action('ability', joinMessages([msg('+{0} strength', pump), msg('{0}₡', fee), suffix]), p,
+        ...action('ability', joinMessages([effect, cost, suffix]), p,
           () => boostStrength(g, p, fee, pump)),
+        terms: { effect, cost, detail: suffix },
       })
-    for (const a of def(p).abilities?.(g, p, 'runner', 'outside-pump') ?? [])
-      if (a.dynamic === 'pump') options.push({ id: p.id, card: p.uid, ...a, ...labeled(joinMessages([a.labelMessage, suffix])) })
+    }
+    for (const a of def(p).abilities?.(g, p, 'runner', 'outside-pump') ?? []) {
+      if (a.dynamic !== 'pump') continue
+      const terms = a.terms ?? { effect: a.labelMessage }
+      options.push({
+        id: p.id, card: p.uid, ...a, ...labeled(joinMessages([a.labelMessage, suffix])),
+        terms: { ...terms, detail: terms.detail ? joinMessages([terms.detail, suffix]) : suffix },
+      })
+    }
   }
   return options
 }

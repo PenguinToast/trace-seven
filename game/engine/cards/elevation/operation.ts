@@ -1,4 +1,5 @@
 import { choiceLabels } from '../modeLabels.ts'
+import { describe } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -172,13 +173,16 @@ const peerReviewRevealHandTarget = ask({ card: 'peer_review', choose: 'card-to-k
     return yield* peerReviewRule.resolve({ g }, g.gainFrom(p, 7))
   })
 
+const creditsPerTag = 5
 const biggerPictureResolveModeChoice = ask({ card: 'bigger_picture', choose: 'tag-or-take-credits' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('Add a tag or take credits from the Runner?'),
     [
       { value: 'tag', ...labeled(choiceLabels.bigger_picture.tag) },
-      { value: 'take', ...labeled(choiceLabels.bigger_picture.take) },
+      { value: 'take', ...describe(choiceLabels.bigger_picture.take, {
+        effect: msg('Remove tags'), detail: msg('Take up to {0}₡ from the Runner per tag removed.', creditsPerTag),
+      }) },
     ],
     p,
     'mode',
@@ -233,7 +237,7 @@ const peerReviewRule = cardRule('peer_review', function* ({ g }: { g: Game }): F
 const biggerPictureRemoveTagsChoice = ask({ card: 'bigger_picture', choose: 'tags-to-remove' },
   ({ g }: CardContext) => {
     const choices = amounts(g.runner.tags).map(a => ({
-      ...a, ...labeled(a.mode === 0 ? msg('Keep all tags') : msg('Remove {0} · take {1}₡', a.mode, Math.min(g.runner.credits, 5 * a.mode))),
+      ...a, ...labeled(a.mode === 0 ? msg('Keep all tags') : msg('Remove {0} · take {1}₡', a.mode, Math.min(g.runner.credits, creditsPerTag * a.mode))),
     }))
     return g.choose(C, msg('How many tags will you remove?'), choices, undefined, 'removeTags')
   },
@@ -282,7 +286,7 @@ const kpiShuffleBackTarget = ask({ card: 'key_performance_indicators', choose: '
 
 const biggerPictureRule = cardRule('bigger_picture', function* ({ g, p, tagsRemoved }: { g: Game; p: Piece; tagsRemoved: number }): Flow {
     const before = g.runner.credits
-    g.gain(R, -5 * tagsRemoved)
+    g.gain(R, -creditsPerTag * tagsRemoved)
     yield* g.gainFrom(p, before - g.runner.credits)
   }, child => child.event === 'removeTag')
 

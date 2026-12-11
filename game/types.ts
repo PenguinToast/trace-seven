@@ -147,6 +147,7 @@ type ChoicePurpose =
 export type Action = {
   earlyAnswer?: true
   labelMessage?: Message
+  terms?: import('./engine/actionTerms.ts').ActionTerms
   // Optional on earlier recordings. The canonical label is kept for old clients.
   message?: import('./engine/gameplayMessages.ts').ChoiceMessage
   key: string
