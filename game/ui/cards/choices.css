@@ -22,7 +22,7 @@
   grid-template-columns: minmax(0, 1fr) fit-content(36%);
 }
 .pickPool { margin-left: auto; font: .94rem/1.1 cond; color: #d7e5ef; text-align: right; overflow-wrap: anywhere; }
-.pickSheet .pickSource, .task .row .pickContext:has(.pickPortrait) {
+.pickSheet .pickSource, .task .bare.pickContext:has(.pickPortrait) {
   display: flex;
   justify-self: start;
   justify-content: start;
@@ -35,12 +35,12 @@
 }
 .pickName { min-width: 0; text-wrap: balance; overflow-wrap: anywhere; }
 .pickName .glyph { display: inline-block; vertical-align: -.16em; }
-.pickSources:has(.pickPortrait), .task .row .pickContext:has(.pickPortrait) {
+.pickSources:has(.pickPortrait), .task .bare.pickContext:has(.pickPortrait) {
   border-block: 1px solid #335368;
   background: #0b1c29;
   padding-right: 6px;
 }
-.task .row .pickContext:has(.pickPortrait) { flex: 1 1 0; min-width: 0; }
+.task .bare.pickContext:has(.pickPortrait) { flex: 1 1 0; min-width: 0; }
 .pickContext .pickPortrait { width: 52px; min-height: 32px; }
 .pickPortrait {
   position: relative;

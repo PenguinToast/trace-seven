@@ -4,22 +4,20 @@ import { cardMention } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
 import type { BoardEvent, PsiBid } from '../../types.ts'
 import { Details, Modal, richText } from '../shared.tsx'
-import { Glyph } from '../icons.tsx'
+import { ChoiceSource } from '../cards/ChoiceSource.tsx'
 import { displayKeywords, keywordText } from './keywordText.tsx'
 import './psiPanel.css'
 
 export function PsiPanel({ bid, sealed }: { bid: PsiBid; sealed: boolean }) {
   const language = useLanguage()
-  const { t, phrase, card: localize, translate } = language
+  const { t, phrase, translate } = language
   const [detail, inspect] = useState(false)
   const card = cards[bid.id]
   const match = bid.matchMessage ? translate(bid.matchMessage) : bid.match
   const differ = bid.differMessage ? translate(bid.differMessage) : bid.differ
   return <section className="psiPanel" aria-label={t('Secret bid')}>
     <header>
-      <button className="bare" data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(true)}>
-        {localize(card).title} <Glyph name="info" />
-      </button>
+      <ChoiceSource face={bid} onBoard inspect={() => inspect(true)} />
       {keywordText('Psi game')}
     </header>
     <div className="psiStakes">
