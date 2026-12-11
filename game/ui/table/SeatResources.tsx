@@ -73,7 +73,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
           ? runCredits + (runCredits === 1 ? ' run credit' : ' run credits')
           : t('Run credits') + ' ' + runCredits) : '')}
         help={runCredits
-          ? 'The mint ticket shows credits available during this run, including credits on the run event. Automatic payments spend these before the credit pool. Unused bad publicity credits expire at run end.'
+          ? 'Automatic payments use run credits, including those on the run event, before your credit pool. Bad publicity credits expire when the run ends.'
           : 'Spend credits to pay for cards and abilities. Unspent credits carry over. A basic action trades 1 click for 1 credit.'}>
         <span className="creditPool">{p.credits}₡</span>
         {runner && <small className="runSlot" aria-hidden="true">
@@ -88,7 +88,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
       <Readout className={openList ? 'bare openList' : 'bare'} icon={deckIcon} data-pile="deck" localizedLabel
         label={(openList ? t('View opponent decklist') + ' · ' : '') + t(deck) + ' · ' + (english ? quantity(p.deck, 'card') + ' left' : t('{0} remaining', { 0: quantity(p.deck, 'card') }))}
         help={openList ? 'Select this counter to see the starting list and known card locations.' : runner
-          ? 'The Runner’s deck. Draw from here into the grip. The Runner can keep playing with an empty stack.'
+          ? 'The Runner can keep playing even if their deck is empty.'
           : 'The Corp’s deck. The Corp draws a card at the start of each turn. If the Corp must draw from an empty R&D, the Runner wins.'}
         open={() => {
           if (controls.editor) return controls.editor.zone(runner ? 'stack' : 'rd')

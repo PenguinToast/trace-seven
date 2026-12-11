@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Table and Field Guide help · December 11, 2026
+
+Two English walkthroughs passed all 68 configurations above. Checked the first lesson, glossary search, both seats and the action dock. Spent clicks, ran HQ, inspected cards and opened the piles and shortcut settings. Checked the score help with two agendas per side, memory, the stack and run credits. Verified tooltip text, accessible descriptions, fit, dismissal and rotation. All 11 revised messages resolved in each of the 12 translations.
+
+Three WebKit lesson loads (594×406, 669×867 and 669×902) exceeded the initial 4.5-second wait and passed with an 18-second wait. WebKit long presses used simulated pointer events. Physical devices and screen readers were not tested.
+
 ## Adaptive click clocks · December 11, 2026
 
 Four live walkthroughs each passed all 68 configurations above, including both browsers, all ten iPhone Duo sizes, short landscape, folds, safe areas and mixed input.

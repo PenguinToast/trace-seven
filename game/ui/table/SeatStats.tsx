@@ -9,7 +9,7 @@ import './seatStats.css'
 const help = {
   tags: 'While the Runner has a tag, the Corp can spend a click and 2 credits to trash an installed resource. The Runner can spend a click and 2 credits to remove one tag.',
   badPub: 'For each point of bad publicity the Corp has, the Runner gets 1 extra credit to spend during each run. Unspent run credits expire when the run ends.',
-  memory: 'The number inside a program’s chip shows how much memory it uses. A console with +1 beside the chip gives you one more unit. When installing a program, you can trash other programs to make room.',
+  memory: 'The chip on a program shows its memory cost. When installing a program, you can trash others to make room.',
 }
 
 function Badge({ stat, children, label, warning, open }: {
