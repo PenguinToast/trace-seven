@@ -40,10 +40,10 @@ export function effectHint(row: Row | undefined, { t, translate }: Language) {
   if (row?.taken) return row.taken === 1 ? t('Already chosen 1 time') : t('Already chosen {0} times', { 0: row.taken })
 }
 
-export function EffectLabel({ row, label }: { row: Row; label: string }) {
+export function EffectLabel({ row, children }: { row: Row; children: React.ReactNode }) {
   const { t, translate } = useLanguage()
   return <span className="modeLabel">
-    {richText(label)}
+    {children}
     {row.taken > 0 && <b className="modeTaken" key={row.taken}>
       <Glyph name="check" />{row.taken > 1 && t('{0} times', { 0: row.taken })}
     </b>}
@@ -65,6 +65,6 @@ export function WarnedPlay({ action, install }: { action: Action; install: boole
 export function ResolvedEffect({ row }: { row: Row }) {
   const { t, text, label } = useLanguage()
   return <button type="button" className="modeResolved" disabled aria-label={text(label(row)) + ' · ' + t('Resolved')}>
-    <EffectLabel row={row} label={label(row)} />
+    <EffectLabel row={row}>{richText(label(row))}</EffectLabel>
   </button>
 }

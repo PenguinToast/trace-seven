@@ -1,0 +1,76 @@
+/* One layout for competing plays and a choice of effects. */
+.table .task[data-card-options] > .row { flex-wrap: nowrap; gap: 5px; margin-bottom: 8px; }
+.table .task[data-card-options] .row .focusCard {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  gap: 12px;
+}
+.task[data-card-options] .focusCard > div { min-width: 0; overflow-wrap: anywhere; }
+.task[data-card-options] .focusCard small { white-space: normal; letter-spacing: .03em; }
+.table .task[data-card-options] .focusCard img {
+  width: auto;
+  height: 74px;
+}
+.task[data-card-options] .focusCard h3 { margin: 0 0 4px; line-height: 1.08; }
+.table .task[data-card-options] :is(.tokenSummary, .ability-limit-detail, .hostLink) { margin-bottom: 6px; }
+@media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
+  .task[data-card-options] .focusCard h3 { font-size: 20px; }
+}
+.table .task[data-card-options] .commands {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 186px), 1fr));
+  gap: 8px;
+}
+.table .commands button:has(.cardOption) {
+  display: flex;
+  align-items: flex-start;
+  padding: 11px 13px;
+  border-radius: 4px;
+  text-align: start;
+}
+.cardOption {
+  flex: 1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  min-width: 0;
+  gap: 5px 10px;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.cardOption:not(:has(> svg)) { grid-template-columns: minmax(0, 1fr); }
+.commands button:has(.cardOption) .modeLabel { min-width: 0; }
+.commands .cardOption > svg { color: var(--c); width: 20px; height: 20px; }
+.commands .cardOption[data-immediate] > svg { color: #a9caff; }
+.cardOption strong {
+  color: #edf5f9;
+  font: 20px/1.15 cond;
+  text-wrap: pretty;
+}
+.cardOption strong[data-gain] .rulesSymbol { color: var(--mint); }
+.optionGain {
+  display: inline-block;
+  margin-inline-start: 7px;
+  color: var(--mint);
+  white-space: nowrap;
+}
+.cardOption :is(.optionDetail, .optionCost) { grid-column: -2 / -1; font-size: 14px; color: #bfd0dc; line-height: 1.25; text-wrap: pretty; }
+.cardOption .optionCost { color: #ffdcaa; }
+@media (max-width: 1080px), (max-height: 650px), (orientation: portrait) {
+  .table .task[data-card-options] > .row { margin-bottom: 5px; }
+  .table .task[data-card-options] .row .focusCard { gap: 7px; }
+  .table .task[data-card-options] .focusCard img { height: 48px; }
+  .table .task[data-card-options] .commands {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 135px), 1fr));
+    gap: 5px;
+  }
+  .table .commands button:has(.cardOption) { padding: 7px 8px; }
+  .cardOption { gap: 4px 5px; }
+  .commands .cardOption > svg { width: 16px; height: 17px; }
+  .cardOption strong { font-size: 17px; }
+  .cardOption :is(.optionDetail, .optionCost) { grid-column: 1 / -1; font-size: 13px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .task[data-card-options] .focusCard h3 { display: inline; }
+  .task[data-card-options] .focusCard small { display: inline; font-size: 0; }
+  .task[data-card-options] .focusCard svg { width: 14px; height: 14px; }
+}

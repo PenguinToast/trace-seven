@@ -1,24 +1,12 @@
 import { msg, serverName } from '../../engine/messages.ts'
-import type { Action, View } from '../../types.ts'
+import type { View } from '../../types.ts'
 import { identityName } from '../cards/names.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Glyph } from '../icons.tsx'
 import { richText } from '../shared.tsx'
-import { priorityCardOption } from './choiceLabels.ts'
-import './priorityChoice.css'
 
 export const movementHelp = 'Use your identity button or a highlighted card before you decide. Your choice stays private until the Corp passes. If the Corp acts, you can choose again.'
 export const earlyChoiceHelp = 'Use abilities before you answer. Your answer passes priority and stays private until both players pass. If your opponent acts, choose again. To pass without answering, open Timing.'
-
-export function PriorityCardOption({ view, action }: { view: View; action: Action }) {
-  const { translate } = useLanguage()
-  const { verb, detail, gain } = priorityCardOption(view, action)
-  return <span className="priorityOption" data-immediate={!action.earlyAnswer || undefined}>
-    <Glyph name={action.earlyAnswer ? 'target' : 'bolt'} />
-    <strong>{richText(translate(verb))}{gain && <span className="priorityGain">{richText(translate(gain))}</span>}</strong>
-    {detail && <span className="priorityDetail">{richText(translate(detail))}</span>}
-  </span>
-}
 
 // A response can open its own decisions. Keep the notice up, but only
 // ask for a new answer when the original question is available again.

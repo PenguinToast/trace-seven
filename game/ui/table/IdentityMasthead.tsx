@@ -80,7 +80,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
   const cue = identityReminder(identity)
   const ownerReminder = hasActionRow ? cue?.owner : undefined
   const stats = cardStats(identity, { hosted: true })
-  const limitNote = abilityLimitNote(identity)
+  const limitNote = abilityLimitNote(identity, t)
   const label = [role, name === role ? undefined : name, presence && t(presence), printed].filter(Boolean).join(' · ')
   const note = t(ready ? 'Review identity abilities' : 'Inspect identity')
   const details = t(expanded ? 'Hide player details and piles' : 'Show player details and piles')
@@ -101,7 +101,7 @@ export function IdentityMasthead({ side, identity, choice, match, active, ready,
         data-prepared={prepared || undefined}
         onClick={() => select(identity)}
         aria-label={label + ' · ' + note}
-        aria-description={[choice, ...stats.map(s => t(s.description)), cue?.wide && t(cue.wide), limitNote && t(limitNote)].filter(Boolean).join('. ') || undefined}
+        aria-description={[choice, ...stats.map(s => t(s.description)), cue?.wide && t(cue.wide), limitNote].filter(Boolean).join('. ') || undefined}
         title={label}
       >
         <span className={'avatar ' + side}

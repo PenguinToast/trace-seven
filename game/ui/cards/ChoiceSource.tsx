@@ -17,7 +17,7 @@ export function ChoiceSource({ face, inspect, reacting, onBoard }: {
   const pile = !onBoard && face.otherZone ? extraPiles[face.otherZone] : undefined
   const name = title(face)
   return <button className={'bare ' + (onBoard ? 'pickContext ' : 'pickSource ') + card.side}
-    data-identity-signature={identity ? face.id : undefined} data-limit-note={abilityLimitNote(face)}
+    data-identity-signature={identity ? face.id : undefined} data-limit-note={abilityLimitNote(face, t)}
     data-reacting={!identity && reacting || undefined} aria-haspopup="dialog"
     aria-label={t('Inspect') + ' ' + name} aria-description={pile && t(pile.title)}
     data-preview={art} onClick={inspect}>

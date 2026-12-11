@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Card actions and single-effect questions · December 11, 2026
+
+The shared board rendered 10 Corp and Runner menus from game positions on all 68 emulated setups above. All 22 commands sent the expected key. Checked full-card inspection, Back, focus return, rotation, scrolling, optional and required choices, effect warnings and the shared priority target. Also opened Paule’s Café’s hosted cards, inspected Cleaver and installed it from the tray. Both mixed-input profiles passed after spacing out fixture changes. Chromium treated some rapid taps across successive examples as double taps, which the menu ignores.
+
+Repeated all ten menus in all 12 translations at 320×568 and 568×320 in Chromium and WebKit. Also checked German and Traditional Chinese at 390×844. Verified all 108 ability limit labels with spent and unused states for turns and runs. Repeated the five menus with click costs or gains across the 118 setups and checked 944 displayed amounts against their localized accessible names. Longer panels scroll on short screens. Physical devices, screen readers and native-speaker review remain untested.
+
+The [menu checks](tests/ui/cardMenu.test.ts) cover single and variable hosted prices and selecting one versus several effects during Smart timing. The [route audit](tests/audit/interactionRoutes.mjs) checked 35,941 offers across 6,402 decisions, including identity abilities and passing via Timing. Two-player approach, turn and priority-target checks passed on both mixed-input profiles. All 2,852 game tests, language and schema checks, release history and build passed. The local server on port 4310 served the matching page, manifest, JavaScript and CSS.
+
 ## Public card targets and puzzle walkthroughs · December 11, 2026
 
 The [two-seat board test](tests/audit/priorityTargets.mjs) exercised the shared target and paid ability on Spin Doctor. It checked the picker, both commands, full card inspection, rotation, a private answer, an interruption, recycling immediately and then trashing a different target. Repeated the interaction in all 12 translations at 320 × 568 and 568 × 320 in both browsers. The final menu shows the action, its gain or effect, and the source of the target choice. The original prompt and printed rules no longer repeat under the selected card.

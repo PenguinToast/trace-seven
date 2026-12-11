@@ -1,4 +1,5 @@
 import { useLanguage } from '../i18n/language.tsx'
+import type { Translate } from '../i18n/messages.ts'
 import { useLayoutEffect, useRef } from 'react'
 import type { AbilityStatus, Face } from '../../types.ts'
 import { duration } from '../animationSpeed.ts'
@@ -9,21 +10,22 @@ import './abilityLimits.css'
 // an unused limit doesn't guarantee the ability can be used right now.
 type Scope = 'turn' | 'run'
 
-function noteFor(limits: AbilityStatus[], scope: Scope) {
-  return limits.map(({ label, used }) =>
-    label + (used ? ' · Spent this ' : ' · Unused this ') + scope).join('\n')
+function noteFor(limits: AbilityStatus[], scope: Scope, t: Translate) {
+  const spent = scope === 'turn' ? 'Spent this turn' : 'Spent this run'
+  const unused = scope === 'turn' ? 'Unused this turn' : 'Unused this run'
+  return limits.map(({ label, used }) => t(label) + ' · ' + t(used ? spent : unused)).join('\n')
 }
 
-export function abilityLimitNote({ turnLimits, runLimits }: Face) {
-  const turn = turnLimits && noteFor(turnLimits, 'turn')
-  const run = runLimits && noteFor(runLimits, 'run')
+export function abilityLimitNote({ turnLimits, runLimits }: Face, t: Translate) {
+  const turn = turnLimits && noteFor(turnLimits, 'turn', t)
+  const run = runLimits && noteFor(runLimits, 'run', t)
   return turn && run ? turn + '\n' + run : turn || run
 }
 
 export function AbilityLimitDetails({ face }: { face: Face }) {
   const { t } = useLanguage()
-  const note = abilityLimitNote(face)
-  return note ? <span className="ability-limit-detail">{t(note)}</span> : null
+  const note = abilityLimitNote(face, t)
+  return note ? <span className="ability-limit-detail">{note}</span> : null
 }
 
 export function AbilityNotches({ face }: { face: Face }) {

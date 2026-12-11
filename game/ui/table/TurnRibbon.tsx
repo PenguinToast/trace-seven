@@ -23,7 +23,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
   const [detail, inspect] = useState(false)
   const card = localize(cards[source.id])
   const face = runSourceFace(v, source.uid)
-  const limitNote = face && abilityLimitNote(face)
+  const limitNote = face && abilityLimitNote(face, t)
   const reminder = runReminder(v, source, face)
   const targets = v.run ? [] : v.servers.filter(s => {
     const a = menu.targets.get(s.id)
@@ -36,7 +36,7 @@ function Relay({ controls: { v, menu }, stage, source }: Props & { source: NonNu
     <small className="runphase relay" data-run-source={source.uid} data-choice-end={source.uid} data-tentative={!v.runSource && !v.run || undefined}>
       <span className="relayHeading">
         <button className="relaySource" data-preview={cardArt(card.art)} data-limit-note={limitNote} onClick={() => inspect(true)}
-          aria-label={t('Inspect') + ' ' + card.title} aria-description={limitNote && t(limitNote)} aria-haspopup="dialog">
+          aria-label={t('Inspect') + ' ' + card.title} aria-description={limitNote} aria-haspopup="dialog">
           <span className="relayArt" style={{ backgroundImage: `url("${cardArt(card.art)}")` }}>
             {face?.runLimits && <AbilityNotches face={face} />}
           </span>

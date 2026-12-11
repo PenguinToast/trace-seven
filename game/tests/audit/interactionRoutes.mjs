@@ -10,7 +10,7 @@ import { Match } from '../../engine.ts'
 import { canBreak } from '../../engine/breakPlan.ts'
 import { supported } from '../../registry.ts'
 import { privateBoard } from '../../server/model.ts'
-import { board, cardChoices, discardPrompt, panelActions } from '../../ui/table/board.ts'
+import { board, cardChoices, discardPrompt, earlyChoicePass, identityButtonActions, panelActions } from '../../ui/table/board.ts'
 import { basicOffers } from '../../ui/table/basicOffers.ts'
 import { cardIntent } from '../../ui/table/cardIntent.ts'
 import { choiceLabels } from '../../ui/table/choiceLabels.ts'
@@ -51,6 +51,8 @@ function routes(v) {
     }
   }
   const menu = board(v, actions)
+  const pass = earlyChoicePass(v)
+  if (pass && v.stops) add(pass, 'timing')
   if (menu.emptyPurge) add(menu.emptyPurge, 'match')
   if (v.phase === 'action' && !v.run && !v.prompt) {
     const { credit, draw, third } = basicOffers(v, menu.primary)
@@ -89,6 +91,7 @@ function routes(v) {
 
   // Check both quick play and the inspector path used with quick play off.
   const faces = new Set(menu.cards.values())
+  if (identityButtonActions(v[v.side], actions).length) faces.add(v[v.side].identity)
   for (const f of faces) {
     const plays = menu.plays.get(f.uid) ?? []
     const fromPile = menu.piles.runner.has(f) || menu.piles.corp.has(f)
