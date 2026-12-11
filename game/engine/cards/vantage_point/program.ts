@@ -53,7 +53,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   baker: {
-    earlyChoice: bakerChoices,
+    earlyChoice: { event: 'beforeApproach', offer: bakerChoices },
     turnLimits: [turnLimit('Archives run')],
     approachTargets: (g, p) => at('archives')(g) && money(g, p, true) > 0 ? ['archives', 'hq', 'rd'] : undefined,
     abilities: click(

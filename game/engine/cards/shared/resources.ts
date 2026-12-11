@@ -1,5 +1,6 @@
 import { addCounters, setCounters } from './counters.ts'
 import { reply, ask } from '../../effects.ts'
+import { useEarlyAnswer } from '../../earlyChoice.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -151,11 +152,15 @@ export const breachMain = (g: Game) => !!(g.run?.flags['breaching:hq'] || g.run?
 
 export const ownRun = (g: Game, p: Piece) => g.run?.source === p
 
-const gridDestinationChoice = ask({ choose: 'move-grid' },
-  ({ g, p }: GridMove) => g.choose(
+export function gridChoices({ g, p }: GridMove) {
+  return g.choose(
     C,
     msg('Move {0}?', cardName(p)),
     [...gridSites(g, p).map((s) => ({ value: s.id, ...labeled(serverName(s.label)) })), { value: 'decline', ...labeled(msg('Decline')) }],
     p,
     'moveUpgrade',
-  ), gridDestination)
+  )
+}
+
+const gridDestinationChoice = ask({ choose: 'move-grid' },
+  (data: GridMove) => useEarlyAnswer(data, gridChoices(data)), gridDestination)

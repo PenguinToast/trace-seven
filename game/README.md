@@ -541,6 +541,14 @@ Smart checks possible redirects and extra accesses before the last chance to rez
 
 Answering passes priority. Only you see your answer until both players pass in a row. If your opponent acts, you see which answer was canceled. Costs and follow-up choices wait for the card to resolve. To pass without answering, open **Timing** and choose **Pass priority**. Explicit pauses and effects that need ordering keep their separate prompts. An unrezzed upgrade never gives away its question.
 
+**Turn decisions.** In new games, Smart uses the same timing when a public card has the next decision to itself.
+
+- **Turn start.** The Corp can add an advancement with Hype Machine before deciding whether to trash Clearinghouse. The Runner can use an ability before choosing a server with Bankhar. Recurring credits still refill after the paid window. The Corp’s mandatory draw follows turn-start effects.
+- **After the last click.** If ice was rezzed, the Runner can use paid abilities at the Underdome Irregulars question. Picking a reward finishes the action phase. Draw or remove a tag before choosing discards.
+- **After discard.** The Runner can adjust their credit pool before taking Supercorridor’s bonus. The Corp can rez a card before moving Vovô Ozetti, Adrian Seis or Isaac Liberdade. If a highlighted destination contains a playable card, tap the card to review the play or tap the server name to choose the destination.
+
+An unavailable effect alone won’t make Smart pause. If a play changes the cost or the available answers, check the question again. **Keep my pass** in **Timing**, when available, remembers the turn-start pass and leaves the card’s question for its usual time.
+
 **Breaker boosts.** Select an icebreaker during an open paid ability window to use a legal boost, even one that expires immediately. This also works between clicks and when responding on the Corp’s turn. Spending a hosted credit can matter even if the strength increase won’t last. These boosts alone never make Smart pause.
 
 **No break right now** means you can’t break a subroutine with the plays currently offered. You can still review available tools, such as Self-modifying Code, before letting the ice fire. The panel updates if you install a breaker or weaken the ice. Reviewing a tool spends nothing.

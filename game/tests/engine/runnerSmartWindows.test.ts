@@ -33,6 +33,7 @@ test('Stoneship draws before newly rezzed turn-start damage resolves', () => {
     pile(g, 'sure_gamble', 1, 'hand')
     pile(g, 'bravado', 2)
     advance(g.window('start-window'), d => {
+      if (d.earlyChoice) return d.options.findIndex(o => o.answer === true)
       if (d.side === 'corp') return label(d, 'Rez ')
       assert.ok(threat.rezzed)
       return label(d, 'Trash to draw 2')

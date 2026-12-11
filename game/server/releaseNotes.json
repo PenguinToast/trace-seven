@@ -511,5 +511,12 @@
       "In new games, Smart lets either player use abilities before answering certain card prompts on approach to a server. If your opponent acts, you can choose again.",
       "In new games, inspect an icebreaker during an open paid ability window to boost its strength even if the boost expires immediately."
     ]
+  },
+  {
+    "id": "smart-turn-choices",
+    "title": "Smart timing at the start and end of turns",
+    "changes": [
+      "In new games, Smart lets you use paid abilities while choosing certain card effects at turn start, after your last click or at turn end. If your opponent acts, you can choose again."
+    ]
   }
 ]

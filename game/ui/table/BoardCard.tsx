@@ -37,7 +37,7 @@ type Props = {
 
 const noPlays: readonly Action[] = []
 
-export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination: dest, inZone, hostCaption, scoreRow, stack, copyNumber, rigDrop }: Props) {
+export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination, inZone, hostCaption, scoreRow, stack, copyNumber, rigDrop }: Props) {
   const language = useLanguage()
   const { title, t, translate, text: spoken } = language
   const faceArt = useFaceArt()
@@ -54,11 +54,15 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const zone = inZone ? controls.zone : undefined
   const fromPile = zone?.discard && menu.piles[zone.discard].has(f)
   const plays = zone?.discard && !fromPile ? noPlays : menu.plays.get(f.uid) ?? noPlays
+  // When the server is also a destination, review a playable card before
+  // spending anything. Its server name and Select tab still choose the site.
+  const reviewPlay = !!destination && plays.some(a => menu.cards.has(a))
+  const dest = reviewPlay ? undefined : destination
   const picked = (chosen ?? controls.reading)?.uid === f.uid && !zone
   const inHand = i !== undefined || (!!zone && our.hand.includes(f))
   const scored = scoreRow || (!!zone && (v.corp.scored.includes(f) || v.runner.scored.includes(f)))
   const intent = picked ? undefined : cardIntent(v, f, plays, {
-    quick, taught, destination: dest?.action, inHand, fromPile: !!fromPile || !!zone?.host, scored, editInstall: controls.editInstall,
+    quick: quick && !reviewPlay, taught, destination: dest?.action, inHand, fromPile: !!fromPile || !!zone?.host, scored, editInstall: controls.editInstall,
     picked: controls.breaks.picked.length, sources: controls.breaks.sources,
   })
   const direct = intent?.action

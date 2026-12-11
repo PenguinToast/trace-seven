@@ -33,6 +33,23 @@ test('An imported solution keeps its timing until a new recording starts from th
   assert.equal(revised.view.window, 'approach-server')
 })
 
+test('Version 2 recordings keep the separate turn-start decision when a new line can answer before the trigger', () => {
+  const p = puzzles.find(p => p.id === 'eviction-notice')!
+  const opening = {
+    ...p,
+    servers: [{ ...p.servers![0], root: [{ id: 'clearinghouse', rezzed: true, counters: { advancement: 5 } }] }],
+    moves: [p.moves[0], p.moves[2], p.moves.at(-1)!],
+  }
+  for (const solutionVersion of [2, currentSolutionVersion]) {
+    const saved = checkPuzzle({ ...opening, solutionVersion })
+    const board = puzzleAuthorPlay({ mode: 'record', puzzle: saved, moves: saved.moves.slice(0, -1) })
+    assert.equal(board.view.focus?.id, 'clearinghouse')
+    assert.equal(board.view.window, solutionVersion === 2 ? undefined : 'start-window')
+    assert.equal(board.solutionVersion, solutionVersion)
+    assert.equal(puzzleSolution(saved).views.at(-1)?.winner, 'corp')
+  }
+})
+
 test('Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles', async () => {
   for (const id of ['service-entrance', 'leapfrog']) {
     const seed = puzzles.find(p => p.id === id)!

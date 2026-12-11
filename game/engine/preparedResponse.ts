@@ -41,9 +41,8 @@ function target(g: Match, d: Decision, side: Side, pending?: Prepared): Target |
     if (game) return { game, when: 'continue', window: position ? 'approach-ice' : 'approach-server' }
   }
   if (!d.priority || !d.window) return
-  // A Corp play already cancels the queued move and returns the choice.
-  if (side === 'runner' && d.window === 'movement' && r?.movementChoice?.state === 'queued') return
-  if (r?.earlyChoice?.side === side && r.earlyChoice.state === 'queued') return
+  // An opposing play already cancels the queued answer and returns priority.
+  if (g.priorityIntent?.side === side && g.priorityIntent.state === 'queued') return
   if (r && d.window === 'inward' && (side === 'runner' && d.priority === 'last' || pending?.window === 'approach-ice')) {
     const game = nextApproach(g, r.position)
     if (game) return { game, when: 'pass', window: 'approach-ice' }

@@ -1,6 +1,27 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Smart timing at the start and end of turns': [
+    'Pauses intel·ligents a l’inici i al final del torn', 'Intelligentes Timing zu Beginn und am Ende des Zuges',
+    'Pausas inteligentes al inicio y al final del turno', 'Pauses intelligentes en début et en fin de tour',
+    'Pause intelligenti a inizio e fine turno', 'ターン開始時と終了時のスマートタイミング', '차례 시작과 종료 시 스마트 타이밍',
+    'Inteligentne pauzy na początku i końcu tury', 'Pausas inteligentes no início e no fim do turno',
+    'Умные паузы в начале и конце хода', '回合开始和结束时的智能时机', '回合開始與結束時的智慧時機',
+  ],
+  'In new games, Smart lets you use paid abilities while choosing certain card effects at turn start, after your last click or at turn end. If your opponent acts, you can choose again.': [
+    'En partides noves amb pauses intel·ligents, pots fer servir capacitats de pagament quan tries certs efectes de carta a l’inici del torn, després de l’últim clic o al final del torn. Si el rival actua, pots tornar a triar.',
+    'In neuen Partien mit intelligentem Timing kannst du bei bestimmten Karteneffekten zu Zugbeginn, nach dem letzten Klick oder am Zugende noch bezahlte Fähigkeiten einsetzen. Handelt dein Gegenüber, kannst du neu wählen.',
+    'En partidas nuevas con pausas inteligentes, puedes usar habilidades de pago al elegir ciertos efectos de cartas al inicio del turno, después del último clic o al final del turno. Si tu rival actúa, puedes volver a elegir.',
+    'Dans les nouvelles parties avec les pauses intelligentes, vous pouvez utiliser des capacités payantes en choisissant certains effets de cartes en début de tour, après votre dernier clic ou en fin de tour. Si votre adversaire agit, vous pouvez choisir à nouveau.',
+    'Nelle nuove partite con pause intelligenti puoi usare abilità a pagamento mentre scegli alcuni effetti delle carte a inizio turno, dopo l’ultimo clic o a fine turno. Se il tuo avversario agisce, puoi scegliere di nuovo.',
+    '新しいゲームでタイミングを「スマート」にすると、ターン開始時、最後のクリックを使った後、ターン終了時に一部のカードの選択肢が表示されてからでも消費型能力を使えます。相手が行動したら選び直せます。',
+    '새 게임에서 스마트 타이밍을 사용하면 차례 시작, 마지막 클릭 사용 후 또는 차례 종료 시 일부 카드 효과를 선택하는 화면에서 지불 능력을 사용할 수 있습니다. 상대가 행동하면 다시 선택할 수 있습니다.',
+    'W nowych grach z inteligentnymi pauzami możesz używać płatnych zdolności przy wyborze niektórych efektów kart na początku tury, po ostatnim kliku lub na końcu tury. Jeśli przeciwnik zadziała, możesz wybrać ponownie.',
+    'Em novas partidas com pausas inteligentes, você pode usar habilidades pagas ao escolher certos efeitos de cartas no início do turno, após o último clique ou no fim do turno. Se o oponente agir, você pode escolher de novo.',
+    'В новых партиях с умными паузами можно использовать платные способности при выборе некоторых эффектов карт в начале хода, после последнего клика или в конце хода. Если соперник действует, можно выбрать заново.',
+    '在新对局中使用智能时机时，回合开始、用完最后一个时点或回合结束时，你可以在选择某些卡牌效果前使用付费能力。如果对手行动，你可以重新选择。',
+    '在新對局中使用智慧時機時，回合開始、用完最後一個時點或回合結束時，你可以在選擇某些卡牌效果前使用付費能力。如果對手行動，你可以重新選擇。',
+  ],
   'More chances to use paid abilities': [
     'Més ocasions per fer servir capacitats de pagament', 'Mehr Gelegenheiten für bezahlte Fähigkeiten', 'Más ocasiones para usar habilidades con coste', 'Plus d’occasions d’utiliser les capacités payantes', 'Più occasioni per usare abilità pagate', '消費型能力を使える機会が増加', '지불 능력을 사용할 기회 확대', 'Więcej okazji do użycia płatnych zdolności', 'Mais oportunidades de usar habilidades pagas', 'Больше возможностей использовать платные способности', '更多使用付费能力的机会', '更多使用付費能力的機會',
   ],

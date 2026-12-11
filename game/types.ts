@@ -549,7 +549,7 @@ export type PersistentChoice = {
 }
 export type View = {
   choices?: PersistentChoice[]
-  // Only the deciding seat sees an early answer at 6.9.4e.
+  // Only the deciding seat sees an answer given before its trigger.
   earlyChoice?:
     | { state: 'open'; id: string }
     | { state: 'queued' | 'interrupted'; id: string; answer: Message; interruptedBy?: string }

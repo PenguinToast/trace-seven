@@ -6,6 +6,41 @@ import { messages } from './messages.ts'
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Smart can show the next question while you still have priority. If your opponent acts, you can choose again.': [
+    'Amb pauses intel·ligents, pots veure la pregunta següent mentre encara tens la prioritat. Si el rival actua, pots tornar a triar.',
+    'Mit intelligentem Timing kann die nächste Frage erscheinen, solange du noch Priorität hast. Handelt dein Gegenüber, kannst du neu wählen.',
+    'Con pausas inteligentes puedes ver la siguiente pregunta mientras aún tienes la prioridad. Si tu rival actúa, puedes volver a elegir.',
+    'Avec les pauses intelligentes, la question suivante peut apparaître tant que vous avez la priorité. Si votre adversaire agit, vous pouvez choisir à nouveau.',
+    'Con le pause intelligenti puoi vedere la prossima domanda mentre hai ancora la priorità. Se il tuo avversario agisce, puoi scegliere di nuovo.',
+    '「スマート」では、優先権があるうちに次の選択肢が表示されることがあります。相手が行動したら選び直せます。',
+    '스마트 타이밍에서는 우선권이 있을 때 다음 선택지가 표시될 수 있습니다. 상대가 행동하면 다시 선택할 수 있습니다.',
+    'Przy inteligentnych pauzach kolejne pytanie może się pojawić, gdy wciąż masz priorytet. Jeśli przeciwnik zadziała, możesz wybrać ponownie.',
+    'Com pausas inteligentes, a próxima pergunta pode aparecer enquanto você ainda tem prioridade. Se o oponente agir, você pode escolher de novo.',
+    'При умных паузах следующий вопрос может появиться, пока у вас ещё есть приоритет. Если соперник действует, вы можете выбрать заново.',
+    '使用智能时机时，你仍有优先权时就可能看到下一个选项。如果对手行动，你可以重新选择。',
+    '使用智慧時機時，你還有優先權就可能看到下一個選項。如果對手行動，你可以重新選擇。',
+  ],
+  'Gain 2 credits if your credit pools match?': [
+    'Guanyes 2 crèdits si tots dos teniu els mateixos crèdits a la reserva?', '2 Credits erhalten, wenn beide Credit-Pools gleich sind?',
+    '¿Ganar 2 créditos si ambas reservas de créditos son iguales?', 'Gagner 2 crédits si les deux réserves de crédits sont égales ?',
+    'Ottieni 2 crediti se le due riserve di crediti sono uguali?', '両者のクレジットプールが同額なら、2クレジットを得ますか？',
+    '양쪽 크레딧 풀이 같으면 2크레딧을 얻을까요?', 'Zyskać 2 kredyty, jeśli obie pule kredytów są równe?',
+    'Ganhar 2 créditos se as duas reservas de créditos forem iguais?', 'Получить 2 кредита, если в обоих пулах поровну кредитов?',
+    '如果双方信用池里的信用点相等，要获得2信用点吗？', '如果雙方信用池裡的信用點相等，要獲得2信用點嗎？',
+  ],
+  'Trash to do {0} meat damage': [
+    'Destrueix per infligir {0} de dany físic', 'Zerstören für {0} Körperschaden', 'Destruir para infligir {0} de daño físico',
+    'Effacer pour infliger {0} dégâts hémo', 'Elimina per infliggere {0} danni fisici', 'トラッシュしてミートダメージを{0}点与える',
+    '폐기해 육체 피해 {0}점 주기', 'Skasuj, aby zadać obrażenia ciała ({0})', 'Excluir para causar {0} de dano físico',
+    'Снести и нанести физический урон ({0})', '销毁以造成{0}点肢体伤害', '銷毀以造成{0}點肉體傷害',
+  ],
+  'Choose a reward to finish your actions.': [
+    'Tria una recompensa per acabar les accions.', 'Wähle eine Belohnung, um deine Aktionen abzuschließen.',
+    'Elige una recompensa para terminar tus acciones.', 'Choisissez une récompense pour terminer vos actions.',
+    'Scegli una ricompensa per concludere le tue azioni.', '報酬を選んでアクションを終了します。', '보상을 선택하고 행동을 마치세요.',
+    'Wybierz nagrodę, aby zakończyć swoje akcje.', 'Escolha uma recompensa para encerrar suas ações.',
+    'Выберите награду, чтобы завершить действия.', '选择一项奖励，结束行动。', '選擇一項獎勵，結束行動。',
+  ],
   'Spend {0} clicks or pay {1}₡ to keep running?': [
     'Gastes {0} clics o pagues {1}₡ per continuar la incursió?', '{0} Klicks ausgeben oder {1}₡ zahlen, um den Run fortzusetzen?', '¿Gastas {0} clics o pagas {1}₡ para continuar la incursión?', 'Dépenser {0} clics ou payer {1}₡ pour continuer le piratage ?', 'Spendere {0} click o pagare {1}₡ per continuare l’incursione?', 'ランを続けるために{0}クリックか{1}₡を支払いますか？', '런을 계속하려면 클릭 {0}개 또는 {1}₡를 지불하시겠습니까?', 'Wydać {0} kliki lub zapłacić {1}₡, aby kontynuować włamanie?', 'Gastar {0} cliques ou pagar {1}₡ para continuar a incursão?', 'Потратить {0} клика или заплатить {1}₡, чтобы продолжить забег?', '花费{0}个时点或支付{1}₡以继续潜袭？', '花費{0}個時點或支付{1}₡以繼續潛襲？',
   ],

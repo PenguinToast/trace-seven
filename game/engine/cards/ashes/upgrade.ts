@@ -96,7 +96,7 @@ export const upgradeCards: Record<string, Definition> = {
     })),
   },
   cayambe_grid: {
-    earlyChoice: cayambeChoices,
+    earlyChoice: { event: 'approachServer', offer: cayambeChoices },
     approachToll: cayambeToll,
     when: { turnStart: own, approachServer: attacks },
     on: {

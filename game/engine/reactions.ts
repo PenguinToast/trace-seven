@@ -104,33 +104,46 @@ export function observes(g: Match, event: string, delayed: Piece[], target?: Pie
 
 // Only preview the very next trigger. Never choose reaction order, look
 // through a redirect, or inspect a hidden zone to construct this offer.
-export function earlyApproach(g: Match, delayed: Piece[], side: Side, stopping: boolean) {
-  const r = g.run!
-  if (r.position || r.ended || r.flags.redirected || r.flags.forcedDepth || r.flags.offRun ||
-      r.earlyChoice?.state === 'queued') return
-  const common = g.activeCards()
-  if (r.flags.useSource && r.source && !common.includes(r.source)) common.push(r.source)
+const nextEvents = {
+  'approach-server': ['beforeApproach', 'approachServer'],
+  'start-window': ['turnStart'],
+  'end-window': ['turnEnd'],
+  response: ['actionEnd'],
+} as const
+
+export function earlyQuestion(
+  g: Match, delayed: Piece[], side: Side, window: keyof typeof nextEvents, stopping: boolean, previous?: Piece,
+) {
+  const r = g.run
+  if (g.priorityIntent?.state === 'queued') return
+  if (r ? r.position || r.ended || r.flags.redirected || r.flags.forcedDepth || r.flags.offRun : side !== g.active) return
+  // At turn boundaries the active seat resolves its own triggers first.
+  // Opted-in turn questions must be independent of recurring refills.
+  const common = g.activeCards(r ? undefined : side)
+  if (r?.flags.useSource && r.source && !common.includes(r.source)) common.push(r.source)
   common.push(...delayed)
-  for (const event of ['beforeApproach', 'approachServer']) {
+  for (const event of nextEvents[window]) {
     if (ruleIndex().discardEvents.has(event)) return
     const matches = eventSources(g, common, event).filter(p => {
       const d = def(p)
       if (!d.on?.[event]) return false
       // Only an opted-in card promises that its condition is public and
-      // valid before the approach count advances.
-      const conditions = d.earlyChoice ? d.when : d.couldReact
+      // valid before the occurrence is counted.
+      const conditions = d.earlyChoice?.event === event ? d.when : d.couldReact
       return conditions?.[event]?.(g, p) !== false
     })
     if (!matches.length) continue
     const [p] = matches
     if (matches.length !== 1 || !publicCard(p)) return
-    const d = def(p)
-    if (!d.earlyChoice) return
-    const choices = d.earlyChoice({ g, p })
+    const question = def(p).earlyChoice
+    if (question?.event !== event) return
+    const choices = question.offer({ g, p })
     const offer = choices.open()
     if (offer.side !== side) return
     const unavailable = choices.unavailable || orderHint(g, pending(p, event, undefined, true)) === 'unavailable'
-    if (unavailable && (!stopping || !offer.options.some(o => o.answer === false))) return
+    // Reopen a question already offered in this window. Several paid
+    // plays may be needed to make its affirmative answer available again.
+    if (unavailable && ((!stopping && previous !== p) || !offer.options.some(o => o.answer === false))) return
     return { source: p, unavailable }
   }
 }

@@ -16,6 +16,7 @@ import {
   ability,
   attacks,
   fromHere,
+  gridChoices,
   ice,
   moveGrid,
   onStart,
@@ -32,6 +33,7 @@ const boostsAdvancedIce = (source: Piece, target: Piece) => ice(target) && targe
 const move: Effect = orderAs(g => g.observes('moveGrid') ? undefined : 'moveGrid', function* (g, p) {
   yield* moveGrid(g, p)
 })
+const turnEndMove = { event: 'turnEnd', offer: gridChoices } as const
 
 const otherRezzedIce = (g: Game, target?: Piece) =>
   g.installed(C).filter(i => ice(i) && i.rezzed && i !== target)
@@ -48,6 +50,7 @@ const angelique = { kind: 'ambush', cost: 2, base: 2 } as const
 
 export const upgradeCards: Record<string, Definition> = {
   vovo_ozetti: {
+    earlyChoice: turnEndMove,
     ai: { iceRezModifier: { amount: -2 } },
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
     mod: { rezCost: (g, p, t) => (t && t.server === p.server && (ice(t) || threat(g) >= 4) ? -2 : 0) },
@@ -55,6 +58,7 @@ export const upgradeCards: Record<string, Definition> = {
     on: { turnEnd: move },
   },
   adrian_seis: {
+    earlyChoice: turnEndMove,
     ai: { psi: 'accessOnlySource' },
     psi: { match: msg('Skip Adrian Seis'), differ: msg('Access only Adrian Seis'), resolve: adrianSeisOnSuccessAfterPsi },
     smartRez: ({ game, window }) => window === 'end-window' && game.active === C,
@@ -113,6 +117,7 @@ export const upgradeCards: Record<string, Definition> = {
     ),
   },
   isaac_liberdade: {
+    earlyChoice: turnEndMove,
     ...encounterRez('root', (_g, ice) => !!ice.counters.advancement,
       ({ game, window }) => window === 'end-window' && game.active === C),
     boostsAdvancedIce,

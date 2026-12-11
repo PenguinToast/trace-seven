@@ -218,3 +218,32 @@ test('An unaffordable Cayambe toll without a Smart stop ends the run without ask
   assert.ok(!g.flags.success)
   assert.equal(g.runner.credits, 1)
 })
+
+test('An older save with a pending movement or card answer restores with the same reply and costs', () => {
+  const g = setup()
+  live(g, 'manegarm_skunkworks', 'rd')
+  g.apply('corp', 'stop/movement/always')
+  g.apply('corp', 'stop/approach-server/always')
+  approach(g)
+  const expectedMove = g.project('runner').movementChoice!
+  assert.equal(expectedMove.state, 'queued')
+  // Prior positions stored both types of answer on the run.
+  g.run!.movementChoice = expectedMove
+  delete g.priorityIntent
+  const restored = reopen(g)
+  assert.deepEqual(restored.project('runner').movementChoice, expectedMove)
+  step(restored, 'continue')
+  play(restored, a => a.mode === 'pay')
+  const expectedAnswer = restored.project('runner').earlyChoice
+  const intent = restored.priorityIntent!
+  assert.equal(intent.window, 'approach-server')
+  const { window, answer, amount, ...pending } = intent
+  restored.run!.earlyChoice = { ...pending, toll: amount }
+  delete restored.priorityIntent
+  const game = reopen(restored)
+  assert.deepEqual(game.project('runner').earlyChoice, expectedAnswer)
+  const balance = game.runner.credits
+  step(game, 'continue')
+  assert.ok(game.run?.successful)
+  assert.equal(game.runner.credits, balance - 5)
+})

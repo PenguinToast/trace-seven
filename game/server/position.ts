@@ -1,5 +1,6 @@
 import type { Match as Game } from '../engine.ts'
-import type { Piece, PlayerState } from '../engine/api.ts'
+import { choiceValue, registry, type Piece, type PlayerState } from '../engine/api.ts'
+import { validMessageData } from '../engine/messages.ts'
 import type { Board } from '../engine/playbackDelta.ts'
 import type { Viewer } from '../engine/projection.ts'
 import type { Side, View } from '../types.ts'
@@ -18,7 +19,7 @@ import { PositionLinks } from './positionLinks.ts'
 import { prepared, responsePass, responseRequest } from './positionTiming.ts'
 import { currentAction, turnFlags } from './positionActions.ts'
 import {
-  type Codec, type Data, type Wire, expect, record, shape, list, string, count, integer, flags, bool, side,
+  type Codec, type Data, type Wire, expect, single, record, shape, list, string, count, integer, flags, bool, side,
   literal, component, byName, both, handle, orderedSet, dictionary, damage, textOr, either,
 } from './positionSchema.ts'
 
@@ -218,7 +219,15 @@ function position(game: Game, boards: Boards, links: PositionLinks, match?: Matc
     })),
     distinctAction: shape({ fallbackCredits: integer }, { source: piece }), currentAction: currentAction(links),
     responseBaseline: response, responseRequest,
-    combinedMovement: yes, openWindowOptions: yes, pendingApproach: string, prepared,
+    combinedMovement: yes, openWindowOptions: yes, turnWindowOptions: yes, pendingApproach: string, prepared,
+    priorityIntent: either(v => v?.window === 'movement',
+      either(v => v?.state === 'open',
+        shape({ window: literal('movement'), side: literal('runner'), state: literal('open') }),
+        shape({ window: literal('movement'), side: literal('runner'), state: literal('queued', 'interrupted'),
+          choice: literal('continue', 'jack-out') }, { id: string })),
+      shape({ window: literal('approach-server', 'start-window', 'end-window', 'response'),
+        state: literal('queued', 'interrupted'), side, source: piece, choice: string, quote: string,
+        answer: single(validMessageData, 'answer label') }, { amount: count, interruptedBy: piece })),
     turnPasses: shape({}, { corp: pass, runner: pass }),
     accessing: shape({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
     mission, heist: job(game, links, match), objective: puzzle, turnOrders: byName(list(links.orderSource)),
@@ -291,6 +300,7 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
     const { declarations, encounterInstruction, wouldEnd, ...state } = active
     game.run = core.read(state)
     bindRun(game, links)
+    restoreRunIntent(game)
   }
   Object.assign(game, { cascades: cascades(links).read(events) })
   // Like the transcript itself, these links live only on the observable
@@ -306,5 +316,24 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
   if (active && game.run) {
     const { declarations, encounterInstruction, wouldEnd } = active
     Object.assign(game.run, related.read({ declarations, encounterInstruction, wouldEnd }))
+  }
+}
+
+// Pre-turn-window saves kept these intentions on the run. Capture their
+// original labels before the board can change. New saves use one owner.
+function restoreRunIntent(game: Game) {
+  const r = game.run!
+  if (r.movementChoice) {
+    game.priorityIntent = { window: 'movement', side: 'runner', ...r.movementChoice }
+    delete r.movementChoice
+  }
+  if (r.earlyChoice) {
+    const { toll, ...intent } = r.earlyChoice
+    const data = { g: game, p: intent.source, toll, allModes: true }
+    const menu = registry[intent.source.id].earlyChoice!.offer(data).open()
+    const answer = menu.options.find(o => o[choiceValue] === intent.choice)?.labelMessage
+    expect(answer, 'early answer')
+    game.priorityIntent = { ...intent, window: 'approach-server', amount: toll, answer }
+    delete r.earlyChoice
   }
 }

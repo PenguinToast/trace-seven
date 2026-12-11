@@ -149,7 +149,12 @@
   min-height: 32px;
   justify-content: center;
 }
-.task[data-early-choice] .row > .pickContext { min-width: 0; overflow-wrap: anywhere; }
+.table .task[data-early-choice] .row:has(> .movementHeading) { flex-wrap: nowrap; }
+.table .task[data-early-choice] .row > .pickContext {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .table .commands[data-moving] > :is([data-kind=continue], [data-kind=jack-out], .passOnApproach) {
   justify-content: center;
   text-align: center;

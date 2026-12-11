@@ -3,8 +3,8 @@ import { serverZones } from '../engine/state.ts'
 import type { Side, View } from '../types.ts'
 
 export const puzzleStartTurn = 5
-// Older recordings choose each approach effect at its trigger.
-export const currentSolutionVersion = 2
+// Version 2 added early approach choices. Version 3 adds turn windows.
+export const currentSolutionVersion = 3
 export const puzzleServerLimit = 24
 export const puzzleInstallLimit = 30
 export const puzzlePileLimit = 100
@@ -52,7 +52,7 @@ export type PuzzleIntel = string | ResourceSelection | { side: 'runner'; resourc
   | (PuzzleSelection & { show?: 'cards' | 'contents' | 'types' | 'count' })
 
 export type Puzzle = {
-  solutionVersion?: typeof currentSolutionVersion
+  solutionVersion?: 2 | typeof currentSolutionVersion
   id: string
   title: string
   side: Side

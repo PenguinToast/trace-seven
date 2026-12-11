@@ -20,6 +20,7 @@ import { MatchLog } from './matchLog.tsx'
 import { stops, timingPolicies, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
 import { earlyChoicePass } from './board.ts'
+import { capitalize } from './presentation.ts'
 import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
@@ -51,6 +52,11 @@ function TimingDialog({ match, controls }: Props) {
       {pass && <button disabled={controls.board.disabled} onClick={() => { open(''); pressed(pass.key) }}>
         {t('Pass priority')}
       </button>}
+      {pass?.keepTurnPass && <button disabled={controls.board.disabled}
+        title={t('Pass now and at future {0} turn starts while the opportunity stays the same. Cancel at the table anytime.', { 0: t(capitalize(v.active)) })}
+        onClick={() => { open(''); pressed(pass.key, false, { keepTurnPass: true }) }}>
+        {t('Keep my pass')}
+      </button>}
       <details>
         <summary>{t('How timing works')}</summary>
         <p>
@@ -72,7 +78,7 @@ function TimingDialog({ match, controls }: Props) {
         <p>
           {t('Both players must pass in succession to close a window. A')} <LessonText>click action</LessonText> {t('closes the combined menu.')}
         </p>
-        <p>{t('In new games, Smart lets either player use abilities before answering certain card prompts on approach to a server. If your opponent acts, you can choose again.')}</p>
+        <p>{t('Smart can show the next question while you still have priority. If your opponent acts, you can choose again.')}</p>
       </details>
       <label>
         <input

@@ -135,6 +135,7 @@ export type Run = {
   // Movement keeps the old position until the Runner continues inward.
   // A forced encounter can replace phase and ice while still at this gap.
   pastIce?: { uid: string; bypassed: boolean }
+  // Legacy saves kept private intent on the run. Promoted on load.
   earlyChoice?: {
     state: 'queued' | 'interrupted'
     source: Piece
@@ -164,6 +165,21 @@ export type Run = {
   publicSource?: View['runSource']
   replacement?: BreachReplacement
 }
+export type ChoiceWindow = 'approach-server' | 'start-window' | 'end-window' | 'response'
+export type PriorityIntent =
+  | { window: 'movement'; side: 'runner' } & NonNullable<View['movementChoice']>
+  | {
+    window: ChoiceWindow
+    state: 'queued' | 'interrupted'
+    side: Side
+    source: Piece
+    choice: string
+    answer: Message
+    quote: string
+    amount?: number
+    interruptedBy?: Piece
+  }
+
 export type Flow<T = void> = Generator<Decision, T, number>
 export type RezPayment =
   | { kind: 'bad-publicity' | 'remove-tag' }
@@ -601,9 +617,12 @@ export type Definition = {
   installCostResets?: (g: Game, source: Piece) => boolean
   // A public click demand can make this the last chance to use False Lead.
   demandsRunnerClicks?: (g: Game, source: Piece) => boolean
-  // Only for a sole, public approach trigger. 'all' reconstructs a
-  // canceled answer's label even when the player can no longer pay.
-  earlyChoice?: (data: CardContext & { toll?: number }, mode?: 'preview' | 'all') => Offer<unknown> & { unavailable?: boolean }
+  // A public trigger whose first instruction asks this question.
+  earlyChoice?: {
+    event: 'beforeApproach' | 'approachServer' | 'turnStart' | 'turnEnd' | 'actionEnd'
+    offer: (data: CardContext, mode?: 'preview') => Offer<unknown> & { unavailable?: boolean }
+    amount?: (g: Game, p: Piece) => number
+  }
   approachToll?: (g: Game, source: Piece) => number
   approachCost?: { cards: number; credits: number }
   approachTargets?: (g: Game, source: Piece) => string[] | undefined
@@ -779,6 +798,7 @@ export interface Game {
   blockedIceSubtypes?: Set<string>
   distinctAction?: { fallbackCredits: number; source?: Piece }
   run?: Run
+  priorityIntent?: PriorityIntent
   servers: Site[]
   rig: Piece[]
   breakLimit(ice: Piece, source: Piece): number
