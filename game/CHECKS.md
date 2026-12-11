@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Shared public questions · December 11, 2026
+
+The two-seat walkthrough passed on all 68 emulated setups above, including every iPhone Duo layout and both mixed-input profiles. It covered the first and later Wall to Wall effects, choosing and changing a secret campus, using No Free Lunch before Alarm Clock, rezzing and keeping Mitra Aman, interrupting with the Runner’s identity, swapping the next ice, and moving The Holo Man at turn start. Repeated the walkthrough in all 12 translations at 320 × 568 and 568 × 320 in both browsers. Some long menus require vertical scrolling in landscape. The existing Traditional Chinese Mitra question includes the printed English name. The action buttons and header are translated.
+
+Early taps on Mitra and rapid repeat clicks in the mixed-input checks initially timed out. The retries waited for the Corp to get priority and for the double-tap guard to expire. After reusing the existing save format for Wall to Wall, reloaded while waiting for the Runner and between modes at 568 × 320, 390 × 844 and 1440 × 900 in both browsers. The first reward resolved once and stayed unavailable on the next choice.
+
+The [movement](tests/audit/movementChoice.mjs), [approach](tests/audit/approachChoices.mjs) and [turn](tests/audit/turnChoices.mjs) browser regressions also passed on all 68 setups. The browser walkthroughs sample the shared controls. Physical devices, screen readers and independent translation review remain untested.
+
+[Turn questions](tests/engine/publicTurnQuestions.test.ts), [the shared move effect](tests/engine/turnWindowChoices.test.ts) and [approach choices](tests/engine/earlyChoice.test.ts) cover all 39 cards, ordinary timing, hidden information, interrupted decisions and restoration. [Migration checks](tests/server/puzzleSolution.test.ts) compare both players’ decisions and the final board. All 56 lines in the 54 official puzzles, all 546 decision schemas and all 2,838 game tests passed.
+
 ## Smart turn decisions · December 11, 2026
 
 The [two-seat turn walkthrough](tests/audit/turnChoices.mjs) passed on all 68 emulated setups in Chromium and WebKit. It covers both seats’ interruptions, Bankhar’s server choice through rotation, a rez review on a highlighted destination, Isaac’s move and follow-up advancement, a boost before Underdome’s draw, discarding to hand size, Supercorridor’s bonus and keeping a pass before Clearinghouse resolves. Repeated the turn flow in all 12 translations at 320 × 568 and 568 × 320 in both browsers. Shortened the Bankhar prompt so Decline stays visible after an interruption on a short landscape phone.

@@ -1,12 +1,15 @@
 import type { Side, View } from '../types.ts'
 import {
-  choiceValue, registry, sourcePiece, type CardContext, type ChoiceWindow, type Decision, type Game,
+  choiceValue, registry, sourcePiece, type CardContext, type Decision, type Game,
   type Option, type Piece, type PriorityIntent,
 } from './api.ts'
 import { offerKey } from './choices.ts'
+import { nextIce } from './priority.ts'
+import type { ChoiceWindow } from './publicQuestion.ts'
+import { joinMessages } from './messages.ts'
 import type { Offer } from './effects.ts'
 import { publicCard, type Viewer } from './projection.ts'
-import type { Stop } from './timing.ts'
+import { precedesIce, type Stop } from './timing.ts'
 
 export type EarlyQuestion = { source: Piece; unavailable: boolean }
 
@@ -26,6 +29,11 @@ export function commitIntent(g: Game) {
 
 export function clearIntent(g: Game, window: Stop) {
   if (g.priorityIntent?.window === window) delete g.priorityIntent
+}
+
+export function clearIceIntent(g: Game) {
+  const window = g.priorityIntent?.window
+  if (precedesIce(window)) clearIntent(g, window)
 }
 
 export function openMovement(g: Game) {
@@ -68,11 +76,17 @@ function quotedAmount(g: Game, p: Piece) {
 export function queueEarlyAnswer(g: Game, d: Decision, answer: Option) {
   const source = d.focus!
   const choice = answer[choiceValue]
-  if (typeof choice !== 'string' || !answer.labelMessage) throw Error('Missing early answer')
+  if (choice === undefined || !answer.labelMessage) throw Error('Missing early answer')
   const original = { side: d.side, phase: 'choice', focus: source, options: d.options.filter(o => o.kind === 'choice') }
+  // The actual approach will set run.ice to this copy. Bind the answer to
+  // that ice without advancing the run or revealing the facedown card.
+  const run = g.run && precedesIce(d.window)
+    ? { ...g.run, ice: nextIce(g) } : g.run
   queue(g, {
     window: (d.window ?? 'response') as ChoiceWindow, state: 'queued', source, side: d.side, choice,
-    answer: answer.labelMessage, amount: quotedAmount(g, source), quote: offerKey(g.run, original),
+    answer: answer.labelMessage, amount: quotedAmount(g, source), quote: offerKey(run, original),
+    // A bare Yes/No needs the original question while the other seat acts.
+    ...((answer.labelMessage.key === 'Yes' || answer.labelMessage.key === 'No') && { prompt: d.promptMessage }),
   })
 }
 
@@ -109,7 +123,8 @@ export function intentView(g: Game, d: Decision, viewer: Viewer): Pick<View, 'ea
       const { window, side, ...movementChoice } = intent
       if (intent.state !== 'open' || (d.phase === 'movement' && !d.window)) return { movementChoice }
     } else {
-      const { state, source: p, answer, interruptedBy } = intent
+      const { state, source: p, prompt, interruptedBy } = intent
+      const answer = prompt && state === 'queued' ? joinMessages([prompt, intent.answer]) : intent.answer
       return { earlyChoice: { state, id: p.id, answer, ...(publicCard(interruptedBy) && { interruptedBy: interruptedBy.id }) } }
     }
   }

@@ -1,3 +1,4 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
@@ -12,6 +13,26 @@ const inspectTop: Effect = orderAs(g => g.corp.deck.length ? 'soloChoice' : 'noT
 const drawAndUntag: Effect = function* (g, p) {
   return yield* virtualIntelligencePIYouCanCallMeVicRule.resolve({ g, p }, g.draw(R, 1))
 }
+
+const chooseCampus = publicQuestion({ card: 'melies_u_only_the_brightest', choose: 'secret-campus' }, {
+  order: g => g.active === C ? 'assignment' : 'fixed',
+  canAsk: g => g.active === C,
+  otherwise: function* (_g, p) {
+    p.marks.face = 0
+    delete p.marks.secret
+  },
+  offer: ({ g, p }) => g.choose(
+    C,
+    msg('Secretly choose a campus'),
+    p.card.faces.map((f, i) => ({
+      value: i,
+      mode: central[i],
+      ...labeled(joinMessages([cardName({ id: p.id, title: f.title, face: i + 1 }), msg(['HQ', 'R&D', 'Archives'][i])])),
+    })),
+    p,
+  ),
+  resolve: function* ({ p }, campus): Flow { p.marks.secret = campus + 1 },
+})
 
 export const identityCards: Record<string, Definition> = {
   virtual_intelligence_p_i_you_can_call_me_vic: {
@@ -43,14 +64,7 @@ export const identityCards: Record<string, Definition> = {
       actionEnd: (g, p) => g.active === R && !p.marks.face,
     },
     on: {
-      turnEnd: orderAs(g => g.active === C ? 'assignment' : 'fixed', function* (g, p) {
-        if (g.active === R) {
-          p.marks.face = 0
-          delete p.marks.secret
-          return
-        }
-        return yield* selectedCampusChoice({ g, p })
-      }),
+      turnEnd: chooseCampus,
       success: function* (g, p) {
         p.marks.face = p.marks.secret || 1
         g.disclose()
@@ -116,16 +130,3 @@ const meliesRecoveryTarget = ask({ card: 'melies_u_only_the_brightest', choose: 
   function* ({ g }, t): Flow {
     if (t) g.move(t, 'hand')
   })
-
-const selectedCampusChoice = ask({ card: 'melies_u_only_the_brightest', choose: 'secret-campus' },
-  ({ g, p }: CardContext) => g.choose(
-    C,
-    msg('Secretly choose a campus'),
-    p.card.faces.map((f, i) => ({
-      value: i,
-      mode: central[i],
-      ...labeled(joinMessages([cardName({ id: p.id, title: f.title, face: i + 1 }), msg(['HQ', 'R&D', 'Archives'][i])])),
-    })),
-    p,
-  ),
-  function* ({ p }, campus): Flow { p.marks.secret = campus + 1 })

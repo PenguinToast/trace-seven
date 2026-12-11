@@ -8,7 +8,7 @@ import type { Interruption } from './interruption.ts'
 import { breakers, outsidePumps, rankPumps, checkBreakerActivation } from './breakers.ts'
 import { offerInstalls } from './installPlan.ts'
 import type { Match } from './match.ts'
-import type { Stop } from './timing.ts'
+import { priorityPhase, type Stop } from './timing.ts'
 import { action, def, priced, printed } from './pieces.ts'
 import { canRez, rezFee } from './rez.ts'
 import { poolAfter } from './payments.ts'
@@ -291,7 +291,7 @@ export function paidAbilities(g: Match, side: Side, phase: string, allowRez: boo
 export function windowAbilities(
   g: Match, side: Side, window: Stop, allPumps = false, displaced = false,
 ) {
-  const phase = displaced || window === 'inward' ? 'movement' : window
+  const phase = displaced ? 'movement' : priorityPhase(window)
   const allowRez = window !== 'movement' && window !== 'encounter-ice'
   const allowScore = g.active === 'corp' && (window === 'response' || window === 'start-window')
   const options = paidAbilities(g, side, phase, allowRez, allowScore)

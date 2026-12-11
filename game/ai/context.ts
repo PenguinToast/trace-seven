@@ -1,6 +1,7 @@
 import { scout, type OpponentList } from './opponent.ts'
 import { corpStrategy } from './corp/strategy.ts'
 import { levels } from '../protocol.ts'
+import { priorityPhase } from '../engine/timing.ts'
 import type { Face, Server, View } from '../types.ts'
 import { runnerStyle } from './decks.ts'
 import { activeBreakers } from './encounters.ts'
@@ -32,6 +33,10 @@ function indexFaces(v: View) {
 // Build lookups only when needed. Hypothetical plays can vary the rig,
 // hand and budget, but share reads of the original seat's observation.
 export function context(v: View, difficulty: Difficulty | number, m: Readonly<Memory>, opponentList?: OpponentList, practice = !!opponentList) {
+  // When Smart already stopped for priority, score those plays at their
+  // actual timing. Answer the card separately once both players pass.
+  if (!m.legacyPriority && v.earlyChoice && v.phase === 'choice' && v.window && v.pause)
+    v = { ...v, phase: priorityPhase(v.window), focus: undefined, actions: v.actions.filter(a => a.kind !== 'choice') }
   // A root keeps its opaque handle while it stays installed. Restore just
   // its identity in this seat's working copy, retaining today's counters.
   if (v.side === 'runner' && m.knownRoots && Object.keys(m.knownRoots).length) {

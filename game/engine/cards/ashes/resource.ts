@@ -1,3 +1,4 @@
+import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { addCounters } from '../shared/counters.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
@@ -9,7 +10,7 @@ import { encountersThisRun, runLimit } from '../../runLimits.ts'
 import { cards } from '../../../catalog.ts'
 import type { Card } from '../../../catalog.ts'
 import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
-import { abilityMode, choosePrint, duringRun, optionalWhen, orderAs } from '../../api.ts'
+import { abilityMode, choosePrint, duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Decision, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
 import { link } from '../shared/events.ts'
@@ -44,7 +45,7 @@ const companion = (allowed: Definition['creditFor'], excess: Effect, cost?: 'tag
   ai: cost && { optional: { kind: 'upkeep', cost, threshold: companionLimit, atStart: 1 } },
   creditFor: allowed,
   creditUpkeep: companionLimit,
-  when: { turnStart: own, turnEnd: (g, p) => own(g, p) && credit(p) >= companionLimit },
+  when: { turnStart: own, turnEnd: publicCondition((g, p) => own(g, p) && credit(p) >= companionLimit) },
   on: { turnStart: startCredit, steal: startCredit, turnEnd: excess },
 })
 
@@ -57,6 +58,45 @@ const nihilist = firstVirus('Virus counter gain', orderAs('fixed', function* (g,
 
 const castsPayout = 2
 const dreamnetDraw = 1
+
+const spendViruses = publicQuestion({ card: 'the_nihilist', choose: 'spend-virus-counters-for-draw' }, {
+  optionalWhen: canSpendViruses,
+  offer: ({ g, p }) => g.yes(R, {
+    prompt: msg('Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.'),
+    yes: msg('Spend 2 counters'), no: msg('Keep counters'),
+  }, p),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) return yield* nihilistSpend(g, p, nihilistDraw.drawCost)
+  },
+})
+
+const takaUpkeep = publicQuestion({ card: 'trickster_taka', choose: 'take-tag-to-keep' }, {
+  offer: ({ g, p }) => g.yes(R, msg('Take a tag to keep Trickster Taka?'), p, 'optional'),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) yield* g.tag(1)
+    else yield* g.trash(p)
+  },
+})
+
+const fuenoUpkeep = publicQuestion({ card: 'fencer_fueno', choose: 'pay-credits-to-keep' }, {
+  canAsk: g => g.money(R) >= 1,
+  otherwise: (g, p) => g.trash(p),
+  offer: ({ g, p }) => g.yes(R, msg('Pay {0} credit to keep {1}?', 1, cardName(p)), p, 'optional'),
+  resolve: function* ({ g, p }, pay): Flow {
+    if (pay) yield* g.fund(R, 1)
+    else yield* g.trash(p)
+  },
+})
+
+const maemiUpkeep = publicQuestion({ card: 'mystic_maemi', choose: 'trash-random-grip-card-to-keep' }, {
+  canAsk: g => !!g.runner.hand.length,
+  otherwise: (g, p) => g.trash(p),
+  offer: ({ g, p }) => g.yes(R, msg('Trash a random grip card to keep Mystic Maemi?'), p, 'optional'),
+  resolve: function* ({ g, p }, pay): Flow {
+    yield* g.trash(pay ? g.runner.hand[g.random(g.runner.hand.length)] : p)
+  },
+})
+
 export const resourceCards: Record<string, Definition> = {
   climactic_showdown: {
     ...onStart(function* (g, p) {
@@ -66,10 +106,7 @@ export const resourceCards: Record<string, Definition> = {
       return yield* showdownChooseIceChoice({ g, p })
     }),
   },
-  fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, function* (g, p) {
-    if (g.money(R) < 1) return yield* g.trash(p)
-    return yield* companionPaymentConfirm({ g, p })
-  }, 'credit'),
+  fencer_fueno: companion((g) => duringRun(g) && !!g.run?.successful, fuenoUpkeep, 'credit'),
   the_nihilist: {
     ai: { virus: nihilistDraw },
     turnLimits: nihilist.turnLimits,
@@ -81,16 +118,12 @@ export const resourceCards: Record<string, Definition> = {
     when: { ...nihilist.when, turnStart: own },
     on: {
       ...nihilist.on,
-      turnStart: optionalWhen(canSpendViruses, function* (g, p) {
-        return yield* nihilistPayVirusesConfirm({ g, p })
-      }),
+      turnStart: spendViruses,
     },
   },
   trickster_taka: companion(
     (g, p, k, t) => duringRun(g) && (k === 'ability' || k === 'stealth') && t?.card.type === 'program',
-    function* (g, p) {
-      return yield* takaPayUpkeepConfirm({ g, p })
-    },
+    takaUpkeep,
     'tag',
   ),
   baklan_bochkin: {
@@ -255,10 +288,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   mystic_maemi: companion(
     (g, p, k, t) => k === 'play' && t?.card.type === 'event',
-    function* (g, p) {
-      if (!g.runner.hand.length) return yield* g.trash(p)
-      return yield* maemiCostConfirm({ g, p })
-    },
+    maemiUpkeep,
     'grip',
   ),
   cybertrooper_talut: {
@@ -292,15 +322,6 @@ const showdownChooseIceChoice = ask({ card: 'climactic_showdown', choose: 'serve
     return yield* showdownResolveChallengeTarget({ g, p, site })
   })
 
-const nihilistPayVirusesConfirm = ask({ card: 'the_nihilist', choose: 'spend-virus-counters-for-draw' },
-  ({ g, p }: CardContext) => g.yes(R, {
-    prompt: msg('Spend 2 virus counters to draw 2? The Corp can stop the draw by trashing the top card of R&D.'),
-    yes: msg('Spend 2 counters'), no: msg('Keep counters'),
-  }, p),
-  function* ({ g, p }, answer): Flow {
-    if (answer) return yield* nihilistSpend(g, p, nihilistDraw.drawCost)
-  })
-
 function* nihilistSpend(g: Game, p: Piece, remaining: number): Flow {
   return yield* nihilistCounterTarget({ g, p, remaining })
 }
@@ -325,13 +346,6 @@ const nihilistDrawConfirm = ask({ card: 'the_nihilist', choose: 'trash-from-rd-t
     if (!prevent) return yield* g.draw(R, 2)
     g.log(L.corp(L.text('Corp trashes the top card of {server} to stop the draw', { server: L.msg('R&D') }), L.card(p)))
     yield* g.trash(g.corp.deck[0])
-  })
-
-const takaPayUpkeepConfirm = ask({ card: 'trickster_taka', choose: 'take-tag-to-keep' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Take a tag to keep Trickster Taka?'), p, 'optional'),
-  function* ({ g, p }, answer): Flow {
-    if (answer) yield* g.tag(1)
-    else yield* g.trash(p)
   })
 
 const bochkinSpendPowerChoice = ask({ card: 'baklan_bochkin', choose: 'power-counters-to-spend' },
@@ -480,19 +494,6 @@ const whistleblowerRule = cardRule('whistleblower', function* ({ g, p, q }: { g:
       { freeSteal: q.id })
     g.log(L.runner(L.text('Runner names {card}', { card: L.card(q) })))
   }, child => child.trash)
-
-const companionPaymentConfirm = ask({ card: 'fencer_fueno', choose: 'pay-credits-to-keep' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Pay {0} credit to keep {1}?', 1, cardName(p)), p, 'optional'),
-  function* ({ g, p }, pay): Flow {
-    if (pay) yield* g.fund(R, 1)
-    else yield* g.trash(p)
-  })
-
-const maemiCostConfirm = ask({ card: 'mystic_maemi', choose: 'trash-random-grip-card-to-keep' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Trash a random grip card to keep Mystic Maemi?'), p, 'optional'),
-  function* ({ g, p }, pay): Flow {
-    yield* g.trash(pay ? g.runner.hand[g.random(g.runner.hand.length)] : p)
-  })
 
 function* recoverWithTheBack(g: Game, remaining: number, count: number): Flow {
   if (remaining <= 0) return g.shuffle(R, { from: 'discard', count })

@@ -76,7 +76,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     })
   }
   const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen alternatives solutionVersion')
-  require(p.solutionVersion === undefined || p.solutionVersion === 2 || p.solutionVersion === currentSolutionVersion, 'solution version')
+  require(p.solutionVersion === undefined || integer(p.solutionVersion, 2, currentSolutionVersion), 'solution version')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
   const prose = (value: unknown, optional: boolean) => plain(value, 2000, true) && (optional || !!value.trim())

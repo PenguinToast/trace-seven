@@ -52,6 +52,28 @@ test('Trashing an unrezzed Nico costs the Runner two credits and the Corp nothin
   assert.equal(m.runner.credits, 28)
 })
 
+test('A turn-start question still lets the Corp bot rez a second campaign in time for its payout', () => {
+  for (const id of ['csr_campaign', 'clearinghouse']) {
+    const m = fixture()
+    m.active = 'corp'
+    const card = put(m, id, 'new')
+    play(m.rez(card))
+    const nico = put(m, 'nico_campaign', 'new')
+    let combined = false
+    play(m['beginTurn']('corp', m.corp), d => {
+      if (d.earlyChoice && !nico.rezzed) {
+        combined = true
+        // Clearinghouse already had a combined menu in version 3.
+        if (id === 'clearinghouse')
+          assert.equal(d.options[decision(m, d, 'hard', { legacyPriority: true })].kind, 'continue')
+      }
+      return decision(m, d)
+    })
+    assert.ok(combined)
+    assert.equal(nico.counters.credit, 6)
+  }
+})
+
 test('The first payout keeps the ice reserve funded even when paying the rez temporarily dips below it', () => {
   const m = fixture()
   const wall = put(m, 'palisade', 'new')

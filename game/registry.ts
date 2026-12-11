@@ -1,3 +1,4 @@
+import { inferQuestion } from './engine/publicQuestion.ts'
 import { installRules } from './engine/ruleIndex.ts'
 import { systemPrintings } from './heist/physical.ts'
 import { systemDefinition } from './heist/systemLimits.ts'
@@ -24,7 +25,7 @@ for (const { sets, byType } of cycles) {
       if (Object.hasOwn(registry, id)) throw Error('Duplicate card definition: ' + id)
       if (cards[id]?.type !== type || !sets.includes(cards[id].set))
         throw Error('Card is in the wrong cycle or type: ' + id)
-      registry[id] = definition
+      registry[id] = inferQuestion(definition)
     }
   }
 }

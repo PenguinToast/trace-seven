@@ -1,3 +1,4 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, msg } from '../../messages.ts'
@@ -39,6 +40,20 @@ function untaianOrder(g: Game) {
 
 const canFlipDewi = (g: Game, back: number) =>
   back ? g.memory() < g.maxMemory() : g.memory() === g.maxMemory()
+
+const auCoFilter = publicQuestion({ card: 'au_co_the_gold_standard_in_clones', choose: 'spend-power-to-look-at-rd' }, {
+  optionalWhen: (_g, p) => p.counters.power >= 2,
+  offer: ({ g, p }) => g.yes(C, msg('Spend 2 power to look at the top 3 cards of R&D?'), p, 'draw'),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) {
+      increase(p, 'power', -2)
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -2 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p)))
+      const top = g.corp.deck.slice(0, cloneFilter.look)
+      look(g, p, top)
+      return yield* auCoTrashCardTarget({ g, p })
+    }
+  },
+})
 
 export const identityCards: Record<string, Definition> = {
   ryo_phoenix_ono_out_of_the_ashes: first(
@@ -128,9 +143,7 @@ export const identityCards: Record<string, Definition> = {
     on: {
       damage: gainPower,
       trash: gainPower,
-      turnStart: optionalWhen((_g, p) => p.counters.power >= 2, function* (g, p) {
-        return yield* auCoSpendPowerConfirm({ g, p })
-      }),
+      turnStart: auCoFilter,
     },
   },
   pt_untaian_lifes_building_blocks: trigger('turnEnd', orderAs(untaianOrder, function* (g, p) {
@@ -239,18 +252,6 @@ const leoTrashBioroidTarget = ask({ card: 'leo_construction_labor_solutions', ch
   ({ g, p }: CardContext) => g.pick(C, msg('Choose a bioroid to trash'), bioroids(g), false, p, { purpose: 'trash' }),
   function* ({ g }, t): Flow {
     if (t) return yield* leoConstructionLaborSolutionsRule.resolve({ g }, g.trash(t))
-  })
-
-const auCoSpendPowerConfirm = ask({ card: 'au_co_the_gold_standard_in_clones', choose: 'spend-power-to-look-at-rd' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Spend 2 power to look at the top 3 cards of R&D?'), p, 'draw'),
-  function* ({ g, p }, answer): Flow {
-    if (answer) {
-      increase(p, 'power', -2)
-      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -2 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(2, 'power'), server: L.msg('R&D') }), L.card(p)))
-      const top = g.corp.deck.slice(0, cloneFilter.look)
-      look(g, p, top)
-      return yield* auCoTrashCardTarget({ g, p })
-    }
   })
 
 const untaianPayTarget = ask({ card: 'pt_untaian_lifes_building_blocks', choose: 'pay-to-advance' },

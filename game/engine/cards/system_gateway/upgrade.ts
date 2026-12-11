@@ -1,8 +1,8 @@
-import { useEarlyAnswer } from '../../earlyChoice.ts'
+import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
-import { optionalWhen, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game } from '../../api.ts'
 import { attacked } from '../shared/gateway.ts'
 
@@ -10,24 +10,34 @@ const toll = 5
 const tollClicks = 2
 export const upgradeCards: Record<string, Definition> = {
   manegarm_skunkworks: {
-    earlyChoice: { event: 'approachServer', offer: manegarmChoices },
     ai: { approachToll: { credits: toll, clicks: tollClicks } },
     approachToll: () => toll,
     demandsRunnerClicks: () => true,
     when: { approachServer: attacked },
     on: {
-      approachServer: function* (g, p) {
-        return yield* manegarmToll({ g, p })
-      },
+      approachServer: publicQuestion({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pay-or-end-run' }, {
+        offer: manegarmChoices,
+        resolve: function* ({ g, p }, answer): Flow {
+          const chosen = manegarmCosts(g)[answer]
+          if (chosen.value === 'pay') yield* g.fund('runner', toll)
+          else if (chosen.value === 'click') g.spendClicks('runner', tollClicks, p)
+          else g.endRun()
+        },
+      }),
     },
   },
   anoetic_void: {
-    earlyChoice: { event: 'approachServer', offer: anoeticChoices },
     approachCost: { cards: 2, credits: 2 },
     when: { approachServer: attacked },
     on: {
-      approachServer: optionalWhen(g => !g.run!.ended && g.corp.hand.length >= 2 && g.money('corp') >= 2, function* (g, p) {
-        return yield* anoeticCost({ g, p })
+      approachServer: publicQuestion({ card: 'anoetic_void', choose: 'pay-and-trash-to-end-run' }, {
+        optionalWhen: g => !g.run!.ended && g.corp.hand.length >= 2 && g.money('corp') >= 2,
+        offer: anoeticChoices,
+        resolve: function* ({ g, p }, answer): Flow {
+          if (answer) {
+            return yield* anoeticVoidRule.resolve({ cost: 'credits', g, p }, g.fund('corp', 2))
+          }
+        },
       }),
     },
   },
@@ -65,29 +75,12 @@ function manegarmChoices({ g, p, allModes }: CardContext & { allModes?: boolean 
   return g.choose('runner', prompt, labels, p, 'mode')
 }
 
-const manegarmToll = ask({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pay-or-end-run' },
-  (data: CardContext) => useEarlyAnswer(data, manegarmChoices(data)),
-  function* ({ g, p }, answer): Flow {
-    const chosen = manegarmCosts(g)[answer]
-    if (chosen.value === 'pay') yield* g.fund('runner', toll)
-    else if (chosen.value === 'click') g.spendClicks('runner', tollClicks, p)
-    else g.endRun()
-  })
-
 function anoeticChoices({ g, p }: CardContext) {
   return g.yes('corp', {
     prompt: msg('Pay 2₡ and trash 2 cards from HQ to end the run?'),
     yes: msg('Pay 2₡ and choose cards'), no: msg('Decline'),
   }, p)
 }
-
-const anoeticCost = ask({ card: 'anoetic_void', choose: 'pay-and-trash-to-end-run' },
-  (data: CardContext) => useEarlyAnswer(data, anoeticChoices(data)),
-  function* ({ g, p }, answer): Flow {
-    if (answer) {
-      return yield* anoeticVoidRule.resolve({ cost: 'credits', g, p }, g.fund('corp', 2))
-    }
-  })
 
 const malapertSearch = ask({ card: 'malapert_data_vault', choose: 'search-rd' },
   ({ g, p }: CardContext) => g.yes('corp', msg('Search R&D for a non-agenda?'), p),

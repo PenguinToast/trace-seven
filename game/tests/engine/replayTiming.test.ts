@@ -95,6 +95,10 @@ test('Stoneship still answers early damage and a score enabling Neurospike befor
     assert.equal(g.project('corp').window, 'start-window')
     if (timing === 'late score') act(g, 'continue')
     act(g, score ? 'score' : 'rez')
+    if (!score) {
+      assert.equal(g.project('corp').earlyChoice?.id, 'reaper_function')
+      act(g, a => a.answer === true)
+    }
     assert.equal(g.actingSeat, 'runner')
     assert.equal(g.project('runner').window, score ? 'response' : 'start-window')
     act(g, a => a.abilityMode === 'draw')

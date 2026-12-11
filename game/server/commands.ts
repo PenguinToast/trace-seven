@@ -22,7 +22,7 @@ import { listPuzzles } from './puzzleCatalog.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleAuthorPlay } from './puzzleAuthorPlay.ts'
 import { communityListing, deleteDraft, getDraft, listCommunity, listDrafts, matchEdition, publishDraft, readEdition, saveDraft } from './puzzleDrafts.ts'
-import { publishedSolution, puzzleSolution } from './puzzleSolution.ts'
+import { migrateSolution, puzzleSolution } from './puzzleSolution.ts'
 import { adminDirectory, closeReport } from './adminDirectory.ts'
 import { adminSnapshot } from './adminPlayback.ts'
 import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
@@ -397,8 +397,8 @@ export async function handleCommand(
       const community = isCommunityPuzzle(m.puzzle)
       const puzzle = community ? (await matchEdition(context.db, m.id)).definition : await store.getPuzzle(m.puzzle)
       check(puzzle, 'This puzzle has no demonstration.')
-      const { moves, ...tape } = community ? puzzleSolution(puzzle, 0, m.puzzle)
-        : await publishedSolution(puzzle, m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak)
+      const { moves, ...tape } = community ? puzzleSolution(migrateSolution(puzzle), 0, m.puzzle)
+        : puzzleSolution(puzzle, m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak)
       return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
     }
     case 'share':

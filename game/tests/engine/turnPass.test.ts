@@ -183,6 +183,7 @@ test('A new public installation target, stack change, spent first use or turn-st
     if (change === 'used') g.rig[0].marks.used = g.serial
     if (change === 'damage') live(g, 'reaper_function')
     finish(g)
+    if (change === 'damage') choose(g, 'choice')
     assert.equal(g.project('runner').window, 'start-window', change)
     assert.equal(g.project('runner').turnPasses, undefined)
     assert.equal(g.corp.hand.length, 5)

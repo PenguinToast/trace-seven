@@ -1,6 +1,5 @@
 import { addCounters, setCounters } from './counters.ts'
-import { reply, ask } from '../../effects.ts'
-import { useEarlyAnswer } from '../../earlyChoice.ts'
+import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -25,7 +24,7 @@ export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 
 export const advanceable = (t: Piece) => t.card.type === 'agenda' || registry[t.id].advanceable
 
-export const own = (g: Game, p: Piece) => g.active === p.owner
+export const own = publicCondition((g: Game, p: Piece) => g.active === p.owner)
 
 export { once }
 
@@ -33,7 +32,7 @@ export const used = (g: Game, p: Piece) => {
   p.marks.used = g.serial
 }
 
-export const attacks = (g: Game, p: Piece) => duringRun(g) && g.run!.server === p.server
+export const attacks = publicCondition((g: Game, p: Piece) => duringRun(g) && g.run!.server === p.server)
 
 export const power = (p: Piece) => p.counters.power || 0
 
@@ -117,15 +116,13 @@ export const startCredit: Effect = orderAs('fixed', function* (g, p) {
 })
 
 export function* moveGrid(g: Game, p: Piece, id?: string): Flow {
-  const old = server(g, p)
-  if (!old || !old.root.includes(p)) return
-  if (id) return yield* moveTo({ g, p }, gridSites(g, p).findIndex(t => t.id === id))
-  return yield* gridDestinationChoice({ g, p })
+  if (!id) return yield* chooseGridMove(g, p)
+  if (inRoot(g, p)) return yield* moveTo({ g, p }, gridSites(g, p).findIndex(t => t.id === id))
 }
 
 type GridMove = CardContext
 const gridSites = (g: Game, p: Piece) => g.servers.filter(s => s.id !== p.server)
-const gridDestination = reply(moveTo)
+const inRoot = (g: Game, p: Piece) => !!server(g, p)?.root.includes(p)
 function* moveTo({ g, p }: GridMove, index: number): Flow {
   const old = server(g, p)!
   const next = gridSites(g, p)[index]
@@ -152,7 +149,7 @@ export const breachMain = (g: Game) => !!(g.run?.flags['breaching:hq'] || g.run?
 
 export const ownRun = (g: Game, p: Piece) => g.run?.source === p
 
-export function gridChoices({ g, p }: GridMove) {
+function gridChoices({ g, p }: GridMove) {
   return g.choose(
     C,
     msg('Move {0}?', cardName(p)),
@@ -162,5 +159,9 @@ export function gridChoices({ g, p }: GridMove) {
   )
 }
 
-const gridDestinationChoice = ask({ choose: 'move-grid' },
-  (data: GridMove) => useEarlyAnswer(data, gridChoices(data)), gridDestination)
+export const chooseGridMove = publicQuestion({ choose: 'move-grid' }, {
+  canAsk: inRoot,
+  order: g => g.observes('moveGrid') ? undefined : 'moveGrid',
+  offer: gridChoices,
+  resolve: moveTo,
+})

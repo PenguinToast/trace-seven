@@ -10,11 +10,12 @@ import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { currentSolutionVersion } from '../../puzzles/types.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { checkPuzzle } from '../../server/puzzleValidation.ts'
-import { publishedSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
+import { catalogSolution, migrateSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
 import { puzzleChoice, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
 
-test('An imported solution keeps its timing until a new recording starts from the opening board', () => {
-  const old = checkPuzzle(JSON.parse(JSON.stringify(puzzles.find(p => p.id === 'cover-charge'))))
+test('A complete solution migrates with identical choices. A partial draft keeps its cursor if the next prompt changed', () => {
+  const { solutionVersion: _, ...original } = puzzles.find(p => p.id === 'cover-charge')!
+  const old = checkPuzzle(original)
   const mode = 'record'
   const prefix = old.moves.slice(0, 5)
   const prior = puzzleAuthorPlay({ mode, puzzle: old, moves: prefix })
@@ -26,11 +27,25 @@ test('An imported solution keeps its timing until a new recording starts from th
   const { action } = puzzleChoice(opening.view, old.moves[0], old.id)
   const first = puzzleAuthorPlay({ mode, puzzle: old, moves: [], action: { key: action.key } })
   assert.equal(first.solutionVersion, currentSolutionVersion)
-  const next = checkPuzzle({ ...old, solutionVersion: first.solutionVersion })
+  const partial = { ...old, moves: prefix }
+  assert.equal(migrateSolution(partial, true), partial)
+  const earlier = { ...old, moves: old.moves.slice(0, 1) }
+  assert.equal(migrateSolution(earlier, true).solutionVersion, currentSolutionVersion)
+  assert.equal(migrateSolution(earlier), earlier)
+  const next = migrateSolution(old)
+  assert.deepEqual(next.moves, old.moves)
   assert.equal(next.solutionVersion, currentSolutionVersion)
   const revised = puzzleAuthorPlay({ mode, puzzle: next, moves: prefix })
   assert.equal(revised.view.earlyChoice?.id, prior.view.focus?.id)
   assert.equal(revised.view.window, 'approach-server')
+})
+
+test('Every bundled solver and opponent line migrates from the unversioned catalog without changing a decision', async () => {
+  for (const p of puzzles) {
+    const { solutionVersion, ...original } = p
+    assert.equal(solutionVersion, currentSolutionVersion)
+    assert.deepEqual(await catalogSolution(original), p, p.id)
+  }
 })
 
 test('Version 2 recordings keep the separate turn-start decision when a new line can answer before the trigger', () => {
@@ -50,15 +65,38 @@ test('Version 2 recordings keep the separate turn-start decision when a new line
   }
 })
 
+test('A version 3 Holo Man recording keeps its explicit pass and destination after migration', () => {
+  const p = puzzles.find(p => p.id === 'eviction-notice')!
+  const actor = 'corp', card = { id: 'offworld_office' }, source = { id: 'the_holo_man' }
+  const old = checkPuzzle({
+    ...p, solutionVersion: 3, target: { kind: 'score' },
+    servers: [{ ...p.servers![0], root: [{ ...card, counters: { advancement: 3 } }, { ...source, rezzed: true }] }],
+    moves: [
+      { kind: 'credit', actor }, { kind: 'end-turn', actor }, { kind: 'pass', actor },
+      { kind: 'choice', actor, purpose: 'moveUpgrade', server: 'hq', source },
+      { kind: 'advance', actor, card, credits: 1 }, { kind: 'score', actor, card },
+    ],
+  })
+  const moves = old.moves.slice(0, 2)
+  const next = migrateSolution(old)
+  assert.equal(next.solutionVersion, currentSolutionVersion)
+  assert.deepEqual(next.moves, old.moves)
+  assert.equal(puzzleAuthorPlay({ mode: 'record', puzzle: old, moves }).view.earlyChoice, undefined)
+  assert.equal(puzzleAuthorPlay({ mode: 'record', puzzle: next, moves }).view.earlyChoice?.id, source.id)
+  assert.equal(puzzleSolution(next).views.at(-1)?.winner, actor)
+})
+
 test('Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles', async () => {
   for (const id of ['service-entrance', 'leapfrog']) {
     const seed = puzzles.find(p => p.id === id)!
-    const previous = { ...seed, moves: seed.moves.filter(m => m.kind !== 'pay') }
-    const tape = await publishedSolution(previous)
+    const { solutionVersion: _, ...original } = seed
+    const previous = { ...original, moves: seed.moves.filter(m => m.kind !== 'pay') }
+    const tape = puzzleSolution(await catalogSolution(previous))
     assert.equal(tape.views.at(-1)?.winner, 'runner')
     assert.ok(tape.moves?.some(m => m.kind === 'pay'))
     assert.throws(() => checkPuzzle(previous), /Unknown move/)
-    await assert.rejects(publishedSolution({ ...previous, title: 'Edited' }), /Unknown move/)
+    const edited = await catalogSolution({ ...previous, title: 'Edited' })
+    assert.throws(() => puzzleSolution(edited), /Unknown move/)
   }
 })
 

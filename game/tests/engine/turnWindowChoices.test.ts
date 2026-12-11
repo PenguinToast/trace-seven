@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { orderAs, registry, type Definition } from '../../engine/api.ts'
+import { inferQuestion } from '../../engine/publicQuestion.ts'
 import type { Match } from '../../engine.ts'
 import { msg } from '../../engine/messages.ts'
 import type { Side } from '../../types.ts'
@@ -187,4 +189,39 @@ test('Grid destinations take effect at turn end and preserve Isaac Liberdade’s
       assert.equal(ice.counters.advancement, 1)
     }
   }
+})
+
+test('The Holo Man inherits the move question at turn start, with no change to its definition', () => {
+  const g = lastClick('runner')
+  const grid = live(g, 'the_holo_man', 'hq')
+  g.apply('runner', 'stop/start-window/always')
+  end(g)
+  assert.equal(g.project('corp').window, 'start-window')
+  assert.equal(g.project('corp').earlyChoice?.id, grid.id)
+  assert.equal(answer(g, 'rd'), 'deferred')
+  assert.equal(g.project('runner').earlyChoice, undefined)
+  assert.equal(grid.server, 'hq')
+  step(g, 'continue')
+  assert.equal(grid.server, 'rd')
+})
+
+test('The Holo Man does not get to move ahead of another turn-start trigger', () => {
+  const g = lastClick('runner')
+  live(g, 'the_holo_man', 'hq')
+  live(g, 'clearinghouse')
+  g.apply('runner', 'stop/start-window/always')
+  end(g)
+  assert.equal(g.project('runner').window, 'start-window')
+  assert.equal(g.project('corp').earlyChoice, undefined)
+})
+
+test('Question inference skips unknown conditions, wrappers and competing questions without probing them', () => {
+  const turnStart = registry.clearinghouse.on!.turnStart
+  const hidden = () => assert.fail('A private condition ran during registration')
+  const candidates: Definition[] = [
+    { on: { turnStart }, when: { turnStart: hidden } },
+    { on: { turnStart: orderAs(hidden, turnStart) } },
+    { on: { turnStart, turnEnd: registry.supercorridor.on!.turnEnd } },
+  ]
+  for (const d of candidates) assert.equal(inferQuestion(d).earlyChoice, undefined)
 })

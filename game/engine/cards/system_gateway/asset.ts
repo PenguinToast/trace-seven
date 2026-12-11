@@ -1,6 +1,6 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { useEarlyAnswer } from '../../earlyChoice.ts'
-import { ask, cardRule } from '../../effects.ts'
+import { publicQuestion } from '../../publicQuestion.ts'
+import { cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
@@ -65,7 +65,6 @@ export const assetCards: Record<string, Definition> = {
         : [],
   },
   clearinghouse: {
-    earlyChoice: { event: 'turnStart', offer: clearinghouseChoices, amount: clearinghouseDamage },
     threatensTurnStartDamage: (g, p) => clearinghouseDamage(g, p) > 0,
     orderText: { turnStart: (g, p) => msg('You may trash this to do {0} meat damage.', clearinghouseDamage(g, p)) },
     usesAdvancementsAtTurnStart: true,
@@ -73,10 +72,16 @@ export const assetCards: Record<string, Definition> = {
     advanceable: true,
     when: { turnStart: ownerTurn },
     on: {
-      turnStart: function* (g, p) {
-        const amount = clearinghouseDamage(g, p)
-        return yield* clearinghouseTrash({ g, p, amount })
-      },
+      turnStart: publicQuestion({ card: 'clearinghouse', choose: 'trash-to-deal-damage' }, {
+        amount: clearinghouseDamage,
+        data: (g, p) => ({ g, p, amount: clearinghouseDamage(g, p) }),
+        offer: clearinghouseChoices,
+        resolve: function* ({ g, p, amount }, answer): Flow {
+          if (answer) {
+            return yield* clearinghouseRule.resolve({ g, p, amount }, g.trash(p))
+          }
+        },
+      }),
     },
   },
   regolith_mining_license: {
@@ -100,14 +105,6 @@ function clearinghouseChoices({ g, p, amount = clearinghouseDamage(g, p) }: Card
     prompt, yes: msg('Trash to do {0} meat damage', amount), no: msg('Decline'),
   } : prompt, p)
 }
-
-const clearinghouseTrash = ask({ card: 'clearinghouse', choose: 'trash-to-deal-damage' },
-  (data: CardContext & { amount: number }) => useEarlyAnswer(data, clearinghouseChoices(data)),
-  function* ({ g, p, amount }, answer): Flow {
-    if (answer) {
-      return yield* clearinghouseRule.resolve({ g, p, amount }, g.trash(p))
-    }
-  })
 
 const clearinghouseRule = cardRule('clearinghouse', function* ({ g, p, amount }: { g: Game; p: Piece; amount: number }): Flow {
   yield* g.damage(amount, 'meat', p)

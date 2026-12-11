@@ -1,3 +1,4 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import { publishRez } from '../../effects.ts'
 import { ask, reply, resolved, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
@@ -38,6 +39,15 @@ function* increaseDamage({ g, p }: CardContext, n: number): Flow {
 }
 
 const byte = { kind: 'ambush', tags: 1, net: true, base: 3, cost: 4 } as const
+
+const cashOut = publicQuestion({ card: 'idiosyncresis', choose: 'trash-to-gain-and-drain-credits' }, {
+  amount: (_g, p) => adv(p),
+  data: (g, p) => ({ g, p, advancements: adv(p) }),
+  offer: ({ g, p, advancements = adv(p) }: CardContext & { advancements?: number }) => g.yes(C, msg('Trash to gain {0} and drain {1}?', 3 * advancements, 2 * advancements), p),
+  resolve: function* ({ g, p, advancements }, answer): Flow {
+    if (answer) return yield* idiosyncresisRule.resolve({ g, advancements }, g.trash(p))
+  },
+})
 
 export const assetCards: Record<string, Definition> = {
   humanoid_resources: {
@@ -84,10 +94,7 @@ export const assetCards: Record<string, Definition> = {
     usesAdvancementsAtTurnStart: true,
 
     advanceable: true,
-    ...atStart(function* (g, p) {
-      const advancements = adv(p)
-      return yield* idiosyncresisTrashAssetConfirm({ g, p, advancements })
-    }),
+    ...atStart(cashOut),
   },
   public_access_plaza: {
     ...atStart(gain(1)),
@@ -174,12 +181,6 @@ const ottoCampaignRule = cardRule('otto_campaign', function* ({ g, p }: { g: Gam
 const byteRule = cardRule('byte', function* ({ g, p }: { g: Game; p: Piece }): Flow {
   yield* g.damage(byte.base, 'net', p)
 }, { owns: child => child.tag })
-
-const idiosyncresisTrashAssetConfirm = ask({ card: 'idiosyncresis', choose: 'trash-to-gain-and-drain-credits' },
-  ({ g, p, advancements }: { g: Game; p: Piece; advancements: number }) => g.yes(C, msg('Trash to gain {0} and drain {1}?', 3 * advancements, 2 * advancements), p),
-  function* ({ g, p, advancements }, answer): Flow {
-    if (answer) return yield* idiosyncresisRule.resolve({ g, advancements }, g.trash(p))
-  })
 
 const anthillExcavationContractRule = cardRule('anthill_excavation_contract', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('corp', 1)

@@ -84,10 +84,12 @@ test('Idiosyncresis taking credits renews a still affordable SMC after the Corp 
   const smc = install(g, 'self_modifying_code')
   live(g, 'idiosyncresis').counters.advancement = 1
   step(g, 'end-turn')
-  assert.equal(g.project('runner').phase, 'start-window')
-  pass(g)
   const balance = g.runner.credits
+  assert.equal(g.project('corp').earlyChoice?.id, 'idiosyncresis')
   g.apply('corp', g.project('corp').actions.find(a => a.label === 'Yes')!.key)
+  assert.equal(g.project('runner').phase, 'start-window')
+  assert.equal(g.runner.credits, balance)
+  pass(g)
   assert.equal(g.runner.credits, balance - 2)
   assert.equal(g.project('runner').phase, 'response')
   assert.ok(g.project('runner').actions.some(a => a.card === smc.uid))

@@ -1,9 +1,11 @@
 import { randomBytes, randomUUID } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import type { Client } from 'pg'
 import { communityPageSize, isCommunityPuzzle, type CommunityPuzzle, type DraftSummary, type PuzzleDraft } from '../puzzles/author.ts'
 import { puzzleListing } from '../puzzles/listing.ts'
 import type { PublishedPuzzle } from '../puzzles/types.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
+import { migrateSolution } from './puzzleSolution.ts'
 import { check, identifier, Invalid, type Fields } from './validation.ts'
 
 export const draftChanged = 'This draft changed. Reopen it before saving.'
@@ -38,7 +40,8 @@ export async function getDraft(db: Client, owner: string, id: unknown, lock = fa
   const { rows } = await db.query<Row & { definition: PublishedPuzzle }>(
     `SELECT ${draftFields}, definition FROM puzzle_drafts WHERE id=$1 AND owner=$2${lock ? ' FOR UPDATE' : ''}`, [id, owner])
   check(rows[0], unavailable)
-  return { ...summary(rows[0]), puzzle: rows[0].definition }
+  const { definition } = rows[0]
+  return { ...summary(rows[0]), puzzle: lock ? definition : migrateSolution(definition, true) }
 }
 
 // A receipt stores only the address and revision. Never replay a revoked
@@ -71,6 +74,12 @@ export async function saveDraft(db: Client, owner: string, p: Fields) {
   }
   const draft = await editable(db, owner, p)
   check(puzzle.id === draft.puzzle.id, 'Invalid puzzle')
+  // Merely opening and saving a migrated line must not rotate its share link.
+  if (draft.publication?.current && draft.puzzle.solutionVersion !== puzzle.solutionVersion &&
+      isDeepStrictEqual(puzzle, migrateSolution(draft.puzzle, true))) {
+    const { puzzle: _, ...value } = draft
+    return value
+  }
   const { rows } = await db.query<Row>(`UPDATE puzzle_drafts SET definition=$2,
     revision=revision+1, updated=now() WHERE id=$1 RETURNING ${draftFields}`, [draft.id, JSON.stringify(puzzle)])
   return summary(rows[0])

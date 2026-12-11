@@ -112,7 +112,9 @@ npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
 
 Each file contains one [puzzle object](puzzles/types.ts), including the full starting position, any opponent plans and their winning moves. Player attempts, decisions and solve dates stay private.
 
-Set `"solutionVersion": 3` when writing a new line in JSON. The board editor sets this when you record from the opening position. Version 2 added early choices on approach and breaker boosts in open paid ability windows. Version 3 also lets players answer certain card prompts during turn windows. Older files, including those without a version, keep their original timing when you check, watch or continue their recordings. New attempts always use the current timing.
+Set `"solutionVersion": 4` when writing a new line in JSON. The board editor sets this when you record from the opening position. Version 2 added early choices on approach and breaker boosts in open paid ability windows. Version 3 added certain turn prompts. Version 4 recognizes public questions from shared card effects. New attempts always use current timing.
+
+The checker verifies older files at their recorded timing. At import, when opening a saved draft, or when loading an older demonstration, the [server](server/puzzleSolution.ts) tries the same moves and opponent plans under current timing. It accepts the new version only if every line preserves both players’ decisions and ends on the same board. An unfinished draft must also resume at the same prompt. Otherwise the recording keeps its original version. This conversion leaves all moves intact, including explicit pauses and passes. It preserves share links, published editions and existing attempts without a database rewrite. Subsequent draft edits save the upgraded version.
 
 Change the ID and edit the position. Check it as often as you like before publishing.
 

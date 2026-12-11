@@ -1,9 +1,10 @@
 import { appendLabel, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import type { Side } from '../types.ts'
-import { duringRun, type Game, registry, type Piece, type Definition, type Option, type Flow } from './api.ts'
+import { duringRun, type Game, registry, type Piece, type Option, type Flow } from './api.ts'
+import type { RegisteredDefinition } from './publicQuestion.ts'
 
-export const def = (p: Piece): Definition => {
+export const def = (p: Piece): RegisteredDefinition => {
   const d = registry[p.id]
   if (p.marks.muted) return {}
   if (p.host?.rezzed && !d.suppressHost && def(p.host).suppressHosted) return {}

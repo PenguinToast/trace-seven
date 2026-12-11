@@ -1,4 +1,4 @@
-import { clearIntent, commitIntent } from './earlyChoice.ts'
+import { clearIceIntent, clearIntent, commitIntent } from './earlyChoice.ts'
 import type { LogRef } from './transcript.ts'
 import { reply, ask, domainQuestion, mechanic } from './effects.ts'
 import { creditMessage, labeled, msg, serverName } from './messages.ts'
@@ -170,6 +170,7 @@ export function* finishRun({ g, previousRun }: Running): Flow {
   const r = g.run!
   const run = { g, previousRun }
   clearIntent(g, 'approach-server')
+  clearIceIntent(g)
   r.phase = 'run-end'
   r.flags.remainingCredits = r.credits
   if (!r.successful && r.ended) reportRunStop(g, r) // Also covers a vanished server.
@@ -240,6 +241,7 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
         path.offer = {}
         return yield* runTiming.resolve({ ...path, window: 'initiation' }, g.window('initiation', path.offer))
       case 'approachIce':
+        clearIceIntent(g)
         return yield* runTiming.resolve({ ...path, window: 'approach-ice' }, g.window('approach-ice', path.offer))
       case 'passIce': return yield* leaveIce(path)
       case 'jackOut': return yield* inward(path)
@@ -280,6 +282,7 @@ function* approachNext(path: Path): Flow {
   clearIntent(g, 'approach-server')
   r.pastIce = undefined
   if (r.flags.redirected) {
+    clearIceIntent(g)
     path.offer = {}
     r.ice = undefined
     r.flags.redirected = 0
@@ -294,6 +297,7 @@ function* approachNext(path: Path): Flow {
   }
   const ice = path.site.ice[r.position - 1]
   if (!ice) {
+    clearIceIntent(g)
     r.position = 0
     return yield* movement(path)
   }

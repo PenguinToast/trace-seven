@@ -1,3 +1,4 @@
+import { publicCondition } from '../../publicQuestion.ts'
 import { addCounters } from './counters.ts'
 import { ask } from '../../effects.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
@@ -11,7 +12,7 @@ import { sabotage as doSabotage } from '../shared/events.ts'
 
 export { is }
 
-export const own = (g: Game) => g.active === 'runner'
+export const own = publicCondition((g: Game) => g.active === 'runner')
 
 export const at = (id: string) => (g: Game) => g.run?.server === id
 

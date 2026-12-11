@@ -1,6 +1,6 @@
 import { cards } from '../../../catalog.ts'
 import { choiceLabels } from '../modeLabels.ts'
-import { useEarlyAnswer } from '../../earlyChoice.ts'
+import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
@@ -53,7 +53,6 @@ export const programCards: Record<string, Definition> = {
     },
   },
   baker: {
-    earlyChoice: { event: 'beforeApproach', offer: bakerChoices },
     turnLimits: [turnLimit('Archives run')],
     approachTargets: (g, p) => at('archives')(g) && money(g, p, true) > 0 ? ['archives', 'hq', 'rd'] : undefined,
     abilities: click(
@@ -62,11 +61,16 @@ export const programCards: Record<string, Definition> = {
       runAt('archives', function (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
       (g, p) => once(g, p) && g.money('runner') >= g.runFee('archives'),
     ),
-    when: { beforeApproach: (g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0 },
+    when: { beforeApproach: publicCondition((g, p) => g.run?.source === p && at('archives')(g) && money(g, p, true) > 0) },
     on: {
-      beforeApproach: function* (g, p) {
-        return yield* bakerDestination({ g, p })
-      },
+      beforeApproach: publicQuestion({ card: 'baker', choose: 'redirect-server' }, {
+        offer: bakerChoices,
+        resolve: function* ({ g, p }, i): Flow {
+          if (i) {
+            return yield* bakerRule.resolve({ g, server: i === 1 ? 'hq' : 'rd' }, pay(g, p, 1, true))
+          }
+        },
+      }),
     },
   },
   read_write_share: {
@@ -144,14 +148,6 @@ function bakerChoices({ g, p }: CardContext) {
     'targetServer',
   )
 }
-
-const bakerDestination = ask({ card: 'baker', choose: 'redirect-server' },
-  (data: CardContext) => useEarlyAnswer(data, bakerChoices(data)),
-  function* ({ g, p }, i): Flow {
-    if (i) {
-      return yield* bakerRule.resolve({ g, server: i === 1 ? 'hq' : 'rd' }, pay(g, p, 1, true))
-    }
-  })
 
 const readWriteShareRule = cardRule('read_write_share', function* ({ g, p, hostedCards }: { g: Game; p: Piece; hostedCards: Piece[] }): Flow {
     g.logBoard(hostedCards.map(q => ({ kind: 'move', uid: q.uid })), L.runner(L.text(hostedCards.length === 1 ? '{card} shuffled {n} hosted card into the stack'

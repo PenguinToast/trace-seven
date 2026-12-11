@@ -17,6 +17,7 @@ const { options } = ts.parseJsonConfigFileContent(config.config, ts.sys, '.')
 const program = ts.createProgram(files, options)
 const checker = program.getTypeChecker()
 const effects = program.getSourceFile(join('engine', 'effects.ts'))
+const publicQuestions = program.getSourceFile(join('engine', 'publicQuestion.ts'))
 const shared = file => program.getSourceFile(join('engine', 'cards', 'shared', file + '.ts'))
 const events = shared('events'), selection = shared('selection')
 const links = new Set(['Match', 'Game', 'Piece', 'Site', 'Run', 'Card', 'Subroutine', 'CascadeRow',
@@ -110,7 +111,9 @@ function inspect(call) {
   const name = decl.name?.getText()
   const direct = module === effects && ['ask', 'domainQuestion', 'mechanic', 'cardRule'].includes(name)
   const helper = (module === selection || module === events) && Object.hasOwn(helpers, name)
-  if (!direct && !helper) return
+  const question = module === publicQuestions && name === 'publicQuestion'
+  const repeated = module === publicQuestions && name === 'repeatedQuestion'
+  if (call.getSourceFile() === publicQuestions || !(direct || helper || question || repeated)) return
   const [id] = call.arguments
   const first = checker.getReturnTypeOfSignature(signature)
   if (name === 'mechanic' || name === 'cardRule') {
@@ -132,7 +135,12 @@ function inspect(call) {
   } else if ((source === events && ['install-card', 'search-deck'].includes(pattern.choose)) ||
     (source === selection && !pattern.choose)) return
   if (!pattern.choose) throw Error('Unidentified game decision')
-  const data = first.getCallSignatures()[0].parameters[0]
+  // A public trigger returns an Effect. Its ordinary answer is saved
+  // with the same typed facts that the resolver accepts.
+  const owner = question
+    ? checker.getTypeOfPropertyOfType(checker.getTypeOfSymbol(signature.parameters[1]), 'resolve')
+    : first
+  const data = owner.getCallSignatures()[0].parameters[0]
   let schema = contract(checker.getTypeOfSymbol(data))
   if (helper && module === selection) schema = { ...schema, picked: { $list: 'Piece' } }
   questions.push({ pattern, schema })

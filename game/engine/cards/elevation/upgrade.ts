@@ -1,6 +1,8 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
+import { precedesIce } from '../../timing.ts'
+import { publicQuestion } from '../../publicQuestion.ts'
 import { C, attacks, ice, moveGrid, own } from '../shared/resources.ts'
 
 export const upgradeCards: Record<string, Definition> = {
@@ -15,13 +17,21 @@ export const upgradeCards: Record<string, Definition> = {
   mitra_aman: {
     rezBluff: { beforeApproach: true },
     smartRez: ({ window, game, source }) =>
-      (window === 'initiation' || window === 'inward') && attacks(game, source) && !!game.run!.position,
+      precedesIce(window) && attacks(game, source) && !!game.run!.position,
     couldReact: { approachIce: attacks },
     when: { approachIce: attacks },
     on: {
-      approachIce: function* (g, p, old) {
-        if (old) return yield* mitraSwapConfirm({ g, p, old })
-      },
+      approachIce: publicQuestion({ card: 'mitra_aman', choose: 'trash-for-credits-and-swap' }, {
+        canAsk: (_g, _p, old) => !!old,
+        data: (g, p, old) => ({ g, p, old: old! }),
+        offer: ({ g, p }, mode) => {
+          const prompt = msg('Trash Mitra Aman for 3 credits and a possible swap?')
+          return g.yes(C, mode ? { prompt, yes: msg('Trash'), no: msg('Keep upgrade') } : prompt, p)
+        },
+        resolve: function* ({ g, p, old }, accepted): Flow {
+          if (accepted) return yield* mitraAmanRule.resolve({ g, old }, g.trash(p))
+        },
+      }),
     },
   },
   mahkota_langit_grid: {
@@ -74,10 +84,4 @@ const mitraSwapIceTarget = ask({ card: 'mitra_aman', choose: 'replacement-ice' }
   function* ({ g, old }, q): Flow {
     if (!q) return
     yield* g.swapCorpCard(old, q)
-  })
-
-const mitraSwapConfirm = ask({ card: 'mitra_aman', choose: 'trash-for-credits-and-swap' },
-  ({ g, p }: { g: Game; p: Piece; old: Piece }) => g.yes(C, msg('Trash Mitra Aman for 3 credits and a possible swap?'), p),
-  function* ({ g, p, old }, accepted): Flow {
-    if (accepted) return yield* mitraAmanRule.resolve({ g, old }, g.trash(p))
   })

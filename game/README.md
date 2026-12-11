@@ -537,15 +537,15 @@ Smart checks possible redirects and extra accesses before the last chance to rez
 
 **Rez & pass** pays the displayed cost to rez the approached ice and passes your next opportunity in that window. Use the regular **Rez** to keep it, for example to swap with Project Yagi-Uda. Both shortcuts appear only when Smart expects a follow-up. Neither changes your timing settings.
 
-**Before server effects.** If the next question is already known, Smart can show it while you still have priority. The Runner can use No Free Lunch to afford Manegarm Skunkworks or Cayambe Grid, or use an ability before choosing a destination with Baker. The Corp can rez Spin Doctor to draw the cards needed for Anoetic Void. Use the board or your identity as usual. The available answers update after each play.
+**Before approaching ice or a server.** If the next question is already known, Smart can show it while you still have priority. Before approaching ice, the Corp can rez another card before deciding whether to trash Mitra Aman. Choosing replacement ice comes later. At the server, the Runner can use No Free Lunch to afford Manegarm Skunkworks or Cayambe Grid, or use an ability before choosing a destination with Baker. The Corp can rez Spin Doctor to draw the cards needed for Anoetic Void. Use the board or your identity as usual. The available answers update after each play.
 
 Answering passes priority. Only you see your answer until both players pass in a row. If your opponent acts, you see which answer was canceled. Costs and follow-up choices wait for the card to resolve. To pass without answering, open **Timing** and choose **Pass priority**. Explicit pauses and effects that need ordering keep their separate prompts. An unrezzed upgrade never gives away its question.
 
-**Turn decisions.** In new games, Smart uses the same timing when a public card has the next decision to itself.
+**Turn decisions.** In new games, Smart uses the same timing when a card’s first question and its availability are public and no other effect could resolve first. For example, you can choose the first effect of Wall to Wall before the window closes. Later effects and any private card selections stay at their usual time.
 
 - **Turn start.** The Corp can add an advancement with Hype Machine before deciding whether to trash Clearinghouse. The Runner can use an ability before choosing a server with Bankhar. Recurring credits still refill after the paid window. The Corp’s mandatory draw follows turn-start effects.
-- **After the last click.** If ice was rezzed, the Runner can use paid abilities at the Underdome Irregulars question. Picking a reward finishes the action phase. Draw or remove a tag before choosing discards.
-- **After discard.** The Runner can adjust their credit pool before taking Supercorridor’s bonus. The Corp can rez a card before moving Vovô Ozetti, Adrian Seis or Isaac Liberdade. If a highlighted destination contains a playable card, tap the card to review the play or tap the server name to choose the destination.
+- **After the last click.** The Runner can use paid abilities before choosing an Underdome Irregulars reward or spending Cacophony’s counters. Answering finishes the action phase before discards.
+- **After discard.** The Runner can adjust their credit pool before taking Supercorridor’s bonus or paying to keep a companion. The Corp can rez a card before spending an agenda counter or choosing where to move an upgrade. If a highlighted destination contains a playable card, tap the card to review the play or tap the server name to choose the destination. The Holo Man uses the same controls at turn start.
 
 An unavailable effect alone won’t make Smart pause. If a play changes the cost or the available answers, check the question again. **Keep my pass** in **Timing**, when available, remembers the turn-start pass and leaves the card’s question for its usual time.
 

@@ -3,6 +3,7 @@ import type { Client } from 'pg'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleListing } from '../puzzles/listing.ts'
 import type { PublishedPuzzle, Puzzle } from '../puzzles/types.ts'
+import { catalogSolution, migrateSolution } from './puzzleSolution.ts'
 
 // The library can announce multiple plans without exposing any moves.
 export async function listPuzzles(db: Client) {
@@ -17,14 +18,14 @@ export async function listPuzzles(db: Client) {
 
 export async function getPuzzle(db: Client, id: string): Promise<PublishedPuzzle | undefined> {
   const { rows } = await db.query('SELECT definition FROM puzzle_catalog WHERE id=$1', [id])
-  return rows[0]?.definition
+  return rows[0] && catalogSolution(rows[0].definition)
 }
 
 // IDs are permanent. Two authors publishing the same ID concurrently
 // cannot replace each other's position or invalidate existing solves.
 export async function importPuzzle(db: Client, input: unknown, ignored?: Set<string>) {
   const { checkPuzzle } = await import('./puzzleValidation.ts')
-  const p = checkPuzzle(input, ignored)
+  const p = migrateSolution(checkPuzzle(input, ignored))
   if (isCommunityPuzzle(p.id)) throw Error('IDs of the form user-<UUID> are reserved for community puzzles.')
   const { rowCount } = await db.query(`
     INSERT INTO puzzle_catalog (id, definition) VALUES ($1, $2)

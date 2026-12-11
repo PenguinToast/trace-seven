@@ -1,4 +1,4 @@
-import { useEarlyAnswer } from '../../earlyChoice.ts'
+import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -96,18 +96,21 @@ export const upgradeCards: Record<string, Definition> = {
     })),
   },
   cayambe_grid: {
-    earlyChoice: { event: 'approachServer', offer: cayambeChoices },
     approachToll: cayambeToll,
     when: { turnStart: own, approachServer: attacks },
     on: {
       turnStart: orderAs((g, p) => server(g, p)?.ice.length ? 'assignment' : 'noTargets', function* (g, p) {
         return yield* cayambeAdvanceTarget({ g, p })
       }),
-      approachServer: function* (g, p) {
-        const toll = cayambeToll(g, p)
-        if (!canPayToll(g, toll)) return g.endRun()
-        return yield* payCayambeConfirm({ g, p, toll })
-      },
+      approachServer: publicQuestion({ card: 'cayambe_grid', choose: 'pay-to-continue-run' }, {
+        data: (g, p) => ({ g, p, toll: cayambeToll(g, p) }),
+        otherwise: function* (g) { g.endRun() },
+        offer: cayambeChoices,
+        resolve: function* ({ g, toll }, pay): Flow {
+          if (pay) yield* g.fund(R, toll)
+          else g.endRun()
+        },
+      }),
     },
   },
 }
@@ -231,10 +234,3 @@ function cayambeChoices({ g, p, toll = cayambeToll(g, p) }: CardContext & { toll
   }, p)
   return { ...offer, unavailable: !canPayToll(g, toll) }
 }
-
-const payCayambeConfirm = ask({ card: 'cayambe_grid', choose: 'pay-to-continue-run' },
-  (data: CardContext & { toll: number }) => useEarlyAnswer(data, cayambeChoices(data)),
-  function* ({ g, toll }, pay): Flow {
-    if (pay) yield* g.fund(R, toll)
-    else g.endRun()
-  })

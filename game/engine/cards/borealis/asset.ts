@@ -1,3 +1,4 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -12,6 +13,21 @@ const poolCapacity = 2
 
 const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p) {
   return yield* veraRevealHandConfirm({ g, p })
+})
+
+const reaperDamage = publicQuestion({ card: 'reaper_function', choose: 'trash-to-deal-net-damage' }, {
+  offer: ({ g, p }) => g.yes(C, msg('Trash to do {0} net damage?', 2), p),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) return yield* reaperFunctionRule.resolve({ g, p }, g.trash(p))
+  },
+})
+
+const gaslightSearch = publicQuestion({ card: 'gaslight', choose: 'trash-to-search-for-operation' }, {
+  offer: ({ g, p }) => g.yes(C, msg('Trash Gaslight to search for an operation?'), p),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (!answer) return
+    return yield* gaslightRule.resolve({ g, p }, g.trash(p))
+  },
 })
 
 export const assetCards: Record<string, Definition> = {
@@ -106,13 +122,9 @@ export const assetCards: Record<string, Definition> = {
   },
   reaper_function: {
     threatensTurnStartDamage: () => true,
-    ...atStart(function* (g, p) {
-      return yield* reaperTrashAssetConfirm({ g, p })
-    }),
+    ...atStart(reaperDamage),
   },
-  gaslight: atStart(function* (g, p) {
-    return yield* gaslightTrashAssetConfirm({ g, p })
-  }),
+  gaslight: atStart(gaslightSearch),
   vera_ivanovna_shuyskaya: {
     rezBluff: { beforeSteal: true },
     smartRez: ctx => !!ctx.game.runner.hand.length && corpTiming.beforeSteal(ctx),
@@ -195,19 +207,6 @@ const nightmareResolveAccessChoice = ask({ card: 'nightmare_archive', choose: 'n
     } else {
       g.addToScore(p, R, -1)
     }
-  })
-
-const reaperTrashAssetConfirm = ask({ card: 'reaper_function', choose: 'trash-to-deal-net-damage' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Trash to do {0} net damage?', 2), p),
-  function* ({ g, p }, answer): Flow {
-    if (answer) return yield* reaperFunctionRule.resolve({ g, p }, g.trash(p))
-  })
-
-const gaslightTrashAssetConfirm = ask({ card: 'gaslight', choose: 'trash-to-search-for-operation' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Trash Gaslight to search for an operation?'), p),
-  function* ({ g, p }, answer): Flow {
-    if (!answer) return
-    return yield* gaslightRule.resolve({ g, p }, g.trash(p))
   })
 
 const superdeepBoreholeRule = cardRule('superdeep_borehole', function* ({ g, p }: CardContext): Flow {

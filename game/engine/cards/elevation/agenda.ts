@@ -1,9 +1,10 @@
 import { placeOnDeck } from '../shared/deck.ts'
-import { ask, reply, cardRule } from '../../effects.ts'
+import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg, type Message } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { optionalWhen, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
+import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { redirectRun } from '../../run.ts'
 import { setCounters } from '../shared/counters.ts'
@@ -15,27 +16,25 @@ import { shuffleIntoRD } from '../shared/selection.ts'
 type DividendAgenda = 'project_ingatan' | 'sericulture_expansion' | 'embedded_reporting' | 'off_the_books'
 function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effect, hasTarget?: (g: Game) => boolean): Definition {
   // Register each benefit with its printed agenda once at startup.
-  const spend = reply(function* ({ g, p }: CardContext, accepted: boolean): Flow {
-    if (!accepted) return
-    p.counters.agenda--
-    g.logBoard({ kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 }, L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p)))
-    return yield* grant(g, p)
+  const spendConfirm = publicQuestion({ card: id, choose: 'spend-agenda-counter' }, {
+    // Smart timing waits for a possible target. Manual play may still
+    // spend the counter. Searching R&D can matter purely for the shuffle.
+    optionalWhen: g => !hasTarget || g.manualTiming('corp') || hasTarget(g),
+    offer: ({ g, p }) => g.yes('corp', msg('Spend 1 agenda counter to {0}?', benefit), p),
+    resolve: function* ({ g, p }, accepted): Flow {
+      if (!accepted) return
+      p.counters.agenda--
+      g.logBoard({ kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 }, L.corp(L.text('Corp spends {counter}', { counter: L.counter(1, 'agenda') }), L.card(p)))
+      return yield* grant(g, p)
+    },
   })
-  const spendConfirm = ask({ card: id, choose: 'spend-agenda-counter' },
-    ({ g, p }: CardContext) => g.yes('corp', msg('Spend 1 agenda counter to {0}?', benefit), p), spend)
   return {
     declineRest: { timing: 'turnEnd' },
     score: orderAs((_g, p) => p.marks.excess ? 'fixed' : 'inert', function* (g, p) {
       setCounters(g, p, 'agenda', p.marks.excess * n)
     }),
-    when: { turnEnd: (g, p) => g.active === 'corp' && p.counters.agenda > 0 },
-    on: {
-      // Smart timing waits for a possible target. Manual play may still
-      // spend the counter. Searching R&D can matter purely for the shuffle.
-      turnEnd: optionalWhen(g => !hasTarget || g.manualTiming('corp') || hasTarget(g), function* (g, p) {
-        return yield* spendConfirm({ g, p })
-      }),
-    },
+    when: { turnEnd: publicCondition((g, p) => g.active === 'corp' && p.counters.agenda > 0) },
+    on: { turnEnd: spendConfirm },
   }
 }
 

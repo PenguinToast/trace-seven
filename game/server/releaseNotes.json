@@ -518,5 +518,12 @@
     "changes": [
       "In new games, Smart lets you use paid abilities while choosing certain card effects at turn start, after your last click or at turn end. If your opponent acts, you can choose again."
     ]
+  },
+  {
+    "id": "smart-upkeep-and-agenda-choices",
+    "title": "More card choices with Smart timing",
+    "changes": [
+      "In new games with Smart timing, you can use paid abilities before deciding whether to keep a companion or spend an agenda counter at turn end."
+    ]
   }
 ]

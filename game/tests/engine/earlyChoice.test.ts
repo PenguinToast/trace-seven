@@ -25,6 +25,48 @@ function approach(g: Match, passOnApproach = false) {
   play(g, a => a.kind === 'continue', passOnApproach)
 }
 
+test('Mitra can be interrupted before the first ice and used at the next, without exposing the swap early', () => {
+  const g = setup()
+  const mitra = live(g, 'mitra_aman', 'rd')
+  const inner = install(g, 'palisade', 'rd')
+  install(g, 'palisade', 'rd')
+  add(g, 'diviner')
+  const nico = install(g, 'nico_campaign', 'new')
+  install(g, 'rising_tide')
+  g.apply('runner', 'stop/initiation/always')
+  step(g, 'credit')
+  play(g, a => a.kind === 'run' && a.server === 'rd')
+  step(g, 'continue')
+  assert.equal(g.project('corp').earlyChoice?.id, mitra.id)
+  step(g, 'rez', nico)
+  const credits = g.corp.credits
+  const decline = reopen(g)
+  assert.equal(play(g, a => a.answer === true), 'deferred')
+  play(decline, a => a.answer === false)
+  assert.deepEqual(g.project('runner'), decline.project('runner'))
+  assert.deepEqual(reopen(g).project('corp'), g.project('corp'))
+  assert.equal(mitra.zone, 'installed')
+  assert.equal(g.corp.credits, credits)
+  play(g, a => a.dynamic === 'pump')
+  step(g, 'continue')
+  assert.equal(g.project('corp').earlyChoice?.state, 'interrupted')
+  play(g, a => a.answer === false)
+  assert.equal(g.project('corp').window, 'approach-ice')
+  step(g, 'continue')
+  step(g, 'continue')
+  assert.equal(g.project('corp').window, 'inward')
+  assert.equal(g.project('corp').earlyChoice?.id, mitra.id)
+  assert.equal(g.project('runner').phase, 'movement')
+  assert.equal(g.project('spectator').phase, 'movement')
+  assert.ok(!g.project('corp').actions.some(a => a.kind === 'select'))
+  play(g, a => a.answer === true)
+  assert.equal(g.run!.ice, inner)
+  assert.equal(mitra.zone, 'discard')
+  assert.equal(g.corp.credits, credits + 3)
+  play(g, a => a.kind === 'select' && a.id === 'diviner')
+  assert.equal(g.run!.ice!.id, 'diviner')
+})
+
 test('Manegarm quotes newly affordable costs and keeps each answer private until both pass, including after reload', () => {
   const g = setup()
   live(g, 'manegarm_skunkworks', 'rd')
@@ -238,7 +280,7 @@ test('An older save with a pending movement or card answer restores with the sam
   const intent = restored.priorityIntent!
   assert.equal(intent.window, 'approach-server')
   const { window, answer, amount, ...pending } = intent
-  restored.run!.earlyChoice = { ...pending, toll: amount }
+  restored.run!.earlyChoice = { ...pending, choice: String(pending.choice), toll: amount }
   delete restored.priorityIntent
   const game = reopen(restored)
   assert.deepEqual(game.project('runner').earlyChoice, expectedAnswer)

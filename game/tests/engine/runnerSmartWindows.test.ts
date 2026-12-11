@@ -164,7 +164,8 @@ test('Buffer Drive sees a turn-start draw only while Solidarity Badge is charged
   pile(g, 'sure_gamble', 1, 'discard')
   assert.equal(g.window('start-window').next().done, true)
   badge.counters.power = 1
-  advance(g.window('start-window'), d => label(d, 'Remove Buffer Drive') ?? label(d, 'Sure Gamble'))
+  advance(g.window('start-window'), d => label(d, 'Remove Buffer Drive') ?? label(d, 'Sure Gamble') ?? label(d, 'Draw 1'))
+  assert.equal(badge.counters.power, 1)
   advance(g.emit('turnStart'), d => label(d, 'Draw 1'))
   assert.deepEqual(g.runner.hand.map(p => p.id), ['sure_gamble'])
 })

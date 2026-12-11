@@ -1,3 +1,4 @@
+import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask } from '../../effects.ts'
 import { creditMessage, labeled, msg, type Message } from '../../messages.ts'
 import { printed } from '../../pieces.ts'
@@ -40,9 +41,9 @@ export const ice = (g: Game) => g.servers.flatMap((s) => s.ice)
 
 const opponentTurn = (g: Game, p: Piece) => g.active !== p.owner
 
-export const ownerTurn = (g: Game, p: Piece) => !opponentTurn(g, p)
+export const ownerTurn = publicCondition((g: Game, p: Piece) => !opponentTurn(g, p))
 
-export const attacked = (g: Game, p: Piece) => duringRun(g) && !g.run!.ended && g.run!.server === p.server
+export const attacked = publicCondition((g: Game, p: Piece) => duringRun(g) && !g.run!.ended && g.run!.server === p.server)
 
 export const source = (g: Game, p: Piece) => g.run?.source === p
 
