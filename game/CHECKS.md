@@ -37,6 +37,8 @@ The [two-seat and puzzle walkthrough](tests/audit/movementChoice.mjs) passed on 
 
 Checked the interruption flow in all 12 translations in Chromium and WebKit at 320 × 568 and 568 × 320. Rechecked Traditional Chinese in both browsers at those sizes, 390 × 844, 382 × 580 and 594 × 368. After WebKit navigation timeouts during a rebuild, repeated the full matrix with a stylesheet check and batched WebKit runs.
 
+Rechecked the Runner’s waiting message for approaching R&D, approaching the next ice and jacking out across all 68 setups. All three messages fit in all 12 translations at 320 × 568 and 568 × 320 in both browsers. At 390 × 844, disconnecting the Corp preserved the Runner’s choice and showed an offline indicator. Reconnecting cleared the indicator. WebKit needed one retry to close the Corp tab.
+
 All 2,799 game tests and all 54 official puzzle solutions passed, including [movement timing](tests/engine/movementChoice.test.ts), [multiplayer privacy and replay](tests/server/preparedResponses.test.ts), and recovery of older games with their original choices. All 12 language packs, schema checks and release-note validation passed. Physical devices, screen readers and independent translation review remain untested.
 
 ## Pauses while recording puzzle solutions · December 10, 2026

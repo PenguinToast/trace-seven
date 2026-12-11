@@ -31,7 +31,9 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const decision = turn
     ? locale === 'en' ? seat + '’s turn' : t(corp ? 'Corp turn' : 'Runner turn')
     : translate(msg('Waiting for {0}', msg(corp ? 'Corp' : 'Runner')))
-  const heading = paused ? t('Play paused') : name || decision
+  // MovementNotice already explains what the Runner is waiting for.
+  const queued = v.movementChoice?.state === 'queued'
+  const heading = paused ? t('Play paused') : name || (queued ? t('Corp') : decision)
   const resolving = v.reaction?.source
   const scanning = !!access && v.phase === 'access' && !resolving && !v.incomingDamage && !v.psiBid && !v.reaction?.ordering
   const accessLabel = scanning && access.total && access.total > 1
@@ -50,7 +52,6 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
     : v.phase === 'access' ? t('Accessing a card')
     : translate(phase)
   const detail = paused ? t(paused) : offline ? t('Offline') + ' · ' + t('Seat reserved')
-    : v.movementChoice?.state === 'queued' && server ? translate(serverName(server))
     : [server && translate(serverName(server)), activity].filter(Boolean).join(' · ')
   return (
     <div className="opponentStatus" role="status" aria-atomic="true">
@@ -67,7 +68,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
       </span>
       <div>
         <strong>{heading}</strong>
-        {(!watching || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>
+        {((!watching && !queued) || paused || offline) && <span data-preview={paused || offline ? undefined : resolving ? cards[resolving].art : card?.art}>
           {name && !paused && !offline && decision + ' · '}{detail}
         </span>}
       </div>

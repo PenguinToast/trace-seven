@@ -13,16 +13,17 @@ export function MovementNotice({ view, deciding }: { view: View; deciding: boole
   const movement = view.movementChoice
   if (!movement || movement.state === 'open') return null
   const queued = movement.state === 'queued'
-  const server = view.servers.find(s => s.id === view.run?.server)
-  const choice = movement.choice === 'jack-out' ? t('Jack out')
-    : !queued || !server ? t('Approach')
-    : (view.run?.position ?? 0) > 1 ? t('Approach next ice')
-    : translate(msg('Approach {0}', serverName(server.label)))
+  const jackOut = movement.choice === 'jack-out'
+  const server = view.servers.find(s => s.id === view.run?.server)?.label
+  const heading = !queued ? t(jackOut ? 'Jack out' : 'Approach') + ' · ' + t('Canceled')
+    : jackOut ? t('Waiting for the Corp to pass before jacking out')
+    : (view.run?.position ?? 0) > 1 ? t('Waiting for the Corp to pass before approaching the next ice')
+    : translate(msg('Waiting for the Corp to pass before approaching {0}', serverName(server ?? 'Former remote')))
   return (
     <div className="movementNotice" role="status" aria-atomic="true" data-interrupted={!queued || undefined}>
       <Glyph name={queued ? 'lock' : 'undo'} />
       <div>
-        <strong>{choice} · {queued ? t('Queued privately') : t('Canceled')}</strong>
+        <strong>{heading}</strong>
         {!queued && <span>
           {movement.id ? t('The Corp used {0}.', { 0: identityName(title({ id: movement.id })) }) : t('The Corp acted.')}
           {deciding && ' ' + t('Choose again.')}
