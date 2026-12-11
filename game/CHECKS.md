@@ -53,6 +53,16 @@ All 68 layouts above passed the table and deck walkthroughs. In guided and Free 
 
 At an artificial width of 130 pixels with 17-pixel type, some longer words elsewhere in the course still forced a break before punctuation. The narrowest measured lesson text was 8.65 em, above that stress case of 7.65 em. Physical devices, screen readers and individual puzzle pages were not tested.
 
+## Card art in decision headers · December 11, 2026
+
+The [source header](CHOICE_AUDIT.md#identifying-the-card-behind-a-prompt--december-11-2026) passed on all 68 emulated setups above. Checked opening the full card and returning without answering, rotation, hover, keyboard and touch.
+
+- Both bypass answers worked with one source and with two copies. Repeated the counter and skip checks in disposable matches at 390×844, 568×320 and 1440×900 in both browsers. Sampled all 12 translations.
+- Checked single and successive effects, progress, incoming damage and prevention from both seats. Repeated these in every translation at 320×568 and 568×320. Checked both numbered traces, changing the bid, matching or accepting the trace, and a sealed psi bid and reveal. On narrow screens the trace label can wrap below the card. Tested all 12 translated bid labels with English card names.
+- In live early choices, inspected the card and the separate timing help, queued an answer, interrupted it and answered again. Checked the identity header separately. Three Chromium tablet layouts needed a half-second pause between taps to complete payment. Paced retries cleared a connection limit on the test server.
+
+The effect, prevention and bid checks used engine positions and captured commands. Physical devices and screen readers remain untested.
+
 ## Card ability costs and optional effects · December 11, 2026
 
 Compared the printed rules and engine offers for both seats. The audit covered all 138 cards with registered activated abilities, breaker controls, Expend or a discard action, plus three access tools. Added examples from choice prompts and all nine registered sets of printed modes. Across 194 cards, checked 559 distinct offers in English and all 12 translations, including amounts, symbols, who chooses and which steps can be declined. Game states and choice prompts were sampled. Short captions for targets and basic commands still rely on the surrounding question.

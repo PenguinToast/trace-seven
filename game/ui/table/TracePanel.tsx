@@ -5,7 +5,7 @@ import { useMemo, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Action, Side, TraceBid } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { Details, Modal, richText } from '../shared.tsx'
-import { Glyph } from '../icons.tsx'
+import { ChoiceSource } from '../cards/ChoiceSource.tsx'
 import { displayKeywords, keywordText } from './keywordText.tsx'
 import { traceOffers } from './traceBids.ts'
 import type { BoardControls } from './useTableControls.ts'
@@ -35,7 +35,7 @@ export function TracePanel({ bid, actions, board, sub, log }: {
   bid: TraceBid; actions: Action[]; board: BoardControls; sub?: number; log: ReactNode
 }) {
   const language = useLanguage()
-  const { t, phrase, card: localize, translate } = language
+  const { t, phrase, translate } = language
   const { pressed, disabled, control } = board
   const { spends, match, zero, needed } = useMemo(() => traceOffers(bid, actions), [bid, actions])
   const [custom, showCustom] = useState(false)
@@ -71,10 +71,10 @@ export function TracePanel({ bid, actions, board, sub, log }: {
   }
   return <section className="traceBid" data-trace-uid={bid.uid} aria-label={t('Trace')}>
     <header>
-      <button className="bare" data-preview={card.art} aria-haspopup="dialog" onClick={() => inspect(true)}>
-        {localize(card).title}{sub !== undefined && ' · #' + sub} <Glyph name="launch" />
-      </button>
-      <span>{offer ? corp ? t('Boost trace') : t('Boost link') : corp ? t('Corp bid') : t('Runner bid')}</span>
+      <div className="traceSource">
+        <ChoiceSource face={bid} onBoard suffix={sub !== undefined ? ' · #' + sub : undefined} inspect={() => inspect(true)} />
+        <span>{offer ? corp ? t('Boost trace') : t('Boost link') : corp ? t('Corp bid') : t('Runner bid')}</span>
+      </div>
       {log}
     </header>
     <div className="traceRisk">{t('If successful ·')} {displayKeywords(consequence, undefined, language, bid.consequence)}</div>

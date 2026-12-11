@@ -188,14 +188,14 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const coach = !chosen && !advice && coaching
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
-  const cardChoice = v.phase === 'choice' && !trace && (v.reaction?.source || (v.run && !v.effectChoices))
-  const compactSource = !signature && focus && (decidingEarly || v.pickGroup || incoming || cardChoice || offer) &&
-    !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
+  const ordering = list.some(a => !!a.trigger)
+  // Use the deciding seat's visible source regardless of how the player answers.
+  const compactSource = !!focus?.id && (decidingEarly || v.pickGroup || incoming || v.phase === 'choice' || offer) &&
+    !ordering && !signature && !trace && !funding && !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
   // Keep the step in place while the learner picks a destination or
   // confirms a play. The card and its counters are still one tap away.
   const lessonSource = instruction && !guide?.back && focus && !access && !cascadeFocus && reading?.card !== focus.id
   const effects = !guide && !chosen ? v.effectChoices : undefined
-  const ordering = list.some(a => !!a.trigger)
   const repeated = compactSource && !offer ? repeatedOffer(v, list) : undefined
   const pending = ordering ? list.filter(a => a.trigger) : list
   const { shown, counts } = sourceChoices(list, !chosen && !guide && !advice ? v.interchangeable : undefined)
@@ -206,7 +206,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
     ? cardMenu(v, shown, chosen) : undefined
   const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language, !!layout)
-  const cardHeading = layout && focus && !decidingEarly && !signature && !repeated && !cascadeFocus
+  const cardHeading = layout && focus && !compactSource && !signature && !cascadeFocus
   const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined
@@ -378,23 +378,12 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
-          ) : cardHeading ? focusLink() : decidingEarly && focus ? (
-            <>
-              <button className="bare pickContext" data-preview={faceArt(focus)} onClick={() => open('detail')}>
-                {title(focus)}<Glyph name="launch" />
-              </button>
-              <Readout className="movementHeading" label="Your chance to act" help={earlyChoiceHelp}>
-                <Glyph name="info" />
-              </Readout>
-            </>
-          ) : signature ? (
+          ) : cardHeading ? focusLink() : signature ? (
             <IdentitySignature key={signature.uid} face={signature} inspect={() => open('signature')} />
-          ) : compactSource && offer && focus.id ? (
-            <ChoiceSource key={focus.uid} face={focus} reacting={!!v.reaction?.source} onBoard inspect={() => open('detail')} />
           ) : compactSource ? (
-            <button key={focus.uid} className="bare pickContext" data-reacting={!!v.reaction?.source || undefined} data-preview={faceArt(focus)} onClick={() => open('detail')}>
-              {title(focus)}{repeated && ' ×' + repeated.count} <Glyph name="info" />
-            </button>
+            <ChoiceSource key={focus.uid} face={focus} onBoard reacting={!!v.reaction?.source}
+              suffix={repeated && ' ×' + repeated.count} icon={decidingEarly ? 'launch' : 'info'}
+              inspect={() => open('detail')} />
           ) : basicTurn && !instruction && !waiting && !snap.independent && b.runId !== 'lessons' ? (
             <>
               <small className="turnCaption">{t('Your turn')}</small>
@@ -441,6 +430,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 : t('Your decision')}
             </small>
           )}
+          {decidingEarly && focus && <Readout className="movementHeading" label="Your chance to act" help={earlyChoiceHelp}>
+            <Glyph name="info" />
+          </Readout>}
           {access && !instruction && <AccessTicks access={reveal} />}
           {instruction && !chosen && snap.openHands && <OpenHand controls={controls.board} compact />}
           {lessonSource && (
@@ -476,7 +468,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           )}
         </div>}
         {(early || movement) && <ChoiceNotice view={v} deciding={moving || decidingEarly} />}
-        {signature && effects && <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
+        {effects && (signature || (compactSource && effects.limit !== 1)) &&
+          <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
         {result && !chosen && <PsiResult key={result.at} event={result}

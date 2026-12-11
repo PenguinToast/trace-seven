@@ -6,6 +6,12 @@ This pass follows [the full-pool control and outcome checks](CARD_AUDIT.md). We 
 
 The [run and access audit](RUN_AUDIT.md) continues these walkthroughs from both seats.
 
+## Identifying the card behind a prompt · December 11, 2026
+
+The [source header](ui/cards/ChoiceSource.tsx) shows the illustration and name of the card asking for a decision. Select it to read the card without answering. The same header works for card picks, ability and effect choices, damage prevention, traces and psi bids. When one prompt covers several copies, the name includes the count. During a bypass, the header shows the card offering the bypass and the question names the ice.
+
+Use the source visible to that player. Never infer one from a hidden target or a previously seen face. Identities, cards being accessed and cards opened for inspection keep their own illustrated displays.
+
 ## Where a player chooses a card · December 9, 2026
 
 The table classifies the choosing player's legal actions in [cardChoices](ui/table/board.ts). The prompt, art tiles and highlighted cards share [the action and price](ui/table/installIntent.ts) and [the same checks before committing](ui/table/useTableControls.ts). The picker keeps every alternative and uses the exact copy chosen. Reading a card never submits a move.
