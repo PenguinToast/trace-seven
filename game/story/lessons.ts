@@ -15,7 +15,9 @@ export type LessonStep = {
   // Practice keeps the usual move available as a hint, alongside any
   // alternatives that can safely continue the same exercise.
   practice?: boolean
-  alternatives?: (a: Action) => boolean
+  alternatives?: (a: Action, v: View) => boolean
+  // Preparations and retries spend real clicks without advancing the script.
+  repeatOn?: Action['kind'][]
   explain?: (v: View) => { title?: string; text: string } | undefined
   feedback?: Record<string, string>
   prelude?: boolean

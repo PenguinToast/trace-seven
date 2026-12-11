@@ -69,6 +69,10 @@ export const cardReadings = {
     },
   },
   cleaver: {
+    type: {
+      label: 'Type', cue: 'Icebreaker · Fracter', boxes: [[8, 54, 61, 6]],
+      help: 'Read the line under the art. An icebreaker can stop subroutines on ice for one encounter. A fracter like Cleaver works on barriers.',
+    },
     install: {
       label: 'Install', cue: '3[credit] · Program · Fracter', boxes: [programCost, [8, 54, 61, 6]],
       help: 'Cleaver is a program. Pay 3 credits to install it in your rig. The chip below the 3 means it uses 1 memory unit. “Fracter” is your clue to look for barriers.',

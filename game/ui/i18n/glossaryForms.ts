@@ -1,6 +1,6 @@
 import type { Locale } from './messages.ts'
 
-// Additional spellings from the printed rules. Use whole phrases for
+// Additional spellings from printed rules and lessons. Use whole phrases for
 // multiword terms so their component words keep their own definitions.
 export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = {
   ca: {
@@ -46,7 +46,9 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     Access: ['zugreift', 'zugreifen', 'zuzugreifen'],
     'Successful run': ['erfolgreichen Run', 'erfolgreichen Runs'],
     'Code gate': ['Code-Zugangs'],
-    Sentry: ['Wächters'],
+    Sentry: ['Wächters', 'Wächtern'],
+    Icebreaker: ['Brecher', 'ICE-Brechers'],
+    Subroutine: ['Subroutinenpfeil'],
     Program: ['Programms'],
     Event: ['Ereignisses'],
     Facedown: ['verdeckte'],
@@ -90,6 +92,7 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     Sabotage: ['sabotez', 'saboter'],
     Purge: ['purgez'],
     Ice: ['glaces'],
+    Icebreaker: ['brise-glaces'],
     'Net damage': ['dégâts réseau'],
     'Meat damage': ['dégâts hémo'],
     'Core damage': ['dégâts sévères'],
@@ -120,11 +123,13 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     'Core damage': ['danni vitali'],
   },
   ja: {
+    Icebreaker: ['ブレイカー'],
     Steal: ['盗まれた', '盗まれる', '盗まれて', '盗んだ', '盗んで'],
     'Successful run': ['ランに成功', 'ランが成功', 'ランすべてに成功'],
     'Once per turn': ['各ターン一度'],
   },
   ko: {
+    Icebreaker: ['브레이커'],
     HQ: ['본부'], 'R&D': ['연구개발부'],
     Break: ['깰', '깬다', '깬', '깨고', '깨지', '깼다면'],
     Steal: ['훔치거나', '훔치는', '훔칠', '훔친다', '훔친', '훔쳤다면', '도난당할', '도난당한', '도난당했다면'],
@@ -132,6 +137,7 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     'Successful run': ['런에 성공', '런에 모두 성공'],
   },
   pl: {
+    Rig: ['w twoim zestawie', 'w swoim zestawie'],
     'Power counter': ['znaczników reakcji'],
     'Virus counter': ['znaczników wirusów'],
     Root: ['katalogu głównym', 'katalogu głównego'],
@@ -174,10 +180,11 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     'Successful run': ['udanym włamie', 'udanego włamu', 'udanych włamach'],
     Ice: ['lodu', 'lodem', 'lodzie'],
     Encounter: ['napotyka', 'napotykasz', 'napotkasz', 'napotka', 'napotkany', 'interakcjach', 'interakcję'],
-    Subroutine: ['poleceń', 'poleceniami'],
-    Icebreaker: ['lodołamaczy', 'lodołamaczami'],
+    Subroutine: ['poleceń', 'poleceniami', 'poleceniem', 'poleceniu'],
+    Icebreaker: ['lodołamaczy', 'lodołamaczami', 'lodołamacza'],
+    Barrier: ['barierę', 'barierze', 'barier'],
     'Code gate': ['bramy kodowej', 'bramę kodową'],
-    Sentry: ['strażnika'],
+    Sentry: ['strażnika', 'strażników', 'strażnikami', 'strażniku'],
     Strength: ['siły', 'siłę'],
     Break: ['złamać', 'łamać', 'złamiesz', 'złamie', 'złamaniu', 'złamano', 'złamał'],
     Bypass: ['ominąć', 'omijasz', 'ominie'],
@@ -185,7 +192,7 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     Breach: ['przebiciu', 'przebijasz', 'przebij', 'przebić'],
     Access: ['dostępu', 'dostępie'],
     'Bad publicity': ['złej prasy', 'złą prasę'],
-    Tag: ['znaczników namiaru'],
+    Tag: ['znaczników namiaru', 'znacznika namiaru'],
     'Net damage': ['obrażenie sieciowe', 'obrażeń sieciowych', 'obrażeniu sieciowemu', 'obrażeniami sieciowymi'],
     'Core damage': ['obrażenie rdzenia', 'obrażeń rdzenia'],
     'Meat damage': ['obrażenie ciała'],
@@ -195,7 +202,7 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     Virus: ['wirusem'],
     Credit: ['kredytami', 'kredytów'],
     Fracter: ['frakterem'],
-    Decoder: ['dekoderem'],
+    Decoder: ['dekoderem', 'dekodera'],
     Killer: ['zabójcą'],
     'Paid ability': ['płatnych zdolności'],
     Threat: ['zagrożenia'],
@@ -222,6 +229,7 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     Ice: ['gelos'],
   },
   ru: {
+    Rig: ['снаряжении'],
     'Power counter': ['жетона энергии', 'жетонов энергии'],
     'Agenda counter': ['жетона проекта', 'жетонов проекта', 'жетонами проекта'],
     Root: ['корне', 'корня'],
@@ -267,11 +275,11 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     Ice: ['льда', 'льдом', 'льду'],
     Approach: ['приближении', 'приближением', 'приблизится', 'приблизиться', 'приблизьтесь'],
     Encounter: ['встрече', 'встречу', 'встречает', 'встреченный', 'встретит', 'встретите', 'встречах'],
-    Subroutine: ['подпрограмму', 'подпрограмм', 'подпрограммой'],
-    Icebreaker: ['ледорубов'],
-    Barrier: ['барьера'],
-    'Code gate': ['кодового шлюза'],
-    Sentry: ['стража'],
+    Subroutine: ['подпрограмму', 'подпрограмм', 'подпрограммой', 'подпрограмме'],
+    Icebreaker: ['ледорубов', 'ледоруба'],
+    Barrier: ['барьера', 'барьеров'],
+    'Code gate': ['кодового шлюза', 'кодовых шлюзов'],
+    Sentry: ['стража', 'стражей', 'стражами'],
     Strength: ['силе', 'силу', 'силы'],
     Break: ['сломайте', 'сломе', 'сломали', 'ломаете', 'ломать', 'слома', 'сломав', 'сломал'],
     Breach: ['взломе', 'взлома', 'взломайте', 'взломали'],
@@ -287,7 +295,7 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     Bypass: ['обойдите', 'обходе', 'обходите'],
     Virus: ['вируса', 'вирусов'],
     Credit: ['кредитами', 'кредитов'],
-    Fracter: ['пробойником'],
+    Fracter: ['пробойником', 'пробойники'],
     Decoder: ['дешифратором'],
     Killer: ['убийцей'],
     Charge: ['зарядите'],
@@ -296,6 +304,6 @@ export const glossaryForms: Partial<Record<Locale, Record<string, string[]>>> = 
     'Jack out': ['отключитесь', 'отключится'],
     'Set aside': ['отложите'],
   },
-  'zh-Hans': { 'Once per turn': ['每回合限一次'], Faceup: ['牌面朝上'] },
+  'zh-Hans': { 'Once per turn': ['每回合限一次'], Faceup: ['牌面朝上'], 'Bad publicity': ['负面声誉'] },
   'zh-Hant': { 'Once per turn': ['每回合限一次'], Faceup: ['牌面朝上'], Persistent: ['持久'], Dividends: ['紅利'] },
 }

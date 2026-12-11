@@ -5,7 +5,7 @@ import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
 import { corpFlatline } from '../../story/lessonFlatline.ts'
 
-function play(grip: 3 | 4) {
+function play(grip: 3 | 4, draw = false, strikeNow = false) {
   const chapter = getChapter(7)
   const g = new Match(corpFlatline.seed, library[chapter.deck], library[chapter.enemyDeck])
 
@@ -17,10 +17,12 @@ function play(grip: 3 | 4) {
     assert.ok(expected, 'Missing guided action during ' + v.phase)
     assert.equal(!!step.title, v.side === 'corp')
 
+    const alternate = (draw && expected.mode === 'gain') || (strikeNow && expected.kind === 'trash-resource')
     // Taking a basic credit instead of playing Sure Gamble saves one card.
-    const a = grip === 4 && expected.id === 'sure_gamble'
-      ? actions.find(a => a.kind === 'credit')!
-      : expected
+    const saveCard = grip === 4 && expected.id === 'sure_gamble'
+    const a = alternate ? actions.find(a => step.alternatives?.(a, v))
+      : saveCard ? actions.find(a => a.kind === 'credit') : expected
+    assert.ok(a)
     g.apply(v.side, a.key)
     const after = g.project('corp')
     if (a.kind === 'rez') {
@@ -37,6 +39,7 @@ function play(grip: 3 | 4) {
     } else if (a.id === 'end_of_the_line') {
       assert.equal(after.corp.credits, v.corp.credits - 3)
       assert.equal(after.runner.tags, 0, 'End of the Line removes a tag as a cost')
+      if (after.winner) break
     }
   }
   return g.project('corp')
@@ -50,6 +53,17 @@ test('The Corp lesson trashes an installed resource and flatlines a three-card g
   assert.deepEqual(v.flatline, {
     kind: 'damage', source: 'end_of_the_line', type: 'meat', amount: 4, grip: 3, tags: 0,
   })
+})
+
+test('Either Reality Plus reward funds the attack, with or without trashing the resource', () => {
+  for (const draw of [false, true]) {
+    for (const strikeNow of [false, true]) {
+      const v = play(3, draw, strikeNow)
+      assert.equal(v.winCondition, 'flatline')
+      assert.equal(v.corp.credits, (draw ? 7 : 9) - 3 - (strikeNow ? 0 : 2))
+      assert.equal(v.rig.some(f => f.id === 'telework_contract'), strikeNow)
+    }
+  }
 })
 
 test('Keeping a fourth card lets the Runner survive the same attack with an empty grip', () => {

@@ -288,6 +288,64 @@ test(
   },
 )
 
+test('Archives practice lets the Runner earn credits and retry Palisade while clicks remain', { timeout: 20000 }, async t => {
+  const { peer } = await localServer(t)
+  const player = await peer('learner')
+  const match = await player.send('solo', { side: 'runner', runId: 'lessons', lesson: 'runnerIntro', level: 0 })
+  const { watch, stamp } = session(match)
+  const next = () => afterBot(() => watch(player))
+  let state = await next()
+  const taught = () => {
+    const action = state.view.actions.find(a => a.key === state.instruction?.key)
+    assert.ok(action, 'The learner still has a guided action')
+    return action
+  }
+  const alternative = (kind: string) => state.view.actions.find(a =>
+    a.kind === kind && state.instruction?.alternatives?.includes(a.key))
+  const play = async (action = taught()) => {
+    await player.send('move', { ...stamp(state), key: action.key })
+    state = await next()
+  }
+
+  while (taught().server !== 'archives') await play()
+  const start = state
+  const gain = alternative('credit')
+  assert.ok(gain)
+  await play(gain)
+  assert.equal(state.instruction?.number, start.instruction?.number)
+  assert.equal(state.view.runner.credits, start.view.runner.credits + 1)
+  const funded = state
+  await play()
+  const encounter = state
+  for (const clicks of [2, 1]) {
+    assert.equal(state.view.runner.clicks, clicks)
+    const pass = alternative('continue')
+    assert.ok(pass)
+    await play(pass)
+    assert.equal(state.view.run, undefined)
+    assert.equal(taught().server, 'archives')
+    assert.equal(state.instruction?.number, encounter.instruction?.number)
+    await play()
+    assert.equal(state.instruction?.number, encounter.instruction?.number)
+  }
+  assert.equal(state.view.runner.clicks, 0)
+  assert.equal(alternative('continue'), undefined)
+  assert.equal(taught().id, 'cleaver')
+
+  await player.send('rewind', { ...stamp(state), to: funded.brief.revision })
+  state = await next()
+  assert.deepEqual(state.instruction, funded.instruction)
+  while (state.view.runner.clicks > 1) {
+    const extra = alternative('credit')
+    assert.ok(extra)
+    await play(extra)
+  }
+  assert.equal(alternative('credit'), undefined, 'Reserve the last click for the run')
+  while (!state.brief.winner) await play()
+  assert.equal(state.brief.winner, 'runner')
+  assert.equal(state.view.runner.credits, 3)
+})
+
 test('The breaker lesson handles unsafe discards, partial breaks and rewinding to a different choice', { timeout: 60000 }, async t => {
   const { peer, restart } = await localServer(t)
   let player = await peer('a')

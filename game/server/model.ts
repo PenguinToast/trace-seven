@@ -61,7 +61,7 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
   lessonPos?: number
   puzzlePlan?: import('../puzzles/types.ts').PuzzlePlans
-  // A partial break can take several decisions within a single instruction.
+  // Rewind skips these revisions when counting completed instructions.
   lessonRepeats?: number[]
   heistSeed?: string
   setup?: MissionSetup
@@ -450,12 +450,13 @@ export function lessonStep(m: Match, v: View) {
   if (!action) return
   const numbered = (step: typeof cue) => step.actor === 'learner' && (cue.prelude || !step.prelude)
   const explanation = cue.explain?.(v)
+  const { alternatives } = cue
   return {
     key: action.key,
     title: explanation?.title ?? cue.title ?? '',
     text: explanation?.text ?? cue.text ?? '',
     practice: cue.practice,
-    alternatives: cue.alternatives && v.actions.filter(cue.alternatives).map(a => a.key),
+    alternatives: alternatives && v.actions.filter(a => alternatives(a, v)).map(a => a.key),
     feedback: cue.feedback,
     topic: cue.topic,
     reading: cue.reading,

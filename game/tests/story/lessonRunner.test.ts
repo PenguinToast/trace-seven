@@ -33,6 +33,12 @@ function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
       }
     } else {
       assert.ok(step.title && step.text)
+      if (lesson === runnerIntro && action.kind === 'draw') {
+        assert.ok(!v.runner.hand.some(f => f.id === 'cleaver'))
+        assert.match(coach(v)!, /Draw.*Cleaver/, 'After the failed run, find the breaker before running HQ again')
+        assert.equal(lessonHint(v, recommend(v))?.action.key, action.key)
+        assert.equal(lessonHint({ ...v, decklist: {} }), undefined, 'Do not search a substituted deck without Cleaver')
+      }
       if (lesson === runnerIntro && action.id === 'cleaver' && action.kind === 'play') {
         const defense = v.servers.find(s => s.id === 'hq')!.ice[0]
         assert.equal(defense.id, 'palisade', 'The failed probe revealed the defense')
@@ -50,6 +56,8 @@ function learn(n: number, lesson: Lesson, onAccess?: (game: Match) => void) {
         )
     }
     game.apply(v.side, action.key)
+    if (lesson === runnerIntro && v.side === 'runner' && action.kind === 'draw')
+      assert.ok(game.project('runner').runner.hand.some(f => f.id === 'cleaver'), 'The guided draw puts Cleaver in hand')
   }
   return game
 }
@@ -142,15 +150,22 @@ test('The R&D lesson leaves a full turn to fund a second visit and run with Cond
   assert.equal(g.runner.scored[0].id, 'offworld_office')
 })
 
-test('Declining the counter still lets the Runner follow hints to a second breach and save for the third', () => {
+test('Running with an empty Conduit and declining its counter still lets the Runner follow hints to a second breach', () => {
   const c = getChapter(2)
   const game = new Match(runnerTerms.seed, library[c.enemyDeck], library[c.deck], { mission: c.mission })
+  let firstAccesses = 0
   for (const step of runnerTerms.steps) {
     const v = game.project(game.actingSeat)
-    const action = step.alternatives ? v.actions.find(step.alternatives) : step.pick(v)
+    if (v.phase === 'access') {
+      assert.equal(v.runSource?.id, 'conduit')
+      firstAccesses++
+    }
+    const { alternatives } = step
+    const action = alternatives ? v.actions.find(a => alternatives(a, v)) : step.pick(v)
     assert.ok(action)
     game.apply(v.side, action.key)
   }
+  assert.equal(firstAccesses, 1)
   assert.equal(game.turn, 2)
   let accessed = 0
   for (let i = 0; i < 20; i++) {

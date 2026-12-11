@@ -1,6 +1,7 @@
 import { formatMessage, type Translate } from '../engine/messageFormat.ts'
 import { central } from '../engine/state.ts'
 import { cards } from '../catalog.ts'
+import { activeBreakers, supports } from '../ai/encounters.ts'
 import type { Action, Server, View } from '../types.ts'
 
 // In a starter remote, a hidden card could be Urtica Cipher.
@@ -44,10 +45,37 @@ function starterCorp(v: View, t: Translate) {
 const prepareNextRun = 'You got into R&D this turn. Draw or earn credits before you try again next turn.'
 const basicRun = 'Select R&D to run it. One breach per round counts, even without Conduit.'
 
-// A second breach this turn won't count. Without a virus counter,
-// Conduit's run would show the same card as a basic run.
+// In free play the next draw is unknown. Point to a legal preparation
+// only once the Runner knows Palisade guards the current objective.
+function prepareForPalisade(v: View) {
+  const mission = v.mission
+  if (v.side !== 'runner' || mission?.id !== 'receipt') return
+  const ice = v.servers.find(s => mission.targets.includes(s.id))?.ice.find(f => f.id === 'palisade')
+  if (!ice) return
+  const gain = v.actions.find(a => a.kind === 'credit')
+  if (v.rig.some(f => f.id === 'cleaver')) {
+    if (gain && v.runner.credits < 1)
+      return { action: gain, reason: 'Gain 1 credit to pay for Cleaver’s Break all.' }
+    return
+  }
+  const install = v.actions.find(a => a.kind === 'play' && a.id === 'cleaver')
+  if (install) return { action: install, reason: 'Install Cleaver for 3 credits. Save 1 more to get past Palisade.' }
+  if (v.runner.hand.some(f => f.id === 'cleaver')) {
+    if (gain && v.runner.credits < 3)
+      return { action: gain, reason: 'Gain credits. Cleaver costs 3 to install. Save 1 more to get past Palisade.' }
+    return
+  }
+  if (activeBreakers(v).some(f => supports(f.id!, ice))) return
+  if (v.decklist && (v.decklist.cleaver ?? 0) <= v.runner.discard.filter(f => f.id === 'cleaver').length) return
+  const draw = v.actions.find(a => a.kind === 'draw')
+  if (draw) return { action: draw, reason: 'Draw to look for Cleaver. It’s an icebreaker, a program that can stop subroutines on barriers like Palisade.' }
+}
+
 export function lessonHint(v: View, suggestion?: { action: Action; reason: string }) {
-  if (v.side !== 'runner' || v.phase !== 'action' || v.mission?.id !== 'terms') return suggestion
+  if (v.side !== 'runner' || v.phase !== 'action') return suggestion
+  if (v.mission?.id !== 'terms') return prepareForPalisade(v) ?? suggestion
+  // A second breach this turn won't count. Without a virus counter,
+  // Conduit's run would show the same card as a basic run.
   if (v.mission.progress[1] && v.runner.credits < 2) {
     const action = v.actions.find(a => a.kind === 'credit')
     if (action) return { action, reason: prepareNextRun }
@@ -175,8 +203,8 @@ export function coach(v: View, t: Translate = formatMessage): string | undefined
     return 'You got into HQ, have enough points and cleared your tags. End your turn now to win.'
   if (!player.clicks)
     return 'Out of clicks. End your turn when ready. Your credits carry over and you’ll get fresh clicks next turn.'
-  if (mission === 'receipt' && canInstall('cleaver') && targets.some(s => s.ice.some(f => f.id === 'palisade')))
-    return 'Install Cleaver for 3 credits. Save 1 more to get past Palisade.'
+  const preparation = prepareForPalisade(v)
+  if (preparation) return preparation.reason
   if (v.turn === 1 && can('play', economy))
     return t('Select {0} in your hand while you have 5 credits. It pays 9.', { 0: cards[economy].title })
   if (runner && can('remove-tag'))
@@ -215,14 +243,6 @@ export function coach(v: View, t: Translate = formatMessage): string | undefined
           return 'Select HQ with at least 3 clicks left. Use 2 to break both copies of End the run on Brân.'
         return 'Select HQ on the board to run it. Get inside HQ first, then Archives.'
       }
-      if (!open && !installed('cleaver')) {
-        if (canInstall('cleaver')) return 'Install Cleaver to break barriers on your way into Archives.'
-        if (inHand('cleaver'))
-          return 'Gain credits. Cleaver costs 3 to install. Save 1 more to get past Palisade.'
-        return 'Draw to find Cleaver. It can break the barrier protecting Archives.'
-      }
-      if (!open && player.credits < 1)
-        return 'Gain 1 credit to pay for Cleaver’s Break all, then run Archives.'
       return 'Select Archives to run it. Getting inside counts even if the discard pile is empty.'
     case 'terms':
       if (second)

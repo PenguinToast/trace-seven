@@ -42,18 +42,26 @@ export const corpFlatline: Lesson = {
       'They’re down to 3 cards. Rez Ping for 2 credits. It tags them right away, and they have no clicks left to clear the tag.',
       'rez', 'ping',
     )),
-    spotlight('tags', corp(
-      'Your identity rewards you',
-      'Reality Plus rewards your first tag each turn. Gain 2 credits to fund the attack.',
-      v => v.focus?.id === 'nbn_reality_plus' ? v.actions.find(a => a.mode === 'gain') : undefined,
-    )),
+    {
+      ...spotlight('tags', corp(
+        'Your identity rewards you',
+        'The first time the Runner takes a tag each turn, Reality Plus lets you gain 2 credits or draw 2 cards. You can already afford the attack. Which reward do you want?',
+        v => v.focus?.id === 'nbn_reality_plus' ? v.actions.find(a => a.mode === 'gain') : undefined,
+      )),
+      practice: true,
+      alternatives: a => a.mode === 'draw',
+    },
     runner('continue'),
     runner('end-turn'),
-    spotlight('tags', corp(
-      'The tag outlasts the run',
-      'While they’re tagged, you can trash a resource for 1 click and 2 credits. Trash Telework Contract. The tag stays.',
-      'trash-resource', 'telework_contract',
-    )),
+    {
+      ...spotlight('tags', corp(
+        'The tag outlasts the run',
+        'With 3 cards, the Runner survives 3 damage. End of the Line spends the tag to deal 4. Strike now or first trash their resource for 1 click and 2 credits. Trashing it leaves the tag.',
+        'trash-resource', 'telework_contract',
+      )),
+      practice: true,
+      alternatives: a => a.kind === 'play' && a.id === 'end_of_the_line',
+    },
     spotlight('runnerHand', corp(
       'Deal more damage than they can take',
       'Exactly 3 damage would empty their hand and leave them alive. Play End of the Line. It costs 3 credits and removes 1 tag to deal 4 meat damage.',

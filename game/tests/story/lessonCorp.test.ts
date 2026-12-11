@@ -6,7 +6,7 @@ import { getChapter } from '../../story/index.ts'
 import { corpIntro, corpGame } from '../../story/lessonCorp.ts'
 import type { Lesson } from '../../story/lessons.ts'
 
-function playLesson(lesson: Lesson, chapter?: number) {
+function playLesson(lesson: Lesson, chapter?: number, saveCredit = false) {
   const c = chapter ? getChapter(chapter) : undefined
   const g = new Match(
     lesson.seed,
@@ -16,7 +16,9 @@ function playLesson(lesson: Lesson, chapter?: number) {
   )
   for (const [i, step] of lesson.steps.entries()) {
     const v = g.project(g.project('corp').decision)
-    const action = step.pick(v)
+    const action = saveCredit && step.alternatives
+      ? v.actions.find(a => a.kind === 'credit' && step.alternatives!(a, v))
+      : step.pick(v)
     assert.ok(action, lesson.seed + ' step ' + (i + 1) + ' · ' + v.phase)
     assert.equal(!!(step.title && step.text), v.side === 'corp')
     if (lesson === corpIntro && action.id === 'palisade' && action.kind === 'play') {
@@ -68,4 +70,18 @@ test('After the full Corp tutorial the player can afford the suggested score and
   assert.equal(after.corp.points, 2)
   assert.equal(after.corp.credits, 7)
   assert.ok(!after.winner)
+})
+
+test('Leaving the agenda unmarked keeps two extra credits but delays the score', () => {
+  const g = playLesson(corpGame, undefined, true)
+  const v = g.project('corp')
+  const server = v.servers.find(s => s.id === 'remote1')!
+  assert.ok(server.ice[0].rezzed)
+  assert.equal(server.root[0].id, 'offworld_office')
+  assert.equal(server.root[0].counters?.advancement ?? 0, 0)
+  assert.equal(v.corp.credits, 5)
+  for (let i = 0; i < 3; i++)
+    g.apply('corp', g.project('corp').actions.find(a => a.kind === 'advance' && a.id === 'offworld_office')!.key)
+  assert.equal(g.project('corp').corp.clicks, 0)
+  assert.ok(!g.project('corp').actions.some(a => a.kind === 'score'))
 })

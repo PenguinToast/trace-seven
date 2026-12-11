@@ -71,7 +71,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   const v = planning ? quoted : view
   const coaching = !retiredChapter(b) && (v.mission || learning)
   const language = useLanguage()
-  const tip = tutorial && command && !instruction && coaching ? coach(v, language.t) : undefined
+  const tip = tutorial && command && !instruction && coaching ? coach({ ...v, decklist: snap.decklist }, language.t) : undefined
   const [selected, setSelected] = useState<Face>(),
     [zone, inspect] = useState<{ title: string | Message; faces: Face[]; side?: Side; discard?: Side; detail?: Face; host?: Face; links?: string }>()
   const [more, setMore] = useState(false),
@@ -326,10 +326,14 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   }, [])
   const site = taught && menu.targets.keys().next().value
   const guidedPile = pileOf(menu, taught)
+  // A hint suggests one route. Keep the lesson visible if the learner
+  // selects a different card that also has a permitted move.
+  const practiceCard = instruction?.practice && chosen && actions.some(a => a.card === chosen.uid)
   const guide: GuidePoint | undefined =
     taught &&
-    (instruction?.practice && !practiceHint
-      ? chosen && chosen.uid !== taught.card ? { back: true } : {}
+    (practiceCard && chosen.uid !== taught.card ? {}
+      : instruction?.practice && !practiceHint
+      ? chosen && !practiceCard ? { back: true } : {}
       : discard?.required && !chosen
       ? { hint: msg(discard.count === 1 ? 'Mark {0} card, then confirm.' : 'Mark {0} cards, then confirm.', discard.count) }
       : guidedPile
@@ -383,8 +387,9 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   const { attention, choosingSite } = decision
   const requestHint = () => {
     cancel()
-    const suggestion = recommend({ ...v, decklist: snap.decklist })
-    const result = learning ? lessonHint(v, suggestion) : suggestion
+    const position = { ...v, decklist: snap.decklist }
+    const suggestion = recommend(position)
+    const result = learning ? lessonHint(position, suggestion) : suggestion
     if (!result) return
     const routes = chosen ? board(v, actions) : menu
     const face = routes.cards.get(result.action)
