@@ -18,7 +18,8 @@ import { homeArt, type HomeScene } from './art/sources.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { destinations, matchTitle } from './navigation.ts'
 import { sideName } from './playerName.ts'
-import { nextPuzzle, puzzleDuration } from './puzzleLibrary.ts'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
+import { nextPuzzle, puzzleDuration, puzzleTitle } from './puzzleLibrary.ts'
 import { identityName, two } from './shared.tsx'
 import { AccountStorage, useStored } from './storage.ts'
 
@@ -53,7 +54,8 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
   const { online, skirmish, campaign, started, lesson, learning, completed } = activity
   const resume = (game: Brief, label: string): Action => ({ label, run: () => nav.watch(game.id), connected: true })
   const lessons = { label: 'Learn to play', run: () => nav.open('learn') }
-  const { puzzles } = usePuzzleCatalog(conn.online && mode === 'puzzles', activity.puzzles[0]?.puzzle)
+  const recent = activity.puzzles.find(g => g.puzzle && (!g.solved || !isCommunityPuzzle(g.puzzle)))
+  const { puzzles } = usePuzzleCatalog(conn.online && mode === 'puzzles', recent?.puzzle)
   switch (mode) {
     case 'welcome': {
       if (lesson && (learning || completed)) return {
@@ -129,14 +131,13 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
       const browse = { label: 'All puzzles', run: () => nav.go('puzzles') }
       if (!puzzles?.length) return { title: 'Puzzles', description: t('Plan your turns. Unlimited retries.'), action: browse }
       const games = activity.puzzles
-      const recent = games[0]
       const last = puzzles.find(p => p.id === recent?.puzzle)
       const retry = last && !games.some(g => g.puzzle === last.id && g.solved)
       const next = !last ? puzzles[0] : retry ? last : nextPuzzle(puzzles, last.id, games)
-      const label = !retry ? last ? 'Next puzzle' : 'Play puzzle' : recent.winner ? 'Try again' : 'Resume puzzle'
+      const label = !retry ? last ? 'Next puzzle' : 'Play puzzle' : recent?.winner ? 'Try again' : 'Resume puzzle'
       return {
         title: 'Puzzles',
-        subtitle: next && t(next.title) + ' · ' + t(sideName(next.side)) + ' · ' + puzzleDuration(next, t),
+        subtitle: next && puzzleTitle(next, t) + ' · ' + t(sideName(next.side)) + ' · ' + puzzleDuration(next, t),
         description: next ? language.translate(puzzleGoalMessage(next)) : t('Every puzzle solved. Try a different way to win.'),
         action: next ? { label, run: () => nav.solo({ puzzle: next.id }), connected: true } : browse,
         more: next ? browse : undefined,

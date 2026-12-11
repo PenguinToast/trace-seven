@@ -1,12 +1,13 @@
 import { isDeepStrictEqual } from 'node:util'
 import { decisionLabel } from '../decisionLabels.ts'
 import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { serverZones } from '../engine/state.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { puzzleTurn, type PublishedPuzzle, type PuzzleLine, type PuzzlePlans } from '../puzzles/types.ts'
 import { jsonEncoder } from '../stableJSON.ts'
-import type { Face, MovePlan, View } from '../types.ts'
+import type { Action, Face, MovePlan, View } from '../types.ts'
 
 // Match UIDs change with the puzzle seed. When the print alone can't
 // distinguish two legal plays, use the copy's location in the solver's view.
@@ -35,26 +36,43 @@ function locations(v: View) {
 
 type Mode = (key: string) => string | undefined
 const withoutUIDs = jsonEncoder(key => key === 'uid')
+export const withoutCopyIds = (record: PlaybackMove): PlaybackMove => JSON.parse(withoutUIDs(record))
 
 // A puzzle stores the same facts as a replay, with portable card references.
 // The actual tape retains the live UIDs for highlighting cards on the board.
 export function puzzleOptions(view: View, mode?: Mode) {
+  return portable(view, view.actions.map(action => ({
+    action, record: playedMove(view, action.key, {}, view.side, mode?.(action.key)),
+  })))
+}
+
+function portable<T extends { action: Action; record: PlaybackMove }>(view: View, entries: T[]) {
   const counts = new Map<string, number>()
-  const options = view.actions.map(action => {
-    const record = playedMove(view, action.key, {}, view.side, mode?.(action.key))
-    const json = withoutUIDs(record)
+  const options = entries.map(entry => {
+    const json = withoutUIDs(entry.record)
     counts.set(json, (counts.get(json) ?? 0) + 1)
-    return { action, record, json }
+    return { entry, json }
   })
   let at: Map<string, string> | undefined
-  return options.map(({ action, record, json }) => {
+  return options.map(({ entry, json }) => {
     if (counts.get(json)! > 1) {
       const slots = at ??= locations(view)
-      json = JSON.stringify(record, (key, value) => key === 'uid' ? slots.get(value) : value)
+      json = JSON.stringify(entry.record, (key, value) => key === 'uid' ? slots.get(value) : value)
     }
     const move: PlaybackMove = JSON.parse(json)
-    return { action, record, move }
+    return { ...entry, move }
   })
+}
+
+// Price only the indicated rows, using the same quote as the board. The
+// feasible subsets of a long subroutine list need never be enumerated.
+export function puzzleBreaks(view: View, subs: number[]) {
+  return portable(view, view.actions.flatMap(action => {
+    const quote = action.breakQuote
+    if (!quote || !canBreak(quote, subs)) return []
+    const plan: MovePlan = { breakPlan: { ice: quote.ice, subs } }
+    return [{ action, plan, record: playedMove(view, action.key, plan) }]
+  }))
 }
 
 function matchMove(view: View, step: PlaybackMove | undefined, where?: string, options = puzzleOptions(view)) {
@@ -69,6 +87,10 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, o
 export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
   const options = puzzleOptions(view, mode)
   let plan: MovePlan | undefined
+  if (step?.kind === 'break' && !options.some(o => isDeepStrictEqual(o.move, step))) {
+    const matches = puzzleBreaks(view, step.subroutines).filter(o => isDeepStrictEqual(o.move, step))
+    if (matches.length === 1) return matches[0]
+  }
   if (step?.kind === 'pay' && step.remaining) {
     // Match the ordinary first-source key, then verify the complete
     // portable split without enumerating every possible allocation.
@@ -80,7 +102,7 @@ export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: 
       source: accounts[i].uid ?? accounts[i].kind, amount: s.credits,
     })) }
     const record = playedMove(view, selected.action.key, plan)
-    if (!isDeepStrictEqual(JSON.parse(withoutUIDs(record)), step)) throw Error(where + ' · Invalid payment')
+    if (!isDeepStrictEqual(withoutCopyIds(record), step)) throw Error(where + ' · Invalid payment')
     return { ...selected, move: step, record, plan }
   }
   return { ...matchMove(view, step, where, options)!, plan }

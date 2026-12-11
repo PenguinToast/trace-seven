@@ -1,7 +1,7 @@
 import { winCondition } from '../outcomes.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { canViewReplay, movePrefix, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
+import { boardMoveKey, canViewReplay, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
 import { getChapter } from '../story/index.ts'
 import type { PuzzleListing } from '../puzzles/listing.ts'
 import type { Side } from '../types.ts'
@@ -12,7 +12,8 @@ import { boardCommand } from './client.ts'
 import { matchTitle } from './navigation.ts'
 import { useReplayAddress } from './useReplayAddress.ts'
 import { usePuzzleDay } from './puzzles.tsx'
-import { dailyThree, nextPuzzle, puzzleProgress, utcDay } from './puzzleLibrary.ts'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
+import { dailyThree, nextPuzzle, puzzleProgress, puzzleTitle, utcDay } from './puzzleLibrary.ts'
 import { pendingHeist } from './heist.tsx'
 import { two } from './shared.tsx'
 import { finishChapter, isCurrentChapter } from './campaign/save.ts'
@@ -66,10 +67,7 @@ export function WatchScreen({ frame, snap }: { frame: SessionFrame; snap: Snapsh
 
 function sendMove(b: Brief, key: string, plan: BoardPlan = {}) {
   if (b.puzzle && key === 'reset-puzzle') return boardCommand(b, 'rewind', { to: 0, restart: true })
-  const prefix = plan.orderKeys ? movePrefix.order : plan.pickKeys ? movePrefix.pick : plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break
-    : plan.fundingPlan ? movePrefix.fund : plan.gripBreak ? movePrefix.gripBreak : plan.passOnApproach ? movePrefix.approach : plan.keepTurnPass ? movePrefix.keepTurn
-    : plan.runServer ? movePrefix.run : plan.iceHost || plan.rigHost ? movePrefix.host : ''
-  return boardCommand(b, 'move', { key: prefix + key, ...plan })
+  return boardCommand(b, 'move', { key: boardMoveKey(key, plan), ...plan })
 }
 
 export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed }: {
@@ -105,7 +103,8 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const puzzleStats = !!puzzle && showResult
   const visit = nav.route.puzzles
   const day = usePuzzleDay(!!puzzle && visit?.daily !== undefined)
-  const picks = puzzle && visit?.daily === day ? dailyThree(puzzles, day) : undefined
+  const community = !!puzzle && isCommunityPuzzle(puzzle.id)
+  const picks = puzzle && !community && visit?.daily === day ? dailyThree(puzzles, day) : undefined
   const daily = puzzle && picks?.includes(puzzle) ? picks : undefined
   const [revealed, reveal] = useState(0)
   const hintsButton = useRef<HTMLButtonElement>(null)
@@ -120,7 +119,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
     if (watchingSolution.current && !playback) hintsButton.current?.focus({ preventScroll: true })
     watchingSolution.current = !!playback?.solution
   }, [playback?.solution])
-  const following = puzzle && b.winner === b.side && nextPuzzle(puzzles, puzzle.id, conn.lobby.games, picks && !daily ? undefined : visit, day, language)
+  const following = puzzle && !community && b.winner === b.side && nextPuzzle(puzzles, puzzle.id, conn.lobby.games, picks && !daily ? undefined : visit, day, language)
   const solved = puzzle && b.winner && puzzleProgress([b, ...conn.lobby.games], day)
   const room = conn.lobby.rooms.find((r) => r.id === b.room)
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
@@ -132,13 +131,18 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
     { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', safehouse: 'Safehouse' }[backPage]
   const name = puzzle?.title ?? chapter?.title ?? matchTitle(b)
   const title = (playback?.solution ? t('Solution') + ' · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') +
-    (puzzle || chapter || b.runId === 'lessons' || b.heist ? t(name) : name)
+    (puzzle ? puzzleTitle(puzzle, t) : chapter || b.runId === 'lessons' || b.heist ? t(name) : name)
 
   function back() {
     if (review.active && (review.returnSpot.current || puzzleStats || !fromHistory)) return review.closeReview()
     if (puzzleStats) return review.closeStats()
+    if (backPage === 'puzzles') return library()
     nav.go(backPage)
     if (toLessons) nav.open('learn')
+  }
+  function library() {
+    if (community && !visit?.section) nav.browsePuzzles({ section: 'community' })
+    else nav.go('puzzles')
   }
   function continueStory() {
     if (b.winner === b.side) update(finishChapter(save, winCondition(view)))
@@ -186,9 +190,9 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
             previous: !!b.winner && b.winner === b.side && (!b.puzzleSolvedAt || utcDay(b.puzzleSolvedAt) !== day),
           },
           next: following ? () => nav.playPuzzle(following.id, visit) : undefined,
-          complete: !!solved && puzzles.every(p => solved.done.has(p.id)),
+          complete: !community && !!solved && puzzles.every(p => solved.done.has(p.id)),
           demonstrate: review.demonstrate, hintsButton, revealed, reveal,
-          library: () => nav.go('puzzles'),
+          library,
           review: () => review.replay(b.side),
           stats: b.totals || canViewReplay(b, b.side) ? review.openStats : undefined, statsButton,
         }}

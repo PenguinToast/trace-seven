@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Building and sharing puzzles · December 10, 2026
+
+The [Runner editor](tests/audit/puzzleBuilder.mjs), [Corp editor](tests/audit/corpPuzzleBuilder.mjs), [sharing](tests/audit/communityPuzzles.mjs) and [official library](tests/audit/puzzlePages.mjs) walkthroughs each passed all 68 emulated layouts and input configurations above. Checked both seats, editing hidden cards, creating a remote, solver preview, recording, step back, replacing moves, downloading JSON, reopening a draft and repairing a solution after a change. Checked card search, rotation, keyboard and touch, safe areas and hinge placement.
+
+Published by link, opened the link as a guest, switched to public, searched by author, restored focus on return, unpublished, deleted and reopened the guest's original attempt. Used isolated accounts and disposable PostgreSQL schemas. Separate checks covered a conflicting edit in two tabs, recovery after reload, private keys in browser history, a second page of public puzzles, and all three daily picks with a community puzzle present. The [server tests](tests/server/puzzleDrafts.test.ts) cover durable editions, revocation, expired attempts and authorization. The [recording tests](tests/server/puzzleAuthorPlay.test.ts) cover hidden information, portable moves, invalid edits, partial breaks and multi-turn play.
+
+Started with an empty board at all 68 layouts. Changed identities, solver and turn limit, placed an agenda, adjusted advancement, moved unrezzed ice, reordered R&D and added a stolen agenda. Removed a remote's last card and restored it with Undo. Sampled official multi-turn play and both Match Point plans at 13 layouts each, and Daily Three at eight. Replayed 50 official puzzles with unscripted opposition through the recorder.
+
+Checked the library and sharing screens in English and all 12 translations at 320 × 568 and 568 × 320 in both browsers. Reopened and shortened an oversized draft and checked literal player text and card links in Simplified Chinese. All 2,788 game tests, build, language and schema checks and release-note validation passed. Physical devices, screen readers and independent translation review remain untested.
+
 ## Heist invitation and borrowing help · December 10, 2026
 
 The Invite spotlight and persistent loan help each passed the 68 layouts above. Checked the replacement target, earned and locked loans, Vera with and without a natural Audit, the invitation preview, a second lender, the raid panel and Deck. Checked card inspection separately from help, changing the deck, hover, keyboard focus, touch, rotation, Escape, dismissal and replay. Used Option-Tab for button focus in WebKit.

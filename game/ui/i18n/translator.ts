@@ -9,8 +9,12 @@ import { shell } from './shell.ts'
 import { workshop } from './workshop.ts'
 import { lobby } from './lobby.ts'
 import { table } from './table.ts'
+import { puzzleSetup } from './puzzleSetup.ts'
+import { editor } from './editor.ts'
+import { community } from './community.ts'
+import { authorErrors } from './authorErrors.ts'
 
-export const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, Identity: common.identity }
+export const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, ...puzzleSetup, ...editor, ...community, ...authorErrors, Identity: common.identity }
 
 export type Catalog = Record<string, string>
 export const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()

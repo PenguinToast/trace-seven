@@ -39,6 +39,7 @@ function Signal({ warning }: { warning?: string }) {
 }
 
 const signInReasons = {
+  puzzles: ['puzzles', 'Puzzle builder', 'Sign in to save drafts and share puzzles.'],
   multiplayer: ['lobby', 'Play online', 'Sign in to host a table, join a friend or watch a live match.'],
   invite: ['lobby', 'Join this table', 'Sign in to open your invitation. We’ll keep the link in this tab.'],
   match: ['lock', 'Open a private match', 'This game isn’t available to this guest. If you played it on your account, sign in to open it.'],

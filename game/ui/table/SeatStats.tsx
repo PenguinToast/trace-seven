@@ -12,7 +12,8 @@ const help = {
   memory: 'The number inside a program’s chip shows how much memory it uses. A console with +1 beside the chip gives you one more unit. When installing a program, you can trash other programs to make room.',
 }
 
-function Badge({ stat, children, label, warning }: {
+function Badge({ stat, children, label, warning, open }: {
+  open?: () => void
   stat: keyof typeof help
   children: ReactNode
   label: string
@@ -20,7 +21,7 @@ function Badge({ stat, children, label, warning }: {
 }) {
   return (
     <div className="statBadge">
-      <Readout className="seatStat bare" icon={stat} localizedLabel label={label} help={help[stat]}
+      <Readout open={open} className="seatStat bare" icon={stat} localizedLabel label={label} help={help[stat]}
         data-stat={stat} data-warning={warning || undefined}>
         {children}
       </Readout>
@@ -46,7 +47,7 @@ function Memory({ used, limit }: { used: number; limit: number }) {
   </Badge>
 }
 
-export function SeatStats({ player, side }: { player: Player; side: Side }) {
+export function SeatStats({ player, side, editTags }: { player: Player; side: Side; editTags?: () => void }) {
   const { t } = useLanguage()
   const { memory = 0, maxMemory = 0, tags = 0, badPub = 0 } = player
   return <div className="seatStats">
@@ -57,7 +58,7 @@ export function SeatStats({ player, side }: { player: Player; side: Side }) {
     ) : (
       <>
         <Memory used={memory} limit={maxMemory} />
-        <Badge stat="tags" label={t(tags === 1 ? '{n} tag' : '{n} tags', { n: tags })} warning={tags > 0}>
+        <Badge open={editTags} stat="tags" label={t(tags === 1 ? '{n} tag' : '{n} tags', { n: tags })} warning={tags > 0}>
           <Icon name="tags" />{tags}
         </Badge>
       </>

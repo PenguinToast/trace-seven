@@ -89,7 +89,7 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
       runner = s === 'runner',
       player = !match.snap.spectator && s === b.side
     const active = v.active === s && v.phase !== 'mulligan' && !v.winner
-    const ownLiveSeat = player && !match.review && !v.winner
+    const ownLiveSeat = player && !controls.editor && !match.review && !v.winner
     const showAbility = ownLiveSeat && !!p.identityAbility
     // A flip can replace a manual action with a trigger. Keep the score and
     // other controls still, without leaving a disabled action on the new face.
@@ -109,7 +109,7 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
         <SeatResources side={s} controls={controls}
           openList={s === them && !match.review && !!match.snap.opponentDecklist} />
         {!intro && <div className="seatInfo">
-          <SeatStats player={p} side={s} />
+          <SeatStats player={p} side={s} editTags={controls.editor?.setup} />
           <ExtraPiles side={s} controls={controls} />
         </div>}
       </section>

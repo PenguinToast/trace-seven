@@ -1,0 +1,152 @@
+import { randomBytes, randomUUID } from 'node:crypto'
+import type { Client } from 'pg'
+import { communityPageSize, isCommunityPuzzle, type CommunityPuzzle, type DraftSummary, type PuzzleDraft } from '../puzzles/author.ts'
+import { puzzleListing } from '../puzzles/listing.ts'
+import type { PublishedPuzzle } from '../puzzles/types.ts'
+import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
+import { check, identifier, Invalid, type Fields } from './validation.ts'
+
+export const draftChanged = 'This draft changed. Reopen it before saving.'
+const unavailable = 'This puzzle is no longer available.'
+const draftFields = `
+  id, revision, updated, definition->>'title' AS title, definition->>'art' AS art,
+  definition->>'side' AS side, edition, link_key, definition=published AS current`
+
+type Row = Pick<DraftSummary, 'id' | 'revision' | 'title' | 'side' | 'art'> & {
+  updated: Date
+  edition: string | null
+  link_key: string | null
+  current: boolean
+}
+
+function summary({ id, revision, updated, title, side, art, edition, link_key, current }: Row): DraftSummary {
+  const draft: DraftSummary = { id, revision, updated: updated.getTime(), title, side, art }
+  if (edition) draft.publication = link_key
+    ? { id: edition, visibility: 'link', key: link_key, current }
+    : { id: edition, visibility: 'public', current }
+  return draft
+}
+
+export async function listDrafts(db: Client, owner: string) {
+  const { rows } = await db.query<Row>(`SELECT ${draftFields} FROM puzzle_drafts
+    WHERE owner=$1 ORDER BY updated DESC, id`, [owner])
+  return rows.map(summary)
+}
+
+export async function getDraft(db: Client, owner: string, id: unknown, lock = false): Promise<PuzzleDraft> {
+  check(identifier(id))
+  const { rows } = await db.query<Row & { definition: PublishedPuzzle }>(
+    `SELECT ${draftFields}, definition FROM puzzle_drafts WHERE id=$1 AND owner=$2${lock ? ' FOR UPDATE' : ''}`, [id, owner])
+  check(rows[0], unavailable)
+  return { ...summary(rows[0]), puzzle: rows[0].definition }
+}
+
+// A receipt stores only the address and revision. Never replay a revoked
+// capability, and always authenticate the owner before returning a retry.
+export async function confirmedDraft(db: Client, owner: string, receipt: Pick<DraftSummary, 'id' | 'revision'>) {
+  const { puzzle, ...value } = await getDraft(db, owner, receipt.id)
+  check(value.revision === receipt.revision, draftChanged)
+  return value
+}
+
+// All mutations run in the command transaction. Check revisions under lock
+// so a second tab cannot silently overwrite edits or publish a stale draft.
+async function editable(db: Client, owner: string, p: Fields) {
+  const draft = await getDraft(db, owner, p.draft, true)
+  check(p.revision === draft.revision, draftChanged)
+  return draft
+}
+
+export async function saveDraft(db: Client, owner: string, p: Fields) {
+  const puzzle = validateDraft(p.puzzle)
+  if (p.draft === undefined) {
+    check(p.revision === undefined)
+    await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':drafts'), hashtext($1))", [owner])
+    const { rows } = await db.query<Row>(`
+      INSERT INTO puzzle_drafts (id, owner, definition) SELECT $1,$2,$3
+      WHERE (SELECT count(*) FROM puzzle_drafts WHERE owner=$2)<100 RETURNING ${draftFields}`,
+      [randomUUID(), owner, JSON.stringify(puzzle)])
+    check(rows[0], 'You have 100 puzzles. Delete one to save a new puzzle.')
+    return summary(rows[0])
+  }
+  const draft = await editable(db, owner, p)
+  check(puzzle.id === draft.puzzle.id, 'Invalid puzzle')
+  const { rows } = await db.query<Row>(`UPDATE puzzle_drafts SET definition=$2,
+    revision=revision+1, updated=now() WHERE id=$1 RETURNING ${draftFields}`, [draft.id, JSON.stringify(puzzle)])
+  return summary(rows[0])
+}
+
+export async function deleteDraft(db: Client, owner: string, p: Fields) {
+  const { id } = await editable(db, owner, p)
+  await db.query('DELETE FROM puzzle_drafts WHERE id=$1', [id])
+}
+
+export async function publishDraft(db: Client, owner: string, p: Fields) {
+  const { visibility } = p
+  check(visibility === 'private' || visibility === 'link' || visibility === 'public')
+  const { id, puzzle, publication } = await editable(db, owner, p)
+  const same = publication?.current ? publication : undefined
+  let edition: string | null = null
+  let key: string | null = null
+  // Revoking access never requires a finished draft. A new edition gets
+  // a new address, but the original puzzle ID still determines the deal.
+  if (visibility !== 'private') {
+    edition = same?.id ?? 'user-' + randomUUID()
+    if (visibility === 'link') key = same?.key ?? randomBytes(32).toString('base64url')
+    try {
+      checkAuthoredSolution(validateDraft(puzzle), edition)
+    } catch (error) {
+      if (error instanceof Invalid) throw error
+      throw new Invalid('Complete the puzzle and record a winning solution before sharing.')
+    }
+  }
+  const { rows } = await db.query<Row>(`UPDATE puzzle_drafts SET
+    published_at=CASE WHEN $2::text IS NULL THEN NULL
+      WHEN edition=$2 AND link_key IS NOT DISTINCT FROM $3::text THEN published_at ELSE now() END,
+    published=CASE WHEN $2 IS NULL THEN NULL ELSE definition END, edition=$2, link_key=$3,
+    revision=revision+1, updated=now() WHERE id=$1 RETURNING ${draftFields}`, [id, edition, key])
+  return summary(rows[0])
+}
+
+export type Edition = { definition: PublishedPuzzle; author: string }
+
+export function communityListing(id: string, { definition, author }: Edition): CommunityPuzzle {
+  return { ...puzzleListing(definition), id, author }
+}
+
+export async function listCommunity(db: Client, before: unknown) {
+  check(before === undefined || (typeof before === 'string' && isCommunityPuzzle(before)))
+  const { rows } = await db.query<Edition & { edition: string }>(`
+    SELECT d.edition, d.published - 'moves' AS definition, a.username AS author
+    FROM puzzle_drafts d JOIN accounts a ON a.owner=d.owner
+    WHERE d.edition IS NOT NULL AND d.link_key IS NULL AND
+      ($1::text IS NULL OR (d.published_at,d.edition)<(
+        SELECT published_at,edition FROM puzzle_drafts WHERE edition=$1 AND link_key IS NULL))
+    ORDER BY d.published_at DESC, d.edition DESC LIMIT $2`, [before, communityPageSize])
+  return rows.map(row => communityListing(row.edition, row))
+}
+
+// A match can be dealt against this grant only while holding its share lock.
+// Look up by edition, never by the client-chosen ID inside the definition.
+export async function readEdition(db: Client, owner: string, id: string, key: unknown, lock: boolean) {
+  check(isCommunityPuzzle(id) && (key === undefined || identifier(key)), unavailable)
+  const { rows } = await db.query<Edition>(`
+    SELECT d.published AS definition, a.username AS author
+    FROM puzzle_drafts d JOIN accounts a ON a.owner=d.owner
+    WHERE d.edition=$1 AND (d.owner=$2 OR d.link_key IS NULL OR d.link_key=$3)
+    ${lock ? 'FOR SHARE OF d' : ''}`, [id, owner, key])
+  check(rows[0], unavailable)
+  return rows[0]
+}
+
+export async function recordEdition(db: Client, match: string, edition: Edition) {
+  await db.query('INSERT INTO puzzle_snapshots(match_id, definition, author) VALUES ($1,$2,$3)',
+    [match, JSON.stringify(edition.definition), edition.author])
+}
+
+// Call only after checking that the requesting player holds a live seat.
+export async function matchEdition(db: Client, match: string) {
+  const { rows } = await db.query<Edition>('SELECT definition, author FROM puzzle_snapshots WHERE match_id=$1', [match])
+  check(rows[0], unavailable)
+  return rows[0]
+}

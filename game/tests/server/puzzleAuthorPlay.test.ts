@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { heistCards } from '../../heist/physical.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
+import { sample } from '../../puzzles/starters.ts'
+import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
+import { puzzleChoice } from '../../server/puzzleMoves.ts'
+import { checkPuzzle, validateDraft } from '../../server/puzzleValidation.ts'
+
+test('The builder edits hidden cards but a preview and the recorded solution use the solver seat', () => {
+  const puzzle = sample('runner', s => s)
+  const open = (mode: string) => puzzleAuthorPlay({ mode, puzzle })
+  const card = (board: ReturnType<typeof open>) =>
+    board.view.servers.find(s => s.id === 'remote1')!.root[0].id
+  assert.equal(card(open('edit')), 'offworld_office')
+  for (const mode of ['preview', 'record']) {
+    const seat = open(mode)
+    assert.equal(card(seat), undefined)
+    assert.equal(seat.view.corp.deckOrder, undefined)
+    assert.equal(seat.view.runner.deckOrder, undefined)
+  }
+  assert.throws(() => puzzleAuthorPlay({ mode: 'record', puzzle, action: { key: 'hold' } }))
+})
+
+test('Recording preserves portable copy references, split payments and intervening Architect turns', () => {
+  for (const id of ['pocket-change', 'service-entrance', 'double-exposure']) {
+    const { moves, ...puzzle } = structuredClone(findPuzzle(id)!)
+    const payment = moves.find(m => m.kind === 'pay')
+    if (payment) {
+      payment.credits = 2
+      payment.remaining = [{ account: 'pool', credits: 1 }]
+    }
+    let board = puzzleAuthorPlay({ puzzle, mode: 'record' })
+    for (const move of moves) {
+      const { action, plan } = puzzleChoice(board.view, move, id)
+      board = puzzleAuthorPlay({ puzzle, mode: 'record', moves: board.moves, action: { key: action.key, plan } })
+      assert(!board.error)
+    }
+    assert(board.verified)
+    assert.deepEqual(board.moves, moves)
+    checkPuzzle({ ...puzzle, moves: board.moves })
+  }
+})
+
+test('Drafts keep incomplete text and stale recordings but cannot verify them', () => {
+  const p = sample('corp', s => s)
+  const moves = [
+    { actor: 'corp', kind: 'advance', card: { id: 'offworld_office' }, credits: 1 },
+    { actor: 'corp', kind: 'score', card: { id: 'offworld_office' } },
+  ]
+  const run = (puzzle: unknown) => puzzleAuthorPlay({ mode: 'record', puzzle, moves })
+  assert(run(p).verified)
+  const stale = run({ ...p, corp: { ...p.corp, credits: 0 } })
+  assert.equal(stale.validCount, 0)
+  assert.deepEqual(stale.moves, moves)
+  assert(!stale.verified && stale.error)
+  for (const missing of [{ hints: ['', ''] }, { intel: [{ zone: 'hq', start: 5 }] }]) {
+    const draft = validateDraft({ ...p, moves, ...missing })
+    const incomplete = run(draft)
+    assert.equal(incomplete.validCount, moves.length)
+    assert.equal(incomplete.view.winner, 'corp')
+    assert(!incomplete.verified && incomplete.error)
+    assert.throws(() => checkPuzzle(draft))
+  }
+})
+
+test('The browser cannot inject arbitrary state, scripts or oversized positions', () => {
+  const p = sample('runner', s => s)
+  for (const unsafe of [
+    { art: heistCards[0].id },
+    { flags: { other: 1 } }, { rig: [{ id: 'cleaver', counters: { constructor: 2 } }] },
+    { replies: [] }, { servers: [{ id: 'hq', root: ['offworld_office'] }] },
+    { runner: { ...p.runner, deck: Array(100).fill('cleaver'), hand: Array(100).fill('unity') } },
+    { rig: Array(30).fill('cleaver'), servers: [{ id: 'hq', ice: Array(21).fill('maskirovka') }] },
+  ]) assert.throws(() => validateDraft({ ...p, ...unsafe }), /Invalid puzzle/)
+})
+
+test('A partial break replays only the chosen rows with the same breaker copy and price', () => {
+  const puzzle = sample('runner', s => s)
+  puzzle.rig!.push('cleaver')
+  const mode = 'record'
+  let r = puzzleAuthorPlay({ puzzle, mode, moves: [{ kind: 'run', actor: 'runner', server: 'remote1' }] })
+  const a = r.view.actions.filter(a => a.breakQuote).at(-1)!
+  r = puzzleAuthorPlay({ puzzle, mode, moves: r.moves,
+    action: { key: a.key, plan: { breakPlan: { ice: a.breakQuote!.ice, subs: [1] } } },
+  })
+  const move = r.moves[1]
+  assert.equal(move.kind, 'break')
+  assert.deepEqual(move.breaker, { id: 'cleaver', uid: 'rig.3' })
+  assert.deepEqual(move.subroutines, [1])
+  assert.deepEqual(r.view.servers.find(s => s.id === 'remote1')!.ice[0].subs!.map(s => !!s.broken), [false, true])
+  for (const bad of [{ credits: 0 }, { subroutines: [1, 1] }, { subroutines: [2] }]) {
+    const changed = puzzleAuthorPlay({ puzzle, mode, moves: [r.moves[0], { ...move, ...bad }] })
+    assert.equal(changed.validCount, 1)
+    assert(changed.error)
+  }
+  for (const kind of ['auto-pump-and-break', 'continue', 'steal']) {
+    const a = r.view.actions.find(a => a.dynamic === kind || a.kind === kind || a.access === kind)!
+    r = puzzleAuthorPlay({ puzzle, mode, moves: r.moves, action: { key: a.key } })
+  }
+  assert(r.verified)
+  checkPuzzle({ ...puzzle, id: 'another-seed', moves: r.moves })
+})

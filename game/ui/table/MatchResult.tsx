@@ -22,7 +22,7 @@ import { CurrentResources } from './ChangeFeedback.tsx'
 import { Scorecard, ScoreHeader } from './Scorecard.tsx'
 import { debrief } from '../heistProgress.tsx'
 import type { PuzzleListing } from '../../puzzles/listing.ts'
-import { puzzleFailure } from '../puzzleLibrary.ts'
+import { puzzleFailure, puzzleTitle } from '../puzzleLibrary.ts'
 import { TableTalk } from './tableTalk.tsx'
 import { ShareReplay } from './ShareReplay.tsx'
 import { RoomTitle } from './ViewingLinks.tsx'
@@ -108,7 +108,7 @@ export function MatchResult({
     : win && chapter && b.mission ? milestone(b.mission, condition)
     : win ? 'Victory' : 'Defeat'
   const context = [
-    puzzle ? t(puzzle.title) : lesson ? t(lesson.name) : (chapter || b.heist) && translate(boundaryHeading(b, chapter)),
+    puzzle ? puzzleTitle(puzzle, t) : lesson ? t(lesson.name) : (chapter || b.heist) && translate(boundaryHeading(b, chapter)),
     !puzzle && view.turn > 0 && t('Turn') + ' ' + view.turn,
     explain && condition === 'points' && view.winner ? t('Target {n}', { n: view[view.winner].goal }) :
       !puzzle && !complete && !raidResult && !b.heistAbandoned && view.reason && t(view.reason.split(' · ')[0]),

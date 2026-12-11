@@ -8,7 +8,7 @@ import type { Term } from '../table/lessonTerms.ts'
 import { nameKey, nameMatcher } from './names.ts'
 
 // The caller supplies display text. Match only cards in this guide or puzzle.
-export function cardMentions(ids: string[], pick: (id: string) => void, language: Language) {
+export function cardMentions(ids: string[], pick: (id: string) => void, language: Language, literal = false) {
   const prose = (part: string, seen?: Set<Term>) => displayKeywords(part, seen, language)
   if (!ids.length) return prose
   const byTitle = new Map(ids.map((id) => [nameKey(cards[id].title), cards[id]]))
@@ -20,7 +20,7 @@ export function cardMentions(ids: string[], pick: (id: string) => void, language
   return (text: string) => {
     const seen = new Set<Term>()
     return split(text).map(({ text: part, ref: c }, i) => {
-      return c ? <Mention key={i} c={c} pick={pick} /> : <Fragment key={i}>{prose(part, seen)}</Fragment>
+      return c ? <Mention key={i} c={c} pick={pick} label={literal ? part : undefined} /> : <Fragment key={i}>{prose(part, seen)}</Fragment>
     })
   }
 }
@@ -34,11 +34,11 @@ export function messageMentions(message: Message, pick: (id: string) => void, la
     : <Fragment key={i}>{displayKeywords(text, seen, language)}</Fragment>)
 }
 
-function Mention({ c, pick }: { c: Card; pick: (id: string) => void }) {
+function Mention({ c, pick, label }: { c: Card; pick: (id: string) => void; label?: string }) {
   const { card, t } = useLanguage()
   const name = card(c).title
   return <button className="card-mention" aria-label={t('Inspect') + ' ' + name} aria-haspopup="dialog"
     data-preview={c.art} data-card-name={c.title} onClick={() => pick(c.id)}>
-    {name}
+    {label ?? name}
   </button>
 }

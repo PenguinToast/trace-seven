@@ -481,5 +481,13 @@
     "changes": [
       "In Hard Skirmish, the Corp can use cards installed behind ice in several remotes to score two agendas in one turn. The Runner targets those cards to disrupt the plan."
     ]
+  },
+  {
+    "id": "build-and-share-puzzles",
+    "title": "Build and share puzzles",
+    "changes": [
+      "In Puzzles, sign in to set up the board, play through a solution and save your work as a draft.",
+      "Share a verified puzzle by private link or publish it for everyone to play in Community."
+    ]
   }
 ]

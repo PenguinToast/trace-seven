@@ -32,10 +32,10 @@ GRANT USAGE ON SCHEMA public TO netrunner;
 GRANT SELECT, INSERT, UPDATE, DELETE
   ON public.rooms, public.matches, public.steps, public.decisions,
      public.receipts, public.accounts, public.sessions, public.account_attempts,
-     public.email_verifications TO netrunner;
+     public.email_verifications, public.puzzle_drafts TO netrunner;
 GRANT SELECT ON public.netrunner_migrations, public.puzzle_catalog TO netrunner;
 GRANT SELECT, INSERT ON public.game_releases, public.game_release_changes TO netrunner;
-GRANT SELECT, INSERT, DELETE ON public.lobby_messages TO netrunner;
+GRANT SELECT, INSERT, DELETE ON public.lobby_messages, public.puzzle_snapshots TO netrunner;
 GRANT INSERT, SELECT (reporter, created_at) ON public.bug_reports TO netrunner;
 GRANT SELECT, INSERT, DELETE, UPDATE (attempts, next_attempt, uncertain_since)
   ON public.bug_report_mail TO netrunner;
@@ -83,6 +83,14 @@ Run the usual database initializer before deploying a build with lobby chat. Mig
 Migration 7 adds a checkpoint reference, receipt timestamps, expiry and per-seat indexes, and an allocation pool to the attempt counters. Run the standard initializer before starting replicas. The new columns accept the prior writer’s inserts. Existing receipts age from the upgrade. The indexes are built inside the migration transaction, so plan for a brief write lock on the receipt table.
 
 The [retry ledger](server/receipts.ts) keeps up to 512 recent writes per owner. At startup and every five minutes, each pod removes hour-old receipts and expired sessions, verification tokens and attempt counters in batches of 512. Upgraded clients include the original connection ID on retries, so a missing receipt after reconnect requires checking the table before repeating the action. Refresh older tabs after the rollout to get this protection. Older requests without a connection ID are accepted during the transition.
+
+## Player puzzles
+
+[Migration 14](server/schema.ts) keeps drafts and their live editions in `puzzle_drafts`, separate from the official catalog. Only a signed-in owner can edit, record, publish or delete a draft. The server validates card inventories and move descriptions, then replays the solution before sharing. Accounts can own up to 100 drafts. The game never executes player-supplied code.
+
+A public edition lists the author's display name. An unlisted edition requires its owner or a random 256-bit key to open a new game. Treat the entire link as a secret. The key stays in the URL fragment and the owner's database row. It can appear in clipboard or browser history. The server omits it from listings, matches and request receipts.
+
+Changing visibility invalidates any previous secret key. Replacing an edition, withdrawing it or deleting it closes access to new players. Players who already started keep their own copy in `puzzle_snapshots`, including the verified solution. That copy follows normal match access and recording expiration. It grants no access to the owner's draft or other players' attempts.
 
 ## NetrunnerDB links
 

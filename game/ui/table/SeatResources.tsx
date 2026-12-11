@@ -29,7 +29,7 @@ export function ClickReadout({ side, controls, dock }: { side: Side; controls: B
   const p = controls.v[side]
   const runner = side === 'runner'
   const clicks = runner ? 4 : 3
-  return <Readout className={dock ? 'clickCount bare' : 'clicks bare'} data-click-side={side} data-label={t('Clicks')} icon="diamond" localizedLabel
+  return <Readout open={controls.editor?.setup} className={dock ? 'clickCount bare' : 'clicks bare'} data-click-side={side} data-label={t('Clicks')} icon="diamond" localizedLabel
     label={locale === 'en' ? p.clicks + (p.clicks === 1 ? ' click remaining' : ' clicks remaining')
       : t('{n} clicks left this turn', { n: p.clicks })}
     help={<>{t('Each filled diamond is a click to spend on an action. The {0} normally gets {1} fresh clicks each turn. Unspent clicks expire.',
@@ -60,7 +60,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
       help={runner
         ? 'The Runner’s hand. Discard down to the limit at turn’s end. Taking more damage than cards in the grip causes a flatline.'
         : 'The Corp’s hand. Discard down to the limit at turn’s end. A breach of HQ normally gives the Runner access to one random card from this hand.'}
-      icon={handIcon} open={() => inspect({ title: hand, faces: p.hand, side })}>
+      icon={handIcon} open={() => controls.editor ? controls.editor.zone(runner ? 'grip' : 'hq') : inspect({ title: hand, faces: p.hand, side })}>
       <Icon name={handIcon} />
       <span className="handCount" data-over={over ? over : undefined}>
         {p.hand.length}/<span className="handLimit"><span>{p.handSize}</span></span>
@@ -69,7 +69,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
   }
   return <>
     <div className="row">
-      <Readout className="money bare" data-label={t('Credits')} icon="credits"
+      <Readout open={controls.editor?.setup} className="money bare" data-label={t('Credits')} icon="credits"
         localizedLabel label={text(p.credits + '₡') + (runCredits ? ' + ' + (english
           ? runCredits + (runCredits === 1 ? ' run credit' : ' run credits')
           : t('Run credits') + ' ' + runCredits) : '')}
@@ -92,6 +92,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
           ? 'The Runner’s deck. Draw from here into the grip. The Runner can keep playing with an empty stack.'
           : 'The Corp’s deck. The Corp draws a card at the start of each turn. If the Corp must draw from an empty R&D, the Runner wins.'}
         open={() => {
+          if (controls.editor) return controls.editor.zone(runner ? 'stack' : 'rd')
           if (!p.deckOrder) return open(runner ? 'stack' : 'rd')
           inspect(drawOrder(deck, p.deckOrder))
         }}>
@@ -104,7 +105,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
           ? 'The Runner’s discard pile. Both players can see these cards. Some abilities let the Runner use cards from here again.'
           : 'The Corp’s discard pile. Some cards go here facedown. When the Runner breaches Archives, they turn faceup and the Runner can steal agendas here.'}
         {...here(!zone && guidedPile === side && (runner || menu.targets.has('archives')))}
-        open={() => inspect({ title: discard, discard: side, faces: p.discard })}>
+        open={() => controls.editor ? controls.editor.zone(runner ? 'heap' : 'archives') : inspect({ title: discard, discard: side, faces: p.discard })}>
         <Icon name={discardIcon} />
         {!!available && <span className="readyPileName">{t(discard)}</span>}{p.discard.length}
       </Readout>

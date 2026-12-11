@@ -6,6 +6,15 @@ import { readRoute, routeUrl, sharedReplayPath } from '../../ui/routeUrl.ts'
 const origin = 'https://traceseven.example'
 const open = (path: string) => readRoute(new URL(path, origin))
 
+test('only puzzle play links carry a grant, and only in the fragment', () => {
+  const path = '/puzzles/play/user-example'
+  assert.equal(routeUrl(open(path + '?key=pretend')), path)
+  assert.equal(routeUrl(open(path + '#key=bad%2Fkey')), path)
+  assert.equal(routeUrl(open(path + '?view=omni#key=private_key&watch=elsewhere')), path + '#key=private_key')
+  for (const address of ['/puzzles/edit/example', '/puzzles/mine', '/puzzles/community'])
+    assert.equal(routeUrl(open(address + '#key=private_key')), address)
+})
+
 test('shared replay links keep keys out of HTTP requests and never take a perspective from the URL', () => {
   const path = sharedReplayPath('deal-A', 'private_key', 23)
   assert.equal(path, '/replay/deal-A?step=23#key=private_key')

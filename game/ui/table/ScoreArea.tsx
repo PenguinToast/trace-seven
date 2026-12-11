@@ -62,7 +62,7 @@ export function ScoreArea({ side, controls, scores }: Props) {
           0: t(side === 'corp' ? 'Corp scores' : 'Runner steals'), 1: p.goal,
           2: pile.length > 1 ? ' ' + t('Cards with ongoing effects come first. Each group is newest first.') : '',
         })}</>}
-        open={() => controls.inspect({ title: label, faces: pile })}
+        open={() => controls.editor ? controls.editor.zone(side === 'corp' ? 'corpScored' : 'runnerScored') : controls.inspect({ title: label, faces: pile })}
       >
         <ScorePips points={p.points} goal={p.goal} />
         {hasPlay ? <b>{t('Ready')}</b> : more > 0 && rows.length > 0 ? <b>{more} {t('more')}</b> : null}

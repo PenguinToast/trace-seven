@@ -15,6 +15,12 @@ export type BoardPlan = MovePlan & {
   runServer?: string; iceHost?: string; rigHost?: string
   gripBreak?: { ice?: string; subs: number[]; cards: string[] }
 }
+export function boardMoveKey(key: string, plan: BoardPlan) {
+  const prefix = plan.orderKeys ? movePrefix.order : plan.pickKeys ? movePrefix.pick : plan.discards ? movePrefix.discard : plan.breakPlan ? movePrefix.break
+    : plan.fundingPlan ? movePrefix.fund : plan.gripBreak ? movePrefix.gripBreak : plan.passOnApproach ? movePrefix.approach : plan.keepTurnPass ? movePrefix.keepTurn
+    : plan.runServer ? movePrefix.run : plan.iceHost || plan.rigHost ? movePrefix.host : ''
+  return prefix + key
+}
 export const minPasswordLength = 8
 export const maxPasswordLength = 128
 export const sides: Side[] = ['corp', 'runner']

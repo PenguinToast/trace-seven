@@ -3,7 +3,7 @@ import type { Heist, Prep } from '../heist/model.ts'
 import type { Tape, WatchTarget } from '../protocol.ts'
 import type { AdminRequest } from '../admin.ts'
 import { matchQueryLimit } from '../protocol.ts'
-import { pagePath, parsePath, validPathId, type Menu } from '../routes.ts'
+import { pagePath, parsePath, validPathId, type Menu, type PuzzlePage } from '../routes.ts'
 import { invitedRoom, watchLink, watchPath } from './lobby/invite.ts'
 import type { ReplayFile } from './table/replayFile.ts'
 
@@ -13,7 +13,7 @@ export type ReplayStart = Position & { perspective?: Tape['perspective']; fromEn
 export type AdminTable = Partial<Position> & { match: string; mode: 'live' | 'replay'; report?: string }
 export const inbox: AdminRequest = { section: 'reports', page: 0, query: '' }
 export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit } & (
-  | { page: Menu; admin?: AdminRequest; adminTable?: AdminTable; newArt?: string[]; room?: string; privateRoom?: boolean; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
+  | { page: Menu; puzzlePage?: PuzzlePage; admin?: AdminRequest; adminTable?: AdminTable; newArt?: string[]; room?: string; privateRoom?: boolean; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
   | { page: 'file'; file: ReplayFile }
   | (Position & { page: 'shared'; match: string; key: string })
   | { page: 'table'; match: string; fromBriefing: boolean; fresh?: boolean; fromHistory?: boolean
@@ -78,6 +78,10 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
   const path = parsePath(url.pathname) ?? { page: 'home' }
   const hash = new URLSearchParams(url.hash.slice(1))
   if (path.page === 'admin') return readAdmin(hash, state?.adminAsOf)
+  if (path.page === 'puzzles' && path.puzzlePage?.section === 'play') {
+    const key = hash.get('key')
+    return validPathId(key) ? { ...path, puzzlePage: { ...path.puzzlePage, key } } : path
+  }
   const cursor = position(url.searchParams) ?? { move: 0 }
   if (path.page === 'shared') {
     const key = hash.get('key')
@@ -106,6 +110,8 @@ export function sharedReplayPath(match: string, key: string, move = 0, legacy = 
 }
 
 export function routeUrl(route: Route): string {
+  if (route.page === 'puzzles' && route.puzzlePage?.section === 'play' && validPathId(route.puzzlePage.key))
+    return pagePath(route) + '#key=' + route.puzzlePage.key
   if (route.page === 'admin') return adminUrl(route.admin, route.adminTable)
   if (route.page === 'file') return pagePath({ page: 'archive' })
   if (route.page === 'shared') return sharedReplayPath(route.match, route.key, route.move, route.legacy)

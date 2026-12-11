@@ -313,7 +313,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       <Icon name="log" />
     </button>
   )
-  if (puzzle && v.winner) return <aside className="desk" inert={covered}>{puzzle}</aside>
+  if (puzzle && v.winner) return <aside className="desk" inert={covered}>{puzzle}{match.editor?.finished}</aside>
   const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
@@ -664,7 +664,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}
-      <div className={snap.spectator ? 'tools' : 'tools playerTools'} hidden={!!review}>
+      <div className={snap.spectator ? 'tools' : 'tools playerTools'} hidden={!!review || !!match.editor}>
         {match.viewingControls?.(chat.dock)}
         {snap.perspective === 'omni' && <OpenHand controls={controls.board} compact />}
         {discardOnly &&

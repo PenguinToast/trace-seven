@@ -14,6 +14,8 @@ import { replayExpired, rival, type Brief, type ReleaseInfo } from './protocol.t
 import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
 import { choose } from './ai.ts'
+import type { DraftSummary } from './puzzles/author.ts'
+import { confirmedDraft } from './server/puzzleDrafts.ts'
 import { puzzleReply } from './server/puzzleMoves.ts'
 import { policyRoll } from './policyRoll.ts'
 import { practiceOpponentList, skirmishBot } from './server/solo.ts'
@@ -409,7 +411,7 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     check(identifier(p.id))
     const id = p.id
     requestId = id
-    const command = commandPolicy(p.op, !connection.user)
+    const command = commandPolicy(p.op, !connection.user, p)
     operation = command
     check(!publicOrigin || requests(o, command.cost), 'Too many requests. Please wait.')
     if ('archive' in command) {
@@ -451,6 +453,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
         const { guestMatch, ...response } = JSON.parse(previous.result)
         // Never replay a saved capability. Recheck ownership, expiration,
         // branch and revocation before confirming a retried link change.
+        if (command.op === 'publishPuzzle' || command.op === 'savePuzzleDraft')
+          return { response: { id, value: await confirmedDraft(db, o, response.value) } }
         if (command.op === 'setReplayLink') {
           const { value } = await traceStep('ws.dispatch', () => handleCommand(commands, 'replayLink', p, connection))
           check(response.value === digest(JSON.stringify(value)), linkChanged)
@@ -481,7 +485,9 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
       // Opening a puzzle a second time only returns the existing table ID.
       const board = reply.match ?? (!connection.user && command.op === 'solo' && typeof reply.value === 'string'
         ? await store.get('matches', reply.value) : undefined)
-      const saved = command.op === 'setReplayLink' ? { id, value: digest(JSON.stringify(response.value)) } : response
+      const draft = command.op === 'publishPuzzle' || command.op === 'savePuzzleDraft' ? reply.value as DraftSummary : undefined
+      const saved = draft ? { id, value: { id: draft.id, revision: draft.revision } }
+        : command.op === 'setReplayLink' ? { id, value: digest(JSON.stringify(response.value)) } : response
       const receipt = board?.guestExpiresAt ? { ...saved, guestMatch: board.id } : saved
       await traceStep('db.receipt', () => writeReceipt(db, o, id, hash, receipt))
       await cluster.changed(db, reply)

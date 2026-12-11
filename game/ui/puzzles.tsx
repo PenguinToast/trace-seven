@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type Ref, type ReactNode } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { cards } from '../catalog.ts'
 import { winCondition, winMessage } from '../outcomes.ts'
 import type { Brief, ReplayResponse, Snapshot } from '../protocol.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../puzzles/messages.ts'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleTurn } from '../puzzles/types.ts'
 import type { PuzzleListing } from '../puzzles/listing.ts'
 import { PuzzleHand } from './art/PuzzleHand.tsx'
@@ -18,7 +19,7 @@ import { clampPage, Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
 import {
   allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzleDuration, puzzleFailure, puzzlePageSize,
-  puzzleProgress, statuses, utcDay,
+  puzzleProgress, puzzleTitle, statuses, utcDay,
   type Filters, type PuzzleVisit,
 } from './puzzleLibrary.ts'
 import { Select } from './Select.tsx'
@@ -54,7 +55,20 @@ function TurnBadge({ p }: { p: PuzzleListing }) {
   return <span className="puzzleTurns">{puzzleDuration(p, t)}</span>
 }
 
-export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
+export function PuzzleLead({title, children}: {title:string; children?:ReactNode}) {
+  return <div className="puzzleLead">
+    <div className="puzzleScene">
+      <SceneFrame src={homeArt.puzzles.painting} preview={homeArt.puzzles.tile}><PuzzleHand /></SceneFrame>
+    </div>
+    <h1>{title}</h1>
+    {children}
+  </div>
+}
+
+export function PuzzleLibrary({ puzzles, games, play, offline, visit, bar, more, community }: {
+  bar?: ReactNode
+  more?: ReactNode
+  community?: boolean
   puzzles: PuzzleListing[]
   games: Brief[]
   visit?: PuzzleVisit
@@ -66,7 +80,7 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
   const { t, locale } = language
   const date = useMemo(() => new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric', timeZone: 'UTC' }), [locale])
   const day = usePuzzleDay()
-  const daily = dailyThree(puzzles, day)
+  const daily = community ? [] : dailyThree(puzzles, day)
   const [filters, filter] = useState({ ...allPuzzles, ...visit?.filters })
   const [requested, request] = useState(visit?.page ?? 0)
   const progress = puzzleProgress(games, day)
@@ -100,7 +114,7 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
   const slot = visit?.daily === undefined ? visit?.slot : undefined
   const index = typeof slot === 'number' ? Math.min(slot, entries.length - 1) : undefined
   function open(p: PuzzleListing, slot: number | 'shuffle', daily?: number) {
-    play(p.id, { filters, page, top: browse.current?.scrollTop || window.scrollY, daily, slot })
+    play(p.id, { section: community ? 'community' : undefined, filters, page, top: browse.current?.scrollTop || window.scrollY, daily, slot })
   }
   function shuffle() {
     const unsolved = entries.filter(p => !progress.done.has(p.id))
@@ -124,19 +138,16 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
     return () => cancelAnimationFrame(frame)
   }, [visit, offline])
   return <main className="puzzleLibrary">
-    <header>
-      <div className="puzzleLead">
-        <div className="puzzleScene">
-          <SceneFrame src={homeArt.puzzles.painting} preview={homeArt.puzzles.tile}><PuzzleHand /></SceneFrame>
-        </div>
-        <h1>{t('Puzzles')}</h1>
-        <p>{t('Plan your turns. Unlimited retries.')}</p>
-        <div className="puzzleTotal">
+    <header className={community ? 'communityHead' : undefined}>
+      {bar}
+      <PuzzleLead title={t(community ? 'Community' : 'Puzzles')}>
+        <p>{t(community ? 'Puzzles published by players.' : 'Plan your turns. Unlimited retries.')}</p>
+        {puzzles.length > 0 && <div className="puzzleTotal">
           <span><b>{total}</b> / {puzzles.length} {t('solved')}</span>
           <span aria-hidden="true"><i style={{ transform: 'scaleX(' + total / puzzles.length + ')' }} /></span>
-        </div>
-      </div>
-      <section className="puzzleDaily" aria-label={t("Daily three")}>
+        </div>}
+      </PuzzleLead>
+      {!community && <section className="puzzleDaily" aria-label={t("Daily three")}>
         <header>
           <h2>{t('Daily three')}</h2>
           <small>{date.format(day * dayMs)} {t('UTC')}</small>
@@ -155,10 +166,10 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
             <Glyph name="chevron" />
           </button>
         })}
-      </section>
+      </section>}
     </header>
     <section ref={browse} className="puzzleBrowse" aria-label={t("Puzzle library")}>
-      <div className="puzzleTools">
+      {!!puzzles.length && <div className="puzzleTools">
         <ChoiceGroup value={filters.side} role="group" aria-label={t("Puzzle side")}>
           {(['', 'runner', 'corp'] as const).map(side => {
             const group = side ? puzzles.filter(p => p.side === side) : puzzles
@@ -171,7 +182,8 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
         </ChoiceGroup>
         <div className="puzzleFind">
           <Glyph name="search" />
-          <input type="search" aria-label={t("Find a puzzle or card")} placeholder={t("Puzzle or card name")}
+          <input type="search" aria-label={t(community ? "Puzzle, player or card" : "Find a puzzle or card")}
+            placeholder={t(community ? "Puzzle, player or card" : "Puzzle or card name")}
             value={filters.query} onChange={e => set({ ...filters, query: e.target.value })} />
         </div>
         <div className="puzzleFilters">
@@ -191,14 +203,15 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
         <button className="puzzleShuffle" onClick={shuffle} disabled={offline || !entries.length}
           ref={slot === 'shuffle' && entries.length ? opener : undefined}
           title={t("Play a random puzzle from this list, preferring unsolved ones")} aria-label={t("Surprise me")}><Glyph name="shuffle" /><span>{t('Surprise me')}</span></button>
-      </div>
+      </div>}
+      {more}
       {filtered && <div className="puzzleCount">
         <span role="status">{entries.length === 1 ? t('1 puzzle') : t('{n} puzzles', { n: entries.length })}</span>
         <button className="bare" onClick={() => set(allPuzzles)} ref={slot !== undefined && !entries.length ? opener : undefined}>
           {t('Clear filters')} <Glyph name="close" />
         </button>
       </div>}
-      {!entries.length && <p className="puzzleEmpty">{t('No puzzles match. Try a different card or clear the filters.')}</p>}
+      {!entries.length && <p className="puzzleEmpty">{t(puzzles.length ? 'No puzzles match. Try a different card or clear the filters.' : 'No public puzzles yet.')}</p>}
       {controls}
       <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.status].join('/')}>
         {entries.slice(start, start + puzzlePageSize).map((p, offset) => {
@@ -213,7 +226,8 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit }: {
                 <span><Glyph name={p.side} /> {t(sideName(p.side))}</span>
                 <Level p={p} />
               </span>
-              <strong>{t(p.title)}</strong>
+              <strong dir="auto">{puzzleTitle(p, t)}</strong>
+              {'author' in p && typeof p.author === 'string' && <span className="puzzleByline"><Glyph name="account" /> <bdi>{p.author}</bdi></span>}
               <span>{language.translate(puzzleGoalMessage(p))}</span>
               <span className="puzzleCost">
                 {(p.turns ?? 1) > 1 ? <TurnBadge p={p} /> :
@@ -239,7 +253,7 @@ export type PuzzleControls = {
   review: () => void
   stats?: () => void
   statsButton: Ref<HTMLButtonElement>
-  demonstrate: (file: ReplayFile) => void
+  demonstrate?: (file: ReplayFile) => void
   hintsButton: Ref<HTMLButtonElement>
   revealed: number
   reveal: (hints: number) => void
@@ -282,7 +296,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     report('')
     try {
       const file = await openReplay(await rpc<ReplayResponse>('puzzleSolution', { match: b.id, ...replayOptions }))
-      if (serial === request.current) puzzle.demonstrate(file)
+      if (serial === request.current) puzzle.demonstrate?.(file)
     } catch (e) {
       if (serial === request.current) {
         load(false)
@@ -291,10 +305,12 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     }
   }
   const [info, inspect] = useState('')
+  const authored = !puzzle.demonstrate || isCommunityPuzzle(p.id)
+  const title = authored ? p.title : t(p.title)
   const mention = useMemo(() => {
-    const render = cardMentions(p.cards, inspect, language)
-    return (text: string) => render(names(t(text)))
-  }, [p, language, names, t])
+    const render = cardMentions(p.cards, inspect, language, authored)
+    return (text: string) => authored ? render(text) : render(names(t(text)))
+  }, [p, authored, language, names, t])
   const intel = useMemo(() => {
     const rows = p.intel.map(puzzleIntelRow)
     if (!rows.length) return
@@ -325,7 +341,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   }
   return (
     <section className={'puzzleDesk' + (b.winner ? ' finished' : '')} data-solved={won && !daily?.previous || undefined} aria-label={t('Puzzle goal')}>
-      <div className="puzzleScope"><Icon name="puzzles" /> {daily ? t('Daily three') + ' · ' + daily.index + '/3' : t(b.winner || turns > 1 ? p.title : 'This turn')}</div>
+      <div className="puzzleScope"><Icon name="puzzles" /> {daily ? t('Daily three') + ' · ' + daily.index + '/3' : b.winner || turns > 1 ? title : t('This turn')}</div>
       {b.winner && (
         <div className="puzzleResult">
           <h2 role="status">{daily?.previous ? t('Solved before today') : won
@@ -348,7 +364,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
         <button disabled={disabled || !snap.undo} onClick={() => press('undo')}>{t('Step back')}</button>
         <button disabled={disabled || !snap.undo} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
       </div>
-      {b.winner && (
+      {b.winner && puzzle.demonstrate && (
         <div className="puzzleAfter">
           {won && !daily?.previous && next && <button className="primary" disabled={disabled} onClick={next}>{t(daily ? 'Next daily puzzle' : 'Next puzzle')} <Icon name="arrow" /></button>}
           {puzzle.stats && <button ref={puzzle.statsButton} disabled={disabled} onClick={puzzle.stats} aria-haspopup="dialog">{t('Stats')}</button>}
@@ -362,10 +378,10 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
         </Modal>
       )}
       {open && (
-        <Modal label={t(p.title)} close={close}>
+        <Modal label={title} close={close}>
           <div className={'puzzleNotes ' + p.side}>
             <small>{daily && t('Daily three') + ' · ' + daily.index + '/3 · '}{t(sideName(p.side))} · {t(levels[p.difficulty - 1])}</small>
-            <h2>{t(p.title)}</h2>
+            <h2 dir="auto">{title}</h2>
             {goal}
             {turns > 1 && <p>{deadline}</p>}
             {plans && <p>{plans}</p>}
@@ -381,7 +397,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
               </div>
             )}
             <div className="puzzleActions puzzleWatch">
-              <button onClick={demonstrate} disabled={loading}><Glyph name="play" /> {t(loading ? 'Loading…' : 'Watch solution')}</button>
+              {puzzle.demonstrate && <button onClick={demonstrate} disabled={loading}><Glyph name="play" /> {t(loading ? 'Loading…' : 'Watch solution')}</button>}
               <button onClick={close}>{t('Back to board')}</button>
             </div>
             {error && <p ref={alert} role="alert">{t(error)}</p>}
