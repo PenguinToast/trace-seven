@@ -1,5 +1,5 @@
 import type { Language } from '../i18n/translator.ts'
-import { centralAliases } from '../i18n/table.ts'
+import { glossaryForms } from '../i18n/glossaryForms.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
 import { symbolParts } from '../symbols.ts'
@@ -33,7 +33,7 @@ define('Rig', 'The Runner’s installed cards. This is where you’ll find their
 define('Server', 'A place the Runner can attack. The Corp starts with HQ, R&D and Archives and can build new, numbered servers.', 'servers')
 define('Central server', 'One of the Corp’s three permanent servers. HQ holds the hand, R&D the deck and Archives the discards.', 'central servers', 'centrals')
 define('Remote server', 'A numbered server the Corp creates. Its root can hold one agenda or one asset, plus upgrades.', 'remote servers', 'remote', 'remotes')
-define('Root', 'The space inside a server, behind any ice. A Runner who gets in can access the cards installed here.')
+define('Root', 'A server’s root holds installed cards. At HQ, R&D and Archives, only upgrades go here. The Corp’s hand, deck and discard pile are separate.', 'roots')
 define('Hand limit', 'At the end of your turn, discard down to your maximum hand size, usually 5. These discards don’t count as trashed cards.', 'maximum hand size')
 
 define('Install', 'Put a card on the board where it can stay for later turns. The Runner builds a rig. The Corp builds and protects servers.', 'installs', 'installed', 'installing')
@@ -208,15 +208,18 @@ function glossary(language?: GlossaryLanguage) {
       add(language.t(term.label), term)
     }
   }
-  if (language) for (const [label, variants] of Object.entries(centralAliases[language.locale] ?? {})) {
+  if (language) for (const [label, variants] of Object.entries(glossaryForms[language.locale] ?? {})) {
     for (const variant of variants) add(variant, glossaryEntry(label)!)
   }
   // Han and kana need no spaces between a keyword and the surrounding text.
   // Consume whole names first, including roles such as 潛襲者 (Runner) that
   // begin with a shorter keyword such as 潛襲 (Run).
   const word = '[\\p{Script=Latin}\\p{Script=Cyrillic}\\p{N}\\p{M}]'
+  // Quantities can follow a Chinese or Japanese term without a space
+  // (威胁3, プログラム1枚, 破解X条). Keep Latin names like AP3 intact.
+  const end = '(?:(?!' + word + ')|(?<=[\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}ー])(?=[\\p{N}X]))'
   const patternFor = (phrases: string[], flags: string) =>
-    new RegExp('(?<!' + word + ')(?:' + alternatives(phrases) + ')(?!' + word + ')', flags)
+    new RegExp('(?<!' + word + ')(?:' + alternatives(phrases) + ')' + end, flags)
   const words = [...aliases.keys()]
   const keyword = patternFor(words, 'iu')
   const candidates = language
@@ -249,19 +252,29 @@ export function lessonTerms(text: string, seen = new Set<Term>(), language?: Glo
       continue
     }
     let start = 0
-    for (const match of part.matchAll(matchers.pattern)) {
-      const word = match[0].toLowerCase()
-      if (matchers.titles.has(word) && !allowed) continue
+    const link = (text: string, index: number) => {
+      const word = text.toLowerCase()
+      if (matchers.titles.has(word) && !allowed) return
       const candidates = matchers.aliases.get(word)
-      if (!candidates) continue
+      if (!candidates) return
       const meanings = allowed ? candidates.filter(term => allowed.has(term)) : candidates
+      // French "fin du piratage" can end a run or refer to its end.
+      // If the instruction uses only Run, keep the link on "piratage".
+      // Never split a protected title or guess between possible meanings.
+      if (allowed && text.includes(' ') && !matchers.titles.has(word) &&
+          candidates.length === 1 && candidates[0].label.includes(' ') &&
+          (!meanings.length || seen.has(candidates[0]))) {
+        for (const piece of text.matchAll(/[^\s’']+/gu)) link(piece[0], index + piece.index)
+        return
+      }
       const term = meanings.length === 1 ? meanings[0] : undefined
-      if (!term || seen.has(term)) continue
-      if (match.index > start) parts.push({ text: part.slice(start, match.index) })
-      parts.push({ text: match[0], term })
+      if (!term || seen.has(term)) return
+      if (index > start) parts.push({ text: part.slice(start, index) })
+      parts.push({ text, term })
       seen.add(term)
-      start = match.index + match[0].length
+      start = index + text.length
     }
+    for (const match of part.matchAll(matchers.pattern)) link(match[0], match.index)
     if (start < part.length) parts.push({ text: part.slice(start) })
   }
   return parts

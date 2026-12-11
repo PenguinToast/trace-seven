@@ -7,7 +7,8 @@ import { puzzles } from '../puzzles/index.ts'
 import releaseNotes from '../server/releaseNotes.json' with { type: 'json' }
 import { translated, type Locale } from '../ui/i18n/messages.ts'
 import { language, placeholders, rows, type Catalog } from '../ui/i18n/translator.ts'
-import { centralAliases } from '../ui/i18n/table.ts'
+import { glossaryForms } from '../ui/i18n/glossaryForms.ts'
+import { glossaryEntry, lessonTerms, type Term } from '../ui/table/lessonTerms.ts'
 import { cards } from '../catalog.ts'
 import { heistCards } from '../heist/physical.ts'
 
@@ -114,22 +115,22 @@ for (const { id, title, changes } of releaseNotes)
 
 // Some prints use ordinary nouns for the Runner's hand. Accept those and
 // case endings in prose without making "hand" a Runner-only glossary link.
-const runnerForms: Partial<Record<Locale, Record<string, string[]>>> = {
-  de: { Grip: ['Griffs', 'Griffes'], Stack: ['Stapels'] },
+const ordinaryPileNames: Partial<Record<Locale, Record<string, string[]>>> = {
   fr: { Grip: ['main'] },
-  pl: { Grip: ['garści', 'garścią'], Stack: ['stosu', 'stosie', 'stosem'], Heap: ['sterty', 'stertę', 'stercie', 'stertą'] },
-  ru: { Grip: ['рука', 'руке', 'руки', 'руку', 'рукой'], Stack: ['стека', 'стеке', 'стеку', 'стеком'], Heap: ['сброс', 'сброса', 'сбросе', 'сбросу', 'сбросом'] },
+  ru: { Grip: ['рука', 'руке', 'руки', 'руку', 'рукой'], Heap: ['сброс', 'сброса', 'сбросе', 'сбросу', 'сбросом'] },
 }
 for (const locale of translated) {
   const catalog: Catalog = JSON.parse(readFileSync('data/languages/' + locale + '.json', 'utf8'))
-  const { t, hasKey, card } = language(locale, catalog)
+  const lang = language(locale, catalog)
+  const { t, hasKey, card } = lang
+  for (const label of Object.keys(glossaryForms[locale] ?? {}))
+    if (glossaryEntry(label)?.label !== label) problems.push(locale + ' · unknown glossary term ' + label)
   // A named server must stay identifiable, even in a long ruling or
   // mission objective. Ordinary hand/deck labels and Heist Headquarters
   // are separate concepts. Accept local inflections and CJK particles.
   const zones = ['HQ', 'R&D', 'Archives', 'Grip', 'Stack', 'Heap'].map(label => {
     const runner = ['Grip', 'Stack', 'Heap'].includes(label)
-    const variants = (runner ? runnerForms : centralAliases)[locale]?.[label]
-    const forms = [t(label), ...(variants ?? [])]
+    const forms = [t(label), ...(glossaryForms[locale]?.[label] ?? []), ...(ordinaryPileNames[locale]?.[label] ?? [])]
     const names = forms.map(s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')
     // "Effects stack" and "+2 grip" (a hand limit) do not name a pile.
     const prefix = runner ? "(?:from|into|in|to|on|of|Runner['’]s|the|your|their) " : ''
@@ -155,11 +156,34 @@ for (const locale of translated) {
       problems.push(locale + ' · invalid or shadowed translation of ' + key)
     if (!keys.get(key)?.startsWith('server/releaseNotes.json')) checkZones(key, text)
   }
+  // PrintedRules links each paragraph independently. Root must remain
+  // distinguishable from the contents of a central. Other terms can be
+  // paraphrased, so report those gaps for review only on request.
+  const audit = process.argv.includes('--glossary')
+  const gaps = new Map<string, number>()
+  function checkRules(source: string, text: string, title: string) {
+    const lines = text.split('\n')
+    for (const [i, line] of source.split('\n').entries()) {
+      if (!audit && !/\broots?\b/i.test(line)) continue
+      const expected = new Set<Term>(), linked = new Set<Term>()
+      lessonTerms(line, expected)
+      lessonTerms(lines[i] ?? '', linked, lang, line)
+      for (const term of expected) if (!linked.has(term)) {
+        if (term.label === 'Root') problems.push(locale + ' · missing Root link in ' + title)
+        if (audit) gaps.set(term.label, (gaps.get(term.label) ?? 0) + 1)
+      }
+    }
+  }
   for (const printed of [...Object.values(cards), ...heistCards]) {
     const local = card(printed)
-    checkZones(printed.text, local.text)
-    printed.faces.forEach((face, i) => checkZones(face.text, local.faces[i].text))
+    const faces = [local, ...local.faces]
+    for (const [i, face] of [printed, ...printed.faces].entries()) {
+      checkZones(face.text, faces[i].text)
+      // Heist systems display outcomes instead of the printed rules.
+      if (printed.set !== 'heist') checkRules(face.text, faces[i].text, face.title)
+    }
   }
+  if (audit) console.log(locale, [...gaps].sort((a, b) => b[1] - a[1]).map(([term, n]) => term + ' ' + n).join(', '))
 }
 if (problems.length) throw Error(problems.join('\n'))
 console.log('Checked ' + gameplay.size + ' gameplay keys, ' + keys.size + ' interface and error messages and all ' + translated.length + ' language packs.')

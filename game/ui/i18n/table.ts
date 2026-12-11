@@ -1,11 +1,4 @@
-import { messages, type Locale } from './messages.ts'
-
-// Printed names and case endings that differ from the short label on the board.
-export const centralAliases: Partial<Record<Locale, Record<string, string[]>>> = {
-  de: { Archives: ['Archivs'] },
-  ko: { HQ: ['본부'], 'R&D': ['연구개발부'] },
-  ru: { Archives: ['Архивов', 'Архивам', 'Архивами', 'Архивах'] },
-}
+import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 // The operation badge can animate before the language pack loads.
