@@ -2,7 +2,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { useCardArt } from './cards/artwork.ts'
 import { IdentityImage } from './cards/IdentityRules.tsx'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { cards, fixedList, deckStats, deckIssues, type Deck } from '../catalog.ts'
 import { library, sparring } from '../lists.ts'
@@ -43,6 +43,32 @@ export function Editor({ all, put, play, room }: {
   const [session, reset] = useState(0)
   const [pane, setPane] = useState<'deck' | 'catalog'>('deck')
   const search = useRef<HTMLInputElement>(null)
+  // The catalog starts out hidden on narrow screens. Once revealed (by the
+  // tab, shortcut, or a wider layout), keep its filters and scroll position.
+  // The workshop container is at most the viewport width. Either split
+  // display always shows both panes, even below the 689px container cutoff.
+  const [wide] = useState(() => matchMedia('(width > 689px), (horizontal-viewport-segments: 2), (vertical-viewport-segments: 2)'))
+  const [catalogReady, reveal] = useState(wide.matches)
+  const catalog = useCallback(() => { reveal(true); setPane('catalog') }, [])
+  useEffect(() => {
+    if (catalogReady) return
+    const check = () => { if (wide.matches) reveal(true) }
+    wide.addEventListener('change', check)
+    check()
+    return () => wide.removeEventListener('change', check)
+  }, [catalogReady, wide])
+  useEffect(() => {
+    function shortcut(e: KeyboardEvent) {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented ||
+          document.querySelector('dialog[open]') ||
+          (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]'))) return
+      e.preventDefault()
+      catalog()
+      requestAnimationFrame(() => { search.current?.focus(); search.current?.select() })
+    }
+    document.addEventListener('keydown', shortcut)
+    return () => document.removeEventListener('keydown', shortcut)
+  }, [catalog])
   const identity = cards[deck.identity]
   const title = localize(identity).title
   const portrait = cardArt(identity.art)
@@ -87,7 +113,6 @@ export function Editor({ all, put, play, room }: {
     }
     setChange(undefined)
   }
-  const catalog = () => setPane('catalog')
   const copy = conflict || !!library[key]
   const name = library[key]?.name === deck.name ? t(deck.name) : deck.name
   const saveLabel = t(copy ? 'Save copy' : !dirty ? 'Saved' : errors.length ? 'Save draft' : 'Save')
@@ -167,7 +192,7 @@ export function Editor({ all, put, play, room }: {
           }}><Glyph name="play" /> {t('Test')}</button>
       </div>
     </footer>
-    <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} focus={catalog} />
+    {catalogReady && <DeckCatalog key={session} actions={actions} openCard={inspect} counts={deck.cards} input={search} />}
     {dialog === 'library' && <LibraryPicker all={all} selected={key} load={load} focusField={focusField}
       create={() => open('new')} manage={manage} feedback={feedback} close={close} />}
     {change && <ChangeDeck change={change} all={all} dirty={change.id === key && dirty}

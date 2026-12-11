@@ -107,7 +107,7 @@ export function cardLanguage(locale: Locale, t: Translate = formatMessage) {
     // replace it, nor a name supplied by the projection for a different face.
     if (f.face) return printed(c, f.face) ?? f.title ?? c.title
     const label = titleOverride(f)
-    return label && label !== c.title ? label : card(c).title
+    return label && label !== c.title ? label : printed(c) ?? c.title
   }
   return { card, title, name, names }
 }

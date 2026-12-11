@@ -116,10 +116,6 @@ function visibility() {
   engine?.sync()
   if (!document.hidden && engine) activate()
 }
-function select(e: MouseEvent) {
-  activate()
-  if (clicks && e.target instanceof Element && e.target.closest('button:enabled')) cue('select')
-}
 export function cue(key: Cue, count?: number, delay?: number) {
   if (fxLevel && !document.hidden) engine?.play(key, count, delay)
 }
@@ -188,10 +184,34 @@ export function useAudioSettings(page: string, snap?: Snapshot) {
   useLayoutEffect(() => {
     const controls = new AbortController()
     const { signal } = controls
-    for (const type of ['mousedown', 'pointerup', 'keydown', 'keyup']) {
-      window.addEventListener(type, activate, { signal })
+    let opening = false
+    function gesture(e: Event) {
+      const button = e.target instanceof Element && e.target.closest('button:enabled')
+      const select = e.type === 'click' && button && clicks
+      // Opening the audio device can block the first Home navigation. Where
+      // transient activation is available, let the destination paint first.
+      // Keep direct table gestures and explicit audio unlocks synchronous.
+      if (!engine && button && navigator.userActivation?.isActive &&
+          e.composedPath().some(el => el instanceof Element && el.matches('main.home'))) {
+        if (e.type !== 'click' && !(e instanceof KeyboardEvent && e.key !== 'Enter' && e.key !== ' ')) return
+        if (!opening) {
+          opening = true
+          requestAnimationFrame(() => setTimeout(() => {
+            opening = false
+            if (signal.aborted || !navigator.userActivation.isActive) return
+            activate()
+            if (select && clicks) cue('select')
+          }, 0))
+        }
+        return
+      }
+      if (opening && e.type === 'keyup') return
+      activate()
+      if (select) cue('select')
     }
-    window.addEventListener('click', select, { signal })
+    for (const type of ['mousedown', 'pointerup', 'keydown', 'keyup', 'click']) {
+      window.addEventListener(type, gesture, { signal })
+    }
     document.addEventListener('visibilitychange', visibility, { signal })
     return () => {
       controls.abort()

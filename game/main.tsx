@@ -103,7 +103,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   }
   if (route.page === 'table') {
     const { match } = route
-    if (!snap) return <Frame {...frame} title={t('Restoring table')}>
+    if (!snap) return <Frame {...frame} title={t('Restoring table')} back={route.fromHistory ? () => go('archive') : undefined}>
       <main className="onlineGate" role="status">
         {t(conn.online ? 'Restoring the table…' : 'Reconnecting to the game…')}
       </main>
@@ -154,6 +154,10 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
     </Frame>
   )
 }
+
+// Prepare the tiny credit glyph while connecting. The first screen with
+// prices would otherwise lay out with a system fallback and then again.
+void document.fonts.load('1em credit', '₡').catch(() => {})
 
 createRoot(document.querySelector('#root')!).render(
   <LanguageProvider>

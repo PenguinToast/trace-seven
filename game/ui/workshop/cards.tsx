@@ -8,11 +8,12 @@ import { factionName, prettify, typeLabel } from '../cards/labels.ts'
 import { Glyph } from '../icons.tsx'
 
 export function useTitleOrder() {
-  const { locale, card } = useLanguage()
+  const { locale, title } = useLanguage()
   return useMemo(() => {
     const byName = new Intl.Collator(locale)
-    return (a: Card, b: Card) => byName.compare(card(a).title, card(b).title)
-  }, [locale, card])
+    // Ordering the catalog only needs names, never the translated rules.
+    return (a: Card, b: Card) => byName.compare(title(a), title(b))
+  }, [locale, title])
 }
 
 const iceAndBreakerRoles = new Set(['barrier', 'code gate', 'sentry', 'fracter', 'decoder', 'killer', 'ai'])
@@ -53,8 +54,8 @@ export type CardActions = {
 type CardRowProps = CardActions & { card: Card; count: number; compact?: boolean }
 
 export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProps) {
-  const { card: localize, t } = useLanguage()
-  const title = localize(card).title
+  const { title: name, t } = useLanguage()
+  const title = name(card)
   const blocked = restriction(deck, card, t)
   if (card.type === 'identity' && !n) {
     if (card.id === deck.identity) return <span className="ws-current">{t('Your identity')}</span>
@@ -81,8 +82,8 @@ export function Quantity({ card, count: n, deck, setCount, choose }: CardRowProp
 export const CardRow = memo(function CardRow(props: CardRowProps & { inspect: (card: Card) => void }) {
   const cardArt = useCardArt()
   const { card, compact, count, deck, inspect } = props
-  const { card: localize, t } = useLanguage()
-  const title = localize(card).title
+  const { title: name, t } = useLanguage()
+  const title = name(card)
   const id = cards[deck.identity]
   const max = copyLimit(id, card)
   const warning = restriction(deck, card, t) || (count > max ? t('Limit {n}', { n: max }) : '')
