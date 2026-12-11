@@ -279,7 +279,7 @@ test('An older save with a pending movement or card answer restores with the sam
   const expectedAnswer = restored.project('runner').earlyChoice
   const intent = restored.priorityIntent!
   assert.equal(intent.window, 'approach-server')
-  const { window, answer, amount, ...pending } = intent
+  const { window, answer, amount, event, key, ...pending } = intent
   restored.run!.earlyChoice = { ...pending, choice: String(pending.choice), toll: amount }
   delete restored.priorityIntent
   const game = reopen(restored)

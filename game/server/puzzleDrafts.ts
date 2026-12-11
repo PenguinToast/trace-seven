@@ -35,19 +35,23 @@ export async function listDrafts(db: Client, owner: string) {
   return rows.map(summary)
 }
 
-export async function getDraft(db: Client, owner: string, id: unknown, lock = false): Promise<PuzzleDraft> {
+async function loadDraft(db: Client, owner: string, id: unknown, lock = false): Promise<PuzzleDraft> {
   check(identifier(id))
   const { rows } = await db.query<Row & { definition: PublishedPuzzle }>(
     `SELECT ${draftFields}, definition FROM puzzle_drafts WHERE id=$1 AND owner=$2${lock ? ' FOR UPDATE' : ''}`, [id, owner])
   check(rows[0], unavailable)
-  const { definition } = rows[0]
-  return { ...summary(rows[0]), puzzle: lock ? definition : migrateSolution(definition, true) }
+  return { ...summary(rows[0]), puzzle: rows[0].definition }
+}
+
+export async function getDraft(db: Client, owner: string, id: unknown): Promise<PuzzleDraft> {
+  const draft = await loadDraft(db, owner, id)
+  return { ...draft, puzzle: migrateSolution(draft.puzzle, true) }
 }
 
 // A receipt stores only the address and revision. Never replay a revoked
 // capability, and always authenticate the owner before returning a retry.
 export async function confirmedDraft(db: Client, owner: string, receipt: Pick<DraftSummary, 'id' | 'revision'>) {
-  const { puzzle, ...value } = await getDraft(db, owner, receipt.id)
+  const { puzzle, ...value } = await loadDraft(db, owner, receipt.id)
   check(value.revision === receipt.revision, draftChanged)
   return value
 }
@@ -55,7 +59,7 @@ export async function confirmedDraft(db: Client, owner: string, receipt: Pick<Dr
 // All mutations run in the command transaction. Check revisions under lock
 // so a second tab cannot silently overwrite edits or publish a stale draft.
 async function editable(db: Client, owner: string, p: Fields) {
-  const draft = await getDraft(db, owner, p.draft, true)
+  const draft = await loadDraft(db, owner, p.draft, true)
   check(p.revision === draft.revision, draftChanged)
   return draft
 }

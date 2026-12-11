@@ -42,6 +42,19 @@ function* environmentalTesting(g: Game, p: Piece): Flow {
 }
 
 const nukaDraw = 3
+
+const takeHostedCard = publicQuestion({ card: 'asmund_pudlat', choose: 'hosted-card-to-return-to-grip' }, {
+  publicTargets: true,
+  offer: ({ g, p }) => g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {
+    verb: 'To grip', declineLabel: 'Leave hosted',
+    hint: g.hosted(p).length === 1 ? msg('Taking the last card trashes {0}.', cardName(p)) : undefined,
+  }),
+  resolve: function* ({ g, p }, q): Flow {
+    if (q) g.move(q, 'hand')
+    if (!g.hosted(p).length) yield* g.trash(p)
+  },
+})
+
 export const resourceCards: Record<string, Definition> = {
   avgustina_ivanovskaya: firstVirus('Sabotage', function* (g) {
     yield* sabotage(g, 1)
@@ -208,9 +221,7 @@ export const resourceCards: Record<string, Definition> = {
     install: function* (g, p) {
       return yield* findPudlatCard(g, p, [])
     },
-    ...onStart(function* (g, p) {
-      return yield* pudlatTakeHostedTarget({ g, p })
-    }),
+    ...onStart(takeHostedCard),
   },
   info_bounty: {
     turnLimits: [turnLimit('Mark payout', g => g.flags.endedOnMark)],
@@ -324,16 +335,6 @@ function bankharChoices({ g, p }: CardContext, mode?: 'preview') {
     'targetServer',
   )
 }
-
-const pudlatTakeHostedTarget = ask({ card: 'asmund_pudlat', choose: 'hosted-card-to-return-to-grip' },
-  ({ g, p }: CardContext) => g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {
-    verb: 'To grip', declineLabel: 'Leave hosted',
-    hint: g.hosted(p).length === 1 ? msg('Taking the last card trashes {0}.', cardName(p)) : undefined,
-  }),
-  function* ({ g, p }, q): Flow {
-    if (q) g.move(q, 'hand')
-    if (!g.hosted(p).length) yield* g.trash(p)
-  })
 
 const drNukaVrolyckRule = cardRule('dr_nuka_vrolyck', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('runner', nukaDraw)

@@ -41,10 +41,7 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
   const hash = createHash('sha256')
   let game = deal(match)
   // Like any release 183 save, this opening predates combined movement.
-  Reflect.deleteProperty(game, 'combinedMovement')
-  Reflect.deleteProperty(game, 'openWindowOptions')
-  Reflect.deleteProperty(game, 'turnWindowOptions')
-  Reflect.deleteProperty(game, 'publicQuestions')
+  Reflect.deleteProperty(game, 'timingVersion')
   let base: ArchiveBase | undefined
   let previous: Side | undefined
   for (let rev = 0; rev < prior.moves; rev++) {

@@ -102,7 +102,7 @@ export function afterDecision(p: Prepared, d: Decision, o: Option): Prepared | u
   if (p.followUp && !d.priority) return p
   if (p.side === d.side) return
   if (!d.priority) return p.when === 'continue' && o.kind === 'continue' ? p : undefined
-  if (o.kind === 'continue' || d.earlyChoice && o.kind === 'choice') return p.when === 'act' ? undefined : p
+  if (o.kind === 'continue' || o.earlyAnswer) return p.when === 'act' ? undefined : p
   if (d.window !== p.window || p.choice === 'pass') return
   if (p.when === 'rez') return { ...p, followUp: true }
   // They acted first. Keep a request for priority in this window, never

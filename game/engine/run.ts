@@ -216,7 +216,7 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
         return yield* passIce(path)
       case 'movement': {
         const choice = g.priorityIntent?.window === 'movement' ? g.priorityIntent : undefined
-        if (choice?.state !== 'interrupted' || r.ended || r.flags.redirected) clearIntent(g, 'movement')
+        if (choice?.state === 'open' || r.ended || r.flags.redirected) clearIntent(g, 'movement')
         if (r.ended) return yield* finishRun(path)
         if (r.flags.redirected) return yield* approachNext(path)
         // A choice made while passing priority takes effect only at 6.9.4c.

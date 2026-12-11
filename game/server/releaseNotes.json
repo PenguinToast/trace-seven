@@ -525,5 +525,13 @@
     "changes": [
       "In new games with Smart timing, you can use paid abilities before deciding whether to keep a companion or spend an agenda counter at turn end."
     ]
+  },
+  {
+    "id": "smart-card-targets",
+    "title": "Choosing cards with Smart timing",
+    "changes": [
+      "In new games with Smart timing, you can use paid abilities while choosing a card for certain turn-start and turn-end effects. Tap a card with both options to choose what it does.",
+      "Puzzle walkthroughs now show the solver’s choice when it takes effect after the opponent passes."
+    ]
   }
 ]

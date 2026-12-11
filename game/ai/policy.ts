@@ -24,7 +24,7 @@ function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   // Answer at the actual trigger, after both seats finish their paid plays.
   // Keep the normal action menu and paid plays that already stop Smart.
   if (v.earlyChoice && (v.phase === 'action' || v.phase === 'choice' && v.window) &&
-      (a.kind === 'choice' || (v.phase !== 'action' && !v.pause && a.kind !== 'continue'))) return skip
+      (a.earlyAnswer || (v.phase !== 'action' && !v.pause && a.kind !== 'continue'))) return skip
   // The combined prompt exposes abilities Smart would've passed, including
   // boosts that expire immediately. Keep Architect's movement choices stable.
   if (v.movementChoice && v.phase === 'movement' && !v.window && a.kind !== 'continue' && a.kind !== 'jack-out')

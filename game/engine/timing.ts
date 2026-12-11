@@ -1,5 +1,8 @@
 import type { View } from '../types.ts'
 
+// Saved games and puzzle recordings share one version of the decision sequence.
+export const currentTimingVersion = 5
+
 // CR 5.6, 5.7 and 6.9. The two movement windows have different rez permissions.
 export const stops = {
   'start-window': 'Before turn begins',
@@ -13,6 +16,18 @@ export const stops = {
   'approach-server': 'Before approaching server',
 }
 export type Stop = keyof typeof stops
+// Only the first applicable event may supply a question for this window.
+export const nextEvents = {
+  initiation: ['approachIce'],
+  inward: ['approachIce'],
+  'approach-server': ['beforeApproach', 'approachServer'],
+  'start-window': ['turnStart'],
+  'end-window': ['turnEnd'],
+  response: ['actionEnd'],
+} as const satisfies Partial<Record<Stop, readonly string[]>>
+
+export type ChoiceWindow = keyof typeof nextEvents
+export type NextEvent = (typeof nextEvents)[ChoiceWindow][number]
 export const precedesIce = (window?: Stop) => window === 'initiation' || window === 'inward'
 export const priorityPhase = (window: Stop) => window === 'inward' ? 'movement' : window
 export const timingPolicies = { smart: 'Smart', able: 'If able', always: 'Always', pass: 'Pass' } as const

@@ -55,6 +55,9 @@
 .task h3 {
   margin: 0.45em 0 0.85em;
 }
+.task .targetPrompt {
+  text-wrap: balance;
+}
 .task .row .bare,
 .tools button {
   min-height: 32px;

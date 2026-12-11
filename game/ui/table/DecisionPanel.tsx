@@ -39,7 +39,7 @@ import { playerName } from '../playerName.ts'
 import { playerSeat } from './playerSeat.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
-import { ChoiceNotice, earlyChoiceHelp, movementHelp } from './PriorityChoice.tsx'
+import { ChoiceNotice, PriorityCardOption, earlyChoiceHelp, movementHelp } from './PriorityChoice.tsx'
 import { PrepareResponse } from './PrepareResponse.tsx'
 import { KeptPasses, PendingAction, PlanningHeader, TurnShortcuts } from './TurnShortcuts.tsx'
 import { Glyph } from '../icons.tsx'
@@ -203,6 +203,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
   const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language)
+  const competingPlays = !!chosen && !guide && shown.some(a => a.earlyAnswer && isCardPick(a)) &&
+    shown.some(a => !a.earlyAnswer)
   const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined
@@ -246,7 +248,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const description = a.trigger && orderDescription(a, actionFace(a), language)
     const payment = a.dynamic === 'auto-pump-and-break' && quotedPayment(a, 0)
     const hint = payment ? text(translate(splitPrice(payment)))
-      : decidingEarly && a.kind === 'choice' ? t(earlyChoiceHelp)
+      : a.earlyAnswer ? t(earlyChoiceHelp)
       : a.kind === 'continue' || (moving && a.kind === 'jack-out') ? passDescription
       : left != null ? t('{0} incoming', { 0: left })
       : a.emptyPurge ? t('No virus counters to remove or purge abilities to trigger.')
@@ -283,7 +285,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {...here(guide?.action === a.key)}
         disabled={(!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a))}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
-        onClick={(e) => { if (e.detail < 2 || !(moving || decidingEarly || fires || a.playWarning || row?.warning)) pressed(a.key) }}
+        onClick={(e) => { if (e.detail < 2 || !(moving || decidingEarly || competingPlays || fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
         {description ? <ReactionOption label={label} description={description} identity={!!a.id && cards[a.id].type === 'identity'} />
@@ -300,7 +302,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             {chosen ? <>{t('Break all')} · <TotalPrice payment={payment} /></> : richText(label)}
             <span className="breakMath"><SplitPrice payment={payment} /></span>
           </span>
-        ) : richText(label)}
+        ) : competingPlays ? <PriorityCardOption view={v} action={a} /> : richText(label)}
       </button>
     )
   }
@@ -322,6 +324,20 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     </button>
   )
   if (puzzle && v.winner) return <aside className="desk" inert={covered}>{puzzle}{match.editor?.finished}</aside>
+  const focusLink = () => focus && print && (
+    <button className="bare focusCard" data-preview={faceArt(print)} data-seen={seenStatus(focus, language)}
+      data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
+      {faceArt(print) && <img key={print.id} src={faceArt(print)} alt="" />}
+      <div>
+        {inspectingSeat && <span className="focusPlayer">
+          {inspectingSeat.name !== inspectingSeat.role && inspectingSeat.role + ' · '}
+          <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + t(inspectingSeat.presence)}
+        </span>}
+        <h3>{title(print)}</h3>
+        <small>{t('View full card')} <Glyph name="launch" /></small>
+      </div>
+    </button>
+  )
   const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
@@ -335,6 +351,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         data-accessing={access || undefined}
         data-movement-choice={movement && movement.state || undefined}
         data-early-choice={early && early.state || undefined}
+        data-priority-card={competingPlays || undefined}
         data-ice={encountered?.uid}
         data-unrezzed={encountered && !encountered.rezzed || undefined}
         tabIndex={-1}
@@ -354,7 +371,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
-          ) : decidingEarly && focus ? (
+          ) : competingPlays ? focusLink() : decidingEarly && focus ? (
             <>
               <button className="bare pickContext" data-preview={faceArt(focus)} onClick={() => open('detail')}>
                 {title(focus)}<Glyph name="launch" />
@@ -466,20 +483,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <>
             {access ? (
               <AccessCard key={reveal?.at ?? focus.uid} face={focus} access={reveal} inspect={() => open('detail')} />
-            ) : !cascadeFocus && print && (
-              <button className="bare focusCard" data-preview={faceArt(print)} data-seen={seenStatus(focus, language)}
-                data-limit-note={abilityLimitNote(focus)} onClick={() => open('detail')}>
-                {faceArt(print) && <img key={print.id} src={faceArt(print)} alt="" />}
-                <div>
-                  {inspectingSeat && <span className="focusPlayer">
-                    {inspectingSeat.name !== inspectingSeat.role && inspectingSeat.role + ' · '}
-                    <bdi>{inspectingSeat.name}</bdi>{inspectingSeat.presence && ' · ' + t(inspectingSeat.presence)}
-                  </span>}
-                  <h3>{title(print)}</h3>
-                  <small>{t('View full card')} <Glyph name="launch" /></small>
-                </div>
-              </button>
-            )}
+            ) : !cascadeFocus && !competingPlays && focusLink()}
             {chosen && <TokenSummary stats={cardStats(focus, { strength: true, language })} />}
             {chosen && <AbilityLimitDetails face={focus} />}
             {chosen && chosen.hostedState && <small>{hostedStatus(chosen, t)} · {zoneLabel(cardLocations(v).get(chosen.uid), language)}</small>}
@@ -492,8 +496,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && !moving && !psi && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction) && (
-            <h3>
+          {showStage && !moving && !psi && !competingPlays && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction) && (
+            <h3 className={picks?.items[0]?.a.earlyAnswer ? 'targetPrompt' : undefined}>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
               {v.winner
@@ -677,7 +681,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           ? <details className="traceSubs"><summary>{t('Subroutines')}</summary>{resolution}</details>
           : resolution)}
         {(picker || access) && coach}
-        {chosen && print && !advice && (!guide || guide.back) && (!print.id || spec(print)?.text) && (
+        {chosen && print && !competingPlays && !advice && (!guide || guide.back) && (!print.id || spec(print)?.text) && (
           <div className="rulesText printedRules">
             {print.id ? <PrintedRules id={print.id} face={print.face} rules={spec(print)!.text} /> : t('Facedown')}
           </div>

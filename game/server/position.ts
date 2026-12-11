@@ -1,5 +1,6 @@
 import type { Match as Game } from '../engine.ts'
 import { choiceValue, registry, type Piece, type PlayerState } from '../engine/api.ts'
+import { legacyEvent } from '../engine/earlyChoice.ts'
 import { validMessageData } from '../engine/messages.ts'
 import type { Board } from '../engine/playbackDelta.ts'
 import type { Viewer } from '../engine/projection.ts'
@@ -11,6 +12,7 @@ import { Cascades, LiveCascadeRow } from '../engine/cascades.ts'
 import { Resources } from '../engine/resources.ts'
 import { Payments } from '../engine/payments.ts'
 import { Transcript, type History } from '../engine/transcript.ts'
+import { currentTimingVersion, nextEvents } from '../engine/timing.ts'
 import { Mission } from '../engine/mission.ts'
 import { Objective } from '../engine/puzzle.ts'
 import { HeistRules } from '../heist/rules.ts'
@@ -219,7 +221,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, match?: Matc
     })),
     distinctAction: shape({ fallbackCredits: integer }, { source: piece }), currentAction: currentAction(links),
     responseBaseline: response, responseRequest,
-    combinedMovement: yes, openWindowOptions: yes, turnWindowOptions: yes, publicQuestions: yes, pendingApproach: string, prepared,
+    timingVersion: literal(0, 1, 2, 3, 4, currentTimingVersion), pendingApproach: string, prepared,
     priorityIntent: either(v => v?.window === 'movement',
       either(v => v?.state === 'open',
         shape({ window: literal('movement'), side: literal('runner'), state: literal('open') }),
@@ -228,7 +230,8 @@ function position(game: Game, boards: Boards, links: PositionLinks, match?: Matc
       shape({ window: literal('initiation', 'inward', 'approach-server', 'start-window', 'end-window', 'response'),
         state: literal('queued', 'interrupted'), side, source: piece, choice: textOr(integer), quote: string,
         answer: single(validMessageData, 'answer label') },
-      { amount: count, interruptedBy: piece, prompt: single(validMessageData, 'question') })),
+      { event: literal(...Object.values(nextEvents).flat()), key: string, changed: yes,
+        amount: count, interruptedBy: piece, prompt: single(validMessageData, 'question') })),
     turnPasses: shape({}, { corp: pass, runner: pass }),
     accessing: shape({ piece, access }, { audience: literal('runner') }), accessedRoot: string,
     mission, heist: job(game, links, match), objective: puzzle, turnOrders: byName(list(links.orderSource)),
@@ -287,6 +290,7 @@ export type Position = ReturnType<typeof savePosition>
 export function loadPosition(game: Game, root: Position, boards: Boards, links: PositionLinks, match: Match) {
   record(root)
   const { servers, run: active, cascades: events, flags, abilitiesUsed, ...fields } = root
+  if (fields.timingVersion === undefined) readTimingFlags(fields)
   game.flags = turnFlags.read({ flags, abilitiesUsed })
   game.servers = list(links.server).read(servers)
   for (const site of game.servers) {
@@ -294,6 +298,16 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
     links.bind('$server', site.id, site)
   }
   Object.assign(game, position(game, boards, links, match).read(fields))
+  const intent = game.priorityIntent
+  if (intent && intent.window !== 'movement') {
+    // A resumed old game keeps its timing version, but subsequent saves
+    // carry the full identity. Never replace a recorded question key.
+    if (!game.publicPicks && intent.event === undefined && intent.key === undefined) {
+      intent.event = legacyEvent(intent.source, intent.window)
+      intent.key = registry[intent.source.id].questions![intent.event]!.key
+    }
+    expect(intent.key && nextEvents[intent.window].some(event => event === intent.event), 'trigger identity')
+  }
   bindOwners(game, links)
   const { core, related } = run(links)
   if (active !== undefined) {
@@ -320,6 +334,17 @@ export function loadPosition(game: Game, root: Position, boards: Boards, links: 
   }
 }
 
+// Each release added a flag. Consume them on load and write only the version.
+function readTimingFlags(fields: Data) {
+  fields.timingVersion = 0
+  for (const [i, key] of ['combinedMovement', 'openWindowOptions', 'turnWindowOptions', 'publicQuestions'].entries()) {
+    if (fields[key] === undefined) continue
+    yes.read(fields[key])
+    fields.timingVersion = i + 1
+    delete fields[key]
+  }
+}
+
 // Pre-turn-window saves kept these intentions on the run. Capture their
 // original labels before the board can change. New saves use one owner.
 function restoreRunIntent(game: Game) {
@@ -331,10 +356,12 @@ function restoreRunIntent(game: Game) {
   if (r.earlyChoice) {
     const { toll, ...intent } = r.earlyChoice
     const data = { g: game, p: intent.source, toll, allModes: true }
-    const menu = registry[intent.source.id].earlyChoice!.offer(data).open()
+    const event = legacyEvent(intent.source, 'approach-server')
+    const question = registry[intent.source.id].questions![event]!
+    const menu = question.offer(data).open()
     const answer = menu.options.find(o => o[choiceValue] === intent.choice)?.labelMessage
     expect(answer, 'early answer')
-    game.priorityIntent = { ...intent, window: 'approach-server', amount: toll, answer }
+    game.priorityIntent = { ...intent, window: 'approach-server', event, key: question.key, amount: toll, answer }
     delete r.earlyChoice
   }
 }

@@ -36,7 +36,7 @@ export function context(v: View, difficulty: Difficulty | number, m: Readonly<Me
   // When Smart already stopped for priority, score those plays at their
   // actual timing. Answer the card separately once both players pass.
   if (!m.legacyPriority && v.earlyChoice && v.phase === 'choice' && v.window && v.pause)
-    v = { ...v, phase: priorityPhase(v.window), focus: undefined, actions: v.actions.filter(a => a.kind !== 'choice') }
+    v = { ...v, phase: priorityPhase(v.window), focus: undefined, actions: v.actions.filter(a => !a.earlyAnswer) }
   // A root keeps its opaque handle while it stays installed. Restore just
   // its identity in this seat's working copy, retaining today's counters.
   if (v.side === 'runner' && m.knownRoots && Object.keys(m.knownRoots).length) {

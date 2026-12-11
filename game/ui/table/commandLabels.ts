@@ -5,7 +5,7 @@ import { cardName, english, joinMessages, cardMention, msg, named, type Message 
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
 import { identityOffers, isCardPick } from './board.ts'
-import { choiceLabels, pickCompletion, pickVerbMessage } from './choiceLabels.ts'
+import { choiceLabels, pickCompletion, pickVerbMessage, priorityCardLabel } from './choiceLabels.ts'
 import { installIntent } from './installIntent.ts'
 import { fullBreakPrice, priceLabel } from './presentation.ts'
 
@@ -32,6 +32,7 @@ function abbreviated(message: Message, verb: Message): Message {
 export function commandLabels(v: View, list: Action[], chosen?: Face, editInstall = false, language?: Language) {
   const render = language?.translate ?? english
   const notes = choiceLabels(v, list, language)
+  const priorityTarget = chosen && list.some(a => a.earlyAnswer && isCardPick(a))
   const owner = v[v.side]
   const singleIdentity = owner.identityAbility && identityOffers(owner, v.responses ?? v.actions).length === 1
     ? owner.identityAbility : undefined
@@ -62,6 +63,10 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     }
   }
   return (a: Action) => {
+    if (priorityTarget) {
+      const label = render(priorityCardLabel(v, a))
+      return { label, spoken: label }
+    }
     if (singleIdentity && a.kind === 'ability' && a.card === owner.identity.uid) {
       const effect = identityMove(singleIdentity, a, render)
       const label = chosen ? effect : identityName(language?.title(owner.identity) ?? title(owner.identity)) + ' · ' + effect

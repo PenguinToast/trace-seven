@@ -1,6 +1,5 @@
 import { supportsEarlyQuestion } from './legacyQuestions.ts'
-import { nextEvents, type ChoiceWindow } from './publicQuestion.ts'
-import { precedesIce } from './timing.ts'
+import { nextEvents, precedesIce, type ChoiceWindow } from './timing.ts'
 import { nextIce } from './priority.ts'
 import { reply, type Activity, type Offer, type Position, mechanic, domainQuestion } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
@@ -129,26 +128,33 @@ export function earlyQuestion(
       if (!d.on?.[event]) return false
       // Only an inferred question guarantees a public condition that
       // is valid before the occurrence is counted.
-      const conditions = d.earlyChoice?.event === event && supportsEarlyQuestion(g, p) ? d.when : d.couldReact
+      const conditions = d.questions?.[event] && supportsEarlyQuestion(g, p, event) ? d.when : d.couldReact
       return conditions?.[event]?.(g, p, target) !== false
     })
     if (!matches.length) continue
     const [p] = matches
-    if (matches.length !== 1 || !publicCard(p) || !supportsEarlyQuestion(g, p)) return
-    const question = def(p).earlyChoice
-    if (question?.event !== event || question.canAsk?.(g, p, target) === false) return
-    const choices = question.offer({ g, p })
+    if (matches.length !== 1 || !publicCard(p) || !supportsEarlyQuestion(g, p, event)) return
+    const question = def(p).questions?.[event]
+    if (!question || question.canAsk?.(g, p, target) === false) return
+    const choices = question.offer({ g, p }, 'preview')
     const offer = choices.open()
-    // Board picks compete with paid abilities for the same card click.
-    // Only named answers can share the window and survive revalidation.
-    if (offer.side !== side || offer.focus !== p || offer.phase !== 'choice' ||
-        !offer.options.length || offer.options.some(o => o.kind !== 'choice' ||
-          o[choiceValue] === undefined || !o.labelMessage)) return
+    if (offer.side !== side || (offer.focus && offer.focus !== p) || offer.phase !== 'choice' ||
+        !offer.options.length || offer.pickProgress || offer.pickSteps || offer.pickGroup) return
+    if (question.publicTargets) {
+      // Preserve automatic resolution of a forced target or an empty picker.
+      if (!offer.options.some(o => o.kind === 'select') ||
+          (offer.options.length === 1 && !offer.reviewTarget)) return
+      const board = new Set([...g.installed('corp'), ...g.rig,
+        ...g.hosted(p).filter(t => t.faceup)].map(t => t.uid))
+      if (offer.options.some(o => o.kind === 'select' && !board.has(o.card!))) return
+    }
+    if (offer.options.some(o => !o.labelMessage || (o.kind === 'select'
+      ? !question.publicTargets : o.kind !== 'choice' || o[choiceValue] === undefined))) return
     const unavailable = choices.unavailable || orderHint(g, pending(p, event, target, true)) === 'unavailable'
     // Reopen a question already offered in this window. Several paid
     // plays may be needed to make its affirmative answer available again.
     if (unavailable && ((!stopping && previous !== p) || !offer.options.some(o => o.answer === false))) return
-    return { source: p, unavailable }
+    return { source: p, event, unavailable }
   }
 }
 

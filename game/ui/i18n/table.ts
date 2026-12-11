@@ -47,6 +47,15 @@ export const table = messages({
   'Waiting for the Corp to pass': [
     'Esperant que la Corp passi', 'Warte, bis der Konzern passt', 'Esperando a que la Corp pase', 'En attente que la Corpo passe', 'In attesa che la Corp passi', 'コーポのパス待ち', '기업이 패스하기를 기다리는 중', 'Czekasz, aż Korpo spasuje', 'Aguardando a Corp passar', 'Ожидание паса Корпорации', '等待公司让出优先权', '等待公司讓出優先權',
   ],
+  'For {0}': [
+    'Per a {0}', 'Für {0}', 'Para {0}', 'Pour {0}', 'Per {0}', '{0}の効果', '{0} 효과',
+    'Dla {0}', 'Para {0}', 'Для {0}', '用于{0}', '用於{0}',
+  ],
+  'Your options changed.': [
+    'Les opcions han canviat.', 'Deine Optionen haben sich geändert.', 'Tus opciones han cambiado.', 'Vos choix ont changé.',
+    'Le opzioni sono cambiate.', '選択肢が変わりました。', '선택지가 바뀌었습니다.', 'Dostępne opcje się zmieniły.',
+    'Suas opções mudaram.', 'Доступные варианты изменились.', '可选项已改变。', '可選項目已變更。',
+  ],
   'Waiting for the Runner to pass': [
     'Esperant que el Runner passi', 'Warte, bis der Runner passt', 'Esperando a que el Runner pase', 'En attente que le Runner passe', 'In attesa che il Runner passi', 'ランナーのパス待ち', '러너가 패스하기를 기다리는 중', 'Czekasz, aż Runner spasuje', 'Aguardando o Runner passar', 'Ожидание паса Бегущего', '等待潜袭者让出优先权', '等待潛襲者讓出優先權',
   ],

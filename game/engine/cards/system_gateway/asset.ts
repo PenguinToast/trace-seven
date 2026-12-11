@@ -1,7 +1,7 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { cardRule } from '../../effects.ts'
-import { labeled, msg } from '../../messages.ts'
+import { joinMessages, labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
@@ -55,7 +55,8 @@ export const assetCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              ...labeled(msg('Remove from game · recycle up to 2 cards')), pickVerb: 'Remove',
+              ...labeled(joinMessages([msg('Remove from game'), msg('Shuffle up to {0} from Archives into R&D', recycleArchives.count)])),
+              pickVerb: 'Remove',
               exec: function* () {
                 g.removeFromGame(p)
                 yield* spinRecycle({ g, p })

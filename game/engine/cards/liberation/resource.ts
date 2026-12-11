@@ -52,6 +52,24 @@ const drainCorp = publicQuestion({ card: 'amelia_earhart', choose: 'trash-to-dra
   },
 })
 
+const recoverTrojan = publicQuestion({ card: 'urban_art_vernissage', choose: 'return-trojan-to-grip' }, {
+  publicTargets: true,
+  order: g => muralTargets(g).length ? undefined : 'unavailable',
+  offer: ({ g, p }) => g.pick(
+    R,
+    msg('Return a non-virus trojan to the grip?'),
+    muralTargets(g),
+    true,
+    p,
+    { purpose: 'recover', verb: 'To grip' },
+  ),
+  resolve: function* ({ g, p }, q): Flow {
+    if (q) {
+      return yield* urbanArtVernissageRule.resolve({ g, p }, g.uninstall(q, 'hand'))
+    }
+  },
+})
+
 export const resourceCards: Record<string, Definition> = {
   eru_ayase_pessoa: {
     ai: { playsTagged: true, alternateAccess: archivesAccess },
@@ -157,9 +175,7 @@ export const resourceCards: Record<string, Definition> = {
   },
   urban_art_vernissage: {
     creditFor: (_g, _p, k) => k === 'install',
-    ...onStart(orderAs(g => muralTargets(g).length ? undefined : 'unavailable', function* (g, p) {
-      return yield* urbanArtVernissageTarget({ g, p })
-    })),
+    ...onStart(recoverTrojan),
   },
   arruaceiras_crew: {
     turnLimits: [turnLimit('Strength reduction')],
@@ -290,21 +306,6 @@ const hannahWheelsPilintraRule = cardRule('hannah_wheels_pilintra', function* ({
     g.changeClicks('runner', 2, p)
     yield* g.removeTags(1, p)
   }, child => child.trash)
-
-const urbanArtVernissageTarget = ask({ card: 'urban_art_vernissage', choose: 'return-trojan-to-grip' },
-  ({ g, p }: CardContext) => g.pick(
-    R,
-    msg('Return a non-virus trojan to the grip?'),
-    muralTargets(g),
-    true,
-    p,
-    { purpose: 'recover' },
-  ),
-  function* ({ g, p }, q): Flow {
-    if (q) {
-      return yield* urbanArtVernissageRule.resolve({ g, p }, g.uninstall(q, 'hand'))
-    }
-  })
 
 type ArruaceirasCrewProgress =
   | { g: Game; cost: 'tag' }

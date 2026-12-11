@@ -37,7 +37,7 @@ export function pricedChoice(d: Decision, o: Option) {
 }
 
 export function priorityOptions(d: Decision) {
-  return d.earlyChoice ? d.options.filter(o => o.kind !== 'choice') : d.options
+  return d.earlyChoice ? d.options.filter(o => !o.earlyAnswer) : d.options
 }
 
 // Recheck the entire paid menu and any run destination. Button order

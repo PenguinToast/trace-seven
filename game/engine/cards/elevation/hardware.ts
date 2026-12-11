@@ -1,20 +1,30 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { selectCards } from '../shared/selection.ts'
 import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
-import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
+import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const newHost = (p: Piece, t: Piece) => t !== p.host && is(t, 'icebreaker') && !is(t, 'ai')
-const hostBreaker: Effect = orderAs(
-  (g, p) => g.rig.some(t => newHost(p, t)) ? 'assignment' : 'unavailable',
-  function* (g, p) {
-    return yield* gameDragonHostBreakerTarget({ g, p })
+const hostBreaker = publicQuestion({ card: 'gamedragon_pro', choose: 'icebreaker-host' }, {
+  publicTargets: true,
+  order: (g, p) => g.rig.some(t => newHost(p, t)) ? 'assignment' : 'unavailable',
+  offer: ({ g, p }) => g.pick(
+    'runner',
+    msg('Give a non-AI icebreaker +1 strength and keep its boosts for the run?'),
+    g.rig.filter(t => newHost(p, t)),
+    true,
+    p,
+    { verb: 'Host here', declineLabel: p.host ? msg('Keep on {0}', cardName(p.host)) : 'Decline' },
+  ),
+  resolve: function* ({ p }, q): Flow {
+    if (q) p.host = q
   },
-)
+})
 
 export const hardwareCards: Record<string, Definition> = {
   bling: {
@@ -116,19 +126,6 @@ export const hardwareCards: Record<string, Definition> = {
     ),
   },
 }
-
-const gameDragonHostBreakerTarget = ask({ card: 'gamedragon_pro', choose: 'icebreaker-host' },
-  ({ g, p }: CardContext) => g.pick(
-    'runner',
-    msg('Give a non-AI icebreaker +1 strength and keep its boosts for the run?'),
-    g.rig.filter(t => newHost(p, t)),
-    true,
-    p,
-    { verb: 'Host on', declineLabel: p.host ? msg('Keep on {0}', cardName(p.host)) : 'Decline' },
-  ),
-  function* ({ p }, q): Flow {
-    if (q) p.host = q
-  })
 
 const detenteHostCardConfirm = ask({ card: 'detente', choose: 'host-random-hq-card' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Host a random HQ card faceup on Détente?'), p),

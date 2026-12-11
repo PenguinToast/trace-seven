@@ -30,6 +30,38 @@ const approaches = (g: Game, p: Piece) => g.run?.flags['approach:' + p.server]
 const cayambeToll = (g: Game, p: Piece) =>
   2 * (server(g, p)?.ice.filter(q => q.counters.advancement > 0).length || 0)
 
+const advanceRoot = publicQuestion({ card: 'la_costa_grid', choose: 'root-card-to-advance' }, {
+  publicTargets: true,
+  order: 'soloChoice',
+  offer: ({ g, p }) => g.pick(
+    C,
+    msg('Advance a card in this root'),
+    server(g, p)?.root || [],
+    false,
+    undefined,
+    { purpose: 'advance' },
+  ),
+  resolve: function* ({ g, p }, q): Flow {
+    if (q) g.placeAdvancement(q, 1, p)
+  },
+})
+
+const advanceIce = publicQuestion({ card: 'cayambe_grid', choose: 'protecting-ice-to-advance' }, {
+  publicTargets: true,
+  order: (g, p) => server(g, p)?.ice.length ? 'assignment' : 'noTargets',
+  offer: ({ g, p }) => g.pick(
+    C,
+    msg('Advance protecting ice'),
+    server(g, p)?.ice || [],
+    false,
+    undefined,
+    { purpose: 'advance' },
+  ),
+  resolve: function* ({ g, p }, q): Flow {
+    if (q) g.placeAdvancement(q, 1, p)
+  },
+})
+
 export const upgradeCards: Record<string, Definition> = {
   cold_site_server: {
     runCost: runTax,
@@ -91,17 +123,13 @@ export const upgradeCards: Record<string, Definition> = {
   la_costa_grid: {
     location: remote,
     changesTurnStartAdvancements: (_g, p, target) => p.server === target.server,
-    ...onStart(orderAs('soloChoice', function* (g, p) {
-      return yield* laCostaAdvanceTarget({ g, p })
-    })),
+    ...onStart(advanceRoot),
   },
   cayambe_grid: {
     approachToll: cayambeToll,
     when: { turnStart: own, approachServer: attacks },
     on: {
-      turnStart: orderAs((g, p) => server(g, p)?.ice.length ? 'assignment' : 'noTargets', function* (g, p) {
-        return yield* cayambeAdvanceTarget({ g, p })
-      }),
+      turnStart: advanceIce,
       approachServer: publicQuestion({ card: 'cayambe_grid', choose: 'pay-to-continue-run' }, {
         data: (g, p) => ({ g, p, toll: cayambeToll(g, p) }),
         otherwise: function* (g) { g.endRun() },
@@ -165,32 +193,6 @@ const gankedTrashUpgradeTarget = ask({ card: 'ganked', choose: 'ice-to-encounter
   ),
   function* ({ g, p }, q): Flow {
     if (q) return yield* gankedRule.resolve({ g, target: q }, g.trash(p, true))
-  })
-
-const laCostaAdvanceTarget = ask({ card: 'la_costa_grid', choose: 'root-card-to-advance' },
-  ({ g, p }: CardContext) => g.pick(
-    C,
-    msg('Advance a card in this root'),
-    server(g, p)?.root || [],
-    false,
-    undefined,
-    { purpose: 'advance' },
-  ),
-  function* ({ g, p }, q): Flow {
-    if (q) g.placeAdvancement(q, 1, p)
-  })
-
-const cayambeAdvanceTarget = ask({ card: 'cayambe_grid', choose: 'protecting-ice-to-advance' },
-  ({ g, p }: CardContext) => g.pick(
-    C,
-    msg('Advance protecting ice'),
-    server(g, p)?.ice || [],
-    false,
-    undefined,
-    { purpose: 'advance' },
-  ),
-  function* ({ g, p }, q): Flow {
-    if (q) g.placeAdvancement(q, 1, p)
   })
 
 const letheiaTrashUpgradeConfirm = ask({ card: 'letheia_nisei', choose: 'trash-to-send-runner-outside' },

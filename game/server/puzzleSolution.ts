@@ -2,12 +2,15 @@ import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { choose, type Memory } from '../ai.ts'
 import { moveMessage, playedMove, resolvedMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { english, joinMessages, msg } from '../engine/messages.ts'
+import type { PriorityIntent } from '../engine/api.ts'
+import { wasCommitted } from '../engine/earlyChoice.ts'
+import { english, joinMessages, msg, type Message } from '../engine/messages.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { Match } from '../engine.ts'
 import { replayFormatVersion, type Tape } from '../protocol.ts'
 import { currentSolutionVersion, type PublishedPuzzle } from '../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
+import type { View } from '../types.ts'
 import { version } from '../version.ts'
 import { check } from './validation.ts'
 import { privateBoard, withoutPlans } from './model.ts'
@@ -22,11 +25,11 @@ const demonstrations = new Map<string, Tape>()
 // on every branch. Passes can fall on either side of a privately queued answer.
 // Only cache the verdict. Never store private editions or their moves here.
 const compatible = new Map<string, boolean>()
-type Audit = {
-  draft: boolean
-  choices: PlaybackMove[]
-  result?: ReturnType<Match['project']>
-  cursor?: ReturnType<Match['project']>
+
+function auditLine(p: PublishedPuzzle, line: number, draft: boolean) {
+  const choices: PlaybackMove[] = []
+  const game = replayLine(p, line, { choices, draft })
+  return { choices, result: game.project('omni'), cursor: game.winner ? undefined : game.project(p.side) }
 }
 
 export function migrateSolution(p: PublishedPuzzle, draft = false): PublishedPuzzle {
@@ -38,12 +41,7 @@ export function migrateSolution(p: PublishedPuzzle, draft = false): PublishedPuz
     valid = true
     try {
       for (let i = 0; i <= (p.alternatives?.length ?? 0); i++) {
-        const trace = (puzzle: PublishedPuzzle) => {
-          const audit: Audit = { draft, choices: [] }
-          demonstrate(puzzle, i, p.id, audit)
-          return audit
-        }
-        if (!isDeepStrictEqual(trace(p), trace(updated))) {
+        if (!isDeepStrictEqual(auditLine(p, i, draft), auditLine(updated, i, draft))) {
           valid = false
           break
         }
@@ -70,48 +68,82 @@ export async function catalogSolution(p: PublishedPuzzle) {
   return migrateSolution(p)
 }
 
-export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): Tape {
-  return demonstrate(p, line, edition)
+type Step = { move: PlaybackMove; message: Message }
+type Recording = {
+  views: View[]
+  steps: Step[]
+  pending: { intent: PriorityIntent; index: number; step: Step }[]
+  edition?: string
 }
+type Audit = { choices: PlaybackMove[]; draft: boolean }
 
-function demonstrate(p: PublishedPuzzle, line: number, edition?: string, audit?: Audit): Tape {
+export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): Tape {
   // Community editions use the draft ID only for the seed. Keep their tapes
   // out of the shared cache and bound the size of any one demonstration.
   const key = edition ? '' : JSON.stringify([line, p])
   const saved = demonstrations.get(key)
   if (saved) return saved
+  const recording: Recording = {
+    views: [], steps: [{ move: { kind: 'opening' }, message: msg('Starting position') }], pending: [], edition,
+  }
+  replayLine(p, line, recording)
+  // Only a completed solution can show how to answer before priority closes.
+  // Canceled answers stay redacted as passes, just like live match replays.
+  const { views, steps, pending } = recording
+  for (const { intent, index, step } of pending) if (wasCommitted(intent)) steps[index] = step
+  const moves = steps.map(s => s.move)
+  const decisionMessages = steps.map(s => s.message)
+  const tape: Tape = { formatVersion: replayFormatVersion, version, perspective: p.side, branch: 0, views, moves, decisions: decisionMessages.map(english), decisionMessages }
+  if (edition) return tape
+  if (demonstrations.size >= 24) demonstrations.delete(demonstrations.keys().next().value!)
+  demonstrations.set(key, tape)
+  return tape
+}
+
+function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit) {
+  const tape = 'steps' in output ? output : undefined
+  const audit = 'choices' in output ? output : undefined
   const id = line ? p.id + ' · line ' + (line + 1) : p.id
   const { moves, replies } = puzzleLine(p, line)
   const { corp, runner } = puzzleDecks(p)
-  const game = new Match(puzzleSeed(p), corp, runner, undefined, { ...p, id: edition ?? p.id, replay: true })
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, { ...p, id: tape?.edition ?? p.id, replay: true })
   if (game.winner) throw Error(id + ' starts with the game already over')
   const plan = puzzlePlan(p, line)
   const memory: Memory = game.publicQuestions ? {} : { legacyPriority: true }
-  const seat = () => withoutPlans(privateBoard(game.project(p.side, false), p.side))
-  const views = [seat()]
-  let bytes = edition ? Buffer.byteLength(JSON.stringify(views[0])) : 0
-  const facts: PlaybackMove[] = [{ kind: 'opening' }]
-  const decisionMessages = [msg('Starting position')]
+  let frames = 0, bytes = 0
+  function frame() {
+    const view = withoutPlans(privateBoard(game.project(p.side, false), p.side))
+    frames++
+    if (audit || tape?.edition) {
+      bytes += Buffer.byteLength(JSON.stringify(view))
+      check(bytes <= 16 * 1024 * 1024, 'This puzzle is too large. Shorten the solution, notes or card lists.')
+    }
+    tape?.views.push(view)
+    return view
+  }
+  let view = frame()
   let index = 0
   while (!game.winner) {
     const side = game.actingSeat
     if (side === p.side) {
-      if (audit?.draft && index === moves.length) {
-        audit.cursor = views.at(-1)!
-        break
-      }
+      if (audit?.draft && index === moves.length) return game
       const step = moves[index++]
-      const v = views.at(-1)!
-      const { action, record, plan } = puzzleChoice(v, step, id + ' · step ' + index, key => game.playbackMode(side, key))
+      const { action, record, plan } = puzzleChoice(view, step, id + ' · step ' + index, key => game.playbackMode(side, key))
       audit?.choices.push(record)
-      const resolved = resolvedMove(record, game.apply(side, action.key, plan))
-      facts.push(resolved)
-      decisionMessages.push(joinMessages([msg(side), resolved !== record || plan?.fundingPlan || plan?.breakPlan
-        ? moveMessage(resolved) : decisionMessage(v, action)]))
+      const result = game.apply(side, action.key, plan)
+      if (tape) {
+        const answer = { move: record, message: joinMessages([msg(side),
+          plan?.fundingPlan || plan?.breakPlan ? moveMessage(record) : decisionMessage(view, action)]) }
+        if (result === 'deferred') {
+          const intent = game.priorityIntent
+          if (intent?.side === side && intent.state === 'queued') tape.pending.push({ intent, index: tape.steps.length, step: answer })
+          const move = resolvedMove(record, result)
+          tape.steps.push({ move, message: joinMessages([msg(side), moveMessage(move)]) })
+        } else tape.steps.push(answer)
+      }
     } else {
-      if (views.length > moves.length + 100) throw Error('Opponent stalled in ' + id)
-      facts.push({ kind: 'private', actor: side })
-      decisionMessages.push(msg(side === 'corp' ? 'corp decision' : 'runner decision'))
+      if (frames > moves.length + 100) throw Error('Opponent stalled in ' + id)
+      tape?.steps.push({ move: { kind: 'private', actor: side }, message: msg(side === 'corp' ? 'corp decision' : 'runner decision') })
       const v = game.project(side)
       const key = puzzleReply(v, plan, memory, () => game.project('omni'), id) ?? choose(v, 'hard', memory, undefined, false)
       if (audit) {
@@ -120,19 +152,9 @@ function demonstrate(p: PublishedPuzzle, line: number, edition?: string, audit?:
       }
       game.apply(side, key)
     }
-    const view = seat()
-    if (edition) {
-      bytes += Buffer.byteLength(JSON.stringify(view))
-      check(bytes <= 16 * 1024 * 1024, 'This puzzle is too large. Shorten the solution, notes or card lists.')
-    }
-    views.push(view)
+    view = frame()
   }
-  if ((!audit?.cursor && game.winner !== p.side) || index !== moves.length) throw Error('Invalid solution for ' + id)
+  if (game.winner !== p.side || index !== moves.length) throw Error('Invalid solution for ' + id)
   if ((memory.puzzle?.next ?? 0) !== (replies?.length ?? 0)) throw Error('Unplayed reply in ' + id)
-  if (audit) audit.result = game.project('omni')
-  const tape: Tape = { formatVersion: replayFormatVersion, version, perspective: p.side, branch: 0, views, moves: facts, decisions: decisionMessages.map(english), decisionMessages }
-  if (edition) return tape
-  if (demonstrations.size >= 24) demonstrations.delete(demonstrations.keys().next().value!)
-  demonstrations.set(key, tape)
-  return tape
+  return game
 }
