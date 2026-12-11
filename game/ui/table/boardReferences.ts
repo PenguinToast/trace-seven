@@ -2,7 +2,7 @@ import type { Face, Side, View } from '../../types.ts'
 import { msg, serverName, type Message } from '../../engine/messages.ts'
 import type { MessagePart } from '../i18n/log.ts'
 import type { Language } from '../i18n/translator.ts'
-import { centralAliases } from '../i18n/table.ts'
+import { glossaryForms } from '../i18n/glossaryForms.ts'
 import { identityName, nameKey, nameMatcher, title } from '../cards/names.ts'
 
 type Copy = { uid: string; location: Message; score?: Side }
@@ -52,7 +52,7 @@ export function boardReferences(view: View, selected?: string, openHands?: boole
     // Inflected forms still point at Archives. The Korean word for HQ
     // also names the Heist finale, so keep that alias in the guide only.
     if (language && server.label === 'Archives')
-      for (const name of centralAliases[language.locale]?.Archives ?? []) alias(name, ref)
+      for (const name of glossaryForms[language.locale]?.Archives ?? []) alias(name, ref)
     for (const f of server.ice) add(f, msg('Ice protecting {0}', site))
     for (const f of server.root) add(f, msg('Root of {0}', site))
   }

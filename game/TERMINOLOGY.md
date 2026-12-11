@@ -101,6 +101,18 @@ Aniccam ruling 581 calls the destination of Networking “HQ” in the English a
 
 The [language check](tests/checkLanguages.ts) requires the local name or an accepted inflection for explicit central server references and common phrases naming Runner zones. It checks interface and pack entries and assembled card text. It checks presence, so it cannot detect every swapped role or repeated mention inside a sentence. The broader review also checked terms in context, including uses of *stack* as a verb. See the [browser checks](CHECKS.md#responsive-ui-checks) for coverage.
 
+## Glossary links in translated rules
+
+The card reader and Field Guide search share [printed spellings and inflections](ui/i18n/glossaryForms.ts). Add the forms used on cards under the English glossary label. Use complete words or phrases, including case endings. Chinese and Japanese keywords can be followed immediately by a quantity. In translated rules, the English paragraph determines which meanings are eligible. For example, French *fin du piratage* can describe when something happens or tell the Runner to end the run.
+
+`npm run check` checks that every printed paragraph with an English Root link retains it in translation. To review all glossary terms, run the following from `game/`.
+
+```sh
+node --experimental-strip-types tests/checkLanguages.ts --glossary
+```
+
+For each language and term, the report counts paragraphs on card faces where the English matcher found the term and the translated matcher missed it. Heist systems display separate outcome text and are excluded. Review gaps in context. A translation can express “hosted” as “on this card” or use a word for “hand” that applies to either player. Avoid giving ordinary words a more specific definition than the text supports.
+
 ## Earlier card and glossary review
 
 This review covered English and all 12 translations. It used the 120 Field Guide concepts, 75 card subtypes, 10 card types, 7 factions and both roles to look for inconsistent names across the board, commands, card details, explanations, lessons, puzzles, rulings and logs. We compared the English labels to the [Comprehensive Rules 26.03](../library/rules/comprehensive-rules-v26.03.txt) and the [669 playable cards](data/cards.json). “Hand limit” and “Pass ice” are teaching labels. “Priority event”, “Double subtype” and “Triple subtype” distinguish a card subtype from an ordinary word.

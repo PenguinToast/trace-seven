@@ -44,6 +44,33 @@ test('Printed Runner pile names lead to the correct deck and discard definitions
   }
 })
 
+test('Printed inflections and terms next to quantities link to the intended concept', () => {
+  for (const [locale, text, label, link] of [
+    ['pl', 'w katalogu głównym', 'Root', 'katalogu głównym'],
+    ['ru', 'из корня', 'Root', 'корня'],
+    ['pl', 'zainstalowanych kart', 'Install', 'zainstalowanych'],
+    ['ru', 'сломайте 1 подпрограмму', 'Subroutine', 'подпрограмму'],
+    ['ko', '훔쳤다면', 'Steal', '훔쳤다면'],
+    ['zh-Hans', '威胁3', 'Threat', '威胁'],
+    ['ja', 'プログラム1枚', 'Program', 'プログラム'],
+  ] as const) {
+    const lang = pack(locale)
+    const linked = lessonTerms(text, undefined, lang, label).filter(p => p.term)
+    assert.deepEqual(linked, [{ text: link, term: glossaryEntry(label) }])
+    assert.ok(findTerms(link, lang).includes(glossaryEntry(label)!))
+    assert.ok(!lessonTerms(text, undefined, lang, 'Draw a card.').some(p => p.term))
+  }
+  assert.ok(!lessonTerms('AP3').some(p => p.term))
+})
+
+test('A phrase for ending the run still links Run when it describes timing', () => {
+  const fr = pack('fr')
+  const links = (text: string, source: string) => lessonTerms(text, undefined, fr, source)
+    .filter(p => p.term).map(p => [p.text, p.term!.label])
+  assert.deepEqual(links('Fin du piratage.', 'End the run.'), [['Fin du piratage', 'End the run']])
+  assert.deepEqual(links('À la fin du piratage', 'At the end of the run'), [['piratage', 'Run']])
+})
+
 test('Definitions follow the intended concept in context and localize card references', () => {
   // Exercise an ambiguous translation even if the current labels differ.
   const de = language('de', { ...pack('de').catalog, Load: 'Laden' })

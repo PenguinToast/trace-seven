@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Server roots and translated glossary links · December 10, 2026
+
+Pinhole Threading in the Deck Workshop and the Field Guide passed in English and all 12 translations on all 68 Chromium and WebKit layouts above. The printed form of *root* opened the translated definition and found it in search. Checks covered hover, keyboard focus and Escape, tap to open and dismiss, switching input methods, rotation, tooltip bounds and return of focus. Signed-in table checks opened both the inline and full readers without advancing the game, rotating through the 13 languages across the same layouts. All devices were emulated.
+
+After adding more printed spellings, both browsers passed again at 390×844 and 1440×900, plus Chromium at 390×844 with safe areas. These checks also opened and searched for Spanish *revélala* on Gaslight and Polish *kraść* on Trebuchet.
+
+The [paragraph audit](TERMINOLOGY.md#glossary-links-in-translated-rules) compared all 620 constructed card faces with the previous matcher. All 32 faces with a Root link in English have it in every translation. Polish previously linked none and Russian linked 14. Across the 12 packs, 78 terms gained 8,405 links, counting each term once per paragraph. No previously linked term disappeared from a paragraph. This comparison checks presence. It does not verify every word choice or cover the separate Heist outcome text.
+
 ## Campaign, Heist and the second Home tap · December 10, 2026
 
 Local Chromium at 4× CPU slowdown, with animated art and silent output. These are medians against `130df1ab`. Campaign used five pairs of fresh desktop browsers at 1440×900, changing only the heading. The audio comparison used eight fresh phone browsers per build at 390×844, with the normal touch default of music off. Two taps selected Skirmish and Heist about 100 ms apart.
