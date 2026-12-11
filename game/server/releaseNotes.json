@@ -489,5 +489,12 @@
       "In Puzzles, sign in to set up the board, play through a solution and save your work as a draft.",
       "Share a verified puzzle by private link or publish it for everyone to play in Community."
     ]
+  },
+  {
+    "id": "puzzle-recording-pauses",
+    "title": "Pauses in the puzzle builder",
+    "changes": [
+      "While recording a puzzle solution, you can now use Pause next or open Timing to choose when play pauses."
+    ]
   }
 ]

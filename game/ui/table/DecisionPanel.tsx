@@ -664,15 +664,15 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {snap.rewind && <TableTalk snap={snap} offline={waiting} />}
         <ReviewControls b={b} online={!waiting} review={review} log={() => open('log')} references={references} />
       </>}
-      <div className={snap.spectator ? 'tools' : 'tools playerTools'} hidden={!!review || !!match.editor}>
+      <div className={snap.spectator ? 'tools' : 'tools playerTools'} hidden={!!review}>
         {match.viewingControls?.(chat.dock)}
         {snap.perspective === 'omni' && <OpenHand controls={controls.board} compact />}
         {discardOnly &&
           <button className="bare compactLog" aria-label={t('Match log')} onClick={() => open('log')}><Icon name="log" /></button>}
         {command && !v.winner && (
           <>
-            <TableTalk snap={snap} dock={chat.dock} offline={waiting} opponentOnline={match.opponentOnline}
-              undo={snap.undo && !puzzle ? { busy, perform: () => pressed('undo') } : undefined} />
+            {!match.editor && <TableTalk snap={snap} dock={chat.dock} offline={waiting} opponentOnline={match.opponentOnline}
+              undo={snap.undo && !puzzle ? { busy, perform: () => pressed('undo') } : undefined} />}
             {scripted && (
               <button disabled={!!waiting || busy} onClick={() => open('free')}>
                 {t('Free play')}
@@ -682,14 +682,15 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               <>
                 <div className="toolPair pauseTools" role="group" aria-label={t('Pauses')}>
                   <Readout {...keyboard.button('hold')} disabled={disabled} aria-pressed={!!v.holding}
-                    label={t('Pause next')} help={holdHint} open={() => pressed('hold')}>
+                    label="Pause next" help={holdHint} open={() => pressed('hold')}>
                     <Glyph name={v.holding ? 'check' : 'pause'} />
                     <span>{t('Pause')}{locale === 'en' && <span className="nextLabel"> {t('next')}</span>}</span>
                   </Readout>
                   {v.stops && (
-                    <Readout {...keyboard.button('timing')} className="toolArrow" disabled={disabled} label={t('Timing')}
+                    <Readout {...keyboard.button('timing')} className="toolArrow" disabled={disabled} label="Timing"
                       open={() => open('timing')} help={t('Choose when play pauses for abilities.') +
                         (keyboard.binding('timing') ? ' (' + keyboard.keys.timing + ')' : '')}>
+                      {match.editor && <span>{t('Timing')}</span>}
                       <Glyph name="chevron" />
                     </Readout>
                   )}
@@ -711,7 +712,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             <span>{t('Menu')}</span><ViewerCount snap={snap} offline={waiting} />
           </button>
         )}
-        {!snap.spectator && <button className="matchOptions" aria-label={t('Match')} title={t('Match controls and shortcuts')}
+        {!snap.spectator && !match.editor && <button className="matchOptions" aria-label={t('Match')} title={t('Match controls and shortcuts')}
           aria-haspopup="dialog" onClick={() => open('match')}>
           <span>{t('Match')}</span><Glyph name="more" />
         </button>}

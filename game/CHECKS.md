@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Pauses while recording puzzle solutions · December 10, 2026
+
+The [Runner](tests/audit/puzzlePauses.mjs) and [Corp](tests/audit/corpPuzzleBuilder.mjs) walkthroughs each passed all 68 emulated setups above. Used Pause next, all four individual window policies and Stop at all windows. Checked keyboard and touch, rotation, stepping back and forward, resuming after reload, private publication and guest playback. The guest retained Smart while the recorded line included the additional stops.
+
+Checked the controls and dialog in Chromium and WebKit in all 12 translations at 320 × 568 and 568 × 320, plus Traditional Chinese at 390 × 844, 382 × 580, 594 × 368 and 1440 × 900. All 56 cases passed. Rechecked the compact button labels across all 68 layouts.
+
+The [recorder tests](tests/server/puzzleAuthorPlay.test.ts) verified a paid ability at run initiation that Smart skips, playback of the win and rejection of invalid controls. Regular match recordings still omit private preferences. All 2,793 game tests, the build, language and schema checks and release-note validation passed. Physical devices, screen readers and independent translation review remain untested.
+
 ## Server roots and translated glossary links · December 10, 2026
 
 Pinhole Threading in the Deck Workshop and the Field Guide passed in English and all 12 translations on all 68 Chromium and WebKit layouts above. The printed form of *root* opened the translated definition and found it in search. Checks covered hover, keyboard focus and Escape, tap to open and dismiss, switching input methods, rotation, tooltip bounds and return of focus. Signed-in table checks opened both the inline and full readers without advancing the game, rotating through the 13 languages across the same layouts. All devices were emulated.

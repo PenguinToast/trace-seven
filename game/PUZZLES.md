@@ -11,6 +11,8 @@ Choose **Puzzles** on the home screen. **Official** includes Daily Three and 54 
 5. **Record solution** opens the same table in the solver’s seat. Win by playing against Architect. Step back to try a different move, or select a move in the recording to continue from there. A different move replaces the remaining line. You can restore the previous line during that editing session. Editing the start rechecks the recording and shows where you need to replay it.
 6. As soon as the game verifies your winning line, choose **Publish puzzle**. Keep **Private link** selected and confirm to get a link, or choose **Public** to list the puzzle in Community. To keep a local copy with the full position and winning line, open **Review moves** and choose **Download JSON**.
 
+While recording, use **Pause next** for a single stop. Open **Timing** beside it to change **Smart** to **If able**, **Always** or **Pass** for individual windows, or turn on **Stop at all windows**. Change the setting before the action that opens the window. If you missed it, step back first. These changes appear in the solution and rewind with your moves. People solving the puzzle choose their own pauses.
+
 | State | Who can open it |
 | --- | --- |
 | Draft | Only you, in My puzzles. You can save an unfinished position or partial solution. |
@@ -145,6 +147,8 @@ Puzzle decisions use the [replay move format](engine/playbackMove.ts). For examp
 The [legal choices](server/puzzleMoves.ts) include the actor, card, target, mode and cost when applicable. Most card references need only the print ID. When two plays look identical, a portable `uid` identifies the card by its location at that step. Positions start at 1. For example, `remote1.root.2` means the second root card in Server 1. A face-down card uses its public server, zone and position.
 
 Each object must match exactly one legal decision. The game regenerates localized captions and plays the opponent's turns. Edits to button text or order leave the line intact. A different price or a change to the available copies may require recording the step again.
+
+A `timing` step sets the solver's policy for one [window](engine/timing.ts). For example, `{"kind":"timing","actor":"runner","window":"initiation","policy":"always"}` makes the Runner stop at the start of a run. A `pause` step specifies `when` (`"next"` or `"all"`) and a boolean `enabled` along with the actor. These steps must change the current setting. Record any extra plays or passes they enable in sequence.
 
 A `pay` move names the first source and its contribution. To record a whole split at once, include `remaining` with the other contributions in the offered order, even zeros. Each entry has `account` (`run`, `card` or `pool`), `credits` and, for cards, a `source` reference. Without `remaining`, the move answers only the current source. Watch solution supplies the original payments for the two unchanged early editions of Service Entrance and Leapfrog.
 

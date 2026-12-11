@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { heistCards } from '../../heist/physical.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
-import { puzzleChoice } from '../../server/puzzleMoves.ts'
+import { puzzleChoice, puzzleOptions } from '../../server/puzzleMoves.ts'
+import { puzzleSolution } from '../../server/puzzleSolution.ts'
 import { checkPuzzle, validateDraft } from '../../server/puzzleValidation.ts'
 
 test('The builder edits hidden cards but a preview and the recorded solution use the solver seat', () => {
@@ -19,7 +21,65 @@ test('The builder edits hidden cards but a preview and the recorded solution use
     assert.equal(seat.view.corp.deckOrder, undefined)
     assert.equal(seat.view.runner.deckOrder, undefined)
   }
-  assert.throws(() => puzzleAuthorPlay({ mode: 'record', puzzle, action: { key: 'hold' } }))
+  assert.throws(() => puzzleAuthorPlay({ mode: 'preview', puzzle, action: { key: 'hold' } }))
+})
+
+test('Recorded timing opens the same extra windows after seeking, verifying and watching the solution', () => {
+  const puzzle = sample('runner', s => s)
+  const mode = 'record'
+  let board = puzzleAuthorPlay({ puzzle, mode })
+  function record(key: string) {
+    board = puzzleAuthorPlay({ puzzle, mode, moves: board.moves, action: { key } })
+    assert(!board.error)
+  }
+  function choose(kind: string) {
+    const option = puzzleOptions(board.view).find(({ move }) =>
+      move.kind === kind && (move.kind !== 'run' || move.server === 'remote1'))
+    assert(option, kind)
+    record(option.action.key)
+  }
+  record('stop/initiation/always')
+  record('windows')
+  assert(board.view.manualWindows)
+  record('windows')
+  record('hold')
+  assert(board.view.holding)
+  record('hold')
+  choose('pass')
+  choose('run')
+  assert.equal(board.view.window, 'initiation')
+  const paused = board
+  // Smart skips this early boost. The recorded window must let the
+  // solver use the ability and spend the credits before encountering ice.
+  choose('ability')
+  assert(board.view.runner.credits < paused.view.runner.credits)
+  for (const kind of ['pass', 'break', 'approach', 'steal']) choose(kind)
+  assert(board.verified)
+  const saved = checkPuzzle({ ...puzzle, moves: board.moves })
+  assert.deepEqual(puzzleAuthorPlay({ puzzle: saved, mode, moves: paused.moves }).view, paused.view)
+  const tape = restorePlayback(playbackTape(puzzleSolution(saved)))
+  assert(tape.decisions[1].includes('Run begins · Always'))
+  assert(tape.decisions[2].includes('Stop at all windows · On'))
+  assert(tape.decisions[5].includes('Pause next · Off'))
+  assert.equal(tape.views.at(-1)?.winner, 'runner')
+  // An authored line can't alter a player's starting preferences.
+  assert.deepEqual(puzzleAuthorPlay({ puzzle: saved, mode: 'preview' }).view.stops, {})
+})
+
+test('Recording permits only solver pauses that actually change the current settings', () => {
+  const puzzle = sample('corp', s => s)
+  const mode = 'record'
+  const paused = puzzleAuthorPlay({ puzzle, mode, action: { key: 'windows' } })
+  assert(paused.view.manualWindows)
+  const first = paused.moves[0]
+  for (const moves of [[{ ...first, actor: 'runner' }], [first, first]]) {
+    const invalid = puzzleAuthorPlay({ mode, puzzle, moves })
+    assert(invalid.error)
+    assert.equal(invalid.validCount, moves.length - 1)
+  }
+  for (const key of ['stop/response/invalid', 'stop/constructor/pass', 'funding', 'concede'])
+    assert.throws(() => puzzleAuthorPlay({ mode, puzzle, action: { key } }))
+  assert.throws(() => puzzleAuthorPlay({ mode, puzzle, action: { key: 'hold', plan: { trashInstalled: [] } } }))
 })
 
 test('Recording preserves portable copy references, split payments and intervening Architect turns', () => {

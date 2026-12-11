@@ -84,9 +84,14 @@ responsive('Corp author', async ({ server, open, press, viewport, feature, touch
   await page.locator('.pbApp.record').waitFor()
   await press(btn('Goal'))
   await press(btn('Back to board'))
+  await press(btn('Timing'))
+  await press(page.getByRole('checkbox', { name: 'Stop at all windows' }))
+  await page.getByText('Turn this off to use your saved settings below.').waitFor()
+  await press(btn('Return to table'))
   const puzzle = sample('corp', s => s)
-  let game = puzzleAuthorPlay({ puzzle, mode: 'record' })
-  for (const kind of ['advance', 'score']) {
+  let game = puzzleAuthorPlay({ puzzle, mode: 'record', action: { key: 'windows' } })
+  for (const kind of ['continue', 'advance', 'score']) {
+    await page.locator('.table[data-revision="' + game.validCount + '"]').waitFor()
     // BoardCard suppresses rapid repeat taps to prevent accidental scoring.
     if (kind === 'score') await page.waitForTimeout(380)
     const action = game.view.actions.find(a => a.kind === kind)
@@ -105,6 +110,7 @@ responsive('Corp author', async ({ server, open, press, viewport, feature, touch
   assert.equal(saved.publication.visibility, 'link')
   assert.deepEqual(saved.puzzle.hints, ['', ''])
   assert.equal(saved.puzzle.insight, '')
+  assert.deepEqual(saved.puzzle.moves, game.moves)
   await press(dialog.getByRole('button', { name: 'Close' }))
   await fits()
   await press(btn('Step back'))

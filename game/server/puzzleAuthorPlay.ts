@@ -3,19 +3,20 @@ import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
 import { msg, type Message } from '../engine/messages.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { parseStop } from '../engine/timing.ts'
 import { boardMoveKey, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import type { AuthorInput, AuthorResult } from '../puzzles/author.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
-import { puzzleBreaks, puzzleChoice, puzzleOptions, withoutCopyIds } from './puzzleMoves.ts'
+import { puzzleBreaks, puzzleChoice, puzzleOptions, puzzlePause, withoutCopyIds } from './puzzleMoves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
 import type { MovePlan } from '../types.ts'
 import { parseMove } from './boardMove.ts'
 import { Invalid, check, isRecord } from './validation.ts'
 
 // A fresh Match per request. Undo only needs the shorter list of portable moves.
-// Never accept a client board, opponent commands, scripts or control keys.
+// Only solver decisions and explicit pauses can enter the recording.
 export function puzzleAuthorPlay(input: unknown): AuthorResult {
   check(isRecord(input) && isRecord(input.puzzle))
   const { mode } = input
@@ -26,7 +27,9 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   if (input.action !== undefined) {
     check(mode === 'record' && isRecord(input.action))
     const { key, plan = {} } = input.action
-    check(typeof key === 'string' && /^\d+\.\d+$/.test(key) && isRecord(plan))
+    check(typeof key === 'string' && isRecord(plan))
+    check(/^\d+\.\d+$/.test(key) ||
+      (!Object.keys(plan).length && (key === 'hold' || key === 'windows' || parseStop(key))))
     action = parseMove(puzzle.side, { ...plan, key: boardMoveKey(key, plan as BoardPlan) })
     check(!action.plan?.keepTurnPass && !action.plan?.passOnApproach)
   }
@@ -75,7 +78,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     const v = seat()
     const options = puzzleOptions(v, lookup)
     const choice = options.find(o => o.action.key === key)
-    if (!choice) throw Error('Choose a current board action. Timing preferences cannot be recorded.')
+    if (!choice) throw Error('Choose a current board action.')
     let move = choice.move
     if (plan.fundingPlan) {
       const accounts = v.funding?.sources.filter(s => s.assigned === undefined)
@@ -103,8 +106,10 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   function record({ key, plan = {} }: NonNullable<AuthorInput['action']>) {
     if (game.winner) throw Error('The game is already over.')
     const initial = seat()
+    const pause = puzzlePause(initial, key)
+    if (pause) return play(pause, true)
     const first = initial.actions.find(a => a.key === key)
-    if (!first) throw Error('Choose a current board action. Timing preferences cannot be recorded.')
+    if (!first) throw Error('Choose a current board action.')
     if (plan.gripBreak) {
       for (const step of gripBreakMoves(game, key, plan.gripBreak)) append(step.key, step.plan)
       return

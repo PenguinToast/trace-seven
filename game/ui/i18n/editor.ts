@@ -1,6 +1,40 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Pause settings are recorded with the solution.': [
+    'La configuració de les pauses s’enregistra amb la solució.',
+    'Die Pauseneinstellungen werden mit der Lösung aufgezeichnet.',
+    'Los ajustes de pausa se graban con la solución.',
+    'Les réglages des pauses sont enregistrés avec la solution.',
+    'Le impostazioni delle pause vengono registrate insieme alla soluzione.',
+    '一時停止の設定は解法と一緒に記録されます。',
+    '일시 정지 설정도 풀이와 함께 기록됩니다.',
+    'Ustawienia pauz są zapisywane wraz z rozwiązaniem.',
+    'As configurações de pausa são gravadas com a solução.',
+    'Настройки пауз записываются вместе с решением.',
+    '暂停设置会随解法一起记录。',
+    '暫停設定會隨解法一起記錄。',
+  ],
+  'Pauses in the puzzle builder': [
+    'Pauses a l’editor de reptes', 'Pausen im Rätsel-Editor', 'Pausas en el editor de retos',
+    'Pauses dans l’éditeur de défis', 'Pause nell’editor di sfide', 'パズルエディターの停止タイミング',
+    '퍼즐 편집기의 일시 정지 시점', 'Pauzy w edytorze zagadek', 'Pausas no editor de desafios',
+    'Паузы в редакторе задач', '谜题编辑器中的暂停时机', '謎題編輯器中的暫停時機',
+  ],
+  'While recording a puzzle solution, you can now use Pause next or open Timing to choose when play pauses.': [
+    'Quan enregistres la solució d’un repte, ara pots fer servir «Pausa següent» o obrir «Pauses» per triar quan s’atura el joc.',
+    'Beim Aufzeichnen einer Rätsellösung kannst du jetzt „Nächste Pause“ nutzen oder unter „Zeitfenster“ festlegen, wann das Spiel pausiert.',
+    'Al grabar la solución de un reto, ahora puedes usar «Pausar después» o abrir «Pausas» para elegir cuándo se detiene el juego.',
+    'Lorsque vous enregistrez la solution d’un défi, vous pouvez désormais utiliser « Pause suivante » ou ouvrir « Pauses » pour choisir quand le jeu s’arrête.',
+    'Mentre registri la soluzione di una sfida, ora puoi usare «Prossima pausa» oppure aprire «Pause» per scegliere quando fermare il gioco.',
+    'パズルの解法を記録中に「次で一時停止」を使ったり、「タイミング」を開いていつ一時停止するかを選んだりできるようになりました。',
+    '이제 퍼즐 풀이를 기록할 때 ‘다음에 멈춤’을 사용하거나 ‘타이밍’에서 게임을 일시 정지할 시점을 선택할 수 있습니다.',
+    'Podczas nagrywania rozwiązania zagadki możesz teraz wybrać „Pauza przy najbliższej okazji” lub otworzyć „Okna akcji” i ustawić, kiedy gra ma się zatrzymać.',
+    'Ao gravar a solução de um desafio, agora você pode usar “Pausar depois” ou abrir “Pausas” para escolher quando o jogo pausa.',
+    'При записи решения задачи теперь можно выбрать «Пауза при следующей возможности» или открыть «Паузы» и указать, когда игра должна останавливаться.',
+    '录制谜题解法时，现在可以选择“下次暂停”，也可以打开“时机”来设置游戏何时暂停。',
+    '錄製謎題解法時，現在可以選擇「下次暫停」，也可以開啟「時機」來設定遊戲何時暫停。',
+  ],
   'Add a title to your puzzle.': [
     'Posa un títol al teu repte.', 'Gib deinem Rätsel einen Titel.', 'Ponle un título a tu desafío.',
     'Donnez un titre à votre défi.', 'Dai un titolo alla tua sfida.', 'パズルにタイトルを付けてください。',

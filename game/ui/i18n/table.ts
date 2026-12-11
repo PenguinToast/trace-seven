@@ -387,6 +387,8 @@ export const table = messages({
     'Como funcionam as pausas', 'Как работают паузы', '时机设置说明', '時機設定說明',
   ],
   Timing: ['Pauses','Zeitfenster','Pausas','Pauses','Pause','タイミング','타이밍','Okna akcji','Pausas','Паузы','时机','時機'],
+  'Turn windows': ['Finestres del torn','Zeitfenster im Zug','Ventanas del turno','Fenêtres du tour','Finestre del turno','ターン中のウィンドウ','턴 중 사용 시점','Okna tury','Janelas do turno','Окна хода','回合时机窗口','回合時機點'],
+  'Run windows': ['Finestres de la incursió','Zeitfenster im Run','Ventanas de la incursión','Fenêtres du piratage','Finestre dell’incursione','ラン中のウィンドウ','런 중 사용 시점','Okna włamu','Janelas do corre','Окна забега','潜袭时机窗口','潛襲時機點'],
   Hint: ['Pista','Tipp','Pista','Indice','Suggerimento','ヒント','힌트','Podpowiedź','Dica','Подсказка','提示','提示'],
   Menu: ['Menú','Menü','Menú','Menu','Menu','メニュー','메뉴','Menu','Menu','Меню','菜单','選單'],
   Match: ['Partida','Partie','Partida','Partie','Partita','対戦','대전','Partia','Partida','Партия','对局','對局'],
