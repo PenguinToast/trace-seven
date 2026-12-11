@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { PuzzleVisit } from './puzzleLibrary.ts'
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import type { Brief, CardBack, WatchTarget } from '../protocol.ts'
+import type { Brief, CardBack, MatchHistoryPage, WatchTarget } from '../protocol.ts'
 import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
@@ -66,12 +66,17 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   }, [popup, conn.user])
   const starting = useRef(false)
   const games = useMemo(() => conn.lobby.games.filter(g => !g.puzzle).sort((a, b) => b.at - a.at), [conn.lobby.games])
+  // Keep only the last page, for the lifetime of this account session.
+  // Private match summaries must never enter browser history or storage.
+  const historyPage = useRef<{ filter: Omit<ArchivePosition, 'top'>; results: MatchHistoryPage }>(undefined)
 
   // Reset document scroll before the new screen paints. Seat flips and
-  // dialogs stay put. History restores its own position once rows arrive.
+  // dialogs stay put. History may already have restored its position.
   const place = route.page === 'table' ? route.match : route.page === 'puzzles' ? routeUrl(route)
     : 'room' in route ? route.room : undefined
-  useLayoutEffect(() => { window.scrollTo(0, 0) }, [route.page, place])
+  useLayoutEffect(() => {
+    if (route.page !== 'archive' || !route.archive?.top) window.scrollTo(0, 0)
+  }, [route.page, place])
 
   function navigate(next: Route, replace = false) {
     const path = routeUrl(next)
@@ -250,7 +255,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyPage, historyMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

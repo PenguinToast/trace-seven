@@ -78,11 +78,12 @@ function SavedResult({ game, close }: { game: Brief; close: () => void }) {
   </Modal>
 }
 
-function MatchRow({ game: g, date, time, disabled, open, showResult, exportGame }: {
+function MatchRow({ game: g, date, time, disabled, restored, open, showResult, exportGame }: {
   game: Brief
   date: Intl.DateTimeFormat
   time: Intl.DateTimeFormat
   disabled: boolean
+  restored: boolean
   open: (to: 'board' | 'replay') => void
   showResult: (game: Brief) => void
   exportGame: (game: Brief) => void
@@ -115,8 +116,8 @@ function MatchRow({ game: g, date, time, disabled, open, showResult, exportGame 
         <button disabled={disabled} title={deadline} onClick={() => open('replay')}>
           <Glyph name="replay" /> {t('Replay')}
         </button>
-        <ShareReplay game={g} disabled={disabled} />
-        <button disabled={disabled} aria-haspopup="dialog" aria-label={t('Export replay')}
+        <ShareReplay game={g} disabled={disabled || restored} />
+        <button disabled={disabled || restored} aria-haspopup="dialog" aria-label={t('Export replay')}
           title={t('Export replay')} onClick={() => exportGame(g)}>
           <Glyph name="download" />
         </button>
@@ -131,10 +132,18 @@ function MatchRow({ game: g, date, time, disabled, open, showResult, exportGame 
 }
 
 type Filter = Omit<ArchivePosition, 'top'>
+type LoadedPage = { filter: Filter; results: MatchHistoryPage; restored?: boolean }
 const allMatches: Filter = { query: '', status: 0, page: 0 }
 
-function useHistoryPage(filter: Filter, online: boolean, games: Brief[]) {
-  const [loaded, setLoaded] = useState<{ filter: Filter; results: MatchHistoryPage }>()
+function useHistoryPage(filter: Filter, online: boolean, { games, historyPage }: Navigation) {
+  // Only an explicit return to the same cutoff can use these rows. Opening
+  // a table still requests its seat. Sharing and export wait for fresh data.
+  const [loaded, setLoaded] = useState<LoadedPage | undefined>(() => {
+    const saved = historyPage.current
+    if (saved && filter.asOf !== undefined && saved.results.asOf === filter.asOf && saved.results.page === filter.page &&
+        saved.filter.status === filter.status && saved.filter.query === filter.query)
+      return { filter, results: saved.results, restored: true }
+  })
   const [waiting, showWait] = useState<Filter>()
   const [error, report] = useState('')
   // Refresh when a match enters or leaves a filter. Other live board
@@ -150,14 +159,17 @@ function useHistoryPage(filter: Filter, online: boolean, games: Brief[]) {
     // Coalesce search edits and live updates from other tables. Status
     // changes and page turns can use the submitted query immediately.
     const editing = loaded && filter.query && filter.query !== loaded.filter.query
-    const delay = loaded?.filter === filter ? 600 : editing ? 300 : 0
+    const delay = loaded?.filter === filter && !loaded.restored ? 600 : editing ? 300 : 0
     // Time the request itself, excluding the debounce between keystrokes.
     let notice: ReturnType<typeof setTimeout> | undefined
     const timer = setTimeout(async () => {
       if (loaded?.filter !== filter) notice = setTimeout(() => showWait(filter), 180)
       try {
         const results = await rpc<MatchHistoryPage>('matchHistory', filter)
-        if (active) setLoaded({ filter, results })
+        if (active) {
+          historyPage.current = { filter, results }
+          setLoaded(historyPage.current)
+        }
       } catch (e) {
         if (active) report((e as Error).message)
       } finally {
@@ -184,14 +196,14 @@ export function MatchHistory({ nav, online, guest, onImport }: {
     date: new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }),
     time: new Intl.DateTimeFormat(locale, { timeStyle: 'short' }),
   }), [locale])
-  const { route: { archive }, games } = nav
+  const { archive } = nav.route
   const filter = useMemo<Filter>(() => archive
     ? { query: archive.query, status: archive.status, page: archive.page, asOf: archive.asOf }
     : allMatches, [archive])
   const [exporting, exportGame] = useState<Brief>()
   const [result, showResult] = useState<Brief>()
   const { query, status } = filter
-  const { loaded, rows, error, waiting } = useHistoryPage(filter, online, games)
+  const { loaded, rows, error, waiting } = useHistoryPage(filter, online, nav)
   const results = loaded?.results
   const current = loaded?.filter === filter ? loaded.results : undefined
   const disabled = !current || !online
@@ -266,9 +278,9 @@ export function MatchHistory({ nav, online, guest, onImport }: {
       <p>{t('No matching games.')}</p>
       <button onClick={() => search('', 0)}>{t('Show all matches')}</button>
     </div>}
-    {rows && <div className="archiveResults" aria-busy={!current}>
+    {rows && <div className="archiveResults" aria-busy={online && !error && (!current || !!loaded?.restored)}>
       {pages}
-      {rows.map(g => <MatchRow key={g.id} game={g} date={date} time={time} disabled={disabled} showResult={showResult} exportGame={exportGame}
+      {rows.map(g => <MatchRow key={g.id} game={g} date={date} time={time} disabled={disabled} restored={!!loaded?.restored} showResult={showResult} exportGame={exportGame}
         open={to => nav.historyMatch(g.id, to, position())} />)}
       {pages}
     </div>}

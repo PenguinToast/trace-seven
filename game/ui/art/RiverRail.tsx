@@ -1,12 +1,13 @@
 import { useContext, useId, useLayoutEffect, useRef } from 'react'
 import { ScenePlaying } from './SceneFrame.tsx'
-import { along, drawCoach } from './rail.ts'
+import { drawCoach, track } from './rail.ts'
 import * as styles from './river.module.css'
 
 // The two views approach the glasshouse from different sides. Start
 // behind the utility block, then disappear behind the dome or crane.
-const morning = 'M492 296C514 322 307 330 348 359S274 439 67 466'
-const evening = 'M349 414C461 448 524 459 253 523'
+const morning = track(492, 296, [[514, 322, 307, 330, 348, 359], [389, 388, 274, 439, 67, 466]],
+  y => 6.5 + (y - 296) * .098)
+const evening = track(349, 414, [[461, 448, 524, 459, 253, 523]], y => 9 + (y - 414) * .098)
 
 export function RiverRail({ dusk, empty }: { dusk: boolean; empty: string }) {
   const id = useId()
@@ -18,7 +19,7 @@ export function RiverRail({ dusk, empty }: { dusk: boolean; empty: string }) {
     const ctx = canvas.current!.getContext('2d')
     const rail = line.current!, clock = rail.getAnimations()[0]
     if (!ctx || !clock) return
-    const { point, distance } = along(rail, y => dusk ? 9 + (y - 414) * .098 : 6.5 + (y - 296) * .098)
+    const { point, distance } = (dusk ? evening : morning).samples()
     ctx.setTransform(2, 0, 0, 2, -160, -520)
     let frame = 0, last = -100
     const tick = (ms: number) => {
@@ -63,7 +64,7 @@ export function RiverRail({ dusk, empty }: { dusk: boolean; empty: string }) {
         d={dusk ? 'M274 520Q514 458 416 437' : 'M239 431Q409 377 354 360'} />
     </g>
     <g clipPath={'url(#' + id + 'span)'}>
-      <path ref={line} className={styles.trackLight} d={dusk ? evening : morning}
+      <path ref={line} className={styles.trackLight} d={dusk ? evening.d : morning.d}
         pathLength="100" fill="none" stroke={dusk ? '#ffd2aa' : '#fff2bf'} strokeWidth="1.5" />
       <foreignObject x="80" y="260" width="440" height="280">
         <canvas ref={canvas} width="880" height="560" className={styles.train} />

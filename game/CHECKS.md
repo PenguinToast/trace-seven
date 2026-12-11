@@ -31,6 +31,30 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Menu navigation · December 10, 2026
+
+Compared the built game with `bd2c0de0` on localhost in Chromium at 4× CPU slowdown. Each row gives the median of five real taps or clicks, from pointer down through the next animation frame and a timer. This estimates when the browser could paint the destination. It excludes later work and server replies.
+
+| Navigation | Before | After |
+| --- | ---: | ---: |
+| First Deck workshop visit, 390×844 | 366 ms | 87 ms |
+| Repeat visit, 390×844 | 81 ms | 49 ms |
+| First Deck workshop visit, 1440×900 | 292 ms | 169 ms |
+| Repeat visit, 1440×900 | 112 ms | 82 ms |
+| First Heist plan, 390×844, muted with tips off | 249 ms | 142 ms |
+
+The workshop runs used normal artwork and sound settings with silent output. Each round opened a fresh browser for the phone, then a fresh desktop session in that browser. Starting the audio device could still block the next input after the first Home navigation. On the phone its median startup time was 208 ms. The workshop builds the hidden catalog on demand, starts with 24 cards and sorts translated titles without translating every card's rules. Loading the credit symbol early reduced first Heist layout time from 101 to 13 ms.
+
+The welcome and river trains now sample their fixed curves once. In three fresh Chromium pages at 4× slowdown, median setup on Welcome fell from 245 to 4.8 ms. Dawn and dusk fell from 84 and 22 ms to about 1 ms each. At 1,000 positions along each route the largest change from the old sampler was 1.18 source image pixels.
+
+To repeat the menu measurements, build the game and use the Playwright paths above. From `game/` run `./with-bun ./postgres run node --experimental-strip-types bench/navigation.mjs`. The [benchmark](bench/navigation.mjs) reports the frame estimate, Chromium's rounded click-to-paint time when available, and the longest task of at least 50 ms starting after that frame and before the next input. It includes all five Home modes.
+
+On the final build, 105 clicks per size included selecting modes, opening screens and returning Home. Median click-to-paint time was 48 ms on the phone and 64 ms on desktop. The 95th percentiles were 136 and 176 ms. One phone Heist tap took 520 ms while other checks were running. The other four took 112–144 ms. Campaign had the slowest desktop median at 208 ms. In two unthrottled rounds, phone Heist took 40–48 ms and desktop Campaign took 184–192 ms. These are local samples with animated artwork.
+
+- **Navigation** passed all 68 emulated layouts above. Checked guest and signed-in menus, fresh private links, Learn, Skirmish launch and resume, puzzle return focus, Campaign, Heist, lobby, Back, Forward and reload. Opened the workshop catalog by touch, keyboard and widening the viewport. Checked more cards, editing a new deck, testing it in Skirmish, hover previews, focus and a search across pane switches, rotation and language changes. Distributed the 12 translations across layouts.
+- **History** passed all 68 with a filtered second page. Checked leaving during table restoration, scroll, immediate replay navigation, changing filters during refresh and disabled sharing and export until the reply. With a 300 ms request delay, median time from browser Back to rows in an animation frame fell from 317 to 7 ms at 382×580, 568×320 and 1440×900 in both engines. After clearing the busy state on a failed or offline refresh, repeated retry, reconnect and session changes across all 68. No rows from the prior account appeared.
+- **Motion and audio** passed all 68. Checked the welcome train and both river scenes on entry, pause, resume and reduced motion. At 320×568 Chromium marked the unused credit font unloaded after changing motion preferences. The retry confirmed it was available when prices appeared with no second download. Audio unlocked on the first Home gesture with output silenced. Physical devices, audible playback and live network latency were untested.
+
 ## Optional puzzle hints and explanations · December 10, 2026
 
 The [Corp author](tests/audit/corpPuzzleBuilder.mjs) and [guest](tests/audit/puzzlePages.mjs) walkthroughs passed all 68 emulated layouts above. Cleared both hints and the explanation, recorded a win and published a private link directly from the result. Played two private puzzles as a guest. One had only the second hint and the other had starting intel but no hints. Checked rotation, hint numbering, the absence of empty notes, and playback before and after solving. With all notes empty, opened the goal during a Runner encounter and returned to the breaker controls. Fixed a stray goal prefix on the return button on short screens and repeated the encounter check at all 68 layouts.

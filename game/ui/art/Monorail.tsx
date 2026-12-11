@@ -1,27 +1,28 @@
 import { useContext, useId, useLayoutEffect, useRef } from 'react'
 import { ScenePlaying } from './SceneFrame.tsx'
-import { along, drawCoach } from './rail.ts'
+import { drawCoach, track } from './rail.ts'
 import { behind } from './sources.ts'
 import { patch } from './atmosphere.tsx'
 import * as styles from './monorail.module.css'
 
 // Trace the deck to both tangents of the nearest hairpin. The couplings
 // overhang the outside edge slightly so the rigid cars span the curve.
-const far = 'M707 514C554 519 433 537 645 549S775 581 650 601'
-const near = 'C562 614 490 623 490 642C490 662 576 685 679 711C751 729 823 748 852 752Q935 772 997 831'
+const route = track(707, 514, [
+  [554, 519, 433, 537, 645, 549], [857, 561, 775, 581, 650, 601],
+  [562, 614, 490, 623, 490, 642], [490, 662, 576, 685, 679, 711],
+  [751, 729, 823, 748, 852, 752], [907.333, 765.333, 955.667, 791.667, 997, 831],
+], y => 5.4 + (y - 514) * .106)
 
 export function Monorail() {
   const id = useId(), playing = useContext(ScenePlaying)
-  const rail = useRef<SVGPathElement>(null)
   const vehicles = useRef<HTMLCanvasElement>(null)
   const elapsed = useRef(0)
   useLayoutEffect(() => {
     if (!playing) return
     const canvas = vehicles.current!, ctx = canvas.getContext('2d')
     if (!ctx) return
-    const track = rail.current!, length = track.getTotalLength()
-    const path = new Path2D(far + near)
-    const { point, distance } = along(track, y => 5.4 + (y - 514) * .106)
+    const path = new Path2D(route.d)
+    const { point, distance, length } = route.samples()
     ctx.setTransform(2, 0, 0, 2, -920, -970)
     const start = performance.now() - elapsed.current
     let frame = 0, last = -100
@@ -69,7 +70,6 @@ export function Monorail() {
     </defs>
     <image href={behind.viaduct} x="442" y="540" width="400" height="222" mask={'url(#' + id + 'empty)'} />
     <g clipPath={'url(#' + id + 'front)'}>
-      <path ref={rail} d={far + near} fill="none" />
       <foreignObject x="460" y="485" width="480" height="324">
         <canvas ref={vehicles} width="960" height="648" />
       </foreignObject>

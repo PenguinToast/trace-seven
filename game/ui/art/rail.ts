@@ -1,28 +1,46 @@
 type Point = { x: number; y: number; h: number }
+type Cubic = [x1: number, y1: number, x2: number, y2: number, x3: number, y3: number]
 
-export function along(path: SVGPathElement, height: (y: number) => number) {
-  const rail: Point[] = []
-  const length = path.getTotalLength()
+// Use the same control points for the painted line and the train. Sampling
+// SVG arc length required a browser geometry query per pixel each time
+// the scene resumed. Build each fixed route once, on first playback.
+export function track(x: number, y: number, curves: Cubic[], height: (y: number) => number) {
+  let samples: ReturnType<typeof along> | undefined
+  return {
+    d: `M${x} ${y}` + curves.map(c => 'C' + c.join(' ')).join(''),
+    samples: () => samples ??= along(x, y, curves, height),
+  }
+}
+
+function along(x0: number, y0: number, curves: Cubic[], height: (y: number) => number) {
+  const rail: Point[] = [{ x: x0, y: y0, h: height(y0) }]
   // Integrate distance in car heights. The far bends are foreshortened,
   // especially where the train is moving straight towards the viewer.
-  let last = path.getPointAtLength(0), distance = 0
-  for (let i = 0; i <= length; i++) {
-    const p = path.getPointAtLength(i), { x, y } = p
-    const h = height(y)
-    const step = Math.hypot(x - last.x, 2.8 * (y - last.y)) / h
-    while (rail.length / 20 <= distance + step) {
-      const f = step ? (rail.length / 20 - distance) / step : 0
-      rail.push({ x: last.x + (x - last.x) * f, y: last.y + (y - last.y) * f, h })
+  let last = rail[0], distance = 0, length = 0
+  for (const [x1, y1, x2, y2, x3, y3] of curves) {
+    for (let i = 1; i <= 128; i++) {
+      const t = i / 128, u = 1 - t
+      const x = u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3
+      const y = u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3
+      const dx = x - last.x, dy = y - last.y
+      length += Math.hypot(dx, dy)
+      const step = Math.hypot(dx, 2.8 * dy) / height(last.y + dy / 2)
+      while (rail.length / 20 <= distance + step) {
+        const f = (rail.length / 20 - distance) / step
+        rail.push({ x: last.x + dx * f, y: last.y + dy * f, h: height(last.y + dy * f) })
+      }
+      distance += step
+      last = { x, y, h: height(y) }
     }
-    distance += step
-    last = p
+    x0 = x3
+    y0 = y3
   }
   const point = (s: number) => {
     const at = Math.max(0, Math.min(rail.length - 2, s * 20))
     const i = Math.floor(at), a = rail[i], b = rail[i + 1], f = at - i
     return { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f, h: a.h + (b.h - a.h) * f }
   }
-  return { point, distance }
+  return { point, distance, length }
 }
 
 // Model each rigid carriage between two couplings. On the hairpin the

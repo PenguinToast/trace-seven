@@ -1,7 +1,7 @@
 import { useLanguage } from './i18n/language.tsx'
 import { ChoiceGroup } from './ChoiceGroup.tsx'
 import { Select } from './Select.tsx'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { cards, formats, type Card } from '../catalog.ts'
 import { Glyph } from './icons.tsx'
 import { useStored } from './storage.ts'
@@ -10,10 +10,10 @@ import { useTitleOrder, CardRow, restriction, useInspectCards, type CardActions,
 import { emptyFilters, filterChips, FilterDialog, fits, SearchHelp, type Filters } from './workshop/filters.tsx'
 import { searchCards, searchTitles, suggestTitle } from './workshop/search.ts'
 
-const batch = 48
+const batch = 24
 
-export function DeckCatalog({ actions, openCard, counts, input, focus }: {
-  actions: CardActions; counts: Record<string, number>; input: RefObject<HTMLInputElement | null>; focus: () => void
+export function DeckCatalog({ actions, openCard, counts, input }: {
+  actions: CardActions; counts: Record<string, number>; input: RefObject<HTMLInputElement | null>
   openCard: (selection: CardSelection) => void
 }) {
   const { deck } = actions
@@ -94,19 +94,6 @@ export function DeckCatalog({ actions, openCard, counts, input, focus }: {
     const list = scroll.current!
     if (anchor.current) list.scrollTop += anchor.current.getBoundingClientRect().top - list.getBoundingClientRect().top
   }, [gallery])
-
-  useEffect(() => {
-    function shortcut(e: KeyboardEvent) {
-      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented ||
-          document.querySelector('dialog[open]') ||
-          (e.target instanceof Element && e.target.closest('input,select,textarea,[contenteditable]'))) return
-      e.preventDefault()
-      focus()
-      requestAnimationFrame(() => { input.current?.focus(); input.current?.select() })
-    }
-    document.addEventListener('keydown', shortcut)
-    return () => document.removeEventListener('keydown', shortcut)
-  }, [input, focus])
 
   function reset(q = '') {
     change(emptyFilters)
