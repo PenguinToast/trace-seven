@@ -67,7 +67,7 @@ function IdentityAbility({ controls, player }: { controls: BoardControls; player
       {ability.used ? <Glyph name="check" /> : review ? <Glyph name="launch" /> :
         (ability.clickCost > 0 || !!ability.creditCost) && (
           <span className="identityCost">
-            {ability.clickCost > 0 && <>{ability.clickCost > 1 && ability.clickCost}<Glyph name="diamond" /></>}
+            {ability.clickCost > 0 && <>{ability.clickCost > 1 && ability.clickCost}<Glyph name="click" /></>}
             {!!ability.creditCost && <span>{ability.creditCost}₡</span>}
           </span>
         )}

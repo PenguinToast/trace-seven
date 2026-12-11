@@ -1,4 +1,3 @@
-.clickSlot { display: inline-flex; position: relative; }
 .clickRipple, .clickRipple > i {
   position: absolute;
   pointer-events: none;
@@ -9,9 +8,10 @@
   place-items: center;
 }
 .clickRipple > i {
-  width: 57%;
-  height: 57%;
-  rotate: 45deg;
+  width: 92%;
+  height: 67%;
+  rotate: -45deg;
+  border-radius: 50%;
   background: #f4ffff;
   box-shadow: 0 0 5px var(--c), 0 0 10px var(--c);
   opacity: 0;
@@ -19,12 +19,19 @@
 .clickRipple > i > span {
   display: block;
   height: 100%;
+  border-radius: inherit;
   background: var(--c);
 }
 .clickRipple > i + i {
   background: transparent;
   border: 1px solid #f3ffff;
   box-shadow: 0 0 4px var(--c), inset 0 0 3px var(--c);
+}
+.effectTrail.clickTransfer > i {
+  height: 7px;
+  top: -3.5px;
+  rotate: -45deg;
+  border-radius: 50%;
 }
 .clickTransfer > span {
   display: flex;
@@ -46,12 +53,5 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.clickTransfer > span::after {
-  content: '';
-  width: 8px;
-  height: 8px;
-  background: currentColor;
-  rotate: 45deg;
-  margin-right: 2px;
-}
+.clickTransfer > span > svg { width: 14px; height: 14px; margin-left: -3px; }
 .still .clickRipple { display: none; }

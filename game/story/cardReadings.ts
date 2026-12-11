@@ -147,7 +147,7 @@ export const cardReadings = {
     },
     run: {
       label: 'Run', cue: '[click]: Run R&D', boxes: [[8.5, 70.5, 26, 4.5]], excerpt: 'zoom',
-      help: 'The clock before the colon costs 1 click (one diamond). “If successful” in that same paragraph refers only to the run you start by selecting Conduit.',
+      help: 'The clock before the colon costs 1 click. “If successful” in that same paragraph refers only to the run you start by selecting Conduit.',
     },
     extra: {
       label: 'Extra cards', cue: '“Access X additional cards”', boxes: [[8, 70.5, 84, 11.5]],

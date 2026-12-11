@@ -51,7 +51,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
         label = t('Needs') + ' 2₡'
         description += ' · ' + t('Remove a tag') + ' · ' + t('Needs') + ' ' + text('2₡')
       } else if (kind === 'purge' && own.clicks < 3) {
-        label = <>{t('Needs')} 3<Icon name="diamond" /></>
+        label = <>{t('Needs')} 3<Icon name="click" /></>
         description += ' · ' + t('Purge') + ' · ' + t('Needs') + ' ' + quantity(3, 'click')
       }
     }
@@ -90,7 +90,7 @@ export function BasicActions({ board, keyboard, offers, labels }: Props) {
           ? cell('remove-tag', third, <><Icon name="tags" />{count}</>, t('Tags') + ' · ' + count,
             t('−1 tag') + ' · ' + (third?.creditCost ?? 2) + '₡')
           : cell('purge', third, <><StatGlyph kind="virus" />{count}</>, t('Virus counters') + ' · ' + count,
-            <>{t('Purge')} · {third?.clickCost ?? 3}<Icon name="diamond" /></>))}
+            <>{t('Purge')} · {third?.clickCost ?? 3}<Icon name="click" /></>))}
       </div>
     </div>
   )

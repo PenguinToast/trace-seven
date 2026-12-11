@@ -24,6 +24,7 @@ function receipts(layer: HTMLElement, row: HTMLElement, steps: ClickChange[], cu
       badge.append(name)
     }
     badge.append((amount > 0 ? '+' : '−') + Math.abs(amount))
+    badge.append(row.querySelector('.clickIcon svg')!.cloneNode(true))
     layer.append(badge)
     return badge
   })
@@ -50,12 +51,22 @@ function receipts(layer: HTMLElement, row: HTMLElement, steps: ClickChange[], cu
   })
 }
 
-// The real diamonds and accessible count update with the command.
-// Light only the slots that changed. No board measurements for ordinary clicks.
-function ripple(slot: HTMLElement, gain: boolean, delay: number, overflow: number, moves: Animation[]) {
+// The seat and dock can fit different numbers of clocks. A numeric
+// counter sends and receives every click at its single clock.
+function clocks(row: HTMLElement) {
+  const number = row.querySelector<HTMLElement>('.clickNumber')!
+  return getComputedStyle(number).display === 'none'
+    ? [...row.querySelectorAll<HTMLElement>('.clickSlot')]
+    : [number.querySelector<HTMLElement>('.clickIcon')!]
+}
+
+// The real tracker and accessible count update with the command.
+function ripple(slot: HTMLElement, gain: boolean, delay: number, moves: Animation[]) {
   const light = document.createElement('span')
   light.className = 'clickRipple'
-  if (overflow) light.style.translate = overflow * 100 + '%'
+  // Several clicks may land on the same clock. Don't let a later flash
+  // cover the earlier ones while it waits for its turn.
+  const fill = slot.querySelector('.clickRipple') ? 'none' : 'backwards'
   const core = document.createElement('i'), ring = document.createElement('i')
   light.append(core, ring)
   slot.append(light)
@@ -70,14 +81,14 @@ function ripple(slot: HTMLElement, gain: boolean, delay: number, overflow: numbe
   ] : [
     { opacity: 1, scale: 1 }, { opacity: 1, scale: 1.25, offset: .18 },
     { opacity: 0, scale: .16, offset: .72 }, { opacity: 0 },
-  ], { ...timing, fill: 'backwards' }))
+  ], { ...timing, fill }))
   moves.push(ring.animate([
     { opacity: 0, scale: gain ? 2.45 : .88 }, { opacity: 1, offset: .23 },
     { opacity: 0, scale: gain ? 1 : 2.42 },
   ], timing))
   if (gain) moves.push(slot.firstElementChild!.animate([
     { opacity: .34 }, { opacity: 1, offset: .42 }, {},
-  ], { ...timing, fill: 'backwards' }))
+  ], { ...timing, fill }))
   return light
 }
 
@@ -90,12 +101,12 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
   const row = table?.querySelector<HTMLElement>('.pilot.' + side + ' .clickPips')
   if (!table || !row || table.hasAttribute('data-seek') || row.checkVisibility?.({ visibilityProperty: true }) === false) return
   const start = () => {
-    const slots = [...row.querySelectorAll<HTMLElement>('.clickSlot')]
+    const slots = clocks(row)
     if (!slots.length) return
     // Only the persistent seat receives card transfers and receipts.
     // Mirror its timing on the turn header while that counter is present.
     const mirror = table.querySelector<HTMLElement>('.clickCount[data-click-side=' + side + '] .clickPips')
-    const copies = mirror?.querySelectorAll<HTMLElement>('.clickSlot')
+    const copies = mirror && clocks(mirror)
     const moves: Animation[] = []
     const nodes: Element[] = []
     const anchors: Element[] = [row]
@@ -113,8 +124,6 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
       table.append(layer)
     }
     const labels = layer ? receipts(layer, row, steps, cues) : []
-    const usual = side === 'corp' ? 3 : 4
-    const shift = Math.max(usual, to) - Math.max(usual, from)
     for (const [i, { amount, before }] of steps.entries()) {
       const gain = amount > 0
       const count = Math.abs(amount)
@@ -132,24 +141,18 @@ export function showClicks(side: Side, { from, to, effects }: ClickMotion) {
         const position = Math.min(index, slots.length - 1)
         const slot = slots[position]
         if (!slot) continue
-        const overflow = Math.max(0, index - slots.length + 1)
         const time = delay + n * interval
         if (layer && card) {
           const box = boxes[position]
-          const pip = { x: midX(box) + (overflow + (gain ? 0 : shift)) * box.width, y: midY(box) }
+          const pip = { x: midX(box), y: midY(box) }
           transfer(layer, moves, gain ? card : pip, gain ? pip : card, time)
         }
         const at = time + (card && gain ? flight - 28 : 0)
-        nodes.push(ripple(slot, gain, at, overflow, moves))
-        const copy = copies?.[position]
-        if (copy) nodes.push(ripple(copy, gain, at, overflow, moves))
+        nodes.push(ripple(slot, gain, at, moves))
+        const copy = copies?.[Math.min(index, copies.length - 1)]
+        if (copy) nodes.push(ripple(copy, gain, at, moves))
       }
       delay += count * interval + (card ? flight : 0)
-    }
-    if (shift) {
-      for (const pips of mirror ? [row, mirror] : [row])
-        moves.push(pips.animate([{ translate: shift * .84 + 'em' }, { translate: '0' }],
-          { duration: duration(188), easing: 'ease-out' }))
     }
     if (!moves.length) {
       layer?.remove()
