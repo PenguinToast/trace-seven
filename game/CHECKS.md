@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Heist plans and contact bonuses · December 10, 2026
+
+Reproduced the lost Runner, Security, invitation, deck and opening hand on the previous build. Replayed the same choices on the built game at 1440 × 900 and 390 × 844. Checked Back, Forward, reload, separate accounts in the same browser, a new deal, loss of a loan and resumption of a live raid. The [planning tests](tests/heist/planning.test.ts) cover loadout legality, invitation and lender changes, and locked choices.
+
+Planning, between-raid loot and Headquarters equipment each passed the 68 layouts above. Checked the six editable slots, opening support, map selections, independent lenders, cancelling and applying replacements, and returning with one or both equipment slots filled. Repeated three cases with the selected contact and lender IDs after a translated label changed while the page was loading.
+
+The same layouts passed the Safehouse spotlights, invitation picker, district and raid details, card inspection and bonus progress. Checked recruitment, earned loans, outposts, Vera’s project, Escape, skip, replay, focus, rotation and callout placement. A WebKit window timed out connecting during a rebuild. The complete spotlight walkthrough passed again on the final build.
+
+English and all 12 translations were distributed across the layouts. Also checked all 13 languages at 320 × 568 in both engines and at 667 × 320 with safe-area insets in Chromium. Fixed truncated invitation labels and overlapping district pins on shallow maps. Physical devices, screen readers and independent translation review remain untested. All 2,768 game tests, the build, language and schema checks and release-note validation passed.
+
 ## One decline per group of interchangeable copies · December 10, 2026
 
 Backstitching, Heliamphora, Divested Trust and Malandragem passed the 68 layouts above. Checked the controls in English and all 12 translations, including short landscape, both mixed-input profiles and every Duo layout. Checked keyboard and touch, inspection, a mixed order, the two distinct bypass costs at Threat 4, and fresh choices at the next discard and steal. Retried cases where the board, viewport or language had not finished loading. Physical devices and screen readers remain untested.

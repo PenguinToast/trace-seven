@@ -135,7 +135,7 @@ export function CardLink({ id, note, state, thumbnail }: { id: string; note?: st
   const art = useCardArt()(card.art)
   return <>
     <button className={thumbnail ? 'heistLink cityReward' : 'heistLink'} data-preview={art} aria-label={t('Inspect') + ' ' + card.title}
-      aria-description={state && t(gearStates[state].label)} aria-haspopup="dialog" onClick={() => show(true)}>
+      aria-description={state ? t(gearStates[state].label) : note} aria-haspopup="dialog" onClick={() => show(true)}>
       {thumbnail && <i aria-hidden="true" style={{ backgroundImage: 'url(' + art + ')' }} />}
       {note && <span>{note}</span>}{card.type === 'identity' ? identityName(card.title) : kitTitle(card)}
       {state && <GearBadge state={state} />}

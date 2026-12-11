@@ -4,7 +4,9 @@ import { overdriveId, overdriveRewards, overdriveTargets } from '../heist/overdr
 import { systems } from '../heist/systems.ts'
 import { ArtReward } from './heistArt.tsx'
 import { winCondition } from '../outcomes.ts'
-import { useLayoutEffect, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useState } from 'react'
+import { AccountStorage, local, stored } from './storage.ts'
+import { plannedStarter, restoreHeistPlan, type HeistPlan, type RaidPlan } from './heistPlan.ts'
 import { cards } from '../catalog.ts'
 import { useCardArt } from './cards/artwork.ts'
 import { handoff } from './heistMotion.ts'
@@ -15,7 +17,7 @@ import { FinaleIntel, iceName } from './heistIntel.tsx'
 import { boardCommand } from './client.ts'
 import {
   bank, recruited, supplyFor, currentSignature, ended, featuredSignature, planHeist, raid, raidCount, trainingRaid, urgentAudit, heistEdition, jobNames, leadFor, leadsFor, maxSecurity, nextHeist, offers,
-  usesRoster, rules, signatures, souvenirs, totalKits, usesEquipment, type Collection, type Heist, type Job, type Prep, type RunnerKey, type Security,
+  usesRoster, rules, signatures, souvenirs, totalKits, usesEquipment, type Collection, type Heist, type Job, type RunnerKey,
 } from '../heist/model.ts'
 import { alternateFor, breakerSlot, choiceGains, equipmentFor, nextUnlock, rigFor, runnerFor, sideboardFor, spareBreakers, validGear, validSideboard } from '../heist/kits.ts'
 import { Debrief } from './heistDebrief.tsx'
@@ -30,7 +32,7 @@ import { factions as factionNames } from './deckPicker.tsx'
 import { DeckButton, OpeningSlot, LeadPicker, Sideboard } from './heistLoadout.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { CardLink, Kit, HeistCard, HeistDetails, goals, useHeistText, type GearState, type HeistText } from './heistCards.tsx'
-import { chooseLender, contactIds, network, type Contact } from '../heist/contacts.ts'
+import { chooseLender, contactIds, network } from '../heist/contacts.ts'
 import { raidServer } from './table/raidGoals.ts'
 import { responseFor, finaleBudget } from '../heist/response.ts'
 import { knownDefense, reinforced } from '../heist/reinforcement.ts'
@@ -96,6 +98,10 @@ export function AbandonHeist({ match, close, complete }: {
   </Modal>
 }
 
+function usePlanKey() {
+  return (useContext(AccountStorage) ?? 'guest') + '.heistPlan'
+}
+
 export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame }) {
   const { t, kitName } = useHeistText()
   const { nav, profile, conn } = frame
@@ -118,15 +124,19 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
   const caption = live ? t('Resume {name}', { name: t(currentMission(active).name) })
     : match ? heistNext(match, c, t) : t(c.attempts ? 'Plan a heist' : 'Plan first raid')
   const last = nav.games.find(m => m.heist?.attempt === c.attempts && !m.heistAbandoned && ended(m))
-  const featured = active?.runner ?? (c.attempts === 1 ? 'loup' : c.attempts === 2 ? 'shaper' : last?.heist?.runner ?? 'criminal')
-  const signature = active?.signature ?? featuredSignature(c)
+  const key = usePlanKey()
+  const [saved] = useState(() => stored<HeistPlan>(key, {}))
+  const planned = plannedStarter(c, saved)
+  const joined = c.attempts === 1 ? 'loup' : c.attempts === 2 ? 'shaper' : undefined
+  const featured = active?.runner ?? planned.runner ?? joined ?? last?.heist?.runner ?? 'criminal'
+  const signature = active?.signature ?? planned.signature
   return <main className="safehouse">
     <header className="hideout">
       <div>
         <small><Glyph name="heist" /> {t('Heist')} {two(attempted)} · {t(completed ? 'Debrief' : active ? 'In progress' : attempted < 3 ? 'Ready to plan' : districts[districtFor(attempted, c.citySeed)].name)}</small>
         <div className="heistHeading"><h1>{t('Safehouse')}</h1><HeistTips /></div>
         {!hasBrief && <p>{c.attempts <= 2
-          ? t('{name} joined your crew.', { name: runnerFor({ edition: heistEdition, runner: featured }).title }) + ' '
+          ? t('{name} joined your crew.', { name: runnerFor({ edition: heistEdition, runner: joined }).title }) + ' '
           : ''}{t('Starting signature')} · {kitName(signature)}</p>}
       </div>
       <div className="homeHeistActions">
@@ -139,7 +149,7 @@ export function HeistHome({ match, frame }: { match?: Brief; frame: SessionFrame
     </header>
     {hasBrief && !contactsOpen
       ? <SafehouseBrief match={match} next={next} c={c} />
-      : <City c={c} attempt={attempted} plan={active ? undefined : nav.planWith} />}
+      : <City c={c} signature={signature} attempt={attempted} plan={active ? undefined : nav.planWith} />}
     <footer className="safeTools">
       {hasBrief ? <button className="safeProgress" aria-pressed={contactsOpen} onClick={() => showContacts(!contactsOpen)}>
         <Glyph name={contactsOpen ? 'back' : 'camp'} />{t(contactsOpen ? 'Overview' : 'Contacts')}
@@ -486,31 +496,39 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const { profile, nav, conn } = frame
   const art = useCardArt()
   const c = profile.heist
-  const [signature, select] = useState(() => {
-    const requested = 'signature' in nav.route && nav.route.signature
-    return requested || featuredSignature(c)
+  const previous = match?.heist
+  const done = !!match && ended(match)
+  const resume = !!match && !match.winner
+  const key = usePlanKey()
+  const [start] = useState(() => match ? undefined :
+    restoreHeistPlan(c, stored<HeistPlan>(key, {}), nav.route.page === 'heist' ? nav.route : {}))
+  const [between] = useState(() => {
+    if (!match || !previous?.sites || done || resume) return
+    const saved = stored<RaidPlan>(key + '.next', {})
+    return saved.match === match.id ? saved : undefined
   })
+  const [review, setReview] = useState(start?.replaced)
+  const [signature, select] = useState(start?.signature ?? featuredSignature(c))
   const last = nav.games.find(m => m.heist?.attempt === c.attempts)?.heist
-  const [runnerPick, setRunner] = useState<RunnerKey | undefined>('runner' in nav.route ? nav.route.runner : undefined)
+  const [runnerPick, setRunner] = useState(start?.runner)
   // On reload the collection can arrive before the lobby's match list.
   const requestedRunner = runnerPick ?? last?.runner ?? 'criminal'
   const runner = availableRunners(c).includes(requestedRunner) ? requestedRunner : 'criminal'
   const starters = signaturesFor(c, runner)
-  const [sideboard, edit] = useState<string[]>()
-  const [security, level] = useState(maxSecurity(c))
-  const [path, trace] = useState<Prep[]>([])
-  const [destination, choose] = useState<Prep | undefined>(() => 'destination' in nav.route ? nav.route.destination : undefined)
-  const [selectedContact, invite] = useState<Contact | undefined>(() => 'invitation' in nav.route ? nav.route.invitation : undefined)
-  const [sponsor, setSponsor] = useState<Contact | undefined>(() => 'sponsor' in nav.route ? nav.route.sponsor : undefined)
+  const [sideboard, edit] = useState(start?.sideboard ?? between?.sideboard)
+  const [security, level] = useState(start?.security)
+  const [path, trace] = useState(start?.path ?? (Array.isArray(between?.path) ? between.path : []))
+  const [destination, choose] = useState(start?.destination ?? between?.destination)
+  const [selectedContact, invite] = useState(start?.invitation)
+  const [sponsor, setSponsor] = useState(start?.sponsor)
   const contact = selectedContact && recruited(c, selectedContact) ? selectedContact : undefined
   const lender = chooseLender(c, contact, sponsor)
   const [loan, borrow] = useState<string>()
-  const [reward, pick] = useState<string>()
+  const [reward, pick] = useState(between?.reward)
   const [focus, refit] = useState<string>()
-  const [lead, setLead] = useState<string>()
+  const [lead, setLead] = useState(between?.lead)
   const [book, showBook] = useState(false)
   const [abandoning, askAbandon] = useState(false)
-  const [gear, equip] = useState<string[]>([])
   const [selectingKit, pickKit] = useState(false)
   const [starter, previewStarter] = useState<{ signature: string; runner: RunnerKey }>()
   const [pending, replace] = useState<string>()
@@ -519,9 +537,6 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const [scouting, showIntel] = useState(false)
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [preparing])
 
-  const previous = match?.heist
-  const done = !!match && ended(match)
-  const resume = !!match && !match.winner
   const options = !previous ? [] : done ? souvenirs(c, previous) :
     match.winner === 'runner' ? offers(previous) : []
   const draft = previous && !done && options.length === 2 && raid(previous)?.trial
@@ -529,10 +544,16 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
   const picked = reward && options.includes(reward) ? reward : draft ? options[0] : previous?.bonus && !done ? options.at(-1) :
     options.find(id => !c.unlocked.includes(unlockFor(id))) ?? options[0]
 
+  const tier = maxSecurity(c)
   const next = !previous ? { ...planHeist(starters.includes(signature) ? signature : featuredSignature(c),
-    Math.min(security, maxSecurity(c)) as Security, c, destination, contact), ...supplyFor(c), ...(lender && { lender }), runner, corp: undefined }
+    security && security <= tier ? security : tier, c, destination, contact), ...supplyFor(c), ...(lender && { lender }), runner, corp: undefined }
     : done || resume ? previous : nextHeist(previous, picked, focus, destination)
   const finale = !done && !resume && usesEquipment(next) && next.job === 'hq'
+  const [gear, equip] = useState(() => {
+    const saved = between?.gear
+    return finale && Array.isArray(saved) && (saved.length === 1 && equipmentFor(next).includes(saved[0]) ||
+      validGear(saved, next)) ? saved : []
+  })
   const fitting = finale && (!!next.sites || preparing || !picked)
   const editable = usesRoster(next) && !done && !resume
   const usable = editable && validSideboard(sideboard, next)
@@ -542,6 +563,23 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
     ...(canLead && lead && leadsFor(next).includes(lead) && { lead }),
     ...(!pinnedOpening(next) && editable && next.job === 'relay' && loan && runnerFor(next).breakers.includes(loan) && { gear: [loan] }),
   }
+  // A played raid owns its loadout. Keep pending edits for its successor
+  // separate so earned loot and finale gear never enter a fresh attempt.
+  useEffect(() => {
+    if (match || review) return
+    const plan: HeistPlan = {
+      attempt: c.attempts + 1, citySeed: c.citySeed, runner: runnerPick ?? (sideboard ? runner : undefined),
+      signature: starters.length > 1 || sideboard ? h.signature : undefined, security: tier > 1 ? security : undefined,
+      sideboard, invitation: contact, sponsor, lender, destination, path,
+    }
+    local.set(key, JSON.stringify(plan))
+  }, [key, match, review, c.attempts, c.citySeed, runnerPick, runner, starters.length, h.signature, security, tier,
+    sideboard, contact, sponsor, lender, destination, path])
+  useEffect(() => {
+    if (!match || !editable || !previous?.sites) return
+    const plan: RaidPlan = { match: match.id, destination, path, sideboard, lead, reward, gear }
+    local.set(key + '.next', JSON.stringify(plan))
+  }, [key, match?.id, editable, destination, path, sideboard, lead, reward, gear])
   const isTool = (id: string) => !breakerSlot(h, id)
   const gains = editable && previous ? choiceGains(previous, h) : []
   const canRefit = !!previous && !done && !resume && h.edition === 2 && h.loot.length > 0
@@ -649,7 +687,7 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
         {!h.sites ? <Route h={choosing && previous ? previous : h} /> :
           <HeistPath h={h} winner={done ? match?.winner : undefined} />}
         {draft ? <LootDraft key={match!.id} before={previous!} options={options} picked={picked!} choose={chooseLoot}
-          owned={c.unlocked.includes(options[0])} /> :
+          chosen={reward === picked} owned={c.unlocked.includes(options[0])} /> :
           previous && h.sites && <span className="raidByline">{runnerFor(h).title} · {kitName(h.signature)}</span>}
         {match && !done && <button className="bare heistAbandon" aria-haspopup="dialog"
           disabled={!conn.online} onClick={() => askAbandon(true)}>{t('Abandon heist')}</button>}
@@ -759,6 +797,20 @@ export function HeistScreen({ match, frame }: { match?: Brief; frame: SessionFra
             note={signatures.includes(id) ? undefined : t(factionNames[factionOf(runner)]) + ' ' + t('mastery')}
             select={() => changeStarter(id)} />)}</div>
       </Modal>)}
+    {review && <Modal label={t('Deck changes')} close={() => nav.go('safehouse')}>
+      <section className="starterPreview">
+        <h2>{t('Deck changes')}</h2>
+        {start?.lostLender && <strong>{t('Lender')} · {network[start.lostLender].person} → {lender ? network[lender].person : t('No loan')}</strong>}
+        {!sideboard && <strong>{runnerFor(h).title} · {kitName(h.signature)}</strong>}
+        {sideboardFor(h).map((id, i) => review[i] !== id && <p key={i}>
+          {i === 0 && t('In hand') + ' · '}<del>{kitName(review[i])}</del> → {kitName(id)}
+        </p>)}
+        <div>
+          <button onClick={() => nav.go('safehouse')}>{t('Cancel')}</button>
+          <button className="primary" onClick={() => setReview(undefined)}>{t('Apply')}</button>
+        </div>
+      </section>
+    </Modal>}
     {proposed && <Modal label={t('Deck changes')} close={() => previewStarter(undefined)}>
       <section className="starterPreview">
         <h2>{t('Deck changes')}</h2>

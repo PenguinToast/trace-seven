@@ -3,10 +3,10 @@ import { raidServer } from './table/raidGoals.ts'
 import type { Translate } from './i18n/messages.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { Select } from './Select.tsx'
-import { useState } from 'react'
-import { changeLender } from '../heist/kits.ts'
+import { useState, type ReactNode } from 'react'
+import { changeLender, runnerKitFor } from '../heist/kits.ts'
 import { Modal } from './shared.tsx'
-import { network, contactIds, chooseLender, lenders, outpost, theftTarget, type Contact } from '../heist/contacts.ts'
+import { network, contactIds, beacon, chooseLender, lenders, outpost, type Contact } from '../heist/contacts.ts'
 import { contacts, jobNames, recruited, raid, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
 import { responseFor } from '../heist/response.ts'
@@ -24,10 +24,15 @@ export function currentMission(h: Heist) {
   return { site, name: site ? missionName(site) : jobNames[h.job], goal: site ? missionGoal(site) : goals[h.job] }
 }
 
-export const bonusText = (site: Site, t: Translate) => site.audit ? t('Steal the project before finishing the central breaches.')
+export const contractSite = (id: Contact) => id === 'journalist' ? 'Audit trail' : jobNames[network[id].job]
+export const contractTask = (id: Contact, t: Translate) => id === 'journalist'
+  ? t('Steal the project before you finish breaching HQ and R&D.')
+  : t('Trash the upgrade in {server} before finishing the job.', { server: raidServer(network[id].target, t) })
+
+export const bonusText = (site: Site, t: Translate) => site.contract ? contractTask(site.contract, t)
+  : site.audit ? t('Steal the project before finishing the central breaches.')
   : site.job === 'vault' || site.job === 'sluice' ? t('Steal the agenda in Server 1. That breach counts toward the job.')
-  : theftTarget(site.contract) === 'remote1' ? t('Steal the agenda in Server 1 before finishing the job.')
-  : t('Trash the upgrade in {server} before finishing the job.', { server: raidServer(theftTarget(site.contract), t) })
+  : t('Steal the agenda in Server 1 before finishing the job.')
 
 export const payloadText = (payload: Heist['payload'], t: Translate) => payload === 'sell'
   ? t('Sold · +{n}₡ at Headquarters', { n: auditCredits }) : payload === 'publish'
@@ -67,6 +72,36 @@ export const invitationHelp = 'Invite one contact to change the bonus at their s
 export const loanHelp = 'Open Deck to swap a card for the loan. You can borrow from one contact per heist.'
 export const outpostHelp = 'Earn the bonus with two different Runners to borrow without an invitation.'
 
+// The same bonus earns a prize for this heist and builds a permanent
+// relationship. The prize itself depends on the route and is shown there.
+export function ContactBonus({ c, id, facility, inDeck, prize }: {
+  c: Collection; id: Contact; facility?: string; inDeck?: boolean; prize?: ReactNode
+}) {
+  const { t } = useLanguage()
+  const spec = network[id]
+  const crew = c.crews?.[id] ?? []
+  const earned = c.favors?.[id] !== undefined
+  const open = outpost(c, id)
+  const full = beacon(c, id)
+  const progress = full ? t('Full crew') : (open ? t('Beacon') : t('Outpost')) + ' · ' + crew.length + (open ? '/3' : '/2')
+  const loan = t(!earned ? 'Earn the bonus to borrow on future invites' : open ? 'Loan · Any route' : 'Loan · By invitation')
+  return <div className="contactOffer contactBonus">
+    <div className="contactHeading">
+      <b>{prize ? spec.person : t(contractSite(id))} · {t('Bonus')}</b>
+      {earned && <Readout className="bare cityCrew" label={progress} localizedLabel
+        heading={facility && t(facility) + ' · ' + progress} help={<>
+          {crew.length > 0 && <>{crew.map(r => runnerKitFor(r).title).join(' · ')}<br /></>}
+          {t(open ? 'Outpost open. Borrow on any route.' : outpostHelp)} {open && t(full ? 'District beacon lit' : 'Earn the bonus with a third Runner to light the district beacon.')}
+        </>}>
+        {progress} <Glyph name="info" />
+      </Readout>}
+    </div>
+    <span>{contractTask(id, t)}</span>
+    {prize}
+    <CardLink thumbnail id={spec.card} note={loan + (inDeck ? ' · ' + t('In deck') : '')} />
+  </div>
+}
+
 type Invitation = { contact?: Contact; sponsor?: Contact }
 type InviteProps = Invitation & {
   c: Collection; h: Heist; set: (choice: Invitation, sideboard?: string[]) => void
@@ -77,7 +112,7 @@ export function Invite({ c, h, contact, sponsor, set }: InviteProps) {
   const [draft, pick] = useState<Invitation>()
   const available = contactIds.filter(id => recruited(c, id))
   if (!available.length || !c.attempts) return null
-  const site = (id: Contact) => t(id === 'journalist' ? 'Audit trail' : jobNames[network[id].job])
+  const site = (id: Contact) => t(contractSite(id))
   const loan = h.lender && network[h.lender].card
   const offered = draft?.contact
   const choices = lenders(c, offered)
@@ -103,12 +138,8 @@ export function Invite({ c, h, contact, sponsor, set }: InviteProps) {
           </Select>
         </label>
         <p>{t(invitationHelp)}</p>
-        {offered && <div className="contactOffer" aria-live="polite">
-          <b>{site(offered)} · {t('Bonus')}</b>
-          <span>{offered === 'journalist' ? t('Steal the project, then finish both breaches.') :
-            t('Trash the upgrade in {server} and finish the job.', { server: raidServer(network[offered].target, t) })}</span>
-          {!earned ? <CardLink thumbnail id={network[offered].card} note={t('Earn the bonus to borrow on future invites')} /> :
-            <span>{t(outpost(c, offered) ? 'Outpost open. Borrow on any route.' : outpostHelp)}</span>}
+        {offered && <div aria-live="polite">
+          <ContactBonus c={c} id={offered} inDeck={lender === offered && sideboard?.includes(network[offered].card)} />
         </div>}
         {choices.some(id => outpost(c, id)) && <label>{t('Lender')}
           <Select value={lender ?? ''} onChange={e => pick({ ...draft, sponsor: choices.find(id => id === e.target.value) })}>
@@ -116,7 +147,7 @@ export function Invite({ c, h, contact, sponsor, set }: InviteProps) {
             {choices.map(id => <option key={id} value={id}>{network[id].person} · {kitName(network[id].card)}</option>)}
           </Select>
         </label>}
-        {lender && <CardLink thumbnail id={network[lender].card}
+        {lender && lender !== offered && <CardLink thumbnail id={network[lender].card}
           note={t(sideboard?.includes(network[lender].card) ? 'In deck' : 'Loan available')} />}
         {lender && <p>{t(loanHelp)}</p>}
         {sideboard && sideboard !== h.sideboard && <div className="contactOffer" role="status">

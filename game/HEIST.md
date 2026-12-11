@@ -10,7 +10,7 @@ A short tip highlights a new choice when you reach it. Select the highlighted co
 
 The first Safehouse introduces Zahya and the three raids leading to Headquarters. **Plan first raid** opens the Warehouse. During a heist, **Overview** shows the current job, the route so far and what comes next. The main button resumes play, planning or debrief. **Contacts** opens the city map. Between heists, the map is the home screen.
 
-The **New Angeles** map belongs to your whole crew. The city alternates between dawn and dusk each heist. The light is cosmetic. Pick a district to see its contact, the next thing they need, and which job can supply it. On smaller screens, tapping a pin opens that district in a separate panel. Next opportunity gives the next heist where that site offers the signature. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. **Plan a heist** opens the default plan. **Preview route to** selects an entrance that can reach the marked site. You can still change course. Any route counts toward meeting a contact. During an active heist, the map shows your banked progress and the main button resumes your heist.
+The **New Angeles** map belongs to your whole crew. The city alternates between dawn and dusk each heist. The light is cosmetic. Pick a district to see its contact, the next thing they need, and which job can supply it. On smaller screens, tapping a pin opens that district in a separate panel. Next opportunity gives the next heist where that site offers the signature. The city brightens as your contacts join. A gold line means you can borrow from an outpost even on someone else's route. **Plan a heist** reopens your plan. **Preview route to** selects an entrance that can reach the marked site. You can still change course. Any route counts toward meeting a contact. During an active heist, the map shows your banked progress and the main button resumes your heist.
 
 **Runners** remembers which portrait you were looking at in each faction while the roster is open. Inspect the identity, personal card and mastery reward, even for a Runner you haven’t recruited. The bottom row shows what’s left to recruit them or lets you **Plan as** an available Runner. Browsing leaves your plan alone.
 
@@ -45,7 +45,7 @@ Hover over a card, hold it on a touch screen or open its details to see what hap
 
 Choose **Abandon heist** at the Safehouse or on the planning screen, including between raids or while choosing equipment. During a job, open **Match** on desktop or **Menu** on a phone. Confirm to return to the opening plan. Cancel or press Escape to keep playing.
 
-Abandoning discards the current loot, intel and loadout. Your Safehouse and attempt number stay the same. After your first heist you can change your Runner. Start again on the same route with a fresh deal and a different Corp. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
+Abandoning discards loot, intel and changes made between raids. You return to your starting loadout. Your Safehouse and attempt number stay the same. After your first heist you can change your Runner. Start again on the same route with a fresh deal and a different Corp. For example, abandoning heist 01 takes you back to the Warehouse. Finished raids stay in match history.
 
 To take a loss and keep an earned signature instead, use **Concede heist** during a job and finish the debrief.
 
@@ -120,6 +120,10 @@ Win or lose, the first debrief unlocks editing all six editable deck slots for y
 ## Plan a route
 
 Select any available site to compare its objective, loot and route. Select a later site to trace a possible path from your current choice. The map shows which exits stay connected, which system goes to the Corp and which goes offline. **Back to** returns to the current job. **Enter** commits only that raid.
+
+You can leave planning or reload the page. This browser remembers your choices separately for guests and each account. Your next heist starts with your chosen Runner, Security, signature, six editable cards and opening support where available. Your invitation, lender and path on the map stay with the current attempt. If you lose access to a loan, review the replacements in **Deck changes** before applying them.
+
+Between jobs, you can reopen the briefing with your loot pick, lead, support, applied deck edits and equipment choices intact. Resuming a raid uses the loadout you entered with.
 
 Each raid moves you one row closer to Headquarters, even if you lose. A flatline or concession ends the heist immediately. Your Safehouse shows the next district.
 
@@ -417,6 +421,8 @@ Loot comes from a shuffled set of the eight signatures. Every still-locked card 
 Keep both signatures from the same supplier at debrief to meet them. Either can come from any site. Publishing the Audit lets you meet Vera, the Journalist.
 
 On the next plan, open **Contact**. Choose **No invitation** to keep the usual jobs, or invite one contact and review the new bonus at their site. Vera brings the Audit trail to the map. **Apply** updates the plan. You still choose which sites to raid, and you can skip the contact’s job entirely.
+
+Find the contact’s name on the map and select that site, even if it’s a later stop. The bonus panel shows the same objective and loan as the Safehouse, alongside the reward for this heist. Tap either card to inspect it. Use **?** in the Safehouse to revisit a tip for the selected district. It changes as you meet the contact, earn the loan and open the outpost.
 
 | Contact | Contract bonus | Loan unlocked |
 |---|---|---|

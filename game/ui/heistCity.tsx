@@ -1,14 +1,12 @@
-import { raidServer } from './table/raidGoals.ts'
-import { runnerKitFor } from '../heist/kits.ts'
 import { useRef, useState } from 'react'
 import { Modal } from './shared.tsx'
 import { beacon, contactIds, network, outpost, type Contact } from '../heist/contacts.ts'
-import { contacts, dealSites, featuredSignature, jobNames, recruited, signatures,
+import { contacts, dealSites, recruited, signatures,
   type Collection, type Prep } from '../heist/model.ts'
 import { Readout } from './table/Readout.tsx'
 import { HeistTips } from './heistTips.tsx'
 import { CardLink, HeistDetails, useHeistText } from './heistCards.tsx'
-import { invitationHelp, loanHelp, missionName, outpostHelp } from './heistContracts.tsx'
+import { ContactBonus, contractSite, contractTask, invitationHelp, loanHelp, missionName, outpostHelp } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
 import { CityScene } from './art/CityScene.tsx'
 import './heistCity.css'
@@ -47,9 +45,8 @@ export function districtInfo(c: Collection, id: Contact) {
 }
 
 type Plan = (signature: string, invite?: Contact, job?: Prep, sponsor?: Contact) => void
-export function City({ c, attempt, plan }: { c: Collection; attempt: number; plan?: Plan }) {
-  const { t, phrase, kitName } = useHeistText()
-  const signature = featuredSignature(c)
+export function City({ c, attempt, signature, plan }: { c: Collection; attempt: number; signature: string; plan?: Plan }) {
+  const { t, kitName } = useHeistText()
   const sites = dealSites(c.attempts + 1, signature, 3, c.citySeed)
   const offer = (id: Contact) => sites.find(site => id === 'journalist' ? site.audit : districtInfo(c, id).missing.includes(site.loot))
   const ready = (id: Contact) => recruited(c, id) && !outpost(c, id)
@@ -59,8 +56,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
     contactIds.find(id => offer(id) && !recruited(c, id)) ??
     contactIds.find(id => outpost(c, id) && !beacon(c, id)) ?? contactIds[0])
   const spec = network[pick], place = districts[pick]
-  const { pair, missing, joined, loan, live, full, status } = districtInfo(c, pick)
-  const crew = c.crews?.[pick] ?? []
+  const { pair, missing, joined, loan, live, status } = districtInfo(c, pick)
   const site = offer(pick)
   const next = site?.job
   // The open route is public and stable. Show when the next lead is due,
@@ -68,14 +64,12 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
   const later = !joined && !site && (c.citySeed !== undefined || !c.attempts || pick === 'journalist') &&
     Array.from({ length: 12 }, (_, i) => c.attempts + 2 + i)
     .find(attempt => dealSites(attempt, signature, 3, c.citySeed).some(s => pick === 'journalist' ? s.audit : missing.includes(s.loot)))
-  const job = pick === 'journalist' ? 'Audit trail' : jobNames[spec.job]
-  const hit = pick === 'journalist' ? t('Steal the project, then finish both breaches.') :
-    t('Trash the upgrade in {server} and finish the job.', { server: raidServer(spec.target, t) })
-  const goal = live ? t(loanHelp) :
-    loan ? t(crew.length ? 'Earn the bonus with a different Runner to borrow on any route.' : outpostHelp) :
-    joined ? t(job) + ' · ' + hit : pick === 'journalist' ? t('Publish a stolen project on the Audit trail to meet Vera.') :
-      missing.length === 1 ? t('Keep {kit} at debrief to meet {name}.', { kit: kitName(missing[0]), name: place.person }) :
-      t('Keep both signatures to meet {name}. You can keep one per heist.', { name: place.person })
+  const job = contractSite(pick)
+  const hit = contractTask(pick, t)
+  const goal = joined ? t(job) + ' · ' + hit :
+    pick === 'journalist' ? t('Publish a stolen project on the Audit trail to meet Vera.') :
+    missing.length === 1 ? t('Keep {kit} at debrief to meet {name}.', { kit: kitName(missing[0]), name: place.person }) :
+    t('Keep both signatures to meet {name}. You can keep one per heist.', { name: place.person })
   const count = contactIds.filter(id => outpost(c, id)).length
   const lit = contactIds.filter(id => beacon(c, id)).length
   // Light up the painted streets themselves. Each local mask expands as
@@ -94,7 +88,7 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
   const statusText = (status: string) => status === '1/2' ? '1/2 ' + t('signatures') : t(status)
   const planAction = (label: string, help: string, action: () => void, tip?: string) =>
     <div className="cityAction">
-      <button className="cityPlan" data-heist-tip={tip} onClick={action}>{label} <Glyph name="arrow" /></button>
+      <button className="cityPlan" data-heist-tip={tip} data-heist-value={pick} data-state={status} onClick={action}>{label} <Glyph name="arrow" /></button>
       <Readout className="bare" label={label} aria-label={t('Details') + ' · ' + label} help={help}><Glyph name="info" /></Readout>
     </div>
   const story = (
@@ -109,18 +103,13 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
         <button key={id} className="bare" aria-haspopup="dialog" data-have={c.unlocked.includes(id)} onClick={() => inspect(id)}>
           <Glyph name={c.unlocked.includes(id) ? 'check' : 'lock'} /> {kitName(id)}
         </button>)}</div>}
-      {joined && <CardLink id={spec.stock} note={t('Deck choice · Any heist')} />}
-      {loan && <Readout className="bare cityCrew" label={t(place.facility)} help={<>
-        {crew.length > 0 && <>{crew.map(r => runnerKitFor(r).title).join(' · ')}<br /></>}
-        {t(outpostHelp)} {live && !full && t('Earn the bonus with a third Runner to light the district beacon.')}
-      </>}>
-        {t(place.facility)} · {live ? full ? t('Full crew') : phrase('Open', 'Facility open') : crew.length + '/2 ' + t('Runners')}
-        <Glyph name="info" />
-      </Readout>}
-      <p>{goal}</p>
-      <CardLink thumbnail id={joined ? spec.card : spec.stock}
-        note={!joined ? t('Deck choice when {name} joins', { name: place.person })
-          : t(!loan ? 'Bonus · Unlock loan' : live ? 'Loan · Any route' : 'Loan · By invitation')} />
+      {joined ? <>
+        <CardLink id={spec.stock} note={t('Deck choice · Any heist')} />
+        <ContactBonus c={c} id={pick} facility={place.facility} />
+      </> : <>
+        <p>{goal}</p>
+        <CardLink thumbnail id={spec.stock} note={t('Deck choice when {name} joins', { name: place.person })} />
+      </>}
       {!joined && plan && (!site || missing.length > 1 || !c.attempts) && <p className="cityOffer">{site ?
         kitName(site.loot) + ' · ' + t(missionName(site)) :
         later ? t('Next opportunity · Heist {n}', { n: later }) : t('Unavailable on the next route.')}</p>}
@@ -158,7 +147,8 @@ export function City({ c, attempt, plan }: { c: Collection; attempt: number; pla
         const d = districts[id], info = districtInfo(c, id)
         return <button key={id} className="cityPin" style={{ left: d.x / 9 + '%', top: d.y / 6 + '%' }}
           aria-label={t(d.district) + ' · ' + d.person + ' · ' + t(network[id].name) + ' · ' + statusText(info.status)}
-          data-heist-tip={pick === id ? 'city' : undefined}
+          data-heist-tip={pick === id ? 'city' : undefined} data-heist-value={id}
+          data-heist-missing={pick === id ? missing.join(' ') : undefined}
           aria-pressed={pick === id} data-state={info.status}
           onClick={() => {
             select(id)

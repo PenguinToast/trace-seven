@@ -232,8 +232,17 @@ button.bare.raidInvite {
 .contactPlan :is(p,label,h2) { margin: 0; }
 .contactPlan p { color: var(--dim); }
 .contactPlan select { max-width: 100%; margin-top: 4px; }
+.contactPlan select > button.selectValue { white-space: normal; }
 .contactOffer { display: grid; gap: 6px; border-left: 2px solid #ffda87; padding-left: 12px; }
 .contactOffer b { color: #ffda87; }
+.contactBonus { grid-template-columns: minmax(0, 1fr); align-content: center; }
+.contactHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; }
+.contactBonus > span { line-height: 1.24; }
+.contactBonus button.cityReward { grid-template-rows: auto auto; padding: 0 8px 0 0; min-height: 52px; }
+.contactBonus .cityReward > span { padding-top: 4px; }
+.cityStory .contactBonus { margin: 12px 0; }
+.raidRewards .contactBonus { gap: 4px; padding-left: 9px; }
+.raidRewards .contactBonus .heistArt { max-width: 46px; }
 .raidWatch { flex-wrap: nowrap; align-items: flex-start; margin: 8px 0; }
 .raidWatch svg { flex: none; color: #ffdc87; }
 .raidWatch b { color: #ffdc87; }
