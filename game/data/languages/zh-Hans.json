@@ -10959,7 +10959,6 @@
   "Take {site} for +{n}₡ at Headquarters and a fixed last raid. Take Skyhook to choose either last raid.": "经过{site}可在总部获得+{n}₡，最后一场突袭的地点也会固定。经过天钩则可任选一处。",
   "Raid 2 connects two final sites. The third goes offline. Neither side gets its system.": "第2场突袭连通两个最终地点。第三个地点离线，双方都拿不到它的系统。",
   "Select a future site to preview the route.": "选择后续地点即可预览路线。",
-  "Open Deck to swap a card for the loan. You can borrow from one contact per heist.": "打开「牌组」，用借用牌替换一张牌。每次劫案可向一位联系人借牌。",
   "Heist tips": "劫案提示",
   "Got it": "知道了",
   "Skip all tips": "跳过所有提示",
@@ -11011,7 +11010,6 @@
   "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "在支付面板中选择“清空”，就能从零开始，单独设置每个来源的支付金额。",
   "Beacon": "信标",
   "Steal the project before you finish breaching HQ and R&D.": "在完成对总部和研发中心的入侵前窃取项目。",
-  "Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.": "邀请{name}，再到牌组中换入{card}。跳过{site}也能使用这张牌。",
   "Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.": "两名潜袭者已获得这项奖励。无需邀请{name}，也能在牌组中换入{card}。",
   "You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.": "每次劫案都可以把{card}加入牌组。邀请{name}后，可在{site}挑战额外目标。",
   "Keep one per heist, even after a loss.": "每次劫案可保留一张，失败也可以。",
@@ -11019,5 +11017,12 @@
   "Heist plans and contact bonuses": "劫案计划与联系人奖励",
   "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.": "在同一浏览器中返回劫案时，你选择的潜袭者、安保等级、招牌牌、牌组改动和起手支援牌都会保留。",
   "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later.": "在劫案地图上预览受邀联系人的地点，即可查看额外目标、本次劫案的奖励，以及日后可借用的牌。",
-  "That lets you borrow {card} when you invite {name} again.": "完成后，再次邀请{name}就能借用{card}。"
+  "Optional bonus": "可选奖励",
+  "{name} swaps Server 1’s agenda for an {server} upgrade.": "{name}把服务器1的议案换成了{server}的升级。",
+  "Earn the bonus to {borrow} on later invites.": "达成奖励目标后，再邀请即可{borrow}。",
+  "You can {borrow} without raiding here.": "跳过此处也能{borrow}。",
+  "borrow {card}": "借用{card}",
+  "{name} replaces the {site} with the Audit trail.": "{name}把{site}换成了审计记录。",
+  "With {name}, selling the project also counts for her bonus.": "邀请{name}后，出售项目也算达成她的奖励目标。",
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "本次劫案可使用联系人的牌。在「牌组」中选择「换一张」。一次只能向一位联系人借牌。"
 }

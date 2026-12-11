@@ -10918,7 +10918,6 @@
   "Take {site} for +{n}₡ at Headquarters and a fixed last raid. Take Skyhook to choose either last raid.": "Elige {site} para obtener +{n}₡ en la Sede central y fijar el último asalto. Con el Gancho orbital puedes elegir entre los dos últimos asaltos.",
   "Raid 2 connects two final sites. The third goes offline. Neither side gets its system.": "El asalto 2 conecta dos lugares finales. El tercero se desconecta. Ningún bando obtiene su sistema.",
   "Select a future site to preview the route.": "Selecciona un lugar futuro para ver la ruta.",
-  "Open Deck to swap a card for the loan. You can borrow from one contact per heist.": "Abre Mazo para sustituir una carta por la prestada. Puedes pedir cartas a un contacto por golpe.",
   "Heist tips": "Consejos del Golpe",
   "Got it": "Entendido",
   "Skip all tips": "Omitir consejos",
@@ -10970,7 +10969,6 @@
   "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "En el panel de pago, elige «Borrar» para empezar desde cero y decidir por separado cuánto gastar de cada fuente.",
   "Beacon": "Baliza",
   "Steal the project before you finish breaching HQ and R&D.": "Roba el proyecto antes de completar las irrupciones en la SC y en I+D.",
-  "Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.": "Invita a {name} y, en Mazo, cambia una carta por {card}. Puedes usarla aunque te saltes {site}.",
   "Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.": "Dos Runners han ganado esta bonificación. En Mazo puedes cambiar una carta por {card} sin invitar a {name}.",
   "You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.": "Puedes añadir {card} al mazo de cualquier golpe. Invita a {name} para optar a una bonificación en {site}.",
   "Keep one per heist, even after a loss.": "Puedes guardar una por golpe, incluso si pierdes.",
@@ -10978,5 +10976,12 @@
   "Heist plans and contact bonuses": "Planes de Golpe y bonificaciones de los contactos",
   "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.": "Cuando vuelves a Golpe en el mismo navegador, se conservan el Runner, el nivel de seguridad, la carta distintiva, los cambios del mazo y la carta de apoyo de la mano inicial.",
   "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later.": "En el mapa de Golpe, consulta el lugar de un contacto invitado para ver el objetivo de bonificación, la recompensa de este golpe y la carta que podrás pedir prestada después.",
-  "That lets you borrow {card} when you invite {name} again.": "Así podrás pedir prestada {card} cuando vuelvas a invitar a {name}."
+  "Optional bonus": "Bonificación opcional",
+  "{name} swaps Server 1’s agenda for an {server} upgrade.": "{name} sustituye el plan del servidor 1 por una mejora en el servidor {server}.",
+  "Earn the bonus to {borrow} on later invites.": "Consigue la bonificación para {borrow} en futuras invitaciones.",
+  "You can {borrow} without raiding here.": "Puedes {borrow} aunque te saltes este lugar.",
+  "borrow {card}": "pedir prestada la carta {card}",
+  "{name} replaces the {site} with the Audit trail.": "{name} sustituye la {site} por el Registro de auditoría.",
+  "With {name}, selling the project also counts for her bonus.": "Si invitas a {name}, vender el proyecto también cuenta para su bonificación.",
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Usa la carta de un contacto en este golpe. En Mazo, elige «Cambiar una». Solo puedes tener un prestamista a la vez."
 }

@@ -10949,7 +10949,6 @@
   "Take {site} for +{n}₡ at Headquarters and a fixed last raid. Take Skyhook to choose either last raid.": "Маршрут через «{site}» даёт +{n}₡ в штаб-квартире и определяет цель последнего рейда. Орбитальный крюк оставляет обе цели на выбор.",
   "Raid 2 connects two final sites. The third goes offline. Neither side gets its system.": "Из точки второго рейда можно попасть к двум последним целям. Третья отключается. Её система не достаётся никому.",
   "Select a future site to preview the route.": "Выберите будущую цель, чтобы посмотреть маршрут.",
-  "Open Deck to swap a card for the loan. You can borrow from one contact per heist.": "Откройте «Колода» и замените одну карту на взятую взаймы. За ограбление карты можно брать у одного знакомого.",
   "Heist tips": "Подсказки для ограбления",
   "Got it": "Понятно",
   "Skip all tips": "Без подсказок",
@@ -11001,7 +11000,6 @@
   "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "На панели оплаты нажмите «Очистить», чтобы начать с нуля и отдельно задать сумму для каждого источника.",
   "Beacon": "Маяк",
   "Steal the project before you finish breaching HQ and R&D.": "Украдите проект до завершения взломов HQ и R&D.",
-  "Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.": "Пригласите {name} и замените одну карту в колоде на «{card}». Её можно использовать, даже пропустив локацию «{site}».",
   "Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.": "Два раннера получили этот бонус. Теперь в колоде можно заменить карту на «{card}», даже если контакт {name} не приглашён.",
   "You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.": "Карту «{card}» можно добавить в колоду на любом ограблении. Пригласите {name} ради необязательного бонуса в локации «{site}».",
   "Keep one per heist, even after a loss.": "За ограбление можно оставить одну карту, даже при поражении.",
@@ -11009,5 +11007,12 @@
   "Heist plans and contact bonuses": "Планы ограблений и бонусы контактов",
   "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.": "Если вернуться в «Ограбление» в том же браузере, сохранятся выбранный Бегущий, уровень безопасности, фирменная карта, изменения в колоде и карта поддержки в стартовой руке.",
   "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later.": "На карте «Ограбления» выберите объект приглашённого контакта, чтобы увидеть условие бонуса, награду на это ограбление и карту, которую позже можно будет взять взаймы.",
-  "That lets you borrow {card} when you invite {name} again.": "Тогда при следующем приглашении {name} можно будет взять «{card}» взаймы."
+  "Optional bonus": "Необязательный бонус",
+  "{name} swaps Server 1’s agenda for an {server} upgrade.": "{name} заменяет проект на сервере 1 улучшением на сервере {server}.",
+  "Earn the bonus to {borrow} on later invites.": "Получите бонус, чтобы при следующих приглашениях {borrow}.",
+  "You can {borrow} without raiding here.": "Даже пропустив этот объект, вы можете {borrow}.",
+  "borrow {card}": "взять «{card}» взаймы",
+  "{name} replaces the {site} with the Audit trail.": "{name} заменяет «{site}» на «Журнал аудита».",
+  "With {name}, selling the project also counts for her bonus.": "Если приглашена {name}, продажа проекта тоже засчитывается для её бонуса.",
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Возьмите карту контакта на это ограбление. В разделе «Колода» выберите «Заменить одну карту». Одновременно можно брать карты лишь у одного контакта."
 }

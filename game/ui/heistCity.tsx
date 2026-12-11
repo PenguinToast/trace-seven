@@ -6,7 +6,7 @@ import { contacts, dealSites, recruited, signatures,
 import { Readout } from './table/Readout.tsx'
 import { HeistTips } from './heistTips.tsx'
 import { CardLink, HeistDetails, useHeistText } from './heistCards.tsx'
-import { ContactBonus, contractSite, contractTask, invitationHelp, loanHelp, missionName, outpostHelp } from './heistContracts.tsx'
+import { ContactBonus, contractSite, contractTask, invitationEffect, loanHelp, missionName, outpostHelp } from './heistContracts.tsx'
 import { Glyph } from './icons.tsx'
 import { CityScene } from './art/CityScene.tsx'
 import './heistCity.css'
@@ -56,7 +56,7 @@ export function City({ c, attempt, signature, plan }: { c: Collection; attempt: 
     contactIds.find(id => offer(id) && !recruited(c, id)) ??
     contactIds.find(id => outpost(c, id) && !beacon(c, id)) ?? contactIds[0])
   const spec = network[pick], place = districts[pick]
-  const { pair, missing, joined, loan, live, status } = districtInfo(c, pick)
+  const { pair, missing, joined, live, status } = districtInfo(c, pick)
   const site = offer(pick)
   const next = site?.job
   // The open route is public and stable. Show when the next lead is due,
@@ -66,6 +66,7 @@ export function City({ c, attempt, signature, plan }: { c: Collection; attempt: 
     .find(attempt => dealSites(attempt, signature, 3, c.citySeed).some(s => pick === 'journalist' ? s.audit : missing.includes(s.loot)))
   const job = contractSite(pick)
   const hit = contractTask(pick, t)
+  const naturalAudit = sites.some(site => site.audit)
   const goal = joined ? t(job) + ' · ' + hit :
     pick === 'journalist' ? t('Publish a stolen project on the Audit trail to meet Vera.') :
     missing.length === 1 ? t('Keep {kit} at debrief to meet {name}.', { kit: kitName(missing[0]), name: place.person }) :
@@ -88,7 +89,8 @@ export function City({ c, attempt, signature, plan }: { c: Collection; attempt: 
   const statusText = (status: string) => status === '1/2' ? '1/2 ' + t('signatures') : t(status)
   const planAction = (label: string, help: string, action: () => void, tip?: string) =>
     <div className="cityAction">
-      <button className="cityPlan" data-heist-tip={tip} data-heist-value={pick} data-state={status} onClick={action}>{label} <Glyph name="arrow" /></button>
+      <button className="cityPlan" data-heist-tip={tip} data-heist-value={pick} data-state={status}
+        data-natural-audit={naturalAudit || undefined} onClick={action}>{label} <Glyph name="arrow" /></button>
       <Readout className="bare" label={label} aria-label={t('Details') + ' · ' + label} help={help}><Glyph name="info" /></Readout>
     </div>
   const story = (
@@ -116,7 +118,7 @@ export function City({ c, attempt, signature, plan }: { c: Collection; attempt: 
       {plan && live && planAction(t('Borrow without inviting'), t(loanHelp),
         () => plan(signature, undefined, undefined, pick), 'outpost')}
       {plan && joined && planAction(t('Invite') + ' ' + place.person + ' · ' + t(job),
-        t(invitationHelp) + ' ' + hit + (loan && !live ? ' ' + t(loanHelp) : ''),
+        invitationEffect(pick, naturalAudit, t) + ' ' + t('Optional bonus') + ' · ' + hit,
         () => plan(signature, pick, spec.job), live ? undefined : 'invite')}
       {plan && !joined && site && planAction(c.attempts === 0 && site.job !== 'warehouse' ? t('Start at Warehouse')
         : t('Preview route to {name}', { name: t(missionName(site)) }),

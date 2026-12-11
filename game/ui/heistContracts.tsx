@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { changeLender, runnerKitFor } from '../heist/kits.ts'
 import { Modal } from './shared.tsx'
 import { network, contactIds, beacon, chooseLender, lenders, outpost, type Contact } from '../heist/contacts.ts'
-import { contacts, jobNames, recruited, raid, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
+import { contacts, dealSites, jobNames, recruited, raid, raidCount, type Collection, type Heist, type Site, type Central } from '../heist/model.ts'
 import { auditCredits } from '../heist/rules.ts'
 import { responseFor } from '../heist/response.ts'
 import { CardLink, goals, useHeistText } from './heistCards.tsx'
@@ -25,6 +25,13 @@ export function currentMission(h: Heist) {
 }
 
 export const contractSite = (id: Contact) => id === 'journalist' ? 'Audit trail' : jobNames[network[id].job]
+export function invitationEffect(id: Contact, naturalAudit: boolean, t: Translate) {
+  const { person: name, target } = network[id]
+  if (id === 'journalist') return naturalAudit
+    ? t('With {name}, selling the project also counts for her bonus.', { name })
+    : t('{name} replaces the {site} with the Audit trail.', { name, site: t(jobNames.evidence) })
+  return t('{name} swaps Server 1’s agenda for an {server} upgrade.', { name, server: raidServer(target, t) })
+}
 export const contractTask = (id: Contact, t: Translate) => id === 'journalist'
   ? t('Steal the project before you finish breaching HQ and R&D.')
   : t('Trash the upgrade in {server} before finishing the job.', { server: raidServer(network[id].target, t) })
@@ -69,8 +76,18 @@ export function contractGoal(id: Contact, t: Translate) {
 }
 
 export const invitationHelp = 'Invite one contact to change the bonus at their site. You can still skip it.'
-export const loanHelp = 'Open Deck to swap a card for the loan. You can borrow from one contact per heist.'
+export const loanHelp = 'Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.'
 export const outpostHelp = 'Earn the bonus with two different Runners to borrow without an invitation.'
+
+function LoanCard({ id, note }: { id: string; note: string }) {
+  const { t, kitName } = useHeistText()
+  return <div className="loanCard">
+    <CardLink thumbnail id={id} note={note} />
+    <Readout className="loanInfo" label="Loan" aria-label={t('Loan') + ' · ' + kitName(id)} help={loanHelp}>
+      <Glyph name="info" />
+    </Readout>
+  </div>
+}
 
 // The same bonus earns a prize for this heist and builds a permanent
 // relationship. The prize itself depends on the route and is shown there.
@@ -98,7 +115,7 @@ export function ContactBonus({ c, id, facility, inDeck, prize }: {
     </div>
     <span>{contractTask(id, t)}</span>
     {prize}
-    <CardLink thumbnail id={spec.card} note={loan + (inDeck ? ' · ' + t('In deck') : '')} />
+    <LoanCard id={spec.card} note={loan + (inDeck ? ' · ' + t('In deck') : '')} />
   </div>
 }
 
@@ -137,7 +154,8 @@ export function Invite({ c, h, contact, sponsor, set }: InviteProps) {
             {available.map(id => <option key={id} value={id}>{network[id].person} · {t(network[id].name)} · {site(id)}</option>)}
           </Select>
         </label>
-        <p>{t(invitationHelp)}</p>
+        <p>{offered ? invitationEffect(offered, offered === 'journalist' &&
+          dealSites(h.attempt, h.signature, 3, c.citySeed).some(site => site.audit), t) : t(invitationHelp)}</p>
         {offered && <div aria-live="polite">
           <ContactBonus c={c} id={offered} inDeck={lender === offered && sideboard?.includes(network[offered].card)} />
         </div>}
@@ -147,9 +165,8 @@ export function Invite({ c, h, contact, sponsor, set }: InviteProps) {
             {choices.map(id => <option key={id} value={id}>{network[id].person} · {kitName(network[id].card)}</option>)}
           </Select>
         </label>}
-        {lender && lender !== offered && <CardLink thumbnail id={network[lender].card}
+        {lender && lender !== offered && <LoanCard id={network[lender].card}
           note={t(sideboard?.includes(network[lender].card) ? 'In deck' : 'Loan available')} />}
-        {lender && <p>{t(loanHelp)}</p>}
         {sideboard && sideboard !== h.sideboard && <div className="contactOffer" role="status">
           <b>{t('Deck changes')}</b>
           {sideboard.map((id, i) => h.sideboard![i] !== id && <span key={i}>

@@ -141,6 +141,10 @@ dialog.wide[open]:has(> div > .boardEditor) {
 }
 .boardLoan > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .boardLoan button { flex: none; min-height: 36px; padding: 5px 9px; color: var(--mint); }
+.boardLoan button.loanTerm {
+  display: inline; padding: 0; min-height: 24px; font: inherit; text-transform: none; letter-spacing: normal;
+  text-decoration: underline dotted; text-underline-offset: 3px;
+}
 .boardLoan > span { display: block; color: var(--dim); font: .95rem bar; }
 .boardPool section { margin: 12px 0; }
 .boardGroup { display: grid; gap: 5px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 4px; }

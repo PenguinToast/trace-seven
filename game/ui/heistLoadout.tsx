@@ -12,7 +12,8 @@ import { heistDeck, pinnedOpening, prepKit } from '../heist/rules.ts'
 import { archiveGuard, planFor } from '../heist/plans.ts'
 import { breakerTips, HeistCard, useHeistText } from './heistCards.tsx'
 import { DeckList, factions } from './deckPicker.tsx'
-import { currentMission } from './heistContracts.tsx'
+import { currentMission, loanHelp } from './heistContracts.tsx'
+import { Readout } from './table/Readout.tsx'
 import { Glyph } from './icons.tsx'
 import { Details, Modal, identityName } from './shared.tsx'
 import { HeistTips } from './heistTips.tsx'
@@ -213,7 +214,7 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
     { label: identityName(cardName(runner.identity)), ids: personalFor(h) },
     { label: t('Guest cards') + ' · ' + guestCount + '/' + limit + ' · ' + t((h.kitCount ?? 0) < guestGoals.all ? 'Mastered teammates' : 'Mastered Runners'),
       ids: guests.map(g => g.card) },
-    ...(h.lender ? [{ label: t('Loan') + ' · ' + t(network[h.lender].name), ids: [network[h.lender].card] }] : []),
+    ...(h.lender ? [{ label: t('Loan') + ' · ' + network[h.lender].person, ids: [network[h.lender].card] }] : []),
     ...(h.suppliers?.length ? [{ label: t('City contacts · Any route · 1 copy each'), ids: h.suppliers.map(id => network[id].stock) }] : []),
     { label: t('Tactics'), ids: pool },
   ]
@@ -264,7 +265,8 @@ function Editor({ h, complete, additions, save, close }: { h: Heist; complete: b
           </section>}
         {!incoming && !outgoing && loan && h.lender && loanId && <div className="boardLoan">
           <div>
-            <strong>{t('Loan')} · {t(network[h.lender].name)} · {cardName(loanId)}</strong>
+            <strong><Readout className="bare loanTerm" label="Loan" help={loanHelp}>{t('Loan')}</Readout>
+              {' · '}{network[h.lender].person} · {cardName(loanId)}</strong>
             <button disabled={copies(list, loanId) >= sideboardLimit(loanId, h)}
               onClick={() => list.length < 6 ? update([...list, loanId]) : swap(loanId)}>
               {t(list.length < 6 ? 'Add one' : 'Swap one')}

@@ -10901,7 +10901,6 @@
   "Take {site} for +{n}₡ at Headquarters and a fixed last raid. Take Skyhook to choose either last raid.": "Über {site} erhältst du +{n}₡ im Hauptquartier und der letzte Überfall steht fest. Über den Weltraumhaken bleiben beide Ziele zur Wahl.",
   "Raid 2 connects two final sites. The third goes offline. Neither side gets its system.": "Überfall 2 verbindet zwei letzte Ziele. Das dritte geht offline. Keine Seite erhält dessen System.",
   "Select a future site to preview the route.": "Wähle ein späteres Ziel für eine Vorschau der Route.",
-  "Open Deck to swap a card for the loan. You can borrow from one contact per heist.": "Öffne Deck und tausche eine Karte gegen die Leihkarte. Pro Raubzug kannst du bei einem Kontakt Karten ausleihen.",
   "Heist tips": "Raubzug-Tipps",
   "Got it": "Verstanden",
   "Skip all tips": "Alle Tipps aus",
@@ -10953,7 +10952,6 @@
   "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "Wähle im Zahlungsfenster „Löschen“, um bei null anzufangen und den Betrag für jede Quelle einzeln festzulegen.",
   "Beacon": "Signalfeuer",
   "Steal the project before you finish breaching HQ and R&D.": "Stiehl das Projekt, bevor du sowohl HQ als auch F&E geknackt hast.",
-  "Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.": "Lade {name} ein und tausche im Deck eine Karte gegen {card}. Du kannst sie auch nutzen, wenn du {site} auslässt.",
   "Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.": "Zwei Runner haben diesen Bonus verdient. Du kannst im Deck eine Karte gegen {card} tauschen, ohne {name} einzuladen.",
   "You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.": "Du kannst {card} bei jedem Raubzug ins Deck nehmen. Lade {name} für einen optionalen Bonus bei {site} ein.",
   "Keep one per heist, even after a loss.": "Du darfst pro Raubzug eine behalten, selbst bei einer Niederlage.",
@@ -10961,5 +10959,12 @@
   "Heist plans and contact bonuses": "Raubzugpläne und Kontaktboni",
   "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.": "Wenn du im selben Browser zum Raubzug zurückkehrst, bleiben Runner, Sicherheitsstufe, Signaturkarte, Deckänderungen und die Unterstützungskarte auf deiner Starthand erhalten.",
   "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later.": "Wähle auf der Raubzugkarte den Ort eines eingeladenen Kontakts aus. Du siehst das Bonusziel, die Belohnung für diesen Raubzug und die Karte, die du später ausleihen kannst.",
-  "That lets you borrow {card} when you invite {name} again.": "So kannst du {card} ausleihen, wenn du {name} wieder einlädst."
+  "Optional bonus": "Optionaler Bonus",
+  "{name} swaps Server 1’s agenda for an {server} upgrade.": "{name} ersetzt die Agenda in System 1 durch ein Upgrade auf {server}.",
+  "Earn the bonus to {borrow} on later invites.": "Mit dem Bonus kannst du bei späteren Einladungen {borrow}.",
+  "You can {borrow} without raiding here.": "Du kannst {borrow}, auch wenn du diesen Ort auslässt.",
+  "borrow {card}": "{card} ausleihen",
+  "{name} replaces the {site} with the Audit trail.": "{name} ersetzt die {site} durch das Prüfprotokoll.",
+  "With {name}, selling the project also counts for her bonus.": "Lädst du {name} ein, zählt auch der Verkauf des Projekts für ihren Bonus.",
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Nutze für diesen Raubzug die Karte eines Kontakts. Wähle im Deck „Eine Karte tauschen“. Du kannst immer nur bei einem Kontakt ausleihen."
 }

@@ -10925,7 +10925,6 @@
   "Take {site} for +{n}₡ at Headquarters and a fixed last raid. Take Skyhook to choose either last raid.": "Wybierz {site}, by zyskać +{n}₡ w Kwaterze głównej i ustalić cel ostatniego najazdu. Hak orbitalny pozwala wybrać jeden z obu celów.",
   "Raid 2 connects two final sites. The third goes offline. Neither side gets its system.": "Drugi najazd łączy dwie końcowe lokacje. Trzecia zostaje wyłączona. Żadna strona nie dostaje jej systemu.",
   "Select a future site to preview the route.": "Wybierz późniejszą lokację, by zobaczyć trasę.",
-  "Open Deck to swap a card for the loan. You can borrow from one contact per heist.": "Otwórz Talię, aby zastąpić kartę tą wypożyczoną. Podczas napadu możesz pożyczać od jednego kontaktu.",
   "Heist tips": "Wskazówki do Napadu",
   "Got it": "Rozumiem",
   "Skip all tips": "Pomiń wskazówki",
@@ -10977,7 +10976,6 @@
   "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "W panelu płatności wybierz „Wyczyść”, aby zacząć od zera i osobno ustalić kwotę dla każdego źródła.",
   "Beacon": "Sygnał",
   "Steal the project before you finish breaching HQ and R&D.": "Wykradnij projekt, zanim przebijesz się do obu serwerów, KG i DBR.",
-  "Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.": "Zaproś kontakt {name} i w talii wymień kartę na {card}. Możesz jej użyć, nawet jeśli ominiesz {site}.",
   "Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.": "Dwóch runnerów zdobyło tę premię. Możesz wymienić kartę w talii na {card} bez zapraszania kontaktu {name}.",
   "You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.": "Na każdym napadzie możesz dodać do talii kartę {card}. Zaproś kontakt {name}, by móc zdobyć premię w lokacji {site}.",
   "Keep one per heist, even after a loss.": "Zachowaj jedną na napad, nawet po porażce.",
@@ -10985,5 +10983,12 @@
   "Heist plans and contact bonuses": "Plany Napadu i premie od kontaktów",
   "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.": "Gdy wrócisz do Napadu w tej samej przeglądarce, zachowasz wybranego Runnera, poziom bezpieczeństwa, kartę charakterystyczną, zmiany w talii i kartę wsparcia na początkowej ręce.",
   "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later.": "Na mapie Napadu wybierz miejsce zaproszonego kontaktu, by zobaczyć cel premiowy, nagrodę za ten napad i kartę, którą później wypożyczysz.",
-  "That lets you borrow {card} when you invite {name} again.": "Dzięki temu pożyczysz kartę {card}, gdy ponownie zaprosisz kontakt {name}."
+  "Optional bonus": "Opcjonalny bonus",
+  "{name} swaps Server 1’s agenda for an {server} upgrade.": "{name} zastępuje projekt z serwera 1 rozszerzeniem na serwerze {server}.",
+  "Earn the bonus to {borrow} on later invites.": "Zdobądź bonus, by przy kolejnych zaproszeniach {borrow}.",
+  "You can {borrow} without raiding here.": "Nawet jeśli pominiesz to miejsce, możesz {borrow}.",
+  "borrow {card}": "wypożyczyć kartę „{card}”",
+  "{name} replaces the {site} with the Audit trail.": "{name} zastępuje {site} Dziennikiem audytu.",
+  "With {name}, selling the project also counts for her bonus.": "Jeśli zaproszona jest {name}, sprzedaż projektu też liczy się do jej bonusu.",
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Użyj karty kontaktu w tym napadzie. W Talii wybierz „Wymień jedną kartę”. Możesz pożyczać tylko od jednego kontaktu naraz."
 }

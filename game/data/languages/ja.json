@@ -10940,7 +10940,6 @@
   "Take {site} for +{n}₡ at Headquarters and a fixed last raid. Take Skyhook to choose either last raid.": "{site}を通ると本部で+{n}₡を得て、最後の襲撃先が決まります。スカイフックを通るとどちらの襲撃先も選べます。",
   "Raid 2 connects two final sites. The third goes offline. Neither side gets its system.": "襲撃2からは最後の襲撃先2か所に進めます。残る1か所は停止し、どちらもそのシステムを得られません。",
   "Select a future site to preview the route.": "先の地点を選んでルートを確認できます。",
-  "Open Deck to swap a card for the loan. You can borrow from one contact per heist.": "デッキを開き、カード1枚を借りたカードに入れ替えます。強奪ごとに1人の人脈からカードを借りられます。",
   "Heist tips": "強奪のヒント",
   "Got it": "わかった",
   "Skip all tips": "ヒントをすべてスキップ",
@@ -10992,7 +10991,6 @@
   "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "支払い画面で「クリア」を選ぶと、ゼロから支払い元ごとに金額を個別に設定できます。",
   "Beacon": "ビーコン",
   "Steal the project before you finish breaching HQ and R&D.": "HQとR&Dの両方への侵入を終える前にプロジェクトを盗む。",
-  "Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.": "{name}を招待し、デッキの1枚を{card}に入れ替えましょう。{site}を飛ばしても使えます。",
   "Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.": "2人のランナーがこのボーナスを獲得。{name}を招待しなくてもデッキの1枚を{card}に入れ替えられます。",
   "You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.": "どの強奪でも{card}をデッキに入れられます。{name}を招待すると、{site}で任意のボーナスを狙えます。",
   "Keep one per heist, even after a loss.": "負けても強奪ごとに1枚残せます。",
@@ -11000,5 +10998,12 @@
   "Heist plans and contact bonuses": "強奪の計画と協力者のボーナス",
   "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.": "同じブラウザで強奪に戻ると、ランナー、警備レベル、シグネチャーカード、デッキの変更、初期手札のサポートカードが引き継がれます。",
   "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later.": "強奪のマップで招待した協力者の拠点を選ぶと、ボーナスの達成条件、今回の強奪で得られる報酬、後で借りられるカードを確認できます。",
-  "That lets you borrow {card} when you invite {name} again.": "達成すると、次に{name}を招待したときに{card}を借りられます。"
+  "Optional bonus": "任意のボーナス",
+  "{name} swaps Server 1’s agenda for an {server} upgrade.": "{name}を招くと、サーバー1の計画書が{server}の強化に変わります。",
+  "Earn the bonus to {borrow} on later invites.": "ボーナスを獲得すると、次回の招待から{borrow}。",
+  "You can {borrow} without raiding here.": "ここを襲撃しなくても{borrow}。",
+  "borrow {card}": "{card}を借りられます",
+  "{name} replaces the {site} with the Audit trail.": "{name}を招くと、{site}が監査証跡に変わります。",
+  "With {name}, selling the project also counts for her bonus.": "{name}を招くと、プロジェクトを売却しても彼女のボーナスを獲得できます。",
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "今回の強奪で協力者のカードを使えます。デッキで「1枚入れ替え」を選びましょう。一度に借りられるのは1人からだけです。"
 }

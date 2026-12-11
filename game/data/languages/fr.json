@@ -10906,7 +10906,6 @@
   "Take {site} for +{n}₡ at Headquarters and a fixed last raid. Take Skyhook to choose either last raid.": "Passez par {site} pour obtenir +{n}₡ au Quartier général et fixer le dernier raid. Le Crochet orbital laisse les deux options ouvertes.",
   "Raid 2 connects two final sites. The third goes offline. Neither side gets its system.": "Le deuxième raid relie deux sites finaux. Le troisième passe hors ligne. Aucun camp ne récupère son système.",
   "Select a future site to preview the route.": "Sélectionnez un site à venir pour voir l’itinéraire.",
-  "Open Deck to swap a card for the loan. You can borrow from one contact per heist.": "Ouvrez Deck pour remplacer une carte par la carte prêtée. Vous pouvez emprunter auprès d’un seul contact par casse.",
   "Heist tips": "Conseils pour le Casse",
   "Got it": "Compris",
   "Skip all tips": "Passer les conseils",
@@ -10958,7 +10957,6 @@
   "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "Dans le panneau de paiement, choisissez « Effacer » pour repartir de zéro et régler séparément le montant à prélever sur chaque source.",
   "Beacon": "Phare",
   "Steal the project before you finish breaching HQ and R&D.": "Volez le projet avant d’avoir fracturé à la fois le QG et R&D.",
-  "Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.": "Invitez {name}, puis remplacez une carte par {card} dans Deck. Vous pouvez l’utiliser même si vous évitez {site}.",
   "Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.": "Deux Runners ont obtenu ce bonus. Dans Deck, remplacez une carte par {card}, même sans inviter {name}.",
   "You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.": "Vous pouvez ajouter {card} à votre deck à chaque casse. Invitez {name} pour un bonus facultatif à {site}.",
   "Keep one per heist, even after a loss.": "Vous pouvez en garder une par casse, même en cas de défaite.",
@@ -10966,5 +10964,12 @@
   "Heist plans and contact bonuses": "Plans de Casse et bonus des contacts",
   "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.": "Quand vous reprenez le Casse dans le même navigateur, vous retrouvez votre Runner, le niveau de sécurité, votre carte signature, vos modifications du deck et la carte de soutien de votre main de départ.",
   "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later.": "Sur la carte du Casse, sélectionnez le site d’un contact invité pour voir l’objectif du bonus, la récompense de ce casse et la carte que vous pourrez emprunter ensuite.",
-  "That lets you borrow {card} when you invite {name} again.": "Vous pourrez alors emprunter {card} en invitant à nouveau {name}."
+  "Optional bonus": "Bonus facultatif",
+  "{name} swaps Server 1’s agenda for an {server} upgrade.": "{name} remplace le projet du serveur 1 par une extension sur le serveur {server}.",
+  "Earn the bonus to {borrow} on later invites.": "Obtenez le bonus pour {borrow} lors des prochaines invitations.",
+  "You can {borrow} without raiding here.": "Vous pouvez {borrow} même sans passer par ce site.",
+  "borrow {card}": "emprunter {card}",
+  "{name} replaces the {site} with the Audit trail.": "{name} remplace la {site} par le Journal d’audit.",
+  "With {name}, selling the project also counts for her bonus.": "Si vous invitez {name}, la vente du projet compte aussi pour son bonus.",
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Utilisez la carte d’un contact pour ce casse. Dans Deck, choisissez « En échanger une ». Vous ne pouvez avoir qu’un prêteur à la fois."
 }

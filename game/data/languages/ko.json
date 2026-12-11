@@ -10958,7 +10958,6 @@
   "Take {site} for +{n}₡ at Headquarters and a fixed last raid. Take Skyhook to choose either last raid.": "{site} 경유 시 본부에서 +{n}₡를 얻고 마지막 습격지가 정해집니다. 스카이훅을 거치면 두 습격지 중 하나를 고를 수 있습니다.",
   "Raid 2 connects two final sites. The third goes offline. Neither side gets its system.": "두 번째 습격지는 마지막 습격지 두 곳과 연결됩니다. 나머지 한 곳은 작동을 멈추며 어느 쪽도 그 시스템을 얻지 못합니다.",
   "Select a future site to preview the route.": "앞으로 갈 장소를 선택하면 경로를 미리 볼 수 있습니다.",
-  "Open Deck to swap a card for the loan. You can borrow from one contact per heist.": "덱을 열고 카드 한 장을 빌린 카드로 바꾸세요. 강탈마다 인맥 한 명에게 카드를 빌릴 수 있습니다.",
   "Heist tips": "강탈 도움말",
   "Got it": "알겠어요",
   "Skip all tips": "모든 도움말 건너뛰기",
@@ -11010,7 +11009,6 @@
   "In the payment panel, choose Clear to start from zero and set each source’s amount independently.": "결제 화면에서 ‘지우기’를 누르면 0부터 시작해 출처별로 지불할 금액을 따로 정할 수 있습니다.",
   "Beacon": "신호기",
   "Steal the project before you finish breaching HQ and R&D.": "HQ와 R&D에 모두 침투하기 전에 프로젝트를 훔치세요.",
-  "Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.": "{name} 초대 후 덱에서 카드 한 장을 {card} 카드로 바꾸세요. {site} 지역을 건너뛰어도 쓸 수 있습니다.",
   "Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.": "두 러너가 이 보너스를 얻었습니다. {name} 초대 없이도 덱에서 카드 한 장을 {card} 카드로 바꿀 수 있습니다.",
   "You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.": "어느 강탈에서든 {card} 카드를 덱에 넣을 수 있습니다. {name} 초대로 {site} 지역에서 선택 보너스에 도전하세요.",
   "Keep one per heist, even after a loss.": "패배해도 강탈마다 한 장을 보관할 수 있습니다.",
@@ -11018,5 +11016,12 @@
   "Heist plans and contact bonuses": "강탈 계획과 연락책 보너스",
   "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.": "같은 브라우저에서 강탈로 돌아오면 러너, 보안 등급, 대표 카드, 덱 변경 사항과 시작 손패의 지원 카드가 그대로 유지됩니다.",
   "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later.": "강탈 지도에서 초대한 연락책의 장소를 미리 보면 보너스 목표, 이번 강탈에서 얻는 보상과 나중에 빌릴 수 있는 카드를 확인할 수 있습니다.",
-  "That lets you borrow {card} when you invite {name} again.": "성공하면 다음에 {name} 초대 시 {card} 카드를 빌릴 수 있습니다."
+  "Optional bonus": "선택 보너스",
+  "{name} swaps Server 1’s agenda for an {server} upgrade.": "{name} 초대 시 서버 1의 아젠다가 {server}의 개선 카드로 바뀝니다.",
+  "Earn the bonus to {borrow} on later invites.": "보너스를 얻으면 다음 초대부터 {borrow}.",
+  "You can {borrow} without raiding here.": "이곳을 건너뛰어도 {borrow}.",
+  "borrow {card}": "{card} 카드를 빌릴 수 있습니다",
+  "{name} replaces the {site} with the Audit trail.": "{name} 초대 시 {site}이 감사 기록으로 바뀝니다.",
+  "With {name}, selling the project also counts for her bonus.": "{name} 초대 시 프로젝트를 팔아도 연락책 보너스를 받을 수 있습니다.",
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "이번 강탈에서 연락책의 카드를 쓰려면 덱에서 ‘한 장 바꾸기’를 선택하세요. 한 번에 한 명에게만 빌릴 수 있습니다."
 }

@@ -420,9 +420,11 @@ Loot comes from a shuffled set of the eight signatures. Every still-locked card 
 
 Keep both signatures from the same supplier at debrief to meet them. Either can come from any site. Publishing the Audit lets you meet Vera, the Journalist.
 
-On the next plan, open **Contact**. Choose **No invitation** to keep the usual jobs, or invite one contact and review the new bonus at their site. Vera brings the Audit trail to the map. **Apply** updates the plan. You still choose which sites to raid, and you can skip the contact’s job entirely.
+On the next plan, open **Contact**. Choose **No invitation** to keep the usual jobs, or invite one contact and preview the change. Most contacts replace the bonus agenda in Server 1 with an upgrade in a central server. The main goal stays the same. Vera brings the Audit trail to the map. When she’s invited, selling the stolen project also counts for her bonus. **Apply** updates the plan. You can skip the contact’s job entirely.
 
 Find the contact’s name on the map and select that site, even if it’s a later stop. The bonus panel shows the same objective and loan as the Safehouse, alongside the reward for this heist. Tap either card to inspect it. Use **?** in the Safehouse to revisit a tip for the selected district. It changes as you meet the contact, earn the loan and open the outpost.
+
+Tap, focus or hover over **Optional bonus** or **borrow** in the Invite tip for details. The info button beside the loan and **Loan** in Deck explain how to use the card even if you’ve turned tips off.
 
 | Contact | Contract bonus | Loan unlocked |
 |---|---|---|
