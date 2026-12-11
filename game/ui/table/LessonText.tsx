@@ -1,13 +1,13 @@
 import { serverName } from '../../engine/messages.ts'
 import type { MessagePart } from '../i18n/log.ts'
 import type { MessageValues } from '../i18n/messages.ts'
-import { Fragment, memo } from 'react'
+import { memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { identityName, title as printedTitle } from '../cards/names.ts'
 import { Glyph, type IconName } from '../icons.tsx'
-import { richText } from '../richText.tsx'
+import { linkedText, linkLabel, type ProsePart } from '../linkedText.tsx'
 import type { References } from './boardReferences.ts'
-import { displayKeywords } from './keywordText.tsx'
+import { keywordParts } from './keywordText.tsx'
 import { glossaryEntry, type Term } from './lessonTerms.ts'
 import { Readout } from './Readout.tsx'
 
@@ -28,27 +28,29 @@ export const LessonContent = memo(function LessonContent({ children: text, refer
   const language = useLanguage()
   const { title, t, names } = language
   const seen = new Set<Term>()
-  const render = (part: string) => part.split(icons).map((chunk, i) =>
-    <Fragment key={i}>{i % 2 ? <Glyph name={chunk.slice(1, -1) as IconName} />
-      : namesOnly ? richText(chunk) : displayKeywords(chunk, seen, language, source)}</Fragment>)
+  const render = (part: string) => part.split(icons).flatMap<ProsePart>((chunk, i) =>
+    i % 2 ? <Glyph name={chunk.slice(1, -1) as IconName} />
+      : namesOnly ? chunk : keywordParts(chunk, seen, language, source))
   const parts = typeof text === 'string'
     ? references?.split(text) ?? [{ text }]
     : text.map(part => ({ text: part.text, ref: references?.resolve(part) }))
-  return parts.map(({ text: part, ref }, i) => {
-    if (!ref) return <Fragment key={i}>{render(localizeNames ? names(part) : part)}</Fragment>
+  return linkedText(parts.flatMap<ProsePart>(({ text: part, ref }, i) => {
+    if (!ref) return render(localizeNames ? names(part) : part)
     const term = ref.serverLabel && (glossaryEntry(ref.serverLabel) ?? glossaryEntry('Remote server'))
     if (term) {
       seen.add(term)
       const label = typeof text === 'string' && part === ref.serverLabel ? language.translate(serverName(part)) : part
-      return <Readout key={i} className="lessonTerm" data-card-ref={ref.key} aria-label={label} {...term}>{label}</Readout>
+      return (before, after) => <Readout key={i} className="lessonTerm" data-card-ref={ref.key} aria-label={label} {...term}>
+        {linkLabel(label, before, after)}
+      </Readout>
     }
     const local = ref.face && title(ref.face)
     const label = typeof text === 'string' && ref.face && local && local !== printedTitle(ref.face)
       ? (part === identityName(printedTitle(ref.face)) ? identityName(local, printedTitle(ref.face)) : local) : part
     const where = [...new Set(ref.copies.map(c => language.translate(c.location)))].join(' · ')
-    return <button key={i} className="boardRef" type="button" data-card-ref={ref.key}
-      aria-label={t('Locate {name}', { name: label })} aria-description={where}>{label}</button>
-  })
+    return (before, after) => <button key={i} className="boardRef" type="button" data-card-ref={ref.key}
+      aria-label={t('Locate {name}', { name: label })} aria-description={where}>{linkLabel(label, before, after)}</button>
+  }), language.locale)
 })
 
 export function useLessonNames() {
