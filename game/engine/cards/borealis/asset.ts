@@ -1,17 +1,17 @@
 import { publicQuestion } from '../../publicQuestion.ts'
 import { describe } from '../../actionTerms.ts'
+import { giveTag, removeSelf, spendCounters } from '../shared/abilityRules.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg, named } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { choosePrints, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { C, R, ability, adv, atStart, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
+import { C, R, ability, adv, atStart, counterAbility, firstInstalledCorpTrash, gain, ice, own, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 
 const poolCapacity = 2
-const dragoCost = 2
 
 const vera: Effect = optionalWhen(g => g.runner.hand.length > 0, function* (g, p) {
   return yield* veraRevealHandConfirm({ g, p })
@@ -88,8 +88,12 @@ export const assetCards: Record<string, Definition> = {
       return corpTiming.approachingCentral(ctx) || corpTiming.threatened(ctx)
     },
 
-    abilities: ability('Remove · recycle cards and advance', msg('Remove'), 0, function* (g, p) {
-      g.removeFromGame(p)
+    abilities: ability({
+      cost: removeSelf.cost, cue: removeSelf.cue,
+      effect: msg('Trash up to {0} cards from HQ', poolCapacity),
+      detail: msg('Reveal and recycle up to {0} facedown from Archives. 1 advancement counter per agenda.', poolCapacity),
+    }, msg('Remove'), 0, function* (g, p) {
+      removeSelf.pay(g, p)
       return yield* moonPoolRule.resolve({ g, p }, moonPoolTrash({ g, p }))
     }),
   },
@@ -104,18 +108,7 @@ export const assetCards: Record<string, Definition> = {
     smartStop: () => false,
 
     advanceable: true,
-    abilities: ability(
-      describe('Spend 2 advancements · tag the Runner', {
-        effect: msg('Give 1 tag'), cue: 'tag', cost: msg('Spend {0} advancement counters', dragoCost),
-      }),
-      msg('Tag'),
-      0,
-      function* (g, p) {
-        plus(p, 'advancement', -dragoCost)
-        yield* g.tag(1)
-      },
-      (g, p) => own(g) && adv(p) >= dragoCost,
-    ),
+    abilities: counterAbility(spendCounters('advancement', 2), giveTag, msg('Tag'), 0, own),
   },
   ubiquitous_vig: {
     usesAdvancementsAtTurnStart: true,

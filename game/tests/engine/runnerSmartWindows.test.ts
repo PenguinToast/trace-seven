@@ -1,4 +1,4 @@
-import { advance, assert, create, fixture, installed, label, pile, test } from '../rulings/actionCases.ts'
+import { advance, assert, chooseAbility, create, fixture, installed, label, pile, test } from '../rulings/actionCases.ts'
 
 test('Flip Switch gets a second jack-out decision only when a rez threatens the Runner', () => {
   for (const id of ['angelique_garza_correa', 'nico_campaign']) {
@@ -13,7 +13,7 @@ test('Flip Switch gets a second jack-out decision only when a rez threatens the 
       if (d.window || d.phase === 'movement') windows.push(d.window ?? d.phase)
       if (d.window === 'approach-server') {
         assert.ok(root.rezzed)
-        return label(d, 'Trash to jack out')
+        return chooseAbility(tool, 'jack-out')(d)
       }
     })
     const danger = id === 'angelique_garza_correa'
@@ -36,7 +36,7 @@ test('Stoneship draws before newly rezzed turn-start damage resolves', () => {
       if (d.earlyChoice) return d.options.findIndex(o => o.answer === true)
       if (d.side === 'corp') return label(d, 'Rez ')
       assert.ok(threat.rezzed)
-      return label(d, 'Trash to draw 2')
+      return chooseAbility(room, 'draw')(d)
     })
     assert.equal(room.zone, 'discard')
     assert.equal(g.runner.hand.length, 3)
@@ -55,7 +55,7 @@ test('Stoneship charges Time Bomb at the threshold for immediate sabotage', () =
     bomb.counters.power = power
     g.flags['success:rd'] = 0
     pile(g, 'hedge_fund', 4)
-    advance(g.window('start-window'), d => label(d, 'Trash to charge') ?? label(d, 'Time Bomb'))
+    advance(g.window('start-window'), d => chooseAbility(room, 'charge')(d) ?? label(d, 'Time Bomb'))
     advance(g.emit('turnStart'))
     assert.equal(room.zone, power === 2 ? 'discard' : 'installed')
     assert.equal(bomb.zone, power === 2 ? 'discard' : 'installed')

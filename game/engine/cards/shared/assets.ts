@@ -1,5 +1,6 @@
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
-import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
+import type { spendCounters } from './abilityRules.ts'
+import { abilityOffer, combinedCost, type ActionTerms, type OfferLabel } from '../../actionTerms.ts'
 import type { CardContext } from '../../api.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, msg, type Message } from '../../messages.ts'
@@ -52,7 +53,7 @@ export const runnerTrash = (fx: Effect): Effect =>
 
 export const ability =
   (
-    label: OfferLabel,
+    label: OfferLabel | ((g: Game, p: Piece) => OfferLabel),
     badge: Message,
     n: number,
     fx: Effect,
@@ -63,7 +64,7 @@ export const ability =
       ? [
           {
             kind: 'ability',
-            ...abilityOffer(label, n),
+            ...abilityOffer(typeof label === 'function' ? label(g, p) : label, n),
             pickVerb: english(badge), pickVerbMessage: badge,
             exec: function* () {
               g.spendClicks('corp', n, p)
@@ -73,6 +74,24 @@ export const ability =
           },
         ]
       : []
+
+// Counter payments finish synchronously. An effect that can suspend is
+// always last, so its registered continuation owns the rest of the action.
+export function counterAbility(
+  payment: ReturnType<typeof spendCounters>,
+  effect: { terms: ActionTerms | ((g: Game) => ActionTerms); apply: Effect },
+  badge: Message, clicks = 0, when?: (g: Game, p: Piece) => boolean,
+) {
+  return ability(g => {
+    const terms = typeof effect.terms === 'function' ? effect.terms(g) : effect.terms
+    const cost = terms.cost ? combinedCost(terms.cost, payment.cost)
+      : clicks ? payment.cost : msg('Spend {0}', payment.cost)
+    return { ...terms, cost }
+  }, badge, clicks, function* (g, p) {
+    payment.pay(g, p)
+    return yield* effect.apply(g, p)
+  }, (g, p) => payment.available(p) && (!when || when(g, p)))
+}
 
 export function* install(
   g: Game,

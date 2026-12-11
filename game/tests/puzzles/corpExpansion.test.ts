@@ -197,7 +197,7 @@ test('Grand Opening scores twice at zero clicks and spends the new click on the 
     move(g, 'select', 'melies_city_luxury_line')
     move(g, 'choice', undefined, 'remote1')
     move(g, decline)
-    move(g, /^Gain 2 credits$/)
+    move(g, a => g.playbackMode('corp', a.key) === 'gain')
     move(g, 'select', 'remastered_edition')
     move(g, 'choice', undefined, 'remote2')
     move(g, decline)

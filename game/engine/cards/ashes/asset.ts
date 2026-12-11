@@ -3,7 +3,9 @@ import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
-import { drawWarning, defineModes, firstMode } from '../shared/events.ts'
+import { termsOffer } from '../../actionTerms.ts'
+import { income } from '../shared/abilityRules.ts'
+import { drawMode, defineModes, firstMode } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
 import { orderAs } from '../../api.ts'
@@ -29,9 +31,10 @@ const runnerHasFaction = (g: Game) => !g.runner.identity.card.faction.startsWith
 
 const overwriter = { kind: 'ambush', base: 0, cost: 3, installedOnly: true, perAdvancement: true, core: true } as const
 
+const wallToWallIncome = income(C, 1)
 const wallToWallModes = defineModes('wall_to_wall', 'turnStart', (g, p) => ({
-  draw: { during: child => child.draw, ...labeled(msg('Draw 1 card')), warning: drawWarning(g, 1), effect: function* () { yield* g.draw(C, 1) } },
-  gain: { ...labeled(msg('Gain 1₡')), effect: function* () { g.gain(C, 1) } },
+  draw: drawMode(g, C, 1),
+  gain: { ...termsOffer(wallToWallIncome.terms), effect: function* () { wallToWallIncome.apply(g) } },
   ...(ice(g).length && {
     advance: {
       during: child => child.choice === 'ice-to-advance',

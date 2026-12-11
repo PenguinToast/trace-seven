@@ -2,14 +2,15 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
-import { describe } from '../../actionTerms.ts'
+import { trashMode } from '../shared/resources.ts'
+import { removeTag } from '../shared/abilityRules.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards } from '../shared/selection.ts'
 import { runChoice } from '../../persistentChoices.ts'
 import { publicCard } from '../../projection.ts'
 import { def, prevented, preventRunEnd } from '../../pieces.ts'
 import { installFee } from '../../installPlan.ts'
-import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
+import { optionalWhen, orderAs, registry } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { toolBreak } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -61,26 +62,10 @@ export const hardwareCards: Record<string, Definition> = {
     onSmartPass: runnerTiming.passTagRemoval,
 
     abilities: both(
-      abilityMode(
-        'jack-out',
-        paid(
-          describe('Trash to jack out', { effect: msg('Jack out'), cue: 'return', cost: msg('Trash this card') }),
-          function* (g, p) {
-            return yield* flipSwitchRule.resolve({ ability: 'jack-out', g }, g.trash(p))
-          },
-          (g) => own(g) && !!g.run,
-        ),
-      ),
-      abilityMode(
-        'remove-tag',
-        paid(
-          describe('Trash to remove a tag', { effect: msg('Remove 1 tag'), cue: 'tag', cost: msg('Trash this card') }),
-          function* (g, p) {
-            return yield* flipSwitchRule.resolve({ ability: 'remove-tag', g, p }, g.trash(p))
-          },
-          (g) => own(g) && g.runner.tags > 0,
-        ),
-      ),
+      trashMode('jack-out', { effect: msg('Jack out'), cue: 'return' },
+        ({ ability, g }, payment) => flipSwitchRule.resolve({ ability, g }, payment), 0, g => own(g) && !!g.run),
+      trashMode('remove-tag', removeTag.terms,
+        (state, payment) => flipSwitchRule.resolve(state, payment), 0, g => own(g) && g.runner.tags > 0),
     ),
     when: { beforeTrace: (g, p) => own(g) && !!g.flags.trace && switches(g)[0] === p },
     on: {
@@ -297,16 +282,8 @@ type FlipSwitchProgress =
   | { g: Game; tool: Piece; ability: 'trace' }
 const flipSwitchRule = cardRule('flip_switch', function* (state: FlipSwitchProgress): Flow {
   switch (state.ability) {
-    case 'jack-out': {
-      const { g } = state
-      yield* g.jackOut()
-      return
-    }
-    case 'remove-tag': {
-      const { g, p } = state
-      yield* g.removeTags(1, p)
-      return
-    }
+    case 'jack-out': return yield* state.g.jackOut()
+    case 'remove-tag': return yield* removeTag.apply(state.g, state.p)
     case 'trace': {
       const { g, tool } = state
       g.flags.trace = 0

@@ -4,7 +4,8 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
-import { describe, gainCredits } from '../../actionTerms.ts'
+import { describe } from '../../actionTerms.ts'
+import { income } from '../shared/abilityRules.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { encountersThisRun, runLimit } from '../../runLimits.ts'
@@ -38,7 +39,8 @@ import {
 } from '../shared/resources.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
-const artistIncome = 2, artistDiscount = 1
+const artistIncome = income(R, 2), artistDiscount = 1
+const artistEquipment = (g: Game) => (t: Piece) => equipment(t) && g.canInstall(t, artistDiscount)
 const cafeActivation = 1
 const chooseEquipment = msg('Choose a program or hardware from your grip.')
 const cafeDiscount = (g: Game, p: Piece) => once(g, p) && own(g, p)
@@ -185,10 +187,10 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'gain',
         ability(
-          describe('Spend 1 click to gain 2 credits', { ...gainCredits(artistIncome), cue: 'credits' }),
+          { ...artistIncome.terms, cue: 'credits' },
           function* (g, p) {
             used(g, p)
-            g.gain(R, artistIncome)
+            artistIncome.apply(g)
           },
           1,
           once,
@@ -197,16 +199,13 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'install',
         ability(
-          describe('Spend 1 click to install equipment at a discount', {
-            effect: msg('Install from your grip for {0}₡ less', artistDiscount), cue: 'install', detail: chooseEquipment,
-          }),
+          { effect: msg('Install from your grip for {0}₡ less', artistDiscount), cue: 'install', detail: chooseEquipment },
           function* (g, p) {
             p.marks.equipped = g.serial
             return yield* artistInstallTarget({ g, p })
           },
           1,
-          (g, p) =>
-            p.marks.equipped !== g.serial && g.runner.hand.some((t) => equipment(t) && g.canInstall(t, artistDiscount)),
+          (g, p) => p.marks.equipped !== g.serial && g.runner.hand.some(artistEquipment(g)),
         ),
       ),
     ),
@@ -395,7 +394,7 @@ const artistInstallTarget = ask({ card: 'the_artist', choose: 'equipment-to-inst
   ({ g, p }: CardContext) => g.pick(
     R,
     msg('Install from grip'),
-    g.runner.hand.filter((t) => equipment(t) && g.canInstall(t, artistDiscount)),
+    g.runner.hand.filter(artistEquipment(g)),
     false,
     p,
     { installDiscount: artistDiscount },

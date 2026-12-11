@@ -4,8 +4,62 @@ import { messages } from './messages.ts'
 // The operation badge can animate before the language pack loads.
 // The Heist deadline uses the separate capitalized Lockdown key.
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
+const sameOrder = (s: string) => [s, s, s, s, s, s, s, s, s, s, s, s] as const
 
 export const table = messages({
+  '{0}[click]': sameOrder('{0}[click]'),
+  '{0} requires {1} or {2}₡ to pass. You can’t pay either cost.': [
+    '{0} requereix {1} o {2}₡ per passar. No pots pagar cap dels dos costos.',
+    'Um an {0} vorbeizukommen, brauchst du {1} oder {2}₡. Du kannst beides nicht bezahlen.',
+    'Para pasar {0} necesitas {1} o {2}₡. No puedes pagar ninguno de los dos costes.',
+    'Pour passer {0}, il faut {1} ou {2}₡. Vous ne pouvez payer ni l’un ni l’autre.',
+    '{0} richiede {1} o {2}₡ per passare. Non puoi pagare nessuno dei due costi.',
+    '{0}の通過には{1}または{2}₡が必要です。どちらも払えません。',
+    '{0}를 통과하려면 {1} 또는 {2}₡가 필요합니다. 어느 쪽도 지불할 수 없습니다.',
+    'Aby minąć {0}, musisz wydać {1} lub {2}₡. Nie stać cię na żadną z tych opcji.',
+    'Para passar por {0}, você precisa de {1} ou {2}₡. Você não pode pagar nenhum dos dois custos.',
+    'Чтобы пройти мимо {0}, нужно потратить {1} или {2}₡. Вам не хватает ни кликов, ни кредитов.',
+    '通过{0}需要{1}或{2}₡。两种费用你都无法支付。',
+    '通過{0}需要{1}或{2}₡。兩種費用你都無法支付。',
+  ],
+  '{cost} · {effect}': sameOrder('{cost} · {effect}'),
+  '{effect} · {detail}': sameOrder('{effect} · {detail}'),
+  'Reveal and recycle up to {0} facedown from Archives. 1 advancement counter per agenda.': [
+    'Revela i recicla fins a {0} cartes de cara avall dels Arxius. Cada pla permet 1 comptador d’avançament.',
+    'Bis zu {0} verdeckte Karten aus dem Archiv aufdecken und in F&E mischen. Jede Agenda erlaubt 1 Entwicklungsmarker.',
+    'Revela y recicla hasta {0} cartas boca abajo de los Archivos. Cada plan permite 1 contador de avance.',
+    'Révéler et recycler jusqu’à {0} cartes face cachée des Archives. Chaque Projet permet 1 pion Avancement.',
+    'Rivela e ricicla fino a {0} carte coperte dagli Archivi. Ogni obiettivo consente 1 segnalino progresso.',
+    'アーカイブの裏向き最大{0}枚を公開しR&Dへ。計画書1枚につきアドバンスカウンター1個まで。',
+    '기록보관소의 뒷면 카드 최대 {0}장을 공개하고 R&D에 넣고 섞는다. 아젠다 1장당 발전 카운터 1개를 놓을 수 있다.',
+    'Ujawnij do {0} zakrytych kart z Archiwum i wtasuj je do DBR. Za każdy projekt możesz położyć 1 znacznik rozwoju.',
+    'Revele e recicle até {0} cartas viradas para baixo dos Arquivos. Cada agenda permite 1 marcador de avanço.',
+    'Покажите до {0} закрытых карт из Архивов и замешайте их в R&D. За каждый проект можно положить 1 жетон продвижения.',
+    '展示档案库中至多{0}张面朝下的牌，洗回研发中心。每展示1张议案，可放置1枚推进指示物。',
+    '展示檔案庫中至多{0}張面朝下的牌，洗回研發中心。每展示1張議案，可放置1枚推進指示物。',
+  ],
+  'No installed resource to return': [
+    'No hi ha cap recurs instal·lat per tornar', 'Keine installierte Ressource zum Zurücklegen',
+    'No hay recursos instalados que devolver', 'Aucune ressource installée à remettre dans la pile',
+    'Nessuna risorsa installata da rimettere nello stack', '戻せるインストール済みリソースなし',
+    '되돌릴 설치된 리소스 없음', 'Brak zainstalowanych zasobów do zwrócenia',
+    'Nenhum recurso instalado para devolver', 'Нет установленного ресурса для возврата',
+    '没有可放回的已安装资源', '沒有可放回的已安裝資源',
+  ],
+  'Return a resource if possible': [
+    'Torna un recurs si és possible', 'Wenn möglich, eine Ressource zurücklegen',
+    'Devolver un recurso si es posible', 'Remettre une ressource dans la pile si possible',
+    'Se possibile, rimetti una risorsa nello stack', '可能ならリソースを1枚戻す',
+    '가능하면 리소스 1장 되돌리기', 'Jeśli to możliwe, zwróć zasób',
+    'Devolver um recurso se possível', 'По возможности вернуть ресурс',
+    '如有可能，放回1个资源', '如有可能，放回1個資源',
+  ],
+  '{first} + {second}': [
+    '{first} + {second}', '{first} + {second}', '{first} + {second}',
+    '{first} + {second}', '{first} + {second}', '{first}＋{second}',
+    '{first} + {second}', '{first} + {second}', '{first} + {second}',
+    '{first} + {second}', '{first}＋{second}', '{first}＋{second}',
+  ],
   'Take up to {0}₡ from the Runner per tag removed.': [
     'Agafa fins a {0}₡ del Runner per cada marca retirada.', 'Nimm dem Runner pro entfernter Markierung bis zu {0}₡ ab.',
     'Toma hasta {0}₡ del Runner por cada marca eliminada.', 'Prenez au Runner jusqu’à {0}₡ par tag retiré.',
@@ -801,5 +855,11 @@ export const table = messages({
     'Vous n’accédez à aucune carte', 'Non accedi ad alcuna carta', 'どのカードにもアクセスしない',
     '아무 카드에도 액세스하지 않음', 'Nie uzyskasz dostępu do żadnej karty', 'Você não acessa nenhuma carta',
     'Нет доступа ни к одной карте', '不读取任何卡牌', '不讀取任何卡牌',
+  ],
+  'Remove {0} tag': [
+    'Treu {0} marca', '{0} Markierung entfernen', 'Eliminar {0} marca',
+    'Retirer {0} tag', 'Rimuovere {0} tag', 'タグを{0}個取り除く',
+    '태그 {0}개 제거', 'Usuń {0} znacznik namiaru', 'Remover {0} marca',
+    'Снять {0} метку', '移除{0}枚锁定标记', '移除{0}枚鎖定標記',
   ],
 })

@@ -1,8 +1,22 @@
 import type { Face, View } from '../../types.ts'
+import { abilityOffer, gainCredits } from '../actionTerms.ts'
+import { counter } from '../logMessages.ts'
 import { cardAlias, msg, named, type Message } from '../messages.ts'
 
 // Presentation survives retirement of a card's executable rules. A mode
 // only identifies a printed choice together with the visible source.
+// A recorded move names the mode but may have no board or eligible target.
+export const prototypePayouts = {
+  gain: { clicks: 1, power: 1, credits: 3, returns: false },
+  'return-resource': { clicks: 1, power: 5, credits: 6, returns: true },
+} as const
+const printedPrototype = Object.fromEntries(Object.entries(prototypePayouts).map(([mode, payout]) => [
+  mode, abilityOffer({
+    ...gainCredits(payout.credits), cost: counter(payout.power, 'power'),
+    detail: payout.returns ? msg('Return a resource if possible') : undefined,
+  }, payout.clicks).labelMessage,
+]))
+
 export const liabilityLabels = { publicity: msg('Take 1 bad publicity'), tag: msg('Remove 1 tag') }
 export const abilityLabels = {
   arruaceiras_crew: { weaken: msg('Take 1 tag to give the ice −2 strength') },
@@ -10,7 +24,7 @@ export const abilityLabels = {
   pressure_spike: { 'threat-pump': msg('+{0} strength', 9) },
   revolver: { power: named('{n} power counter', { n: 1 }) },
   utae: { paid: msg('Break subroutines') },
-  working_prototype: { 'return-resource': msg('Spend 5 power · gain 6 and return a resource') },
+  working_prototype: printedPrototype,
 }
 
 export const choiceLabels = {

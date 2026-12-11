@@ -1,7 +1,7 @@
-import { describe, gainCredits } from '../../actionTerms.ts'
+import { drawCards, effectChoices, income } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -167,21 +167,10 @@ const reducedServicePayChoice = ask({ card: 'reduced_service', choose: 'power-co
     return yield* reducedServiceRule.resolve({ p, amount }, g.fund(C, amount))
   })
 
-const tranquilityCredits = 2
+const tranquilityEffects = effectChoices({ gain: income(C, 2), draw: drawCards(C, 1) })
 const tranquilityResolveBonusChoice = ask({ card: 'tranquility_home_grid', choose: 'gain-credits-or-draw' },
-  ({ g, p }: CardContext) => g.choose(
-    C,
-    cardName(p),
-    [
-      { value: 'gain', ...describe('Gain 2 credits', gainCredits(tranquilityCredits)) },
-      { value: 'draw', ...labeled(msg('Draw 1 card')) },
-    ],
-    p,
-  ),
-  function* ({ g }, answer): Flow {
-    if (answer) yield* g.draw(C, 1)
-    else g.gain(C, tranquilityCredits)
-  })
+  ({ g, p }: CardContext) => g.choose(C, cardName(p), tranquilityEffects.options, p),
+  tranquilityEffects.resolve)
 
 const gankedTrashUpgradeTarget = ask({ card: 'ganked', choose: 'ice-to-encounter' },
   ({ g, p, origin }: { g: Game; p: Piece; origin: string | undefined }) => g.pick(

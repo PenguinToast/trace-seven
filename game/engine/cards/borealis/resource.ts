@@ -1,11 +1,11 @@
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
-import { describe, gainCredits } from '../../actionTerms.ts'
+import { drawCards, income, removeTag } from '../shared/abilityRules.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { abilityMode, optionalWhen, orderAs, registry } from '../../api.ts'
+import { optionalWhen, orderAs, registry } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { amounts, charge, chargeOne, identifyMark, placePower, sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
@@ -24,6 +24,7 @@ import {
   ownRun,
   power,
   remote,
+  trashMode,
   thereIsRemote,
 } from '../shared/resources.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
@@ -32,9 +33,8 @@ const installTarget = (g: Game, p: Piece, t?: Piece) => !!t && t.owner === R && 
 const bankharSite = (g: Game, p: Piece, site?: string) => p.marks['bankhar:' + site] === g.serial
 const bankharTarget = (g: Game, p: Piece) => g.servers.find(s => bankharSite(g, p, s.id) &&
   (!g.flags['encountered:' + s.id] || g.firstEncounters.some(t => t.server === s.id)))
-const lunchCredits = 3
-const chartRoomDraw = 2
-const trashCost = msg('Trash this card')
+const lunch = income(R, 3)
+const chartRoomDraw = drawCards(R, 2)
 const twinningAccess = 2
 
 const environmentalTestingRule = cardRule('environmental_testing', function* ({ g }: { g: Game }): Flow {
@@ -109,7 +109,7 @@ export const resourceCards: Record<string, Definition> = {
   no_free_lunch: {
     carryFromDiscard: option => option.abilityMode === 'remove-tag',
     emergencyGain: (g, source) => {
-      const needed = Math.ceil(runnerTiming.damageShortfall(g) / lunchCredits)
+      const needed = Math.ceil(runnerTiming.damageShortfall(g) / lunch.amount)
       return needed && needed <= g.rig.filter(p =>
         p.faceup && !p.marks.muted && p.id === source.id).length ? needed : 0
     },
@@ -118,25 +118,10 @@ export const resourceCards: Record<string, Definition> = {
     onSmartPass: runnerTiming.passTagRemoval,
 
     abilities: both(
-      abilityMode(
-        'gain',
-        ability(describe(msg('Trash to gain {0} credits', lunchCredits), {
-          ...gainCredits(lunchCredits), cue: 'credits', cost: trashCost,
-        }), function* (g, p) {
-          return yield* noFreeLunchRule.resolve({ ability: 'gain', g }, g.trash(p))
-        }),
-      ),
-      abilityMode(
-        'remove-tag',
-        ability(
-          describe('Trash to remove 1 tag', { effect: msg('Remove 1 tag'), cue: 'tag', cost: trashCost }),
-          function* (g, p) {
-            return yield* noFreeLunchRule.resolve({ ability: 'remove-tag', g, p }, g.trash(p))
-          },
-          0,
-          (g) => g.runner.tags > 0,
-        ),
-      ),
+      trashMode('gain', { ...lunch.terms, cue: 'credits' },
+        ({ ability, g }, payment) => noFreeLunchRule.resolve({ ability, g }, payment)),
+      trashMode('remove-tag', removeTag.terms,
+        (state, payment) => noFreeLunchRule.resolve(state, payment), 0, g => g.runner.tags > 0),
     ),
   },
   daeg_first_net_cat: { on: { score: charge, steal: charge } },
@@ -172,27 +157,10 @@ export const resourceCards: Record<string, Definition> = {
     },
 
     abilities: both(
-      abilityMode(
-        'draw',
-        ability(describe('Trash to draw 2 cards', {
-          effect: msg('Draw {0} cards', chartRoomDraw), cue: 'draw', cost: trashCost,
-        }), function* (g, p) {
-          return yield* stoneshipChartRoomRule.resolve({ ability: 'draw', g }, g.trash(p))
-        }),
-      ),
-      abilityMode(
-        'charge',
-        ability(
-          describe('Trash to charge an installed card', {
-            effect: msg('Charge an installed card'), cue: 'charge', cost: trashCost,
-          }),
-          function* (g, p) {
-            return yield* stoneshipChartRoomRule.resolve({ ability: 'charge', g, p }, g.trash(p))
-          },
-          0,
-          (g) => g.rig.some((q) => power(q) > 0),
-        ),
-      ),
+      trashMode('draw', chartRoomDraw.terms,
+        ({ ability, g }, payment) => stoneshipChartRoomRule.resolve({ ability, g }, payment)),
+      trashMode('charge', { effect: msg('Charge an installed card'), cue: 'charge' },
+        (state, payment) => stoneshipChartRoomRule.resolve(state, payment), 0, g => g.rig.some(q => power(q) > 0)),
     ),
   },
   tsakhia_bankhar_gantulga: {
@@ -299,36 +267,16 @@ type NoFreeLunchProgress =
   | { g: Game; ability: 'gain' }
   | { g: Game; p: Piece; ability: 'remove-tag' }
 const noFreeLunchRule = cardRule('no_free_lunch', function* (state: NoFreeLunchProgress): Flow {
-  switch (state.ability) {
-    case 'gain': {
-      const { g } = state
-      g.gain('runner', lunchCredits)
-      return
-    }
-    case 'remove-tag': {
-      const { g, p } = state
-      yield* g.removeTags(1, p)
-      return
-    }
-  }
+  if (state.ability === 'gain') lunch.apply(state.g)
+  else yield* removeTag.apply(state.g, state.p)
 }, child => child.trash)
 
 type StoneshipChartRoomProgress =
   | { g: Game; ability: 'draw' }
   | CardContext & { ability: 'charge' }
 const stoneshipChartRoomRule = cardRule('stoneship_chart_room', function* (state: StoneshipChartRoomProgress): Flow {
-  switch (state.ability) {
-    case 'draw': {
-      const { g } = state
-      yield* g.draw('runner', chartRoomDraw)
-      return
-    }
-    case 'charge': {
-      const { g, p } = state
-      yield* chargeOne(g, p)
-      return
-    }
-  }
+  if (state.ability === 'draw') yield* chartRoomDraw.apply(state.g)
+  else yield* chargeOne(state.g, state.p)
 }, child => child.trash)
 
 function bankharChoices({ g, p }: CardContext, mode?: 'preview') {

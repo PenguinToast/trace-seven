@@ -12,7 +12,7 @@ function closingBell() {
   move(g, 'select', 'send_a_message') // Install from Archives.
   move(g, 'choice', undefined, 'remote2')
   move(g, decline)
-  move(g, /^Gain 2 credits$/)
+  move(g, a => g.playbackMode('corp', a.key) === 'gain')
   move(g, yes)
   move(g, 'rez', 'the_holo_man')
   move(g, 'ability', 'the_holo_man')

@@ -13,7 +13,7 @@ import {
   advanceable,
   amounts,
   drawWarning,
-  gain,
+  incomeMode,
   hasTag,
   ice,
   defineInstall,
@@ -52,7 +52,7 @@ const keyPerformanceIndicatorsModes = defineModes('key_performance_indicators', 
     warning: () => g.installed(C).some(advanceable) ? undefined : msg('No target'),
     effect: advance(1),
   },
-  'gain-2-credits': { during: child => child.event === 'agendaOpCredit', ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
+  'gain-2-credits': incomeMode(C, 2),
 }))
 
 export const operationCards: Record<string, Definition> = {

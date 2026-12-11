@@ -1,18 +1,18 @@
-import { advance, assert, create, fixture, installed, label, pile, test } from '../rulings/actionCases.ts'
+import { advance, assert, chooseAbility, create, fixture, installed, pile, test } from '../rulings/actionCases.ts'
 import type { Stop } from '../../engine/timing.ts'
 
 test('Emergency credits wait until before access and use the same estimate for unknown agendas and operations', () => {
   for (const id of ['bellona', 'hedge_fund']) {
     const g = fixture()
-    installed(g, 'no_free_lunch')
-    installed(g, 'coalescence')
+    const lunch = installed(g, 'no_free_lunch')
+    const coalescence = installed(g, 'coalescence')
     pile(g, id)
     g.runner.credits = 1
     const windows: Stop[] = []
     advance(g.makeRun('rd'), (d) => {
       if (!d.window || d.side !== 'runner') return
       windows.push(d.window)
-      return label(d, 'gain 3 credits') ?? label(d, 'gain 2 credits')
+      return chooseAbility(lunch, 'gain')(d) ?? chooseAbility(coalescence)(d)
     })
     assert.deepEqual(windows, ['approach-server', 'approach-server'])
     assert.ok(g.flags['breach:rd'])
@@ -58,7 +58,7 @@ test('Rezzing Seraph opens Runner priority to jack out or draw before its encoun
 
 test('A declined tag removal returns after a fresh tag, ahead of a B-1001 response', () => {
   const g = fixture()
-  installed(g, 'no_free_lunch')
+  const lunch = installed(g, 'no_free_lunch')
   installed(g, 'b_1001', 'new')
   installed(g, 'doomscroll', 'rd')
   pile(g, 'sure_gamble', 5, 'hand')
@@ -67,7 +67,7 @@ test('A declined tag removal returns after a fresh tag, ahead of a B-1001 respon
   advance(g.makeRun('rd'), (d) => {
     if (!d.window || d.side !== 'runner') return
     windows.push(d.window)
-    if (d.window === 'movement') return label(d, 'remove 1 tag')
+    if (d.window === 'movement') return chooseAbility(lunch, 'remove-tag')(d)
   })
   assert.deepEqual(windows, ['initiation', 'encounter-ice', 'movement'])
   assert.equal(g.runner.tags, 1)

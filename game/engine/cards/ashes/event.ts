@@ -2,7 +2,7 @@ import { cards } from '../../../catalog.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { cardName, joinMessages, msg, serverName } from '../../messages.ts'
 import { describe } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
@@ -14,8 +14,8 @@ import {
   C,
   R,
   additionalCost,
-  draw,
-  gain,
+  drawMode,
+  incomeMode,
   hwProg,
   iced,
   defineInstall,
@@ -28,8 +28,8 @@ import {
 } from '../shared/events.ts'
 
 const inTheGrooveModes = defineModes('in_the_groove', 'install', (g, p) => ({
-  'gain-1-credit': { ...labeled(msg('Gain 1₡')), effect: gain(R, 1) },
-  'draw-1-card': { during: child => child.draw, ...labeled(msg('Draw 1 card')), effect: draw(R, 1) },
+  'gain-1-credit': incomeMode(R, 1),
+  'draw-1-card': drawMode(g, R, 1),
 }))
 
 const bravado = { after: 6, perIce: 1 }

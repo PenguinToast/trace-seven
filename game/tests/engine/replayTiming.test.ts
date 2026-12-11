@@ -182,7 +182,7 @@ test('A saved response pass survives a credit click but expires after Hypoxia ch
     act(game, a => a.kind === 'play' && a.id === 'hypoxia')
     assert.equal(game.runner.hand.length, 3)
     assert.equal(game.project('runner').window, 'response')
-    act(game, a => a.id === 'stoneship_chart_room' && a.label.includes('draw 2'))
+    act(game, a => a.id === 'stoneship_chart_room' && a.abilityMode === 'draw')
     act(game, a => a.kind === 'play' && a.id === 'end_of_the_line')
     assert.equal(game.winner, undefined)
     assert.equal(game.runner.hand.length, 1)

@@ -237,7 +237,7 @@ const sisyphusProtocolOnPassIceChoice = ask({ card: 'sisyphus_protocol', choose:
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
     const opts = [
       { value: 'decline', ...labeled(msg('Decline')) },
-      ...(g.money('corp') >= reencounterFee ? [{ value: 'pay', ...payCredits(reencounterFee, msg('Pay 1 credit')) }] : []),
+      ...(g.money('corp') >= reencounterFee ? [{ value: 'pay', ...payCredits(reencounterFee) }] : []),
       ...(g.corp.hand.length ? [{ value: 'trash', ...labeled(msg('Trash from HQ')) }] : []),
     ]
     return g.choose('corp', msg('Encounter {0} again?', cardName(t!)), opts, p, 'mode')

@@ -9,6 +9,7 @@ import {
   installed,
   label,
   choose,
+  chooseAbility,
   play,
   pile,
   inRun,
@@ -340,10 +341,10 @@ test('NRDB 663 664 665 668 669 771 · Charge after install requires an existing 
   installed(g, 'daeg_first_net_cat')
   advance(g.emit('steal'), choose('Hyperbaric'))
   assert.equal(h.counters.power, 4)
-  installed(g, 'stoneship_chart_room')
+  const room = installed(g, 'stoneship_chart_room')
   pile(g, 'sure_gamble', 5, 'hand')
   pile(g, 'cleaver', 2)
-  advance(g.window('end-window'), choose('Trash to draw'))
+  advance(g.window('end-window'), chooseAbility(room, 'draw'))
   assert.equal(g.runner.hand.length, 7)
 })
 test('NRDB 679 · Big Deal can score before terminal closes the action phase, subject to eligibility', () => {

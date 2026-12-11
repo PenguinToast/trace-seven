@@ -38,7 +38,7 @@ test('Valentina pays the Runner for No Free Lunch during the Corp turn', () => {
   step(g, 'keep')
   const v = g.project('runner')
   assert.equal(v.active, 'corp')
-  const remove = v.actions.find((a) => a.card === lunch.uid && a.label.includes('remove'))!
+  const remove = v.actions.find((a) => a.card === lunch.uid && a.abilityMode === 'remove-tag')!
   g.apply('runner', remove.key)
   assert.equal(g.runner.credits, v.runner.credits + 1)
   assert.ok(g.project('corp').log.includes('Runner uses No Free Lunch · removes 1 tag'))

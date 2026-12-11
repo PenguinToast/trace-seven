@@ -251,7 +251,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const description = a.trigger && orderDescription(a, actionFace(a), language)
     const payment = a.dynamic === 'auto-pump-and-break' && quotedPayment(a, 0)
     const hint = payment ? text(translate(splitPrice(payment)))
-      : a.earlyAnswer ? t(earlyChoiceHelp)
+      : a.earlyAnswer ? [effectHint(row, language), t(earlyChoiceHelp)].filter(Boolean).join(' ')
       : a.kind === 'continue' || (moving && a.kind === 'jack-out') ? passDescription
       : left != null ? t('{0} incoming', { 0: left })
       : a.emptyPurge ? t('No virus counters to remove or purge abilities to trigger.')

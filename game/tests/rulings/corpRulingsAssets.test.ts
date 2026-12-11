@@ -297,7 +297,8 @@ test('NRDB 888 891 · Ping leaves priority with Corp, Funhouse opens a new Runne
       if (g.runner.tags && !acted) {
         acted = true
         assert.equal(d.side, which === 'ping' ? 'corp' : 'runner')
-        return which === 'ping' ? idx(d, b) : idx(d, /remove 1 tag/)
+        return which === 'ping' ? idx(d, b)
+          : d.options.findIndex(a => a.card === lunch.uid && a.abilityMode === 'remove-tag')
       }
       if (d.side === 'corp' && idx(d, ice) >= 0) return idx(d, ice)
       return pick(d, 'Jack out', /^Pass priority|^Continue|^Resolve remaining/, 'Decline')
