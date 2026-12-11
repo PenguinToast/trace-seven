@@ -30,7 +30,7 @@ import type { TableControls } from './useTableControls.ts'
 import './changes.css'
 
 type Observed = { history: ChangeStep[]; incoming?: PricedLog[] }
-export type Feedback = Observed & { log: ReturnType<typeof useLiveLog> }
+export type Feedback = Observed & { liveStep?: ChangeStep; log: ReturnType<typeof useLiveLog> }
 
 type Position = { scope: string; tape?: Playback['tape']; step: number; view: View }
 
@@ -56,7 +56,8 @@ function stepChanges(position: Position, language: Language, before?: Position &
   const follow = advancing && step === before.step + 1
   const start = tape ? undefined : follow ? before.start : { step, opening: !step ? logWindow(view) : undefined }
   const added = !tape && follow ? before.added.concat(lines) : []
-  return { ...position, start, added, incoming, advancing, targets, rows, cues, tags, badPub, pass, history }
+  const liveStep = !tape && follow ? batch : undefined
+  return { ...position, start, added, liveStep, incoming, advancing, targets, rows, cues, tags, badPub, pass, history }
 }
 
 export function useChangeFeedback(snap: Snapshot, { motion, popup, covered }: TableControls, replay?: Playback): Feedback {
@@ -141,7 +142,7 @@ export function useChangeFeedback(snap: Snapshot, { motion, popup, covered }: Ta
   // The result covers the live board. Final board resumes at this same
   // join point, while playback supplies its own history from the tape.
   const log = useLiveLog(snap, popup === 'log', covered ? undefined : frame.start, frame.added, frame.history)
-  return { history: frame.history, incoming: frame.incoming, log }
+  return { history: frame.history, incoming: frame.incoming, liveStep: frame.liveStep, log }
 }
 
 export type ReceiptLink = (part: LogPart, key?: string) => React.ReactNode

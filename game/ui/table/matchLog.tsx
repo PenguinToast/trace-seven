@@ -16,6 +16,8 @@ import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, richText as renderPart, text } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
 import { useCardArt } from '../cards/artwork.ts'
+import { pickMotion } from '../cards/pickMotion.ts'
+import { obscured } from '../visibility.ts'
 import { fullArt, previewTranslation } from '../cards/cardArt.ts'
 import { systemPrintingForId } from '../cards/systemArt.ts'
 import { SystemRules } from '../cards/SystemRules.tsx'
@@ -30,7 +32,7 @@ import { LogClickCost } from './LogClickCost.tsx'
 import { clickCaptions, clickCostLabel, logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { at?: number; clickCost?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
+type Entry = { at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -66,6 +68,7 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
   const captions = breakCaptions(history.flatMap(batch => batch.breaks ?? []))
   const receipts = logReceipts(lines, logCount, history.map(batch => ({ ...batch, rows: logRows(batch) })))
   const plays = playCaptions(lines, logCount, receipts)
+  const played = new Map<number, Entry>()
   const priced = clickCaptions(history)
   function addReceipts(at: number) {
     for (const receipt of receipts.get(at) ?? []) {
@@ -84,6 +87,8 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
     if (summary && ordinal !== summary.last) continue
     const play = plays.get(ordinal)
     if (play === null) {
+      const owner = played.get(line.playAt!)
+      if (owner) owner.notedAt = ordinal - 1
       addReceipts(index + 1)
       continue
     }
@@ -94,12 +99,15 @@ function groupsOf(language: Language, lines: StructuredLog[], partial: boolean, 
       group = { turn: solver && side ? puzzleTurn({ turn, active: side }, solver) : turn, side, entries: [] }
     } else {
       const prev = group.entries.at(-1)
-      if (prev?.raw === raw && prev.clickCost === clickCost && !prev.receipt && !receipts.has(index + 1)) prev.count++
-      else {
+      if (prev?.raw === raw && prev.clickCost === clickCost && !prev.receipt && !receipts.has(index + 1)) {
+        prev.count++
+        prev.repeatedAt = ordinal - 1
+      } else {
         const display = displayLog(entry, language, systems)
         const event = { kind: entry.kind, tagChange: entry.tagChange, side, parts: display }
         group.entries.push({ at: ordinal - 1, original: summary?.original, raw, clickCost, event, display, count: 1 })
       }
+      if (play) played.set(ordinal, group.entries.at(-1)!)
     }
     addReceipts(index + 1)
   }
@@ -257,13 +265,39 @@ const Entries = memo(function Entries({
 
 const replayBatch = 32
 
-export function RecentLog({ view, history, heist, replay, solver, open, detailed, unread }: { solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; heist?: Heist; replay?: Playback; open: () => void }) {
+function clearTint(root: Element) {
+  for (const move of root.getAnimations({ subtree: true })) if (move.id === 'boardFeedback') move.cancel()
+}
+
+// Use the source positions after grouping. Older rows can remount as the
+// window rolls, and one new line can change just a count or a play note.
+function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep, side: Side) {
+  if (batch.logCount === undefined || !pickMotion(stream) || obscured(stream) ||
+      stream.scrollTop < -1 || stream.clientHeight < 26 || getComputedStyle(stream).visibility !== 'visible') return
+  const first = batch.logCount - (batch.newLines ?? 0)
+  const rows = stream.querySelectorAll('.eventLine')
+  const color = side === 'runner' ? 'var(--mint)' : 'var(--ember)'
+  groups.flatMap(g => g.entries).forEach((entry, index) => {
+    const row = rows[index]
+    const changed = (entry.at ?? -1) >= first || (entry.notedAt ?? -1) >= first || entry.receipt?.step === batch.step
+    const target = changed ? row : (entry.repeatedAt ?? -1) >= first ? row.querySelector('.eventRepeat') : null
+    if (!target) return
+    clearTint(row)
+    const backgroundColor = `color-mix(in srgb, ${color} ${changed ? 22 : 37}%, transparent)`
+    target.animate([{ backgroundColor }, { backgroundColor, offset: .18 }, {}],
+      { duration: 550, easing: 'ease-out', id: 'boardFeedback' })
+  })
+}
+
+export function RecentLog({ view, history, liveStep, heist, replay, solver, open, detailed, unread }: { solver?: Side; unread?: boolean; detailed: boolean; view: View; history: ChangeStep[]; liveStep?: ChangeStep; heist?: Heist; replay?: Playback; open: () => void }) {
   const language = useLanguage()
   const { t } = language
   const art = useLogArt()
   const [hover, preview] = useState<LogPart>()
   const [detail, inspect] = useState<LogPart>()
   const stream = useRef<HTMLDivElement>(null)
+  const seen = useRef(liveStep)
+  const reading = useRef(false)
   const earlier = useRef<HTMLSpanElement>(null)
   // Compact lines are at least 26px high. Cover a tall screen on the
   // first paint of a move, before the observer can load another batch.
@@ -276,6 +310,16 @@ export function RecentLog({ view, history, heist, replay, solver, open, detailed
     return { groups: groupsOf(language, tail.lines, true, history, view, heist, replay, solver), more: tail.more }
   }, [view.log, view.logMessages, view.logCount, view.side, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
 
+  // A turn change can clamp the scroll position to zero during layout.
+  // Check whether the player was following the log before the update too.
+  useLayoutEffect(() => {
+    if (seen.current === liveStep) return
+    seen.current = liveStep
+    const el = stream.current!
+    if (!liveStep) clearTint(el)
+    else if (!reading.current) tintChanges(el, groups, liveStep, view.side)
+    reading.current = el.scrollTop < -1
+  }, [liveStep, groups, view.side])
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
     if (!replay) return
@@ -299,7 +343,11 @@ export function RecentLog({ view, history, heist, replay, solver, open, detailed
       <button className="bare logLink" data-unread={unread || undefined} onClick={open} aria-haspopup="dialog">
         <Icon name="log" /> {t('Match log')} <span aria-hidden="true"><Glyph name="launch" /></span>
       </button>
-      <div className="recentStream" ref={stream}>
+      <div className="recentStream" ref={stream} onScroll={e => {
+        const away = e.currentTarget.scrollTop < -1
+        if (away && !reading.current && liveStep) clearTint(e.currentTarget)
+        reading.current = away
+      }}>
         <div>
           {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
           <Entries detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact />
