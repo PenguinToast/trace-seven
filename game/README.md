@@ -876,7 +876,9 @@ Registry cleanup runs after deployment in the branch-protected `trace7-registry-
 
 ### Building and running the production image
 
-Each build job gets a fresh checkout and Docker daemon. Its named Buildx builder, `trace7-ssd`, reuses BuildKit state on the mini PC’s SSD across jobs. The home infrastructure project configures cache garbage collection and pins the BuildKit image. Successful builds also export to the GitHub Actions cache so an empty SSD cache can recover layers. The lockfile keys the dependency layer. The `media-export` Docker target exports the manifest and media files separately. The production runtime copies only the manifest from that export.
+Each build job gets a fresh checkout and Docker daemon. Its named Buildx builder, `trace7-ssd`, reuses BuildKit state on the mini PC’s SSD across jobs. The home infrastructure project configures cache garbage collection and pins the BuildKit image. Successful builds also export to the GitHub Actions cache so an empty SSD cache can recover layers. The lockfile keys the dependency layer.
+
+After the server tests pass, CI copies the media manifest and objects from a stopped container created from the tested integration image. A failed or timed-out copy gets one retry in a fresh directory. CI checks every file against the manifest before handing off checksums and generated files to the deployment runner. A hash mismatch stops publication immediately. The production image carries only the media manifest.
 
 The build runs the rules suites on Node and Bun and generates the browser bundle on Node. Runtime-only files such as the privacy notice go directly into the release image. The integration target adds server tests to that same release and exercises them against a disposable database. A public-mode startup check uses the initialized schema and a separate runtime login. Successful builds publish `ghcr.io/penguintoast/netrunner:sha-<full-commit>`.
 
