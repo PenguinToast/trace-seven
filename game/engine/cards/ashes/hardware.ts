@@ -1,4 +1,5 @@
 import { placeOnDeck } from '../shared/deck.ts'
+import { useEarlyAnswer } from '../../earlyChoice.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, creditMessage, joinMessages, msg } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
@@ -115,6 +116,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   supercorridor: {
+    earlyChoice: { event: 'turnEnd', offer: supercorridorChoices },
     mod: { mu: () => 2, handSize: () => 1 },
     when: { turnEnd: own },
     on: {
@@ -322,8 +324,15 @@ const masterworkInstallTarget = ask({ card: 'masterwork_v37', choose: 'hardware-
     if (q) yield* g.install(q, undefined, -1)
   })
 
+function supercorridorChoices({ g, p }: CardContext, mode?: 'preview') {
+  return g.yes('runner', mode === 'preview' ? {
+    prompt: msg('Gain 2 credits if your credit pools match?'),
+    yes: msg('Gain 2 credits'), no: msg('Decline'),
+  } : msg('Gain 2 credits?'), p)
+}
+
 const supercorridorGainCreditsConfirm = ask({ card: 'supercorridor', choose: 'gain-credits' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Gain 2 credits?'), p),
+  (data: CardContext) => useEarlyAnswer(data, supercorridorChoices(data)),
   function* ({ g }, answer): Flow {
     if (answer)
       g.gain('runner', 2)

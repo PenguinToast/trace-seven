@@ -1,4 +1,4 @@
-import { deferredChoices } from './earlyChoice.ts'
+import { clearIntent, commitIntent } from './earlyChoice.ts'
 import type { LogRef } from './transcript.ts'
 import { reply, ask, domainQuestion, mechanic } from './effects.ts'
 import { creditMessage, labeled, msg, serverName } from './messages.ts'
@@ -169,7 +169,7 @@ function ending(g: Match, r: Run, entry: LogRef) {
 export function* finishRun({ g, previousRun }: Running): Flow {
   const r = g.run!
   const run = { g, previousRun }
-  delete r.earlyChoice
+  clearIntent(g, 'approach-server')
   r.phase = 'run-end'
   r.flags.remainingCredits = r.credits
   if (!r.successful && r.ended) reportRunStop(g, r) // Also covers a vanished server.
@@ -214,13 +214,13 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
         if (r.ice!.rezzed && !r.ended) return yield* g.encounterIce(r.ice!, path.site, path.previousRun)
         return yield* passIce(path)
       case 'movement': {
-        const choice = r.movementChoice
-        if (choice?.state !== 'interrupted' || r.ended || r.flags.redirected) delete r.movementChoice
+        const choice = g.priorityIntent?.window === 'movement' ? g.priorityIntent : undefined
+        if (choice?.state !== 'interrupted' || r.ended || r.flags.redirected) clearIntent(g, 'movement')
         if (r.ended) return yield* finishRun(path)
         if (r.flags.redirected) return yield* approachNext(path)
         // A choice made while passing priority takes effect only at 6.9.4c.
         if (choice?.state === 'queued') {
-          deferredChoices.delete(g)
+          commitIntent(g)
           return yield* onMovementChoice(path, choice.choice === 'jack-out' ? 1 : 0)
         }
         return yield* jackOut(path)
@@ -252,7 +252,7 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
         return yield* runTiming.resolve({ ...path, event: 'approachServer' }, g.emit('approachServer'))
       }
       case 'approachServer':
-        delete r.earlyChoice
+        clearIntent(g, 'approach-server')
         if (r.position || r.flags.redirected) return yield* approachNext(path)
         if (r.ended) return yield* finishRun(path)
         return yield* reachServer(path)
@@ -277,7 +277,7 @@ function* approachNext(path: Path): Flow {
   const { g } = path
   const r = g.run!
   if (r.ended) return yield* finishRun(path)
-  delete r.earlyChoice
+  clearIntent(g, 'approach-server')
   r.pastIce = undefined
   if (r.flags.redirected) {
     path.offer = {}
@@ -355,7 +355,7 @@ function* movement(path: Path): Flow {
 }
 
 const onMovementChoice = reply(function* (path: Path, jack: number): Flow {
-  delete path.g.run!.movementChoice
+  clearIntent(path.g, 'movement')
   if (jack) return yield* runTiming.resolve({ ...path, event: 'jackOut' }, path.g.jackOut())
   return yield* inward(path)
 })

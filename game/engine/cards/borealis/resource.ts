@@ -1,4 +1,5 @@
 import { ask, resolved, cardRule } from '../../effects.ts'
+import { useEarlyAnswer } from '../../earlyChoice.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -173,6 +174,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   tsakhia_bankhar_gantulga: {
+    earlyChoice: { event: 'turnStart', offer: bankharChoices },
     turnLimits: [turnLimit('Subroutine replacement',
       (g, p) => !bankharTarget(g, p),
       (g, p) => g.servers.some(s => bankharSite(g, p, s.id)))],
@@ -302,17 +304,22 @@ const stoneshipChartRoomRule = cardRule('stoneship_chart_room', function* (state
   }
 }, child => child.trash)
 
-const bankharMarkServerChoice = ask({ card: 'tsakhia_bankhar_gantulga', choose: 'server-to-replace-subroutines' },
-  ({ g, p }: CardContext) => g.choose(
+function bankharChoices({ g, p }: CardContext, mode?: 'preview') {
+  return g.choose(
     R,
-    msg('Choose a server. On the first ice you encounter there this turn, each unbroken subroutine does 1 net damage instead.'),
+    mode === 'preview' ? msg('First encounter here this turn. Each subroutine resolves as 1 net damage.')
+      : msg('Choose a server. On the first ice you encounter there this turn, each unbroken subroutine does 1 net damage instead.'),
     [
       ...g.servers.map((t) => ({ value: t.id, ...labeled(serverName(t.label)) })),
       { value: 'decline', ...labeled(msg('Decline')) },
     ],
     p,
     'targetServer',
-  ),
+  )
+}
+
+const bankharMarkServerChoice = ask({ card: 'tsakhia_bankhar_gantulga', choose: 'server-to-replace-subroutines' },
+  (data: CardContext) => useEarlyAnswer(data, bankharChoices(data)),
   function* ({ g, p }, answer): Flow {
     const s = g.servers[answer]
     if (s) {

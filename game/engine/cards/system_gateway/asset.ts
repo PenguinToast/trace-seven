@@ -1,4 +1,5 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
+import { useEarlyAnswer } from '../../earlyChoice.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
@@ -64,15 +65,16 @@ export const assetCards: Record<string, Definition> = {
         : [],
   },
   clearinghouse: {
-    threatensTurnStartDamage: (_g, p) => p.counters.advancement > 0,
-    orderText: { turnStart: (_g, p) => msg('You may trash this to do {0} meat damage.', p.counters.advancement || 0) },
+    earlyChoice: { event: 'turnStart', offer: clearinghouseChoices, amount: clearinghouseDamage },
+    threatensTurnStartDamage: (g, p) => clearinghouseDamage(g, p) > 0,
+    orderText: { turnStart: (g, p) => msg('You may trash this to do {0} meat damage.', clearinghouseDamage(g, p)) },
     usesAdvancementsAtTurnStart: true,
 
     advanceable: true,
     when: { turnStart: ownerTurn },
     on: {
       turnStart: function* (g, p) {
-        const amount = p.counters.advancement || 0
+        const amount = clearinghouseDamage(g, p)
         return yield* clearinghouseTrash({ g, p, amount })
       },
     },
@@ -88,8 +90,19 @@ const nicoCampaignRule = cardRule('nico_campaign', function* ({ g, p }: CardCont
     if (p.zone === 'discard') yield* g.draw('corp', 1)
   }, { owns: child => child.trash })
 
+function clearinghouseDamage(_g: Game, p: Piece) {
+  return p.counters.advancement || 0
+}
+
+function clearinghouseChoices({ g, p, amount = clearinghouseDamage(g, p) }: CardContext & { amount?: number }, mode?: 'preview') {
+  const prompt = msg('Trash Clearinghouse to do {0} meat damage?', amount)
+  return g.yes('corp', mode === 'preview' ? {
+    prompt, yes: msg('Trash to do {0} meat damage', amount), no: msg('Decline'),
+  } : prompt, p)
+}
+
 const clearinghouseTrash = ask({ card: 'clearinghouse', choose: 'trash-to-deal-damage' },
-  ({ g, p, amount }: CardContext & { amount: number }) => g.yes('corp', msg('Trash Clearinghouse to do {0} meat damage?', amount), p),
+  (data: CardContext & { amount: number }) => useEarlyAnswer(data, clearinghouseChoices(data)),
   function* ({ g, p, amount }, answer): Flow {
     if (answer) {
       return yield* clearinghouseRule.resolve({ g, p, amount }, g.trash(p))

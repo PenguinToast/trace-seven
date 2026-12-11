@@ -1,6 +1,7 @@
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
+import { useEarlyAnswer } from '../../earlyChoice.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -49,6 +50,7 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   underdome_irregulars: {
+    earlyChoice: { event: 'actionEnd', offer: underdomeChoices },
     when: { actionEnd: own },
     on: {
       actionEnd: function* (g, p) {
@@ -80,16 +82,21 @@ const stickAndPokeRule = cardRule('stick_and_poke', function* ({ g }: { g: Game 
   yield* g.draw('runner', 1)
 }, child => child.firing && child.damage)
 
-const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' },
-  ({ g, p }: CardContext) => g.choose(
+function underdomeChoices({ g, p }: CardContext, mode?: 'preview') {
+  const offer = g.choose(
     R,
-    cardName(p),
+    mode === 'preview' ? msg('Choose a reward to finish your actions.') : cardName(p),
     [
       { value: 'draw', ...labeled(msg('Draw 2 cards')) },
       { value: 'remove-tag', ...labeled(msg('Remove 1 tag')) },
     ],
     p,
-  ),
+  )
+  return { ...offer, unavailable: !g.flags.iceRezzed }
+}
+
+const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' },
+  (data: CardContext) => useEarlyAnswer(data, underdomeChoices(data)),
   function* ({ g, p }, answer): Flow {
     if (answer)
       yield* g.removeTags(1, p)

@@ -10,7 +10,7 @@ const toll = 5
 const tollClicks = 2
 export const upgradeCards: Record<string, Definition> = {
   manegarm_skunkworks: {
-    earlyChoice: manegarmChoices,
+    earlyChoice: { event: 'approachServer', offer: manegarmChoices },
     ai: { approachToll: { credits: toll, clicks: tollClicks } },
     approachToll: () => toll,
     demandsRunnerClicks: () => true,
@@ -22,7 +22,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   anoetic_void: {
-    earlyChoice: anoeticChoices,
+    earlyChoice: { event: 'approachServer', offer: anoeticChoices },
     approachCost: { cards: 2, credits: 2 },
     when: { approachServer: attacked },
     on: {
@@ -58,8 +58,8 @@ function manegarmCosts(g: Game, allModes = false) {
   ]
 }
 
-function manegarmChoices({ g, p }: CardContext, mode?: 'preview' | 'all') {
-  const labels = manegarmCosts(g, mode === 'all')
+function manegarmChoices({ g, p, allModes }: CardContext & { allModes?: boolean }, mode?: 'preview') {
+  const labels = manegarmCosts(g, allModes)
   const prompt = mode === 'preview' ? msg('Spend {0} clicks or pay {1}₡ to keep running?', tollClicks, toll)
     : labels.length === 1 ? msg('Manegarm Skunkworks requires 2 clicks or 5₡ to pass. You can’t pay either cost.') : msg('Pay to pass Manegarm Skunkworks?')
   return g.choose('runner', prompt, labels, p, 'mode')

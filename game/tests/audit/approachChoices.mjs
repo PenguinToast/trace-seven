@@ -1,42 +1,18 @@
 import assert from 'node:assert/strict'
-import { library } from '../../lists.ts'
-import { matchStore } from '../../server/matchStore.ts'
-import { peerSeat, session } from '../server/testServer.ts'
 import { reachable, responsive } from './responsive.mjs'
+import { button, card, choiceMatch, notice, step, action } from './choiceMatch.mjs'
 
-const button = (page, name) => page.getByRole('button', { name, exact: true })
-const step = (page, state) => page.locator('.task[data-early-choice="' + state + '"]')
-const notice = (page, state) => step(page, state).locator('.movementNotice')
-const card = (page, name) => page.locator('.face[aria-label*="' + name + '"]').first()
-const ability = page => page.locator('.task [data-kind=ability]')
-const pass = page => page.locator('.task [data-kind=continue]')
+const ability = page => action(page, 'ability')
+const pass = page => action(page, 'continue')
 
 responsive('Choices before approaching a server', async ({ server, open, press, choose, touch, viewport, feature, t }) => {
-  const corp = await server.peer('Lex'), runner = await server.peer('Kai')
-  t.after(() => { corp.ws.close(); runner.ws.close() })
-  const seat = (peer, deck, cards) => ({
-    ...peerSeat(peer.token), deck: { ...deck, format: 'open', cards: {
-      ...deck.cards, ...Object.fromEntries(cards.map(id => [id, 1])),
-    } },
-  })
-  const store = matchStore(server.db)
-  const room = await corp.send('room', { side: 'corp', format: 'open', private: true })
-  await runner.send('join', { room, side: 'runner' })
   const roots = ['manegarm_skunkworks', 'anoetic_void', 'spin_doctor', 'charlotte_cacador']
   const rig = ['mantle', 'baker', 'rising_tide', 'dreamnet', 'zenit_chip_jz_2mj']
-  const { id } = await store.create({
-    corp: seat(corp, library.built, [...roots, 'kakurenbo']),
-    runner: seat(runner, library['starter-runner'], [...rig, 'no_free_lunch']),
-  }, 'Server defenses', { room, seed: 'approaches', setup: {
+  const { id, corp, runner, view, move } = await choiceMatch(server, t, 'approaches', {
     runner: { credits: 5, hand: ['no_free_lunch', 'sure_gamble', 'jailbreak', 'overclock', 'creative_commission'] },
     corp: { credits: 10, hand: ['kakurenbo', 'hedge_fund', 'hedge_fund', 'palisade', 'palisade'] },
     servers: roots.map((card, i) => ({ id: 'remote' + (i + 1), root: [card] })), rig,
-  } })
-  await store.saveRoom({ ...await store.get('rooms', room), match: id })
-  const { watch, move } = session(id)
-  const view = async seat => (await watch(seat)).view
-  await move(corp, 'keep')
-  await move(runner, 'keep')
+  })
   // Rez both defenses, spend all three clicks and empty HQ.
   for (const id of roots.slice(0, 2)) await move(corp, (await view(corp)).actions.find(a => a.id === id).key)
   await move(corp, 'continue')

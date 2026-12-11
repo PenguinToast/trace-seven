@@ -188,7 +188,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const inlineHeader = picker && !focus && !manual.length && !v.prompt
   const disabled = !!waiting || busy || !!snap.rewind
   const cardChoice = v.phase === 'choice' && !trace && (v.reaction?.source || (v.run && !v.effectChoices))
-  const compactSource = !signature && focus && (v.pickGroup || incoming || cardChoice || offer) &&
+  const compactSource = !signature && focus && (decidingEarly || v.pickGroup || incoming || cardChoice || offer) &&
     !psi && !chosen && !access && !opponentMove && !instruction && !review && !waiting
   // Keep the step in place while the learner picks a destination or
   // confirms a play. The card and its counters are still one tap away.
@@ -660,7 +660,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               {richText(approachLabel)}
             </Readout>
           )}
-          {onMove && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}
+          {onMove && !decidingEarly && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}
           {!guide && (!selecting || !!fullBreaks.length) && !!menu.extra.length && (
             <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
               {t(more ? 'Fewer options' : 'More options')}

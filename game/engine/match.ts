@@ -6,7 +6,7 @@ import { createHash, createHmac } from 'node:crypto'
 import { stableJSON } from '../stableJSON.ts'
 import { winLabels, winMessage, type WinCondition } from '../outcomes.ts'
 import { activePrint, cards, deckCopies, type Deck } from '../catalog.ts'
-import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type RuleChoice, type TrashActor } from './api.ts'
+import { Piece, registry, amounts, promptFields, hintFields, duringRun, choiceValue, sourcePiece, type PriorityIntent, type RuleChoice, type TrashActor } from './api.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { Objective, placePuzzle } from './puzzle.ts'
 import { Mission, prepare } from './mission.ts'
@@ -56,8 +56,11 @@ import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from 
 import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
 import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
-import { deferredChoices, earlyChoiceView, interruptionSource, queueEarlyAnswer } from './earlyChoice.ts'
-import { earlyApproach, observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
+import {
+  clearIntent, deferredChoices, intentView, interruptIntent, openMovement, queueEarlyAnswer, queueMovement, withEarlyQuestion,
+  type EarlyQuestion,
+} from './earlyChoice.ts'
+import { earlyQuestion, observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
@@ -65,7 +68,7 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
-import { accessAudience, boardView, decisionView, isVisible, publicAction, publicCard, runSource, runView, type Viewer } from './projection.ts'
+import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
 import { accessOrigin, prevented, def, printed, sub, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
@@ -77,7 +80,7 @@ import {
 } from './priority.ts'
 import { beforeVirusCashOut } from './purge.ts'
 import { newlyFundedDamage } from './damageThreats.ts'
-import { offerKey, pricedChoice, publicMode, semanticIds } from './choices.ts'
+import { offerKey, pricedChoice, priorityOptions, publicMode, semanticIds } from './choices.ts'
 import { choiceView } from './persistentChoices.ts'
 
 const noop = function* () {}
@@ -169,6 +172,7 @@ type MenuAnswer = { decision: Decision; index: number }
 type Mulligan = Table & { side: Side; fixed?: number }
 type PriorityWindow = Table & {
   window: Stop
+  offered?: Piece
   offer?: IceOffer
   requested: boolean
   runnerPassed: boolean
@@ -191,7 +195,8 @@ type ActionOffer = Table & { priority?: 'response' | 'last' }
 type PriorityMenu = {
   state: PriorityWindow
   movement?: true
-  approach?: { source: Piece; unavailable: boolean }
+  trigger?: EarlyQuestion
+  approach?: EarlyQuestion // Existing saved approach menus
   displaced?: true
   allPumps?: true
   pause?: { reason: NonNullable<Decision['pause']>['reason']; ability?: PaidAbility }
@@ -245,6 +250,8 @@ export class Match implements Game {
   // jack-out decision and keep that order when resumed or rewound.
   private readonly combinedMovement?: true = true
   readonly openWindowOptions?: true = true
+  readonly turnWindowOptions?: true = true
+  priorityIntent?: PriorityIntent
   private pendingApproach?: string
   private prepared?: Prepared
   private turnPasses?: TurnPasses
@@ -308,7 +315,11 @@ export class Match implements Game {
       this.objective = new Objective(puzzle)
       // Reconstruct saved choices at their original timing. A new attempt
       // at the same puzzle gets the full menu like any other new game.
-      if (puzzle.replay && !puzzle.solutionVersion) this.openWindowOptions = undefined
+      if (puzzle.replay) {
+        const version = puzzle.solutionVersion ?? 1
+        if (version < 2) this.openWindowOptions = undefined
+        if (version < 3) this.turnWindowOptions = undefined
+      }
     }
     if (spec && 'mission' in spec && spec.mission) this.mission = new Mission(spec.mission)
     if (spec?.heist) {
@@ -1772,7 +1783,7 @@ export class Match implements Game {
   }
   private canKeepTurnPass(d: Decision) {
     return d.window === 'start-window' && this.policy(d.side, d.window) === 'smart' &&
-      !!priorityStop(this, d.side, 'smart', d.window, d.options.filter(o => o.kind !== 'continue'), false)
+      !!priorityStop(this, d.side, 'smart', d.window, priorityOptions(d).filter(o => o.kind !== 'continue'), false)
   }
   private approachShortcut() {
     const d = this.current, side = d.side
@@ -2017,13 +2028,16 @@ export class Match implements Game {
     // even with an empty grip so the Corp can't infer hidden abilities.
     // A held or explicitly requested priority window still gets its own pass.
     if (this.combinedMovement && r && !displaced && window === 'movement' && side === 'runner' && mode === 'smart' &&
-        (!stop || (r.movementChoice && stop.reason !== 'held'))) {
-      r.movementChoice ??= { state: 'open' }
+        (!stop || (this.priorityIntent?.window === 'movement' && stop.reason !== 'held'))) {
+      if (this.priorityIntent?.window !== 'movement') openMovement(this)
       return { state, movement: true, allPumps: true }
     }
-    const approach = this.openWindowOptions && r && !displaced && window === 'approach-server' &&
-      mode === 'smart' && stop?.reason !== 'held' ? earlyApproach(this, this.delayed, side, !!stop) : undefined
-    if (!stop && !approach) return
+    const preview = window === 'approach-server' && this.openWindowOptions ||
+      (window === 'start-window' || window === 'end-window') && this.turnWindowOptions
+    const question = preview && !kept && !displaced && mode === 'smart' && stop?.reason !== 'held'
+      ? earlyQuestion(this, this.delayed, side, window, !!stop, state.offered) : undefined
+    if (question && this.turnWindowOptions) state.offered = question.source
+    if (!stop && !question) return
     // Undo must look the same for a manual bluff and an unseen rez.
     // Keep it available if the public board already warrants the stop.
     if (actor && actor !== side) {
@@ -2037,8 +2051,8 @@ export class Match implements Game {
     }
     this.holds[side] = false
     const context: PriorityMenu = {
-      state, ...(approach && { approach }), displaced: displaced || undefined, allPumps: mode === 'always' || mode === 'able' || undefined,
-      pause: r && stop ? {
+      state, ...(question && { trigger: question }), displaced: displaced || undefined, allPumps: mode === 'always' || mode === 'able' || undefined,
+      pause: (r || question) && stop ? {
         reason: stop.reason,
         ability: stop.option && paidAbility(stop.option),
       } : undefined,
@@ -2095,53 +2109,31 @@ export class Match implements Game {
       reason: pause.reason,
       option: pause.ability && options.find(a => samePaidAbility(pause.ability!, a)),
     }
-    if (context.approach) {
-      const { source: p, unavailable } = context.approach
-      const menu = registry[p.id].earlyChoice!({ g: this, p }, 'preview').open()
-      const answers = unavailable ? menu.options.filter(o => o.answer === false) : menu.options
-      return { ...menu, window, priority: decision.priority, pause: decision.pause,
-        earlyChoice: true, options: [...answers, ...options] }
-    }
-    return decision
+    const question = context.trigger ?? context.approach
+    return question ? withEarlyQuestion(this, decision, question) : decision
   }
   private takePriority(context: PriorityMenu, decision: Decision, o: Option, offer?: IceOffer): PriorityPlay | undefined {
     const { state: { side, window }, displaced } = context
-    const { phase, options } = decision
+    const options = priorityOptions(decision)
     const r = this.run
-    if (r && window === 'approach-server') {
-      if (context.approach && o.kind === 'choice') {
-        queueEarlyAnswer(this, decision, o)
-        recordRunPass(this, window, options)
-        return
-      }
-      if (o.exec && r.earlyChoice?.state === 'queued') {
-        r.earlyChoice.state = 'interrupted'
-        r.earlyChoice.interruptedBy = interruptionSource(this, o)
-      } else if (side === r.earlyChoice?.side && o.exec) delete r.earlyChoice
+    if (context.movement && (o.kind === 'continue' || o.kind === 'jack-out')) {
+      queueMovement(this, o.kind)
+      recordRunPass(this, window, options)
+      return
     }
-    if (r && window === 'movement') {
-      if (context.movement && (o.kind === 'continue' || o.kind === 'jack-out')) {
-        deferredChoices.add(this)
-        r.movementChoice = { state: 'queued', choice: o.kind }
-        recordRunPass(this, window, options)
-        return
-      }
-      if (o.exec && side === 'corp' && r.movementChoice?.state === 'queued') {
-        const source = interruptionSource(this, o)
-        r.movementChoice = { ...r.movementChoice, state: 'interrupted', ...(publicCard(source) && { id: source.id }) }
-      } else if (side === 'runner' && o.exec && r.movementChoice) {
-        r.movementChoice = { state: 'open' }
-      }
-    }
-    if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
+    const answer = decision.earlyChoice && o.kind === 'choice'
+    if (answer) queueEarlyAnswer(this, decision, o)
+    if (o.exec) interruptIntent(this, window, side, o)
+    const passing = o.kind === 'continue' || answer
+    if (r && passing) recordRunPass(this, displaced ? 'movement' : window, options)
     if (offer && side === 'corp' && o.kind === 'continue' && (window === 'initiation' || window === 'inward')) {
       offer.ice = nextIce(this)
       // Compare the same offer across phases without changing recorded choices.
       if (offer.ice?.rezzed) offer.declined = options.filter(o => o.kind !== 'continue').map(paidAbility)
     }
-    if (o.kind === 'continue' && !r && (phase === 'end-window' || phase === 'start-window' || phase === 'response'))
-      this.rememberPass(side, phase, options.slice(0, -1))
-    else if (phase === 'response' && side !== this.active) this.responsePass = ''
+    if (passing && !r && (window === 'end-window' || window === 'start-window' || window === 'response'))
+      this.rememberPass(side, window, options.slice(0, -1))
+    else if (window === 'response' && side !== this.active) this.responsePass = ''
     if (!o.exec) return
     if (window === 'response') this.responsePlayed = true
     // Preserve the chance to respond after the active player acts,
@@ -2264,6 +2256,7 @@ export class Match implements Game {
         return yield* Match.turnStartResolution.resolve({ g, side, timing: 'turnStart' }, g.emit('turnStart'))
       }
       case 'turnStart': {
+        clearIntent(progress.g, 'start-window')
         const { g, side } = progress
         if (side === 'corp') {
           if (isolatedSeat(g)) return yield* g.draw('corp', 1)
@@ -2311,7 +2304,14 @@ export class Match implements Game {
       for (const option of paid) paidOptions.add(option)
       options.push(...paid)
     }
-    return { side, phase: 'action', options, window: explicit ? undefined : 'response' }
+    const decision: Decision = { side, phase: 'action', options, window: explicit ? undefined : 'response' }
+    // Both passes are already authorized here. An answer can finish the
+    // action phase in the same step, before discards are calculated.
+    if (this.turnWindowOptions && combine && !this.distinctAction && this[side].clicks === 0) {
+      const early = earlyQuestion(this, this.delayed, side, 'response', false)
+      if (early) return withEarlyQuestion(this, decision, early)
+    }
+    return decision
   }
   private *playActions(side = this.active): Flow {
     this.flags.actionPhase = 1
@@ -2373,6 +2373,7 @@ export class Match implements Game {
         return yield* g.continueActions()
       }
       case 'actionEnd': {
+        clearIntent(progress.g, 'response')
         const { g } = progress
         return yield* g.discardPhase(g.active)
       }
@@ -2420,6 +2421,10 @@ export class Match implements Game {
       if (index === -1) return yield* g.nextAction()
       const o = decision.options[index]
       if (o.kind === 'end-turn') return yield* g.finishActions()
+      if (decision.earlyChoice && o.kind === 'choice') {
+        queueEarlyAnswer(g, decision, o)
+        return yield* g.finishActions()
+      }
       const side = decision.side, pl = g[side]
       // Keep the selected copy through a suspended action, even when it
       // starts on a host or in the discard pile and changes zones.
@@ -2538,6 +2543,7 @@ export class Match implements Game {
         return yield* Match.turnEndResolution.resolve({ g, side, timing: 'turnEnd' }, g.emit('turnEnd'))
       }
       case 'turnEnd': {
+        clearIntent(progress.g, 'end-window')
         const { g, side } = progress
         for (const p of g.rig) if (p.marks.muted === g.serial) delete p.marks.muted
         g.check()
@@ -2921,7 +2927,7 @@ export class Match implements Game {
       if (keepTurnPass) {
         if (option.kind !== 'continue' || d.window !== 'start-window' || !this.canKeepTurnPass(d))
           throw new InvalidPick('This turn pass cannot be kept')
-        const quote = turnPassQuote(this, side, d.options, this.stackInfo.changes)
+        const quote = turnPassQuote(this, side, priorityOptions(d), this.stackInfo.changes)
         if (!quote) throw new InvalidPick('Missing saved turn pass')
         const saved = (this.turnPasses ??= {})[side] ??= {}
         saved[this.active] = quote
@@ -2936,10 +2942,9 @@ export class Match implements Game {
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
       const pending = this.prepared?.side === 'runner' ? undefined : this.pendingApproach
-      const completingMovement = side === 'corp' && d.window === 'movement' && option.kind === 'continue' &&
-        this.run?.movementChoice?.state === 'queued'
-      const completingApproach = d.window === 'approach-server' && option.kind === 'continue' &&
-        this.run?.earlyChoice?.state === 'queued'
+      const completingIntent = option.kind === 'continue' && this.priorityIntent?.state === 'queued' &&
+        this.priorityIntent.window === d.window && this.priorityIntent.side !== side
+      const completingMovement = completingIntent && d.window === 'movement'
       if (this.prepared) this.prepared = afterDecision(this.prepared, d, option)
       this.pendingApproach = undefined
       this.resources.reset()
@@ -2970,7 +2975,7 @@ export class Match implements Game {
         this.next(i)
         if (!inwardPlay && shortcut?.matches(this.current)) this.passApproach(side)
         else if (side === 'runner' && this.current.side === 'corp' && !inwardPlay && shortcut &&
-            (this.current.window === 'inward' || this.run?.movementChoice?.state === 'queued'))
+            (this.current.window === 'inward' || this.priorityIntent?.window === 'movement' && this.priorityIntent.state === 'queued'))
           this.pendingApproach = shortcut.expected
       } else if (pending && side === 'corp' && option.kind === 'continue' && (d.window === 'inward' || completingMovement)) {
         // A hold can be consumed by next(). Check the Runner's preferences
@@ -2999,7 +3004,7 @@ export class Match implements Game {
       }
       // A player who just learned the other seat's private choice cannot
       // rewind their pass alone and change their response knowing it.
-      if (completingMovement || completingApproach) this.disclose()
+      if (completingIntent) this.disclose()
     }
     if (
       this.current.phase === 'action' &&
@@ -3058,13 +3063,9 @@ export class Match implements Game {
         decision.actions[index].passOnApproach = true
       }
     }
-    const earlyChoice = !this.winner && earlyChoiceView(this, d, viewer)
     const view: View = {
       side,
-      ...(earlyChoice && { earlyChoice }),
-      ...(viewer === 'runner' && !this.winner && r?.movementChoice &&
-        (r.movementChoice.state !== 'open' || (d.phase === 'movement' && !d.window)) &&
-        { movementChoice: { ...r.movementChoice } }),
+      ...(!this.winner && intentView(this, d, viewer)),
       ...(turnPasses?.length && { turnPasses }),
       ...(responses && { responses: responses.map(o => publicAction(this, o, this.responseKey(side, o))) }),
       ...(next?.length && { nextActions: next.map(o => publicAction(this, o, this.clickKey(side, o))) }),
@@ -3092,7 +3093,7 @@ export class Match implements Game {
       turn: this.turn,
       active: this.active,
       decision: d.side,
-      phase: d.earlyChoice && viewer !== d.side && viewer !== 'omni' ? d.window! : d.phase,
+      phase: d.earlyChoice && d.phase !== 'action' && viewer !== d.side && viewer !== 'omni' ? d.window! : d.phase,
       ...(viewer !== 'spectator' && {
         holding: this.holds[side],
         manualFunding: this.manualFunding[side],

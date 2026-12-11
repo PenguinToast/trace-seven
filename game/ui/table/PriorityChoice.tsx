@@ -18,7 +18,8 @@ export function ChoiceNotice({ view, deciding }: { view: View; deciding: boolean
   const runner = view.side === 'runner'
   let heading: string, detail: string | undefined, source: string | undefined
   if ('answer' in choice) {
-    const answer = title({ id: choice.id }) + ' · ' + translate(choice.answer)
+    const hasHeading = deciding && view.focus?.id === choice.id
+    const answer = (hasHeading ? '' : title({ id: choice.id }) + ' · ') + translate(choice.answer)
     if (queued) {
       heading = t(runner ? 'Waiting for the Corp to pass' : 'Waiting for the Runner to pass')
       detail = answer

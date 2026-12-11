@@ -188,3 +188,25 @@ test('A new public installation target, stack change, spent first use or turn-st
     assert.equal(g.corp.hand.length, 5)
   }
 })
+
+test('Keeping a combined turn-start pass covers paid priority only and never answers Clearinghouse', () => {
+  const g = fixture()
+  g.corp.credits = 10
+  install(g, 'nico_campaign', 'new')
+  live(g, 'clearinghouse').counters.advancement = 1
+  step(g, 'keep')
+  step(g, 'keep')
+  assert.equal(g.project('corp').earlyChoice?.id, 'clearinghouse')
+  choose(g, 'continue', true)
+  const v = g.project('corp')
+  assert.equal(v.window, undefined)
+  assert.equal(v.focus?.id, 'clearinghouse')
+  g.apply('corp', v.actions.find(a => a.answer === false)!.key)
+  finish(g)
+  finish(g)
+  const next = g.project('corp')
+  assert.deepEqual(next.turnPasses, ['corp'])
+  assert.equal(next.earlyChoice, undefined)
+  assert.equal(next.window, undefined)
+  assert.equal(next.focus?.id, 'clearinghouse')
+})

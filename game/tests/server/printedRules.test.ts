@@ -320,7 +320,11 @@ test('Ob and Buffer Drive resume on either side of turn-start damage without rep
     for (const command of ['keep', 'keep', 'play', 'rez', click, click, 'end-turn',
       'play', 'credit', 'credit', 'credit', 'end-turn']) act(game, command)
     const yes = () => game.apply('corp', game.project('corp').actions.find(a => a.answer === true)!.key)
-    assert.equal(game.decisionState().choice.card, id)
+    if (id === 'clearinghouse') {
+      game = restorePosition(opening(game), match)
+      assert.equal(game.project('corp').earlyChoice?.id, id)
+      assert.equal(game.project('corp').window, 'start-window')
+    } else assert.equal(game.decisionState().choice.card, id)
     yes()
     const trash = opening(game)
     assert.equal(trash.state.engine!.resolution.choice.card, identity)

@@ -43,7 +43,10 @@ export const isMovementDecision = (v: View) =>
 // An interrupted answer can outlive the window during payments and other
 // choices. Only the combined menu has both a question and a priority pass.
 export function earlyChoicePass(v: View) {
-  if (v.earlyChoice && v.window && v.phase === 'choice')
+  if (!v.earlyChoice) return
+  if (v.phase === 'action' && v.earlyChoice.state === 'open')
+    return v.actions.find(a => a.kind === 'end-turn')
+  if (v.window && v.phase === 'choice')
     return v.actions.find(a => a.kind === 'continue')
 }
 
@@ -133,10 +136,11 @@ function cardTargets(v: View, targets: Map<string, Action>) {
   }
   add(v[v.side].hand)
   add(v.rig)
-  // On a highlighted server the cards themselves are buttons for the
-  // destination. Keep any *other* decisions about those cards in the panel.
+  // A combined question leaves playable cards on the destination accessible.
+  // For ordinary server picks the whole tile selects a destination.
+  const early = earlyChoicePass(v)
   for (const s of v.servers) {
-    if (targets.has(s.id)) continue
+    if (targets.has(s.id) && !early) continue
     add(s.root)
     add(s.ice)
   }
