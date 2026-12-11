@@ -11035,5 +11035,16 @@
   "borrow {card}": "借用{card}",
   "{name} replaces the {site} with the Audit trail.": "{name}把{site}换成了审计记录。",
   "With {name}, selling the project also counts for her bonus.": "邀请{name}后，出售项目也算达成她的奖励目标。",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "本次劫案可使用联系人的牌。在「牌组」中选择「换一张」。一次只能向一位联系人借牌。"
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "本次劫案可使用联系人的牌。在「牌组」中选择「换一张」。一次只能向一位联系人借牌。",
+  "Printed strength": "牌面强度",
+  "Ice strength": "防火墙强度",
+  "Other effects": "其他效果",
+  "This encounter": "本次遭遇",
+  "Only ice on {0}": "{0}的唯一防火墙",
+  "Other ice on {0}": "{0}还有其他防火墙",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "要破解子进程，破解器的强度至少要达到{0}。",
+  "Strength and Undo explained": "强度与撤销说明",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "查看防火墙或破解器时，或在遭遇防火墙时，点按“强度”或将光标移到上面，即可查看强度变化的原因。",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "劫案最终战的目标栏会显示哪些类型的防火墙强度提高或降低了。",
+  "At the table, Rewind explains when you can’t undo your last decision.": "对局中，如果无法撤销上一次决定，可以在“回退”中查看原因。"
 }

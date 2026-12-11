@@ -10982,5 +10982,16 @@
   "borrow {card}": "agafar {card} en préstec",
   "{name} replaces the {site} with the Audit trail.": "{name} substitueix la {site} pel Registre d’auditoria.",
   "With {name}, selling the project also counts for her bonus.": "Si convides {name}, vendre el projecte també compta per a la seva bonificació.",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Fes servir una carta d’un contacte durant aquest cop. A Baralla, tria «Canvia’n una». Només pots tenir un prestador alhora."
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Fes servir una carta d’un contacte durant aquest cop. A Baralla, tria «Canvia’n una». Només pots tenir un prestador alhora.",
+  "Printed strength": "Força impresa",
+  "Ice strength": "Força del gel",
+  "Other effects": "Altres efectes",
+  "This encounter": "Aquest enfrontament",
+  "Only ice on {0}": "{0} · Únic gel",
+  "Other ice on {0}": "{0} · Hi ha més gel",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "Per trencar una subrutina, el trencagels ha de tenir una força de {0} o més.",
+  "Strength and Undo explained": "La força i l’opció Desfés",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "Quan consultis un gel o un trencagels, o t’enfrontis a un gel, toca Força o posa-hi el cursor per veure què l’ha modificada.",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "Al final del Cop, l’objectiu indica quins tipus de gel han guanyat o perdut força.",
+  "At the table, Rewind explains when you can’t undo your last decision.": "A la taula, Retrocedeix explica quan no pots desfer l’última decisió."
 }

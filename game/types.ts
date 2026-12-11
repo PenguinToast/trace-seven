@@ -67,6 +67,9 @@ export type Face = {
   /** Public source of the loss of all abilities, even on an unrevealed target. */
   suppressed?: { source: string; until: 'event' | 'run' | 'corpTurn' | 'nextCorpTurn' }
   strength?: number
+  // Contributions to the live total, excluding printed strength. Older
+  // recordings have just the total. Labels never identify a private source.
+  strengthSources?: { label: Message; amount: number }[]
   iceTypes?: string[]
   advancement?: number
   subs?: { label: string; labelMessage?: Message; broken: boolean; fired: boolean; subEffect?: SubEffect }[]

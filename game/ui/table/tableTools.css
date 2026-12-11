@@ -22,6 +22,31 @@
 .table .playerTools > button:not(.tableNote) { flex: 0 0 auto; min-width: 36px; }
 .table .playerTools .toolPair > button:first-child { flex: 1; min-width: 0; padding-inline: 2px; }
 .toolPair .statTip { max-width: var(--desk-width, 274px); }
+.historyTools .historyLabel {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: inherit;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+  overflow: hidden;
+  line-height: 1.3;
+}
+.historyLabel > * { flex: none; }
+.toolPair .historyLabel > svg { width: 16px; height: 16px; }
+.historyLabel[data-fit='icon'] > span, .historyLabel[data-fit='label'] > svg {
+  position: absolute;
+  visibility: hidden;
+}
+.historyTools .undoLimit {
+  display: block;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid #334959;
+}
+.historyTools .undoLimit strong { color: #ffd69d; font-size: 16px; }
+.historyTools .undoLimit svg { width: .9em; }
 .table .toolPair .toolArrow {
   flex: 0 0 30px;
   padding: 0;
@@ -57,7 +82,7 @@
   .playerTools > .chatButton > span { display: none; }
   .table .playerTools > .chatButton svg { display: block; }
   .playerTools > .matchOptions svg { display: none; }
-  .toolPair:has(.toolArrow) > button:first-child:not([aria-pressed=true]) svg { display: none; }
+  .toolPair:has(.toolArrow) > button:first-child:not([aria-pressed=true]) > svg { display: none; }
   .pauseTools [aria-pressed=true] .nextLabel { display: none; }
 }
 @container tools (max-width: 304px) {

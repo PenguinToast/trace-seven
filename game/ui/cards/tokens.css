@@ -183,6 +183,32 @@ details .tokenSummary {
   font: 16px/1.15 cond;
   overflow-wrap: anywhere;
 }
+.strengthReadout + .statTip {
+  max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - 16px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.strengthReadout + .statTip strong { color: #94d4ff; }
+.strengthReadout + .statTip svg { width: 1em; height: 1em; }
+.statTip .strengthList {
+  display: grid;
+  gap: 3px;
+  margin-bottom: 7px;
+  padding-bottom: 7px;
+  border-bottom: 1px solid #334959;
+}
+.statTip .strengthList > span {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: baseline;
+}
+.statTip .strengthList b { font: 17px cond; color: #94d4ff; font-variant-numeric: tabular-nums; }
+.statTip .strengthList > span:first-child b { color: inherit; }
+@media (max-height: 480px) {
+  .strengthReadout + .statTip { font-size: 14px; padding: 8px 10px; }
+  .statTip .strengthList { gap: 1px; }
+}
 @media (prefers-reduced-motion: no-preference) {
   .token > span {
     animation: counterChange calc(260ms * var(--play-duration, 1)) ease-out;

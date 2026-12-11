@@ -660,17 +660,21 @@ export class Match implements Game {
     }
     // Otherwise the modifier expires at the next checkpoint (CR 3.9.5d).
   }
-  strength(p: Piece) {
+  strength(p: Piece, contribute?: ModifierObserver) {
     const retained = this.run?.flags['retained:' + p.uid] ?? 0
-    return (
-      (retained && this.mod('retainBoost', p) ? retained : 0) +
-      (p.card.strength ?? 0) +
-      (p.marks.strengthTurn === this.serial ? p.marks.turnStrength : 0) +
-      (this.run?.boosts[p.uid] ?? 0) +
-      (this.run?.flags['strength:' + p.uid] ?? 0) +
-      (def(p).strength?.(this, p) ?? 0) +
-      this.mod('strength', p)
-    )
+    const run = (this.run?.flags['strength:' + p.uid] ?? 0) + (retained && this.mod('retainBoost', p) ? retained : 0)
+    const turn = p.marks.strengthTurn === this.serial ? p.marks.turnStrength : 0
+    const encounter = this.run?.boosts[p.uid] ?? 0
+    const rule = def(p)
+    const own = rule.strength?.(this, p) ?? 0
+    if (contribute) {
+      const label = rule.strengthLabel?.(p, own)
+      if (own || label) contribute(p, own, label)
+      if (turn) contribute(p, turn, msg('This turn'))
+      if (run) contribute(p, run, msg('This run'))
+      if (encounter) contribute(p, encounter, msg('This encounter'))
+    }
+    return (p.card.strength ?? 0) + own + turn + run + encounter + this.mod('strength', p, undefined, contribute)
   }
   handSize(side: Side, contribute?: ModifierObserver) {
     return (

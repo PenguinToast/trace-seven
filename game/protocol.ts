@@ -255,6 +255,8 @@ export type Snapshot = {
   // The decision that produced this board. A rewind vote can advance
   // the match revision without changing the board.
   step?: number
+  // Same seat as the latest history row, without its input or timing policy.
+  lastDecisionBy?: Side
   instruction?: {
     key: string; title: string; text: string; topic?: LessonTopic; reading?: Reading; keep?: string[]; number: number; total: number
     practice?: boolean; alternatives?: string[]; feedback?: Record<string, string>

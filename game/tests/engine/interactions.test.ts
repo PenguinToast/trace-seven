@@ -5,6 +5,7 @@ import { decks } from '../../catalog.ts'
 import { choose, type Memory } from '../../ai.ts'
 import type { Decision, Piece } from '../../engine/api.ts'
 import { createRun } from '../../engine/state.ts'
+import { english } from '../../engine/messages.ts'
 import { add, exercise as play } from '../rulings/corpRulingsHelpers.ts'
 
 function position() {
@@ -108,6 +109,9 @@ test('NRDB 1154 1155 · GameDragon extends current pumps only while hosted', () 
   play(m.rez(ice))
   run(m, ice)
   const base = m.strength(b)
+  const sources = () => m.project('runner').rig.find(f => f.uid === b.uid)!.strengthSources!
+    .map(s => [english(s.label), s.amount])
+  const before = sources()
   let pumped = false,
     tool: Piece | undefined
   play(m.encounterIce(ice), (d) => {
@@ -115,12 +119,17 @@ test('NRDB 1154 1155 · GameDragon extends current pumps only while hosted', () 
       pumped = true
       return d.options.findIndex((o) => o.label.startsWith('+2 strength'))
     }
-    if (!tool) tool = put(m, 'gamedragon_pro')
+    if (!tool) {
+      assert.deepEqual(sources(), [...before, ['This encounter', 2]])
+      tool = put(m, 'gamedragon_pro')
+    }
     return fullBreak(d)
   })
   assert.equal(m.strength(b), base + 3)
+  assert.deepEqual(sources(), [...before, ['This run', 2], [tool!.card.title, 1]])
   play(m.trash(tool!))
   assert.equal(m.strength(b), base)
+  assert.deepEqual(sources(), before)
 })
 test('Stealth and trash-only sources cannot be spent as pool credits', () => {
   const m = position(),

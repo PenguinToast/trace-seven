@@ -263,6 +263,8 @@ The reader also recognizes [historical game phrases](engine/replayPhraseMap.ts) 
 
 A card message normally carries the disclosed English title. Current and former Heist system titles also carry the public catalog design and, where applicable, the face. The reader checks the title against the design and face, accepting [former system names](heist/physical.ts) only for the corresponding printings. Playback shows the current name and preserves the recorded caption for checksums and export. Writers reject additional fields such as copy handles. Readers discard unfamiliar metadata. Older title-only messages remain readable, though a missing design can be ambiguous. Readers from before the rename may reject recordings with the new titles.
 
+An installed card with a visible identity and strength may include `strengthSources`. Each entry pairs a signed amount with a translatable label. The engine includes only the card’s own and publicly attributable modifiers. The recorded strength is authoritative. Older boards without the breakdown can still show the printed strength and the unexplained difference. Live Undo help uses the actor of the latest decision, already visible in history, without the opponent’s input or timing settings.
+
 When the server exports a selection or a trigger order, it preserves the whole recorded choice for viewers allowed to see it. The first action alone does not describe the move.
 
 ### Evolving replay records

@@ -1,4 +1,4 @@
-import { msg } from './messages.ts'
+import { cardName, msg } from './messages.ts'
 import { def } from './pieces.ts'
 import { describeSub, liveInstruction, replacementSub } from './encounterSubs.ts'
 import { hasPurgeEffect } from './purge.ts'
@@ -110,7 +110,12 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
         f.face = p.marks.face
         f.title = p.card.faces[p.marks.face - 1]?.title
       }
-      if (p.card.strength !== null && p.zone === 'installed') f.strength = g.strength(p)
+      if (p.card.strength !== null && p.zone === 'installed') {
+        f.strength = g.strength(p, (source, amount, label) => {
+          if (source === p || publicCard(source))
+            (f.strengthSources ??= []).push({ label: label ?? cardName(source), amount })
+        })
+      }
       if (p.card.type === 'agenda') f.advancement = g.advancement(p)
       if (p.card.type === 'ice' && p.zone === 'installed') {
         if (r?.ice === p) f.iceTypes = ['barrier', 'code gate', 'sentry'].filter((type) => g.subtype(p, type))

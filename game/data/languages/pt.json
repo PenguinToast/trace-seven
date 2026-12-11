@@ -10999,5 +10999,16 @@
   "borrow {card}": "pegar a carta {card} emprestada",
   "{name} replaces the {site} with the Audit trail.": "{name} troca a {site} pela Trilha de auditoria.",
   "With {name}, selling the project also counts for her bonus.": "Se você convidar {name}, vender o projeto também conta para o bônus dela.",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Use a carta de um contato neste assalto. Em Baralho, escolha “Trocar uma”. Você só pode pegar cartas emprestadas de um contato por vez."
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Use a carta de um contato neste assalto. Em Baralho, escolha “Trocar uma”. Você só pode pegar cartas emprestadas de um contato por vez.",
+  "Printed strength": "Força impressa",
+  "Ice strength": "Força do gelo",
+  "Other effects": "Outros efeitos",
+  "This encounter": "Neste encontro",
+  "Only ice on {0}": "{0} · Único gelo",
+  "Other ice on {0}": "{0} · Há outros gelos",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "Para quebrar uma sub-rotina, o quebra-gelo precisa ter pelo menos {0} de força.",
+  "Strength and Undo explained": "Entenda a força e a opção Desfazer",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "Ao examinar um gelo ou um quebra-gelo ou encontrar um gelo, toque em Força ou passe o cursor sobre ela para ver o que a alterou.",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "No final do Assalto, o objetivo mostra quais tipos de gelo ganharam ou perderam força.",
+  "At the table, Rewind explains when you can’t undo your last decision.": "Na mesa, Retroceder explica quando você não pode desfazer sua última decisão."
 }

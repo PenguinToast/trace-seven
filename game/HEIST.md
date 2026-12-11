@@ -140,7 +140,7 @@ From heist 6, each block of four visits every district once. You never visit the
 
 **The Corp gets one skipped system.** Of the two connected final sites, you raid one and the Corp gets the other. A locked exit still powers the Corp. An offline site gives neither side anything. The Corp also keeps systems it won or scored during raids.
 
-**From heist 02, the connected sites power different ice types.** Your last raid weakens its type by **3 strength** and strengthens the other connected type by **3** for the entire finale. The third type stays unchanged. Losing the job or trashing the upgrade doesn’t change the shift.
+**From heist 02, the connected sites power different ice types.** Your last raid weakens its type by **3 strength** and strengthens the other connected type by **3** for the entire finale. The third type stays unchanged. Losing the job or trashing the upgrade doesn’t change the shift. Both modifiers stay next to the finale objective. Open the objective for the briefing, or check **Strength** on an individual piece of ice to see which modifiers apply.
 
 The map previews the shift when your final destination is known. An R&D breach reveals which type accounts for 11 of the Corp’s 15 ice. **View finale intel** also shows any starting guards you scouted.
 

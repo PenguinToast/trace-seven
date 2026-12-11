@@ -11001,5 +11001,16 @@
   "borrow {card}": "wypożyczyć kartę „{card}”",
   "{name} replaces the {site} with the Audit trail.": "{name} zastępuje {site} Dziennikiem audytu.",
   "With {name}, selling the project also counts for her bonus.": "Jeśli zaproszona jest {name}, sprzedaż projektu też liczy się do jej bonusu.",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Użyj karty kontaktu w tym napadzie. W Talii wybierz „Wymień jedną kartę”. Możesz pożyczać tylko od jednego kontaktu naraz."
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Użyj karty kontaktu w tym napadzie. W Talii wybierz „Wymień jedną kartę”. Możesz pożyczać tylko od jednego kontaktu naraz.",
+  "Printed strength": "Siła na karcie",
+  "Ice strength": "Siła lodu",
+  "Other effects": "Inne efekty",
+  "This encounter": "Ta interakcja",
+  "Only ice on {0}": "{0} · jedyny lód",
+  "Other ice on {0}": "{0} · jest też inny lód",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "Aby złamać polecenie, lodołamacz musi mieć siłę co najmniej {0}.",
+  "Strength and Undo explained": "Siła i cofanie decyzji",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "Gdy oglądasz lód lub lodołamacz albo wchodzisz w interakcję z lodem, dotknij pola Siła lub najedź na nie kursorem, aby zobaczyć, co zmieniło tę wartość.",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "W finale Napadu przy celu widać, które typy lodu zyskały lub straciły siłę.",
+  "At the table, Rewind explains when you can’t undo your last decision.": "Przy stole opcja Przewiń wstecz wyjaśnia, kiedy nie możesz cofnąć ostatniej decyzji."
 }

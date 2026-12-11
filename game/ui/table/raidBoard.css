@@ -20,6 +20,42 @@
 .raidPips { font-size: .68em; }
 .raidStatus > svg { margin-left: auto; flex: none; color: var(--dim); }
 .raidPips, .raidStatus strong > svg { margin-right: .4em; }
+/* Keep the finale's two strength changes in view as the seats scroll. */
+.players .objectiveTrack.raidTrack:has(.raidGrid) {
+  position: sticky;
+  inset-block: 0;
+  z-index: 2;
+  min-height: max-content;
+  background-color: #0c1924;
+}
+.raidGrid {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #e4effa;
+  font: 15px/1.2 cond;
+}
+.raidGrid > span { display: flex; align-items: center; gap: 4px; }
+.raidGrid b { font: inherit; color: #ffdc87; white-space: nowrap; }
+.raidGrid > :last-child { border-left: 1px solid var(--line); padding-left: 6px; }
+.raidGrid > :last-child b { color: var(--mint); }
+/* Keep the shield but let the caption wrap out of sight before either
+   ice type. The full caption still names the row for screen readers. */
+.raidGridLabel {
+  color: #99ceef;
+  flex-wrap: wrap;
+  flex: 1 0 1em;
+  max-width: max-content;
+  white-space: nowrap;
+  min-width: 1em;
+  max-height: 1.2em;
+  overflow: hidden;
+}
+.raidGridLabel svg { width: 1em; flex: none; }
+@media (min-width: 1081px) and (min-height: 651px) and (orientation: landscape) {
+  .raidGrid { font-size: 14px; }
+}
 .raidSignals {
   border-top: 1px solid var(--line);
   padding-top: 4px;
@@ -176,6 +212,22 @@
 @media (max-height: 650px) and (orientation: portrait) {
   .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .39); }
 }
+@media (max-height: 650px) {
+  .players .objectiveTrack.raidTrack:has(.raidGrid) {
+    padding: 3px 6px;
+    gap: 2px 6px;
+    .raidGrid, .raidHead, .raidSignals { font-size: 14px; }
+    .raidSignals { gap: 2px 7px; }
+    .raidStatus strong { font-size: 15px; }
+    .raidChips { gap: 2px 4px; }
+    .raidChips > span > svg:first-child { display: none; }
+    @container (min-width: 400px) {
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      .raidGrid { grid-column: 3; grid-row: 1; }
+      .raidGridLabel { width: 1em; flex: none; }
+    }
+  }
+}
 @media (max-height: 420px) and (orientation: landscape) {
   .tablePage .table .players:has(.raidTrack) { max-height: calc(var(--mat-height) * .53); }
   .players .objectiveTrack.raidTrack { padding-block: 3px; }
@@ -201,6 +253,29 @@
     .objectiveBody .objectiveRoute { margin-block: 0; }
     .raidHead { font: 14px/1.05 cond; }
     .raidTargetLine { font-size: 14px; }
+  }
+}
+@media (max-height: 650px) and (orientation: portrait), (max-height: 420px) and (orientation: landscape) {
+  /* In the collapsed seats, put a lone resolving card by the name.
+     Its pile stays tappable without taking another row from the mat. */
+  .players:has(.raidGrid):not([data-expanded]) .pilot:has(.extraPiles > button:only-of-type) {
+    position: relative;
+    .extraPiles { position: absolute; grid-area: auto; top: 1px; right: 40px; width: 34px; }
+    .seatCopy { padding-right: 70px; }
+  }
+}
+@media (max-height: 620px) and (orientation: portrait), (max-height: 340px) and (orientation: landscape) {
+  .players:has(.raidGrid):not([data-expanded]) .identityReminder { display: none; }
+}
+@media (max-height: 650px) and (orientation: portrait) {
+  .players:has(.raidGrid):not([data-expanded]) {
+    .objectiveTrack.raidTrack { margin-top: 0; row-gap: 0; }
+    .pilot { padding-bottom: 0; }
+  }
+  .tablePage .table:has(.raidGrid):not(:has(> .choiceReader)) {
+    grid-template-rows: auto minmax(72px, 1fr) minmax(0, auto);
+    .breakPicker { gap: 2px; }
+    .breakPicker .breakHeading { min-height: 22px; }
   }
 }
 @media (prefers-reduced-motion: no-preference) {

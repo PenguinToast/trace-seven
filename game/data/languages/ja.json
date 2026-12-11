@@ -11016,5 +11016,16 @@
   "borrow {card}": "{card}を借りられます",
   "{name} replaces the {site} with the Audit trail.": "{name}を招くと、{site}が監査証跡に変わります。",
   "With {name}, selling the project also counts for her bonus.": "{name}を招くと、プロジェクトを売却しても彼女のボーナスを獲得できます。",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "今回の強奪で協力者のカードを使えます。デッキで「1枚入れ替え」を選びましょう。一度に借りられるのは1人からだけです。"
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "今回の強奪で協力者のカードを使えます。デッキで「1枚入れ替え」を選びましょう。一度に借りられるのは1人からだけです。",
+  "Printed strength": "印刷された強度",
+  "Ice strength": "アイスの強度",
+  "Other effects": "その他の効果",
+  "This encounter": "このエンカウント中",
+  "Only ice on {0}": "{0}を守る唯一のアイス",
+  "Other ice on {0}": "{0}を守る他のアイスあり",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "サブルーチンをブレイクするには、アイスブレイカーの強度が{0}以上必要です。",
+  "Strength and Undo explained": "強度の内訳と「元に戻す」の説明",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "アイスやアイスブレイカーの詳細画面、またはアイスとのエンカウント中に「強度」をタップするかカーソルを合わせると、強度が変化した理由を確認できます。",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "強奪の最終戦では、強度が上がったアイスと下がったアイスの種類が目標欄に表示されます。",
+  "At the table, Rewind explains when you can’t undo your last decision.": "対戦中、直前の判断を元に戻せない場合は「巻き戻し」で理由を確認できます。"
 }

@@ -11034,5 +11034,16 @@
   "borrow {card}": "{card} 카드를 빌릴 수 있습니다",
   "{name} replaces the {site} with the Audit trail.": "{name} 초대 시 {site}이 감사 기록으로 바뀝니다.",
   "With {name}, selling the project also counts for her bonus.": "{name} 초대 시 프로젝트를 팔아도 연락책 보너스를 받을 수 있습니다.",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "이번 강탈에서 연락책의 카드를 쓰려면 덱에서 ‘한 장 바꾸기’를 선택하세요. 한 번에 한 명에게만 빌릴 수 있습니다."
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "이번 강탈에서 연락책의 카드를 쓰려면 덱에서 ‘한 장 바꾸기’를 선택하세요. 한 번에 한 명에게만 빌릴 수 있습니다.",
+  "Printed strength": "인쇄된 힘",
+  "Ice strength": "아이스의 힘",
+  "Other effects": "다른 효과",
+  "This encounter": "이번 대면",
+  "Only ice on {0}": "{0} · 유일한 아이스",
+  "Other ice on {0}": "{0} · 다른 아이스 있음",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "서브루틴을 깨려면 아이스브레이커의 힘이 {0} 이상이어야 합니다.",
+  "Strength and Undo explained": "힘과 실행 취소 안내",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "아이스나 아이스브레이커를 살펴보거나 아이스와 대면할 때 힘을 탭하거나 마우스를 올리면 힘이 달라진 이유를 볼 수 있습니다.",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "강탈 최종전에서는 힘이 오른 아이스와 힘이 내린 아이스의 유형이 목표에 표시됩니다.",
+  "At the table, Rewind explains when you can’t undo your last decision.": "게임 중 마지막 결정을 취소할 수 없을 때 되감기에서 그 이유를 확인할 수 있습니다."
 }

@@ -1,4 +1,10 @@
 import { keywordText } from '../table/keywordText.tsx'
+import { cards } from '../../catalog.ts'
+import { msg } from '../../engine/messages.ts'
+import type { Face } from '../../types.ts'
+import { useLanguage } from '../i18n/language.tsx'
+import { definitionText, glossaryEntry } from '../table/lessonTerms.ts'
+import { Readout } from '../table/Readout.tsx'
 import type { CardStat } from './cardStats.ts'
 import creditPath from '../../data/creditPath.json' with { type: 'json' }
 
@@ -69,13 +75,45 @@ export function CardTokens({ stats }: { stats: CardStat[] }) {
   )
 }
 
-export function TokenSummary({ stats }: { stats: Pick<CardStat, 'kind' | 'description'>[] }) {
+// The engine supplies the visible causes. Older recordings only have a
+// total. Never infer card abilities or hidden sources from the board.
+export function StrengthReadout({ face, compact }: { face: Face; compact?: boolean }) {
+  const language = useLanguage()
+  const { t, translate } = language
+  const value = face.strength
+  if (value === undefined) return null
+  const card = cards[face.id ?? '']
+  const base = card?.strength
+  const title = translate(msg('Strength {0}', value))
+  const effects = face.strengthSources ?? []
+  const rest = base == null ? 0 : value - base - effects.reduce((n, effect) => n + effect.amount, 0)
+  const lines = rest ? [...effects, { amount: rest, label: msg('Other effects') }] : effects
+  const shield = <StatGlyph kind="strength" />
+  const help = <>
+    {base != null && <span className="strengthList">
+      <span>{t('Printed strength')}<b>{base}</b></span>
+      {lines.map(({ amount, label }, i) => <span key={i}>
+        {translate(label)}<b>{amount > 0 ? '+' : amount < 0 ? '−' : ''}{Math.abs(amount)}</b>
+      </span>)}
+    </span>}
+    {card?.type === 'ice'
+      ? translate(msg('An icebreaker needs at least {0} strength to break a subroutine.', value))
+      : definitionText(glossaryEntry('Strength')!, language)}
+  </>
+  return <Readout className={compact ? 'bare strengthReadout' : 'lessonTerm strengthReadout'}
+    localizedLabel label={title} heading={<>{shield}{title}</>} help={help} preferAbove>
+    {compact ? <span className="tokenSummaryItem" data-stat="strength">{shield}{value}</span> : title}
+  </Readout>
+}
+
+export function TokenSummary({ stats, face }: { stats: Pick<CardStat, 'kind' | 'description'>[]; face?: Face }) {
   if (!stats.length) return null
   return (
     <div className="tokenSummary">
       {stats.map(({ kind, description }) => (
         <span className="tokenSummaryItem" key={kind} data-stat={kind}>
-          <StatGlyph kind={kind} /><span>{keywordText(description)}</span>
+          <StatGlyph kind={kind} />
+          {kind === 'strength' && face ? <StrengthReadout face={face} /> : <span>{keywordText(description)}</span>}
         </span>
       ))}
     </div>

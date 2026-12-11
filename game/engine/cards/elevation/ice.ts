@@ -3,7 +3,8 @@ import { choiceLabels } from '../modeLabels.ts'
 import { publish } from '../../effects.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { serverLabel } from '../../state.ts'
 import { choiceLabel, type TrashType } from '../../gameplayMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { forfeit } from '../../agenda.ts'
@@ -62,6 +63,8 @@ export const iceCards: Record<string, Definition> = {
   },
   scatter_field: {
     strength: (g, p) => (g.servers.find((s) => s.id === p.server)?.ice.length === 1 ? 4 : 0),
+    strengthLabel: (p, amount) => p.server
+      ? msg(amount ? 'Only ice on {0}' : 'Other ice on {0}', serverName(serverLabel(p.server))) : undefined,
     subs: [installFrom(), end],
   },
   empiricist: {

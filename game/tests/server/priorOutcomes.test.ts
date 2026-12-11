@@ -73,7 +73,10 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       delete change.activation
     }
     for (const cascade of restored.cascades ?? []) delete cascade.owner
-    hash.update(JSON.stringify([actor, menu, index, packBoard(restored)], (_key, value) => {
+    hash.update(JSON.stringify([actor, menu, index, packBoard(restored)], (key, value) => {
+      // The old board included the total but no breakdown. The full
+      // comparison above still checks every source after cold recovery.
+      if (key === 'strengthSources') return undefined
       // The Warehouse prize now names its public printing. Check it before
       // comparing the title-only representation in the original oracle.
       if (heist && value?.key === '@card' && value.args[0] === 'Switchboard') {

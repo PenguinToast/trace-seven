@@ -10982,5 +10982,16 @@
   "borrow {card}": "emprunter {card}",
   "{name} replaces the {site} with the Audit trail.": "{name} remplace la {site} par le Journal d’audit.",
   "With {name}, selling the project also counts for her bonus.": "Si vous invitez {name}, la vente du projet compte aussi pour son bonus.",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Utilisez la carte d’un contact pour ce casse. Dans Deck, choisissez « En échanger une ». Vous ne pouvez avoir qu’un prêteur à la fois."
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Utilisez la carte d’un contact pour ce casse. Dans Deck, choisissez « En échanger une ». Vous ne pouvez avoir qu’un prêteur à la fois.",
+  "Printed strength": "Force imprimée",
+  "Ice strength": "Force des glaces",
+  "Other effects": "Autres effets",
+  "This encounter": "Cette rencontre",
+  "Only ice on {0}": "{0} · Seule glace",
+  "Other ice on {0}": "{0} · Autres glaces",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "Pour neutraliser une routine, le brise-glace doit avoir une force d’au moins {0}.",
+  "Strength and Undo explained": "La force et l’option Annuler",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "Quand vous examinez une glace ou un brise-glace ou que vous rencontrez une glace, touchez ou survolez Force pour voir ce qui la modifie.",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "Lors de la finale du Casse, l’objectif indique quels types de glaces ont gagné ou perdu de la force.",
+  "At the table, Rewind explains when you can’t undo your last decision.": "À la table, Revenir explique quand vous ne pouvez pas annuler votre dernière décision."
 }

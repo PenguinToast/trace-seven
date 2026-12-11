@@ -11025,5 +11025,16 @@
   "borrow {card}": "взять «{card}» взаймы",
   "{name} replaces the {site} with the Audit trail.": "{name} заменяет «{site}» на «Журнал аудита».",
   "With {name}, selling the project also counts for her bonus.": "Если приглашена {name}, продажа проекта тоже засчитывается для её бонуса.",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Возьмите карту контакта на это ограбление. В разделе «Колода» выберите «Заменить одну карту». Одновременно можно брать карты лишь у одного контакта."
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Возьмите карту контакта на это ограбление. В разделе «Колода» выберите «Заменить одну карту». Одновременно можно брать карты лишь у одного контакта.",
+  "Printed strength": "Сила на карте",
+  "Ice strength": "Сила льда",
+  "Other effects": "Другие эффекты",
+  "This encounter": "Эта встреча",
+  "Only ice on {0}": "{0} · единственный лёд",
+  "Other ice on {0}": "{0} · есть и другой лёд",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "Чтобы сломать подпрограмму, сила ледоруба должна быть не ниже {0}.",
+  "Strength and Undo explained": "Сила и отмена решений",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "При просмотре льда или ледоруба, а также при встрече со льдом нажмите на показатель силы или наведите на него курсор, чтобы узнать, что изменило силу.",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "В финале Ограбления рядом с целью указано, какие типы льда стали сильнее или слабее.",
+  "At the table, Rewind explains when you can’t undo your last decision.": "За игровым столом кнопка «Отмотать» объясняет, когда нельзя отменить последнее решение."
 }

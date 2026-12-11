@@ -10984,5 +10984,16 @@
   "borrow {card}": "prendere in prestito {card}",
   "{name} replaces the {site} with the Audit trail.": "{name} sostituisce la {site} con il Registro di controllo.",
   "With {name}, selling the project also counts for her bonus.": "Se inviti {name}, anche vendere il progetto conta per il suo bonus.",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Usa la carta di un contatto per questo colpo. In Mazzo, scegli «Scambiane una». Puoi avere un solo prestatore alla volta."
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Usa la carta di un contatto per questo colpo. In Mazzo, scegli «Scambiane una». Puoi avere un solo prestatore alla volta.",
+  "Printed strength": "Forza stampata",
+  "Ice strength": "Forza degli ICE",
+  "Other effects": "Altri effetti",
+  "This encounter": "Questo incontro",
+  "Only ice on {0}": "{0} · Unico ICE",
+  "Other ice on {0}": "{0} · Altri ICE",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "Per infrangere una subroutine, l’icebreaker deve avere almeno {0} di forza.",
+  "Strength and Undo explained": "Forza e Annulla spiegati",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "Quando esamini un ICE o un icebreaker o incontri un ICE, tocca Forza o passaci sopra il cursore per vedere cosa la modifica.",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "Nel finale del Colpo, l’obiettivo indica quali tipi di ICE hanno guadagnato o perso forza.",
+  "At the table, Rewind explains when you can’t undo your last decision.": "Al tavolo, Riavvolgi spiega quando non puoi annullare la tua ultima decisione."
 }

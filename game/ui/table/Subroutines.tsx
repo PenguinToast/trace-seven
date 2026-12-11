@@ -2,6 +2,7 @@ import { english, joinMessages, msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
+import { StrengthReadout } from '../cards/CardTokens.tsx'
 import { breakCost, canBreak } from '../../engine/breakPlan.ts'
 import type { Action, BreakQuote, Face } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
@@ -48,8 +49,10 @@ export function SubroutineNumber({ index, status, icon }: {
 export function IceStats({ ice }: { ice: Face }) {
   const language = useLanguage()
   const types = ice.iceTypes?.length ? ice.iceTypes.map(type => msg(type)) : [msg('Ice')]
-  const stats = ice.rezzed ? joinMessages([...types, msg('Strength {0}', ice.strength ?? 0)]) : msg('Unrezzed · Subroutines off')
-  return displayKeywords(language.translate(stats), undefined, language, english(stats))
+  const stats = ice.rezzed ? joinMessages(types) : msg('Unrezzed · Subroutines off')
+  return <>{displayKeywords(language.translate(stats), undefined, language, english(stats))}
+    {ice.rezzed && ice.strength !== undefined && <> · <StrengthReadout face={ice} /></>}
+  </>
 }
 
 export function SubStatus({ sub, index }: {

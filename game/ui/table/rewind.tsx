@@ -3,17 +3,20 @@ import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
 import { useState, useEffect, useLayoutEffect, useRef } from 'react'
-import type { Brief, HistoryPoint, Rewind } from '../../protocol.ts'
+import type { Brief, HistoryPoint, Rewind, Snapshot } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { stops } from '../../engine/timing.ts'
 import { rpc } from '../client.ts'
 import { richText } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
+import { Readout } from './Readout.tsx'
+import { observeLayout } from './observeLayout.ts'
 
 const phases: Record<string, string> = {
   ...stops, action: 'Actions', choice: 'Choose', mulligan: 'Mulligan', access: 'Access',
   movement: 'Movement', response: 'Response', breach: 'Breach', finished: 'Finished',
 }
+const phaseName = (phase: string) => phases[phase] ?? phase.replaceAll('-', ' ')
 
 const turnName = (turn: number) => turn ? msg('Turn {0}', turn) : msg('Setup')
 function amount(n: number, available?: boolean) {
@@ -21,11 +24,68 @@ function amount(n: number, available?: boolean) {
     : (n === 1 ? '{0} decision' : '{0} decisions'), n)
 }
 
-function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined, instant: boolean) {
+// A response is enough to close Undo. Don't infer a pass or reveal what
+// caused a timing window from a hidden menu or an empty public log.
+function undoReason({ brief, view, lastDecisionBy }: Snapshot) {
+  if (!lastDecisionBy || lastDecisionBy === brief.side)
+    return 'New information or an opponent’s response can prevent Undo.'
+  if (lastDecisionBy === 'corp' && view.run?.traversal)
+    return 'The Corp made a decision after you started the run. Choosing to pass counts.'
+  return 'Your opponent made a decision. Choosing to pass counts.'
+}
+
+export function RewindTool({ snap, undo, offline, confirmed, openHistory }: {
+  snap: Snapshot
+  undo?: { busy: boolean; perform: () => void }
+  offline?: boolean
+  confirmed: boolean
+  openHistory: () => void
+}) {
+  const { t } = useLanguage()
+  // Keep the split control the same size in both states. Prefer text
+  // when the slot can't fit both, then the icon with its full readout.
+  const slot = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(() => {
+    const el = slot.current!, icon = el.firstElementChild!, label = el.lastElementChild!
+    return observeLayout(() => {
+      const spare = el.getBoundingClientRect().width - label.getBoundingClientRect().width
+      el.dataset.fit = spare < 0 ? 'icon' :
+        spare < icon.getBoundingClientRect().width + parseFloat(getComputedStyle(el).columnGap) ? 'label' : ''
+    }, el, label)
+  }, [])
+  const help = undo ? 'Undo your last decision immediately' : <>
+    {t('Review earlier decisions.')}
+    {!!snap.step && !snap.undo && !snap.brief.puzzle && <span className="undoLimit">
+      <strong><Glyph name="lock" />{t('Undo unavailable')}</strong>
+      {t(undoReason(snap))}
+    </span>}
+  </>
+  return <div className="toolPair historyTools" role="group" aria-label={t('Take back moves')}>
+    <Readout label={undo ? 'Undo' : 'Rewind'} help={help} preferAbove
+      disabled={offline || (!undo && !snap.brief.revision)} aria-disabled={undo?.busy || undefined}
+      aria-haspopup={undo ? undefined : 'dialog'}
+      open={undo ? () => { if (!undo.busy) undo.perform() } : openHistory}>
+      <span className="historyLabel" ref={slot}>
+        <Glyph name={confirmed ? 'check' : undo ? 'undo' : 'archive'} />
+        <span>{undo ? t('Undo') : t('Rewind') + '…'}</span>
+      </span>
+    </Readout>
+    {undo && <Readout className="toolArrow" label="Rewind" help="Choose an earlier decision to return to."
+      disabled={offline || undo.busy} open={openHistory}>
+      <Glyph name="chevron" />
+    </Readout>}
+  </div>
+}
+
+function rewindNote(b: Brief, pending: boolean, first: HistoryPoint | undefined, instant: boolean, opponent: boolean) {
   if (pending) return 'Chat stays. You both keep what you learned.'
-  if (b.heist) return 'Draws, reveals, random results and Corp moves set the limit.'
-  if (!b.room) return
+  if (b.heist) return opponent
+    ? 'In Heist, you can’t rewind past a Corp decision. Choosing to pass counts.'
+    : 'Draws, reveals, random results and Corp moves set the limit.'
+  if (!b.room) return !b.winner && !b.puzzle && opponent
+    ? 'Select your move to take it back along with your opponent’s response.' : undefined
   if (b.winner) return 'Both players must agree.'
+  if (!instant && opponent) return 'You need your opponent’s approval to rewind past their decision. Choosing to pass counts.'
   if (!instant) return 'Ask to rewind past new information or an opponent’s move.'
   if (first) return 'Your opponent will see how far you rewound.'
   return 'Instant rewinds notify your opponent. “Ask” pauses play for approval.'
@@ -51,7 +111,7 @@ function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: Message }) {
           <strong className={p.side}>
             {p.side === side ? t('You') : p.side === 'corp' ? t('Corp') : t('Runner')}
           </strong>{' '}
-          · {language.phrase(p.phase.replaceAll('-', ' '), phases[p.phase])}
+          · {t(phaseName(p.phase))}
         </span>
         <b>{language.translate(tag)}</b>
       </span>
@@ -112,13 +172,18 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         {keep ? translate(msg('Keep {0}', keep)) : t('Back to setup')}
       </strong>
     )
-  const warning = rewindNote(b, !!r, first, instant)
+  // A selected rewind covers the entire suffix. With nothing selected,
+  // explain the newest decision, or the boundary in a live Heist.
+  const opponent = limit ? limit.side !== side :
+    points.findLastIndex(p => p.side !== side) >= (first ? at : Math.max(0, points.length - 1))
+  const mine = points.findLastIndex(p => p.side === side)
+  const warning = rewindNote(b, !!r, first, instant, opponent && (!!b.heist || !!b.room || mine >= 0))
   const note = (
-    <p className="rewindNote">
+    <p className="rewindNote" aria-live="polite">
       {limit && <><Glyph name="lock" /> </>}
       {b.winner && t('Rewinding clears this result and reopens the match.') + ' '}
       {warning && t(warning) + ' '}
-      {t('Timing settings rewind too.')}
+      {!!points.length && t('Timing settings rewind too.')}
     </p>
   )
 
@@ -181,13 +246,23 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
   if (error) return <p role="alert">{t(error)}</p>
   if (!history) return <p role="status">{t('Loading decisions…')}</p>
   if (!history.length) return <p>{t('No earlier decisions.')}</p>
-  if (!points.length) return <>
-    <p role="status">{t('No decisions to rewind right now.')}</p>
-    {limit && <div className="reviewPoint"><Step p={limit} side={side} tag={msg('Locked')} /></div>}
-    {note}
-  </>
+  if (!points.length && limit) {
+    const previous = history.at(-2)
+    return <>
+      <p role="status">{t('No decisions to rewind right now.')}</p>
+      {opponent && previous?.side === side && <div className="reviewPoint">
+        <strong className={side}>{t('You')}</strong> · {decision(previous, side, language)}
+      </div>}
+      <div className="reviewPoint">
+        {opponent ? <span className="decisionHead">
+          <span><strong className="corp">{t('Corp')}</strong> · {t(phaseName(limit.phase))}</span>
+          <b>{t('Locked')}</b>
+        </span> : <Step p={limit} side={side} tag={msg('Locked')} />}
+      </div>
+      {note}
+    </>
+  }
 
-  const mine = points.findLastIndex((p) => p.side === side)
   const turns = points.flatMap((p, i) => p.turn !== points[i - 1]?.turn ? [i] : [])
   function tag(p: HistoryPoint, i: number) {
     if (first) return msg(i < at ? 'Keep' : i === at ? 'Undo first' : 'Undo')

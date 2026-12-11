@@ -10977,5 +10977,16 @@
   "borrow {card}": "{card} ausleihen",
   "{name} replaces the {site} with the Audit trail.": "{name} ersetzt die {site} durch das Prüfprotokoll.",
   "With {name}, selling the project also counts for her bonus.": "Lädst du {name} ein, zählt auch der Verkauf des Projekts für ihren Bonus.",
-  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Nutze für diesen Raubzug die Karte eines Kontakts. Wähle im Deck „Eine Karte tauschen“. Du kannst immer nur bei einem Kontakt ausleihen."
+  "Use a contact’s card for this heist. In Deck, choose Swap one. You can have one lender at a time.": "Nutze für diesen Raubzug die Karte eines Kontakts. Wähle im Deck „Eine Karte tauschen“. Du kannst immer nur bei einem Kontakt ausleihen.",
+  "Printed strength": "Gedruckte Stärke",
+  "Ice strength": "ICE-Stärke",
+  "Other effects": "Andere Effekte",
+  "This encounter": "Diese Begegnung",
+  "Only ice on {0}": "{0} · einzige ICE",
+  "Other ice on {0}": "{0} · weitere ICE",
+  "An icebreaker needs at least {0} strength to break a subroutine.": "Zum Ausschalten einer Subroutine braucht der ICE-Brecher mindestens Stärke {0}.",
+  "Strength and Undo explained": "Stärke und Rückgängig erklärt",
+  "Tap or hover over Strength in a card’s details or during an encounter to see what changed it.": "Wenn du eine ICE oder einen Brecher ansiehst oder einer ICE begegnest, tippe auf Stärke oder halte den Mauszeiger darüber, um die Änderungen zu sehen.",
+  "In the Heist finale, the objective shows which ice types gained or lost strength.": "Im Raubzug-Finale zeigt das Ziel, welche ICE-Typen Stärke gewonnen oder verloren haben.",
+  "At the table, Rewind explains when you can’t undo your last decision.": "Am Spieltisch erklärt Zurückspulen, wann du deine letzte Entscheidung nicht rückgängig machen kannst."
 }

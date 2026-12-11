@@ -78,7 +78,7 @@ export class Piece {
   }
 }
 export type CardContext = { g: Game; p: Piece }
-export type ModifierObserver = (source: Piece, amount: number) => void
+export type ModifierObserver = (source: Piece, amount: number, label?: Message) => void
 export type PlayerState = {
   identity: Piece
   hand: Piece[]
@@ -731,6 +731,8 @@ export type Definition = {
   discountPerProgram?: (program: Piece) => number
   cost?: Value
   strength?: Value
+  // Describe a card's own strength condition, even if it gives no bonus.
+  strengthLabel?: (p: Piece, amount: number) => Message | undefined
   advanceable?: boolean
   hostIce?: boolean
   maxPrintedBreak?: Value
@@ -817,7 +819,7 @@ export interface Game {
   host(host: Piece, p: Piece, faceup?: boolean): void
   installed(side: Side): Piece[]
   activeCards(side?: Side): Piece[]
-  strength(p: Piece): number
+  strength(p: Piece, contribute?: ModifierObserver): number
   spendBreakCounter(p: Piece, counter: 'power' | 'virus', n?: number): void
   // A number grants temporary strength. A card can instead pay for a
   // lasting change to the counter its strength depends on.
