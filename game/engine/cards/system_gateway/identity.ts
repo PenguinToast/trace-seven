@@ -1,3 +1,4 @@
+import { describe, gainCredits } from '../../actionTerms.ts'
 import { ask } from '../../effects.ts'
 import { creditMessage, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -113,12 +114,13 @@ const precisionDesignRecovery = ask({ card: 'haas_bioroid_precision_design', cho
     if (t) g.move(t, 'hand')
   })
 
+const realityCredits = 2
 const realityPlusReward = ask({ card: 'nbn_reality_plus', choose: 'credits-or-cards' },
   ({ g, p }: CardContext) => g.choose(
     'corp',
     msg('Reality Plus'),
     [
-      { value: 'gain', ...labeled(msg('Gain 2 credits')) },
+      { value: 'gain', ...describe('Gain 2 credits', gainCredits(realityCredits)) },
       { value: 'draw', ...labeled(msg('Draw 2 cards')) },
     ],
     p,
@@ -127,7 +129,7 @@ const realityPlusReward = ask({ card: 'nbn_reality_plus', choose: 'credits-or-ca
   function* ({ g, p }, answer): Flow {
     if (answer)
       yield* g.draw('corp', 2)
-    else yield* gain(2)(g, p)
+    else yield* gain(realityCredits)(g, p)
   })
 
 const swapPartnerTarget = ask({ card: 'tao_salonga_telepresence_magician', choose: 'second-ice-to-swap' },

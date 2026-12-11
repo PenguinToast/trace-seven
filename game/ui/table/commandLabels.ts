@@ -5,8 +5,8 @@ import { cardName, english, joinMessages, cardMention, msg, named, type Message 
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
 import { cardMenu, identityOffers, isCardPick } from './board.ts'
-import { captionParts, choiceLabels, pickCompletion, pickVerbMessage, priorityCardOption } from './choiceLabels.ts'
-import { actionCaption, clickAmount, type ActionCaption } from './actionCaptions.ts'
+import { choiceLabels, pickCompletion, pickVerbMessage, priorityCardOption } from './choiceLabels.ts'
+import { actionCaption, type ActionCaption } from './actionCaptions.ts'
 import { installIntent } from './installIntent.ts'
 import { fullBreakPrice, priceLabel } from './presentation.ts'
 
@@ -28,25 +28,6 @@ function abbreviated(message: Message, verb: Message): Message {
   if (message.key !== '@join' || !message.args) return verb
   const first = message.args[0] as Message
   return { ...message, args: { ...message.args, 0: abbreviated(first, verb) } }
-}
-
-// A card needs no presentation metadata. Preserve the entire command if
-// there's no structured price or shorter localized caption for the effect.
-function menuCaption(a: Action, move: Message): ActionCaption {
-  const specific = actionCaption(a)
-  if (specific) return specific
-  const [verb, ...rest] = captionParts(move)
-  const basic = a.kind === 'advance' || a.kind === 'play'
-  const priced = basic || a.kind === 'rez' || a.kind === 'expend' || a.kind === 'trash-resource'
-  const cost = priced ? rest.filter(p => p.key === '{0}₡' || p.key === '{n} click' || p.key === '{n} clicks') : []
-  const detail = rest.filter(p => !cost.includes(p))
-  const amounts = cost.map(p => typeof p.args?.n === 'number' ? clickAmount(p.args.n) : p)
-  if (basic) amounts.unshift(clickAmount(a.clickCost ?? 1))
-  return {
-    verb, cost: amounts.length ? joinMessages(amounts, ' + ') : undefined,
-    detail: detail.length ? joinMessages(detail) : undefined,
-    icon: a.kind === 'advance' ? 'plus' : a.kind === 'rez' ? 'bolt' : a.kind === 'score' ? 'points' : undefined,
-  }
 }
 
 export type OptionText = {
@@ -110,10 +91,10 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       ? line(msg('Break all'), fullBreakPrice(a)) : short ?? decisionMessage(v, a)
     const detail = notes.get(a)
     if (useRows && (chosen || a.kind === 'choice') && !a.playWarning) {
-      const caption = menuCaption(a, move)
+      const caption = actionCaption(a, v) ?? { verb: move }
       const option: OptionText = {
         verb: render(caption.verb), icon: caption.icon, cost: caption.cost && render(caption.cost),
-        creditGain: caption.verb.key === 'Gain {0}₡',
+        creditGain: caption.creditGain,
         detail: [caption.detail && render(caption.detail), detail].filter(Boolean).join(' · '),
       }
       const label = [option.verb, option.cost, option.detail].filter(Boolean).join(' · ')

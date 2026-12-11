@@ -6,6 +6,36 @@ import { messages } from './messages.ts'
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Take up to {0}₡ from the Runner per tag removed.': [
+    'Agafa fins a {0}₡ del Runner per cada marca retirada.', 'Nimm dem Runner pro entfernter Markierung bis zu {0}₡ ab.',
+    'Toma hasta {0}₡ del Runner por cada marca eliminada.', 'Prenez au Runner jusqu’à {0}₡ par tag retiré.',
+    'Prendi fino a {0}₡ dal Runner per ogni tag rimosso.', '取り除いたタグ1個につきランナーから最大{0}₡を取る。',
+    '제거한 태그당 러너에게서 최대 {0}₡을 가져온다.', 'Zabierz Runnerowi do {0}₡ za każdy usunięty znacznik namiaru.',
+    'Pegue até {0}₡ do Runner por marca removida.', 'Заберите у Бегущего до {0}₡ за каждую снятую метку.',
+    '每移除1枚锁定标记，从潜袭者处拿取至多{0}₡。', '每移除1枚鎖定標記，從潛襲者處拿取至多{0}₡。',
+  ],
+  'Add to your score area': [
+    'Afegeix-la a la teva zona de puntuació', 'In deine Punktezone legen', 'Añadir a tu zona de puntuación',
+    'Ajouter à votre zone de score', 'Aggiungi alla tua area punti', '自分の得点エリアに加える',
+    '내 득점 영역에 추가', 'Dodaj do swojej punktacji', 'Adicionar à sua área de pontuação',
+    'Добавить в свою зону очков', '加入你的分数区', '加入你的計分區',
+  ],
+  'Shuffle 1 installed card into your stack': [
+    'Barreja 1 carta instal·lada amb les del teu muntó', '1 installierte Karte in deinen Stapel mischen',
+    'Barajar 1 carta instalada con las de tu montón', 'Remélanger 1 carte installée dans votre pile',
+    'Rimescola 1 carta installata nel tuo stack', 'インストール済みカード1枚を自分のスタックに戻してシャッフル',
+    '설치된 카드 1장을 내 스택에 넣고 섞기', 'Wtasuj 1 zainstalowaną kartę w swój stos',
+    'Embaralhar 1 carta instalada na sua pilha', 'Замешать 1 установленную карту в свой стек',
+    '将1张已安装的牌洗回你的存储栈', '將1張已安裝的牌洗回你的儲存棧',
+  ],
+  'Draw {0} cards, then put 1 from HQ on top of R&D.': [
+    'Roba {0} cartes i posa’n 1 de la SC al capdamunt de R+D.', 'Ziehe {0} Karten und lege dann 1 Karte aus dem HQ oben auf F&E.',
+    'Roba {0} cartas y pon 1 de la SC encima de I+D.', 'Piochez {0} cartes, puis placez 1 carte du QG sur R&D.',
+    'Pesca {0} carte, poi mettine 1 dal QG in cima alla R&S.', '{0}枚引き、次にHQのカード1枚をR&Dの一番上に置く。',
+    '{0}장을 뽑은 뒤 HQ의 카드 1장을 R&D 맨 위에 놓는다.', 'Dobierz {0} karty, potem połóż 1 kartę z KG na wierzchu DBR.',
+    'Compre {0} cartas e coloque 1 carta do QG no topo de P&D.', 'Возьмите {0} карты, затем положите 1 карту из HQ поверх R&D.',
+    '抽{0}张牌，然后将总部中的1张牌放到研发中心顶部。', '抽{0}張牌，然後將總部中的1張牌放到研發中心頂部。',
+  ],
   '+9 strength': [
     'Força +9', 'Stärke +9', 'Fuerza +9', 'Force +9', 'Forza +9', '強度 +9',
     '힘 +9', 'Siła +9', 'Força +9', 'Сила +9', '强度 +9', '強度 +9',
@@ -70,11 +100,19 @@ export const table = messages({
     'Escolha quantos quiser da sua mão. Não são instalados.', 'Выберите любое количество с руки. Они остаются неустановленными.',
     '从操控器中选择任意数量的程序。它们保持未安装状态。', '從操作器中選擇任意數量的程序。它們保持未安裝狀態。',
   ],
-  'Ice gets −2 strength': [
-    'El gel té −2 de força', 'Die ICE erhält −2 Stärke', 'El hielo recibe −2 de fuerza',
-    'La glace reçoit −2 en force', 'L’ICE ha −2 forza', 'アイスの強度−2',
-    '아이스의 힘 −2', 'Lód ma −2 siły', 'O gelo recebe −2 de força',
-    'Лёд получает −2 к силе', '防火墙强度−2', '防火牆強度−2',
+  'Install from your grip for {0}₡ less': [
+    'Instal·la des de l’empunyadura per {0}₡ menys', 'Für {0}₡ weniger aus dem Griff installieren',
+    'Instala desde tu empuñadura por {0}₡ menos', 'Installer depuis votre main pour {0}₡ de moins',
+    'Installa dal tuo grip per {0}₡ in meno', '{0}₡引きでグリップからインストール',
+    '그립에서 {0}₡ 할인해 설치', 'Zainstaluj z garści o {0}₡ taniej',
+    'Instalar da sua mão por {0}₡ a menos', 'Установить из руки на {0}₡ дешевле',
+    '从操控器安装，费用降低{0}₡', '從操作器安裝，費用降低{0}₡',
+  ],
+  'Ice gets −{0} strength': [
+    'El gel té −{0} de força', 'Die ICE erhält −{0} Stärke', 'El hielo recibe −{0} de fuerza',
+    'La glace reçoit −{0} en force', 'L’ICE ha −{0} forza', 'アイスの強度−{0}',
+    '아이스의 힘 −{0}', 'Lód ma −{0} siły', 'O gelo recebe −{0} de força',
+    'Лёд получает −{0} к силе', '防火墙强度−{0}', '防火牆強度−{0}',
   ],
   'Until this encounter ends': [
     'Fins al final d’aquest enfrontament', 'Bis zum Ende dieser Begegnung', 'Hasta el final de este encuentro',
@@ -110,17 +148,17 @@ export const table = messages({
     'Coloque um recurso instalado no topo da pilha do Runner.', 'Положите установленный ресурс на верх стека Бегущего.',
     '将1个已安装的资源加入潜袭者的存储栈顶端。', '將1個已安裝的資源加入潛襲者的儲存棧頂端。',
   ],
-  'Place 2 counters': [
-    'Posa 2 comptadors', '2 Marker platzieren', 'Colocar 2 contadores',
-    'Placer 2 pions', 'Metti 2 segnalini', 'カウンターを2個置く',
-    '카운터 2개 놓기', 'Połóż 2 znaczniki', 'Colocar 2 marcadores',
-    'Положить 2 жетона', '放置2枚指示物', '放置2枚指示物',
+  'Place {0} counters': [
+    'Posa {0} comptadors', '{0} Marker platzieren', 'Colocar {0} contadores',
+    'Placer {0} pions', 'Metti {0} segnalini', 'カウンターを{0}個置く',
+    '카운터 {0}개 놓기', 'Połóż {0} znaczniki', 'Colocar {0} marcadores',
+    'Положить {0} жетона', '放置{0}枚指示物', '放置{0}枚指示物',
   ],
-  'Spend 2 advancement counters': [
-    'Gasta 2 comptadors d’avançament', '2 Entwicklungsmarker ausgeben', 'Gastar 2 contadores de avance',
-    'Dépenser 2 pions Avancement', 'Spendi 2 segnalini progresso', 'アドバンスカウンター2個を消費',
-    '발전 카운터 2개 사용', 'Wydaj 2 znaczniki rozwoju', 'Gastar 2 marcadores de avanço',
-    'Потратить 2 жетона продвижения', '花费2枚推进指示物', '花費2枚推進指示物',
+  'Spend {0} advancement counters': [
+    'Gasta {0} comptadors d’avançament', '{0} Entwicklungsmarker ausgeben', 'Gastar {0} contadores de avance',
+    'Dépenser {0} pions Avancement', 'Spendi {0} segnalini progresso', 'アドバンスカウンター{0}個を消費',
+    '발전 카운터 {0}개 사용', 'Wydaj {0} znaczniki rozwoju', 'Gastar {0} marcadores de avanço',
+    'Потратить {0} жетона продвижения', '花费{0}枚推进指示物', '花費{0}枚推進指示物',
   ],
   'Choose another card you can advance in this server’s root.': [
     'Tria una altra carta que puguis fer avançar a l’arrel d’aquest servidor.', 'Wähle eine andere entwickelbare Karte in der Wurzel dieses Systems.',
@@ -724,4 +762,44 @@ export const table = messages({
   'Full turn': ['Torn complet','Ganzer Zug','Turno completo','Tour entier','Turno intero','ターン全体','전체 차례','Cała tura','Turno completo','Весь ход','完整回合','完整回合'],
   Latest: ['Més recent','Neueste','Más reciente','Dernier','Più recente','最新','최신','Najnowsze','Mais recente','К последнему','最新','最新'],
   'Waiting for opening hands.': ['Esperant les mans inicials.', 'Warten auf die Starthände.', 'Esperando las manos iniciales.', 'En attente des mains de départ.', 'In attesa delle mani iniziali.', '初期手札を待っています。', '시작 패를 기다리는 중입니다.', 'Oczekiwanie na początkowe karty.', 'Aguardando as mãos iniciais.', 'Ожидание стартовых рук.', '正在等待起始手牌。', '正在等待起始手牌。'],
+  'Add 1 power counter': [
+    'Afegeix 1 comptador de poder', '1 Wirkungszähler hinzufügen', 'Añadir 1 contador de poder',
+    'Ajouter 1 pion Pouvoir', 'Aggiungi 1 segnalino potere', 'パワーカウンターを1個追加',
+    '파워 카운터 1개 추가', 'Dodaj 1 znacznik reakcji', 'Adicionar 1 marcador de energia',
+    'Добавить 1 жетон энергии', '添加1枚能量指示物', '添加1枚能量指示物',
+  ],
+  'Above {0}': [
+    'Per sobre de {0}', 'Über {0}', 'Encima de {0}',
+    'Au-dessus de {0}', 'Sopra {0}', '{0}の上',
+    '{0} 위', 'Nad {0}', 'Acima de {0}',
+    'Над {0}', '{0}上方', '{0}上方',
+  ],
+  'Below {0}': [
+    'Sota de {0}', 'Unter {0}', 'Debajo de {0}',
+    'Sous {0}', 'Sotto {0}', '{0}の下',
+    '{0} 아래', 'Pod {0}', 'Abaixo de {0}',
+    'Под {0}', '{0}下方', '{0}下方',
+  ],
+  'No eligible cards': [
+    'Cap carta vàlida', 'Keine möglichen Karten', 'Ninguna carta válida',
+    'Aucune carte éligible', 'Nessuna carta valida', '対象となるカードなし',
+    '선택 가능한 카드 없음', 'Brak dostępnych kart', 'Nenhuma carta elegível',
+    'Нет подходящих карт', '没有符合条件的卡牌', '沒有符合條件的卡牌',
+  ],
+  'No match': [
+    'Cap coincidència', 'Keine Übereinstimmung', 'No hay coincidencia',
+    'Aucune correspondance', 'Nessuna corrispondenza', '一致なし',
+    '일치 없음', 'Brak dopasowania', 'Não há coincidência',
+    'Нет совпадения', '没有匹配项', '沒有匹配項',
+  ],
+  'Lose {0}₡': [
+    'Perd {0}₡', '{0}₡ verlieren', 'Perder {0}₡', 'Perdre {0}₡', 'Perdi {0}₡', '{0}₡を失う',
+    '{0}₡ 잃기', 'Strać {0}₡', 'Perder {0}₡', 'Потерять {0}₡', '失去{0}₡', '失去{0}₡',
+  ],
+  'Access no cards': [
+    'No accedeixes a cap carta', 'Kein Zugriff auf Karten', 'No accedes a ninguna carta',
+    'Vous n’accédez à aucune carte', 'Non accedi ad alcuna carta', 'どのカードにもアクセスしない',
+    '아무 카드에도 액세스하지 않음', 'Nie uzyskasz dostępu do żadnej karty', 'Você não acessa nenhuma carta',
+    'Нет доступа ни к одной карте', '不读取任何卡牌', '不讀取任何卡牌',
+  ],
 })

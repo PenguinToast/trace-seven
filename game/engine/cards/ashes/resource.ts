@@ -4,12 +4,13 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { describe, gainCredits } from '../../actionTerms.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { encountersThisRun, runLimit } from '../../runLimits.ts'
 import { cards } from '../../../catalog.ts'
 import type { Card } from '../../../catalog.ts'
-import { hostedInstallChoices, hostedInstallLabel } from '../../installPlan.ts'
+import { hostedInstallChoices, hostedInstallOffer } from '../../installPlan.ts'
 import { abilityMode, choosePrint, duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Decision, Definition, Effect, Flow, Game, Piece, Site } from '../../api.ts'
 import { publicCard } from '../../projection.ts'
@@ -37,6 +38,9 @@ import {
 } from '../shared/resources.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
+const artistIncome = 2, artistDiscount = 1
+const cafeActivation = 1
+const chooseEquipment = msg('Choose a program or hardware from your grip.')
 const cafeDiscount = (g: Game, p: Piece) => once(g, p) && own(g, p)
   ? g.rig.filter(t => t.card.unique && g.subtype(t, 'connection')).length : 0
 
@@ -181,10 +185,10 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'gain',
         ability(
-          'Spend 1 click to gain 2 credits',
+          describe('Spend 1 click to gain 2 credits', { ...gainCredits(artistIncome), cue: 'credits' }),
           function* (g, p) {
             used(g, p)
-            g.gain(R, 2)
+            g.gain(R, artistIncome)
           },
           1,
           once,
@@ -193,14 +197,16 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'install',
         ability(
-          'Spend 1 click to install equipment at a discount',
+          describe('Spend 1 click to install equipment at a discount', {
+            effect: msg('Install from your grip for {0}₡ less', artistDiscount), cue: 'install', detail: chooseEquipment,
+          }),
           function* (g, p) {
             p.marks.equipped = g.serial
             return yield* artistInstallTarget({ g, p })
           },
           1,
           (g, p) =>
-            p.marks.equipped !== g.serial && g.runner.hand.some((t) => equipment(t) && g.canInstall(t, 1)),
+            p.marks.equipped !== g.serial && g.runner.hand.some((t) => equipment(t) && g.canInstall(t, artistDiscount)),
         ),
       ),
     ),
@@ -243,14 +249,16 @@ export const resourceCards: Record<string, Definition> = {
   paules_cafe: {
     turnLimits: [turnLimit('Install discount', undefined, own)],
     installCostResets: (g, p) => cafeDiscount(g, p) > 0,
-    responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, cafeDiscount(g, p), 1) }),
+    responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, cafeDiscount(g, p), cafeActivation) }),
     smartStop: runnerTiming.installWindow,
 
     abilities: both(
       abilityMode(
         'host',
         ability(
-          'Spend 1 click to host equipment',
+          describe('Spend 1 click to host equipment', {
+            effect: msg('Host a card faceup'), cue: 'host', detail: chooseEquipment,
+          }),
           function* (g, p) {
             return yield* cafeHostTarget({ g, p })
           },
@@ -261,13 +269,13 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'install',
         ability(
-          (g, p) => hostedInstallLabel(g, p, cafeDiscount(g, p), 1),
+          (g, p) => hostedInstallOffer(g, p, cafeDiscount(g, p), { activation: cafeActivation }),
           function* (g, p) {
             const discount = cafeDiscount(g, p)
-            return yield* paulesCafeRule.resolve({ g, p, discount }, g.fund(R, 1))
+            return yield* paulesCafeRule.resolve({ g, p, discount }, g.fund(R, cafeActivation))
           },
           0,
-          (g, p) => g.money(R) >= 1 && g.hosted(p).length > 0,
+          (g, p) => g.money(R) >= cafeActivation && g.hosted(p).length > 0,
         ),
       ),
     ),
@@ -387,13 +395,13 @@ const artistInstallTarget = ask({ card: 'the_artist', choose: 'equipment-to-inst
   ({ g, p }: CardContext) => g.pick(
     R,
     msg('Install from grip'),
-    g.runner.hand.filter((t) => equipment(t) && g.canInstall(t, 1)),
+    g.runner.hand.filter((t) => equipment(t) && g.canInstall(t, artistDiscount)),
     false,
     p,
-    { installDiscount: 1 },
+    { installDiscount: artistDiscount },
   ),
   function* ({ g }, q): Flow {
-    if (q) yield* g.install(q, undefined, 1)
+    if (q) yield* g.install(q, undefined, artistDiscount)
   })
 
 const whistleblowerOfferAgendasConfirm = ask({ card: 'whistleblower', choose: 'trash-to-name-agenda' },

@@ -1,4 +1,5 @@
 import { ask, cardRule } from '../../effects.ts'
+import { describe } from '../../actionTerms.ts'
 import { describeSub } from '../../encounterSubs.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
@@ -24,6 +25,7 @@ import {
 } from '../shared/resources.ts'
 
 const offerPurge = (g: Game) => g.manualTiming(C) || hasPurgeEffect(g)
+const vladisibirskCounters = 2
 
 function purgeWindow(ctx: SmartContext) {
   const { game: g, window } = ctx
@@ -73,27 +75,31 @@ export const upgradeCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Move advancement counters')],
     rezBluff: {
       afterDiscard: g => g.servers.some(s => !s.root.some(p => p.rezzed && g.subtype(p, 'region')) &&
-        s.root.some(p => !p.rezzed && !p.faceup && p.counters.advancement >= 2 &&
+        s.root.some(p => !p.rezzed && !p.faceup && p.counters.advancement >= vladisibirskCounters &&
           s.root.some(q => q !== p && ((!q.rezzed && !q.faceup) || q.card.type === 'agenda' || def(q).advanceable)))),
     },
     smartBluff: (g, p, window) => window === 'end-window' && g.active === R && once(g, p) &&
-      p.counters.advancement >= 2 && !!server(g, p)?.root.some(q => !q.rezzed && !q.faceup),
+      p.counters.advancement >= vladisibirskCounters && !!server(g, p)?.root.some(q => !q.rezzed && !q.faceup),
     smartRez: ({ game: g, source: p, window }) =>
-      window === 'end-window' && g.active === R && once(g, p) && p.counters.advancement >= 2 &&
+      window === 'end-window' && g.active === R && once(g, p) && p.counters.advancement >= vladisibirskCounters &&
       !!server(g, p)?.root.some(q => q !== p && ((!q.rezzed && !q.faceup) || advanceable(q))),
     smartStop: (ctx) =>
       (ctx.window === 'end-window' && ctx.game.active === 'runner') || corpTiming.advanceRoot(ctx),
 
     advanceable: true,
     abilities: ability(
-      'Move 2 advancement counters',
+      describe('Move 2 advancement counters', {
+        effect: msg('Place {0} counters', vladisibirskCounters), cue: 'move',
+        cost: msg('Spend {0} advancement counters', vladisibirskCounters),
+        detail: joinMessages([msg('Once per turn'), msg('Choose another card you can advance in this server’s root.')]),
+      }),
       function* (g, p) {
         return yield* vladisibirskMoveCountersTarget({ g, p })
       },
       0,
       (g, p) =>
         once(g, p) &&
-        p.counters.advancement >= 2 &&
+        p.counters.advancement >= vladisibirskCounters &&
         !!server(g, p)?.root.some((q) => q !== p && advanceable(q)),
     ),
   },
@@ -170,8 +176,8 @@ const vladisibirskMoveCountersTarget = ask({ card: 'vladisibirsk_city_grid', cho
   function* ({ g, p }, q): Flow {
     if (q) {
       used(g, p)
-      increase(p, 'advancement', -2)
-      g.placeAdvancement(q, 2, p)
+      increase(p, 'advancement', -vladisibirskCounters)
+      g.placeAdvancement(q, vladisibirskCounters, p)
     }
   })
 

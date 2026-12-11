@@ -243,7 +243,11 @@ const stargateTrashCardCard = ask({ card: 'stargate', choose: 'rd-card-to-trash'
 
 const pelangiChangeSubtypeChoice = ask({ card: 'pelangi', choose: 'ice-subtype' },
   ({ g, p, target }: { g: Game; p: Piece; target: Piece }) => g.choose('runner', msg('Which subtype should {0} gain for this encounter?', cardName(target)),
-    iceKinds.map(type => ({ value: type, ...choiceLabel({ kind: 'iceType', type, present: g.subtype(target, type) }) })), p),
+    iceKinds.map(type => {
+      const present = g.subtype(target, type)
+      return { value: type, ...choiceLabel({ kind: 'iceType', type, present }),
+        ...(present && { terms: { effect: msg(type), detail: msg('already present') } }) }
+    }), p),
   function* ({ g, p, target }, i): Flow {
     const encounter = g.run!.boosts
     encounter['type:' + iceKinds[i] + ':' + target.uid] = 1

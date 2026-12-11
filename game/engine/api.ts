@@ -231,7 +231,7 @@ export type RuleChoice = {
   value: string | number
   label: string
   labelMessage: Message
-} & Pick<Action, 'message' | 'mode' | 'creditCost' | 'clickCost' | 'subEffect'>
+} & Pick<Action, 'message' | 'mode' | 'creditCost' | 'clickCost' | 'subEffect' | 'terms'>
 export type Option = Omit<Action, 'key'> & {
   labelMessage: Message
   exec?: () => Flow
@@ -556,7 +556,7 @@ export type TraceRule = { consequenceMessage: Message; success: Effect }
 export type CardModes = {
   event: 'play' | 'turnStart' | 'install' | 'success' | 'tag'
   build: (g: Game, p: Piece) => Record<string, {
-    label: string; labelMessage: Message; effect: Effect; warning?: () => Message | undefined
+    label: string; labelMessage: Message; terms?: Action['terms']; effect: Effect; warning?: () => Message | undefined
     during?: (child: Interruption) => boolean
   }>
   first?: (count: number) => Message

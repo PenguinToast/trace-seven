@@ -42,7 +42,7 @@ export function checkGameplay(path: string, file: ts.SourceFile, problems: strin
       const [first, ...rest] = n.arguments
       if (first && ['msg', 'L.msg', 'named', 'L.text'].includes(name)) checkKey(first, rest, name === 'named' || name === 'L.text')
       if (producer && first) {
-        if (['paid', 'click', 'clickAction', 'ability', 'toolBreak'].includes(name)) checkKey(first)
+        if (['paid', 'click', 'clickAction', 'ability', 'toolBreak', 'describe'].includes(name)) checkKey(first)
         if (name === 'toolBreak' && rest[1]) checkKey(rest[1])
         if (name === 'paid' && rest[2]) checkKey(rest[2])
         // Penalty IDs are rule keys. The penalties table supplies their messages.

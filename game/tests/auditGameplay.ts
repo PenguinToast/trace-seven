@@ -63,6 +63,14 @@ if (/[/\\]tests[/\\](?:engine|heist|rulings)[/\\]/.test(process.argv[1])) {
     // A freshly produced view must already be complete and round-trip
     // through the exact validator used for imported recordings.
     assert.equal(promoteView(view, true, check), false, 'Live view needed legacy promotion')
+    for (const offers of [view.actions, view.responses, view.nextActions]) {
+      for (const { terms } of offers ?? []) {
+        if (!terms) continue
+        check(terms.effect)
+        if (terms.cost) check(terms.cost)
+        if (terms.detail) check(terms.detail)
+      }
+    }
     for (const action of view.actions) {
       const fact = playedMove(view, action.key)
       assert.ok(validPlaybackMove(fact) && fact.kind !== 'legacy', 'Invalid replay move: ' + JSON.stringify(fact))

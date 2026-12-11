@@ -1,4 +1,5 @@
 import { placeOnDeck } from '../shared/deck.ts'
+import { describe, gainCredits } from '../../actionTerms.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -24,6 +25,8 @@ import {
 const interfered = (g: Game) => !!(g.flags.lastSteal || g.flags.lastTrash)
 const terminalTags = { kind: 'terminalTags', base: 2, extra: 2, cost: 5 } as const
 const mindscapingCap = 3
+const mindscapingDraw = 2
+const mindscapingCredits = 4
 const mindscapingDamage = (g: Game) => Math.min(g.runner.tags, mindscapingCap)
 
 function threatOffer(
@@ -52,11 +55,13 @@ const commandmentBonus = threatOffer('sudden_commandment', 'gainClick',
 const mindscapingModes = defineModes('mindscaping', 'play', (g, p) => ({
   'gain-4-credits-draw-2-return-1-to-r-d': {
     during: child => child.card === 'mindscaping' || child.choice === 'card-for-top-of-rd',
-    ...labeled(choiceLabels.mindscaping['gain-4-credits-draw-2-return-1-to-r-d']),
-    warning: drawWarning(g, 2),
+    ...describe(choiceLabels.mindscaping['gain-4-credits-draw-2-return-1-to-r-d'], {
+      ...gainCredits(mindscapingCredits), detail: msg('Draw {0} cards, then put 1 from HQ on top of R&D.', mindscapingDraw),
+    }),
+    warning: drawWarning(g, mindscapingDraw),
     effect: function* (g) {
-      g.gain(C, 4)
-      return yield* mindscapingRule.resolve({ action: 'draw', g, p }, g.draw(C, 2))
+      g.gain(C, mindscapingCredits)
+      return yield* mindscapingRule.resolve({ action: 'draw', g, p }, g.draw(C, mindscapingDraw))
     },
   },
   'deal-net-damage-per-tag-up-to-3': {
@@ -294,10 +299,13 @@ const bringThemHomeRule = cardRule('bring_them_home', function* ({ g }: { g: Gam
 const virusTargets = (g: Game) => [...g.installed(C), ...g.rig].filter(t => t.counters.virus > 0)
 const businessEffects = ['advance', 'remove-virus'] as const
 type BusinessEffect = typeof businessEffects[number]
-function businessLabel(g: Game, effect: BusinessEffect) {
-  if (effect === 'remove-virus') return choiceLabels.business_as_usual[virusTargets(g).length ? 'remove-virus' : 'remove-virus-none']
-  return g.installed(C).some(advanceable)
-    ? msg('Place 1 advancement on each of up to 2 cards') : msg('Place advancements (no eligible cards)')
+function businessOffer(g: Game, value: BusinessEffect) {
+  const remove = value === 'remove-virus'
+  const eligible = remove ? virusTargets(g).length > 0 : g.installed(C).some(advanceable)
+  const effect = remove ? choiceLabels.business_as_usual['remove-virus'] : msg('Place 1 advancement on each of up to 2 cards')
+  if (eligible) return labeled(effect)
+  const empty = remove ? choiceLabels.business_as_usual['remove-virus-none'] : msg('Place advancements (no eligible cards)')
+  return describe(empty, { effect, detail: msg('No eligible cards') })
 }
 
 type BusinessChoice = CardContext & { remaining: BusinessEffect }
@@ -305,7 +313,7 @@ const businessAsUsualPlayChoice = ask({ card: 'business_as_usual', choose: 'adva
   ({ g, p }: CardContext) => g.choose(
     C,
     threat(g) >= 3 ? msg('Choose one effect. Then you may use the other.') : msg('Choose one effect'),
-    businessEffects.map(value => ({ value, ...labeled(businessLabel(g, value)) })),
+    businessEffects.map(value => ({ value, ...businessOffer(g, value) })),
     p,
     'mode',
   ),
@@ -381,7 +389,7 @@ const businessAsUsualRule = cardRule('business_as_usual', function* (choice: Bus
     child.choice === 'select-cards' && state.remaining !== 'advance',
 })
 const otherEffectConfirm = ask({ card: 'business_as_usual', choose: 'use-other-effect' },
-  ({ g, p, remaining }: BusinessChoice) => g.yes(C, msg('Threat 3 · {0}?', businessLabel(g, remaining)), p),
+  ({ g, p, remaining }: BusinessChoice) => g.yes(C, msg('Threat 3 · {0}?', businessOffer(g, remaining).labelMessage), p),
   function* ({ g, p, remaining }, accepted): Flow {
     if (accepted) return yield* businessAsUsualRule.resolve({ g, p, remaining: null }, businessEffect(g, p, remaining))
   })

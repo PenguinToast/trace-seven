@@ -370,6 +370,7 @@ function modeMenu(order: ModeOrder): Decision {
   const options = available.map(mode => ({
     kind: 'choice' as const, pickPurpose: 'mode' as const, mode, [choiceValue]: mode,
     label: choices[mode].label, labelMessage: choices[mode].labelMessage,
+    ...(choices[mode].terms && { terms: choices[mode].terms }),
   }))
   if (optional) options.push({
     kind: 'choice', pickPurpose: 'mode', ...labeled(msg(step === 1 ? 'Skip all' : 'Done')), mode: 'done', [choiceValue]: 'done',

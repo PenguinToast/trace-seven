@@ -1,7 +1,8 @@
 import { publicCondition } from '../../publicQuestion.ts'
 import { addCounters } from './counters.ts'
 import { ask } from '../../effects.ts'
-import { labeled, msg, type Message } from '../../messages.ts'
+import { labeled, msg } from '../../messages.ts'
+import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
 import { publicCard } from '../../projection.ts'
@@ -89,10 +90,10 @@ export const hostedIce = (g: Game, p: Piece, t?: Piece) => p.host === t
 export { click } from './click.ts'
 
 export const paid =
-  (label: string | ((g: Game, p: Piece) => Message), fx: Effect, ok = (g: Game, p: Piece) => true, pickVerb?: string): NonNullable<Definition['abilities']> =>
+  (label: OfferLabel | ((g: Game, p: Piece) => OfferLabel), fx: Effect, ok = (g: Game, p: Piece) => true, pickVerb?: string): NonNullable<Definition['abilities']> =>
   (g, p, s) =>
     s === 'runner' && ok(g, p)
-      ? [{ kind: 'ability', ...labeled(typeof label === 'string' ? msg(label) : label(g, p)), pickVerb, exec: () => fx(g, p) }]
+      ? [{ kind: 'ability', ...abilityOffer(typeof label === 'function' ? label(g, p) : label, 0), pickVerb, exec: () => fx(g, p) }]
       : []
 
 export const both =

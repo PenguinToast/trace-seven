@@ -1,9 +1,10 @@
 import { publicCondition } from '../../publicQuestion.ts'
+import { clickAmount, describe, payCredits } from '../../actionTerms.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, creditMessage, joinMessages, labeled, msg, type Message } from '../../messages.ts'
-import { choiceLabel, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
+import { choiceLabel, counterStrength, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
 import { choiceValue, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
@@ -196,7 +197,7 @@ export function payOr(card: string, ordinal: number, n: number, penalty: Penalty
   const { effect, label } = penalties[penalty]
   const toll = ask({ card, choose: 'pay-ice-toll', ordinal },
     ({ g, p, n }: CreditToll) => g.choose('runner', cardName(p), [
-      { value: 'pay', ...labeled(msg('Pay {0}', creditMessage(n))), creditCost: n },
+      { value: 'pay', ...payCredits(n), creditCost: n },
       { value: 'resolve', ...labeled(label), subEffect: effect.subEffect },
     ], p, 'mode'),
     function* ({ g, p, n }, choice): Flow {
@@ -216,18 +217,19 @@ export function payOr(card: string, ordinal: number, n: number, penalty: Penalty
 export const payEnd = (card: string, ordinal: number, n: number) => payOr(card, ordinal, n, 'end')
 
 export function spendOr(card: string, penalty: Penalty): Effect {
+  const clickCost = 1
   const { effect, label } = penalties[penalty]
   const toll = ask({ card, choose: 'spend-clicks-on-ice' },
     ({ g, p }: IceSource) => g.choose('runner', cardName(p), [
-      { value: 'spend', ...labeled(msg('Spend 1 click')), clickCost: 1 },
+      { value: 'spend', clickCost, ...describe('Spend 1 click', { effect: msg('Spend {0}', clickAmount(clickCost)) }) },
       { value: 'resolve', ...labeled(label), subEffect: effect.subEffect },
     ], p, 'mode'),
     function* ({ g, p }, choice): Flow {
       if (choice) return yield* effect(g, p)
-      g.spendClicks('runner', 1, p)
+      g.spendClicks('runner', clickCost, p)
     })
   return risk(conditional(effect, 'unless'), function* (g, p) {
-    if (!g.runner.clicks) return yield* effect(g, p)
+    if (g.runner.clicks < clickCost) return yield* effect(g, p)
     return yield* toll({ g, p })
   })
 }
@@ -297,6 +299,7 @@ export const tokenPump = (type: PumpCounter, n: number): Definition => ({
             kind: 'ability',
             card: p.uid,
             ...choiceLabel({ kind: 'counterPump', type }),
+            ...(phase === 'outside-pump' && { terms: { effect: msg('+{0} strength', counterStrength), cost: L.counter(1, type) } }),
             dynamic: 'pump',
             exec: function* () {
               boostWithCounter(g, p, type)
@@ -414,6 +417,7 @@ export const stealthPump =
       {
         kind: 'ability',
         ...choiceLabel({ kind: 'stealth', change }),
+        ...(phase === 'outside-pump' && { terms: { effect: msg('+{0} strength', change), cost: creditMessage(1, 'stealth') } }),
         dynamic: 'pump',
         creditCost: 1,
         [choiceValue]: 'stealth',

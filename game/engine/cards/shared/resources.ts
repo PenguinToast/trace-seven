@@ -1,6 +1,7 @@
 import { addCounters, setCounters } from './counters.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
-import { cardName, labeled, msg, serverName, type Message } from '../../messages.ts'
+import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
@@ -61,10 +62,10 @@ export const trash: Effect = risk({ selfTrash: true }, function* (g, p) {
   yield* g.trash(p)
 })
 
-const single = (g: Game, p: Piece, label: Message, fx: Effect, clicks = 0): Option[] => [
+const single = (g: Game, p: Piece, label: OfferLabel, fx: Effect, clicks = 0): Option[] => [
   {
     kind: 'ability',
-    ...labeled(label),
+    ...abilityOffer(label, clicks),
     card: p.uid,
     id: p.id,
     ...(clicks && p.owner === R ? { dynamic: 'resource-action' } : {}),
@@ -80,7 +81,7 @@ const single = (g: Game, p: Piece, label: Message, fx: Effect, clicks = 0): Opti
 type Filter = (g: Game, p: Piece) => boolean
 
 export function ability(
-  label: string | Message | ((g: Game, p: Piece) => Message),
+  label: OfferLabel | ((g: Game, p: Piece) => OfferLabel),
   fx: Effect,
   clicks = 0,
   when?: Filter,
@@ -90,7 +91,7 @@ export function ability(
     side === p.owner &&
     (!clicks || (phase === 'action' && g[side].clicks >= clicks)) &&
     (!when || when(g, p))
-      ? single(g, p, typeof label === 'string' ? msg(label) : typeof label === 'function' ? label(g, p) : label, fx, clicks)
+      ? single(g, p, typeof label === 'function' ? label(g, p) : label, fx, clicks)
       : []
 }
 

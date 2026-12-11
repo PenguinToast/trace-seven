@@ -256,7 +256,8 @@ const trashOrEndNoTargetChoice = ask({ card: 'biawak', choose: 'end-run-or-decli
     cardName(p),
     [
       { value: 'end', ...labeled(msg('End the run')), subEffect: { end: 'run' } },
-      { value: 'trash', ...choiceLabel({ kind: 'noTarget', type }) },
+      { value: 'trash', ...choiceLabel({ kind: 'noTarget', type }),
+        terms: { effect: msg('Trash an installed {0}', msg(type)), detail: msg('No target') } },
     ],
     p,
     'mode',

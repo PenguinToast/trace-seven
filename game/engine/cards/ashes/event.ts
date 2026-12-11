@@ -3,6 +3,7 @@ import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
+import { describe } from '../../actionTerms.ts'
 import * as L from '../../logMessages.ts'
 import { selectCards, trashFromHand } from '../shared/selection.ts'
 import { bypass, replaceBreach } from '../shared/runs.ts'
@@ -175,7 +176,9 @@ function khusyukCosts(g: Game) {
   }
   return [...counts].sort(([a], [b]) => a - b).map(([value, matches]) => {
     const count = Math.min(matchCostLimit, matches, g.corp.deck.length)
-    return { value, count, ...labeled(joinMessages([msg('{0}₡', value), msg('Set aside {0}', count)])) }
+    const effect = msg('{0}₡', value)
+    const detail = msg('Set aside {0}', count)
+    return { value, count, ...describe(joinMessages([effect, detail]), { effect, detail }) }
   })
 }
 
@@ -186,7 +189,9 @@ const khusyukAccessChoice = ask({ card: 'khusyuk', choose: 'printed-cost-to-matc
       ? msg('Khusyuk needs an installed card with a printed cost above 0₡. You can’t access any cards.')
       : msg('Match a printed cost in your rig without paying it. {0}', g.run!.flags.onlyAccess
         ? msg('You can set cards aside but not access them.') : msg('Access 1 of the cards set aside.'))
-    return g.choose(R, prompt, [...costs, { value: 'unmatched', ...labeled(choiceLabels.khusyuk.unmatched) }], undefined, 'mode')
+    return g.choose(R, prompt, [...costs, { value: 'unmatched', ...describe(choiceLabels.khusyuk.unmatched, {
+      effect: msg('No match'), detail: msg('Access no cards'),
+    }) }], undefined, 'mode')
   },
   function* ({ g }, selected): Flow {
     const cost = khusyukCosts(g)[selected]

@@ -3,6 +3,7 @@ import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
+import { describe } from '../../actionTerms.ts'
 import { grantAccess, bypass, replaceBreach, secondRemoteRun } from '../shared/runs.ts'
 import { derez } from '../shared/extras.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -452,12 +453,16 @@ const chooseBurner = ask({ card: 'burner', choose: 'card-to-place-in-rd' },
   })
 
 const burnerPlacement = ask({ card: 'burner', choose: 'top-or-bottom-of-rd' },
-  ({ g, q, placed }: Placement) => g.choose(R, msg('Where in R&D should {0} go?', cardName(q)), [
-    { value: 'top', ...(placed && !placed.bottom
-        ? labeled(msg('Top · above {0}', cardName(placed.piece))) : { ...labeled(msg('Top')) }) },
-    { value: 'bottom', ...(placed?.bottom
-        ? labeled(msg('Bottom · below {0}', cardName(placed.piece))) : { ...labeled(msg('Bottom')) }) },
-  ]),
+  ({ g, q, placed }: Placement) => {
+    const prior = placed && cardName(placed.piece)
+    const top = msg('Top'), bottom = msg('Bottom')
+    return g.choose(R, msg('Where in R&D should {0} go?', cardName(q)), [
+      { value: 'top', ...(prior && !placed.bottom
+        ? describe(msg('Top · above {0}', prior), { effect: top, detail: msg('Above {0}', prior) }) : labeled(top)) },
+      { value: 'bottom', ...(prior && placed.bottom
+        ? describe(msg('Bottom · below {0}', prior), { effect: bottom, detail: msg('Below {0}', prior) }) : labeled(bottom)) },
+    ])
+  },
   function* ({ g, list, q, placed }, toBottom): Flow {
     placeOnDeck(g, q, toBottom ? 'bottom' : 'top', 'runner')
     if (!list.length || placed) return

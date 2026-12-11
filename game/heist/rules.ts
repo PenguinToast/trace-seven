@@ -1,3 +1,4 @@
+import { describe } from '../engine/actionTerms.ts'
 import { raidChoices } from './playback.ts'
 import { reply, mechanic, ask } from '../engine/effects.ts'
 import * as L from '../engine/logMessages.ts'
@@ -34,6 +35,7 @@ export function heistDeck(h: Loadout): Deck {
 
 export const prepCreditBonus = 2
 export const safeExitCredits = 3
+export const auditBadPub = 1
 export const auditCredits = 9
 export const headquartersCredits = (h: Heist) => h.sites
   ? 7 + safeExitCredits * h.sites.filter(s => s.result === 'off' || s.result === 'scored').length
@@ -451,8 +453,12 @@ export class HeistRules {
   private static readonly choosePayout = ask({ choose: 'audit-reward' },
     ({ g, raid }: RaidChoice) => g.choose('runner', raid.boardCards
       ? msg('Choose the Audit project payout.') : msg('Audit secured. Choose your reward for Headquarters.'), [
-      { value: 'sell', mode: 'sell', ...labeled(msg('Sell · Start with {0} extra credits', auditCredits)) },
-      { value: 'publish', mode: 'publish', ...labeled(msg('Publish · Corp starts with 1 bad publicity')) },
+      { value: 'sell', mode: 'sell', ...describe(msg('Sell · Start with {0} extra credits', auditCredits), {
+        effect: msg('Sell'), detail: msg('Start with {0} extra credits', auditCredits),
+      }) },
+      { value: 'publish', mode: 'publish', ...describe('Publish · Corp starts with 1 bad publicity', {
+        effect: msg('Publish'), detail: msg('Corp starts with {0} bad publicity', auditBadPub),
+      }) },
     ]), HeistRules.onPayout)
   private static readonly chooseTheft = ask({ choose: 'report-reward' },
     ({ g, raid }: RaidChoice) => g.choose('runner', msg('Both breaches complete. Keep your loot and choose a payout.'), [

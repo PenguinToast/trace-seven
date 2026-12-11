@@ -2,6 +2,7 @@ import { addCounters } from '../shared/counters.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
+import { describe, gainCredits } from '../../actionTerms.ts'
 import { grantAccess, replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -38,8 +39,9 @@ const drawOnGripTrash = 2
 const steelskin = { draw: 3 }
 const carpeDiem = { credits: 4 }
 
+const depthsCredits = 4
 const intoTheDepthsModes = defineModes('into_the_depths', 'success', (g, p) => ({
-  'gain-4-credits': { ...labeled(msg('Gain 4₡')), effect: gain(R, 4) },
+  'gain-4-credits': { ...describe('Gain 4₡', gainCredits(depthsCredits)), effect: gain(R, depthsCredits) },
   'install-a-program-from-the-stack': {
     during: child => child.install || child.choice === 'install-card',
     ...labeled(choiceLabels.into_the_depths['install-a-program-from-the-stack']),
@@ -50,7 +52,9 @@ const intoTheDepthsModes = defineModes('into_the_depths', 'success', (g, p) => (
   },
   'charge-an-installed-card': {
     during: child => child.choice === 'charge' || child.event === 'powerAdded',
-    ...labeled(choiceLabels.into_the_depths['charge-an-installed-card']),
+    ...describe(choiceLabels.into_the_depths['charge-an-installed-card'], {
+      effect: msg('Charge an installed card'), detail: msg('Add 1 power counter'),
+    }),
     warning: () => g.rig.some(t => t.counters.power > 0) ? undefined : msg('No card to charge'),
     effect: chargeOne,
   },

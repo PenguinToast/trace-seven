@@ -1,3 +1,4 @@
+import { payCredits } from '../../actionTerms.ts'
 import { expend } from '../shared/expend.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -230,19 +231,20 @@ function* derezLaboratoryIce(data: Laboratory): Flow {
   delete data.p.marks.used
 }
 
+const reencounterFee = 1
 type Reencounter = { g: Game; t?: Piece }
 const sisyphusProtocolOnPassIceChoice = ask({ card: 'sisyphus_protocol', choose: 'reencounter-cost' },
   ({ g, p, t }: { g: Game; p: Piece; t: Piece | undefined }) => {
     const opts = [
       { value: 'decline', ...labeled(msg('Decline')) },
-      ...(g.money('corp') ? [{ value: 'pay', ...labeled(msg('Pay 1 credit')) }] : []),
+      ...(g.money('corp') >= reencounterFee ? [{ value: 'pay', ...payCredits(reencounterFee, msg('Pay 1 credit')) }] : []),
       ...(g.corp.hand.length ? [{ value: 'trash', ...labeled(msg('Trash from HQ')) }] : []),
     ]
     return g.choose('corp', msg('Encounter {0} again?', cardName(t!)), opts, p, 'mode')
   },
   function* ({ g, t }, answer): Flow {
     if (!answer) return
-    if (g.money('corp') && answer === 1) return yield* sisyphusProtocolRule.resolve({ g, t }, g.fund('corp', 1))
+    if (g.money('corp') >= reencounterFee && answer === 1) return yield* sisyphusProtocolRule.resolve({ g, t }, g.fund('corp', reencounterFee))
     return yield* sisyphusTrashTarget({ g, t })
   })
 

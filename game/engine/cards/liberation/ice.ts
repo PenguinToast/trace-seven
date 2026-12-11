@@ -1,3 +1,4 @@
+import { describe } from '../../actionTerms.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { choiceLabels, liabilityLabels } from '../modeLabels.ts'
 import { derez } from '../shared/extras.ts'
@@ -381,12 +382,13 @@ const tributarySubsTarget = ask({ card: 'tributary', choose: 'install-ice-from-h
     if (sites.length) return yield* installElsewhereServer({ g, p, q, discount: Infinity })
   })
 
+const seraphLoss = 3
 const seraphEncounterChoice = ask({ card: 'seraph', choose: 'credits-damage-or-tag' },
   ({ g, p }: CardContext) => g.choose(
     'runner',
     cardName(p),
     [
-      { value: 'credits', ...labeled(choiceLabels.seraph.credits) },
+      { value: 'credits', ...describe(choiceLabels.seraph.credits, { effect: msg('Lose {0}₡', seraphLoss) }) },
       { value: 'net', ...labeled(choiceLabels.seraph.net), subEffect: { damage: 2 } },
       { value: 'tag', ...labeled(choiceLabels.seraph.tag), subEffect: { tag: true } },
     ],
@@ -394,7 +396,7 @@ const seraphEncounterChoice = ask({ card: 'seraph', choose: 'credits-damage-or-t
     'mode',
   ),
   function* ({ g, p }, n): Flow {
-    if (n === 0) yield* loss(3)(g, p)
+    if (n === 0) yield* loss(seraphLoss)(g, p)
     else if (n === 1) yield* g.damage(2, 'net', p, true)
     else yield* g.tag(1, true, p)
   })
