@@ -41,6 +41,8 @@ const installRez: Effect = function* (g, p) {
 }
 
 const angelique = { kind: 'ambush', cost: 2, base: 2 } as const
+const holoCost = 4
+const holoCounters = (g: Game) => g.flags.installedHQ ? 2 : 3
 
 export const upgradeCards: Record<string, Definition> = {
   vovo_ozetti: {
@@ -99,13 +101,17 @@ export const upgradeCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Place advancement counters')],
     ...onStart(move),
     abilities: ability(
-      'Spend 1 click and 4 credits for advancement counters',
+      g => ({
+        effect: msg('Place {0} advancement counters', holoCounters(g)),
+        cost: msg('{0}₡', holoCost),
+        detail: msg('Choose a card in this server’s root or protecting it.'),
+      }),
       function* (g, p) {
         const site = server(g, p)!
         return yield* theHoloManAbilitiesTarget({ g, p, site })
       },
       1,
-      (g, p) => once(g, p) && g.money(C) >= 4,
+      (g, p) => once(g, p) && g.money(C) >= holoCost,
     ),
   },
   isaac_liberdade: {
@@ -175,7 +181,7 @@ const theHoloManAbilitiesTarget = ask({ card: 'the_holo_man', choose: 'card-to-a
   function* ({ g, p }, q): Flow {
     if (q) {
       used(g, p)
-      return yield* theHoloManRule.resolve({ g, p, q }, g.fund(C, 4))
+      return yield* theHoloManRule.resolve({ g, p, q }, g.fund(C, holoCost))
     }
   })
 
@@ -197,8 +203,8 @@ const brasiliaGovernmentGridRule = cardRule('brasilia_government_grid', function
   }, child => child.event === 'derez')
 
 const theHoloManRule = cardRule('the_holo_man', function* ({ g, p, q }: { g: Game; p: Piece; q: Piece }): Flow {
-    g.placeAdvancement(q, g.flags.installedHQ ? 2 : 3, p)
-  }, child => child.pays('corp', undefined, 4))
+    g.placeAdvancement(q, holoCounters(g), p)
+  }, child => child.pays(C, undefined, holoCost))
 
 const angeliquePaymentConfirm = ask({ card: 'angelique_garza_correa', choose: 'pay-to-deal-meat-damage' },
   ({ g, p }: CardContext) => g.yes(C, {

@@ -10,6 +10,7 @@ import type { CardContext, Definition, Effect, Flow, Game, Piece, RezPayment } f
 import { campaignOrder } from '../shared/gateway.ts'
 import { firstSteal } from '../shared/corpTiming.ts'
 import { selectCards } from '../shared/selection.ts'
+import { drawCards, income, trashSelf } from '../shared/abilityRules.ts'
 import {
   C,
   R,
@@ -26,6 +27,7 @@ import {
 
 const playableTransaction = (g: Game, t: Piece) => t.card.subtypes.includes('transaction') && g.canPlay(t)
 
+const humanoidIncome = income(C, 4), humanoidDraw = drawCards(C, 3), humanoidInstalls = 2
 const firstAgendaDamage = { base: 1, maxPower: 2, turnEndPower: 1 }
 const phat: Effect = function* (g, p) {
   if (p.counters.power) return yield* phatChoice({ g, p })
@@ -58,8 +60,12 @@ export const assetCards: Record<string, Definition> = {
       if (child.mechanic === 'play' || child.choice === 'variable-cost') return true
       throw Error('Invalid Humanoid Resources action')
     },
-    abilities: ability('Trash · gain 4, draw 3, install and play', msg('Trash'), 3, function* (g, p) {
-      return yield* humanoidResourcesRule.resolve({ g, p, cost: 'trash' }, g.trash(p))
+    abilities: ability({
+      effect: msg('Gain {0}₡, then draw {1} cards', humanoidIncome.amount, humanoidDraw.amount),
+      creditGain: true, cost: trashSelf.cost,
+      detail: msg('Install up to {0} cards from HQ. You may then play 1 operation from HQ.', humanoidInstalls),
+    }, msg('Trash'), 3, function* (g, p) {
+      return yield* humanoidResourcesRule.resolve({ g, p, cost: 'trash' }, trashSelf.pay(g, p))
     }),
   },
   otto_campaign: {
@@ -137,11 +143,11 @@ type Humanoid = CardContext & (
 const humanoidResourcesRule = cardRule('humanoid_resources', function* (state: Humanoid): Flow {
   const { g, p } = state
   if ('cost' in state) {
-    g.gain(C, 4)
-    return yield* humanoidResourcesRule.resolve({ g, p, creditsGained: true }, g.draw(C, 3))
+    humanoidIncome.apply(g)
+    return yield* humanoidResourcesRule.resolve({ g, p, creditsGained: true }, humanoidDraw.apply(g))
   }
   const installations = 'installations' in state ? state.installations : 0
-  if (installations === 2) return yield* humanoidOperationTarget({ g, p })
+  if (installations === humanoidInstalls) return yield* humanoidOperationTarget({ g, p })
   return yield* humanoidInstall({ g, p, installations })
 }, (child, state) => {
   const action = child.game.actionInProgress
@@ -155,12 +161,12 @@ const humanoidResourcesRule = cardRule('humanoid_resources', function* (state: H
     if (!child.draw || child.selection.side && child.selection.side !== 'corp') throw Error('Invalid Humanoid Resources draw')
     return true
   }
-  if (child.placed ? state.installations > 0 : child.installing && state.installations < 2) return true
+  if (child.placed ? state.installations > 0 : child.installing && state.installations < humanoidInstalls) return true
   throw Error('Invalid Humanoid Resources direct install count')
 }, undefined, (state, event) => {
   if ('installations' in state && event.kind === 'installed') {
-    if (state.installations === 2) throw Error('Extra Humanoid Resources install')
-    state.installations = state.installations === 0 ? 1 : 2
+    if (state.installations === humanoidInstalls) throw Error('Extra Humanoid Resources install')
+    state.installations = state.installations === 0 ? 1 : humanoidInstalls
   }
 })
 

@@ -1,4 +1,5 @@
-import { payCredits } from '../../actionTerms.ts'
+import { abilityOffer, payCredits } from '../../actionTerms.ts'
+import { removeTag } from '../shared/abilityRules.ts'
 import { expend } from '../shared/expend.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -13,6 +14,7 @@ import { advance, agendaLimit, both, count, derez, free, iceAt, installRez, isCo
 
 const outsideHQBonus = { counters: 1, credits: 2 }
 const kingmakingPoints = 1
+const recoveryClicks = 1
 
 const take: Effect = function* (g, p) {
   return yield* liberationAgendaTakeTarget({ g, p })
@@ -66,14 +68,16 @@ export const agendaCards: Record<string, Definition> = {
       yield* g.tag(1)
     },
     abilities: (g, p, s, phase) =>
-      s === 'corp' && phase === 'action' && g.corp.clicks > 0 && g.runner.tags > 0 && !isCorp(g, p)
+      s === 'corp' && phase === 'action' && g.corp.clicks >= recoveryClicks && g.runner.tags > 0 && !isCorp(g, p)
         ? [
             {
               kind: 'ability',
-              ...labeled(msg('Remove a tag to recover Oracle Thinktank')), pickVerb: 'Recover',
+              ...abilityOffer({
+                effect: msg('Shuffle this agenda into R&D'), cost: removeTag.terms.effect, cue: 'return',
+              }, recoveryClicks), pickVerb: 'Recover',
               exec: function* () {
-                g.spendClicks('corp', 1, p)
-                return yield* oracleThinktankRule.resolve({ g, p }, g.removeTags(1, p))
+                g.spendClicks('corp', recoveryClicks, p)
+                return yield* oracleThinktankRule.resolve({ g, p }, removeTag.apply(g, p))
               },
             },
           ]

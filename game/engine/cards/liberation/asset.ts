@@ -11,7 +11,7 @@ import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
 import { defineRDOrder } from '../shared/events.ts'
-import { advanceable, both } from '../shared/resources.ts'
+import { advanceable, both, credit } from '../shared/resources.ts'
 import { C, ability, adv, atStart, counterAbility, install, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
@@ -221,8 +221,11 @@ export const assetCards: Record<string, Definition> = {
     ...atStart(orderAs('fixed', function* (g, p) {
       g.store(p, 3)
     })),
-    abilities: ability('Return to HQ · take all credits and install', msg('Return'), 1, function* (g, p) {
-      g.withdraw(p, p.counters.credit || 0, 'poolFirst')
+    abilities: ability((_g, p) => ({
+      effect: msg('Take {0}₡', credit(p)), creditGain: true, cue: 'credits',
+      cost: msg('Return this card to HQ'), detail: msg('You may install 1 card from HQ.'),
+    }), msg('Return'), 1, function* (g, p) {
+      g.withdraw(p, credit(p), 'poolFirst')
       g.move(p, 'hand')
       yield* install(g, p)
     }),

@@ -212,9 +212,8 @@ export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick
 // the board aren't several abilities, and a priority pass isn't an answer.
 export type CardMenu = 'priority' | 'actions' | 'effects'
 export function cardMenu(v: View, shown: Action[], chosen?: Face): CardMenu | undefined {
-  // Keep the cost and conditions readable when only one card action remains.
-  const terms = chosen && shown[0]?.terms
-  if (shown.length < 2 && !terms?.cost && !terms?.detail) return
+  // A lone ability reads like the other card actions. Keep basic commands compact.
+  if (shown.length < 2 && !(chosen && shown[0]?.kind === 'ability')) return
   if (chosen) {
     if (shown.some(a => a.earlyAnswer && isCardPick(a)) && shown.some(a => !a.earlyAnswer)) return 'priority'
     if (shown.every(a => a.card === chosen.uid && !a.breakQuote && !a.gripBreak &&

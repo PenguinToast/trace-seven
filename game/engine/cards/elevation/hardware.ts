@@ -1,7 +1,7 @@
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
-import { describe } from '../../actionTerms.ts'
+import { cardName, msg } from '../../messages.ts'
+import { abilityOffer, describe } from '../../actionTerms.ts'
 import { selectCards } from '../shared/selection.ts'
 import { hostedInstallChoices, hostedInstallOffer } from '../../installPlan.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
@@ -10,6 +10,8 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
+const detenteReturn = 2, detenteClicks = 1
+const returnToHQ = msg('Return {0} hosted cards to HQ', detenteReturn)
 const newHost = (p: Piece, t: Piece) => t !== p.host && is(t, 'icebreaker') && !is(t, 'ai')
 const hostBreaker = publicQuestion({ card: 'gamedragon_pro', choose: 'icebreaker-host' }, {
   publicTargets: true,
@@ -54,13 +56,14 @@ export const hardwareCards: Record<string, Definition> = {
       }),
     },
     abilities: (g, p, side, phase) =>
-      phase === 'action' && g[side].clicks && g.hosted(p).length >= 2
+      phase === 'action' && g[side].clicks >= detenteClicks && g.hosted(p).length >= detenteReturn
         ? [
             {
               kind: 'ability',
-              ...labeled(msg('Spend 1 click to return 2 cards to HQ · Runner may access 1')), pickVerb: 'Return',
+              ...abilityOffer({ cost: returnToHQ, effect: msg('Runner may access 1 random card from HQ') }, detenteClicks),
+              pickVerb: 'Return',
               exec: function* () {
-                g.spendClicks(side, 1, p)
+                g.spendClicks(side, detenteClicks, p)
                 return yield* detenteCards({ g, p, side })
               },
             },
@@ -141,8 +144,8 @@ const detenteHostCardConfirm = ask({ card: 'detente', choose: 'host-random-hq-ca
 
 const detenteCards = selectCards('detente',
   ({ g, p, side }: { g: Game; p: Piece; side: 'corp' | 'runner' }) => ({
-    side, pieces: g.hosted(p), count: 2,
-    prompt: msg('Return 2 hosted cards to HQ'),
+    side, pieces: g.hosted(p), count: detenteReturn,
+    prompt: returnToHQ,
     focus: p, verb: 'Return', hint: msg('Then the Runner may access 1 random card from HQ.'),
   }),
   function* ({ g, p }: CardContext, returned: Piece[]): Flow {

@@ -5,7 +5,7 @@ import { ask, domainQuestion, reply, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg, serverName } from '../../messages.ts'
 import { describe } from '../../actionTerms.ts'
-import { income } from '../shared/abilityRules.ts'
+import { income, removeSelf } from '../shared/abilityRules.ts'
 import { runChoice, turnChoice } from '../../persistentChoices.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { encountersThisRun, runLimit } from '../../runLimits.ts'
@@ -40,6 +40,7 @@ import {
 import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const artistIncome = income(R, 2), artistDiscount = 1
+const recoveryPerCounter = 2
 const artistEquipment = (g: Game) => (t: Piece) => equipment(t) && g.canInstall(t, artistDiscount)
 const cafeActivation = 1
 const chooseEquipment = msg('Choose a program or hardware from your grip.')
@@ -236,10 +237,13 @@ export const resourceCards: Record<string, Definition> = {
     when: { usedHardware: (g) => duringRun(g) && g.flags.hardwareUsesInRun === 1 },
     on: { usedHardware: addPowerOnce },
     abilities: ability(
-      'Spend 1 click and remove to recover cards',
+      {
+        cost: removeSelf.cost, cue: removeSelf.cue, effect: msg('Shuffle heap cards into your stack'),
+        detail: msg('Up to {0} with a trash ability per power counter.', recoveryPerCounter),
+      },
       function* (g, p) {
-        const n = 2 * power(p)
-        g.removeFromGame(p)
+        const n = recoveryPerCounter * power(p)
+        removeSelf.pay(g, p)
         return yield* recoverWithTheBack(g, n, 0)
       },
       1,

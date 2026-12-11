@@ -1,7 +1,8 @@
 import { ask } from '../../effects.ts'
 import { publicCard } from '../../projection.ts'
 import * as L from '../../logMessages.ts'
-import { english, labeled, msg, type Message } from '../../messages.ts'
+import { english, msg, type Message } from '../../messages.ts'
+import { abilityOffer, type ActionTerms } from '../../actionTerms.ts'
 import { orderAs, registry } from '../../api.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnChoice } from '../../persistentChoices.ts'
@@ -47,9 +48,10 @@ export const agendaLimit = (label: string) =>
 
 export const isCorp = (g: Game, p: Piece) => g.corp.scored.includes(p)
 
+const counter = L.counter(1, 'agenda')
 export const paid =
   (
-    label: string,
+    label: string | Omit<ActionTerms, 'cost'>,
     badge: Message,
     fn: Effect,
     when: (g: Game, p: Piece) => boolean = () => true,
@@ -63,13 +65,12 @@ export const paid =
       ? [
           {
             kind: 'ability',
-            ...labeled(msg(label)),
+            ...abilityOffer(typeof label === 'string' ? label : { ...label, cost: counter }, click ? 1 : 0),
             pickVerb: english(badge), pickVerbMessage: badge,
             exec: function* () {
               p.counters.agenda--
               p.marks.used = g.serial
               if (click) g.changeClicks('corp', -1, p, 'included')
-              const counter = L.counter(1, 'agenda')
               const spend = { kind: 'counter', uid: p.uid, counter: 'agenda', amount: -1 } as const
               g.logBoard(click ? [spend, { kind: 'clicks', side: 'corp', amount: -1 }] : spend, L.corp(click ? L.text('Corp spends {clicks} and {counter}', { clicks: L.clicks(1), counter })
                 : L.text('Corp spends {counter}', { counter }), L.card(p)))

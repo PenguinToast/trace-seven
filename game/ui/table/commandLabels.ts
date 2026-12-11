@@ -1,6 +1,7 @@
 import type { Action, Face, Player, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { decisionMessage } from '../../decisionLabels.ts'
+import { clickAmount } from '../../engine/actionTerms.ts'
 import { cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
@@ -19,7 +20,7 @@ const full = (a: Action) => a.labelMessage ?? msg('@legacy', a.label)
 export function identityMove(ability: NonNullable<Player['identityAbility']>, action?: Action, render = english) {
   const { caption, clickCost, creditCost } = ability
   const effect = creditCost || !action ? msg(caption) : full(action)
-  return render(line(effect, !!clickCost && clicks(clickCost), !!creditCost && price(creditCost)))
+  return render(line(effect, !!clickCost && clickAmount(clickCost), !!creditCost && price(creditCost)))
 }
 
 // Replace the leading verb and card slot together, keeping destination,
@@ -78,7 +79,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
         icon: a.earlyAnswer ? 'target' : 'bolt', immediate: !a.earlyAnswer,
       } : undefined }
     }
-    if (singleIdentity && a.kind === 'ability' && a.card === owner.identity.uid) {
+    if (!useRows && singleIdentity && a.kind === 'ability' && a.card === owner.identity.uid) {
       const effect = identityMove(singleIdentity, a, render)
       const label = chosen ? effect : identityName(language?.title(owner.identity) ?? title(owner.identity)) + ' · ' + effect
       return { label, spoken: label }

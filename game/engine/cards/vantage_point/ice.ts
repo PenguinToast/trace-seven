@@ -4,6 +4,7 @@ import { expend } from '../shared/expend.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
+import { abilityOffer } from '../../actionTerms.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -40,6 +41,7 @@ const shuffleCard: Effect = function* (g, p) {
 }
 
 const gainDraw = gainThen(1, mayDraw())
+const swapClicks = 1
 
 type Tocsin = { g: Game; p: Piece; subtype: 'barrier' | 'sentry' }
 const searchIce: Effect = (g, p) => searchSubtype({ g, p, subtype: 'barrier' })
@@ -96,12 +98,12 @@ export const iceCards: Record<string, Definition> = {
   },
   ezam: {
     abilities: (g, p, side, phase) =>
-      side === 'corp' && phase === 'action' && g.corp.clicks && defenses(g).length > 1
+      side === 'corp' && phase === 'action' && g.corp.clicks >= swapClicks && defenses(g).length > 1
         ? [
             {
               kind: 'ability',
               card: p.uid,
-              ...labeled(msg('Spend 1 click to swap Ezam with another ice')), pickVerb: 'Swap',
+              ...abilityOffer({ effect: msg('Swap with another piece of ice'), cue: 'move' }, swapClicks), pickVerb: 'Swap',
               singleClick: true,
               exec: function* () {
                 return yield* ezamSwap({ g, p })
@@ -238,7 +240,7 @@ const ezamSwap = ask({ card: 'ezam', choose: 'swap-with-ice' },
   ),
   function* ({ g, p }, q): Flow {
     if (q) {
-      g.spendClicks('corp', 1, p)
+      g.spendClicks('corp', swapClicks, p)
       swapIce(g, p, q, 'corp')
     }
   })

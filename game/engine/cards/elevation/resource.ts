@@ -4,6 +4,7 @@ import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
+import { income, trashSelf } from '../shared/abilityRules.ts'
 import { sabotage } from '../shared/events.ts'
 import { bypass } from '../shared/runs.ts'
 import { spendPower } from '../shared/rig.ts'
@@ -29,11 +30,12 @@ const loadSide = (action: 'install' | 'runStart'): Effect => orderAs((_g, p) => 
   }
 })
 
+const rentIncome = income(R, 9)
 const rentRiotersRule = cardRule('rent_rioters', function* ({ g }: { g: Game }): Flow {
-  g.gain(R, 9)
+  rentIncome.apply(g)
 }, child => child.trash)
 function* rentRioters(g: Game, p: Piece): Flow {
-  return yield* rentRiotersRule.resolve({ g }, g.trash(p))
+  return yield* rentRiotersRule.resolve({ g }, trashSelf.pay(g, p))
 }
 
 const spendForSabotage = publicQuestion({ card: 'cacophony', choose: 'spend-power-to-sabotage' }, {
@@ -60,7 +62,7 @@ export const resourceCards: Record<string, Definition> = {
       actionEnd: spendForSabotage,
     },
   },
-  rent_rioters: { abilities: ability('Spend 3 clicks and trash to gain 9 credits', rentRioters, 3) },
+  rent_rioters: { abilities: ability({ ...rentIncome.terms, cue: 'credits', cost: trashSelf.cost }, rentRioters, 3) },
   fransofia_ward: {
     ai: { optional: { kind: 'bypass', cost: 'trash' }, iceRezModifier: { amount: 1 } },
     mod: { rezCost: (_g, _p, t) => (t && ice(t) ? 1 : 0) },

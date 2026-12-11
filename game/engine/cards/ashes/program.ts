@@ -1,4 +1,6 @@
 import { addCounters } from '../shared/counters.ts'
+import { combinedCost } from '../../actionTerms.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
 import type { CardContext, Definition, Flow, Game, Piece, Site } from '../../api.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -43,6 +45,7 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 const threeVirtual = (g: Game) => eligible(g, 'resource').filter((q) => is(q, 'virtual')).length >= 3
 
 const stackSearchCost = 2
+const installFromStack = msg('Install a program from your stack')
 const currentTurn = (g: Game, p: Piece) => p.installed === g.serial
 
 // Saci and Pichação need to be installed before a rez or pass. Both cost
@@ -219,7 +222,10 @@ export const programCards: Record<string, Definition> = {
     },
 
     abilities: paid(
-      'Trash + pay 2₡ · Find a program and pay its install cost',
+      {
+        cost: combinedCost(msg('Pay {0}₡', stackSearchCost), trashSelf.cost),
+        cue: 'install', effect: installFromStack, detail: msg('Pay the program’s install cost.'),
+      },
       function* (g, p) {
         return yield* selfModifyingCodeRule.resolve({ cost: 'credits', g, p }, pay(g, p, stackSearchCost))
       },
@@ -288,7 +294,7 @@ const selfModifyingCodeRule = cardRule('self_modifying_code', function* (state: 
   switch (state.cost) {
     case 'credits': {
       const { g, p } = state
-      return yield* selfModifyingCodeRule.resolve({ cost: 'trash', g, p }, g.trash(p))
+      return yield* selfModifyingCodeRule.resolve({ cost: 'trash', g, p }, trashSelf.pay(g, p))
     }
     case 'trash': {
       const { g, p } = state
@@ -323,5 +329,5 @@ const cordycepsSwapIceTarget = ask({ card: 'cordyceps', choose: 'ice-to-swap' },
   })
 
 const smcProgram = searchAndInstall('self_modifying_code', ({ g, p }: CardContext) => ({
-  cards: g.runner.deck.filter(program), source: p, prompt: msg('Install a program from your stack'),
+  cards: g.runner.deck.filter(program), source: p, prompt: installFromStack,
 }))

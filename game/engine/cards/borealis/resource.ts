@@ -44,7 +44,7 @@ function* environmentalTesting(g: Game, p: Piece): Flow {
   return yield* environmentalTestingRule.resolve({ g }, g.trash(p))
 }
 
-const nukaDraw = 3
+const nukaDraw = drawCards(R, 3), nukaCost = 1
 
 const takeHostedCard = publicQuestion({ card: 'asmund_pudlat', choose: 'hosted-card-to-return-to-grip' }, {
   publicTargets: true,
@@ -211,16 +211,16 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   dr_nuka_vrolyck: {
-    ai: { clickDraw: nukaDraw },
+    ai: { clickDraw: nukaDraw.amount },
     install: loaded(2, 'power'),
     abilities: ability(
-      'Spend 1 click and 1 power to draw 3 cards',
+      { ...nukaDraw.terms, cost: L.counter(nukaCost, 'power'), detail: msg('Trashed when empty') },
       function* (g, p) {
-        spendPower(g, p, 1, { draw: nukaDraw })
+        spendPower(g, p, nukaCost, { draw: nukaDraw.amount })
         return yield* drNukaVrolyckRule.resolve({ g }, !power(p) ? g.trash(p) : resolved())
       },
       1,
-      (_g, p) => power(p) > 0,
+      (_g, p) => power(p) >= nukaCost,
     ),
   },
 }
@@ -294,7 +294,7 @@ function bankharChoices({ g, p }: CardContext, mode?: 'preview') {
 }
 
 const drNukaVrolyckRule = cardRule('dr_nuka_vrolyck', function* ({ g }: { g: Game }): Flow {
-  yield* g.draw('runner', nukaDraw)
+  yield* nukaDraw.apply(g)
 }, child => child.trash)
 
 const backstitchingRule = cardRule('backstitching', function* ({ g, p }: CardContext): Flow {
