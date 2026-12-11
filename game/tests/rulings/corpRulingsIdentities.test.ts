@@ -1106,7 +1106,7 @@ test('NRDB 1395 · Reality Plus pays after the Transfer loss and before the Runn
       seen = true
       assert.equal(g.corp.credits, 0)
       assert.equal(g.runner.credits, 5 - p.card.cost!)
-      return idx(d, 'Gain 2 credits')
+      return d.options.findIndex(a => a.mode === 'gain')
     }
     return pass(d)
   })

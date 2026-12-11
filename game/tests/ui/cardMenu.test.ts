@@ -5,6 +5,33 @@ import { board, cardMenu } from '../../ui/table/board.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
+test('Working Prototype quotes the payment and return it can resolve, even with no visible resource', () => {
+  for (const target of ['none', 'facedown', 'faceup']) {
+    const g = fixture()
+    const source = live(g, 'working_prototype')
+    source.counters.power = 5
+    const resource = target === 'none' ? undefined : install(g, 'no_free_lunch')
+    if (resource) resource.faceup = target === 'faceup'
+    start(g)
+    const v = g.project('corp')
+    const chosen = v.servers.flatMap(s => s.root).find(f => f.uid === source.uid)!
+    const list = board(v, v.actions, chosen).primary
+    const play = list.find(a => a.abilityMode === 'return-resource')!
+    const { option } = commandLabels(v, list, chosen)(play)
+    assert.ok(option)
+    assert.equal(option.detail, target === 'faceup'
+      ? 'Put an installed resource on top of the Runner’s stack.' : 'No installed resource to return')
+    assert.equal(play.label, [option.cost, option.verb, option.detail].join(' · '))
+    const { credits, clicks } = g.corp
+    g.apply('corp', play.key)
+    assert.equal(option.verb, `Gain ${g.corp.credits - credits}₡`)
+    assert.equal(option.cost, `Spend ${clicks - g.corp.clicks}[click] + ${5 - source.counters.power} power counters`)
+    assert.equal(g.project('corp').phase, 'action')
+    if (target === 'faceup') assert.equal(g.runner.deck[0], resource)
+    if (target === 'facedown') assert.equal(resource!.zone, 'installed')
+  }
+})
+
 test('A hosted install totals a single quoted price but leaves a choice of prices open', () => {
   for (const several of [false, true]) {
     const g = fixture()

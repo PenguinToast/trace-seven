@@ -1,5 +1,5 @@
 import { publicCondition } from '../../publicQuestion.ts'
-import { clickAmount, describe, payCredits } from '../../actionTerms.ts'
+import { payCredits, spendClicks } from '../../actionTerms.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -221,7 +221,7 @@ export function spendOr(card: string, penalty: Penalty): Effect {
   const { effect, label } = penalties[penalty]
   const toll = ask({ card, choose: 'spend-clicks-on-ice' },
     ({ g, p }: IceSource) => g.choose('runner', cardName(p), [
-      { value: 'spend', clickCost, ...describe('Spend 1 click', { effect: msg('Spend {0}', clickAmount(clickCost)) }) },
+      { value: 'spend', ...spendClicks(clickCost) },
       { value: 'resolve', ...labeled(label), subEffect: effect.subEffect },
     ], p, 'mode'),
     function* ({ g, p }, choice): Flow {

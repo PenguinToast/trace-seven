@@ -36,6 +36,12 @@ function label(d: Decision, text: string) {
   const i = d.options.findIndex((o) => o.label.includes(text))
   return i < 0 ? undefined : i
 }
+export function chooseAbility(card: Piece, mode?: string): Pick {
+  return d => {
+    const i = d.options.findIndex(o => o.kind === 'ability' && o.card === card.uid && o.abilityMode === mode)
+    return i < 0 ? undefined : i
+  }
+}
 const choose =
   (text: string): Pick =>
   (d) =>
@@ -95,10 +101,10 @@ export function identity(g: Game, id: string) {
   return p
 }
 // Advance a real action phase through the next action menu, preserving reaction windows.
-export function act(g: Game, text?: string, pick?: (d: Decision) => number | undefined) {
-  if (text) {
-    const n = label(g['current'], text)
-    assert.notEqual(n, undefined, text)
+export function act(g: Game, action?: string | Pick, pick?: Pick) {
+  if (action) {
+    const n = typeof action === 'string' ? label(g['current'], action) : action(g['current'])
+    assert.notEqual(n, undefined, typeof action === 'string' ? action : 'Missing action')
     g['next'](n)
   }
   for (let i = 0; g['current'].phase !== 'action'; i++) {

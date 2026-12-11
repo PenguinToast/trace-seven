@@ -1,21 +1,20 @@
-import { describe, gainCredits } from '../../actionTerms.ts'
+import { drawCards, effectChoices } from '../shared/abilityRules.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
+import { cardName, msg } from '../../messages.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
-import { gain, opMoney, source } from '../shared/gateway.ts'
+import { incomeFrom, opMoney, source } from '../shared/gateway.ts'
 import { grantAccess, runEvent } from '../shared/runs.ts'
 
 const overclock = { funding: 5 }
 
 const commission = { credits: 5, loseClick: true }
 const vrcation = { draw: 4, loseClick: true }
-const wildcatCredits = 6
-const wildcatDraw = 4
+const wildcatDraw = drawCards('runner', 4)
 
 export const eventCards: Record<string, Definition> = {
   wildcat_strike: {
-    ai: { possibleDraw: wildcatDraw },
+    ai: { possibleDraw: wildcatDraw.amount },
     play: function* (g, p) {
       return yield* wildcatReward({ g, p })
     },
@@ -64,22 +63,10 @@ export const eventCards: Record<string, Definition> = {
   sure_gamble: opMoney(9),
 }
 
+const wildcatEffects = effectChoices({ gain: incomeFrom(6), draw: wildcatDraw })
 const wildcatReward = ask({ card: 'wildcat_strike', choose: 'credits-or-cards-for-runner' },
-  ({ g, p }: CardContext) => g.choose(
-    'corp',
-    msg('Choose what the Runner receives'),
-    [
-      { value: 'gain', ...describe('Gain 6 credits', gainCredits(wildcatCredits)) },
-      { value: 'draw', ...labeled(msg('Draw 4 cards')) },
-    ],
-    p,
-    'mode',
-  ),
-  function* ({ g, p }, answer): Flow {
-    if (answer)
-      yield* g.draw('runner', wildcatDraw)
-    else yield* gain(wildcatCredits)(g, p)
-  })
+  ({ g, p }: CardContext) => g.choose('corp', msg('Choose what the Runner receives'), wildcatEffects.options, p, 'mode'),
+  wildcatEffects.resolve)
 
 const mutualFavorBreaker = ask({ card: 'mutual_favor', choose: 'icebreaker-from-stack' },
   ({ g, p }: CardContext) => g.pick(

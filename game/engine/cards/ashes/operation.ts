@@ -14,9 +14,8 @@ import {
   agenda,
   central,
   defended,
-  draw,
-  drawWarning,
-  gain,
+  drawMode,
+  incomeMode,
   ice,
   defineInstall,
   installRemote,
@@ -37,8 +36,8 @@ const lockdown = (g: Game) => !g.activeCards(C).some((c) => c.card.subtypes.incl
 const canPlayCompleteImage = (g: Game) => g.runner.points >= 3 && !!g.flags.lastSuccess
 
 const fullyOperationalModes = defineModes('fully_operational', 'play', (g, p) => ({
-  'gain-2-credits': { during: child => child.event === 'agendaOpCredit', ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
-  'draw-2-cards': { during: child => child.draw, ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
+  'gain-2-credits': incomeMode(C, 2),
+  'draw-2-cards': drawMode(g, C, 2),
 }), {
   first: () => msg('Choose once, then once per remote with ice and a card in its root'),
   repeatAfterFirst: (g, p) => {
@@ -50,10 +49,10 @@ const fullyOperationalModes = defineModes('fully_operational', 'play', (g, p) =>
 
 const clearanceClicks = 1
 const redLevelClearanceModes = defineModes('red_level_clearance', 'play', (g, p) => ({
-  'gain-2-credits': { during: child => child.event === 'agendaOpCredit', ...labeled(msg('Gain 2₡')), effect: gain(C, 2) },
-  'draw-2-cards': { during: child => child.draw, ...labeled(msg('Draw 2 cards')), warning: drawWarning(g, 2), effect: draw(C, 2) },
+  'gain-2-credits': incomeMode(C, 2),
+  'draw-2-cards': drawMode(g, C, 2),
   'gain-1-click': {
-    ...describe('Gain 1 click', { effect: msg('Gain {0}', clickAmount(clearanceClicks)) }),
+    ...describe(msg('Gain {0}', L.clicks(clearanceClicks)), { effect: msg('Gain {0}', clickAmount(clearanceClicks)) }),
     effect: function* (g) {
       g.changeClicks('corp', clearanceClicks, p)
     },

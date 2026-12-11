@@ -1,4 +1,4 @@
-import { payCredits } from '../../actionTerms.ts'
+import { gainCredits, payCredits } from '../../actionTerms.ts'
 import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask } from '../../effects.ts'
 import { labeled, msg, type Message } from '../../messages.ts'
@@ -33,6 +33,8 @@ export const gain = (n: number): Effect =>
     if (p.owner === 'corp') yield* g.gainFrom(p, n)
     else g.gain(p.owner, n)
   }))
+
+export const incomeFrom = (amount: number) => ({ terms: gainCredits(amount), apply: gain(amount) })
 
 export const tag: Effect = risk({ tag: true }, function* (g) {
   yield* g.tag(1)

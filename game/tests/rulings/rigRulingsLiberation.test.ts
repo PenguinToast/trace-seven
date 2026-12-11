@@ -214,7 +214,7 @@ test('NRDB 885 886 · M.I.C. can interrupt after the end-the-run breaks before E
 test('NRDB 890 892 · Ping leaves Corp priority for B-1001; Funhouse gives the active Runner the first response', () => {
   for (const id of ['ping', 'funhouse']) {
     const m = F()
-    rez(m, 'b_1001', 'new')
+    const b1001 = rez(m, 'b_1001', 'new')
     put(m, id, 'hq')
     const lunch = put(m, 'no_free_lunch')
     let first = ''
@@ -223,7 +223,8 @@ test('NRDB 890 892 · Ping leaves Corp priority for B-1001; Funhouse gives the a
       const i = d.options.findIndex((o) => o.kind === 'rez' && o.id === id)
       if (i >= 0) return i
       if (m.runner.tags > 0 && !first) {
-        const remove = label(d, /(Trash to remove 1 tag|Remove a tag)/)
+        const remove = d.options.findIndex(o => o.kind === 'ability' &&
+          (o.card === b1001.uid || (o.card === lunch.uid && o.abilityMode === 'remove-tag')))
         if (remove >= 0) {
           first = d.side
           return remove

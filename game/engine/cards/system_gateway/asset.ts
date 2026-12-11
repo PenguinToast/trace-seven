@@ -1,15 +1,19 @@
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { cardRule } from '../../effects.ts'
-import { describe } from '../../actionTerms.ts'
-import { joinMessages, msg } from '../../messages.ts'
+import { termsOffer } from '../../actionTerms.ts'
+import { msg } from '../../messages.ts'
+import { removeSelf } from '../shared/abilityRules.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 import { campaignOrder, click, load, ownerTurn, take } from '../shared/gateway.ts'
 
 const recycleArchives = { count: 2, drawOnRez: 2 }
-const recycleTerms = { cue: 'remove' as const, cost: msg('Remove from game'), effect: msg('Shuffle up to {0} from Archives into R&D', recycleArchives.count) }
+const recycleOffer = termsOffer({
+  cue: removeSelf.cue, cost: removeSelf.cost,
+  effect: msg('Shuffle up to {0} from Archives into R&D', recycleArchives.count),
+})
 const urtica = { base: 2, cost: 0, installedOnly: true, perAdvancement: true } as const
 
 export const assetCards: Record<string, Definition> = {
@@ -57,10 +61,10 @@ export const assetCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              ...describe(joinMessages([recycleTerms.cost, recycleTerms.effect]), recycleTerms),
+              ...recycleOffer,
               pickVerb: 'Remove',
               exec: function* () {
-                g.removeFromGame(p)
+                removeSelf.pay(g, p)
                 yield* spinRecycle({ g, p })
               },
             },

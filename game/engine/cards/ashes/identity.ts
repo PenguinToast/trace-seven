@@ -1,4 +1,5 @@
-import { describe, gainCredits } from '../../actionTerms.ts'
+import { termsOffer } from '../../actionTerms.ts'
+import { income } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -118,13 +119,13 @@ export const identityCards: Record<string, Definition> = {
   ),
 }
 
-const mirrormorphCredit = 1
+const mirrormorphIncome = income(C, 1)
 const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration', choose: 'credit-or-distinct-action' },
   ({ g, p }: CardContext) => g.choose(
     C,
     msg('After {0} different actions', 3),
     [
-      { value: 'gain', ...describe('Gain 1 credit', gainCredits(mirrormorphCredit)) },
+      { value: 'gain', ...termsOffer(mirrormorphIncome.terms) },
       { value: 'action', ...labeled(choiceLabels.mirrormorph_endless_iteration.action) },
     ],
     p,
@@ -132,9 +133,9 @@ const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration',
   ),
   function* ({ g, p }, answer): Flow {
     if (answer) {
-      g.distinctAction = { fallbackCredits: mirrormorphCredit, source: p }
+      g.distinctAction = { fallbackCredits: mirrormorphIncome.amount, source: p }
       g.changeClicks('corp', 1, p)
-    } else g.gain(C, mirrormorphCredit)
+    } else mirrormorphIncome.apply(g)
   })
 
 const hyoubuRevealChoice = ask({ card: 'hyoubu_institute_absolute_clarity', choose: 'grip-or-stack-to-reveal' },

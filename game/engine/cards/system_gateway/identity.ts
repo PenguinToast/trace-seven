@@ -1,10 +1,10 @@
-import { describe, gainCredits } from '../../actionTerms.ts'
+import { drawCards, effectChoices } from '../shared/abilityRules.ts'
 import { ask } from '../../effects.ts'
-import { creditMessage, labeled, msg } from '../../messages.ts'
+import { creditMessage, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { orderAs, registry } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { gain, ice, once, ownerTurn } from '../shared/gateway.ts'
+import { gain, ice, incomeFrom, once, ownerTurn } from '../shared/gateway.ts'
 import { swapIce } from '../shared/ice.ts'
 
 const swapPool = (g: Game) => [
@@ -114,23 +114,10 @@ const precisionDesignRecovery = ask({ card: 'haas_bioroid_precision_design', cho
     if (t) g.move(t, 'hand')
   })
 
-const realityCredits = 2
+const realityEffects = effectChoices({ gain: incomeFrom(2), draw: drawCards('corp', 2) })
 const realityPlusReward = ask({ card: 'nbn_reality_plus', choose: 'credits-or-cards' },
-  ({ g, p }: CardContext) => g.choose(
-    'corp',
-    msg('Reality Plus'),
-    [
-      { value: 'gain', ...describe('Gain 2 credits', gainCredits(realityCredits)) },
-      { value: 'draw', ...labeled(msg('Draw 2 cards')) },
-    ],
-    p,
-    'mode',
-  ),
-  function* ({ g, p }, answer): Flow {
-    if (answer)
-      yield* g.draw('corp', 2)
-    else yield* gain(realityCredits)(g, p)
-  })
+  ({ g, p }: CardContext) => g.choose('corp', msg('Reality Plus'), realityEffects.options, p, 'mode'),
+  realityEffects.resolve)
 
 const swapPartnerTarget = ask({ card: 'tao_salonga_telepresence_magician', choose: 'second-ice-to-swap' },
   ({ g, p, firstIce }: CardContext & { firstIce: Piece }) =>

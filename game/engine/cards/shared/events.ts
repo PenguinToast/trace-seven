@@ -1,5 +1,7 @@
 import { pickGroup } from './selection.ts'
 import { addCounters } from './counters.ts'
+import { drawCards } from './abilityRules.ts'
+import { gainCredits, termsOffer } from '../../actionTerms.ts'
 import { repeatedQuestion } from '../../publicQuestion.ts'
 import type { Activity } from '../../effects.ts'
 import type { Interruption } from '../../interruption.ts'
@@ -323,6 +325,25 @@ export const drawWarning = (g: Game, count: number) => () =>
   g.corp.deck.length < count ? msg('{0} left in R&D · drawing {1} risks defeat', g.corp.deck.length, count) : undefined
 
 export type ModeOrder = Source & { count: number; taken: string[] }
+
+// Preserve each event or operation's source and any agenda/operation trigger.
+export function incomeMode(side: Side, amount: number) {
+  return {
+    ...termsOffer(gainCredits(amount)),
+    ...(side === C && { during: (child: Interruption) => child.event === 'agendaOpCredit' }),
+    effect: gain(side, amount),
+  }
+}
+
+export function drawMode(g: Game, side: Side, amount: number) {
+  const draw = drawCards(side, amount)
+  return {
+    ...termsOffer(draw.terms),
+    during: (child: Interruption) => child.draw,
+    ...(side === C && { warning: drawWarning(g, amount) }),
+    effect: draw.apply,
+  }
+}
 
 export function defineModes(id: string, event: CardModes['event'], build: CardModes['build'], options: Omit<CardModes, 'build' | 'event'> = {}) {
   function* start(g: Game, p: Piece, count: number): Flow {

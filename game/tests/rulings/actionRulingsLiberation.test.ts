@@ -8,6 +8,7 @@ import {
   installed,
   label,
   choose,
+  chooseAbility,
   play,
   pile,
   inRun,
@@ -382,13 +383,13 @@ test('NRDB 1010 · Amelia counts root upgrades as well as the R&D card', () => {
 test('NRDB 1012 1013 1014 · Juli ignores paid abilities and rewards one click ability even if it trashes its source', () => {
   const g = fixture(),
     p = installed(g, 'juli_moreira_lee')
-  installed(g, 'no_free_lunch')
-  installed(g, 'friend_of_a_friend')
+  const lunch = installed(g, 'no_free_lunch')
+  const friend = installed(g, 'friend_of_a_friend')
   installed(g, 'smartware_distributor')
   act(g)
-  act(g, 'Trash to gain 3')
+  act(g, chooseAbility(lunch, 'gain'))
   assert.equal(p.counters.power, 4)
-  act(g, 'gain 5 credits')
+  act(g, chooseAbility(friend, 'remove-tag'))
   assert.equal(p.counters.power, 3)
   assert.equal(g.runner.clicks, 4)
   act(g, 'Place 3 credits')

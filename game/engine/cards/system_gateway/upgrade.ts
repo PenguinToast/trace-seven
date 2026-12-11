@@ -1,7 +1,8 @@
 import { publicQuestion } from '../../publicQuestion.ts'
-import { clickAmount, describe, payCredits } from '../../actionTerms.ts'
+import { payCredits, spendClicks } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { labeled, msg } from '../../messages.ts'
+import { clicks } from '../../logMessages.ts'
+import { cardName, labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game } from '../../api.ts'
@@ -65,12 +66,11 @@ function manegarmCosts(g: Game, allModes = false) {
   return [
     { value: 'end', ...labeled(msg('End the run')) },
     ...(allModes || g.runner.clicks >= tollClicks ? [{
-      value: 'click', clickCost: tollClicks,
-      ...describe('Spend 2 clicks', { effect: msg('Spend {0}', clickAmount(tollClicks)) }),
+      value: 'click', ...spendClicks(tollClicks),
     }] : []),
     ...(allModes || g.money('runner') >= toll ? [{
       value: 'pay', creditCost: toll,
-      ...payCredits(toll, msg('Pay {0} credits', toll)),
+      ...payCredits(toll),
     }] : []),
   ]
 }
@@ -78,7 +78,7 @@ function manegarmCosts(g: Game, allModes = false) {
 function manegarmChoices({ g, p, allModes }: CardContext & { allModes?: boolean }, mode?: 'preview') {
   const labels = manegarmCosts(g, allModes)
   const prompt = mode === 'preview' ? msg('Spend {0} clicks or pay {1}₡ to keep running?', tollClicks, toll)
-    : labels.length === 1 ? msg('Manegarm Skunkworks requires 2 clicks or 5₡ to pass. You can’t pay either cost.') : msg('Pay to pass Manegarm Skunkworks?')
+    : labels.length === 1 ? msg('{0} requires {1} or {2}₡ to pass. You can’t pay either cost.', cardName(p), clicks(tollClicks), toll) : msg('Pay to pass Manegarm Skunkworks?')
   return g.choose('runner', prompt, labels, p, 'mode')
 }
 

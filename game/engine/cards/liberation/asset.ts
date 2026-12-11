@@ -1,11 +1,10 @@
 import { publicQuestion } from '../../publicQuestion.ts'
-import { describe, gainCredits } from '../../actionTerms.ts'
-import { abilityLabels } from '../modeLabels.ts'
+import { prototypePayouts } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { cardName, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
+import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { addCounters } from '../shared/counters.ts'
+import { income, spendCounters, trashSelf } from '../shared/abilityRules.ts'
 import { markDerezzed, preventScore } from '../shared/extras.ts'
 import { printed } from '../../pieces.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
@@ -13,32 +12,37 @@ import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
 import { defineRDOrder } from '../shared/events.ts'
 import { advanceable, both } from '../shared/resources.ts'
-import { C, ability, adv, atStart, install, own, paidTrap, plus, power } from '../shared/assets.ts'
+import { C, ability, adv, atStart, counterAbility, install, own, paidTrap, plus, power } from '../shared/assets.ts'
 import * as corpTiming from '../shared/corpTiming.ts'
 
 const repeatClick = 3
 const predictionIncome = 2
-const charlotteIncome = 3
-const charlotteCost = 1
+const charlotteIncome = income(C, 3)
+const charlotteCost = spendCounters('advancement', 1)
+const harvesterIncome = (p: Piece) => income(C, p.counters.credit || 0)
 const bare = (g: Game, p: Piece) => !g.servers.find((s) => s.id === p.server)?.ice.length
 
-function prototypeAbility(mode: 'gain' | 'return-resource', label: string | Message, counters: number, credits: number) {
-  const returns = mode === 'return-resource'
-  return abilityMode(mode, ability(
-    describe(label, {
-      ...gainCredits(credits),
-      cue: returns ? 'return' : 'credits',
-      cost: named(counters === 1 ? '{n} power counter' : '{n} power counters', { n: counters }),
-      detail: returns ? msg('Put an installed resource on top of the Runner’s stack.') : undefined,
-    }),
-    msg('Gain {0}', credits), 1,
-    function* (g, p) {
-      addCounters(g, p, 'power', -counters)
-      g.gain(C, credits)
-      if (returns) return yield* workingPrototypeAbilitiesTarget({ g, p })
+const returnResource = {
+  targets: (g: Game) => g.rig.filter(t => printed(t)?.type === 'resource'),
+  detail(g: Game) {
+    return this.targets(g).length
+      ? msg('Put an installed resource on top of the Runner’s stack.') : msg('No installed resource to return')
+  },
+  resolve: (g: Game, p: Piece) => workingPrototypeAbilitiesTarget({ g, p }),
+}
+
+function prototypeAbility(mode: keyof typeof prototypePayouts) {
+  const { clicks, credits, power, returns } = prototypePayouts[mode]
+  const payment = spendCounters('power', power)
+  const reward = income(C, credits)
+  const after = returns ? returnResource : undefined
+  return abilityMode(mode, counterAbility(payment, {
+    terms: g => ({ ...reward.terms, cue: after ? 'return' : 'credits', detail: after?.detail(g) }),
+    apply: function* (g, p) {
+      reward.apply(g)
+      if (after) return yield* after.resolve(g, p)
     },
-    (g, p) => p.counters.power >= counters,
-  ))
+  }, msg('Gain {0}', reward.amount), clicks))
 }
 
 function advancementSources(g: Game, targets: Piece[]) {
@@ -153,10 +157,13 @@ export const assetCards: Record<string, Definition> = {
         g.store(p, 2)
       }),
     },
-    abilities: ability('Trash · take all credits', msg('Cash out'), 0, function* (g, p) {
-      const credits = p.counters.credit || 0
-      return yield* cybersandHarvesterRule.resolve({ g, amount: credits }, g.trash(p))
-    }),
+    abilities: ability(
+      (_g, p) => ({ ...harvesterIncome(p).terms, cost: trashSelf.cost }),
+      msg('Cash out'), 0, function* (g, p) {
+        const { amount } = harvesterIncome(p)
+        return yield* cybersandHarvesterRule.resolve({ g, amount }, trashSelf.pay(g, p))
+      },
+    ),
   },
   b_1001: {
     ai: { spendTagToStopOtherServer: true },
@@ -187,8 +194,8 @@ export const assetCards: Record<string, Definition> = {
   working_prototype: {
     on: { rez: power },
     abilities: both(
-      prototypeAbility('gain', 'Spend 1 power · gain 3', 1, 3),
-      prototypeAbility('return-resource', abilityLabels.working_prototype['return-resource'], 5, 6),
+      prototypeAbility('gain'),
+      prototypeAbility('return-resource'),
     ),
   },
   charlotte_cacador: {
@@ -198,18 +205,10 @@ export const assetCards: Record<string, Definition> = {
 
     advanceable: true,
     ...atStart(charlottePayout),
-    abilities: ability(
-      describe('Trash · gain 3', {
-        ...gainCredits(charlotteIncome), cue: 'credits',
-        cost: joinMessages([msg('Trash this card'), named('{n} advancement counter', { n: charlotteCost })], ' + '),
-      }),
-      msg('Trash'),
-      0,
-      function* (g, p) {
-        return yield* charlotteCacadorRule.resolve({ g }, g.trash(p))
-      },
-      (g, p) => adv(p) >= charlotteCost,
-    ),
+    abilities: counterAbility(charlotteCost, {
+      terms: { ...charlotteIncome.terms, cue: 'credits', cost: trashSelf.cost },
+      apply: (g, p) => charlotteCacadorRule.resolve({ g }, trashSelf.pay(g, p)),
+    }, msg('Trash')),
   },
   cohort_guidance_program: {
     changesTurnStartAdvancements: g => g.corp.discard.some(t => !t.faceup),
@@ -245,7 +244,7 @@ export const assetCards: Record<string, Definition> = {
 
 const coverageTypes = ['agenda', 'asset', 'ice', 'operation', 'upgrade', 'program', 'resource', 'hardware', 'event', 'identity']
 const cybersandHarvesterRule = cardRule('cybersand_harvester', function* ({ g, amount }: { g: Game; amount: number }): Flow {
-  g.gain('corp', amount)
+  income(C, amount).apply(g)
 }, { owns: child => child.trash })
 
 const b1001Rule = cardRule('b_1001', function* ({ g }: { g: Game }): Flow {
@@ -282,7 +281,7 @@ const workingPrototypeAbilitiesTarget = ask({ card: 'working_prototype', choose:
   ({ g, p }: CardContext) => g.pick(
     C,
     msg('Return a resource to the top of the stack'),
-    g.rig.filter((t) => printed(t)?.type === 'resource'),
+    returnResource.targets(g),
     false,
     p,
   ),
@@ -291,7 +290,7 @@ const workingPrototypeAbilitiesTarget = ask({ card: 'working_prototype', choose:
   })
 
 const charlotteCacadorRule = cardRule('charlotte_cacador', function* ({ g }: { g: Game }): Flow {
-  g.gain('corp', charlotteIncome)
+  charlotteIncome.apply(g)
 }, { owns: child => child.trash })
 
 const cohortGuidanceProgramTarget = ask({ card: 'cohort_guidance_program', choose: 'trash-from-hq-or-reveal-in-archives' },

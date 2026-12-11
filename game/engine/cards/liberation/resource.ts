@@ -2,7 +2,8 @@ import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
-import { clickAmount, describe, gainCredits } from '../../actionTerms.ts'
+import { clickAmount, describe, termsOffer } from '../../actionTerms.ts'
+import { income, removeTag, takeTag } from '../shared/abilityRules.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -23,6 +24,7 @@ import {
   ownRun,
   power,
   remote,
+  trashMode,
   startCredit,
   thereIsRemote,
   threat,
@@ -38,7 +40,7 @@ const archivesAccess = { from: 'archives', breach: 'rd', bonus: 1, threat: 3, cl
 const hqAccess = { from: 'hq', breach: 'rd', bonus: 1, clicks: 2 } as const
 const hannah = { runClicks: 1, extraClicks: 2 }
 const crewCost = 2, crewReduction = 2
-const friendCredits = { removeTag: 5, takeTag: 9 }
+const friendIncome = { 'remove-tag': income(R, 5), 'take-tag': income(R, 9) }
 const trashCost = msg('trash this card')
 const oncePerTurn = msg('Once per turn')
 
@@ -229,33 +231,12 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   friend_of_a_friend: {
-    ai: { clearTag: { clicks: -1, credits: 5 } },
+    ai: { clearTag: { clicks: -1, credits: friendIncome['remove-tag'].amount } },
     abilities: both(
-      abilityMode(
-        'remove-tag',
-        ability(
-          describe('Spend 1 click and trash to gain 5 credits and remove 1 tag', {
-            ...gainCredits(friendCredits.removeTag), cost: trashCost, detail: msg('Remove 1 tag'),
-          }),
-          function* (g, p) {
-            return yield* friendOfAFriendRule.resolve({ ability: 'remove-tag', g, p }, g.trash(p))
-          },
-          1,
-        ),
-      ),
-      abilityMode(
-        'take-tag',
-        ability(
-          describe('Spend 1 click and trash to gain 9 credits and take 1 tag', {
-            ...gainCredits(friendCredits.takeTag), cost: trashCost, detail: msg('Take 1 tag'),
-          }),
-          function* (g, p) {
-            return yield* friendOfAFriendRule.resolve({ ability: 'take-tag', g }, g.trash(p))
-          },
-          1,
-          (g) => !g.runner.tags,
-        ),
-      ),
+      trashMode('remove-tag', { ...friendIncome['remove-tag'].terms, detail: removeTag.terms.effect },
+        (state, payment) => friendOfAFriendRule.resolve(state, payment), 1),
+      trashMode('take-tag', { ...friendIncome['take-tag'].terms, detail: takeTag.terms.effect },
+        ({ ability, g }, payment) => friendOfAFriendRule.resolve({ ability, g }, payment), 1, g => !g.runner.tags),
     ),
   },
   manuel_lattes_de_moura: {
@@ -361,20 +342,9 @@ type FriendOfAFriendProgress =
   | CardContext & { ability: 'remove-tag' }
   | { g: Game; ability: 'take-tag' }
 const friendOfAFriendRule = cardRule('friend_of_a_friend', function* (state: FriendOfAFriendProgress): Flow {
-  switch (state.ability) {
-    case 'remove-tag': {
-      const { g, p } = state
-      g.gain(R, friendCredits.removeTag)
-      yield* g.removeTags(1, p)
-      return
-    }
-    case 'take-tag': {
-      const { g } = state
-      g.gain(R, friendCredits.takeTag)
-      yield* g.tag(1)
-      return
-    }
-  }
+  friendIncome[state.ability].apply(state.g)
+  if (state.ability === 'remove-tag') yield* removeTag.apply(state.g, state.p)
+  else yield* takeTag.apply(state.g)
 }, child => child.trash)
 
 const prettyMaryDaSilvaOnAccessCountConfirm = ask({ card: 'pretty_mary_da_silva', choose: 'extra-rd-access' },
@@ -383,19 +353,19 @@ const prettyMaryDaSilvaOnAccessCountConfirm = ask({ card: 'pretty_mary_da_silva'
     if (answer) grantAccess(g)
   })
 
-const valentinaCredits = 2
+const valentinaIncome = income(R, 2)
 const valentinaFerreiraCarvalhoInstallChoice = ask({ card: 'valentina_ferreira_carvalho', choose: 'gain-credits-or-remove-tag' },
   ({ g, p }: CardContext) => {
     const choices = [
-      { value: 'gain', ...describe('Gain 2 credits', gainCredits(valentinaCredits)) },
-      ...(g.runner.tags ? [{ value: 'remove-tag', ...labeled(msg('Remove 1 tag')) }] : []),
+      { value: 'gain', ...termsOffer(valentinaIncome.terms) },
+      ...(g.runner.tags ? [{ value: 'remove-tag', ...labeled(removeTag.terms.effect) }] : []),
       { value: 'decline', ...labeled(msg('Decline')) },
     ]
     return g.choose(R, cardName(p), choices, p)
   },
   function* ({ g, p }, answer): Flow {
-    if (answer === 0) g.gain(R, valentinaCredits)
-    if (answer === 1 && g.runner.tags) yield* g.removeTags(1, p)
+    if (answer === 0) valentinaIncome.apply(g)
+    if (answer === 1 && g.runner.tags) yield* removeTag.apply(g, p)
   })
 
 const urbanArtVernissageRule = cardRule('urban_art_vernissage', function* ({ g, p }: { g: Game; p: Piece }): Flow {

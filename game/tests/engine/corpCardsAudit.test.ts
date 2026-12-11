@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { choiceValue } from '../../engine/api.ts'
 import assert from 'node:assert/strict'
 import { add, agenda, exercise, fixture, identity, install, live, run, pass, pick, scored, start, step, use } from '../rulings/corpRulingsHelpers.ts'
 
@@ -186,7 +187,7 @@ test('a root swap by Yagi triggers Tranquility Home Grid as an install', () => {
   g.active = 'runner'
   run(g).server = grid.server!
   const before = g.corp.credits
-  use(g, yagi, (d) => pick(d, nico, replacement, 'Gain 2 credits', 'No'))
+  use(g, yagi, d => d.focus === grid ? d.options.findIndex(a => a[choiceValue] === 'gain') : pick(d, nico, replacement, 'No'))
   assert.equal(g.corp.credits, before + 2)
   assert.equal(replacement.server, grid.server)
   assert.ok(g.corp.hand.includes(nico))
