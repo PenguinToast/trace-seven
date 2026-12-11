@@ -50,6 +50,7 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
     : v.phase === 'access' ? t('Accessing a card')
     : translate(phase)
   const detail = paused ? t(paused) : offline ? t('Offline') + ' · ' + t('Seat reserved')
+    : v.movementChoice?.state === 'queued' && server ? translate(serverName(server))
     : [server && translate(serverName(server)), activity].filter(Boolean).join(' · ')
   return (
     <div className="opponentStatus" role="status" aria-atomic="true">

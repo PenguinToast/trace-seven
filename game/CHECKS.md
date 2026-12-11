@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Paid abilities before jacking out · December 10, 2026
+
+The [two-seat and puzzle walkthrough](tests/audit/movementChoice.mjs) passed on all 68 emulated setups, including rotation with an interrupted choice. Checked both movement choices, the help text, a longer list of abilities, the private queue across a reload, a Corp interruption, changing the choice, and Approach & pass. The puzzle recorder installed and boosted a breaker before approaching an unprotected server with Smart timing and verified the win. On short phones, both choices remain visible and the ability list can scroll.
+
+Checked the interruption flow in all 12 translations in Chromium and WebKit at 320 × 568 and 568 × 320. Rechecked Traditional Chinese in both browsers at those sizes, 390 × 844, 382 × 580 and 594 × 368. After WebKit navigation timeouts during a rebuild, repeated the full matrix with a stylesheet check and batched WebKit runs.
+
+All 2,799 game tests and all 54 official puzzle solutions passed, including [movement timing](tests/engine/movementChoice.test.ts), [multiplayer privacy and replay](tests/server/preparedResponses.test.ts), and recovery of older games with their original choices. All 12 language packs, schema checks and release-note validation passed. Physical devices, screen readers and independent translation review remain untested.
+
 ## Pauses while recording puzzle solutions · December 10, 2026
 
 The [Runner](tests/audit/puzzlePauses.mjs) and [Corp](tests/audit/corpPuzzleBuilder.mjs) walkthroughs each passed all 68 emulated setups above. Used Pause next, all four individual window policies and Stop at all windows. Checked keyboard and touch, rotation, stepping back and forward, resuming after reload, private publication and guest playback. The guest retained Smart while the recorded line included the additional stops.

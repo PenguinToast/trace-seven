@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import test, { type TestContext } from 'node:test'
 import { library } from '../../lists.ts'
-import type { Tape } from '../../protocol.ts'
+import { playbackVersion, type Tape } from '../../protocol.ts'
 import { readArchiveBase } from '../../server/boardStorage.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import type { Side, View } from '../../types.ts'
@@ -235,4 +235,31 @@ test('a prepared rez racing a jack out cannot carry over or spend credits', asyn
   assert.equal(after.view.prepared, undefined)
   assert.equal(after.view.corp.credits, movement.view.corp.credits)
   assert.ok(after.view.servers.every(s => s.ice.every(f => !f.rezzed)))
+})
+
+test('only the live Runner learns a pending movement choice, even across a restart and shared replay', async t => {
+  const { corp, runner, peer, watch, move, history, restart, match } = await waitingTable(t, 'corp')
+  const viewer = await peer('viewer')
+  await move(corp, 'stop/movement/always')
+  await move(runner, 'jack-out')
+  const pending = await watch(runner)
+  assert.deepEqual(pending.view.movementChoice, { state: 'queued', choice: 'jack-out' })
+  assert.equal((await watch(corp)).view.movementChoice, undefined)
+  assert.equal((await history(runner)).at(-1)?.label, 'Pass priority')
+  for (const perspective of ['public', 'corp', 'runner', 'omni']) {
+    const board = await viewer.send('spectate', { match, perspective, fullKey: pending.fullKey })
+    assert.equal(board.view.movementChoice, undefined)
+  }
+  await restart()
+  const resumed = await peer('b')
+  assert.deepEqual((await watch(resumed)).view.movementChoice, pending.view.movementChoice)
+  // End the match before the queued choice ever resolves.
+  await move(await peer('a'), 'concede')
+  for (const perspective of ['runner', 'omni']) {
+    const replay: Tape = await resumed.send('replay', { match, perspective })
+    assert.equal(replay.decisions.at(-2), 'runner · Pass priority')
+    assert(replay.views.every(v => !v.movementChoice))
+    const tape = await resumed.send('replay', { match, perspective, formatVersion: playbackVersion })
+    assert.deepEqual(tape.steps.at(-2).move, { kind: 'pass', actor: 'runner' })
+  }
 })

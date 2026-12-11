@@ -126,6 +126,71 @@
 .commands .passOnApproach:nth-child(odd) {
   grid-column: 1 / -1;
 }
+.table .task .commands[data-moving] {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  margin-top: 6px;
+}
+.task .row:has(.movementHeading) > small { flex: 1; min-width: 0; }
+.table .task .row .movementHeading {
+  border: 0;
+  background: none;
+  padding: 2px 0;
+  font: 1.1rem/1.1 cond;
+  color: #f0f6f3;
+  text-align: left;
+  text-transform: none;
+  letter-spacing: normal;
+  text-wrap: balance;
+  gap: 5px;
+}
+.movementHeading .glyph { color: var(--mint); font-size: .85em; }
+.table .commands[data-moving] > :is([data-kind=continue], [data-kind=jack-out], .passOnApproach) {
+  justify-content: center;
+  text-align: center;
+  min-width: 0;
+  padding-inline: 5px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.commands[data-moving] > :not([data-kind=continue], [data-kind=jack-out]) { grid-column: 1 / -1; }
+.movementAbilities {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+  margin-top: 3px;
+}
+.movementAbilities > small { color: var(--dim); }
+.commands .movementAbilities button {
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+  padding: 5px 8px;
+  overflow-wrap: anywhere;
+}
+.movementAbilities img {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 4px;
+  object-fit: cover;
+  object-position: 50% 25%;
+}
+.movementNotice {
+  --notice: var(--mint);
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-block: 6px;
+  padding: 8px 10px;
+  border-inline-start: 3px solid var(--notice);
+  background: color-mix(in srgb, var(--notice) 10%, transparent);
+  color: var(--notice);
+  font: 1rem/1.2 cond;
+  overflow-wrap: anywhere;
+}
+.movementNotice[data-interrupted] { --notice: #ffcd7c; }
+.movementNotice > svg { flex: 0 0 1.1em; }
+.movementNotice span { display: block; color: #f0f6f3; font: .9rem/1.25 bar; margin-top: 3px; }
 /* Keep any additional commands above the row of basic actions. */
 @container style(--action-anchor: bottom) {
   .desk .task:has(.clickCount):not([hidden]) {

@@ -77,6 +77,9 @@ test('Pause next, Always and a prepared Ask can bluff an off-site rez without gi
   function approach(id: string, policy: 'smart' | 'hold' | 'always' | 'ask', site = 'new') {
     const g = runnerTurn()
     const root = install(g, id, site)
+    // Arm Hold at the jack-out decision after both passes, so the next
+    // window is the one where the Corp can rez.
+    g.apply('runner', 'stop/movement/pass')
     run(g, 'hq')
     assert.equal(g.project('runner').phase, 'movement')
     if (policy === 'ask') {

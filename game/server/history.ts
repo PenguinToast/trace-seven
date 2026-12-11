@@ -13,7 +13,7 @@ import { decisionCaption } from './decisionCaptions.ts'
 import { archiveLogs } from './archiveLogs.ts'
 import { canViewReplay, maxReplayBytes, replayFormatVersion, rival, type PlaybackTape, type CompactTape, type HistoryPoint, type ReplayResponse, type Tape } from '../protocol.ts'
 import type { Side, Frame, View } from '../types.ts'
-import { brief, canRewindFree, checkSeatView, matchBacks, privateBoard, scopedPoint, seatView, withoutPreparation, type Match } from './model.ts'
+import { brief, canRewindFree, checkSeatView, matchBacks, privateBoard, scopedPoint, seatView, withoutPlans, type Match } from './model.ts'
 import type { Recording } from './recording.ts'
 import { afterRevision, timelineReader, type Decision } from './timeline.ts'
 import { check, Invalid } from './validation.ts'
@@ -182,7 +182,7 @@ export function matchHistory(db: Client, metrics?: Pick<GameplayTelemetry, 'reco
     await visitBranch(db, m.id, path, (d, saved, base) => {
       const record = project(saved, base)
       const board = perspective === 'omni' ? record.view : privateBoard(record.view, perspective)
-      const v = withoutPreparation(board)
+      const v = withoutPlans(board)
       if (perspective === 'omni') v.side = s
       const message = describe(d, record)
       const decision = english(message)

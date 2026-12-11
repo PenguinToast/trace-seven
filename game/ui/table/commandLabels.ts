@@ -65,8 +65,13 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
   return (a: Action) => {
     if (singleIdentity && a.kind === 'ability' && a.card === owner.identity.uid) {
       const effect = identityMove(singleIdentity, a, render)
-      const label = chosen ? effect : identityName(language?.title(owner.identity) ?? title(owner.identity)) + ' · ' + effect
-      return { label, spoken: label }
+      const name = chosen ? '' : identityName(language?.title(owner.identity) ?? title(owner.identity)) + ' · '
+      const spoken = name + effect
+      // The movement panel already shows the run and the source. Keep
+      // the full ability in the accessible label, tooltip and card view.
+      const compact = v.movementChoice && !chosen && v.phase === 'movement' && !v.window &&
+        !singleIdentity.creditCost && !singleIdentity.clickCost && !a.playWarning
+      return { label: compact ? name + render(msg(singleIdentity.caption)) : spoken, spoken }
     }
     const short = shortLabel(a)
     const source = !chosen && a.id && ['ability', 'dynamic-ability'].includes(a.kind) &&

@@ -24,7 +24,7 @@ import {
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
 import { archiveStep, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
 import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
-import { playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { playedMove, resolvedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
@@ -157,7 +157,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    await append(m, f, fact, side, game, caption)
+    const recorded = resolvedMove(fact, f.runner.movementChoice)
+    await append(m, f, recorded, side, game, recorded === fact ? caption : undefined)
     return f
   }
   async function append(m: Match, f: Frame, fact: PlaybackMove, side?: Side, game?: Game, caption?: Message) {

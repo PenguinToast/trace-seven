@@ -47,7 +47,7 @@ import {
 import { approachPass } from './approachPass.ts'
 import { afterDecision, prepareResponse, quoteWindow, type Prepared } from './preparedResponse.ts'
 import { turnPassQuote, type TurnPasses } from './turnPass.ts'
-import { finishRun, makeRun, reportRunStop, runCosts } from './run.ts'
+import { finishRun, makeRun, movementOptions, reportRunStop, runCosts } from './run.ts'
 import { encounterIce, fireSub, breakSubs, printedLeft, breakLimit, subs } from './encounter.ts'
 import { Transcript, type LogRef } from './transcript.ts'
 import { Resources, basicSource, type AbilityName, type HiddenCost, type ResourceSource } from './resources.ts'
@@ -64,7 +64,7 @@ import {
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
-import { accessAudience, boardView, decisionView, isVisible, publicAction, runSource, runView, type Viewer } from './projection.ts'
+import { accessAudience, boardView, decisionView, isVisible, publicAction, publicCard, runSource, runView, type Viewer } from './projection.ts'
 import { interchangeableSources } from './interchangeable.ts'
 import { accessOrigin, prevented, def, printed, sub, action, modifierSources } from './pieces.ts'
 import { refreshSubs } from './encounterSubs.ts'
@@ -189,6 +189,7 @@ type DiscardPhase = Table & { discards: Piece[] }
 type ActionOffer = Table & { priority?: 'response' | 'last' }
 type PriorityMenu = {
   state: PriorityWindow
+  movement?: true
   displaced?: true
   allPumps?: true
   pause?: { reason: NonNullable<Decision['pause']>['reason']; ability?: PaidAbility }
@@ -238,6 +239,9 @@ export class Match implements Game {
   private responseBaseline?: ResponseBaseline
   private currentAction?: ActiveAction
   private responseRequest?: { side: Side; choice?: string }
+  // Saved per deal. Earlier matches have already offered the separate
+  // jack-out decision and keep that order when resumed or rewound.
+  private readonly combinedMovement?: true = true
   private pendingApproach?: string
   private prepared?: Prepared
   private turnPasses?: TurnPasses
@@ -1999,6 +2003,14 @@ export class Match implements Game {
     const actor = this.current?.side
     if (actor && actor !== side && !displaced && (!stop || mode === 'able') &&
         privateTiming(this, side, mode, window)) this.disclose()
+    // Offer 6.9.4c early instead of silently passing 6.9.4b. Offer it
+    // even with an empty grip so the Corp can't infer hidden abilities.
+    // A held or explicitly requested priority window still gets its own pass.
+    if (this.combinedMovement && r && !displaced && window === 'movement' && side === 'runner' && mode === 'smart' &&
+        (!stop || (r.movementChoice && stop.reason !== 'held'))) {
+      r.movementChoice ??= { state: 'open' }
+      return { state, movement: true, allPumps: true }
+    }
     if (!stop) return
     // Undo must look the same for a manual bluff and an unseen rez.
     // Keep it available if the public board already warrants the stop.
@@ -2046,6 +2058,8 @@ export class Match implements Game {
     const r = this.run
     const phase = window === 'inward' ? 'movement' : window
     const options = existing ?? windowAbilities(this, side, window, !!allPumps, !!displaced)
+    if (context.movement)
+      return { side, phase, options: [...movementOptions(this), ...options] }
     options.push(
       action(
         'continue',
@@ -2074,6 +2088,19 @@ export class Match implements Game {
     const { state: { side, window }, displaced } = context
     const { phase, options } = decision
     const r = this.run
+    if (r && window === 'movement') {
+      if (context.movement && (o.kind === 'continue' || o.kind === 'jack-out')) {
+        r.movementChoice = { state: 'queued', choice: o.kind }
+        recordRunPass(this, window, options)
+        return
+      }
+      if (o.exec && side === 'corp' && r.movementChoice?.state === 'queued') {
+        const source = o[sourcePiece]
+        r.movementChoice = { ...r.movementChoice, state: 'interrupted', ...(publicCard(source) && { id: source.id }) }
+      } else if (side === 'runner' && o.exec && r.movementChoice) {
+        r.movementChoice = { state: 'open' }
+      }
+    }
     if (r && o.kind === 'continue') recordRunPass(this, displaced ? 'movement' : window, options)
     if (offer && side === 'corp' && o.kind === 'continue' && (window === 'initiation' || window === 'inward')) {
       offer.ice = nextIce(this)
@@ -2875,6 +2902,8 @@ export class Match implements Game {
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
       const pending = this.prepared?.side === 'runner' ? undefined : this.pendingApproach
+      const completingMovement = side === 'corp' && d.window === 'movement' && option.kind === 'continue' &&
+        this.run?.movementChoice?.state === 'queued'
       if (this.prepared) this.prepared = afterDecision(this.prepared, d, option)
       this.pendingApproach = undefined
       this.resources.reset()
@@ -2904,20 +2933,25 @@ export class Match implements Game {
           this.prepared.choice !== 'pass' && this.prepared.choice !== 'ask'
         this.next(i)
         if (!inwardPlay && shortcut?.matches(this.current)) this.passApproach(side)
-        else if (side === 'runner' && this.current.side === 'corp' && this.current.window === 'inward') {
-          if (!inwardPlay && shortcut?.window === 'approach-ice') this.pendingApproach = shortcut.expected
-        }
-      } else if (pending && side === 'corp' && d.window === 'inward' && option.kind === 'continue') {
+        else if (side === 'runner' && this.current.side === 'corp' && !inwardPlay && shortcut &&
+            (this.current.window === 'inward' || this.run?.movementChoice?.state === 'queued'))
+          this.pendingApproach = shortcut.expected
+      } else if (pending && side === 'corp' && option.kind === 'continue' && (d.window === 'inward' || completingMovement)) {
         // A hold can be consumed by next(). Check the Runner's preferences
         // first. Every actual play, including a rez, already dropped the plan.
-        const run = this.run, ice = nextIce(this)
-        const smart = this.policy('runner', 'inward') === 'smart' && this.policy('runner', 'approach-ice') === 'smart'
+        const run = this.run!
+        const position = completingMovement ? Math.max(0, run.position - 1) : run.position
+        const ice = this.servers.find(s => s.id === run.server)?.ice[position - 1]
+        const smart = !this.holds.runner && (!ice || this.policy('runner', 'inward') === 'smart') &&
+          this.policy('runner', ice ? 'approach-ice' : 'approach-server') === 'smart'
         this.next(i)
-        if (smart && run && this.run === run && run.ice === ice &&
-          this.disclosure === barrier && offerKey(run, this.current) === pending) {
-          // The Corp just learned how the Runner responded.
-          this.disclose()
-          this.passApproach('runner')
+        if (smart && this.run === run && this.disclosure === barrier) {
+          if (completingMovement && this.current.side === 'corp' && this.current.window === 'inward')
+            this.pendingApproach = pending
+          else if (run.ice === ice && offerKey(run, this.current) === pending) {
+            this.disclose()
+            this.passApproach('runner')
+          }
         }
       } else if (trashInstalled === undefined) this.next(i)
       else {
@@ -2927,6 +2961,9 @@ export class Match implements Game {
           this.installs.plan = undefined
         }
       }
+      // The Corp just learned the Runner's private choice. They cannot
+      // rewind their pass alone and change their response knowing it.
+      if (completingMovement) this.disclose()
     }
     if (
       this.current.phase === 'action' &&
@@ -2986,6 +3023,9 @@ export class Match implements Game {
     }
     const view: View = {
       side,
+      ...(viewer === 'runner' && !this.winner && r?.movementChoice &&
+        (r.movementChoice.state !== 'open' || (d.phase === 'movement' && !d.window)) &&
+        { movementChoice: { ...r.movementChoice } }),
       ...(turnPasses?.length && { turnPasses }),
       ...(responses && { responses: responses.map(o => publicAction(this, o, this.responseKey(side, o))) }),
       ...(next?.length && { nextActions: next.map(o => publicAction(this, o, this.clickKey(side, o))) }),
