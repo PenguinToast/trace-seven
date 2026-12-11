@@ -156,7 +156,7 @@ function EventLine({ entry, expanded, link, children }: {
       if (reveal > 0) stream.scrollTop += reveal
     })
   }
-  return <li className={'eventLine ' + (event.side ?? '')} data-kind={event.kind} data-tags={event.tagChange}>
+  return <li className={'eventLine ' + (event.side ?? '')} data-log-at={entry.at} data-kind={event.kind} data-tags={event.tagChange}>
     {expandable ? <div className="eventCaption" ref={caption} onClick={e => {
       if (!(e.target as Element).closest('button')) toggle()
     }}>
@@ -264,6 +264,18 @@ const Entries = memo(function Entries({
 })
 
 const replayBatch = 32
+const liveRows = 12
+const followDistance = 12
+
+// Keep the first visible row at the same distance from the top, even as
+// the decision panel changes height. A receipt arriving late can remount it.
+function readingPosition(el: HTMLElement) {
+  const { top, height } = el.getBoundingClientRect()
+  const row = Array.from(el.querySelectorAll<HTMLElement>('.eventLine, .eventTurn'))
+    .find(row => row.getBoundingClientRect().bottom > top)
+  if (!row) return
+  return { row, offset: row.getBoundingClientRect().top - top, scroll: el.scrollTop, height }
+}
 
 function clearTint(root: Element) {
   for (const move of root.getAnimations({ subtree: true })) if (move.id === 'boardFeedback') move.cancel()
@@ -273,7 +285,7 @@ function clearTint(root: Element) {
 // window rolls, and one new line can change just a count or a play note.
 function tintChanges(stream: HTMLElement, groups: Group[], batch: ChangeStep, side: Side) {
   if (batch.logCount === undefined || !pickMotion(stream) || obscured(stream) ||
-      stream.scrollTop < -1 || stream.clientHeight < 26 || getComputedStyle(stream).visibility !== 'visible') return
+      stream.clientHeight < 26 || getComputedStyle(stream).visibility !== 'visible') return
   const first = batch.logCount - (batch.newLines ?? 0)
   const rows = stream.querySelectorAll('.eventLine')
   const color = side === 'runner' ? 'var(--mint)' : 'var(--ember)'
@@ -297,29 +309,93 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
   const [detail, inspect] = useState<LogPart>()
   const stream = useRef<HTMLDivElement>(null)
   const seen = useRef(liveStep)
-  const reading = useRef(false)
+  const position = useRef<ReturnType<typeof readingPosition>>(undefined)
+  const [held, hold] = useState<{ lines: StructuredLog[]; count: number; updates: number }>()
   const earlier = useRef<HTMLSpanElement>(null)
   // Compact lines are at least 26px high. Cover a tall screen on the
   // first paint of a move, before the observer can load another batch.
   const initialRows = replay ? Math.max(replayBatch, Math.ceil(window.innerHeight / 26)) : 0
   const [extra, setExtra] = useState(0)
   const rows = initialRows + extra
+  // While reading, retain the start of the window so a turn change can't
+  // evict the anchored row or close its receipt. Never join across a gap.
+  const count = view.logCount ?? view.log.length
+  const lines = useMemo(() => {
+    if (replay) return
+    const window = logWindow(view)
+    if (held) {
+      const added = count - held.count
+      if (!added) return held.lines
+      if (added > 0 && added <= window.length) return held.lines.concat(window.slice(-added))
+    }
+    return window.slice(-liveRows)
+  }, [held, count, view.log, view.logMessages, !!replay])
   const { groups, more } = useMemo(() => {
-    if (!replay) return { groups: groupsOf(language, logWindow(view).slice(-12), true, history, view, heist, undefined, solver), more: false }
+    if (!replay) return { groups: groupsOf(language, lines!, true, history, view, heist, undefined, solver), more: false }
     const tail = replayLogTail(replay.tape.views, replay.index, rows, true)
     return { groups: groupsOf(language, tail.lines, true, history, view, heist, replay, solver), more: tail.more }
-  }, [view.log, view.logMessages, view.logCount, view.side, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
+  }, [lines, view.logCount, view.side, history, replay?.tape.views, replay?.index, rows, heist, solver, language])
 
-  // A turn change can clamp the scroll position to zero during layout.
-  // Check whether the player was following the log before the update too.
+  function latest() {
+    position.current = undefined
+    hold(undefined)
+    stream.current!.scrollTop = 0
+  }
+  function restore() {
+    const anchor = position.current
+    const el = stream.current!
+    if (!anchor || !el.clientHeight) return
+    if (!el.contains(anchor.row)) {
+      const replacement = el.querySelector<HTMLElement>(`[data-log-at="${anchor.row.dataset.logAt}"]`)
+      if (!replacement) { position.current = readingPosition(el); return }
+      anchor.row = replacement
+    }
+    const pane = el.getBoundingClientRect()
+    const delta = anchor.row.getBoundingClientRect().top - pane.top - anchor.offset
+    if (Math.abs(delta) > .5) el.scrollTop += delta
+    anchor.scroll = el.scrollTop
+    anchor.height = pane.height
+  }
+  function scrolled() {
+    const el = stream.current!
+    const anchor = position.current
+    if (!el.clientHeight || anchor?.scroll === el.scrollTop) return
+    if (anchor && anchor.height !== el.getBoundingClientRect().height) return restore()
+    if (el.scrollTop >= -followDistance) {
+      if (anchor) latest()
+      return
+    }
+    position.current = readingPosition(el)
+    if (!anchor && position.current) {
+      clearTint(el)
+      hold({ lines: lines!, count, updates: 0 })
+    }
+  }
   useLayoutEffect(() => {
-    if (seen.current === liveStep) return
+    if (!held) {
+      if (!replay) stream.current!.scrollTop = 0
+      return
+    }
+    const resize = new ResizeObserver(restore)
+    resize.observe(stream.current!)
+    resize.observe(stream.current!.firstElementChild!)
+    return () => resize.disconnect()
+  }, [!!held])
+  useLayoutEffect(() => {
+    const next = seen.current !== liveStep
     seen.current = liveStep
     const el = stream.current!
-    if (!liveStep) clearTint(el)
-    else if (!reading.current) tintChanges(el, groups, liveStep, view.side)
-    reading.current = el.scrollTop < -1
-  }, [liveStep, groups, view.side])
+    if (held) {
+      if (count < held.count || count - held.count > view.log.length) return latest()
+      restore()
+      if (count > held.count || next && liveStep && groups.some(g => g.entries.some(e => e.receipt?.step === liveStep.step)))
+        hold({ lines: lines!, count, updates: held.updates + 1 })
+    } else if (next) {
+      el.scrollTop = 0
+      if (liveStep) tintChanges(el, groups, liveStep, view.side)
+      else clearTint(el)
+    }
+  }, [liveStep, groups, lines, count, held, detailed, view.side])
   // Zero is the newest end of this column-reverse scrollport.
   useLayoutEffect(() => {
     if (!replay) return
@@ -340,14 +416,16 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
   }, [groups])
   return (
     <section className="tape">
-      <button className="bare logLink" data-unread={unread || undefined} onClick={open} aria-haspopup="dialog">
-        <Icon name="log" /> {t('Match log')} <span aria-hidden="true"><Glyph name="launch" /></span>
-      </button>
-      <div className="recentStream" ref={stream} onScroll={e => {
-        const away = e.currentTarget.scrollTop < -1
-        if (away && !reading.current && liveStep) clearTint(e.currentTarget)
-        reading.current = away
-      }}>
+      <div className="recentHeader">
+        <button className="bare logLink" data-unread={unread || undefined} onClick={open} aria-haspopup="dialog">
+          <Icon name="log" /> {t('Match log')} <span aria-hidden="true"><Glyph name="launch" /></span>
+        </button>
+        {held && <button className="bare recentLatest" onClick={latest} title={t('Latest')}
+          aria-live="polite" data-new={!!held.updates || undefined}>
+          {held.updates ? t('{updates} new', { updates: held.updates }) : t('Latest')} <Glyph name="down" />
+        </button>}
+      </div>
+      <div className="recentStream" ref={stream} onScroll={replay ? undefined : scrolled}>
         <div>
           {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
           <Entries detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact />

@@ -381,8 +381,8 @@
      Only the decision needs to grow and shrink on the lower display. */
   .tablePage .table:not(.replay, [data-viewing]) .desk {
     .task { align-self: start; max-height: 100%; }
-    > .tape { display: flex; }
-    &:has(> .tape) .compactLog { display: none; }
+    .inlineLog > .tape { display: flex; }
+    &:has(.inlineLog > .tape) .compactLog { display: none; }
   }
   .tablePage .desk :is(.tape, .puzzleDesk:not(.finished)) {
     grid-area: context;

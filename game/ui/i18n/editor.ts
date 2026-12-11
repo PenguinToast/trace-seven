@@ -1,6 +1,40 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Keep your place in the log': [
+    'No perdis el fil del registre', 'Leseposition im Spielprotokoll behalten', 'No pierdas el hilo del registro',
+    'Gardez votre place dans le journal', 'Non perdere il segno nel registro', '対戦ログの表示位置を維持',
+    '대전 로그에서 읽던 위치 유지', 'Nie zgub miejsca w dzienniku gry', 'Não perca o fio do registro',
+    'Журнал сохраняет место чтения', '对局日志保留阅读位置', '對局紀錄保留閱讀位置',
+  ],
+  'When you scroll back in the match log at the table, it keeps your place across turns. The down arrow counts new updates and takes you to the latest move.': [
+    'A la taula de joc, si tornes enrere al registre, el punt que estàs llegint es manté encara que canviï el torn. La fletxa avall mostra el nombre d’actualitzacions noves i et porta a l’última jugada.',
+    'Wenn du am Spieltisch im Spielprotokoll zurückscrollst, bleibt deine Leseposition auch beim Zugwechsel erhalten. Der Pfeil nach unten zählt neue Aktualisierungen und bringt dich zur letzten Aktion.',
+    'En la mesa de juego, si retrocedes en el registro, mantienes el punto de lectura aunque cambie el turno. La flecha hacia abajo muestra el número de actualizaciones nuevas y te lleva a la última jugada.',
+    'À la table de jeu, si vous remontez dans le journal, vous gardez votre place même au changement de tour. La flèche vers le bas indique le nombre de mises à jour reçues entre-temps et vous ramène à la dernière action.',
+    'Al tavolo di gioco, se scorri indietro nel registro, non perdi il segno neanche al cambio di turno. La freccia in giù indica quanti aggiornamenti sono arrivati e ti porta all’ultima mossa.',
+    '対戦中にログをさかのぼっても、ターンが変わったときに読んでいる位置がずれなくなりました。下向きの矢印にはその間の更新件数が表示され、押すと最新の行動に戻れます。',
+    '게임 중 대전 로그를 위로 스크롤해 이전 기록을 읽을 때는 턴이 바뀌어도 읽던 위치가 유지됩니다. 아래쪽 화살표에 그동안 들어온 업데이트 수가 표시되며, 누르면 최신 행동으로 돌아갑니다.',
+    'Gdy przy stole przewijasz dziennik gry wstecz, pozostaje on w tym samym miejscu nawet po zmianie tury. Strzałka w dół pokazuje liczbę nowych aktualizacji i przenosi do ostatniego ruchu.',
+    'Na mesa de jogo, ao rolar o registro para cima, você mantém a posição de leitura mesmo quando o turno muda. A seta para baixo mostra quantas atualizações chegaram e leva à jogada mais recente.',
+    'Если за игровым столом прокрутить журнал партии назад, место чтения сохранится даже при смене хода. Стрелка вниз показывает число новых обновлений и возвращает к последнему действию.',
+    '在牌桌上向上滚动对局日志时，即使回合切换，阅读位置也会保持不变。向下箭头旁会显示这期间的更新次数，点击即可回到最新行动。',
+    '在牌桌上往上捲動對局紀錄時，即使回合切換，閱讀位置也會保持不變。向下箭頭旁會顯示這段期間的更新次數，點一下就能回到最新行動。',
+  ],
+  'When you follow the live match log, new entries and updated repeat counts briefly light up.': [
+    'Quan segueixes el registre de la partida en directe, es ressalten breument les entrades noves i els canvis en el nombre de repeticions.',
+    'Wenn du das Spielprotokoll live verfolgst, leuchten neue Einträge und aktualisierte Wiederholungszahlen kurz auf.',
+    'Cuando sigues el registro de la partida en directo, se resaltan brevemente las entradas nuevas y los cambios en el número de repeticiones.',
+    'Quand vous suivez le journal de la partie en direct, les nouvelles entrées et les nombres de répétitions mis à jour sont brièvement mis en évidence.',
+    'Se segui il registro della partita in tempo reale, le nuove voci e i conteggi aggiornati delle ripetizioni si illuminano per un istante.',
+    '対戦ログで最新の動きを追っているときは、新しい項目や、同じ行動を繰り返して増えた回数が一瞬明るく表示されます。',
+    '대전 로그에서 최신 행동을 보고 있을 때는 새 항목과 갱신된 반복 횟수가 잠시 강조됩니다.',
+    'Gdy śledzisz dziennik gry na żywo, nowe wpisy i zaktualizowane liczby powtórzeń są na chwilę podświetlane.',
+    'Ao acompanhar o registro da partida em tempo real, as novas entradas e as contagens de repetições atualizadas ficam em destaque por um instante.',
+    'Когда вы следите за журналом партии в реальном времени, новые записи и изменившееся число повторов ненадолго подсвечиваются.',
+    '在对局日志中查看最新行动时，新记录和更新后的重复次数会短暂高亮。',
+    '在對局紀錄中查看最新行動時，新增的紀錄和更新後的重複次數會短暫亮起。',
+  ],
   'Costs and choices on cards': [
     'Costos i opcions de les cartes', 'Kosten und Wahlmöglichkeiten auf Karten', 'Costes y opciones de las cartas',
     'Coûts et choix sur les cartes', 'Costi e scelte sulle carte', 'カードのコストと選択肢',

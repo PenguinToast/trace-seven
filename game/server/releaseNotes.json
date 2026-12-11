@@ -554,5 +554,13 @@
     "changes": [
       "When you inspect a card, its abilities now show costs like spending an agenda counter or trashing the card, and which effects you can decline."
     ]
+  },
+  {
+    "id": "live-match-log-reading",
+    "title": "Keep your place in the log",
+    "changes": [
+      "When you scroll back in the match log at the table, it keeps your place across turns. The down arrow counts new updates and takes you to the latest move.",
+      "When you follow the live match log, new entries and updated repeat counts briefly light up."
+    ]
   }
 ]

@@ -171,7 +171,7 @@ button.eventCard:is(:hover, :focus-visible) {
 }
 /* Reserve only the log header when a decision needs the full column.
    Give the list the space left over, stopping at its last entry. */
-.soloLog { display: contents; }
+.soloLog, .inlineLog { display: contents; }
 @media (min-height: 651px) {
   .soloLog {
     display: block;
@@ -181,9 +181,14 @@ button.eventCard:is(:hover, :focus-visible) {
   }
   .soloLog .tape { max-height: 100%; }
 }
+.recentHeader {
+  display: flex;
+  flex: none;
+}
 .tape .logLink {
   color: #dfedf5;
-  flex: none;
+  flex: 1;
+  min-width: 0;
   padding: 0 11px;
   gap: 7px;
   border-bottom: 1px solid var(--line);
@@ -199,6 +204,24 @@ button.eventCard:is(:hover, :focus-visible) {
   margin-left: auto;
   color: var(--c);
 }
+.logLink:has(+ .recentLatest) {
+  justify-content: flex-start;
+  padding-right: 3px;
+}
+.logLink:has(+ .recentLatest) span { display: none; }
+.recentHeader:has(.recentLatest):lang(ru) button { font-size: .82rem; }
+.tape .recentLatest {
+  color: var(--c);
+  gap: 3px;
+  padding: 0 5px;
+  min-height: 36px;
+  border-left: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  font: 1rem cond;
+  font-variant-numeric: tabular-nums;
+}
+.tape .recentLatest[data-new] { background: color-mix(in srgb, var(--c) 12%, transparent); }
+.deskFeeds:has([data-log-hidden]) .recentLatest { display: none; }
 .recentStream,
 .eventStream {
   min-height: 0;
@@ -212,6 +235,7 @@ button.eventCard:is(:hover, :focus-visible) {
 .recentStream {
   display: flex;
   flex-direction: column-reverse;
+  overflow-anchor: none;
   mask-image: linear-gradient(transparent, black 20px);
 }
 .recentStream > div {

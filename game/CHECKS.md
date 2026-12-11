@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Reading the live match log across turns · December 11, 2026
+
+Reproduced the turn-change jump at 1280×720. The first private draw moved from 29 pixels below the top of the log to 100 pixels above it. With the fix, the same draw stayed 29 pixels below the top in Chromium and WebKit, including rapid discards.
+
+The live table and replay controls passed all 68 layouts above. In the 23 with a visible log, an expanded draw stayed within one CSS pixel of its starting position through 11 updates, multiple turns and more than 12 newer lines. Both stacked folds needed larger text to make the sample scrollable. Checked the update count, opening the full log, rotation on ordinary touch layouts and returning to live play by scrolling or selecting the down arrow. A 12-pixel scroll still followed play. The 45 layouts with a hidden list passed the full log and receipt checks.
+
+Checked both header labels at every width from 245 to 270 pixels in English and all 12 translations. Synthetic updates covered receipt expansion, late history, silent decisions, repeated actions, resizing, temporarily hiding the list and changing seats. Physical devices and screen readers were not tested.
+
 ## Live match log tint · December 11, 2026
 
 Live matches and replay navigation passed all 68 emulated layouts above. Took two credits, drew twice, opened both compact and full log layouts, inspected a draw receipt, rotated ordinary touch windows and returned to play. Checked the opponent’s free draw and repeated paid draws. Visible new rows and repeat counts changed background for 550 ms. Hidden logs, reloads, history, reduced motion and replay seeks stayed quiet.
