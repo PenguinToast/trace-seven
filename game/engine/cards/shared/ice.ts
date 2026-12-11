@@ -1,3 +1,4 @@
+import { publicCondition } from '../../publicQuestion.ts'
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -18,7 +19,7 @@ export function arrow(effect: Effect, during: NonNullable<Effect['during']>) {
   return Object.assign(wrapEffect(effect), { during })
 }
 
-export const attacked = (g: Game, p: Piece) => duringRun(g) && p.server === g.run!.server
+export const attacked = publicCondition((g: Game, p: Piece) => duringRun(g) && p.server === g.run!.server)
 
 export const threat = (g: Game) => Math.max(g.corp.points, g.runner.points)
 

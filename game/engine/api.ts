@@ -1,6 +1,7 @@
 import type { LogRef } from './transcript.ts'
 import type { Interruption } from './interruption.ts'
 import { offer, type Offer } from './effects.ts'
+import type { ChoiceWindow, RegisteredDefinition } from './publicQuestion.ts'
 import type { AccessHint } from './accessHints.ts'
 import { cardName, english, labeled, msg, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
@@ -165,7 +166,6 @@ export type Run = {
   publicSource?: View['runSource']
   replacement?: BreachReplacement
 }
-export type ChoiceWindow = 'approach-server' | 'start-window' | 'end-window' | 'response'
 export type PriorityIntent =
   | { window: 'movement'; side: 'runner' } & NonNullable<View['movementChoice']>
   | {
@@ -173,9 +173,10 @@ export type PriorityIntent =
     state: 'queued' | 'interrupted'
     side: Side
     source: Piece
-    choice: string
+    choice: string | number
     answer: Message
     quote: string
+    prompt?: Message
     amount?: number
     interruptedBy?: Piece
   }
@@ -617,12 +618,6 @@ export type Definition = {
   installCostResets?: (g: Game, source: Piece) => boolean
   // A public click demand can make this the last chance to use False Lead.
   demandsRunnerClicks?: (g: Game, source: Piece) => boolean
-  // A public trigger whose first instruction asks this question.
-  earlyChoice?: {
-    event: 'beforeApproach' | 'approachServer' | 'turnStart' | 'turnEnd' | 'actionEnd'
-    offer: (data: CardContext, mode?: 'preview') => Offer<unknown> & { unavailable?: boolean }
-    amount?: (g: Game, p: Piece) => number
-  }
   approachToll?: (g: Game, source: Piece) => number
   approachCost?: { cards: number; credits: number }
   approachTargets?: (g: Game, source: Piece) => string[] | undefined
@@ -906,7 +901,7 @@ export interface Game {
 }
 
 // Populated by registry.ts before any effects run. Keep pack imports acyclic.
-export const registry: Record<string, Definition> = Object.create(null)
+export const registry: Record<string, RegisteredDefinition> = Object.create(null)
 
 // Off-run breaches and end-of-run reactions retain run context for reference,
 // but costs and conditions restricted to "during a run" no longer apply.

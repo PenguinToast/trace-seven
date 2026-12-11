@@ -1,6 +1,27 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'More card choices with Smart timing': [
+    'Més decisions de cartes amb pauses intel·ligents', 'Intelligentes Timing für weitere Kartenentscheidungen',
+    'Más decisiones de cartas con pausas inteligentes', 'Les pauses intelligentes s’appliquent à plus de cartes',
+    'Pause intelligenti per più scelte delle carte', 'スマートタイミングに対応するカードの選択肢が増加', '더 많은 카드 선택에 스마트 타이밍 적용',
+    'Inteligentne pauzy przy większej liczbie kart', 'Mais escolhas de cartas com pausas inteligentes',
+    'Умные паузы для большего числа карт', '更多卡牌选择支持智能时机', '更多卡牌選擇支援智慧時機',
+  ],
+  'In new games with Smart timing, you can use paid abilities before deciding whether to keep a companion or spend an agenda counter at turn end.': [
+    'En partides noves amb pauses intel·ligents, pots fer servir capacitats de pagament abans de decidir si conserves un company o gastes un comptador de pla al final del torn.',
+    'In neuen Partien mit intelligentem Timing kannst du am Zugende bezahlte Fähigkeiten einsetzen, bevor du entscheidest, ob du einen Gefährten behältst oder einen Agendazähler ausgibst.',
+    'En partidas nuevas con pausas inteligentes, puedes usar habilidades de pago antes de decidir si conservas un compañero o gastas un contador de plan al final del turno.',
+    'Dans les nouvelles parties avec les pauses intelligentes, vous pouvez utiliser des capacités payantes en fin de tour avant de décider de garder un compagnon ou de dépenser un pion Projet.',
+    'Nelle nuove partite con pause intelligenti puoi usare abilità a pagamento prima di decidere se tenere un compagno o spendere un segnalino obiettivo a fine turno.',
+    '新しいゲームでタイミングを「スマート」にすると、ターン終了時にコンパニオンを残すか、計画カウンターを消費するかを決める前に消費型能力を使えます。',
+    '새 게임에서 스마트 타이밍을 사용하면 차례 종료 시 동료를 유지할지 또는 아젠다 카운터를 쓸지 결정하기 전에 지불 능력을 사용할 수 있습니다.',
+    'W nowych grach z inteligentnymi pauzami możesz użyć płatnych zdolności na koniec tury, zanim zdecydujesz, czy zachować towarzysza lub wydać znacznik projektu.',
+    'Em novas partidas com pausas inteligentes, você pode usar habilidades pagas antes de decidir se mantém um companheiro ou gasta um marcador de agenda no fim do turno.',
+    'В новых партиях с умными паузами в конце хода можно использовать платные способности, прежде чем решить, оставить ли спутника или потратить жетон проекта.',
+    '在使用智能时机的新对局中，回合结束时，你可以先使用付费能力，再决定是否保留同伴或花费议案指示物。',
+    '在使用智慧時機的新對局中，回合結束時，你可以先使用付費能力，再決定是否保留同伴或花費議案指示物。',
+  ],
   'Smart timing at the start and end of turns': [
     'Pauses intel·ligents a l’inici i al final del torn', 'Intelligentes Timing zu Beginn und am Ende des Zuges',
     'Pausas inteligentes al inicio y al final del turno', 'Pauses intelligentes en début et en fin de tour',

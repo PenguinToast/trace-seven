@@ -44,6 +44,7 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
   Reflect.deleteProperty(game, 'combinedMovement')
   Reflect.deleteProperty(game, 'openWindowOptions')
   Reflect.deleteProperty(game, 'turnWindowOptions')
+  Reflect.deleteProperty(game, 'publicQuestions')
   let base: ArchiveBase | undefined
   let previous: Side | undefined
   for (let rev = 0; rev < prior.moves; rev++) {

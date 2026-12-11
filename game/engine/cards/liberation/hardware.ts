@@ -1,3 +1,4 @@
+import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { encounterInstruction } from '../shared/zato.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -44,17 +45,53 @@ const hermes: Effect = orderAs(
 
 const all = (g: Game) => ['hq', 'rd', 'archives'].every((s) => !!g.flags['success:' + s])
 
+const spendBadgeCounter = publicQuestion({ card: 'solidarity_badge', choose: 'draw-or-remove-tag' }, {
+  offer: ({ g, p }) => {
+    const labels = [
+      { value: 'decline', ...labeled(msg('Decline')) },
+      { value: 'draw', ...labeled(msg('Draw 1')) },
+      ...(g.runner.tags ? [{ value: 'untag', ...labeled(msg('Remove 1 tag')) }] : []),
+    ]
+    return g.choose('runner', msg('Spend 1 power counter?'), labels, p, 'mode')
+  },
+  resolve: function* ({ g, p }, i): Flow {
+    if (i === 0) return
+    spendPower(g, p, 1, i === 1 ? { draw: 1 } : 'removeTag')
+    if (i === 1) yield* g.draw('runner', 1)
+    else yield* g.removeTags(1, p)
+  },
+})
+
+const scoreJeitinho = publicQuestion({ card: 'jeitinho', choose: 'score-as-agenda' }, {
+  offer: ({ g, p }) => g.yes('runner', msg('Score Jeitinho as an assassination agenda?'), p),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) {
+      g.move(p, 'scored')
+      g.report({ kind: 'score', side: 'runner', id: p.id, uid: p.uid, points: 0 }, L.line('runner', 'score', L.text('Runner scores {card}', { card: L.card(p) })))
+      if (g.runner.scored.filter((t) => is(t, 'assassination') || t.id === 'jeitinho').length >= 3)
+        g.finish('runner', 'jeitinho')
+    }
+  },
+})
+
+const runHQ = publicQuestion({ card: 'alarm_clock', choose: 'run-hq' }, {
+  optionalWhen: g => g.money('runner') >= g.runFee('hq'),
+  amount: g => g.runFee('hq'),
+  offer: ({ g, p }) => g.yes('runner', msg('Run HQ?'), p, 'run'),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) yield* g.makeRun('hq', p)
+  },
+})
+
 export const hardwareCards: Record<string, Definition> = {
   solidarity_badge: {
     ai: { clearTag: 'startPower' },
     turnLimits: [turnLimit('Power gain', g => g.flags.runnerTrash)],
     readsStackAtTurnStart: (_g, p) => p.counters.power > 0,
-    when: { trash: firstTrash, turnStart: (g, p) => own(g) && p.counters.power > 0 },
+    when: { trash: firstTrash, turnStart: publicCondition((g, p) => own(g) && p.counters.power > 0) },
     on: {
       trash: increment,
-      turnStart: function* (g, p) {
-        return yield* solidarityBadgeOnTurnStartChoice({ g, p })
-      },
+      turnStart: spendBadgeCounter,
     },
   },
   capybara: {
@@ -121,9 +158,7 @@ export const hardwareCards: Record<string, Definition> = {
     runLimits: [runLimit('First ice bypass', encountersThisRun, isRunSource)],
     when: { turnStart: own, encounter: (g, p) => isRunSource(g, p) && encountersThisRun(g) === 1 },
     on: {
-      turnStart: optionalWhen(g => g.money('runner') >= g.runFee('hq'), function* (g, p) {
-        return yield* alarmClockOnTurnStartConfirm({ g, p })
-      }),
+      turnStart: runHQ,
       encounter: optionalWhen(g => g.runner.clicks >= 2, function* (g, p) {
         return yield* alarmClockOnEncounterConfirm({ g, p })
       }),
@@ -132,13 +167,11 @@ export const hardwareCards: Record<string, Definition> = {
   jeitinho: {
     discardTriggers: ['bypass'],
     when: {
-      turnEnd: (g) => own(g) && all(g),
+      turnEnd: publicCondition((g) => own(g) && all(g)),
       bypass: (g, p) => p.zone === 'discard' && Math.max(g.runner.points, g.corp.points) >= 3,
     },
     on: {
-      turnEnd: function* (g, p) {
-        return yield* jeitinhoOnTurnEndConfirm({ g, p })
-      },
+      turnEnd: scoreJeitinho,
       bypass: optionalWhen((g, p) => p.zone === 'discard' && g.runner.clicks > 0 && g.canInstall(p), function* (g, p) {
         return yield* jeitinhoOnBypassConfirm({ g, p })
       }),
@@ -182,22 +215,6 @@ const hermesTarget = ask({ card: 'hermes', choose: 'unrezzed-card-to-hq' },
   ),
   function* ({ g }, q): Flow {
     if (q) return yield* returnHermesHost({ g, q, hosted: g.hosted(q) })
-  })
-
-const solidarityBadgeOnTurnStartChoice = ask({ card: 'solidarity_badge', choose: 'draw-or-remove-tag' },
-  ({ g, p }: CardContext) => {
-    const labels = [
-      { value: 'decline', ...labeled(msg('Decline')) },
-      { value: 'draw', ...labeled(msg('Draw 1')) },
-      ...(g.runner.tags ? [{ value: 'untag', ...labeled(msg('Remove 1 tag')) }] : []),
-    ]
-    return g.choose('runner', msg('Spend 1 power counter?'), labels, p, 'mode')
-  },
-  function* ({ g, p }, i): Flow {
-    if (i === 0) return
-    spendPower(g, p, 1, i === 1 ? { draw: 1 } : 'removeTag')
-    if (i === 1) yield* g.draw('runner', 1)
-    else yield* g.removeTags(1, p)
   })
 
 const capybaraOnBypassConfirm = ask({ card: 'capybara', choose: 'remove-to-derez-ice' },
@@ -256,29 +273,12 @@ const theWizardsChestRule = cardRule('the_wizards_chest', function* (state: TheW
   child.install ? { action: 'install' } :
   false)
 
-const alarmClockOnTurnStartConfirm = ask({ card: 'alarm_clock', choose: 'run-hq' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Run HQ?'), p, 'run'),
-  function* ({ g, p }, answer): Flow {
-    if (answer) yield* g.makeRun('hq', p)
-  })
-
 const alarmClockOnEncounterConfirm = ask({ card: 'alarm_clock', choose: 'spend-clicks-to-bypass' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Spend 2 clicks to bypass {0}?', cardName(g.run!.ice!)), p, 'optional'),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       g.changeClicks('runner', -2, p, 'included')
       bypass(g, p, L.amount('clicks', L.clicks(2)), { kind: 'clicks', side: 'runner', amount: -2 })
-    }
-  })
-
-const jeitinhoOnTurnEndConfirm = ask({ card: 'jeitinho', choose: 'score-as-agenda' },
-  ({ g, p }: CardContext) => g.yes('runner', msg('Score Jeitinho as an assassination agenda?'), p),
-  function* ({ g, p }, answer): Flow {
-    if (answer) {
-      g.move(p, 'scored')
-      g.report({ kind: 'score', side: 'runner', id: p.id, uid: p.uid, points: 0 }, L.line('runner', 'score', L.text('Runner scores {card}', { card: L.card(p) })))
-      if (g.runner.scored.filter((t) => is(t, 'assassination') || t.id === 'jeitinho').length >= 3)
-        g.finish('runner', 'jeitinho')
     }
   })
 

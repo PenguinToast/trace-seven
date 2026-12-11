@@ -3,7 +3,7 @@ import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
-import { drawWarning, defineModes } from '../shared/events.ts'
+import { drawWarning, defineModes, firstMode } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
 import { orderAs } from '../../api.ts'
@@ -46,6 +46,8 @@ const wallToWallModes = defineModes('wall_to_wall', 'turnStart', (g, p) => ({
   first: count => count === 1 ? msg('Another asset is rezzed. Choose one effect.') : msg('Choose up to 3 different effects'),
   optional: count => count > 1,
 })
+
+const firstWallMode = firstMode((g, p) => g.activeCards(C).some(t => t.card.type === 'asset' && t !== p) ? 1 : 3)
 
 const calvinDraw = 2
 export const assetCards: Record<string, Definition> = {
@@ -127,7 +129,7 @@ export const assetCards: Record<string, Definition> = {
   },
   csr_campaign: {
     ai: { optionalStartDraw: true },
-    ...atStart(orderAs('optionalCorpDraw', mayDraw)),
+    ...atStart(mayDraw),
     orderText: { turnStart: msg('You may draw 1 card.') },
   },
   bass_ch1r180g4: {
@@ -175,10 +177,7 @@ export const assetCards: Record<string, Definition> = {
   },
   wall_to_wall: {
     modes: wallToWallModes,
-    ...atStart(function* (g, p) {
-      const count = g.activeCards(C).some((t) => t.card.type === 'asset' && t !== p) ? 1 : 3
-      yield* wallToWallModes(g, p, count)
-    }),
+    ...atStart(firstWallMode),
   },
 }
 

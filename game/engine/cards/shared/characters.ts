@@ -1,3 +1,4 @@
+import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
@@ -10,7 +11,7 @@ export const C = 'corp'
 
 export const R = 'runner'
 
-export const own = (g: Game, p: Piece) => p.owner === g.active
+export const own = publicCondition((g: Game, p: Piece) => p.owner === g.active)
 
 export const canAdvance = (c: Piece) => c.card.type === 'agenda' || registry[c.id].advanceable
 

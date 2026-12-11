@@ -1,3 +1,4 @@
+import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { orderAs } from '../../api.ts'
@@ -35,20 +36,28 @@ function* rentRioters(g: Game, p: Piece): Flow {
   return yield* rentRiotersRule.resolve({ g }, g.trash(p))
 }
 
+const spendForSabotage = publicQuestion({ card: 'cacophony', choose: 'spend-power-to-sabotage' }, {
+  offer: ({ g, p }) => g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) {
+      spendPower(g, p, 2, { sabotage: 3 })
+      yield* sabotage(g, 3)
+    }
+  },
+})
+
 export const resourceCards: Record<string, Definition> = {
   cacophony: {
     turnLimits: [turnLimit('Power gain', g => g.flags.steal || g.flags.runnerTrash)],
     when: {
       steal: (g) => g.flags.steal === 1 && !g.flags.runnerTrash,
       trash: (g, p, t) => t?.marks.runnerTrash === 1 && !g.flags.steal,
-      actionEnd: (g, p) => own(g, p) && power(p) >= 2,
+      actionEnd: publicCondition((g, p) => own(g, p) && power(p) >= 2),
     },
     on: {
       steal: addPowerOnce,
       trash: addPowerOnce,
-      actionEnd: function* (g, p) {
-        return yield* cacophonySpendPowerConfirm({ g, p })
-      },
+      actionEnd: spendForSabotage,
     },
   },
   rent_rioters: { abilities: ability('Spend 3 clicks and trash to gain 9 credits', rentRioters, 3) },
@@ -87,15 +96,6 @@ export const resourceCards: Record<string, Definition> = {
 const sideHustleRule = cardRule('side_hustle', function* ({ g }: { g: Game }): Flow {
   yield* g.draw('runner', 1)
 }, child => child.trash)
-
-const cacophonySpendPowerConfirm = ask({ card: 'cacophony', choose: 'spend-power-to-sabotage' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Spend 2 power counters to sabotage 3?'), p),
-  function* ({ g, p }, answer): Flow {
-    if (answer) {
-      spendPower(g, p, 2, { sabotage: 3 })
-      yield* sabotage(g, 3)
-    }
-  })
 
 const fransofiaTrashResourceConfirm = ask({ card: 'fransofia_ward', choose: 'trash-to-bypass' },
   ({ g, p }: CardContext) => g.yes(R, msg('Trash Fransofia Ward to bypass this ice?'), p, 'optional'),

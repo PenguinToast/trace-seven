@@ -18,6 +18,8 @@ export type Difficulty = 'easy' | 'medium' | 'hard'
 export interface Memory {
   // Restore the choice and progress together. A failed reply ends the script.
   puzzle?: { line: number; next: number } | null
+  // Replay older puzzle answers with the original priority scoring.
+  legacyPriority?: true
   seen?: Record<string, number>
   shown?: Observations
   // For ablations in offline self-play only.

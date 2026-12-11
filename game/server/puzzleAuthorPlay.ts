@@ -44,7 +44,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     for (const a of view.actions) delete a.passOnApproach
     return view
   }
-  const memory: Memory = {}
+  const memory: Memory = game.publicQuestions ? {} : { legacyPriority: true }
   let validCount = 0
   const line = moves.slice()
   const output = (verified = false, error?: Message): AuthorResult => ({

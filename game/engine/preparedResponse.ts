@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { Action, Side, View } from '../types.ts'
 import type { Decision, Option } from './api.ts'
 import type { Match } from './match.ts'
-import type { Stop } from './timing.ts'
+import { priorityPhase, type Stop } from './timing.ts'
 import { windowAbilities } from './actions.ts'
 import { beforeApproach, nextApproach } from './approachPass.ts'
 import { offerKey, pricedChoice } from './choices.ts'
@@ -66,7 +66,7 @@ export function prepareResponse(g: Match, d: Decision, side: Side, generation: n
   const ice = window === 'inward' ? nextIce(game) : game.run?.ice
   const conditional = when === 'act' || when === 'rez' || when === 'resolve'
   const options = conditional ? [] : windowAbilities(game, side, window)
-  const decision = { side, phase: window === 'inward' ? 'movement' : window, window, options }
+  const decision = { side, phase: priorityPhase(window), window, options }
   const quote = quoteWindow(game, decision)
   const plans = new Map<string, Prepared>()
   const actions: Action[] = []

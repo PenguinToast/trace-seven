@@ -1,7 +1,7 @@
 import { EncounterRow, namedSub } from '../../encounterSubs.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
-import { ask, cardRule } from '../../effects.ts'
-import { useEarlyAnswer } from '../../earlyChoice.ts'
+import { cardRule } from '../../effects.ts'
+import { publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { risk } from '../../encounterData.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -50,13 +50,18 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   underdome_irregulars: {
-    earlyChoice: { event: 'actionEnd', offer: underdomeChoices },
     when: { actionEnd: own },
     on: {
-      actionEnd: function* (g, p) {
-        if (!g.flags.iceRezzed) return yield* g.trash(p)
-        return yield* underdomeReward({ g, p })
-      },
+      actionEnd: publicQuestion({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' }, {
+        canAsk: g => !!g.flags.iceRezzed,
+        otherwise: function* (g, p) { yield* g.trash(p) },
+        offer: underdomeChoices,
+        resolve: function* ({ g, p }, answer): Flow {
+          if (answer)
+            yield* g.removeTags(1, p)
+          else yield* g.draw(R, 2)
+        },
+      }),
     },
   },
   word_on_the_street: {
@@ -83,7 +88,7 @@ const stickAndPokeRule = cardRule('stick_and_poke', function* ({ g }: { g: Game 
 }, child => child.firing && child.damage)
 
 function underdomeChoices({ g, p }: CardContext, mode?: 'preview') {
-  const offer = g.choose(
+  return g.choose(
     R,
     mode === 'preview' ? msg('Choose a reward to finish your actions.') : cardName(p),
     [
@@ -92,16 +97,7 @@ function underdomeChoices({ g, p }: CardContext, mode?: 'preview') {
     ],
     p,
   )
-  return { ...offer, unavailable: !g.flags.iceRezzed }
 }
-
-const underdomeReward = ask({ card: 'underdome_irregulars', choose: 'draw-or-remove-tag' },
-  (data: CardContext) => useEarlyAnswer(data, underdomeChoices(data)),
-  function* ({ g, p }, answer): Flow {
-    if (answer)
-      yield* g.removeTags(1, p)
-    else yield* g.draw(R, 2)
-  })
 
 const wordOnTheStreetRule = cardRule('word_on_the_street', function* ({ g }: { g: Game }): Flow {
   g.gain('runner', 4)

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { priorityPhase } from './timing.ts'
 import type { Side } from '../types.ts'
 import { choiceValue, type Decision, type Option, type Run } from './api.ts'
 
@@ -44,7 +45,7 @@ export function priorityOptions(d: Decision) {
 export function offerKey(r: Run | undefined, d: Decision) {
   // A pass quoted before approach covers paid options only. It never
   // answers a trigger, even when both are shown in one decision.
-  if (d.earlyChoice) d = { side: d.side, phase: d.window!, window: d.window,
+  if (d.earlyChoice) d = { side: d.side, phase: priorityPhase(d.window!), window: d.window,
     options: priorityOptions(d) }
   const menu = d.options.filter(o => o.kind !== 'continue' && !o.secondary).map(o =>
     pricedChoice(d, o)).sort()

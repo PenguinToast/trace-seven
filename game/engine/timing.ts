@@ -13,6 +13,8 @@ export const stops = {
   'approach-server': 'Before approaching server',
 }
 export type Stop = keyof typeof stops
+export const precedesIce = (window?: Stop) => window === 'initiation' || window === 'inward'
+export const priorityPhase = (window: Stop) => window === 'inward' ? 'movement' : window
 export const timingPolicies = { smart: 'Smart', able: 'If able', always: 'Always', pass: 'Pass' } as const
 export type Policy = keyof typeof timingPolicies
 export type Policies = Partial<Record<Stop, Policy>>

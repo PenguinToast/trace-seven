@@ -1,5 +1,5 @@
 import { ask, resolved, cardRule } from '../../effects.ts'
-import { useEarlyAnswer } from '../../earlyChoice.ts'
+import { publicQuestion } from '../../publicQuestion.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
@@ -174,7 +174,6 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   tsakhia_bankhar_gantulga: {
-    earlyChoice: { event: 'turnStart', offer: bankharChoices },
     turnLimits: [turnLimit('Subroutine replacement',
       (g, p) => !bankharTarget(g, p),
       (g, p) => g.servers.some(s => bankharSite(g, p, s.id)))],
@@ -192,8 +191,16 @@ export const resourceCards: Record<string, Definition> = {
       effect: risk({ damage: 1, replacement: '1 net damage' }, function* (g, ice) { yield* g.damage(1, 'net', ice) }),
     },
     on: {
-      turnStart: orderAs('assignment', function* (g, p) {
-        return yield* bankharMarkServerChoice({ g, p })
+      turnStart: publicQuestion({ card: 'tsakhia_bankhar_gantulga', choose: 'server-to-replace-subroutines' }, {
+        order: 'assignment',
+        offer: bankharChoices,
+        resolve: function* ({ g, p }, answer): Flow {
+          const s = g.servers[answer]
+          if (s) {
+            p.marks['bankhar:' + s.id] = g.serial
+            g.log(L.source(p, L.text('{server}', { server: L.server(s) })))
+          }
+        },
       }),
     },
   },
@@ -317,16 +324,6 @@ function bankharChoices({ g, p }: CardContext, mode?: 'preview') {
     'targetServer',
   )
 }
-
-const bankharMarkServerChoice = ask({ card: 'tsakhia_bankhar_gantulga', choose: 'server-to-replace-subroutines' },
-  (data: CardContext) => useEarlyAnswer(data, bankharChoices(data)),
-  function* ({ g, p }, answer): Flow {
-    const s = g.servers[answer]
-    if (s) {
-      p.marks['bankhar:' + s.id] = g.serial
-      g.log(L.source(p, L.text('{server}', { server: L.server(s) })))
-    }
-  })
 
 const pudlatTakeHostedTarget = ask({ card: 'asmund_pudlat', choose: 'hosted-card-to-return-to-grip' },
   ({ g, p }: CardContext) => g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {

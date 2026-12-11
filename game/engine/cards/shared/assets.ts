@@ -1,3 +1,4 @@
+import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import type { CardContext } from '../../api.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, labeled, msg, type Message } from '../../messages.ts'
@@ -8,7 +9,7 @@ export const C = 'corp'
 
 export const R = 'runner'
 
-export const own = (g: Game) => g.active === C
+export const own = publicCondition((g: Game) => g.active === C)
 
 export const atStart = (fx: Effect): Definition => ({ when: { turnStart: own }, on: { turnStart: fx } })
 
@@ -35,9 +36,13 @@ export const firstAgenda = (g: Game) => (g.flags.steal || 0) + (g.flags.score ||
 export const firstInstalledCorpTrash = (g: Game, _p: Piece, t?: Piece) =>
   !!t?.marks.runnerTrash && !!t.marks.fromInstalled && t.marks.trashBatch === g.flags.firstInstalledCorpTrash
 
-export const mayDraw: Effect = function* (g, p) {
-  return yield* sharedMayDrawResolveConfirm({ g, p })
-}
+export const mayDraw = publicQuestion({ choose: 'draw' }, {
+  order: 'optionalCorpDraw',
+  offer: ({ g, p }) => g.yes(C, msg('Draw a card?'), p, 'draw'),
+  resolve: function* ({ g }, answer): Flow {
+    if (answer) yield* g.draw(C, 1)
+  },
+})
 
 export const runnerTrash = (fx: Effect): Effect =>
   orderAs((_g, p) => p.marks.runnerTrash && p.marks.wasRezzed ? undefined : 'inert', function* (g, p) {
@@ -91,12 +96,6 @@ export const paidTrap = (print: Trap['print'], cost: number): Effect => {
     if (g.money(C) >= cost) return yield* confirm({ g, p })
   }
 }
-
-const sharedMayDrawResolveConfirm = ask({ choose: 'draw' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Draw a card?'), p, 'draw'),
-  function* ({ g }, answer): Flow {
-    if (answer) yield* g.draw(C, 1)
-  })
 
 const sharedInstallResolveTarget = ask({ choose: 'install' },
   ({ g, p, archives, optional, discount }: { g: Game; p: Piece; archives: boolean; optional: boolean; discount: number }) => {

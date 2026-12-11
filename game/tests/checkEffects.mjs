@@ -154,13 +154,15 @@ for (const { ref: [source, rule] } of arrows.values()) {
 }
 
 const effects = program.getSourceFile(join('engine', 'effects.ts'))
+const publicQuestions = program.getSourceFile(join('engine', 'publicQuestion.ts'))
 function effectCall(node) {
   // Resolve aliases and namespace imports as well as direct calls.
   const declaration = checker.getResolvedSignature(node)?.declaration
   if (!declaration) return
   const module = declaration.getSourceFile()
   const name = (ts.isVariableDeclaration(declaration.parent) ? declaration.parent : declaration).name?.getText()
-  if (module === effects) return name
+  if (module === effects || module === publicQuestions && name === 'publicQuestion') return name
+  if (module === publicQuestions && name === 'repeatedQuestion') return 'ask'
 }
 
 // A helper may construct an installed Definition, but it cannot privately
@@ -235,7 +237,8 @@ for (const file of files) {
     if (ts.isCallExpression(node)) {
       const callee = effectCall(node)
       let data
-      if (printed && (callee === 'ask' || callee === 'domainQuestion')) {
+      const question = callee === 'ask' || callee === 'domainQuestion' || callee === 'publicQuestion'
+      if (printed && question) {
         const intent = node.arguments[0]
         const fields = ts.isObjectLiteralExpression(intent) ? intent.properties : []
         const action = fields.find(p => p.name?.getText() === 'choose')
@@ -243,9 +246,12 @@ for (const file of files) {
             !action || !ts.isPropertyAssignment(action) || !ts.isStringLiteralLike(action.initializer))
           reject(node, 'Declare the card or mechanic and the literal rule it owns.')
       }
-      if (callee === 'ask' || callee === 'domainQuestion') {
+      if (question && source !== publicQuestions) {
         questions++
-        const [signature] = checker.getTypeAtLocation(node).getCallSignatures()
+        const owner = callee === 'publicQuestion'
+          ? checker.getTypeOfPropertyOfType(checker.getTypeOfSymbol(checker.getResolvedSignature(node).parameters[1]), 'resolve')
+          : checker.getTypeAtLocation(node)
+        const [signature] = owner.getCallSignatures()
         if (!signature) reject(node, 'Missing typed question definition')
         else data = checker.getTypeOfSymbol(signature.parameters[0])
       } else if (callee === 'cardRule' || callee === 'mechanic') {

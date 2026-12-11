@@ -13,7 +13,7 @@ import { Mission, prepare } from './mission.ts'
 import type { Heist } from '../heist/model.ts'
 import { HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
-import { parseStop, type Policies, type Stop } from './timing.ts'
+import { parseStop, precedesIce, priorityPhase, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { BoardDetail, Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
@@ -251,6 +251,7 @@ export class Match implements Game {
   private readonly combinedMovement?: true = true
   readonly openWindowOptions?: true = true
   readonly turnWindowOptions?: true = true
+  readonly publicQuestions?: true = true
   priorityIntent?: PriorityIntent
   private pendingApproach?: string
   private prepared?: Prepared
@@ -319,6 +320,7 @@ export class Match implements Game {
         const version = puzzle.solutionVersion ?? 1
         if (version < 2) this.openWindowOptions = undefined
         if (version < 3) this.turnWindowOptions = undefined
+        if (version < 4) this.publicQuestions = undefined
       }
     }
     if (spec && 'mission' in spec && spec.mission) this.mission = new Mission(spec.mission)
@@ -1929,7 +1931,7 @@ export class Match implements Game {
   private *offerPriority(state: PriorityWindow, r?: Run): Flow<'combine' | undefined> {
     const { window } = state
     // Both movement windows count as movement for card abilities.
-    const phase = window === 'inward' ? 'movement' : window
+    const phase = priorityPhase(window)
     // The original window completes after a change of position, but the
     // old ice can no longer be rezzed or broken (6.1.2d, 8.5.10).
     const displaced = r && (r.flags.redirected ||
@@ -1983,7 +1985,7 @@ export class Match implements Game {
   private priorityStep(state: PriorityWindow, displaced: boolean): PriorityMenu | PriorityPlay | 'combine' | undefined {
     const { side, window, passes, runnerPassed, untouched, requested, offer } = state
     const r = this.run
-    const phase = window === 'inward' ? 'movement' : window
+    const phase = priorityPhase(window)
     const mode = this.policy(side, window)
     const plan = this.prepared?.side === side && this.prepared.window === window ? this.prepared : undefined
     if (plan) this.prepared = undefined
@@ -2033,6 +2035,7 @@ export class Match implements Game {
       return { state, movement: true, allPumps: true }
     }
     const preview = window === 'approach-server' && this.openWindowOptions ||
+      precedesIce(window) && this.publicQuestions ||
       (window === 'start-window' || window === 'end-window') && this.turnWindowOptions
     const question = preview && !kept && !displaced && mode === 'smart' && stop?.reason !== 'held'
       ? earlyQuestion(this, this.delayed, side, window, !!stop, state.offered) : undefined
@@ -2082,7 +2085,7 @@ export class Match implements Game {
   private priorityMenu(context: PriorityMenu, existing?: Option[]): Decision {
     const { state: { side, window, passes }, displaced, allPumps, pause } = context
     const r = this.run
-    const phase = window === 'inward' ? 'movement' : window
+    const phase = priorityPhase(window)
     const options = existing ?? windowAbilities(this, side, window, !!allPumps, !!displaced)
     if (!allPumps && (displaced || window !== 'encounter-ice')) addExpiringPumps(this, side, options)
     if (context.movement)
@@ -2126,7 +2129,7 @@ export class Match implements Game {
     if (o.exec) interruptIntent(this, window, side, o)
     const passing = o.kind === 'continue' || answer
     if (r && passing) recordRunPass(this, displaced ? 'movement' : window, options)
-    if (offer && side === 'corp' && o.kind === 'continue' && (window === 'initiation' || window === 'inward')) {
+    if (offer && side === 'corp' && o.kind === 'continue' && precedesIce(window)) {
       offer.ice = nextIce(this)
       // Compare the same offer across phases without changing recorded choices.
       if (offer.ice?.rezzed) offer.declined = options.filter(o => o.kind !== 'continue').map(paidAbility)
@@ -3093,7 +3096,7 @@ export class Match implements Game {
       turn: this.turn,
       active: this.active,
       decision: d.side,
-      phase: d.earlyChoice && d.phase !== 'action' && viewer !== d.side && viewer !== 'omni' ? d.window! : d.phase,
+      phase: d.earlyChoice && d.phase !== 'action' && viewer !== d.side && viewer !== 'omni' ? priorityPhase(d.window!) : d.phase,
       ...(viewer !== 'spectator' && {
         holding: this.holds[side],
         manualFunding: this.manualFunding[side],

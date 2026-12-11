@@ -1,3 +1,4 @@
+import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -41,6 +42,15 @@ const alternateRAndD = (bonus: number): Effect =>
     grantAccess(g, bonus)
     yield* g.breach('rd')
   }
+
+const drainCorp = publicQuestion({ card: 'amelia_earhart', choose: 'trash-to-drain-corp' }, {
+  offer: ({ g, p }) => g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) {
+      return yield* ameliaEarhartRule.resolve({ g }, g.trash(p))
+    }
+  },
+})
 
 export const resourceCards: Record<string, Definition> = {
   eru_ayase_pessoa: {
@@ -228,13 +238,11 @@ export const resourceCards: Record<string, Definition> = {
     chargeBefore: (_g, p, window) => window === 'start-window' && p.counters.power === 2,
     when: {
       runEnd: (g) => main(g.run!.server) && g.run!.accessed >= 3,
-      turnStart: (g, p) => own(g, p) && power(p) >= 3,
+      turnStart: publicCondition((g, p) => own(g, p) && power(p) >= 3),
     },
     on: {
       runEnd: earned,
-      turnStart: function* (g, p) {
-        return yield* ameliaEarhartOnTurnStartConfirm({ g, p })
-      },
+      turnStart: drainCorp,
     },
   },
   juli_moreira_lee: {
@@ -346,14 +354,6 @@ const friendOfAFriendRule = cardRule('friend_of_a_friend', function* (state: Fri
     }
   }
 }, child => child.trash)
-
-const ameliaEarhartOnTurnStartConfirm = ask({ card: 'amelia_earhart', choose: 'trash-to-drain-corp' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Trash Amelia Earhart to drain 10 credits?'), p),
-  function* ({ g, p }, answer): Flow {
-    if (answer) {
-      return yield* ameliaEarhartRule.resolve({ g }, g.trash(p))
-    }
-  })
 
 const prettyMaryDaSilvaOnAccessCountConfirm = ask({ card: 'pretty_mary_da_silva', choose: 'extra-rd-access' },
   ({ g, p }: CardContext) => g.yes(R, msg('Access an additional R&D card?'), p),

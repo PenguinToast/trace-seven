@@ -1,3 +1,7 @@
+import { supportsEarlyQuestion } from './legacyQuestions.ts'
+import { nextEvents, type ChoiceWindow } from './publicQuestion.ts'
+import { precedesIce } from './timing.ts'
+import { nextIce } from './priority.ts'
 import { reply, type Activity, type Offer, type Position, mechanic, domainQuestion } from './effects.ts'
 import { appendLabel, cardName, english, joinMessages, msg } from './messages.ts'
 import { TurnOrder } from './turnOrder.ts'
@@ -104,21 +108,17 @@ export function observes(g: Match, event: string, delayed: Piece[], target?: Pie
 
 // Only preview the very next trigger. Never choose reaction order, look
 // through a redirect, or inspect a hidden zone to construct this offer.
-const nextEvents = {
-  'approach-server': ['beforeApproach', 'approachServer'],
-  'start-window': ['turnStart'],
-  'end-window': ['turnEnd'],
-  response: ['actionEnd'],
-} as const
-
 export function earlyQuestion(
-  g: Match, delayed: Piece[], side: Side, window: keyof typeof nextEvents, stopping: boolean, previous?: Piece,
+  g: Match, delayed: Piece[], side: Side, window: ChoiceWindow, stopping: boolean, previous?: Piece,
 ) {
   const r = g.run
   if (g.priorityIntent?.state === 'queued') return
-  if (r ? r.position || r.ended || r.flags.redirected || r.flags.forcedDepth || r.flags.offRun : side !== g.active) return
+  if (r ? r.ended || r.flags.redirected || r.flags.forcedDepth || r.flags.offRun : side !== g.active) return
+  const beforeIce = precedesIce(window)
+  const target = beforeIce ? nextIce(g) : undefined
+  if (beforeIce ? !target : r?.position) return
   // At turn boundaries the active seat resolves its own triggers first.
-  // Opted-in turn questions must be independent of recurring refills.
+  // Public turn questions must be independent of recurring refills.
   const common = g.activeCards(r ? undefined : side)
   if (r?.flags.useSource && r.source && !common.includes(r.source)) common.push(r.source)
   common.push(...delayed)
@@ -127,20 +127,24 @@ export function earlyQuestion(
     const matches = eventSources(g, common, event).filter(p => {
       const d = def(p)
       if (!d.on?.[event]) return false
-      // Only an opted-in card promises that its condition is public and
-      // valid before the occurrence is counted.
-      const conditions = d.earlyChoice?.event === event ? d.when : d.couldReact
-      return conditions?.[event]?.(g, p) !== false
+      // Only an inferred question guarantees a public condition that
+      // is valid before the occurrence is counted.
+      const conditions = d.earlyChoice?.event === event && supportsEarlyQuestion(g, p) ? d.when : d.couldReact
+      return conditions?.[event]?.(g, p, target) !== false
     })
     if (!matches.length) continue
     const [p] = matches
-    if (matches.length !== 1 || !publicCard(p)) return
+    if (matches.length !== 1 || !publicCard(p) || !supportsEarlyQuestion(g, p)) return
     const question = def(p).earlyChoice
-    if (question?.event !== event) return
+    if (question?.event !== event || question.canAsk?.(g, p, target) === false) return
     const choices = question.offer({ g, p })
     const offer = choices.open()
-    if (offer.side !== side) return
-    const unavailable = choices.unavailable || orderHint(g, pending(p, event, undefined, true)) === 'unavailable'
+    // Board picks compete with paid abilities for the same card click.
+    // Only named answers can share the window and survive revalidation.
+    if (offer.side !== side || offer.focus !== p || offer.phase !== 'choice' ||
+        !offer.options.length || offer.options.some(o => o.kind !== 'choice' ||
+          o[choiceValue] === undefined || !o.labelMessage)) return
+    const unavailable = choices.unavailable || orderHint(g, pending(p, event, target, true)) === 'unavailable'
     // Reopen a question already offered in this window. Several paid
     // plays may be needed to make its affirmative answer available again.
     if (unavailable && ((!stopping && previous !== p) || !offer.options.some(o => o.answer === false))) return

@@ -1,9 +1,10 @@
 import { pickGroup } from './selection.ts'
 import { addCounters } from './counters.ts'
+import { repeatedQuestion } from '../../publicQuestion.ts'
 import type { Activity } from '../../effects.ts'
 import type { Interruption } from '../../interruption.ts'
 import { bidPaymentEvent } from '../../payments.ts'
-import { reply, ask, domainQuestion, mechanic, publish } from '../../effects.ts'
+import { reply, ask, domainQuestion, mechanic, offer, publish } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, joinMessages, labeled, msg, named, type Message } from '../../messages.ts'
 import { printed, reverseIdentity } from '../../pieces.ts'
@@ -383,8 +384,13 @@ function modeMenu(order: ModeOrder): Decision {
   }
 }
 
-const selectedMode = reply(takeMode)
-const modeQuestion = domainQuestion({ choose: 'card-mode' }, modeMenu, selectedMode)
+const modeQuestion = repeatedQuestion({ choose: 'card-mode' },
+  (order: ModeOrder) => offer(() => modeMenu(order), i => i), takeMode)
+
+// Only the first mode can share priority. Later modes keep the same
+// progress record and follow the effects of earlier choices.
+export const firstMode = (count: (g: Game, p: Piece) => number) =>
+  modeQuestion.first((g, p) => ({ g, p, count: count(g, p), taken: [] }), count)
 
 function* chooseMode(order: ModeOrder): Flow {
   const { g, p } = order

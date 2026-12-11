@@ -10,6 +10,23 @@ import { localServer } from './testServer.ts'
 const position = findPuzzle('pocket-change')!
 const address = (d: DraftSummary) => ({ draft: d.id, revision: d.revision })
 
+test('Opening and saving a migrated recording preserves its edition, private link and snapshot', async t => {
+  const { peer, db } = await localServer(t)
+  const author = await peer('author')
+  const { solutionVersion, ...puzzle } = findPuzzle('cover-charge')!
+  const old = await author.send('savePuzzleDraft', { puzzle })
+  const shared = await author.send('publishPuzzle', { ...address(old), visibility: 'link' })
+  const reopened = await author.send('puzzleDraft', address(shared))
+  assert.deepEqual(reopened.puzzle, { ...puzzle, solutionVersion })
+  const resaved = await author.send('savePuzzleDraft', { ...address(reopened), puzzle: reopened.puzzle })
+  assert.deepEqual(resaved.publication, shared.publication)
+  const updated = await author.send('savePuzzleDraft', { ...address(resaved), puzzle: { ...reopened.puzzle, title: 'Revised' } })
+  assert.equal(updated.publication.current, false)
+  const { rows } = await db.query('SELECT definition, published FROM puzzle_drafts WHERE id=$1', [old.id])
+  assert.deepEqual(rows[0].published, puzzle)
+  assert.equal(rows[0].definition.solutionVersion, solutionVersion)
+})
+
 test('Drafts stay private and edits do not affect the shared puzzle until a verified edition replaces it', async t => {
   const { peer, db } = await localServer(t)
   const author = await peer('author')

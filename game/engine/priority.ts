@@ -2,7 +2,7 @@ import { cards, decks, fixedList, type Card } from '../catalog.ts'
 import { ruleIndex } from './ruleIndex.ts'
 import type { Side } from '../types.ts'
 import type { Decision, Game, Option, Piece } from './api.ts'
-import type { Policy, Stop } from './timing.ts'
+import { precedesIce, type Policy, type Stop } from './timing.ts'
 import { choiceValue, sourcePiece } from './api.ts'
 import { semanticIds } from './choices.ts'
 import { def } from './pieces.ts'
@@ -75,7 +75,7 @@ function publicSteal(g: Game) {
 function boardStop(g: Game, side: Side, window: Stop) {
   const r = g.run
   if (side === 'runner') return window === 'encounter-ice' && !!r?.subs.some((s) => !s.broken && !s.fired)
-  if ((window === 'initiation' || window === 'inward') && r?.position && !central(r.server))
+  if (precedesIce(window) && r?.position && !central(r.server))
     return !!nextIce(g)?.rezzed && g.servers.some(s => s.id === r.server && s.root.some(facedown)) &&
       ruleIndex().rezBluffs.beforeApproach.some(card => possibleDefense(g, card))
   if (window === 'approach-ice' && r?.ice) {
@@ -112,7 +112,7 @@ export function privateTiming(g: Game, side: Side, mode: Policy, window: Stop) {
   // Always and Pause next can stand in for the same hidden Smart option.
   if (mode === 'pass' || side !== 'corp') return false
   const r = g.run
-  if (window === 'initiation' || window === 'inward')
+  if (precedesIce(window))
     return !!r?.position && (g.servers.some(s => s.id === r.server && s.root.some(facedown)) ||
       (window === 'initiation' && hiddenRoot(g) && hasPurgeEffect(g)))
   if (window === 'approach-ice' && r?.ice?.rezzed)

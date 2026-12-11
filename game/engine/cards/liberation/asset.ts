@@ -1,3 +1,4 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -31,6 +32,51 @@ function heartsReady(g: Game, p: Piece) {
 
 const behold = { kind: 'ambush', tags: 2, cost: 4 } as const
 
+const charlottePayout = publicQuestion({ card: 'charlotte_cacador', choose: 'spend-advancement-for-credits-and-draw' }, {
+  optionalWhen: (_g, p) => adv(p) > 0,
+  offer: ({ g, p }) => g.yes(C, msg('Remove an advancement to gain 4 and draw 1?'), p, 'draw'),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (answer) {
+      plus(p, 'advancement', -1)
+      g.gain(C, 4)
+      yield* g.draw(C, 1)
+    }
+  },
+})
+
+const predictType = publicQuestion({ card: 'balanced_coverage', choose: 'predict-top-card-type' }, {
+  canAsk: g => !!g.corp.deck.length,
+  order: g => g.corp.deck.length ? 'soloChoice' : 'unavailable',
+  offer: ({ g, p }) => g.choose(
+    C,
+    msg('Predict the type of the top card of R&D'),
+    [...coverageTypes.map(value => ({ value, ...labeled(msg(value)) })), { value: 'decline', ...labeled(msg('Decline')) }],
+    p,
+    'mode',
+  ),
+  resolve: function* ({ g }, i): Flow {
+    const t = g.corp.deck[0]
+    if (i === coverageTypes.length) return
+    g.log(L.event(L.msg('Top card'), L.card(t)), C)
+    if (t.card.type === coverageTypes[i]) return yield* balancedRevealConfirm({ g, t })
+  },
+})
+
+const federalLook = publicQuestion({ card: 'federal_fundraising', choose: 'rearrange-rd' }, {
+  optionalWhen: (g, p) => !!g.corp.deck.length || bare(g, p),
+  canAsk: g => !!g.corp.deck.length,
+  otherwise: (g, p) => offerFederalDraw({ g, p }),
+  offer: ({ g, p }) => g.yes(C, msg('Look at and arrange the top 3 of R&D?'), p),
+  resolve: function* (data, accepted): Flow {
+    if (!accepted) return yield* offerFederalDraw(data)
+    const { g, p } = data
+    const list = g.corp.deck.slice(0, 3)
+    g.log(L.event(L.msg('R&D'), L.list(list)), C)
+    const order = federalOrder({ g, top: list, source: p })
+    return yield* federalFundraisingRule.resolve(data, order)
+  },
+})
+
 export const assetCards: Record<string, Definition> = {
   wage_workers: {
     ai: { repeatClick },
@@ -59,9 +105,7 @@ export const assetCards: Record<string, Definition> = {
   },
   balanced_coverage: {
     ai: { predictRDType: predictionIncome, rdTop: 'look' },
-    ...atStart(orderAs(g => g.corp.deck.length ? 'soloChoice' : 'unavailable', function* (g, p) {
-      if (g.corp.deck.length) return yield* balancedCoverageChoice({ g, p })
-    })),
+    ...atStart(predictType),
   },
   behold: {
     ai: { optional: behold },
@@ -74,10 +118,7 @@ export const assetCards: Record<string, Definition> = {
   },
   federal_fundraising: {
     ai: { optionalStartDraw: 'afterOrder', rdTop: 'order' },
-    ...atStart(optionalWhen((g, p) => !!g.corp.deck.length || bare(g, p), function* (g, p) {
-      if (!g.corp.deck.length) return yield* offerFederalDraw({ g, p })
-      return yield* federalLookConfirm({ g, p })
-    })),
+    ...atStart(federalLook),
   },
   cybersand_harvester: {
     smartStop: ctx => !!ctx.source.counters.credit &&
@@ -159,9 +200,7 @@ export const assetCards: Record<string, Definition> = {
     smartStop: ctx => corpTiming.threatened(ctx) || corpTiming.approachShortfall(ctx, 'credits'),
 
     advanceable: true,
-    ...atStart(optionalWhen((_g, p) => adv(p) > 0, function* (g, p) {
-      return yield* charlotteCacadorConfirm({ g, p })
-    })),
+    ...atStart(charlottePayout),
     abilities: ability(
       'Trash · gain 3',
       msg('Trash'),
@@ -205,21 +244,6 @@ export const assetCards: Record<string, Definition> = {
 }
 
 const coverageTypes = ['agenda', 'asset', 'ice', 'operation', 'upgrade', 'program', 'resource', 'hardware', 'event', 'identity']
-const balancedCoverageChoice = ask({ card: 'balanced_coverage', choose: 'predict-top-card-type' },
-  ({ g, p }: CardContext) => g.choose(
-    C,
-    msg('Predict the type of the top card of R&D'),
-    [...coverageTypes.map(value => ({ value, ...labeled(msg(value)) })), { value: 'decline', ...labeled(msg('Decline')) }],
-    p,
-    'mode',
-  ),
-  function* ({ g }, i): Flow {
-    const t = g.corp.deck[0]
-    if (i === coverageTypes.length) return
-    g.log(L.event(L.msg('Top card'), L.card(t)), C)
-    if (t.card.type === coverageTypes[i]) return yield* balancedRevealConfirm({ g, t })
-  })
-
 const cybersandHarvesterRule = cardRule('cybersand_harvester', function* ({ g, amount }: { g: Game; amount: number }): Flow {
   g.gain('corp', amount)
 }, { owns: child => child.trash })
@@ -264,16 +288,6 @@ const workingPrototypeAbilitiesTarget = ask({ card: 'working_prototype', choose:
   ),
   function* ({ g }, t): Flow {
     if (t) yield* g.uninstall(t, 'deck')
-  })
-
-const charlotteCacadorConfirm = ask({ card: 'charlotte_cacador', choose: 'spend-advancement-for-credits-and-draw' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Remove an advancement to gain 4 and draw 1?'), p, 'draw'),
-  function* ({ g, p }, answer): Flow {
-    if (answer) {
-      plus(p, 'advancement', -1)
-      g.gain(C, 4)
-      yield* g.draw(C, 1)
-    }
   })
 
 const charlotteCacadorRule = cardRule('charlotte_cacador', function* ({ g }: { g: Game }): Flow {
@@ -357,17 +371,6 @@ const federalOrder = defineRDOrder('federal_fundraising', C, {
 })
 
 type Federal = CardContext
-const federalLookConfirm = ask({ card: 'federal_fundraising', choose: 'rearrange-rd' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Look at and arrange the top 3 of R&D?'), p),
-  function* (data, accepted): Flow {
-    if (!accepted) return yield* offerFederalDraw(data)
-    const { g, p } = data
-    const list = g.corp.deck.slice(0, 3)
-    g.log(L.event(L.msg('R&D'), L.list(list)), C)
-    const order = federalOrder({ g, top: list, source: p })
-    return yield* federalFundraisingRule.resolve(data, order)
-  })
-
 const federalFundraisingRule = cardRule('federal_fundraising', function* (data: Federal): Flow {
   return yield* offerFederalDraw(data, true)
 }, { owns: child => child.choice === 'arrange-rd' })

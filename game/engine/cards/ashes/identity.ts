@@ -1,8 +1,9 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { optionalWhen, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -20,6 +21,14 @@ import {
 
 const az = (t?: Piece) => type(t, 'job') || type(t, 'connection') || type(t, 'hardware')
 
+const latDraw = publicQuestion({ card: 'lat_ethical_freelancer', choose: 'draw-cards' }, {
+  optionalWhen: g => g.runner.hand.length === g.corp.hand.length,
+  offer: ({ g, p }) => g.yes(R, msg('Draw a card?'), p),
+  resolve: function* ({ g }, answer): Flow {
+    if (answer) yield* g.draw(R, 1)
+  },
+})
+
 export const identityCards: Record<string, Definition> = {
   az_mccaffrey_mechanical_prodigy: {
     firstTrigger: 'install',
@@ -34,12 +43,7 @@ export const identityCards: Record<string, Definition> = {
       (g, p, t) => az(t),
     ),
   },
-  lat_ethical_freelancer: trigger('turnEnd', optionalWhen(
-    g => g.runner.hand.length === g.corp.hand.length,
-    function* (g, p) {
-      return yield* latDrawConfirm({ g, p })
-    },
-  )),
+  lat_ethical_freelancer: trigger('turnEnd', latDraw),
   mirrormorph_endless_iteration: trigger(
     'action',
     function* (g, p) {
@@ -112,12 +116,6 @@ export const identityCards: Record<string, Definition> = {
     },
   ),
 }
-
-const latDrawConfirm = ask({ card: 'lat_ethical_freelancer', choose: 'draw-cards' },
-  ({ g, p }: CardContext) => g.yes(R, msg('Draw a card?'), p),
-  function* ({ g }, answer): Flow {
-    if (answer) yield* g.draw(R, 1)
-  })
 
 const mirrormorphGrantBonusChoice = ask({ card: 'mirrormorph_endless_iteration', choose: 'credit-or-distinct-action' },
   ({ g, p }: CardContext) => g.choose(

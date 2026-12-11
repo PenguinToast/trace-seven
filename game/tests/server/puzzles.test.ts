@@ -263,6 +263,12 @@ test('An imported position is playable without a build, retains its ID, and roun
   assert.deepEqual(await getPuzzle(db, p.id), p)
   assert.equal(await importPuzzle(db, p), false)
   assert.equal(await importPuzzle(db, { ...newer, draft: null }), false)
+  // An older database and an exported v4 file still name the same solution.
+  await db.query("UPDATE puzzle_catalog SET definition=definition-'solutionVersion' WHERE id=$1", [p.id])
+  const { solutionVersion: _, ...original } = p
+  assert.deepEqual(await getPuzzle(db, p.id), p)
+  assert.equal(await importPuzzle(db, original), false)
+  assert.equal(await importPuzzle(db, p), false)
   const listing: PuzzleListing[] = await player.send('puzzles')
   const visible = listing.find(v => v.id === p.id)!
   assert.deepEqual(visible.target, p.target)

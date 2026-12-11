@@ -1,11 +1,24 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import type { CardContext, Definition, Flow, Game } from '../../api.ts'
-import { ask, cardRule } from '../../effects.ts'
+import { cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { optionalWhen, orderAs } from '../../api.ts'
+import { orderAs } from '../../api.ts'
 import { addCounters } from '../shared/counters.ts'
 import { C, R, atStart, own, plus } from '../shared/assets.ts'
 import { beforeSteal } from '../shared/corpTiming.ts'
+
+const luanaPayout = publicQuestion({ card: 'luana_campos', choose: 'host-bad-publicity' }, {
+  optionalWhen: g => g.corp.badPub > 0,
+  offer: ({ g, p }) => g.yes(C, msg('Host 1 bad publicity, gain 3 and draw 1?'), p, 'draw'),
+  resolve: function* ({ g, p }, answer): Flow {
+    if (!answer) return
+    g.removeBadPublicity(1)
+    plus(p, 'hostedBadPub')
+    g.gain(C, 3)
+    yield* g.draw(C, 1)
+  },
+})
 
 export const assetCards: Record<string, Definition> = {
   synchrocyclotron: {
@@ -47,9 +60,7 @@ export const assetCards: Record<string, Definition> = {
       },
     },
   },
-  luana_campos: atStart(optionalWhen(g => g.corp.badPub > 0, function* (g, p) {
-    return yield* luanaCamposConfirm({ g, p })
-  })),
+  luana_campos: atStart(luanaPayout),
 }
 
 type NihiloAgentProgress =
@@ -78,13 +89,3 @@ const nihiloAgentRule = cardRule('nihilo_agent', function* (state: NihiloAgentPr
   child.tag ? { action: 'give-tag' } :
   child.event === 'badPub' ? { action: 'bad-publicity' } :
   false })
-
-const luanaCamposConfirm = ask({ card: 'luana_campos', choose: 'host-bad-publicity' },
-  ({ g, p }: CardContext) => g.yes(C, msg('Host 1 bad publicity, gain 3 and draw 1?'), p, 'draw'),
-  function* ({ g, p }, answer): Flow {
-    if (!answer) return
-    g.removeBadPublicity(1)
-    plus(p, 'hostedBadPub')
-    g.gain(C, 3)
-    yield* g.draw(C, 1)
-  })

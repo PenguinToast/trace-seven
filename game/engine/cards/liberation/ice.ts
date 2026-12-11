@@ -1,3 +1,4 @@
+import { publicQuestion } from '../../publicQuestion.ts'
 import { choiceLabels, liabilityLabels } from '../modeLabels.ts'
 import { derez } from '../shared/extras.ts'
 import { expend } from '../shared/expend.ts'
@@ -72,6 +73,15 @@ const sorocaban = (type: string): Effect =>
   })
 
 const multi = (t: string, fx: Effect) => when((g, p) => g.subtype(p, t), fx)
+
+const returnDescent = publicQuestion({ card: 'descent', choose: 'return-to-hq' }, {
+  canAsk: g => g.active === 'corp',
+  order: g => g.active === 'corp' ? undefined : 'inert',
+  offer: ({ g, p }) => g.yes('corp', msg('Add Descent to HQ?'), p),
+  resolve: function* ({ g, p }, accepted): Flow {
+    if (accepted) return yield* g.uninstall(p, 'hand')
+  },
+})
 
 export const iceCards: Record<string, Definition> = {
   ablative_barrier: {
@@ -233,9 +243,7 @@ export const iceCards: Record<string, Definition> = {
       return yield* descentRule.resolve({ g, p }, g.draw('corp', 1))
     }),
     on: {
-      turnStart: orderAs(g => g.active === 'corp' ? undefined : 'inert', function* (g, p) {
-        if (g.active === 'corp') return yield* descentReturnConfirm({ g, p })
-      }),
+      turnStart: returnDescent,
     },
     subs: [end],
   },
@@ -404,12 +412,6 @@ const installElsewhereServer = ask({ mechanic: 'install', choose: 'different-ser
     { g, q, discount }, server,
   ): Flow {
     return yield* g.install(q, server, discount)
-  })
-
-const descentReturnConfirm = ask({ card: 'descent', choose: 'return-to-hq' },
-  ({ g, p }: CardContext) => g.yes('corp', msg('Add Descent to HQ?'), p),
-  function* ({ g, p }, accepted): Flow {
-    if (accepted) return yield* g.uninstall(p, 'hand')
   })
 
 type Descent = { g: Game; p: Piece; moved: number }
