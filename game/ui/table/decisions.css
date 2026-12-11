@@ -122,10 +122,12 @@
   justify-content: flex-start;
   text-align: left;
 }
-.commands button.primary {
+.commands button.primary,
+.commands > button:is([data-kind=choice], .modeResolved) {
   justify-content: center;
   text-align: center;
 }
+.commands > button:is([data-kind=choice], .modeResolved) { text-wrap: balance; }
 .commands .passOnApproach:nth-child(odd) {
   grid-column: 1 / -1;
 }

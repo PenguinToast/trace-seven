@@ -206,6 +206,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const layout = !guide && !instruction && !ordering && (chosen || (!picker && !offer && !picks))
     ? cardMenu(v, shown, chosen) : undefined
   const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language, !!layout)
+  // Keep the whole set of answers in the same format, including a custom skip.
+  const answers = layout === 'effects' ? new Map(shown.map(a => [a, labels(a)])) : undefined
+  const plainAnswers = answers && [...answers.values()].every(({ option }) =>
+    !option || !(option.icon || option.cost || option.gain || option.detail))
   const cardHeading = layout && focus && !compactSource && !signature && !cascadeFocus
   const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
@@ -240,8 +244,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       : toggle && (draft.blocked(a) ? 'Deselect another card first' : draft.picked(a) ? 'Deselect' : undefined)
     const repeatedLabel = repeated?.label(a)
     const custom = override ? t(override) : repeatedLabel && translate(repeatedLabel)
-    const { label, spoken, option } = custom ? { label: custom, spoken: custom, option: undefined } : labels(a)
-    const caption = option ? <CardOption option={option} /> : richText(label)
+    const { label, spoken, option } = custom
+      ? { label: custom, spoken: custom, option: answers && { verb: custom, creditGain: false } }
+      : answers?.get(a) ?? labels(a)
+    const caption = option && !plainAnswers ? <CardOption option={option} /> : richText(label)
     const tool = a.accessSource && cards[a.accessSource]
     const route = accessCommand(a, reveal, label, v.actions.length === 1, language)
     if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
@@ -276,6 +282,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {...control(a)}
         {...keyboard.button(fires ? 'fire' : controls.board.runKey(a) ?? actionShortcut(a))}
         data-kind={a.kind}
+        data-gain={plainAnswers && option?.creditGain || undefined}
         data-skip={isDeclineRestMode(a.mode) || undefined}
         data-caution={!!a.playWarning || undefined}
         data-empty-purge={a.emptyPurge}

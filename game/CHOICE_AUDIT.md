@@ -12,6 +12,8 @@ The [source header](ui/cards/ChoiceSource.tsx) shows the illustration and name o
 
 Use the source visible to that player. Never infer one from a hidden target or a previously seen face. Identities, cards being accessed and cards opened for inspection keep their own illustrated displays.
 
+Plain answers are centered, even when one wraps or skips several copies. If any effect option has an icon, a separate price or a second line of detail, the whole menu uses left-aligned rows so players can compare the options. A credit symbol in the label alone doesn’t require a row.
+
 ## Where a player chooses a card · December 9, 2026
 
 The table classifies the choosing player's legal actions in [cardChoices](ui/table/board.ts). The prompt, art tiles and highlighted cards share [the action and price](ui/table/installIntent.ts) and [the same checks before committing](ui/table/useTableControls.ts). The picker keeps every alternative and uses the exact copy chosen. Reading a card never submits a move.

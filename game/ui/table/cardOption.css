@@ -23,6 +23,7 @@
 }
 .table .commands button:has(.cardOption) {
   display: flex;
+  justify-content: flex-start;
   align-items: flex-start;
   padding: 11px 13px;
   border-radius: 4px;
@@ -46,7 +47,7 @@
   font: 20px/1.15 cond;
   text-wrap: pretty;
 }
-.cardOption strong[data-gain] .rulesSymbol { color: var(--mint); }
+.commands [data-gain] .rulesSymbol { color: var(--mint); }
 .optionGain {
   display: inline-block;
   margin-inline-start: 7px;
