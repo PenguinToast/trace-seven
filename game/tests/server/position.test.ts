@@ -66,6 +66,39 @@ test('a new board fact remains checksummed across cold reads and rewind without 
   assert.throws(() => malformed.base.boards, /audience/)
 })
 
+test('a newer position can resume and rewind without exposing its extra private fields', () => {
+  const game = deal(match)
+  const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+  const opening = { rev: 0, parent: -1, side: game.actingSeat, frame: bytes }
+  const future = withSavedPosition(opening, undefined, ({ engine }) => {
+    const { root, pieces } = engine!
+    for (const owner of [root, root.corp, root.servers[0], pieces[root.corp.identity]])
+      Object.assign(owner, { futureField: { hidden: 'corp only' } })
+  })
+  const start = { ...opening, frame: future.bytes }
+  const { game: resumed, base } = restoreGame(match, [start])
+  for (const owner of [resumed, resumed.corp, resumed.servers[0], resumed.corp.identity])
+    assert.ok(!Object.hasOwn(owner, 'futureField'))
+  assert.deepEqual(resumed.frame(), game.frame())
+  const actor = resumed.actingSeat
+  resumed.apply(actor, resumed.project(actor).actions.find(a => a.kind === 'keep')!.key)
+  const next = archiveStep({ frame: resumed.frame(), menu: resumed.menu() }, { kind: 'private', actor }, 1, base, resumed)
+  const head = restoreGame({ ...match, head: 1, revision: 1 }, [start, { rev: 1, parent: 0, side: actor, frame: next.bytes }])
+  assert.deepEqual(head.game.menu(), resumed.menu())
+  assert.ok(!Object.hasOwn(head.base.state.engine!.root, 'futureField'))
+  assert.ok(Object.hasOwn(base.state.engine!.root, 'futureField'))
+  assert.deepEqual(restorePosition(base, match).menu(), game.menu())
+
+  for (const patch of [
+    { timingVersion: 999 },
+    { futureField: [{ $id: 12345 }] },
+    { priorityIntent: { window: 'movement', side: 'runner', state: 'open', choice: 'jack-out' } },
+  ]) {
+    const invalid = withSavedPosition(opening, undefined, state => Object.assign(state.engine!.root, patch))
+    assert.throws(() => restorePosition(invalid.base, match), /Invalid saved/)
+  }
+})
+
 test('resuming a pre-receipt credit preserves its original attribution until the next decision', () => {
   const game = deal(match)
   for (const kind of ['keep', 'keep', 'credit']) {
@@ -139,11 +172,14 @@ test('a restored encounter keeps its own declarations and distinguishes earlier 
   }]
   Object.assign(game, { transientCache: { menu: game.menu() } })
   const { bytes } = archiveStep({ frame: game.frame(false), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
-  const base = expandArchive(readStored(bytes), 0)
+  const { base } = withSavedPosition({ rev: 0, frame: bytes }, undefined, state => {
+    Object.assign(state.engine!.root.run!, { futureField: true })
+  })
   const image = base.state.engine!
   assert.ok(!Object.hasOwn(image.root, 'transientCache'))
   const restored = restorePosition(base, match)
   const live = restored.run!, prior = live.persistent![0]
+  assert.ok(!Object.hasOwn(live, 'futureField'))
   assert.equal(live.ice, restored.servers.find(s => s.id === 'hq')!.ice[0])
   assert.equal(prior.uid, live.ice!.uid)
   assert.notEqual(prior, live.ice)

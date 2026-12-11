@@ -21,7 +21,7 @@ import { PositionLinks } from './positionLinks.ts'
 import { prepared, responsePass, responseRequest } from './positionTiming.ts'
 import { currentAction, turnFlags } from './positionActions.ts'
 import {
-  type Codec, type Data, type Wire, expect, single, record, shape, list, string, count, integer, flags, bool, side,
+  type Codec, type Data, type Wire, expect, single, record, shape, stateRecord, list, string, count, integer, flags, bool, side,
   literal, component, byName, both, handle, orderedSet, dictionary, damage, textOr, either,
 } from './positionSchema.ts'
 
@@ -118,7 +118,7 @@ function player(links: PositionLinks, boards: Boards, seat: Side) {
       read: data => copies.read(data === 'board' ? faces.map((face: Data) => face.uid) : data),
     }
   }
-  const data = shape({
+  const data = stateRecord({
     identity: links.piece, deck: copies, hand: pile('hand'), scored: pile('scored'), discard: pile('discard'),
     other: copies, core: count, extraPoints: integer,
   })
@@ -143,7 +143,7 @@ function run(links: PositionLinks) {
     declarations: list(declarations), encounterInstruction: shape({ index: count, sub: instruction }),
     wouldEnd: shape({}, { source: piece, row: { write: links.write, read: links.read } }),
   })
-  const core = shape({
+  const core = stateRecord({
     server: string, phase: literal('initiation', 'approach-ice', 'encounter-ice', 'movement', 'approach-server',
       'success', 'breach', 'access', 'run-end'), position: integer, subs: list(links.encounter),
     successful: bool, ended: bool, accessed: count, stolen: count, extra: integer, credits: count, boosts: flags, flags,
@@ -205,7 +205,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, match?: Matc
   const { piece, site, marks } = links
   const plan = shape({ incoming: string, site, replacing: list(piece) })
   const access = shape({ id: string, index: count }, { from: string, total: count })
-  return shape({
+  return stateRecord({
     trashSerial: count, randomIndex: count, uidIndex: count, generation: count, disclosure: count,
     stackInfo: shape({ changes: count }, { revealed: string }),
     manualFunding: both(bool), manualWindows: both(bool), holds: both(bool), policies: both(policies),

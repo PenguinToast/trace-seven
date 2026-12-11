@@ -1,7 +1,5 @@
-// Closed records do two jobs. Writing projects only the named rules fields
-// (a new cache on a live object cannot leak into history). Reading checks
-// the exact record before passing it to the engine. Object keys are data
-// only in the few explicit dictionaries, such as counters and marks.
+// Both directions project only named fields. Commands and tagged variants
+// require an exact match. State records can also carry fields from a newer writer.
 export type Codec<Wire> = {
   write(value: any): Wire
   read(value: unknown): any
@@ -60,14 +58,29 @@ export function dictionary<T>(item: Codec<T>): Codec<Record<string, T>> {
   return { write: values => convert(values, 'write'), read: values => convert(values, 'read') }
 }
 
-export function shape<R extends Fields, O extends Fields = {}>(required: R, optional?: O): Codec<Row<R> & Partial<Row<O>>> {
+// PositionLinks indexes ownership before decoding. A skipped subtree must
+// never supply an anchor that a known field can refer to.
+function checkSkipped(value: unknown) {
+  if (!value || typeof value !== 'object') return
+  expect(!Object.hasOwn(value, '$id'), 'ownership link')
+  for (const child of Object.values(value)) checkSkipped(child)
+}
+
+export function stateRecord<R extends Fields, O extends Fields = {}>(required: R, optional?: O) {
+  return shape(required, optional, true)
+}
+
+export function shape<R extends Fields, O extends Fields = {}>(required: R, optional?: O, extensible = false): Codec<Row<R> & Partial<Row<O>>> {
   const fields = Object.entries({ ...required, ...optional })
   function convert(input: unknown, method: 'write' | 'read') {
     record(input)
     const row: Data = {}
     if (method === 'read') {
-      for (const key of Object.keys(input))
-        expect(Object.hasOwn(required, key) || (optional && Object.hasOwn(optional, key)), 'field ' + key)
+      for (const key of Object.keys(input)) {
+        if (Object.hasOwn(required, key) || (optional && Object.hasOwn(optional, key))) continue
+        expect(extensible && !key.startsWith('$') && key !== '__proto__' && key !== 'constructor', 'field ' + key)
+        checkSkipped(input[key])
+      }
     }
     for (const [key, codec] of fields) {
       if (input[key] === undefined) {
