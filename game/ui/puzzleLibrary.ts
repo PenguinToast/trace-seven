@@ -1,4 +1,5 @@
 import { formatMessage, type Translate } from './i18n/messages.ts'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { cards } from '../catalog.ts'
 import { guestExpired, replayExpired, type Brief } from '../protocol.ts'
 import type { WinCondition } from '../outcomes.ts'
@@ -20,7 +21,11 @@ export type Filters = {
 }
 export const allPuzzles: Filters = { side: '', level: 0, goal: '', status: '', query: '' }
 export const puzzlePageSize = 18
-export type PuzzleVisit = { filters: Filters; top: number; page?: number; daily?: number; slot?: number | 'shuffle' }
+export type PuzzleVisit = { section?: 'community' | 'mine'; loaded?: number; filters: Filters; top: number; page?: number; daily?: number; slot?: number | 'shuffle' }
+
+export function puzzleTitle(p: PuzzleListing, t: Translate) {
+  return isCommunityPuzzle(p.id) ? p.title : t(p.title)
+}
 
 export function puzzleDuration(p: PuzzleListing, t: Translate) {
   return p.turns && p.turns > 1 ? t('{n} turns', { n: p.turns }) : t('One turn')
@@ -68,17 +73,17 @@ export function puzzleProgress(games: Brief[], day: number) {
 type PuzzleLanguage = Pick<Language, 'card' | 't' | 'translate'>
 const original: PuzzleLanguage = { t: formatMessage, card: c => c, translate: english }
 
-const indexes = new WeakMap<PuzzleLanguage, Map<PuzzleListing, string>>()
+const indexes = new WeakMap<PuzzleLanguage, WeakMap<PuzzleListing, string>>()
 function searchable(p: PuzzleListing, language: PuzzleLanguage) {
   let titles = indexes.get(language)
-  if (!titles) indexes.set(language, titles = new Map())
+  if (!titles) indexes.set(language, titles = new WeakMap())
   if (!titles.has(p)) {
     const names = p.cards.flatMap(id => {
       const local = language.card(cards[id])
       return [cards[id].title, local.title, local.alias]
     })
     const goal = puzzleGoalMessage(p)
-    titles.set(p, normalize([p.title, english(goal), language.t(p.title), language.translate(goal), ...names].join(' ')))
+    titles.set(p, normalize([p.title, english(goal), puzzleTitle(p, language.t), 'author' in p ? p.author : '', language.translate(goal), ...names].join(' ')))
   }
   return titles.get(p)!
 }

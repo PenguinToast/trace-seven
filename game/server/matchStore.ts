@@ -30,6 +30,7 @@ import { historyPoint, matchHistory } from './history.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { matchQueries } from './matchQueries.ts'
 import type { Puzzle } from '../puzzles/types.ts'
+import { readEdition, recordEdition, type Edition } from './puzzleDrafts.ts'
 import { getPuzzle } from './puzzleCatalog.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
@@ -63,7 +64,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // Two tabs on different replicas may open the same position concurrently.
   // Keep the lookup and creation serialized until the transaction commits.
   async function puzzleAttempt(owner: string, puzzle: string) {
-    await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':puzzle:' || $1), hashtext($2))", [owner, puzzle])
+    if (writing) await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':puzzle:' || $1), hashtext($2))", [owner, puzzle])
     const { rows } = await db.query<{ data: string }>(
       "SELECT data FROM matches WHERE (c=$1 OR r=$1) AND data::json->>'puzzle'=$2",
       [owner, puzzle],
@@ -691,6 +692,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   }
   return {
     get, save, saveRoom, deleteRoom, archive, latestHeist, listRooms, spectatorRoom,
+    readEdition: (owner: string, id: string, key: unknown) => readEdition(db, owner, id, key, true),
+    recordEdition: (match: string, edition: Edition) => recordEdition(db, match, edition),
     getPuzzle: (id: string) => getPuzzle(db, id), puzzleAttempt,
     head, read, write, create, move, release,
     matchLog, logPage, history, replay, playback, requestRewind, answerRewind, botErrors,

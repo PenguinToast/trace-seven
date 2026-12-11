@@ -151,7 +151,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         {...control(dest ? undefined : direct)}
         data-shortcut={!dest && !inZone ? controls.runKey(direct) : undefined}
         {...here((!zone || fromPile) && guide?.card === f.uid)}
-        aria-haspopup={intent?.dialog ? 'dialog' : undefined}
+        aria-haspopup={controls.editor || intent?.dialog ? 'dialog' : undefined}
         aria-label={copy ? label + ' · ' + copy : label}
         aria-description={[hostCaption, choiceNote, limitNote && t(limitNote), ...stats.map(s => s.description),
           kept && t('Stays on redraw'), intent && t('Shift-click to inspect')].filter(Boolean).join('. ') || undefined}
@@ -170,6 +170,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         }
         onClick={(e) => {
           e.stopPropagation()
+          // Edits open an inspector. They never spend resources, even on a
+          // second tap immediately after closing another card's inspector.
+          if (controls.editor) return select(f)
           if (pay) {
             if (e.shiftKey || e.ctrlKey) showOptions()
             else pay.add()

@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { Client } from 'pg'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleListing } from '../puzzles/listing.ts'
 import type { PublishedPuzzle, Puzzle } from '../puzzles/types.ts'
 
@@ -24,6 +25,7 @@ export async function getPuzzle(db: Client, id: string): Promise<PublishedPuzzle
 export async function importPuzzle(db: Client, input: unknown, ignored?: Set<string>) {
   const { checkPuzzle } = await import('./puzzleValidation.ts')
   const p = checkPuzzle(input, ignored)
+  if (isCommunityPuzzle(p.id)) throw Error('IDs of the form user-<UUID> are reserved for community puzzles.')
   const { rowCount } = await db.query(`
     INSERT INTO puzzle_catalog (id, definition) VALUES ($1, $2)
     ON CONFLICT (id) DO NOTHING`, [p.id, JSON.stringify(p)])

@@ -1,0 +1,313 @@
+.pbNarrow { display: none; }
+.pbApp.screen { --bar-height: 68px; --nav: calc(var(--bar-height) + var(--safe-top)) !important; }
+.pbNav {
+  height: var(--nav);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #081621ef;
+  border-bottom: 1px solid var(--line);
+  padding: var(--safe-top) 2vw 0;
+  gap: 8px;
+}
+.pbNav button,
+.pbDesk button,
+.pbFinish button,
+.pbSolution button,
+.pbDone button,
+.pbError button {
+  font:
+    17px cond,
+    sans-serif;
+  letter-spacing: 0.01em;
+  text-transform: none;
+  padding: 9px 13px;
+  border: 1px solid #3b586b;
+  border-radius: 6px;
+  min-height: 40px;
+  color: #e6f4fb;
+  background: #152838;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+}
+.pbApp .pbPrimary,
+.pbApp .pbPrimary:hover:enabled {
+  color: #05221f;
+  background: var(--mint);
+  border-color: var(--mint);
+}
+.pbApp .pbPrimary:hover:enabled { background: #a7ffec; }
+.pbApp .pbActive { color: #ffbcad; border-color: #d97d6e; background: #3e252a; }
+.pbApp .pbVerified, .pbOk, .pbApp .pbOk { color: var(--mint); }
+.pbNav .pbTitle {
+  min-width: 0;
+  padding: 0 6px 0 0;
+  background: none;
+  border-color: transparent;
+  text-align: left;
+  gap: 13px;
+}
+.pbTitle > svg { width: 17px; flex: none; }
+.pbTitle span { display: grid; min-width: 0; }
+.pbTitle small,
+.pbCap {
+  color: var(--mint);
+  font: 13px cond;
+  letter-spacing: 1.55px;
+  text-transform: uppercase;
+}
+.pbTitle strong {
+  font: 23px/1.1 cond;
+  max-width: 36vw;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.pbNavActions, .pbInsert, .pbFlow { display: flex; align-items: center; gap: 8px; }
+.pbNavActions { flex: none; margin-left: auto; }
+.pbNavActions svg, .pbDesk svg, .pbFlow svg { width: 17px; height: 17px; }
+.pbNavActions .pbPrimary, .pbNavActions .pbActive { gap: 0.23em; }
+.pbDot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: currentColor;
+  margin: 0 4px 0 1px;
+}
+.pbApp.edit .arena .site:not(.addSite):hover, .pbApp.edit .arena .rig:hover { border-color: var(--line); }
+.pbApp.edit .sites .pbNewServer {
+  flex: none;
+  white-space: normal;
+  line-height: 1.15;
+  justify-content: center;
+  align-items: center;
+}
+.pbApp.edit .table.runner .pbNewServer { order: -1; }
+.pbApp.edit .table.runner .sites:has(.pbNewServer)::before {
+  order: 1;
+  margin-right: 0;
+  margin-left: calc(-1 * var(--site-gap));
+}
+.pbApp.edit .site { cursor: pointer; }
+.pbApp.edit .pbIce {
+  font: 14px cond;
+  letter-spacing: 1px;
+  color: var(--ember);
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  text-transform: uppercase;
+}
+.pbApp.edit .rig > button { font: 15px cond; letter-spacing: 1px; padding: 4px; text-transform: uppercase; }
+.pbApp.edit .face:hover,
+.pbApp.edit .sitename:hover,
+.pbApp.edit .pbIce:hover {
+  outline: 2px solid var(--mint);
+  outline-offset: 1px;
+}
+.pbApp.edit .peek { display: none; }
+.pbApp .pbDesk { container-type: inline-size; overflow: auto; align-self: stretch; }
+.pbBlock,
+.pbFinish {
+  background: linear-gradient(130deg, #142c3cef, #081a28ed);
+  border: 1px solid #375062;
+  border-top: 2px solid var(--mint);
+  clip-path: var(--clip);
+  flex: none;
+}
+.pbDesk button.pbGoal {
+  display: grid;
+  gap: 8px;
+  align-content: center;
+  justify-content: stretch;
+  white-space: normal;
+  text-align: left;
+  padding: 19px;
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: linear-gradient(110deg, #133c42, #142838);
+  opacity: 1;
+  color: #f5fbff;
+}
+.pbGoal strong { font: 24px/1.16 cond; overflow-wrap: anywhere; }
+.pbGoal small,
+.pbPreview small,
+.pbRows small {
+  letter-spacing: 0;
+  text-transform: none;
+  font: 14px bar;
+  color: var(--dim);
+}
+.pbCap { display: flex; align-items: center; gap: 6px; }
+.pbCap svg:last-child:not(:first-child) { margin-left: auto; }
+.pbPreview, .pbBuild { padding: 18px; display: grid; gap: 12px; }
+.pbPreview p,
+.pbBuild p,
+.pbSolution p {
+  font: 15px/1.4 bar;
+  color: var(--dim);
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.pbInsert { gap: 6px; }
+.pbInsert button { flex: 1; padding: 8px 4px; }
+.pbInsert button:first-child { color: var(--mint); border-color: #549788; background: #153936; }
+.pbRows { display: grid; }
+.pbDesk .pbListBtn {
+  min-height: 51px;
+  justify-content: flex-start;
+  background: none;
+  padding: 10px 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+}
+.pbRows svg:first-child { color: var(--mint); }
+.pbRows svg:last-child, .pbRows small { margin-left: auto; }
+.pbRows small + svg { margin-left: 0; }
+.pbFinish { padding: 14px; display: grid; gap: 10px; }
+.pbFlow { flex-wrap: wrap; }
+.pbDialogHeading { margin: 0 0 15px; }
+.pbApp dialog:has(.pbDialogHeading) { width: 600px; }
+.pbApp dialog.wide:has(.pbDialogHeading) { width: 840px; }
+.pbDone {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.pbDone button { min-width: 88px; }
+.pbSolution { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.pbLineTitle { display: flex; align-items: center; gap: 8px; font-size: 21px; }
+.pbSolution ol { list-style: none; padding: 2px; margin: 0; max-height: 42dvh; overflow: auto; }
+.pbSolution li button {
+  text-align: left;
+  width: 100%;
+  justify-content: start;
+  white-space: normal;
+  font: 16px bar;
+  overflow-wrap: anywhere;
+  gap: 12px;
+}
+.pbSolution li b { font: 16px cond; min-width: 25px; }
+.pbSolution li + li { margin-top: 5px; }
+.pbSolution button[aria-current] { border-color: var(--mint); background: #143c3c; }
+.pbSolution li svg { margin-left: auto; width: 15px; }
+.pbWarn, .pbApp .pbWarn { color: #ffbcad; }
+.pbError {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font: 15px bar;
+  position: fixed;
+  top: var(--nav);
+  z-index: 60;
+  padding: 8px 10px 8px 14px;
+  right: max(12px, var(--safe-right));
+  max-width: min(420px, 90%);
+  border: 1px solid #ffa46e;
+  background: #3d2426;
+  color: #ffddca;
+  box-shadow: 0 5px 16px #0006;
+}
+.pbError button { flex: none; background: none; border: none; padding: 4px; }
+
+@media (max-width: 1080px),
+  (max-height: 650px),
+  (orientation: portrait),
+  (horizontal-viewport-segments: 2),
+  (vertical-viewport-segments: 2) {
+  .pbApp.screen { --bar-height: 48px; }
+  .pbNav { padding-inline: 6px; }
+  .pbTitle strong { font-size: 18px; }
+  .pbTitle small { font-size: 11px; }
+  .pbDesk .pbBuild :is(p, h3), .pbDesk .pbRows svg:last-child, .pbDesk .pbRows small { display: none; }
+  .pbDesk .pbRows button:has(.pbWarn) span { display: none; }
+  .pbDesk .pbRows button:has(.pbWarn) svg { color: #ffbcad; }
+  .pbDesk .pbRows small.pbWarn { display: block; font: 15px cond; margin: 0; }
+  .pbBuild, .pbPreview { padding: 6px; gap: 4px; }
+  .pbInsert button,
+  .pbDesk .pbListBtn {
+    min-height: 35px;
+    font-size: 16px;
+    justify-content: center;
+    padding: 6px;
+  }
+  .pbRows { grid-template-columns: 1fr 1fr; }
+  .pbDesk button.pbGoal { padding: 8px 11px; gap: 3px; }
+  .pbGoal strong { font-size: 19px; }
+  .pbGoal small { font-size: 13px; }
+  .pbFinish { padding: 8px; }
+  .pbNav button { min-height: 36px; font-size: 16px; padding: 6px 9px; }
+}
+
+@media (max-width: 675px), (horizontal-viewport-segments: 2) {
+  .pbNav .pbWide, .pbTitle small { display: none; }
+  .pbNav .pbNarrow { display: inline; white-space: normal; }
+  .pbNavActions { gap: 4px; }
+  .pbNav button { min-width: 39px; min-height: 40px; }
+  .pbTitle strong { font-size: 17px; }
+  .pbNav .pbTitle { gap: 4px; }
+  .pbGoal .pbCap { font-size: 12px; }
+}
+
+@media (max-width: 450px) {
+  .pbDesk button.pbGoal { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .pbGoal .pbCap { grid-row: 1; grid-column: 1; }
+  .pbGoal small { grid-row: 1; grid-column: 2; }
+  .pbGoal strong { grid-column: 1/-1; }
+  .pbCap svg:last-child:not(:first-child) { margin-left: 3px; }
+}
+
+@media (max-height: 500px) {
+  .pbApp.screen { --bar-height: 42px; }
+  .pbNav button { min-height: 35px; }
+  .pbDesk .pbGoal strong { font-size: 17px; }
+  .pbTitle small { display: none; }
+}
+
+@media (horizontal-viewport-segments: 2) {
+  .pbTitle { max-width: calc(var(--left-pane-end) - var(--safe-left) - 15px); }
+}
+
+@media (pointer: coarse) {
+  .pbNavActions button,
+  .pbInsert button,
+  .pbDesk .pbListBtn,
+  .pbFlow button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (pointer: coarse) and (max-height: 500px) {
+  .pbApp.screen { --bar-height: 46px; }
+}
+
+.pbApp .pbNav { padding-left: max(6px, var(--safe-left)); padding-right: max(6px, var(--safe-right)); }
+.pbApp .pbDesk button,
+.pbApp .pbFlow button {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+.pbDesk .pbPublish { width: 100%; border-radius: 0; }
+.pbLoading { text-align: center; padding: 2rem; }
+.pbSolution li span { min-width: 0; }
+.pbApp .pbNavActions svg { flex: none; }
+.pbApp .pbTitle { justify-content: flex-start; min-width: 32px; }
+
+@media (max-width: 450px) {
+  .pbApp .pbTitle { min-width: 0; }
+  .pbApp .pbNav { gap: 4px; }
+  .pbApp .pbNavActions button { padding-inline: 6px; }
+  .pbApp .pbNavActions .pbPrimary { max-width: 106px; line-height: 1; }
+}

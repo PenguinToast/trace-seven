@@ -3,6 +3,15 @@ import { serverZones } from '../engine/state.ts'
 import type { Side, View } from '../types.ts'
 
 export const puzzleStartTurn = 5
+export const puzzleServerLimit = 24
+export const puzzleInstallLimit = 30
+export const puzzlePileLimit = 100
+
+// Keep the editor's picker and the scenario validator on the same rules.
+export const rigTypes = ['program', 'hardware', 'resource']
+const remoteRoot = ['upgrade', 'asset', 'agenda']
+const centralRoot = ['upgrade']
+export const rootTypes = (site: string) => site.startsWith('remote') ? remoteRoot : centralRoot
 
 // The intervening opponent turn belongs to the solver turn just completed.
 // Game.turn advances with the Corp, even when the solver is the Runner.

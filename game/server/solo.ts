@@ -9,6 +9,7 @@ import { drawOpponent } from '../heist/corp.ts'
 import { heistDeal } from '../heist/setup.ts'
 import { bots, canPair, library } from '../lists.ts'
 import { adaptiveLevel, campaignId, difficulty, levels, rival, sides } from '../protocol.ts'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { chapterCount, getChapter } from '../story/index.ts'
 import { course, lessonFor } from '../story/course.ts'
@@ -32,21 +33,25 @@ function seatsFor(side: Side, player: Seat, bot: Seat) {
 }
 
 // Puzzle decks describe a position and need not be legal constructed lists.
-// Only server-owned cards and settings may enter this branch.
-async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: unknown) {
-  const puzzle = identifier(id) && await store.getPuzzle(id)
-  check(puzzle, 'Unknown puzzle')
-  const existing = await store.puzzleAttempt(player.owner, puzzle.id)
+// Only checked publications may enter this branch. Existing seats retain
+// their snapshot even after the author revokes the grant for new attempts.
+async function startPuzzle(store: MatchStore, quota: Limits, player: Seat, id: unknown, key: unknown) {
+  check(identifier(id), 'Unknown puzzle')
+  const existing = await store.puzzleAttempt(player.owner, id)
   if (existing) return { value: existing }
+  const edition = isCommunityPuzzle(id) ? await store.readEdition(player.owner, id, key) : undefined
+  const puzzle = edition?.definition ?? await store.getPuzzle(id)
+  check(puzzle, 'Unknown puzzle')
   await quota.start(player.owner)
   const decks = puzzleDecks(puzzle)
   player.deck = decks[puzzle.side]
   const bot = { owner: 'AI', ready: true, name: difficulty[2], deck: decks[rival(puzzle.side)] }
   const tieBreak = puzzle.alternatives?.length ? randomInt(1 + puzzle.alternatives.length) : 0
   const match = await store.create(seatsFor(puzzle.side, player, bot), puzzle.title, {
-    puzzle: puzzle.id, seed: puzzleSeed(puzzle), level: 2,
+    puzzle: id, seed: puzzleSeed(puzzle), level: 2,
     puzzlePlan: puzzlePlan(puzzle, tieBreak),
-  }, puzzle)
+  }, { ...puzzle, id })
+  if (edition) await store.recordEdition(match.id, edition)
   return { match, value: match.id }
 }
 
@@ -155,7 +160,7 @@ async function startHeist(store: MatchStore, quota: Limits, player: Seat, p: unk
 export async function startSolo(store: MatchStore, quota: Limits, player: Seat, p: Fields) {
   player.cardBack = selectCardBack(p.cardBack)
   if (p.heist !== undefined) return startHeist(store, quota, player, p.heist)
-  if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle)
+  if (p.puzzle !== undefined) return startPuzzle(store, quota, player, p.puzzle, p.puzzleKey)
 
   const { level, chapter } = p
   check(typeof level === 'number' && Number.isInteger(level) && level >= 0 && level <= adaptiveLevel)

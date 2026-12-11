@@ -18,7 +18,7 @@ import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
 import { usePuzzleCatalog } from './ui/puzzleCatalog.ts'
-import { PuzzleLibrary } from './ui/puzzles.tsx'
+import { PuzzlePages } from './ui/puzzleBuilder/Pages.tsx'
 import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
 import { Home } from './ui/Home.tsx'
 import type { HomeMode } from './ui/homeActivity.ts'
@@ -62,7 +62,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       ? conn.observed : undefined
   const audio = useAudioSettings(route.page, snap)
   const puzzleId = snap?.brief.puzzle
-  const needCatalog = route.page === 'puzzles' || (!!puzzleId && !snap?.spectator)
+  const needCatalog = (route.page === 'puzzles' && !route.puzzlePage) || (!!puzzleId && !snap?.spectator)
   const catalog = usePuzzleCatalog(conn.online && needCatalog, puzzleId)
   // Keep the chosen spotlight across Back and Forward. A new session
   // still opens on the player's favorite or most recent activity.
@@ -122,6 +122,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
     )
   }
 
+  if (route.page === 'puzzles') return <PuzzlePages frame={frame} page={route.puzzlePage} official={catalog.puzzles} />
   const { custom, put, save, update } = profile
   const { voiceLevel } = audio
   const { page, room } = route
@@ -137,7 +138,6 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
       {page === 'practice' && <Practice workshop={() => go('deck')} all={all} initial={deck} solo={solo} online={conn.online} />}
       {page === 'safehouse' && <HeistHome match={heist} frame={frame} />}
       {page === 'heist' && <HeistScreen key={heist?.id ?? profile.heist.attempts} match={heist} frame={frame} />}
-      {page === 'puzzles' && <PuzzleLibrary puzzles={catalog.puzzles!} visit={route.puzzles} games={conn.lobby.games} play={nav.playPuzzle} offline={!conn.online || !conn.lobbyReady} />}
       {page === 'lobby' && <Lobby {...{ conn, all, nav, backs }} target={room} autoShareReplay={profile.autoShareReplay} />}
       {page === 'deck' && (
         <Editor

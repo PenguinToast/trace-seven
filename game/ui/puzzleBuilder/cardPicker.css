@@ -1,0 +1,101 @@
+dialog:has(.cardPicker) :is(.pbDialogHeading,.pbDone) { display:none }
+.cardPicker {
+  --ink:var(--ps-ink,var(--ze-ink,var(--mint)));
+  --edge:var(--line,#87c1d438);
+  display:grid;
+  grid-template-rows:auto auto minmax(0,1fr);
+  gap:10px;
+  min-width:0;
+  height:min(660px,calc(min(var(--dialog-height,94dvh),94dvh) - clamp(36px,6vw,84px) - 4px));
+}
+.cardPicker .cp-bar {
+  display:flex;
+  align-items:center;
+  gap:12px;
+  padding-right:40px;
+}
+.cardPicker .cp-bar h2 { margin:0; font:26px/1.1 cond,sans-serif }
+.cardPicker button {
+  color:inherit;
+  font:16px/1.1 bar,sans-serif;
+  border:1px solid var(--edge);
+  background:#0e222f;
+  border-radius:5px;
+}
+.cardPicker .cp-bar button, :is(.cardPicker,.zoneEditor) .cp-search button {
+  width:44px;
+  height:44px;
+  padding:0;
+  color:var(--ink);
+  flex:none;
+}
+:is(.cardPicker,.zoneEditor) .cp-search { position:relative }
+:is(.cardPicker,.zoneEditor) .cp-search > svg {
+  position:absolute; top:50%; transform:translateY(-50%);
+  left:13px; width:19px;
+  pointer-events:none; color:var(--dim);
+}
+:is(.cardPicker,.zoneEditor) .cp-search input { width:100%; min-height:44px; padding:8px 44px 8px 40px; font-size:16px }
+:is(.cardPicker,.zoneEditor) .cp-search input::-webkit-search-cancel-button { display:none }
+:is(.cardPicker,.zoneEditor) .cp-search input::placeholder { color:var(--dim) }
+:is(.cardPicker,.zoneEditor) .cp-search button {
+  position:absolute; right:0; top:0; background:none; border:none;
+}
+.cardPicker .cp-results { overflow:auto; overscroll-behavior:contain; padding:5px; margin:-5px; scroll-padding:6px; min-height:0 }
+.cardPicker .cp-any { width:100%; display:flex; text-align:left; min-height:44px; padding:8px 12px }
+.cardPicker .cp-any span { flex:1 }
+.cardPicker .cp-sectionLabel { display:flex; align-items:center; gap:9px; color:var(--dim); font:15px cond,sans-serif; text-transform:uppercase; letter-spacing:.06em; margin:4px 0 8px }
+.cardPicker .cp-sectionLabel span { color:var(--ink) }
+.cardPicker .cp-sectionLabel::after { content:''; flex:1; height:1px; background:var(--edge) }
+.cardPicker :is(.cp-any,.cp-section) ~ .cp-section { margin-top:14px }
+:is(.cardPicker,.zoneEditor) .cp-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(105px,45%),1fr)); gap:8px }
+:is(.cardPicker,.zoneEditor) .cp-tile {
+  position:relative; min-width:0;
+  display:flex; flex-direction:column; align-items:center; justify-content:start;
+  padding:5px; gap:6px;
+  border-radius:6px;
+  font:17px/1.13 cond,sans-serif;
+  text-align:center;
+}
+:is(.cardPicker,.zoneEditor) .cp-tile img { width:100%; aspect-ratio:5/7; display:block; object-fit:contain; border-radius:4px }
+:is(.cardPicker,.zoneEditor) .cp-tile span { flex:1; display:grid; place-items:center; padding:0 2px 3px; white-space:normal; overflow-wrap:anywhere; text-wrap:balance }
+.cardPicker button[aria-pressed=true], .cardPicker button:hover:not(:disabled) {
+  color:var(--ink); border-color:var(--ink); background:color-mix(in srgb,var(--ink) 9%,#0e222f);
+}
+:is(.cardPicker,.zoneEditor) .cp-tile i {
+  position:absolute; top:2px; right:2px;
+  border-radius:4px; background:var(--ink,var(--ze-ink)); color:#062631;
+  padding:1px;
+}
+:is(.cardPicker,.zoneEditor) .cp-tile i svg { width:19px; height:19px; stroke-width:2.6px }
+.cardPicker .cp-empty { color:var(--dim); display:grid; justify-items:center; gap:10px; padding:24px 6px; font-size:19px }
+.cardPicker .cp-live { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; white-space:nowrap }
+@media (max-height:500px){
+  .cardPicker { gap:8px; height:calc(min(var(--dialog-height,94dvh),94dvh) - 34px) }
+  .cardPicker .cp-bar h2 { font-size:21px }
+  :is(.cardPicker,.zoneEditor) .cp-grid { grid-template-columns:repeat(auto-fill,minmax(min(195px,100%),1fr)) }
+  :is(.cardPicker,.zoneEditor) .cp-tile { flex-direction:row; text-align:left; gap:10px }
+  :is(.cardPicker,.zoneEditor) .cp-tile img { width:40px }
+  :is(.cardPicker,.zoneEditor) .cp-tile span { justify-content:start }
+  :is(.cardPicker,.zoneEditor) .cp-tile i { position:static }
+  .cardPicker .cp-sectionLabel { margin-bottom:5px }
+  .cardPicker .cp-any ~ .cp-section { margin-top:8px }
+}
+@media (max-height:500px) and (min-width:520px) {
+  .cardPicker { grid-template: auto minmax(0,1fr) / auto minmax(0,1fr) }
+  .cardPicker .cp-bar { padding-right:0; gap:8px }
+  .cardPicker .cp-search { margin-right:40px }
+  .cardPicker .cp-results { grid-column:1/-1 }
+}
+
+.cardPicker .cp-tile:only-child {
+  grid-column:1/-1;
+  flex-direction:row;
+  text-align:left;
+  gap:12px;
+  padding-right:12px;
+  font-size:19px;
+}
+.cardPicker .cp-tile:only-child img { width:clamp(38px, 8dvh, 60px) }
+.cardPicker .cp-tile:only-child span { justify-content:start }
+.cardPicker .cp-tile:only-child i { position:static }

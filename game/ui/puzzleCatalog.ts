@@ -1,3 +1,5 @@
+import { isCommunityPuzzle } from '../puzzles/author.ts'
+import { sharedPuzzle } from './puzzleBuilder/client.ts'
 import { useEffect, useState } from 'react'
 import type { PuzzleListing } from '../puzzles/listing.ts'
 import { rpc } from './client.ts'
@@ -24,12 +26,18 @@ export function usePuzzleCatalog(enabled: boolean, id?: string) {
       return
     }
     let active = true
-    fetchCatalog().then(data => {
+    // Never mix link-only positions or player publications into the public
+    // singleton and daily rotation. A match grants its owner access on reload.
+    const load = id && isCommunityPuzzle(id) ? sharedPuzzle(id).then(p => [p]) : fetchCatalog()
+    load.then(data => {
       if (!active) return
       if (has(data)) set(data)
       else fail(true)
     }, () => { if (active) fail(true) })
     return () => { active = false }
   }, [enabled, id, attempt])
-  return { puzzles, failed, retry: () => retry(n => n + 1) }
+  const scoped = id && isCommunityPuzzle(id)
+    ? puzzles?.[0]?.id === id ? puzzles : undefined
+    : entries
+  return { puzzles: scoped, failed, retry: () => retry(n => n + 1) }
 }

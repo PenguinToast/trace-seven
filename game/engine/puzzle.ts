@@ -1,5 +1,6 @@
 import * as L from './logMessages.ts'
 import { installsFaceup } from './pieces.ts'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleStartTurn, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
 import type { Game, Piece } from './api.ts'
@@ -62,7 +63,10 @@ export function placePuzzle(g: Game, p: Puzzle) {
       for (const slot of server[zone] ?? []) site[zone].push(install('corp', slot, site.id))
   }
   if (pool.corp.length || pool.runner.length) throw Error('Unexpected cards in puzzle inventory')
-  g.log(L.event(L.msg('Puzzle'), L.msg(p.title)))
+  // Treat player titles as text, even when they resemble a translation key.
+  const title = isCommunityPuzzle(p.id) || p.title.startsWith('@') || p.title.includes('{')
+    ? L.msg('{0}', p.title) : L.msg(p.title)
+  g.log(L.event(L.msg('Puzzle'), title))
   return remote
 }
 

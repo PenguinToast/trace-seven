@@ -1,7 +1,8 @@
 import type { Client } from 'pg'
 import { ended } from '../heist/model.ts'
 import { playbackTape } from '../engine/playback.ts'
-import { playbackVersion, matchQueryLimit, movePrefix, replayExpired, rival, type BoardPlan } from '../protocol.ts'
+import { playbackVersion, matchQueryLimit, replayExpired, rival } from '../protocol.ts'
+import { parseMove } from './boardMove.ts'
 import { chapterCount } from '../story/index.ts'
 import { playSpeed, type PlaySpeed } from '../playSpeed.ts'
 import type { Side } from '../types.ts'
@@ -18,7 +19,10 @@ import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
 import { listPuzzles } from './puzzleCatalog.ts'
-import { publishedSolution } from './puzzleSolution.ts'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
+import { puzzleAuthorPlay } from './puzzleAuthorPlay.ts'
+import { communityListing, deleteDraft, getDraft, listCommunity, listDrafts, matchEdition, publishDraft, readEdition, saveDraft } from './puzzleDrafts.ts'
+import { publishedSolution, puzzleSolution } from './puzzleSolution.ts'
 import { adminDirectory, closeReport } from './adminDirectory.ts'
 import { adminSnapshot } from './adminPlayback.ts'
 import { check, roomUnavailable, identifier, isRecord, plain, type Fields } from './validation.ts'
@@ -35,6 +39,9 @@ const adminOperations = {
 const operations = {
   ...adminOperations, ...archiveOperations,
   playSpeed: read, puzzles: { ...read, cost: 5 },
+  puzzleAuthorPlay: read, puzzleDrafts: { ...read, cost: 5 }, puzzleDraft: read,
+  savePuzzleDraft: { ...write, cost: 3 }, publishPuzzle: { ...write, cost: 20 }, deletePuzzleDraft: write,
+  communityPuzzles: { ...read, cost: 5 }, communityPuzzle: { ...read, cost: 3 },
   reportBug: { ...write, cost: 10 },
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
   solo: { ...write, cost: 20 }, abandonHeist: write,
@@ -64,102 +71,22 @@ export type FrameRoute = ReturnType<typeof routeFrame>
 // solo game, even if an older guest credential once held a multiplayer seat.
 const guestOperations = new Set<LiveOperation>([
   'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'move', 'rewind', 'rematch',
-  'replayLink', 'setReplayLink', 'puzzles', 'puzzleSolution',
+  'replayLink', 'setReplayLink', 'puzzles', 'puzzleSolution', 'communityPuzzles', 'communityPuzzle',
 ])
 
-export function commandPolicy(value: unknown, guest: boolean) {
+export function commandPolicy(value: unknown, guest: boolean, frame?: Fields) {
   check(typeof value === 'string' && Object.hasOwn(operations, value), 'Unknown request')
   const op = value as Operation
   if (isArchiveOperation(op)) return archivePolicy(op, guest)
   check(!guest || guestOperations.has(op), 'Sign in to use this feature.')
-  return { op, ...operations[op], admin: Object.hasOwn(adminOperations, op) }
-}
-
-// Prefixes prevent an older peer ignoring a selection and executing an
-// ordinary move. Only the engine can check the plan against the live board.
-function parseMove(side: Side, p: Fields) {
-  check(plain(p.key, 128))
-  check(p.trashIce === undefined, 'Refresh the game to use the updated install controls.')
-  const { trashInstalled, breakPlan, discards } = p
-  const plan: BoardPlan = {}
-  if (trashInstalled !== undefined) {
-    check(
-      side === 'corp' && p.key !== 'undo' && p.key !== 'free-play' &&
-        Array.isArray(trashInstalled) && trashInstalled.every(uid => typeof uid === 'string'),
-      'Invalid selection of installed cards',
-    )
-    plan.trashInstalled = trashInstalled
+  // Recording replays the submitted prefix from the opening each time.
+  // Keep fast edits cheap while charging longer lines for that extra work.
+  let cost = operations[op].cost
+  if (op === 'puzzleAuthorPlay' && frame?.mode === 'record') {
+    const moves = frame.moves ?? (isRecord(frame.puzzle) && frame.puzzle.moves)
+    cost += 1 + (Array.isArray(moves) ? Math.min(20, Math.floor(moves.length / 20)) : 0)
   }
-  const wireKey = p.key
-  const prefix = Object.values(movePrefix).find(token => wireKey.startsWith(token)) ?? ''
-  const key = wireKey.slice(prefix.length)
-  const selective = prefix === movePrefix.break
-  const discard = prefix === movePrefix.discard
-  const canTarget = /^\d+\.\d+$/.test(key) || /^next\/\d+\.[\w-]{43}$/.test(key)
-  if (prefix === movePrefix.fund || p.fundingPlan !== undefined) {
-    const split = p.fundingPlan
-    check(prefix === movePrefix.fund && /^\d+\.\d+$/.test(key) && trashInstalled === undefined &&
-      Array.isArray(split) && split.length && split.length <= 512 &&
-      split.every(a => isRecord(a) && identifier(a.source) && Number.isSafeInteger(a.amount)), 'Invalid request')
-    plan.fundingPlan = split
-  }
-  if (prefix === movePrefix.keepTurn || p.keepTurnPass !== undefined) {
-    check(prefix === movePrefix.keepTurn && p.keepTurnPass === true && /^\d+\.\d+$/.test(key) &&
-      trashInstalled === undefined, 'Invalid turn pass')
-    plan.keepTurnPass = true
-  }
-  if (prefix === movePrefix.approach || p.passOnApproach !== undefined) {
-    check(prefix === movePrefix.approach && p.passOnApproach === true && /^\d+\.\d+$/.test(key) &&
-      trashInstalled === undefined, 'Invalid approach and pass')
-    plan.passOnApproach = true
-  }
-  if (prefix === movePrefix.run || p.runServer !== undefined) {
-    check(prefix === movePrefix.run && side === 'runner' && canTarget && identifier(p.runServer),
-      'Invalid run target')
-    plan.runServer = p.runServer
-  }
-  if (prefix === movePrefix.host || p.iceHost !== undefined || p.rigHost !== undefined) {
-    const field = p.iceHost !== undefined ? 'iceHost' : 'rigHost'
-    const host = p[field]
-    check(prefix === movePrefix.host && side === 'runner' && canTarget && identifier(host) &&
-      (p.iceHost === undefined || p.rigHost === undefined), 'Invalid install host')
-    plan[field] = host
-  }
-  for (const [field, token] of [['pickKeys', movePrefix.pick], ['orderKeys', movePrefix.order]] as const) {
-    const keys = p[field]
-    if (prefix !== token && keys === undefined) continue
-    check(prefix === token && trashInstalled === undefined && Array.isArray(keys) &&
-      keys.length && key === keys[0] && keys.every(k => typeof k === 'string' && /^\d+\.\d+$/.test(k)),
-      'Invalid card selection')
-    plan[field] = keys
-  }
-  if (discard || discards !== undefined) {
-    check(
-      discard && canTarget && trashInstalled === undefined &&
-        Array.isArray(discards) && discards.every(identifier),
-      'Invalid discard selection',
-    )
-    plan.discards = discards
-  }
-  if (selective || breakPlan !== undefined) {
-    check(
-      selective && side === 'runner' && key !== 'undo' && key !== 'free-play' &&
-        isRecord(breakPlan) && identifier(breakPlan.ice) &&
-        Array.isArray(breakPlan.subs) && breakPlan.subs.every(Number.isSafeInteger),
-      'Invalid selection of subroutines',
-    )
-    plan.breakPlan = { ice: breakPlan.ice, subs: breakPlan.subs }
-  }
-  if (prefix === movePrefix.gripBreak || p.gripBreak !== undefined) {
-    const pick = p.gripBreak
-    const pump = /^\d+\.\d+$/.test(key) || /^respond\/\d+\.[\w-]{43}$/.test(key)
-    check(prefix === movePrefix.gripBreak && side === 'runner' && pump &&
-      isRecord(pick) && (pick.ice === undefined || identifier(pick.ice)) &&
-      Array.isArray(pick.subs) && pick.subs.every(Number.isSafeInteger) &&
-      Array.isArray(pick.cards) && pick.cards.every(identifier), 'Invalid card selection')
-    plan.gripBreak = { ice: pick.ice, subs: pick.subs, cards: pick.cards }
-  }
-  return { key, plan }
+  return { op, ...operations[op], cost, admin: Object.hasOwn(adminOperations, op) }
 }
 
 function checkBoard(m: Match, p: Fields) {
@@ -280,6 +207,29 @@ export async function handleCommand(
   switch (op) {
     case 'puzzles':
       return { value: await listPuzzles(context.db) }
+    case 'puzzleAuthorPlay':
+      return { value: puzzleAuthorPlay(p) }
+    case 'puzzleDrafts':
+      return { value: await listDrafts(context.db, owner) }
+    case 'puzzleDraft':
+      return { value: await getDraft(context.db, owner, p.draft) }
+    case 'savePuzzleDraft':
+      return { value: await saveDraft(context.db, owner, p) }
+    case 'deletePuzzleDraft':
+      await deleteDraft(context.db, owner, p)
+      return {}
+    case 'publishPuzzle':
+      return { value: await publishDraft(context.db, owner, p) }
+    case 'communityPuzzles':
+      return { value: await listCommunity(context.db, p.before) }
+    case 'communityPuzzle': {
+      check(identifier(p.puzzle) && isCommunityPuzzle(p.puzzle))
+      const match = await store.puzzleAttempt(owner, p.puzzle)
+      const edition = match
+        ? await matchEdition(context.db, match)
+        : await readEdition(context.db, owner, p.puzzle, p.puzzleKey, false)
+      return { value: communityListing(p.puzzle, edition) }
+    }
     case 'adminDirectory':
       return { value: await adminDirectory(context.db, p) }
     case 'adminCloseReport':
@@ -444,9 +394,11 @@ export async function handleCommand(
       return decide(context, m, side, op, p)
     case 'puzzleSolution': {
       check(m.puzzle, 'This table isn’t a puzzle.')
-      const puzzle = await store.getPuzzle(m.puzzle)
+      const community = isCommunityPuzzle(m.puzzle)
+      const puzzle = community ? (await matchEdition(context.db, m.id)).definition : await store.getPuzzle(m.puzzle)
       check(puzzle, 'This puzzle has no demonstration.')
-      const { moves, ...tape } = await publishedSolution(puzzle, m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak)
+      const { moves, ...tape } = community ? puzzleSolution(puzzle, 0, m.puzzle)
+        : await publishedSolution(puzzle, m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak)
       return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
     }
     case 'share':

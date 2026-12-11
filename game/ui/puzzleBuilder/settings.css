@@ -1,0 +1,104 @@
+.pSettings {
+  width: 100%; min-width: 0;
+  display:flex;
+  flex-direction:column;
+  gap:12px;
+  container-type:inline-size;
+  --ps-fg: #edf5f8;
+  --ps-faint: #abc2cd;
+  --ps-line: #87c1d438;
+  --ps-ink: var(--mint, #73f5d7);
+  --ps-field: #0e222f;
+  color: var(--ps-fg);
+  color-scheme: dark;
+  text-align: left;
+  font: 16px/1.26 bar, sans-serif;
+}
+.pSettings.ps-corp { --ps-ink:var(--ember,#ffa46e) }
+.pSettings * { box-sizing:border-box; min-width:0 }
+.pSettings h3 {
+  font:20px/1.2 cond,sans-serif;
+  color:var(--ps-ink);
+  margin:4px 0 -4px;
+  padding-top:12px;
+  border-top:1px solid var(--ps-line);
+}
+.pSettings > h3:first-child { border:0; padding-top:0; margin-top:0 }
+.pSettings label {
+  display:flex; flex-direction:column; align-items:stretch; gap:4px; margin:0;
+  color:var(--ps-faint);
+  font:14px bar,sans-serif;
+}
+.pSettings :is(select,input,textarea,button) {
+  font: 16px/1.23 bar, sans-serif;
+  color:var(--ps-fg);
+  border:1px solid var(--ps-line);
+  border-radius:4px;
+  background:var(--ps-field);
+  min-height:38px; padding:8px;
+  width:100%;
+}
+.pSettings button:hover:not(:disabled), .pSettings select:hover { border-color:var(--ps-ink); color:var(--ps-ink) }
+.pSettings select { appearance:auto; cursor:pointer; text-overflow:ellipsis }
+.pSettings textarea { resize:vertical; line-height:1.35; field-sizing:content; min-height:98px; max-height:260px }
+.pSettings [aria-invalid=true] { border-color:#ffa994 }
+.pSettings [role=alert] { color:#ffa994 }
+.pSettings .ps-preview {
+  background: color-mix(in srgb,var(--ps-ink) 9%,transparent);
+  border-left:3px solid var(--ps-ink);
+  display:flex; align-items:center; gap:10px; padding:10px 12px;
+  font:21px/1.2 cond,sans-serif;
+}
+.pSettings .ps-preview svg { color:var(--ps-ink) }
+.pSettings .ps-row { display:grid; gap:10px; align-items:end }
+.pSettings .ps-primary { grid-template-columns:1fr 2fr 1fr }
+.pSettings .ps-limits { grid-template-columns: .55fr 1fr 1.8fr }
+.pSettings .ps-limits label:nth-child(2):last-child { grid-column:span 2 }
+.pSettings .ps-stats { grid-template-columns:repeat(4,1fr) }
+.pSettings .ps-entry { grid-template-columns:90px 1.1fr 1fr }
+.pSettings .ps-entry img { grid-row:1/3; align-self:center; width:100%; border-radius:5px }
+.pSettings .ps-muted { color:var(--ps-faint); font-size:14px; line-height:1.3 }
+.pSettings .ps-hints { grid-template-columns:1fr 1fr; align-items:stretch }
+.pSettings .ps-hints textarea { flex:auto }
+.pSettings .ps-fact { display:grid; grid-template-columns:1fr 38px; gap:6px; align-items:start; border-bottom:1px solid var(--ps-line); padding-bottom:12px }
+.pSettings .ps-fact button { padding:0; color:var(--ps-faint) }
+.pSettings .ps-factChoices { display:grid; grid-template-columns:1.25fr 1fr 1fr; gap:6px }
+.pSettings .ps-range { display:flex;gap:8px;align-items:end; flex-wrap:wrap; grid-column:1/-1 }
+.pSettings .ps-range label { width:76px }
+.pSettings .ps-description { overflow-wrap:anywhere; padding-top:8px }
+.pSettings .ps-description b { color:var(--ps-ink); margin-right:6px; font: 17px cond,sans-serif }
+.pSettings .ps-buttons { display:flex; gap:8px }
+.pSettings .ps-buttons button { width:auto; padding-inline:12px }
+@media (any-pointer:coarse) {
+  .pSettings :is(select,input,button) { min-height:44px }
+  .pSettings .ps-fact { grid-template-columns:1fr 44px }
+}
+@container(max-width:500px) {
+  .pSettings .ps-primary, .pSettings .ps-stats { grid-template-columns:1fr 1fr }
+  .pSettings .ps-primary label:nth-child(2) { grid-row:2; grid-column:1/-1 }
+  .pSettings .ps-limits { grid-template-columns:70px 1fr }
+  .pSettings .ps-limits label:nth-child(2):last-child { grid-column:2 }
+  .pSettings .ps-limits label:nth-child(3) { grid-column:1/-1 }
+  .pSettings .ps-entry { grid-template-columns:82px 1fr }
+  .pSettings .ps-entry label:nth-child(n+4) { grid-column:1/-1 }
+  .pSettings .ps-hints, .pSettings .ps-factChoices { grid-template-columns:1fr }
+}
+.pSettings .ps-art { grid-row:1/3; cursor:pointer; align-self:center }
+.pSettings .ps-choose {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  padding:4px 8px;
+  text-align:left;
+  min-height:39px;
+}
+.pSettings .ps-choose img { width:20px; height:28px; border-radius:2px }
+.pSettings .ps-choose span { flex:1; white-space:normal; overflow-wrap:anywhere }
+.pSettings .ps-choose svg { width:17px; color:var(--ps-ink) }
+@media (any-pointer:coarse) {
+  .pSettings .ps-choose { min-height:44px }
+}
+@container(min-width:501px){
+  .pSettings .ps-entry label:nth-child(2) {grid-column:2/-1}
+  .pSettings .ps-entry {grid-template-columns:90px .8fr 1.3fr}
+}

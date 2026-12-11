@@ -1,4 +1,5 @@
 import type { Client } from 'pg'
+import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { guestExpired, replayExpired } from '../protocol.ts'
 import { brief, isSolo, savedScorecards, seat, type Match, type Seat } from './model.ts'
 import { readRecordings } from './boardStorage.ts'
@@ -109,6 +110,8 @@ export async function sweepReplays(db: Client, after = '', now = Date.now(), que
       // to its new occupants, even while they are still choosing decks.
       await removeRecording(db, id)
       if (m.room) await db.query("DELETE FROM rooms WHERE id=$1 AND data::json->>'match'=$2", [m.room, id])
+      if (m.puzzle && isCommunityPuzzle(m.puzzle))
+        await db.query('DELETE FROM puzzle_snapshots WHERE match_id=$1', [id])
       m = resultOnly(m)
     } else continue
     await db.query('UPDATE matches SET data=$2 WHERE id=$1', [id, JSON.stringify(m)])

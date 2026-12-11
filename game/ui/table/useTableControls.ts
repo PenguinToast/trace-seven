@@ -24,7 +24,17 @@ import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoi
 import { discardButton, focusTarget, followLesson, followPlay, handChoiceTarget, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 
+// Only the starting-position editor supplies write bindings. Preview and
+// recording use the usual seat projection and inspection/choice controls.
+type PositionEditor = {
+  card: (face: Face) => void
+  zone: (zone: import('../../puzzles/types.ts').PuzzleZone, server?: string) => void
+  setup: () => void
+  newServer?: () => void
+}
+
 export type TableProps = {
+  editor?: { position?: PositionEditor; panel?: ReactNode; finished?: ReactNode }
   boundary?: Boundary
   viewingControls?: (chatDock: HTMLDivElement | null) => ReactNode
   navigation?: { warning?: string; report?: () => void; afterAbandon?: () => void; render: (close: () => void, log: () => void) => ReactNode }
@@ -41,7 +51,7 @@ export type TableProps = {
 
 // Keep one selection, command guard and lesson filter across the board,
 // action list and discard dialogs. All three act on the same snapshot.
-export function useTableControls({ snap, waiting, command, review, result }: TableProps) {
+export function useTableControls({ editor, snap, waiting, command, review, result }: TableProps) {
   const { view, brief: b } = snap
   const side = view.side
   // A reconnect can replace the legal choices at this revision. A partial
@@ -220,6 +230,11 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
     pressed(a.key, false, site && a.runTargets ? { runServer: site } : {}, drop)
   }
   const select = (f: Face) => {
+    if (editor?.position) return editor.position.card(f)
+    if (editor?.panel) {
+      if (f.id) inspect({ title: titleMessage(f), faces: [f], detail: f })
+      return
+    }
     inspect(undefined)
     cancel()
     if (zone) setReturnZone(zone)
@@ -446,6 +461,7 @@ export function useTableControls({ snap, waiting, command, review, result }: Tab
   const preparedCard = nextAction?.card ?? (v.prepared && (v.prepare?.actions.find(a => a.key === v.prepared)?.card ?? v.prepare?.ice))
   return {
     board: {
+      editor: editor?.position,
       preparedCard, nextAction, planning, turnPasses: live ? view.turnPasses : undefined,
       togglePlan: quoted ? () => planAt(planning ? undefined : decisionId) : undefined,
       v, actions, responses, menu, chosen, reading, zone, links, lockdown, quick, stackCopies, groupRig, rigOrder, orderRig, preview, timeline: motion.timeline, cardBacks: snap.cardBacks,

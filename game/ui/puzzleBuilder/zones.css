@@ -1,0 +1,138 @@
+.zoneEditor {
+  container-type: inline-size;
+  --ze-fg: #edf5f8;
+  --ze-faint: #abc2cd;
+  --ze-line: #87c1d438;
+  --ze-ink: var(--mint, #73f5d7);
+  --ze-field: #0e222f;
+  width: 100%;
+  color: var(--ze-fg);
+  color-scheme: dark;
+  text-align: left;
+  font: 16px/1.26 bar, sans-serif;
+}
+.zoneEditor.ze-corp { --ze-ink: var(--ember, #ffa46e) }
+.zoneEditor * { box-sizing: border-box; min-width: 0 }
+.zoneEditor button, .zoneEditor select, .zoneEditor input {
+  font: inherit;
+  color: inherit;
+  padding: 8px 10px;
+  min-height: 38px;
+  border: 1px solid var(--ze-line);
+  border-radius: 4px;
+  background: var(--ze-field);
+  accent-color: var(--ze-ink);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.zoneEditor select { appearance: auto; max-width: 100%; text-overflow: ellipsis; cursor: pointer }
+.zoneEditor button[aria-pressed=true],
+.zoneEditor button:not(:disabled):hover, .zoneEditor select:hover {
+  color: var(--ze-ink);
+  border-color: var(--ze-ink);
+  background: color-mix(in srgb, var(--ze-ink) 9%, var(--ze-field));
+}
+.zoneEditor .ze-bar, .zoneEditor .ze-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+.zoneEditor .ze-bar { padding-bottom: 12px; border-bottom: 1px solid var(--ze-line); margin-bottom: 14px }
+.zoneEditor .ze-bar select { border-left: 3px solid var(--ze-ink) }
+.zoneEditor .ze-bar select:only-child { grid-column:1/-1 }
+.zoneEditor .ze-tabs { display:flex; align-items:stretch }
+.zoneEditor .ze-tabs button { flex:1 0 auto; min-width:48px; border-radius:0; font:17px cond }
+.zoneEditor .ze-tabs button:first-child { border-radius:5px 0 0 5px }
+.zoneEditor .ze-tabs button:last-child { border-radius:0 5px 5px 0 }
+.zoneEditor .ze-tabs button+button { margin-left:-1px }
+.zoneEditor .ze-tabs button[aria-pressed=true] { position:relative }
+.zoneEditor[data-pending] .ze-bar { display:flex; flex-wrap:wrap; justify-content:space-between; border:0; padding:0; margin-bottom:10px }
+.zoneEditor[data-pending] .ze-scroll { height:min(450px, max(110px,calc(85dvh - 220px))); align-content:start }
+.zoneEditor .ze-filter { width:100%; margin-bottom:9px }
+.zoneEditor .ze-body { display: grid; grid-template-columns: minmax(188px, 33%) minmax(0,1fr); gap: 18px }
+.zoneEditor .ze-body[data-empty] { grid-template-columns:minmax(0,1fr) }
+.zoneEditor .ze-scroll.cp-grid { grid-auto-rows:max-content; max-height:max(170px,min(440px,calc(85dvh - 315px))) }
+.zoneEditor[data-pending] .ze-body .ze-scroll { max-height:none }
+.zoneEditor .ze-list { padding-right: 16px; border-right: 1px solid var(--ze-line) }
+.zoneEditor .ze-add { width: 100%; font: 18px cond,sans-serif; text-transform: uppercase; letter-spacing: .04em }
+.zoneEditor .ze-order { color: var(--ze-ink); margin: 14px 0 7px; font: 12px/1.3 Menlo,monospace; text-transform: uppercase; letter-spacing: .03em }
+.zoneEditor .ze-scroll {
+  overflow: auto;
+  padding: 4px;
+  margin: -4px;
+  max-height: max(150px, min(360px, calc(85dvh - 270px)));
+}
+.zoneEditor .ze-row {
+  display: flex;
+  padding: 5px 8px;
+  width: 100%;
+  gap: 8px;
+  min-height: 60px;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+}
+.zoneEditor .ze-list .ze-row + .ze-row { margin-top: 6px }
+.zoneEditor .ze-row img { flex: 0 0 34px; width: 34px; height: 48px; object-fit: cover; border-radius: 2px }
+.zoneEditor .ze-num { color: var(--ze-faint); font: 12px/1 Menlo,monospace; flex: none }
+.zoneEditor .ze-name { display: block; font: 18px/1.08 cond,sans-serif; overflow-wrap: anywhere; white-space: normal }
+.zoneEditor .ze-name > span { display: block; font: 13px/1.15 bar,sans-serif; color: var(--ze-faint); text-transform: capitalize; margin-top: 4px }
+.zoneEditor input::placeholder { color: var(--ze-faint); opacity: 1 }
+.zoneEditor .ze-results { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(224px,100%),1fr)); gap:6px; grid-auto-rows:max-content }
+.zoneEditor .ze-options { display:flex; flex-wrap:wrap; gap:4px 8px; align-items:center; justify-content:space-between }
+.zoneEditor .ze-palette > .ze-options { margin: 9px 0 10px; font-size:14px; color:var(--ze-faint) }
+.zoneEditor .ze-options [role=status] { overflow-wrap:anywhere; flex:1 1 88px }
+.zoneEditor .ze-options select { font-size:16px; color:var(--ze-fg); padding-block:4px }
+.zoneEditor .ze-muted { font-size:14px; color:var(--ze-faint) }
+.zoneEditor .ze-help { margin: 0 0 9px }
+.zoneEditor .ze-compact { display:none }
+.zoneEditor .ze-detail, .zoneEditor .ze-counters { display:flex; flex-direction:column; gap:10px }
+.zoneEditor .ze-counters select { align-self:start }
+.zoneEditor .ze-current { display:grid; grid-template-columns:clamp(75px, 14cqi, 100px) 1fr; align-items:center; gap:14px }
+.zoneEditor .ze-current img { width:100%; border-radius:5px }
+.zoneEditor .ze-current .ze-name { font-size:clamp(21px,4cqi,27px) }
+.zoneEditor .ze-current .ze-name > span { font-size:15px }
+.zoneEditor .ze-current button { margin-top:8px }
+.zoneEditor .ze-check { display:flex; align-items:center; gap:8px; margin-top:6px; cursor:pointer }
+.zoneEditor .ze-check input { flex:none; width:18px; min-height:0; height:18px; margin:0 }
+.zoneEditor .ze-detail .ze-options > span { flex: 1 1 93px }
+.zoneEditor .ze-step { display:grid; grid-template-columns:38px 60px 38px; gap:2px }
+.zoneEditor .ze-step input { text-align:center; appearance:textfield }
+.zoneEditor .ze-step input::-webkit-inner-spin-button { appearance:none }
+.zoneEditor .ze-step :is(input,select) { width:100%; padding-inline:4px }
+.zoneEditor .ze-step button { font-size:18px; padding:0 }
+.zoneEditor .ze-actions { border-top: 1px solid var(--ze-line); padding-top:12px }
+.zoneEditor .ze-remove { color:#ffa994 }
+@media (any-pointer:coarse) {
+  .zoneEditor :is(button,input,select,.ze-check) { min-height:44px }
+  .zoneEditor .ze-step { grid-template-columns:44px 58px 44px }
+}
+@container (max-width:500px) {
+  .zoneEditor .ze-bar { padding-bottom:0; border:0; margin-bottom:8px }
+  .zoneEditor .ze-body { grid-template-columns:1fr; gap:12px }
+  .zoneEditor .ze-compact { display:block; width:100% }
+  .zoneEditor .ze-browse { display:flex; gap:8px; align-items:center; justify-content:flex-start }
+  .zoneEditor .ze-browse span { margin-left:auto; color:var(--ze-ink) }
+  .zoneEditor .ze-browse svg { width:16px }
+  .zoneEditor .ze-browse svg:last-child { transform:rotate(90deg) }
+  .zoneEditor [data-browse] .ze-browse svg:last-child { transform:rotate(-90deg) }
+  .zoneEditor .ze-list { display:none }
+  .zoneEditor [data-browse] .ze-list { display:block; padding:0; border:0 }
+  .zoneEditor [data-browse] :is(.ze-palette,.ze-detail) { display:none }
+  .zoneEditor .ze-scroll { max-height:max(170px,min(372px,calc(85dvh - 296px))) }
+}
+@container (max-width:375px) {
+  .zoneEditor .ze-bar:has(.ze-tabs button:nth-child(3)) { grid-template-columns:1fr }
+  .zoneEditor .ze-tabs button { padding-inline:7px; min-width:44px }
+}
+@media (max-height:500px){
+  .pbApp dialog:has(.zoneEditor[data-pending]) .pbDialogHeading {font-size:22px;margin-bottom:8px}
+  .zoneEditor[data-pending] .ze-palette { display:grid; grid-template-columns:1fr auto; gap:6px 12px }
+  .zoneEditor[data-pending] .ze-scroll { grid-column:1/-1; height:max(95px,calc(min(var(--dialog-height,94dvh),94dvh) - 175px)) }
+}
+@media (min-height:501px) and (max-height:650px){
+  .zoneEditor:not([data-pending]) .cp-grid { grid-template-columns:repeat(auto-fill,minmax(min(195px,100%),1fr)) }
+  .zoneEditor:not([data-pending]) .cp-tile { flex-direction:row; text-align:left; gap:10px }
+  .zoneEditor:not([data-pending]) .cp-tile img { width:42px }
+  .zoneEditor:not([data-pending]) .cp-tile span { justify-content:start }
+}

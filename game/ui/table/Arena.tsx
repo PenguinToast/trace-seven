@@ -46,6 +46,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
     intro ? v.servers.filter(s => intro.includes(s.id)) : v.servers, side, controls.stackCopies,
     [...controls.links.separate, ...(v.mission?.targets ?? []), ...(v.heist?.targets ?? []), ...(v.heist?.systems ? bonusTargets(v.heist) : [])],
   ), [intro, v.servers, side, controls.stackCopies, controls.links, v.mission?.targets, v.heist])
+  const { editor } = controls
   const newRemote = menu.targets.get('new')
   const newPrice = newRemote && priceLabel(newRemote)
   const layout = {
@@ -90,6 +91,10 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
           }
           const showDeck = s.id === 'rd' && (side === 'corp' || !!v.corp.deckOrder)
           const inspectSite = () => {
+            if (editor) {
+              if (s.id === 'hq' || s.id === 'rd' || s.id === 'archives') return editor.zone(s.id)
+              return editor.zone('root', s.id)
+            }
             if (showDeck) return v.corp.deckOrder ? inspect(drawOrder('R&D', v.corp.deckOrder)) : controls.open('rd')
             inspect({
               title: s.label,
@@ -140,7 +145,7 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     ? runHint ?? (dest.kind === 'choice' ? t('Select') + ' ' : '') + text(actionLabel(dest))
                     : available
                     ? translate(msg('Open Archives, {0} available', menu.piles.corp.size))
-                    : t('Inspect') + ' ' + name
+                    : t(editor ? 'Edit' : 'Inspect') + ' ' + name
                 }
                 aria-description={[installHint, group?.note, status && translate(status.label), contents, s.ice.length + ' ' + t('ice'), s.marked && t('Runner mark'), missionTarget && t('Part of your goal')].filter(Boolean).join(' · ')}
               >
@@ -175,7 +180,10 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
                     </div>
                   })
                 ) : (
-                  <small><Glyph name="outlineDiamond" /> {t('No ice')}</small>
+                  editor ? <button className="bare pbIce" aria-haspopup="dialog"
+                    aria-label={t('Add cards') + ' · ' + name + ' · ' + t('ice')}
+                    onClick={e => { e.stopPropagation(); editor.zone('ice', s.id) }}>＋ {t('ice')}</button>
+                    : <small><Glyph name="outlineDiamond" /> {t('No ice')}</small>
                 )}
               </div>
               {progress && <RunTracer progress={progress} count={ice.length} fromTop={side === 'corp'} />}
@@ -187,18 +195,20 @@ function Servers({ controls, intro, play }: Pick<Props, 'controls' | 'intro'> & 
             </section>
           )
         })}
-        {newRemote && (
+        {(newRemote || editor) && (
           <button
-            className="site target addSite"
+            className={'site target addSite' + (editor ? ' pbNewServer' : '')}
+            disabled={!!editor && !editor.newServer}
+            aria-haspopup={editor ? 'dialog' : undefined}
             data-site="new"
             {...control(newRemote)}
-            aria-label={text(actionLabel(newRemote))}
+            aria-label={newRemote ? text(actionLabel(newRemote)) : undefined}
             {...here(guide?.server === 'new')}
             {...preview.link('new')}
-            onClick={() => pressed(newRemote.key)}
-            data-drop={drag && drag === newRemote.card ? newRemote.key : undefined}
+            onClick={newRemote ? () => pressed(newRemote.key) : editor?.newServer}
+            data-drop={drag && drag === newRemote?.card ? newRemote.key : undefined}
           >
-            <strong><Glyph name="plus" /></strong> {t('New remote')}
+            <strong><Glyph name="plus" /></strong> {t(editor ? 'New server' : 'New remote')}
             {newPrice && <span className="siteEdge" aria-hidden="true">
               <span className="siteVerb">{t('Install')} · {newPrice}</span>
             </span>}
@@ -272,7 +282,9 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
           })}
         </div>
       ) : (
-        <small>—　{t('Runner rig')}　—</small>
+        controls.editor
+          ? <button className="bare" aria-haspopup="dialog" onClick={() => controls.editor?.zone('rig')}>＋ {t('Runner rig')}</button>
+          : <small>—　{t('Runner rig')}　—</small>
       )}
     </div>
   )

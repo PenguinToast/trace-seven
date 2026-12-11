@@ -1,13 +1,14 @@
 import { cards } from '../catalog.ts'
 import { supported } from '../registry.ts'
-import { puzzleCounters, puzzleZones, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
+import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
+import { puzzleCounters, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { markedServers } from '../puzzles/intel.ts'
 import { puzzleZone } from '../puzzles/zones.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Side } from '../types.ts'
-import { isRecord, plain } from './validation.ts'
+import { check, Invalid, isRecord, plain } from './validation.ts'
 import { puzzleSolution } from './puzzleSolution.ts'
 
 // Validate a private copy and discard unknown fields at each level. Extra
@@ -31,7 +32,7 @@ function reportRemoved(before: unknown, after: unknown, path: string, ignored: S
   }
 }
 
-function validate(value: unknown, ignored?: Set<string>): asserts value is PublishedPuzzle {
+function validate(value: unknown, ignored?: Set<string>, draft = false): asserts value is PublishedPuzzle {
   let label = 'Puzzle'
   function require(ok: unknown, field: string): asserts ok {
     if (!ok) throw Error(label + ' · Invalid ' + field)
@@ -46,19 +47,20 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
     }
     return v
   }
-  function items(v: unknown, field: string, min = 0, max = 100): unknown[] {
+  function items(v: unknown, field: string, min = 0, max = puzzlePileLimit): unknown[] {
     if (v === undefined && !min) return []
     require(Array.isArray(v) && v.length >= min && v.length <= max, field)
     return v
   }
   function card(id: unknown, field: string, side?: Side, types?: string[]) {
-    require(typeof id === 'string' && supported.has(id), field + ' card')
+    require(typeof id === 'string' && supported.has(id) &&
+      (!draft || Object.prototype.propertyIsEnumerable.call(cards, id)), field + ' card')
     const c = cards[id]
     require((!side || side === c.side) && (!types || types.includes(c.type)), field + ' card ' + id)
     return c
   }
   function slots(v: unknown, field: string, side: Side, types: string[]) {
-    return items(v, field, 0, 30).map(s => {
+    return items(v, field, 0, puzzleInstallLimit).map(s => {
       if (typeof s === 'string') return card(s, field, side, types)
       const slot = object(s, field, 'id counters rezzed')
       const c = card(slot.id, field, side, types)
@@ -67,7 +69,7 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
       if (slot.counters !== undefined) {
         require(isRecord(slot.counters), field + ' counters')
         for (const [k, n] of Object.entries(slot.counters))
-          require(/^[a-z][a-zA-Z0-9]{0,40}$/.test(k) && !(k in Object.prototype) && integer(n), field + ' counter ' + k)
+          require((!draft || puzzleCounters.some(c => c === k)) && /^[a-z][a-zA-Z0-9]{0,40}$/.test(k) && !(k in Object.prototype) && integer(n), field + ' counter ' + k)
       }
       return c
     })
@@ -75,19 +77,20 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
   const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen alternatives')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
-  require(text(p.title, 120), 'title')
+  const prose = (value: unknown) => plain(value, 2000, true) && (draft || !!value.trim())
+  require(draft ? plain(p.title, 120) : text(p.title, 120), 'title')
   require(p.side === 'corp' || p.side === 'runner', 'side')
   require(integer(p.difficulty, 1, 4), 'difficulty')
   require(integer(p.clicks, 0, 12), 'clicks')
   require(p.turns === undefined || integer(p.turns, 1, 5), 'turn limit')
   card(p.art, 'art')
-  require(text(p.insight), 'insight')
-  for (const s of items(p.hints, 'hints', 2, 2)) require(text(s), 'hint')
+  require(prose(p.insight), 'insight')
+  for (const s of items(p.hints, 'hints', 2, 2)) require(prose(s), 'hint')
   function decision(input: unknown, field: string, side: Side) {
     let move: PlaybackMove
     try { move = readPlaybackMove(input) }
     catch { throw Error(label + ' · Invalid ' + field + '. Expected a structured replay move.') }
-    require(move.kind !== 'opening' && move.kind !== 'private' && move.kind !== 'legacy' && move.actor === side,
+    require(move.kind !== 'opening' && move.kind !== 'private' && move.kind !== 'legacy' && (draft || move.actor === side),
       field + '. Expected a decision by ' + side + '.')
     if (ignored) reportRemoved(input, move, field, ignored)
     return move
@@ -104,16 +107,16 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
       const { side, resource } = spec
       require(Object.keys(spec).every(k => k === 'resource' || k === 'side' || (live && comparisons.includes(k))), field + ' resource')
       require(side === 'runner' || side === 'corp', field + ' side')
-      if (!live && resource === 'mark') require(side === 'runner' && markedServers(p as Puzzle).length === 1, field + ' marked server')
+      if (!live && resource === 'mark') require(side === 'runner' && (draft || markedServers(p as Puzzle).length === 1), field + ' marked server')
       else require(resource === 'credits' || (resource === 'tags' && side === 'runner') ||
-        (resource === 'clicks' && (live || side === solver)), field + ' resource')
+        (resource === 'clicks' && (draft || live || side === solver)), field + ' resource')
       return
     }
     const zone = puzzleZones.find(z => z === spec.zone)
     require(zone, field + ' zone')
     const { server, start = 1, count, show, counter } = spec
     const site = serverZones.some(z => z === zone)
-    if (site) require(serverId(server) && (live || sites.has(server) || central(server)), field + ' server')
+    if (site) require(serverId(server) && (draft || live || sites.has(server) || central(server)), field + ' server')
     else require(server === undefined, field + ' server')
     if (counter !== undefined) {
       const scored = zone === 'corpScored' || zone === 'runnerScored'
@@ -126,7 +129,7 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
       require(integer(start, 1, 1000) && (count === undefined || integer(count, 1, 1000)), field + ' range')
     } else {
       require(!('card' in spec || 'any' in spec || 'all' in spec || comparisons.some(k => k in spec)), field + ' selector')
-      const size = puzzleZone(p as Puzzle, zone, server).length
+      const size = draft ? puzzlePileLimit : puzzleZone(p as Puzzle, zone, server).length
       require(integer(start, 1, Math.max(1, size)) && (count === undefined || integer(count, 1, size - Number(start) + 1)), field + ' range')
       require(show === undefined || show === 'cards' || show === 'contents' || show === 'types' || show === 'count', field + ' format')
       if (counter !== undefined) require(size && show === undefined && (count === undefined || count === 1), field + ' counter')
@@ -207,14 +210,13 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
     }
     for (const id of items(seat.scored, 'scored')) card(id, 'scored', 'corp', ['agenda'])
   }
-  slots(p.rig, 'rig', 'runner', ['program', 'hardware', 'resource'])
-  for (const v of items(p.servers, 'servers', 0, 24)) {
+  slots(p.rig, 'rig', 'runner', rigTypes)
+  for (const v of items(p.servers, 'servers', 0, puzzleServerLimit)) {
     const s = object(v, 'server', 'id ice root')
     require(serverId(s.id) && !sites.has(s.id), 'server ID')
     sites.add(s.id)
     slots(s.ice, s.id, 'corp', ['ice'])
-    const types = s.id.startsWith('remote') ? ['upgrade', 'asset', 'agenda'] : ['upgrade']
-    const root = slots(s.root, s.id, 'corp', types)
+    const root = slots(s.root, s.id, 'corp', rootTypes(s.id))
     require(root.filter(c => c.type !== 'upgrade').length <= 1, s.id + ' contents')
   }
   if (p.flags !== undefined) {
@@ -224,11 +226,33 @@ function validate(value: unknown, ignored?: Set<string>): asserts value is Publi
   for (const [i, entry] of items(p.intel, 'intel', 0, 24).entries()) {
     const field = 'intel[' + i + ']'
     if (typeof entry === 'string') {
-      require(text(entry) && !/\{\w+\}/.test(entry), field + ' note')
+      require(prose(entry) && (draft || !/\{\w+\}/.test(entry)), field + ' note')
       continue
     }
     selector(object(entry, field, selectorKeys), field, false)
   }
+}
+
+// Browser drafts can contain unfinished prose, outdated intel ranges or a
+// line from the previous position. Structural and inventory limits still
+// apply before the engine sees any user-supplied position.
+export function validateDraft(input: unknown): PublishedPuzzle {
+  check(isRecord(input) && !('alternatives' in input || 'replies' in input || 'preferWhen' in input), 'Invalid puzzle')
+  const p = structuredClone(input)
+  const ignored = new Set<string>()
+  try { validate(p, ignored, true) }
+  catch { throw new Invalid('Invalid puzzle') }
+  const { installed, total } = authorCardCounts(p)
+  check(!ignored.size && installed <= puzzleAuthorLimits.installed && total <= puzzleAuthorLimits.total, 'Invalid puzzle')
+  return p
+}
+
+export function checkAuthoredSolution(p: PublishedPuzzle, edition: string) {
+  check(p.title.trim(), 'Add a title to your puzzle.')
+  check(p.insight.trim() && p.hints.every(h => h.trim()), 'Add two hints and a solution explanation.')
+  try { validate(structuredClone(p)) }
+  catch { throw new Invalid('Check the starting intel.') }
+  puzzleSolution(p, 0, edition)
 }
 
 export function checkPuzzle(input: unknown, ignored?: Set<string>): PublishedPuzzle {

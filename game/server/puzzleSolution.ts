@@ -8,6 +8,7 @@ import { replayFormatVersion, type Tape } from '../protocol.ts'
 import type { PublishedPuzzle } from '../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { version } from '../version.ts'
+import { check } from './validation.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
 import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply } from './puzzleMoves.ts'
 
@@ -27,19 +28,22 @@ export async function publishedSolution(p: PublishedPuzzle, line?: number) {
   return puzzleSolution(p, line)
 }
 
-export function puzzleSolution(p: PublishedPuzzle, line = 0): Tape {
-  const key = JSON.stringify([line, p])
+export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): Tape {
+  // Community editions use the draft ID only for the seed. Keep their tapes
+  // out of the shared cache and bound the size of any one demonstration.
+  const key = edition ? '' : JSON.stringify([line, p])
   const saved = demonstrations.get(key)
   if (saved) return saved
   const id = line ? p.id + ' · line ' + (line + 1) : p.id
   const { moves, replies } = puzzleLine(p, line)
   const { corp, runner } = puzzleDecks(p)
-  const game = new Match(puzzleSeed(p), corp, runner, undefined, p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, edition ? { ...p, id: edition } : p)
   if (game.winner) throw Error(id + ' starts with the game already over')
   const plan = puzzlePlan(p, line)
   const memory: Memory = {}
   const seat = () => withoutPreparation(privateBoard(game.project(p.side, false), p.side))
   const views = [seat()]
+  let bytes = edition ? Buffer.byteLength(JSON.stringify(views[0])) : 0
   const facts: PlaybackMove[] = [{ kind: 'opening' }]
   const decisionMessages = [msg('Starting position')]
   let index = 0
@@ -50,7 +54,7 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0): Tape {
       const v = views.at(-1)!
       const { action, record, plan } = puzzleChoice(v, step, id + ' · step ' + index, key => game.playbackMode(side, key))
       facts.push(record)
-      decisionMessages.push(joinMessages([msg(side), plan?.fundingPlan ? moveMessage(record) : decisionMessage(v, action)]))
+      decisionMessages.push(joinMessages([msg(side), plan?.fundingPlan || plan?.breakPlan ? moveMessage(record) : decisionMessage(v, action)]))
       game.apply(side, action.key, plan)
     } else {
       if (views.length > moves.length + 100) throw Error('Opponent stalled in ' + id)
@@ -59,11 +63,17 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0): Tape {
       const v = game.project(side)
       game.apply(side, puzzleReply(v, plan, memory, () => game.project('omni'), id) ?? choose(v, 'hard', memory, undefined, false))
     }
-    views.push(seat())
+    const view = seat()
+    if (edition) {
+      bytes += Buffer.byteLength(JSON.stringify(view))
+      check(bytes <= 16 * 1024 * 1024, 'This puzzle is too large. Shorten the solution, notes or card lists.')
+    }
+    views.push(view)
   }
   if (game.winner !== p.side || index !== moves.length) throw Error('Invalid solution for ' + id)
   if ((memory.puzzle?.next ?? 0) !== (replies?.length ?? 0)) throw Error('Unplayed reply in ' + id)
   const tape: Tape = { formatVersion: replayFormatVersion, version, perspective: p.side, branch: 0, views, moves: facts, decisions: decisionMessages.map(english), decisionMessages }
+  if (edition) return tape
   if (demonstrations.size >= 24) demonstrations.delete(demonstrations.keys().next().value!)
   demonstrations.set(key, tape)
   return tape

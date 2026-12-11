@@ -7,7 +7,7 @@ import type { Flags } from '../story/index.ts'
 import type { Collection, Heist, heistEdition, Prep, Security } from '../heist/model.ts'
 import { pendingLesson, type Exercise } from '../story/course.ts'
 import { boardCommand, rpc, type Connection } from './client.ts'
-import type { Menu } from '../routes.ts'
+import type { Menu, PuzzlePage } from '../routes.ts'
 import type { AdminRequest } from '../admin.ts'
 import type { AdminTable } from './routeUrl.ts'
 import { readRoute, routeUrl, spectatorRoute, type Route, type ReturnContext, type ArchivePosition, type ReplayStart } from './routeUrl.ts'
@@ -69,7 +69,8 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
 
   // Reset document scroll before the new screen paints. Seat flips and
   // dialogs stay put. History restores its own position once rows arrive.
-  const place = route.page === 'table' ? route.match : 'room' in route ? route.room : undefined
+  const place = route.page === 'table' ? route.match : route.page === 'puzzles' ? routeUrl(route)
+    : 'room' in route ? route.room : undefined
   useLayoutEffect(() => { window.scrollTo(0, 0) }, [route.page, place])
 
   function navigate(next: Route, replace = false) {
@@ -109,7 +110,11 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
 
   function go(page: Menu, replace = false) {
     navigate({ page, archive: page === 'archive' ? route.archive : undefined,
+      puzzlePage: page === 'puzzles' && route.puzzles?.section ? { section: route.puzzles.section } : undefined,
       puzzles: page === 'puzzles' ? route.puzzles : undefined }, replace)
+  }
+  function browsePuzzles(puzzlePage?: PuzzlePage, replace = false) {
+    if (current.current === route) navigate({ page: 'puzzles', puzzlePage }, replace)
   }
   function browseAdmin(admin: AdminRequest, adminTable?: AdminTable, row?: string) {
     const origin = route.page === 'admin' ? route.admin : undefined
@@ -192,8 +197,8 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
   function solo(setup: Solo, fromBriefing = false) {
     return deal(() => rpc<string>('solo', { ...setup, cardBack }), fromBriefing)
   }
-  function playPuzzle(puzzle: string, visit?: PuzzleVisit) {
-    return deal(() => rpc<string>('solo', { puzzle, cardBack }), false, visit)
+  function playPuzzle(puzzle: string, visit?: PuzzleVisit, puzzleKey?: string) {
+    return deal(() => rpc<string>('solo', { puzzle, puzzleKey, cardBack }), false, visit)
   }
   function soloRematch(b: Brief) {
     return deal(() => boardCommand<string>(b, 'rematch', { cardBack }))
@@ -245,7 +250,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyMatch, historyFile, spectate, solo, playPuzzle, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

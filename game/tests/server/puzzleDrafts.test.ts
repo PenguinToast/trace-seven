@@ -1,0 +1,122 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { communityPageSize, isCommunityPuzzle, type CommunityPuzzle, type DraftSummary } from '../../puzzles/author.ts'
+import { findPuzzle } from '../../puzzles/index.ts'
+import { matchStore } from '../../server/matchStore.ts'
+import { sweepReplays } from '../../server/replayRetention.ts'
+import { accountNodes } from './publicServer.ts'
+import { localServer } from './testServer.ts'
+
+const position = findPuzzle('pocket-change')!
+const address = (d: DraftSummary) => ({ draft: d.id, revision: d.revision })
+
+test('Drafts stay private and edits do not affect the shared puzzle until a verified edition replaces it', async t => {
+  const { peer, db } = await localServer(t)
+  const author = await peer('author')
+  const other = await peer('other')
+  const original = await author.send('puzzles')
+  const p = { ...position, title: 'The original' }
+  const created = await author.send('savePuzzleDraft', { puzzle: p, owner: 'other' }, 'save')
+  assert.deepEqual(await author.send('savePuzzleDraft', { puzzle: p, owner: 'other' }, 'save'), created)
+  assert.deepEqual(await other.send('puzzleDrafts'), [])
+  assert.deepEqual((await author.send('puzzleDraft', address(created))).puzzle, p)
+  for (const op of ['puzzleDraft', 'deletePuzzleDraft', 'publishPuzzle', 'savePuzzleDraft'])
+    await assert.rejects(other.send(op, { ...address(created), puzzle: p, visibility: 'public' }), /available/)
+  await assert.rejects(other.send('solo', { puzzle: created.id }), /Unknown puzzle/)
+
+  const grant = { ...address(created), visibility: 'link' }
+  const shared = await author.send('publishPuzzle', grant, 'grant')
+  const { id: puzzle, key: puzzleKey } = shared.publication
+  assert.ok(isCommunityPuzzle(puzzle))
+  assert.match(puzzleKey, /^[\w-]{43}$/)
+  assert.deepEqual(await author.send('publishPuzzle', grant, 'grant'), shared)
+  const stored = await db.query("SELECT result FROM receipts WHERE id='grant'")
+  assert.ok(!stored.rows[0].result.includes(puzzleKey))
+  assert.deepEqual(await other.send('communityPuzzles'), [])
+  for (const op of ['solo', 'communityPuzzle']) {
+    await assert.rejects(other.send(op, { puzzle }), /available/)
+    await assert.rejects(other.send(op, { puzzle, puzzleKey: 'wrong' }), /available/)
+  }
+  const listing = await other.send('communityPuzzle', { puzzle, puzzleKey })
+  assert.equal(listing.author, 'author')
+  for (const field of ['moves', 'runner', 'corp', 'key', 'publication', 'owner']) assert.ok(!(field in listing))
+  await assert.rejects(author.send('savePuzzleDraft', { ...address(created), puzzle: p }), /changed/)
+  await assert.rejects(author.send('savePuzzleDraft', { ...address(shared), puzzle: { ...p, id: 'another-seed' } }), /Invalid puzzle/)
+
+  const publicDraft = await author.send('publishPuzzle', { ...address(shared), visibility: 'public' })
+  assert.equal(publicDraft.publication.id, puzzle)
+  assert.equal(publicDraft.publication.key, undefined)
+  assert.deepEqual(await other.send('communityPuzzles'), [listing])
+  const rotated = await author.send('publishPuzzle', { ...address(publicDraft), visibility: 'link' })
+  assert.notEqual(rotated.publication.key, puzzleKey)
+  await assert.rejects(other.send('communityPuzzle', { puzzle, puzzleKey }), /available/)
+  await assert.rejects(author.send('publishPuzzle', grant, 'grant'), /changed/)
+  const edited = await author.send('savePuzzleDraft', { ...address(rotated), puzzle: { ...p, title: 'Edited' } })
+  assert.equal(edited.publication.current, false)
+  assert.equal((await author.send('communityPuzzle', { puzzle })).title, p.title)
+  const updated = await author.send('publishPuzzle', { ...address(edited), visibility: 'public' })
+  assert.notEqual(updated.publication.id, puzzle)
+  assert.equal(updated.publication.current, true)
+  assert.deepEqual((await other.send('communityPuzzles')).map((l: { title: string }) => l.title), ['Edited'])
+  await assert.rejects(other.send('solo', { puzzle, puzzleKey: rotated.publication.key }), /available/)
+  const unfinished = await author.send('savePuzzleDraft', { ...address(updated), puzzle: { ...p, moves: p.moves.slice(0, -1) } })
+  await assert.rejects(author.send('publishPuzzle', { ...address(unfinished), visibility: 'public', verified: true }), /winning solution/)
+  await author.send('publishPuzzle', { ...address(unfinished), visibility: 'private' })
+  assert.deepEqual(await other.send('communityPuzzles'), [])
+  assert.deepEqual(await other.send('puzzles'), original)
+})
+
+test('A guest keeps their own edition across replicas and revocation without disclosing the grant or the solution', async t => {
+  const { left, right, a, db } = await accountNodes(t)
+  const cookie = (await a('account')).guestCookie
+  const guest = await left.browserGuest(cookie)
+  const resumed = await right.browserGuest(cookie)
+  const stranger = await right.peer('stranger')
+  const author = await right.peer('author')
+  for (const op of ['puzzleDrafts', 'puzzleDraft', 'savePuzzleDraft', 'deletePuzzleDraft', 'publishPuzzle', 'puzzleAuthorPlay'])
+    await assert.rejects(guest.send(op, { puzzle: position, mode: 'edit' }), /Sign in/)
+  const title = '@work {card}'
+  const created = await author.send('savePuzzleDraft', { puzzle: { ...position, title } })
+  const shared = await author.send('publishPuzzle', { ...address(created), visibility: 'link' })
+  const { id: puzzle, key: puzzleKey } = shared.publication
+  await assert.rejects(guest.send('solo', { puzzle }), /available/)
+  const [match, second] = await Promise.all([guest, resumed].map(p => p.send('solo', { puzzle, puzzleKey })))
+  assert.equal(second, match)
+  const opening = await guest.send('watch', { match })
+  assert.equal(opening.brief.puzzle, puzzle)
+  assert.ok(!JSON.stringify(opening).includes(puzzleKey))
+  assert.equal((await matchStore(db).get('matches', match)).seed, 'puzzle/' + position.id)
+  await author.send('deletePuzzleDraft', address(shared))
+  assert.equal(await resumed.send('solo', { puzzle }), match)
+  assert.equal((await resumed.send('communityPuzzle', { puzzle })).title, title)
+  assert.deepEqual((await resumed.send('watch', { match })).view, opening.view)
+  for (const op of ['solo', 'communityPuzzle', 'watch', 'puzzleSolution', 'spectate'])
+    await assert.rejects(stranger.send(op, { puzzle, puzzleKey, match }))
+  const tape = await resumed.send('puzzleSolution', { match })
+  assert.deepEqual(tape.views[0], opening.view)
+  assert.equal(tape.views.at(-1).winner, position.side)
+  await db.query("UPDATE matches SET data=jsonb_set(data::jsonb,'{guestExpiresAt}','1')::text WHERE id=$1", [match])
+  await assert.rejects(guest.send('communityPuzzle', { puzzle }), /available/)
+  await matchStore(db).write(() => sweepReplays(db))
+  assert.equal((await db.query('SELECT 1 FROM puzzle_snapshots WHERE match_id=$1', [match])).rowCount, 0)
+})
+
+test('Public pages omit unlisted editions and keep older puzzles reachable when new ones arrive', async t => {
+  const { peer, db } = await localServer(t)
+  const author = await peer('author')
+  const created = await author.send('savePuzzleDraft', { puzzle: position })
+  await db.query(`
+    INSERT INTO puzzle_drafts(id, owner, definition, edition, published, published_at)
+    SELECT gen_random_uuid(), owner, definition, 'user-' || gen_random_uuid(), definition, now()
+    FROM puzzle_drafts CROSS JOIN generate_series(1, $2) WHERE id=$1`,
+    [created.id, communityPageSize + 1])
+  const link = await author.send('publishPuzzle', { ...address(created), visibility: 'link' })
+  const first: CommunityPuzzle[] = await author.send('communityPuzzles')
+  assert.equal(first.length, communityPageSize)
+  const current = await author.send('publishPuzzle', { ...address(link), visibility: 'public' })
+  const rest: CommunityPuzzle[] = await author.send('communityPuzzles', { before: first.at(-1)!.id })
+  const ids = new Set([...first, ...rest].map(p => p.id))
+  assert.equal(ids.size, communityPageSize + 1)
+  assert.ok(!ids.has(current.publication.id))
+  assert.equal((await author.send('communityPuzzles'))[0].id, current.publication.id)
+})

@@ -1,8 +1,37 @@
 # Puzzles
 
-Choose **Puzzles** on the home screen. The game comes with 27 Runner and 27 Corp positions. Start anywhere and retry as often as you like. Architect plays the other side.
+Choose **Puzzles** on the home screen. **Official** includes Daily Three and 54 challenges. **Community** lists public puzzles by players. Sign in to **My puzzles** to create and manage your own. Architect plays the other side.
 
-## Choosing a challenge
+## Build and share a puzzle
+
+1. Select **New puzzle** (+ on a phone). Start with an empty Runner or Corp board, or try **First breach** or **Final advance**. Edits and recorded moves save to your account as a private draft.
+2. Select a card, pile, empty ice slot or player stat on the table. Use **Add cards** for any other zone, or **Flip board** to bring the opposite hand into view. Search by card name, type, faction or rules text. On smaller screens, **Cards in zone** opens the numbered list of copies.
+3. Use **New server** in the server row. Pick **Root** or **Ice** and add a card or move an existing copy. Cancel before placing the first card to leave the board unchanged. You can set counters, rez state and order on individual copies. Decks start at the top and ice starts nearest the root.
+4. Open **Goal & setup** to set the solver, goal, turn limit, resources, title, cover and difficulty. In **Intel & Hints**, choose which starting facts to disclose and write two hints and a solution explanation. Check the solver’s view with the eye button. The editor can see both sides.
+5. **Record solution** opens the same table in the solver’s seat. Win by playing against Architect. Step back to try a different move, or select a move in the recording to continue from there. A different move replaces the remaining line. You can restore the previous line during that editing session. Editing the start rechecks the recording and shows where you need to replay it.
+6. **Publish puzzle** becomes available when the game verifies the win and the required details. Choose who can play. To keep a local copy with the full position and winning line, open **Review moves** and choose **Download JSON**.
+
+| State | Who can open it |
+| --- | --- |
+| Draft | Only you, in My puzzles. You can save an unfinished position or partial solution. |
+| Private link | Anyone with the full link, including a guest. The puzzle stays out of Community. Treat the link as a secret. |
+| Public | Anyone from Community or the puzzle’s link, including guests. |
+
+Both kinds of shared puzzles show your player name. The title, notes and hints stay in the language you wrote them in. Starting facts, goals and card names use the player’s game language. Recording a solution in the builder never awards a solve. Players can use any winning line.
+
+**My puzzles** shows which edition is live and whether there are unpublished changes. **Share puzzle** lets you copy the current link, update the publication or unpublish. Editing alone leaves the live puzzle untouched. Publishing edits replaces it with a new link. Unpublishing returns it to a draft and stops new players from starting. Players who already started keep their version, solution and progress under the usual retention rules. Switching a public puzzle to a private link requires a new key for new players.
+
+Community shows the newest 54 puzzles first. Use **Load more** to include older entries in the filters and search.
+
+Each account can keep 100 puzzles. The editor supports one winning line of up to 300 decisions, up to 5 solver turns, 200 cards including identities, and 50 installed cards. Large positions and long lines can reach the 64 KB request or 16 MiB replay limit first. The editor does not set up hosted cards or script opponent replies. The official JSON tools below support additional scenario data. Verification checks that the recorded line wins. Other solutions may exist.
+
+## How the editor uses the table
+
+The [editor](ui/puzzleBuilder/Editor.tsx) renders the same [Table](ui/table/Table.tsx) as a match. Optional position controls in [useTableControls](ui/table/useTableControls.ts) route card, pile, stat and server selections to the editor. Preview and recording remove those edit bindings. The board owns layout, card rendering, install targets and move controls. Add new board features there. Extend the editor’s bindings only if a feature needs an authoring action.
+
+[Zone helpers](puzzles/editorZones.ts) map the scenario to editable slots. The [recorder](ui/puzzleBuilder/useRecorder.ts) saves portable decisions, and the [simulation](server/puzzleAuthorPlay.ts) rebuilds the position from the immutable seed and the selected prefix. It uses the game’s move parser and puzzle replay rules. The [publication service](server/puzzleDrafts.ts) checks the saved revision and winning line on the server. [Migration 14](SECURITY.md#player-puzzles) adds account drafts and snapshots for attempts without changing the official catalog.
+
+## Choosing an official challenge
 
 - **Daily three** changes at midnight UTC. Start with an Introductory puzzle, switch sides for an Intermediate one, then take on an Advanced or Expert finish. Play them in any order. **Next daily puzzle** takes you to one you still need today.
 - A daily pick uses the same board as its library entry. Solving it from either place counts that day. If you finished it on a previous day, **Restart** to try again for today's check mark. Your library credit stays. When the date changes, you can finish any open board at your own pace.

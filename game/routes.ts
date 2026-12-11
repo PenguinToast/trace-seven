@@ -13,8 +13,12 @@ const menus = {
   admin: '/admin',
 }
 export type Menu = keyof typeof menus
+export type PuzzlePage =
+  | { section: 'community' | 'mine' }
+  | { section: 'play'; id: string; key?: string }
+  | { section: 'edit'; id: string }
 export type PagePath =
-  | { page: Menu; room?: string }
+  | { page: Menu; room?: string; puzzlePage?: PuzzlePage }
   | { page: 'table'; match: string; replay?: boolean }
   | { page: 'shared'; match: string }
 
@@ -33,6 +37,11 @@ export function pagePath(route: PagePath): string {
   }
   if ((route.page === 'lobby' || route.page === 'deck') && validPathId(route.room))
     return '/multiplayer/' + route.room + (route.page === 'deck' ? '/decks' : '')
+  if (route.page === 'puzzles' && route.puzzlePage) {
+    const p = route.puzzlePage
+    const path = '/puzzles/' + p.section
+    return 'id' in p ? validPathId(p.id) ? path + '/' + p.id : menus.puzzles : path
+  }
   return menus[route.page]
 }
 
@@ -43,6 +52,12 @@ export function parsePath(pathname: string): PagePath | undefined {
   if (page) return { page }
   const [, section, id, subpage, extra] = path.split('/', 5)
   if (extra !== undefined || !validPathId(id)) return
+  if (section === 'puzzles') {
+    if ((id === 'community' || id === 'mine') && subpage === undefined)
+      return { page: 'puzzles', puzzlePage: { section: id } }
+    if ((id === 'play' || id === 'edit') && validPathId(subpage))
+      return { page: 'puzzles', puzzlePage: { section: id, id: subpage } }
+  }
   if (section === 'multiplayer') {
     if (subpage === undefined) return { page: 'lobby', room: id }
     if (subpage === 'decks') return { page: 'deck', room: id }
