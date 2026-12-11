@@ -371,9 +371,7 @@ export function Notes({ puzzle: p, change }: Props) {
           ＋ {t('Notes')}
         </button>
       </div>
-      <h3>
-        {t('Hints')} · {t('Solution')}
-      </h3>
+      <h3>{t('Hints and explanation (optional)')}</h3>
       <div className="ps-row ps-hints">
         {p.hints.map((hint, i) => (
           <label key={i}>

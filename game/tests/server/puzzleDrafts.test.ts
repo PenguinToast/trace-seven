@@ -15,7 +15,7 @@ test('Drafts stay private and edits do not affect the shared puzzle until a veri
   const author = await peer('author')
   const other = await peer('other')
   const original = await author.send('puzzles')
-  const p = { ...position, title: 'The original' }
+  const p = { ...position, title: 'The original', hints: ['', ''], insight: '' }
   const created = await author.send('savePuzzleDraft', { puzzle: p, owner: 'other' }, 'save')
   assert.deepEqual(await author.send('savePuzzleDraft', { puzzle: p, owner: 'other' }, 'save'), created)
   assert.deepEqual(await other.send('puzzleDrafts'), [])
@@ -39,6 +39,8 @@ test('Drafts stay private and edits do not affect the shared puzzle until a veri
   }
   const listing = await other.send('communityPuzzle', { puzzle, puzzleKey })
   assert.equal(listing.author, 'author')
+  assert.deepEqual(listing.hints, p.hints)
+  assert.equal(listing.insight, '')
   for (const field of ['moves', 'runner', 'corp', 'key', 'publication', 'owner']) assert.ok(!(field in listing))
   await assert.rejects(author.send('savePuzzleDraft', { ...address(created), puzzle: p }), /changed/)
   await assert.rejects(author.send('savePuzzleDraft', { ...address(shared), puzzle: { ...p, id: 'another-seed' } }), /Invalid puzzle/)
@@ -51,13 +53,17 @@ test('Drafts stay private and edits do not affect the shared puzzle until a veri
   assert.notEqual(rotated.publication.key, puzzleKey)
   await assert.rejects(other.send('communityPuzzle', { puzzle, puzzleKey }), /available/)
   await assert.rejects(author.send('publishPuzzle', grant, 'grant'), /changed/)
-  const edited = await author.send('savePuzzleDraft', { ...address(rotated), puzzle: { ...p, title: 'Edited' } })
+  const edited = await author.send('savePuzzleDraft', {
+    ...address(rotated), puzzle: { ...p, title: 'Edited', hints: [position.hints[0]] },
+  })
   assert.equal(edited.publication.current, false)
   assert.equal((await author.send('communityPuzzle', { puzzle })).title, p.title)
   const updated = await author.send('publishPuzzle', { ...address(edited), visibility: 'public' })
   assert.notEqual(updated.publication.id, puzzle)
   assert.equal(updated.publication.current, true)
-  assert.deepEqual((await other.send('communityPuzzles')).map((l: { title: string }) => l.title), ['Edited'])
+  const entries: CommunityPuzzle[] = await other.send('communityPuzzles')
+  assert.deepEqual(entries.map(l => l.title), ['Edited'])
+  assert.deepEqual(entries[0].hints, [position.hints[0], ''])
   await assert.rejects(other.send('solo', { puzzle, puzzleKey: rotated.publication.key }), /available/)
   const unfinished = await author.send('savePuzzleDraft', { ...address(updated), puzzle: { ...p, moves: p.moves.slice(0, -1) } })
   await assert.rejects(author.send('publishPuzzle', { ...address(unfinished), visibility: 'public', verified: true }), /winning solution/)

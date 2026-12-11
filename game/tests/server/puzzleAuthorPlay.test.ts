@@ -42,7 +42,21 @@ test('Recording preserves portable copy references, split payments and interveni
   }
 })
 
-test('Drafts keep incomplete text and stale recordings but cannot verify them', () => {
+test('Verification allows optional player notes while the official catalog still requires two hints and an explanation', () => {
+  const { hints, insight, ...position } = findPuzzle('pocket-change')!
+  const empty = validateDraft(position)
+  assert.deepEqual(empty.hints, ['', ''])
+  assert.equal(empty.insight, '')
+  for (const notes of [{}, { hints: [], insight }, { hints: [hints[0]] }, { hints: ['', hints[1]], insight }, { hints }]) {
+    const puzzle = { ...position, ...notes }
+    const recorded = puzzleAuthorPlay({ mode: 'record', puzzle })
+    assert(recorded.verified)
+    assert.deepEqual(recorded.moves, position.moves)
+    assert.throws(() => checkPuzzle(puzzle), /Invalid (hint|insight)/)
+  }
+})
+
+test('A missing title, invalid intel or stale recording prevents verification', () => {
   const p = sample('corp', s => s)
   const moves = [
     { actor: 'corp', kind: 'advance', card: { id: 'offworld_office' }, credits: 1 },
@@ -54,7 +68,7 @@ test('Drafts keep incomplete text and stale recordings but cannot verify them', 
   assert.equal(stale.validCount, 0)
   assert.deepEqual(stale.moves, moves)
   assert(!stale.verified && stale.error)
-  for (const missing of [{ hints: ['', ''] }, { intel: [{ zone: 'hq', start: 5 }] }]) {
+  for (const missing of [{ title: ' ' }, { intel: [' '] }, { intel: [{ zone: 'hq', start: 5 }] }]) {
     const draft = validateDraft({ ...p, moves, ...missing })
     const incomplete = run(draft)
     assert.equal(incomplete.validCount, moves.length)
@@ -67,6 +81,7 @@ test('Drafts keep incomplete text and stale recordings but cannot verify them', 
 test('The browser cannot inject arbitrary state, scripts or oversized positions', () => {
   const p = sample('runner', s => s)
   for (const unsafe of [
+    { hints: ['a', 'b', 'c'] }, { hints: [null] }, { hints: ['\u0000'] }, { insight: 'x'.repeat(2001) },
     { art: heistCards[0].id },
     { flags: { other: 1 } }, { rig: [{ id: 'cleaver', counters: { constructor: 2 } }] },
     { replies: [] }, { servers: [{ id: 'hq', root: ['offworld_office'] }] },

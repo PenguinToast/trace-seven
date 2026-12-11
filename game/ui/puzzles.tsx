@@ -312,13 +312,18 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     return (text: string) => authored ? render(text) : render(names(t(text)))
   }, [p, authored, language, names, t])
   const intel = useMemo(() => {
-    const rows = p.intel.map(puzzleIntelRow)
+    const rows = p.intel.map(puzzleIntelRow).filter(row => typeof row !== 'string' || row.trim())
     if (!rows.length) return
     return <><small>{t('Starting position')}</small>{rows.map((row, i) =>
       <span className="puzzleFact" key={i}>{typeof row === 'string' ? mention(row) : <>
         <b>{language.translate(row.label)}</b> · {messageMentions(row.value, inspect, language)}
       </>}</span>)}</>
   }, [p, language, mention, t])
+  const hints = p.hints.filter(h => h.trim())
+  const insight = won && p.insight.trim() ? mention(p.insight) : undefined
+  // The recorder has no demonstration yet. Keep the goal accessible when
+  // the compact board hides the inline goal during a break.
+  const guidance = !won && hints.length ? 'Hints' : puzzle.demonstrate || insight ? 'Solution' : intel ? 'Starting position' : 'Goal'
   const condition = winCondition(view)
   const fail = puzzleFailure(p, condition)
   const turns = p.turns ?? 1
@@ -356,10 +361,11 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
       {goal}
       {plans && <p>{plans}</p>}
       {daily?.previous ? <p>{t('Restart to solve it again for today’s three. Your library credit stays.')}</p>
-        : won ? <p>{mention(p.insight)}</p> : !b.winner && intel && <p className="puzzleIntel">{intel}</p>}
+        : insight ? <p>{insight}</p> : !b.winner && intel && <p className="puzzleIntel">{intel}</p>}
       <div className="puzzleActions">
-        <button ref={puzzle.hintsButton} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-          {won ? t('Solution') : <>{intel && <span className="compactIntel">{t('Intel &')} </span>}{t('Hints')}</>}
+        <button ref={puzzle.hintsButton} aria-haspopup="dialog" onClick={() => setOpen(true)} data-goal-only={guidance === 'Goal' || undefined}>
+          {!won && intel && guidance !== 'Starting position' && <span className="compactIntel">{t('Intel &')} </span>}
+          {t(guidance)}
         </button>
         <button disabled={disabled || !snap.undo} onClick={() => press('undo')}>{t('Step back')}</button>
         <button disabled={disabled || !snap.undo} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
@@ -386,12 +392,12 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
             {turns > 1 && <p>{deadline}</p>}
             {plans && <p>{plans}</p>}
             {intel && <p>{intel}</p>}
-            <div ref={notes} aria-live="polite">
-              {won ? <section><p>{mention(p.insight)}</p></section> : p.hints.slice(0, revealed).map((h, i) => (
+            {(insight || (!won && hints.length > 0)) && <div ref={notes} aria-live="polite">
+              {insight ? <section><p>{insight}</p></section> : hints.slice(0, revealed).map((h, i) => (
                 <section key={i}><small>{t('Hint')} {i + 1}</small><p>{mention(h)}</p></section>
               ))}
-            </div>
-            {!won && revealed < p.hints.length && (
+            </div>}
+            {!won && revealed < hints.length && (
               <div className="puzzleActions">
                 <button onClick={() => reveal(revealed + 1)}>{t('Show hint')} {revealed + 1}</button>
               </div>

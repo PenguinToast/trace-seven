@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { puzzleChoice } from '../../server/puzzleMoves.ts'
 import { puzzles } from '../../puzzles/index.ts'
+import { sample } from '../../puzzles/starters.ts'
+import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzlePageSize as size } from '../../ui/puzzleLibrary.ts'
 import { session } from '../server/testServer.ts'
 import { responsive } from './responsive.mjs'
@@ -285,6 +287,65 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   await inspect(notes, 'Hybrid Release')
   await fits(page)
   await press(button(notes, 'Back to board'))
+})
+
+responsive('Optional puzzle hints', async ({ server, open, press, touch, viewport, feature, t }) => {
+  const author = await server.peer('Designer')
+  t.after(() => author.ws.close())
+  const page = await open('/puzzles/community')
+  const desk = page.locator('.puzzleDesk')
+  const notes = page.locator('.puzzleNotes')
+  async function watch() {
+    await press(button(notes, 'Watch solution'))
+    const slider = page.getByRole('slider', { name: 'Replay move' })
+    await slider.waitFor()
+    assert.equal(await slider.getAttribute('max'), '1')
+    await press(button(page, 'Next move'))
+    assert.equal(await slider.inputValue(), '1')
+    await press(button(page, 'Back to puzzle'))
+    await desk.waitFor()
+  }
+  for (const hint of ['You already have enough.', '']) {
+    const puzzle = sample('corp', s => s)
+    puzzle.servers[1].root[0].counters.advancement = 4
+    puzzle.hints = ['', hint]
+    puzzle.insight = ''
+    if (!hint) puzzle.intel = ['Only one click left.']
+    const score = puzzleAuthorPlay({ mode: 'record', puzzle }).view.actions.find(a => a.kind === 'score')
+    puzzle.moves = [{ actor: 'corp', kind: 'score', card: { id: puzzle.art } }]
+    const { id, revision } = await author.send('savePuzzleDraft', { puzzle })
+    const { publication } = await author.send('publishPuzzle', { draft: id, revision, visibility: 'link' })
+    await page.goto(new URL('/puzzles/play/' + publication.id + '#key=' + publication.key, server.url()).href)
+    await press(button(page, 'Play puzzle'))
+    const guidance = desk.getByRole('button', { name: hint ? /Hints$/ : /Solution$/ })
+    await press(guidance)
+    await notes.waitFor()
+    if (hint) {
+      await press(button(notes, 'Show hint 1'))
+      assert.deepEqual(await notes.locator('section p').allInnerTexts(), [hint])
+      if (touch && !feature) {
+        await page.setViewportSize({ width: viewport.height, height: viewport.width })
+        await fits(page)
+        await page.setViewportSize(viewport)
+      }
+    } else {
+      assert.deepEqual(await notes.locator('.puzzleFact').allInnerTexts(), puzzle.intel)
+      assert.equal(await notes.locator('section').count(), 0)
+    }
+    assert.equal(await notes.getByRole('button', { name: /Show hint/ }).count(), 0)
+    await fits(page)
+    await watch()
+    const offer = page.locator('[data-action="' + score.key + '"]:visible').first()
+    if (!(await offer.isVisible())) await press(page.locator('[data-site=remote1] .roots .face:visible').first())
+    await press(offer)
+    await desk.getByText('Puzzle solved').waitFor()
+    await press(button(desk, 'Solution'))
+    await notes.waitFor()
+    assert.equal(await notes.locator('section').count(), 0)
+    await fits(page)
+    await watch()
+    await desk.getByText('Puzzle solved').waitFor()
+  }
 })
 
 responsive('Puzzle opponent plans', async ({ server, open, press, t }) => {

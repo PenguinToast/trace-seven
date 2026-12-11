@@ -7,9 +7,9 @@ Choose **Puzzles** on the home screen. **Official** includes Daily Three and 54 
 1. Select **New puzzle** (+ on a phone). Start with an empty Runner or Corp board, or try **First breach** or **Final advance**. Edits and recorded moves save to your account as a private draft.
 2. Select a card, pile, empty ice slot or player stat on the table. Use **Add cards** for any other zone, or **Flip board** to bring the opposite hand into view. Search by card name, type, faction or rules text. On smaller screens, **Cards in zone** opens the numbered list of copies.
 3. Use **New server** in the server row. Pick **Root** or **Ice** and add a card or move an existing copy. Cancel before placing the first card to leave the board unchanged. You can set counters, rez state and order on individual copies. Decks start at the top and ice starts nearest the root.
-4. Open **Goal & setup** to set the solver, goal, turn limit, resources, title, cover and difficulty. In **Intel & Hints**, choose which starting facts to disclose and write two hints and a solution explanation. Check the solver’s view with the eye button. The editor can see both sides.
+4. Open **Goal & setup** to set the solver, goal, turn limit, resources, title, cover and difficulty. **Intel & Hints** lets you disclose starting facts, add up to two hints or write an explanation for players who solve the puzzle. All three are optional. Check the solver’s view with the eye button. The editor can see both sides.
 5. **Record solution** opens the same table in the solver’s seat. Win by playing against Architect. Step back to try a different move, or select a move in the recording to continue from there. A different move replaces the remaining line. You can restore the previous line during that editing session. Editing the start rechecks the recording and shows where you need to replay it.
-6. **Publish puzzle** becomes available when the game verifies the win and the required details. Choose who can play. To keep a local copy with the full position and winning line, open **Review moves** and choose **Download JSON**.
+6. As soon as the game verifies your winning line, choose **Publish puzzle**. Keep **Private link** selected and confirm to get a link, or choose **Public** to list the puzzle in Community. To keep a local copy with the full position and winning line, open **Review moves** and choose **Download JSON**.
 
 | State | Who can open it |
 | --- | --- |
@@ -65,14 +65,14 @@ In **Match Point** and **Branch Office**, Architect chooses a reply after your f
 
 ## Playing a position
 
-The board opens during your action phase. Some puzzles give you extra knowledge under **Starting position**, such as the top card of R&D or what happened last turn. On a small screen, open **Intel & Hints** to read it. If everything you need is on the table, the button simply says **Hints**. Hover over an underlined card name for its full image or select it for the rules.
+The board opens during your action phase. Some puzzles give you extra knowledge under **Starting position**, such as the top card of R&D or what happened last turn. On a small screen, open **Intel & Hints** to read it. On puzzles without hints, look for **Solution** or **Intel & Solution**. Hover over an underlined card name for its full image or select it for the rules.
 
 Meet the goal by the end of your final turn. The opening turn counts as your first. Between your turns, Architect gets a full turn and can win. The next turn starts normally, including new clicks, start-of-turn abilities and the Corp’s mandatory draw. The board keeps a running total when you need several scores, steals or trashes.
 
 There is no clock. Use the same board controls, breaker shortcuts, paid abilities and timing settings as in a regular match. You can still score or use an eligible paid ability after spending your last click. For a partial break, select the numbered subroutines and choose a source at the quoted price. To activate a breaker manually, inspect it with ⓘ or Shift-click.
 
 - **Step back** takes back your last decision and any opponent response. **Rewind** lets you choose an earlier decision while the puzzle is in play.
-- **Hints** reveals two clues, one at a time. Closing the dialog keeps your place while you play. After you solve the puzzle, **Solution** explains why the winning line works.
+- **Hints** reveals each available clue in turn. Closing the dialog keeps your place while you play. After you solve the puzzle, **Solution** shows the author’s explanation if they wrote one.
 - **Watch solution** plays a winning line from the opening position on a separate board. Pause, change speed, step forward or back, scrub, or open the move list. **Back to puzzle** returns to your own attempt. Help is free. Watching a solution never awards a solve.
 - **Restart** restores the starting board, including the card order and credits. You can restart or step back even after solving or missing the goal.
 - **Review moves** replays the line you actually played. **Next puzzle** opens another unsolved position matching your library filters. Return to **All puzzles** to change the selection.
@@ -131,7 +131,7 @@ Use the [original positions](puzzles/catalog.json) and [expansion](puzzles/expan
 - `clicks` sets the solver's remaining clicks. `turns` allows 1 to 5 solver turns, including this one, and defaults to 1. The opener is already in the action phase, after any mandatory draw. Leave enough cards for subsequent draws and let Architect play intervening turns.
 - [Targets](engine/puzzle.ts) count new scores or steals, optionally by card and server, or opposing installed cards trashed by the solver. Points targets use the actual agenda threshold including modifiers. Flatline targets require a flatline. A different win or the end of the last allowed turn misses the goal.
 - Record only the solver's decisions in `moves`. [Watch solution](server/puzzleSolution.ts) plays the line in a separate game and shows only the solving seat's view.
-- Supply two `hints` and an `insight` explaining why the line works. Players see the insight after solving.
+- Official catalog entries require two `hints` and an `insight` explaining why the line works. Fill in any blank fields before importing a player’s JSON export into the official catalog. Players see the insight after solving.
 - Exercise plausible mistakes and alternative solutions with the [test driver](tests/puzzles/play.ts). The [packaged solution checks](tests/server/puzzleSolution.test.ts) verify every bundled line and the visibility of unrezzed Corp cards. Rerun after changing rules or AI behavior.
 
 ## Recording moves
