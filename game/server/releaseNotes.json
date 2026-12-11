@@ -547,5 +547,12 @@
     "changes": [
       "Learn to play shows you how to find and use your first icebreaker. As Runner and Corp, you can now try more moves on your own, see what happens and ask for a hint."
     ]
+  },
+  {
+    "id": "card-ability-costs-and-choices",
+    "title": "Costs and choices on cards",
+    "changes": [
+      "When you inspect a card, its abilities now show costs like spending an agenda counter or trashing the card, and which effects you can decline."
+    ]
   }
 ]

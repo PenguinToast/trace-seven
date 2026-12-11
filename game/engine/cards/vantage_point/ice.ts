@@ -4,7 +4,8 @@ import { expend } from '../shared/expend.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
-import { abilityOffer } from '../../actionTerms.ts'
+import { abilityOffer, termsOffer } from '../../actionTerms.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
 import { risk } from '../../encounterData.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -191,10 +192,10 @@ export const iceCards: Record<string, Definition> = {
         ? [
             {
               kind: 'ability',
-              ...labeled(msg('Trash Event Horizon to end the run')),
+              ...termsOffer({ effect: msg('End the run'), cost: trashSelf.cost }),
               card: p.uid,
               exec: function* () {
-                return yield* eventHorizonRule.resolve({ g }, g.trash(p))
+                return yield* eventHorizonRule.resolve({ g }, trashSelf.pay(g, p))
               },
             },
           ]
@@ -203,7 +204,7 @@ export const iceCards: Record<string, Definition> = {
   },
   flywheel: { ai: { optionalDraw: 1 }, subs: [gainDraw, gainDraw] },
   tocsin: {
-    ...expend(searchIce),
+    ...expend({ effect: msg('Search R&D for up to 1 barrier and up to 1 sentry and reveal them'), detail: msg('Add those cards to HQ') }, searchIce),
     subs: [loss(2), end, end],
   },
 }

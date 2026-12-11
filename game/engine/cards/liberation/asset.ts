@@ -4,7 +4,7 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { income, spendCounters, trashSelf } from '../shared/abilityRules.ts'
+import { income, removeTag, spendCounters, trashSelf } from '../shared/abilityRules.ts'
 import { markDerezzed, preventScore } from '../shared/extras.ts'
 import { printed } from '../../pieces.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
@@ -178,11 +178,11 @@ export const assetCards: Record<string, Definition> = {
     },
 
     abilities: ability(
-      'Remove a tag · end the run',
+      { effect: msg('End the run'), cost: removeTag.terms.effect },
       msg('End the run'),
       0,
       function* (g, p) {
-        return yield* b1001Rule.resolve({ g }, g.removeTags(1, p, 'endRun'))
+        return yield* b1001Rule.resolve({ g }, g.removeTags(removeTag.amount, p, 'endRun'))
       },
       (g, p) => duringRun(g) && !g.run!.ended && p.server !== g.run!.server && g.runner.tags > 0,
     ),

@@ -1,4 +1,5 @@
 import { addCounters } from '../shared/counters.ts'
+import { termsOffer } from '../../actionTerms.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import type { Side } from '../../../types.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -30,6 +31,8 @@ const heliamphora = { trashHQ: 2 }
 const canSpendOnMalandragem = (g: Game, p: Piece, ice?: Piece) =>
   !!ice && once(g, p) && p.counters.power > 0 && g.strength(ice) <= bypassIce.powerLimit
 const audrey = { kind: 'break', amount: 2, counter: 'virus', gripPump: 3 } as const
+const bannerCost = 2
+const bannerEffect = msg('This ice’s subroutines can’t end the run this encounter')
 const spikeBoost = { strength: 9, cost: 2 }
 const cupellationAccess = { cards: 2, cost: 1 }
 const powerIncome = { initial: 2, gain: 2 }
@@ -75,7 +78,7 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   banner: {
-    quickAbility: { badge: joinMessages([msg('Prevent'), msg('{0}₡', 2)]) },
+    quickAbility: { badge: joinMessages([msg('Prevent'), msg('{0}₡', bannerCost)]) },
     smartStop: ({ game }) => !!game.run?.subs.some((s) => !s.broken && !s.fired),
 
     abilities: (g, p, s, phase) =>
@@ -84,15 +87,15 @@ export const programCards: Record<string, Definition> = {
       !!g.run?.ice &&
       g.subtype(g.run.ice, 'barrier') &&
       !g.run!.flags.noEtr &&
-      g.money(s, 'ability', p) >= 2 &&
+      g.money(s, 'ability', p) >= bannerCost &&
       g.strength(p) >= g.strength(g.run!.ice!)
         ? [
             {
               kind: 'ability',
               card: p.uid,
-              ...labeled(msg('Pay 2 credits to prevent this barrier ending the run')),
+              ...termsOffer({ effect: bannerEffect, cost: msg('Pay {0}₡', bannerCost) }),
               exec: function* () {
-                return yield* bannerRule.resolve({ g, p }, g.fund(s, 2, { purpose: 'ability', target: p, receipt: 'included' }))
+                return yield* bannerRule.resolve({ g, p }, g.fund(s, bannerCost, { purpose: 'ability', target: p, receipt: 'included' }))
               },
             },
           ]
@@ -359,15 +362,15 @@ const audreyV2AbilitiesExecTarget = ask({ card: 'audrey_v2', choose: 'grip-card-
 const bannerRule = cardRule('banner', function* ({ g, p }: CardContext): Flow {
     g.run!.flags.noEtr = 1
     const ice = g.run!.ice
-    const entry = g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(2) }), L.card(p),
+    const entry = g.log(L.line('runner', 'economy', L.text('Runner spends {credits}', { credits: L.credits(bannerCost) }), L.card(p),
       publicCard(ice) ? L.text('{card}’s subroutines can’t end the run this encounter', { card: L.card(ice) })
-        : L.msg('This ice’s subroutines can’t end the run this encounter')))
+        : bannerEffect))
     g.claimPayment(entry)
     const encounter = g.run!.boosts
     runChoice(g, p, { card: g.run!.ice!, rule: 'noEnd' },
       { encounter, noEtr: true })
-  }, { owns: child => child.pays('runner', child.source, 2, 'ability'),
-    allows: (child, state) => child.pays(state.p.owner, state.p, 2, 'ability') })
+  }, { owns: child => child.pays('runner', child.source, bannerCost, 'ability'),
+    allows: (child, state) => child.pays(state.p.owner, state.p, bannerCost, 'ability') })
 
 const curupiraOnEncounterConfirm = ask({ card: 'curupira', choose: 'spend-power-to-bypass' },
   ({ g, p }: CardContext) => g.yes('runner', msg('Spend 3 power counters to bypass this barrier?'), p, 'optional'),

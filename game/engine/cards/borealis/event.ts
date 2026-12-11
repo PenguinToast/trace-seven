@@ -1,8 +1,8 @@
 import { addCounters } from '../shared/counters.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
-import { cardName, labeled, msg } from '../../messages.ts'
-import { describe } from '../../actionTerms.ts'
+import { cardName, msg } from '../../messages.ts'
+import { describe, termsOffer } from '../../actionTerms.ts'
 import { grantAccess, replaceBreach } from '../shared/runs.ts'
 import { duringRun, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -43,7 +43,10 @@ const intoTheDepthsModes = defineModes('into_the_depths', 'success', (g, p) => (
   'gain-4-credits': incomeMode(R, 4),
   'install-a-program-from-the-stack': {
     during: child => child.install || child.choice === 'install-card',
-    ...labeled(choiceLabels.into_the_depths['install-a-program-from-the-stack']),
+    ...termsOffer({
+      effect: choiceLabels.into_the_depths['install-a-program-from-the-stack'],
+      cue: 'install', detail: msg('Pay the program’s install cost.'),
+    }),
     warning: () => g.runner.deck.some(t => prog(t) && g.canInstall(t)) ? undefined : msg('Shuffle only'),
     effect: function* (g) {
       yield* depthsProgram({ g })

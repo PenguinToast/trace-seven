@@ -1,5 +1,5 @@
 import { choiceLabels } from '../modeLabels.ts'
-import { describe } from '../../actionTerms.ts'
+import { abilityOffer, describe, gainCredits } from '../../actionTerms.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -118,24 +118,27 @@ export const operationCards: Record<string, Definition> = {
     ai: { firstAction: true },
     canPlay: (g) => !g.flags.acted,
     play: function* (g, p) {
-      return yield* pettyCashRule.resolve({ g, p }, g.gainFrom(p, 5))
+      return yield* pettyCashRule.resolve({ g, p }, g.gainFrom(p, cash))
     },
-    discardAbilities: (g, p) =>
-      g.canPlay(p) && g.corp.clicks > 0
-        ? [
-            priced({
-              kind: 'play',
-              card: p.uid,
-              id: p.id,
-              dynamic: 'discard-action',
-              ...labeled(msg('Play Petty Cash from Archives')),
-              exec: function* () {
-                g.spendClicks('corp', 1, p)
-                yield* g.play(p, true)
-              },
-            }, g.playCost(p)),
-          ]
-        : [],
+    discardAbilities(g, p) {
+      if (!g.canPlay(p) || g.corp.clicks < 1) return []
+      const price = g.playCost(p)
+      return [priced({
+        kind: 'play',
+        card: p.uid,
+        id: p.id,
+        dynamic: 'discard-action',
+        ...labeled(msg('Play Petty Cash from Archives')),
+        terms: abilityOffer({
+          ...gainCredits(cash), regainClicks: true,
+          detail: msg('Remove this operation from the game.'),
+        }, 1, msg('Pay {0}₡', price)).terms,
+        exec: function* () {
+          g.spendClicks('corp', 1, p)
+          yield* g.play(p, true)
+        },
+      }, price)]
+    },
   },
 }
 
@@ -226,6 +229,7 @@ const keyPerformanceIndicatorsRule = cardRule('key_performance_indicators', func
     return yield* kpiShuffleBackTarget({ g })
   }, child => child.draw)
 
+const cash = 5
 const pettyCashRule = cardRule('petty_cash', function* ({ g, p }: CardContext): Flow {
     if (p.marks.replay) g.changeClicks('corp', 1, p)
   }, { owns: child => child.event === 'agendaOpCredit' })

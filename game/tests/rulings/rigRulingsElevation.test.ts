@@ -20,10 +20,13 @@ import {
 test('NRDB 987 · Amanuensis ignores Corp tag removal by B-1001', () => {
   const m = F(),
     p = put(m, 'amanuensis')
-  rez(m, 'b_1001', 'new')
+  const b = rez(m, 'b_1001', 'new')
   m.runner.tags = 1
   p.counters.power = 1
-  play(m.makeRun('hq'), (d) => (label(d, /Remove a tag/) >= 0 ? label(d, /Remove a tag/) : next(d)))
+  play(m.makeRun('hq'), d => {
+    const stop = d.options.findIndex(o => o.kind === 'ability' && o.card === b.uid)
+    return stop >= 0 ? stop : next(d)
+  })
   assert.equal(m.runner.tags, 0)
   assert.equal(p.counters.power, 1)
 })

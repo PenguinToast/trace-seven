@@ -1,3 +1,4 @@
+import { describe } from '../../actionTerms.ts'
 import { grantAccess } from '../shared/runs.ts'
 import { namedSub } from '../../encounterSubs.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -76,7 +77,10 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'arissana_rocha_nahu_street_artist',
       { caption: 'Install a program', clickCost: 0, oncePerTurn: true },
-      'Install a program during the run · Only trojans stay',
+      describe('Install a program during the run · Only trojans stay', {
+        effect: msg('Install a program from your grip'), cue: 'install', cost: msg('Pay the program’s install cost.'),
+        detail: msg('When that run ends, trash that program if it is not a trojan'),
+      }),
       function* (g, p) {
         return yield* arissanaRochaNahuStreetArtistTarget({ g, p })
       },
@@ -119,7 +123,8 @@ export const identityCards: Record<string, Definition> = {
     ...identityAbility(
       'epiphany_analytica_nations_undivided',
       { caption: 'Top 3 · spend 1 power', clickCost: 1 },
-      'Spend power · install from top 3 of R&D',
+      { effect: msg('Look at the top 3 cards of R&D'), cost: L.counter(1, 'power'),
+        detail: msg('You may install 1 of those cards') },
       function* (g, p) {
         increase(p, 'power', -1)
         g.logBoard({ kind: 'counter', uid: p.uid, counter: 'power', amount: -1 }, L.corp(L.text('Corp spends {counter} to look at {server}', { counter: L.counter(1, 'power'), server: L.msg('R&D') }), L.card(p)))

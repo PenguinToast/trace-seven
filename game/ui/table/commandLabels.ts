@@ -1,7 +1,7 @@
 import type { Action, Face, Player, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { decisionMessage } from '../../decisionLabels.ts'
-import { clickAmount } from '../../engine/actionTerms.ts'
+import { clickAmount, termsOffer } from '../../engine/actionTerms.ts'
 import { cardName, english, joinMessages, cardMention, msg, named, type Message } from '../../engine/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { identityName, title, titleMessage } from '../cards/names.ts'
@@ -18,6 +18,7 @@ const full = (a: Action) => a.labelMessage ?? msg('@legacy', a.label)
 
 // The rail already names a credit-priced ability, so show its payment once.
 export function identityMove(ability: NonNullable<Player['identityAbility']>, action?: Action, render = english) {
+  if (action?.terms) return render(termsOffer(action.terms).labelMessage)
   const { caption, clickCost, creditCost } = ability
   const effect = creditCost || !action ? msg(caption) : full(action)
   return render(line(effect, !!clickCost && clickAmount(clickCost), !!creditCost && price(creditCost)))

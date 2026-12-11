@@ -213,7 +213,7 @@ export const isCardPick = (a: Action) => a.kind === 'select' || !!a.cardPick
 export type CardMenu = 'priority' | 'actions' | 'effects'
 export function cardMenu(v: View, shown: Action[], chosen?: Face): CardMenu | undefined {
   // A lone ability reads like the other card actions. Keep basic commands compact.
-  if (shown.length < 2 && !(chosen && shown[0]?.kind === 'ability')) return
+  if (shown.length < 2 && !(chosen && (shown[0]?.kind === 'ability' || shown[0]?.terms))) return
   if (chosen) {
     if (shown.some(a => a.earlyAnswer && isCardPick(a)) && shown.some(a => !a.earlyAnswer)) return 'priority'
     if (shown.every(a => a.card === chosen.uid && !a.breakQuote && !a.gripBreak &&

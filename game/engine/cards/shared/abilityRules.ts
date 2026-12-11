@@ -58,6 +58,7 @@ export function spendCounters(type: 'power' | 'advancement', amount: number) {
 
 const oneTag = 1
 export const removeTag = {
+  amount: oneTag,
   terms: { effect: msg('Remove {0} tag', oneTag), cue: 'tag' as const },
   apply: (g: Game, p: Piece) => g.removeTags(oneTag, p),
 }

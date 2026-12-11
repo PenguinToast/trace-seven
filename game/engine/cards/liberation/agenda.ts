@@ -83,7 +83,7 @@ export const agendaCards: Record<string, Definition> = {
           ]
         : [],
   },
-  slash_and_burn_agriculture: expend(advance(2, true)),
+  slash_and_burn_agriculture: expend({ effect: msg('Place 2 advancement counters on 1 installed card that you can advance') }, advance(2, true)),
   lightning_laboratory: {
     declineRest: { timing: 'runStart' },
     ai: { optional: { kind: 'rezIce', count: 2 } },
@@ -145,7 +145,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   eminent_domain: {
     interrupted: (_, child) => child.origin !== 'trigger' || !child.install,
-    ...expend((g, p) => eminentDomainHandAbilitiesTarget({ g, p })),
+    ...expend({ effect: msg('Install and rez 1 card from HQ, paying a total of 5₡ less'), cue: 'install' }, (g, p) => eminentDomainHandAbilitiesTarget({ g, p })),
     score: function* (g, p) {
       return yield* eminentDomainScoreConfirm({ g, p })
     },
@@ -160,7 +160,7 @@ export const agendaCards: Record<string, Definition> = {
       if (g.corp.discard.length) return yield* basaltRecoverConfirm({ g, p })
     }),
     abilities: paid(
-      'Trash top of R&D and recover a card',
+      { effect: msg('Add 1 card from Archives to HQ'), cost: msg('Trash the top card of R&D'), cue: 'return' },
       msg('Trash top'),
       function* (g, p) {
         return yield* theBasaltSpireRule.resolve({ g, p }, g.trash(g.corp.deck[0]))
@@ -242,7 +242,7 @@ const sisyphusProtocolOnPassIceChoice = ask({ card: 'sisyphus_protocol', choose:
     const opts = [
       { value: 'decline', ...labeled(msg('Decline')) },
       ...(g.money('corp') >= reencounterFee ? [{ value: 'pay', ...payCredits(reencounterFee) }] : []),
-      ...(g.corp.hand.length ? [{ value: 'trash', ...labeled(msg('Trash from HQ')) }] : []),
+      ...(g.corp.hand.length ? [{ value: 'trash', ...labeled(msg('Trash 1 card from HQ')) }] : []),
     ]
     return g.choose('corp', msg('Encounter {0} again?', cardName(t!)), opts, p, 'mode')
   },

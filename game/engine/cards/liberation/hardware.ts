@@ -1,5 +1,6 @@
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { encounterInstruction } from '../shared/zato.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
 import { ask, resolved, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
@@ -44,6 +45,7 @@ const hermes: Effect = orderAs(
 )
 
 const all = (g: Game) => ['hq', 'rd', 'archives'].every((s) => !!g.flags['success:' + s])
+const chestMatches = 2
 
 const spendBadgeCounter = publicQuestion({ card: 'solidarity_badge', choose: 'draw-or-remove-tag' }, {
   offer: ({ g, p }) => {
@@ -145,9 +147,12 @@ export const hardwareCards: Record<string, Definition> = {
     smartStop: runnerTiming.installWindow,
 
     abilities: paid(
-      'Trash to find and install a card for free',
+      {
+        cost: trashSelf.cost, cue: 'install', effect: msg('Choose hardware, program or resource'),
+        detail: msg('Set aside stack cards faceup until {0} match. You may install 1 of them for free. Shuffle the rest back.', chestMatches),
+      },
       function* (g, p) {
-        return yield* theWizardsChestRule.resolve({ action: 'trash', g, p }, g.trash(p))
+        return yield* theWizardsChestRule.resolve({ action: 'trash', g, p }, trashSelf.pay(g, p))
       },
       all,
       'Find card',
@@ -181,7 +186,7 @@ export const hardwareCards: Record<string, Definition> = {
     ai: { rdTop: 'order', clickBreach: 'rd' },
     install: place(2),
     abilities: click(
-      'Spend a power counter to breach R&D',
+      { effect: msg('Breach R&D'), cost: L.counter(1, 'power'), detail: msg('Trashed after the last power counter') },
       msg('Breach R&D'),
       function* (g, p) {
         return yield* cataloguerRule.resolve({ ability: 'breach', g }, expend(g, p, 'breachRD'))
@@ -360,7 +365,7 @@ const theWizardsChestAbilitiesChoice = ask({ card: 'the_wizards_chest', choose: 
     const type = chestTypes[answer]
     const held: Piece[] = []
     let n = 0
-    while (n < 2 && g.runner.deck.length) {
+    while (n < chestMatches && g.runner.deck.length) {
       const q = g.runner.deck[0]
       faced(g, q)
       held.push(q)

@@ -143,7 +143,7 @@ test('NRDB 445 · a blocked success still breaches and allows steals', () => {
   g.active = 'runner'
   g.serial = 2
   resolve(g.makeRun('rd'), (d) => {
-    const index = d.options.findIndex((o) => o.label === 'Prevent successful run')
+    const index = d.options.findIndex((o) => o.kind === 'ability' && o.card === p.uid)
     return index >= 0
       ? index
       : Math.max(

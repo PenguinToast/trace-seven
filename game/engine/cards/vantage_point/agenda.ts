@@ -42,7 +42,7 @@ export const agendaCards: Record<string, Definition> = {
 
     score: count(3),
     abilities: paid(
-      'Spend 1 agenda counter to move a rezzed upgrade',
+      { effect: msg('Move 1 rezzed upgrade to the root of another server'), cue: 'move' },
       msg('Move'),
       function* (g, p) {
         return yield* lotusUpgrade({ g, p })

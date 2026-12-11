@@ -3,11 +3,12 @@ import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 import type { Definition, Effect, Game, Piece } from '../../api.ts'
 
 type Condition = (g: Game, p: Piece) => boolean
+export type ClickLabel = OfferLabel | ((g: Game, p: Piece) => OfferLabel)
 
 // Only a sole click cost can be paid directly from the board. An ability
 // with an extra cost or another mode still spends a click in the same way.
 export function click(
-  label: OfferLabel, badge: Message, effect: Effect, allowed?: Condition,
+  label: ClickLabel, badge: Message | undefined, effect: Effect, allowed?: Condition,
   { markUsed, additionalCost, dynamic }: {
     markUsed?: boolean
     additionalCost?: boolean
@@ -16,10 +17,12 @@ export function click(
 ): NonNullable<Definition['abilities']> {
   return (g, p, side, phase) => {
     if (phase !== 'action' || side !== p.owner || g[side].clicks <= 0 || (allowed && !allowed(g, p))) return []
+    const offer = abilityOffer(typeof label === 'function' ? label(g, p) : label, 1)
+    const verb = badge ?? offer.terms?.effect ?? offer.labelMessage
     return [{
       kind: 'ability',
-      ...abilityOffer(label, 1),
-      pickVerb: english(badge), pickVerbMessage: badge,
+      ...offer,
+      pickVerb: english(verb), pickVerbMessage: verb,
       ...(!additionalCost && { singleClick: true as const }),
       ...(dynamic && { dynamic }),
       ...(effect.runTargets && { runTargets: effect.runTargets(g, 1) }),

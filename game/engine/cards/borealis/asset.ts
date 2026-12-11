@@ -91,7 +91,7 @@ export const assetCards: Record<string, Definition> = {
     abilities: ability({
       cost: removeSelf.cost, cue: removeSelf.cue,
       effect: msg('Trash up to {0} cards from HQ', poolCapacity),
-      detail: msg('Reveal and recycle up to {0} facedown from Archives. 1 advancement counter per agenda.', poolCapacity),
+      detail: msg('Reveal and shuffle up to {0} facedown cards from Archives into R&D. You may place 1 advancement counter per agenda.', poolCapacity),
     }, msg('Remove'), 0, function* (g, p) {
       removeSelf.pay(g, p)
       return yield* moonPoolRule.resolve({ g, p }, moonPoolTrash({ g, p }))

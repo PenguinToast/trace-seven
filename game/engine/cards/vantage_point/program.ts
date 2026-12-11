@@ -1,5 +1,7 @@
 import { cards } from '../../../catalog.ts'
 import { choiceLabels } from '../modeLabels.ts'
+import { programRunEffects } from '../../gameplayMessages.ts'
+import { trashSelf } from '../shared/abilityRules.ts'
 import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
@@ -56,7 +58,7 @@ export const programCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Archives run')],
     approachTargets: (g, p) => at('archives')(g) && money(g, p, true) > 0 ? ['archives', 'hq', 'rd'] : undefined,
     abilities: click(
-      'Run Archives · may redirect for 1 stealth credit',
+      { effect: msg('Run Archives'), cue: 'run', detail: programRunEffects.baker },
       msg('Run Archives'),
       runAt('archives', function (g, p) { p.marks.used = g.serial }, { useSource: 1 }),
       (g, p) => once(g, p) && g.money('runner') >= g.runFee('archives'),
@@ -81,14 +83,14 @@ export const programCards: Record<string, Definition> = {
     install: turnHand,
     ...turn(turnHand),
     abilities: paid(
-      'Shuffle hosted cards into the stack',
+      { effect: msg('Shuffle hosted cards into the stack'), cost: trashSelf.cost },
       function* (g, p) {
         const hostedCards = g.hosted(p)
         for (const q of hostedCards) {
           q.host = undefined
           q.zone = 'aside'
         }
-        return yield* readWriteShareRule.resolve({ g, p, hostedCards }, g.trash(p))
+        return yield* readWriteShareRule.resolve({ g, p, hostedCards }, trashSelf.pay(g, p))
       },
       (g, p) => g.hosted(p).length > 0,
     ),

@@ -2,7 +2,7 @@ import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
-import { abilityOffer, describe } from '../../actionTerms.ts'
+import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 export { centralIds as central } from '../../state.ts'
 import { registry } from '../../api.ts'
 import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -52,7 +52,7 @@ const activation = mechanic('identity-ability', ({ g, p, print, face }: Identity
 export function identityAbility(
   id: string,
   terms: { caption: string; clickCost: number; creditCost?: number; oncePerTurn?: boolean; face?: number },
-  label: string,
+  label: OfferLabel,
   fx: Effect,
   test: (g: Game, p: Piece) => boolean = () => true,
 ): Definition {
@@ -69,9 +69,7 @@ export function identityAbility(
         (creditCost && g.money(s) < creditCost) || !test(g, p)) return []
       return [{
         kind: 'ability',
-        ...abilityOffer(creditCost
-          ? describe(label, { effect: msg(profile.caption), cost: msg('Pay {0}₡', creditCost) })
-          : label, clickCost),
+        ...abilityOffer(label, clickCost, creditCost ? msg('Pay {0}₡', creditCost) : undefined),
         exec: function* () {
           stamp(g, p)
           if (creditCost) return yield* activation.resolve({ g, p, print: id, face },
