@@ -9,6 +9,9 @@
 .story header {
   margin-bottom: 3vh;
 }
+/* Barlow's regular space is .2em. An ideographic space forces a font
+   fallback during the first layout, even in an all-Latin heading. */
+.chapterNumber { margin-inline-end: .8em; }
 .campPage {
   background: #071526;
 }
