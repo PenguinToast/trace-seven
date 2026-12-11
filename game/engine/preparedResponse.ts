@@ -43,6 +43,7 @@ function target(g: Match, d: Decision, side: Side, pending?: Prepared): Target |
   if (!d.priority || !d.window) return
   // A Corp play already cancels the queued move and returns the choice.
   if (side === 'runner' && d.window === 'movement' && r?.movementChoice?.state === 'queued') return
+  if (r?.earlyChoice?.side === side && r.earlyChoice.state === 'queued') return
   if (r && d.window === 'inward' && (side === 'runner' && d.priority === 'last' || pending?.window === 'approach-ice')) {
     const game = nextApproach(g, r.position)
     if (game) return { game, when: 'pass', window: 'approach-ice' }
@@ -102,7 +103,7 @@ export function afterDecision(p: Prepared, d: Decision, o: Option): Prepared | u
   if (p.followUp && !d.priority) return p
   if (p.side === d.side) return
   if (!d.priority) return p.when === 'continue' && o.kind === 'continue' ? p : undefined
-  if (o.kind === 'continue') return p.when === 'act' ? undefined : p
+  if (o.kind === 'continue' || d.earlyChoice && o.kind === 'choice') return p.when === 'act' ? undefined : p
   if (d.window !== p.window || p.choice === 'pass') return
   if (p.when === 'rez') return { ...p, followUp: true }
   // They acted first. Keep a request for priority in this window, never

@@ -102,6 +102,39 @@ export function observes(g: Match, event: string, delayed: Piece[], target?: Pie
   })
 }
 
+// Only preview the very next trigger. Never choose reaction order, look
+// through a redirect, or inspect a hidden zone to construct this offer.
+export function earlyApproach(g: Match, delayed: Piece[], side: Side, stopping: boolean) {
+  const r = g.run!
+  if (r.position || r.ended || r.flags.redirected || r.flags.forcedDepth || r.flags.offRun ||
+      r.earlyChoice?.state === 'queued') return
+  const common = g.activeCards()
+  if (r.flags.useSource && r.source && !common.includes(r.source)) common.push(r.source)
+  common.push(...delayed)
+  for (const event of ['beforeApproach', 'approachServer']) {
+    if (ruleIndex().discardEvents.has(event)) return
+    const matches = eventSources(g, common, event).filter(p => {
+      const d = def(p)
+      if (!d.on?.[event]) return false
+      // Only an opted-in card promises that its condition is public and
+      // valid before the approach count advances.
+      const conditions = d.earlyChoice ? d.when : d.couldReact
+      return conditions?.[event]?.(g, p) !== false
+    })
+    if (!matches.length) continue
+    const [p] = matches
+    if (matches.length !== 1 || !publicCard(p)) return
+    const d = def(p)
+    if (!d.earlyChoice) return
+    const choices = d.earlyChoice({ g, p })
+    const offer = choices.open()
+    if (offer.side !== side) return
+    const unavailable = choices.unavailable || orderHint(g, pending(p, event, undefined, true)) === 'unavailable'
+    if (unavailable && (!stopping || !offer.options.some(o => o.answer === false))) return
+    return { source: p, unavailable }
+  }
+}
+
 function matchReactions(g: Match, window: ReactionWindow, delayed: Piece[]): Pending[] {
   const { event, target, batch, retained } = window
   if (g.run?.phase === 'encounter-ice') refreshSubs(g)

@@ -265,7 +265,7 @@ test('NRDB 624 · Cleaver can spend two Mantle credits on a boost that expires o
     b = installed(g, 'cleaver')
   const m = installed(g, 'mantle'),
     k = installed(g, 'mantle')
-  advance(outsidePumps(g, true).find((o) => o.card === b.uid)!.exec!())
+  advance(outsidePumps(g, 'all').find((o) => o.card === b.uid)!.exec!())
   assert.equal(m.counters.credit + k.counters.credit, 0)
   assert.equal(g.runner.credits, 20)
   assert.equal(w.counters.power, 1)

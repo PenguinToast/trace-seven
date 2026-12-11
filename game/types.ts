@@ -549,6 +549,10 @@ export type PersistentChoice = {
 }
 export type View = {
   choices?: PersistentChoice[]
+  // Only the deciding seat sees an early answer at 6.9.4e.
+  earlyChoice?:
+    | { state: 'open'; id: string }
+    | { state: 'queued' | 'interrupted'; id: string; answer: Message; interruptedBy?: string }
   // Only the Runner sees an intention while 6.9.4b is still open.
   movementChoice?:
     | { state: 'open' }

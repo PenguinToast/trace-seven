@@ -6,6 +6,7 @@ import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMo
 import { parseStop } from '../engine/timing.ts'
 import { boardMoveKey, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
+import { currentSolutionVersion } from '../puzzles/types.ts'
 import type { AuthorInput, AuthorResult } from '../puzzles/author.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
@@ -23,6 +24,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   check(mode === 'edit' || mode === 'preview' || mode === 'record')
   const puzzle = validateDraft({ ...input.puzzle, moves: input.moves ?? input.puzzle.moves ?? [] })
   const { moves } = puzzle
+  if (!moves.length) puzzle.solutionVersion = currentSolutionVersion
   let action: AuthorInput['action']
   if (input.action !== undefined) {
     check(mode === 'record' && isRecord(input.action))
@@ -35,7 +37,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   }
   const side = puzzle.side
   const { corp, runner } = puzzleDecks(puzzle)
-  const game = new Match(puzzleSeed(puzzle), corp, runner, undefined, puzzle)
+  const game = new Match(puzzleSeed(puzzle), corp, runner, undefined, { ...puzzle, replay: true })
   const seat = () => {
     const view = withoutPreparation(privateBoard(game.project(side, false), side))
     // The puzzle format records an approach and the ensuing window separately.
@@ -47,7 +49,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   const line = moves.slice()
   const output = (verified = false, error?: Message): AuthorResult => ({
     view: mode === 'edit' ? game.project('omni') : seat(),
-    moves: line, validCount, verified, ...(error ? { error } : {}),
+    solutionVersion: puzzle.solutionVersion, moves: line, validCount, verified, ...(error ? { error } : {}),
   })
   if (mode === 'edit' || mode === 'preview') return output()
   if (game.winner) return output(false, msg('The opening position is already over.'))

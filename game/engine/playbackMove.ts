@@ -191,10 +191,10 @@ export function isPlaybackPreference(key: string): boolean {
   return key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
 }
 
-// Until the Corp passes, a queued approach or jack-out is only a pass.
-// The Runner's intention doesn't belong in shared replays or their captions.
-export function resolvedMove(move: PlaybackMove, movement: View['movementChoice']): PlaybackMove {
-  if ((move.kind === 'approach' || move.kind === 'jack-out') && movement && movement.state !== 'open')
+// If the answer didn't take effect in this step, only the pass is public.
+// An automatic response can already have canceled it by the next frame.
+export function resolvedMove(move: PlaybackMove, result: 'deferred' | void): PlaybackMove {
+  if (result === 'deferred' && 'actor' in move)
     return { kind: 'pass', actor: move.actor }
   return move
 }

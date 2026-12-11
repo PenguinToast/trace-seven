@@ -1,6 +1,37 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'More chances to use paid abilities': [
+    'Més ocasions per fer servir capacitats de pagament', 'Mehr Gelegenheiten für bezahlte Fähigkeiten', 'Más ocasiones para usar habilidades con coste', 'Plus d’occasions d’utiliser les capacités payantes', 'Più occasioni per usare abilità pagate', '消費型能力を使える機会が増加', '지불 능력을 사용할 기회 확대', 'Więcej okazji do użycia płatnych zdolności', 'Mais oportunidades de usar habilidades pagas', 'Больше возможностей использовать платные способности', '更多使用付费能力的机会', '更多使用付費能力的機會',
+  ],
+  'In new games, Smart lets either player use abilities before answering certain card prompts on approach to a server. If your opponent acts, you can choose again.': [
+    'En partides noves amb pauses intel·ligents, tots dos jugadors poden fer servir capacitats abans de respondre a certes cartes en apropar-se a un servidor. Si el rival actua, pots tornar a triar.',
+    'In neuen Partien mit intelligentem Timing können beide Seiten bei der Annäherung an einen Server Fähigkeiten nutzen, bevor sie bei bestimmten Karten eine Wahl treffen. Handelt dein Gegenüber, kannst du neu wählen.',
+    'En partidas nuevas con pausas inteligentes, ambos jugadores pueden usar habilidades antes de responder a ciertas cartas al acercarse a un servidor. Si tu rival actúa, puedes volver a elegir.',
+    'Dans les nouvelles parties avec les pauses intelligentes, chaque joueur peut utiliser des capacités avant de répondre à certaines cartes à l’approche d’un serveur. Si l’adversaire agit, vous pouvez choisir à nouveau.',
+    'Nelle nuove partite con pause intelligenti, entrambi i giocatori possono usare abilità prima di rispondere a certe carte quando il Runner si avvicina a un server. Se il rivale agisce, puoi scegliere di nuovo.',
+    '新しいゲームでタイミングを「スマート」にすると、サーバーへのアプローチ時に一部のカードの選択肢が表示されてからでも、どちらのプレイヤーも選ぶ前に能力を使えます。相手が行動したら選び直せます。',
+    '새 게임에서 스마트 타이밍을 사용하면 서버에 접근할 때 양쪽 모두 일부 카드의 선택에 답하기 전에 능력을 사용할 수 있습니다. 상대가 행동하면 다시 선택할 수 있습니다.',
+    'W nowych grach z inteligentnymi pauzami obie strony mogą użyć zdolności przed dokonaniem wyboru na niektórych kartach przy zbliżaniu się do serwera. Jeśli przeciwnik wykona ruch, możesz wybrać ponownie.',
+    'Em novas partidas com pausas inteligentes, ambos podem usar habilidades antes de responder a certas cartas na aproximação de um servidor. Se o oponente agir, você pode escolher de novo.',
+    'В новых партиях с умными паузами при приближении к серверу оба игрока могут использовать способности перед выбором для некоторых карт. Если соперник сделает ход, можно выбрать заново.',
+    '在新对局中使用智能时机时，接驳服务器前，双方都可以在某些卡牌的选项出现后先使用能力再作答。如果对手行动，你可以重新选择。',
+    '在新對局中使用智能時機時，接近伺服器前，雙方都可以在某些卡牌的選項出現後先使用能力再作答。如果對手行動，你可以重新選擇。',
+  ],
+  'In new games, inspect an icebreaker during an open paid ability window to boost its strength even if the boost expires immediately.': [
+    'En partides noves, obre un trencagels durant una finestra de capacitats de pagament per augmentar-ne la força encara que l’augment caduqui de seguida.',
+    'In neuen Partien kannst du im offenen Zeitfenster für bezahlte Fähigkeiten einen Icebreaker ansehen und seine Stärke erhöhen, selbst wenn die Erhöhung sofort verfällt.',
+    'En partidas nuevas, abre un rompehielos durante una ventana de habilidades con coste para aumentar su fuerza aunque el aumento expire de inmediato.',
+    'Dans les nouvelles parties, ouvrez un brise-glace pendant une fenêtre de capacités payantes pour augmenter sa force, même si le bonus expire aussitôt.',
+    'Nelle nuove partite, esamina un rompighiaccio durante una finestra di abilità pagate per aumentarne la forza anche se il bonus scade subito.',
+    '新しいゲームでは、消費型能力ウィンドウが開いている間にアイスブレイカーを調べると、効果がすぐに切れる場合でも強度を上げられます。',
+    '새 게임에서는 지불 능력 사용 시간이 열려 있을 때 아이스브레이커를 살펴보고 효과가 즉시 끝나더라도 힘을 올릴 수 있습니다.',
+    'W nowych grach możesz obejrzeć lodołamacz w otwartym oknie płatnych zdolności i zwiększyć jego siłę, nawet jeśli premia natychmiast wygaśnie.',
+    'Em novas partidas, examine um quebra-gelo durante uma janela de habilidades pagas para aumentar sua força mesmo que o bônus expire imediatamente.',
+    'В новых партиях в открытом окне платных способностей можно осмотреть ледокол и повысить его силу, даже если прибавка тут же исчезнет.',
+    '在新对局的付费能力窗口中，查看破冰程序即可提升其强度，即使提升效果会立即失效。',
+    '在新對局的付費能力時機中，檢視破冰程式即可提升其強度，即使提升效果會立即失效。',
+  ],
   'Abilities before jacking out': [
     'Capacitats abans de desendollar-te', 'Fähigkeiten vor dem Ausstöpseln', 'Habilidades antes de desenchufarte',
     'Capacités avant le débranchement', 'Capacità prima di disconnettersi', 'ジャックアウト前の能力',

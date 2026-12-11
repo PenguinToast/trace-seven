@@ -15,7 +15,7 @@ const boardFields = new Set<string>(playbackFields)
 // each new View field at build time, but ignore additions from later builds.
 const liveFields = {
   successfulRun: true, actions: true, interchangeable: true, responses: true, responding: true, nextActions: true,
-  nextAction: true, movementChoice: true, turnPasses: true, prepare: true, prepared: true, log: true,
+  nextAction: true, movementChoice: true, earlyChoice: true, turnPasses: true, prepare: true, prepared: true, log: true,
   prompt: true, promptMessage: true, reaction: true, effectChoices: true, funding: true,
   pickGroup: true, pickHint: true, pickHintMessage: true, pickSteps: true, pickProgress: true,
   pause: true, holding: true, manualFunding: true, manualWindows: true, stops: true, window: true,

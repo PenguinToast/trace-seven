@@ -1,3 +1,4 @@
+import { useEarlyAnswer } from '../../earlyChoice.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -37,6 +38,7 @@ export const upgradeCards: Record<string, Definition> = {
     abilities: click('Spend 1 click to add a power counter', msg('+1 power'), earned),
   },
   letheia_nisei: {
+    couldReact: { approachServer: attacks },
     ai: { psi: 'repeatIce' },
     psi: { match: msg('Continue toward the server'), differ: msg('Corp may trash Letheia Nisei to send the Runner back outside'), resolve: letheiaOfferRedirect },
     runLimits: [runLimit('Psi game on first approach', approaches, attacks)],
@@ -94,6 +96,7 @@ export const upgradeCards: Record<string, Definition> = {
     })),
   },
   cayambe_grid: {
+    earlyChoice: cayambeChoices,
     approachToll: cayambeToll,
     when: { turnStart: own, approachServer: attacks },
     on: {
@@ -102,7 +105,7 @@ export const upgradeCards: Record<string, Definition> = {
       }),
       approachServer: function* (g, p) {
         const toll = cayambeToll(g, p)
-        if (g.money(R) < toll) return g.endRun()
+        if (!canPayToll(g, toll)) return g.endRun()
         return yield* payCayambeConfirm({ g, p, toll })
       },
     },
@@ -217,11 +220,20 @@ const letheiaJackOutConfirm = ask({ card: 'letheia_nisei', choose: 'jack-out' },
     if (answer) yield* g.jackOut()
   })
 
-const payCayambeConfirm = ask({ card: 'cayambe_grid', choose: 'pay-to-continue-run' },
-  ({ g, p, toll }: { g: Game; p: Piece; toll: number }) => g.yes(R, {
+function canPayToll(g: Game, toll: number) {
+  return g.money(R) >= toll
+}
+
+function cayambeChoices({ g, p, toll = cayambeToll(g, p) }: CardContext & { toll?: number }) {
+  const offer = g.yes(R, {
     prompt: toll ? msg('Pay 2₡ per advanced ice to continue?') : msg('No ice is advanced. Continue for free?'),
     yes: toll ? msg('Pay {0}₡', toll) : msg('Continue run'), no: msg('End the run'),
-  }, p),
+  }, p)
+  return { ...offer, unavailable: !canPayToll(g, toll) }
+}
+
+const payCayambeConfirm = ask({ card: 'cayambe_grid', choose: 'pay-to-continue-run' },
+  (data: CardContext & { toll: number }) => useEarlyAnswer(data, cayambeChoices(data)),
   function* ({ g, toll }, pay): Flow {
     if (pay) yield* g.fund(R, toll)
     else g.endRun()

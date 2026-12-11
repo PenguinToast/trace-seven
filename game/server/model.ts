@@ -249,11 +249,11 @@ export function withoutPreparation(view: View): View {
   return { ...rest, actions: rest.actions.map(({ keepTurnPass, ...action }) => action) }
 }
 
-// Only the live Runner sees an uncommitted or interrupted movement choice.
+// Uncommitted and interrupted answers belong only to the deciding seat.
 export function withoutPlans(view: View): View {
   const plain = withoutPreparation(view)
-  if (!plain.movementChoice) return plain
-  const { movementChoice, ...rest } = plain
+  if (!plain.movementChoice && !plain.earlyChoice) return plain
+  const { movementChoice, earlyChoice, ...rest } = plain
   return rest
 }
 

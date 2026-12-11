@@ -37,7 +37,7 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): 
   const id = line ? p.id + ' · line ' + (line + 1) : p.id
   const { moves, replies } = puzzleLine(p, line)
   const { corp, runner } = puzzleDecks(p)
-  const game = new Match(puzzleSeed(p), corp, runner, undefined, edition ? { ...p, id: edition } : p)
+  const game = new Match(puzzleSeed(p), corp, runner, undefined, { ...p, id: edition ?? p.id, replay: true })
   if (game.winner) throw Error(id + ' starts with the game already over')
   const plan = puzzlePlan(p, line)
   const memory: Memory = {}
@@ -53,8 +53,7 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): 
       const step = moves[index++]
       const v = views.at(-1)!
       const { action, record, plan } = puzzleChoice(v, step, id + ' · step ' + index, key => game.playbackMode(side, key))
-      game.apply(side, action.key, plan)
-      const resolved = resolvedMove(record, game.run?.movementChoice)
+      const resolved = resolvedMove(record, game.apply(side, action.key, plan))
       facts.push(resolved)
       decisionMessages.push(joinMessages([msg(side), resolved !== record || plan?.fundingPlan || plan?.breakPlan
         ? moveMessage(resolved) : decisionMessage(v, action)]))

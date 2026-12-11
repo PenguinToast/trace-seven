@@ -1,5 +1,6 @@
 import { cards } from '../../../catalog.ts'
 import { choiceLabels } from '../modeLabels.ts'
+import { useEarlyAnswer } from '../../earlyChoice.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
@@ -52,6 +53,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   baker: {
+    earlyChoice: bakerChoices,
     turnLimits: [turnLimit('Archives run')],
     approachTargets: (g, p) => at('archives')(g) && money(g, p, true) > 0 ? ['archives', 'hq', 'rd'] : undefined,
     abilities: click(
@@ -129,8 +131,8 @@ const lampadesRule = cardRule('lampades', function* ({ g, p, cost, t }: { g: Gam
   }, { owns: child => child.pays('runner', child.source, undefined, 'stealth'),
     allows: (child, state) => state.cost !== null && child.pays('runner', state.p, state.cost, 'stealth') })
 
-const bakerDestination = ask({ card: 'baker', choose: 'redirect-server' },
-  ({ g, p }: CardContext) => g.choose(
+function bakerChoices({ g, p }: CardContext) {
+  return g.choose(
     'runner',
     msg('Pay 1 stealth credit to redirect the run past the ice on HQ or R&D?'),
     [
@@ -140,7 +142,11 @@ const bakerDestination = ask({ card: 'baker', choose: 'redirect-server' },
     ],
     p,
     'targetServer',
-  ),
+  )
+}
+
+const bakerDestination = ask({ card: 'baker', choose: 'redirect-server' },
+  (data: CardContext) => useEarlyAnswer(data, bakerChoices(data)),
   function* ({ g, p }, i): Flow {
     if (i) {
       return yield* bakerRule.resolve({ g, server: i === 1 ? 'hq' : 'rd' }, pay(g, p, 1, true))

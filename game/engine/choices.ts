@@ -38,6 +38,10 @@ export function pricedChoice(d: Decision, o: Option) {
 // Recheck the entire paid menu and any run destination. Button order
 // and localized labels can change without invalidating a private choice.
 export function offerKey(r: Run | undefined, d: Decision) {
+  // A pass quoted before approach covers paid options only. It never
+  // answers a trigger, even when both are shown in one decision.
+  if (d.earlyChoice) d = { side: d.side, phase: d.window!, window: d.window,
+    options: d.options.filter(o => o.kind !== 'choice') }
   const menu = d.options.filter(o => o.kind !== 'continue' && !o.secondary).map(o =>
     pricedChoice(d, o)).sort()
   return createHash('sha256').update(JSON.stringify([

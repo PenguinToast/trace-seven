@@ -112,6 +112,8 @@ npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
 
 Each file contains one [puzzle object](puzzles/types.ts), including the full starting position, any opponent plans and their winning moves. Player attempts, decisions and solve dates stay private.
 
+Set `"solutionVersion": 2` when writing a new line in JSON. The board editor sets this when you start recording from the opening position. Older files without this field keep the original timing for checking and watching their solutions. New attempts use the current timing, including early choices on approach and breaker boosts in open paid ability windows.
+
 Change the ID and edit the position. Check it as often as you like before publishing.
 
 ```sh

@@ -31,9 +31,9 @@ export function OpponentStatus({ view: v, phase, paused, name, offline, watching
   const decision = turn
     ? locale === 'en' ? seat + '’s turn' : t(corp ? 'Corp turn' : 'Runner turn')
     : translate(msg('Waiting for {0}', msg(corp ? 'Corp' : 'Runner')))
-  // MovementNotice already explains what the Runner is waiting for.
-  const queued = v.movementChoice?.state === 'queued'
-  const heading = paused ? t('Play paused') : name || (queued ? t('Corp') : decision)
+  // The private answer already explains which pass this seat is waiting for.
+  const queued = v.movementChoice?.state === 'queued' || v.earlyChoice?.state === 'queued'
+  const heading = paused ? t('Play paused') : name || (queued ? t(corp ? 'Corp' : 'Runner') : decision)
   const resolving = v.reaction?.source
   const scanning = !!access && v.phase === 'access' && !resolving && !v.incomingDamage && !v.psiBid && !v.reaction?.ordering
   const accessLabel = scanning && access.total && access.total > 1
