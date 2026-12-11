@@ -10,8 +10,10 @@ import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems
 import { breakCost, classes, iceEffects, openIce, planBreak } from '../encounters.ts'
 import { opensRoute, risksHandLimit, risksPrograms, uncoveredIceShare } from './ice.ts'
 import { closingPressure, hqDensity } from './closing.ts'
+import { remoteDenial, risksDrafter } from './denial.ts'
 import { centralPrizes, pointsInReach } from './prizes.ts'
 import { missionRun } from './mission.ts'
+import { pinholeTarget } from './pinhole.ts'
 import { canRecharge, coreCost } from './core.ts'
 import {
   ambushBuffer, bypassCount, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost, stealFee,
@@ -46,7 +48,7 @@ function encounterDrain(ice: Face) {
 
 // A spare click after all three runs can install Jeitinho just in time
 // for the turn-end trigger, or turn the sweep into a Deep Dive.
-function sweep(x: Context, s: Server, via: string) {
+function sweep(x: Context, s: Server, via: string, trashFee = 0) {
   const { v } = x
   const ordinary = x.hard && !v.heist && !v.mission && x.runnerStyle().deepDive
   const done = ordinary ? v.centralRuns ?? ['hq', 'rd', 'archives'].filter(id => x.m.reached?.[id]) : v.heist?.centralRuns
@@ -67,7 +69,7 @@ function sweep(x: Context, s: Server, via: string) {
   // Hosted run credits can cover only this server. Leave cash for Deep Dive.
   const reserve = payoff ? (cards[payoff.id!].cost ?? 0) : Number(!has(v.rig, 'jeitinho'))
   const income = cardHints[via]?.runIncome?.success ?? 0
-  let budget = r.credits + slipstreamIncome(v, via) + (systemReady(v, 'express') ? expressCredits : 0) + income - reserve
+  let budget = r.credits + slipstreamIncome(v, via) + (systemReady(v, 'express') ? expressCredits : 0) + income - reserve - trashFee
   if (v.phase === 'action' && cards[via]?.type === 'event') budget -= cards[via].cost ?? 0
   const pool = breakPool(x)
   let spareClicks = spare - 1, installed = false
@@ -134,6 +136,13 @@ function targetValue(x: Context, s: Server, via: string) {
   const grip = r.hand.length - (event && v.phase === 'action' ? 1 + coreCost(via) : 0)
   const shield = runShield(x)
   const atAccess = grip + shield + successDraw(x)
+  if (via === 'pinhole_threading' && x.opponent?.list) {
+    // Even an empty or already breached server can be the best entrance.
+    // Value the other root only after pricing this route.
+    if (!v.servers.some(t => t.id !== s.id && t.ice.length && t.root.length)) return
+    return { grip, shield, atAccess, event, reward: 0, risk: 0, reason: '', repeat: false,
+      extra: 0, charge: false, trashCost: 0, unknown: 0 }
+  }
   // Charge for the ice on the approached server, but value the pile
   // actually breached. A run through an empty HQ can still reach R&D.
   const alternate = x.opponent?.list && cardHints[via]?.alternateAccess
@@ -253,6 +262,11 @@ function targetValue(x: Context, s: Server, via: string) {
     reason = unknown.length
       ? 'Check this remote before the Corp can score. A facedown card could also be an ambush.'
       : 'Breach the remote to take its agenda or cut off the Corp’s income.'
+    const denial = lone && remoteDenial(x, s, lone)
+    if (denial && !risksDrafter(x, s, via)) {
+      reward += denial
+      reason = 'Clear an iced remote to weaken the Corp’s operations.'
+    }
     if (hard && !v.heist && lone?.id && incomeAssets.has(lone.id) && c.credits < 8 &&
         (!lone.counters?.credit || lone.counters.credit > 3)) reward += 2.2
     if (asset && hostile) {
@@ -341,7 +355,8 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
     event && v.phase === 'action' ? Math.max(0, (cards[via].cost ?? 0) - (cardHints[via]?.access?.discountPerIce ?? 0) * s.ice.length) : 0
   const capacitor = systemReady(v, 'capacitor') && r.credits - priceToPlay <= capacitorLimit
   const funding = runFunding(v, s, via) + (capacitor ? capacitorCredits : 0)
-  const entry = priceToPlay - slipstreamIncome(v, via)
+  const companion = via === 'pinhole_threading' && x.opponent?.list ? bank(v, 'mystic_maemi') : 0
+  const entry = Math.max(0, priceToPlay - companion) - slipstreamIncome(v, via)
   let budget = r.credits + funding - entry + (target.charge && r.credits < 6 ? 2 : 0)
   let cost = 0, drained = 0,
     clicks = runClicks(v, via),
@@ -519,6 +534,14 @@ export function run(x: Context, s: Server, via = ''): Plan {
     hand: buffer, clicks, credits: r.credits - spent + income, runCredits: route.runCredits,
     afterRun: afterRunIncome(via, s),
   }
+  const pinhole = via === 'pinhole_threading' && !!x.opponent?.list
+  if (pinhole) {
+    const target = pinholeTarget(x, s, budget)
+    if (!target) return skip
+    reward += target.score + (sweep(x, s, via, target.fee)?.score ?? 0)
+    if (has(s.root, 'adrian_seis')) risk += 4
+    reason = 'Use a cheaper entrance to remove a protected card in another server.'
+  }
   const tags = x.opponent?.list && cardHints[via]?.alternateAccess?.tags
   if (tags && clicksToClear((r.tags ?? 0) + tags, budget.credits) > clicks) {
     if (buffer + Math.min(clicks, r.deck) < tagDamage(x, (r.tags ?? 0) + tags)) return skip
@@ -541,9 +564,9 @@ export function run(x: Context, s: Server, via = ''): Plan {
       reason = 'Remove the extra cost of stealing on every server.'
     }
   }
-  const steal = installed ? exposedAgenda(x, s, installed, budget)
+  const steal = pinhole ? undefined : installed ? exposedAgenda(x, s, installed, budget)
     : known || (usesAccessHistory(x) && !via && s.id === 'archives' ? winningArchives(x, s, c.discard, budget) : undefined)
-  if (installed && (via === 'pinhole_threading' || !steal)) return skip
+  if (!pinhole && installed && (via === 'pinhole_threading' || !steal)) return skip
   if (x.opponent?.list && !steal?.prize && (coreCost(via) || s.ice.length)) {
     const scores = scoreExposure(x)
     const core = v.phase === 'action' ? coreCost(via) : 0
@@ -578,7 +601,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
     if (x.opponent?.list && exposed && clicksToClear(exposed, budget.credits + budget.afterRun) > clicks &&
         Math.min(r.handSize, left + Math.min(clicks, r.deck)) < tagDamage(x, exposed)) risk += 11
   }
-  if ((hard || bangun) && buffer < ambushBuffer(x, s, budget)) return skip
+  if (!pinhole && (hard || bangun) && buffer < ambushBuffer(x, s, budget)) return skip
   if (hard && (!steal || (s.id === 'hq' && !steal.prize))) {
     const danger = centralRisk(x, s, grip - damage - successDamage, via, budget)
     if (danger) risk += danger === 'steal' ? 13 : 2

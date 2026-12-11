@@ -733,6 +733,27 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Remote servers in Hard Skirmish': [
+    'Servidors remots a Escaramussa en mode Difícil', 'Ausgelagerte Systeme im Gefecht auf „Schwer“',
+    'Servidores remotos en Escaramuza en Difícil', 'Serveurs distants en Escarmouche au niveau Difficile',
+    'Server remoti in Schermaglia a livello Difficile', '対AI戦の上級での遠隔サーバー', 'AI 대전 어려움 난이도의 원격 서버',
+    'Serwery zdalne w potyczce na trudnym poziomie', 'Servidores remotos no Confronto em nível Difícil',
+    'Удалённые серверы в «Схватке» на сложном уровне', '人机对战困难难度下的远程服务器', '人機對戰困難難度下的遠端伺服器',
+  ],
+  'In Hard Skirmish, the Corp can use cards installed behind ice in several remotes to score two agendas in one turn. The Runner targets those cards to disrupt the plan.': [
+    'A Escaramussa en mode Difícil, la Corp pot aprofitar les cartes instal·lades darrere del gel en diversos servidors remots per puntuar dos plans en un sol torn. El Runner ataca aquestes cartes per impedir-ho.',
+    'Im Gefecht auf „Schwer“ kann der Konzern Karten nutzen, die er in mehreren ausgelagerten Systemen hinter ICE installiert hat, um in einem Zug mit zwei Agenden zu punkten. Der Runner nimmt diese Karten ins Visier, um das zu verhindern.',
+    'En Escaramuza en Difícil, la Corp puede aprovechar las cartas instaladas tras el hielo en varios servidores remotos para puntuar dos planes en un solo turno. El Runner ataca esas cartas para impedirlo.',
+    'En Escarmouche au niveau Difficile, la Corpo peut s’appuyer sur les cartes installées à l’abri des glaces dans plusieurs serveurs distants pour finaliser deux projets en un tour. Le Runner cible ces cartes pour l’en empêcher.',
+    'In Schermaglia a livello Difficile, la Corp può sfruttare le carte installate dietro gli ICE in più server remoti per riscuotere due obiettivi in un solo turno. Il Runner prende di mira quelle carte per impedirglielo.',
+    '対AI戦の上級では、コーポはアイスで守られた複数の遠隔サーバーにインストールしたカードを活用し、1ターンに計画書2枚で得点することがあります。ランナーはそれを阻止するため、そうしたカードを狙います。',
+    'AI 대전의 어려움 난이도에서 기업은 아이스로 보호한 여러 원격 서버에 설치한 카드를 활용해 한 턴에 아젠다 두 장으로 득점할 수 있습니다. 러너는 이를 막기 위해 그 카드들을 노립니다.',
+    'W potyczce na trudnym poziomie Korpo może użyć kart zainstalowanych za lodem na kilku serwerach zdalnych, by zdobyć punkty za dwa projekty w jednej turze. Runner bierze te karty na cel, by temu zapobiec.',
+    'No Confronto em nível Difícil, a Corp pode aproveitar as cartas instaladas atrás do gelo em vários servidores remotos para pontuar duas agendas em um só turno. O Runner mira nessas cartas para impedir a jogada.',
+    'В «Схватке» на сложном уровне Корп может использовать карты, установленные за льдом на нескольких удалённых серверах, чтобы засчитать два проекта за один ход. Бегущий атакует эти карты, чтобы сорвать план.',
+    '在人机对战的困难难度下，公司可以利用安装在多个远程服务器中、受防火墙保护的卡牌，在一回合内为两张议案计分。潜袭者会瞄准这些卡牌，打乱公司的计划。',
+    '在人機對戰的困難難度下，公司可以利用安裝在多個遠端伺服器中、受防火牆保護的卡牌，在一回合內為兩張議案計分。潛襲者會鎖定這些卡牌，打亂公司的計畫。',
+  ],
   'Scoring under pressure': [
     'Puntuar sota pressió', 'Unter Druck punkten', 'Puntuar bajo presión', 'Finaliser un projet sous pression',
     'Riscuotere sotto pressione', '攻撃をしのぎながら得点', '압박 속에서 득점하기', 'Punktowanie pod presją',

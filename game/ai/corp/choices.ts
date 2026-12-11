@@ -18,7 +18,7 @@ import { hqRescue } from './rezAssets.ts'
 import { movePriority, recallAgenda, serviceCounters, useVoid } from './rezUpgrades.ts'
 import { iceEffects } from '../encounters.ts'
 import { psiFollowUp } from '../psi.ts'
-import { defaultServer, protectedRemotes, recoverable } from './scoring.ts'
+import { defaultServer, findScoringLine, protectedRemotes, recoverable } from './scoring.ts'
 import { bioroidCost } from './leo.ts'
 import { bonusAction, mirrormorph } from './mirrormorph.ts'
 import { acceleration, lethalResponse, lethalTagDamage, psiCover } from './tactics.ts'
@@ -132,6 +132,17 @@ function recoveryPriority(x: Context, f: Face) {
     // Recovering the same operation every turn won't power it. Prefer
     // a missing layer while building up, then use the board for income.
     const built = protectedRemotes(x)
+    if (payoff === 'advancement' && !has(c.hand, f.id!) && c.clicks > 0) {
+      // Price the recovered operation at its current click cost. A
+      // pending score trigger can supply the second install for free.
+      const free = x.v.focus?.id === 'haas_bioroid_precision_design' &&
+        x.roots.some(t => t.id === 'the_powers_that_be' && t.rezzed && !t.suppressed)
+      const corp = { ...c, hand: c.hand.concat(f) }
+      const after = { ...x, v: { ...x.v, phase: free ? 'choice' as const : 'action' as const, corp } }
+      const room = servers.find(s => remote(s) && s.ice.length && !s.root.length) ?? defaultServer
+      if (c.hand.some(t => isAgenda(t) && findScoringLine(after, room, t, true)?.uid === f.uid))
+        return 31
+    }
     if (built < 3 && spec(f).type === 'ice' && !c.hand.some(t => spec(t).type === 'ice')) return 29
     if (built >= 2 && c.credits < 6 && payoff === 'economy' && !has(c.hand, f.id!)) return 28
   }
@@ -199,11 +210,18 @@ function boardChoice(x: Context, a: Action, f?: Face) {
     const pick = corpInstall(x, s, v.focus)
     // If the effect forced an otherwise undesirable agenda install, pick
     // the safest offered destination. Don't overwrite another agenda.
-    if (isAgenda(v.focus) && pick.score < 0 && !s.root.some(isAgenda))
+    if (isAgenda(v.focus) && pick.score < 0 && !s.root.some(isAgenda)) {
+      // This prompt names the agenda, not the effect supplying the
+      // install. Keep a possible free Flood live without replacing an
+      // engine or losing the counter from a newly occupied server.
+      if (x.opponent?.list && !s.root.length && has(v.corp.hand, 'flood_the_market') &&
+          protectedRemotes(x) + Number(!!s.ice.length) >= left(v.focus))
+        return plan(s.ice.length ? -1 : -2, 'Preserve the defended remotes for advancement.')
       return plan(
         -50 + Math.min(25, protection(x, s, v.corp.credits)) + (has(s.root, 'the_holo_man') ? 12 : 0),
         protect,
       )
+    }
     return pick
   }
   if (source === 'perfect_recall' && f && v.corp.hand.includes(f)) {
@@ -420,7 +438,12 @@ function effectMode(x: Context, a: Action) {
   }
   if (source === 'fully_operational' || source === 'red_level_clearance' || source === 'nbn_reality_plus') {
     if (mode === 'gain-1-click') return plan(13, 'Recover the click first.')
-    const draw = c.deck >= 5 && c.hand.length <= c.handSize - 2 && c.credits >= 6
+    // Once funded, look for the missing half of a fast score. Allow
+    // one card per remaining click and one extra since draws come in pairs.
+    const dig = source === 'fully_operational' && x.opponent?.list && x.strategy.expandRemotes &&
+      v.decklist?.flood_the_market && c.credits >= 10 &&
+      (!c.hand.some(isAgenda) || !has(c.hand, 'flood_the_market'))
+    const draw = c.deck >= 5 && c.hand.length + 2 <= c.handSize + (dig ? c.clicks + 1 : 0) && c.credits >= 6
     const best = draw ? mode === 'draw' || mode === 'draw-2-cards' : mode === 'gain' || mode === 'gain-2-credits'
     return plan(best ? 10 : 1, funds)
   }

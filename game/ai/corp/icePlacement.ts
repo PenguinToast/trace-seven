@@ -6,6 +6,7 @@ import { addedDefense, gripAnswerRisk, iceThreat, protection, scoringDefense, se
 import { agendaRisk, alternateAccesses } from './agendaRisk.ts'
 import { centralDanger, centralExposure } from './centralAccess.ts'
 import { withIce } from './hqCover.ts'
+import { cashOutAfterInstall } from './strategy.ts'
 import { afterArchives } from './contest.ts'
 import { protectMission } from './mission.ts'
 import { agendaRoom, bonusAdvance, fortress, incomeOnAdvance } from './scoring.ts'
@@ -306,7 +307,7 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
     }
     if (s.ice.length)
       return plan(0.1, 'Use one ice per remote to maximize the strength of your operations.')
-    const occupiedPriority = x.strategy.prepareIncome ? 9.7 : 8.8
+    const occupiedPriority = s.root.length && cashOutAfterInstall(x) ? 9.7 : 8.8
     return plan(
       (s.root.length ? occupiedPriority : 6.6) + coverage * 0.08,
       'Build multiple defended remotes to multiply credit or advancement effects.',

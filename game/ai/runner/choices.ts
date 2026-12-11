@@ -13,7 +13,9 @@ import { canRecharge, lethalCore, padma } from './core.ts'
 import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
 import { run } from './runs.ts'
 import { saveBypass } from './ice.ts'
-import { afterSteal, ambushBuffer, centralRisk, encounterBudget, exposedAgenda, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, valuable, winningArchives } from './targets.ts'
+import { pinholePick } from './pinhole.ts'
+import { remoteDenial } from './denial.ts'
+import { afterSteal, ambushBuffer, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -77,12 +79,23 @@ function accessChoice(x: Context, a: Action, source: string) {
   if (a.access === 'leave') return plan(0.7, v.actions.some(t => t.access === 'trash' && (t.creditCost ?? 0) > 0)
     ? 'Save the credits for another run.'
     : 'Access lets you see the card. Leave it where it is to finish this access.')
-  if (a.access === 'ability') return plan(1, 'Use the access ability.')
+  if (a.access === 'ability') {
+    if (x.opponent?.list && a.accessSource === 'cupellation' &&
+        x.roots.some(f => f.uid === v.focus?.uid) && ((cards[source]?.trash ?? 0) > 1 || installedTrashDamage(x))) {
+      const after = a.poolAfter ?? r.credits - Math.max(0, 1 - (v.run?.credits ?? 0))
+      if ((!r.clicks && responseRisk(x, r.hand.length, after)) ||
+          (v.accessing?.total && v.accessing.index < v.accessing.total && after < remainingFee(x)))
+        return plan(-1, 'Reserve the credits for the next access or the Corp’s response.')
+      return plan(15, 'Remove this installed card for one credit and load Cupellation for HQ.')
+    }
+    return plan(1, 'Use the access ability.')
+  }
   if (a.access === 'trash') {
     const gripCost = cardHints[a.accessSource ?? '']?.trashWithGrip ?? 0
-    if (x.hard && v.heist?.job === 'hq' && v.heist.systems &&
+    if ((x.opponent?.list || (x.hard && v.heist?.job === 'hq' && v.heist.systems)) &&
         x.roots.some(f => f.uid === v.focus?.uid)) {
-      const damage = x.roots.filter(f => f.id === 'hostile_architecture' && f.rezzed).length * 2
+      const damage = x.opponent?.list ? installedTrashDamage(x)
+        : x.roots.filter(f => f.id === 'hostile_architecture' && f.rezzed).length * 2
       if (r.hand.length - gripCost + backupDraw(v) < damage)
         return plan(-50, 'Trashing an installed card could let Hostile Architecture flatline you.')
     }
@@ -133,10 +146,15 @@ function accessChoice(x: Context, a: Action, source: string) {
     if (x.hard && v.heist?.job === 'hq' && fee && !urgent &&
         !x.roots.some(f => f.uid === v.focus?.uid) && r.credits - fee < 7)
       return plan(-1, 'Keep cash for the next steal or Sure Gamble.')
-    const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
+    // Pinhole can access a card installed outside the attacked server.
+    const focus = v.focus
+    const site = focus && v.servers.find(s => s.root[0]?.uid === focus.uid)
+    const denial = site && focus ? remoteDenial(x, site, focus) : 0
+    const benefit = (upgrade ?? (urgent ? 10 : valuable(source))) + denial + (trash ? 3 : 0) + (fee === 0 ? 3 : 0) - (r.credits < fee + 3 ? 1 : 0)
     return plan(
       benefit - fee * (trash ? 0.75 : 1.05) + (backup ? backupCards : 0),
-      upgrade ? 'Trash this upgrade to switch off its effect for the rest of the finale.' :
+      denial ? 'Empty this iced remote to weaken the Corp’s operations.' :
+        upgrade ? 'Trash this upgrade to switch off its effect for the rest of the finale.' :
         backup ? 'Deny this card and draw with Backup.' : 'Deny the Corp a useful card and make progress with trash abilities.',
     )
   }
@@ -437,6 +455,8 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   const source = v.focus?.id ?? ''
   const id = f?.id ?? a.id ?? ''
   if (source === 'hermes' && f && x.opponent?.list) return returnToHQ(x, f)
+  if (source === 'pinhole_threading' && a.pickPurpose === 'access' && f && x.opponent?.list)
+    return pinholePick(x, f)
   const extraCost = cardHints[source]?.access?.cost
   if (x.opponent?.list && extraCost && v.run?.phase === 'breach' && a.answer !== undefined &&
       encounterBudget(v) - extraCost < remainingFee(x))

@@ -22,6 +22,10 @@ The server derives one private sample per eligible decision. Repeating that deci
 
 ## Hard play under pressure
 
+### Filling and emptying defended remotes
+
+The [2026 Worlds video review](bench/worlds2026/top-cut.md) follows both sides of a fast scoring plan. Hard Skirmish can refill an iced remote with a spare asset, use a refunded click to collect income and recover an advancement operation for a second score. The Runner weighs the benefit of emptying that remote against the risk of letting Drafter recover a key card. It can also use Pinhole Threading to reach a protected asset or upgrade through another server. It budgets for the removal and checks the actual choices again after the run succeeds.
+
 ### Pricing a steal on both turns
 
 Before putting a winning steal in a remote, the [Hard Corp](ai/corp/contest.ts) checks if one more card could let the Runner get through and pay for the agenda. A breaker can work across several layers. Boomerang and hosted programs apply to a particular ice. The Runner may also accept damage or a lost program on the last layer to win. A known answer counts directly. For unknown cards, the Corp estimates the chance of holding at least one affordable answer from the remaining copies and grip size. It tolerates more risk when the score would win. It can also use Next Big Thing from either score area to return surplus agendas while keeping a scoring target and useful plays.

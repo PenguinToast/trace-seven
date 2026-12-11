@@ -8,6 +8,7 @@ import { scoringDefense, trap } from './defense.ts'
 import { winningContest } from './contest.ts'
 import { nextScore } from './scoreAgain.ts'
 import { installIce } from './icePlacement.ts'
+import { cashOutAfterInstall } from './strategy.ts'
 import { agendaRoom, canConcealAgenda, findScoringLine } from './scoring.ts'
 import { acceleration, damage, economy, agendasInArchives } from './tactics.ts'
 
@@ -129,13 +130,16 @@ function installAsset(x: Context, s: Server, f: Face): Plan {
       'Install the ambush as if it were an agenda. Keep it facedown.',
     )
   }
-  if (has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)) return skip
+  // Even a duplicate unique asset can stay facedown and power both
+  // operations. Prefer a different asset if it can fill the same room.
+  const spare = has(x.roots, id) && (spec(f).unique || !x.m.corpStyle?.swarm)
+  if (spare && !(x.opponent?.list && x.strategy.expandRemotes && !s.root.length && s.ice.length)) return skip
   if (s.ice.length && !x.strategy.expandRemotes && !trap(f) &&
       (!cardHints[id]?.recycleArchives || (hard && c.hand.some(isAgenda) && !x.roots.some(isAgenda)))) return skip
   if (s.ice.length && x.strategy.expandRemotes && x.strategy.reserveRoom &&
       c.hand.some(isAgenda) && !x.roots.some(isAgenda)) return skip
   if (s.ice.length && x.strategy.expandRemotes)
-    return plan(x.strategy.prepareIncome && !s.root.length ? 9.7 : 9.1,
+    return plan((!s.root.length && cashOutAfterInstall(x) ? 9.7 : 9.1) - (spare ? 0.1 : 0),
       'Complete a defended remote to strengthen your operations.')
   if (trap(f))
     return plan(id === 'cerebral_overwriter' ? 6.8 : 3.4, 'Set an ambush on a plausible scoring server.')
