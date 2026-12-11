@@ -277,7 +277,7 @@ const viewShape = shape({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
   })),
-} satisfies Fields<Omit<View, 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'interchangeable'>>)
+} satisfies Fields<Omit<View, 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
 
 // A resumed instruction may belong to a line before the rolling window.
 // Reject future lines, and missing owners on boards declaring full receipts.

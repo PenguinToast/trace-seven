@@ -54,13 +54,13 @@ function* boostStrength(g: Game, p: Piece, fee: number, amount: number): Flow {
   return yield* breaker.resolve({ kind: 'pump', g, p, amount }, cost)
 }
 
-export function outsidePumps(g: Game, all: boolean) {
+export function outsidePumps(g: Game, offer: 'all' | 'retained' | 'expiring') {
   const options: Option[] = []
   for (const p of g.rig) {
     const b = def(p).breaker
     if (!b) continue
     const retained = g.run && g.mod('retainBoost', p)
-    if (!all && !retained) continue
+    if (offer !== 'all' && offer !== (retained ? 'retained' : 'expiring')) continue
     const suffix = msg(retained ? 'this run' : 'expires immediately')
     const value = (v: number | Value) => (typeof v === 'number' ? v : v(g, p))
     const pump = value(b.pump)

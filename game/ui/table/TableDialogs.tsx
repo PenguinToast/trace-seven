@@ -19,6 +19,7 @@ import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
 import { stops, timingPolicies, type Stop } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
+import { earlyChoicePass } from './board.ts'
 import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
@@ -42,10 +43,14 @@ function TimingDialog({ match, controls }: Props) {
   const { waiting } = match
   const { busy } = controls
   const { v, open, pressed } = controls.board
+  const pass = earlyChoicePass(v)
   return (
     <Modal label={t('Paid ability windows')} close={() => open('')}>
       <small>{t(match.editor ? 'Pause settings are recorded with the solution.' : 'Private settings · this match')}</small>
       <h2><LessonText>Paid ability windows</LessonText></h2>
+      {pass && <button disabled={controls.board.disabled} onClick={() => { open(''); pressed(pass.key) }}>
+        {t('Pass priority')}
+      </button>}
       <details>
         <summary>{t('How timing works')}</summary>
         <p>
@@ -66,8 +71,8 @@ function TimingDialog({ match, controls }: Props) {
         </p>
         <p>
           {t('Both players must pass in succession to close a window. A')} <LessonText>click action</LessonText> {t('closes the combined menu.')}
-          <LessonText> Interrupts, access decisions and jack out</LessonText> {t('have separate prompts.')}
         </p>
+        <p>{t('In new games, Smart lets either player use abilities before answering certain card prompts on approach to a server. If your opponent acts, you can choose again.')}</p>
       </details>
       <label>
         <input

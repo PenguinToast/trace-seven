@@ -1,3 +1,4 @@
+import { deferredChoices } from './earlyChoice.ts'
 import type { LogRef } from './transcript.ts'
 import { reply, ask, domainQuestion, mechanic } from './effects.ts'
 import { creditMessage, labeled, msg, serverName } from './messages.ts'
@@ -168,6 +169,7 @@ function ending(g: Match, r: Run, entry: LogRef) {
 export function* finishRun({ g, previousRun }: Running): Flow {
   const r = g.run!
   const run = { g, previousRun }
+  delete r.earlyChoice
   r.phase = 'run-end'
   r.flags.remainingCredits = r.credits
   if (!r.successful && r.ended) reportRunStop(g, r) // Also covers a vanished server.
@@ -217,7 +219,10 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
         if (r.ended) return yield* finishRun(path)
         if (r.flags.redirected) return yield* approachNext(path)
         // A choice made while passing priority takes effect only at 6.9.4c.
-        if (choice?.state === 'queued') return yield* onMovementChoice(path, choice.choice === 'jack-out' ? 1 : 0)
+        if (choice?.state === 'queued') {
+          deferredChoices.delete(g)
+          return yield* onMovementChoice(path, choice.choice === 'jack-out' ? 1 : 0)
+        }
         return yield* jackOut(path)
       }
       case 'inward':
@@ -247,6 +252,7 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
         return yield* runTiming.resolve({ ...path, event: 'approachServer' }, g.emit('approachServer'))
       }
       case 'approachServer':
+        delete r.earlyChoice
         if (r.position || r.flags.redirected) return yield* approachNext(path)
         if (r.ended) return yield* finishRun(path)
         return yield* reachServer(path)
@@ -271,6 +277,7 @@ function* approachNext(path: Path): Flow {
   const { g } = path
   const r = g.run!
   if (r.ended) return yield* finishRun(path)
+  delete r.earlyChoice
   r.pastIce = undefined
   if (r.flags.redirected) {
     path.offer = {}

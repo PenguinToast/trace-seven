@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Paid abilities before server effects · December 10, 2026
+
+The [two-seat walkthrough](tests/audit/approachChoices.mjs) passed on all 68 emulated setups in Chromium and WebKit, including short landscape, every iPhone Duo layout, rotation, safe areas, both hinges and mixed input. Used No Free Lunch before paying Manegarm, passed via Timing before choosing Baker’s destination and rezzed Spin Doctor to fund Anoetic Void. Checked card details, the timing explanation, both seats’ private waits and cancellations, and the separate selection of two cards from HQ. Used Rising Tide during the Corp’s turn, in response to a rez and with no clicks left. All 12 translations passed the two-seat walkthrough at 320 × 568 and 568 × 320 in both browsers.
+
+Repeated the [movement walkthrough](tests/audit/movementChoice.mjs) and recorded wins with a breaker boost, a Baker redirect and a Cayambe payment across all 68 setups. Chromium treated rapid taps at the same spot as a double tap in one Baker case and 13 Cayambe cases. Tapping the center of the HQ tile or spacing the two taps by half a second worked. The double-tap guard remains in place. Also reviewed the waiting and interruption messages in Traditional Chinese at 390 × 844.
+
+The [engine checks](tests/engine/earlyChoice.test.ts) cover recovery, private responses, a hidden defense and a bluff, competing effects, explicit stops and a change to Cayambe Grid’s toll. The [recorder](tests/server/puzzleAuthorPlay.test.ts) verified a winning Manegarm line. The [multiplayer test](tests/server/preparedResponses.test.ts) checked both spectator seats and shared replay after a canceled payment. All 2,814 game tests, 54 official puzzle solutions, the build, schema and language checks and release-note validation passed. Physical devices, screen readers and independent translation review remain untested.
+
 ## Paid abilities before jacking out · December 10, 2026
 
 The [two-seat and puzzle walkthrough](tests/audit/movementChoice.mjs) passed on all 68 emulated setups in Chromium and WebKit, including short landscape phones, every Duo layout, and rotation with an interrupted choice. Checked both movement choices, the private queue across a reload, a Corp interruption, changing the choice, and Approach & pass.

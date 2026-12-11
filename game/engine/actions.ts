@@ -297,6 +297,16 @@ export function windowAbilities(
   const options = paidAbilities(g, side, phase, allowRez, allowScore)
   if (side === 'runner' && phase !== 'encounter-ice' &&
       (allPumps || (g.run && g.rig.some(p => def(p).mod?.retainBoost))))
-    options.push(...outsidePumps(g, allPumps))
+    options.push(...outsidePumps(g, allPumps ? 'all' : 'retained'))
   return options
+}
+
+// Extra plays on a window that already opened. Don't prompt for an
+// expiring boost, change an approach quote, or take over a quick action.
+export function addExpiringPumps(g: Match, side: Side, options: Option[]) {
+  if (!g.openWindowOptions || side !== 'runner') return
+  for (const pump of outsidePumps(g, 'expiring')) {
+    pump.secondary = true
+    options.push(pump)
+  }
 }

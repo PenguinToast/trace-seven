@@ -13,6 +13,7 @@ export type AuthorInput = {
 }
 export type AuthorResult = {
   view: View
+  solutionVersion?: Puzzle['solutionVersion']
   moves: PlaybackMove[]
   validCount: number
   verified: boolean

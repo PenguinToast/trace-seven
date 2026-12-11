@@ -40,6 +40,13 @@ export function abilityLabel(a: Action) {
 export const isMovementDecision = (v: View) =>
   !!v.movementChoice && v.phase === 'movement' && v.actions.some(a => a.kind === 'jack-out')
 
+// An interrupted answer can outlive the window during payments and other
+// choices. Only the combined menu has both a question and a priority pass.
+export function earlyChoicePass(v: View) {
+  if (v.earlyChoice && v.window && v.phase === 'choice')
+    return v.actions.find(a => a.kind === 'continue')
+}
+
 export function identityOffers(player: Player, actions: Action[]) {
   return actions.filter(a => a.card === player.identity.uid && (a.kind === 'ability' || a.kind === 'dynamic-ability'))
 }
@@ -149,9 +156,11 @@ function cardTargets(v: View, targets: Map<string, Action>) {
 export function board(v: View, actions: Action[], chosen?: Face, guided = false) {
   const targets = serverTargets(v, actions, chosen, guided)
   const routed = new Set(targets.values())
-  // Keep the movement prompt focused on the decision. Inspecting the
+  // Keep a combined prompt focused on the decision. Inspecting the
   // identity still opens its full menu, including with Quick Play off.
-  if (!guided && !chosen && isMovementDecision(v)) {
+  const pass = earlyChoicePass(v)
+  if (!guided && !chosen && (pass || isMovementDecision(v))) {
+    if (pass && v.stops) routed.add(pass) // Available in Timing.
     for (const a of identityButtonActions(v[v.side], actions)) routed.add(a)
   }
   const direct = v.phase !== 'access' && actions.length ? cardTargets(v, targets) : undefined

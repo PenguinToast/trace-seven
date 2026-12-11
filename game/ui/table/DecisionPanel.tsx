@@ -12,7 +12,7 @@ import { AccessCard, AccessCommands, AccessReceipt, AccessTicks, accessCommand, 
 import { BreakOffers, IceStats, Subroutines, SubStatus } from './Subroutines.tsx'
 import { quotedPayment, splitPrice } from './breakPayment.ts'
 import { SplitPrice, TotalPrice } from './BreakPayment.tsx'
-import { ambushAsset, board, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
+import { ambushAsset, board, earlyChoicePass, isMovementDecision, isCardPick, panelActions, targetSite } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { PrintedRules } from '../cards/PrintedRules.tsx'
 import { cardStats, readingFace, seenStatus } from '../cards/cardStats.ts'
@@ -39,7 +39,7 @@ import { playerName } from '../playerName.ts'
 import { playerSeat } from './playerSeat.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
-import { MovementNotice, movementHelp } from './MovementChoice.tsx'
+import { ChoiceNotice, earlyChoiceHelp, movementHelp } from './PriorityChoice.tsx'
 import { PrepareResponse } from './PrepareResponse.tsx'
 import { KeptPasses, PendingAction, PlanningHeader, TurnShortcuts } from './TurnShortcuts.tsx'
 import { Glyph } from '../icons.tsx'
@@ -126,6 +126,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     : menu.primary
   const movement = livePlayer && !instruction && !chosen && v.movementChoice
   const moving = !!movement && onMove && isMovementDecision(v)
+  const early = livePlayer && !instruction && !chosen && v.earlyChoice
+  const decidingEarly = !!early && onMove && !!earlyChoicePass(v)
   // The practice picker sends a complete break plan. The raw ability on
   // an inspected breaker would open a separate target prompt instead.
   const commands = instruction?.practice && chosen
@@ -134,7 +136,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     ? availableList.filter(a => a !== offers.credit && a !== offers.draw && a !== offers.third)
     : availableList
   const { breaks } = controls.board
-  const quickActions = !guide && !advice && !chosen && controls.board.quick && v.run
+  const quickActions = !guide && !advice && !chosen && !decidingEarly && controls.board.quick && v.run
     ? [...menu.cards.keys()] : []
   const fullBreaks = quickActions.filter(a => a.dynamic === 'auto-pump-and-break' || controls.board.fullGrip(a))
   const offer = !chosen && picks?.offer
@@ -204,7 +206,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined
-  const windowAction = !guide && !advice && !picker && opportunity?.source &&
+  const windowAction = !guide && !advice && !picker && !decidingEarly && opportunity?.source &&
     !fullBreaks.some(a => a.card === opportunity.source?.card) && !runAbilities.includes(opportunity.source) && opportunity.source
   const source = windowAction && menu.cards.get(windowAction)
   const windowTools = !guide && !advice && !picker && opportunity?.tools?.filter(f => !runAbilities.some(a => a.card === f.uid))
@@ -244,6 +246,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const description = a.trigger && orderDescription(a, actionFace(a), language)
     const payment = a.dynamic === 'auto-pump-and-break' && quotedPayment(a, 0)
     const hint = payment ? text(translate(splitPrice(payment)))
+      : decidingEarly && a.kind === 'choice' ? t(earlyChoiceHelp)
       : a.kind === 'continue' || (moving && a.kind === 'jack-out') ? passDescription
       : left != null ? t('{0} incoming', { 0: left })
       : a.emptyPurge ? t('No virus counters to remove or purge abilities to trigger.')
@@ -280,7 +283,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {...here(guide?.action === a.key)}
         disabled={(!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a))}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
-        onClick={(e) => { if (e.detail < 2 || !(moving || fires || a.playWarning || row?.warning)) pressed(a.key) }}
+        onClick={(e) => { if (e.detail < 2 || !(moving || decidingEarly || fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
         {description ? <ReactionOption label={label} description={description} identity={!!a.id && cards[a.id].type === 'identity'} />
@@ -331,6 +334,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
         data-movement-choice={movement && movement.state || undefined}
+        data-early-choice={early && early.state || undefined}
         data-ice={encountered?.uid}
         data-unrezzed={encountered && !encountered.rezzed || undefined}
         tabIndex={-1}
@@ -350,6 +354,15 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               offline={match.opponentOnline === false}
               paused={waiting ? 'Reconnecting' : snap.rewind ? 'Rewind requested' : snap.botError ? 'Opponent needs a retry' : undefined}
             />
+          ) : decidingEarly && focus ? (
+            <>
+              <button className="bare pickContext" data-preview={faceArt(focus)} onClick={() => open('detail')}>
+                {title(focus)}<Glyph name="launch" />
+              </button>
+              <Readout className="movementHeading" label="Your chance to act" help={earlyChoiceHelp}>
+                <Glyph name="info" />
+              </Readout>
+            </>
           ) : signature ? (
             <IdentitySignature key={signature.uid} face={signature} inspect={() => open('signature')} />
           ) : compactSource && offer && focus.id ? (
@@ -437,7 +450,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             </button>
           )}
         </div>}
-        {movement && <MovementNotice view={v} deciding={moving} />}
+        {(early || movement) && <ChoiceNotice view={v} deciding={moving || decidingEarly} />}
         {signature && effects && <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}

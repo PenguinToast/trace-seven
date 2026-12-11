@@ -135,6 +135,15 @@ export type Run = {
   // Movement keeps the old position until the Runner continues inward.
   // A forced encounter can replace phase and ice while still at this gap.
   pastIce?: { uid: string; bypassed: boolean }
+  earlyChoice?: {
+    state: 'queued' | 'interrupted'
+    source: Piece
+    side: Side
+    choice: string
+    quote: string
+    toll?: number
+    interruptedBy?: Piece
+  }
   movementChoice?: View['movementChoice']
   ice?: Piece
   replacementIce?: Piece
@@ -165,6 +174,7 @@ export type TrashActor = Side | 'game' | ((card: Piece) => Side | 'game')
 // instruction is present its structured form must travel with it.
 export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: never; promptMessage?: never }) &
   ({ pickHint: string; pickHintMessage: Message } | { pickHint?: never; pickHintMessage?: never }) & {
+  earlyChoice?: true
   // Once the other seat has passed, another pass will close this window.
   priority?: 'first' | 'last'
   // Only sibling order prompts share this plan.
@@ -591,6 +601,9 @@ export type Definition = {
   installCostResets?: (g: Game, source: Piece) => boolean
   // A public click demand can make this the last chance to use False Lead.
   demandsRunnerClicks?: (g: Game, source: Piece) => boolean
+  // Only for a sole, public approach trigger. 'all' reconstructs a
+  // canceled answer's label even when the player can no longer pay.
+  earlyChoice?: (data: CardContext & { toll?: number }, mode?: 'preview' | 'all') => Offer<unknown> & { unavailable?: boolean }
   approachToll?: (g: Game, source: Piece) => number
   approachCost?: { cards: number; credits: number }
   approachTargets?: (g: Game, source: Piece) => string[] | undefined

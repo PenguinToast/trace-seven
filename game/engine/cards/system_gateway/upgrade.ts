@@ -1,3 +1,4 @@
+import { useEarlyAnswer } from '../../earlyChoice.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { labeled, msg } from '../../messages.ts'
 import { trashFromHand } from '../shared/selection.ts'
@@ -9,6 +10,7 @@ const toll = 5
 const tollClicks = 2
 export const upgradeCards: Record<string, Definition> = {
   manegarm_skunkworks: {
+    earlyChoice: manegarmChoices,
     ai: { approachToll: { credits: toll, clicks: tollClicks } },
     approachToll: () => toll,
     demandsRunnerClicks: () => true,
@@ -20,6 +22,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   anoetic_void: {
+    earlyChoice: anoeticChoices,
     approachCost: { cards: 2, credits: 2 },
     when: { approachServer: attacked },
     on: {
@@ -47,20 +50,23 @@ export const upgradeCards: Record<string, Definition> = {
   },
 }
 
-function manegarmCosts(g: Game) {
+function manegarmCosts(g: Game, allModes = false) {
   return [
     { value: 'end', ...labeled(msg('End the run')) },
-    ...(g.runner.clicks >= tollClicks ? [{ value: 'click', ...labeled(msg('Spend 2 clicks')), clickCost: tollClicks }] : []),
-    ...(g.money('runner') >= toll ? [{ value: 'pay', ...labeled(msg('Pay {0} credits', toll)), creditCost: toll }] : []),
+    ...(allModes || g.runner.clicks >= tollClicks ? [{ value: 'click', ...labeled(msg('Spend 2 clicks')), clickCost: tollClicks }] : []),
+    ...(allModes || g.money('runner') >= toll ? [{ value: 'pay', ...labeled(msg('Pay {0} credits', toll)), creditCost: toll }] : []),
   ]
 }
 
+function manegarmChoices({ g, p }: CardContext, mode?: 'preview' | 'all') {
+  const labels = manegarmCosts(g, mode === 'all')
+  const prompt = mode === 'preview' ? msg('Spend {0} clicks or pay {1}₡ to keep running?', tollClicks, toll)
+    : labels.length === 1 ? msg('Manegarm Skunkworks requires 2 clicks or 5₡ to pass. You can’t pay either cost.') : msg('Pay to pass Manegarm Skunkworks?')
+  return g.choose('runner', prompt, labels, p, 'mode')
+}
+
 const manegarmToll = ask({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pay-or-end-run' },
-  ({ g, p }: CardContext) => {
-    const labels = manegarmCosts(g)
-    const prompt = labels.length === 1 ? msg('Manegarm Skunkworks requires 2 clicks or 5₡ to pass. You can’t pay either cost.') : msg('Pay to pass Manegarm Skunkworks?')
-    return g.choose('runner', prompt, labels, p, 'mode')
-  },
+  (data: CardContext) => useEarlyAnswer(data, manegarmChoices(data)),
   function* ({ g, p }, answer): Flow {
     const chosen = manegarmCosts(g)[answer]
     if (chosen.value === 'pay') yield* g.fund('runner', toll)
@@ -68,11 +74,15 @@ const manegarmToll = ask({ card: 'manegarm_skunkworks', choose: 'spend-clicks-pa
     else g.endRun()
   })
 
-const anoeticCost = ask({ card: 'anoetic_void', choose: 'pay-and-trash-to-end-run' },
-  ({ g, p }: CardContext) => g.yes('corp', {
+function anoeticChoices({ g, p }: CardContext) {
+  return g.yes('corp', {
     prompt: msg('Pay 2₡ and trash 2 cards from HQ to end the run?'),
     yes: msg('Pay 2₡ and choose cards'), no: msg('Decline'),
-  }, p),
+  }, p)
+}
+
+const anoeticCost = ask({ card: 'anoetic_void', choose: 'pay-and-trash-to-end-run' },
+  (data: CardContext) => useEarlyAnswer(data, anoeticChoices(data)),
   function* ({ g, p }, answer): Flow {
     if (answer) {
       return yield* anoeticVoidRule.resolve({ cost: 'credits', g, p }, g.fund('corp', 2))

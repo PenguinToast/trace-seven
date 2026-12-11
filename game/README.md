@@ -537,6 +537,12 @@ Smart checks possible redirects and extra accesses before the last chance to rez
 
 **Rez & pass** pays the displayed cost to rez the approached ice and passes your next opportunity in that window. Use the regular **Rez** to keep it, for example to swap with Project Yagi-Uda. Both shortcuts appear only when Smart expects a follow-up. Neither changes your timing settings.
 
+**Before server effects.** If the next question is already known, Smart can show it while you still have priority. The Runner can use No Free Lunch to afford Manegarm Skunkworks or Cayambe Grid, or use an ability before choosing a destination with Baker. The Corp can rez Spin Doctor to draw the cards needed for Anoetic Void. Use the board or your identity as usual. The available answers update after each play.
+
+Answering passes priority. Only you see your answer until both players pass in a row. If your opponent acts, you see which answer was canceled. Costs and follow-up choices wait for the card to resolve. To pass without answering, open **Timing** and choose **Pass priority**. Explicit pauses and effects that need ordering keep their separate prompts. An unrezzed upgrade never gives away its question.
+
+**Breaker boosts.** Select an icebreaker during an open paid ability window to use a legal boost, even one that expires immediately. This also works between clicks and when responding on the Corp’s turn. Spending a hosted credit can matter even if the strength increase won’t last. These boosts alone never make Smart pause.
+
 **No break right now** means you can’t break a subroutine with the plays currently offered. You can still review available tools, such as Self-modifying Code, before letting the ice fire. The panel updates if you install a breaker or weaken the ice. Reviewing a tool spends nothing.
 
 When abilities trigger together, Smart offers the ones you can use now. If Fermenter adds the second virus counter that The Nihilist needs, you can decide whether to spend the counters after Fermenter resolves. If two abilities could affect one another, the game can ask which to use first. **Timing → Stop at all windows** gives you manual ordering. Rewind to before the triggering play to try a different order.

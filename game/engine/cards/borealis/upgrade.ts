@@ -114,6 +114,7 @@ export const upgradeCards: Record<string, Definition> = {
     },
   },
   nanisivik_grid: {
+    couldReact: { approachServer: attacks },
     when: { approachServer: attacks },
     on: {
       // The order prompt must not disclose what the facedown cards are.

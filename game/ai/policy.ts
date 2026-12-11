@@ -20,6 +20,11 @@ type ScorePlay = (a: Action, f?: Face) => Plan
 function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   if (a.kind === 'play' && a.secondary) return plan(-100, 'Save this card until it has a useful target.')
   const { v } = x
+  if (a.dynamic === 'pump' && a.secondary && v.phase !== 'encounter-ice') return skip
+  // Answer at the actual trigger, after both seats finish their paid plays.
+  // Only consider a paid play when Smart would already have stopped here.
+  if (v.earlyChoice && v.phase === 'choice' && v.window === 'approach-server' &&
+      (a.kind === 'choice' || (!v.pause && a.kind !== 'continue'))) return skip
   // The combined prompt exposes abilities Smart would've passed, including
   // boosts that expire immediately. Keep Architect's movement choices stable.
   if (v.movementChoice && v.phase === 'movement' && !v.window && a.kind !== 'continue' && a.kind !== 'jack-out')

@@ -7,9 +7,31 @@ import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { matchesBoard } from '../../puzzles/conditions.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
+import { currentSolutionVersion } from '../../puzzles/types.ts'
+import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { checkPuzzle } from '../../server/puzzleValidation.ts'
 import { publishedSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
 import { puzzleChoice, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
+
+test('An imported solution keeps its timing until a new recording starts from the opening board', () => {
+  const old = checkPuzzle(JSON.parse(JSON.stringify(puzzles.find(p => p.id === 'cover-charge'))))
+  const mode = 'record'
+  const prefix = old.moves.slice(0, 5)
+  const prior = puzzleAuthorPlay({ mode, puzzle: old, moves: prefix })
+  assert.equal(prior.view.focus?.id, 'manegarm_skunkworks')
+  assert.equal(prior.view.window, undefined)
+  assert.equal(prior.solutionVersion, undefined)
+
+  const opening = puzzleAuthorPlay({ mode, puzzle: old, moves: [] })
+  const { action } = puzzleChoice(opening.view, old.moves[0], old.id)
+  const first = puzzleAuthorPlay({ mode, puzzle: old, moves: [], action: { key: action.key } })
+  assert.equal(first.solutionVersion, currentSolutionVersion)
+  const next = checkPuzzle({ ...old, solutionVersion: first.solutionVersion })
+  assert.equal(next.solutionVersion, currentSolutionVersion)
+  const revised = puzzleAuthorPlay({ mode, puzzle: next, moves: prefix })
+  assert.equal(revised.view.earlyChoice?.id, prior.view.focus?.id)
+  assert.equal(revised.view.window, 'approach-server')
+})
 
 test('Previously published puzzles replay automatic payments without relaxing validation or replacing edited puzzles', async () => {
   for (const id of ['service-entrance', 'leapfrog']) {

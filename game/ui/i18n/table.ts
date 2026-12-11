@@ -6,6 +6,31 @@ import { messages } from './messages.ts'
 const lockdown = ['Confinament', 'Absperrung', 'Bloqueo', 'Urgence', 'Lockdown', '封鎖', '제재', 'Blokada', 'Bloqueio', 'Блокировка', '封锁', '封鎖'] as const
 
 export const table = messages({
+  'Spend {0} clicks or pay {1}₡ to keep running?': [
+    'Gastes {0} clics o pagues {1}₡ per continuar la incursió?', '{0} Klicks ausgeben oder {1}₡ zahlen, um den Run fortzusetzen?', '¿Gastas {0} clics o pagas {1}₡ para continuar la incursión?', 'Dépenser {0} clics ou payer {1}₡ pour continuer le piratage ?', 'Spendere {0} click o pagare {1}₡ per continuare l’incursione?', 'ランを続けるために{0}クリックか{1}₡を支払いますか？', '런을 계속하려면 클릭 {0}개 또는 {1}₡를 지불하시겠습니까?', 'Wydać {0} kliki lub zapłacić {1}₡, aby kontynuować włamanie?', 'Gastar {0} cliques ou pagar {1}₡ para continuar a incursão?', 'Потратить {0} клика или заплатить {1}₡, чтобы продолжить забег?', '花费{0}个时点或支付{1}₡以继续潜袭？', '花費{0}個時點或支付{1}₡以繼續潛襲？',
+  ],
+  'Waiting for the Corp to pass': [
+    'Esperant que la Corp passi', 'Warte, bis der Konzern passt', 'Esperando a que la Corp pase', 'En attente que la Corpo passe', 'In attesa che la Corp passi', 'コーポのパス待ち', '기업이 패스하기를 기다리는 중', 'Czekasz, aż Korpo spasuje', 'Aguardando a Corp passar', 'Ожидание паса Корпорации', '等待公司让出优先权', '等待公司讓出優先權',
+  ],
+  'Waiting for the Runner to pass': [
+    'Esperant que el Runner passi', 'Warte, bis der Runner passt', 'Esperando a que el Runner pase', 'En attente que le Runner passe', 'In attesa che il Runner passi', 'ランナーのパス待ち', '러너가 패스하기를 기다리는 중', 'Czekasz, aż Runner spasuje', 'Aguardando o Runner passar', 'Ожидание паса Бегущего', '等待潜袭者让出优先权', '等待潛襲者讓出優先權',
+  ],
+  'The Runner used {0}.': ['El Runner ha fet servir {0}.', 'Der Runner hat {0} genutzt.', 'El Runner usó {0}.', 'Le Runner a utilisé {0}.', 'Il Runner ha usato {0}.', 'ランナーが{0}を使いました。', '러너가 {0} 카드를 사용했습니다.', 'Runner użył {0}.', 'O Runner usou {0}.', 'Бегущий использовал {0}.', '潜袭者使用了{0}。', '潛襲者使用了{0}。'],
+  'The Runner acted.': ['El Runner ha actuat.', 'Der Runner hat gehandelt.', 'El Runner actuó.', 'Le Runner a agi.', 'Il Runner ha agito.', 'ランナーが行動しました。', '러너가 행동했습니다.', 'Runner wykonał ruch.', 'O Runner agiu.', 'Бегущий сделал ход.', '潜袭者采取了行动。', '潛襲者採取了行動。'],
+  'Use abilities before you answer. Your answer passes priority and stays private until both players pass. If your opponent acts, choose again. To pass without answering, open Timing.': [
+    'Pots fer servir capacitats abans de respondre. En respondre, cedeixes la prioritat. La tria és secreta fins que tots dos passeu. Si el rival actua, torna a triar. Per passar sense respondre, obre Pauses.',
+    'Nutze vor der Antwort Fähigkeiten. Mit der Antwort gibst du die Priorität ab. Sie bleibt geheim, bis beide passen. Handelt dein Gegenüber, wähle erneut. Zum Passen ohne Antwort öffne Zeitfenster.',
+    'Puedes usar habilidades antes de responder. Al responder cedes la prioridad. La elección es secreta hasta que ambos paséis. Si tu rival actúa, vuelve a elegir. Para pasar sin responder, abre Pausas.',
+    'Vous pouvez utiliser des capacités avant de répondre. Répondre cède la priorité. Votre choix reste secret jusqu’à ce que vous passiez tous les deux. Si l’adversaire agit, choisissez à nouveau. Pour passer sans répondre, ouvrez Pauses.',
+    'Puoi usare abilità prima di rispondere. Rispondendo cedi la priorità. La scelta resta segreta finché entrambi passate. Se il rivale agisce, scegli di nuovo. Per passare senza rispondere, apri Pause.',
+    '回答前に能力を使えます。回答すると優先権を渡します。両者がパスするまで回答は非公開です。相手が行動したら選び直します。回答せずにパスするには「タイミング」を開きます。',
+    '답하기 전에 능력을 사용할 수 있습니다. 답하면 우선권을 넘깁니다. 양쪽이 패스할 때까지 답은 비공개입니다. 상대가 행동하면 다시 선택하세요. 답하지 않고 패스하려면 타이밍을 여세요.',
+    'Przed odpowiedzią możesz użyć zdolności. Odpowiedź oddaje priorytet i jest tajna, aż obie strony spasują. Jeśli przeciwnik wykona ruch, wybierz ponownie. Aby spasować bez odpowiedzi, otwórz Okna akcji.',
+    'Você pode usar habilidades antes de responder. Ao responder, cede a prioridade. A escolha fica em segredo até ambos passarem. Se o oponente agir, escolha de novo. Para passar sem responder, abra Pausas.',
+    'Перед ответом можно использовать способности. Отвечая, вы передаёте приоритет. Ответ скрыт, пока оба игрока не спасуют. Если соперник сделает ход, выберите заново. Чтобы спасовать без ответа, откройте «Паузы».',
+    '回答前可以使用能力。回答即让出优先权，双方都让过前，只有你能看到答案。如果对手行动，请重新选择。要让过而暂不回答，请打开“时机”。',
+    '回答前可以使用能力。回答即讓出優先權，雙方都讓過前，只有你能看到答案。如果對手行動，請重新選擇。若要讓過而暫不回答，請開啟「時機」。',
+  ],
   'Waiting for the Corp to pass before approaching {0}': [
     'Esperes que la Corp passi per apropar-te a {0}',
     'Sobald der Konzern passt, näherst du dich {0}',

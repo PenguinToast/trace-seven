@@ -3,26 +3,13 @@ import { library } from '../../lists.ts'
 import { blank } from '../../puzzles/starters.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { peerSeat, session } from '../server/testServer.ts'
-import { responsive } from './responsive.mjs'
+import { reachable, responsive } from './responsive.mjs'
 
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const step = (page, state) => page.locator('.task[data-movement-choice="' + state + '"]')
 const action = (page, kind) => page.locator('.task [data-kind="' + kind + '"]')
 
-async function reachable(el) {
-  await el.scrollIntoViewIfNeeded()
-  assert(await el.evaluate(node => {
-    const r = node.getBoundingClientRect()
-    const root = document.documentElement
-    const safe = k => parseFloat(getComputedStyle(root).getPropertyValue('--safe-' + k)) || 0
-    const panes = window.viewport?.segments ?? [{ left: 0, top: 0, right: innerWidth, bottom: innerHeight }]
-    return root.scrollWidth <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1 &&
-      panes.some(p => r.left >= p.left + safe('left') - 1 && r.right <= p.right - safe('right') + 1 &&
-        r.top >= p.top + safe('top') - 1 && r.bottom <= p.bottom - safe('bottom') + 1)
-  }), await el.innerText())
-}
-
-responsive('Runner movement choices', async ({ server, open, press, touch, viewport, feature, mixedPrimary, t }) => {
+responsive('Runner movement choices', async ({ server, open, press, choose, touch, viewport, feature, t }) => {
   const corp = await server.peer('Lex'), runner = await server.peer('Kai')
   t.after(() => { corp.ws.close(); runner.ws.close() })
   const seat = (peer, deck, extra) => ({
@@ -83,13 +70,7 @@ responsive('Runner movement choices', async ({ server, open, press, touch, viewp
   assert.equal((await watch(runner)).view.run, undefined)
 
   await run()
-  if (mixedPrimary) {
-    const { x, y, width, height } = await action(r, 'continue').boundingBox()
-    const cdp = await r.context().newCDPSession(r)
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  } else if (touch) await press(action(r, 'continue'))
-  else await action(r, 'continue').press('Enter')
+  await choose(action(r, 'continue'))
   await reachable(pending)
   assert.match(await pending.innerText(), /approaching R&D/i)
   assert.equal((await watch(corp)).view.movementChoice, undefined)

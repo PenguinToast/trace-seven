@@ -1,5 +1,5 @@
 import { joinMessages, msg, named, serverName, type Message } from '../../engine/messages.ts'
-import { board, isCardPick, runDestination } from './board.ts'
+import { board, earlyChoicePass, isCardPick, runDestination } from './board.ts'
 import { useCardArt } from '../cards/artwork.ts'
 import { cards } from '../../catalog.ts'
 import type { Action, BreakQuote, CounterCost, Face, Side, View } from '../../types.ts'
@@ -158,7 +158,9 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
   const piles = locations.length === 2 ? msg('{0} or {1}', locations[0], locations[1]) : locations[0]
   const onlyPiles = ready.length && ready.every((a) => !!pileOf(menu, a))
   const attentionCard = () => titleMessage(menu.cards.get(attention!)!)
-  const pointer = opportunity?.cue ?? (choosingSite
+  const pointer = !chosen && earlyChoicePass(v)
+    ? choosingSite ? msg('Choose a highlighted server') : ready.length ? msg('Abilities on highlighted cards') : undefined
+    : opportunity?.cue ?? (choosingSite
     ? chosen || !v.prompt
       ? chosen && menu.primary.some(a => a.kind === 'expend')
         ? msg('Install at a server or expend from HQ.')

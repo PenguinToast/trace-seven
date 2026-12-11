@@ -503,5 +503,13 @@
     "changes": [
       "In new games with Smart timing, you can use paid abilities where you choose Approach or Jack out. If the Corp acts before your choice takes effect, you can choose again."
     ]
+  },
+  {
+    "id": "paid-abilities-before-server-effects",
+    "title": "More chances to use paid abilities",
+    "changes": [
+      "In new games, Smart lets either player use abilities before answering certain card prompts on approach to a server. If your opponent acts, you can choose again.",
+      "In new games, inspect an icebreaker during an open paid ability window to boost its strength even if the boost expires immediately."
+    ]
   }
 ]

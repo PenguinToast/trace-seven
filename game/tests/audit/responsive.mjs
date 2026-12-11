@@ -76,8 +76,34 @@ async function run(t, browser, layout, walk, mixedPrimary) {
     return page
   }
   const press = locator => touch ? locator.tap() : locator.click()
-  await walk({ server, open, press, viewport, touch, feature, mixedPrimary, t })
+  // Test a decision with the secondary input too. On a regular desktop
+  // use the keyboard, and on a mixed-input device tap the real control.
+  async function choose(button) {
+    await button.scrollIntoViewIfNeeded()
+    if (mixedPrimary) {
+      const { x, y, width, height } = await button.boundingBox()
+      const page = button.page()
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x + width / 2, y: y + height / 2 }] })
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    } else if (touch) await press(button)
+    else await button.press('Enter')
+  }
+  await walk({ server, open, press, choose, viewport, touch, feature, mixedPrimary, t })
   assert.deepEqual(errors, [])
+}
+
+export async function reachable(el) {
+  await el.scrollIntoViewIfNeeded()
+  assert(await el.evaluate(node => {
+    const r = node.getBoundingClientRect()
+    const root = document.documentElement
+    const safe = k => parseFloat(getComputedStyle(root).getPropertyValue('--safe-' + k)) || 0
+    const panes = window.viewport?.segments ?? [{ left: 0, top: 0, right: innerWidth, bottom: innerHeight }]
+    return root.scrollWidth <= innerWidth + 1 && node.scrollWidth <= node.clientWidth + 1 &&
+      panes.some(p => r.left >= p.left + safe('left') - 1 && r.right <= p.right - safe('right') + 1 &&
+        r.top >= p.top + safe('top') - 1 && r.bottom <= p.bottom - safe('bottom') + 1)
+  }), await el.innerText())
 }
 
 export function responsive(name, walk) {

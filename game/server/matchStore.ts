@@ -157,8 +157,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    const recorded = resolvedMove(fact, f.runner.movementChoice)
-    await append(m, f, recorded, side, game, recorded === fact ? caption : undefined)
+    await append(m, f, fact, side, game, caption)
     return f
   }
   async function append(m: Match, f: Frame, fact: PlaybackMove, side?: Side, game?: Game, caption?: Message) {
@@ -613,8 +612,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       )
       if (m.pendingTiming) game.applyTiming(m.pendingTiming)
       const mode = game.playbackMode(s, key)
-      traceSync('game.apply', () => game.apply(s, key, plan))
-      const playbackMove = playedMove(privateBoard(before, s), key, plan, s, mode)
+      const result = traceSync('game.apply', () => game.apply(s, key, plan))
+      const playbackMove = resolvedMove(playedMove(privateBoard(before, s), key, plan, s, mode), result)
       const queued = m.nextAction
       const next = queued && before.window === 'response' && before.actions.some(a => a.key === key && a.kind === 'continue')
         ? game.afterClickPass(queued.side, queued.quote, queued.plan) : undefined
@@ -645,7 +644,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         checkpoint(m),
         m.head,
       ])
-      const frame = await add(m, game, playbackMove, s, extraCaption(playbackMove, before, key, plan))
+      const frame = await add(m, game, playbackMove, s,
+        result === 'deferred' ? undefined : extraCaption(playbackMove, before, key, plan))
       observations?.push(metrics => metrics.moved(m, before, frame[s], before.actions.some(a => a.key === key)))
       if (queued && next && next !== 'waiting') {
         // An optional follow-up must never roll back the opponent's pass.

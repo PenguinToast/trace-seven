@@ -53,7 +53,9 @@ test('A Runner shortcut covers one approach and a fresh rez reopens the install 
   for (const game of games) {
     step(game, 'rez')
     assert.equal(game.project('runner').window, 'approach-ice')
-    assert.equal(game.project('runner').actions.some(a => a.kind === 'ability'), game === g)
+    const { actions } = game.project('runner')
+    assert.equal(actions.some(a => a.id === game.runner.identity.id), game === g)
+    assert.ok(actions.some(a => a.id === 'cleaver' && a.dynamic === 'pump' && a.secondary))
   }
   assert.deepEqual(g.project('corp'), bluff.project('corp'))
   step(g, 'ability')

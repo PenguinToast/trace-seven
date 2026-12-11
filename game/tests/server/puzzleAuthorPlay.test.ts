@@ -3,7 +3,7 @@ import test from 'node:test'
 import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { heistCards } from '../../heist/physical.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
-import { sample } from '../../puzzles/starters.ts'
+import { blank, sample } from '../../puzzles/starters.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzleChoice, puzzleOptions } from '../../server/puzzleMoves.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
@@ -64,6 +64,38 @@ test('Recorded timing opens the same extra windows after seeking, verifying and 
   assert.equal(tape.views.at(-1)?.winner, 'runner')
   // An authored line can't alter a player's starting preferences.
   assert.deepEqual(puzzleAuthorPlay({ puzzle: saved, mode: 'preview' }).view.stops, {})
+})
+
+test('A solution can raise the credits for Manegarm from the question itself and replay the winning payment', () => {
+  const puzzle = blank('runner', s => s)
+  puzzle.runner.credits = 2
+  puzzle.clicks = 1
+  puzzle.rig = ['no_free_lunch']
+  puzzle.servers = [{ id: 'remote1', root: [{ id: 'manegarm_skunkworks', rezzed: true }, 'offworld_office'] }]
+  const mode = 'record'
+  let board = puzzleAuthorPlay({ mode, puzzle })
+  function choose(kind: string, option?: string) {
+    const found = puzzleOptions(board.view).find(({ move }) =>
+      move.kind === kind && (!option || (move.kind === 'run' ? move.server : 'mode' in move && move.mode) === option))
+    assert(found, kind)
+    board = puzzleAuthorPlay({ mode, puzzle, moves: board.moves, action: { key: found.action.key } })
+    assert(!board.error)
+  }
+  choose('run', 'remote1')
+  choose('approach')
+  assert.equal(board.view.earlyChoice?.id, 'manegarm_skunkworks')
+  assert(!board.view.actions.some(a => a.mode === 'pay'))
+  choose('ability', 'gain')
+  assert.equal(board.view.runner.credits, 5)
+  choose('choice', 'pay')
+  assert.equal(board.view.runner.credits, 0)
+  const hidden = board.view.servers.find(s => s.id === 'remote1')!.root.find(f => !f.id)!
+  const access = board.view.actions.find(a => a.card === hidden.uid)!
+  board = puzzleAuthorPlay({ mode, puzzle, moves: board.moves, action: { key: access.key } })
+  choose('steal')
+  assert(board.verified)
+  const saved = validateDraft({ ...puzzle, moves: board.moves })
+  assert.equal(restorePlayback(playbackTape(puzzleSolution(saved))).views.at(-1)?.winner, 'runner')
 })
 
 test('Recording permits only solver pauses that actually change the current settings', () => {

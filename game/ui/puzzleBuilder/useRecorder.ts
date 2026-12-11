@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../engine/messageError.ts'
 import type { Message } from '../../engine/messages.ts'
-import type { PlaybackMove } from '../../engine/playbackMove.ts'
 import type { AuthorInput, AuthorResult } from '../../puzzles/author.ts'
 import type { PublishedPuzzle, Puzzle } from '../../puzzles/types.ts'
 import { stableJSON } from '../../stableJSON.ts'
@@ -21,7 +20,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
   const [error, fail] = useState<string | Message>()
   const [busy, setBusy] = useState(false)
   const [branch, setBranch] = useState(0)
-  const [previous, setPrevious] = useState<PlaybackMove[]>()
+  const [previous, setPrevious] = useState<Pick<PublishedPuzzle, 'moves' | 'solutionVersion'>>()
   const [history, setHistory] = useState<Puzzle[]>([])
   const sequence = useRef(0)
   const pending = useRef<PublishedPuzzle>(undefined)
@@ -66,7 +65,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
 
   function edit(value: Puzzle, undo = false) {
     const { moves, ...old } = draft
-    const next = { ...value, moves }
+    const next = { ...value, moves, solutionVersion: draft.solutionVersion }
     setHistory(undo ? history.slice(0, -1) : [...history.slice(-69), old])
     change(next)
     invalidate()
@@ -85,9 +84,9 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     void show(next)
   }
 
-  function replaceLine(moves: PlaybackMove[]) {
-    setPrevious(draft.moves)
-    const next = { ...draft, moves }
+  function replaceLine(line: Pick<PublishedPuzzle, 'moves' | 'solutionVersion'>) {
+    setPrevious({ moves: draft.moves, solutionVersion: draft.solutionVersion })
+    const next = { ...draft, ...line }
     change(next)
     setReview(undefined)
     return show(next)
@@ -101,13 +100,15 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
       if (!current()) return
       if (!action) setBranch(branch + 1)
       if (action && r.moves.length > position) {
+        const { solutionVersion } = r
         const split = position < moves.length && (
+          puzzle.solutionVersion !== solutionVersion ||
           stableJSON(r.moves) !== stableJSON(moves.slice(0, r.moves.length)) ||
           !!r.view.winner && r.moves.length < moves.length
         )
-        if (split) setPrevious(moves)
+        if (split) setPrevious({ moves, solutionVersion: puzzle.solutionVersion })
         if (split || r.moves.length >= moves.length) {
-          change({ ...puzzle, moves: r.moves })
+          change({ ...puzzle, moves: r.moves, solutionVersion })
           setReview(r)
         }
       } else if (!action && position === moves.length) setReview(r)

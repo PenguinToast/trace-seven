@@ -144,6 +144,12 @@
   gap: 5px;
 }
 .movementHeading .glyph { color: var(--mint); font-size: .85em; }
+.table .task[data-early-choice] .row > .movementHeading {
+  min-width: 32px;
+  min-height: 32px;
+  justify-content: center;
+}
+.task[data-early-choice] .row > .pickContext { min-width: 0; overflow-wrap: anywhere; }
 .table .commands[data-moving] > :is([data-kind=continue], [data-kind=jack-out], .passOnApproach) {
   justify-content: center;
   text-align: center;
@@ -168,7 +174,7 @@
 }
 .movementNotice[data-interrupted] { --notice: #ffcd7c; }
 .movementNotice > svg { flex: 0 0 1.1em; }
-.movementNotice span { display: block; color: #f0f6f3; font: .9rem/1.25 bar; margin-top: 3px; }
+.movementNotice > div > span { display: block; color: #f0f6f3; font: .9rem/1.25 bar; margin-top: 3px; }
 /* Keep any additional commands above the row of basic actions. */
 @container style(--action-anchor: bottom) {
   .desk .task:has(.clickCount):not([hidden]) {

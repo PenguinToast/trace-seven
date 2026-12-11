@@ -172,7 +172,10 @@ test('Anoetic Void can be supplied from another server before its approach trigg
       if (id === 'charlotte_cacador') supplier.counters.advancement = 1
       else g.store(supplier, 2)
     } else g.corp.hand.length = 0
-    exercise(g.makeRun('hq'), d => d.focus === grid ? 0 : choose(d, supplier))
+    exercise(g.makeRun('hq'), d => {
+      if (d.focus === grid && (!d.earlyChoice || d.options.some(o => o.answer))) return 0
+      return choose(d, supplier)
+    })
     assert.ok(!g.flags.success, id)
     assert.equal(g.corp.hand.length, cash ? 3 : 0)
   }

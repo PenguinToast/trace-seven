@@ -41,7 +41,7 @@ import {
   domainQuestion, publish, isolatedPhase, isolatedSeat, offer, positionAt, reply,
 } from './effects.ts'
 import {
-  actionKind, basics, paidAbilities, sameAbility, windowAbilities, checkActivation,
+  actionKind, addExpiringPumps, basics, paidAbilities, sameAbility, windowAbilities, checkActivation,
   paidOrigin, priorityOrigin, type PriorityOrigin, type PaidOrigin,
 } from './actions.ts'
 import { approachPass } from './approachPass.ts'
@@ -56,7 +56,8 @@ import { Payments, creditSources, gain, gainFrom, modifierCredits, money } from 
 import { accessAbility, advanceBreach, breachCards, accessDecision, payTrashGrip, type AccessResult, type BreachStep } from './access.ts'
 import { bag, offRun, central, centralIds, serverLabel, other, remove, sides, type Occurrence } from './state.ts'
 import type { TurnOrders } from './turnOrder.ts'
-import { observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
+import { deferredChoices, earlyChoiceView, interruptionSource, queueEarlyAnswer } from './earlyChoice.ts'
+import { earlyApproach, observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
 import { install, installAndRez, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
@@ -190,6 +191,7 @@ type ActionOffer = Table & { priority?: 'response' | 'last' }
 type PriorityMenu = {
   state: PriorityWindow
   movement?: true
+  approach?: { source: Piece; unavailable: boolean }
   displaced?: true
   allPumps?: true
   pause?: { reason: NonNullable<Decision['pause']>['reason']; ability?: PaidAbility }
@@ -242,6 +244,7 @@ export class Match implements Game {
   // Saved per deal. Earlier matches have already offered the separate
   // jack-out decision and keep that order when resumed or rewound.
   private readonly combinedMovement?: true = true
+  readonly openWindowOptions?: true = true
   private pendingApproach?: string
   private prepared?: Prepared
   private turnPasses?: TurnPasses
@@ -291,7 +294,7 @@ export class Match implements Game {
   winCondition?: WinCondition
   constructor(seed: string, corp: Deck, runner: Deck,
     scenario?: MissionId | { mission?: MissionId; setup?: MissionSetup; heist?: never } | { heist: Heist; setup: MissionSetup },
-    puzzle?: Puzzle | AnalysisPosition, spectators = false, publicFormat?: string) {
+    puzzle?: (Puzzle & { replay?: true }) | AnalysisPosition, spectators = false, publicFormat?: string) {
     this.seed = seed
     this.spectators = spectators
     this.publicFormat = publicFormat
@@ -301,7 +304,12 @@ export class Match implements Game {
     const spec = typeof scenario === 'string' ? { mission: scenario } : scenario
     this.corp = this.player(corp, spec?.setup?.corp?.scoredAgenda)
     this.runner = this.player(runner)
-    if (puzzle && !('position' in puzzle)) this.objective = new Objective(puzzle)
+    if (puzzle && !('position' in puzzle)) {
+      this.objective = new Objective(puzzle)
+      // Reconstruct saved choices at their original timing. A new attempt
+      // at the same puzzle gets the full menu like any other new game.
+      if (puzzle.replay && !puzzle.solutionVersion) this.openWindowOptions = undefined
+    }
     if (spec && 'mission' in spec && spec.mission) this.mission = new Mission(spec.mission)
     if (spec?.heist) {
       this.heist = new HeistRules(spec.heist, spec.setup.heistIntel)
@@ -1742,7 +1750,9 @@ export class Match implements Game {
     const d = this.current
     if (this.winner || this.run || this.distinctAction || this.responseRequest ||
         side === this.active || d.side !== this.active || d.phase !== 'action' || d.window !== 'response') return
-    return this.paid(side, 'response', true, false)
+    const options = this.paid(side, 'response', true, false)
+    addExpiringPumps(this, side, options)
+    return options
   }
   private responseChoice(side: Side, option: Option) {
     return pricedChoice({ side, phase: 'response', window: 'response', options: [] }, option)
@@ -2011,7 +2021,9 @@ export class Match implements Game {
       r.movementChoice ??= { state: 'open' }
       return { state, movement: true, allPumps: true }
     }
-    if (!stop) return
+    const approach = this.openWindowOptions && r && !displaced && window === 'approach-server' &&
+      mode === 'smart' && stop?.reason !== 'held' ? earlyApproach(this, this.delayed, side, !!stop) : undefined
+    if (!stop && !approach) return
     // Undo must look the same for a manual bluff and an unseen rez.
     // Keep it available if the public board already warrants the stop.
     if (actor && actor !== side) {
@@ -2025,7 +2037,7 @@ export class Match implements Game {
     }
     this.holds[side] = false
     const context: PriorityMenu = {
-      state, displaced: displaced || undefined, allPumps: mode === 'always' || mode === 'able' || undefined,
+      state, ...(approach && { approach }), displaced: displaced || undefined, allPumps: mode === 'always' || mode === 'able' || undefined,
       pause: r && stop ? {
         reason: stop.reason,
         ability: stop.option && paidAbility(stop.option),
@@ -2058,6 +2070,7 @@ export class Match implements Game {
     const r = this.run
     const phase = window === 'inward' ? 'movement' : window
     const options = existing ?? windowAbilities(this, side, window, !!allPumps, !!displaced)
+    if (!allPumps && (displaced || window !== 'encounter-ice')) addExpiringPumps(this, side, options)
     if (context.movement)
       return { side, phase, options: [...movementOptions(this), ...options] }
     options.push(
@@ -2082,20 +2095,39 @@ export class Match implements Game {
       reason: pause.reason,
       option: pause.ability && options.find(a => samePaidAbility(pause.ability!, a)),
     }
+    if (context.approach) {
+      const { source: p, unavailable } = context.approach
+      const menu = registry[p.id].earlyChoice!({ g: this, p }, 'preview').open()
+      const answers = unavailable ? menu.options.filter(o => o.answer === false) : menu.options
+      return { ...menu, window, priority: decision.priority, pause: decision.pause,
+        earlyChoice: true, options: [...answers, ...options] }
+    }
     return decision
   }
   private takePriority(context: PriorityMenu, decision: Decision, o: Option, offer?: IceOffer): PriorityPlay | undefined {
     const { state: { side, window }, displaced } = context
     const { phase, options } = decision
     const r = this.run
+    if (r && window === 'approach-server') {
+      if (context.approach && o.kind === 'choice') {
+        queueEarlyAnswer(this, decision, o)
+        recordRunPass(this, window, options)
+        return
+      }
+      if (o.exec && r.earlyChoice?.state === 'queued') {
+        r.earlyChoice.state = 'interrupted'
+        r.earlyChoice.interruptedBy = interruptionSource(this, o)
+      } else if (side === r.earlyChoice?.side && o.exec) delete r.earlyChoice
+    }
     if (r && window === 'movement') {
       if (context.movement && (o.kind === 'continue' || o.kind === 'jack-out')) {
+        deferredChoices.add(this)
         r.movementChoice = { state: 'queued', choice: o.kind }
         recordRunPass(this, window, options)
         return
       }
       if (o.exec && side === 'corp' && r.movementChoice?.state === 'queued') {
-        const source = o[sourcePiece]
+        const source = interruptionSource(this, o)
         r.movementChoice = { ...r.movementChoice, state: 'interrupted', ...(publicCard(source) && { id: source.id }) }
       } else if (side === 'runner' && o.exec && r.movementChoice) {
         r.movementChoice = { state: 'open' }
@@ -2275,6 +2307,7 @@ export class Match implements Game {
     const paid = this.paid(side, 'response', combine, combine && side === 'corp')
     const options = this.clickActions(side, paid)
     if (combine && !this.distinctAction) {
+      addExpiringPumps(this, side, paid)
       for (const option of paid) paidOptions.add(option)
       options.push(...paid)
     }
@@ -2843,6 +2876,7 @@ export class Match implements Game {
         throw new InvalidPick('That action is unavailable')
       Payments.plan(this.current, this.wireIndex(side, key), fundingPlan)
     }
+    deferredChoices.delete(this)
     this.responsePlayed = false
     const barrier = this.disclosure
     if (responseControl(key)) {
@@ -2904,6 +2938,8 @@ export class Match implements Game {
       const pending = this.prepared?.side === 'runner' ? undefined : this.pendingApproach
       const completingMovement = side === 'corp' && d.window === 'movement' && option.kind === 'continue' &&
         this.run?.movementChoice?.state === 'queued'
+      const completingApproach = d.window === 'approach-server' && option.kind === 'continue' &&
+        this.run?.earlyChoice?.state === 'queued'
       if (this.prepared) this.prepared = afterDecision(this.prepared, d, option)
       this.pendingApproach = undefined
       this.resources.reset()
@@ -2961,9 +2997,9 @@ export class Match implements Game {
           this.installs.plan = undefined
         }
       }
-      // The Corp just learned the Runner's private choice. They cannot
+      // A player who just learned the other seat's private choice cannot
       // rewind their pass alone and change their response knowing it.
-      if (completingMovement) this.disclose()
+      if (completingMovement || completingApproach) this.disclose()
     }
     if (
       this.current.phase === 'action' &&
@@ -2982,6 +3018,7 @@ export class Match implements Game {
     this.transcript.endStep()
     this.generation++
     this.reissued = undefined
+    if (deferredChoices.delete(this)) return 'deferred' as const
   }
   get actingSeat(): Side {
     return this.current.side
@@ -3021,8 +3058,10 @@ export class Match implements Game {
         decision.actions[index].passOnApproach = true
       }
     }
+    const earlyChoice = !this.winner && earlyChoiceView(this, d, viewer)
     const view: View = {
       side,
+      ...(earlyChoice && { earlyChoice }),
       ...(viewer === 'runner' && !this.winner && r?.movementChoice &&
         (r.movementChoice.state !== 'open' || (d.phase === 'movement' && !d.window)) &&
         { movementChoice: { ...r.movementChoice } }),
@@ -3053,7 +3092,7 @@ export class Match implements Game {
       turn: this.turn,
       active: this.active,
       decision: d.side,
-      phase: d.phase,
+      phase: d.earlyChoice && viewer !== d.side && viewer !== 'omni' ? d.window! : d.phase,
       ...(viewer !== 'spectator' && {
         holding: this.holds[side],
         manualFunding: this.manualFunding[side],

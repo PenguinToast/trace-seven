@@ -1,7 +1,7 @@
 import { cards } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
-import { puzzleCounters, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
+import { currentSolutionVersion, puzzleCounters, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { markedServers } from '../puzzles/intel.ts'
@@ -75,7 +75,8 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen alternatives')
+  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen alternatives solutionVersion')
+  require(p.solutionVersion === undefined || p.solutionVersion === currentSolutionVersion, 'solution version')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
   const prose = (value: unknown, optional: boolean) => plain(value, 2000, true) && (optional || !!value.trim())

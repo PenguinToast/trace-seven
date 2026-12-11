@@ -263,3 +263,57 @@ test('only the live Runner learns a pending movement choice, even across a resta
     assert.deepEqual(tape.steps.at(-2).move, { kind: 'pass', actor: 'runner' })
   }
 })
+
+test('an interrupted server payment stays private through recovery and shared replay', async t => {
+  const { db, peer, restart } = await localServer(t)
+  let corp = await peer('a'), runner = await peer('b')
+  const id = await corp.send('room', { side: 'corp', format: 'open', private: true, spectators: true, fullInfo: true })
+  await runner.send('join', { room: id, side: 'runner' })
+  const store = matchStore(db)
+  const room = await store.get('rooms', id)
+  const match = await store.create({
+    corp: { ...room.seats.corp!, ready: true, deck: { ...library.built, format: 'open',
+      cards: { ...library.built.cards, manegarm_skunkworks: 1, spin_doctor: 1 } } },
+    runner: { ...room.seats.runner!, ready: true, deck: { ...library['starter-runner'], format: 'open' } },
+  }, room.title, {
+    room: id, spectators: true, watchKey: randomUUID(), fullKey: randomUUID(), seed: 'private-toll',
+    setup: { servers: [{ id: 'rd', root: ['manegarm_skunkworks'] }, { id: 'remote1', root: ['spin_doctor'] }] },
+  })
+  await store.saveRoom({ ...room, match: match.id })
+  const { watch, move, history } = session(match.id)
+  await move(corp, 'keep')
+  await move(runner, 'keep')
+  await move(corp, (await watch(corp)).view.actions.find(a => a.id === 'manegarm_skunkworks')!.key)
+  for (const kind of ['continue', 'credit', 'credit', 'credit', 'end-turn', 'select']) await move(corp, kind)
+  await move(corp, 'stop/approach-server/always')
+  await move(runner, (await watch(runner)).view.actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+  await move(runner, 'continue')
+  const before = (await watch(runner)).view
+  await move(runner, before.actions.find(a => a.creditCost === 5)!.key)
+  const pending = await watch(runner)
+  assert.equal(pending.view.earlyChoice?.state, 'queued')
+  assert.equal((await history(runner)).at(-1)?.label, 'Pass priority')
+  assert.equal((await watch(corp)).view.earlyChoice, undefined)
+  const spectator = await peer('viewer')
+  for (const perspective of ['public', 'corp', 'runner', 'omni']) {
+    const snapshot = await spectator.send('spectate', { match: match.id, perspective, fullKey: pending.fullKey })
+    assert.equal(snapshot.view.earlyChoice, undefined)
+  }
+  await restart()
+  corp = await peer('a')
+  runner = await peer('b')
+  assert.deepEqual((await watch(runner)).view.earlyChoice, pending.view.earlyChoice)
+  await move(corp, 'rez')
+  await move(corp, 'continue')
+  const interrupted = (await watch(runner)).view
+  assert.equal(interrupted.earlyChoice?.state, 'interrupted')
+  assert.equal(interrupted.runner.credits, before.runner.credits)
+  await move(runner, interrupted.actions.find(a => a.clickCost === 2)!.key)
+  assert.equal((await watch(runner)).view.runner.clicks, before.runner.clicks - 2)
+  await move(corp, 'concede')
+  for (const perspective of ['runner', 'omni']) {
+    const tape: Tape = await runner.send('replay', { match: match.id, perspective })
+    assert(tape.views.every(v => !v.earlyChoice))
+    assert(!tape.decisions.some(label => label.includes('Pay 5 credits')))
+  }
+})
