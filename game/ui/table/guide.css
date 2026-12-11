@@ -33,7 +33,22 @@
   font: 1rem/1 cond;
   border-radius: 5px;
 }
-/* Definitions read as part of the sentence. Gold is reserved for moves. */
+/* Keep the full width of Japanese punctuation when fitting a line.
+   Chromium otherwise sometimes lets the last 。extend past the panel. */
+:is(.lessonText, .cue, .printedCue):lang(ja) { text-spacing-trim: space-all; }
+.punctuatedSymbol { white-space: nowrap; }
+.lessonText, .cue, .printedCue { overflow-wrap: anywhere; }
+/* The punctuation shares the button's line breaks. Only underline its name. */
+:root button:is(.lessonTerm, .boardRef, .card-mention):has(> .linkLabel) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-decoration-line: none;
+  &:not(s > button) > .linkLabel {
+    text-decoration-line: underline;
+    text-decoration-color: inherit;
+    text-decoration-style: inherit;
+  }
+}
 :root button.lessonTerm {
   display: inline;
   max-width: 100%;

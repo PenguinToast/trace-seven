@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Punctuation around linked words · December 11, 2026
+
+Reproduced commas starting a line in English and Russian and an opening quote left behind in Japanese. Scanned 396 lesson and coaching messages in English and all 12 translations with representative card and server links. In Chromium and WebKit, compared adjacent character positions at 18 text widths from 145 to 400 pixels. No detached punctuation or horizontal overflow in 185,328 samples. Both Cleaver draw prompts also passed at every integer width from 130 to 400 pixels, including a Japanese full stop that previously extended past the panel in Chromium.
+
+All 68 layouts above passed the table and deck walkthroughs. In guided and Free play, opened and dismissed definitions, inspected Cleaver, highlighted board references, asked for a hint, drew and installed. Rotated with a definition open. In a deck guide, opened two long card names and checked their accessible labels, printed rules and return path. Punctuation stayed against the last word of a two-line Polish title. Used emulated touch, pointer and keyboard with lesson snapshots and a temporary deck.
+
+At an artificial width of 130 pixels with 17-pixel type, some longer words elsewhere in the course still forced a break before punctuation. The narrowest measured lesson text was 8.65 em, above that stress case of 7.65 em. Physical devices, screen readers and individual puzzle pages were not tested.
+
 ## Card ability costs and optional effects · December 11, 2026
 
 Compared the printed rules and engine offers for both seats. The audit covered all 138 cards with registered activated abilities, breaker controls, Expend or a discard action, plus three access tools. Added examples from choice prompts and all nine registered sets of printed modes. Across 194 cards, checked 559 distinct offers in English and all 12 translations, including amounts, symbols, who chooses and which steps can be declined. Game states and choice prompts were sampled. Short captions for targets and basic commands still rely on the surrounding question.

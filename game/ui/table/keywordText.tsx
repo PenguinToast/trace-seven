@@ -2,31 +2,41 @@ import type { Language } from '../i18n/translator.ts'
 import { Fragment, memo } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { richText } from '../richText.tsx'
+import { linkedText, linkLabel, type ProsePart } from '../linkedText.tsx'
 import { Readout } from './Readout.tsx'
 import { definitionText, lessonTerms, subtypeEntry, glossaryEntry, type Term } from './lessonTerms.ts'
 
-const Keyword = memo(function Keyword({ text, term, passive, translate }: { text: string; term?: Term; passive?: boolean; translate?: boolean }) {
+const Keyword = memo(function Keyword({ text, term, passive, translate, before, after }: {
+  text: string; term?: Term; passive?: boolean; translate?: boolean; before?: string; after?: string
+}) {
   const language = useLanguage()
   const { t, text: spoken } = language
   const label = translate ? t(text) : text
   return term
     ? <Readout passive={passive} className="lessonTerm" aria-label={spoken(label)}
-      label={term.label} help={<>{definitionText(term, language)}</>}>{richText(label)}</Readout>
+      label={term.label} help={<>{definitionText(term, language)}</>}>{linkLabel(richText(label), before, after)}</Readout>
     : richText(label)
 })
 
 type Parts = ReturnType<typeof lessonTerms>
 function words(parts: Parts, passive?: boolean, strike?: Term) {
-  return parts.map(({ text, term }, i) => {
-    const word = <Keyword key={i + text} text={text} term={term} passive={passive} />
-    return strike && term === strike ? <s key={i + text}>{word}</s> : word
+  return parts.map<ProsePart>(({ text, term }) => {
+    if (!term) return richText(text)
+    return (before, after) => {
+      const word = <Keyword key={text} text={text} term={term} passive={passive} before={before} after={after} />
+      return term === strike ? <s>{word}</s> : word
+    }
   })
+}
+
+export function keywordParts(text: string, seen: Set<Term>, language: Language, source?: string) {
+  return words(lessonTerms(text, seen, language, source))
 }
 
 // Already localized text needs glossary links without a second translation.
 // Omit the translator for English printings with canonical emphasis offsets.
 export function displayKeywords(text: string, seen?: Set<Term>, language?: Language, source?: string, passive = false, strike?: Term) {
-  return words(lessonTerms(text, seen, language, source), passive, strike)
+  return linkedText(words(lessonTerms(text, seen, language, source), passive, strike), language?.locale)
 }
 
 function Keywords({ source, original, prior, passive, strike }: {
@@ -35,7 +45,7 @@ function Keywords({ source, original, prior, passive, strike }: {
   const language = useLanguage()
   const { locale, t, names } = language
   const parts = locale === 'en' ? original : lessonTerms(names(t(source)), new Set(prior), language, source)
-  return words(parts, passive, strike)
+  return linkedText(words(parts, passive, strike), locale)
 }
 
 // A subroutine's info button reads the collected terms synchronously.
