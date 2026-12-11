@@ -341,15 +341,18 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       </div>
     </button>
   )
-  const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history}
+  const log = <RecentLog key={controls.board.timeline} unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history}
     liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}
       {puzzle}
-      {dockChat
-        ? <div className="deskFeeds">{log}<div className="chatDock" ref={chat.attach} /></div>
-        : showLog && (keepLog ? <div className="soloLog">{log}</div> : log)}
+      {(dockChat || showLog) && (
+        <div className={dockChat ? 'deskFeeds' : keepLog ? 'soloLog' : 'inlineLog'}>
+          {log}
+          {dockChat && <div className="chatDock" ref={chat.attach} />}
+        </div>
+      )}
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}

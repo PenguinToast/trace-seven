@@ -946,6 +946,7 @@ export const table = messages({
   'Filter by turn': ['Filtra per torn','Nach Zug filtern','Filtrar por turno','Filtrer par tour','Filtra per turno','ターンで絞り込む','차례별 필터','Filtruj według tury','Filtrar por turno','Фильтр по ходу','按回合筛选','依回合篩選'],
   'Full turn': ['Torn complet','Ganzer Zug','Turno completo','Tour entier','Turno intero','ターン全体','전체 차례','Cała tura','Turno completo','Весь ход','完整回合','完整回合'],
   Latest: ['Més recent','Neueste','Más reciente','Dernier','Più recente','最新','최신','Najnowsze','Mais recente','К последнему','最新','最新'],
+  '{updates} new': ['Nous · {updates}','Neu · {updates}','Nuevos · {updates}','Nouveaux · {updates}','Nuovi · {updates}','新着{updates}件','새 기록 {updates}개','Nowe · {updates}','Novos · {updates}','Новых · {updates}','新增{updates}条','新增{updates}筆'],
   'Waiting for opening hands.': ['Esperant les mans inicials.', 'Warten auf die Starthände.', 'Esperando las manos iniciales.', 'En attente des mains de départ.', 'In attesa delle mani iniziali.', '初期手札を待っています。', '시작 패를 기다리는 중입니다.', 'Oczekiwanie na początkowe karty.', 'Aguardando as mãos iniciais.', 'Ожидание стартовых рук.', '正在等待起始手牌。', '正在等待起始手牌。'],
   'Add 1 power counter': [
     'Afegeix 1 comptador de poder', '1 Wirkungszähler hinzufügen', 'Añadir 1 contador de poder',
