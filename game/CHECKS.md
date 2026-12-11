@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Optional puzzle hints and explanations · December 10, 2026
+
+The [Corp author](tests/audit/corpPuzzleBuilder.mjs) and [guest](tests/audit/puzzlePages.mjs) walkthroughs passed all 68 emulated layouts above. Cleared both hints and the explanation, recorded a win and published a private link directly from the result. Played two private puzzles as a guest. One had only the second hint and the other had starting intel but no hints. Checked rotation, hint numbering, the absence of empty notes, and playback before and after solving. With all notes empty, opened the goal during a Runner encounter and returned to the breaker controls. Fixed a stray goal prefix on the return button on short screens and repeated the encounter check at all 68 layouts.
+
+The server accepted private and public editions without prose, rejected invalid positions and incomplete solutions, and retained the official catalog's requirements. All 2,789 game tests, the build, language and schema checks and release-note validation passed. Physical devices, screen readers and independent translation review remain untested.
+
 ## Building and sharing puzzles · December 10, 2026
 
 The [Runner editor](tests/audit/puzzleBuilder.mjs), [Corp editor](tests/audit/corpPuzzleBuilder.mjs), [sharing](tests/audit/communityPuzzles.mjs) and [official library](tests/audit/puzzlePages.mjs) walkthroughs each passed all 68 emulated layouts and input configurations above. Checked both seats, editing hidden cards, creating a remote, solver preview, recording, step back, replacing moves, downloading JSON, reopening a draft and repairing a solution after a change. Checked card search, rotation, keyboard and touch, safe areas and hinge placement.

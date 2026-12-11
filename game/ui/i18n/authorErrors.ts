@@ -82,14 +82,6 @@ export const authorErrors = messages({
     'Passo {0} · {1} não está mais disponível.', 'Шаг {0} · {1} больше недоступен.',
     '第{0}步 · {1}已不可用。', '第{0}步 · {1}已無法使用。',
   ],
-  'Add two hints and a solution explanation.': [
-    'Afegeix dues pistes i una explicació de la solució.', 'Füge zwei Hinweise und eine Erklärung zur Lösung hinzu.',
-    'Añade dos pistas y una explicación de la solución.', 'Ajoutez deux indices et une explication de la solution.',
-    'Aggiungi due indizi e una spiegazione della soluzione.', 'ヒントを2つと解答の解説を追加してください。',
-    '힌트 두 개와 풀이 설명을 추가하세요.', 'Dodaj dwie wskazówki i wyjaśnienie rozwiązania.',
-    'Adicione duas dicas e uma explicação da solução.', 'Добавьте две подсказки и пояснение к решению.',
-    '请添加两条提示和解法说明。', '請新增兩則提示和解法說明。',
-  ],
   'Check the starting intel.': [
     'Revisa la informació inicial.', 'Prüfe die Startinformationen.', 'Revisa la información inicial.',
     'Vérifiez les renseignements de départ.', 'Controlla le informazioni iniziali.', '開始時の情報を確認してください。',

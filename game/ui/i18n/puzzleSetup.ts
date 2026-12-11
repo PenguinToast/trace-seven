@@ -2,6 +2,7 @@ import { messages } from './messages.ts'
 
 // ca, de, es, fr, it, ja, ko, pl, pt, ru, zh-Hans, zh-Hant
 export const puzzleSetup = messages({
+  'Hints and explanation (optional)': ['Pistes i explicació (opcionals)', 'Hinweise und Erklärung (optional)', 'Pistas y explicación (opcionales)', 'Indices et explication (facultatifs)', 'Indizi e spiegazione (facoltativi)', 'ヒントと解説（任意）', '힌트와 해설 (선택 사항)', 'Podpowiedzi i wyjaśnienie (opcjonalne)', 'Dicas e explicação (opcionais)', 'Подсказки и пояснение (необязательно)', '提示和解说（可选）', '提示與解說（選填）'],
   'Add cards': ['Afegeix cartes', 'Karten hinzufügen', 'Añadir cartas', 'Ajouter des cartes', 'Aggiungi carte', 'カードを追加', '카드 추가', 'Dodaj karty', 'Adicionar cartas', 'Добавить карты', '添加卡牌', '新增卡牌'],
   'Add {card}': ['Afegeix {card}', '{card} hinzufügen', 'Añadir {card}', 'Ajouter {card}', 'Aggiungi {card}', '{card}を追加', '{card} 추가', 'Dodaj {card}', 'Adicionar {card}', 'Добавить {card}', '添加{card}', '新增{card}'],
   'Choose {card}': ['Tria {card}', '{card} wählen', 'Elegir {card}', 'Choisir {card}', 'Scegli {card}', '{card}を選ぶ', '{card} 선택', 'Wybierz {card}', 'Escolher {card}', 'Выбрать {card}', '选择{card}', '選擇{card}'],

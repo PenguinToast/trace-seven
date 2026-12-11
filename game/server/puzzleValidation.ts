@@ -32,7 +32,8 @@ function reportRemoved(before: unknown, after: unknown, path: string, ignored: S
   }
 }
 
-function validate(value: unknown, ignored?: Set<string>, draft = false): asserts value is PublishedPuzzle {
+function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignored?: Set<string>): asserts value is PublishedPuzzle {
+  const draft = mode === 'draft'
   let label = 'Puzzle'
   function require(ok: unknown, field: string): asserts ok {
     if (!ok) throw Error(label + ' · Invalid ' + field)
@@ -77,15 +78,21 @@ function validate(value: unknown, ignored?: Set<string>, draft = false): asserts
   const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen alternatives')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
-  const prose = (value: unknown) => plain(value, 2000, true) && (draft || !!value.trim())
+  const prose = (value: unknown, optional: boolean) => plain(value, 2000, true) && (optional || !!value.trim())
   require(draft ? plain(p.title, 120) : text(p.title, 120), 'title')
   require(p.side === 'corp' || p.side === 'runner', 'side')
   require(integer(p.difficulty, 1, 4), 'difficulty')
   require(integer(p.clicks, 0, 12), 'clicks')
   require(p.turns === undefined || integer(p.turns, 1, 5), 'turn limit')
   card(p.art, 'art')
-  require(prose(p.insight), 'insight')
-  for (const s of items(p.hints, 'hints', 2, 2)) require(prose(s), 'hint')
+  // Keep the editor's two slots stable, including a lone hint in slot two.
+  // Official entries still need both hints and an explanation.
+  const optionalNotes = mode !== 'catalog'
+  if (optionalNotes && p.insight === undefined) p.insight = ''
+  require(prose(p.insight, optionalNotes), 'insight')
+  const hints = items(p.hints, 'hints', optionalNotes ? 0 : 2, 2)
+  for (const hint of hints) require(prose(hint, optionalNotes), 'hint')
+  p.hints = [hints[0] ?? '', hints[1] ?? '']
   function decision(input: unknown, field: string, side: Side) {
     let move: PlaybackMove
     try { move = readPlaybackMove(input) }
@@ -226,7 +233,7 @@ function validate(value: unknown, ignored?: Set<string>, draft = false): asserts
   for (const [i, entry] of items(p.intel, 'intel', 0, 24).entries()) {
     const field = 'intel[' + i + ']'
     if (typeof entry === 'string') {
-      require(prose(entry) && (draft || !/\{\w+\}/.test(entry)), field + ' note')
+      require(prose(entry, draft) && (draft || !/\{\w+\}/.test(entry)), field + ' note')
       continue
     }
     selector(object(entry, field, selectorKeys), field, false)
@@ -240,7 +247,7 @@ export function validateDraft(input: unknown): PublishedPuzzle {
   check(isRecord(input) && !('alternatives' in input || 'replies' in input || 'preferWhen' in input), 'Invalid puzzle')
   const p = structuredClone(input)
   const ignored = new Set<string>()
-  try { validate(p, ignored, true) }
+  try { validate(p, 'draft', ignored) }
   catch { throw new Invalid('Invalid puzzle') }
   const { installed, total } = authorCardCounts(p)
   check(!ignored.size && installed <= puzzleAuthorLimits.installed && total <= puzzleAuthorLimits.total, 'Invalid puzzle')
@@ -249,8 +256,7 @@ export function validateDraft(input: unknown): PublishedPuzzle {
 
 export function checkAuthoredSolution(p: PublishedPuzzle, edition: string) {
   check(p.title.trim(), 'Add a title to your puzzle.')
-  check(p.insight.trim() && p.hints.every(h => h.trim()), 'Add two hints and a solution explanation.')
-  try { validate(structuredClone(p)) }
+  try { validate(structuredClone(p), 'authored') }
   catch { throw new Invalid('Check the starting intel.') }
   puzzleSolution(p, 0, edition)
 }
@@ -258,7 +264,7 @@ export function checkAuthoredSolution(p: PublishedPuzzle, edition: string) {
 export function checkPuzzle(input: unknown, ignored?: Set<string>): PublishedPuzzle {
   if (!isRecord(input)) throw Error('Expected a single puzzle object')
   const p = structuredClone(input)
-  validate(p, ignored)
+  validate(p, 'catalog', ignored)
   for (let i = 0; i <= (p.alternatives?.length ?? 0); i++) puzzleSolution(p, i)
   return p
 }
