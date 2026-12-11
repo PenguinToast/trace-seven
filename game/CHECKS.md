@@ -31,6 +31,17 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Learn to play · December 11, 2026
+
+Walked through the scripted parts of all nine lessons with motion enabled across all 68 emulated layouts above. The browser walkthrough used the real table, lesson deals and server snapshots. It included 8,160 moves, 1,292 hints, alternate choices, wrong-card feedback and the handoffs to independent play. Each translation ran in portrait and landscape in both browsers. The engine finished the independent parts of lessons 5, 8 and 9 with hints at all three difficulties.
+
+- In **Get past a barrier**, drew and installed Cleaver, broke the first barrier, then tried running Archives immediately, earning credits first, letting the ice stop the run and retrying on the last click. Checked the free-play advice and hints. Repeated the lesson at 320×568 and 568×320 in all 12 translations. The browser walkthrough restored earlier snapshots. A separate server test checked rewind across repeated moves.
+- At default speed, sampled movement and checked cleanup of draws, installs, card flips, scoring, trashing, counters and damage across the course in Chromium at 1440×900 and WebKit at 594×368. Reduced motion suppressed board effects in Chromium at 390×844.
+- Checked all 590 tutorial messages in each translation, including card names, numbers, placeholders, visible and spoken action labels, hints and links for 35 introductory terms. Opened and dismissed definitions on the board. Rotated with the Cleaver reading or a hint open, then played the next move.
+- After fixing an overlap with longer translations, toggled Hint at all 14 practice decisions across the 68 layouts and in every translation at 568×320. All header buttons stayed reachable. Touch, mouse and keyboard toggles worked, and rotation preserved the active hint.
+
+Rapid taps sometimes opened a definition or card preview while controls were moving. Sixteen layouts passed on retry with settled targets. In one Chromium run at 1440×900, the moving hand covered Offworld Office in lesson 2 for 4.8 seconds. This did not recur in 12 targeted repeats. Physical devices, frame rates, screen readers and native-speaker review remain untested.
+
 ## Table and Field Guide help · December 11, 2026
 
 Two English walkthroughs passed all 68 configurations above. Checked the first lesson, glossary search, both seats and the action dock. Spent clicks, ran HQ, inspected cards and opened the piles and shortcut settings. Checked the score help with two agendas per side, memory, the stack and run credits. Verified tooltip text, accessible descriptions, fit, dismissal and rotation. All 11 revised messages resolved in each of the 12 translations.

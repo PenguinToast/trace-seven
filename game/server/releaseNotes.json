@@ -540,5 +540,12 @@
     "changes": [
       "At the table, filled clocks replace diamonds to show how many clicks you have left this turn. When space is tight, you’ll see one clock and a number."
     ]
+  },
+  {
+    "id": "learn-to-play-more-choices",
+    "title": "More choices in Learn to play",
+    "changes": [
+      "Learn to play shows you how to find and use your first icebreaker. As Runner and Corp, you can now try more moves on your own, see what happens and ask for a hint."
+    ]
   }
 ]

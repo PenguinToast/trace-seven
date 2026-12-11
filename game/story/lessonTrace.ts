@@ -27,11 +27,15 @@ export const runnerTrace: Lesson = {
     corp('play', 'vulture_fund'),
     corp('play', 'palisade', 'rd'),
     corp('end-turn'),
-    spotlight('badPub', runner(
-      'Who pays for your run?',
-      'Install Marjanah to break barriers like Ping. The Corp’s bad publicity gives you 1 extra credit to spend during each run.',
-      'play', 'marjanah',
-    )),
+    {
+      ...spotlight('badPub', runner(
+        'Which breaker works on Ping?',
+        'Ping is a barrier. Find and install a matching breaker from your hand. The Corp’s bad publicity gives you 1 extra credit on each run.',
+        'play', 'marjanah',
+      )),
+      practice: true,
+      feedback: { carmen: 'Carmen breaks sentries. For a barrier, look for “Fracter” under the art.' },
+    },
     spotlight('turn', runner(
       'Keep time to clear a tag',
       'Each tag costs 1 click and 2 credits to clear. Run HQ now to leave 2 clicks. The extra credit beside your balance expires when the run ends.',
@@ -41,7 +45,7 @@ export const runnerTrace: Lesson = {
     corp(v => v.focus?.id === 'nbn_reality_plus' ? v.actions.find(a => a.mode === 'gain') : undefined),
     spotlight('tags', runner(
       'The tag is already yours',
-      'Ping tagged you on rez. Use Break all to cancel “End the run.” The tag stays.',
+      'Ping gave you a tag when the Corp turned it on. Only “End the run” has a subroutine arrow. Marjanah can stop that line for 2 credits. The tag stays.',
       'dynamic-ability', 'marjanah',
     )),
     spotlight('turn', runner(
@@ -54,11 +58,15 @@ export const runnerTrace: Lesson = {
       '“Scored or stolen” means you get a second tag. Steal Tomorrow’s Headline for 2 points.',
       access('tomorrows_headline', 'steal'),
     ),
-    spotlight('tags', runner(
-      'Take a credit as the run ends',
-      'Your identity, Zahya Sadeghi, pays per card accessed. You saw one in HQ. Choose Yes to gain 1 credit.',
-      accept('zahya_sadeghi_versatile_smuggler'),
-    )),
+    {
+      ...spotlight('tags', runner(
+        'Use your identity now?',
+        'Once per turn, Zahya Sadeghi can pay you 1 credit per card accessed on a run on HQ or R&D. You saw one. Take the credit or pass. Can you clear both tags either way?',
+        accept('zahya_sadeghi_versatile_smuggler'),
+      )),
+      practice: true,
+      alternatives: a => a.answer === false,
+    },
     spotlight('tags', runner(
       'Clear the first tag',
       'Ping gave you one tag and the agenda gave you another. Clearing both costs 2 clicks and 4 credits. Use −1 tag to clear the first.',

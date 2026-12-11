@@ -6,7 +6,7 @@ import { library } from '../../lists.ts'
 import { getChapter } from '../../story/index.ts'
 import { runnerTrace, traceOpponent } from '../../story/lessonTrace.ts'
 
-test('The HQ lesson spends the run credit on Ping and clears both tags before the turn ends', () => {
+function play(takeCredit: boolean) {
   const chapter = getChapter(3)
   const enemy = traceOpponent(library[chapter.enemyDeck])
   assert.deepEqual(validate(enemy), [])
@@ -17,7 +17,9 @@ test('The HQ lesson spends the run credit on Ping and clears both tags before th
     const v = g.project(g.actingSeat)
     assert.ok(!v.winner)
     const actions = v.actions.map(a => ({ ...a, label: '' })).reverse()
-    const move = step.pick({ ...v, prompt: undefined, actions })
+    const decline = !takeCredit && v.focus?.id === 'zahya_sadeghi_versatile_smuggler'
+    const move = decline ? actions.find(a => step.alternatives?.(a, v))
+      : step.pick({ ...v, prompt: undefined, actions })
     assert.ok(move, 'Missing guided action during ' + v.phase)
     assert.equal(!!step.title, v.side === 'runner')
 
@@ -45,7 +47,12 @@ test('The HQ lesson spends the run credit on Ping and clears both tags before th
   const result = g.project('runner')
   assert.deepEqual(tagChanges, [1, 2, 1, 0])
   assert.deepEqual(result.mission?.progress, [2, 1, 0])
-  assert.equal(result.runner.credits, 1)
   assert.equal(result.winner, 'runner')
   assert.equal(result.reason, 'Mission complete')
+  return result.runner.credits
+}
+
+test('The HQ lesson spends the run credit on Ping and can clear both tags even without the identity payout', () => {
+  assert.equal(play(true), 1)
+  assert.equal(play(false), 0)
 })

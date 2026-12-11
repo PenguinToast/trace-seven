@@ -115,6 +115,26 @@
 }
 .guided .task .row .clickCount { flex: none; }
 .guided .task .row:has(.clickCount) .peekHand { white-space: normal; overflow-wrap: anywhere; }
+/* Keep the hint toggle the same width when pressed. Let a crowded
+   header wrap before a translated button overlaps its neighbours. */
+.guided .desk .task .row:has(.hintTool) {
+  container: lesson-header / inline-size;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.guided .task .row:has(.hintTool) .peekHand { flex: 1 1 max-content; overflow-wrap: normal; }
+.guided .task .row .hintTool { flex: none; }
+.guided .task .row .hintTool[aria-pressed=true] {
+  color: var(--mint);
+  border-color: currentColor;
+}
+@container lesson-header (max-width: 370px) {
+  .guided .task .row:has(.hintTool) .lessonStep { display: none; }
+}
+@container lesson-header (max-width: 330px) {
+  /* The open-hand lessons already show these clocks on the learner’s seat. */
+  .guided .task .row:has(.peekHand):has(.hintTool) .clickCount { display: none; }
+}
 .guided .task:has(+ .basicActions) .lessonText { text-wrap: balance; }
 .task .row .lessonSource.bare {
   min-width: 0;
@@ -137,6 +157,7 @@
 }
 @container lesson-header (max-width: 269px) {
   .task .row .peekHand .glyph { display: none; }
+  .task .row:has(.peekHand) .hintTool .glyph { display: none; }
   .guided .task .row:has(.clickCount) > small { letter-spacing: 0; }
   .guided .task .row:has(.clickCount) .peekHand { font-size: 14px; padding-inline: 3px; }
   .guided .task .row:has(.peekHand) .clickCount { font-size: 15px; padding-inline: 0; }

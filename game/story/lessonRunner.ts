@@ -21,7 +21,7 @@ export const firstRun: Lesson = {
     ].map(step => ({ ...step, prelude: true })),
     reveal(['hq', 'clicks'], spotlight('clicks', read({ card: 'offworld_office', part: 'agenda' }, runner(
       'Attack the Corp’s hand',
-      'HQ is the Corp’s hand. Here’s a peek at an agenda hidden there. Attacking HQ is called a run. It costs 1 of your 4 actions, or clicks.',
+      'As the Runner, steal agendas to earn points. One is in HQ, the Corp’s hand. Select HQ to attack it. This run costs 1 of your 4 actions, called clicks.',
       'run', undefined, 'hq',
     )))),
     runner(
@@ -63,27 +63,27 @@ export const runnerIntro: Lesson = {
     ...approachIce,
     read({ card: 'palisade', part: 'stop' }, runner(
       'A barrier blocks your way',
-      'You can’t break this barrier yet. Let it stop you with 3 clicks left.',
+      'Palisade is a barrier. The arrow marks an instruction called a subroutine. Let “End the run” fire. You’ll have 3 clicks left.',
       'continue',
     )),
-    runner(
-      'Look for a way through',
-      'That run cost you 1 click and the Corp 3 credits. Now you know it’s a barrier. Draw a card to look for a way through.',
+    read({ card: 'cleaver', part: 'type' }, runner(
+      'Draw Cleaver',
+      'Cleaver is an icebreaker, a program that can stop subroutines on ice. It’s on top of your deck in this lesson. Choose Draw 1 to take it into your hand.',
       'draw',
-    ),
+    )),
     read({ card: 'cleaver', part: 'install' }, runner(
       'Install your first icebreaker',
-      'Install Cleaver for 1 click and 3 credits. It stays in your rig to break barriers.',
+      '“Fracter” means Cleaver works on barriers. Install it from your hand for 1 click and 3 credits.',
       'play', 'cleaver',
     )),
     runner(
       'Try HQ again',
-      'Palisade stayed on. Use your last click to run HQ again. Cleaver can help you during the run, even with no clicks left.',
+      'Cleaver stays on the table in your rig. Use your last click to run HQ again. Using Cleaver costs credits but no clicks.',
       'run', undefined, 'hq',
     ),
     read({ card: 'cleaver', part: 'break' }, runner(
       'Break “End the run”',
-      'Match or beat the ice’s strength. Cleaver has 3 to Palisade’s 2. Pay 1 credit to break it.',
+      'Your breaker must match or beat the ice’s strength. Cleaver’s 3 beats Palisade’s 2. Use Cleaver to stop the subroutine for 1 credit.',
       'dynamic-ability', 'cleaver',
     )),
     runner(
@@ -105,19 +105,42 @@ export const runnerIntro: Lesson = {
       reveal(['archives'], corp('play', 'palisade', 'archives'))),
     ...watch('The Corp just moved a second piece of ice from its hand to guard Archives.',
       corp('credit'), corp('credit'), corp('end-turn')),
-    runner(
-      'Why guard a discard?',
-      'The Corp just installed ice in front of Archives. What are they trying to keep you from seeing? Run Archives.',
-      'run', undefined, 'archives',
-    ),
+    {
+      ...runner(
+        'How much will you bring?',
+        'The Corp is guarding its discard pile. Run Archives now or spend a click to gain 1 credit before facing the unknown ice.',
+        'run', undefined, 'archives',
+      ),
+      practice: true,
+      alternatives: (a, v) => a.kind === 'credit' && v.runner.clicks > 1,
+      repeatOn: ['credit'],
+      explain: v => v.runner.clicks === 1 ? {
+        title: 'Why guard a discard?',
+        text: 'You have 1 click left. Run Archives to see what the Corp is guarding.',
+      } : undefined,
+    },
     ...approachIce,
     {
       ...runner(
         'Another copy of Palisade',
-        'You’ve beaten this barrier before. How can you get past it with 1 credit?',
-        'dynamic-ability', 'cleaver',
+        'What happens if you let this subroutine fire? You can try it or pay to get past the barrier.',
+        v => v.run
+          ? v.actions.find(a => a.kind === 'dynamic-ability' && a.id === 'cleaver')
+          : v.actions.find(a => a.kind === 'run' && a.server === 'archives'),
       ),
       practice: true,
+      // Palisade stays rezzed, so a retry goes straight back to this encounter.
+      alternatives: (a, v) => a.kind === 'continue' && v.runner.clicks > 0,
+      repeatOn: ['continue', 'run'],
+      explain: v => {
+        if (!v.run) return {
+          title: 'Palisade stopped you again',
+          text: 'You kept your credits and Cleaver is still installed. Spend another click to run Archives.',
+        }
+        if (!v.runner.clicks) return {
+          text: 'You’ve beaten this barrier before. How can you get past it with 1 credit?',
+        }
+      },
     },
     runner(
       'Search the discard pile',
@@ -151,27 +174,34 @@ export const runnerTerms: Lesson = {
       'play',
       'sure_gamble',
     ),
-    runner(
-      'Put your decoder to work',
-      'A code gate guards R&D. Install Unity, your decoder, for 3 credits.',
-      'play',
-      'unity',
-    ),
+    {
+      ...runner(
+        'Put your decoder to work',
+        'A code gate guards R&D. Look for “Decoder” under the art. Which program in your hand can break a code gate? Install it for 3 credits.',
+        'play', 'unity',
+      ),
+      practice: true,
+      feedback: { conduit: 'Conduit lets you see more cards once you get in. Look for an icebreaker that says “Decoder”.' },
+    },
     spotlight('memory', read({ card: 'conduit', part: 'install' }, runner(
       'Install Conduit',
       'Install Conduit for 4 credits to see more of R&D. Conduit and Unity each use 1 of your 4 memory units.',
       'play',
       'conduit',
     ))),
-    read({ card: 'conduit', part: 'counter' }, runner(
-      'Run R&D directly',
-      'Select R&D for your last click. If you get in, Conduit offers a counter when the run ends.',
-      'run', undefined, 'rd',
-    )),
+    {
+      ...read({ card: 'conduit', part: 'run' }, runner(
+        'How will you run R&D?',
+        'Start the run from R&D or from Conduit in your rig. With no counters yet, either way you’ll see one card if you get in.',
+        'run', undefined, 'rd',
+      )),
+      practice: true,
+      alternatives: a => a.kind === 'ability' && a.id === 'conduit',
+    },
     corp('rez', 'whitespace'),
     read({ card: 'whitespace', part: 'lines' }, runner(
       'Get past Whitespace',
-      'Use Break all on Unity. Your last 2 credits cancel both subroutines.',
+      'Read the arrows in order. You’d lose your last 2 credits, then the run would end. Spend them on Unity to break both lines.',
       'dynamic-ability',
       'unity',
     )),
@@ -188,7 +218,7 @@ export const runnerTerms: Lesson = {
     {
       ...read({ card: 'conduit', part: 'counter' }, runner(
         'Want to see more cards?',
-        'You can put a free virus counter on Conduit. Each counter lets you see one more card when you run R&D with Conduit.',
+        'Take a free virus counter or decline. Next time, start the run from Conduit to see an extra card for each counter. You keep the counters.',
         accept('conduit'),
       )),
       practice: true,

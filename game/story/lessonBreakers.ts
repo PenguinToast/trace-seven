@@ -87,7 +87,7 @@ export const runnerBreakers: Lesson = {
     {
       ...runner(
         'Which lines will you break?',
-        'Tithe can cost you a random card and give the Corp 1 credit. Mark the lines to stop, then choose a breaker. Pay 1 credit per line. More ice lies ahead.',
+        'Tithe can cost you a random card and give the Corp 1 credit. Neither line ends the run. Let both fire or mark the lines to break for 1 credit each.',
         'dynamic-ability', 'carmen',
       ),
       practice: true,
@@ -115,10 +115,11 @@ export const runnerBreakers: Lesson = {
     corp('rez', 'palisade'),
     {
       ...runner(
-        'Barrier · Cleaver',
-        'This barrier can end the run. Spend 1 credit to break it with Cleaver.',
+        'Which breaker fits?',
+        'Palisade can end the run. Check its type. Which of your two icebreakers can stop it?',
         'dynamic-ability', 'cleaver',
       ),
+      practice: true,
       feedback: { carmen: 'Carmen breaks sentries. Palisade is a barrier. Try your other breaker.' },
     },
     runner(

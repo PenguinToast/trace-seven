@@ -33,7 +33,7 @@ export const course: Exercise[] = [
   {
     key: 'runnerIntro', side: 'runner', chapter: 1,
     name: 'Get past a barrier',
-    learns: 'This time the Corp guards its hand. Find out what stops you and come back with a tool that gets you through.',
+    learns: 'Draw and install your first icebreaker to get past a barrier. Then plan your own run on Archives.',
   },
   {
     section: 'Private hands',

@@ -1,4 +1,5 @@
 import type { Lesson } from './lessons.ts'
+import type { View } from '../types.ts'
 import { stepsFor, access, read, reveal, spotlight, watch } from './lessonSteps.ts'
 
 const { teach: corp, opponent: runner } = stepsFor('corp')
@@ -83,12 +84,15 @@ export const corpIntro: Lesson = {
       'advance',
       'offworld_office',
     ),
-    corp(
-      'Get 2 counters with 1 click',
-      'You need 2 more counters before the Runner gets another turn. Spend your last click and 1 credit on Seamless Launch. It adds both.',
-      'play',
-      'seamless_launch',
-    ),
+    {
+      ...corp(
+        'Can you score this turn?',
+        'Offworld Office has 2 counters and needs 4. With 1 click left, which card in your hand can add the rest?',
+        'play', 'seamless_launch',
+      ),
+      practice: true,
+      feedback: { offworld_office: 'Advance would add just 1 counter. Look in your hand for a card that adds 2.' },
+    },
     corp(
       'Choose where the counters go',
       'Seamless Launch needs a card installed before this turn. Choose Offworld Office.',
@@ -104,8 +108,10 @@ export const corpIntro: Lesson = {
   ],
 }
 
-// A starter game with no preinstalled cards. Hand over control just
-// before the player has enough clicks and credits for the first score.
+const advancedOffice = (v: View) =>
+  v.servers.some(s => s.root.some(f => f.id === 'offworld_office' && f.counters?.advancement))
+
+// The last click on turn two determines how soon the Corp can score.
 export const corpGame: Lesson = {
   seed: 'corp-game-281',
   steps: [
@@ -155,12 +161,25 @@ export const corpGame: Lesson = {
       'new',
     ),
     office,
-    advance,
-    spotlight('turn', corp(
-      'Can you afford to defend and score?',
-      'The Runner can see that counter. Expect a run. Of your 6 credits, 3 can turn on Palisade and 3 can finish the agenda next turn. Choose End turn.',
-      'end-turn',
-    )),
+    {
+      ...read({ card: 'offworld_office', part: 'advance' }, corp(
+        'Give the Runner a clue?',
+        'Advance Offworld Office now to score next turn. The Runner will see the counter. Or gain 1 credit and leave the card unmarked.',
+        'advance', 'offworld_office',
+      )),
+      practice: true,
+      alternatives: a => a.kind === 'credit',
+    },
+    spotlight('turn', {
+      ...corp(
+        'Can you afford to defend and score?',
+        'The Runner can see that counter. Expect a run. Of your 6 credits, 3 can turn on Palisade and 3 can finish the agenda next turn. Choose End turn.',
+        'end-turn',
+      ),
+      explain: v => advancedOffice(v) ? undefined : {
+        text: 'You have 8 credits. Even with no counters, a hidden card can draw a run. Keep 3 credits for Palisade. End your turn.',
+      },
+    }),
     runner('draw'),
     runner('draw'),
     runner('play', 'pennyshaver'),
@@ -168,10 +187,15 @@ export const corpGame: Lesson = {
     palisade,
     runner('continue'),
     runner('end-turn'),
-    corp(
-      'From here, you choose every move',
-      'Start your turn. You have just enough to finish Offworld Office. The ice stays after you score. What else could you hide there?',
-      'continue',
-    ),
+    {
+      ...corp(
+        'From here, you choose every move',
+        'Start your turn. You have just enough to finish Offworld Office. The ice stays after you score. What else could you hide there?',
+        'continue',
+      ),
+      explain: v => advancedOffice(v) ? undefined : {
+        text: 'Start your turn. Offworld Office still needs 4 counters. You can advance it 3 times this turn and once next turn. Palisade stays on.',
+      },
+    },
   ],
 }

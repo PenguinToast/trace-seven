@@ -459,8 +459,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {opponentMove && !nextAction && command && !snap.spectator && !snap.rewind && v.prepare &&
             <PrepareResponse key={controls.board.decisionId} view={v} offer={v.prepare} keyboard={keyboard} disabled={disabled} choose={pressed} />}
           {instruction?.practice && !chosen && (
-            <button className="bare hintTool" aria-pressed={practiceHint} onClick={toggleHint} disabled={disabled}>
-              <Glyph name="hint" /> {t(practiceHint ? 'Hide hint' : 'Hint')}
+            <button className="bare hintTool" aria-pressed={practiceHint} title={t(practiceHint ? 'Hide hint' : 'Hint')}
+              onClick={toggleHint} disabled={disabled}>
+              <Glyph name="hint" /> {t('Hint')}
             </button>
           )}
           {compactLog}

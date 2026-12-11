@@ -604,7 +604,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const pos = m.lessonPos ?? 0
       const guided = key !== 'concede' && guidedLesson(m)
       const step = guided ? lessonStep(m, before) : undefined
-      if (step?.alternatives?.includes(key) && before.actions.some(a => a.key === key && a.breakQuote))
+      const lessonMove = step && before.actions.find(a => a.key === key)
+      if (step?.alternatives?.includes(key) && lessonMove?.breakQuote)
         check(!!plan.breakPlan, 'Select subroutines to break')
       if (step?.key === key && step.keep) check(
         plan.discards && !missingKeeps(before[s].hand, plan.discards, step.keep).length,
@@ -624,7 +625,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       trackAdaptive(m, before, key, plan, game.active, game.winCondition)
       if (guided) {
         if (key !== step?.key && !step?.alternatives?.includes(key)) m.unguided = true
-        else if (step?.practice && plan.breakPlan && game.run?.phase === 'encounter-ice')
+        else if (step?.practice && (
+          (plan.breakPlan && game.run?.phase === 'encounter-ice') ||
+          (lessonMove && guided.steps[pos].repeatOn?.includes(lessonMove.kind))
+        ))
           (m.lessonRepeats ??= []).push(m.revision + 1)
         else m.lessonPos = pos + 1
       }
