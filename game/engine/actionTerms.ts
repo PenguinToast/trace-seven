@@ -15,7 +15,7 @@ export const combinedCost = (first: Message, second: Message) => named('{first} 
 export const clickAmount = (n: number) => msg('{0}[click]', n)
 export const gainCredits = (amount: number): ActionTerms => ({ effect: msg('Gain {0}₡', amount), creditGain: true })
 
-export function describe(label: string | Message, terms: ActionTerms & { regainClicks?: true }) {
+export function describe(label: string | Message, terms: ActionTerms) {
   return { ...labeled(typeof label === 'string' ? msg(label) : label), terms }
 }
 
@@ -36,9 +36,10 @@ export function termsOffer(terms: ActionTerms) {
   return describe(cost ? named('{cost} · {effect}', { cost, effect }) : effect, terms)
 }
 
-export type OfferLabel = string | Message | ActionTerms | ReturnType<typeof describe>
+type AbilityTerms = ActionTerms & { regainClicks?: true }
+export type OfferLabel = string | Message | AbilityTerms | ReturnType<typeof describe>
 
-function withClicks(terms: ActionTerms & { regainClicks?: true }, clicks: number): ActionTerms {
+function withClicks(terms: AbilityTerms, clicks: number): ActionTerms {
   if (!clicks) return terms
   const { regainClicks, cost, ...rest } = terms
   const spend = msg(regainClicks ? 'Spend and regain {0}' : 'Spend {0}', clickAmount(clicks))

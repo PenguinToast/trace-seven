@@ -2,7 +2,7 @@ import { publicCondition, publicQuestion } from '../../publicQuestion.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
-import { clickAmount, describe, termsOffer } from '../../actionTerms.ts'
+import { clickAmount, combinedCost, describe, termsOffer } from '../../actionTerms.ts'
 import { income, removeTag, takeTag } from '../shared/abilityRules.ts'
 import { abilityMode, duringRun, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -39,7 +39,7 @@ const muralTargets = (g: Game) => g.rig.filter(t => g.subtype(t, 'trojan') && !g
 const archivesAccess = { from: 'archives', breach: 'rd', bonus: 1, threat: 3, clicks: 1, tags: 1 } as const
 const hqAccess = { from: 'hq', breach: 'rd', bonus: 1, clicks: 2 } as const
 const hannah = { runClicks: 1, extraClicks: 2 }
-const crewCost = 2, crewReduction = 2
+const crewCost = 2, crewReduction = 2, crewThreshold = 0
 const friendIncome = { 'remove-tag': income(R, 5), 'take-tag': income(R, 9) }
 const trashCost = msg('trash this card')
 const oncePerTurn = msg('Once per turn')
@@ -112,17 +112,14 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'run',
         ability(
-          describe('Spend and regain 1 click to run a remote', {
+          {
             effect: msg('Run a remote'), cue: 'run', regainClicks: true,
             detail: joinMessages([oncePerTurn, msg('Take 1 tag if the run is unsuccessful.')]),
-          }),
+          },
           runOn('hannah_wheels_pilintra', s => remote(s.id), {
             prompt: msg('Run a remote'),
             refund: hannah.runClicks,
-            before: function (g, p) {
-              used(g, p)
-              g.changeClicks('runner', hannah.runClicks, p)
-            },
+            before(g, p) { used(g, p) },
           }),
           hannah.runClicks,
           (g, p) => once(g, p) && thereIsRemote(g),
@@ -194,7 +191,7 @@ export const resourceCards: Record<string, Definition> = {
     turnLimits: [turnLimit('Strength reduction')],
     smartStop: runnerTiming.canAffectIce,
     iceRemoval: (g, p, ice) => ({
-      threshold: g.money('runner') >= crewCost && !g.mod('cannotTrash', ice) ? 0 : undefined,
+      threshold: g.money(R) >= crewCost && !g.mod('cannotTrash', ice) ? crewThreshold : undefined,
       reduction: once(g, p) ? crewReduction : 0,
     }),
     abilities: both(
@@ -216,16 +213,17 @@ export const resourceCards: Record<string, Definition> = {
       abilityMode(
         'trash',
         ability(
-          describe('Pay 2₡ · Trash Arruaceiras Crew and the encountered ice', {
+          {
             effect: msg('Trash the encountered ice'), cue: 'trash',
-            cost: joinMessages([msg('Pay {0}₡', crewCost), trashCost], ' + '), detail: msg('Strength 0 or less'),
-          }),
+            cost: combinedCost(msg('Pay {0}₡', crewCost), trashCost),
+            detail: msg('Strength {0} or less', crewThreshold),
+          },
           function* (g, p) {
             const t = g.run!.ice!
             return yield* arruaceirasCrewRule.resolve({ cost: 'credits', g, p, t }, g.fund(R, crewCost))
           },
           0,
-          (g) => g.run?.phase === 'encounter-ice' && g.strength(g.run.ice!) <= 0 && g.money(R) >= crewCost,
+          (g) => g.run?.phase === 'encounter-ice' && g.strength(g.run.ice!) <= crewThreshold && g.money(R) >= crewCost,
         ),
       ),
     ),
