@@ -39,6 +39,7 @@ import { playerName } from '../playerName.ts'
 import { playerSeat } from './playerSeat.ts'
 import type { Action } from '../../types.ts'
 import { OpponentStatus } from './OpponentStatus.tsx'
+import { MovementNotice, movementHelp } from './MovementChoice.tsx'
 import { PrepareResponse } from './PrepareResponse.tsx'
 import { KeptPasses, PendingAction, PlanningHeader, TurnShortcuts } from './TurnShortcuts.tsx'
 import { Glyph } from '../icons.tsx'
@@ -125,7 +126,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     : menu.primary
   // The practice picker sends a complete break plan. The raw ability on
   // an inspected breaker would open a separate target prompt instead.
-  const commands = instruction?.practice && chosen
+  const movement = livePlayer && !instruction && !chosen && v.movementChoice
+  const moving = !!movement && onMove && v.actions.some(a => a.kind === 'jack-out')
+  const movementPlays = moving ? controls.board.actions.filter(a => a.kind !== 'continue' && a.kind !== 'jack-out') : []
+  const commands = moving ? availableList.filter(a => !movementPlays.includes(a))
+    : instruction?.practice && chosen
     ? availableList.filter(a => !a.breakQuote)
     : basicTurn && offers
     ? availableList.filter(a => a !== offers.credit && a !== offers.draw && a !== offers.third)
@@ -197,7 +202,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     pending.every(a => a.id && a.card) && new Set(pending.map(a => a.card)).size === pending.length
   const locations = ordering ? cardLocations(v) : undefined
   const actionFace = (a: Action) => menu.cards.get(a) ?? locations?.get(a.card ?? '')?.face ?? { id: a.id, uid: a.card ?? '' }
-  const labels = commandLabels(v, shown, chosen, controls.board.editInstall, language)
+  const labels = commandLabels(v, moving ? [...shown, ...movementPlays] : shown, chosen, controls.board.editInstall, language)
   const runAbilities = selecting && !fullBreaks.length ? [] : quickActions.filter(a =>
     (a === opportunity?.source || opportunity?.noBreak || v.window === 'encounter-ice') && quickAbility(v, a))
   const copies = runAbilities.length ? rigCopies(v.rig) : undefined
@@ -213,11 +218,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   useRunTether(runnerTool, encountered?.uid, !!chosen, controls.board.timeline)
   const finalApproach = v.run && v.run.position <= 1 && list.some(a => a.kind === 'jack-out')
     ? v.servers.find(s => s.id === v.run!.server)?.label : undefined
+  const movementHeading = moving ? translate(finalApproach ? msg('Last chance to jack out before {0}', serverName(finalApproach)) : phase) : undefined
   const approach = onMove && !review && !scripted && !instruction && controls.board.actions.find(a =>
     a.passOnApproach && (!chosen || a.card === chosen.uid))
   const rez = approach && approach.kind === 'rez' ? approach : undefined
   const approachLabel = rez ? [t('Rez & pass'), priceLabel(rez)].filter(Boolean).join(' · ') : t('Approach & pass')
-  const passDescription = priority && [t(passHelp), priority.detail && translate(priority.detail)].filter(Boolean).join(' ')
+  const passDescription = moving ? t(movementHelp)
+    : priority && [t(passHelp), priority.detail && translate(priority.detail)].filter(Boolean).join(' ')
   const respondHint = t('Take priority before the next click, or use a highlighted card directly. If your opponent held priority, they go first.')
   const holdHint = t(v.holding
     ? 'A pause is set for your next chance to act. Select again to cancel.'
@@ -230,6 +237,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const repeatedLabel = repeated?.label(a)
     const custom = override ? t(override) : repeatedLabel && translate(repeatedLabel)
     const { label, spoken } = custom ? { label: custom, spoken: custom } : labels(a)
+    const movementAbility = movementPlays.includes(a)
     const tool = a.accessSource && cards[a.accessSource]
     const route = accessCommand(a, reveal, label, v.actions.length === 1, language)
     if (route && counts?.has(a)) route.title += ' ×' + counts.get(a)
@@ -239,7 +247,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
     const description = a.trigger && orderDescription(a, actionFace(a), language)
     const payment = a.dynamic === 'auto-pump-and-break' && quotedPayment(a, 0)
     const hint = payment ? text(translate(splitPrice(payment)))
-      : a.kind === 'continue' ? passDescription
+      : a.kind === 'continue' || (moving && a.kind === 'jack-out') ? passDescription
+      : movementAbility ? text(spoken)
       : left != null ? t('{0} incoming', { 0: left })
       : a.emptyPurge ? t('No virus counters to remove or purge abilities to trigger.')
       : copy?.hint ? copy.hint
@@ -275,7 +284,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {...here(guide?.action === a.key)}
         disabled={(!!guide && !instruction?.practice && a !== taught) || (toggle && draft.blocked(a))}
         {...preview.link(targetSite(a), a.card ?? a.accessUid)}
-        onClick={(e) => { if (e.detail < 2 || !(fires || a.playWarning || row?.warning)) pressed(a.key) }}
+        onClick={(e) => { if (e.detail < 2 || !(moving || fires || a.playWarning || row?.warning)) pressed(a.key) }}
       >
         {a.kind === 'credit' ? <Icon name="credits" /> : a.kind === 'draw' ? <Icon name="deck" /> : null}
         {description ? <ReactionOption label={label} description={description} identity={!!a.id && cards[a.id].type === 'identity'} />
@@ -292,7 +301,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             {chosen ? <>{t('Break all')} · <TotalPrice payment={payment} /></> : richText(label)}
             <span className="breakMath"><SplitPrice payment={payment} /></span>
           </span>
-        ) : richText(label)}
+        ) : movementAbility ? <>
+          {a.id && <img alt="" src={faceArt(actionFace(a))} />}
+          <span>{richText(label)}</span>
+        </> : richText(label)}
       </button>
     )
   }
@@ -325,6 +337,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       <div
         className={opponentMove ? 'task opponentTask ' + v.decision : 'task'}
         data-accessing={access || undefined}
+        data-movement-choice={movement && movement.state || undefined}
         data-ice={encountered?.uid}
         data-unrezzed={encountered && !encountered.rezzed || undefined}
         tabIndex={-1}
@@ -377,6 +390,11 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 ? t('Replay')
                 : access
                 ? translate(accessLabel(reveal))
+                : moving
+                ? <Readout className="movementHeading" label="Before jack out" aria-label={movementHeading} help={movementHelp}>
+                    {movementHeading}
+                    <Glyph name="info" />
+                  </Readout>
                 : priority
                 ? <Readout className="lessonTerm" aria-label={t(opportunity?.heading || 'Your chance to act')}
                     localizedLabel label={v.window ? t('Priority · Rule {0}', { 0: step(v.window, v.active) }) : t('Priority')} help={<>{passDescription}</>}>
@@ -426,6 +444,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             </button>
           )}
         </div>}
+        {movement && <MovementNotice view={v} deciding={moving} />}
         {signature && effects && <small><EffectStep progress={effects} optional={list.some(a => a.mode === 'done')} /></small>}
         {opponentMove && snap.lessonWatch && !waiting && !snap.rewind && !snap.botError &&
           <p key={snap.lessonWatch} className="lessonWatch lessonText" role="status">{prose(snap.lessonWatch)}</p>}
@@ -467,7 +486,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           <TracePanel key={controls.board.decisionId} board={controls.board} bid={trace} log={!opponentMove && compactLog}
             sub={sub >= 0 ? sub + 1 : undefined} actions={controls.board.actions} />
         ) : <div aria-live="polite">
-          {showStage && !psi && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction) && (
+          {showStage && !moving && !psi && (!chosen || (instruction ? !guide?.back : v.prompt && list.some(isCardPick))) && (!repeatTitle || instruction) && (
             <h3>
               {(instruction?.topic === 'tags' || instruction?.topic === 'badPub' || instruction?.topic === 'memory') &&
                 <span className="lessonBadge"><Icon name={instruction.topic} /></span>}
@@ -580,6 +599,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         )}
         {basicTurn && !instruction && resolution}
         <fieldset className="commands" disabled={disabled || selecting}
+          data-moving={moving || undefined}
           data-offer={offer && list.length === 1 && list[0].mode === 'decline' || undefined}
           data-prevention={!!incoming && list.every(a => a.pickPurpose === 'preventDamage') || undefined}
           data-secret={!!psi || undefined}
@@ -635,7 +655,14 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
             </Readout>
           )}
           {onMove && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}
-          {!guide && (!selecting || !!fullBreaks.length) && !!menu.extra.length && (
+          {movementPlays.length > 0 && <div className="movementAbilities" role="group" aria-label={t('Paid abilities')}>
+            {movementPlays.length <= 2 ? <small>{t('Paid abilities')}</small> :
+              <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
+                <Glyph name={more ? 'minus' : 'plus'} /> {t('Paid abilities')} · {movementPlays.length}
+              </button>}
+            {(movementPlays.length <= 2 || more) && movementPlays.map(a => btn(a))}
+          </div>}
+          {!moving && !guide && (!selecting || !!fullBreaks.length) && !!menu.extra.length && (
             <button {...keyboard.button('more')} aria-expanded={more} onClick={() => setMore(!more)}>
               {t(more ? 'Fewer options' : 'More options')}
             </button>

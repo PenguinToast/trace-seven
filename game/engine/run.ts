@@ -211,10 +211,15 @@ const runTiming = mechanic('run', function* (progress: RunProgress): Flow {
         if (r.flags.redirected) return yield* approachNext(path)
         if (r.ice!.rezzed && !r.ended) return yield* g.encounterIce(r.ice!, path.site, path.previousRun)
         return yield* passIce(path)
-      case 'movement':
+      case 'movement': {
+        const choice = r.movementChoice
+        if (choice?.state !== 'interrupted' || r.ended || r.flags.redirected) delete r.movementChoice
         if (r.ended) return yield* finishRun(path)
         if (r.flags.redirected) return yield* approachNext(path)
+        // A choice made while passing priority takes effect only at 6.9.4c.
+        if (choice?.state === 'queued') return yield* onMovementChoice(path, choice.choice === 'jack-out' ? 1 : 0)
         return yield* jackOut(path)
+      }
       case 'inward':
       case 'approach-server':
         if (r.position || r.flags.redirected) return yield* approachNext(path)
@@ -343,17 +348,24 @@ function* movement(path: Path): Flow {
 }
 
 const onMovementChoice = reply(function* (path: Path, jack: number): Flow {
+  delete path.g.run!.movementChoice
   if (jack) return yield* runTiming.resolve({ ...path, event: 'jackOut' }, path.g.jackOut())
   return yield* inward(path)
 })
 
-const jackOut = domainQuestion({ choose: 'jack-out' }, ({ g, site }: Path) => ({
+export function movementOptions(g: Match) {
+  const r = g.run!
+  const site = g.servers.find(s => s.id === r.server)!
+  return [
+    action('continue', r.position > 1 ? msg('Approach next ice') : msg('Approach {0}', serverName(site.label))),
+    action('jack-out', msg('Jack out')),
+  ]
+}
+
+const jackOut = domainQuestion({ choose: 'jack-out' }, ({ g }: Path) => ({
   side: 'runner',
   phase: 'movement',
-  options: [
-    action('continue', g.run!.position > 1 ? msg('Approach next ice') : msg('Approach {0}', serverName(site.label))),
-    action('jack-out', msg('Jack out')),
-  ],
+  options: movementOptions(g),
 }), onMovementChoice)
 
 function* inward(path: Path): Flow {

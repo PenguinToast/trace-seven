@@ -1,6 +1,26 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Abilities before jacking out': [
+    'Capacitats abans de desendollar-te', 'Fähigkeiten vor dem Ausstöpseln', 'Habilidades antes de desenchufarte',
+    'Capacités avant le débranchement', 'Capacità prima di disconnettersi', 'ジャックアウト前の能力',
+    '잭 아웃 전 능력 사용', 'Zdolności przed wylogowaniem', 'Habilidades antes de se desconectar',
+    'Способности перед отключением', '退出潜袭前使用能力', '退出潛襲前使用能力',
+  ],
+  'In new games with Smart timing, you can use paid abilities where you choose Approach or Jack out. If the Corp acts before your choice takes effect, you can choose again.': [
+    'A les partides noves en mode Intel·ligent, pots fer servir capacitats de pagament al mateix menú on tries si t’apropes o et desendolles. Si la Corp actua abans que la tria tingui efecte, pots tornar a triar.',
+    'In neuen Partien mit intelligentem Timing kannst du bezahlte Fähigkeiten im selben Menü nutzen, in dem du zwischen Annäherung und Ausstöpseln wählst. Handelt der Konzern, bevor deine Wahl wirksam wird, kannst du neu wählen.',
+    'En las partidas nuevas en modo Inteligente, puedes usar habilidades con coste en el mismo menú en el que eliges si acercarte o desenchufarte. Si la Corp actúa antes de que tu elección surta efecto, puedes volver a elegir.',
+    'Dans les nouvelles parties en mode Intelligent, vous pouvez utiliser des capacités payantes dans le menu où vous choisissez de vous approcher ou de vous débrancher. Si la Corpo agit avant que votre choix prenne effet, vous pouvez choisir à nouveau.',
+    'Nelle nuove partite in modalità Intelligente, puoi usare capacità pagate nello stesso menu in cui scegli se avvicinarti o disconnetterti. Se la Corp agisce prima che la tua scelta abbia effetto, puoi scegliere di nuovo.',
+    '新しいゲームでタイミングを「スマート」にすると、ラン中にアプローチかジャックアウトかを選ぶ画面で消費型能力を使えるようになりました。選択が実行される前にコーポが行動したら、選び直せます。',
+    '새 게임에서 스마트 타이밍을 사용하면 접근과 잭 아웃 중 하나를 선택하는 화면에서 지불 능력을 사용할 수 있습니다. 선택이 적용되기 전에 기업이 행동하면 다시 선택할 수 있습니다.',
+    'W nowych grach w trybie inteligentnym możesz używać płatnych zdolności w menu, w którym wybierasz między zbliżeniem a wylogowaniem. Jeśli Korpo wykona ruch, zanim twój wybór wejdzie w życie, możesz wybrać ponownie.',
+    'Nas novas partidas no modo Inteligente, você pode usar habilidades pagas no mesmo menu em que escolhe entre se aproximar e se desconectar. Se a Corp agir antes que sua escolha tenha efeito, você pode escolher de novo.',
+    'В новых партиях в умном режиме пауз можно использовать платные способности в том же меню, где вы решаете, приблизиться или отключиться. Если Корп сделает ход до того, как ваш выбор вступит в силу, можно выбрать снова.',
+    '在新对局中开启智能时机后，潜袭中可以直接在选择“接驳”或“退出潜袭”的界面使用付费能力。如果公司在你的选择生效前采取行动，你可以重新选择。',
+    '在新對局中開啟智能時機後，潛襲中可以直接在選擇「接近」或「退出潛襲」的畫面使用付費能力。如果公司在你的選擇生效前採取行動，你可以重新選擇。',
+  ],
   'Pause settings are recorded with the solution.': [
     'La configuració de les pauses s’enregistra amb la solució.',
     'Die Pauseneinstellungen werden mit der Lösung aufgezeichnet.',

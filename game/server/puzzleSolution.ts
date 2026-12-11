@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
 import { choose, type Memory } from '../ai.ts'
-import { moveMessage, type PlaybackMove } from '../engine/playbackMove.ts'
+import { moveMessage, resolvedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { english, joinMessages, msg } from '../engine/messages.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { Match } from '../engine.ts'
@@ -9,7 +9,7 @@ import type { PublishedPuzzle } from '../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { version } from '../version.ts'
 import { check } from './validation.ts'
-import { privateBoard, withoutPreparation } from './model.ts'
+import { privateBoard, withoutPlans } from './model.ts'
 import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply } from './puzzleMoves.ts'
 
 // An edited demonstration must invalidate the old tape. Bound the cache
@@ -41,7 +41,7 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): 
   if (game.winner) throw Error(id + ' starts with the game already over')
   const plan = puzzlePlan(p, line)
   const memory: Memory = {}
-  const seat = () => withoutPreparation(privateBoard(game.project(p.side, false), p.side))
+  const seat = () => withoutPlans(privateBoard(game.project(p.side, false), p.side))
   const views = [seat()]
   let bytes = edition ? Buffer.byteLength(JSON.stringify(views[0])) : 0
   const facts: PlaybackMove[] = [{ kind: 'opening' }]
@@ -53,9 +53,11 @@ export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): 
       const step = moves[index++]
       const v = views.at(-1)!
       const { action, record, plan } = puzzleChoice(v, step, id + ' · step ' + index, key => game.playbackMode(side, key))
-      facts.push(record)
-      decisionMessages.push(joinMessages([msg(side), plan?.fundingPlan || plan?.breakPlan ? moveMessage(record) : decisionMessage(v, action)]))
       game.apply(side, action.key, plan)
+      const resolved = resolvedMove(record, game.run?.movementChoice)
+      facts.push(resolved)
+      decisionMessages.push(joinMessages([msg(side), resolved !== record || plan?.fundingPlan || plan?.breakPlan
+        ? moveMessage(resolved) : decisionMessage(v, action)]))
     } else {
       if (views.length > moves.length + 100) throw Error('Opponent stalled in ' + id)
       facts.push({ kind: 'private', actor: side })

@@ -8,7 +8,7 @@ import { prepareUpgrade } from './corp/rezUpgrades.ts'
 import { heistRedraw, runnerRedraw } from './decks.ts'
 import { runner } from './runner/actions.ts'
 import { prepareRemote, prepareWin, taoSwap } from './runner/plans.ts'
-import { has, isAgenda, plan, type Plan, spec } from './shared.ts'
+import { has, isAgenda, plan, type Plan, skip, spec } from './shared.ts'
 import { choice } from './choices.ts'
 import { psiBid } from './psi.ts'
 import { varyPlay } from './variation.ts'
@@ -20,6 +20,10 @@ type ScorePlay = (a: Action, f?: Face) => Plan
 function evaluate(x: Context, a: Action, scorePlay: ScorePlay): Plan {
   if (a.kind === 'play' && a.secondary) return plan(-100, 'Save this card until it has a useful target.')
   const { v } = x
+  // The combined prompt exposes abilities Smart would've passed, including
+  // boosts that expire immediately. Keep Architect's movement choices stable.
+  if (v.movementChoice && v.phase === 'movement' && !v.window && a.kind !== 'continue' && a.kind !== 'jack-out')
+    return skip
   const f = x.face(a.card) ?? (a.id ? { uid: '', id: a.id } : undefined)
   if (v.heist?.centralRuns?.length === 3 && v.runner.scored.filter(f => f.id === 'jeitinho').length === 2) {
     if (a.kind === 'play' && f?.id === 'jeitinho')

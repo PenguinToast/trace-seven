@@ -496,5 +496,12 @@
     "changes": [
       "While recording a puzzle solution, you can now use Pause next or open Timing to choose when play pauses."
     ]
+  },
+  {
+    "id": "abilities-before-jacking-out",
+    "title": "Abilities before jacking out",
+    "changes": [
+      "In new games with Smart timing, you can use paid abilities where you choose Approach or Jack out. If the Corp acts before your choice takes effect, you can choose again."
+    ]
   }
 ]

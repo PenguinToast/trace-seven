@@ -148,6 +148,7 @@ test('Before a breach count delayed bonuses only up to the public pile size, reg
     let reminders = 0
     play(g.makeRun('rd'), d => {
       if (d.window === 'approach-server' && d.side === 'runner') reminders++
+      if (d.phase === 'movement' && !d.window) return next(d)
       const i = d.options.findIndex(o => o.id === 'coalescence' || o.kind === 'steal' || /^Spend 1/.test(o.label))
       return i < 0 ? next(d) : i
     })

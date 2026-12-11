@@ -137,6 +137,10 @@ test('A prepared rez expires on jack-out, cancellation, Hold or manual timing', 
       pass(g)
       if (change === 'hold' || change === 'manual') {
         assert.equal(g.actingSeat, 'corp')
+        assert.equal(g.project('corp').window, 'movement')
+        pass(g)
+      }
+      if (change === 'manual') {
         assert.equal(g.project('corp').window, 'inward')
         pass(g)
       }

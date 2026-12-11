@@ -249,6 +249,14 @@ export function withoutPreparation(view: View): View {
   return { ...rest, actions: rest.actions.map(({ keepTurnPass, ...action }) => action) }
 }
 
+// Only the live Runner sees an uncommitted or interrupted movement choice.
+export function withoutPlans(view: View): View {
+  const plain = withoutPreparation(view)
+  if (!plain.movementChoice) return plain
+  const { movementChoice, ...rest } = plain
+  return rest
+}
+
 // Use the same controls for a same-revision refresh and for validation.
 // Neither a private change nor the cancellation marker mutates the frame.
 export function liveTiming(m: Match, board: View): View {

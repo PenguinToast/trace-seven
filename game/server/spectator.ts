@@ -1,7 +1,7 @@
 import { timingSafeEqual } from 'node:crypto'
 import { playerName, type Snapshot, type WatchTarget } from '../protocol.ts'
 import type { View } from '../types.ts'
-import { matchBacks, matchViewing, publicFullViewing, seatView, withoutPreparation, type Head, type Match, type Seat } from './model.ts'
+import { matchBacks, matchViewing, publicFullViewing, seatView, withoutPlans, type Head, type Match, type Seat } from './model.ts'
 import { spectatorChatEnabled } from './chat.ts'
 import { check, identifier, type Fields } from './validation.ts'
 
@@ -44,7 +44,7 @@ export function spectatorSnapshot(m: Match, head: Head): Snapshot {
 // The caller supplies the authorized perspective. A read-only board has
 // no play controls, pending seat preferences, room keys or chat grants.
 function readOnly(view: View): View {
-  const { holding, manualFunding, manualWindows, stops, responses, ...board } = withoutPreparation(view)
+  const { holding, manualFunding, manualWindows, stops, responses, ...board } = withoutPlans(view)
   return { ...board, actions: [] }
 }
 

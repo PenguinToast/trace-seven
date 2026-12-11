@@ -148,6 +148,7 @@ test('Buffer Drive can set up the first DreamNet draw and stays quiet once it ha
     let stopped = false
     advance(g.makeRun('archives'), d => {
       if (d.window === 'approach-server' && d.side === 'runner') stopped = true
+      if (d.phase === 'movement' && !d.window) return 0
       return label(d, 'Remove Buffer Drive') ?? label(d, 'Sure Gamble')
     })
     assert.equal(stopped, first)

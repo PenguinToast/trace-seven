@@ -549,6 +549,10 @@ export type PersistentChoice = {
 }
 export type View = {
   choices?: PersistentChoice[]
+  // Only the Runner sees an intention while 6.9.4b is still open.
+  movementChoice?:
+    | { state: 'open' }
+    | { state: 'queued' | 'interrupted'; choice: 'continue' | 'jack-out'; id?: string }
   // Signed changes from this decision, with seat-visible causes only.
   receipts?: true
   resources?: ResourceChange[]
