@@ -66,6 +66,12 @@ All 68 layouts above passed the table and deck walkthroughs. In guided and Free 
 
 At an artificial width of 130 pixels with 17-pixel type, some longer words elsewhere in the course still forced a break before punctuation. The narrowest measured lesson text was 8.65 em, above that stress case of 7.65 em. Physical devices, screen readers and individual puzzle pages were not tested.
 
+## Answer alignment · December 11, 2026
+
+On all 68 emulated setups, each line of the bypass answers was within 2 CSS pixels of center. Checked one and two copies, all three choices at Threat 4, inspection, rotation, hover, keyboard and touch. Verified spending, removing, declining and skipping in disposable matches at 390×844, 568×320 and 1440×900 in both browsers.
+
+Checked early answers, effect progress, warnings, prevention and inline credit symbols. Compared plain answers with menus where only one choice has a separate detail, and with competing card actions. Checked alignment and submitted commands across the same layouts. Repeated representative prompts in all 12 translations at 320×568 and 568×320 in both browsers. These checks used engine positions and captured commands. Rapid consecutive taps sometimes needed a half-second pause. Physical devices and screen readers remain untested.
+
 ## Card art in decision headers · December 11, 2026
 
 The [source header](CHOICE_AUDIT.md#identifying-the-card-behind-a-prompt--december-11-2026) passed on all 68 emulated setups above. Checked opening the full card and returning without answering, rotation, hover, keyboard and touch.
