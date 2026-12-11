@@ -16,7 +16,7 @@ import { headquartersSites } from '../heist/routes.ts'
 import { raidCorpGoal } from '../heist/timing.ts'
 import { systems } from '../heist/systems.ts'
 import { finaleBudget, responseFor } from '../heist/response.ts'
-import { bonusText, missionName, missionGoal, payloadText, Response, watchText } from './heistContracts.tsx'
+import { bonusText, ContactBonus, missionName, missionGoal, payloadText, Response, watchText } from './heistContracts.tsx'
 import { network } from '../heist/contacts.ts'
 import { raidServer } from './table/raidGoals.ts'
 import { boardRaid, prizeId, prizeLane, systemId, corpLanes } from '../heist/physical.ts'
@@ -188,7 +188,7 @@ function Objective({ h, active, preview }: { h: Heist; active: boolean; preview?
   const { job } = site
   return <div className="raidTarget" inert={!active}>
     {active && <SiteScene job={job} />}
-    <small>{preview ? t('Preview {name}', { name: t(missionName(site)) }) + ' · ' + t('Raid') + ' ' + h.stage : t(missionName(site))}{urgentAudit(h, site) && ' ' + t('· Urgent')}{site.contract && ' · ' + network[site.contract].name}
+    <small>{preview ? t('Preview {name}', { name: t(missionName(site)) }) + ' · ' + t('Raid') + ' ' + h.stage : t(missionName(site))}{urgentAudit(h, site) && ' ' + t('· Urgent')}{site.contract && ' · ' + network[site.contract].person}
       <span><Glyph name={job === 'relay' ? 'lock' : 'corp'} /> {schedule(h, job, t)}</span>
     </small>
     <h2>{t(missionGoal(site))}</h2>
@@ -214,6 +214,15 @@ function RaidTerms({ h, active, collection, borrow }: {
   const guard = theftWarning(h, site)
   const wall = raidGuard(h, site)
   const fresh = !collection.unlocked.includes(site.loot)
+  const prize = site.audit ? <div className="raidEffect" data-side="runner">
+    <Glyph name="archives" />
+    <span><strong>{t('Optional · Audit project')}</strong>
+      <span>{!site.contract && bonusText(site, t) + ' '}{payloadText(undefined, t)}.</span></span>
+  </div> : <div className="raidSystem" data-side="runner">
+    <HeistCard id={prizeId(site)} tipKey={boon}
+      note={site.contract ? t('Hardware') + ' ' + t('· This heist')
+        : t('Optional') + ' · ' + raidServer(lane, t) + ' · ' + t(remote ? 'Steal for hardware' : 'Trash for hardware')} />
+  </div>
   return <div className="raidTerms" inert={!active}>
     {job === 'relay' && <Relay h={h} borrow={borrow} />}
     {!random && site.contract && ['courier', 'technician'].includes(site.contract) &&
@@ -222,14 +231,8 @@ function RaidTerms({ h, active, collection, borrow }: {
     {patch && <span className="raidWatch">{t('Ghost Probe · Active while')} {kitName(patch)} {t('is installed.')}</span>}
     <div className="raidRewards">
       <HeistCard h={h} id={site.loot} unlock={site.loot} note={t(fresh ? 'Loot · New' : 'Loot · Owned')} />
-      {site.audit ? <div className="raidEffect" data-side="runner">
-        <Glyph name="archives" />
-        <span><strong>{t('Optional · Audit project')}</strong>
-          <span>{bonusText(site, t)} {payloadText(undefined, t)}.</span></span>
-      </div> : <div className="raidSystem" data-side="runner">
-        <HeistCard id={prizeId(site)} note={t('Optional') + ' · ' + raidServer(lane, t) + ' · ' + t(remote ? 'Steal for hardware' : 'Trash for hardware')}
-          tipKey={boon} />
-      </div>}
+      {site.contract ? <ContactBonus c={collection} id={site.contract} prize={prize}
+        inDeck={h.lender === site.contract && h.sideboard?.includes(network[site.contract].card)} /> : prize}
     </div>
     {wall && <span className="raidGuard">{wall.id ? <CardLink id={wall.id} note={t('Rezzed') + ' ' + t(wall.type)} /> : t('Guard') + ' · ' + t('Rezzed') + ' ' + t(wall.type)}</span>}
     <p className="raidPayout">{t('Win without')} {t(site.audit ? 'the project' : name)} · <b>+{safeExitCredits}{t('₡ in the finale')}</b></p>

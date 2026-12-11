@@ -4,21 +4,23 @@ import { useLanguage } from './i18n/language.tsx'
 import { AccountStorage, local } from './storage.ts'
 import { Modal } from './shared.tsx'
 import { paneBounds } from './paneBounds.ts'
-import { invitationHelp, watchText } from './heistContracts.tsx'
+import { contractSite, contractTask, invitationHelp, watchText } from './heistContracts.tsx'
+import { useHeistText, type HeistText } from './heistCards.tsx'
+import { isContact, network } from '../heist/contacts.ts'
 import { raidServer } from './table/raidGoals.ts'
 import './heistTips.css'
 
 // Order breaks ties when several mechanics unlock together. Introduce one
 // on arrival. The rest stay available from ? and on subsequent visits.
 const lessons = {
-  city: ['Contacts', 'Districts show who you can meet. Any route counts. Keep your progress at debrief, even after a loss.'],
+  city: ['Contacts'],
   fork: ['Spillways', 'Try {name} to see which two sites stay connected. Neither side gets the offline system.'],
   lift: ['Lifts', 'Via {name}, choose either last site. The local lift fixes your last stop and pays 3₡ at Headquarters.'],
   lead: ['Lead card', 'Start with loot or your original signature. Both stay in the deck. You can choose again before each job.'],
   hand: ['Opening hand', 'Your signature and one support start in hand. You can redraw the other three cards once.'],
   six: ['Edit deck', 'These six cards are part of your deck. Choose one to start in hand. The other five go into the shuffle.'],
-  outpost: ['Outpost', 'Two different Runners earned this bonus. Now you can borrow without an invitation. Add the loan to your deck to use it.'],
-  invite: ['Invite', 'Inviting this contact changes one job. You can skip it and still use the card you unlocked when they joined.'],
+  outpost: ['Outpost'],
+  invite: ['Invite'],
   watch: ['Corp response', watchText],
   level: ['Security', 'Choose the Corp’s starting ice and credits at Headquarters. Raid defenses stay the same.'],
   contract: ['Contacts', invitationHelp],
@@ -26,6 +28,35 @@ const lessons = {
 type Lesson = keyof typeof lessons
 const ordered = Object.keys(lessons) as Lesson[]
 const boundary = 'main, dialog'
+
+function lessonText(lesson: Lesson, target: HTMLElement, { t, kitName, list }: HeistText) {
+  const [title, body] = lessons[lesson]
+  const { heistValue: value, state, heistMissing } = target.dataset
+  if (!body && isContact(value)) {
+    const { person: name, stock, card } = network[value]
+    const site = t(contractSite(value))
+    const loan = kitName(card)
+    if (lesson === 'invite') {
+      if (state === 'Loan')
+        return [t('Loan') + ' · ' + name,
+          t('Invite {name}, then swap in {card} under Deck. You can skip {site} and still use it.', { name, card: loan, site })]
+      return [site + ' · ' + t('Bonus'), contractTask(value, t) + ' ' +
+        t('That lets you borrow {card} when you invite {name} again.', { name, card: loan })]
+    }
+    const heading = t(title) + ' · ' + name
+    if (lesson === 'outpost')
+      return [heading, t('Two Runners earned this bonus. Swap in {card} under Deck, even without inviting {name}.', { card: loan, name })]
+    if (state !== 'Unknown' && state !== '1/2')
+      return [heading, t('You can add {card} to any heist deck. Invite {name} for an optional bonus at {site}.', { card: kitName(stock), name, site })]
+    const missing = heistMissing ? heistMissing.split(' ').map(kitName) : []
+    const goal = value === 'journalist' ? t('Publish a stolen project on the Audit trail to meet Vera.')
+      : t('Keep {kit} at debrief to meet {name}.', { kit: list(missing), name })
+    return [heading, [goal, missing.length > 1 && t('Keep one per heist, even after a loss.'),
+      t('This unlocks {card} for every heist.', { card: kitName(stock) })].filter(Boolean).join(' ')]
+  }
+  const name = value ? lesson === 'watch' ? raidServer(value, t) : t(value) : ''
+  return [t(title), typeof body === 'function' ? body(name, t) : t(body ?? invitationHelp, { name })]
+}
 
 function findTargets(scope: HTMLElement) {
   const targets = new Map<Lesson, HTMLElement>()
@@ -75,12 +106,11 @@ function position(anchor: HTMLElement, ring: HTMLElement, bubble: HTMLElement) {
 function Spotlight({ target, lesson, close }: {
   target: HTMLElement; lesson: Lesson; close: (action?: 'skip' | 'dismiss') => void
 }) {
-  const { t } = useLanguage()
+  const language = useHeistText()
+  const { t } = language
   const id = useId()
   const ref = useRef<HTMLDialogElement>(null)
-  const [title, body] = lessons[lesson]
-  const value = target.dataset.heistValue
-  const name = value ? lesson === 'watch' ? raidServer(value, t) : t(value) : ''
+  const [title, body] = lessonText(lesson, target, language)
   useLayoutEffect(() => {
     const d = ref.current!
     const ring = d.querySelector<HTMLElement>('.heistRing')!
@@ -133,8 +163,8 @@ function Spotlight({ target, lesson, close }: {
     }} />
     <section className="heistCallout">
       <div>
-        <h2 id={id}>{t(title)}</h2>
-        <p id={id + '-body'}>{typeof body === 'function' ? body(name, t) : t(body, { name })}</p>
+        <h2 id={id}>{title}</h2>
+        <p id={id + '-body'}>{body}</p>
         <div className="heistTipActions">
           <button autoFocus className="primary" onClick={() => close('dismiss')}>{t('Got it')}</button>
           <button className="bare" onClick={() => close('skip')}>{t('Skip all tips')}</button>

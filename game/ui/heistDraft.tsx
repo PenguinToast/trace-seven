@@ -8,11 +8,11 @@ import { Glyph } from './icons.tsx'
 import { Modal } from './shared.tsx'
 import './heistDraft.css'
 
-export function LootDraft({ before, options, picked, choose, owned }: {
-  before: Heist; options: string[]; picked: string; choose: (id: string) => void; owned: boolean
+export function LootDraft({ before, options, picked, choose, owned, chosen }: {
+  before: Heist; options: string[]; picked: string; choose: (id: string) => void; owned: boolean; chosen: boolean
 }) {
   const { t, kitName, list } = useHeistText()
-  const [open, show] = useState(true)
+  const [open, show] = useState(!chosen)
   const kept = kitName(trialKeeps[before.loot.length])
   const outgoing = before.loot.length === 2 ? kitName('clean_getaway') : kept
   return <>

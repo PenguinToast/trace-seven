@@ -206,7 +206,7 @@ export function RaidMap({ h, choices, collection, target, choose, preview, trace
     const state = selected ? 'live' : via ? 'preview' : past || offline ? 'passed' :
       corp ? 'skip' : available ? 'available' : lit.includes(s) ? 'onward' : 'later'
     const spec = systems[s.system]
-    const contact = s.contract && network[s.contract].name
+    const contact = s.contract && network[s.contract].person
     const label = missionName(s)
     const newCard = !collection.unlocked.includes(s.loot)
     const shift = offline ? '' : corp ? '+' + gridStrength : focus.stage === 3 || (exits && exits.length === 1) ? '−' + gridStrength : ''
@@ -220,7 +220,7 @@ export function RaidMap({ h, choices, collection, target, choose, preview, trace
       <span>{t('Loot ·')} {kitName(s.loot)}{newCard && ' ' + t('· New signature')}
         {available && !first && pinnedOpening(h) && !canDraft(h) && <><br />{lootSwap(h, s.loot, language)}</>}
       </span>
-      <span>{contact && t(contact) + ' · '}{s.audit ? payloadText(undefined, t) : t(spec.name) + ' · ' + t(shortPower[s.system])}</span>
+      <span>{contact && contact + ' · '}{s.audit ? payloadText(undefined, t) : t(spec.name) + ' · ' + t(shortPower[s.system])}</span>
       {!past && !offline && <span>{t(routed && stage < 3 ? 'If lost or scored' : 'Corp')} · {t(shortThreat[s.system])}</span>}
       {local && <span>{t('Lift +{n}₡ in finale', { n: freightCredits })}</span>}
       {s.job === 'relay' && !h.dossier?.ice && <span>{t('HQ and R&D have consecutive ice types in the cycle barrier → code gate → sentry → barrier.')}</span>}
@@ -242,7 +242,7 @@ export function RaidMap({ h, choices, collection, target, choose, preview, trace
             local ? '+' + freightCredits + t('₡ in finale') : <>{kitName(s.loot)}{newCard && !first && <i aria-label={t("New signature")} />}</>}</span>}
           {s.grid && !offline && <b className="gridFeed" data-shift={shift[0]}><Glyph name="runner" />
             {t(iceName(s.grid))}{shift && ' ' + shift}</b>}
-          {lead && <small>{contact ? t(contact) : language.phrase('Lead', 'Route target')}</small>}
+          {lead && <small>{contact ?? language.phrase('Lead', 'Route target')}</small>}
         </span>
       </Readout>
     </div>

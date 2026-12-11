@@ -466,5 +466,13 @@
     "changes": [
       "In Heist, Capacitor is now Reserve Cell, Afterimage is Echo Loop, Slipstream is Tailwind and Salvage is Scrap Yard. Their abilities are unchanged."
     ]
+  },
+  {
+    "id": "heist-plans-and-contact-bonuses",
+    "title": "Heist plans and contact bonuses",
+    "changes": [
+      "Heist remembers your Runner, Security, signature, deck edits and opening support when you return in the same browser.",
+      "On the Heist map, preview an invited contact’s site to see the bonus objective, this heist’s reward and the card you can borrow later."
+    ]
   }
 ]
