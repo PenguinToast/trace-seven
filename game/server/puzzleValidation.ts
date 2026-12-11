@@ -168,7 +168,13 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
   let firstWindow: string | undefined
   function line(l: Record<string, unknown>, prefix: string) {
     require(Array.isArray(l.moves), prefix + 'moves')
-    l.moves = items(l.moves, prefix + 'moves', 0, 300).map((m, i) => decision(m, prefix + 'moves[' + i + ']', solver))
+    l.moves = items(l.moves, prefix + 'moves', 0, 300).map((m, i) => {
+      const field = prefix + 'moves[' + i + ']'
+      if (!isRecord(m) || m.resumeTiming === undefined) return decision(m, field, solver)
+      const { resumeTiming, ...move } = m
+      require(integer(resumeTiming, 2, currentSolutionVersion), field + ' timing version')
+      return { ...decision(move, field, solver), resumeTiming }
+    })
     const windows: Record<string, PlaybackMove> = {}
     let opening: string | undefined
     for (const [i, entry] of items(l.replies, prefix + 'replies', alternatives.length ? 1 : 0, 24).entries()) {

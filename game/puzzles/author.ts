@@ -1,20 +1,19 @@
 import type { Message } from '../engine/messages.ts'
-import type { PlaybackMove } from '../engine/playbackMove.ts'
 import type { BoardPlan } from '../protocol.ts'
 import type { Side, View } from '../types.ts'
 import type { PuzzleListing } from './listing.ts'
-import type { PublishedPuzzle, Puzzle } from './types.ts'
+import type { PublishedPuzzle, Puzzle, PuzzleMove } from './types.ts'
 
 export type AuthorInput = {
   puzzle: Puzzle
   mode: 'edit' | 'preview' | 'record'
-  moves?: PlaybackMove[]
+  moves?: PuzzleMove[]
   action?: { key: string; plan?: BoardPlan }
 }
 export type AuthorResult = {
   view: View
   solutionVersion?: Puzzle['solutionVersion']
-  moves: PlaybackMove[]
+  moves: PuzzleMove[]
   validCount: number
   verified: boolean
   error?: Message

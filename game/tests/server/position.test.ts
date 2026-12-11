@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { decks } from '../../catalog.ts'
+import { currentTimingVersion } from '../../engine/timing.ts'
+import { step } from '../rulings/corpRulingsHelpers.ts'
 import { archiveStep, expandArchive, readStored } from '../../server/boardStorage.ts'
 import { positionEncoder } from '../../server/positionJSON.ts'
 import { stableJSON } from '../../stableJSON.ts'
@@ -36,6 +38,27 @@ test('archive checksums and picker sizes match the writer when deltas share mult
     assert.ok(Buffer.from(expected).equals(bytes))
     assert.equal(chars, expected.length)
   }
+})
+
+test('a resumed match adopts current timing between actions and leaves the rewind target intact', () => {
+  const game = deal(match)
+  game.timingVersion = 0
+  step(game, 'keep')
+  step(game, 'keep')
+  const { bytes } = archiveStep({ frame: game.frame(), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+  const start = { rev: 0, parent: -1, side: game.actingSeat, frame: bytes }
+  const { game: resumed, base } = restoreGame(match, [start])
+  assert.equal(resumed.timingVersion, 0)
+  assert.deepEqual(resumed.menu(), game.menu())
+  step(resumed, 'credit')
+  assert.equal(resumed.timingVersion, currentTimingVersion)
+  const next = archiveStep({ frame: resumed.frame(), menu: resumed.menu() }, { kind: 'private', actor: 'corp' }, 1, base, resumed)
+  const { game: head } = restoreGame({ ...match, head: 1, revision: 1 }, [start, { rev: 1, parent: 0, side: 'corp', frame: next.bytes }])
+  assert.equal(head.timingVersion, currentTimingVersion)
+  const { game: rewound } = restoreGame(match, [start])
+  assert.equal(rewound.timingVersion, 0)
+  step(rewound, 'credit')
+  assert.deepEqual(rewound.frame(), head.frame())
 })
 
 test('a new board fact remains checksummed across cold reads and rewind without entering an older export', () => {

@@ -246,9 +246,21 @@ export class Match implements Game {
   private responseBaseline?: ResponseBaseline
   private currentAction?: ActiveAction
   private responseRequest?: { side: Side; choice?: string }
-  // Saved per deal. Earlier matches have already offered the separate
-  // jack-out decision and keep that order when resumed or rewound.
-  readonly timingVersion: number = currentTimingVersion
+  // Keep the open decision intact. Live play requests the latest timing;
+  // puzzle playback requests only the upgrades recorded along the way.
+  timingVersion: number = currentTimingVersion
+  private pendingTimingUpgrade?: number
+  resumeTiming(version: number = currentTimingVersion) {
+    if (version <= (this.pendingTimingUpgrade ?? this.timingVersion)) return false
+    this.pendingTimingUpgrade = version
+    return true
+  }
+  private upgradeTimingIfReady() {
+    if (!this.pendingTimingUpgrade || this.windowDepth || this.priorityIntent || this.prepared ||
+        this.pendingApproach || this.responseRequest) return
+    this.timingVersion = this.pendingTimingUpgrade
+    this.pendingTimingUpgrade = undefined
+  }
   private get combinedMovement() { return this.timingVersion >= 1 }
   get openWindowOptions() { return this.timingVersion >= 2 }
   get turnWindowOptions() { return this.timingVersion >= 3 }
@@ -1857,6 +1869,7 @@ export class Match implements Game {
       (window === 'encounter-ice' && (r?.flags.bypass || !r?.ice?.rezzed))
     )
       return
+    this.upgradeTimingIfReady()
     this.windowDepth++
     const state: PriorityWindow = {
       g: this, window, offer,
@@ -2395,6 +2408,8 @@ export class Match implements Game {
   })
 
   private *beforeAction(): Flow {
+    // Smart may fold the response window directly into the action menu.
+    if (!this.distinctAction) this.upgradeTimingIfReady()
     const explicit = this.splitActionWindow() || !!this.responseRequest
     // An unavailable Mirrormorph action immediately grants credits and
     // rechecks the very same pass before the next decision.

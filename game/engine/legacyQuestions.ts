@@ -4,7 +4,7 @@ import { def } from './pieces.ts'
 import type { NextEvent } from './timing.ts'
 
 // Older saves can stop in the middle of a priority decision. Their recorded
-// menus predate inference and must stay reproducible until the game ends.
+// menus must stay reproducible for that decision and for recorded solutions.
 const originalQuestions = new Set([
   'anoetic_void', 'baker', 'cayambe_grid', 'manegarm_skunkworks',
   'adrian_seis', 'clearinghouse', 'isaac_liberdade', 'supercorridor',
