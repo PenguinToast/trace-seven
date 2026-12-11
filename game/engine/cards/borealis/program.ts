@@ -36,6 +36,7 @@ const hush: Effect = function* (g, p) {
 }
 
 const begemotCore = 1
+const gripCopy = (g: Game, p: Piece) => g.runner.hand.find(t => t.id === p.id)
 export const programCards: Record<string, Definition> = {
   begemot: {
     ...breaker('barrier', 1, 999, 0, 0), ai: { selfCore: begemotCore, coreStrength: true },
@@ -181,21 +182,12 @@ export const programCards: Record<string, Definition> = {
       }),
     },
     abilities: alternatives(
-      (g, p, s, phase) => {
-        const copies = g.runner.hand.filter((t) => t.id === p.id)
-        return s === 'runner' && phase === 'action' && g.runner.clicks && copies.length
-          ? [
-              {
-                kind: 'ability',
-                ...labeled(msg('Host a copy of Matryoshka · 1 click')), pickVerb: 'Host', singleClick: true,
-                exec: function* () {
-                  g.spendClicks('runner', 1, p)
-                  g.host(p, copies[0])
-                },
-              },
-            ]
-          : []
-      },
+      click(
+        { effect: msg('Host a copy from your grip faceup'), cue: 'host' },
+        msg('Host'),
+        function* (g, p) { g.host(p, gripCopy(g, p)!) },
+        (g, p) => !!gripCopy(g, p),
+      ),
       customBreak(
         '',
         999,

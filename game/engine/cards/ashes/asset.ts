@@ -4,7 +4,7 @@ import { labeled, msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { addCounters } from '../shared/counters.ts'
 import { termsOffer } from '../../actionTerms.ts'
-import { income } from '../shared/abilityRules.ts'
+import { income, trashSelf } from '../shared/abilityRules.ts'
 import { drawMode, defineModes, firstMode } from '../shared/events.ts'
 import { encounterRez } from '../shared/corpTiming.ts'
 import { click } from '../shared/gateway.ts'
@@ -28,6 +28,7 @@ import {
 } from '../shared/assets.ts'
 
 const runnerHasFaction = (g: Game) => !g.runner.identity.card.faction.startsWith('neutral')
+const pranaDamage = (p: Piece) => p.counters.power || 0
 
 const overwriter = { kind: 'ambush', base: 0, cost: 3, installedOnly: true, perAdvancement: true, core: true } as const
 
@@ -173,9 +174,11 @@ export const assetCards: Record<string, Definition> = {
         return yield* pranaPreventConfirm({ g, p })
       },
     },
-    abilities: ability('Trash · deal net damage equal to power', msg('Trash'), 2, function* (g, p) {
-      const amount = p.counters.power || 0
-      return yield* pranaCondenserRule.resolve({ g, p, amount }, g.trash(p))
+    abilities: ability((_g, p) => ({
+      effect: msg('Deal {0} net damage', pranaDamage(p)), cost: trashSelf.cost,
+    }), msg('Trash'), 2, function* (g, p) {
+      const amount = pranaDamage(p)
+      return yield* pranaCondenserRule.resolve({ g, p, amount }, trashSelf.pay(g, p))
     }),
   },
   wall_to_wall: {

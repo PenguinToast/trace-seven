@@ -1,6 +1,7 @@
 import { grantAccess } from '../shared/runs.ts'
 import { ask, cardRule } from '../../effects.ts'
-import { labeled, msg } from '../../messages.ts'
+import { msg } from '../../messages.ts'
+import { abilityOffer } from '../../actionTerms.ts'
 import { orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -11,6 +12,7 @@ const credit: Effect = function* (g, p) {
 }
 
 const firstEvent = (g: Game, p: Piece, t?: Piece) => is(t, 'event') && g.flags['played:event'] === 1
+const rotaryCost = { clicks: 1, credits: 2 }
 
 export const hardwareCards: Record<string, Definition> = {
   the_tungsten_tailor: {
@@ -37,13 +39,16 @@ export const hardwareCards: Record<string, Definition> = {
       },
     },
     abilities: (g, p, s, phase) =>
-      s === 'corp' && phase === 'action' && g.corp.clicks && g.runner.tags && g.corp.credits >= 2
+      s === 'corp' && phase === 'action' && g.corp.clicks >= rotaryCost.clicks && g.runner.tags && g.corp.credits >= rotaryCost.credits
         ? [
             {
               kind: 'ability',
-              ...labeled(msg('Trash Rotary · 1 click and 2 credits')),
+              ...abilityOffer({
+                effect: msg('Trash this card'), cost: msg('{0}₡', rotaryCost.credits), cue: 'trash',
+              }, rotaryCost.clicks),
               exec: function* () {
-                return yield* rotaryRule.resolve({ cost: 'credits', g, p }, g.fund(s, 2, { clicks: 1, reason: 'trash' }))
+                return yield* rotaryRule.resolve({ cost: 'credits', g, p },
+                  g.fund(s, rotaryCost.credits, { clicks: rotaryCost.clicks, reason: 'trash' }))
               },
             },
           ]

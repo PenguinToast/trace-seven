@@ -12,7 +12,9 @@ import { firstInstalledCorpTrash } from '../shared/assets.ts'
 import { actionChange } from '../shared/events.ts'
 import { all, both, count, gain, iceAt, paid, preventScore } from '../shared/extras.ts'
 import { shuffleIntoRD } from '../shared/selection.ts'
+import { drawCards } from '../shared/abilityRules.ts'
 
+const nextBigDraw = drawCards('corp', 4)
 type DividendAgenda = 'project_ingatan' | 'sericulture_expansion' | 'embedded_reporting' | 'off_the_books'
 function dividends(id: DividendAgenda, n: number, benefit: Message, grant: Effect, hasTarget?: (g: Game) => boolean): Definition {
   // Register each benefit with its printed agenda once at startup.
@@ -89,10 +91,10 @@ export const agendaCards: Record<string, Definition> = {
     stolenActive: true,
     ...both(count(1)),
     abilities: paid(
-      'Spend 1 click and 1 agenda counter to draw 4 and shuffle cards into R&D',
-      msg('Draw {0}', 4),
+      { ...nextBigDraw.terms, detail: msg('Shuffle any number of cards from HQ into R&D.') },
+      msg('Draw {0}', nextBigDraw.amount),
       function* (g, p) {
-        return yield* nextBigThingRule.resolve({ g, p }, g.draw('corp', 4))
+        return yield* nextBigThingRule.resolve({ g, p }, nextBigDraw.apply(g))
       },
       () => true,
       true,

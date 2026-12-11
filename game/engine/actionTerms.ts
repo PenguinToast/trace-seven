@@ -48,8 +48,8 @@ function withClicks(terms: AbilityTerms, clicks: number): ActionTerms {
 
 // The same click count gates the offer, pays for it and prices it on the board.
 export function abilityOffer(label: OfferLabel, clicks: number) {
-  if (typeof label === 'string') return labeled(msg(label))
+  if (typeof label === 'string') label = msg(label)
   if ('effect' in label) return termsOffer(withClicks(label, clicks))
   if ('terms' in label) return { ...label, terms: withClicks(label.terms, clicks) }
-  return labeled(label)
+  return clicks ? describe(label, withClicks({ effect: label }, clicks)) : labeled(label)
 }

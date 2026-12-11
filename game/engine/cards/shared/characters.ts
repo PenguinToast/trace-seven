@@ -1,7 +1,8 @@
 import { publicCondition } from '../../publicQuestion.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
-import { labeled, msg } from '../../messages.ts'
+import { msg } from '../../messages.ts'
+import { abilityOffer, describe } from '../../actionTerms.ts'
 export { centralIds as central } from '../../state.ts'
 import { registry } from '../../api.ts'
 import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
@@ -61,14 +62,16 @@ export function identityAbility(
   const printed = (p: Piece) => (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
   return {
-    ...(oncePerTurn && { turnLimits: [turnLimit(profile.caption, used, (_g, p) => printed(p))] }),
+    ...(oncePerTurn && { turnLimits: [turnLimit('Once per turn', used, (_g, p) => printed(p))] }),
     identityAbility: (g, p) => printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined,
     abilities: (g, p, s, phase) => {
       if (p.owner !== s || !printed(p) || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||
         (creditCost && g.money(s) < creditCost) || !test(g, p)) return []
       return [{
         kind: 'ability',
-        ...labeled(msg(label)),
+        ...abilityOffer(creditCost
+          ? describe(label, { effect: msg(profile.caption), cost: msg('Pay {0}₡', creditCost) })
+          : label, clickCost),
         exec: function* () {
           stamp(g, p)
           if (creditCost) return yield* activation.resolve({ g, p, print: id, face },

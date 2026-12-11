@@ -1,4 +1,5 @@
 import { english, joinMessages, msg, named, type Message } from '../../engine/messages.ts'
+import { termsOffer } from '../../engine/actionTerms.ts'
 import { titleMessage } from '../cards/names.ts'
 import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts'
 import { text } from '../symbols.ts'
@@ -34,7 +35,8 @@ type Intent = {
   clicks?: number
 }
 
-const actionMessage = (a: Action) => a.labelMessage ?? msg('@legacy', a.label)
+const actionMessage = (a: Action) => a.terms?.cost && a.kind === 'ability'
+  ? termsOffer(a.terms).labelMessage : a.labelMessage ?? msg('@legacy', a.label)
 function describe(noteMessage: Message) {
   return { note: text(english(noteMessage)), noteMessage }
 }
@@ -166,12 +168,13 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     const direct = !taught && !picked && quickAbility(v, only)
     if (direct) return shortcut(only, abilityMessage(only), actionMessage(only), { ...direct, clicks: only.clickCost })
     // Scored abilities without counters can forfeit or return the agenda.
-    if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only), msg('{0} · Spend 1 agenda counter', actionMessage(only)))
+    if (scored && f.counters?.agenda) return shortcut(only, abilityMessage(only),
+      only.terms?.cost ? actionMessage(only) : msg('{0} · Spend 1 agenda counter', actionMessage(only)))
     // A lesson can hide competing abilities. Check this copy's complete
     // menu, including secondary actions, before spending a click.
     if (!scored && only.singleClick && v.phase === 'action' && only.card === f.uid && !only.secondary &&
         !v.actions.some(a => a !== only && a.card === only.card))
-      return shortcut(only, abilityMessage(only), joinMessages([actionMessage(only), named('{n} click', { n: 1 })]), { clicks: 1 })
+      return shortcut(only, abilityMessage(only), actionMessage(only), { clicks: 1 })
   }
   return menuIntent(plays, scored)
 }

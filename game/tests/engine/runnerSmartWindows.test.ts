@@ -86,14 +86,14 @@ test("Madani can install Cat's Cradle before the Corp decides whether to rez unk
 
 test('Self-modifying Code can find Pichação before passing unrezzed ice', () => {
   const g = fixture()
-  installed(g, 'self_modifying_code')
+  const search = chooseAbility(installed(g, 'self_modifying_code'))
   const [program] = pile(g, 'pichacao')
   const ice = create(g, 'palisade')
   advance(g.install(ice, 'rd', Infinity))
   g.corp.credits = 0
   g.runner.credits = 3
   advance(g.makeRun('rd'), d =>
-    label(d, 'Trash + pay 2') ?? label(d, 'Pichação') ?? label(d, 'Yes') ?? label(d, 'Jack out'))
+    search(d) ?? label(d, 'Pichação') ?? label(d, 'Yes') ?? label(d, 'Jack out'))
   assert.equal(program.host, ice)
   assert.equal(g.runner.clicks, 4)
 })
@@ -119,7 +119,7 @@ test('The early tutor reminder ignores stack contents and does not repeat at eve
 
 test('Declining early setup leaves time to fetch Hush when the Corp reveals Seraph', () => {
   const g = fixture()
-  installed(g, 'self_modifying_code')
+  const search = chooseAbility(installed(g, 'self_modifying_code'))
   const [hush] = pile(g, 'hush')
   const ice = create(g, 'seraph')
   advance(g.install(ice, 'rd', Infinity))
@@ -129,7 +129,7 @@ test('Declining early setup leaves time to fetch Hush when the Corp reveals Sera
     if (d.side === 'corp') return label(d, 'Rez ')
     if (d.window === 'approach-ice') {
       reveals.push(ice.rezzed)
-      if (ice.rezzed) return label(d, 'Trash + pay 2')
+      if (ice.rezzed) return search(d)
     }
     assert.equal(label(d, 'Lose 3 credits'), undefined)
     return label(d, 'Hush')

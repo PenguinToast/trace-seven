@@ -86,7 +86,12 @@ export const resourceCards: Record<string, Definition> = {
     accessBonus: (g, _p, { success, server }) =>
       success === archivesAccess.from && server === archivesAccess.breach && threat(g) >= archivesAccess.threat ? archivesAccess.bonus : 0,
     abilities: ability(
-      'Spend 1 click and take a tag to run Archives',
+      {
+        effect: msg('Run Archives'), cue: 'run', cost: msg('Take {0} tag', archivesAccess.tags),
+        detail: joinMessages([oncePerTurn, msg('Breach R&D instead'), joinMessages([
+          msg('Threat {0}', archivesAccess.threat), msg('Access +{0}', archivesAccess.bonus),
+        ], ' → ')]),
+      },
       function* (g, p) {
         used(g, p)
         return yield* eruAyasePessoaRule.resolve({ g, p }, g.tag(archivesAccess.tags, true))
@@ -163,7 +168,7 @@ export const resourceCards: Record<string, Definition> = {
     on: { played: startCredit },
     creditFor: (g, p) => duringRun(g) && ownRun(g, p),
     abilities: click(
-      'Spend 1 click to run with hosted credits',
+      { effect: msg('Run any server'), cue: 'run', detail: msg('You can spend hosted credits during this run.') },
       msg('Run'),
       runOn('debbie_downtown_moreira', undefined, { prompt: msg('Run a server') }),
       undefined, { dynamic: 'resource-action' },
@@ -176,7 +181,10 @@ export const resourceCards: Record<string, Definition> = {
     accessBonus: (g, p, { success, server }) =>
       success === hqAccess.from && server === hqAccess.breach && g.run?.source === p ? hqAccess.bonus : 0,
     abilities: ability(
-      'Spend 2 clicks to run HQ and breach R&D',
+      {
+        effect: msg('Run HQ'), cue: 'run',
+        detail: joinMessages([msg('Breach R&D instead'), msg('Access +{0}', hqAccess.bonus)]),
+      },
       runAt(hqAccess.from),
       hqAccess.clicks,
     ),

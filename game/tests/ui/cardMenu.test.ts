@@ -5,6 +5,24 @@ import { board, cardMenu } from '../../ui/table/board.ts'
 import { commandLabels } from '../../ui/table/commandLabels.ts'
 import { add, fixture, install, live, start, step } from '../rulings/corpRulingsHelpers.ts'
 
+test('A caption-only ability quotes the clicks it spends without changing the recorded move price', () => {
+  const g = fixture()
+  const source = live(g, 'roughneck_repair_squad')
+  start(g)
+  const v = g.project('corp')
+  const chosen = v.servers.flatMap(s => s.root).find(f => f.uid === source.uid)!
+  const list = board(v, v.actions, chosen).primary
+  assert.equal(list.length, 1)
+  const [play] = list
+  const { option } = commandLabels(v, list, chosen)(play)
+  assert.equal(option?.verb, play.label)
+  assert.equal(play.clickCost, undefined)
+  const clicks = g.corp.clicks
+  g.apply('corp', play.key)
+  assert.equal(clicks - g.corp.clicks, 3)
+  assert.equal(option?.cost, `Spend ${clicks - g.corp.clicks}[click]`)
+})
+
 test('Working Prototype quotes the payment and return it can resolve, even with no visible resource', () => {
   for (const target of ['none', 'facedown', 'faceup']) {
     const g = fixture()
