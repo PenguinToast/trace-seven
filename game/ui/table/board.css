@@ -124,13 +124,42 @@
 }
 .clickPips {
   display: inline-flex;
-  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
+  width: calc(var(--click-slots) * max(.84em, 12px));
+  min-width: 0;
+  max-width: min(100%, 86px);
+  letter-spacing: 0;
 }
 .clicks > .clickPips { min-height: inherit; border-radius: inherit; }
-.clickPips svg { width: .84em; height: .84em; }
-.clickPips svg[fill=currentColor] {
-  filter: drop-shadow(0 0 4px currentColor);
+/* Query the space for ONE clock. Center the whole row on that unit so
+   bonus clicks and tight seats use the same cutoff without measuring in JS. */
+.clickUnit {
+  container: click-unit / inline-size;
+  width: calc(100% / var(--click-slots));
+  display: flex;
+  justify-content: center;
+}
+.clickSlot, .clickIcon { display: inline-flex; position: relative; }
+.clickSlot { flex: 0 0 100%; min-width: 0; }
+.clickPips :is(.clickSlot, .clickIcon) > svg { width: 100%; height: auto; aspect-ratio: 1; }
+.clickSlot > svg[fill=currentColor] { filter: drop-shadow(0 0 1.55px currentColor); }
+.clickSlot > svg[fill=none] { opacity: .62; }
+.clickNumber {
+  display: none;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  column-gap: 2px;
+  font: 16px/1 cond;
+  font-variant-numeric: tabular-nums;
+  max-width: calc(100% * var(--click-slots));
+}
+.clickIcon { width: 14px; flex: none; }
+@container click-unit (width < 11px) {
+  .clickSlot { display: none; }
+  .clickNumber { display: inline-flex; }
 }
 .zones {
   display: flex;

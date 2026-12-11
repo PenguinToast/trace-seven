@@ -164,7 +164,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
           <dt><Icon name="points" /> 2/{goal}</dt>
           <dd><LessonText values={{ goal }}>{'The three hexagons mark agenda points. Here you have 2 of the {goal} you need.'}</LessonText></dd>
           <dt><ClickPips remaining={2} total={3} /></dt>
-          <dd><LessonText>Clicks are actions. Here you have 2 left and have spent 1. You get fresh clicks each turn.</LessonText></dd>
+          <dd><LessonText>The filled clocks show your 2 remaining clicks. The empty ring marks a spent click. When space is tight, you see 2[click].</LessonText></dd>
           <dt className="guideCredits">{richText('5₡')}</dt>
           <dd><LessonText>The gem marks credits. Here you have 5 to spend on cards and abilities. Unspent credits carry over.</LessonText></dd>
           <dt><Icon name="tags" /> 1</dt>
@@ -219,7 +219,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <summary>{t(topics.turn.title)}</summary>
         <p><LessonText>Both players usually start with 5 cards and 5 credits. Redraw hand takes your one mulligan. In Heist, the Runner can redraw three while keeping the lead card and pin. The Corp goes first outside raids.</LessonText></p>
         <p><LessonText values={{ draw: t('Draw {0}', { 0: 1 }), gain: t('Gain {0}', { 0: 1 }) }}>{'As the Corp you draw a card for free and get 3 clicks each turn. As the Runner you get 4 clicks. In the action panel, tap {draw} or {gain}. Each costs one click. You can repeat an action.'}</LessonText></p>
-        <p><LessonText>{'Select a card in your hand to play or install it. This usually costs one click plus the price on the button. Events and operations have a one-time effect. A clock {click} before the colon on a card costs one click. Select the installed card to spend a diamond {diamond} on that ability.'}</LessonText></p>
+        <p><LessonText>{'Select a card in your hand to play or install it. This usually costs one click plus the price on the button. Events and operations have a one-time effect. Each clock {click} before the colon on a card costs one click. Select the installed card to use that ability.'}</LessonText></p>
         <p><LessonText>Swipe sideways to browse a full hand. Drag a card up to see where you can play it. Hold near an edge to scroll. Release outside the highlights or press Escape to cancel.</LessonText></p>
         <p><LessonText>Priority is a chance to act, even on your opponent’s turn. Choose the next step, such as Start turn, to pass without spending a click. Play moves on once both players pass in a row. Turn-start effects resolve before the Corp’s free draw.</LessonText></p>
         <p><LessonText>{'Your hand limit is usually 5. At turn end, 6/5 means you must discard one card. Tap {info} to inspect a card. Tap the card to mark or unmark it, then confirm.'}</LessonText></p>

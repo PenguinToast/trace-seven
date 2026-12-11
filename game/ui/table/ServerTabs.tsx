@@ -22,7 +22,7 @@ export function destinationLabel(a: Action, t: Translate, compact?: boolean) {
   return <span>
     {run && <><Glyph name="up" /> </>}{t(verb)}
     {price && ' · ' + price}
-    {!!clicks && (a.kind === 'run' || clicks > 1) && <> · {clicks}<Glyph name="diamond" /></>}
+    {!!clicks && (a.kind === 'run' || clicks > 1) && <> · {clicks}<Glyph name="click" /></>}
   </span>
 }
 

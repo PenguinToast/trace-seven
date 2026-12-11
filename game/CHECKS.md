@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Adaptive click clocks · December 11, 2026
+
+Four live walkthroughs each passed all 68 configurations above, including both browsers, all ten iPhone Duo sizes, short landscape, folds, safe areas and mixed input.
+
+- Played both seats, spent to zero and refilled each turn. Checked the visible clocks or number in the player panel and action dock, including bonus clicks and a 12-click puzzle. Opened and dismissed help, expanded the panels and rotated ordinary touch layouts. Spend and refill animations started on the visible indicators. Reduced motion suppressed the bonus-click animation.
+- Opened the first lesson’s click definition, both examples in the field guide and the Conduit reading. Ran HQ and checked the change from four clicks to three. Verified clock prices and payments on installed cards, a two-click run, an identity ability and Purge, including its disabled state.
+- After allowing the numeric display to stack in unusually tight panels, checked four, six and twelve clicks with ordinary and crowded balances at all 29 window sizes in both browsers. In the 320-pixel fixture with 88 credits, 12 run credits and 12 cards against a limit of 10, the single clock retained its 14-pixel size.
+
+The live sessions used English and muted audio. Checked translations and accessible symbol labels separately. Physical devices, screen readers and animation timing frame by frame were not tested.
+
 ## Shared payment and effect rules · December 11, 2026
 
 Compared 4,648 positions with commit `268e8226`. The 30,097 move records and ordered choice IDs matched, including cases with different captions. Ten saved positions with affected offers reopened with fresh action keys and the same puzzle choices. The [route audit](tests/audit/interactionRoutes.mjs) found no missing actions in 35,941 offers. The [Working Prototype check](tests/ui/cardMenu.test.ts) compared the full command and menu with actual payments, credit gains and the resource's destination for an empty rig, a facedown card and an eligible resource.

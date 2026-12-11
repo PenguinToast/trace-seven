@@ -12,7 +12,7 @@ import { glossaryEntry, type Term } from './lessonTerms.ts'
 import { Readout } from './Readout.tsx'
 
 type Props = { references?: References; namesOnly?: boolean }
-const icons = /(\{(?:launch|info|click|diamond|replay|chevrons|check|pause)\})/
+const icons = /(\{(?:launch|info|click|replay|chevrons|check|pause)\})/
 
 // Translated instructions retain canonical card names. Split the sentence
 // after translation so languages can put the links in a different order.

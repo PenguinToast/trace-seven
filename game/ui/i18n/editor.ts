@@ -1,6 +1,26 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Clocks for clicks': [
+    'Rellotges per comptar els clics', 'Uhren für Klicks', 'Relojes para contar los clics',
+    'Des horloges pour compter les clics', 'Orologi per contare i clic', '時計で残りクリックを表示',
+    '시계로 표시하는 남은 클릭', 'Zegary do liczenia klików', 'Relógios para contar os cliques',
+    'Часы для подсчёта кликов', '用时钟显示剩余时点', '用時鐘顯示剩餘時點',
+  ],
+  'At the table, filled clocks replace diamonds to show how many clicks you have left this turn. When space is tight, you’ll see one clock and a number.': [
+    'A la taula, els rellotges plens substitueixen els rombes per indicar quants clics et queden aquest torn. Si hi ha poc espai, veuràs un sol rellotge amb el nombre de clics al costat.',
+    'Am Spieltisch zeigen jetzt ausgefüllte Uhren anstelle von Rauten, wie viele Klicks du in diesem Zug noch hast. Bei wenig Platz steht die Zahl neben einer einzelnen Uhr.',
+    'En la mesa, los relojes rellenos sustituyen a los rombos para indicar cuántos clics te quedan este turno. Si hay poco espacio, verás un solo reloj con el número de clics al lado.',
+    'Sur la table, des horloges pleines remplacent les losanges pour indiquer combien de clics il vous reste ce tour-ci. Si la place manque, le nombre de clics apparaît à côté d’une seule horloge.',
+    'Sul tavolo, gli orologi pieni sostituiscono i rombi per indicare quanti clic ti restano in questo turno. Se c’è poco spazio, il numero di clic compare accanto a un solo orologio.',
+    '対戦画面では、ひし形に代わって色のついた時計がこのターンの残りクリック数を示します。表示スペースが狭い場合は、時計1つの横に残りクリック数が表示されます。',
+    '게임판에서 마름모 대신 색이 채워진 시계로 이번 차례에 남은 클릭 수를 표시합니다. 공간이 좁으면 시계 하나 옆에 남은 클릭 수가 숫자로 표시됩니다.',
+    'Na stole wypełnione symbole zegara zastępują romby i pokazują, ile klików zostało ci w tej turze. Gdy brakuje miejsca, liczba klików pojawia się obok jednego zegara.',
+    'Na mesa, relógios preenchidos substituem os losangos para mostrar quantos cliques você ainda tem neste turno. Quando há pouco espaço, o número de cliques aparece ao lado de um único relógio.',
+    'На игровом столе закрашенные значки часов заменили ромбы и показывают, сколько кликов у вас осталось в этом ходу. Если места мало, рядом с одним значком часов появляется число.',
+    '对局中，实心时钟取代了菱形，表示你本回合剩余的时点数。空间不足时，剩余时点数会显示在一个时钟图标旁。',
+    '對局中，實心時鐘取代了菱形，表示你本回合剩餘的時點數。空間不足時，剩餘時點數會顯示在一個時鐘圖示旁。',
+  ],
   'Choosing cards with Smart timing': [
     'Triar cartes amb pauses intel·ligents', 'Karten wählen mit intelligentem Timing', 'Elegir cartas con pausas inteligentes',
     'Choisir des cartes avec les pauses intelligentes', 'Scegliere carte con le pause intelligenti', 'スマートタイミングでのカード選択',

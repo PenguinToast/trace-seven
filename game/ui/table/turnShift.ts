@@ -36,8 +36,10 @@ export function showShift(ownTurn: boolean, refreshed?: number) {
   moves.push(boardFlash(title.parentElement!, { color: 'var(--c)', ms: 316, delay: 75, peak: .25 }))
   const side = seat.classList.contains('runner') ? 'runner' : 'corp'
   for (const counter of mat.querySelectorAll('[data-click-side=' + side + ']')) {
-    const full = counter.querySelectorAll('.clickSlot > svg[fill=currentColor]')
-    for (const [index, pip] of Array.from(full).slice(0, refreshed).entries()) {
+    const full = [...counter.querySelectorAll('.clickSlot > svg[fill=currentColor]')].slice(0, refreshed)
+    const number = counter.querySelector('.clickNumber')
+    const lit = full.length && number && getComputedStyle(number).display !== 'none' ? [number] : full
+    for (const [index, pip] of lit.entries()) {
       // Both seat colors reach white at the peak without animating the SVG fill.
       play(pip, [{}, { scale: '1.09', filter: 'drop-shadow(0 0 6px currentColor) brightness(2.4)', offset: .26 }, {}], 245, 70 + index * 42)
     }

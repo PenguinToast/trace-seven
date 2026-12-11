@@ -118,7 +118,7 @@ What would a returning player want to try, need to do differently or be glad to 
 
 A tutorial update could use a single bullet like “In Learn to play, you can now try familiar moves on your own and ask for a hint.” A second bullet like “Choose which parts of Tithe to break and see what each choice costs” describes one exercise and sounds like a change to the card. Leave it out.
 
-For a mobile layout adjustment, skip a note about click diamonds lining up. If the change makes a previously hidden control usable, say which control players can now reach and on which screens.
+For a mobile layout adjustment, skip a note about click counters lining up. If the change makes a previously hidden control usable, say which control players can now reach and on which screens.
 
 ## Play
 
@@ -233,7 +233,7 @@ Full information reveals secrets to anyone who has the link, or to every lobby v
 
 ### Controls and timing
 
-**Basic actions.** On your turn, use the action panel to gain a credit or draw cards. The buttons show your credit balance and your hand count. The second number beside the hand icon is your limit. If you have tags, the third button shows how many you have and what it costs to remove one. If the deck is empty or you can’t pay a cost, the caption shows the empty pile or the required amount. Filled diamonds above the buttons show your remaining clicks. During a run, the balances stay visible beside the decision as a compact readout. A mint ticket shows any extra run credits. Both player panels keep their full stats, including memory and bad publicity. On a short screen, **Hand** or **Servers** jumps to the part of the board out of view.
+**Basic actions.** On your turn, use the action panel to gain a credit or draw cards. The buttons show your credit balance and your hand count. The second number beside the hand icon is your limit. If you have tags, the third button shows how many you have and what it costs to remove one. If the deck is empty or you can’t pay a cost, the caption shows the empty pile or the required amount. Each filled clock above the buttons or in a player panel is one remaining click. Empty rings mark spent clicks. If the clocks would be smaller than 11 pixels each, the tracker shows the remaining count beside a single clock. During a run, the balances stay visible beside the decision as a compact readout. A mint ticket shows any extra run credits. Both player panels keep their full stats, including memory and bad publicity. On a short screen, **Hand** or **Servers** jumps to the part of the board out of view.
 
 Open **Timing → How timing works** to review when play pauses. The [interface copy review](UX_COPY_AUDIT.md) covers other places where explanations moved behind a control.
 
@@ -285,7 +285,7 @@ Select **R&D** on the Corp board or the deck count in your player details to see
 
 With **open decklists**, select the highlighted **R&D** or **Stack** count in your opponent’s panel. On compact boards, expand their panel with the chevron first. The number on the board still counts cards in the pile. The list shows one symbol per starting copy. Hover, focus or tap the symbols to see how many copies are at each visible location. A slashed circle means **Removed from game**. A hollow circle means the location is unknown. A copy can become unknown again, for example when it returns to a hidden hand. Select a title to read the full card.
 
-When a credit balance or click count changes, the new number or diamonds briefly glow white. A green glow around the balance means you gained credits. A gold glow means you spent or lost them.
+When a credit balance or click count changes, the balance or the affected clocks briefly glow white. A green glow around the balance means you gained credits. A gold glow means you spent or lost them.
 
 When the Runner takes a tag, a pink crosshair flies from the card that gave it to the tag count. If the exact source isn’t visible, the crosshair forms at the count. Removing a tag sends a mint crosshair away. Look beside the count for the result. When space is tight, the tag count pulses with the crosshair. A small crosshair stays on the Runner’s portrait while any tags remain, provided there’s room beside the name and counters. Compact panels keep that spot for the expand button.
 
@@ -301,7 +301,7 @@ The payment panel shows the suggested amount from each source and what would rem
 
 Choose **Clear** to start from zero and set each amount independently. The panel shows how many credits you still need to assign. **Suggested** restores the original split and automatic adjustments. Once the full cost is assigned, **Pay** spends all the credits together. See [payment priorities](HOSTING_AUDIT.md#credit-sources) for details.
 
-**Ripple** lights only the click diamonds you gain or spend. When a card gives or takes several clicks at once, **Transfer** shows them moving between that card and the tracker. If the card has left play or scrolled out of sight, look for its name beside the tracker. **Match log** separates costs from gains, so you can see the click you spent to play Running Hot and the three it gave you. You can make your next play immediately.
+**Ripple** flashes each clock as you gain or spend a click. In the compact tracker, each pulse lands on the single clock. When a card gives or takes several clicks at once, **Transfer** shows them moving between that card and the tracker. If the card has left play or scrolled out of sight, look for its name beside the tracker. **Match log** separates costs from gains, so you can see the click you spent to play Running Hot and the three it gave you. You can make your next play immediately.
 
 The Runner’s memory count shows units used over capacity. **Banks** adds a blue chip with one cell per unit when the panel has room for it and the Runner has up to eight units. Installing programs fills cells and removing them frees space. A brief **Memory full** cue appears when the last free unit goes away, including when you lose capacity. Compact displays keep the printed chip and show **Full** beside the count. If the count turns red, you’re over the limit and need to trash programs.
 
@@ -361,7 +361,7 @@ When the Runner takes damage, a flash connects the source to the cards lost from
 
 Your [deck inspector](ui/table/DeckInspector.tsx) counts remaining copies from your starting list and the current seat view. It follows returns, both score areas and hosted cards. If your visible cards cannot account for the total, the breakdown is withheld. In closed games the opponent sees the pile size and card back. Draw order stays hidden from players.
 
-An installed card marked **◆ Run R&D** or another ◆ action uses its single click ability immediately. **Search the Corp’s deck** starts with a basic run by selecting R&D. After any successful R&D run ends, you can add a virus counter to Conduit. Select Conduit in your rig to start a run that accesses an extra card for each counter on that copy at breach. You keep the counters. Try accepting or declining the first counter. You plan the second turn from the start, with 4 clicks and no credits. Breach R&D on 3 different turns. Extra cards on a single run still count as one visit. If the ice stops you, **Retry this encounter** takes back the last decision.
+If an installed card offers only one click ability, such as **Run R&D**, selecting the card uses that ability immediately. **Search the Corp’s deck** starts with a basic run by selecting R&D. After any successful R&D run ends, you can add a virus counter to Conduit. Select Conduit in your rig to start a run that accesses an extra card for each counter on that copy at breach. You keep the counters. Try accepting or declining the first counter. You plan the second turn from the start, with 4 clicks and no credits. Breach R&D on 3 different turns. Extra cards on a single run still count as one visit. If the ice stops you, **Retry this encounter** takes back the last decision.
 
 With the Runner tagged, select **Trash** on their installed resource to review the Corp action. Confirm to spend 1 click and 2 credits. The Runner keeps the tag.
 
@@ -397,7 +397,7 @@ Undefended remotes with a single matching faceup card also line up together, eve
 
 Cards in a server root overlap from left to right in their existing order, with the newest normally on the right. Move the pointer across the root or down a stack of ice to bring each card to the front. Tab through the cards to do the same with the keyboard. Each exposed strip stays in place for actions and access choices. Pause over a visible card to read it at full size, or tap ⓘ to inspect it without taking its action. As specified in [NSG rule 4.6.6f](https://rules.nullsignal.games/), placement does not identify a hidden card’s type.
 
-Server tabs sit on the edge facing the Runner. The tabs can come and go without resizing the server. **Run** becomes **Running** on the attacked server. Prices use the printed credit gem. On the board, diamonds track clicks. A clock on a printed card costs a click. Click or drop on the install price to keep existing cards when legal. Use the separate **Trash installed ice…** or **Trash installed root cards…** button to choose what to remove.
+Server tabs sit on the edge facing the Runner. The tabs can come and go without resizing the server. **Run** becomes **Running** on the attacked server. Prices use the printed credit gem. Click costs use the same tilted clock as the turn tracker and card text. Click or drop on the install price to keep existing cards when legal. Use the separate **Trash installed ice…** or **Trash installed root cards…** button to choose what to remove.
 
 Cards in hand keep their printed titles, with badges for available plays and costs. Move the mouse across your hand to raise each card, even on a computer with tablet or touchscreen support. Pause for the full preview, or hold a card with your finger. Right-click a card or select ⓘ to inspect it without playing it. With a mouse connected you can also inspect individual layers of ice while choosing where to install.
 

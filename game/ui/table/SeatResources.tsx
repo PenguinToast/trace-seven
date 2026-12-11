@@ -1,6 +1,7 @@
 import { useLanguage } from '../i18n/language.tsx'
 import type { Side } from '../../types.ts'
 import { ClickPips, Icon } from '../icons.tsx'
+import { clickHelp } from './lessonTerms.ts'
 import { centrals, discardName, drawOrder, here } from './presentation.ts'
 import { extraPile, extraPiles } from './piles.ts'
 import { Readout } from './Readout.tsx'
@@ -27,13 +28,11 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: BoardCont
 export function ClickReadout({ side, controls, dock }: { side: Side; controls: BoardControls; dock?: boolean }) {
   const { t, locale } = useLanguage()
   const p = controls.v[side]
-  const runner = side === 'runner'
-  const clicks = runner ? 4 : 3
-  return <Readout open={controls.editor?.setup} className={dock ? 'clickCount bare' : 'clicks bare'} data-click-side={side} data-label={t('Clicks')} icon="diamond" localizedLabel
+  const clicks = side === 'runner' ? 4 : 3
+  return <Readout open={controls.editor?.setup} className={dock ? 'clickCount bare' : 'clicks bare'} data-click-side={side} data-label={t('Clicks')} icon="click" localizedLabel
     label={locale === 'en' ? p.clicks + (p.clicks === 1 ? ' click remaining' : ' clicks remaining')
       : t('{n} clicks left this turn', { n: p.clicks })}
-    help={<>{t('Each filled diamond is a click to spend on an action. The {0} normally gets {1} fresh clicks each turn. Unspent clicks expire.',
-      { 0: t(runner ? 'Runner' : 'Corp'), 1: clicks })}</>}>
+    help={clickHelp}>
     <ClickPips remaining={p.clicks} total={clicks} />
   </Readout>
 }

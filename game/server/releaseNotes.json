@@ -533,5 +533,12 @@
       "In new games with Smart timing, you can use paid abilities while choosing a card for certain turn-start and turn-end effects. Tap a card with both options to choose what it does.",
       "Puzzle walkthroughs now show the solver’s choice when it takes effect after the opponent passes."
     ]
+  },
+  {
+    "id": "clocks-for-clicks",
+    "title": "Clocks for clicks",
+    "changes": [
+      "At the table, filled clocks replace diamonds to show how many clicks you have left this turn. When space is tight, you’ll see one clock and a number."
+    ]
   }
 ]

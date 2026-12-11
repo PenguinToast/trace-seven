@@ -232,7 +232,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         </span>}
         {!pay && intent?.badgeMessage && !blocked && (
           <span className="cardChip activation" data-menu={review || undefined} data-trash={intent.trash || undefined}>
-            {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="diamond" /> </>}
+            {intent.clicks && <>{intent.clicks > 1 && intent.clicks}<Glyph name="click" /> </>}
             {staged ? <><Glyph name="check" /> {t('Chosen')}</> : counters ? <>
               {selectedQuote ? translate(msg('Break {0}', controls.breaks.picked.length)) : t('Break all')}
               <span className="breakChipPrice">
