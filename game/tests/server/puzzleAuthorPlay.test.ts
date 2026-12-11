@@ -4,9 +4,10 @@ import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { heistCards } from '../../heist/physical.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { blank, sample } from '../../puzzles/starters.ts'
+import { currentSolutionVersion } from '../../puzzles/types.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzleChoice, puzzleOptions } from '../../server/puzzleMoves.ts'
-import { puzzleSolution } from '../../server/puzzleSolution.ts'
+import { migrateSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
 import { checkPuzzle, validateDraft } from '../../server/puzzleValidation.ts'
 
 test('The builder edits hidden cards but a preview and the recorded solution use the solver seat', () => {
@@ -22,6 +23,37 @@ test('The builder edits hidden cards but a preview and the recorded solution use
     assert.equal(seat.view.runner.deckOrder, undefined)
   }
   assert.throws(() => puzzleAuthorPlay({ mode: 'preview', puzzle, action: { key: 'hold' } }))
+})
+
+test('Continuing a draft preserves an earlier Corp rez and uses current timing for the next run', () => {
+  const puzzle = structuredClone(findPuzzle('cover-charge')!)
+  delete puzzle.solutionVersion
+  puzzle.clicks = 4
+  puzzle.servers![0].root!.push('mavirus')
+  puzzle.corp.credits = 3
+  const secondRun = puzzle.moves.slice(3)
+  // The Runner declined after the rez. With current timing the rez would
+  // instead interrupt that answer, leaving the first run in progress.
+  puzzle.moves = [...puzzle.moves.slice(0, 5), {
+    kind: 'choice', actor: 'runner', source: { id: 'manegarm_skunkworks' }, purpose: 'mode', mode: 'end',
+  }]
+  assert.equal(migrateSolution(puzzle, true), puzzle)
+  const mode = 'record'
+  let board = puzzleAuthorPlay({ mode, puzzle })
+  assert.equal(board.view.phase, 'action')
+  for (const move of secondRun) {
+    const { action } = puzzleChoice(board.view, move, puzzle.id)
+    board = puzzleAuthorPlay({ mode, puzzle, moves: board.moves, action: { key: action.key } })
+    assert.ok(!board.error)
+    if (move.kind === 'approach') assert.equal(board.view.earlyChoice?.id, 'manegarm_skunkworks')
+  }
+  assert.ok(board.verified)
+  assert.deepEqual(board.moves, [...puzzle.moves,
+    { ...secondRun[0], resumeTiming: currentSolutionVersion }, ...secondRun.slice(1)])
+  const published = checkPuzzle({ ...puzzle, moves: board.moves })
+  assert.equal(puzzleSolution(published).views.at(-1)?.winner, 'runner')
+  published.moves[6].resumeTiming = currentSolutionVersion + 1
+  assert.throws(() => validateDraft(published), /Invalid puzzle/)
 })
 
 test('Recorded timing opens the same extra windows after seeking, verifying and watching the solution', () => {

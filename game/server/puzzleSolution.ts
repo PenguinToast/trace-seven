@@ -14,7 +14,7 @@ import type { View } from '../types.ts'
 import { version } from '../version.ts'
 import { check } from './validation.ts'
 import { privateBoard, withoutPlans } from './model.ts'
-import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply } from './puzzleMoves.ts'
+import { puzzleChoice, puzzleLine, puzzlePlan, puzzleReply, replayPuzzleMove } from './puzzleMoves.ts'
 
 // An edited demonstration must invalidate the old tape. Bound the cache
 // independently of the size of the catalog, and never cache player attempts.
@@ -29,12 +29,19 @@ const compatible = new Map<string, boolean>()
 function auditLine(p: PublishedPuzzle, line: number, draft: boolean) {
   const choices: PlaybackMove[] = []
   const game = replayLine(p, line, { choices, draft })
-  return { choices, result: game.project('omni'), cursor: game.winner ? undefined : game.project(p.side) }
+  const result = game.project('omni')
+  if (game.winner) return { choices, result }
+  // An unfinished line can offer a new menu on the same board. Compare
+  // both hands and deck orders, and any answer already given in private.
+  const { phase, window, focus, prompt, promptMessage, pause, reaction, actions, ...board } = result
+  const intent = game.priorityIntent
+  return { choices, board, intent: intent?.state === 'open' ? undefined : intent }
 }
 
 export function migrateSolution(p: PublishedPuzzle, draft = false): PublishedPuzzle {
-  if (p.solutionVersion === currentSolutionVersion || !p.moves.length) return p
+  if (p.solutionVersion === currentSolutionVersion) return p
   const updated = { ...p, solutionVersion: currentSolutionVersion } as const
+  if (!p.moves.length) return draft ? updated : p
   const key = createHash('sha256').update(JSON.stringify([p, draft])).digest('hex')
   let valid = compatible.get(key)
   if (valid === undefined) {
@@ -127,7 +134,7 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
     const side = game.actingSeat
     if (side === p.side) {
       if (audit?.draft && index === moves.length) return game
-      const step = moves[index++]
+      const step = replayPuzzleMove(game, moves[index++])
       const { action, record, plan } = puzzleChoice(view, step, id + ' · step ' + index, key => game.playbackMode(side, key))
       audit?.choices.push(record)
       const result = game.apply(side, action.key, plan)
@@ -144,6 +151,7 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
     } else {
       if (frames > moves.length + 100) throw Error('Opponent stalled in ' + id)
       tape?.steps.push({ move: { kind: 'private', actor: side }, message: msg(side === 'corp' ? 'corp decision' : 'runner decision') })
+      if (game.publicQuestions) delete memory.legacyPriority
       const v = game.project(side)
       const key = puzzleReply(v, plan, memory, () => game.project('omni'), id) ?? choose(v, 'hard', memory, undefined, false)
       if (audit) {

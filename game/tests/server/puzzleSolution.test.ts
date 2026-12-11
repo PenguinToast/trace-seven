@@ -13,7 +13,7 @@ import { checkPuzzle } from '../../server/puzzleValidation.ts'
 import { catalogSolution, migrateSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
 import { puzzleChoice, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
 
-test('A complete solution migrates with identical choices. A partial draft keeps its cursor if the next prompt changed', () => {
+test('A partial draft can open the new Manegarm prompt when both players reached the same board', () => {
   const { solutionVersion: _, ...original } = puzzles.find(p => p.id === 'cover-charge')!
   const old = checkPuzzle(original)
   const mode = 'record'
@@ -27,17 +27,32 @@ test('A complete solution migrates with identical choices. A partial draft keeps
   const { action } = puzzleChoice(opening.view, old.moves[0], old.id)
   const first = puzzleAuthorPlay({ mode, puzzle: old, moves: [], action: { key: action.key } })
   assert.equal(first.solutionVersion, currentSolutionVersion)
+  assert.equal(migrateSolution({ ...old, moves: [] }, true).solutionVersion, currentSolutionVersion)
   const partial = { ...old, moves: prefix }
-  assert.equal(migrateSolution(partial, true), partial)
+  const resumed = migrateSolution(partial, true)
+  assert.deepEqual(resumed, { ...partial, solutionVersion: currentSolutionVersion })
+  const revised = puzzleAuthorPlay({ mode, puzzle: resumed })
+  assert.equal(revised.validCount, prefix.length)
+  assert.equal(revised.view.earlyChoice?.id, prior.view.focus?.id)
+  assert.equal(revised.view.window, 'approach-server')
   const earlier = { ...old, moves: old.moves.slice(0, 1) }
   assert.equal(migrateSolution(earlier, true).solutionVersion, currentSolutionVersion)
   assert.equal(migrateSolution(earlier), earlier)
   const next = migrateSolution(old)
   assert.deepEqual(next.moves, old.moves)
   assert.equal(next.solutionVersion, currentSolutionVersion)
-  const revised = puzzleAuthorPlay({ mode, puzzle: next, moves: prefix })
-  assert.equal(revised.view.earlyChoice?.id, prior.view.focus?.id)
-  assert.equal(revised.view.window, 'approach-server')
+})
+
+test('A draft keeps its recorded prefix when early priority would undo an opponent rez', () => {
+  const old = structuredClone(puzzles.find(p => p.id === 'cover-charge')!)
+  delete old.solutionVersion
+  old.servers![0].root!.push('mavirus')
+  old.corp.credits = 3
+  old.moves = old.moves.slice(0, 5)
+  const resume = (puzzle: typeof old) => puzzleAuthorPlay({ mode: 'record', puzzle })
+  assert.equal(resume(old).view.corp.credits, 0)
+  assert.equal(resume({ ...old, solutionVersion: currentSolutionVersion }).view.corp.credits, 3)
+  assert.equal(migrateSolution(old, true), old)
 })
 
 test('Every bundled solver and opponent line migrates from both previous catalogs without changing a decision', async () => {
@@ -111,7 +126,7 @@ test('A version 3 Holo Man recording keeps its explicit pass and destination aft
   assert.equal(puzzleSolution(next).views.at(-1)?.winner, actor)
 })
 
-test('Version 4 resumes the original priority window until a complete La Costa pick can migrate', () => {
+test('A version 4 draft can show the La Costa pick before its next recorded move', () => {
   const p = puzzles.find(p => p.id === 'eviction-notice')!
   const actor = 'corp', card = { id: 'offworld_office' }
   const old = checkPuzzle({
@@ -123,12 +138,14 @@ test('Version 4 resumes the original priority window until a complete La Costa p
     ],
   })
   const partial = { ...old, moves: old.moves.slice(0, 2) }
-  assert.equal(migrateSolution(partial, true), partial)
+  const resumed = migrateSolution(partial, true)
+  assert.deepEqual(resumed, { ...partial, solutionVersion: currentSolutionVersion })
   const next = migrateSolution(old)
   assert.equal(next.solutionVersion, currentSolutionVersion)
   assert.deepEqual(next.moves, old.moves)
   const resume = (puzzle: typeof old) => puzzleAuthorPlay({ mode: 'record', puzzle, moves: partial.moves })
   assert.equal(resume(old).view.earlyChoice, undefined)
+  assert.equal(resume(resumed).view.earlyChoice?.id, 'la_costa_grid')
   assert.equal(resume(next).view.earlyChoice?.id, 'la_costa_grid')
 })
 

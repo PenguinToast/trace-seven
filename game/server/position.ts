@@ -26,6 +26,7 @@ import {
 } from './positionSchema.ts'
 
 export type Boards = Partial<Record<Viewer, Board>>
+const timingVersion = single((v): v is number => Number.isSafeInteger(v) && Number(v) >= 0 && Number(v) <= currentTimingVersion, 'timing version')
 const seat = literal('corp', 'runner', 'omni')
 const yes = literal(true)
 const central = literal('hq', 'rd')
@@ -221,7 +222,7 @@ function position(game: Game, boards: Boards, links: PositionLinks, match?: Matc
     })),
     distinctAction: shape({ fallbackCredits: integer }, { source: piece }), currentAction: currentAction(links),
     responseBaseline: response, responseRequest,
-    timingVersion: literal(0, 1, 2, 3, 4, currentTimingVersion), pendingApproach: string, prepared,
+    timingVersion, pendingApproach: string, prepared,
     priorityIntent: either(v => v?.window === 'movement',
       either(v => v?.state === 'open',
         shape({ window: literal('movement'), side: literal('runner'), state: literal('open') }),

@@ -562,5 +562,12 @@
       "When you scroll back in the match log at the table, it keeps your place across turns. The down arrow counts new updates and takes you to the latest move.",
       "When you follow the live match log, new entries and updated repeat counts briefly light up."
     ]
+  },
+  {
+    "id": "smart-timing-in-ongoing-games",
+    "title": "Smart timing in ongoing games",
+    "changes": [
+      "In ongoing games with Smart timing, you can use paid abilities during certain choices starting with the next priority window. Your current prompt and pause settings stay the same."
+    ]
   }
 ]

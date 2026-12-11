@@ -1,6 +1,28 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Smart timing in ongoing games': [
+    'Pauses intel·ligents en partides en curs', 'Intelligentes Timing in laufenden Partien',
+    'Pausas inteligentes en partidas en curso', 'Pauses intelligentes dans les parties en cours',
+    'Pause intelligenti nelle partite in corso', '進行中のゲームにもスマートタイミングを適用',
+    '진행 중인 게임에도 스마트 타이밍 적용', 'Inteligentne pauzy w trwających partiach',
+    'Pausas inteligentes nas partidas em andamento', 'Умные паузы в уже начатых партиях',
+    '进行中的对局也支持智能时机', '進行中的對局也支援智慧時機',
+  ],
+  'In ongoing games with Smart timing, you can use paid abilities during certain choices starting with the next priority window. Your current prompt and pause settings stay the same.': [
+    'Si jugues amb pauses intel·ligents en una partida ja començada, a partir de la propera finestra de prioritat podràs fer servir capacitats de pagament mentre prens certes decisions. La pregunta actual i la configuració de les pauses no canvien.',
+    'In laufenden Partien mit intelligentem Timing kannst du ab dem nächsten Prioritätsfenster bei bestimmten Entscheidungen bezahlte Fähigkeiten einsetzen. Die aktuelle Abfrage und deine Pauseneinstellungen bleiben unverändert.',
+    'Si usas pausas inteligentes en una partida en curso, a partir de la próxima ventana de prioridad podrás usar habilidades de pago mientras tomas ciertas decisiones. La pregunta actual y tus ajustes de pausa no cambian.',
+    'Dans les parties en cours avec les pauses intelligentes, vous pourrez utiliser des capacités payantes pendant certains choix dès la prochaine fenêtre de priorité. La question en cours et vos réglages de pause restent inchangés.',
+    'Nelle partite in corso con le pause intelligenti, dalla prossima finestra di priorità potrai usare abilità a pagamento mentre fai determinate scelte. La domanda in corso e le impostazioni delle pause restano invariate.',
+    'タイミングを「スマート」にしている進行中のゲームでも、次に優先権ウィンドウが開いたときから、一部の選択画面で消費型能力を使えます。今表示されている選択肢や一時停止の設定は変わりません。',
+    '스마트 타이밍을 사용하는 게임이 이미 진행 중이라도, 다음 우선권 구간부터는 일부 선택 화면에서 지불 능력을 사용할 수 있습니다. 현재 표시된 선택지와 일시 정지 설정은 그대로 유지됩니다.',
+    'Jeśli w trwającej partii korzystasz z inteligentnych pauz, od następnego okna priorytetu możesz używać płatnych zdolności podczas podejmowania niektórych decyzji. Bieżące pytanie i ustawienia pauz pozostają bez zmian.',
+    'Nas partidas em andamento com pausas inteligentes, a partir da próxima janela de prioridade você poderá usar habilidades pagas ao fazer certas escolhas. A pergunta atual e suas configurações de pausa continuam iguais.',
+    'Если в уже начатой партии включены умные паузы, со следующего окна приоритета вы сможете использовать платные способности при принятии некоторых решений. Текущий вопрос и настройки пауз останутся без изменений.',
+    '在已开始且使用智能时机的对局中，从下一个优先权窗口开始，你可以在做出某些选择时使用付费能力。当前显示的选项和暂停设置保持不变。',
+    '在已開始且使用智慧時機的對局中，從下一個優先權時機開始，你可以在做出某些選擇時使用付費能力。目前顯示的選項和暫停設定保持不變。',
+  ],
   'Keep your place in the log': [
     'No perdis el fil del registre', 'Leseposition im Spielprotokoll behalten', 'No pierdas el hilo del registro',
     'Gardez votre place dans le journal', 'Non perdere il segno nel registro', '対戦ログの表示位置を維持',

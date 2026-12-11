@@ -62,7 +62,7 @@ test('Both Corp grids can advance a private slot, including one of two copies of
   }
 })
 
-test('An older Cayambe save still offers the run toll early and waits for turn start to choose ice', () => {
+test('A queued Cayambe answer survives a timing upgrade and only live play offers the next target early', () => {
   const g = lastClick('runner')
   Reflect.set(g, 'timingVersion', 4)
   live(g, 'cayambe_grid', 'rd')
@@ -83,6 +83,17 @@ test('An older Cayambe save still offers the run toll early and waits for turn s
   Reflect.deleteProperty(g.priorityIntent!, 'event')
   Reflect.deleteProperty(g.priorityIntent!, 'key')
   const resumed = reopen(g)
+  const playing = reopen(g)
+  playing.resumeTiming()
+  assert.deepEqual(playing.frame(), resumed.frame())
+  step(playing, 'continue')
+  assert.equal(playing.run, undefined)
+  step(playing, 'end-turn')
+  assert.equal(playing.project('corp').earlyChoice?.id, 'cayambe_grid')
+  assert.equal(playing.project('corp').stops?.['approach-server'], 'always')
+  step(playing, 'select', outer)
+  assert.equal(playing.installed('corp').find(p => p.uid === outer.uid)!.counters.advancement, 1)
+
   step(resumed, 'continue')
   assert.equal(resumed.run, undefined)
   step(resumed, 'end-turn')

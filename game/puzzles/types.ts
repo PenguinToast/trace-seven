@@ -52,7 +52,7 @@ export type PuzzleIntel = string | ResourceSelection | { side: 'runner'; resourc
   | (PuzzleSelection & { show?: 'cards' | 'contents' | 'types' | 'count' })
 
 export type Puzzle = {
-  solutionVersion?: 2 | 3 | 4 | typeof currentSolutionVersion
+  solutionVersion?: number
   id: string
   title: string
   side: Side
@@ -86,5 +86,7 @@ export type PuzzleCondition =
   | { any: PuzzleCondition[] }
 export type PuzzleScript = { replies: PuzzleReply[]; preferWhen?: PuzzleCondition }
 export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[] }
-export type PuzzleLine = { moves: PlaybackMove[] } & Partial<PuzzleScript>
+// Only needed when continuing a line whose earlier moves require older timing.
+export type PuzzleMove = PlaybackMove & { resumeTiming?: number }
+export type PuzzleLine = { moves: PuzzleMove[] } & Partial<PuzzleScript>
 export type PublishedPuzzle = Puzzle & PuzzleLine & { alternatives?: PuzzleLine[] }

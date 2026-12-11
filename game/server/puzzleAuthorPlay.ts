@@ -2,15 +2,15 @@ import { isDeepStrictEqual } from 'node:util'
 import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
 import { msg, type Message } from '../engine/messages.ts'
-import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
+import { moveMessage, playedMove } from '../engine/playbackMove.ts'
 import { parseStop } from '../engine/timing.ts'
 import { boardMoveKey, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
-import { currentSolutionVersion } from '../puzzles/types.ts'
+import { currentSolutionVersion, type PuzzleMove } from '../puzzles/types.ts'
 import type { AuthorInput, AuthorResult } from '../puzzles/author.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
-import { puzzleBreaks, puzzleChoice, puzzleOptions, puzzlePause, withoutCopyIds } from './puzzleMoves.ts'
+import { puzzleBreaks, puzzleChoice, puzzleOptions, puzzlePause, replayPuzzleMove, withoutCopyIds } from './puzzleMoves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
 import type { MovePlan } from '../types.ts'
 import { parseMove } from './boardMove.ts'
@@ -58,16 +58,18 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   function reply() {
     while (!game.winner && game.actingSeat !== side) {
       check(++opponentDecisions + validCount <= 400, 'Invalid puzzle')
+      if (game.publicQuestions) delete memory.legacyPriority
       const v = game.project(game.actingSeat)
       game.apply(v.side, choose(v, 'hard', memory, undefined, false))
     }
   }
   const lookup = (key: string) => game.playbackMode(side, key)
-  function play(move: PlaybackMove, append = false) {
+  function play(move: PuzzleMove, append = false) {
     const label = 'Step ' + (validCount + 1)
     if (game.winner) throw Error(label + ' · The game is already over.')
     check(!append || line.length < 300, 'A solution can have up to 300 decisions.')
-    const { action, plan } = puzzleChoice(seat(), move, label, lookup)
+    const { action, plan } = puzzleChoice(seat(), replayPuzzleMove(game, move), label, lookup)
+    if (append && game.resumeTiming()) move = { ...move, resumeTiming: currentSolutionVersion }
     game.apply(side, action.key, plan)
     validCount++
     if (append) line.push(move)

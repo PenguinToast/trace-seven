@@ -2,12 +2,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { decisionLabel } from '../decisionLabels.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { labeled } from '../engine/messages.ts'
+import type { Match } from '../engine.ts'
 import { parseStop } from '../engine/timing.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { serverZones } from '../engine/state.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
-import { puzzleTurn, type PublishedPuzzle, type PuzzleLine, type PuzzlePlans } from '../puzzles/types.ts'
+import { puzzleTurn, type PublishedPuzzle, type PuzzleLine, type PuzzleMove, type PuzzlePlans } from '../puzzles/types.ts'
 import { jsonEncoder } from '../stableJSON.ts'
 import type { Action, Face, MovePlan, View } from '../types.ts'
 
@@ -96,6 +97,14 @@ export function puzzlePause(view: View, key: string): PlaybackMove | undefined {
   const stop = parseStop(key)
   if (stop && view.stops && !view.manualWindows && (view.stops[stop.name] ?? 'smart') !== stop.mode)
     return { kind: 'timing', actor, window: stop.name, policy: stop.mode }
+}
+
+// A version change belongs to the recording, never to the player's command.
+export function replayPuzzleMove(game: Match, step: PuzzleMove) {
+  if (!step?.resumeTiming) return step
+  const { resumeTiming, ...move } = step
+  game.resumeTiming(resumeTiming)
+  return move
 }
 
 export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
