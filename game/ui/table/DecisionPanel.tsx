@@ -341,7 +341,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
       </div>
     </button>
   )
-  const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history} view={v} heist={b.heist} open={() => open('log')} />
+  const log = <RecentLog unread={!!recap.lines} detailed={controls.options.detailedLog} history={changes.log.history}
+    liveStep={review ? undefined : changes.liveStep} view={v} heist={b.heist} open={() => open('log')} />
   return (
     <aside ref={desk} className="desk" inert={covered}>
       {!!recap.lines?.length && <LogRecap lines={recap.lines} open={() => open('log')} dismiss={recap.dismiss} />}

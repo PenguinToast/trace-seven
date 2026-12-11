@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Live match log tint · December 11, 2026
+
+Live matches and replay navigation passed all 68 emulated layouts above. Took two credits, drew twice, opened both compact and full log layouts, inspected a draw receipt, rotated ordinary touch windows and returned to play. Checked the opponent’s free draw and repeated paid draws. Visible new rows and repeat counts changed background for 550 ms. Hidden logs, reloads, history, reduced motion and replay seeks stayed quiet.
+
+At 1280×720 in both engines, checked rapid Corp repeats, updates behind the open dialog, the saved motion preference and switching on reduced motion during a tint. In Chromium, a turn change can still return a scrolled log to the bottom. Verified that this update stays quiet. Synthetic live steps in both engines also covered grouped results, notes added to an earlier play, standalone receipts, history arriving late and the rolling 12-line window. The count in that window can stay at ×12 on further repeats. Physical devices were not tested.
+
 ## Punctuation around linked words · December 11, 2026
 
 Reproduced commas starting a line in English and Russian and an opening quote left behind in Japanese. Scanned 396 lesson and coaching messages in English and all 12 translations with representative card and server links. In Chromium and WebKit, compared adjacent character positions at 18 text widths from 145 to 400 pixels. No detached punctuation or horizontal overflow in 185,328 samples. Both Cleaver draw prompts also passed at every integer width from 130 to 400 pixels, including a Japanese full stop that previously extended past the panel in Chromium.
