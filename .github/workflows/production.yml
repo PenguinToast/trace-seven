@@ -166,14 +166,29 @@ jobs:
             -e DATABASE_URL=postgresql://game@game-db/game -e GAME_RUNTIME_ROLE=player \
             netrunner-integration:ci bun --no-env-file --no-install server/initDatabase.ts
 
-      - name: Prepare static media from the tested build
+      - name: Prepare static media from the tested integration image
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only
+        timeout-minutes: 5
         shell: bash
         run: |
-          set -eu
-          docker buildx build --builder trace7-ssd -f game/deploy/Dockerfile --target media-export \
-            --output "type=local,dest=$RUNNER_TEMP/media-export" .
-          python3 -B game/deploy/media_handoff.py "$RUNNER_TEMP/media-export" "$RUNNER_TEMP/media-handoff"
+          set -euo pipefail
+          # The tested image already contains the entire media tree. Avoid a
+          # second BuildKit session and its per-file local exporter.
+          container=$(docker create --pull=never --network=none netrunner-integration:ci)
+          trap 'docker rm -v "$container" >/dev/null' EXIT
+          game="$container:/srv/netrunner/game"
+          for attempt in 1 2; do
+            staging=$(mktemp -d "$RUNNER_TEMP/media-export.XXXXXX")
+            echo "Copying the tested media manifest and objects (attempt $attempt of 2)"
+            if timeout -k 5s 15s docker cp "$game/media-manifest.json" "$staging/media-manifest.json" &&
+               timeout -k 5s 90s docker cp "$game/media-objects" "$staging/objects"; then
+              python3 -B game/deploy/media_handoff.py "$staging" "$RUNNER_TEMP/media-handoff"
+              exit 0
+            else
+              echo "::warning::Docker media copy exited with status $? on attempt $attempt (124 means timeout)."
+            fi
+          done
+          exit 1
 
       - name: Pass media checksums and generated files to the deployment runner
         if: vars.TRACE7_DEPLOY_ENABLED == 'true' && !inputs.mirror_only

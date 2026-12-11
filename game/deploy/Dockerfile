@@ -30,10 +30,6 @@ RUN --mount=type=bind,source=game/public,target=/srv/netrunner/game/public \
     --mount=type=bind,source=library/art/objects,target=/srv/netrunner/library/art/objects \
     node --experimental-strip-types deploy/stage-media.mjs /export
 
-# Publication artifact only. The runtime copies the manifest, not these layers.
-FROM scratch AS media-export
-COPY --from=media /export/ /
-
 FROM dependencies AS source
 COPY --link --exclude=public --exclude=deploy --exclude=server --exclude=server.ts \
     --exclude=tests/recovery --exclude=tests/server game/ ./
