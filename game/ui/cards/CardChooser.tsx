@@ -16,7 +16,8 @@ import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
 import { CurrentResources } from '../table/ChangeFeedback.tsx'
 import { InstallPreference } from '../table/InstallPreference.tsx'
-import { ProgramBill } from '../table/ProgramInstall.tsx'
+import { ProgramBill, ProgramPickActions } from '../table/ProgramInstall.tsx'
+import type { BoardControls } from '../table/useTableControls.ts'
 import { pickIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
 import { IceStats } from '../table/Subroutines.tsx'
@@ -49,7 +50,7 @@ function nextCard(cards: HTMLButtonElement[], from: HTMLElement, key: string) {
 }
 
 export function CardChooser({
-  feedback, signature, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
+  feedback, signature, choices, view, close, choose, disabled, board, draft, commit,
   revealed = [], cardBacks, keyboard, payment,
 }: {
   keyboard?: TableShortcuts
@@ -65,14 +66,15 @@ export function CardChooser({
   draft?: PickDraft
   commit: (keys: string[]) => void
   disabled: boolean
-  editInstall: boolean
-  setEditInstall: (edit: boolean) => void
+  board?: BoardControls
 }) {
   const language = useLanguage()
   const { title, t, card: localize, quantity, translate, label: actionLabel } = language
   const faceArt = useFaceArt()
   const [search, filter] = useState('')
-  const [detail, inspect] = useState<Face>()
+  const [detail, setDetail] = useState<{ face: Face; key?: string }>()
+  const inspect = (face: Face, action?: Action) => setDetail({ face, key: action?.key })
+  const closeDetail = () => setDetail(undefined)
   const sheet = useRef<HTMLDivElement>(null)
   const lastStep = useRef<{ step: number; id: string; from: DOMRect } | undefined>(undefined)
   const steps = view.pickSteps
@@ -85,6 +87,7 @@ export function CardChooser({
   }, [step])
   const needle = normalize(search)
   const { items, alternatives, hand } = choices
+  const inspectedPick = detail?.key && items.find(({ a, face }) => a.key === detail.key && face.uid === detail.face.uid)
   const ordering = draft?.ordering
   const shortcuts = keyboard?.live && keyboard.enabled && !ordering && !disabled ? keyboard : undefined
   const finish = draft?.canCommit ? shortcuts?.binding('end') : undefined
@@ -219,8 +222,8 @@ export function CardChooser({
           </small>}
           {feedback}
           {!payment && <CurrentResources view={view} ice={foldIce ? ice : undefined} inspect={inspect} />}
-          <InstallPreference view={view} actions={items.map(({ a }) => a)}
-            editInstall={editInstall} setEditInstall={setEditInstall} />
+          {board && view.side === 'corp' && <InstallPreference view={view} actions={items.map(({ a }) => a)}
+            editInstall={board.editInstall} setEditInstall={board.setEditInstall} />}
           {searchable && (
             <input type="search" aria-label={t('Search cards')} placeholder={t('Find a name or type')}
               value={search} onChange={e => filter(e.target.value)} />
@@ -242,7 +245,7 @@ export function CardChooser({
           {rows.map((item, index) => {
             const { a, face, zone, copies } = item
             const chosen = held?.item === item
-            const { install, verb, move: singleMove, dialog } = pickIntent(view, a, editInstall)
+            const { install, verb, move: singleMove, dialog } = pickIntent(view, a, board?.editInstall)
             const installHint = install && translate(install.hintMessage)
             const picked = draft?.picked(a)
             const program = draft?.programs && view.programInstall?.programs.find(p => p.uid === face.uid)
@@ -272,9 +275,10 @@ export function CardChooser({
                 reveal={art && flipChoices ? revealedFace(face.id!, art) : undefined}
                 title={<>{richText(actionLabel(a))}{copies.length > 1 && (
                   <span className="pickCopies" role="img" aria-label={copies.length + ' ' + t('copies')}>×{copies.length}</span>
-                )}</>} copy={handCopies?.get(face.uid)} inspect={() => inspect(face)}
+                )}</>} copy={handCopies?.get(face.uid)} inspect={() => inspect(face, chosen || draft ? undefined : a)}
                 button={{
                   'data-action': chosen ? undefined : a.key, disabled: disabled || chosen,
+                  'data-review-pick': (!chosen && !draft && board?.canReviewPrograms(a)) || undefined,
                   'data-hand-card': hand && destructive ? face.uid : undefined,
                   'aria-keyshortcuts': binding, 'data-keycap': binding && shortcuts?.hints ? keyLabel(binding) : undefined,
                   'aria-pressed': group ? picked : undefined, 'aria-disabled': chosen || blocked || undefined,
@@ -327,8 +331,9 @@ export function CardChooser({
         </div>
       </div>
       {detail && (
-        <Modal wide close={() => inspect(undefined)}>
-          <Details card={cards[detail.id || '']} face={detail} />
+        <Modal wide close={closeDetail} label={title(detail.face)}>
+          <Details card={cards[detail.face.id || '']} face={detail.face}
+            actions={board && inspectedPick && <ProgramPickActions board={board} action={inspectedPick.a} close={closeDetail} />} />
         </Modal>
       )}
     </Modal>

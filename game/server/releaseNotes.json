@@ -654,5 +654,12 @@
     "changes": [
       "In the match log, tap an icon or a term with a dotted underline to see what it means."
     ]
+  },
+  {
+    "id": "program-picker-actions",
+    "title": "Program picker actions",
+    "changes": [
+      "In Runner install pickers, use ⓘ on a program to choose what to trash. Tapping the program still installs it as usual."
+    ]
   }
 ]

@@ -11,10 +11,10 @@ export const gameTips = {
     title: 'Trashing programs during installation',
     message: 'When installing a program, you can trash any number of installed programs, even with memory to spare.',
     instruction: 'Tap to install as usual. To replace a program, drag onto its center and confirm.',
-    pickerInstruction: 'Install as usual, or check “Choose programs to trash” first.',
+    pickerInstruction: 'Tap a program to install as usual, or tap ⓘ and choose “Install & trash programs…” to review first.',
     guide: [
       'Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.',
-      'Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.',
+      'In your grip or an install picker, tap ⓘ on the new program and choose “Install & trash programs…”. If an effect installs a program automatically, tap the memory meter first to review just the next program install.',
       'In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.',
     ],
     keywords: 'overinstall over-install MU rig heap drop replace',

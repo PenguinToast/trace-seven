@@ -317,7 +317,11 @@ The Runner’s memory count shows units used over capacity. **Banks** adds a blu
 
 **Trashing programs during installation.** Drag a program from your grip onto the outlined center of an installed program. When **Replace…** names the copy you want to trash, release to start the install with that copy selected for review. Move off the outline before releasing to install as usual. Tapping the new program or dropping it in open rig space keeps the usual play and memory checks.
 
-You can also choose **Install & trash programs…** in Inspect or the right-click menu, even with memory to spare. If an effect offers a choice of programs, check **Choose programs to trash** before picking one. For effects that install automatically, tap your memory meter and select **Review next program install**. A check mark appears on the chip. Tap it again to cancel the request. The next program install clears it, including when there’s nothing to trash.
+In an install picker, tap the program to install as usual. To review what to trash even with memory to spare, tap **ⓘ** on that program and choose **Install & trash programs…**. Opening or closing Inspect leaves the choice and your credits untouched. The same action is available in Inspect and the right-click menu on the board.
+
+During a run, Arissana lets you install a program from your grip. When the run ends, she trashes that program unless it’s a trojan. Magdalene lets you install one program or piece of hardware from the cards you just discarded to reach your hand limit. You can decline. Only a program can offer **Install & trash programs…**.
+
+When an effect skips the picker, tap your memory meter before using the effect and select **Review next program install**. A check mark appears on the chip. Tap it again to cancel the request. The next program install clears it, including when there’s nothing to trash.
 
 To change how often you review installs, open **Timing → Program installs → Choose programs to trash** from the memory meter or the table menu. **Smart** is the default. It asks only if the new program needs more memory than you have or you request a review. **Always** asks whenever you could trash a program, including on automatic installs. **Stop at all windows** also does this while it’s on. When you’re signed in, this becomes your default for new Runner games. **Review next program install** stays a one-time request in the current game.
 
@@ -325,7 +329,7 @@ The review opens during installation, after choosing a host and before paying. M
 
 **Field guide → Tips** lists every gameplay tip. Search for a topic such as *overinstall*, or follow the link in a tip to read that topic first. Each pop-up says **Optional shortcut** and explains the usual controls alongside the shortcut. It highlights the relevant part of the table and blocks input until dismissed. Choose **Got it**, press Escape or tap outside to dismiss it without playing a card. Several different tips can appear in the same match, one at a time. Each appears once per player. Using a shortcut yourself skips its tip. Lessons, including free play with coaching off, leave that history untouched. Signed-in players share it across devices. Guests keep it in this browser and carry it into a new account.
 
-The install tip appears only when it can highlight the picker checkbox or a visible pair of programs you can drag to replace. For the one-install shortcut, hover, focus or hold the memory meter to read its tooltip. The other tips wait for your turn and use what you did at this table.
+The install tip highlights **ⓘ** on an eligible program in the picker or a visible pair of programs you can drag to replace. For the one-install shortcut, hover, focus or hold the memory meter to read its tooltip. The other tips wait for your turn and use what you did at this table.
 
 - Use ⓘ with the mouse on two different playable cards and return to the board to learn about right-click and double right-click.
 - Scroll from one end of a small board to the other and back to learn about the visible **Hand** or **Servers** button.

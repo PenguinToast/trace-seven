@@ -5,8 +5,8 @@ import { cardAlias, creditMessage, english, joinMessages, labeled, msg, serverNa
 import { isCardPick } from './board.ts'
 import { pickVerbMessage } from './choiceLabels.ts'
 
-export function optionalProgramReview(view: View, action: Action, edit = false) {
-  return action.programInstall === 'optional' && !view.reviewPrograms && !alwaysReviewPrograms(view) && !edit
+export function optionalProgramReview(view: View, action: Action) {
+  return action.programInstall === 'optional' && !view.reviewPrograms && !alwaysReviewPrograms(view)
 }
 
 // Keep prices and replacement reviews identical on a prompt and its tiles.
@@ -35,7 +35,7 @@ function intent(labelMessage: Message, hintMessage: Message, dialog: boolean, se
 // panel. An ellipsis means a second decision, never an immediate trash.
 export function installIntent(view: View, action: Action | undefined, edit = false) {
   if (!action) return
-  if (action.programInstall && !optionalProgramReview(view, action, edit)) {
+  if (action.programInstall && !optionalProgramReview(view, action)) {
     const cost = action.installCost ?? action.creditCost
     const move = msg('Review…')
     return intent(cost == null ? move : joinMessages([move, msg('{0}₡', cost)]),
