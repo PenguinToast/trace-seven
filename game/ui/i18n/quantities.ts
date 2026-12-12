@@ -85,7 +85,7 @@ export function amountSymbol({ key, args }: Message) {
   if (!icon) return
   const value = args?.[slot]
   if (typeof value === 'number' ? Number.isInteger(value) : typeof value === 'string' && /^[+−-]?\d+$/.test(value))
-    return { icon, amount: String(value), slot }
+    return { icon, amount: String(value), unit, slot }
 }
 
 export function quantities(locale: Locale, t: Translate, phrase: (english: string, meaning?: string) => string) {

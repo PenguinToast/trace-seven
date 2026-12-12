@@ -4,7 +4,7 @@ import type { Language } from './translator.ts'
 import { amountSymbol } from './quantities.ts'
 import type { GameSymbol } from '../symbols.ts'
 
-export type MessagePart = LogPart & { server?: string; symbol?: Pick<GameSymbol, 'icon' | 'amount'> }
+export type MessagePart = LogPart & { server?: string; symbol?: Pick<GameSymbol, 'icon' | 'amount' | 'unit'> }
 
 const emphasis = new Set<LogPart['kind']>(['server', 'credits', 'clicks', 'counter', 'tags', 'damage', 'points'])
 

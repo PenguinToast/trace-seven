@@ -1342,6 +1342,14 @@ Run `npm run audit:log` in `game/` to play two deterministic rounds with every R
 - [Rules tests](tests/auditGameplay.ts) run the [ownership checks](tests/audit/receiptChecks.ts) on each projection they exercise during `npm test` and `npm run build`. New projections must include structured captions, a log count, a parent for each ice instruction and either a parent or an explicit standalone reason for each resource change. These tests can deliberately skip steps and edit balances. An inferred difference must stay separate. Fresh consecutive positions in the full-game audit must account for the entire pool, tag and bad publicity change.
 - [Payment cases](tests/engine/resourceChanges.test.ts) assert specific parents for identical costs, split funding, interrupts, hidden access and separate refunds. [Log cases](tests/ui/logReceipts.test.ts) pin the corresponding player-visible grouping. Add a focused case when a new interaction can attach a valid amount to the wrong action.
 
+### Match log definitions · December 12, 2026
+
+- Both seats passed the 68 emulated [responsive configurations](#responsive-ui-checks), including short landscape, every iPhone Duo layout and both mixed-input modes. Checked the full log, recent list on 23 layouts and the recap on the other 45. Tapped terms, servers, click costs and amounts in captions and expanded prices. Checked hover, focus, Escape, second taps, card inspection, search, rotation and reload. Opening help left the row’s disclosure state intact. An open definition kept the recap on screen past its timer.
+- French, German and Traditional Chinese spot checks covered definitions, the recap and opening the full log. The glossary uses the English source to distinguish translated terms and leaves ambiguous phrases alone. Physical devices and screen readers were not tested.
+- Two Chromium retaps needed a retry at 382×580 and 1114×720. Playwright scrolled the term between taps, dismissing the definition before the second tap reopened it. Both layouts passed 50 rapid tap pairs at fixed coordinates and another 100 pairs targeting the button. Scrolling the log still closes help.
+- All 18 Chromium payment scenarios passed. The walkthrough selects payment sources by their accessible card names and gives consecutive phone taps on Pay and Jack out time to register as separate gestures.
+- The build, release history, all 12 language packs, 41 focused glossary and log tests and the log audit across 176 games passed.
+
 ### Match log symbols · December 12, 2026
 
 - All 2,893 tests, the build, release history and 12 language packs passed. Verified both browser assets, health and the game version on the restarted local server.

@@ -18,14 +18,18 @@ type Props = Pick<ComponentProps<'button'>, 'className' | 'children' | 'aria-pre
 // The top layer escapes clipped, scrolling panels. Keep the
 // tip touching the button so the pointer can move onto it to read.
 function place(tip: HTMLElement, anchor: HTMLElement, preferAbove?: boolean) {
+  // Keep the rest of the caption and its expanded receipt visible.
+  preferAbove ??= !!anchor.closest('.matchEvents .eventLine')
   const rect = anchor.getBoundingClientRect()
   const { top, bottom, left, right } = rect
   const reader = anchor.closest('.choiceReader')?.getBoundingClientRect()
-  const pane = reader || anchor.closest('.safehouse, .heistSheet, .heistSpot') ? paneBounds(rect) : undefined
+  const notice = anchor.closest('.logNotice')
+  const pane = reader || notice || anchor.closest('.safehouse, .heistSheet, .heistSpot') ? paneBounds(rect) : undefined
   // A modal already avoids hinges and safe areas. Its popovers enter
   // the top layer independently, so position them within the same pane.
   const dialog = pane ?? (anchor.closest('dialog[open]') ?? anchor.closest('.matchStats'))?.getBoundingClientRect()
-  const desk = anchor.closest('.desk')?.getBoundingClientRect()
+  // The floating recap can sit across the hinge from its parent desk.
+  const desk = notice ? undefined : anchor.closest('.desk')?.getBoundingClientRect()
   const style = getComputedStyle(document.documentElement)
   const edge = (side: string) => Math.max(8, parseFloat(style.getPropertyValue('--safe-' + side)) || 0)
   // On a foldable the desk occupies the right or lower display.

@@ -16,7 +16,8 @@ import { boardEvents, logWindow } from '../../logEvents.ts'
 import type { PricedLog } from './logReceipts.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { richText } from '../shared.tsx'
-import { InlineSymbol, richPart } from '../richText.tsx'
+import { LogAmount, LogProse, LogText } from './LogTextParts.tsx'
+import { english } from '../../engine/messages.ts'
 import { cardPayouts, changeHistory, destinationName, runCreditChange, statusChange, subroutineReceipt, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardMessage } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
@@ -154,20 +155,22 @@ function Deltas({ row, concise, link }: {
   const language = useLanguage()
   const payment = paymentText(row, language)
   const deltas = payment ? row.deltas.filter(d => d.reason !== 'paid') : row.deltas
+  const render = (text: string) => link ? <LogProse text={text} /> : richText(text)
   return <>
     {payment && <b className="changeDelta paymentAmount" data-loss>
-      {richText(payment.amount)}
+      {render(payment.amount)}
       <span className="paidFrom"> {language.t('from')} {payment.sources.map(({ name, message, price }, i) => {
         const part = causeCard({ labelMessage: message })
-        return <Fragment key={i}>{i > 0 && ' + '}{link && part?.id ? link(part) : name}{richText(price)}</Fragment>
+        return <Fragment key={i}>{i > 0 && ' + '}{link && part?.id ? link(part) : name}{render(price)}</Fragment>
       })}</span>
     </b>}
     {deltas.map((delta, i) => (
       <b key={i} className="changeDelta" data-kind={delta.kind} data-loss={delta.amount < 0 || undefined}>
         {link && (delta.kind === 'tags' || delta.kind === 'badPub')
-          ? <InlineSymbol icon={delta.kind} amount={(delta.amount < 0 ? '−' : '+') + Math.abs(delta.amount)}
+          ? <LogAmount icon={delta.kind} unit={delta.kind === 'tags' ? 'tag' : 'bad publicity'}
+              amount={(delta.amount < 0 ? '−' : '+') + Math.abs(delta.amount)}
               words={resourceLabel(delta, !!concise, language)} />
-          : richText(resourceLabel(delta, !!concise, language))}
+          : render(resourceLabel(delta, !!concise, language))}
       </b>
     ))}
   </>
@@ -202,12 +205,14 @@ export function FullChange({ row, link, inline, mentioned }: {
     <div>
       {captioned ? null : cause?.id && link ? link(cause)
         : link && message
-          ? <span>{language.parts(message).map((part, i) => row.price && part.id
-            ? link(part, String(i)) : <Fragment key={i}>{richPart(part)}</Fragment>)}</span>
+          ? <span><LogText parts={language.parts(message)} source={english(message)} link={row.price ? link : undefined} /></span>
+          : link ? <span><LogProse text={changeLabel(row, language)} source={row.label} /></span>
           : <span>{richText(changeLabel(row, language))}</span>}
       {link && faces?.map(f => link({ kind: 'card', text: language.title(f), id: f.id, face: f.face }, f.uid))}
       <Deltas row={row} concise={inline} link={link} />
-      {row.destination && <span className="changeDestination" data-destination={row.destination}>→ {t(destinationName(row))}</span>}
+      {row.destination && <span className="changeDestination" data-destination={row.destination}>→ {link
+        ? <LogProse text={t(destinationName(row))} source={destinationName(row)} />
+        : t(destinationName(row))}</span>}
     </div>
   </div>
 }

@@ -2,7 +2,7 @@ import type { Language } from '../i18n/translator.ts'
 import { glossaryForms } from '../i18n/glossaryForms.ts'
 import { cards } from '../../catalog.ts'
 import { normalize } from '../../searchText.ts'
-import { symbolParts } from '../symbols.ts'
+import { symbolParts, type GameSymbol } from '../symbols.ts'
 
 export type Term = { label: string; help: string }
 type Part = { text: string; term?: Term }
@@ -160,6 +160,11 @@ export function glossaryEntry(label: string) {
   return forms.get(label.toLowerCase())
 }
 
+export function symbolTerm({ icon, unit }: Pick<GameSymbol, 'icon' | 'unit'>) {
+  if (icon === 'trash') return trashCost
+  return glossaryEntry(unit === 'point' ? 'Agenda points' : unit)
+}
+
 type GlossaryLanguage = Pick<Language, 't' | 'name' | 'locale'>
 type Dictionary = { aliases: Map<string, Term[]>; pattern: RegExp; titles: Set<string> }
 
@@ -247,7 +252,7 @@ export function lessonTerms(text: string, seen = new Set<Term>(), language?: Glo
   const parts: Part[] = []
   for (const part of symbolParts(text) ?? [text]) {
     if (typeof part !== 'string') {
-      const term = part.icon === 'trash' ? trashCost : forms.get(part.unit)
+      const term = symbolTerm(part)
       parts.push({ text: part.raw, term: term && !seen.has(term) ? term : undefined })
       if (term) seen.add(term)
       continue

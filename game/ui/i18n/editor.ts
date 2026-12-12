@@ -1,6 +1,28 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Match log definitions': [
+    'Definicions al registre de la partida', 'Begriffserklärungen im Spielprotokoll',
+    'Definiciones en el registro de la partida', 'Définitions dans le journal de partie',
+    'Definizioni nel registro della partita', '対戦ログで用語を確認',
+    '대전 로그의 용어 설명', 'Objaśnienia w dzienniku gry',
+    'Definições no registro da partida', 'Объяснение терминов в журнале партии',
+    '对局日志中的术语解释', '對局紀錄中的術語說明',
+  ],
+  'In the match log, tap an icon or a term with a dotted underline to see what it means.': [
+    'Al registre de la partida, toca una icona o un terme subratllat amb punts per veure què significa.',
+    'Tippe im Spielprotokoll auf ein Symbol oder einen gepunktet unterstrichenen Begriff, um die Bedeutung zu sehen.',
+    'En el registro de la partida, toca un icono o un término subrayado con puntos para ver qué significa.',
+    'Dans le journal de partie, touchez une icône ou un terme souligné en pointillés pour en voir la signification.',
+    'Nel registro della partita, tocca un’icona o un termine sottolineato con una linea punteggiata per scoprirne il significato.',
+    '対戦ログでアイコンや点線の下線が付いた用語をタップすると、その意味を確認できます。',
+    '대전 로그에서 아이콘이나 점선 밑줄이 있는 용어를 탭하면 뜻을 확인할 수 있습니다.',
+    'W dzienniku gry dotknij ikony lub terminu podkreślonego linią kropkowaną, aby zobaczyć objaśnienie.',
+    'No registro da partida, toque em um ícone ou em um termo sublinhado com uma linha pontilhada para ver o significado.',
+    'В журнале партии нажмите на значок или термин, подчёркнутый пунктиром, чтобы узнать его значение.',
+    '在对局日志中，点按图标或带点状下划线的术语即可查看其含义。',
+    '在對局紀錄中，點選圖示或標有點狀底線的術語，即可查看說明。',
+  ],
   'Card effects in the match log': [
     'Efectes de les cartes al registre de la partida', 'Karteneffekte im Spielprotokoll',
     'Efectos de las cartas en el registro de la partida', 'Effets des cartes dans le journal de partie',

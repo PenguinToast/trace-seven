@@ -647,5 +647,12 @@
     "changes": [
       "When you play or return to Trace Seven, you now stay signed in for another 90 days in that browser."
     ]
+  },
+  {
+    "id": "match-log-definitions",
+    "title": "Match log definitions",
+    "changes": [
+      "In the match log, tap an icon or a term with a dotted underline to see what it means."
+    ]
   }
 ]

@@ -42,7 +42,7 @@ async function overclock(width) {
     assert.equal(event.counters.credit, 4)
     for (const s of [runner, corp]) {
       const log = await s.openLog()
-      const action = log.locator('.eventLine').filter({ hasText: /Unity fully breaks Whitespace/i })
+      const action = log.locator('.eventLine').filter({ has: s.p.getByRole('button', { name: /Unity fully breaks Whitespace/i }) })
       await action.waitFor()
       assert.match(await action.innerText(), /2₡/)
       assert.doesNotMatch(await log.innerText(), /Unity breaks 1 subroutine|Run 1₡ \+ Overclock 1₡/)
@@ -50,7 +50,7 @@ async function overclock(width) {
       const details = await action.locator('.eventReceipt').innerText()
       assert.match(details, /−2₡ from Run 1₡ \+ Overclock 1₡/)
       assert.match(details, /#1.*#2/s)
-      const source = action.locator('.paidFrom button')
+      const source = action.getByRole('button', { name: 'Inspect Overclock', exact: true })
       if (width === 1440) {
         await source.hover()
         await log.locator('.eventPreview img[alt="Overclock"]').waitFor()
@@ -224,6 +224,9 @@ async function stealth(width) {
     assert.equal(cezve.counters.credit, 2)
     assert.equal(g.run.credits, 1)
     assert.equal(g.runner.credits, 30)
+    // On phones Jack out can replace Pay under the finger. Movement
+    // ignores double taps, so start a fresh gesture for the next action.
+    if (width < 600) await runner.p.waitForTimeout(600)
     await runner.pick(a => a.kind === 'jack-out')
     assert.equal(g.run, undefined)
   } finally { await t.close() }
