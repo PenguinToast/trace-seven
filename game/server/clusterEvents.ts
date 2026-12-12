@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import pg from 'pg'
+import type pg from 'pg'
+import { connectPrimary } from './primary.ts'
 import type { ChatEvent } from '../protocol.ts'
 import type { Match } from './model.ts'
 import type { RoomUpdates } from './rooms.ts'
@@ -17,17 +18,13 @@ type Change = RoomUpdates & {
 }
 
 export async function clusterEvents(game: pg.Client, onChange: (change: Change) => void,
-  connectionString = process.env.DATABASE_URL) {
+  connectionString = process.env.DATABASE_URL, lost = () => process.exit(1)) {
   const { rows: [runtime] } = await game.query('SELECT current_schema() AS schema, pg_backend_pid() AS pid')
   const channel = clusterChannel(runtime.schema, 'game')
   // Presence locks live on the listener's session. A pod that loses that
   // session restarts; otherwise it could keep sockets with invisible seats.
-  const listener = new pg.Client({ connectionString })
-  listener.on('error', () => {
-    console.error('PostgreSQL game event connection lost. Restart to restore presence and snapshots.')
-    process.exit(1)
-  })
-  await listener.connect()
+  const listener = await connectPrimary(connectionString)
+  listener.on('error', lost)
   const { rows: [self] } = await listener.query('SELECT pg_backend_pid() AS pid')
   listener.on('notification', message => {
     if (message.channel !== channel || message.processId === runtime.pid || message.processId === self.pid) return

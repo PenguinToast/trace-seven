@@ -1,6 +1,7 @@
 import type { IncomingMessage } from 'node:http'
 import { randomUUID } from 'node:crypto'
 import { DatabaseError } from 'pg'
+import { lostSession } from './server/primary.ts'
 import { annotateCommand, traceStep, traceSync } from './server/tracing.ts'
 import { WebSocket } from 'ws'
 import { servingRelease } from './server/releases.ts'
@@ -59,17 +60,22 @@ let stopRuntime: (() => Promise<void>) | undefined
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
 if (process.env.DB) throw Error('Set DATABASE_URL to the PostgreSQL database and unset DB.')
-const db = multiActive ? await openReplica() : await openStorage()
-db.on('error', () => {
-  console.error('PostgreSQL game connection lost. Restart to resume from committed decisions.')
+const connections = new Map<WebSocket, PlayerConnection>()
+// Session locks, presence and revocation subscriptions belong together.
+// Let Kubernetes start a clean process. A normal drain could acknowledge
+// queued work using a session that no longer owns its locks.
+function databaseLost(): never {
+  console.error('PostgreSQL session lost. Restarting from committed decisions.')
+  for (const ws of connections.keys()) ws.close(1012, 'Server restarting')
   process.exit(1)
-})
-const auth = await accounts(db, multiActive)
+}
+const db = multiActive ? await openReplica() : await openStorage()
+db.on('error', databaseLost)
+const auth = await accounts(db, multiActive, databaseLost)
 const reportMail = bugReportEmailEnabled ? startReportMail(sendBugReport) : undefined
 const telemetry = createTelemetry()
 const store = matchStore(db, telemetry.gameplay)
 const quota = limits(db)
-const connections = new Map<WebSocket, PlayerConnection>()
 const timers = new Set<string>()
 const missingTotals = new Set<string>()
 
@@ -509,6 +515,10 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
     traceSync('ws.reply', () => send(ws, response))
     outcome = 'ok'
   } catch (e) {
+    if (lostSession(e)) {
+      if (!connections.has(ws)) ws.close(1012, 'Server restarting')
+      databaseLost()
+    }
     const invalid = e instanceof Invalid || e instanceof InvalidInstall || e instanceof InvalidBreak || e instanceof InvalidDiscard || e instanceof InvalidPick
     outcome = invalid || (e instanceof SyntaxError && operation === 'invalid') ? 'rejected' : 'error'
     annotateCommand({ error_type: invalid ? 'validation' : e instanceof SyntaxError ? 'syntax' :
@@ -547,7 +557,7 @@ const cluster = await clusterEvents(db, change => {
         (c.following?.match === change.match || c.adminWatch?.match === change.match))))
       await publish(change.match, change)
   })
-})
+}, process.env.DATABASE_URL, databaseLost)
 // PostgreSQL releases the presence locks of a crashed pod, even though the
 // pod cannot send its departure notice. Refresh only rooms whose seats changed.
 const presenceCheck = setInterval(() => {
