@@ -204,8 +204,18 @@ export function Readout({ icon, label, localizedLabel, heading, help, open, pass
           hide()
         }, { signal })
         window.addEventListener('resize', hide, { signal })
+        // Tab can scroll a dialog row before or after focus. Bring it
+        // into view first and ignore the queued scroll if it hasn't moved.
+        const focusedRow = anchor.matches(':focus-visible') && anchor.closest('dialog[open]')
+        if (focusedRow) anchor.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+        const start = focusedRow && anchor.getBoundingClientRect()
         window.addEventListener('scroll', e => {
-          if (e.target instanceof Node && e.target.contains(anchor)) hide()
+          if (!(e.target instanceof Node && e.target.contains(anchor))) return
+          if (start) {
+            const { x, y } = anchor.getBoundingClientRect()
+            if (x === start.x && y === start.y) return
+          }
+          hide()
         }, { capture: true, signal })
       }}
       onToggle={e => {

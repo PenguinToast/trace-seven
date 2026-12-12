@@ -45,6 +45,12 @@ In Traditional Chinese at 354×604, the long manual payment label squeezed its c
 
 On both multiplayer seats, toggled one-click actions, grouping, stacking and manual payments. Checked the two spectator options where the compact menu appears and the tips option in the opening lesson. Tested the boxes and labels, keyboard and mixed input, scrolling, closing and reopening, and rotation without display overrides. The Runner menu also fit in English and all 12 translations at 320×568 and 568×320. Physical devices, screen readers and the older saved-game timing checkbox remain untested.
 
+## Timing tooltips · December 11, 2026
+
+Both seats passed all 68 emulated layouts above. Opened each explanation by pointer or touch and by keyboard, including when focus scrolled a row into view. Checked Escape, outside dismissal, scrolling, rotation and the collapsed guide. Reading help left the settings unchanged. Changed the selectors, enabled **Stop at all windows** and read help with the selectors disabled. Checked that a fresh login inherited the saved settings for that side and that existing games and the opponent kept theirs.
+
+Both browsers checked all 12 translations on both sides at 320×568 and 568×320. The tooltips fit without scrolling or covering their labels. The [Runner puzzle walkthrough](tests/audit/puzzlePauses.mjs) passed on all 68 layouts. Checked Corp recording and match-only help for guests, lessons and puzzles in both browsers at 320×568, 568×320 and 1440×900. Physical devices and screen readers remain untested.
+
 ## Account timing and memory help · December 11, 2026
 
 Both seats passed all 68 responsive configurations above. Changed **Run begins** and **Stop at all windows** from a multiplayer table, opened a new game in a separate login and browser context and reset the defaults to Smart. Checked that the other seat’s choices stayed private, the original match kept its settings and the next match picked up the reset. At 320×568, 568×320 and 1440×900 in both browsers, a guest, a puzzle solver and a player in lesson free play saw match-only settings and their changes stayed in that game.
