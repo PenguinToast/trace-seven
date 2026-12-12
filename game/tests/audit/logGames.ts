@@ -181,6 +181,7 @@ function checkSubtype() {
   move(g, 'play', 'into_the_depths')
   move(g, /^R&D$/)
   move(g, /^Install a program during the run/)
+  move(g, 'select', 'flux_capacitor')
   move(g, 'select', 'palisade')
   move(g, /^Spend a virus/, 'pelangi')
   const before = g.frame()

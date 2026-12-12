@@ -172,6 +172,7 @@ function breakTithe(host: 'tithe' | 'palisade') {
   move(g, 'play', 'into_the_depths')
   move(g, /^R&D$/)
   move(g, /^Install a program during the run/)
+  move(g, 'select', 'flux_capacitor')
   move(g, 'select', host)
   move(g, /^Spend a virus/, 'pelangi')
   move(g, /^barrier$/)

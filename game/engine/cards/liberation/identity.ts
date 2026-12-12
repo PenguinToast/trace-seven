@@ -193,7 +193,7 @@ const arissanaRochaNahuStreetArtistTarget = ask({ card: 'arissana_rocha_nahu_str
     g.runner.hand.filter((t) => type(t, 'program') && g.canInstall(t)),
     false,
     p,
-    { installDiscount: 0, hint: msg('When the run ends, trash it unless it’s a trojan.') },
+    { installDiscount: 0, reviewTarget: true, hint: msg('When the run ends, trash it unless it’s a trojan.') },
   ),
   function* ({ g, p }, answer): Flow {
     const q = (answer)!

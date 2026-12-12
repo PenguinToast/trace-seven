@@ -63,14 +63,17 @@ export function migrateSolution(p: PublishedPuzzle, draft = false): PublishedPuz
   return valid ? updated : p
 }
 
-// Two original database seeds spent hosted credits automatically. Supply
-// their recorded payments only when reading those exact positions and
-// lines. New submissions still have to specify every decision.
+// Older seeds spent hosted credits or selected Arissana's sole free program
+// automatically. Substitute the current line only for an exact seed match.
 export async function catalogSolution(p: PublishedPuzzle) {
-  if (!p.solutionVersion && (p.id === 'service-entrance' || p.id === 'leapfrog') && !p.moves.some(m => m.kind === 'pay')) {
+  const automaticPayment = !p.solutionVersion && (p.id === 'service-entrance' || p.id === 'leapfrog') && !p.moves.some(m => m.kind === 'pay')
+  const automaticProgram = p.id === 'leapfrog' && (p.solutionVersion ?? 1) < 6
+  if (automaticPayment || automaticProgram) {
     const { findPuzzle } = await import('../puzzles/index.ts')
     const seed = findPuzzle(p.id)!
-    if (isDeepStrictEqual({ ...p, solutionVersion: seed.solutionVersion }, { ...seed, moves: seed.moves.filter(m => m.kind !== 'pay') })) return seed
+    const moves = seed.moves.filter(m => !(automaticPayment && m.kind === 'pay') &&
+      !(automaticProgram && m.kind === 'install' && 'id' in m.card && m.card.id === 'flux_capacitor'))
+    if (isDeepStrictEqual({ ...p, solutionVersion: seed.solutionVersion }, { ...seed, moves })) return seed
   }
   return migrateSolution(p)
 }

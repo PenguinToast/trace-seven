@@ -1,37 +1,10 @@
 import { gameTips } from '../../gameTips.ts'
 import { alwaysReviewPrograms } from '../../engine/timing.ts'
-import { cards } from '../../catalog.ts'
-import type { Action, View } from '../../types.ts'
-import { pickIntent } from './installIntent.ts'
+import type { View } from '../../types.ts'
 import type { PickDraft } from '../cards/pickDraft.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Modal, richText } from '../shared.tsx'
 import type { BoardControls } from './useTableControls.ts'
-
-// Both the chooser and a single inline offer inspect the quoted action.
-// A card shown as the source, a reveal, or a trash target has no install here.
-export function ProgramPickActions({ board, action, close }: {
-  board: BoardControls
-  action: Action
-  close: () => void
-}) {
-  const { t, translate } = useLanguage()
-  if (!board.memoryControls || !action.programInstall &&
-    !(action.pickPurpose === 'install' && cards[action.id ?? '']?.type === 'program')) return null
-  const { v } = board
-  const { move, dialog } = pickIntent(v, action)
-  return <div className="programPickActions">
-    {v.pickHint && <div className="pickHint">{richText(v.pickHintMessage ? translate(v.pickHintMessage) : v.pickHint)}</div>}
-    <button className="primary" disabled={board.disabled} aria-haspopup={dialog ? 'dialog' : undefined}
-      onClick={() => { close(); board.pressed(action.key) }}>
-      {richText(move ? translate(move) : t('Install'))}
-    </button>
-    {board.canReviewPrograms(action) && <button data-review-program={action.card ?? action.key} aria-haspopup="dialog"
-      disabled={board.disabled} onClick={() => { close(); board.reviewPrograms(action) }}>
-      {t('Install & trash programs…')}
-    </button>}
-  </div>
-}
 
 export function MemoryDialog({ board }: { board: BoardControls }) {
   const { t } = useLanguage()

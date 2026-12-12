@@ -1,7 +1,7 @@
 [
   {
     "id": "cover-charge",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Cover Charge",
     "side": "runner",
     "difficulty": 1,
@@ -59,7 +59,7 @@
   },
   {
     "id": "change-of-address",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Change of Address",
     "side": "runner",
     "difficulty": 1,
@@ -131,7 +131,7 @@
   },
   {
     "id": "pocket-change",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Pocket Change",
     "side": "corp",
     "difficulty": 1,
@@ -189,7 +189,7 @@
   },
   {
     "id": "fresh-coat",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Fresh Coat",
     "side": "runner",
     "difficulty": 1,
@@ -248,7 +248,7 @@
   },
   {
     "id": "express-delivery",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Express Delivery",
     "side": "runner",
     "difficulty": 1,
@@ -298,7 +298,7 @@
   },
   {
     "id": "paid-overtime",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Paid Overtime",
     "side": "corp",
     "difficulty": 1,
@@ -363,7 +363,7 @@
   },
   {
     "id": "late-edition",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Late Edition",
     "side": "corp",
     "difficulty": 1,
@@ -424,7 +424,7 @@
   },
   {
     "id": "side-channel",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Side Channel",
     "side": "runner",
     "difficulty": 1,
@@ -500,7 +500,7 @@
   },
   {
     "id": "paid-in-full",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Paid in Full",
     "side": "corp",
     "difficulty": 1,
@@ -568,7 +568,7 @@
   },
   {
     "id": "third-from-the-top",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Third from the Top",
     "side": "runner",
     "difficulty": 2,
@@ -637,7 +637,7 @@
   },
   {
     "id": "seed-money",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Seed Money",
     "side": "runner",
     "difficulty": 2,
@@ -733,7 +733,7 @@
   },
   {
     "id": "impulse-control",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Impulse Control",
     "side": "corp",
     "difficulty": 2,
@@ -804,7 +804,7 @@
   },
   {
     "id": "replacement-cost",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Replacement Cost",
     "side": "corp",
     "difficulty": 2,
@@ -888,7 +888,7 @@
   },
   {
     "id": "silent-running",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Silent Running",
     "side": "runner",
     "difficulty": 2,
@@ -946,7 +946,7 @@
   },
   {
     "id": "cold-call",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Cold Call",
     "side": "runner",
     "difficulty": 2,
@@ -1025,7 +1025,7 @@
   },
   {
     "id": "inside-job",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Inside Job",
     "side": "runner",
     "difficulty": 2,
@@ -1098,7 +1098,7 @@
   },
   {
     "id": "liquid-assets",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Liquid Assets",
     "side": "corp",
     "difficulty": 2,
@@ -1164,7 +1164,7 @@
   },
   {
     "id": "coverage-map",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Coverage Map",
     "side": "corp",
     "difficulty": 2,
@@ -1245,7 +1245,7 @@
   },
   {
     "id": "foregone-conclusion",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Foregone Conclusion",
     "side": "corp",
     "difficulty": 2,
@@ -1313,7 +1313,7 @@
   },
   {
     "id": "third-strike",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Third Strike",
     "side": "corp",
     "difficulty": 2,
@@ -1377,7 +1377,7 @@
   },
   {
     "id": "stress-fracture",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Stress Fracture",
     "side": "runner",
     "difficulty": 2,
@@ -1438,7 +1438,7 @@
   },
   {
     "id": "pressure-test",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Pressure Test",
     "side": "runner",
     "difficulty": 3,
@@ -1537,7 +1537,7 @@
   },
   {
     "id": "chain-of-title",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Chain of Title",
     "side": "corp",
     "difficulty": 3,
@@ -1604,7 +1604,7 @@
   },
   {
     "id": "low-tide",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Low Tide",
     "side": "corp",
     "difficulty": 3,
@@ -1694,7 +1694,7 @@
   },
   {
     "id": "last-word",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Last Word",
     "side": "runner",
     "difficulty": 3,
@@ -1769,7 +1769,7 @@
   },
   {
     "id": "return-to-sender",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Return to Sender",
     "side": "runner",
     "difficulty": 3,
@@ -1862,7 +1862,7 @@
   },
   {
     "id": "six-of-a-kind",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Six of a Kind",
     "side": "runner",
     "difficulty": 3,
@@ -1946,7 +1946,7 @@
   },
   {
     "id": "mixed-media",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Mixed Media",
     "side": "corp",
     "difficulty": 3,
@@ -2011,7 +2011,7 @@
   },
   {
     "id": "forfeit-clause",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Forfeit Clause",
     "side": "corp",
     "difficulty": 3,
@@ -2095,7 +2095,7 @@
   },
   {
     "id": "bad-press",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Bad Press",
     "side": "corp",
     "difficulty": 3,
@@ -2186,7 +2186,7 @@
   },
   {
     "id": "dead-drop",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Dead Drop",
     "side": "corp",
     "difficulty": 3,
@@ -2269,7 +2269,7 @@
   },
   {
     "id": "margin-call",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Margin Call",
     "side": "corp",
     "difficulty": 3,
@@ -2333,7 +2333,7 @@
   },
   {
     "id": "wet-paint",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Wet Paint",
     "side": "runner",
     "difficulty": 4,
@@ -2453,7 +2453,7 @@
   },
   {
     "id": "service-entrance",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Service Entrance",
     "side": "runner",
     "difficulty": 4,
@@ -2568,7 +2568,7 @@
   },
   {
     "id": "scar-tissue",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Scar Tissue",
     "side": "runner",
     "difficulty": 4,
@@ -2681,7 +2681,7 @@
   },
   {
     "id": "leapfrog",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Leapfrog",
     "side": "runner",
     "difficulty": 4,
@@ -2768,6 +2768,7 @@
       {"kind": "play", "actor": "runner", "card": {"id": "into_the_depths"}, "credits": 1},
       {"kind": "run", "actor": "runner", "server": "rd"},
       {"kind": "ability", "actor": "runner", "source": {"id": "arissana_rocha_nahu_street_artist"}},
+      {"kind": "install", "actor": "runner", "card": {"id": "flux_capacitor"}, "credits": 0},
       {"kind": "select", "actor": "runner", "source": {"id": "flux_capacitor"}, "targets": [{"id": "palisade"}], "purpose": "hostOnIce"},
       {"kind": "ability", "actor": "runner", "source": {"id": "pelangi"}},
       {"kind": "subtypes", "actor": "runner", "source": {"id": "pelangi"}, "types": ["barrier"]},
@@ -2794,7 +2795,7 @@
   },
   {
     "id": "closing-bell",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Closing Bell",
     "side": "corp",
     "difficulty": 4,
@@ -2913,7 +2914,7 @@
   },
   {
     "id": "geometric-series",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Geometric Series",
     "side": "corp",
     "difficulty": 4,
@@ -3035,7 +3036,7 @@
   },
   {
     "id": "some-assembly-required",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Some Assembly Required",
     "side": "runner",
     "difficulty": 4,
@@ -3134,7 +3135,7 @@
   },
   {
     "id": "the-fourth-key",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "The Fourth Key",
     "side": "runner",
     "difficulty": 4,
@@ -3259,7 +3260,7 @@
   },
   {
     "id": "perfect-pitch",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Perfect Pitch",
     "side": "corp",
     "difficulty": 4,
@@ -3343,7 +3344,7 @@
   },
   {
     "id": "grand-opening",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Grand Opening",
     "side": "corp",
     "difficulty": 4,
@@ -3466,7 +3467,7 @@
   },
   {
     "id": "controlled-burn",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Controlled Burn",
     "side": "runner",
     "difficulty": 4,
@@ -3564,7 +3565,7 @@
   },
   {
     "id": "open-pit",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Open Pit",
     "side": "corp",
     "difficulty": 4,

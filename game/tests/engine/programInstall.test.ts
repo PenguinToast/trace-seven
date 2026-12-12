@@ -4,7 +4,7 @@ import { InvalidInstall, type Match } from '../../engine.ts'
 import { packBoard } from '../../engine/playback.ts'
 import { playedMove } from '../../engine/playbackMove.ts'
 import { programInstallTotals } from '../../programInstall.ts'
-import { add, fixture, install, start } from '../rulings/corpRulingsHelpers.ts'
+import { add, fixture, identity, install, start, step } from '../rulings/corpRulingsHelpers.ts'
 import { reopen } from './restore.ts'
 
 function choice(g: Match, uid?: string) {
@@ -99,6 +99,40 @@ test('A private next-install stop survives non-program actions and a reload, inc
   g.apply('runner', choice(g, first.uid).key, { trashInstalled: [first.uid] })
   assert(g.rig.some(q => q.uid === incoming.uid))
   assert(g.runner.discard.some(q => q.uid === first.uid))
+})
+
+test('Arissana shows even one free program before committing to its run-end trash', () => {
+  for (const id of ['marjanah', 'leech']) {
+    const g = fixture()
+    g.active = 'runner'
+    const ari = identity(g, 'arissana_rocha_nahu_street_artist')
+    const old = install(g, 'cleaver')
+    if (id === 'leech') install(g, 'dzmz_optimizer')
+    start(g)
+    for (const p of g.runner.hand.slice()) g.move(p, 'deck')
+    const incoming = add(g, id)
+    step(g, 'credit')
+    g.apply('runner', g.project('runner').actions.find(a => a.kind === 'run' && a.server === 'rd')!.key)
+    step(g, 'ability', ari)
+    const pick = choice(g, incoming.uid)
+    assert.equal(pick.installCost, 0)
+    assert.equal(pick.programInstall, 'optional')
+    assert.equal(incoming.zone, 'hand')
+
+    const direct = reopen(g)
+    direct.apply('runner', pick.key)
+    assert(!direct.project('runner').programInstall)
+    assert(direct.rig.some(q => q.uid === incoming.uid))
+    assert(direct.rig.some(q => q.uid === old.uid))
+
+    g.apply('runner', pick.key, { reviewPrograms: true })
+    assert.equal(old.zone, 'installed')
+    g.apply('runner', choice(g, old.uid).key, { trashInstalled: [old.uid] })
+    assert.equal(old.zone, 'discard')
+    assert.equal(incoming.zone, 'installed')
+    step(g, 'jack-out')
+    assert.equal(incoming.zone, 'discard')
+  }
 })
 
 test('Always privately reviews successive eligible installs, including automatic installs, until the Runner switches back to Smart', () => {

@@ -1,7 +1,7 @@
 [
   {
     "id": "incubation",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Incubation",
     "side": "runner",
     "difficulty": 1,
@@ -71,7 +71,7 @@
   },
   {
     "id": "demolition-contract",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Demolition Contract",
     "side": "runner",
     "difficulty": 3,
@@ -189,7 +189,7 @@
   },
   {
     "id": "after-hours",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "After Hours",
     "side": "corp",
     "difficulty": 2,
@@ -262,7 +262,7 @@
   },
   {
     "id": "eviction-notice",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Eviction Notice",
     "side": "corp",
     "difficulty": 3,
@@ -351,7 +351,7 @@
   },
   {
     "id": "musical-chairs",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Musical Chairs",
     "side": "runner",
     "difficulty": 4,
@@ -463,7 +463,7 @@
   },
   {
     "id": "double-exposure",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Double Exposure",
     "side": "corp",
     "difficulty": 1,
@@ -548,7 +548,7 @@
   },
   {
     "id": "critical-mass",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Critical Mass",
     "side": "corp",
     "difficulty": 4,
@@ -639,7 +639,7 @@
   },
   {
     "id": "second-attempt",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Second Attempt",
     "side": "runner",
     "difficulty": 2,
@@ -711,7 +711,7 @@
   },
   {
     "id": "match-point",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Match Point",
     "side": "corp",
     "difficulty": 2,
@@ -834,7 +834,7 @@
   },
   {
     "id": "branch-office",
-    "solutionVersion": 5,
+    "solutionVersion": 6,
     "title": "Branch Office",
     "side": "runner",
     "difficulty": 3,

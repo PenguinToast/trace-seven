@@ -886,7 +886,8 @@ export class Match implements Game {
     // target of an order the player already submitted needs no extra stop.
     const reviewTarget = options.length === 1 && !details?.progress?.picked.length && (
       purpose === 'replace' || purpose === 'forfeit' || purpose === 'trash' || purpose === 'discard' ||
-      (!!options[0].installCost && !details?.installQuoted)
+      (!!options[0].installCost && !details?.installQuoted) ||
+      (this.timingVersion >= 6 && !!details?.reviewTarget)
     )
     return {
       side, phase: 'choice', ...promptFields(question), focus, options, reviewTarget,
