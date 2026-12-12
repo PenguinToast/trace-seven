@@ -11039,7 +11039,7 @@
   "Free {0} more MU": "あと{0} MU空ける",
   "Need {0}₡ more": "あと{0}₡必要",
   "Double right-click to inspect": "右ダブルクリックで詳細を表示",
-  "Use Inspect, the install picker or the memory meter.": "「詳細」、インストールするカードの選択画面、またはメモリー表示から選べます。",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "「詳細」を使うか、新しいプログラムを古いプログラムの中央にドラッグして確定します。",
   "Program installs and card actions": "プログラムのインストールとカードのアクション",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "ランナーは、メモリーに余裕があっても、プログラムの詳細かメモリー表示から、インストール時にトラッシュするプログラムを選べます。",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "卓でプレイできるカードを右クリックすると、取れるアクションが表示されます。右ダブルクリックでカードの詳細を確認できます。",
@@ -11047,5 +11047,9 @@
   "Dismiss": "閉じる",
   "Invalid install plan": "インストール時の選択が無効です",
   "At install · {0}/{1} MU": "インストール時 · {0}/{1} MU",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "新しいプログラムの詳細を開いて「インストール時にプログラムをトラッシュ…」を選ぶか、インストールするカードの選択画面で「トラッシュするプログラムを選ぶ」にチェックを入れます。自動的にプログラムをインストールする効果を使う場合は、先にメモリー表示をタップすると、次のプログラムのインストール時に一度だけ確認できます。"
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "新しいプログラムの詳細を開いて「インストール時にプログラムをトラッシュ…」を選ぶか、インストールするカードの選択画面で「トラッシュするプログラムを選ぶ」にチェックを入れます。自動的にプログラムをインストールする効果を使う場合は、先にメモリー表示をタップすると、次のプログラムのインストール時に一度だけ確認できます。",
+  "Drag to replace a program": "ドラッグでプログラムを入れ替え",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "グリップのプログラムをインストール済みのプログラムの中央にドラッグすると、後者がトラッシュ対象に選ばれます。確定前に選び直せます。",
+  "Drag onto a program to review replacing it": "プログラムにドラッグして入れ替えを確認",
+  "Replace {0}…": "{0}を入れ替え…"
 }

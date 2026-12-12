@@ -11005,7 +11005,7 @@
   "Free {0} more MU": "Allibera {0} UM més",
   "Need {0}₡ more": "Falten {0}₡",
   "Double right-click to inspect": "Fes doble clic dret per examinar",
-  "Use Inspect, the install picker or the memory meter.": "Fes servir Examina, el selector d’instal·lació o l’indicador de memòria.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "Fes servir Examina o arrossega el programa nou al centre de l’antic i confirma.",
   "Program installs and card actions": "Instal·lació de programes i accions de cartes",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "Com a Runner, examina un programa o fes servir l’indicador de memòria per triar quins programes vols destruir en instal·lar-lo, encara que et sobri memòria.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "A la taula, fes clic dret en una carta que puguis jugar per veure’n les accions. Fes doble clic dret per examinar-la.",
@@ -11013,5 +11013,9 @@
   "Dismiss": "Tanca",
   "Invalid install plan": "Opcions d’instal·lació no vàlides",
   "At install · {0}/{1} MU": "En instal·lar · {0}/{1} UM",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Examina el programa nou i tria «Instal·la i destrueix programes…» o marca «Tria els programes que vols destruir» al selector d’instal·lació. Si un efecte instal·la un programa automàticament, toca abans l’indicador de memòria per revisar només la propera instal·lació d’un programa."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Examina el programa nou i tria «Instal·la i destrueix programes…» o marca «Tria els programes que vols destruir» al selector d’instal·lació. Si un efecte instal·la un programa automàticament, toca abans l’indicador de memòria per revisar només la propera instal·lació d’un programa.",
+  "Drag to replace a program": "Arrossega per substituir un programa",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Arrossega un programa de l’empunyadura al centre d’un programa instal·lat per marcar aquest últim per a la destrucció. Pots canviar la selecció abans de confirmar.",
+  "Drag onto a program to review replacing it": "Arrossega sobre un programa per revisar-ne la substitució",
+  "Replace {0}…": "Substitueix {0}…"
 }

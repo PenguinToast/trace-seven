@@ -11024,7 +11024,7 @@
   "Free {0} more MU": "Zwolnij jeszcze {0} JP",
   "Need {0}₡ more": "Brakuje {0}₡",
   "Double right-click to inspect": "Kliknij dwukrotnie prawym przyciskiem, aby obejrzeć",
-  "Use Inspect, the install picker or the memory meter.": "Użyj opcji „Obejrzyj”, okna wyboru karty do instalacji lub wskaźnika pamięci.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "Wybierz „Obejrzyj” lub przeciągnij nowy program na środek starego i potwierdź.",
   "Program installs and card actions": "Instalowanie programów i akcje kart",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "Grając Runnerem, obejrzyj program lub użyj wskaźnika pamięci, aby wybrać programy do skasowania przy instalacji, nawet jeśli masz wolną pamięć.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "Przy stole kliknij grywalną kartę prawym przyciskiem, aby zobaczyć jej akcje. Kliknij dwukrotnie prawym przyciskiem, aby ją obejrzeć.",
@@ -11032,5 +11032,9 @@
   "Dismiss": "Zamknij",
   "Invalid install plan": "Nieprawidłowy wybór przy instalacji",
   "At install · {0}/{1} MU": "Przy instalacji · {0}/{1} JP",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Obejrzyj nowy program i wybierz „Zainstaluj i skasuj programy…” lub zaznacz „Wybierz programy do skasowania” w oknie wyboru karty do instalacji. Jeśli efekt automatycznie instaluje program, wcześniej dotknij wskaźnika pamięci, by sprawdzić tylko następną instalację programu."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Obejrzyj nowy program i wybierz „Zainstaluj i skasuj programy…” lub zaznacz „Wybierz programy do skasowania” w oknie wyboru karty do instalacji. Jeśli efekt automatycznie instaluje program, wcześniej dotknij wskaźnika pamięci, by sprawdzić tylko następną instalację programu.",
+  "Drag to replace a program": "Przeciągnij, aby zastąpić program",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Przeciągnij program z garści na środek zainstalowanego programu, aby oznaczyć ten drugi do skasowania. Przed potwierdzeniem możesz zmienić wybór.",
+  "Drag onto a program to review replacing it": "Przeciągnij na program, aby sprawdzić jego wymianę",
+  "Replace {0}…": "Zastąp {0}…"
 }

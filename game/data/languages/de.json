@@ -11000,7 +11000,7 @@
   "Free {0} more MU": "Noch {0} SE freigeben",
   "Need {0}₡ more": "Es fehlen {0}₡",
   "Double right-click to inspect": "Doppelter Rechtsklick zum Ansehen",
-  "Use Inspect, the install picker or the memory meter.": "Nutze „Ansehen“, die Kartenauswahl beim Installieren oder die Speicheranzeige.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "Wähle „Ansehen“ oder ziehe das neue Programm auf die Mitte des alten und bestätige.",
   "Program installs and card actions": "Programminstallation und Kartenaktionen",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "Als Runner kannst du über die Kartendetails oder die Speicheranzeige auswählen, welche Programme du bei der Installation zerstörst, auch wenn genug Speicher frei ist.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "Am Spieltisch zeigt ein Rechtsklick auf eine spielbare Karte ihre Aktionen. Ein doppelter Rechtsklick öffnet die Kartendetails.",
@@ -11008,5 +11008,9 @@
   "Dismiss": "Schließen",
   "Invalid install plan": "Ungültige Installationsauswahl",
   "At install · {0}/{1} MU": "Bei Installation · {0}/{1} SE",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Öffne die Details des neuen Programms und wähle „Installieren und Programme zerstören…“ oder aktiviere „Programme zum Zerstören wählen“ bei der Kartenauswahl. Wenn ein Effekt ein Programm automatisch installiert, tippe vorher auf die Speicheranzeige, um nur die nächste Programminstallation zu prüfen."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Öffne die Details des neuen Programms und wähle „Installieren und Programme zerstören…“ oder aktiviere „Programme zum Zerstören wählen“ bei der Kartenauswahl. Wenn ein Effekt ein Programm automatisch installiert, tippe vorher auf die Speicheranzeige, um nur die nächste Programminstallation zu prüfen.",
+  "Drag to replace a program": "Programme durch Ziehen ersetzen",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Ziehe ein Programm aus deinem Griff auf die Mitte eines installierten Programms, um dieses zum Zerstören zu markieren. Vor dem Bestätigen kannst du die Auswahl ändern.",
+  "Drag onto a program to review replacing it": "Auf ein Programm ziehen, um das Ersetzen zu prüfen",
+  "Replace {0}…": "{0} ersetzen…"
 }

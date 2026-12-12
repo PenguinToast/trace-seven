@@ -64,13 +64,13 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     }
   }
   const lookup = (key: string) => game.playbackMode(side, key)
-  function play(move: PuzzleMove, append = false) {
+  function play(move: PuzzleMove, append = false, reviewPrograms?: string) {
     const label = 'Step ' + (validCount + 1)
     if (game.winner) throw Error(label + ' · The game is already over.')
     check(!append || line.length < 300, 'A solution can have up to 300 decisions.')
     const { action, plan } = puzzleChoice(seat(), replayPuzzleMove(game, move), label, lookup)
     if (append && game.resumeTiming()) move = { ...move, resumeTiming: currentSolutionVersion }
-    game.apply(side, action.key, plan)
+    game.apply(side, action.key, reviewPrograms ? { reviewPrograms } : plan)
     validCount++
     if (append) line.push(move)
     reply()
@@ -119,10 +119,12 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       return
     }
     if (plan.reviewPrograms) {
-      check(first.programInstall, 'Invalid install plan')
+      const target = typeof plan.reviewPrograms === 'string' ? plan.reviewPrograms : undefined
+      check(first.programInstall && (!target || first.programTargets?.includes(target)), 'Invalid install plan')
       const choice = puzzleOptions(initial, lookup).find(o => o.action.key === key)!
       if (!initial.reviewPrograms) play(puzzlePause(initial, 'review-programs')!, true)
-      return play(choice.move, true)
+      // Only the confirmed selection belongs in a portable solution.
+      return play(choice.move, true, target)
     }
     if (side === 'runner' && plan.trashInstalled) {
       check(initial.programInstall, 'Invalid install plan')

@@ -19,7 +19,8 @@ export function pickDraft(view: View, choices: ReturnType<typeof cardChoices>, d
   const byKey = new Map(choices.items.flatMap(item => item.copies.map(a => [a.key, item] as const)))
   const optional = choices.alternatives.some(a => a.mode === 'decline')
   const original = choices.items.map(item => item.a.key)
-  const keys = draft ?? (ordering || !quote && !optional && limit === original.length ? original : [])
+  const target = quote?.target && choices.items.find(item => item.face.uid === quote.target)
+  const keys = draft ?? (target ? [target.a.key] : ordering || !quote && !optional && limit === original.length ? original : [])
   const selected = keys.map(key => byKey.get(key)!)
   const full = keys.length === limit
   const programs = quote && programInstallTotals(quote, selected.map(item => item.face.uid))

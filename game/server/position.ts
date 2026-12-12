@@ -211,7 +211,9 @@ function position(game: Game, boards: Boards, links: PositionLinks, match?: Matc
     stackInfo: shape({ changes: count }, { revealed: string }),
     manualFunding: both(bool), manualWindows: both(bool), holds: both(bool), policies: both(policies),
     responsePass,
-    installs: shape({ lastRemote: count, pending: orderedSet(site) }, { plan, reviewPrograms: yes }),
+    installs: shape({ lastRemote: count, pending: orderedSet(site) }, {
+      plan, reviewPrograms: yes, programTarget: shape({ incoming: string, target: string }),
+    }),
     delayed: list(piece), reversible: bool, goal: count, active: side, turn: count, serial: count,
     corp: player(links, boards, 'corp'), runner: player(links, boards, 'runner'), rig: list(piece),
     resources, payments: payment(links), transcript: transcript(boards), firstEncounters: list(piece),

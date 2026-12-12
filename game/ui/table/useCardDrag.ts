@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent as Start } from 'react'
 import { flushSync } from 'react-dom'
+import { paneBounds } from '../paneBounds.ts'
 import type { BoardControls } from './useTableControls.ts'
 import { rememberBoard } from './focus.ts'
 import { rigDrag, rigKeys } from './rigDrag.ts'
@@ -39,7 +40,7 @@ function pan(el: HTMLElement, p: PointerEvent, horizontal: boolean, limit?: DOMR
   // A strip of ice can be smaller than the edge scroll zone. Once a host
   // is under the pointer, finish sliding it into view horizontally, but
   // never scroll a different copy under a finger waiting to release.
-  const host = hit?.closest('[data-ice-host], [data-rig-host]')
+  const host = hit?.closest('[data-ice-host], [data-rig-host], [data-program-target]')
   if (host) {
     if (!horizontal) return false
     const b = host.getBoundingClientRect()
@@ -117,6 +118,7 @@ export function useCardDrag(controls: BoardControls) {
     const events = new AbortController()
     const options = { signal: events.signal, capture: true }
     let image: HTMLElement | undefined, over: HTMLElement | undefined
+    let label: HTMLElement | undefined
     let restore: (() => void) | undefined
     let point = start, frame = 0, sorting = false
     function aim(p: PointerEvent) {
@@ -124,6 +126,38 @@ export function useCardDrag(controls: BoardControls) {
       const hit = playable && !sorting && document.elementFromPoint(p.clientX, p.clientY)?.closest<HTMLElement>('[data-drop]')
       const target = hit && mat.contains(hit) ? hit : undefined
       image?.toggleAttribute('data-valid', !!target || !!sorting)
+      // Keep the action and exact copy visible above the finger, including
+      // when the only exposed part of a stacked program is a narrow strip.
+      if (target !== over) {
+        const caption = target?.dataset.dropLabel ??
+          (target?.matches('.rig:has([data-program-target]) .playDrop') ? target.textContent : undefined)
+        if (caption) {
+          if (!label) {
+            label = document.createElement('span')
+            label.className = 'programDropLabel runner'
+            label.setAttribute('aria-hidden', 'true')
+            document.body.append(label)
+          }
+          label.textContent = caption
+          label.toggleAttribute('data-replace', !!target?.dataset.programTarget)
+        } else {
+          label?.remove()
+          label = undefined
+        }
+      }
+      if (label) {
+        const bounds = paneBounds(new DOMRect(p.clientX, p.clientY))
+        label.style.maxWidth = Math.min(300, bounds.right - bounds.left) + 'px'
+        const { offsetWidth: w, offsetHeight: h } = label
+        const x = Math.max(bounds.left, Math.min(p.clientX - w / 2, bounds.right - w))
+        const gap = touch ? 38 : 20
+        const above = p.clientY - gap - h
+        const card = target?.closest('.cardWrap')?.getBoundingClientRect()
+        const clear = card && Math.min(above, card.top - 6 - h)
+        const y = clear !== undefined && clear >= bounds.top ? clear
+          : above >= bounds.top ? above : Math.min(p.clientY + gap, bounds.bottom - h)
+        label.style.transform = `translate(${x}px, ${y}px)`
+      }
       if (target === over) return
       over?.classList.remove('dragOver')
       over = target
@@ -135,8 +169,9 @@ export function useCardDrag(controls: BoardControls) {
     function track() {
       const row = siteRow.current
       const rig = mat.querySelector<HTMLElement>('.rig')
-      const zone = row?.querySelector('[data-drop]') && (!reorder || point.clientY < rig!.getBoundingClientRect().top) ? row : rig
-      const across = zone?.querySelector('.sites [data-drop], [data-rig-host]') && pan(zone, point, true)
+      const rigAim = rig && (reorder || rig.querySelector('[data-program-target]')) && point.clientY >= rig.getBoundingClientRect().top
+      const zone = row?.querySelector('[data-drop]') && !rigAim ? row : rig
+      const across = zone?.querySelector('.sites [data-drop], [data-rig-host], [data-program-target]') && pan(zone, point, true)
       const vertical = pan(mat, point, false, zone?.getBoundingClientRect()) || (zone && pan(zone, point, false))
       aim(point)
       frame = across || vertical ? requestAnimationFrame(track) : 0
@@ -147,6 +182,7 @@ export function useCardDrag(controls: BoardControls) {
       if (!image) return
       cancelAnimationFrame(frame)
       image.remove()
+      label?.remove()
       reorder?.clear()
       delete origin!.dataset.dragging
       over?.classList.remove('dragOver')
@@ -211,6 +247,7 @@ export function useCardDrag(controls: BoardControls) {
       }
       const iceHost = over?.dataset.iceHost
       const rigHost = over?.dataset.rigHost
+      const program = over?.dataset.programTarget
       const box = image.getBoundingClientRect()
       finish()
       if (iceHost) {
@@ -219,6 +256,10 @@ export function useCardDrag(controls: BoardControls) {
       }
       if (rigHost) {
         if (a.rigHosts?.some(h => h.uid === rigHost)) controls.pressed(a.key, false, { rigHost }, box)
+        return
+      }
+      if (program) {
+        if (a.programTargets?.includes(program)) controls.pressed(a.key, false, { reviewPrograms: program }, box)
         return
       }
       if (a.server || a.replaces?.length) select(face)

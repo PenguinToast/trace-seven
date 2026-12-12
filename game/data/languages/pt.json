@@ -11022,7 +11022,7 @@
   "Free {0} more MU": "Libere mais {0} UM",
   "Need {0}₡ more": "Faltam {0}₡",
   "Double right-click to inspect": "Clique duas vezes com o botão direito para examinar",
-  "Use Inspect, the install picker or the memory meter.": "Use Examinar, a seleção da carta a instalar ou o indicador de memória.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "Use Examinar ou arraste o novo programa para o centro do antigo e confirme.",
   "Program installs and card actions": "Instalação de programas e ações das cartas",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "Como Runner, examine um programa ou use o indicador de memória para escolher quais programas excluir ao instalá-lo, mesmo que sobre memória.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "Na mesa, clique com o botão direito em uma carta jogável para ver suas ações. Clique duas vezes com o botão direito para examiná-la.",
@@ -11030,5 +11030,9 @@
   "Dismiss": "Fechar",
   "Invalid install plan": "Opções de instalação inválidas",
   "At install · {0}/{1} MU": "Ao instalar · {0}/{1} UM",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Examine o novo programa e escolha “Instalar e excluir programas…” ou marque “Escolher programas para excluir” ao selecionar a carta a instalar. Se um efeito instalar um programa automaticamente, toque antes no indicador de memória para revisar apenas a próxima instalação de programa."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Examine o novo programa e escolha “Instalar e excluir programas…” ou marque “Escolher programas para excluir” ao selecionar a carta a instalar. Se um efeito instalar um programa automaticamente, toque antes no indicador de memória para revisar apenas a próxima instalação de programa.",
+  "Drag to replace a program": "Arraste para substituir um programa",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Arraste um programa da sua mão para o centro de um programa instalado para marcar o instalado para exclusão. Você pode mudar a seleção antes de confirmar.",
+  "Drag onto a program to review replacing it": "Arraste sobre um programa para revisar a substituição",
+  "Replace {0}…": "Substituir {0}…"
 }

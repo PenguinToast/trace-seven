@@ -125,7 +125,7 @@ responsive('Program installs and card actions', async ({ server, open, press, ch
   await choose(submit)
   await rigHas('Buzzsaw')
   const fermenter = card(r, 'Fermenter')
-  if (!touch) await fermenter.dragTo(card(r, 'Unity'))
+  if (!touch) await fermenter.dragTo(card(r, 'Madani'))
   else await press(fermenter)
   await rigHas('Fermenter')
   assert.equal((await view(runner)).runner.memory, 3)
@@ -154,4 +154,78 @@ responsive('Program installs and card actions', async ({ server, open, press, ch
   assert.equal(await meter.getAttribute('data-armed'), null)
   assert.equal((await view(runner)).runner.memory, 3)
   assert.equal(await tip.count(), 0)
+})
+
+responsive('Drag to replace a program', async ({ server, open, press, choose, touch, mixedPrimary, t }) => {
+  const { id, corp, runner, move, view } = await choiceMatch(server, t, 'drag-program', {
+    corp: { hand: ['hedge_fund'] }, servers: [],
+    runner: { credits: 8, hand: ['unity', 'rezeki'] }, rig: ['cleaver', 'mayfly'],
+  })
+  await move(corp, (await view(corp)).actions.find(a => a.id === 'hedge_fund').key)
+  for (const key of ['credit', 'credit', 'end-turn']) await move(corp, key)
+  const r = await open('/match/' + id, runner)
+  await press(r.locator('[data-dismiss-tip]'))
+  const label = r.locator('.programDropLabel')
+  const cdp = (touch || mixedPrimary) && r.context().browser().browserType().name() === 'chromium'
+    ? await r.context().newCDPSession(r) : undefined
+  const finger = (type, x, y) => cdp.send('Input.dispatchTouchEvent', {
+    type, touchPoints: x === undefined ? [] : [{ x, y }],
+  })
+  const aim = (x, y) => cdp ? finger('touchMove', x, y) : r.mouse.move(x, y)
+  const release = () => cdp ? finger('touchEnd') : r.mouse.up()
+  async function lift(name) {
+    const source = card(r, name)
+    const offset = await position(source)
+    const box = await source.boundingBox()
+    const x = box.x + offset.x, y = box.y + offset.y
+    if (cdp) await finger('touchStart', x, y)
+    else {
+      await r.mouse.move(x, y)
+      await r.mouse.down()
+    }
+    await aim(x, y - 25)
+    await r.locator('.dragFace').waitFor()
+  }
+  async function over(name, edge = false) {
+    const target = card(r, name)
+    await target.scrollIntoViewIfNeeded()
+    const b = await target.boundingBox()
+    await aim(b.x + (edge ? 1 : b.width / 2), b.y + b.height / 2)
+    await reachable(label.filter({ hasText: edge ? 'Install' : 'Replace ' + name }))
+  }
+
+  await lift('Unity')
+  await over('Mayfly')
+  await r.keyboard.press('Escape')
+  await release()
+  assert.equal(await label.count(), 0)
+  const before = await view(runner)
+  assert.equal(before.runner.clicks, 4)
+  await lift('Unity')
+  await over('Cleaver')
+  await over('Mayfly')
+  await release()
+  const pick = name => r.locator('.pickCard').filter({ hasText: name })
+  const submit = r.locator('.pickSheet [data-commit-picks]')
+  await reachable(submit)
+  assert.match(await pick('Mayfly').innerText(), /Trash/i)
+  assert.match(await pick('Cleaver').innerText(), /Keep/i)
+  assert.deepEqual((await view(runner)).runner.discard, [])
+  await r.reload()
+  await reachable(submit)
+  assert.match(await submit.innerText(), /Trash 1/i)
+  await press(pick('Mayfly'))
+  assert.match(await submit.innerText(), /Keep all/i)
+  await press(pick('Mayfly'))
+  await choose(submit)
+  await r.locator('.rig .face[aria-label*="Unity"]').waitFor()
+  assert.deepEqual((await view(runner)).runner.discard.map(f => f.id), ['mayfly'])
+
+  // Moving off the replacement target before release restores an ordinary install.
+  await lift('Rezeki')
+  await over('Cleaver')
+  await over('Cleaver', true)
+  await release()
+  await r.locator('.rig .face[aria-label*="Rezeki"]').waitFor()
+  assert.deepEqual((await view(runner)).runner.discard.map(f => f.id), ['mayfly'])
 })

@@ -11005,7 +11005,7 @@
   "Free {0} more MU": "Libérez encore {0} UM",
   "Need {0}₡ more": "Il manque {0}₡",
   "Double right-click to inspect": "Double clic droit pour examiner",
-  "Use Inspect, the install picker or the memory meter.": "Utilisez « Examiner », le sélecteur d’installation ou la jauge de mémoire.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "Utilisez « Examiner » ou glissez le nouveau programme au centre de l’ancien, puis confirmez.",
   "Program installs and card actions": "Installation de programmes et actions des cartes",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "En tant que Runner, examinez un programme ou utilisez la jauge de mémoire pour choisir les programmes à effacer lors de l’installation, même s’il reste de la mémoire.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "À la table, faites un clic droit sur une carte jouable pour voir ses actions. Faites un double clic droit pour l’examiner.",
@@ -11013,5 +11013,9 @@
   "Dismiss": "Fermer",
   "Invalid install plan": "Choix d’installation non valides",
   "At install · {0}/{1} MU": "À l’installation · {0}/{1} UM",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Examinez le nouveau programme et choisissez « Installer et effacer des programmes… » ou cochez « Choisir les programmes à effacer » dans le sélecteur d’installation. Si un effet installe automatiquement un programme, touchez d’abord la jauge de mémoire pour vérifier uniquement la prochaine installation de programme."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Examinez le nouveau programme et choisissez « Installer et effacer des programmes… » ou cochez « Choisir les programmes à effacer » dans le sélecteur d’installation. Si un effet installe automatiquement un programme, touchez d’abord la jauge de mémoire pour vérifier uniquement la prochaine installation de programme.",
+  "Drag to replace a program": "Glisser pour remplacer un programme",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Glissez un programme de votre main au centre d’un programme installé pour sélectionner ce dernier en vue de l’effacer. Vous pouvez modifier vos choix avant de confirmer.",
+  "Drag onto a program to review replacing it": "Glissez sur un programme pour vérifier son remplacement",
+  "Replace {0}…": "Remplacer {0}…"
 }

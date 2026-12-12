@@ -127,7 +127,7 @@ const action = shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,
     required: opt(list(token)), cost: opt(integer), inwardFrom: opt(token),
   })),
-} satisfies Fields<Omit<Action, 'programInstall' | 'earlyAnswer' | 'keepTurnPass' | 'message' | 'terms'>>)
+} satisfies Fields<Omit<Action, 'programTargets' | 'programInstall' | 'earlyAnswer' | 'keepTurnPass' | 'message' | 'terms'>>)
 
 const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: caption, consequenceMessage: opt(object) }
 const damage = { type: damageType, amount: count, source: opt(card) }

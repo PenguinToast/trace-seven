@@ -64,7 +64,7 @@ import { earlyQuestion, observes, reactionAnswers, reactionView, suspendedOrder,
 import { install, installAndRez, planProgramInstall, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
-  planServerInstall, quoteInstall,
+  planServerInstall, quoteInstall, validateProgramReview,
 } from './installPlan.ts'
 import { enforceMemory } from './memory.ts'
 import { rez, rezFreeGroup, rezShortfallHint } from './rez.ts'
@@ -1740,7 +1740,7 @@ export class Match implements Game {
     return 'next/' + this.wireGeneration + '.' + this.clickQuote(side, o)
   }
   private checkClickPlan(d: Decision, option: Option, plan: MovePlan) {
-    if (plan.reviewPrograms && !option.programInstall) throw new InvalidInstall('Invalid install plan')
+    if (plan.reviewPrograms !== undefined) validateProgramReview(option, plan.reviewPrograms)
     if (plan.discards) validateDiscards(d, option, this[d.side].hand, plan.discards)
     if (plan.trashInstalled) planServerInstall(this, d, option, plan.trashInstalled)
   }
@@ -2890,10 +2890,12 @@ export class Match implements Game {
   }
   apply(side: Side, key: string, { reviewPrograms, trashInstalled, breakPlan, fundingPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
     if (key === 'review-programs' && side !== 'runner') throw new InvalidInstall('Invalid install plan')
-    if (reviewPrograms !== undefined && (reviewPrograms !== true || side !== 'runner' || control(key) ||
-        trashInstalled || breakPlan || fundingPlan || discards || pickKeys || orderKeys || passOnApproach || keepTurnPass ||
-        !this.current.options[this.wireIndex(side, key)].programInstall))
-      throw new InvalidInstall('Invalid install plan')
+    if (reviewPrograms !== undefined) {
+      if (side !== 'runner' || control(key) || trashInstalled || breakPlan || fundingPlan ||
+          discards || pickKeys || orderKeys || passOnApproach || keepTurnPass)
+        throw new InvalidInstall('Invalid install plan')
+      validateProgramReview(this.current.options[this.wireIndex(side, key)], reviewPrograms)
+    }
     if (keepTurnPass !== undefined && (keepTurnPass !== true || control(key) || passOnApproach || orderKeys ||
         pickKeys || discards || breakPlan || trashInstalled)) throw new InvalidPick('Invalid turn pass')
     if (passOnApproach !== undefined && (passOnApproach !== true || control(key) || orderKeys || pickKeys ||
@@ -2982,7 +2984,8 @@ export class Match implements Game {
         if (side === 'runner') planProgramInstall(d, option, trashInstalled)
         else this.installs.plan = planServerInstall(this, d, option, trashInstalled)
       }
-      if (reviewPrograms) this.installs.reviewPrograms = true
+      if (typeof reviewPrograms === 'string') this.installs.programTarget = { incoming: option.card!, target: reviewPrograms }
+      else if (reviewPrograms) this.installs.reviewPrograms = true
       const pending = this.prepared?.side === 'runner' ? undefined : this.pendingApproach
       const completingIntent = option.kind === 'continue' && this.priorityIntent?.state === 'queued' &&
         this.priorityIntent.window === d.window && this.priorityIntent.side !== side

@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Drag to replace a program · December 11, 2026
+
+Both [program install walkthroughs](tests/audit/programInstalls.mjs) passed all 68 configurations above. Checked canceling before release, changing targets, dropping on a card edge for an ordinary install, reloading the preselected review, changing the trash selection and confirming. The earlier tap, picker, memory and Inspect paths still passed. Chromium used touch drags on phones, tablets and both mixed-input profiles. WebKit used mouse drags and touch taps on the mobile layouts.
+
+At 320×568, 568×320 and 1280×600 in both engines, checked targeting an exposed copy in a stack of three, scrolling a crowded rig, and moving to an ice or rig host. The caption stayed above the target where space allowed. Chromium also passed the tip, guide and replacement flow in all 12 translations at 320×568 and 568×320.
+
+All 2,872 tests passed, including restoration during host choice. Verified all 54 puzzles and 70 local saved matches. The build, release history and language checks passed. Verified the served shell, bundles, manifest and all 12 language packs on port 4310. Physical devices, WebKit touch drags, screen readers and independent translation review remain untested.
+
 ## Program installation and card menus · December 11, 2026
 
 The [two-seat walkthrough](tests/audit/programInstalls.mjs) passed all 68 configurations above. It covers optional and required trashing, extra selections, keeping everything, returning to the board, ordinary tap and mouse drag, and Madani with and without a picker. The MU meter, stats row and board kept their dimensions through arming, canceling and rearming. Checked the first tip, guide search and reload, Corp advance and server selection, the ambush warning, keyboard navigation, Shift-click and double right-click. A separate pass at 320×568, 568×320 and 1440×900 in both engines and both mixed-input profiles checked the Inspect header, outside dismissal, inactive cards and closing the menu when the position changes.

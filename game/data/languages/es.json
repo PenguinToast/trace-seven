@@ -11017,7 +11017,7 @@
   "Free {0} more MU": "Libera {0} UM más",
   "Need {0}₡ more": "Faltan {0}₡",
   "Double right-click to inspect": "Doble clic derecho para examinar",
-  "Use Inspect, the install picker or the memory meter.": "Usa Examinar, el selector de instalación o el indicador de memoria.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "Usa Examinar o arrastra el programa nuevo al centro del anterior y confirma.",
   "Program installs and card actions": "Instalación de programas y acciones de cartas",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "Como Runner, examina un programa o usa el indicador de memoria para elegir qué programas destruir al instalarlo, aunque te sobre memoria.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "En la mesa, haz clic derecho en una carta que puedas jugar para ver sus acciones. Haz doble clic derecho para examinarla.",
@@ -11025,5 +11025,9 @@
   "Dismiss": "Cerrar",
   "Invalid install plan": "Opciones de instalación no válidas",
   "At install · {0}/{1} MU": "Al instalar · {0}/{1} UM",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Examina el nuevo programa y elige «Instalar y destruir programas…» o marca «Elegir qué programas destruir» en el selector de instalación. Si un efecto instala un programa automáticamente, toca antes el indicador de memoria para revisar solo la próxima instalación de programa."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Examina el nuevo programa y elige «Instalar y destruir programas…» o marca «Elegir qué programas destruir» en el selector de instalación. Si un efecto instala un programa automáticamente, toca antes el indicador de memoria para revisar solo la próxima instalación de programa.",
+  "Drag to replace a program": "Arrastra para sustituir un programa",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Arrastra un programa de tu empuñadura al centro de un programa instalado para marcar este último para su destrucción. Puedes cambiar la selección antes de confirmar.",
+  "Drag onto a program to review replacing it": "Arrastra sobre un programa para revisar su sustitución",
+  "Replace {0}…": "Sustituir {0}…"
 }

@@ -11057,7 +11057,7 @@
   "Free {0} more MU": "{0} MU 더 확보",
   "Need {0}₡ more": "{0}₡ 더 필요",
   "Double right-click to inspect": "두 번 오른쪽 클릭해 자세히 보기",
-  "Use Inspect, the install picker or the memory meter.": "자세히 보기, 설치할 카드 선택 화면 또는 메모리 표시를 이용하세요.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "자세히 보기를 이용하거나 새 프로그램을 기존 프로그램 중앙으로 드래그한 뒤 확정하세요.",
   "Program installs and card actions": "프로그램 설치와 카드 행동",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "러너는 메모리가 남아 있어도 프로그램의 자세히 보기나 메모리 표시를 통해 설치 시 폐기할 프로그램을 선택할 수 있습니다.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "테이블에서 사용할 수 있는 카드를 오른쪽 클릭하면 가능한 행동이 표시됩니다. 오른쪽 버튼을 두 번 클릭하면 카드를 자세히 볼 수 있습니다.",
@@ -11065,5 +11065,9 @@
   "Dismiss": "닫기",
   "Invalid install plan": "설치에 사용할 수 없는 선택입니다",
   "At install · {0}/{1} MU": "설치 시 · {0}/{1} MU",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "새 프로그램의 자세히 보기에서 ‘설치 시 프로그램 폐기…’를 선택하거나 설치할 카드 선택 화면에서 ‘폐기할 프로그램 선택’에 체크하세요. 프로그램을 자동으로 설치하는 효과를 사용하기 전에 메모리 표시를 누르면 다음 프로그램 설치만 확인할 수 있습니다."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "새 프로그램의 자세히 보기에서 ‘설치 시 프로그램 폐기…’를 선택하거나 설치할 카드 선택 화면에서 ‘폐기할 프로그램 선택’에 체크하세요. 프로그램을 자동으로 설치하는 효과를 사용하기 전에 메모리 표시를 누르면 다음 프로그램 설치만 확인할 수 있습니다.",
+  "Drag to replace a program": "드래그로 프로그램 교체",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "그립의 프로그램을 설치된 프로그램 중앙으로 드래그하면 설치된 쪽이 폐기 대상으로 선택됩니다. 확정하기 전에 선택을 바꿀 수 있습니다.",
+  "Drag onto a program to review replacing it": "프로그램 위로 드래그하여 교체 확인",
+  "Replace {0}…": "{0} 교체…"
 }

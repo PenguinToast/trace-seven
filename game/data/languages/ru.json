@@ -11048,7 +11048,7 @@
   "Free {0} more MU": "Освободите ещё {0} ЕП",
   "Need {0}₡ more": "Не хватает {0}₡",
   "Double right-click to inspect": "Дважды щёлкните правой кнопкой для осмотра",
-  "Use Inspect, the install picker or the memory meter.": "Используйте «Осмотреть», окно выбора карты для установки или индикатор памяти.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "Нажмите «Осмотреть» или перетащите новую программу в центр старой и подтвердите.",
   "Program installs and card actions": "Установка программ и действия карт",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "Играя за Бегущего, осмотрите программу или используйте индикатор памяти, чтобы выбрать программы для сноса при установке, даже если памяти хватает.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "За столом щёлкните правой кнопкой по доступной для игры карте, чтобы увидеть её действия. Дважды щёлкните правой кнопкой, чтобы её осмотреть.",
@@ -11056,5 +11056,9 @@
   "Dismiss": "Закрыть",
   "Invalid install plan": "Недопустимый выбор при установке",
   "At install · {0}/{1} MU": "При установке · {0}/{1} ЕП",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Осмотрите новую программу и выберите «Установить и снести программы…» или отметьте «Выбрать программы для сноса» в окне выбора карты для установки. Если эффект устанавливает программу автоматически, заранее нажмите на индикатор памяти для проверки только следующей установки программы."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Осмотрите новую программу и выберите «Установить и снести программы…» или отметьте «Выбрать программы для сноса» в окне выбора карты для установки. Если эффект устанавливает программу автоматически, заранее нажмите на индикатор памяти для проверки только следующей установки программы.",
+  "Drag to replace a program": "Замена программы перетаскиванием",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Перетащите программу с руки в центр установленной программы, чтобы отметить последнюю для сноса. До подтверждения выбор можно изменить.",
+  "Drag onto a program to review replacing it": "Перетащите на программу, чтобы проверить замену",
+  "Replace {0}…": "Заменить {0}…"
 }

@@ -252,6 +252,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
   const side = v.side
   const play = playDrop(v, actions, drag)
   const hostPlay = hostDrop(play, taught)
+  const programPlay = controls.memoryControls && play?.programTargets?.length ? play : undefined
   const copies = rigCopies(v.rig)
   const corp = <Servers controls={controls} intro={intro} play={play} />
   const { lockdown } = controls
@@ -272,6 +273,7 @@ export function Arena({ controls: live, intro, covered, stage }: Props) {
                   <div className="rigStack" key={stack[0].uid}>
                     {stack.map((item, index) => (
                       <BoardCard key={item.uid} face={item} controls={controls} owner="runner" rigDrop={hostPlay}
+                        programDrop={programPlay?.programTargets?.includes(item.uid) ? programPlay : undefined}
                         copyNumber={copies.get(item.uid)}
                         stack={stack.length > 1 ? index === stack.length - 1 ? 'front' : 'strip' : undefined} />
                     ))}

@@ -587,5 +587,12 @@
       "At the table, right-click a playable card to see its actions. Double right-click to inspect it.",
       "Revisit one-time gameplay tips in the Field guide."
     ]
+  },
+  {
+    "id": "drag-to-replace-program",
+    "title": "Drag to replace a program",
+    "changes": [
+      "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming."
+    ]
   }
 ]

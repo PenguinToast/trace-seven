@@ -11058,7 +11058,7 @@
   "Free {0} more MU": "再腾出{0}个内存单元",
   "Need {0}₡ more": "还需{0}₡",
   "Double right-click to inspect": "双击右键查看",
-  "Use Inspect, the install picker or the memory meter.": "可通过“查看”、安装选牌窗口或内存指示器进行选择。",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "使用“查看”或把新程序拖到旧程序的中央，再确认。",
   "Program installs and card actions": "程序安装与卡牌操作",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "扮演潜袭者时，即使内存充足，也可以查看新程序或使用内存指示器，选择安装时要销毁的程序。",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "在牌桌上右键点击可操作的卡牌即可看到可用操作。双击右键可查看卡牌。",
@@ -11066,5 +11066,9 @@
   "Dismiss": "关闭",
   "Invalid install plan": "安装选项无效",
   "At install · {0}/{1} MU": "安装时 · 内存 {0}/{1}",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "查看新程序并选择“安装并销毁程序…”，或在安装选牌窗口中勾选“选择要销毁的程序”。若效果会自动安装程序，先点击内存指示器即可仅在下次安装程序时进行确认。"
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "查看新程序并选择“安装并销毁程序…”，或在安装选牌窗口中勾选“选择要销毁的程序”。若效果会自动安装程序，先点击内存指示器即可仅在下次安装程序时进行确认。",
+  "Drag to replace a program": "拖动替换程序",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "把操控器中的程序拖到已安装程序的中央，即可将已安装的程序标记为待销毁。确认前可以更改选择。",
+  "Drag onto a program to review replacing it": "拖到程序上以确认替换",
+  "Replace {0}…": "替换{0}…"
 }

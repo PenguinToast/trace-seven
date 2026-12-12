@@ -11007,7 +11007,7 @@
   "Free {0} more MU": "Libera ancora {0} UM",
   "Need {0}₡ more": "Mancano {0}₡",
   "Double right-click to inspect": "Doppio clic destro per esaminare",
-  "Use Inspect, the install picker or the memory meter.": "Usa Esamina, la scelta della carta da installare o l’indicatore di memoria.",
+  "Use Inspect or drag the new program onto the center of the old one, then confirm.": "Usa Esamina o trascina il nuovo programma al centro del vecchio, poi conferma.",
   "Program installs and card actions": "Installazione dei programmi e azioni delle carte",
   "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.": "Come Runner, esamina un programma o usa l’indicatore di memoria per scegliere quali programmi eliminare quando lo installi, anche se hai memoria libera.",
   "At the table, right-click a playable card to see its actions. Double right-click to inspect it.": "Al tavolo, fai clic destro su una carta giocabile per vederne le azioni. Fai doppio clic destro per esaminarla.",
@@ -11015,5 +11015,9 @@
   "Dismiss": "Chiudi",
   "Invalid install plan": "Scelta di installazione non valida",
   "At install · {0}/{1} MU": "All’installazione · {0}/{1} UM",
-  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Esamina il nuovo programma e scegli «Installa ed elimina programmi…» oppure spunta «Scegli i programmi da eliminare» quando scegli la carta da installare. Se un effetto installa un programma automaticamente, tocca prima l’indicatore di memoria per verificare solo la prossima installazione di un programma."
+  "Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.": "Esamina il nuovo programma e scegli «Installa ed elimina programmi…» oppure spunta «Scegli i programmi da eliminare» quando scegli la carta da installare. Se un effetto installa un programma automaticamente, tocca prima l’indicatore di memoria per verificare solo la prossima installazione di un programma.",
+  "Drag to replace a program": "Trascina per sostituire un programma",
+  "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Trascina un programma dal grip al centro di un programma installato per selezionare quest’ultimo per l’eliminazione. Puoi cambiare la selezione prima di confermare.",
+  "Drag onto a program to review replacing it": "Trascina su un programma per verificarne la sostituzione",
+  "Replace {0}…": "Sostituisci {0}…"
 }
