@@ -1,10 +1,10 @@
-import { english, msg, serverName } from '../../engine/messages.ts'
+import { english, msg } from '../../engine/messages.ts'
 import { isDeclineRestMode } from '../../engine/gameplayMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { IceCascade, useIceCascade } from './Cascade.tsx'
 import { PsiPanel, PsiResult } from './PsiPanel.tsx'
 import type { Feedback } from './ChangeFeedback.tsx'
-import { useLayoutEffect } from 'react'
+import { useId, useLayoutEffect } from 'react'
 import { IncomingDamage } from './DamageFeedback.tsx'
 import { FundingPanel } from './FundingPanel.tsx'
 import { TracePanel } from './TracePanel.tsx'
@@ -26,7 +26,8 @@ import { sourceChoices } from './duplicateGroups.ts'
 import { IdentitySignature } from './IdentitySignature.tsx'
 import { ChoiceOffer } from './ChoiceOffer.tsx'
 import { ChoiceSource } from '../cards/ChoiceSource.tsx'
-import { identityName } from '../cards/names.ts'
+import { identityName, titleMessage } from '../cards/names.ts'
+import { movementDestination } from './runWindows.ts'
 import { cardLocations, rigCopies, zoneLabel } from './choiceLabels.ts'
 import { quickAbility } from './cardIntent.ts'
 import { commandLabels } from './commandLabels.ts'
@@ -224,12 +225,14 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const runnerTool = onMove && priority && !guide && !review && v.side === 'runner'
     ? (reviewAtIce ? chosen.uid : nextTool?.card) : undefined
   useRunTether(runnerTool, encountered?.uid, !!chosen, controls.board.timeline)
-  const finalApproach = v.run && v.run.position <= 1 && list.some(a => a.kind === 'jack-out')
-    ? v.servers.find(s => s.id === v.run!.server)?.label : undefined
-  const movementHeading = moving ? translate(finalApproach ? msg('Last chance to jack out before {0}', serverName(finalApproach)) : phase) : undefined
+  const destination = list.some(a => a.kind === 'jack-out') ? movementDestination(v) : undefined
+  const movementHeading = moving ? translate(destination?.heading ?? phase) : undefined
   const approach = onMove && !review && !scripted && !instruction && controls.board.actions.find(a =>
     a.passOnApproach && (!chosen || a.card === chosen.uid))
   const rez = approach && approach.kind === 'rez' ? approach : undefined
+  const rezIce = rez && v.servers.find(s => s.id === v.run?.server)?.ice.find(f => f.uid === rez.card)
+  const passDestination = rezIce ? msg('Next · Runner encounters {0}', titleMessage(rezIce)) : destination?.pass
+  const passDestinationId = useId()
   const approachLabel = rez ? [t('Rez & pass'), priceLabel(rez)].filter(Boolean).join(' · ') : t('Approach & pass')
   const passDescription = moving ? t(movementHelp)
     : priority && [t(passHelp), priority.detail && translate(priority.detail)].filter(Boolean).join(' ')
@@ -522,8 +525,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 ? <LessonContent references={references} source={v.prompt}>{language.parts(v.promptMessage ?? msg('@legacy', v.prompt))}</LessonContent>
                 : encountered?.id
                 ? prose(printedTitle(encountered), true)
-                : finalApproach
-                ? <LessonContent references={references}>{language.parts(msg('Last chance to jack out before {0}', serverName(finalApproach)))}</LessonContent>
+                : destination
+                ? <LessonContent references={references}>{language.parts(destination.heading)}</LessonContent>
                 : v.run || priority
                 ? <LessonContent references={references} source={english(phase)}>{language.parts(phase)}</LessonContent>
                 : onMove && !review
@@ -667,11 +670,13 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {approach && (
             <Readout className="passOnApproach" {...keyboard.button(rez ? 'rezPass' : 'approachPass')}
               localizedLabel label={text(approachLabel)} aria-haspopup={false}
+              aria-describedby={passDestination ? passDestinationId : undefined}
               help={rez ? 'Rez this ice and pass priority once before the encounter. A new play or reveal restores your usual pauses.' :
-                finalApproach ? <>{translate(msg('Pass priority once as you approach {0}. A new play or reveal restores your usual pauses.', serverName(finalApproach)))}</> :
+                destination?.server ? <>{translate(msg('Pass priority once as you approach {0}. A new play or reveal restores your usual pauses.', destination.server))}</> :
                 'Pass once at the next ice. If the Corp just passes between ice, your pass still counts. A rez or other play restores your usual pauses.'}
               open={() => pressed(approach.key, false, { passOnApproach: true })}>
-              {richText(approachLabel)}
+              <span><Glyph name="fastForward" /> {richText(approachLabel)}</span>
+              {passDestination && <span className="passDestination" id={passDestinationId}>{translate(passDestination)}</span>}
             </Readout>
           )}
           {onMove && !decidingEarly && !review && !scripted && !instruction && <TurnShortcuts board={controls.board} keyboard={keyboard} />}

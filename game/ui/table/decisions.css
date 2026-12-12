@@ -128,8 +128,24 @@
   text-align: center;
 }
 .commands > button:is([data-kind=choice], .modeResolved) { text-wrap: balance; }
-.commands .passOnApproach:nth-child(odd) {
+.table .commands > [data-kind=rez]:nth-of-type(odd):has(+ .passOnApproach),
+.table .commands .passOnApproach {
   grid-column: 1 / -1;
+  justify-content: center;
+  text-align: center;
+}
+.table .commands .passOnApproach {
+  flex-direction: column;
+  gap: 2px;
+  padding-block: 5px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.passOnApproach .glyph { color: var(--c); font-size: .88em; }
+.passDestination {
+  color: var(--dim);
+  font: max(13px, .82rem)/1.16 bar, sans-serif;
+  text-wrap: balance;
 }
 .table .task .commands[data-moving] {
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
@@ -146,6 +162,7 @@
   text-transform: none;
   letter-spacing: normal;
   text-wrap: balance;
+  overflow-wrap: anywhere;
   gap: 5px;
 }
 .movementHeading .glyph { color: var(--mint); font-size: .85em; }

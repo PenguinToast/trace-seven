@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
 import { decks } from '../../catalog.ts'
 import { decisionLabel, priorityStep } from '../../decisionLabels.ts'
+import { cardMention } from '../../engine/messages.ts'
+import { movementDestination } from '../../ui/table/runWindows.ts'
 import { add, put, rez } from '../rulings/rigCases.ts'
 
 function game() {
@@ -82,6 +84,33 @@ test('Only a live encounter warns about firing. Passing during movement still al
   assert.equal(priorityStep(view()), undefined)
   choose('jack-out')
   assert.ok(!view().run)
+})
+
+test('Movement names only the next rezzed ice, even in a view that can see both sides', () => {
+  const { m, choose, view } = game()
+  const inner = put(m, 'diviner', 'hq')
+  rez(m, 'palisade', 'hq')
+  put(m, 'cleaver')
+  choose('keep')
+  choose('keep')
+  for (let i = 0; i < 3; i++) choose('credit')
+  choose('end-turn')
+  choose(view().actions[0].kind)
+  choose('run', 'hq')
+  choose('dynamic-ability')
+  assert.ok(view().actions.some(a => a.kind === 'jack-out'))
+  const destination = () => movementDestination(view())
+  const hidden = destination()
+  assert.ok(hidden)
+  assert.deepEqual(hidden, movementDestination(m.project('runner')))
+  assert.ok(!cardMention(hidden.heading, inner.card))
+  assert.ok(!cardMention(hidden.pass, inner.card))
+  inner.rezzed = true
+  const revealed = destination()
+  assert.ok(cardMention(revealed?.heading, inner.card))
+  assert.ok(cardMention(revealed?.pass, inner.card))
+  inner.rezzed = false
+  assert.deepEqual(destination(), hidden)
 })
 
 test('The encounter, pass action and resolution agree when Bankhar or Banner changes Palisade', () => {

@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Run shortcut destinations · December 11, 2026
+
+Both seats passed all 68 Chromium and WebKit configurations above, including the short landscape phones and every Duo layout. Checked the next rezzed ice, unrezzed ice, the final approach to R&D and the Corp’s rez price. Used the regular actions, both shortcuts and Jack out. Opened and dismissed movement help, rotated touch screens and checked desktop keyboard shortcuts, accessible descriptions and control bounds. Repeated the four shortcut states in all 12 translations at 320×568 and 568×320 with Diviner and a longer ice name.
+
+The full matrix used the table with isolated match views and applied each submitted command to the engine. A fresh rez returned priority to the Runner. The first fixture omitted the screen’s safe-area padding. The rerun included the screen and navigation space. Also checked private choices, interruptions and the final pass to R&D in live games at 390×844, 568×320 and 1440×900 in both browsers. Physical devices, screen readers and independent translation review remain untested.
+
+All 61 targeted engine, server and UI tests passed, including a check that a view of both hands still hides the next ice’s name when it’s unrezzed. Verified the build, language packs, release history and served JavaScript and CSS on port 4310.
+
 ## Strength, finale objectives and Undo · December 11, 2026
 
 Restored the two reported Heist positions. Scatter Field had 7 strength on R&D and 3 on HQ. Only the R&D copy received its own +4 bonus. Both received the +3 finale modifier. In the other game, the Runner could undo starting the run until the Corp responded. The Runner's help explains the boundary without identifying the response or the Corp's timing settings.
