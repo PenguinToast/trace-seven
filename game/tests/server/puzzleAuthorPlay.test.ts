@@ -247,8 +247,9 @@ test('A solution records optional program trashes with distinct copies and reope
   puzzle.runner.hand = ['rezeki']
   const open = { mode: 'record', puzzle }
   const install = puzzleAuthorPlay(open).view.actions.find(a => a.id === 'rezeki')!
-  const review = puzzleAuthorPlay({ ...open, action: { key: install.key, plan: { reviewPrograms: true } } })
-  assert(review.view.programInstall)
+  const target = install.programTargets![2]
+  const review = puzzleAuthorPlay({ ...open, action: { key: install.key, plan: { reviewPrograms: target } } })
+  assert.equal(review.view.programInstall?.target, target)
   const [first, , third] = review.view.actions
   const completed = puzzleAuthorPlay({ ...open, moves: review.moves,
     action: { key: first.key, plan: { trashInstalled: [first.card, third.card] } } })

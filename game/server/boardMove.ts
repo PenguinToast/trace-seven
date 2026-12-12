@@ -24,9 +24,9 @@ export function parseMove(side: Side, p: Fields) {
   const discard = prefix === movePrefix.discard
   const canTarget = /^\d+\.\d+$/.test(key) || /^next\/\d+\.[\w-]{43}$/.test(key)
   if (prefix === movePrefix.reviewPrograms || p.reviewPrograms !== undefined) {
-    check(prefix === movePrefix.reviewPrograms && side === 'runner' && canTarget && p.reviewPrograms === true &&
-      trashInstalled === undefined, 'Invalid install plan')
-    plan.reviewPrograms = true
+    check(prefix === movePrefix.reviewPrograms && side === 'runner' && canTarget &&
+      (p.reviewPrograms === true || identifier(p.reviewPrograms)) && trashInstalled === undefined, 'Invalid install plan')
+    plan.reviewPrograms = p.reviewPrograms
   }
   if (prefix === movePrefix.fund || p.fundingPlan !== undefined) {
     const split = p.fundingPlan

@@ -4,8 +4,8 @@ import * as L from './logMessages.ts'
 import type { Decision, Flow, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { programInstallTotals } from '../programInstall.ts'
-import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce, InvalidInstall, programInstallQuote } from './installPlan.ts'
-import { def, installsFaceup, printed, sub } from './pieces.ts'
+import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
+import { def, installsFaceup, sub } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { bag } from './state.ts'
 
@@ -317,7 +317,7 @@ const chooseIce = ask({ choose: 'host-ice' }, (data: RunnerInstall) => {
 function prepareRunnerInstall(data: RunnerInstall) {
   if (data.p.card.type !== 'program') return fundRunnerInstall(data)
   // Consume the request after host selection and before nested reactions.
-  const review = data.g.installs.reviewPrograms
+  const review = data.g.installs.reviewPrograms || data.g.installs.programTarget?.incoming === data.p.uid
   delete data.g.installs.reviewPrograms
   const programs = { ...data, replacing: [] }
   return review ? chooseProgram(programs) : makeRoomForProgram(programs)
@@ -353,6 +353,7 @@ export function planProgramInstall(d: Decision, option: Option, ids: string[]) {
 }
 
 const selectedProgram = reply((data: Programs, old?: Piece) => {
+  if (data.g.installs.programTarget?.incoming === data.p.uid) delete data.g.installs.programTarget
   const plan = programPlans.get(data)
   if (plan) {
     programPlans.delete(data)
@@ -371,22 +372,23 @@ function needsMemory({ g, p, replacing }: Programs) {
 const chooseProgram = ask({ choose: 'trash-for-memory' }, (data: Programs) => {
   const { g, p, discount, replacing } = data
   const required = needsMemory(data)
+  const eligible = programTrashChoices(g, p, discount, replacing)
   const pick = g.pick(
     'runner',
     required ? msg('Free memory · Trash a program') : msg('Trash a program before installing?'),
-    g.rig.filter(
-      (r) =>
-        printed(r)?.type === 'program' &&
-        r !== p.host &&
-        !replacing.includes(r) &&
-        affordableInstall(g, p, discount, [...replacing, r]),
-    ),
+    eligible,
     !required,
     p,
     { purpose: 'replace' },
   )
   if (replacing.length) return pick
-  return { ...pick, open: () => ({ ...pick.open(), programInstall: programInstallQuote(g, p, discount) }) }
+  return { ...pick, open: () => {
+    const programInstall = programInstallQuote(g, p, discount)
+    const intent = g.installs.programTarget
+    if (intent?.incoming === p.uid && eligible.some(q => q.uid === intent.target))
+      programInstall.target = intent.target
+    return { ...pick.open(), programInstall }
+  } }
 }, selectedProgram)
 
 function* trashPrograms({ replacing, ...data }: Programs): Flow {

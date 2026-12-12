@@ -54,6 +54,43 @@
   pointer-events: none;
 }
 .dragOver .rigDropLabel { color: #071923; background: var(--c); }
+/* The exposed center selects this copy. Its edges, counters and the rest
+   of the rig still drop on the normal install surface underneath. */
+.table .arena .rig .cardWrap:has(> .programTarget) {
+  z-index: 13;
+  scale: none;
+  pointer-events: none;
+}
+.table .arena .rig .rigCards .cardWrap:has(> .programTarget) :not(.programTarget) { pointer-events: none; }
+.rig:has(.programTarget) .playDrop > span { visibility: hidden; }
+.programTarget {
+  position: absolute;
+  z-index: 6;
+  inset: 12% min(10%, max(2px, 50% - 21px));
+  pointer-events: auto;
+  border: 1px dashed #ffcd8b;
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px #131c28b0;
+}
+.programTarget.dragOver {
+  border: 2px solid #ffcd8b;
+  box-shadow: 0 0 0 1px #131c28, 0 0 16px #fbb66d;
+}
+.programDropLabel {
+  position: fixed;
+  pointer-events: none;
+  z-index: 14;
+  inset: 0 auto auto 0;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font: 16px/1.1 cond;
+  text-align: center;
+  overflow-wrap: anywhere;
+  background: var(--c);
+  color: #071923;
+  box-shadow: 0 3px 14px #000b;
+}
+.programDropLabel[data-replace] { background: #ffcd8b; }
 .arena:has([data-dragging]), .arena:has([data-dragging]) button { cursor: grabbing; }
 .dragFace {
   pointer-events: none;

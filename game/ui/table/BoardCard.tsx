@@ -33,12 +33,13 @@ type Props = {
   scoreRow?: boolean
   copyNumber?: number
   rigDrop?: Action
+  programDrop?: Action
   stack?: 'strip' | 'front'
 }
 
 const noPlays: readonly Action[] = []
 
-export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination, inZone, hostCaption, scoreRow, stack, copyNumber, rigDrop }: Props) {
+export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, destination, inZone, hostCaption, scoreRow, stack, copyNumber, rigDrop, programDrop }: Props) {
   const language = useLanguage()
   const { title, t, translate, text: spoken } = language
   const faceArt = useFaceArt()
@@ -112,7 +113,9 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   const repeated = f.suppressed && group?.links.length === 1 && group.links[0].from.face?.id === f.suppressed.source
   const choiceNote = repeated ? undefined : group?.note
   const limitNote = abilityLimitNote(f, t)
-  const note = [copy, actionHint, dragHint && t(dragHint), choiceNote].filter(Boolean).join(' · ')
+  const replaceHint = canDrag && controls.memoryControls && !!drop?.programTargets?.length &&
+    t('Drag onto a program to review replacing it')
+  const note = [copy, actionHint, dragHint && t(dragHint), replaceHint, choiceNote].filter(Boolean).join(' · ')
   const label = !actionHint ? name : actionHint.includes(name) ? actionHint : name + ' · ' + actionHint
   const showOptions = () => {
     if (pay) return inspect({ title: name, faces: [f], detail: f })
@@ -160,6 +163,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
       }
     >
       {quote && <span aria-hidden="true" className="rigDropLabel">{richText(translate(msg('Host · {0}₡', quote.cost)))}</span>}
+      {!quote && programDrop && <span aria-hidden="true" className="programTarget" data-drop={programDrop.key}
+        data-program-target={f.uid} data-drop-label={t('Replace {0}…', { 0: name + (copyNumber ? ' #' + copyNumber : '') })} />}
       <button
         data-uid={f.uid}
         data-hand-choice={i !== undefined && controls.handChoice && plays.some(isCardPick) || undefined}

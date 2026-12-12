@@ -17,6 +17,7 @@ export type InstallState = {
   lastRemote: number
   pending: Set<Site>
   reviewPrograms?: true
+  programTarget?: { incoming: string; target: string }
   plan?: InstallPlan
 }
 
@@ -84,20 +85,28 @@ export function affordableInstall(g: Game, p: Piece, discount: number, removed?:
   return best[available] >= needed
 }
 
+// Starting from an affordable install, trashing a program can only make it
+// unaffordable if it removes a credit source or changes the price.
+export function programTrashChoices(g: Game, p: Piece, discount: number, replacing: Piece[] = []) {
+  const recheck = def(p).discountPerProgram || g.rig.some(q => q.counters.credit && def(q).creditFor)
+  return g.rig.filter(q => printed(q)?.type === 'program' && q !== p.host && !replacing.includes(q) &&
+    (!recheck || affordableInstall(g, p, discount, [...replacing, q])))
+}
+
 // Preview the offer before a host is chosen. The actual trash decision
 // uses the chosen host and the effective discount, and rechecks every target.
 function programReview(g: Game, a: Option, p: Piece, discount: number) {
   if (p.card.type !== 'program') return
-  if (g.memory() + (p.card.memory ?? 0) > g.maxMemory()) {
-    a.programInstall = 'required'
-    return
-  }
-  const eligible = (r: Piece) => printed(r)?.type === 'program' && r !== p.host
-  if (!g.rig.some(eligible)) return
-  // With room to spare, keeping every other program is affordable unless
-  // this one provides credits or a discount for the incoming card.
   const bestDiscount = discount + Math.max(0, ...installHosts(g, p).map(h => def(h).hostDiscount!(g, h, p)))
-  if (g.rig.some(r => eligible(r) && affordableInstall(g, p, bestDiscount, [r]))) a.programInstall = 'optional'
+  const targets = programTrashChoices(g, p, bestDiscount)
+  if (g.memory() + (p.card.memory ?? 0) > g.maxMemory()) a.programInstall = 'required'
+  else if (targets.length) a.programInstall = 'optional'
+  if (targets.length && a.kind === 'play') a.programTargets = targets.map(q => q.uid)
+}
+
+export function validateProgramReview(a: Option, review: true | string) {
+  if (!a.programInstall || review !== true && (!a.card || !a.programTargets?.includes(review)))
+    throw new InvalidInstall('Invalid install plan')
 }
 
 export function programInstallQuote(g: Match, p: Piece, discount: number): ProgramInstall {

@@ -1,6 +1,7 @@
 // Cost is the signed price before clamping. Removing an icebreaker can
 // undo a discount even if the install was originally free.
 export type ProgramInstall = {
+  target?: string
   memory: number
   maxMemory: number
   cost: number

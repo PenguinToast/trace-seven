@@ -224,6 +224,7 @@ export function publicAction(g: Game, option: Option, key: string): Action {
     ? { ...action.message, types: action.message.types.slice() }
     : { ...action.message }
   const { breakQuote, serverInstall } = action
+  if (action.programTargets) action.programTargets = action.programTargets.slice()
   if (action.runTargets) action.runTargets = action.runTargets.slice()
   if (action.iceHosts) action.iceHosts = action.iceHosts.slice()
   if (action.rigHosts) action.rigHosts = action.rigHosts.map(h => ({ ...h }))

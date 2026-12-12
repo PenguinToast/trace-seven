@@ -112,7 +112,8 @@ export type MovePlan = {
   orderKeys?: string[]
   pickKeys?: string[]
   trashInstalled?: string[]
-  reviewPrograms?: true
+  // A UID preselects one copy in the review. Only trashInstalled commits it.
+  reviewPrograms?: true | string
   breakPlan?: BreakPlan
   fundingPlan?: FundingPlan
   discards?: string[]
@@ -193,6 +194,7 @@ export type Action = {
   // Required identifies conflicting root cards. Cost assumes keeping every
   // optional card, and is omitted when splitting an install/rez discount.
   programInstall?: 'optional' | 'required'
+  programTargets?: string[]
   serverInstall?: {
     server: string
     zone: 'ice' | 'root'

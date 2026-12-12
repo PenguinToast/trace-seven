@@ -89,7 +89,7 @@ export function Guide({ mission, chapter, goal = 7, openTips }: { mission?: Miss
   const parts = words.split(' ')
   const tips = Object.entries(gameTips).filter(([, tip]) => {
     if (!words) return true
-    const text = ['Tips', tip.title, tip.message, tip.instruction, tip.guide] as const
+    const text = ['Tips', tip.title, tip.message, tip.instruction, ...tip.guide] as const
     const index = normalize([...text, ...text.map(s => t(s)), tip.keywords].join(' '))
     return parts.every(word => index.includes(word))
   })
@@ -140,7 +140,7 @@ export function Guide({ mission, chapter, goal = 7, openTips }: { mission?: Miss
           {tips.map(([id, tip]) => <div key={id}>
             <h3>{t(tip.title)}</h3>
             <p><LessonText>{tip.message}</LessonText></p>
-            <p><LessonText>{tip.guide}</LessonText></p>
+            {tip.guide.map(line => <p key={line}><LessonText>{line}</LessonText></p>)}
           </div>)}
         </details>}
         <div hidden={!matches.has(topics.win)}>
