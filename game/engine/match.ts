@@ -1,6 +1,6 @@
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
-import { priceObserver, recordPrice, type Price, type PricePart } from './priceDetails.ts'
+import { collectPrice, quotePrice, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 /** Native generators run one obligation at a time. The named stages
  * registered below carry the game forward across decision boundaries. */
 import { createHash, createHmac } from 'node:crypto'
@@ -1628,35 +1628,37 @@ export class Match implements Game {
     if (extra) this.recordCardClicks(p.uid, extra)
     return yield* this.operation(p, undefined, removeAfter)
   }
-  *operation(p: Piece, cost?: number, removeAfter = false): Flow {
-    const parts: PricePart[] = []
-    const adjustment = this.playAdjustment(p, priceObserver(this, parts, p))
-    const data = { g: this, p, removeAfter, origin: p.zone, ...(parts.length && { parts }) }
+  *operation(p: Piece, fixedCost?: number, removeAfter = false): Flow {
+    const data = { g: this, p, removeAfter, origin: p.zone }
     const d = def(p)
+    if (fixedCost !== undefined && !d.variableCost)
+      return yield* this.payOperation(data, quotePrice(fixedCost, []))
+    const { adjustment, parts } = collectPrice(this, p, observe => this.playAdjustment(p, observe))
     if (d.variableCost) {
-      if (d.variableCost(this, p, adjustment).max <= 0) return yield* this.payOperation(data, Math.max(0, adjustment), 0)
-      return yield* Match.chooseVariableCost({ ...data, adjustment })
+      if (d.variableCost(this, p, adjustment).max <= 0) return yield* this.payOperation(data, quotePrice(0, parts), 0)
+      return yield* Match.chooseVariableCost({ ...data, adjustment, parts })
     }
-    return yield* this.payOperation(data, cost ?? Math.max(0, (p.card.cost ?? 0) + adjustment))
+    return yield* this.payOperation(data, quotePrice(p.card.cost ?? 0, parts))
   }
   private static readonly variableAmount = reply(
-    ({ adjustment, ...data }: VariableCost, x: number) =>
-      data.g.payOperation(data, Math.max(0, x + adjustment), x))
+    ({ adjustment, parts, ...data }: VariableCost, x: number) => {
+      // Older pending choices can have only the committed adjustment.
+      const quote = parts ? quotePrice(x, parts) : quotePrice(Math.max(0, x + adjustment), [])
+      return data.g.payOperation(data, quote, x)
+    })
   private static readonly chooseVariableCost = ask({ choose: 'variable-cost' },
     ({ g, p, adjustment }: VariableCost) => {
       const { max, prompt, purpose } = def(p).variableCost!(g, p, adjustment)
       return g.choose(p.owner, prompt, amounts(max), undefined, purpose)
     }, Match.variableAmount)
-  private *payOperation({ parts, ...data }: Operation & { origin: string; parts?: PricePart[] }, cost: number, x?: number): Flow {
+  private *payOperation(data: Operation & { origin: string }, price: Price, x?: number): Flow {
     // CR 8.6.7a–c. The incoming card has left the hand but is still
     // inactive when resolving reactions to the entire play cost.
     const { p } = data
-    const base = x ?? p.card.cost ?? 0
-    const price = parts && { base, paid: cost, parts }
     this.move(p, 'other')
     p.marks.playing = 1
-    const fund = this.fund(p.owner, cost, { purpose: 'play', target: p })
-    return yield* Match.playResolution.resolve({ ...data, ...(price && { price }), x, playing: 'credits' }, fund)
+    const fund = this.fund(p.owner, price.paid, { purpose: 'play', target: p })
+    return yield* Match.playResolution.resolve({ ...data, price, x, playing: 'credits' }, fund)
   }
   private static readonly playResolution = mechanic('play', function* (progress: PlayResolution): Flow {
     switch (progress.playing) {
@@ -1704,7 +1706,7 @@ export class Match implements Game {
     }
   }, (child, state) =>
     state.playing === 'ability' || state.playing === 'additional-cost' ? child.ability :
-    state.playing === 'credits' ? child.pays(state.p.owner, state.p, undefined, 'play') :
+    state.playing === 'credits' ? child.pays(state.p.owner, state.p, state.price?.paid, 'play') :
     state.playing === 'discard' ? child.trash : child.event === state.playing)
 
   private *finishOperationCost(data: QuotedPlay): Flow {
@@ -1719,7 +1721,7 @@ export class Match implements Game {
     if (sub(p, 'mandate')) this.flags.mandates = 1 + (this.flags.mandates || 0)
     const clickCost = this.takeCardClicks(p)
     const entry = this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin, ...(clickCost && { clickCost }) },
-      L.lower(L.line(p.owner, 'other', L.plays(p.owner, L.card(p)))))
+      L.lower(L.line(p.owner, 'other', L.plays(p.owner, L.card(p)), ...this.attribution(p))))
     if (price) recordPrice(this, entry, price)
     this.resources.claim(entry, 'play', p)
     this.resources.anchor(p, 'play', entry)
@@ -2793,7 +2795,9 @@ export class Match implements Game {
     this.noteAccess(p, step?.breach.site.id)
     const audience = accessAudience(p)
     this.accessing = { piece: p, access, audience }
-    this.report({ kind: 'run', side: 'runner', access }, L.run(L.text('Access {card}', { card: L.card(p) })), audience)
+    // A breach owns its ordinary accesses, even inside a run event.
+    const via = step ? [] : this.attribution(p)
+    this.report({ kind: 'run', side: 'runner', access }, L.run(L.text('Access {card}', { card: L.card(p) }), ...via), audience)
     if (!isVisible('runner', p)) this.disclose()
     if (p.card.type === 'agenda' && run?.freeStealTitles?.delete(p.id)) {
       // The next matching access consumes the waiver even if stealing is prohibited.

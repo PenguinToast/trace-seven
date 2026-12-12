@@ -31,8 +31,13 @@ export function playCaptions(lines: StructuredLog[], logCount: number | undefine
     // Require a two-part source caption and the matching public card reference.
     const { 0: card, 1: suffix, 2: extra } = note.message.args ?? {}
     if (!play.side || note.side !== play.side || note.message.key !== '@join' ||
-        typeof card !== 'object' || card.key !== '@card' || typeof suffix !== 'object' || extra !== undefined ||
-        stableJSON(play.message) !== stableJSON(plays(play.side, card))) continue
+        typeof card !== 'object' || card.key !== '@card' || typeof suffix !== 'object' || extra !== undefined) continue
+    // A card can grant another play. The note belongs to the played
+    // card, never to the granting card at the end of the caption.
+    const source = play.message.args?.[1]
+    const action = plays(play.side, card)
+    const expected = typeof source === 'object' && source.key === '@card' ? joinMessages([action, source]) : action
+    if (stableJSON(play.message) !== stableJSON(expected)) continue
     const previous = captions.get(at) ?? play
     captions.set(at, line(play.side, play.kind, previous.message, suffix))
     captions.set(first + i, null)

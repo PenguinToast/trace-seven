@@ -10,7 +10,7 @@ import { cardPayouts, changeHistory, paymentReceipt, paymentTally, summarizeChan
 import { breakCaptions, groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
 import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
 import { clickCaptions, logReceipts, playCaptions } from '../../ui/table/logReceipts.ts'
-import { add, exercise, fixture, identity, idx, install, live, pass, run, start, step } from '../rulings/corpRulingsHelpers.ts'
+import { add, exercise, fixture, identity, idx, install, live, pass, pick, run, start, step } from '../rulings/corpRulingsHelpers.ts'
 
 function receipts(view: View, previous?: View, mode: ChangeStep['mode'] = 'live', lines = logWindow(view)) {
   const { batch } = projectStep(previous, view, 1, mode)
@@ -273,6 +273,17 @@ test('Fully Operational annotates each viewer’s play only after the first effe
         all.get(at)![0].rows.flatMap(row => row.deltas.map(d => d.amount))), [[-1], [2], [2]])
     }
   }
+})
+
+test('A granted play keeps its own repeat count alongside the granting operation', () => {
+  const g = fixture()
+  install(g, 'palisade', install(g, 'nico_campaign', 'new').server)
+  const op = add(g, 'fully_operational')
+  exercise(g.play(add(g, 'sudden_commandment')), d => pick(d, op, 'Decline'))
+  const view = g.project('runner')
+  const captions = playCaptions(logWindow(view), view.logCount, receipts(view))
+  const play = view.events!.findLast(e => e.kind === 'play' && e.id === op.id)!
+  assert.equal(captions.get(play.at)?.raw, 'Corp plays Fully Operational · Sudden Commandment · 1 repeat')
 })
 
 test('Tag removal and a refund stay separate, as do repeated gains from the same source', () => {

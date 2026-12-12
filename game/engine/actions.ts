@@ -143,7 +143,7 @@ export function basics(g: Match, side: Side, delayed: Piece[]): Option[] {
       const cost = g.playCost(p)
       if (g.canPlay(p)) {
         const clicks = 1 + g.extraClicks(p)
-        const play = priced(action('play', msg('Play {0}', cardName(p)), p, () => g.operation(p, cost)), d.variableCost ? null : cost)
+        const play = priced(action('play', msg('Play {0}', cardName(p)), p, () => g.operation(p)), d.variableCost ? null : cost)
         if (d.play?.runTargets) play.runTargets = d.play.runTargets(g, clicks, cost, d.blanksIdentities)
         addPlay(play, clicks)
       }

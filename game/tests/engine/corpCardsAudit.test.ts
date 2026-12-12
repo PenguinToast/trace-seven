@@ -12,7 +12,9 @@ test('A transaction played by Plutus owns its draw, while only the Corp sees the
   assert.equal(op.zone, 'other')
   for (const p of drawn) assert.ok(g.corp.hand.includes(p))
   for (const side of ['runner', 'corp', 'spectator'] as const) {
-    const event = g.project(side).events!.findLast(e => e.kind === 'draw')!
+    const view = g.project(side)
+    assert.ok(view.log.includes('corp plays Predictive Planogram · Plutus'))
+    const event = view.events!.findLast(e => e.kind === 'draw')!
     assert.equal(event.source, op.id)
     assert.equal(event.count, 3)
     assert.deepEqual(event.uids, side === 'corp' ? drawn.map(p => p.uid) : undefined)

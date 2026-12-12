@@ -270,6 +270,9 @@ test('NRDB 633 634 635 636 · Pinhole access and Ganked encounter preserve the a
   play(g, 'pinhole_threading', (d) => label(d, 'Archives') ?? label(d, 'Palisade'))
   assert.ok(encountered)
   assert.ok(g.flags.accessed)
+  const log = g.project('runner').log
+  assert.ok(log.includes('Access Ganked! · Pinhole Threading'))
+  assert.ok(log.includes('Encounter Palisade · Ganked!'))
 })
 test('NRDB 637 · Cezve pays a remote trash cost during Pinhole on a central', () => {
   const g = fixture(),

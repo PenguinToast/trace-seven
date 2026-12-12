@@ -5,14 +5,14 @@ import { choose, type Memory } from '../../ai.ts'
 import { worlds2026 } from '../../bench/worlds2026.ts'
 import { Match } from '../../engine.ts'
 import { canPair, library } from '../../lists.ts'
-import { boardEvents, logWindow, newLogMessages } from '../../logEvents.ts'
+import { boardEvents, logWindow } from '../../logEvents.ts'
 import { policyRoll } from '../../policyRoll.ts'
 import { findPuzzle } from '../../puzzles/index.ts'
 import { move, start as startPuzzle } from '../puzzles/play.ts'
 import type { BoardDetail, BoardReceipt, BoardEvent, ResourceChange, View } from '../../types.ts'
-import { groupBreakLog, logRows } from '../../ui/table/breakLog.ts'
-import { earlierReplaySteps } from '../../ui/table/logHistory.ts'
-import { hasDetails, summarizeChanges, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
+import { logRows } from '../../ui/table/breakLog.ts'
+import { earlierReplaySteps, projectStep } from '../../ui/table/logHistory.ts'
+import { hasDetails, type ChangeRow, type ChangeStep } from '../../ui/table/changeSummary.ts'
 import { logReceipts } from '../../ui/table/logReceipts.ts'
 import { checkBoardDetails } from './boardAudit.ts'
 import { checkPaymentClaims, checkPayments } from './paymentAudit.ts'
@@ -39,13 +39,21 @@ function inspections(rows: ChangeRow[]) {
 }
 
 function checkDisplay(view: View, batch: ChangeStep, lines: ReturnType<typeof logWindow>) {
+  // Compare to the board even when the UI would skip this step entirely.
+  const prices = view.boardReceipts?.filter(r => r.kind === 'price') ?? []
+  assert.deepEqual(batch.prices ?? [], prices, 'Lost or changed price in log history')
+  if (!hasDetails(batch)) {
+    assert.equal(prices.length, 0, 'Price omitted from log history')
+    return
+  }
   const display = { ...batch, rows: logRows(batch) }
   const receipts = logReceipts(lines, view.logCount, [display])
   const rendered = [...receipts.values()].flat()
   const shown = rendered.flatMap(receipt => receipt.rows)
   const expected = batch.rows.flatMap(row => row.captioned ? [] : row.deltas)
-  assert.deepEqual(shown.filter(r => r.price).map(r => r.logAt).sort(), (batch.prices ?? []).map(r => r.at).sort())
-  for (const price of batch.prices ?? [])
+  assert.deepEqual(shown.filter(r => r.price).map(r => [r.logAt, r.side]).sort(),
+    prices.map(r => [r.at, lines[r.at - 1].side]).sort(), 'Lost, duplicated or misplaced price')
+  for (const price of prices)
     assert.equal(price.parts.reduce((n, p) => n + p.amount, price.base), price.paid, 'Price breakdown must balance')
   const actual = shown.flatMap(row => row.deltas)
   // Subtotals collapse individual activations in the display only. Their
@@ -104,11 +112,11 @@ function game(c: string, r: string, index: number) {
       const prior = previous[viewer]!
       const before = prior.side === view.side ? prior : { ...prior, side: view.side }
       try {
-        const added = newLogMessages(before, view)
+        const { batch, lines: added } = projectStep(before, view, step, viewer === 'omni' ? 'replay' : 'live')
         const all = lines.get(viewer)!
         all.push(...added)
         assert.equal(all.length, view.logCount)
-        const { rows, clickCosts } = summarizeChanges(before, view)
+        const { rows, clickCosts } = batch
         const prices = new Map<number, number>()
         const price = (at: number, cost: number, side: View['side']) => {
           assert.ok(cost > 0 && !prices.has(at), 'Invalid or duplicate click cost')
@@ -124,14 +132,7 @@ function game(c: string, r: string, index: number) {
         checkPayments(before, view, selected)
         checkBoardDetails(before, view, rows)
         assert.ok(!rows.some(r => r.inferred), 'Unrecorded pool, tag or bad publicity change')
-        const grouped = groupBreakLog(before, view, added, rows)
-        const cascades = view.cascades?.filter(c => c.complete)
-        const batch: ChangeStep = {
-          mode: viewer === 'omni' ? 'replay' : 'live', step, turn: view.turn, rows, cascades,
-          logCount: view.logCount, newLines: added.length, breaks: grouped, clickCosts,
-          prices: view.boardReceipts?.filter(r => r.kind === 'price'),
-        }
-        if (hasDetails(batch)) checkDisplay(view, batch, all)
+        checkDisplay(view, batch, all)
         details += rows.length
         const { events, resources, facts } = coverage.get(viewer)!
         for (const d of view.resources ?? []) resources.add(d.kind)
@@ -150,7 +151,7 @@ function game(c: string, r: string, index: number) {
         if (viewer === 'omni') {
           tape.push(recorded)
           if (hasDetails(batch)) summaries.push(batch)
-          breaks += grouped.length
+          breaks += batch.breaks?.length ?? 0
         }
       } catch (error) {
         throw new Error([seed, 'step ' + step, viewer, selected?.label,
@@ -187,7 +188,7 @@ function checkSubtype() {
   const after = g.frame()
   for (const viewer of viewers) {
     const view = after[viewer]!
-    const { rows } = summarizeChanges(before[viewer]!, view)
+    const { batch: { rows } } = projectStep(before[viewer]!, view, 1, viewer === 'omni' ? 'replay' : 'live')
     checkOwners(viewer, view, rows, before[viewer]!)
     checkPayments(before[viewer]!, view)
     checkBoardDetails(before[viewer]!, view, rows)

@@ -3,14 +3,18 @@ import { forfeit } from './agenda.ts'
 import { msg } from './messages.ts'
 import * as L from './logMessages.ts'
 import { registry, waiveRezCredits, type Flow, type ModifierObserver, type Piece, type RezPayment } from './api.ts'
-import { priceCard, priceObserver, recordPrice, type PricePart } from './priceDetails.ts'
+import { collectPrice, grantedAdjustment, quotePrice, recordPrice, type PricePart } from './priceDetails.ts'
 import type { Match } from './match.ts'
 import type { Occurrence } from './state.ts'
 
-export function rezFee(g: Match, p: Piece, contribute?: ModifierObserver) {
+function rezAdjustment(g: Match, p: Piece, contribute?: ModifierObserver) {
   const intrinsic = g.abilitiesOf(p).cost?.(g, p) ?? 0
   if (intrinsic) contribute?.(p, intrinsic)
-  return Math.max(0, (p.card.cost ?? 0) + intrinsic + g.mod('rezCost', p, undefined, contribute))
+  return intrinsic + g.mod('rezCost', p, undefined, contribute)
+}
+
+export function rezFee(g: Match, p: Piece) {
+  return Math.max(0, (p.card.cost ?? 0) + rezAdjustment(g, p))
 }
 
 function minimumRez(g: Match, p: Piece, discount = 0) {
@@ -67,15 +71,14 @@ export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Fl
   // different public source granted this rez, even at full price.
   const grant = g.resources.publicOrigin()
   const source = grant !== p ? grant : undefined
-  const parts: PricePart[] = []
-  const fee = rezFee(g, p, waived ? undefined : priceObserver(g, parts, p))
-  const cost = Math.max(0, fee - discount)
-  const reduction = (waived ? p.card.cost ?? 0 : fee) - cost
-  if (reduction) parts.push({ source: source ? priceCard(source) : 'Card ability', amount: -reduction })
-  const pending = { g, p, batch, ...(source && { source }), ...(parts.length > 0 && { parts }) }
+  const base = p.card.cost ?? 0
+  const modifiers = waived ? [] : collectPrice(g, p, observe => rezAdjustment(g, p, observe)).parts
+  if (discount) modifiers.push(grantedAdjustment(source, waived ? -base : -discount))
+  const { paid: cost, parts } = quotePrice(base, modifiers)
+  const pending = { g, p, batch, source, cost, parts }
   if (d.payRez && !free)
     return yield* rezzing.resolve({ ...pending, payment: 'discount' }, d.payRez(g, p, cost))
-  return yield* quoteRez({ ...pending, cost }, free)
+  return yield* quoteRez(pending, free)
 }
 
 function* quoteRez(price: Price, free = false): Flow {
@@ -135,7 +138,7 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   const { cost } = state
   if (cost === undefined) throw Error('Missing rez quote')
   const { source, parts, additional, exchange } = state
-  const price = { g, p, batch, cost, ...(source && { source }), ...(parts && { parts }), ...(additional && { additional }), ...(exchange && { exchange }) }
+  const price = { g, p, batch, cost, source, parts, additional, exchange }
   switch (state.payment) {
     case 'discount':
       return yield* quoteRez(price)
@@ -169,6 +172,10 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
 }, undefined, (state, event) => {
   if ('rezzed' in state) return
   if (event.kind === 'rez-quote' && state.payment === 'discount') {
+    // The card owns the exchange and reports the actual saving. Earlier
+    // pending choices did not yet store the pre-exchange cost.
+    if (state.cost !== undefined && event.cost !== state.cost - (event.discount?.amount ?? 0))
+      throw Error('Rez exchange does not match the quoted cost')
     state.cost = event.cost
     if (event.discount?.amount) state.exchange = event.discount
     else if (event.discount) state.additional = event.discount.payment
