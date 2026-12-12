@@ -45,6 +45,7 @@ import {
   when,
 } from '../shared/ice.ts'
 
+const knightThreat = 4
 const liability: Definition['additionalRezCost'] = function* (g, p) {
   if (!g.runner.tags) return publishRez({ kind: 'bad-publicity' })
   return yield* onLiabilityChoice({ g, p })
@@ -146,7 +147,8 @@ export const iceCards: Record<string, Definition> = {
     subs: [end],
   },
   starlit_knight: {
-    when: { encounter: g => threat(g) >= 4 },
+    ai: { stopPerTagAtThreat: knightThreat },
+    when: { encounter: g => threat(g) >= knightThreat },
     encounter: function* (g, p) {
       for (let i = 0; i < g.runner.tags; i++) grantSub(g, p, eSub)
     },

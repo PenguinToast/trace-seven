@@ -2,10 +2,10 @@ import type { BreakDiscount } from '../engine/api.ts'
 import { cardHints } from '../registry.ts'
 import type { Face } from '../types.ts'
 import type { Context } from './context.ts'
-import { counters, strength, visitRig } from './shared.ts'
+import { counters, fracterOnly, strength, visitRig } from './shared.ts'
 
 type Tool = { uid: string; rule: BreakDiscount; uses: number; target?: string; strength: number }
-export type BreakPool = { tools: Tool[]; grip: number; usedHost?: boolean }
+export type BreakPool = { tools: Tool[]; grip: number; usedHost?: boolean; usedCrew?: string[] }
 export type Spend = Record<string, number>
 
 // On the Corp's turn a spent counter can return before the next
@@ -53,7 +53,7 @@ function options(pool: BreakPool, layer: Layer): Quote[] {
   const used: Spend = {}, choices: Quote[] = []
   const eligible = pool.tools.filter(t => t.uses && (!t.target || t.target === ice.uid) &&
     (!t.rule.onEncounter || layer.canWeakenOnEncounter) &&
-    (t.rule.kind !== 'break' || !cardHints[ice.id!]?.fracterOnly))
+    (t.rule.kind !== 'break' || !fracterOnly(ice)))
   // Count unconditional breaks first so a hosted break can unlock
   // a conditional one regardless of the rig's display order.
   eligible.sort((a, b) => Number(!!a.rule.afterBreak) - Number(!!b.rule.afterBreak))

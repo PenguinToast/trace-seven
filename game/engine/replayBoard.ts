@@ -62,7 +62,8 @@ function shape(fields: Record<string, Rule>): Rule {
 const subEffect = shape({
   replacement: opt(text),
   end: opt(oneOf('run', 'unless', 'conditional')), damage: opt(integer), noSteal: opt(bool),
-  damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), selfTrash: opt(bool), credit: opt(bool),
+  damagePerTag: opt(bool), core: opt(bool), tag: opt(bool), trash: opt(bool), returnToGrip: opt(bool),
+  selfTrash: opt(bool), credit: opt(bool), creditLoss: opt(count),
 })
 const faces = list((v, budget) => face(v, budget))
 const abilityLimits = opt(list(shape({ label: text, used: bool }), 8))
@@ -82,7 +83,7 @@ const faceShape = shape({
   hostedState: opt(oneOf('installed', 'held')), suppressesHost: opt(v => v === true), scoreEffect: opt(bool),
   turnLimits: abilityLimits, runLimits: abilityLimits,
   suppressed: opt(shape({ source: card, until: oneOf('event', 'run', 'corpTurn', 'nextCorpTurn') })),
-  subs: opt(list(shape({ label: caption, labelMessage: opt(object), broken: bool, fired: bool, subEffect: opt(subEffect) }))),
+  subs: opt(list(shape({ label: caption, labelMessage: opt(object), broken: bool, fired: bool, granted: opt(bool), subEffect: opt(subEffect) }))),
   selected: legacyControl(bool), face: opt(count), title: opt(text),
 } satisfies Fields<Face>)
 const face: Rule = (v, budget) => faceShape(v, budget) && object(v) &&

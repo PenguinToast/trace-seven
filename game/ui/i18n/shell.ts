@@ -752,6 +752,28 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'Smarter retries in Skirmish': [
+    'Reintents més encertats a Escaramussa', 'Besser geplante Anläufe im Gefecht',
+    'Reintentos mejor planificados en Escaramuza', 'Des tentatives mieux préparées en Escarmouche',
+    'Nuovi tentativi più ragionati in Schermaglia', '対AI戦でランナーが再挑戦の仕方を工夫',
+    'AI 대전에서 더 신중해진 재도전', 'Przemyślane ponawianie ataków w potyczce',
+    'Novas tentativas mais bem planejadas no Confronto', 'Более продуманные повторные атаки в «Схватке»',
+    '人机对战中更灵活的重试策略', '人機對戰中更靈活的重試策略',
+  ],
+  'In Skirmish, the Runner bot can save up or try another server instead of repeatedly running into the same ice with too few credits.': [
+    'A Escaramussa, si al Runner de la IA li falten crèdits per superar el gel, ara pot estalviar o atacar un altre servidor en lloc de topar una vegada i una altra amb el mateix gel.',
+    'Fehlen dem KI-Runner im Gefecht die Credits, um an einem ICE vorbeizukommen, kann er jetzt sparen oder ein anderes System angreifen, statt immer wieder am selben ICE zu scheitern.',
+    'En Escaramuza, si al Runner de la IA le faltan créditos para superar el hielo, ahora puede ahorrar o atacar otro servidor en vez de chocar una y otra vez con el mismo hielo.',
+    'En Escarmouche, si le Runner contrôlé par l’IA manque de crédits pour passer une glace, il peut désormais économiser ou attaquer un autre serveur au lieu de buter sans cesse sur la même glace.',
+    'In Schermaglia, se al Runner controllato dall’IA mancano i crediti per superare un ICE, ora può risparmiare o attaccare un altro server anziché farsi fermare ogni volta dallo stesso ICE.',
+    '対AI戦で、ランナーAIはクレジット不足で同じアイスに何度も阻まれないよう、クレジットを貯めたり、別のサーバーにランを仕掛けたりするようになりました。',
+    'AI 대전에서 러너 AI는 크레딧이 부족해 같은 아이스에 번번이 막히는 대신 크레딧을 모으거나 다른 서버에 런을 시도할 수 있습니다.',
+    'W potyczce, gdy Runnerowi sterowanemu przez AI brakuje kredytów na pokonanie lodu, może teraz zbierać kredyty lub zaatakować inny serwer, zamiast wciąż rozbijać się o ten sam lód.',
+    'No Confronto, se faltarem créditos para passar pelo gelo, o Runner controlado pela IA agora pode juntar créditos ou atacar outro servidor em vez de esbarrar sempre no mesmo gelo.',
+    'В «Схватке», если Бегущему под управлением ИИ не хватает кредитов, чтобы пройти лёд, он теперь может подкопить кредиты или атаковать другой сервер вместо того, чтобы раз за разом упираться в тот же лёд.',
+    '在人机对战中，潜袭者 AI 如果没有足够的信用点通过防火墙，现在可以先攒信用点或改攻其他服务器，避免反复被同一道防火墙挡住。',
+    '在人機對戰中，潛襲者 AI 如果沒有足夠的信用點通過防火牆，現在可以先存信用點或改攻其他伺服器，避免反覆被同一道防火牆擋住。',
+  ],
   'Remote servers in Hard Skirmish': [
     'Servidors remots a Escaramussa en mode Difícil', 'Ausgelagerte Systeme im Gefecht auf „Schwer“',
     'Servidores remotos en Escaramuza en Difícil', 'Serveurs distants en Escarmouche au niveau Difficile',

@@ -7,6 +7,7 @@ import { corpStyle, type CorpStyle } from './decks.ts'
 import { observe } from './remoteBelief.ts'
 import { isAgenda, runServer } from './shared.ts'
 import { runTarget } from './runner/targets.ts'
+import { observeAttempt, rememberAttempt, type RunAttempt, type RunBudget } from './runner/retries.ts'
 import { esa } from './runner/core.ts'
 import { actionType, mirrormorph } from './corp/mirrormorph.ts'
 import { wageKey } from './corp/rezAssets.ts'
@@ -32,6 +33,9 @@ export interface Memory {
   beliefWeight?: number
   turn?: number
   runs?: Record<string, number>
+  attempt?: RunAttempt
+  stoppedRuns?: RunBudget[]
+  optionalVisits?: number[]
   success?: boolean
   checked?: string[]
   agendas?: string[]
@@ -76,6 +80,7 @@ function beginTurn(view: View, m: Memory) {
     m.bluffSlot = slot % 3
   }
   m.usedTools = []
+  delete m.optionalVisits
   m.runs = {}
   m.reached = {}
   m.freshRD = undefined
@@ -93,6 +98,7 @@ function beginTurn(view: View, m: Memory) {
 
 function observeRun(x: Context, m: Memory) {
   const view = x.v
+  if (x.skirmish && m.attempt) observeAttempt(view, m)
   // A successful run can finish between decisions, even on a remote.
   // The next action still needs to account for the Corp's response.
   if (x.opponent?.list && view.successfulRun) m.success = true
@@ -157,6 +163,7 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
     if (server && ['run', 'choice', 'ability', 'play'].includes(a.kind)) {
       m.runs ??= {}
       m.runs[server.id] = (m.runs[server.id] ?? 0) + 1
+      if (x.skirmish) rememberAttempt(x, server, a.kind === 'choice' ? view.focus?.id ?? m.runCard : id, m)
     }
   }
 }

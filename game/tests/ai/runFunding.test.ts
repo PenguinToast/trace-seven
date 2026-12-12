@@ -1,9 +1,136 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { context } from '../../ai/context.ts'
+import { breakDrain, price } from '../../ai/encounters.ts'
 import { run } from '../../ai/runner/runs.ts'
+import { skip } from '../../ai/shared.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
-import { hardPilot } from './pilot.ts'
+import { decisionView, hardPilot } from './pilot.ts'
+
+test('Buzzsaw pays once per Afshar, but on HQ the first credit loss fires before the next break', () => {
+  for (const [site, credits, badPub, reachable] of [
+    ['hq', 2, 0, false], ['hq', 3, 0, false], ['hq', 4, 0, true],
+    ['hq', 0, 2, true], ['rd', 2, 0, true],
+  ] as const) {
+    const g = fixture()
+    rez(g, 'afshar', site)
+    rez(g, 'afshar', site)
+    const prize = add(g, 'offworld_office', site === 'hq' ? 'hand' : 'deck')
+    put(g, 'buzzsaw')
+    g.runner.credits = credits
+    g.corp.badPub = badPub
+    const list = { afshar: 2, offworld_office: 3 }
+    for (const difficulty of ['easy', 'medium', 'hard'] as const) {
+      const x = context(g.project('runner'), difficulty, {}, list)
+      assert.equal(run(x, x.server(site)!) !== skip, reachable, site + ' ' + credits + ' ' + difficulty)
+    }
+    // Force even the unfunded runs and compare with the engine.
+    play(g.makeRun(site), hardPilot(g, 'runner', list))
+    assert.equal(g.runner.scored.includes(prize), reachable)
+    assert.equal(g.runner.credits, 0)
+  }
+})
+
+test('Diviner can only miss an odd-cost grip if the Runner keeps an even-cost card or breaks it', () => {
+  const g = fixture()
+  rez(g, 'diviner', 'hq')
+  add(g, 'offworld_office')
+  for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
+  const canRun = (via = '') => {
+    const x = context(decisionView(g, { side: 'runner', phase: 'action', options: g['basics']('runner') }), 'hard', {})
+    return run(x, x.server('hq')!, via) !== skip
+  }
+  assert.equal(canRun(), false)
+  add(g, 'jailbreak')
+  assert.equal(canRun(), true)
+  assert.equal(canRun('jailbreak'), false)
+  put(g, 'buzzsaw')
+  assert.equal(canRun('jailbreak'), true)
+})
+
+test('A breaker for inner ice must survive the Corp returning a card to the grip', () => {
+  for (const [outer, tags, credits, reachable] of [
+    ['f2p', 1, 5, false], ['f2p', 0, 1, false],
+    ['f2p', 0, 3, true], ['f2p', 0, 5, true], ['lethe', 1, 5, false],
+  ] as const) {
+    const g = fixture(undefined, 'sebastiao_souza_pessoa_activist_organizer')
+    rez(g, 'ping', 'hq')
+    rez(g, outer, 'hq')
+    put(g, 'rising_tide')
+    // Taking a tag for this ability would disable F2P's own break.
+    if (!tags && credits === 3) put(g, 'arruaceiras_crew')
+    const prize = add(g, 'offworld_office')
+    g.runner.tags = tags
+    g.runner.credits = credits
+    const list = { ping: 1, [outer]: 1, offworld_office: 1 }
+    const x = context(g.project('runner'), 'hard', {}, list)
+    assert.equal(run(x, x.server('hq')!) !== skip, reachable)
+    play(g.makeRun('hq'), hardPilot(g, 'runner', list))
+    assert.equal(g.runner.scored.includes(prize), reachable)
+  }
+})
+
+test('Advanced Akhet allows one printed break and an extra granted one, with no Runner credit loss', () => {
+  const g = fixture()
+  rez(g, 'akhet').counters.advancement = 3
+  const prize = add(g, 'offworld_office')
+  put(g, 'principia')
+  put(g, 'stick_and_poke')
+  g.runner.credits = 6
+  const choose = hardPilot(g, 'runner')
+  let first = true
+  play(g.makeRun('hq'), d => {
+    if (first && d.side === 'runner' && d.phase === 'encounter-ice') {
+      first = false
+      const x = context(decisionView(g, d), 'hard', {}), s = x.server('hq')!
+      assert.equal(price(x, s.ice[0], s), 6) // Two pumps and two single breaks.
+      assert.equal(breakDrain(s.ice[0], s), 0)
+    }
+    return choose(d)
+  })
+  assert.equal(first, false)
+  assert.ok(g.runner.scored.includes(prize))
+  assert.equal(g.runner.credits, 0)
+})
+
+test('A first-success draw can cover an ambush after paying Semak-samun’s damage toll', () => {
+  for (const dreamnet of [false, true]) {
+    const g = fixture()
+    const trap = put(g, 'urtica_cipher', 'new')
+    trap.counters.advancement = 1
+    const site = trap.server!
+    rez(g, 'semak_samun', site)
+    if (dreamnet) put(g, 'dreamnet')
+    for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+    const list = { urtica_cipher: 1, semak_samun: 1, offworld_office: 3 }
+    const x = context(g.project('runner'), 'hard', {}, list)
+    assert.equal(run(x, x.server(site)!) !== skip, dreamnet)
+    play(g.makeRun(site), hardPilot(g, 'runner', list))
+    assert.equal(g.runner.hand.length, dreamnet ? 0 : 5)
+    assert.equal(trap.zone, dreamnet ? 'discard' : 'installed')
+  }
+})
+
+test('Losses on an unbroken outer layer and between successive paid breaks can each stop the run', () => {
+  for (const [outer, breaker, needed] of [
+    ['virtual_service_agent', 'cleaver', 2], // Lose one outside, break both Gold Farmer subs in a batch.
+    ['virtual_service_agent', 'marjanah', 6], // Lose one outside and one between two 2-credit activations.
+    ['gold_farmer', 'cleaver', 4], // Break once outside, lose two, break once inside.
+  ] as const) {
+    for (const credits of [needed - 1, needed]) {
+      const g = fixture()
+      rez(g, 'gold_farmer')
+      rez(g, outer)
+      const prize = add(g, 'offworld_office')
+      put(g, breaker)
+      g.runner.credits = credits
+      const x = context(g.project('runner'), 'hard', {})
+      assert.equal(run(x, x.server('hq')!) !== skip, credits === needed)
+      play(g.makeRun('hq'), hardPilot(g, 'runner'))
+      assert.equal(g.runner.scored.includes(prize), credits === needed)
+    }
+  }
+})
 
 test('A run started by Debbie can spend her last credit to finish a Leech-assisted break', () => {
   const g = fixture()
@@ -86,4 +213,25 @@ test('Buy extra HQ accesses only if the steal fee still fits, including run cred
     assert.equal(cup.zone, extra ? 'discard' : 'installed')
     assert.equal(g.runner.scored.length, 1)
   }
+})
+
+test('A spent strength reduction or a trashed Crew cannot open another layer', () => {
+  const g = fixture()
+  add(g, 'hedge_fund')
+  put(g, 'arruaceiras_crew')
+  rez(g, 'afshar')
+  const quote = (spent = false, strength?: number) => {
+    const x = context(g.project('runner'), 'medium', {})
+    const s = x.server('hq')!
+    if (spent) x.v.rig[0].turnLimits![0].used = true
+    if (strength !== undefined) s.ice[0].strength = strength
+    return run(x, s)
+  }
+  assert.notEqual(quote(), skip)
+  assert.equal(quote(true), skip)
+  assert.notEqual(quote(true, 0), skip)
+  rez(g, 'afshar')
+  assert.equal(quote(), skip)
+  put(g, 'arruaceiras_crew')
+  assert.notEqual(quote(), skip)
 })

@@ -2,8 +2,13 @@ import { cards } from '../../catalog.ts'
 import { advanceable, cardHints, icePreview } from '../../registry.ts'
 import type { Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { classes, iceFee, iceStrength, openIce, planBreak, supports } from '../encounters.ts'
-import { counters, spec, threat } from '../shared.ts'
+import { breakCost, classes, iceFee, iceStrength, openIce, planBreak, supports } from '../encounters.ts'
+import { counters, iceBlank, spec, threat } from '../shared.ts'
+
+// Bypassing during the encounter still passes the ice without a break.
+export const decoderPassTag = (ice: Face) => cardHints[ice.id!]?.runTag === 'passWithoutDecoder' && !iceBlank(ice)
+export const fundedDecoder = (x: Context, ice: Face, s: Server, via: string, budget: number) =>
+  x.breakers.some(t => spec(t).subtypes.includes('decoder') && breakCost(x, t, ice, s, via) <= budget)
 
 function canBypass(x: Context, tool: Face, ice: Face, s: Server) {
   const rule = cardHints[tool.id!]?.bypassIce

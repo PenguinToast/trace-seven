@@ -173,7 +173,7 @@ export const iceCards: Record<string, Definition> = {
       }),
     ],
   },
-  afshar: { maxPrintedBreak: (g, p) => (p.server === 'hq' ? 1 : Infinity), subs: [loss(2), end] },
+  afshar: { maxPrintedBreak: { limit: 1, server: 'hq' }, subs: [loss(2), end] },
   sandstone: {
     ai: { virus: { weakensIce: true } },
     strength: (g, p) => -(p.counters.virus ?? 0),
@@ -254,7 +254,7 @@ export const iceCards: Record<string, Definition> = {
   akhet: {
     advanceable: true,
     strength: (g, p) => (adv(p) >= 3 ? 3 : 0),
-    maxPrintedBreak: (g, p) => (adv(p) >= 3 ? 1 : Infinity),
+    maxPrintedBreak: { limit: 1, advancement: 3 },
     subs: [
       risk({ credit: true }, function* (g, p) {
         g.gain('corp', 1)

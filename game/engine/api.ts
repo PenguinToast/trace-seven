@@ -431,7 +431,9 @@ export type CardHints = {
   matchCostLimit?: number
   allCentrals?: 'access' | 'trash'
   /** Tags delivered outside the printed ice subroutines. */
-  runTag?: 'rez' | 'passWithoutDecoder'
+  runTag?: 'rez' | 'encounter' | 'passWithoutDecoder'
+  /** Encounter adds one end-the-run subroutine per tag at this threat level. */
+  stopPerTagAtThreat?: number
   spendTagToStopOtherServer?: true
   /** Gain one click on this occurrence of the same action in a turn. */
   repeatClick?: number
@@ -752,7 +754,7 @@ export type Definition = {
   strengthLabel?: (p: Piece, amount: number) => Message | undefined
   advanceable?: boolean
   hostIce?: boolean
-  maxPrintedBreak?: Value
+  maxPrintedBreak?: Value | { limit: number; server?: string; advancement?: number }
   maxBreak?: Value
   iceBreakCost?: number
   // A repeatable interface paid only with this card's counters. The

@@ -10,6 +10,22 @@ At Medium depth and above, the Corp checks its own income and advancement payoff
 
 [Adaptive](ADAPTIVE.md) uses the tactics for its current depth. Intro and Intro+ keep their original priorities. The server checks the match type separately from the difficulty so the new Skirmish rules stay out of campaign games, lessons, puzzles, heists, human hints and the skill observer.
 
+### Avoiding repeated failures
+
+The [Runner planner](ai/runner/runs.ts) budgets each layer from the outside in. It accounts for limits on printed breaks, subroutines added during an encounter, and credit losses before and after the break. Two copies of Afshar on HQ need four regular credits with Buzzsaw. Spend one on the outer stop, lose two, then spend the last credit on the inner stop. The last loss can empty the pool without undoing that break. Away from HQ, the same breaker can clear both rows on each copy for two credits total.
+
+Passing the ice is only part of the decision. When a single central access would spend the last three or more credits and the Corp needs multiple scores, [Hard scales its bonus for a winning steal](ai/runner/closing.ts) by how likely the Runner is to find one. Known agendas, extra accesses and an imminent Corp win retain their urgency. The estimate uses the starting list and the Runner's observations. It cannot predict which unknown cards the Corp chose to keep.
+
+At every Skirmish difficulty, the [Runner remembers failed approaches](ai/runner/retries.ts) across turns. It compares a proposed run with up to eight actual failures on the same server, using the same run source, rig and visible defenses. A bigger bank, more cards, fewer tags or weaker defenses can justify another try. Starting earlier alone won't fix an empty bank at ice without a click payment. The same check applies when looking ahead to an install or income play. Learning requires a matching run start and outcome in the Runner's own transcript. Gaps, redirects, nested runs and bids make the result ambiguous.
+
+Both Skirmish bots also [recognize repeated optional decisions](ai/optionalVisits.ts). On the third visit to the same visible position and preferred action within the last 16 optional decisions of a turn, the bot takes a legal pass or explicit decline. Spending counters, breaking subroutines and other visible progress distinguish productive repeats. Both histories rewind with the seat. Hints and scripted replies do not use them.
+
+These are bounded heuristics. A changing board can hide a cycle, and identical visible positions can conceal different possibilities. Mandatory effects need a rules-level resolution. An unconditional retry limit would also stop useful runs that draw out a finite defense or have another chance to win a contest.
+
+For future repeatable abilities, identify what bounds the repetitions (clicks, counters, cards or a once-per-window limit) and expose the legal way to stop if the effect is optional. A stronger safeguard for cycles that cross several decisions would track progress over the whole sequence. If it finds no legal exit, preserve the replay and flag the sequence for a rules fix. Don't silently skip a mandatory effect or award a win.
+
+Run `./with-bun bun bench/runRetries.ts` from `game/` to review 900 reproducible Skirmishes. The first 450 use Hard on both sides. The rest add Worlds lists and vary both difficulties. The [audit](bench/runRetries.ts) flags three stops by the same source on the same server in four rounds without an intervening success there. Unnamed stops are grouped by kind. Inspect a deal with `TRACE=98 ./with-bun bun bench/runRetries.ts`. Pass a different seed prefix as the first argument for new shuffles. Review the reasons and resources spent before calling a flag a loop.
+
 ### Psi games and close decisions
 
 Every Skirmish difficulty prices both outcomes of a psi game for each affordable pair of bids. The pilots check the credits left for the steal, a repeat encounter, an exposed tag or a follow-up damage operation. A forced win or a certain block takes priority. Otherwise each pilot uses the [worst opposing reply](ai/psi.ts) to choose a mixture of bids. A cheap predictable bid can still be right when both outcomes are equivalent. Both pilots use the public spending limits before either side pays. Only fixed Hard gets the opposing starting list.

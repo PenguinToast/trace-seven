@@ -6,6 +6,7 @@ import { context } from './ai/context.ts'
 import { observeDecision, rememberAction, type Difficulty, type Memory } from './ai/memory.ts'
 import { corpStyle } from './ai/decks.ts'
 import { rank } from './ai/policy.ts'
+import { avoidOptionalLoop } from './ai/optionalVisits.ts'
 
 export type { Context } from './ai/context.ts'
 export type { Difficulty, Memory } from './ai/memory.ts'
@@ -25,8 +26,9 @@ export function choose(view: View, difficulty: Difficulty | number, memory: Memo
 /** Offline reviewers can inspect the selected plan without ranking twice. */
 export function decide(view: View, difficulty: Difficulty | number, memory: Memory, opponentList?: OpponentList, skirmish = true, roll?: number) {
   const x = observeDecision(view, difficulty, memory, opponentList, skirmish)
-  const selected = rank(x, undefined, roll)
-  if (!selected) throw Error('No legal decision for this seat')
+  const preferred = rank(x, undefined, roll)
+  if (!preferred) throw Error('No legal decision for this seat')
+  const selected = avoidOptionalLoop(x, preferred, memory)
   rememberAction(x, selected.action, memory)
   return selected
 }

@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { choose, type Memory } from '../../ai.ts'
+import { fixture, put } from '../rulings/rigCases.ts'
+
+test('Pass when a paid ability keeps returning to the same window, even across a saved decision', () => {
+  const g = fixture()
+  const source = put(g, 'coalescence')
+  const v = g.project('runner')
+  v.phase = v.window = 'response'
+  let memory: Memory = {}
+  function visit(i: number) {
+    // Model an income ability whose nested cost and refund cancel out.
+    // Each new window has a fresh offer and log.
+    v.actions = [
+      { kind: 'ability', card: source.uid, abilityMode: 'gain', label: 'Gain', key: 'use' + i },
+      { kind: 'continue', label: 'Pass priority', key: 'pass' + i },
+    ]
+    v.logCount = i
+    return choose(v, 'hard', memory)
+  }
+  assert.equal(visit(1), 'use1')
+  assert.equal(visit(2), 'use2')
+  memory = JSON.parse(JSON.stringify(memory))
+  assert.equal(visit(3), 'pass3')
+  v.turn++
+  assert.equal(visit(4), 'use4')
+  for (let i = 5; i <= 25; i++) {
+    v.rig[0].counters = { power: i }
+    assert.equal(visit(i), 'use' + i)
+  }
+  assert.ok(memory.optionalVisits!.length <= 16)
+})
+
+test('Either seat can leave an optional cycle without changing ambiguous or scripted answers', () => {
+  for (const side of ['corp', 'runner'] as const) {
+    const v = fixture().project(side)
+    v.phase = 'choice'
+    v.actions = [true, false].map(answer => ({
+      kind: 'choice', answer, pickPurpose: 'optional', label: String(answer), key: String(answer),
+    }))
+    const memory: Memory = {}
+    for (const prompt of ['First?', 'Second?', 'First?', 'Second?']) {
+      v.prompt = prompt
+      assert.equal(choose(v, 'medium', memory), 'true')
+    }
+    v.prompt = 'First?'
+    assert.equal(choose(v, 'medium', memory), 'false')
+    assert.equal(choose(v, 'medium', memory, undefined, false), 'true')
+    for (const a of v.actions) delete a.pickPurpose
+    assert.equal(choose(v, 'medium', memory), 'true')
+  }
+})

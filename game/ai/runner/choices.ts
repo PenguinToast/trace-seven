@@ -12,10 +12,10 @@ import { prepChoice } from './heist.ts'
 import { canRecharge, lethalCore, padma } from './core.ts'
 import { centralPrizes, opensWinningRun, remainingFee } from './prizes.ts'
 import { run } from './runs.ts'
-import { saveBypass } from './ice.ts'
+import { decoderPassTag, fundedDecoder, saveBypass } from './ice.ts'
 import { pinholePick } from './pinhole.ts'
 import { remoteDenial } from './denial.ts'
-import { afterSteal, ambushBuffer, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, valuable, winningArchives } from './targets.ts'
+import { afterSteal, ambushBuffer, canPayDamageToll, centralRisk, encounterBudget, exposedAgenda, installedTrashDamage, lethalTagOperation, matchingDepth, payToll, possibleStealThreat, responseRisk, runShield, scoreDamage, scoreExposure, stealDamage, successHitRisk, tagDamage, valuable, winningArchives } from './targets.ts'
 import { bank, counters, has, plan, type Plan, remote, skip, spec, stealValue, strength, threat } from '../shared.ts'
 
 function remainingRisk(x: Context) {
@@ -190,6 +190,10 @@ function abilityChoice(x: Context, a: Action, source: string, id: string) {
     )
   }
   if (cardHints[source]?.bypassIce) {
+    const ice = x.face(v.run?.ice), site = x.server(v.run?.server)
+    if (a.mode === 'decline' && ice && site && decoderPassTag(ice) &&
+        fundedDecoder(x, ice, site, x.m.runCard ?? '', encounterBudget(v)))
+      return plan(15, 'Keep your resources for the next window.')
     if (x.opponent?.list && a.mode === 'decline' && v.focus && saveBypass(x, v.focus))
       return plan(15, 'Save the bypass for ice deeper inside this server.')
     if (a.mode === 'spend' || a.mode === 'remove')
@@ -365,7 +369,11 @@ function cardChoice(x: Context, a: Action, id: string, f?: Face) {
       }
     }
   }
-  const installed = v.rig.some((t) => t.uid === a.card) || x.breakers.some((t) => t.uid === a.card)
+  const installed = v.rig.some((t) => t.uid === a.card) || f?.hostedState === 'installed'
+  // Don't sell the tool this run was priced with for an optional draw.
+  if (installed && a.pickPurpose === 'trash' && v.focus?.id === 'knickknack_obrian' &&
+      (classes[id] || cardHints[id]?.discount || f?.hosted?.length || f?.hostedState === 'installed'))
+    return skip
   // A voluntary trade must improve the rig. The search comes after the
   // trash, so count only cards still possible from our own visible zones.
   if (installed && a.pickPurpose === 'trash' && v.focus?.id === 'world_tree' &&
@@ -503,6 +511,10 @@ export function runnerChoice(x: Context, a: Action, f?: Face): Plan | undefined 
   }
   const effect = a.subEffect
   const s = x.server(v.run?.server)
+  if (s && v.run && a.mode === 'damage' && effect?.damage && v.actions.some(t => t.subEffect?.end))
+    return canPayDamageToll(x, s, x.m.runCard ?? '', r.hand.length - effect.damage, runShield(x), v.run.position > 1)
+      ? plan(1, 'Stay in the run.')
+      : plan(-50, 'Avoid a damage toll that leaves too few cards for a safe breach.')
   if (x.hard && s) {
     if (effect?.damage && centralRisk(x, s, r.hand.length - effect.damage, x.m.runCard ?? '') === 'steal')
       return plan(-50, 'Avoid a damage toll that leaves too few cards for a safe breach.')

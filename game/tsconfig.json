@@ -27,6 +27,7 @@
     "bench/paired.ts",
     "bench/psiGames.ts",
     "bench/routeReview.ts",
+    "bench/runRetries.ts",
     "bench/archetypes.ts",
     "bench/scouting.ts",
     "bench/sweepWindows.ts",

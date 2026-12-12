@@ -487,6 +487,19 @@ export function successDraw(x: Context) {
     n + (f.suppressed || f.facedown ? 0 : cardHints[f.id!]?.firstSuccessDraw ?? 0), 0))
 }
 
+// Damage paid to keep a run going cannot be prevented. A success draw
+// can protect the breach, but cannot pay the toll or cover the next ice.
+export function canPayDamageToll(
+  x: Context, s: Server, via: string, gripAfter: number, shield: number, moreIce: boolean,
+  budget?: { clicks: number; credits: number },
+) {
+  if (gripAfter < 0) return false
+  if (!x.hard) return true
+  const buffer = gripAfter + shield
+  return (!moreIce || buffer >= 1) && buffer + successDraw(x) >= ambushBuffer(x, s, budget) &&
+    centralRisk(x, s, buffer - runShield(x), via, budget) !== 'steal'
+}
+
 export const stingDamage = (opponent: Face[]) => 1 + opponent.filter(f => f.id === 'sting').length
 
 function backupDamage(v: View) {
@@ -620,12 +633,11 @@ export function runFunding(v: View, s: Server, id: string) {
   return total + publicRunCredits(v, s)
 }
 
-// Mid-run, event credits sit on the event in "other" and bad publicity
-// is already in run.credits. An installed source still holds its own cash.
+// The projected run balance includes both bad publicity and credits on
+// the resolving event. An installed source still holds its own cash.
 export function encounterBudget(v: View) {
   const s = v.servers.find(s => s.id === v.run?.server)
   const source = v.rig.find(f => f.uid === v.runSource?.uid)
   return v.runner.credits + (v.run?.credits ?? 0) +
-    (s ? runFunding(v, s, source?.id ?? '') - (v.corp.badPub ?? 0) : 0) +
-    v.runner.other.reduce((n, t) => n + counters(t, 'credit'), 0)
+    (s ? runFunding(v, s, source?.id ?? '') - (v.corp.badPub ?? 0) : 0)
 }

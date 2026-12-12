@@ -19,12 +19,21 @@ export function combined(effects: Effect[]) {
   for (const { subEffect } of effects) {
     if (!subEffect) continue
     const damage = (result?.damage ?? 0) + (subEffect.damage ?? 0)
-    result = { ...result, ...subEffect, ...(damage ? { damage } : {}) }
+    const creditLoss = (result?.creditLoss ?? 0) + (subEffect.creditLoss ?? 0)
+    result = { ...result, ...subEffect, ...(damage ? { damage } : {}), ...(creditLoss ? { creditLoss } : {}) }
   }
   return result
 }
 
-type IcePreview = { subs: SubEffect[]; clicks?: number; onRez?: true }
+type PrintedCap = Exclude<Definition['maxPrintedBreak'], Value>
+// Position-only limits are public. Source-dependent limits still need
+// the live encounter and stay out of the preview.
+export function printedCap(rule: PrintedCap, server?: string, advancement = 0) {
+  if (!rule || (rule.server && rule.server !== server) || advancement < (rule.advancement ?? 0)) return Infinity
+  return rule.limit
+}
+
+type IcePreview = { subs: SubEffect[]; clicks?: number; credits?: number; onRez?: true; printedCap?: PrintedCap; encounterLoss?: number }
 type Rates = { cost?: number; batch?: number; boost?: number; fee?: number }
 
 const fixed = (rate: number | Value) => typeof rate === 'number' ? rate : undefined
@@ -40,8 +49,11 @@ export function encounterData(cards: Record<string, Card>, definitions: Record<s
       if (!Array.isArray(effects)) throw Error('Variable ice needs previewSubs: ' + id)
       icePreview[id] = {
         subs: effects.map(fx => fx.subEffect ?? {}),
+        printedCap: typeof d.maxPrintedBreak === 'object' ? d.maxPrintedBreak : undefined,
+        encounterLoss: d.encounter?.subEffect?.creditLoss,
         ...(d.rez && { onRez: true }),
         clicks: d.iceBreakCost && d.iceBreakCost < 0 ? -d.iceBreakCost : undefined,
+        credits: d.iceBreakCost !== undefined && d.iceBreakCost >= 0 ? d.iceBreakCost : undefined,
       }
     }
     const b = d.breaker
