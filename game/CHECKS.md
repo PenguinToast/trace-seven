@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle solution move log · December 12, 2026
+
+Played both sides and compared four lines with different verification states in Chromium and WebKit across all 68 layouts above. This included all ten iPhone Duo sizes, both hinge orientations, short landscape, safe areas and mixed input. Two Chromium and three WebKit seat walkthroughs passed on retry after timeouts.
+
+- Recorded a Corp rez and a conditional pass. Compared the same ice approach across openings one click apart, rotated while inspecting a reply, switched between log and comparison and branched before a solver move. Verified, downloaded and published the two wins by private link on disposable accounts.
+- Changed and restored a Runner reply, branched twice within the Runner turn and navigated the shared opening. Checked the first line’s moves and replies, switching pairs, removal and restoration. Branching before the last solver move kept the original. An exact duplicate could not publish.
+- Checked all 12 languages at 320×568 and 568×320 in both browsers. Long conditions use two lines in the log. Imported a two-line puzzle, inspected both seats and canceled a branch without changing the saved draft.
+
+The build, release history, language checks, 54 official puzzles and 51 puzzle server tests passed. Physical devices and screen readers remain untested.
+
 ## Inspect in program install pickers · December 12, 2026
 
 The [picker walkthrough](tests/audit/programInstalls.mjs) and additional browser checks passed all 68 layouts above. Checked the spotlight on an eligible ⓘ, the Field guide, closing Inspect without making a move, direct taps, both install actions across successive turns and rotation. Checked a single inline Pantograph offer across the same layouts. The tip, Inspect and confirmation also passed in all 12 translations at 320×568 and 568×320 in both browsers.

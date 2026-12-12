@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { NewLine, Recording, Replies, type ReplyForm } from './Replies.tsx'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Replies, type ReplyForm } from './Replies.tsx'
 import { isId, nextRemote, owner, zoneNames } from '../../puzzles/editorZones.ts'
 import { puzzleListing } from '../../puzzles/listing.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../../puzzles/messages.ts'
@@ -9,9 +9,10 @@ import { rival, type BoardPlan, type Snapshot } from '../../protocol.ts'
 import type { View } from '../../types.ts'
 import { puzzleZone } from '../../puzzles/zones.ts'
 import { useLanguage } from '../i18n/language.tsx'
-import { Icon, Modal, richText } from '../shared.tsx'
+import { Icon, Modal } from '../shared.tsx'
 import { Table } from '../table/Table.tsx'
 import { Goal, Notes } from './Settings.tsx'
+import { Solution, type Inspect } from './Solution.tsx'
 import { Zones } from './Zones.tsx'
 import { useRecorder, type RecorderProps } from './useRecorder.ts'
 import './editor.css'
@@ -37,13 +38,13 @@ function listing(p: Puzzle) {
   catch { return puzzleListing({ ...p, intel: [] }) }
 }
 
-type Dialog = 'zones' | 'goal' | 'notes' | 'solution' | 'capture' | 'reply' | 'newLine' | ''
+type Dialog = 'zones' | 'goal' | 'notes' | 'solution' | 'capture' | 'reply' | ''
 
 export function Editor(props: Props) {
   const { draft, back, publish } = props
   const { t, translate, diagnostic } = useLanguage()
   const rec = useRecorder(props)
-  const { lines, index, verified, capture, setCapture, board, mode, cursor, branch, busy, review, previous, history, error, fail, edit, play, show, restore, finishEdits } = rec
+  const { lines, index, verified, capture, setCapture, board, mode, cursor, branch, busy, review, history, error, fail, edit, play, show, finishEdits } = rec
   const [dialog, open] = useState<Dialog>('')
   const [zone, setZone] = useState('rig')
   const [slot, setSlot] = useState<number | null>(null)
@@ -52,10 +53,13 @@ export function Editor(props: Props) {
   const editing = mode === 'edit', recording = mode === 'record'
   const [reply, setReply] = useState<ReplyForm>({})
   const offer = recording && board?.offer
+  const inspectNext = useRef<Inspect | undefined>(undefined)
   useEffect(() => {
-    setReply({})
-    if (offer) open('reply')
-  }, [offer])
+    const intent = inspectNext.current
+    inspectNext.current = undefined
+    setReply(intent === 'branch' ? { branch: true } : {})
+    if (offer && intent !== 'board') open('reply')
+  }, [board])
   const seat = offer ? rival(draft.side) : editing && flipped ? rival(draft.side) : draft.side
   const solver = t(draft.side === 'corp' ? 'Corp' : 'Runner')
   const viewLabel = t('{0} view', { 0: solver })
@@ -69,13 +73,17 @@ export function Editor(props: Props) {
   const actionLabel = review?.verified || issue ? t('Review moves') : length ? t('Resume recording') : t('Record solution')
   const pending = dialog === 'zones' && !zoneNames(draft).includes(zone)
   const title = pending ? t('Create Server {n}', { n: zone.split('.remote')[1] })
-    : dialog === 'capture' ? t('Opponent replies') : dialog === 'reply' ? t(offer && offer.step.rule !== undefined ? 'Edit reply' : 'Record reply')
+    : dialog === 'capture' ? t('Opponent replies') : dialog === 'reply' ? t(reply.branch ? 'New line' : offer && offer.step.rule !== undefined ? 'Edit reply' : 'Record reply')
     : dialog === 'zones' ? t('Cards & zones') : dialog === 'notes' ? noteLabel
-    : dialog === 'goal' ? t('Goal & setup') : dialog === 'newLine' ? t('New line') : t('Solution')
+    : dialog === 'goal' ? t('Goal & setup') : t('Solution')
 
   function close() {
     open('')
     finishEdits()
+  }
+  function cancelBranch() {
+    setReply({})
+    open('solution')
   }
   function openZone(name: string, index: number | null = null) {
     setZone(name)
@@ -195,37 +203,13 @@ export function Editor(props: Props) {
     </div>
   </aside>
 
-  const missingDetails = issue && ['Check the starting intel.', 'Add a title to your puzzle.'].includes(issue.key)
-  const solution = dialog === 'solution' && <div className="pbSolution">
-    <div className={'pbLineTitle ' + (verified ? 'pbOk' : issue ? 'pbWarn' : '')} role="status">
-      <Icon name={verified ? 'check' : issue ? 'interrupt' : 'log'} /><strong>{status}</strong>
-    </div>
-    {issue && <p>{richText(translate(issue))}</p>}
-    <Recording rec={rec} seek={seek} add={() => open('newLine')} inspect={(step, stop) => {
+  const solution = dialog === 'solution' && <Solution rec={rec} draft={draft}
+    close={close} edit={toEditor} share={share} download={download}
+    inspect={(step, index, intent) => {
       open('')
-      void play(step.after, undefined, {stop})
+      inspectNext.current = intent
+      void play(step.after, undefined, { index, stop: step.stop })
     }} />
-    {!length && <p>{t('Only the opponent’s decisions are fixed. Players can find their own solution.')}</p>}
-    <div className="pbFlow">
-      {verified ? <button onClick={share} disabled={busy} className="pbPrimary">{t('Publish puzzle')}</button>
-        : review?.verified ? <button className="pbPrimary" disabled={busy} onClick={() => {
-          const index = lines.findIndex((_, i) => !rec.reviews[i]?.verified)
-          if (!rec.reviews[index]?.error) close()
-          void play(rec.reviews[index]?.validCount ?? 0, undefined, {index})
-        }}>{t('Resume recording')}</button>
-        : missingDetails ? <button className="pbPrimary" onClick={() => toEditor(draft.title.trim() ? 'notes' : 'goal')}>
-            {draft.title.trim() ? noteLabel : t('Goal & setup')}
-          </button>
-        : <button disabled={busy} onClick={() => seek(review?.view.winner ? Math.max(0, validated - 1) : validated)}
-            className="pbPrimary">{validated ? t('Resume recording') : t('Record solution')}</button>}
-
-      {validated > 0 && <button onClick={() => seek(0)} disabled={busy}>{t('Play from start')}</button>}
-      {!editing && <button onClick={() => toEditor()} disabled={busy}>{t('Edit position')}</button>}
-      {previous && <button disabled={busy} onClick={restore}>{t('Restore previous line')}</button>}
-    </div>
-    <div className="pbExport"><button onClick={download} disabled={busy}><Icon name="download" />{t('Download JSON')}</button>
-      <small>{t('Includes hidden cards and every recorded line.')}</small></div>
-  </div>
 
   const chooser = dialog === 'capture' && <div className="pbReply">
     <p>{t('Pause for opponent choices. Architect handles the rest.')}</p>
@@ -271,13 +255,14 @@ export function Editor(props: Props) {
           </div>
         </div>,
       }} /> : <div className="pbLoading">{busy ? t('Loading…') : <button onClick={() => show()}>{t('Retry')}</button>}</div>}
-    {dialog && <Modal wide={dialog === 'zones'} label={title} close={close}>
-      <h2 className="pbDialogHeading">{title}</h2>
+    {dialog && <Modal wide={dialog === 'zones' || dialog === 'solution' && lines.some(l => l.moves.length)}
+      label={title} close={dialog === 'reply' && reply.branch ? cancelBranch : close}>
+      {dialog !== 'solution' && <h2 className="pbDialogHeading">{title}</h2>}
       {dialog === 'zones' ? <Zones puzzle={draft} change={change} close={close} zone={zone} setZone={setZone} slot={slot} setSlot={setSlot} />
         : dialog === 'goal' ? <Goal puzzle={draft} change={change} />
         : dialog === 'notes' ? <Notes puzzle={draft} change={change} /> : dialog === 'capture' ? chooser
-        : dialog === 'reply' && offer ? <Replies rec={rec} draft={draft} form={reply} set={setReply} close={close} />
-        : dialog === 'newLine' ? <NewLine rec={rec} close={close} cancel={() => open('solution')} /> : solution}
+        : dialog === 'reply' && offer ? <Replies rec={rec} draft={draft} form={reply} set={setReply} close={close}
+            cancel={cancelBranch} /> : solution}
       {!pending && ['zones', 'goal', 'notes'].includes(dialog) &&
         <div className="pbDone"><button onClick={close} className="pbPrimary">{t('Done')}</button></div>}
     </Modal>}

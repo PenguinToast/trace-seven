@@ -1,5 +1,6 @@
 import type { Message } from '../engine/messages.ts'
 import type { BoardPlan } from '../protocol.ts'
+import { stableJSON } from '../stableJSON.ts'
 import type { Side, View } from '../types.ts'
 import type { PuzzleListing } from './listing.ts'
 import type { PublishedPuzzle, Puzzle, PuzzleDecision, PuzzleLine, PuzzleMoment, PuzzleMove } from './types.ts'
@@ -15,12 +16,22 @@ export type AuthorInput = {
   capture?: boolean
   action?: { key: string; plan?: BoardPlan }
 }
+// A small snapshot just before a decision. Regenerated during author replay,
+// never saved in a draft or sent to the solving player.
+export type AuthorState = {
+  turn: number
+  active: Side
+  runner: number
+  corp: number
+  card?: string
+}
 export type OpponentStep = {
   after: number
   at: PuzzleMoment
   caption: Message
   rule?: number
   mismatch?: boolean
+  state?: AuthorState
 }
 export type ReplyOffer = {
   step: OpponentStep
@@ -35,6 +46,7 @@ export type AuthorResult = {
   validCount: number
   verified: boolean
   steps?: OpponentStep[]
+  states?: AuthorState[]
   offer?: ReplyOffer
   error?: Message
 }
@@ -50,9 +62,45 @@ export function withLines(p: PublishedPuzzle, [first, ...others]: PuzzleLine[]):
   return { ...position, ...first, ...(others.length ? { alternatives: others } : {}) }
 }
 
+// The runtime follows the same copy even if it moves to a different slot.
+export function momentKey({ position, ...at }: PuzzleMoment) {
+  return stableJSON(at.copy ? at : { ...at, position })
+}
+
+// A solver fork can reach a previously unscripted choice by a different
+// opening. An unconditional move would take that choice away from Architect
+// even on the older winning line. One explicit delegation keeps all implicit
+// continuations at this fork eligible. Conditions still take precedence.
+function preserveArchitect(lines: PuzzleLine[], index: number, insert: number, reviews: AuthorResult[]) {
+  const rules = lines[index].decisions!
+  const key = momentKey(rules[insert].at)
+  const prefix = stableJSON(rules.slice(0, insert))
+  const peers = lines.flatMap(({ decisions }, i) =>
+    i !== index && decisions && stableJSON(decisions.slice(0, insert)) === prefix ? [i] : [])
+  if (peers.some(i => {
+    const rule = lines[i].decisions![insert]
+    return rule && !rule.move && !rule.when && momentKey(rule.at) === key
+  })) return
+  for (const i of peers) {
+    const decisions = lines[i].decisions!
+    if (!reviews[i]?.verified || decisions.length >= 24) continue
+    let used = 0
+    for (const step of reviews[i].steps ?? []) {
+      if (step.rule !== undefined) used = Math.max(used, step.rule + 1)
+      else if (used === insert && momentKey(step.at) === key) {
+        const preserved = decisions.slice()
+        preserved.splice(insert, 0, { at: step.at })
+        lines[i] = { ...lines[i], decisions: preserved }
+        return
+      }
+    }
+  }
+}
+
 // Keep the full original demonstration. The new one shares only its prefix.
 // Preserve Architect as an explicit alternative at an unscripted fork.
-export function recordReply(p: PublishedPuzzle, index: number, board: AuthorResult, decision: PuzzleDecision, fork: boolean) {
+export function recordReply(p: PublishedPuzzle, index: number, board: AuthorResult,
+  decision: PuzzleDecision, fork: boolean, reviews: AuthorResult[] = []) {
   const lines = authorLines(p)
   const original = lines[index]
   const { step } = board.offer!
@@ -81,6 +129,8 @@ export function recordReply(p: PublishedPuzzle, index: number, board: AuthorResu
   }
   if (fork) index = lines.length
   lines[index] = modified
+  if (modified.decisions && decision.move && !decision.when && reviews.length)
+    preserveArchitect(lines, index, insert, reviews)
   return { lines, index }
 }
 

@@ -33,7 +33,7 @@
   display: inline-grid; place-items: center;
 }
 .pbChoiceMark svg { width: 13px; height: 13px; color: #05221f; }
-.pbApp :is(.pbChoices, .pbLines, .pbFrom) button[aria-pressed=true] {
+.pbApp :is(.pbChoices, .pbLines) button[aria-pressed=true] {
   border-color: var(--mint); color: var(--mint); background: #143b39;
 }
 .pbChoices [aria-pressed=true] .pbChoiceMark { border-color: var(--mint); background: var(--mint); }
@@ -51,15 +51,8 @@
 .pbLines button > span { color: var(--dim); font: 15px/1.2 bar; }
 .pbLines button svg { display: block; width: 17px; height: 17px; }
 .pbManage button[aria-label] { margin-left: auto; }
-.pbSolution .pbOpp button > span { flex: 1; }
-.pbSolution .pbOpp button > svg { flex: none; }
-.pbSolution :is(.pbExport, .pbOpp) small { letter-spacing: 0; text-transform: none; }
-.pbSolution .pbOpp small:last-child { margin-top: 4px; }
-.pbSolution .pbOpp { margin-inline-start: 16px; }
-.pbSolution .pbOpp button { border-left: 2px solid #70abae; }
-.pbSolution .pbOpp svg:first-child { margin-left: 0; flex: none; color: var(--mint); }
-.pbSolution .pbOpp small, .pbOrphan small { display: block; color: var(--dim); font: 14px/1.25 bar; }
-.pbSolution .pbOpp small:first-child { margin-bottom: 4px; }
+.pbSolution .pbExport small { letter-spacing: 0; text-transform: none; }
+.pbOrphan small { display: block; color: var(--dim); font: 14px/1.25 bar; }
 .pbOrphan { display: grid; justify-items: start; gap: 6px; }
 @media (max-width: 460px) {
   .pbMoment { padding: 9px; gap: 9px; }

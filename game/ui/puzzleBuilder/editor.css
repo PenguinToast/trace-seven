@@ -187,20 +187,6 @@
 .pbDone button { min-width: 88px; }
 .pbSolution { display: grid; gap: 14px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .pbLineTitle { display: flex; align-items: center; gap: 8px; font-size: 21px; }
-.pbSolution ol { list-style: none; padding: 2px; margin: 0; max-height: 42dvh; overflow: auto; }
-.pbSolution li button {
-  text-align: left;
-  width: 100%;
-  justify-content: start;
-  white-space: normal;
-  font: 16px bar;
-  overflow-wrap: anywhere;
-  gap: 12px;
-}
-.pbSolution li b { font: 16px cond; min-width: 25px; }
-.pbSolution li + li { margin-top: 5px; }
-.pbSolution button[aria-current] { border-color: var(--mint); background: #143c3c; }
-.pbSolution li svg { margin-left: auto; width: 15px; }
 .pbWarn, .pbApp .pbWarn { color: #ffbcad; }
 /* The recorder has room for a visible Timing label beside Pause next. */
 .pbApp.record .table .pauseTools .toolArrow { flex: 1; padding-inline: 5px; }
@@ -306,7 +292,6 @@
 }
 .pbDesk .pbPublish { width: 100%; border-radius: 0; }
 .pbLoading { text-align: center; padding: 2rem; }
-.pbSolution li span { min-width: 0; }
 .pbApp .pbNavActions svg { flex: none; }
 .pbApp .pbTitle { justify-content: flex-start; min-width: 32px; }
 

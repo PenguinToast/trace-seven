@@ -6,6 +6,7 @@ import { recordReply, withLines } from '../../puzzles/author.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
+import { alignTimeline, branchBefore, timeline } from '../../puzzles/timeline.ts'
 import type { PuzzleDecision, PuzzleMove } from '../../puzzles/types.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzleChoice, puzzleMoment, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
@@ -143,6 +144,112 @@ test('A common reply keeps both continuations until a later approach distinguish
   assert.throws(() => checkAuthoredSolution(p, edition), /Unreachable/)
 })
 
+test('Compare aligns the same Corp decision and the same solver moves across different openings', () => {
+  const { p, at } = firstApproach()
+  p.runner.credits = 4
+  p.moves = [credit, run, breakIce, ...finish]
+  p.decisions = [{ at, move: rez }]
+  const other = {
+    moves: [credit, credit, run, ...finish],
+    decisions: [{ at, move: leave, when: { side: 'runner', resource: 'credits', atLeast: 6 } } satisfies PuzzleDecision],
+  }
+  p.alternatives = [other]
+  const replay = (line: number) => puzzleAuthorPlay({ mode: 'record', puzzle: p, line })
+  const a = timeline(p, replay(0)), b = timeline(other, replay(1))
+  const aligned = alignTimeline(a, b)
+  assert.equal(aligned.shared.length, 1)
+  assert.equal(aligned.shared[0], a[0])
+  assert.deepEqual(aligned.rows.map(([one, two]) => [one && a.indexOf(one), two && b.indexOf(two)]), [
+    [undefined, 1], [1, 2], [2, 3], [3, undefined], [4, 4], [5, 5],
+  ])
+  assert.equal(a[2].kind, 'opponent')
+  assert.equal(a[2].after, 2)
+  assert.equal(b[3].after, 3)
+  assert.deepEqual(a[2].state, { turn: 1, active: 'runner', runner: 5, corp: 5, card: 'maskirovka' })
+  assert.equal(b[3].state?.runner, 6)
+  assert.equal(a[3].state?.corp, 2)
+  assert.equal(a[3].state?.card, 'cleaver')
+})
+
+test('Compare pairs alternate solver choices without hiding a timing change or an extra move', () => {
+  const a = timeline({ moves: [credit, run] })
+  const b = timeline({ moves: [{ actor: 'runner', kind: 'draw' }, { ...run, resumeTiming: 3 }, jack] })
+  const aligned = alignTimeline(a, b)
+  assert.deepEqual(aligned.shared, [])
+  assert.deepEqual(aligned.rows, [[a[0], b[0]], [a[1], b[1]], [undefined, b[2]]])
+})
+
+test('A solver fork keeps earlier replies and may demonstrate another win against the same plan', () => {
+  const { p, at } = firstApproach()
+  p.moves = [run, ...finish]
+  p.decisions = [{ at, move: leave, repeat: true }]
+  const steps = timeline(p, puzzleAuthorPlay({ mode: 'record', puzzle: p }))
+  const { lines, index } = branchBefore(p, 0, steps[2])
+  assert.deepEqual(lines[index].moves.slice(), [run])
+  assert.deepEqual(lines[index].decisions, p.decisions)
+  const fork = withLines(p, lines)
+  checkAuthoredSolution(fork, p.id, 0)
+  lines[index].moves.push(jack, run, ...finish)
+  checkAuthoredSolution(validateDraft(JSON.parse(JSON.stringify(fork))), p.id)
+  assert.deepEqual(fork.moves, [run, ...finish])
+  assert(puzzleSolution(fork, 1, p.id).moves?.some(move => move.kind === 'jack-out'))
+  assert(!puzzleSolution(fork, 0, p.id).moves?.some(move => move.kind === 'jack-out'))
+})
+
+test('An opening fork can leave Architect in charge on both lines, but an identical copy cannot publish', () => {
+  const p = sample('runner', s => s)
+  p.moves = [run, breakIce, ...finish]
+  const { lines, index } = branchBefore(p, 0)
+  assert.equal(lines[index].moves.length, 0)
+  lines[index].moves = p.moves.slice()
+  const fork = withLines(p, lines)
+  checkAuthoredSolution(fork, p.id, 0)
+  assert.throws(() => checkAuthoredSolution(fork, p.id, 1))
+  assert.throws(() => checkAuthoredSolution(fork, p.id))
+  lines[index].moves.unshift(credit)
+  const saved = validateDraft(JSON.parse(JSON.stringify(fork)))
+  checkAuthoredSolution(saved, p.id)
+  assert(puzzleSolution(saved, index, p.id).moves?.some(move => move.kind === 'credit'))
+})
+
+test('A later reply on a solver fork preserves an earlier Architect win at the same ice', () => {
+  const { p, at } = firstApproach()
+  p.moves = [run, breakIce, ...finish]
+  const { lines, index } = branchBefore(p, 0)
+  lines[index].moves = [credit, run]
+  const puzzle = withLines(p, lines)
+  const original = puzzleAuthorPlay({ mode: 'record', puzzle, line: 0 })
+  assert(original.verified)
+  const paused = puzzleAuthorPlay({ mode: 'record', puzzle, line: index, capture: true })
+  assert.deepEqual(paused.offer?.step.at, at)
+  // An unconditional pass competes with the old win. A pass conditioned on
+  // the extra credit already leaves the five-credit opening to Architect.
+  for (const conditional of [true, false]) {
+    const rule: PuzzleDecision = { at, move: leave }
+    if (conditional) rule.when = { side: 'runner', resource: 'credits', atLeast: 6 }
+    const saved = recordReply(puzzle, index, paused, rule, false, [original]).lines
+    assert.deepEqual(saved[0].decisions, conditional ? [] : [{ at }])
+    assert.deepEqual(puzzle.decisions, [])
+    saved[index].moves = [...saved[index].moves, ...finish]
+    checkAuthoredSolution(validateDraft(withLines(puzzle, saved)), p.id)
+  }
+})
+
+test('Several legacy replies between turns have separate stops and preserve their order at a fork', () => {
+  const p = puzzles.find(p => p.id === 'branch-office')!
+  const result = puzzleAuthorPlay({ mode: 'record', puzzle: p, moves: p.moves.slice(0, 6), stop: 2 })
+  const steps = timeline(p, result)
+  const choices = steps.filter(s => s.kind === 'opponent')
+  assert.deepEqual(choices.map(s => [s.after, s.stop, s.repliesBefore, !!s.pending]), [
+    [6, 0, 0, false], [6, 1, 1, false], [6, 2, 2, true],
+  ])
+  const { lines, index } = branchBefore(p, 0, choices[2])
+  assert.deepEqual(lines[index].replies, p.replies!.slice(0, 2))
+  assert.deepEqual(lines[index].preferWhen, p.preferWhen)
+  assert.equal(choices[2].state?.corp, 1)
+  assert.equal(lines[index].moves.length, 6)
+})
+
 test('A repeat follows the same ice once per approach, with an explicit later reply taking precedence', () => {
   const { p, view, game, play, at } = firstApproach()
   p.decisions = [{ at, move: leave, repeat: true }, { at: { ...at, occurrence: 3 }, move: rez }]
@@ -235,5 +342,7 @@ test('Runner action plans can be recorded and checked, including all alternative
   checkAuthoredSolution(validateDraft(p), p.id, 0)
   assert.throws(() => checkAuthoredSolution(p, p.id), /Incomplete solution/)
   p.alternatives![0].decisions = p.decisions
-  assert.throws(() => checkAuthoredSolution(validateDraft(p), p.id, 0))
+  p.alternatives![0].moves = p.moves
+  checkAuthoredSolution(validateDraft(p), p.id, 0)
+  assert.throws(() => checkAuthoredSolution(validateDraft(p), p.id, 1))
 })

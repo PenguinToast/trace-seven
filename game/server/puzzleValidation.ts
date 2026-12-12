@@ -164,14 +164,14 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     }
     visit(input, field, 0)
   }
-  const plans = new Map<string, number>()
+  const plans = new Set<string>()
   const alternatives = items(p.alternatives, 'alternatives', 0, 7)
   const recorded = p.decisions !== undefined
   const opponent = solver === 'corp' ? 'runner' : 'corp'
   function distinct(key: string, index: number, prefix: string) {
-    if (!draft && (checking === undefined || checking === index || checking === plans.get(key)))
+    if (!draft && (checking === undefined || checking === index))
       require(!plans.has(key), prefix + 'duplicate opponent plan')
-    plans.set(key, index)
+    plans.add(key)
   }
   function opponentDecision(entry: unknown, field: string, complete: boolean) {
     const rule = object(entry, field, 'at move when repeat')
@@ -208,11 +208,11 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     require(recorded === (l.decisions !== undefined), prefix + 'mixed opponent plans')
     if (recorded) {
       require(l.replies === undefined && l.preferWhen === undefined, prefix + 'mixed opponent plans')
-      // One distinct line may leave every choice to Architect. Its opening
-      // still has to win against the other lines during verification.
+      // Solver forks may share all the same replies (including none). Both
+      // wins still have to verify against the other lines.
       const rules = items(l.decisions, prefix + 'decisions', 0, 24)
       rules.forEach((rule, i) => opponentDecision(rule, prefix + 'decisions[' + i + ']', complete))
-      distinct(stableJSON(rules), index, prefix)
+      distinct(stableJSON([rules, l.moves]), index, prefix)
       return
     }
     const windows: Record<string, PlaybackMove> = {}
