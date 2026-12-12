@@ -11012,5 +11012,15 @@
   "Drag to replace a program": "Programme durch Ziehen ersetzen",
   "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Ziehe ein Programm aus deinem Griff auf die Mitte eines installierten Programms, um dieses zum Zerstören zu markieren. Vor dem Bestätigen kannst du die Auswahl ändern.",
   "Drag onto a program to review replacing it": "Auf ein Programm ziehen, um das Ersetzen zu prüfen",
-  "Replace {0}…": "{0} ersetzen…"
+  "Replace {0}…": "{0} ersetzen…",
+  "Tap Hand to bring your cards into view.": "Tippe auf „Hand“, um deine Karten zu sehen.",
+  "Tap Servers to bring your run targets into view.": "Tippe auf „Systeme“, um die Ziele für deinen Run zu sehen.",
+  "Tap Hand or Servers to bring that part of the table into view.": "Tippe auf „Hand“ oder „Systeme“, um diesen Bereich des Spieltischs zu sehen.",
+  "This doesn’t spend a click.": "Das kostet keinen Klick.",
+  "Hand can appear for either player. Servers appears when the Runner can run.": "„Hand“ kann auf beiden Seiten erscheinen. „Systeme“ erscheint, wenn der Runner einen Run starten kann.",
+  "Drag a run event or an installed card with a run ability onto a highlighted server.": "Ziehe ein Run-Ereignis oder eine installierte Karte mit einer Run-Fähigkeit auf ein hervorgehobenes System.",
+  "Press {key} to show or hide shortcuts on the table.": "Drücke {key}, um die Tastenkürzel am Spieltisch ein- oder auszublenden.",
+  "Table shortcuts": "Schneller spielen",
+  "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "Neue Tipps am Spieltisch erklären Kartenmenüs, Scrollen, Runs durch Ziehen einer Karte und Tastenkürzel. Du siehst höchstens einen Tipp pro Partie.",
+  "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Wähle „Tasten anzeigen“ unter „Partie“ oder „Menü“. Drücke Tastenpaare nacheinander. Pfeiltasten wechseln das Ziel, Enter wählt aus und Escape geht zurück. Unter „Tastenkürzel“ kannst du die Kürzel ändern oder deaktivieren."
 }

@@ -11069,5 +11069,15 @@
   "Drag to replace a program": "드래그로 프로그램 교체",
   "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "그립의 프로그램을 설치된 프로그램 중앙으로 드래그하면 설치된 쪽이 폐기 대상으로 선택됩니다. 확정하기 전에 선택을 바꿀 수 있습니다.",
   "Drag onto a program to review replacing it": "프로그램 위로 드래그하여 교체 확인",
-  "Replace {0}…": "{0} 교체…"
+  "Replace {0}…": "{0} 교체…",
+  "Tap Hand to bring your cards into view.": "‘손패’를 누르면 내 카드가 보이는 곳으로 이동합니다.",
+  "Tap Servers to bring your run targets into view.": "‘서버’를 누르면 런 가능한 서버가 보이는 곳으로 이동합니다.",
+  "Tap Hand or Servers to bring that part of the table into view.": "‘손패’나 ‘서버’를 누르면 테이블의 해당 구역으로 이동합니다.",
+  "This doesn’t spend a click.": "클릭을 쓰지 않습니다.",
+  "Hand can appear for either player. Servers appears when the Runner can run.": "‘손패’는 양쪽 플레이어 모두에게 표시될 수 있습니다. ‘서버’는 러너가 런할 수 있을 때 표시됩니다.",
+  "Drag a run event or an installed card with a run ability onto a highlighted server.": "런 이벤트나 런 능력이 있는 설치된 카드를 강조 표시된 서버로 드래그하세요.",
+  "Press {key} to show or hide shortcuts on the table.": "{key} 키를 누르면 테이블의 단축키가 표시되거나 숨겨집니다.",
+  "Table shortcuts": "테이블 바로 가기",
+  "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "테이블에 카드 메뉴, 스크롤, 카드를 드래그해 런하는 방법, 키보드 단축키에 관한 팁이 표시됩니다. 한 대전에 최대 한 개만 표시됩니다.",
+  "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "‘대전’ 또는 ‘메뉴’의 ‘키 표시’를 선택하면 테이블에 단축키가 보입니다. 두 키는 순서대로 누르세요. 화살표 키로 대상 이동, Enter로 선택, Esc로 돌아갑니다. ‘키보드 단축키’에서 단축키를 바꾸거나 끌 수 있습니다."
 }

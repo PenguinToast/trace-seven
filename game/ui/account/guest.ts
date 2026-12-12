@@ -1,14 +1,14 @@
-import { campaignKey, guestHeist, guestCardBack, guestCardStyles, guestSeenTips, type Session } from '../profile.ts'
+import { campaignKey, guestHeist, guestCardBack, guestCardStyles, guestTips, type Session } from '../profile.ts'
 import { accountStorageKey, guestToken, local, sameJson, stored, tab, uid } from '../storage.ts'
 import type { Save } from '../campaign/save.ts'
 import type { Library } from '../deckPicker.tsx'
 
 export function guestSignup(save?: Save) {
-  const heist = guestHeist(), cardStyles = guestCardStyles(), seenTips = guestSeenTips()
+  const heist = guestHeist(), cardStyles = guestCardStyles()
   return {
     token: guestToken(),
     data: { ...(heist && { heist }), custom: stored<Library>('custom', {}), campaign: stored(campaignKey, save),
-      cardBack: guestCardBack(), ...(cardStyles && { cardStyles }), ...(seenTips.length && { seenTips }) },
+      cardBack: guestCardBack(), ...(cardStyles && { cardStyles }), ...guestTips() },
     draft: local.get('draft'),
     'chapter-loadout': local.get('chapter-loadout'),
     nickname: local.get('nickname'),
@@ -31,7 +31,10 @@ export function moveGuestSaves(account: Session, submitted?: ReturnType<typeof g
   if (sameJson(stored(campaignKey, undefined), data.campaign)) clear(campaignKey)
   if (data.heist && sameJson(guestHeist(), data.heist)) clear('heist')
   if (data.cardBack && guestCardBack() === data.cardBack) clear('cardBack')
-  if (data.seenTips && sameJson(guestSeenTips(), account.data.seenTips)) clear('seenTips')
+  if (data.seenTips && sameJson(guestTips(), { seenTips: account.data.seenTips, tipMatches: account.data.tipMatches })) {
+    clear('seenTips')
+    clear('tipHistory')
+  }
   if (data.cardStyles && sameJson(guestCardStyles(), data.cardStyles)) {
     if (sameJson(account.data.cardStyles, data.cardStyles)) clear('cardStyles')
     else retainedGuestData = true

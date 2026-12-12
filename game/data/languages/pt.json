@@ -11034,5 +11034,15 @@
   "Drag to replace a program": "Arraste para substituir um programa",
   "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Arraste um programa da sua mão para o centro de um programa instalado para marcar o instalado para exclusão. Você pode mudar a seleção antes de confirmar.",
   "Drag onto a program to review replacing it": "Arraste sobre um programa para revisar a substituição",
-  "Replace {0}…": "Substituir {0}…"
+  "Replace {0}…": "Substituir {0}…",
+  "Tap Hand to bring your cards into view.": "Toque em «Mão» para ver suas cartas.",
+  "Tap Servers to bring your run targets into view.": "Toque em «Servidores» para ver os alvos possíveis do corre.",
+  "Tap Hand or Servers to bring that part of the table into view.": "Toque em «Mão» ou «Servidores» para ver essa área da mesa.",
+  "This doesn’t spend a click.": "Isso não gasta um clique.",
+  "Hand can appear for either player. Servers appears when the Runner can run.": "«Mão» pode aparecer para ambos os jogadores. «Servidores» aparece quando o Runner pode fazer um corre.",
+  "Drag a run event or an installed card with a run ability onto a highlighted server.": "Arraste um evento de corre ou uma carta instalada com uma habilidade de corre até um servidor destacado.",
+  "Press {key} to show or hide shortcuts on the table.": "Pressione {key} para mostrar ou ocultar os atalhos na mesa.",
+  "Table shortcuts": "Atalhos na mesa",
+  "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "As novas dicas na mesa explicam como abrir os menus das cartas, rolar a tela, arrastar uma carta para fazer um corre e usar os atalhos do teclado. Você verá no máximo uma por partida.",
+  "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Escolha «Mostrar teclas» em «Partida» ou «Menu» para ver os atalhos na mesa. Aperte os pares de teclas em ordem. Use as setas para mudar de alvo, Enter para escolher e Esc para voltar. Altere ou desative os atalhos em «Atalhos do teclado»."
 }

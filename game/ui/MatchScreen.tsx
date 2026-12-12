@@ -1,4 +1,5 @@
 import { winCondition } from '../outcomes.ts'
+import type { GameTipId } from '../gameTips.ts'
 import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { boardMoveKey, canViewReplay, playbackVersion, retiredChapter, rival, type BoardPlan, type Brief, type Snapshot } from '../protocol.ts'
@@ -100,6 +101,12 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const fromBriefing = b.runId === 'lessons' && nav.route.page === 'table' && nav.route.fromBriefing
   const puzzle = b.puzzle ? puzzles.find(p => p.id === b.puzzle) : undefined
   const showResult = !!b.winner && (!puzzle || review.puzzleStats)
+  const [guideTip, setGuideTip] = useState<GameTipId>()
+  const tips = useMemo(() => ({
+    claimTip: (id: GameTipId) => profile.saveTip(id, b.id, false),
+    learnTip: (id: GameTipId) => { void profile.saveTip(id, b.id, true).catch(() => {}) },
+  }), [profile.saveTip, b.id])
+  const allowTips = conn.online && !review.active && !b.winner && b.runId !== 'lessons' && !b.lesson
   const puzzleStats = !!puzzle && showResult
   const visit = nav.route.puzzles
   const day = usePuzzleDay(!!puzzle && visit?.daily !== undefined)
@@ -167,6 +174,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
         formatVersion: playback?.tape.moves ? playbackVersion : undefined,
       }}
       guideChapter={shown.mission || b.fullGame ? chapter : undefined}
+      guideTip={guideTip}
       opponentOffline={opponentOffline}
     >
       <Table
@@ -198,8 +206,10 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
         }}
         opponentOnline={opponentOnline}
         waiting={!conn.online}
-        claimTip={review.active || showResult || !conn.online || nav.popup ? undefined : profile.claimTip}
-        openTips={() => nav.open('tips')}
+        seenTips={profile.seenTips}
+        claimTip={allowTips && !nav.popup ? tips.claimTip : undefined}
+        learnTip={allowTips ? tips.learnTip : undefined}
+        openTips={id => { setGuideTip(id); nav.open('tips') }}
         command={review.active || showResult ? undefined : (key, plan) => sendMove(b, key, plan)}
         retry={() => conn.watch(b.id)}
         review={review.active ? review : undefined}

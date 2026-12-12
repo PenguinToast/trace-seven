@@ -25,6 +25,7 @@ import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
 import { MemoryDialog } from './ProgramInstall.tsx'
+import type { useGameTip } from './useGameTip.ts'
 import { TableTip } from './TableTip.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
 import { LessonText } from './LessonText.tsx'
@@ -34,7 +35,8 @@ import { commandLabels } from './commandLabels.ts'
 
 type Props = {
   match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor' | 'openTips'>
-  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion' | 'gameTip'>
+  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
+  gameTip?: ReturnType<typeof useGameTip>
 }
 
 const windows = Object.keys(stops) as Stop[]
@@ -229,7 +231,7 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
   )
 }
 
-export function TableDialogs({ match, controls, changes, keyboard }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
+export function TableDialogs({ match, controls, changes, keyboard, gameTip }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
   const { title, t, translate } = useLanguage()
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
@@ -284,7 +286,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <CardChooser key={pickerKey} choices={picks} view={v} keyboard={keyboard}
           revealed={revealed} cardBacks={snap.cardBacks}
           signature={signature}
-          tip={controls.gameTip && <TableTip tip={controls.gameTip} open={match.openTips} compact />}
+          tip={gameTip && <TableTip tip={gameTip} open={match.openTips} compact />}
           feedback={<>
             <QueuedOrder board={controls.board} />
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}

@@ -104,6 +104,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   const keys = useMemo(() => readBindings(saved), [saved])
   const [enabled, enable] = useStored('tableKeysEnabled', true)
   const [show, setShow] = useState(false)
+  const [navigated, setNavigated] = useState(false)
   const [preparing, setPreparing] = useState(false)
   const [prefix, setPrefix] = useState<{ area: Group; empty: boolean }>()
   const live = !!match.command && !match.review && !match.snap.spectator && !v.winner && !covered
@@ -111,7 +112,11 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   const group = enabled && playing ? prefix?.area : undefined
   const hints = live && enabled && show
   const cancel = () => setPrefix(undefined)
-  const toggle = () => { cancel(); setShow(!show) }
+  const toggle = () => {
+    if (!show) board.learnTip?.('keyboard-hints')
+    cancel()
+    setShow(!show)
+  }
   useLayoutEffect(cancel, [decisionId, chosen, board.reading, playing, controls.popup, enabled, board.planning])
   useLayoutEffect(() => setPreparing(false), [decisionId, v.prepared, chosen, board.reading, live])
   useLayoutEffect(() => {
@@ -154,7 +159,15 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         else if (target.closest('.serverrow')) table.querySelector<HTMLElement>('.task')?.focus()
         return
       }
-      if (e.key === 'Tab') return cancel()
+      const noticeNavigation = () => {
+        const el = document.activeElement
+        if (el !== target && table.contains(el) && el?.closest('.task, .basicActions, .arena, .players')) setNavigated(true)
+      }
+      const track = !navigated && live && enabled && keys.hints && board.learnTip
+      if (e.key === 'Tab') {
+        if (track) requestAnimationFrame(noticeNavigation)
+        return cancel()
+      }
       if (live && !e.shiftKey && e.key.startsWith('Arrow')) {
         const horizontal = e.key === 'ArrowRight' || e.key === 'ArrowLeft'
         const row = target.closest<HTMLElement>('.basicActions')
@@ -169,6 +182,7 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
         const next = e.key === 'ArrowRight' || e.key === 'ArrowDown'
         const start = next ? 0 : buttons.length - 1
         focusTarget(buttons[index < 0 ? start : (index + (next ? 1 : -1) + buttons.length) % buttons.length])
+        if (track) noticeNavigation()
         return
       }
       const key = enabled && shortcutKey(e)
@@ -240,7 +254,8 @@ export function useTableShortcuts(match: TableProps, controls: TableControls) {
   })
   const binding = (id?: Shortcut) => id && enabled && keys[id] ? keys[id] : undefined
   const button = (id?: Shortcut) => ({ 'data-shortcut': id, 'aria-keyshortcuts': binding(id) })
-  return { keys, bind, enabled, enable, binding, button, hints, toggle, group, empty: prefix?.empty, live, preparing, setPreparing }
+  return { keys, bind, enabled, enable, binding, button, hints, toggle, group, empty: prefix?.empty, live, preparing, setPreparing,
+    hintKey: navigated && !show && !group && !preparing ? binding('hints') : undefined }
 }
 
 export type TableShortcuts = ReturnType<typeof useTableShortcuts>

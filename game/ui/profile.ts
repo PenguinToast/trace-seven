@@ -5,7 +5,8 @@ import type { Language } from './i18n/translator.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
-import { seenTips, type GameTipId } from '../gameTips.ts'
+import { recordTip, seenTips, type GameTipId, type TipHistory } from '../gameTips.ts'
+import { validPathId } from '../routes.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
 import { emptyCardStyles, grantStyles, mergeStyles, validCardStyles, type CardStyles } from '../cardStyles.ts'
 import { getChapter } from '../story/index.ts'
@@ -15,7 +16,7 @@ import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack; cardStyles?: CardStyles; autoShareReplay?: boolean; seenTips?: GameTipId[] }
+type Data = TipHistory & { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack; cardStyles?: CardStyles; autoShareReplay?: boolean }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
@@ -44,21 +45,24 @@ export function guestCardStyles() {
   return validCardStyles(styles) ? styles : undefined
 }
 
-export function guestSeenTips() {
-  return seenTips(stored('seenTips', []))
+export function guestTips(): TipHistory {
+  const saved = stored<TipHistory>('tipHistory', {})
+  const tips = seenTips(stored('seenTips', []), saved.seenTips)
+  const matches = Array.isArray(saved.tipMatches) ? saved.tipMatches.filter(validPathId).slice(0, tips.length) : []
+  return { ...(tips.length && { seenTips: tips }), ...(matches.length && { tipMatches: matches }) }
 }
 
-async function claimTip(session: Session, id: GameTipId) {
+async function claimTip(session: Session, id: GameTipId, match: string, learned: boolean) {
   if (session.user !== null) {
     const result = await request<{ claimed: boolean }>('profile', {
-      user: session.user, accountId: session.accountId, claimTip: id,
+      user: session.user, accountId: session.accountId, claimTip: id, match, learned,
     })
     return result.claimed
   }
   const claim = () => {
-    const saved = guestSeenTips()
-    if (saved.includes(id)) return false
-    local.set('seenTips', JSON.stringify([...saved, id]))
+    const history = recordTip(guestTips(), id, match, learned)
+    if (!history) return false
+    local.set('tipHistory', JSON.stringify(history))
     return true
   }
   return navigator.locks ? navigator.locks.request('trace7-tips', claim) : claim()
@@ -173,6 +177,7 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
   const tips = seenTips(base.data.seenTips, data.seenTips, remote.data.seenTips)
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
     ...(tips.length && { seenTips: tips }),
+    ...(remote.data.tipMatches && { tipMatches: remote.data.tipMatches }),
     ...(autoShareReplay !== undefined && { autoShareReplay }),
     ...(cardStyles.unlocked.length && { cardStyles }) } }
 }
@@ -184,7 +189,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const [dataState, set] = useState<{ data: Data; base?: Profile; remote?: Profile }>(() => {
     if (!session.user)
       return { data: { heist: guestHeist(), custom: stored('custom', {}), campaign: stored(campaignKey, initial),
-        cardBack: guestCardBack(), cardStyles: guestCardStyles() } }
+        cardBack: guestCardBack(), cardStyles: guestCardStyles(), ...guestTips() } }
     const local = stored<Changes | null>(key, null, tab)
     if (local && (session.accountId || local.base.user === session.user))
       return { data: pendingData(local.data), remote: session,
@@ -192,10 +197,20 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     return { base: session, data: session.data }
   })
   const { data, base, remote } = dataState
-  const showTip = useCallback(async (id: GameTipId) => {
-    if (data.seenTips?.includes(id) || remote?.data.seenTips?.includes(id)) return false
-    return claimTip(session, id)
-  }, [session, data.seenTips, remote?.data.seenTips])
+  const knownTips = useMemo(() => seenTips(data.seenTips, remote?.data.seenTips), [data.seenTips, remote?.data.seenTips])
+  const tipMatches = (remote?.data ?? data).tipMatches
+  const learning = useRef(new Set<GameTipId>())
+  const saveTip = useCallback(async (id: GameTipId, match: string, learned: boolean) => {
+    if (knownTips.includes(id) || learning.current.has(id) || (!learned && tipMatches?.includes(match))) return false
+    if (learned) learning.current.add(id)
+    try {
+      const saved = await claimTip(session, id, match, learned)
+      if (!session.user) change(guestTips())
+      return saved
+    } finally {
+      if (learned) learning.current.delete(id)
+    }
+  }, [session, knownTips, tipMatches])
   const recheck = useRef(true)
   const [error, report] = useState('')
   const [sending, send] = useState(false)
@@ -266,6 +281,10 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
       if (e.key === 'custom' || e.key === null) change({ custom: stored('custom', {}) })
       if (e.key === 'cardBack' || e.key === null) change({ cardBack: guestCardBack() })
       if (e.key === 'cardStyles' || e.key === null) change({ cardStyles: guestCardStyles() })
+      if (e.key === 'tipHistory' || e.key === 'seenTips' || e.key === null) {
+        const { seenTips, tipMatches } = guestTips()
+        change({ seenTips, tipMatches })
+      }
     }
     window.addEventListener('storage', refresh)
     return () => window.removeEventListener('storage', refresh)
@@ -356,7 +375,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     setHeist,
     setCardStyles,
     setCardBack,
-    claimTip: showTip,
+    saveTip, seenTips: knownTips,
     // The room describes the saved setting used by the match server.
     autoShareReplay: (remote ?? base)?.data.autoShareReplay !== false,
     setAutoShareReplay: (autoShareReplay: boolean) => change({ autoShareReplay }),

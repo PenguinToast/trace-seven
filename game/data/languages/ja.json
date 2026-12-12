@@ -11051,5 +11051,15 @@
   "Drag to replace a program": "ドラッグでプログラムを入れ替え",
   "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "グリップのプログラムをインストール済みのプログラムの中央にドラッグすると、後者がトラッシュ対象に選ばれます。確定前に選び直せます。",
   "Drag onto a program to review replacing it": "プログラムにドラッグして入れ替えを確認",
-  "Replace {0}…": "{0}を入れ替え…"
+  "Replace {0}…": "{0}を入れ替え…",
+  "Tap Hand to bring your cards into view.": "「手札」をタップすると手札が見える位置へ移動します。",
+  "Tap Servers to bring your run targets into view.": "「サーバー」をタップするとランの対象が見える位置へ移動します。",
+  "Tap Hand or Servers to bring that part of the table into view.": "「手札」か「サーバー」をタップすると、卓のその位置へ移動します。",
+  "This doesn’t spend a click.": "クリックは消費しません。",
+  "Hand can appear for either player. Servers appears when the Runner can run.": "「手札」はどちらのプレイヤーにも表示されます。「サーバー」はランナーがランできるときに表示されます。",
+  "Drag a run event or an installed card with a run ability onto a highlighted server.": "ランイベントや、ランを行う能力を持つインストール済みのカードを、強調表示されたサーバーにドラッグします。",
+  "Press {key} to show or hide shortcuts on the table.": "{key}キーで卓のショートカット表示を切り替えます。",
+  "Table shortcuts": "卓のショートカット",
+  "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "カードのメニュー、スクロール、カードをドラッグしてランを行う方法、キーボードショートカットのヒントが卓に表示されます。1対戦につき最大1件です。",
+  "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "「対戦」「メニュー」の「キーを表示」で卓にショートカットを表示します。2つのキーは順に押します。矢印キーで対象を移動、Enterで選択、Escで戻ります。「キーボードショートカット」で変更や無効化ができます。"
 }

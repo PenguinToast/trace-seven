@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## One-time shortcut tips · December 11, 2026
+
+The [shortcut walkthrough](tests/audit/shortcutTips.mjs) passed all 68 configurations above. Checked no tips in the first lesson, touch and mouse inspection, the return to the board, the per-match limit after reload, shortcut labels disabled or bound to J, and the guide opening on the relevant tip. In both browsers at 568×320 and 1440×900, free play in the breakers lesson allowed optional program trashing and recorded no tips. Profile tests covered competing claims from two devices, learning without spending the match allowance, older saves and guest signup.
+
+A separate gesture walkthrough passed all 68 configurations. Checked manual scrolling both ways and suppression after automatic scrolling, and compared dragging a run card with picking its server separately. On 31 layouts the jump buttons appeared in both directions. Also checked installed run abilities and the Corp hand shortcut. Chromium used touch gestures at 320×568, 568×320 and 594×406. Mobile WebKit used simulated touch events with real scrolling. Both engines checked all 12 translations at 320×568 and 568×320 by changing languages after triggering each tip. Checked both jump labels, guide search for all five tips, and the absence of a game-click definition on right-click.
+
+Arrow-key navigation triggered the keyboard tip in both engines. In separate checks at 320×568, 568×320 and 1440×900, Tab moved between action buttons in Chromium. With this Mac’s WebKit settings it moved focus off the table, leaving the tip hidden.
+
+The program install walkthrough passed all layouts, including a retry at 951×585 with a vertical fold. The check now waits for the Corp advance to complete before opening the next card menu. All 2,872 tests passed. Verified the build, release history, language checks and served files on port 4310. Physical devices, screen readers and independent translation review remain untested.
+
 ## Drag to replace a program · December 11, 2026
 
 Both [program install walkthroughs](tests/audit/programInstalls.mjs) passed all 68 configurations above. Checked canceling before release, changing targets, dropping on a card edge for an ordinary install, reloading the preselected review, changing the trash selection and confirming. The earlier tap, picker, memory and Inspect paths still passed. Chromium used touch drags on phones, tablets and both mixed-input profiles. WebKit used mouse drags and touch taps on the mobile layouts.

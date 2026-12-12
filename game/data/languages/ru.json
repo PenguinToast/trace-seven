@@ -11060,5 +11060,15 @@
   "Drag to replace a program": "Замена программы перетаскиванием",
   "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Перетащите программу с руки в центр установленной программы, чтобы отметить последнюю для сноса. До подтверждения выбор можно изменить.",
   "Drag onto a program to review replacing it": "Перетащите на программу, чтобы проверить замену",
-  "Replace {0}…": "Заменить {0}…"
+  "Replace {0}…": "Заменить {0}…",
+  "Tap Hand to bring your cards into view.": "Нажмите «Рука», чтобы увидеть свои карты.",
+  "Tap Servers to bring your run targets into view.": "Нажмите «Серверы», чтобы увидеть возможные цели забега.",
+  "Tap Hand or Servers to bring that part of the table into view.": "Нажмите «Рука» или «Серверы», чтобы увидеть эту область стола.",
+  "This doesn’t spend a click.": "Клик не расходуется.",
+  "Hand can appear for either player. Servers appears when the Runner can run.": "Кнопка «Рука» может появиться у обоих игроков. «Серверы» появляется, когда Бегущий может начать забег.",
+  "Drag a run event or an installed card with a run ability onto a highlighted server.": "Перетащите событие забега или установленную карту со способностью начать забег на подсвеченный сервер.",
+  "Press {key} to show or hide shortcuts on the table.": "Нажмите {key}, чтобы показать или скрыть сочетания клавиш на столе.",
+  "Table shortcuts": "Быстрые действия за столом",
+  "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "Новые подсказки за столом рассказывают о меню карт, прокрутке, запуске забега перетаскиванием карты и горячих клавишах. За партию появится не больше одной подсказки.",
+  "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Выберите «Показать клавиши» в разделе «Партия» или «Меню». Парные клавиши нажимайте по очереди. Стрелки меняют цель, Enter выбирает, Escape возвращает назад. Изменить или отключить сочетания можно в разделе «Горячие клавиши»."
 }

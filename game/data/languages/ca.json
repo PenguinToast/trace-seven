@@ -11017,5 +11017,15 @@
   "Drag to replace a program": "Arrossega per substituir un programa",
   "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Arrossega un programa de l’empunyadura al centre d’un programa instal·lat per marcar aquest últim per a la destrucció. Pots canviar la selecció abans de confirmar.",
   "Drag onto a program to review replacing it": "Arrossega sobre un programa per revisar-ne la substitució",
-  "Replace {0}…": "Substitueix {0}…"
+  "Replace {0}…": "Substitueix {0}…",
+  "Tap Hand to bring your cards into view.": "Toca Mà per veure les teves cartes.",
+  "Tap Servers to bring your run targets into view.": "Toca Servidors per veure on pots fer una incursió.",
+  "Tap Hand or Servers to bring that part of the table into view.": "Toca Mà o Servidors per veure aquella zona de la taula.",
+  "This doesn’t spend a click.": "No gastes cap clic.",
+  "Hand can appear for either player. Servers appears when the Runner can run.": "Mà pot aparèixer per a tots dos jugadors. Servidors apareix quan el Runner pot fer una incursió.",
+  "Drag a run event or an installed card with a run ability onto a highlighted server.": "Arrossega un esdeveniment d’incursió o una carta instal·lada amb una capacitat d’incursió fins a un servidor ressaltat.",
+  "Press {key} to show or hide shortcuts on the table.": "Prem {key} per mostrar o amagar les dreceres a la taula.",
+  "Table shortcuts": "Dreceres a la taula",
+  "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "Els nous consells a la taula expliquen com obrir els menús de les cartes, desplaçar-te, arrossegar una carta per fer una incursió i fer servir les dreceres de teclat. En veuràs com a màxim un per partida.",
+  "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Tria Mostra les tecles a Partida o Menú per veure les dreceres a la taula. Prem les parelles de tecles per ordre. Les fletxes et mouen entre objectius, Retorn selecciona i Esc et fa tornar enrere. Canvia o desactiva les dreceres a Dreceres de teclat."
 }

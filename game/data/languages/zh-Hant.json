@@ -11070,5 +11070,15 @@
   "Drag to replace a program": "拖曳替換程序",
   "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "把操作器中的程序拖到已安裝程序的中央，即可將已安裝的程序標記為待銷毀。確認前可以更改選擇。",
   "Drag onto a program to review replacing it": "拖到程序上以確認替換",
-  "Replace {0}…": "替換{0}…"
+  "Replace {0}…": "替換{0}…",
+  "Tap Hand to bring your cards into view.": "點選「手牌」即可捲動到你的手牌。",
+  "Tap Servers to bring your run targets into view.": "點選「伺服器」即可查看潛襲目標。",
+  "Tap Hand or Servers to bring that part of the table into view.": "點選「手牌」或「伺服器」即可捲動到牌桌的對應區域。",
+  "This doesn’t spend a click.": "這不會花費時點。",
+  "Hand can appear for either player. Servers appears when the Runner can run.": "雙方都可能看到「手牌」按鈕。潛襲者可以發起潛襲時會看到「伺服器」按鈕。",
+  "Drag a run event or an installed card with a run ability onto a highlighted server.": "將潛襲事件或具有潛襲能力的已安裝卡牌拖曳到醒目顯示的伺服器上。",
+  "Press {key} to show or hide shortcuts on the table.": "按 {key} 鍵可顯示或隱藏牌桌上的快速鍵。",
+  "Table shortcuts": "牌桌快捷操作",
+  "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "牌桌新增了關於卡牌選單、捲動、拖曳卡牌發起潛襲和鍵盤快速鍵的提示。每局最多顯示一則。",
+  "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "在「對局」或「選單」中選「顯示按鍵」，即可在桌面查看快速鍵。組合中的兩個鍵依次按下。方向鍵切換目標，Enter 選擇，Esc 返回。在「鍵盤快速鍵」中可變更或停用快速鍵。"
 }

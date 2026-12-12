@@ -11017,5 +11017,15 @@
   "Drag to replace a program": "Glisser pour remplacer un programme",
   "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.": "Glissez un programme de votre main au centre d’un programme installé pour sélectionner ce dernier en vue de l’effacer. Vous pouvez modifier vos choix avant de confirmer.",
   "Drag onto a program to review replacing it": "Glissez sur un programme pour vérifier son remplacement",
-  "Replace {0}…": "Remplacer {0}…"
+  "Replace {0}…": "Remplacer {0}…",
+  "Tap Hand to bring your cards into view.": "Touchez « Main » pour voir vos cartes.",
+  "Tap Servers to bring your run targets into view.": "Touchez « Serveurs » pour voir les cibles de piratage possibles.",
+  "Tap Hand or Servers to bring that part of the table into view.": "Touchez « Main » ou « Serveurs » pour voir cette zone de la table.",
+  "This doesn’t spend a click.": "Cela ne coûte aucun clic.",
+  "Hand can appear for either player. Servers appears when the Runner can run.": "Le bouton « Main » peut apparaître pour les deux joueurs. « Serveurs » apparaît quand le Runner peut lancer un piratage.",
+  "Drag a run event or an installed card with a run ability onto a highlighted server.": "Glissez un événement de piratage ou une carte installée dotée d’une capacité de piratage sur un serveur en surbrillance.",
+  "Press {key} to show or hide shortcuts on the table.": "Appuyez sur {key} pour afficher ou masquer les raccourcis sur la table.",
+  "Table shortcuts": "Raccourcis à la table",
+  "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "De nouveaux conseils à la table expliquent les menus des cartes, le défilement, le lancement d’un piratage en glissant une carte et les raccourcis clavier. Vous en verrez au plus un par partie.",
+  "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Choisissez « Afficher les touches » dans « Partie » ou « Menu » pour voir les raccourcis sur la table. Tapez les paires de touches dans l’ordre. Les flèches changent de cible, Entrée valide et Échap revient en arrière. Modifiez ou désactivez les raccourcis dans « Raccourcis clavier »."
 }

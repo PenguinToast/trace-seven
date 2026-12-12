@@ -5,6 +5,7 @@ import { RoomDetails, RoomTitle } from './table/ViewingLinks.tsx'
 import type { BugReport, Snapshot } from '../protocol.ts'
 import type { View } from '../types.ts'
 import type { Chapter } from '../story/index.ts'
+import type { GameTipId } from '../gameTips.ts'
 import { BuildBadge, UpdateNotice } from './ReleaseNotes.tsx'
 import { AccountButton } from './account.tsx'
 import type { SessionControl, useProfile } from './profile.ts'
@@ -140,7 +141,7 @@ function HomeButton({ home, go }: { home: boolean; go: Navigation['go'] }) {
 }
 
 export function Frame({
-  account, conn, profile, nav, audio, backs, title, children, shown, position, guideChapter, opponentOffline, room,
+  account, conn, profile, nav, audio, backs, title, children, shown, position, guideChapter, guideTip, opponentOffline, room,
   back = () => nav.go('home'),
 }: SessionFrame & {
   title: string
@@ -149,6 +150,7 @@ export function Frame({
   room?: Snapshot
   position?: BugReport['position']
   guideChapter?: Chapter
+  guideTip?: GameTipId
   opponentOffline?: boolean
   back?: () => void
 }) {
@@ -191,7 +193,8 @@ export function Frame({
       {(popup === 'settings' || popup === 'help' || popup === 'tips') && (
         <Modal label={t(popup === 'settings' ? 'Settings' : 'Field guide')} close={() => open(undefined)}>
           {popup !== 'settings' ? (
-            <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} openTips={popup === 'tips'} />
+            <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal}
+              firstTip={popup === 'tips' ? guideTip : undefined} />
           ) : (
             <Settings animation={conn.animation} audio={audio} backs={backs}
               report={<ReportButton open={() => open('report')} />} />
