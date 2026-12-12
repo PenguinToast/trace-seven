@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle editor controls · December 12, 2026
+
+Walked through both seats in Chromium and WebKit with disposable accounts across all 68 configurations above, including both hinge orientations, all iPhone Duo sizes and short landscape phones.
+
+- Recorded a Corp rez, viewed the board, then branched to leave the ice unrezzed with Cleaver installed and at least six credits. Rotated with the condition open. Verified both wins, downloaded JSON, started another line after a solver move, switched lines, removed the extra one and published by private link.
+- Searched 11 legal Runner moves, cleared an empty result, chose a draw, delegated to Architect and restored removed replies and lines. Checked the card, counter and player stat controls, comparisons, slot ranges, nested groups and saved conditions.
+- Changed and restored setup, intel and zone choices. Checked open Chromium menus against the hinge and safe areas. WebKit exercised the styled field and selected values without inspecting the OS picker.
+
+The build, release history, 12 language packs, all 54 official puzzles and the 12 opponent decision and draft tests passed. The browser checks used English and emulated devices. Physical devices and screen readers remain untested.
+
 ## Lightweight daily sign-in renewal · December 12, 2026
 
 Repeated the sign-in walkthrough below in all 68 configurations. Daily renewal returned only the display name and account ID. Page loads and background profile sync still returned saved data. All 50 account, hosting and migration tests passed, along with the build, release history and language checks. Elapsed time and tab visibility were simulated. Physical devices and real tab suspension remain untested.

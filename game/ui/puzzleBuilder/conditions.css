@@ -1,4 +1,4 @@
-.pc-editor .pc-rule, .pc-editor .pc-group {
+.pc-editor .pc-rule, .pc-editor .pc-group, .pc-editor .pc-test {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
@@ -7,40 +7,101 @@
   background: #102430;
   border: 1px solid var(--ps-line);
   border-radius: 6px;
-  padding: 10px;
+  padding: clamp(6px, 2cqi, 12px);
+  container: rule / inline-size;
 }
 .pc-editor .pc-group {
   border-inline-start: 2px solid #549788;
-  padding-inline-start: clamp(5px, 2cqi, 12px);
+  padding-inline-start: clamp(4px, 2cqi, 12px);
 }
 .pc-editor .pc-group .pc-group { border-color: #8394c7; }
 .pc-editor .pc-group .pc-group .pc-group { border-color: #cb955d; }
 .pc-editor .pc-group .pc-group .pc-group .pc-group { border-color: #549788; }
-.pc-editor .pc-top, .pc-editor .pc-test, .pc-editor .pc-actions, .pc-editor .pc-range {
+.pc-editor :is(.pc-top, .pc-actions, .pc-number, .pc-stat, .pc-foot, .pc-range) {
   display: flex;
   gap: 8px;
-  align-items: end;
 }
-.pc-editor .pc-top { align-items: stretch; }
-.pc-editor .pc-top select { flex: 1; }
-.pc-editor .pc-top button { flex: 0 0 44px; padding: 4px; color: var(--ps-faint); }
+.pc-editor .pc-top > button {
+  flex: 0 0 44px;
+  padding: 4px;
+  color: var(--dim);
+  background: none;
+  border-color: transparent;
+}
+.pc-editor .pc-top > button:hover { color: #ffbcad; border-color: currentColor; }
+.pc-editor .pc-choices {
+  --c: var(--mint);
+  flex: 1;
+  display: flex;
+  background: #091b26;
+  border-radius: 4px;
+}
+.pc-editor .pc-choices button {
+  flex: 1 auto;
+  width: auto;
+  gap: 5px;
+  color: var(--dim);
+  font: 16px/1.1 cond, sans-serif;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  padding: 6px clamp(4px, 1.5cqi, 9px);
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid var(--line);
+  background: none;
+}
+.pc-editor .pc-choices button[aria-pressed=true] {
+  color: var(--c);
+  border-color: currentColor;
+  background: #163d40;
+}
 .pc-editor .pc-fields {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
 }
+@container rule (min-width: 290px) {
+  .pc-editor .pc-fields { grid-template-columns: 1fr 1fr; }
+  .pc-editor .pc-fields label:nth-child(3) { grid-column: span 2; }
+}
+@container rule (min-width: 472px) {
+  .pc-editor .pc-fields:has(label:nth-child(3)) { grid-template-columns: 1fr 1fr minmax(190px, 1.3fr); }
+  .pc-editor .pc-fields label:nth-child(3) { grid-column: auto; }
+}
 .pc-editor .pc-fields label > :is(select,button) { flex: 1; }
-.pc-editor .pc-test label:first-child { flex: 1; }
-.pc-editor .pc-test label + label { flex: 0 0 min(35%, 105px); }
-.pc-editor .pc-actions, .pc-editor .pc-range { flex-wrap: wrap; }
-.pc-editor .pc-actions button {
+.pc-editor .pc-stat { flex-wrap: wrap; }
+.pc-editor .pc-stat .pc-choices:first-child { flex-basis: 135px; }
+.pc-editor .pc-stat .pc-choices:last-child { flex-basis: 190px; }
+.pc-editor .pc-number label { flex: 0 0 clamp(66px, 22%, 100px); }
+.pc-editor .pc-number input { flex: 1; text-align: center; }
+.pc-editor .pc-number b { font: 20px/1 bar, sans-serif; }
+.pc-editor :is(.pc-actions, .pc-range, .pc-foot) { align-items: center; flex-wrap: wrap; }
+.pc-editor .pc-foot { justify-content: space-between; }
+.pc-editor .pc-slots:has(.pc-range) { flex-basis: 100%; }
+.pc-editor .pc-range { align-items: end; margin-top: 6px; font-size: 14px; color: var(--dim); }
+.pc-editor .pc-range label { width: min(45%, 105px); }
+.pc-editor :is(.pc-actions, .pc-slots) > button {
   width: auto;
-  display: inline-flex;
   gap: 5px;
   color: var(--ps-ink);
+  font: 16px cond, sans-serif;
   text-transform: none;
   white-space: normal;
 }
-.pc-editor .pc-range label { width: min(45%, 105px); }
+.pc-editor .pc-slots > button {
+  background: none;
+  color: var(--dim);
+  padding: 4px;
+  border-color: transparent;
+}
+.pc-editor .pc-slots > button[aria-pressed=true] { color: var(--mint); }
 .pc-editor .pc-result { font: 15px bar, sans-serif; color: #ffbcad; }
 .pc-editor .pc-result[data-match=true] { color: var(--mint); }
+@container rule (max-width: 425px) {
+  .pc-editor .pc-number button span { display: none; }
+}
+@container rule (max-width: 315px) {
+  .pc-editor .pc-top { gap: 3px; }
+  .pc-editor .pc-choices button { font-size: 15px; }
+}

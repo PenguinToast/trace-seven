@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Recording, Replies, type ReplyForm } from './Replies.tsx'
+import { NewLine, Recording, Replies, type ReplyForm } from './Replies.tsx'
 import { isId, nextRemote, owner, zoneNames } from '../../puzzles/editorZones.ts'
 import { puzzleListing } from '../../puzzles/listing.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../../puzzles/messages.ts'
@@ -37,7 +37,7 @@ function listing(p: Puzzle) {
   catch { return puzzleListing({ ...p, intel: [] }) }
 }
 
-type Dialog = 'zones' | 'goal' | 'notes' | 'solution' | 'capture' | 'reply' | ''
+type Dialog = 'zones' | 'goal' | 'notes' | 'solution' | 'capture' | 'reply' | 'newLine' | ''
 
 export function Editor(props: Props) {
   const { draft, back, publish } = props
@@ -71,7 +71,7 @@ export function Editor(props: Props) {
   const title = pending ? t('Create Server {n}', { n: zone.split('.remote')[1] })
     : dialog === 'capture' ? t('Opponent replies') : dialog === 'reply' ? t(offer && offer.step.rule !== undefined ? 'Edit reply' : 'Record reply')
     : dialog === 'zones' ? t('Cards & zones') : dialog === 'notes' ? noteLabel
-    : dialog === 'goal' ? t('Goal & setup') : t('Solution')
+    : dialog === 'goal' ? t('Goal & setup') : dialog === 'newLine' ? t('New line') : t('Solution')
 
   function close() {
     open('')
@@ -201,7 +201,7 @@ export function Editor(props: Props) {
       <Icon name={verified ? 'check' : issue ? 'interrupt' : 'log'} /><strong>{status}</strong>
     </div>
     {issue && <p>{richText(translate(issue))}</p>}
-    <Recording rec={rec} seek={seek} close={close} inspect={(step, stop) => {
+    <Recording rec={rec} seek={seek} add={() => open('newLine')} inspect={(step, stop) => {
       open('')
       void play(step.after, undefined, {stop})
     }} />
@@ -276,7 +276,8 @@ export function Editor(props: Props) {
       {dialog === 'zones' ? <Zones puzzle={draft} change={change} close={close} zone={zone} setZone={setZone} slot={slot} setSlot={setSlot} />
         : dialog === 'goal' ? <Goal puzzle={draft} change={change} />
         : dialog === 'notes' ? <Notes puzzle={draft} change={change} /> : dialog === 'capture' ? chooser
-        : dialog === 'reply' && offer ? <Replies rec={rec} draft={draft} form={reply} set={setReply} close={close} /> : solution}
+        : dialog === 'reply' && offer ? <Replies rec={rec} draft={draft} form={reply} set={setReply} close={close} />
+        : dialog === 'newLine' ? <NewLine rec={rec} close={close} cancel={() => open('solution')} /> : solution}
       {!pending && ['zones', 'goal', 'notes'].includes(dialog) &&
         <div className="pbDone"><button onClick={close} className="pbPrimary">{t('Done')}</button></div>}
     </Modal>}

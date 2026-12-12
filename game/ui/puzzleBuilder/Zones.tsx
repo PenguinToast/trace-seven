@@ -1,4 +1,5 @@
 import { useState, useRef } from 'react'
+import { Select } from '../Select.tsx'
 import { cards, type Card } from '../../catalog.ts'
 import { central } from '../../engine/state.ts'
 import { puzzleCounters, type Puzzle, type Slot } from '../../puzzles/types.ts'
@@ -116,7 +117,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
     <section className={'zoneEditor ze-' + owner(zone)} data-pending={pending || undefined}>
       <div className="ze-bar">
         {!pending && (
-          <select aria-label={t('Zone')} value={zone} onChange={e => go(e.target.value)}>
+          <Select aria-label={t('Zone')} value={zone} onChange={e => go(e.target.value)}>
             {['Corp', 'Runner', 'Servers'].map(group => (
               <optgroup key={group} label={t(group)}>
                 {zones
@@ -129,7 +130,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
                   ))}
               </optgroup>
             ))}
-          </select>
+          </Select>
         )}
         {site && (
           <div className="ze-tabs" role="group" aria-label={t('Server')}>
@@ -260,14 +261,14 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
                       : quantity(count, 'card')}
               </span>
               {order && !!entries.length && (
-                <select
+                <Select
                   aria-label={t('Order')}
                   value={first ? 'first' : 'last'}
                   onChange={e => setFirst(e.target.value === 'first')}
                 >
                   <option value="first">{t(ice ? 'Innermost' : 'Top')}</option>
                   <option value="last">{t(ice ? 'Outermost' : 'Bottom')}</option>
-                </select>
+                </Select>
               )}
             </div>
             {occupied && <div className="ze-muted ze-help">{t('Remove the asset or agenda to add another.')}</div>}
@@ -404,13 +405,13 @@ function CardDetails({
             <button disabled={!ix} aria-label={t('Previous')} onClick={() => reorder(ix - 1)}>
               ↑
             </button>
-            <select aria-label={t('Order')} value={ix} onChange={e => reorder(+e.target.value)}>
+            <Select aria-label={t('Order')} value={ix} onChange={e => reorder(+e.target.value)}>
               {entries.map((_, i) => (
                 <option key={i} value={i}>
                   {i + 1}
                 </option>
               ))}
-            </select>
+            </Select>
             <button disabled={ix === entries.length - 1} aria-label={t('Next')} onClick={() => reorder(ix + 1)}>
               ↓
             </button>
@@ -450,7 +451,7 @@ function CardDetails({
             </div>
           ))}
           {puzzleCounters.some(k => info.counters?.[k] === undefined) && (
-            <select aria-label={t('Add counter')} value="" onChange={e => setCounter(e.target.value, 1)}>
+            <Select aria-label={t('Add counter')} value="" onChange={e => setCounter(e.target.value, 1)}>
               <option value="" disabled>
                 ＋ {t('Add counter')}
               </option>
@@ -461,14 +462,14 @@ function CardDetails({
                     {counterNames[k]}
                   </option>
                 ))}
-            </select>
+            </Select>
           )}
         </div>
       )}
       {!identity && (
         <>
           <div className="ze-actions">
-            <select value={destination} aria-label={t('Move to')} onChange={e => setDestination(e.target.value)}>
+            <Select value={destination} aria-label={t('Move to')} onChange={e => setDestination(e.target.value)}>
               <option value="">{t('Move to')}…</option>
               {destinations.map(z => (
                 <option key={z} value={z}>
@@ -476,7 +477,7 @@ function CardDetails({
                   {isDeck(z) ? ' · ' + t('Bottom') : ''}
                 </option>
               ))}
-            </select>
+            </Select>
             {destination ? (
               <button onClick={move}>{t('Move')}</button>
             ) : (

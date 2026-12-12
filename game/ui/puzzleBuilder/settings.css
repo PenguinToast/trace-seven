@@ -1,3 +1,19 @@
+/* Keep the open menu near its field and inside the dialog's usable pane. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  @media (vertical-viewport-segments: 2), (horizontal-viewport-segments: 2), (max-height: 500px) {
+    .pbApp dialog select::picker(select) {
+      position-area: none;
+      position-try: none;
+      inset: var(--safe-top) var(--modal-right) var(--modal-bottom) var(--safe-left);
+      width: max-content;
+      height: max-content;
+      margin: 4px;
+      place-self: anchor-center;
+      max-height: min(22rem, 72dvh, var(--dialog-height));
+      max-width: calc(100vw - var(--safe-left) - var(--modal-right) - 16px);
+    }
+  }
+}
 .pSettings {
   width: 100%; min-width: 0;
   display:flex;
@@ -29,7 +45,7 @@
   color:var(--ps-faint);
   font:14px bar,sans-serif;
 }
-.pSettings :is(select,input,textarea,button) {
+.pSettings :is(input,textarea,button:where(:not(.selectValue))) {
   font: 16px/1.23 bar, sans-serif;
   color:var(--ps-fg);
   border:1px solid var(--ps-line);
@@ -39,7 +55,7 @@
   width:100%;
 }
 .pSettings button:hover:not(:disabled), .pSettings select:hover { border-color:var(--ps-ink); color:var(--ps-ink) }
-.pSettings select { appearance:auto; cursor:pointer; text-overflow:ellipsis }
+.pSettings select { --c:var(--ps-ink); min-height:38px; padding:7px 10px; font-size:17px }
 .pSettings textarea { resize:vertical; line-height:1.35; field-sizing:content; min-height:98px; max-height:260px }
 .pSettings [aria-invalid=true] { border-color:#ffa994 }
 .pSettings [role=alert] { color:#ffa994 }
@@ -61,7 +77,7 @@
 .pSettings .ps-hints { grid-template-columns:1fr 1fr; align-items:stretch }
 .pSettings .ps-hints textarea { flex:auto }
 .pSettings .ps-fact { display:grid; grid-template-columns:1fr 38px; gap:6px; align-items:start; border-bottom:1px solid var(--ps-line); padding-bottom:12px }
-.pSettings .ps-fact button { padding:0; color:var(--ps-faint) }
+.pSettings .ps-fact button:where(:not(.selectValue)) { padding:0; color:var(--ps-faint) }
 .pSettings .ps-factChoices { display:grid; grid-template-columns:1.25fr 1fr 1fr; gap:6px }
 .pSettings .ps-range { display:flex;gap:8px;align-items:end; flex-wrap:wrap; grid-column:1/-1 }
 .pSettings .ps-range label { width:76px }
@@ -70,7 +86,7 @@
 .pSettings .ps-buttons { display:flex; gap:8px }
 .pSettings .ps-buttons button { width:auto; padding-inline:12px }
 @media (any-pointer:coarse) {
-  .pSettings :is(select,input,button) { min-height:44px }
+  .pSettings :is(select,input,button:where(:not(.selectValue))) { min-height:44px }
   .pSettings .ps-fact { grid-template-columns:1fr 44px }
 }
 @container(max-width:500px) {

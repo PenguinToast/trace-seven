@@ -13,7 +13,7 @@
 }
 .zoneEditor.ze-corp { --ze-ink: var(--ember, #ffa46e) }
 .zoneEditor * { box-sizing: border-box; min-width: 0 }
-.zoneEditor button, .zoneEditor select, .zoneEditor input {
+.zoneEditor button:where(:not(.selectValue)), .zoneEditor input {
   font: inherit;
   color: inherit;
   padding: 8px 10px;
@@ -25,7 +25,7 @@
   text-transform: none;
   letter-spacing: 0;
 }
-.zoneEditor select { appearance: auto; max-width: 100%; text-overflow: ellipsis; cursor: pointer }
+.zoneEditor select { --c:var(--ze-ink); max-width:100%; min-height:38px; padding:7px 10px; font-size:17px }
 .zoneEditor button[aria-pressed=true],
 .zoneEditor button:not(:disabled):hover, .zoneEditor select:hover {
   color: var(--ze-ink);
@@ -100,11 +100,11 @@
 .zoneEditor .ze-step input { text-align:center; appearance:textfield }
 .zoneEditor .ze-step input::-webkit-inner-spin-button { appearance:none }
 .zoneEditor .ze-step :is(input,select) { width:100%; padding-inline:4px }
-.zoneEditor .ze-step button { font-size:18px; padding:0 }
+.zoneEditor .ze-step > button { font-size:18px; padding:0 }
 .zoneEditor .ze-actions { border-top: 1px solid var(--ze-line); padding-top:12px }
 .zoneEditor .ze-remove { color:#ffa994 }
 @media (any-pointer:coarse) {
-  .zoneEditor :is(button,input,select,.ze-check) { min-height:44px }
+  .zoneEditor :is(button:where(:not(.selectValue)),input,select,.ze-check) { min-height:44px }
   .zoneEditor .ze-step { grid-template-columns:44px 58px 44px }
 }
 @container (max-width:500px) {

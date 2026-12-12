@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useRef, useState } from 'react'
+import { Select } from '../Select.tsx'
 import { CardPicker } from './CardPicker.tsx'
 import { cards, type Card } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -133,14 +134,14 @@ export function Goal({ puzzle: p, change }: Props) {
       <div className="ps-row ps-primary">
         <label>
           {t('Solver')}
-          <select value={p.side} onChange={e => changeSide(e.target.value as Puzzle['side'])}>
+          <Select value={p.side} onChange={e => changeSide(e.target.value as Puzzle['side'])}>
             <option value="runner">{t('Runner')}</option>
             <option value="corp">{t('Corp')}</option>
-          </select>
+          </Select>
         </label>
         <label>
           {t('Goal')}
-          <select
+          <Select
             value={objective.kind}
             onChange={e => update({ target: { kind: e.target.value as Puzzle['target']['kind'] } })}
           >
@@ -148,13 +149,13 @@ export function Goal({ puzzle: p, change }: Props) {
             <option value="points">{t('Agenda points')}</option>
             <option value="trash">{t('Trash cards')}</option>
             {!runner && <option value="flatline">{t('Flatline')}</option>}
-          </select>
+          </Select>
         </label>
         <label>
           {t('Turn limit')}
-          <select value={turns} onChange={e => update({ turns: +e.target.value })}>
+          <Select value={turns} onChange={e => update({ turns: +e.target.value })}>
             {values(5)}
-          </select>
+          </Select>
         </label>
       </div>
       {(objective.kind === 'score' || objective.kind === 'steal' || objective.kind === 'trash') && (
@@ -163,7 +164,7 @@ export function Goal({ puzzle: p, change }: Props) {
           {objective.kind !== 'trash' && (
             <label>
               {t('Server')}
-              <select
+              <Select
                 value={objective.server ?? ''}
                 onChange={e => update({ target: { ...objective, server: e.target.value || undefined } })}
               >
@@ -173,7 +174,7 @@ export function Goal({ puzzle: p, change }: Props) {
                     {siteTitle(site, t)}
                   </option>
                 ))}
-              </select>
+              </Select>
             </label>
           )}
           {cardField('Goal card', objective.card ? cards[objective.card] : undefined)}
@@ -206,13 +207,13 @@ export function Goal({ puzzle: p, change }: Props) {
         </label>
         <label>
           {t('Difficulty')}
-          <select value={p.difficulty} onChange={e => update({ difficulty: +e.target.value as Puzzle['difficulty'] })}>
+          <Select value={p.difficulty} onChange={e => update({ difficulty: +e.target.value as Puzzle['difficulty'] })}>
             {levels.map((name, i) => (
               <option key={i} value={i + 1}>
                 {t(name)}
               </option>
             ))}
-          </select>
+          </Select>
         </label>
         {cardField('Cover card', cards[p.art])}
       </div>
@@ -269,7 +270,7 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
   // Silently displaying the first option could disclose the wrong pile.
   return (
     <div className="ps-factChoices">
-      <select aria-label={t('Zone')} value={zone} onChange={e => set({ ...getZone(e.target.value), show: 'count' })}>
+      <Select aria-label={t('Zone')} value={zone} onChange={e => set({ ...getZone(e.target.value), show: 'count' })}>
         {!zones.includes(zone) && (
           <option value={zone} disabled>
             {zoneTitle(zone, t)}
@@ -280,8 +281,8 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
             {zoneTitle(z, t)}
           </option>
         ))}
-      </select>
-      <select
+      </Select>
+      <Select
         aria-label={t('Show')}
         value={!order && show === 'contents' ? 'cards' : show}
         onChange={e => set({ ...entry, show: e.target.value as typeof show })}
@@ -290,20 +291,20 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
         <option value="types">{t('Card type')}</option>
         <option value="cards">{t(order ? 'Names & order' : 'Card names')}</option>
         {order && <option value="contents">{t('Card names')}</option>}
-      </select>
-      <select
+      </Select>
+      <Select
         aria-label={t('Cards')}
         value={range ? 'some' : 'all'}
         onChange={e => set(e.target.value === 'some' ? { ...base, start: 1, count: 1 } : base)}
       >
         <option value="all">{t('Whole zone')}</option>
         {(range || size > 0) && <option value="some">{t('Specific slots')}</option>}
-      </select>
+      </Select>
       {range && (
         <div className="ps-range">
           <label>
             {t('First slot')}
-            <select
+            <Select
               value={start}
               onChange={e =>
                 set({
@@ -319,18 +320,18 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
                   {start}
                 </option>
               )}
-            </select>
+            </Select>
           </label>
           <label>
             {t('Cards')}
-            <select value={entry.count ?? available} onChange={e => set({ ...entry, count: +e.target.value })}>
+            <Select value={entry.count ?? available} onChange={e => set({ ...entry, count: +e.target.value })}>
               {values(available)}
               {entry.count && entry.count > available && (
                 <option disabled value={entry.count}>
                   {entry.count}
                 </option>
               )}
-            </select>
+            </Select>
           </label>
           {order && <span className="ps-muted">{t(entry.zone === 'ice' ? 'Innermost first' : 'Top to bottom')}</span>}
         </div>
