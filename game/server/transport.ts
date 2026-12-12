@@ -49,23 +49,31 @@ function closeClass(code: number): CloseReason {
   }
 }
 
-// An upgraded connection cannot refresh its credentials. Check the deadline
-// on use too, in case an event loop delay or slow read outlasts the timer.
-const deadlines = new WeakMap<WebSocket, number>()
+// The game session can be renewed over HTTP. The gateway proof captured
+// at upgrade still caps this connection. Check both on use and on a timer.
+const deadlines = new WeakMap<WebSocket, { expiresAt: number, gateway: number }>()
 
 export function socketActive(ws: WebSocket) {
   if (ws.readyState !== WebSocket.OPEN) return false
-  if (Date.now() < (deadlines.get(ws) ?? Infinity)) return true
+  if (Date.now() < (deadlines.get(ws)?.expiresAt ?? Infinity)) return true
   ws.close(4001, 'Session expired')
   return false
 }
 
-export function expireSocket(ws: WebSocket, expiresAt: number) {
-  deadlines.set(ws, expiresAt)
+export function extendSocket(ws: WebSocket, session: number) {
+  const deadline = deadlines.get(ws)
+  if (deadline && session > deadline.expiresAt)
+    deadline.expiresAt = Math.min(session, deadline.gateway)
+}
+
+export function expireSocket(ws: WebSocket, session = Infinity, gateway = Infinity) {
+  const deadline = { expiresAt: Math.min(session, gateway), gateway }
+  if (!Number.isFinite(deadline.expiresAt)) return
+  deadlines.set(ws, deadline)
   let timer: NodeJS.Timeout | undefined
   const check = () => {
     // Timeouts accept at most a signed 32-bit millisecond delay.
-    if (socketActive(ws)) timer = setTimeout(check, Math.min(expiresAt - Date.now(), 2 ** 31 - 1)).unref()
+    if (socketActive(ws)) timer = setTimeout(check, Math.min(deadline.expiresAt - Date.now(), 2 ** 31 - 1)).unref()
   }
   ws.once('close', () => clearTimeout(timer))
   check()

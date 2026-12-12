@@ -640,5 +640,12 @@
       "In the puzzle editor, record how the Corp or Runner responds, even during a run. Branch from a move and choose when each reply applies. Architect handles the rest.",
       "In My puzzles, you can export unfinished drafts as JSON and import puzzle files as new private drafts."
     ]
+  },
+  {
+    "id": "automatic-sign-in-renewal",
+    "title": "Stay signed in longer",
+    "changes": [
+      "When you play or return to Trace Seven, you now stay signed in for another 90 days in that browser."
+    ]
   }
 ]
