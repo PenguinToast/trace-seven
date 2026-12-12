@@ -28,6 +28,14 @@ Run `./with-bun bun bench/runRetries.ts` from `game/` to review 900 reproducible
 
 The same audit separately flags three consecutive basic purges, nine consecutive credit actions starting with at least 14 credits, or three installs of the same copy at the same destination no more than one turn apart. For example, run `TRACE=236 ./with-bun bun bench/runRetries.ts corp-cycles`. A Runner forcing cards back into HQ can cause repeated installs. Skirmish keeps Descent in play because the Corp has no plan to expend it from HQ.
 
+### When the Corp has enough credits
+
+Medium and Hard [lower the priority of a basic credit](ai/corp/actions.ts) once the bank covers unrezzed ice and upgrades plus the larger of five credits, the advancements needed for one known agenda, or the cost of Government Subsidy in HQ. The ordinary target tops out at nine on Medium and fourteen on Hard. An actual scoring line, a tag or damage sequence, or a transaction one credit away can justify saving. Speculative draws keep the higher target because they can force discards and shorten the game. The retry audit counts all basic credit clicks, those taken with at least fourteen credits, Corp turns and losses to an empty R&D.
+
+Fixed Hard looks for ways to use the money. It can [install two layers](ai/corp/icePlacement.ts) when a single bypass defeats either alone, or [retire a duplicate income asset](ai/corp/install.ts) to open a defended scoring server. If every card in a full HQ is an agenda, it can threaten the smallest steal behind comparable ice. With time to use a draw, it can also look for ice or scoring tools. When drawing risks an agenda discard, it checks that HQ is already exposed, the tools outnumber the agendas left in R&D and two steals alone wouldn't win.
+
+Medium and Hard also [count guaranteed draws](ai/corp/research.ts). With few unknown cards below a draw, any copies that can't all fit there must reach HQ. The Corp subtracts known positions first, requires its own deck counts to reconcile and checks the finish with the remaining clicks and credits. A free draw on rez can preserve the last click. This uses no hidden card order.
+
 ### Psi games and close decisions
 
 Every Skirmish difficulty prices both outcomes of a psi game for each affordable pair of bids. The pilots check the credits left for the steal, a repeat encounter, an exposed tag or a follow-up damage operation. A forced win or a certain block takes priority. Otherwise each pilot uses the [worst opposing reply](ai/psi.ts) to choose a mixture of bids. A cheap predictable bid can still be right when both outcomes are equivalent. Both pilots use the public spending limits before either side pays. Only fixed Hard gets the opposing starting list.

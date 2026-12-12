@@ -96,13 +96,14 @@ export function rezAsset(x: Context, position: ScoringPosition, f: Face): Plan {
   const rescue = cardHints[f.id!]?.recycleArchives
   if (rescue) {
     const { count, drawOnRez } = rescue
+    const free = v.actions.some(a => a.kind === 'rez' && a.card === f.uid && !rezPrice(a, f))
+    if (action && free && winningDraw(x, drawOnRez, c.clicks))
+      return plan(33, 'Draw the card that completes the win this turn.')
     if (c.deck < drawOnRez || (c.deck === drawOnRez && !c.discard.length)) return skip
     if (breach && ((site?.id === 'archives' && agendasInArchives(x)) || threatened(x, f)))
       return plan(16, 'Draw and recycle cards before the Runner can access them.')
     if (!action || !c.clicks || decoy(x, f)) return skip
-    if (x.opponent?.list && (spec(f).cost ?? 0) === 0) {
-      if (winningDraw(x, drawOnRez, c.clicks))
-        return plan(32, 'Draw the card that completes the win this turn.')
+    if (x.opponent?.list && free) {
       if (exposesTop(x, 1, drawOnRez)) return skip
       const overflow = c.hand.length + drawOnRez - c.handSize
       if (c.deck > drawOnRez + 2 && overflow < c.clicks &&

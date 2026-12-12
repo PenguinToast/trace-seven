@@ -31,6 +31,21 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Skirmish Corp credit decisions · December 12, 2026
+
+Replayed the three credit streaks from the previous audit. Counts include every basic credit click taken with at least 14 credits.
+
+| Deal | Before | After | Credit clicks at 14+ | Decisive change |
+| --- | --- | --- | --- | --- |
+| `corp-cycles-215` | Lost turn 24 | Won turn 19 | 24 → 0 | Build two layers against a bypass and threaten the smallest agenda in a hand full of agendas. |
+| `corp-idle-235` | Won turn 20 | Won turn 14 | 16 → 1 | Replace a duplicate income asset in the scoring remote. |
+| `corp-idle-779` | Lost turn 23 | Won turn 19 | 16 → 5 | Rez Spin Doctor while the Runner is tagged. Two of three cards left in R&D deal lethal damage. |
+
+- Used the [retry audit](AI.md#avoiding-repeated-failures) with both versions of the Corp, the same rules and Runner from `9ba97e51`. All 4,500 deals finished with each version. Basic credits fell from 39,463 to 39,123, including 1,847 to 1,473 at a bank of 14 or more. Nine-click streaks fell from nine to two. The Corp won both remaining cases (`corp-forward-602` and `corp-confirm-419`), where HQ held agendas behind stronger protection than the remote. Five purge and four reinstall flags remained.
+- Used `corp-cycles`, `corp-idle`, `corp-tempo` and `corp-forward` during development. Lowering the threshold for speculative draws too lost 18 more games than the baseline and exhausted R&D eight more times on those 3,600 deals. Kept the higher draw threshold. On the separate 900 `corp-confirm` deals, high-bank credits fell from 373 to 310 and wins went from 509 to 511. Across all five sets, wins went from 2,479 to 2,481 and losses to exhaustion from 82 to 83. These results show less stalling without establishing a change in playing strength.
+- Opened, scrolled and dismissed the release notice in an isolated fixture in English and all 12 translations on the 68 Chromium and WebKit profiles above. Checked rotation in ordinary windows, safe panes, keyboard controls and focus return. No physical devices tested.
+- All 2,953 tests passed on a full rerun after a guest account test hit a broken pipe. Checked the build, release history, 12 language packs, 54 puzzle solutions and 72 local saves. Verified the restarted server served the new build.
+
 ## Skirmish Corp defenses and scoring · December 12, 2026
 
 - Compared both pilots before and after the change on the same rules and 1,800 deals. Used the [retry audit](AI.md#avoiding-repeated-failures) with `corp-cycles` and `corp-idle`. All games finished. Corp flags fell from 14 to 6. Three credit streaks, two forced returns to HQ and one purge streak without replacement ice remain. Corp wins rose from 962 to 971. Both seats changed, and these deals helped find the fixes, so this is not an independent strength test.

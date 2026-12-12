@@ -718,5 +718,13 @@
     "changes": [
       "On official and public community puzzles, see how many players solved them, how often they rewound or restarted, and read or post comments."
     ]
+  },
+  {
+    "id": "skirmish-corp-scoring-windows",
+    "title": "Scoring sooner in Skirmish",
+    "changes": [
+      "In Hard Skirmish, the Corp spends fewer turns piling up credits when it could defend a remote server and score an agenda.",
+      "In Medium and Hard Skirmish, the Corp can count the cards left in R&D to spot a draw that guarantees a win this turn."
+    ]
   }
 ]

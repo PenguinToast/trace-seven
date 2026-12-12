@@ -13,7 +13,10 @@ const prefix = process.argv[2] ?? 'retries-1212'
 const trace = process.env.TRACE === undefined ? undefined : Number(process.env.TRACE)
 if (trace !== undefined && (!Number.isInteger(trace) || trace < 0 || trace >= 900))
   throw Error('TRACE must be a deal number from 0 to 899')
-const stats = { games: 0, decisions: 0, longest: 0, successes: 0, stops: 0, flagged: 0, corpFlagged: 0, corpWins: 0 }
+const stats = {
+  games: 0, decisions: 0, longest: 0, successes: 0, stops: 0, flagged: 0, corpFlagged: 0, corpWins: 0,
+  corpTurns: 0, basicCredits: 0, creditsAt14Plus: 0, exhausted: 0,
+}
 
 for (let i = 0; i < 900; i++) {
   if (trace !== undefined && trace !== i) continue
@@ -42,6 +45,8 @@ for (let i = 0; i < 900; i++) {
       const { kind } = pick.action
       purges = kind === 'purge' ? purges + 1 : 0
       credits = kind === 'credit' && v.corp.credits >= 14 ? credits + 1 : 0
+      if (kind === 'credit') stats.basicCredits++
+      if (credits) stats.creditsAt14Plus++
       if (purges === 3 || credits === 9) corpStreaks.push({ turn: v.turn, action: kind })
       const site = pick.action.server
       const card = site && kind === 'play' && g.corp.hand.find(t => t.uid === pick.action.card)
@@ -74,6 +79,8 @@ for (let i = 0; i < 900; i++) {
     at = transcript.logCount
   }
   stats.games++
+  stats.corpTurns += g.turn
+  if (g.winCondition === 'exhaustion') stats.exhausted++
   if (g.winner === 'corp') stats.corpWins++
   stats.decisions += decisions
   stats.longest = Math.max(stats.longest, decisions)

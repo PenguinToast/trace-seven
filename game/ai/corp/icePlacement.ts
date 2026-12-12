@@ -210,6 +210,24 @@ export function installIce(x: Context, s: Server, f: Face, occupied: boolean): P
   const before = scoring ? scoringDefense(x, s, budget) : undefined
   const defense = before?.tax ?? protection(x, s, budget)
   const after = scoring ? scoringDefense(x, { ...s, ice: [...s.ice, f] }, budget - s.ice.length) : undefined
+  // A single bypass can make every first layer look worthless. Try a
+  // pair we can install this turn before stacking more ice on a central.
+  if (after && after.tax < 1.3 && !deployed && s.id === 'new' && c.clicks >= 2 &&
+      x.server('hq')?.ice.length && x.server('rd')?.ice.length &&
+      !v.servers.some(room => remote(room) && room.ice.length) && !c.discard.some(isAgenda)) {
+    const first = withIce(x, s, f)
+    for (const outer of first.next.v.corp.hand) {
+      if (spec(outer).type !== 'ice' ||
+          !v.actions.some(a => a.card === outer.uid && a.server === 'new')) continue
+      const { covered, next } = withIce(first.next, first.covered, outer)
+      const guard = scoringDefense(next, covered, next.v.corp.credits)
+      const cash = next.v.corp.credits - guard.paid
+      if ((!guard.stop && guard.tax < 3) || !agendas.some(t => left(t) <= cash) ||
+          scoringDefense(x, { ...s, ice: [outer] }, budget).tax >= 1.3 ||
+          centralDanger({ ...next, v: { ...next.v, corp: { ...next.v.corp, credits: cash } } })) continue
+      return plan(7, 'Build a scoring remote with two layers that the Runner cannot both pass for free.')
+    }
+  }
   // Protect and install in one turn before the Runner finds a breaker.
   // Removing the last winning steal from HQ can also justify reinforcing
   // a room with an existing stop that the opposing list could answer.
