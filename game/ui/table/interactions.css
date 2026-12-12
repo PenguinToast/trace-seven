@@ -1,23 +1,40 @@
 .timingGroup { margin-top: 14px; border-top: 1px solid var(--line); }
 .timingGroup legend { font: 1.15rem cond; padding: 0 8px 0 0; }
-.timingGroup > small {
-  display: block;
-  font: inherit;
-  line-height: 1.35;
-  letter-spacing: normal;
-  text-transform: none;
+.timingAll { display: flex; align-items: center; gap: 5px; }
+.timingAll label { margin: 0; }
+.timingAll input { flex: none; }
+.timingOption {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 6.25em;
+  gap: 8px;
+  align-items: center;
+  margin: 5px 0;
   color: var(--dim);
 }
-label.timingOption:has(select) {
-  grid-template-columns: 1fr 6.25em;
-  margin: 5px 0;
-}
-label.timingOption:lang(pl) { grid-template-columns: 1fr 8em; }
-.timingOption select {
-  padding: 7px;
-}
+.timingOption:lang(pl) { grid-template-columns: minmax(0, 1fr) 8em; }
+.timingOption select { padding: 7px; }
 .timingOption[data-mode=pass] { --c: #ffbb85; }
-.timingGroup:enabled .timingOption:not([data-mode=smart]) select { color: var(--c); border-left: 3px solid; }
+.timingOption:not([data-mode=smart]) select:enabled { color: var(--c); border-left: 3px solid; }
+button.bare.timingHelp {
+  justify-self: start;
+  min-height: 34px;
+  padding: 0;
+  scale: none;
+  text-align: left;
+  cursor: help;
+}
+.timingAll .timingHelp { min-width: 34px; }
+.timingHelp .glyph { color: var(--dim); width: 18px; height: 18px; }
+.timingOption .timingHelp {
+  text-decoration: underline dotted #7797a7;
+  text-underline-offset: 4px;
+  overflow-wrap: anywhere;
+}
+.timingHelp + .statTip > span > span { display: block; margin-top: 6px; }
+@media (max-height: 360px) {
+  .timingOption .statTip { width: 255px; }
+}
+.timingGroup + details { margin-top: 16px; }
 
 .cardWrap {
   --peek-size: 27px;

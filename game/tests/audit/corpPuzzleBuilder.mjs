@@ -86,7 +86,7 @@ responsive('Corp author', async ({ server, open, press, viewport, feature, touch
   await press(btn('Back to board'))
   await press(btn('Timing'))
   await press(page.getByRole('checkbox', { name: 'Stop at all windows' }))
-  await page.getByText('Turn this off to use your saved settings below.').waitFor()
+  await page.locator('.timingGroup select:disabled').first().waitFor()
   await press(btn('Return to table'))
   const puzzle = sample('corp', s => s)
   let game = puzzleAuthorPlay({ puzzle, mode: 'record', action: { key: 'windows' } })

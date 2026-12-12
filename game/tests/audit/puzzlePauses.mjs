@@ -29,7 +29,7 @@ responsive('Record puzzle pauses', async ({ server, open, press, touch, viewport
   const timing = button(pauses, 'Timing')
   const hold = pressed => pauses.getByRole('button', { name: 'Pause next', pressed })
   const dialog = page.getByRole('dialog')
-  const stop = dialog.getByLabel('Run begins')
+  const stop = dialog.getByLabel('Run begins', { exact: true })
   const manual = dialog.getByRole('checkbox', { name: 'Stop at all windows' })
 
   await button(page, 'Record solution').waitFor()
@@ -49,7 +49,7 @@ responsive('Record puzzle pauses', async ({ server, open, press, touch, viewport
     await dialog.locator('[data-mode=' + mode + '] [aria-label="Run begins"]').waitFor()
   }
   await press(manual)
-  await dialog.getByText('Turn this off to use your saved settings below.').waitFor()
+  await dialog.locator('.timingGroup select:disabled').first().waitFor()
   assert(await stop.isDisabled())
   if (touch && !feature) {
     await page.setViewportSize({ width: viewport.height, height: viewport.width })
@@ -58,7 +58,7 @@ responsive('Record puzzle pauses', async ({ server, open, press, touch, viewport
     await page.setViewportSize(viewport)
   }
   await press(manual)
-  await dialog.locator('fieldset:enabled [aria-label="Run begins"]').waitFor()
+  await dialog.locator('select:enabled[aria-label="Run begins"]').waitFor()
   assert.equal(await stop.inputValue(), 'always')
   await press(button(dialog, 'Return to table'))
   if (touch) await press(hold(false))
@@ -94,6 +94,7 @@ responsive('Record puzzle pauses', async ({ server, open, press, touch, viewport
   assert.deepEqual(published.moves, state.moves)
 
   const guest = await open('/puzzles/play/' + publication.id + '#key=' + publication.key)
+  await guest.addLocatorHandler(guest.locator('[data-dismiss-tip]'), press)
   await press(button(guest, 'Play puzzle'))
   await press(button(guest, 'Hints'))
   await press(button(guest, 'Watch solution'))
@@ -105,5 +106,5 @@ responsive('Record puzzle pauses', async ({ server, open, press, touch, viewport
   assert.equal(await slider.inputValue(), last)
   await press(button(guest, 'Back to puzzle'))
   await press(button(guest, 'Timing'))
-  assert.equal(await guest.getByLabel('Run begins').inputValue(), 'smart')
+  assert.equal(await guest.getByLabel('Run begins', { exact: true }).inputValue(), 'smart')
 })
