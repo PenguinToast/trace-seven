@@ -14,7 +14,7 @@ import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import type { Side, View } from '../../types.ts'
 import { Details, Icon, Modal, richText, text } from '../shared.tsx'
-import { richPart } from '../richText.tsx'
+import { LogText } from './LogTextParts.tsx'
 import { Glyph } from '../icons.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { pickMotion } from '../cards/pickMotion.ts'
@@ -223,6 +223,7 @@ const Entries = memo(function Entries({
       </button>
     )
   }
+  const captionLink = (part: LogPart) => cardLink(part, 'eventCard')
   const receiptLink: ReceiptLink = (part, key) => cardLink(part, 'card-mention', key)
   return groups.map(({ turn, side, entries }, group) => (
     <section className="eventGroup" key={group}>
@@ -242,11 +243,7 @@ const Entries = memo(function Entries({
           <EventLine key={entry.at === undefined ? 'silent-' + i : entry.at + '/' + entry.receipt?.step + '/' + detailed}
             entry={entry} expanded={detailed} link={receiptLink}>
             {entry.clickCost && <LogClickCost cost={entry.clickCost} />}
-            {entry.display.map((p, j) => {
-              if (p.kind === 'card' && p.id) return cardLink(p, 'eventCard', j)
-              return p.kind === 'text' && !p.symbol ? richText(p.text) :
-                <span key={j} data-type={p.kind}>{richPart(p)}</span>
-            })}
+            <LogText parts={entry.display} source={entry.raw} link={captionLink} />
             {entry.count > 1 && (
               <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: entry.count } })}>
                 ×{entry.count}

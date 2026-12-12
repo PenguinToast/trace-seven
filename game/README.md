@@ -211,7 +211,7 @@ Scroll up to read earlier messages. Incoming messages leave your place alone. Ta
 
 In **Match log**, tap a card name to inspect what caused a free rez, swap, extra access or other effect. Expand a play, install or rez to see the starting and final credit costs when a card changes the price. Each discount or increase shows its source. Payments list where the credits came from. Older recordings show the details available when you played.
 
-The log uses the board’s symbols for credits, clicks, agenda points, tags and bad publicity. Hover over an amount to read it in words. You can search for the words too, such as **3 credits** or **1 click**. Screen readers get the full amount and unit.
+Tap an amount or a term with a dotted underline for its glossary definition. You can also hover or use Tab. Tap again or press Escape to close the definition. Solid underlines open cards. The same controls work in the recent log and expanded costs. You can search for amounts in words, such as **3 credits** or **1 click**. Screen readers get the amount, unit and definition.
 
 On desktop, **Chat** starts open below **Match log**. Both resize with the action panel, keeping your chosen split while there’s room for both lists. Drag the divider to resize the two lists or drag to an edge to collapse one. Press Escape during the drag to restore the previous split and your place in chat. Select **Chat** or press Escape while typing to collapse chat and keep your draft. Chat stays collapsed in this browser until you reopen it. Use the arrow beside **Match log** to restore the list, or select its title to search the full history. When space is tight, one list opens at a time.
 

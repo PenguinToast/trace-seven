@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { PricedLog } from './logReceipts.ts'
 import { LogClickCost } from './LogClickCost.tsx'
+import { LogText } from './LogTextParts.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { displayLog } from '../i18n/log.ts'
 import { Icon } from '../shared.tsx'
-import { richPart } from '../richText.tsx'
 import { obscured, watchVisibility } from '../visibility.ts'
 import { observeLayout } from './observeLayout.ts'
 
@@ -53,14 +53,14 @@ export function LogRecap({ lines, open, dismiss }: { lines: Line[]; open: () => 
   const language = useLanguage()
   const { t } = language
   const ref = useRef<HTMLDivElement>(null)
-  const [held, hold] = useState(false)
   const [fading, fade] = useState(false)
   useEffect(() => {
     fade(false)
-    if (held) return
+    const notice = ref.current!
     let timer: number | undefined, finish: number | undefined
     const update = () => {
-      if (obscured(ref.current) || document.querySelector('.chatPreview, .rewindNotice:popover-open')) {
+      if (notice.querySelector(':focus-visible, :popover-open') || obscured(notice) ||
+          document.querySelector('.chatPreview, .rewindNotice:popover-open')) {
         clearTimeout(timer)
         clearTimeout(finish)
         timer = undefined
@@ -72,20 +72,27 @@ export function LogRecap({ lines, open, dismiss }: { lines: Line[]; open: () => 
     }
     update()
     const stop = watchVisibility(update)
-    document.addEventListener('toggle', update, true)
-    return () => { clearTimeout(timer); clearTimeout(finish); stop(); document.removeEventListener('toggle', update, true) }
-  }, [lines, held])
-  return <div ref={ref} className={'logNotice ' + (lines.at(-1)!.entry.side ?? '')} data-fading={fading || undefined}
-    onFocus={() => hold(true)} onBlur={() => hold(false)}>
-    <button className="bare logRecap" aria-haspopup="dialog" onClick={open} title={t('Match log')}>
-      <Icon name="log" />
-      <span>{lines.map(({ entry, count }, i) => (
-        <span key={i}>{entry.clickCost && <LogClickCost cost={entry.clickCost} />}
-          {displayLog(entry, language).map((part, j) => <Fragment key={j}>{richPart(part)}</Fragment>)}
+    const events = new AbortController()
+    const { signal } = events
+    notice.addEventListener('focusin', update, { signal })
+    notice.addEventListener('focusout', update, { signal })
+    document.addEventListener('toggle', update, { signal, capture: true })
+    return () => { clearTimeout(timer); clearTimeout(finish); stop(); events.abort() }
+  }, [lines])
+  return <div ref={ref} className={'logNotice ' + (lines.at(-1)!.entry.side ?? '')} data-fading={fading || undefined}>
+    <div className="logRecap" onClick={e => {
+      if (!(e.target as Element).closest('button')) open()
+    }}>
+      <button className="bare" aria-haspopup="dialog" aria-label={t('Match log')} onClick={open} title={t('Match log')}>
+        <Icon name="log" />
+      </button>
+      <span>{lines.map(({ entry, count }) => (
+        <span key={entry.clickCost + '/' + entry.raw}>{entry.clickCost && <LogClickCost cost={entry.clickCost} />}
+          <LogText parts={displayLog(entry, language)} source={entry.raw} />
           {count > 1 && <b className="eventRepeat">×{count}</b>}
         </span>
       ))}</span>
-    </button>
+    </div>
     <button className="bare" onClick={dismiss} aria-label={t('Close')}><Icon name="close" /></button>
   </div>
 }
