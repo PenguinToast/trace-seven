@@ -1,8 +1,10 @@
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { cardReference, type Message } from '../../engine/messages.ts'
 import type { Language } from './translator.ts'
+import { amountSymbol } from './quantities.ts'
+import type { GameSymbol } from '../symbols.ts'
 
-export type MessagePart = LogPart & { server?: string }
+export type MessagePart = LogPart & { server?: string; symbol?: Pick<GameSymbol, 'icon' | 'amount'> }
 
 const emphasis = new Set<LogPart['kind']>(['server', 'credits', 'clicks', 'counter', 'tags', 'damage', 'points'])
 
@@ -27,7 +29,7 @@ export function messageParts(message: Message, lookup: (key: string, args?: Mess
   function prose(text: string, kind: LogPart['kind']) {
     if (!text) return
     const last = parts.at(-1)
-    if (last?.kind === kind && !last.server) last.text += text
+    if (last?.kind === kind && !last.server && !last.symbol) last.text += text
     else parts.push({ kind, text })
   }
   function append(message: Message, kind: LogPart['kind']) {
@@ -61,6 +63,12 @@ export function messageParts(message: Message, lookup: (key: string, args?: Mess
     // The catalog has already checked that translations preserve every slot.
     if (key === '{0} repeat' || key === '{0} repeats') kind = 'repeats'
     const template = lookup(key, args)
+    const quantity = amountSymbol(message)
+    if (quantity) {
+      const { slot, ...symbol } = quantity
+      parts.push({ kind, symbol, text: template.replace('{' + slot + '}', symbol.amount) })
+      return
+    }
     if (key === 'Server {n}' && /^\d+$/.test(String(args.n))) {
       parts.push({ kind: 'server', server: 'Server ' + args.n, text: template.replace('{n}', String(args.n)) })
       return

@@ -1,4 +1,5 @@
 import { symbolWords, type GameSymbol } from '../symbols.ts'
+import type { Message } from '../../engine/messages.ts'
 import type { Locale, Translate } from './messages.ts'
 
 const plurals = { card: 'cards', deck: 'decks', issue: 'issues', identity: 'identities', choice: 'choices' }
@@ -60,11 +61,31 @@ type Amount = keyof typeof amounts.pl
 
 // Preserve the English keys used by recordings. Only these exact amount
 // templates select grammar from a numeric slot. Never parse rendered text.
-const amountKeys = new Map<string, { slot: string; unit: Amount }>()
-for (const unit of Object.keys(amounts.pl) as Amount[]) {
-  for (const slot of ['n', '0']) {
+type AmountUnit = Amount | 'bad publicity'
+const amountKeys = new Map<string, { slot: string; unit: AmountUnit }>()
+for (const slot of ['n', '0']) {
+  amountKeys.set('{' + slot + '} bad publicity', { slot, unit: 'bad publicity' })
+  for (const unit of Object.keys(amounts.pl) as Amount[]) {
     for (const word of [unit, unit + 's']) amountKeys.set('{' + slot + '} ' + word, { slot, unit })
   }
+}
+
+// Only a standalone amount with a distinct game symbol can replace its
+// words. Keep qualifiers such as stealth, counter types and damage types.
+const icons: Partial<Record<AmountUnit, GameSymbol['icon']>> = {
+  credit: 'credits', click: 'click', tag: 'tags', point: 'points', 'agenda point': 'points',
+  'bad publicity': 'badPub', 'recurring credit': 'recurringCredit', 'memory unit': 'memory',
+}
+
+export function amountSymbol({ key, args }: Message) {
+  const amount = amountKeys.get(key)
+  if (!amount) return
+  const { unit, slot } = amount
+  const icon = icons[unit]
+  if (!icon) return
+  const value = args?.[slot]
+  if (typeof value === 'number' ? Number.isInteger(value) : typeof value === 'string' && /^[+−-]?\d+$/.test(value))
+    return { icon, amount: String(value), slot }
 }
 
 export function quantities(locale: Locale, t: Translate, phrase: (english: string, meaning?: string) => string) {
@@ -76,7 +97,7 @@ export function quantities(locale: Locale, t: Translate, phrase: (english: strin
   function quantityTemplate(key: string, args?: Record<string, unknown>) {
     if (locale === 'en' || !args) return
     const amount = amountKeys.get(key)
-    if (!amount) return
+    if (!amount || amount.unit === 'bad publicity') return
     const { slot, unit } = amount
     const n = args[slot]
     if (typeof n !== 'number' || !Number.isInteger(n)) return

@@ -16,6 +16,7 @@ import { boardEvents, logWindow } from '../../logEvents.ts'
 import type { PricedLog } from './logReceipts.ts'
 import { namedCard, type LogPart, type StructuredLog } from '../../engine/logMessages.ts'
 import { richText } from '../shared.tsx'
+import { InlineSymbol, richPart } from '../richText.tsx'
 import { cardPayouts, changeHistory, destinationName, runCreditChange, statusChange, subroutineReceipt, summarizeChanges, type ChangeRow, type ChangeStep } from './changeSummary.ts'
 import { awardMessage } from './agendaFeedback.ts'
 import { pulseChanges } from './changeMotion.ts'
@@ -155,15 +156,18 @@ function Deltas({ row, concise, link }: {
   const deltas = payment ? row.deltas.filter(d => d.reason !== 'paid') : row.deltas
   return <>
     {payment && <b className="changeDelta paymentAmount" data-loss>
-      {payment.amount}
+      {richText(payment.amount)}
       <span className="paidFrom"> {language.t('from')} {payment.sources.map(({ name, message, price }, i) => {
         const part = causeCard({ labelMessage: message })
-        return <Fragment key={i}>{i > 0 && ' + '}{link && part?.id ? link(part) : name}{price}</Fragment>
+        return <Fragment key={i}>{i > 0 && ' + '}{link && part?.id ? link(part) : name}{richText(price)}</Fragment>
       })}</span>
     </b>}
     {deltas.map((delta, i) => (
       <b key={i} className="changeDelta" data-kind={delta.kind} data-loss={delta.amount < 0 || undefined}>
-        {resourceLabel(delta, !!concise, language)}
+        {link && (delta.kind === 'tags' || delta.kind === 'badPub')
+          ? <InlineSymbol icon={delta.kind} amount={(delta.amount < 0 ? '−' : '+') + Math.abs(delta.amount)}
+              words={resourceLabel(delta, !!concise, language)} />
+          : richText(resourceLabel(delta, !!concise, language))}
       </b>
     ))}
   </>
@@ -189,6 +193,7 @@ export function FullChange({ row, link, inline, mentioned }: {
   const language = useLanguage()
   const { t } = language
   const award = link && row.award?.points !== undefined ? row.award : undefined
+  const message = award ? awardMessage(award) : row.logMessage?.message ?? row.labelMessage
   const faces = link && receiptFaces(row)
   const cause = (row.deltas.length || row.destination) && link ? causeCard(row) : undefined
   const captioned = inline && (row.drawAt !== undefined || (cause?.id && mentioned?.some(p => p.id === cause.id)))
@@ -196,10 +201,10 @@ export function FullChange({ row, link, inline, mentioned }: {
     <small>{t(row.side === 'corp' ? 'Corp' : 'Runner')}</small>
     <div>
       {captioned ? null : cause?.id && link ? link(cause)
-        : row.price && link && row.labelMessage
-          ? <span>{language.parts(row.labelMessage).map((part, i) => part.id
-            ? link(part, String(i)) : <Fragment key={i}>{richText(part.text)}</Fragment>)}</span>
-        : <span>{award ? language.translate(awardMessage(award)) : richText(changeLabel(row, language))}</span>}
+        : link && message
+          ? <span>{language.parts(message).map((part, i) => row.price && part.id
+            ? link(part, String(i)) : <Fragment key={i}>{richPart(part)}</Fragment>)}</span>
+          : <span>{richText(changeLabel(row, language))}</span>}
       {link && faces?.map(f => link({ kind: 'card', text: language.title(f), id: f.id, face: f.face }, f.uid))}
       <Deltas row={row} concise={inline} link={link} />
       {row.destination && <span className="changeDestination" data-destination={row.destination}>→ {t(destinationName(row))}</span>}

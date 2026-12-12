@@ -7,13 +7,14 @@ import { cards } from '../../catalog.ts'
 import { raid, type Heist } from '../../heist/model.ts'
 import { boardRaid, formerSystemTitles, prizeId, systemId } from '../../heist/physical.ts'
 import { control } from '../../heist/systems.ts'
-import { displayLog } from '../i18n/log.ts'
+import { displayLog, type MessagePart } from '../i18n/log.ts'
 import type { StructuredLog, LogEvent, LogPart } from '../../engine/logMessages.ts'
 import { collectLog, logWindow, replayLogTail } from '../../logEvents.ts'
 import type { Snapshot } from '../../protocol.ts'
 import type { Playback } from './Review.tsx'
 import type { Side, View } from '../../types.ts'
-import { Details, Icon, Modal, richText as renderPart, text } from '../shared.tsx'
+import { Details, Icon, Modal, richText, text } from '../shared.tsx'
+import { richPart } from '../richText.tsx'
 import { Glyph } from '../icons.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { pickMotion } from '../cards/pickMotion.ts'
@@ -32,7 +33,7 @@ import { LogClickCost } from './LogClickCost.tsx'
 import { clickCaptions, clickCostLabel, logReceipts, playCaptions, type Receipt } from './logReceipts.ts'
 import './matchLog.css'
 
-type Entry = { at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: LogPart[]; count: number; receipt?: Receipt }
+type Entry = { at?: number; repeatedAt?: number; notedAt?: number; clickCost?: number; original?: StructuredLog[]; raw: string; event: LogEvent; display: MessagePart[]; count: number; receipt?: Receipt }
 type Group = { turn?: number; side?: Side; entries: Entry[] }
 const highlights = new Set(['score', 'damage', 'tags', 'result'])
 const fold = (term: string) => term.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
@@ -243,13 +244,8 @@ const Entries = memo(function Entries({
             {entry.clickCost && <LogClickCost cost={entry.clickCost} />}
             {entry.display.map((p, j) => {
               if (p.kind === 'card' && p.id) return cardLink(p, 'eventCard', j)
-              return p.kind === 'text' ? (
-                renderPart(p.text)
-              ) : (
-                <span key={j} data-type={p.kind}>
-                  {renderPart(p.text)}
-                </span>
-              )
+              return p.kind === 'text' && !p.symbol ? richText(p.text) :
+                <span key={j} data-type={p.kind}>{richPart(p)}</span>
             })}
             {entry.count > 1 && (
               <span className="eventRepeat" aria-label={language.translate({ key: '{0} times', args: { 0: entry.count } })}>
@@ -620,7 +616,7 @@ export function MatchLog({ snap, log, replay, close, detailed, setDetailed }: { 
               </button>
               {print && <SystemRules print={print} />}
               {translated && <div className="previewTranslation">
-                <strong>{translated.title}</strong>{renderPart(translated.text)}
+                <strong>{translated.title}</strong>{richText(translated.text)}
               </div>}
             </aside>
           )}
