@@ -87,11 +87,14 @@ type Account = {
   legacy_storage_name: string | null
 }
 const storageId = (owner: string) => digest('storage\0' + owner)
+function accountIdentity(account: Pick<Account, 'owner' | 'username'>) {
+  return { user: account.username, accountId: storageId(account.owner) }
+}
 function present(account: Account, identity?: string) {
   const data = JSON.parse(account.profile)
   if (account.auto_share_replay != null) data.autoShareReplay = account.auto_share_replay
   return {
-    user: account.username, accountId: storageId(account.owner), data, version: account.version,
+    ...accountIdentity(account), data, version: account.version,
     ...(account.legacy_storage_name && { legacyStorageName: account.legacy_storage_name }),
     hasPassword: !!account.password, ...(account.email && { email: account.email }), ...methods,
     ...(identity && { verifiedEmail: identity }),
@@ -350,9 +353,11 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       return { ...signedOut, verifiedEmail: identity, emailRegistered: !!linked.rowCount }
     }
     if (operation === 'account') {
+      const params = new URLSearchParams(req.url!.split('?')[1])
+      const identityOnly = params.has('refresh')
       return ordered(async () => {
-        let signed = await active(session)
-        if (signed?.due && !new URLSearchParams(req.url!.split('?')[1]).has('passive')) {
+        let signed = await active(session, !identityOnly)
+        if (signed?.due && !params.has('passive')) {
           const owner = signed.owner
           const renewed = await transaction(async () => {
             await traceStep('db.lock', () => lockOwner(db, owner))
@@ -369,9 +374,10 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
           if (renewed) {
             setCookie(res, cookie, readCookie(req, cookie)!, sessionSecs)
             await refresh(owner, false)
-          } else signed = await active(session)
+          } else signed = await active(session, !identityOnly)
         }
         checkAccess()
+        if (identityOnly) return signed ? accountIdentity(signed) : { user: null }
         return signed ? present(signed, gateway) : signedOutState()
       })
     }

@@ -1,7 +1,7 @@
 import { useLanguage } from './i18n/language.tsx'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { tab, local, uid, AccountStorage, accountStorageKey, migrateAccountStorage } from './storage.ts'
-import { request, sameAccount, type Result, type Session, type SessionControl } from './profile.ts'
+import { request, sameAccount, type Result, type Session, type SessionControl, type SessionIdentity } from './profile.ts'
 import { AccountForm, accountOptions, type Form, type AccountAction, type Entry } from './account/forms.tsx'
 import { bootstrapAccount, guestSignup, moveGuestSaves } from './account/guest.ts'
 import { retryConnection } from './reconnect.ts'
@@ -72,7 +72,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     const visit = (event: Event) => {
       if (!event.isTrusted || document.hidden || Date.now() < nextVisit.current) return
       nextVisit.current = Date.now() + day
-      request<Session>('account').then(value => {
+      request<SessionIdentity>('account?refresh').then(value => {
         if (!listeners.signal.aborted && !sameAccount(session, value)) check()
       }).catch(() => {
         if (!listeners.signal.aborted) nextVisit.current = Date.now() + 60_000
