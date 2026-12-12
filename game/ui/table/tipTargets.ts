@@ -40,7 +40,7 @@ export function tipTargets(id: GameTipId, { board, picker, tips, motion }: Table
       return one([...cards.filter(face => face.dataset.uid === tips.inspected), ...cards])
     }
     case 'program-install': {
-      const review = all((picker.picking ? '.pickSheet' : '.task') + ' .installPreference label')
+      const review = all((picker.picking ? '.pickSheet' : '.task') + ' [data-review-pick] + .pickInfo')
       if (picker.picking || review.length) return one(review)
       const programs = all('.rig .face')
       for (const card of all('.hand .face[data-draggable]')) {

@@ -37,6 +37,7 @@ export function ChoiceOffer({ board, picks, show }: {
   return <ChoiceTile compact face={face} art={art(face)} copy={copy} destructive={isTrashPick(v, a)}
     title={richText(label(a))} inspect={() => board.open('offerCard')}
     button={{ ...board.control(a), ...board.preview.link(undefined, face.uid),
+      'data-review-pick': board.canReviewPrograms(a) || undefined,
       'aria-haspopup': dialog ? 'dialog' : undefined,
       'aria-description': hint, 'data-action-note': hint,
       onClick: e => { if (e.detail < 2) board.pressed(a.key) },

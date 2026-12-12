@@ -568,7 +568,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual}
           full={fullBreaks} disabled={disabled} />}
         {!picker && !!fullBreaks.length && <BreakOffers controls={controls.board} actions={fullBreaks} keyboard={keyboard} disabled={disabled} />}
-        {(v.side === 'corp' || (controls.board.memoryControls && (!chosen || controls.board.editInstall))) &&
+        {v.side === 'corp' &&
           <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
             editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />}
         {source && windowAction && (

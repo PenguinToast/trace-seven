@@ -43,7 +43,6 @@ export function GripPayment({ board, source, subs, close, keyboard }: {
   })
   const strength = breaker.strength ?? 0
   return <CardChooser choices={choices} view={view} keyboard={keyboard} close={close} payment
-    editInstall={board.editInstall} setEditInstall={board.setEditInstall}
     disabled={board.disabled} choose={a => commit([a.key])} commit={commit}
     draft={draft?.canCommit ? { ...draft, labelMessage: msg(verb) } : draft}
     feedback={<div className="gripPayment">

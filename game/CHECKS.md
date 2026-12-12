@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Inspect in program install pickers · December 12, 2026
+
+The [picker walkthrough](tests/audit/programInstalls.mjs) and additional browser checks passed all 68 layouts above. Checked the spotlight on an eligible ⓘ, the Field guide, closing Inspect without making a move, direct taps, both install actions across successive turns and rotation. Checked a single inline Pantograph offer across the same layouts. The tip, Inspect and confirmation also passed in all 12 translations at 320×568 and 568×320 in both browsers.
+
+At 320×568, 568×320, 390×844 and 1440×900 in both browsers, checked Arissana’s paid grip choice and run-end trash, and Magdalene’s choice of discarded hardware or a program. Also exercised Decline, full memory, Always and a hardware-only offer. In the engine, Arissana’s lone free install skipped the picker and honored both the one-install memory request and Always. At 390×844 and 1440×900, searching the stack with Self-modifying Code preserved the filter and installed the offered copy from a grouped row.
+
+Rechecked direct play, the card menu and dragging to replace at 320×568, 568×320 and 1440×900. WebKit used a mouse for dragging. The build, release history and language checks passed. These were emulated layouts. Physical devices and screen readers remain untested.
+
 ## Puzzle editor controls · December 12, 2026
 
 Walked through both seats in Chromium and WebKit with disposable accounts across all 68 configurations above, including both hinge orientations, all iPhone Duo sizes and short landscape phones.

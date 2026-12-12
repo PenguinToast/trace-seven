@@ -59,7 +59,7 @@ export function TableTip({ tip, controls, open }: {
   const panel = useRef<HTMLElement>(null)
   const focus = useRef<Element | null>(null)
   const outside = useRef(false)
-  const [{ spots, checkbox }, highlight] = useState<{ spots: DOMRect[]; checkbox: boolean }>({ spots: [], checkbox: false })
+  const [{ spots, pickerHelp }, highlight] = useState<{ spots: DOMRect[]; pickerHelp: boolean }>({ spots: [], pickerHelp: false })
   useLayoutEffect(() => {
     if (tip.id === 'keyboard-hints') return showKeys(controls.motion.table.current!, tip.keys, undefined, true)
   }, [tip.id, tip.keys, controls.motion.table])
@@ -90,7 +90,7 @@ export function TableTip({ tip, controls, open }: {
         (tip.id === 'run-drag' && boxes.length > 1 && card.scrollHeight > card.clientHeight)) {
         boxes.pop()
       }
-      highlight({ spots: boxes, checkbox: !!first?.matches('.installPreference label') })
+      highlight({ spots: boxes, pickerHelp: tip.id === 'program-install' && !!first?.matches('.pickInfo') })
     }
     layout()
     const events = new AbortController()
@@ -101,8 +101,8 @@ export function TableTip({ tip, controls, open }: {
       if (!(e.target instanceof Element) || !modal.current?.contains(e.target)) layout()
     }, options)
     return () => { events.abort(); raised?.removeAttribute('data-tip-card') }
-  }, [controls, tip.id, checkbox])
-  const instruction = checkbox ? gameTips['program-install'].pickerInstruction : tip.instruction
+  }, [controls, tip.id, pickerHelp])
+  const instruction = pickerHelp ? gameTips['program-install'].pickerInstruction : tip.instruction
   const outlines = spots.map((s, i) => <rect key={i} x={s.left - 3} y={s.top - 3}
     width={s.width + 6} height={s.height + 6} rx="6" />)
   return createPortal(<dialog className="tipLayer" ref={modal}

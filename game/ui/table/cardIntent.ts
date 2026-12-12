@@ -101,7 +101,7 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     const note = install ? { note: install.hint, noteMessage: install.hintMessage }
       : describe(joinMessages([dialog ? msg('Review replacement') : badgeMessage, prompt]))
     // Keep an expiring boost on Inspect even when the tile picks a target.
-    const alternatives = (!taught && optionalProgramReview(v, only, ctx.editInstall)) ||
+    const alternatives = (!taught && optionalProgramReview(v, only)) ||
       (only.earlyAnswer && v.actions.some(a => a.card === f.uid && a.secondary))
     return { action: only, badge: english(badgeMessage), badgeMessage, dialog, ...note,
       ...(alternatives && { alternatives }), trash: isTrashPick(v, only) }

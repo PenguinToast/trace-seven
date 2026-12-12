@@ -143,7 +143,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
   const memoryControls = live && side === 'runner' && !editor?.position
-  const canReviewPrograms = (a: Action) => memoryControls && optionalProgramReview(v, a, editInstall)
+  const canReviewPrograms = (a: Action) => memoryControls && optionalProgramReview(v, a)
   // Free play inside a lesson is still part of the tutorial, even with coaching off.
   const tipsEnabled = live && !editor && !learning && !b.lesson && !snap.rewind && !result
   const [usedTips, setUsedTips] = useState<GameTipId[]>([])
@@ -223,8 +223,6 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
       // Includes selecting a card when an effect supplies the destination.
       plan = { ...plan, trashInstalled: [] }
     }
-    if (a && memoryControls && editInstall && isCardPick(a) && optionalProgramReview(v, a))
-      plan = { ...plan, reviewPrograms: true }
     if (!confirmed && a?.replaces?.length) {
       setReplace({ action: a, plan })
       return

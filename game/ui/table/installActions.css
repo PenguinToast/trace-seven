@@ -42,6 +42,20 @@
 .pickSheet .installPreference {
   margin: 0;
 }
+.programPickActions {
+  display: grid;
+  gap: 7px;
+  margin: 12px 0;
+}
+.programPickActions button { margin: 0; min-height: 44px; }
+@media (max-width: 850px) {
+  .details:has(.programPickActions) > :is(img, .translatedPrint) {
+    float: left;
+    width: min(32%, 115px);
+    margin: 0 12px 10px 0;
+  }
+  .programPickActions { clear: both; }
+}
 .programBill {
   grid-column: 1 / -1;
   flex: 1 0 100%;
