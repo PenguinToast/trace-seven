@@ -11,11 +11,12 @@ import { lobby } from './lobby.ts'
 import { table } from './table.ts'
 import { historyHelp } from './historyHelp.ts'
 import { puzzleSetup } from './puzzleSetup.ts'
+import { puzzleReplies } from './puzzleReplies.ts'
 import { editor } from './editor.ts'
 import { community } from './community.ts'
 import { authorErrors } from './authorErrors.ts'
 
-export const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, ...historyHelp, ...puzzleSetup, ...editor, ...community, ...authorErrors, Identity: common.identity }
+export const rows = { ...common, ...shell, ...workshop, ...lobby, ...table, ...historyHelp, ...puzzleSetup, ...editor, ...puzzleReplies, ...community, ...authorErrors, Identity: common.identity }
 
 export type Catalog = Record<string, string>
 export const placeholders = (text: string) => text.match(/\{\w+\}/g)?.sort().join()

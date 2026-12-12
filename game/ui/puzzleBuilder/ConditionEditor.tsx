@@ -1,0 +1,288 @@
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { cards } from '../../catalog.ts'
+import { conditionValue, matchesBoard } from '../../puzzles/conditions.ts'
+import { idOf, isDeck, isId, onTable, slots, zoneNames, zoneTitle } from '../../puzzles/editorZones.ts'
+import { puzzleCounters, type Puzzle, type PuzzleCondition, type PuzzleCounter, type PuzzleZone } from '../../puzzles/types.ts'
+import type { View } from '../../types.ts'
+import { useCardArt } from '../cards/artwork.ts'
+import { useLanguage } from '../i18n/language.tsx'
+import type { Language } from '../i18n/translator.ts'
+import { Icon, Modal } from '../shared.tsx'
+import { CardPicker } from './CardPicker.tsx'
+import './settings.css'
+import './conditions.css'
+
+type Rule = Exclude<PuzzleCondition, { all: unknown } | { any: unknown }>
+type Stat = Extract<Rule, { resource: string }>
+type Zone = Extract<Rule, { zone: string }>
+type Props = {
+  puzzle: Puzzle
+  board?: View
+  condition?: PuzzleCondition
+  onChange: (condition?: PuzzleCondition) => void
+}
+
+const counterNames = {
+  advancement: 'Advancement counters', agenda: 'Agenda counters', credit: 'Credits',
+  power: 'Power counters', virus: 'Virus counters', badPub: 'Bad publicity',
+}
+const stats = { credits: 'Credits', clicks: 'Clicks', tags: 'Tags' }
+const statOptions = ['runner.credits', 'runner.clicks', 'runner.tags', 'corp.credits', 'corp.clicks']
+const operators = { equals: '=', atLeast: '≥', atMost: '≤' }
+
+function statLabel(stat: string, { t }: Language) {
+  const [side, resource] = stat.split('.')
+  return t(side === 'corp' ? 'Corp' : 'Runner') + ' · ' + t(stats[resource as Stat['resource']])
+}
+const zoneKey = (rule: Zone) => rule.zone + (rule.server ? '.' + rule.server : '')
+const supportsCounters = (z: string) => onTable(z) || z.endsWith('Scored')
+const operator = (r: Rule) => 'equals' in r ? 'equals' : 'atLeast' in r ? 'atLeast' : 'atMost'
+const amount = (r: Rule) => 'equals' in r ? r.equals : 'atLeast' in r ? r.atLeast : r.atMost
+const defaultRule = (): Zone => ({ zone: 'rig', atLeast: 1 })
+
+function presence(rule: Rule) {
+  if ('zone' in rule && !rule.counter) {
+    if ('atLeast' in rule && rule.atLeast === 1) return 'Present'
+    if ('equals' in rule && rule.equals === 0) return 'Absent'
+  }
+}
+
+function compare(rule: Rule, op: string, n: number): Rule {
+  const { equals, atLeast, atMost, ...measure } = rule as Rule &
+    { equals?: number; atLeast?: number; atMost?: number }
+  return { ...measure, ...(op === 'equals' ? { equals: n } : op === 'atLeast' ? { atLeast: n } : { atMost: n }) }
+}
+
+function size(c: PuzzleCondition): number {
+  const children = 'all' in c ? c.all : 'any' in c ? c.any : []
+  return 1 + children.reduce((n, item) => n + size(item), 0)
+}
+
+export function conditionSummary(c: PuzzleCondition, language: Language): string {
+  let remaining = 3
+  function describe(item: PuzzleCondition, nested: boolean): string {
+    if (!('all' in item || 'any' in item)) {
+      remaining--
+      return ruleSummary(item, language)
+    }
+    const children = 'all' in item ? item.all : item.any
+    if (children.length === 1) return describe(children[0], nested)
+    const parts: string[] = []
+    for (const child of children) {
+      if (!remaining) {
+        parts.push('…')
+        break
+      }
+      parts.push(describe(child, true))
+    }
+    const joined = language.list(parts, 'all' in item ? 'conjunction' : 'disjunction')
+    return nested ? '(' + joined + ')' : joined
+  }
+  const summary = describe(c, false)
+  return summary.length <= 180 ? summary : summary.slice(0, 179).trimEnd() + '…'
+}
+
+function ruleSummary(c: Rule, language: Language) {
+  const { t } = language
+  const test = operators[operator(c)] + ' ' + amount(c)
+  if ('resource' in c) return statLabel(c.side + '.' + c.resource, language) + ' ' + test
+  const start = c.start ?? 1
+  const range = !c.start && !c.count ? '' : ' #' + start +
+    (c.count === 1 ? '' : c.count ? '–' + (start + c.count - 1) : '+')
+  const parts = [zoneTitle(zoneKey(c), t) + range]
+  if (c.card) parts.push(language.card(cards[c.card]).title)
+  const shortcut = presence(c)
+  parts.push(shortcut ? t(shortcut) : t(c.counter ? counterNames[c.counter] : 'Count') + ' ' + test)
+  return parts.join(' · ')
+}
+
+function NumberField({ label, value, slot, set, clear }: {
+  label: string; value?: number; slot?: boolean; set: (value: number) => void; clear?: () => void
+}) {
+  const { t } = useLanguage()
+  const min = slot ? 1 : 0, max = slot ? 1000 : 9999
+  return <label>{label}
+    <input type="number" inputMode="numeric" min={min} max={max} value={value ?? ''} placeholder={clear ? t('All') : undefined}
+      onFocus={e => e.currentTarget.select()}
+      onChange={e => {
+        const n = e.currentTarget.valueAsNumber
+        if (!e.currentTarget.value && !e.currentTarget.validity.badInput) clear?.()
+        else if (Number.isInteger(n) && n >= min && n <= max) set(n)
+      }} />
+  </label>
+}
+
+function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'> & { rule: Zone; set: (rule: Rule) => void }) {
+  const language = useLanguage(), { t } = language
+  const art = useCardArt()
+  const [picking, pick] = useState(false)
+  const selected = zoneKey(rule)
+  const zones = new Set(zoneNames(puzzle).filter(z => !isId(z)))
+  for (const site of board?.servers ?? []) {
+    zones.add('root.' + site.id)
+    zones.add('ice.' + site.id)
+  }
+  zones.add(selected)
+  const range = rule.count !== undefined || rule.start !== undefined
+  const card = rule.card && cards[rule.card]
+  return <>
+    <div className="pc-fields">
+      <label>{t('Zone')}
+        <select value={selected} onChange={e => {
+          const [zone, server] = e.target.value.split('.')
+          set({ ...rule, zone: zone as PuzzleZone, server })
+        }}>
+          {[...zones].filter(z => !rule.counter || supportsCounters(z)).map(z =>
+            <option key={z} value={z}>{zoneTitle(z, t)}</option>)}
+        </select>
+      </label>
+      <label>{t('Card')}
+        <button type="button" className="ps-choose" onClick={() => pick(true)}>
+          {card && <img src={art(card.art)} alt="" />}
+          <span>{card ? language.card(card).title : t('Any card')}</span>
+          <Icon name="search" />
+        </button>
+      </label>
+      {rule.counter && <label>{t('Counter total')}
+        <select value={rule.counter} onChange={e => set({ ...rule, counter: e.target.value as PuzzleCounter })}>
+          {puzzleCounters.map(key => <option key={key} value={key}>{t(counterNames[key])}</option>)}
+        </select>
+      </label>}
+      <label>{t('Cards')}
+        <select value={range ? 'range' : 'all'} onChange={e => {
+          const n = e.target.value === 'all' ? undefined : 1
+          set({ ...rule, start: n, count: n })
+        }}>
+          <option value="all">{t('Whole zone')}</option>
+          <option value="range">{t('Specific slots')}</option>
+        </select>
+      </label>
+    </div>
+    {range && <div className="pc-range">
+      <NumberField label={t('First slot')} value={rule.start ?? 1} slot set={start => set({ ...rule, start })} />
+      <NumberField label={t('Cards')} value={rule.count} slot set={count => set({ ...rule, count })}
+        clear={() => set({ ...rule, start: rule.start ?? 1, count: undefined })} />
+      {(rule.zone === 'ice' || isDeck(rule.zone)) &&
+        <span className="ps-muted">{t(rule.zone === 'ice' ? 'Innermost first' : 'Top to bottom')}</span>}
+    </div>}
+    {picking && createPortal(
+      <Modal label={t('Choose a card')} close={() => pick(false)}>
+        <section className="pSettings">
+          <CardPicker title={t('Choose a card')} value={rule.card ?? ''} anyLabel={t('Any card')}
+            prioritized={new Set(zoneNames(puzzle).flatMap(z => slots(puzzle, z).map(idOf)))}
+            filter={c => c.type !== 'identity'} onBack={() => pick(false)}
+            onChoose={id => { set({ ...rule, card: id || undefined }); pick(false) }} />
+        </section>
+      </Modal>, document.body)}
+  </>
+}
+
+function Result({ board, condition }: { board?: View; condition: PuzzleCondition }) {
+  const { t } = useLanguage()
+  if (!board) return null
+  const matches = matchesBoard(board, condition)
+  const value = 'all' in condition || 'any' in condition ? '' : conditionValue(board, condition) ?? '—'
+  return <span className="pc-result" role="status" data-match={matches}>
+    {t('On this board')}{value !== '' && ' · ' + value} · {t(matches ? 'Matches' : 'Does not match')}
+  </span>
+}
+
+function RuleEditor({ puzzle, board, condition: r, onChange }: Props & { condition: Rule }) {
+  const language = useLanguage(), { t } = language
+  const [numeric, showNumber] = useState(false)
+  const type = 'resource' in r ? 'stat' : r.counter ? 'counter' : 'cards'
+  const shortcut = !numeric && presence(r)
+  return <div className="pc-rule">
+    <div className="pc-top">
+      <select aria-label={t('Condition')} value={type} onChange={e => {
+        const key = e.target.value
+        showNumber(false)
+        if (key === 'stat') return onChange({ side: puzzle.side, resource: 'credits', atLeast: 1 })
+        const zone = 'zone' in r && (key === 'cards' || supportsCounters(zoneKey(r))) ? r : defaultRule()
+        onChange({ ...zone, counter: key === 'cards' ? undefined : zone.zone === 'rig' ? 'virus' : 'advancement' })
+      }}>
+        <option value="cards">{t('Cards in zone')}</option>
+        <option value="counter">{t('Counter total')}</option>
+        <option value="stat">{t('Player stat')}</option>
+      </select>
+      <button type="button" aria-label={t('Remove')} onClick={() => onChange()}><Icon name="delete" /></button>
+    </div>
+    {'zone' in r ? <ZoneFields puzzle={puzzle} board={board} rule={r} set={onChange} /> :
+      <select aria-label={t('Player stat')} value={r.side + '.' + r.resource} onChange={e => {
+        const [side, resource] = e.target.value.split('.')
+        onChange({ ...r, side: side as Stat['side'], resource: resource as Stat['resource'] })
+      }}>
+        {statOptions.map(s => <option key={s} value={s}>{statLabel(s, language)}</option>)}
+      </select>}
+    <div className="pc-test">
+      <label>{t('Condition')}
+        <select value={shortcut || operator(r)} onChange={e => {
+          const key = e.target.value
+          showNumber(key !== 'Present' && key !== 'Absent')
+          onChange(key === 'Present' ? compare(r, 'atLeast', 1)
+            : key === 'Absent' ? compare(r, 'equals', 0) : compare(r, key, amount(r)))
+        }}>
+          {type === 'cards' && <>
+            <option value="Present">{t('Present')}</option>
+            <option value="Absent">{t('Absent')}</option>
+          </>}
+          <option value="equals">{t('Exactly')}</option>
+          <option value="atLeast">{t('At least')}</option>
+          <option value="atMost">{t('At most')}</option>
+        </select>
+      </label>
+      {!shortcut && <NumberField label={t('Count')} value={amount(r)} set={n => onChange(compare(r, operator(r), n))} />}
+    </div>
+    {type === 'counter' && <span className="ps-muted">{t('Counters add up across matching cards. If none match, the total is zero.')}</span>}
+    <Result condition={r} board={board} />
+  </div>
+}
+
+function Node({ depth, room, ...props }: Props & { depth: number; room: number }) {
+  const { t } = useLanguage()
+  const { condition: c, onChange } = props
+  const add = (fn: () => void, group = false) =>
+    <button type="button" onClick={fn}><Icon name="plus" />{t(group ? 'Add group' : 'Add condition')}</button>
+  if (!c) return <div className="pc-actions">{add(() => onChange(defaultRule()))}</div>
+  if (!('all' in c || 'any' in c)) return <>
+    <RuleEditor {...props} condition={c} />
+    {!depth && <div className="pc-actions">
+      {add(() => onChange({ all: [c, defaultRule()] }))}
+      {add(() => onChange({ all: [c, { any: [defaultRule()] }] }), true)}
+    </div>}
+  </>
+  const items = 'all' in c ? c.all : c.any
+  const update = (next: PuzzleCondition[]) => onChange(!next.length ? undefined :
+    'all' in c ? { all: next } : { any: next })
+  return <div className="pc-group">
+    <div className="pc-top">
+      <select aria-label={t('Condition')} value={'all' in c ? 'all' : 'any'}
+        onChange={e => onChange(e.target.value === 'all' ? { all: items } : { any: items })}>
+        <option value="all">{t('All conditions')}</option>
+        <option value="any">{t('Any condition')}</option>
+      </select>
+      <button type="button" aria-label={t('Remove')} onClick={() => onChange()}><Icon name="delete" /></button>
+    </div>
+    <Result condition={c} board={props.board} />
+    {items.map((item, index) => <Node {...props} key={index} room={room} depth={depth + 1}
+      condition={item} onChange={child => {
+        const next = items.slice()
+        if (child) next[index] = child
+        else next.splice(index, 1)
+        if (!child && next.length === 1) onChange(next[0])
+        else update(next)
+      }} />)}
+    {room > 0 && items.length < 8 && <div className="pc-actions">
+      {add(() => update([...items, defaultRule()]))}
+      {depth < 3 && room >= 2 && add(() =>
+        update([...items, 'all' in c ? { any: [defaultRule()] } : { all: [defaultRule()] }]), true)}
+    </div>}
+  </div>
+}
+
+export function ConditionEditor(props: Props) {
+  return <div className="pSettings pc-editor">
+    <Node {...props} depth={0} room={64 - (props.condition ? size(props.condition) : 0)} />
+  </div>
+}

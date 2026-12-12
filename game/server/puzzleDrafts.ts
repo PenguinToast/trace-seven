@@ -2,8 +2,8 @@ import { randomBytes, randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import type { Client } from 'pg'
 import { communityPageSize, isCommunityPuzzle, type CommunityPuzzle, type DraftSummary, type PuzzleDraft } from '../puzzles/author.ts'
-import { puzzleListing } from '../puzzles/listing.ts'
-import type { PublishedPuzzle } from '../puzzles/types.ts'
+import type { PublishedPuzzle, Puzzle } from '../puzzles/types.ts'
+import { privatePuzzleFields, puzzleSummary } from './puzzleCatalog.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
 import { migrateSolution } from './puzzleSolution.ts'
 import { check, identifier, Invalid, type Fields } from './validation.ts'
@@ -124,19 +124,20 @@ export async function publishDraft(db: Client, owner: string, p: Fields) {
 export type Edition = { definition: PublishedPuzzle; author: string }
 
 export function communityListing(id: string, { definition, author }: Edition): CommunityPuzzle {
-  return { ...puzzleListing(definition), id, author }
+  return { ...puzzleSummary(definition, definition.alternatives?.length), id, author }
 }
 
 export async function listCommunity(db: Client, before: unknown) {
   check(before === undefined || (typeof before === 'string' && isCommunityPuzzle(before)))
-  const { rows } = await db.query<Edition & { edition: string }>(`
-    SELECT d.edition, d.published - 'moves' AS definition, a.username AS author
+  const { rows } = await db.query<{ edition: string; position: Puzzle; alternatives: number | null; author: string }>(`
+    SELECT d.edition, d.published - $3::text[] AS position,
+           jsonb_array_length(d.published->'alternatives') AS alternatives, a.username AS author
     FROM puzzle_drafts d JOIN accounts a ON a.owner=d.owner
     WHERE d.edition IS NOT NULL AND d.link_key IS NULL AND
       ($1::text IS NULL OR (d.published_at,d.edition)<(
         SELECT published_at,edition FROM puzzle_drafts WHERE edition=$1 AND link_key IS NULL))
-    ORDER BY d.published_at DESC, d.edition DESC LIMIT $2`, [before, communityPageSize])
-  return rows.map(row => communityListing(row.edition, row))
+    ORDER BY d.published_at DESC, d.edition DESC LIMIT $2`, [before, communityPageSize, privatePuzzleFields])
+  return rows.map(({ edition, position, alternatives, author }) => ({ ...puzzleSummary(position, alternatives), id: edition, author }))
 }
 
 // A match can be dealt against this grant only while holding its share lock.

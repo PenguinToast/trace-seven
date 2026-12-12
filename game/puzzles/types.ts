@@ -84,8 +84,32 @@ export type PuzzleCondition =
   | (Measure & ({ equals: number } | { atLeast: number } | { atMost: number }))
   | { all: PuzzleCondition[] }
   | { any: PuzzleCondition[] }
-export type PuzzleScript = { replies: PuzzleReply[]; preferWhen?: PuzzleCondition }
-export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[] }
+// Decisions follow the opponent's actual offers. Solver pauses and unrelated
+// actions don't change the address of an approach to a particular ice.
+export type PuzzleMoment = {
+  turn: number
+  active: Side
+  phase: string
+  window?: View['window']
+  server?: string
+  ice?: string
+  position?: number
+  copy?: string
+  rezzed?: true
+  focus?: string
+  question?: string
+  clicks?: number
+  occurrence: number
+  offer?: number
+}
+export type PuzzleDecision = {
+  at: PuzzleMoment
+  move?: PlaybackMove // Omit to explicitly delegate this branch to Architect.
+  when?: PuzzleCondition
+  repeat?: true
+}
+export type PuzzleScript = { replies: PuzzleReply[]; preferWhen?: PuzzleCondition; decisions?: PuzzleDecision[] }
+export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[]; recording?: true }
 // Only needed when continuing a line whose earlier moves require older timing.
 export type PuzzleMove = PlaybackMove & { resumeTiming?: number }
 export type PuzzleLine = { moves: PuzzleMove[] } & Partial<PuzzleScript>

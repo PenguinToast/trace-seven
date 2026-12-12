@@ -83,7 +83,10 @@ export function commandPolicy(value: unknown, guest: boolean, frame?: Fields) {
   // Keep fast edits cheap while charging longer lines for that extra work.
   let cost = operations[op].cost
   if (op === 'puzzleAuthorPlay' && frame?.mode === 'record') {
-    const moves = frame.moves ?? (isRecord(frame.puzzle) && frame.puzzle.moves)
+    const puzzle = isRecord(frame.puzzle) ? frame.puzzle : undefined
+    const line = Array.isArray(puzzle?.alternatives) && typeof frame.line === 'number' && frame.line > 0
+      ? puzzle.alternatives[frame.line - 1] : puzzle
+    const moves = frame.moves ?? line?.moves
     cost += 1 + (Array.isArray(moves) ? Math.min(20, Math.floor(moves.length / 20)) : 0)
   }
   return { op, ...operations[op], cost, admin: Object.hasOwn(adminOperations, op) }
@@ -397,8 +400,9 @@ export async function handleCommand(
       const community = isCommunityPuzzle(m.puzzle)
       const puzzle = community ? (await matchEdition(context.db, m.id)).definition : await store.getPuzzle(m.puzzle)
       check(puzzle, 'This puzzle has no demonstration.')
-      const { moves, ...tape } = community ? puzzleSolution(migrateSolution(puzzle), 0, m.puzzle)
-        : puzzleSolution(puzzle, m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak)
+      const line = m.memory.puzzle?.line ?? m.puzzlePlan?.tieBreak
+      const { moves, ...tape } = community ? puzzleSolution(migrateSolution(puzzle), line, m.puzzle)
+        : puzzleSolution(puzzle, line)
       return replayReply(p.formatVersion === playbackVersion ? playbackTape({ ...tape, moves }) : tape, p)
     }
     case 'share':

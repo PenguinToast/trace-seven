@@ -86,7 +86,7 @@ The [retry ledger](server/receipts.ts) keeps up to 512 recent writes per owner. 
 
 ## Player puzzles
 
-[Migration 14](server/schema.ts) keeps drafts and their live editions in `puzzle_drafts`, separate from the official catalog. Only a signed-in owner can edit, record, publish or delete a draft. The server validates card inventories and move descriptions, then replays the solution before sharing. Accounts can own up to 100 drafts. The game never executes player-supplied code.
+[Migration 14](server/schema.ts) keeps drafts and their live editions in `puzzle_drafts`, separate from the official catalog. Only a signed-in owner can edit, record, publish or delete a draft. JSON imports create a private draft with a fresh server-assigned ID. Downloads contain hidden cards and solution lines. The server validates card inventories, move descriptions and bounded conditions, then replays every solution before sharing. Only the author’s simulation returns the full board for testing conditions. Library listings omit the scripts and solver playback uses the solver’s perspective. Accounts can own up to 100 drafts. The game never executes player-supplied code.
 
 A public edition lists the author's display name. An unlisted edition requires its owner or a random 256-bit key to open a new game. Treat the entire link as a secret. The key stays in the URL fragment and the owner's database row. It can appear in clipboard or browser history. The server omits it from listings, matches and request receipts.
 

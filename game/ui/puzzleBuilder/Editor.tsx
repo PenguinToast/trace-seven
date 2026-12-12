@@ -1,5 +1,5 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { moveMessage } from '../../engine/playbackMove.ts'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Recording, Replies, type ReplyForm } from './Replies.tsx'
 import { isId, nextRemote, owner, zoneNames } from '../../puzzles/editorZones.ts'
 import { puzzleListing } from '../../puzzles/listing.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../../puzzles/messages.ts'
@@ -37,32 +37,39 @@ function listing(p: Puzzle) {
   catch { return puzzleListing({ ...p, intel: [] }) }
 }
 
-type Dialog = 'zones' | 'goal' | 'notes' | 'solution' | ''
+type Dialog = 'zones' | 'goal' | 'notes' | 'solution' | 'capture' | 'reply' | ''
 
 export function Editor(props: Props) {
   const { draft, back, publish } = props
   const { t, translate, diagnostic } = useLanguage()
-  const { board, mode, cursor, branch, busy, review, previous, history, error, fail, edit, play, show, replaceLine, finishEdits } = useRecorder(props)
+  const rec = useRecorder(props)
+  const { lines, index, verified, capture, setCapture, board, mode, cursor, branch, busy, review, previous, history, error, fail, edit, play, show, restore, finishEdits } = rec
   const [dialog, open] = useState<Dialog>('')
   const [zone, setZone] = useState('rig')
   const [slot, setSlot] = useState<number | null>(null)
   const [revealed, reveal] = useState(0)
   const [flipped, flip] = useState(false)
   const editing = mode === 'edit', recording = mode === 'record'
-  const seat = editing && flipped ? rival(draft.side) : draft.side
+  const [reply, setReply] = useState<ReplyForm>({})
+  const offer = recording && board?.offer
+  useEffect(() => {
+    setReply({})
+    if (offer) open('reply')
+  }, [offer])
+  const seat = offer ? rival(draft.side) : editing && flipped ? rival(draft.side) : draft.side
   const solver = t(draft.side === 'corp' ? 'Corp' : 'Runner')
   const viewLabel = t('{0} view', { 0: solver })
   const noteLabel = t('Intel &') + ' ' + t('Hints')
   const position = useMemo(() => listing(draft), [draft])
-  const length = draft.moves.length
+  const length = lines[index].moves.length
   const validated = review?.validCount ?? 0
-  const verified = !!review?.verified
   const issue = review?.error
-  const status = verified ? t('Solution verified') : issue ? t('Needs edits') :
+  const status = review?.verified ? t('Solution verified') : issue ? t('Needs edits') :
     length ? t('In progress') : t('Record solution')
-  const actionLabel = verified || issue ? t('Review moves') : length ? t('Resume recording') : t('Record solution')
+  const actionLabel = review?.verified || issue ? t('Review moves') : length ? t('Resume recording') : t('Record solution')
   const pending = dialog === 'zones' && !zoneNames(draft).includes(zone)
   const title = pending ? t('Create Server {n}', { n: zone.split('.remote')[1] })
+    : dialog === 'capture' ? t('Opponent replies') : dialog === 'reply' ? t(offer && offer.step.rule !== undefined ? 'Edit reply' : 'Record reply')
     : dialog === 'zones' ? t('Cards & zones') : dialog === 'notes' ? noteLabel
     : dialog === 'goal' ? t('Goal & setup') : t('Solution')
 
@@ -88,9 +95,15 @@ export function Editor(props: Props) {
     if (!recording) reveal(0)
     return play(n)
   }
-  function command(key: string, plan?: BoardPlan) {
+  async function command(key: string, plan?: BoardPlan) {
     if (key === 'undo') return seek(Math.max(0, cursor - 1))
     if (key === 'reset-puzzle') return seek(0)
+    if (offer) {
+      const match = !Object.values(plan ?? {}).some(Boolean) && offer.options.find(o => o.key === key)
+      setReply(match ? { ...reply, picked: match.key, bundled: false } : { ...reply, bundled: true })
+      open('reply')
+      return
+    }
     return play(cursor, { key, plan })
   }
   function share() {
@@ -99,7 +112,7 @@ export function Editor(props: Props) {
     publish(draft)
   }
   function download() {
-    if (!verified || busy) return
+    if (busy) return
     const blob = new Blob([JSON.stringify(draft, null, 2)], { type: 'application/json' })
     const link = document.createElement('a')
     link.download = draft.id + '.json'
@@ -107,7 +120,7 @@ export function Editor(props: Props) {
     link.click()
     setTimeout(() => URL.revokeObjectURL(link.href), 2000)
   }
-  const action = verified || issue ? () => open('solution') : () => seek(length)
+  const action = review?.verified || issue ? () => open('solution') : () => seek(length)
   const header = <header className="pbNav">
     <button className="pbTitle" disabled={busy} onClick={back} aria-label={t('My puzzles')}>
       <Icon name="back" /><span><small>{t('Puzzle builder')}</small>
@@ -125,15 +138,21 @@ export function Editor(props: Props) {
         : <button disabled={busy} onClick={() => toEditor()} aria-label={t('Edit position')} title={t('Edit position')}>
             <Icon name="edit" /><span className="pbWide">{t('Edit position')}</span>
           </button>}
+      {recording && !board?.view.winner && <button className={'pbOpponent' + (offer || capture ? ' choosing' : '')}
+        disabled={busy} onClick={() => open(offer ? 'reply' : 'capture')} aria-label={t('Opponent replies')}>
+        <Icon name="swap" /><span className="pbWide">{t('Opponent replies')} ·</span>
+        <span>{offer ? t('Edit reply') : capture ? t('You choose') : t('Architect')}</span>
+      </button>}
       {recording
         ? <button className={board?.verified ? 'pbVerified' : 'pbActive'} disabled={busy} onClick={() => open('solution')} aria-label={t('Review moves')}>
             {board?.verified ? <Icon name="check" /> : <i className="pbDot" />}
-            <span className="pbWide">{t('Moves')}</span>{cursor < length ? cursor + '/' + length : cursor}<Icon name="log" />
+            <span className="pbWide">{lines.length > 1 ? t('Line {n}', { n: index + 1 }) + ' ·' : t('Moves')}</span>
+            {cursor < length ? cursor + '/' + length : cursor}<Icon name="log" />
           </button>
         : <button className="pbPrimary" disabled={busy} onClick={action} aria-label={actionLabel}>
             {verified ? <Icon name="check" /> : issue ? <Icon name="interrupt" /> : <i className="pbDot" />}
             <span className="pbWide">{actionLabel}</span>
-            <span className="pbNarrow">{t(verified || issue ? 'Review' : length ? 'Continue' : 'Record')}</span>
+            <span className="pbNarrow">{t(review?.verified || issue ? 'Review' : length ? 'Continue' : 'Record')}</span>
           </button>}
       {recording && cursor < validated &&
         <button disabled={busy} aria-label={t('Next move')} onClick={() => seek(cursor + 1)}><Icon name="chevron" /></button>}
@@ -176,46 +195,59 @@ export function Editor(props: Props) {
     </div>
   </aside>
 
-  const missingDetails = issue && review.view.winner === draft.side && validated === length
+  const missingDetails = issue && ['Check the starting intel.', 'Add a title to your puzzle.'].includes(issue.key)
   const solution = dialog === 'solution' && <div className="pbSolution">
     <div className={'pbLineTitle ' + (verified ? 'pbOk' : issue ? 'pbWarn' : '')} role="status">
       <Icon name={verified ? 'check' : issue ? 'interrupt' : 'log'} /><strong>{status}</strong>
     </div>
     {issue && <p>{richText(translate(issue))}</p>}
-    {length > 0 ? <>
-      <p>{t('Choose a move to continue from there. A different move replaces the rest of the recording.')}</p>
-      <ol>{[t('Starting position'), ...draft.moves.map(m => translate(moveMessage(m)))].map((caption, i) =>
-        <li key={i}><button disabled={busy || i > validated} aria-current={recording && i === cursor ? 'step' : undefined}
-          onClick={() => seek(i)}>
-          <b>{i || '–'}</b><span>{richText(caption)}</span><Icon name={i === length && verified ? 'check' : i > validated ? 'interrupt' : 'chevron'} />
-        </button></li>)}</ol>
-    </> : <p>{t('Play the solution on the board. Architect plays the other side.')}</p>}
+    <Recording rec={rec} seek={seek} close={close} inspect={(step, stop) => {
+      open('')
+      void play(step.after, undefined, {stop})
+    }} />
+    {!length && <p>{t('Only the opponent’s decisions are fixed. Players can find their own solution.')}</p>}
     <div className="pbFlow">
       {verified ? <button onClick={share} disabled={busy} className="pbPrimary">{t('Publish puzzle')}</button>
+        : review?.verified ? <button className="pbPrimary" disabled={busy} onClick={() => {
+          const index = lines.findIndex((_, i) => !rec.reviews[i]?.verified)
+          if (!rec.reviews[index]?.error) close()
+          void play(rec.reviews[index]?.validCount ?? 0, undefined, {index})
+        }}>{t('Resume recording')}</button>
         : missingDetails ? <button className="pbPrimary" onClick={() => toEditor(draft.title.trim() ? 'notes' : 'goal')}>
             {draft.title.trim() ? noteLabel : t('Goal & setup')}
           </button>
         : <button disabled={busy} onClick={() => seek(review?.view.winner ? Math.max(0, validated - 1) : validated)}
             className="pbPrimary">{validated ? t('Resume recording') : t('Record solution')}</button>}
-      {verified && <button onClick={download} disabled={busy}><Icon name="download" />{t('Download JSON')}</button>}
+
       {validated > 0 && <button onClick={() => seek(0)} disabled={busy}>{t('Play from start')}</button>}
       {!editing && <button onClick={() => toEditor()} disabled={busy}>{t('Edit position')}</button>}
-      {previous && <button onClick={() => replaceLine(previous)} disabled={busy}>{t('Restore previous line')}</button>}
+      {previous && <button disabled={busy} onClick={restore}>{t('Restore previous line')}</button>}
     </div>
+    <div className="pbExport"><button onClick={download} disabled={busy}><Icon name="download" />{t('Download JSON')}</button>
+      <small>{t('Includes hidden cards and every recorded line.')}</small></div>
+  </div>
+
+  const chooser = dialog === 'capture' && <div className="pbReply">
+    <p>{t('Pause for opponent choices. Architect handles the rest.')}</p>
+    <div className="pbFlow">
+      <button className="pbPrimary" onClick={() => { setCapture(true); close() }}>{t('Record opponent replies')}</button>
+      <button onClick={() => { setCapture(false); close() }}>{t('Let Architect choose')}</button>
+    </div>
+    <p>{t('Recorded replies still apply.')}</p>
   </div>
 
   const snap: Snapshot | undefined = board && {
-    brief: { id: draft.id, title: draft.title, at: 0, side: draft.side, revision: cursor, branch,
+    brief: { id: draft.id, title: draft.title, at: 0, side: recording ? seat : draft.side, revision: cursor, branch,
       shared: false, share: false, rematch: false, level: 2, puzzle: draft.id, winner: board.view.winner },
     view: editing ? { ...board.view, side: seat } : board.view,
-    decklist: puzzleDecks(draft)[draft.side].cards, undo: cursor > 0, perspective: editing ? 'omni' : undefined,
+    decklist: puzzleDecks(draft)[seat].cards, undo: cursor > 0, perspective: editing ? 'omni' : undefined,
   }
   return <div className={'screen tablePage pbApp ' + mode}>
     {header}
     {error && <div role="alert" className="pbError"><span>{diagnostic(error)}</span>
       <button aria-label={t('Close')} onClick={() => fail(undefined)}><Icon name="close" /></button>
     </div>}
-    {snap ? <Table key={mode + branch} snap={snap} result={null} command={recording ? command : undefined} waiting={busy}
+    {snap ? <Table key={mode + seat + branch} snap={snap} result={null} command={recording ? command : undefined} waiting={busy}
       puzzle={{ position, library: back, review: () => open('solution'), statsButton: null, hintsButton: null,
         revealed, reveal, complete: false }}
       editor={{
@@ -231,6 +263,7 @@ export function Editor(props: Props) {
         },
         finished: <div className="pbFinish">
           <strong>{board?.error ? translate(board.error) : status}</strong>
+          {lines.length > 1 && !verified && <span>{t('Each line needs a verified win.')}</span>}
           <div className="pbFlow">
             {verified && <button className="pbPrimary" onClick={share}>{t('Publish puzzle')}</button>}
             <button onClick={() => open('solution')}>{t('Review moves')}</button>
@@ -242,8 +275,9 @@ export function Editor(props: Props) {
       <h2 className="pbDialogHeading">{title}</h2>
       {dialog === 'zones' ? <Zones puzzle={draft} change={change} close={close} zone={zone} setZone={setZone} slot={slot} setSlot={setSlot} />
         : dialog === 'goal' ? <Goal puzzle={draft} change={change} />
-        : dialog === 'notes' ? <Notes puzzle={draft} change={change} /> : solution}
-      {!pending && dialog !== 'solution' &&
+        : dialog === 'notes' ? <Notes puzzle={draft} change={change} /> : dialog === 'capture' ? chooser
+        : dialog === 'reply' && offer ? <Replies rec={rec} draft={draft} form={reply} set={setReply} close={close} /> : solution}
+      {!pending && ['zones', 'goal', 'notes'].includes(dialog) &&
         <div className="pbDone"><button onClick={close} className="pbPrimary">{t('Done')}</button></div>}
     </Modal>}
   </div>

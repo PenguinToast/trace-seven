@@ -10,6 +10,25 @@ import { localServer } from './testServer.ts'
 const position = findPuzzle('pocket-change')!
 const address = (d: DraftSummary) => ({ draft: d.id, revision: d.revision })
 
+test('Importing a shared puzzle’s JSON preserves its seed and plans in an independent private draft', async t => {
+  const { peer } = await localServer(t)
+  const author = await peer('author')
+  const puzzle = findPuzzle('branch-office')!
+  const original = await author.send('savePuzzleDraft', { puzzle })
+  const shared = await author.send('publishPuzzle', { ...address(original), visibility: 'public' })
+  const exported = (await author.send('puzzleDraft', address(shared))).puzzle
+  const copy = await author.send('savePuzzleDraft', { puzzle: exported })
+  assert.notEqual(copy.id, shared.id)
+  assert.equal(copy.publication, undefined)
+  assert.deepEqual((await author.send('puzzleDraft', address(copy))).puzzle, puzzle)
+  await author.send('savePuzzleDraft', { ...address(copy), puzzle: { ...exported, title: 'Revised' } })
+  assert.deepEqual((await author.send('puzzleDraft', address(shared))).puzzle, puzzle)
+  const listing = await author.send('communityPuzzle', { puzzle: shared.publication.id })
+  assert.equal(listing.plans, 2)
+  for (const field of ['moves', 'replies', 'preferWhen', 'decisions', 'alternatives']) assert.ok(!(field in listing))
+  assert.deepEqual(await author.send('communityPuzzles'), [listing])
+})
+
 test('Opening and saving a migrated recording preserves its edition, private link and snapshot', async t => {
   const { peer, db } = await localServer(t)
   const author = await peer('author')

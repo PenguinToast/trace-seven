@@ -7,24 +7,37 @@ import { parseStop } from '../engine/timing.ts'
 import { boardMoveKey, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { currentSolutionVersion, type PuzzleMove } from '../puzzles/types.ts'
-import type { AuthorInput, AuthorResult } from '../puzzles/author.ts'
+import { authorLines, withLines, type AuthorInput, type AuthorResult, type OpponentStep } from '../puzzles/author.ts'
+import { matchesBoard } from '../puzzles/conditions.ts'
+import { decisionMessage } from '../decisionLabels.ts'
+import { stableJSON } from '../stableJSON.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
-import { puzzleBreaks, puzzleChoice, puzzleOptions, puzzlePause, replayPuzzleMove, withoutCopyIds } from './puzzleMoves.ts'
+import { puzzleBreaks, puzzleChoice, puzzleMoment, puzzleOptions, puzzlePause, puzzlePlan, puzzleReply, replayPuzzleMove, withoutCopyIds } from './puzzleMoves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
 import type { MovePlan } from '../types.ts'
 import { parseMove } from './boardMove.ts'
 import { Invalid, check, isRecord } from './validation.ts'
 
 // A fresh Match per request. Undo only needs the shorter list of portable moves.
-// Only solver decisions and explicit pauses can enter the recording.
+// Opponent decisions have separate portable addresses. Only this private
+// author endpoint can return the offer and full board at such an address.
 export function puzzleAuthorPlay(input: unknown): AuthorResult {
   check(isRecord(input) && isRecord(input.puzzle))
   const { mode } = input
   check(mode === 'edit' || mode === 'preview' || mode === 'record')
+  const index = input.line ?? 0
+  const { stop, capture } = input
+  check(typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < 8)
+  check(stop === undefined || (typeof stop === 'number' && Number.isInteger(stop) && stop >= 0 && stop <= 400))
+  check(capture === undefined || typeof capture === 'boolean')
+  check(!index || input.moves === undefined)
   const puzzle = validateDraft({ ...input.puzzle, moves: input.moves ?? input.puzzle.moves ?? [] })
-  const { moves } = puzzle
-  if (!moves.length) puzzle.solutionVersion = currentSolutionVersion
+  const lines = authorLines(puzzle)
+  const selected = lines[index]
+  check(selected)
+  const { moves, decisions, replies } = selected
+  if (!moves.length && lines.length === 1) puzzle.solutionVersion = currentSolutionVersion
   let action: AuthorInput['action']
   if (input.action !== undefined) {
     check(mode === 'record' && isRecord(input.action))
@@ -47,9 +60,17 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   const memory: Memory = game.publicQuestions ? {} : { legacyPriority: true }
   let validCount = 0
   const line = moves.slice()
+  const steps: OpponentStep[] = []
+  let offer: AuthorResult['offer']
+  // Keep the selected line editable even if a changed condition blocks
+  // this opening. Verification below uses the real rules and all rivals.
+  const plan = puzzlePlan(withLines(puzzle, [{
+    moves, replies, decisions: replies?.length ? undefined : decisions ?? [],
+  }]), 0, true)
   const output = (verified = false, error?: Message): AuthorResult => ({
-    view: mode === 'edit' ? game.project('omni') : seat(),
+    view: mode === 'edit' ? game.project('omni') : offer ? withoutPreparation(game.project(game.actingSeat)) : seat(),
     solutionVersion: puzzle.solutionVersion, moves: line, validCount, verified, ...(error ? { error } : {}),
+    ...(steps.length || offer ? { steps, offer } : {}),
   })
   if (mode === 'edit' || mode === 'preview') return output()
   if (game.winner) return output(false, msg('The opening position is already over.'))
@@ -60,7 +81,36 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       check(++opponentDecisions + validCount <= 400, 'Invalid puzzle')
       if (game.publicQuestions) delete memory.legacyPriority
       const v = game.project(game.actingSeat)
-      game.apply(v.side, choose(v, 'hard', memory, undefined, false))
+      const at = puzzleMoment(v, memory)
+      const next = memory.puzzle?.next ?? 0
+      const picked = puzzleReply(v, plan, memory, () => game.project('omni'))
+      const rule = replies?.length ? (picked ? next : undefined) : memory.puzzle?.used
+      const key = picked ?? choose(v, 'hard', memory, undefined, false)
+      if (rule !== undefined || v.actions.length > 1) {
+        const actionTaken = v.actions.find(a => a.key === key)
+        const when = rule === undefined ? undefined : decisions?.[rule]?.when
+        const step: OpponentStep = {
+          after: validCount, at, rule, caption: actionTaken ? decisionMessage(v, actionTaken) : msg('Architect'),
+          ...(when && !matchesBoard(game.project('omni'), when) ? { mismatch: true } : {}),
+        }
+        const inspect = !action && !capture && stop === steps.length && validCount === moves.length
+        const pause = capture && rule === undefined && (action ? validCount > moves.length :
+          validCount === moves.length && steps.length >= Number(stop ?? 0))
+        if (inspect || pause) {
+          const options = puzzleOptions(v)
+          const counts = new Map<string, number>()
+          for (const {move} of options) {
+            const id = stableJSON(move)
+            counts.set(id, (counts.get(id) ?? 0) + 1)
+          }
+          offer = { step, board: game.project('omni'), selected: key,
+            options: options.filter(o => counts.get(stableJSON(o.move)) === 1)
+              .map(({action, move}) => ({key: action.key, move, caption: decisionMessage(v, action)})) }
+          return
+        }
+        steps.push(step)
+      }
+      game.apply(v.side, key)
     }
   }
   const lookup = (key: string) => game.playbackMode(side, key)
@@ -79,6 +129,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   // Match a wire key to the same portable choice the checker will replay.
   // It adds slot IDs for identical copies only when required.
   function append(key: string, plan: MovePlan = {}) {
+    if (offer) return
     const v = seat()
     const options = puzzleOptions(v, lookup)
     const choice = options.find(o => o.action.key === key)
@@ -218,12 +269,16 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     if (game.winner === side) {
       // Verify with the same bounded playback used to publish an edition.
       // Keep no demonstration in the shared cache.
-      checkAuthoredSolution({ ...puzzle, moves: line }, puzzle.id)
+      lines[index] = { ...selected, moves: line }
+      checkAuthoredSolution(withLines(puzzle, lines), puzzle.id, index)
       return output(true)
     }
     if (game.winner) return output(false, msg('Goal missed'))
     return output()
   } catch (e) {
+    if (offer) return output()
+    if (game.winner === side && !(e instanceof Invalid) && (decisions?.length || replies?.length))
+      return output(false, msg('This win did not reach every reply. Check the conditions and replay the line.'))
     if (validCount < line.length)
       return output(false, msg('Step {0} · {1} is no longer available.', validCount + 1, moveMessage(line[validCount])))
     return output(false, msg(e instanceof Invalid ? e.message : 'That action is unavailable'))

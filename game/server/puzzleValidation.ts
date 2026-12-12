@@ -3,6 +3,7 @@ import { supported } from '../registry.ts'
 import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
 import { currentSolutionVersion, puzzleCounters, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
+import { stops } from '../engine/timing.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { markedServers } from '../puzzles/intel.ts'
 import { puzzleZone } from '../puzzles/zones.ts'
@@ -32,7 +33,7 @@ function reportRemoved(before: unknown, after: unknown, path: string, ignored: S
   }
 }
 
-function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignored?: Set<string>): asserts value is PublishedPuzzle {
+function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignored?: Set<string>, checking?: number): asserts value is PublishedPuzzle {
   const draft = mode === 'draft'
   let label = 'Puzzle'
   function require(ok: unknown, field: string): asserts ok {
@@ -75,7 +76,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen alternatives solutionVersion')
+  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen decisions alternatives solutionVersion')
   require(p.solutionVersion === undefined || integer(p.solutionVersion, 2, currentSolutionVersion), 'solution version')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
@@ -163,10 +164,38 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     }
     visit(input, field, 0)
   }
-  const plans = new Set<string>()
+  const plans = new Map<string, number>()
   const alternatives = items(p.alternatives, 'alternatives', 0, 7)
+  const recorded = p.decisions !== undefined
+  const opponent = solver === 'corp' ? 'runner' : 'corp'
+  function distinct(key: string, index: number, prefix: string) {
+    if (!draft && (checking === undefined || checking === index || checking === plans.get(key)))
+      require(!plans.has(key), prefix + 'duplicate opponent plan')
+    plans.set(key, index)
+  }
+  function opponentDecision(entry: unknown, field: string, complete: boolean) {
+    const rule = object(entry, field, 'at move when repeat')
+    const w = object(rule.at, field + '.at', 'turn active phase window server ice position copy rezzed focus question clicks occurrence offer')
+    require(w.active === 'runner' || w.active === 'corp', field + ' active seat')
+    require(integer(w.turn, 1, complete ? Number(p.turns ?? 1) - Number(w.active !== solver) : 5), field + ' turn')
+    require(text(w.phase, 80) && integer(w.occurrence, 1, 400), field + ' moment')
+    require(w.window === undefined || typeof w.window === 'string' && Object.hasOwn(stops, w.window), field + ' window')
+    require(w.phase === 'action' ? integer(w.clicks, 0, 99) : w.clicks === undefined, field + ' clicks')
+    if (w.server !== undefined) require(serverId(w.server), field + ' server')
+    if (w.position !== undefined) require(w.server && integer(w.position, 1, 200), field + ' ice slot')
+    if (w.copy !== undefined) require(w.server && typeof w.copy === 'string' && /^[A-Za-z0-9_-]{14}$/.test(w.copy), field + ' ice copy')
+    if (w.ice !== undefined) card(w.ice, field, 'corp')
+    if (w.focus !== undefined) card(w.focus, field)
+    if (w.question !== undefined) require(w.phase === 'choice' && text(w.question, 512), field + ' question')
+    if (w.rezzed !== undefined) require(w.rezzed === true && w.copy, field + ' rez state')
+    if (w.offer !== undefined) require(w.window === 'approach-ice' && integer(w.offer, 2, 400), field + ' offer')
+    if (rule.repeat !== undefined) require(rule.repeat === true && w.window === 'approach-ice' && w.copy, field + ' repeat')
+    if (rule.when !== undefined) condition(rule.when, field + '.when')
+    if (rule.move !== undefined) rule.move = decision(rule.move, field + '.move', opponent)
+  }
   let firstWindow: string | undefined
-  function line(l: Record<string, unknown>, prefix: string) {
+  function line(l: Record<string, unknown>, prefix: string, index: number) {
+    const complete = !draft && (checking === undefined || checking === index)
     require(Array.isArray(l.moves), prefix + 'moves')
     l.moves = items(l.moves, prefix + 'moves', 0, 300).map((m, i) => {
       const field = prefix + 'moves[' + i + ']'
@@ -175,32 +204,46 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       require(integer(resumeTiming, 2, currentSolutionVersion), field + ' timing version')
       return { ...decision(move, field, solver), resumeTiming }
     })
+    const min = complete && alternatives.length ? 1 : 0
+    require(recorded === (l.decisions !== undefined), prefix + 'mixed opponent plans')
+    if (recorded) {
+      require(l.replies === undefined && l.preferWhen === undefined, prefix + 'mixed opponent plans')
+      // One distinct line may leave every choice to Architect. Its opening
+      // still has to win against the other lines during verification.
+      const rules = items(l.decisions, prefix + 'decisions', 0, 24)
+      rules.forEach((rule, i) => opponentDecision(rule, prefix + 'decisions[' + i + ']', complete))
+      distinct(stableJSON(rules), index, prefix)
+      return
+    }
     const windows: Record<string, PlaybackMove> = {}
     let opening: string | undefined
-    for (const [i, entry] of items(l.replies, prefix + 'replies', alternatives.length ? 1 : 0, 24).entries()) {
+    for (const [i, entry] of items(l.replies, prefix + 'replies', min, 24).entries()) {
       const field = prefix + 'replies[' + i + ']'
       const r = object(entry, field, 'turn clicks move')
-      require(integer(r.turn, 1, Number(p.turns ?? 1) - 1) && integer(r.clicks, 1, 12), field + ' action window')
+      require(integer(r.turn, 1, complete ? Number(p.turns ?? 1) - 1 : 4) && integer(r.clicks, 1, 12), field + ' action window')
       const key = r.turn + '/' + r.clicks
       opening ??= key
       require(!windows[key], field + ' duplicate action window')
-      windows[key] = r.move = decision(r.move, field + '.move', solver === 'corp' ? 'runner' : 'corp')
+      windows[key] = r.move = decision(r.move, field + '.move', opponent)
     }
-    const plan = stableJSON(windows)
-    require(!plans.has(plan), prefix + 'duplicate opponent plan')
-    plans.add(plan)
+    distinct(stableJSON(windows), index, prefix)
     firstWindow ??= opening
-    require(opening === firstWindow, prefix + 'first reply window')
+    if (!draft && opening) require(opening === firstWindow, prefix + 'first reply window')
     if (l.preferWhen !== undefined) {
-      require(alternatives.length, prefix + 'preferWhen without alternatives')
+      require(draft || alternatives.length, prefix + 'preferWhen without alternatives')
       condition(l.preferWhen, prefix + 'preferWhen')
     }
   }
-  line(p, '')
-  for (const [i, entry] of alternatives.entries()) {
-    const field = 'alternatives[' + i + ']'
-    const other = object(entry, field, 'moves replies preferWhen')
-    line(other, field + '.')
+  try {
+    line(p, '', 0)
+    for (const [i, entry] of alternatives.entries()) {
+      const field = 'alternatives[' + i + ']'
+      const other = object(entry, field, 'moves replies preferWhen decisions')
+      line(other, field + '.', i + 1)
+    }
+  } catch (error) {
+    if (mode === 'authored') throw new Invalid('This line needs a different opening or reply.')
+    throw error
   }
 
   const t = object(p.target, 'target', 'kind card count server')
@@ -251,7 +294,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
 // line from the previous position. Structural and inventory limits still
 // apply before the engine sees any user-supplied position.
 export function validateDraft(input: unknown): PublishedPuzzle {
-  check(isRecord(input) && !('alternatives' in input || 'replies' in input || 'preferWhen' in input), 'Invalid puzzle')
+  check(isRecord(input), 'Invalid puzzle')
   const p = structuredClone(input)
   const ignored = new Set<string>()
   try { validate(p, 'draft', ignored) }
@@ -261,11 +304,15 @@ export function validateDraft(input: unknown): PublishedPuzzle {
   return p
 }
 
-export function checkAuthoredSolution(p: PublishedPuzzle, edition: string) {
+export function checkAuthoredSolution(p: PublishedPuzzle, edition: string, line?: number) {
   check(p.title.trim(), 'Add a title to your puzzle.')
-  try { validate(structuredClone(p), 'authored') }
-  catch { throw new Invalid('Check the starting intel.') }
-  puzzleSolution(p, 0, edition)
+  try { validate(structuredClone(p), 'authored', undefined, line) }
+  catch (error) {
+    if (error instanceof Invalid) throw error
+    throw new Invalid('Check the starting intel.')
+  }
+  if (line !== undefined) puzzleSolution(p, line, edition)
+  else for (let i = 0; i <= (p.alternatives?.length ?? 0); i++) puzzleSolution(p, i, edition)
 }
 
 export function checkPuzzle(input: unknown, ignored?: Set<string>): PublishedPuzzle {

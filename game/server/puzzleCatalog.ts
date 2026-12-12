@@ -6,14 +6,19 @@ import type { PublishedPuzzle, Puzzle } from '../puzzles/types.ts'
 import { catalogSolution, migrateSolution } from './puzzleSolution.ts'
 
 // The library can announce multiple plans without exposing any moves.
+export const privatePuzzleFields = ['moves', 'replies', 'preferWhen', 'decisions', 'alternatives']
+
+export function puzzleSummary(position: Puzzle, alternatives?: number | null) {
+  return { ...puzzleListing(position), ...(alternatives ? { plans: alternatives + 1 } : {}) }
+}
+
 export async function listPuzzles(db: Client) {
   const { rows } = await db.query<{ position: Puzzle; alternatives: number | null }>(`
-    SELECT definition - ARRAY['moves', 'replies', 'preferWhen', 'alternatives'] AS position,
+    SELECT definition - $1::text[] AS position,
            jsonb_array_length(definition->'alternatives') AS alternatives
-    FROM puzzle_catalog ORDER BY ordinal`)
-  return rows.map(({ position, alternatives }) => ({
-    ...puzzleListing(position), ...(alternatives ? { plans: alternatives + 1 } : {}),
-  })).sort((a, b) => a.difficulty - b.difficulty)
+    FROM puzzle_catalog ORDER BY ordinal`, [privatePuzzleFields])
+  return rows.map(({ position, alternatives }) => puzzleSummary(position, alternatives))
+    .sort((a, b) => a.difficulty - b.difficulty)
 }
 
 export async function getPuzzle(db: Client, id: string): Promise<PublishedPuzzle | undefined> {

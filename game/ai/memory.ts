@@ -16,8 +16,14 @@ import { observeCards, rememberCards, type RevealedCards } from './revealed.ts'
 // belong to Context. Only facts available to this seat belong here.
 export type Difficulty = 'easy' | 'medium' | 'hard'
 export interface Memory {
-  // Restore the choice and progress together. A failed reply ends the script.
-  puzzle?: { line: number; next: number } | null
+  // Restore the choice, remaining branches and visit counts together.
+  puzzle?: {
+    line: number
+    next: number
+    used?: number
+    candidates?: { line: number; next: number }[]
+    visits?: Record<string, { occurrence: number; window?: number; offer?: number }>
+  } | null
   // Replay older puzzle answers with the original priority scoring.
   legacyPriority?: true
   seen?: Record<string, number>

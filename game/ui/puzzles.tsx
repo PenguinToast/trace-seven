@@ -330,7 +330,9 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const turn = puzzleTurn(view, p.side)
   const last = turn === turns
   const deadline = t('Meet the goal by the end of your last turn. Architect plays between your turns.')
-  const plans = p.plans && t('Architect adapts to your opening. If plans tie, restarting can change the reply.')
+  const plans = p.plans && (isCommunityPuzzle(p.id)
+    ? t('Architect can respond differently as you play. If several replies apply, restarting can change the choice.')
+    : t('Architect adapts to your opening. If plans tie, restarting can change the reply.'))
   const goal = <strong>
     {turns > 1 && !b.winner && <span className="puzzleTurns" data-last={last || undefined} title={deadline} aria-live="polite">
       {view.active !== p.side ? t('Opponent’s turn') :

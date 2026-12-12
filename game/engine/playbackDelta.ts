@@ -14,6 +14,7 @@ const boardFields = new Set<string>(playbackFields)
 // Known live controls remain invalid in recordings. Require a decision about
 // each new View field at build time, but ignore additions from later builds.
 const liveFields = {
+  puzzleApproach: true,
   successfulRun: true, actions: true, interchangeable: true, responses: true, responding: true, nextActions: true,
   nextAction: true, movementChoice: true, earlyChoice: true, turnPasses: true, prepare: true, prepared: true, log: true,
   prompt: true, promptMessage: true, reaction: true, effectChoices: true, funding: true,

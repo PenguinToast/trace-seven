@@ -9,9 +9,25 @@ Choose **Puzzles** on the home screen. **Official** includes Daily Three and 54 
 3. Use **New server** in the server row. Pick **Root** or **Ice** and add a card or move an existing copy. Cancel before placing the first card to leave the board unchanged. You can set counters, rez state and order on individual copies. Decks start at the top and ice starts nearest the root.
 4. Open **Goal & setup** to set the solver, goal, turn limit, resources, title, cover and difficulty. **Intel & Hints** lets you disclose starting facts, add up to two hints or write an explanation for players who solve the puzzle. All three are optional. Check the solver’s view with the eye button. The editor can see both sides.
 5. **Record solution** opens the same table in the solver’s seat. Win by playing against Architect. Step back to try a different move, or select a move in the recording to continue from there. A different move replaces the remaining line. You can restore the previous line during that editing session. Editing the start rechecks the recording and shows where you need to replay it.
-6. As soon as the game verifies your winning line, choose **Publish puzzle**. Keep **Private link** selected and confirm to get a link, or choose **Public** to list the puzzle in Community. To keep a local copy with the full position and winning line, open **Review moves** and choose **Download JSON**.
+6. Once every recorded line wins, choose **Publish puzzle**. Keep **Private link** selected and confirm to get a link, or choose **Public** to list the puzzle in Community.
 
 While recording, use **Pause next** for a single stop. Open **Timing** beside it to change **Smart** to **If able**, **Always** or **Pass** for individual windows, or turn on **Stop at all windows**. Change the setting before the action that opens the window. If you missed it, step back first. These changes appear in the solution and rewind with your moves. People solving the puzzle choose their own pauses.
+
+### Record the opponent
+
+Leave **Architect** selected to play normally. To choose the next replies, select **Architect** in the top bar and then **Record opponent replies**. The editor pauses when the other seat has a choice. Pick a legal move in the list or select **View board** to play from that seat. Confirm with **Record reply**. **Let Architect choose** skips one prompt. **Let Architect finish** stops prompting. Replies you already recorded still apply.
+
+You can also finish a line first. Open **Review moves** and select an opponent move, including one made by Architect. Pick a different reply and use **Branch here** to keep the original and play the new line from that decision. **Update this line** edits the selected recording. You can branch again after several shared replies. Switch lines in **Review moves** to check them or remove one.
+
+For example, run a remote with unrezzed ice. Record the Corp rezzing it and complete the win. Branch at that approach, pick **Leave unrezzed**, and add two conditions under **All conditions**. Choose **Rig**, select Cleaver and leave **Present** selected. Choose **Player stat**, **Runner · Credits**, **At least** and 6. The editor shows whether each test matches this board. If your opening misses, replay from the start with enough credits. The original, unconditional rez remains available otherwise. **On later approaches too** checks the rule again on another approach to the same ice in the same turn. In Corp puzzles you can record the Runner’s actions and card choices in the same way.
+
+Conditions can use hidden cards. Give solvers the clues they need in **Intel & Hints**. Only the opponent follows the script. The solver can win with any opening. A matching conditional reply takes priority over an unconditional one, and tied lines rotate on restart. When no legal reply applies, Architect decides. The editor can pause only for decisions the game offers. Use the list to record one opponent choice at a time for actions with multiple selections.
+
+For a different solver opening, use **Review moves → New line**. Start at the opening board or continue after a solver move. The editor keeps the moves and replies through that point, then pauses for new choices. This lets you cover a run on a different server without changing the original line. Each line needs a distinct opponent plan. One can leave every reply to Architect.
+
+### Copy and share a puzzle
+
+Open **Solution** or **Review moves** and choose **Download JSON** at any point, even in an unfinished draft. The file includes hidden cards, all branch conditions and solutions. Use a puzzle link to share without revealing them. In **My puzzles → New puzzle → Import JSON**, select one puzzle file. It opens as a new private draft with the same deal seed. The original draft, publication and share key stay untouched.
 
 | State | Who can open it |
 | --- | --- |
@@ -25,7 +41,7 @@ Both kinds of shared puzzles show your player name. The title, notes and hints s
 
 Community shows the newest 54 puzzles first. Use **Load more** to include older entries in the filters and search.
 
-Each account can keep 100 puzzles. The editor supports one winning line of up to 300 decisions, up to 5 solver turns, 200 cards including identities, and 50 installed cards. Large positions and long lines can reach the 64 KB request or 16 MiB replay limit first. The editor does not set up hosted cards or script opponent replies. The official JSON tools below support additional scenario data. Verification checks that the recorded line wins. Other solutions may exist.
+Each account can keep 100 puzzles. The editor supports up to 8 winning lines with 300 solver moves and 24 opponent replies each, 5 solver turns, 200 cards including identities, and 50 installed cards. Large positions or long lines can reach the 64 KB request, 400-step simulation or 16 MiB replay limit first. An import can contain up to 1 MiB of formatted JSON and must fit the request limit once compacted. The editor does not set up hosted cards. Verification checks each submitted line. Other solutions may exist.
 
 ## How the editor uses the table
 
@@ -163,6 +179,14 @@ A `timing` step sets the solver's policy for one [window](engine/timing.ts). For
 A `pay` move names the first source and its contribution. To record a whole split at once, include `remaining` with the other contributions in the offered order, even zeros. Each entry has `account` (`run`, `card` or `pool`), `credits` and, for cards, a `source` reference. Without `remaining`, the move answers only the current source. Watch solution supplies the original payments for the two unchanged early editions of Service Entrance and Leapfrog.
 
 ## Planning an opponent reply
+
+The editor writes a list of `decisions` alongside `moves` on each line. Keep the recorded `at` address, which identifies the turn, active seat, phase, occurrence and relevant timing window, question, server or ice copy. The solver’s move number is only for navigating the editor. An extra credit action before a run still allows a reply at the same approach. Changing the starting inventory can change copy IDs and require recording replies again.
+
+Each decision can have a `move`, a strict `when` test using the condition language below, and `repeat: true` for later visits to an ice approach. Omit `move` to delegate that branch to Architect. The game keeps paths that chose the same response eligible for a later fork. A new matching decision takes precedence over repeating an earlier one on the same path. Publication replays each opening against the competing lines and requires every authored reply to be reached.
+
+### Action plans between turns
+
+Existing official plans use `replies` and optional `preferWhen`. Imports keep those semantics. All lines in a puzzle must use the same format.
 
 Add `replies` alongside `moves` when a specific opponent response matters. This example spends the Corp’s three clicks on a purge after the Runner’s first turn.
 

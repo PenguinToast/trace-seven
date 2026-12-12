@@ -1904,6 +1904,10 @@ export class Match implements Game {
     )
       return
     this.upgradeTimingIfReady()
+    if (this.objective && r && window === 'approach-ice') {
+      this.flags.puzzleApproach = (this.flags.puzzleApproach ?? 0) + 1
+      r.flags.puzzleApproach = this.flags.puzzleApproach
+    }
     this.windowDepth++
     const state: PriorityWindow = {
       g: this, window, offer,
@@ -3163,6 +3167,8 @@ export class Match implements Game {
       ...(flatline ? { flatline } : {}),
       ...(this.mission ? { mission: this.mission.view(this) } : {}),
       ...(this.objective?.side === viewer && this.objective.progress !== undefined && { puzzleCount: this.objective.progress }),
+      ...(this.objective && this.objective.side !== viewer && viewer === d.side && d.window === 'approach-ice' &&
+        r?.flags.puzzleApproach && { puzzleApproach: r.flags.puzzleApproach }),
       ...(this.heist ? { heist: this.heist.view(this, viewer === 'runner' || viewer === 'omni') } : {}),
       ...(this.agendaWin ? { agendaWin: { ...this.agendaWin } } : {}),
       ...(this.failedDraw ? { failedDraw: this.failedDraw } : {}),

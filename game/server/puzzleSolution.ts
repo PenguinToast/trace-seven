@@ -41,7 +41,7 @@ function auditLine(p: PublishedPuzzle, line: number, draft: boolean) {
 export function migrateSolution(p: PublishedPuzzle, draft = false): PublishedPuzzle {
   if (p.solutionVersion === currentSolutionVersion) return p
   const updated = { ...p, solutionVersion: currentSolutionVersion } as const
-  if (!p.moves.length) return draft ? updated : p
+  if (!p.moves.length && !p.alternatives?.some(line => line.moves.length)) return draft ? updated : p
   const key = createHash('sha256').update(JSON.stringify([p, draft])).digest('hex')
   let valid = compatible.get(key)
   if (valid === undefined) {
@@ -111,7 +111,7 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
   const tape = 'steps' in output ? output : undefined
   const audit = 'choices' in output ? output : undefined
   const id = line ? p.id + ' · line ' + (line + 1) : p.id
-  const { moves, replies } = puzzleLine(p, line)
+  const { moves, replies, decisions } = puzzleLine(p, line)
   const { corp, runner } = puzzleDecks(p)
   const game = new Match(puzzleSeed(p), corp, runner, undefined, { ...p, id: tape?.edition ?? p.id, replay: true })
   if (game.winner) throw Error(id + ' starts with the game already over')
@@ -163,6 +163,6 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
     view = frame()
   }
   if (game.winner !== p.side || index !== moves.length) throw Error('Invalid solution for ' + id)
-  if ((memory.puzzle?.next ?? 0) !== (replies?.length ?? 0)) throw Error('Unplayed reply in ' + id)
+  if ((memory.puzzle?.next ?? 0) !== (decisions?.length ?? replies?.length ?? 0)) throw Error('Unplayed reply in ' + id)
   return game
 }

@@ -220,6 +220,7 @@ const viewShape = shape({
   responses: opt(list(action, 4096)), responding: opt(side),
   centralRuns: opt(list(oneOf('hq', 'rd', 'archives'), 3)),
   successfulRun: opt(v => v === true),
+  puzzleApproach: opt(count),
   decklist: opt(dictionary(card, count)), prompt: opt(text), promptMessage: opt(object), focus: opt(face), traceBid: opt(shape(trace)),
   pickGroup: opt(shape({ commit: caption, commitMessage: opt(object), distinct: opt(bool),
     remainder: opt(text), remainderMessage: opt(object) })),
