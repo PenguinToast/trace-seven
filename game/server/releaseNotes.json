@@ -690,5 +690,12 @@
     "changes": [
       "In the puzzle editor, you can reveal where a card is hosted and how many counters it has, or make an opponent’s reply depend on those details."
     ]
+  },
+  {
+    "id": "skirmish-runner-retries",
+    "title": "Smarter retries in Skirmish",
+    "changes": [
+      "In Skirmish, the Runner bot can save up or try another server instead of repeatedly running into the same ice with too few credits."
+    ]
   }
 ]

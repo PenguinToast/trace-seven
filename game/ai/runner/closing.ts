@@ -93,6 +93,11 @@ export function closingPressure(x: Context, s: Server, via: string, budget: Stea
     // Ahead on points, don't buy back the cost of a blind single if
     // the same list can rebuild for a deeper breach or a remote contest.
     if (single && (budget.credits + budget.afterRun < runner.credits || budget.hand < 3) && betterBreach(x)) return 0
+    // When a single blind access empties several clicks' worth of cash,
+    // price the chance of *finding* the win. Even if every agenda wins,
+    // most cards can still miss. Known prizes are valued separately.
+    if (single && runner.credits >= 3 && budget.credits + budget.afterRun <= 0)
+      return pile === 'hq' ? hqDensity(x, budget) : Math.min(1, steals / corp.deck)
   }
   return Math.max(steals, scores * 0.6) / total
 }

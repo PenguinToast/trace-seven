@@ -122,9 +122,9 @@ export function boardView(g: Board, viewer: Viewer, active: readonly Piece[]) {
         if (r?.ice === p && (r.subs.length || r.phase === 'encounter-ice'))
           f.subs = r.subs.map(s => {
             const { instruction, noEnd } = liveInstruction(s, replacement, r.flags.noEtr)
-            return { ...describeSub(instruction, noEnd), broken: s.broken, fired: s.fired }
+            return { ...describeSub(instruction, noEnd), broken: s.broken, fired: s.fired, ...(s.native === false && { granted: true }) }
           })
-        else f.subs = g.subs(p).map(s => ({ ...describeSub(s), broken: false, fired: false }))
+        else f.subs = g.subs(p).map(s => ({ ...describeSub(s), broken: false, fired: false, ...(s.native === false && { granted: true }) }))
       }
     } else if (viewer === 'runner' && p.owner === 'corp' && p.zone === 'installed' && p.server && p.marks.runnerSeen) {
       f.seenId = p.id

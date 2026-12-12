@@ -2,10 +2,10 @@ import { advanceable, cardHints } from '../../registry.ts'
 import { breakPool } from '../breakDiscounts.ts'
 import type { Action, Face } from '../../types.ts'
 import type { Context } from '../context.ts'
-import { arissanaCost, breakCost, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
+import { arissanaCost, breakCost, breaksNeeded, classes, encounterInstallCost, hostedBreakerCost, livePotSubs, planBreak, price, remaining, simulchipCost, subDanger, supports } from '../encounters.ts'
 import { ambushBuffer, centralRisk, encounterBudget, facingBangun, runShield, successDraw } from './targets.ts'
 import { centralPrizes } from './prizes.ts'
-import { has, isAgenda, plan, type Plan, remote, skip, strength } from '../shared.ts'
+import { has, isAgenda, plan, type Plan, remote, skip, spec, strength } from '../shared.ts'
 
 function partialBreak(a: Action, breaker: Face, ice: Face) {
   return a.breakCount !== undefined || (a.dynamic === 'pump' && strength(breaker) < strength(ice))
@@ -13,6 +13,20 @@ function partialBreak(a: Action, breaker: Face, ice: Face) {
 
 function endsRun(s: NonNullable<Face['subs']>[number]) {
   return !s.broken && !s.fired && !!s.subEffect?.end
+}
+
+// Brân can install ice from HQ or Archives. Pay to prevent that when
+// possible, without spending the credits reserved for the ice inside it.
+function coverBranInstall(x: Context, ice: Face, cost: number) {
+  const { corp } = x.v
+  if (!corp.hand.length && !corp.discard.some(f => !f.id || spec(f).type === 'ice')) return false
+  const s = x.server(x.v.run?.server)
+  let spare = encounterBudget(x.v) - cost
+  for (const inner of s?.ice ?? []) {
+    if (inner.uid === ice.uid) break
+    if (inner.rezzed) spare -= price(x, inner, s, x.m.runCard)
+  }
+  return spare >= 0
 }
 
 export function duringRun(x: Context, a: Action, f?: Face): Plan {
@@ -81,6 +95,12 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
     if (a.dynamic === 'auto-pump-and-break' && (a.creditCost ?? 0) > price(x, blocker)) return skip
   }
   if (!blocker || !f) return skip
+  if (blocker.id === 'bran_1_0' && blocker.subs?.length === 3 &&
+      !blocker.subs[0].subEffect && blocker.subs[1].broken && blocker.subs[2].broken &&
+      (a.dynamic === 'auto-pump-and-break' || partialBreak(a, f, blocker))) {
+    const cost = a.dynamic === 'pump' ? breakCost(x, f, blocker, x.server(v.run.server), x.m.runCard) : a.creditCost
+    if (cost && !coverBranInstall(x, blocker, cost)) return skip
+  }
   // When Syailendra can only advance ice, spending several credits
   // just to prevent one counter may cost us the breach or the next run.
   if (x.opponent?.list && blocker.id === 'syailendra' && blocker.subs?.length === 3 &&
@@ -104,23 +124,12 @@ export function duringRun(x: Context, a: Action, f?: Face): Plan {
       'Break the remaining subroutines before they fire.',
     )
   }
-  if (
-    blocker.id === 'afshar' &&
-    supports(id, blocker) &&
-    a.kind === 'ability' &&
-    blocker.subs?.some(endsRun)
-  ) {
-    if (partialBreak(a, f, blocker))
-      return plan(5, 'Afshar allows a single break at HQ. Use it on the last subroutine.')
-  }
   if (a.kind === 'runner-ability' && id === 'bran_1_0') {
     const need = blocker.subs?.filter(endsRun).length ?? 0
-    return need && r.clicks >= need
-      ? plan(
-          hard && price(x, blocker) > 5 ? 14 : 6,
-          'Spend a click to break an end-the-run subroutine on this bioroid.',
-        )
-      : skip
+    if (!need || r.clicks < need) return skip
+    const cost = price(x, blocker, x.server(v.run.server), x.m.runCard)
+    const save = !x.easy && cost > 5 && !coverBranInstall(x, blocker, cost)
+    return plan(save ? 14 : 6, 'Spend a click to break an end-the-run subroutine on this bioroid.')
   }
   if (!hard && cardHints[id]?.discount?.kind === 'weaken' &&
       x.breakers.some((b) => supports(b.id!, blocker) && strength(b) < strength(blocker)))
@@ -141,7 +150,10 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
   if (id === 'arruaceiras_crew') {
     const reduction = breakPool(x).tools.reduce((n, t) =>
       n + (t.rule.kind === 'weaken' && !t.rule.onEncounter ? t.uses * t.rule.amount : 0), 0)
-    if (strength(ice) <= 2 + reduction || x.runnerStyle().tags) return plan(19, lower)
+    if (strength(ice) <= 2 + reduction) return plan(19, lower)
+    // Taking a tag would switch off the ice's own break ability.
+    if (ice.id === 'f2p' && !v.runner.tags && v.actions.some(t => t.kind === 'runner-ability')) return skip
+    if (x.runnerStyle().tags) return plan(19, lower)
   }
   if (cardHints[id]?.discount?.kind === 'weaken' && has(v.rig, 'arruaceiras_crew') && strength(ice) > 0)
     return plan(20, lower)
@@ -168,13 +180,15 @@ function encounterValue(x: Context, a: Action, b: Face, ice: Face): Plan | undef
     const costly = id === 'revolver' && a.abilityMode === 'trash'
     const free = a.creditCost === 0 || (cardHints[id]?.discount?.kind === 'break' && !cardHints[id]?.discount?.gripPump)
     const count = Math.min(a.breakCount, unbroken.length, 5)
-    return plan((free ? 17 : costly ? 1 : 8) + count * 0.21 - 0.08 * (a.creditCost ?? 0), protection)
+    const reason = ice.id === 'afshar' && s?.id === 'hq' && ice.subs?.length === 2 && endsRun(ice.subs[1])
+      ? 'Afshar allows a single break at HQ. Use it on the last subroutine.' : protection
+    return plan((free ? 17 : costly ? 1 : 8) + count * 0.21 - 0.08 * (a.creditCost ?? 0), reason)
   }
   if (
     classes[id] &&
     supports(id, ice) &&
     strength(b) < strength(ice) &&
-    a.dynamic === 'pump'
+    a.dynamic === 'pump' && breaksNeeded(ice, s)
   ) {
     const all = breakCost(x, b, ice, s)
     const budget = encounterBudget(v)

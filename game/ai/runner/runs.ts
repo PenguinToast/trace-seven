@@ -1,14 +1,15 @@
 import { afterRunIncome } from '../runEconomy.ts'
+import { repeatsStop } from './retries.ts'
 import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
-import { cardHints } from '../../registry.ts'
+import { cardHints, icePreview } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
 import type { Face, Server, View } from '../../types.ts'
 import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
-import { breakCost, classes, iceEffects, openIce, planBreak } from '../encounters.ts'
-import { opensRoute, risksHandLimit, risksPrograms, uncoveredIceShare } from './ice.ts'
+import { breakDrain, breakReserve, classes, iceEffects, iceFee, openIce, planBreak } from '../encounters.ts'
+import { decoderPassTag, fundedDecoder, opensRoute, risksHandLimit, risksPrograms, uncoveredIceShare } from './ice.ts'
 import { closingPressure, hqDensity } from './closing.ts'
 import { remoteDenial, risksDrafter } from './denial.ts'
 import { centralPrizes, pointsInReach } from './prizes.ts'
@@ -16,10 +17,10 @@ import { missionRun } from './mission.ts'
 import { pinholeTarget } from './pinhole.ts'
 import { canRecharge, coreCost } from './core.ts'
 import {
-  ambushBuffer, bypassCount, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost, stealFee,
+  ambushBuffer, bypassCount, canPayDamageToll, canRecover, centralBonus, centralRisk, clicksToClear, exposedAgenda, facingBangun, magistrateCost, stealFee,
   payToll, possibleStealThreat, responseRisk, runBonus, runClicks, runFunding, runShield, scoreExposure, successDraw, suitable, tagDamage, valuable, winningArchives,
 } from './targets.ts'
-import { bank, counters, has, isAgenda, plan, type Plan, remote, skip, spec, threat } from '../shared.ts'
+import { bank, counters, has, iceBlank, isAgenda, plan, type Plan, remote, skip, spec, threat } from '../shared.ts'
 
 const incomeAssets = new Set(['nico_campaign', 'regolith_mining_license', 'public_health_portal', 'bladderwort'])
 
@@ -37,13 +38,19 @@ function extraAccesses(x: Context, via: string) {
   return via === 'jailbreak' ? 1 : 0
 }
 
+// Pay from run funding first. Losses can only empty the regular pool
+// remaining at this step, never consume hosted or bad publicity credits.
+function poolDrain(loss: number, cash: number, funding: number, paid: number) {
+  return Math.min(loss, Math.max(0, cash - Math.max(0, paid - funding)))
+}
+
 // Loss on encounter precedes breaking. A spent advancement no longer
-// threatens the next run, and the loss cannot reach hosted credits.
+// threatens the next run.
 function encounterDrain(ice: Face) {
-  if (ice.suppressed) return 0
+  if (iceBlank(ice)) return 0
   const optional = cardHints[ice.id!]?.optional
   if (optional?.kind === 'drain' && counters(ice)) return optional.amount
-  return ice.id === 'paywall' ? 1 : 0
+  return icePreview[ice.id!]?.encounterLoss ?? 0
 }
 
 // A spare click after all three runs can install Jeitinho just in time
@@ -83,10 +90,8 @@ function sweep(x: Context, s: Server, via: string, trashFee = 0) {
       const ice = site.ice[i]
       if (!ice.rezzed) toll += 2
       else {
-        if (x.opponent?.list) {
-          const cash = budget + reserve - (event ? income : 0) - Math.max(0, toll - funding)
-          budget -= Math.min(Math.max(0, cash), encounterDrain(ice))
-        }
+        const held = reserve - (event ? income : 0)
+        budget -= poolDrain(encounterDrain(ice), budget + held, funding, toll)
         const quote = planBreak(x, ice, site, event, pool)
         if (dive && x.opponent?.list && !Number.isFinite(quote.cost)) {
           // A missing breaker need not stop the turn. Reserve the click
@@ -95,11 +100,14 @@ function sweep(x: Context, s: Server, via: string, trashFee = 0) {
           if (!pass || pass.damage || pass.tags || pass.clicks > spareClicks || (pass.install && installed)) return
           if (pass.install) installed = true
           toll += pass.cost
+          budget -= poolDrain(pass.drain ?? 0, budget + held, funding, toll)
           spareClicks -= pass.clicks
           spend(pool, pass.used)
           continue
         }
+        const early = poolDrain(breakReserve(x, ice, site, event, quote), budget + held, funding, toll)
         toll += quote.cost
+        budget -= Math.max(early, poolDrain(breakDrain(ice, site), budget + held, funding, toll))
         spend(pool, quote.used, quote.grip)
       }
     }
@@ -343,6 +351,14 @@ function targetValue(x: Context, s: Server, via: string) {
 
 type Target = NonNullable<ReturnType<typeof targetValue>>
 
+// Diviner ends the run if the random card lost to net damage has odd
+// cost. The event starting this run is no longer a possible hit.
+function canSurviveDiviner(v: View, via: string) {
+  const played = v.phase === 'action' && cards[via]?.type === 'event'
+    ? v.runner.hand.find(f => f.id === via) : undefined
+  return v.runner.hand.some(f => f !== played && (spec(f)?.cost ?? 0) % 2 === 0)
+}
+
 // Before making a run, walk known ice outside in with a budget of credits,
 // clicks and damage capacity. Unknown ice is a risk term, never looked up.
 function estimatePassage(x: Context, s: Server, via: string, target: Target) {
@@ -367,9 +383,15 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
   let usedBypass = false
   if (bypass === 2) clicks--
   for (let i = s.ice.length - 1 - bypass; i >= 0; i--) {
-    const ice = s.ice[i]
+    const layer = s.ice[i]
+    // A prior reveal identifies this physical copy. Price its public
+    // print when the Corp can rez it, without assuming live abilities.
+    const ice = layer.seenId && !layer.rezzed ? { ...layer, id: layer.seenId } : layer
     const bankhar = hard && x.m.bankhar === s.id && i === s.ice.length - 1 - bypass
-    if (!ice.rezzed) {
+    if (!ice.rezzed && ice.seenId) {
+      const extra = v.runSource ? 0 : cardHints[via]?.iceRezModifier?.amount ?? 0
+      if (iceFee(x, ice, s) + extra > c.credits) continue
+    } else if (!ice.rezzed) {
       const available = c.credits - (via === 'tread_lightly' ? 3 : 0)
       if (available > 0) {
         if (bankhar && grip - damage < 3) return
@@ -394,21 +416,22 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       if (via === 'tread_lightly' && c.credits > 0) reward += 0.65
       continue
     }
-    if (x.opponent?.list) {
-      const cash = Math.max(0, budget - Math.max(funding, cost))
-      const loss = Math.min(cash, encounterDrain(ice))
-      budget -= loss
-      drained += loss
-    }
-    const quote = planBreak(x, ice, s, via, pool)
-    let passage = quote.cost
+    const before = poolDrain(encounterDrain(ice), budget - funding, funding, cost)
+    budget -= before
+    drained += before
+    const encounter = tags && (ice.id === 'f2p' || cardHints[ice.id!]?.stopPerTagAtThreat !== undefined)
+      ? { ...x, v: { ...v, runner: { ...r, tags: (r.tags ?? 0) + tags } } } : x
+    const quote = planBreak(encounter, ice, s, via, pool)
+    let passage = quote.cost, drain = 0
+    const early = poolDrain(breakReserve(x, ice, s, via, quote), budget - funding, funding, cost)
+    if (early && passage + early > budget - cost) passage = Infinity
     if (bankhar && passage > budget - cost) {
-      const hits = iceEffects(ice, s).length
+      const hits = iceEffects(ice, s, encounter.v).length
       if (grip - damage < hits) return
       damage += hits
       risk += hits * 1.25
       passage = 0
-    } else if (ice.id === 'bran_1_0' && clicks >= 2 && passage > 5 && !easy) {
+    } else if (ice.id === 'bran_1_0' && !iceBlank(ice) && clicks >= 2 && passage > 5 && !easy) {
       clicks -= 2
       risk += 2.2
       passage = 0
@@ -422,7 +445,8 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       damage++
       passage = 0
       risk += 1
-    } else if (ice.id === 'diviner' && !Number.isFinite(passage) && grip - damage >= 3) {
+    } else if (ice.id === 'diviner' && !Number.isFinite(passage) && grip - damage >= 3 &&
+        (target.shield > damage || canSurviveDiviner(v, via))) {
       damage++
       passage = 0
       risk += 2
@@ -432,30 +456,42 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       risk += 1
     }
     if (!Number.isFinite(passage) || passage > budget - cost) {
-      const alternative = openIce(x, ice, s, clicks, budget - cost, pool)
+      const alternative = openIce(encounter, ice, s, clicks, budget - cost, pool)
       if (!alternative) {
         // Reserve one limited bypass for a layer the rig can't pass.
         if (usedBypass || !opensRoute(x, ice, s)) return
         usedBypass = true
+        if (decoderPassTag(ice)) tags++
         risk += 4
         continue
       }
       passage = alternative.cost
+      drain = alternative.drain ?? 0
       spend(pool, alternative.used)
       risk += alternative.risk
       clicks -= alternative.clicks
-      damage += alternative.damage
+      const toll = alternative.damageToll ?? 0
+      damage += alternative.damage - toll
+      if (toll) {
+        grip -= toll
+        const shield = Math.max(0, target.shield - damage)
+        const cash = budget - Math.max(funding, cost + passage)
+        if (!canPayDamageToll(x, s, via, grip - damage - shield, shield, i > 0, { clicks, credits: cash })) return
+      }
       tags += alternative.tags ?? 0
     } else if (passage === quote.cost) {
+      drain = breakDrain(ice, s)
       spend(pool, quote.used, quote.grip)
       grip -= quote.grip
     }
     // Damage prevention cannot pay a breaker’s grip cost.
     pool.grip = Math.max(0, grip - Math.max(target.shield, damage))
-    if (x.opponent?.list && cardHints[ice.id!]?.runTag === 'passWithoutDecoder' &&
-        !x.breakers.some(t => spec(t).subtypes.includes('decoder') && breakCost(x, t, ice, s, via) <= budget - cost))
-      tags++
+    if (!iceBlank(ice) && cardHints[ice.id!]?.runTag === 'encounter') tags++
+    if (decoderPassTag(ice) && !fundedDecoder(x, ice, s, via, budget - cost)) tags++
     cost += passage
+    const after = poolDrain(drain, budget - funding, funding, cost)
+    budget -= after
+    drained += after
   }
   for (const f of s.root) {
     const fee = cardHints[f.id!]?.approachToll
@@ -487,6 +523,7 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
 }
 
 export function run(x: Context, s: Server, via = ''): Plan {
+  if (repeatsStop(x, s, via)) return skip
   const target = targetValue(x, s, via)
   if (!target) return skip
   const route = estimatePassage(x, s, via, target)
@@ -494,7 +531,7 @@ export function run(x: Context, s: Server, via = ''): Plan {
   // A tag gained on the way in can pay for a stop *before* access,
   // every time we try. Clearing it after the run cannot help. The
   // Runner can still attack the source itself or use a safer route.
-  if (x.opponent?.list && route.tags && x.roots.some(f => f.rezzed && !f.suppressed &&
+  if (x.skirmish && route.tags && x.roots.some(f => f.rezzed && !f.suppressed &&
       !s.root.includes(f) && cardHints[f.id!]?.spendTagToStopOtherServer)) return skip
   const { v, hard, easy } = x
   const { runner: r, corp: c } = v

@@ -18,6 +18,15 @@ export const plan = (score: number, reason: string): Plan => ({ score, reason })
 export const skip = plan(-100, 'Keep your resources for the next window.')
 export const spec = (c?: Face) => cards[c?.id ?? '']
 
+// Compact comparisons of seat-visible positions in the saved bot memory.
+// FNV-1a is only a policy heuristic, never an identity or rules check.
+export function fingerprint(fields: unknown[]) {
+  const text = JSON.stringify(fields)
+  let hash = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193)
+  return hash >>> 0
+}
+
 // The seat view nests installed cards under their host. A stored card
 // occupies the same space in the view but has no active text or cost.
 export function visitRig(v: View, visit: (card: Face, ice?: Face) => void) {
@@ -33,6 +42,10 @@ export function visitRig(v: View, visit: (card: Face, ice?: Face) => void) {
       for (const f of ice.hosted ?? []) installed(f, ice)
 }
 
+// A hosted suppressor leaves printed subroutines in place, but removes
+// abilities on the ice, including both click breaks and restrictions.
+export const iceBlank = (ice: Face) => !!ice.suppressed || !!ice.hosted?.some(t => t.suppressesHost)
+export const fracterOnly = (ice: Face) => cardHints[ice.id!]?.fracterOnly && !iceBlank(ice)
 export const counters = (c?: Face, type = 'advancement') => c?.counters?.[type] ?? 0
 // Each response must be paid for or absorbed in full.
 export function responsesCovered(hit: { damage: number; preventCost: number }, grip: number, cash: number) {

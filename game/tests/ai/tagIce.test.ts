@@ -1,10 +1,45 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { serverDefense } from '../../ai/corp/defense.ts'
+import { price } from '../../ai/encounters.ts'
 import { observeDecision } from '../../ai/memory.ts'
 import { run } from '../../ai/runner/runs.ts'
 import { skip } from '../../ai/shared.ts'
-import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { add, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
+
+test('A tag before Starlit Knight closes the route at threat four, including a tag from outer ice', () => {
+  const g = fixture()
+  const knight = rez(g, 'starlit_knight', 'rd')
+  const view = () => observeDecision(g.project('runner'), 'hard', {}, { starlit_knight: 1, virtual_service_agent: 1 })
+  const route = () => {
+    const x = view()
+    return run(x, x.server('rd')!)
+  }
+  g.runner.tags = 1
+  g.runner.points = 3
+  assert.notEqual(route(), skip)
+  g.runner.points = 4
+  assert.equal(route(), skip)
+  g.runner.tags = 0
+  assert.notEqual(route(), skip)
+  rez(g, 'virtual_service_agent', 'rd')
+  assert.equal(route(), skip)
+  put(g, 'carmen')
+  assert.notEqual(route(), skip)
+
+  // The granted stop appears on the actual encounter menu. Price it once.
+  g.runner.extraPoints = g.runner.points = 4
+  let cost: number | undefined
+  play(g.makeRun('rd'), d => {
+    if (g.run?.phase === 'encounter-ice' && g.run.ice === knight && cost === undefined) {
+      assert.equal(g.runner.tags, 1)
+      const x = view()
+      cost = price(x, x.face(knight.uid)!, x.server('rd'))
+    }
+    return next(d)
+  })
+  assert.equal(cost, 3)
+})
 
 test('Only a decoder prevents the pass tag even when another program can break for free', () => {
   const g = fixture()
@@ -60,6 +95,21 @@ test('A visible tag spender can stop every pass-tag run except an attack on its 
   assert.notEqual(quote(source.server!), skip)
   put(g, 'buzzsaw')
   assert.notEqual(quote('hq'), skip)
+})
+
+test('Even breaking every subroutine leaves an encounter tag for a repeatable stop', () => {
+  const g = fixture()
+  rez(g, 'funhouse', 'rd')
+  put(g, 'buzzsaw')
+  const source = rez(g, 'b_1001', 'new')
+  for (const tier of ['easy', 'medium', 'hard'] as const) {
+    const x = observeDecision(g.project('runner'), tier, {})
+    assert.equal(run(x, x.server('rd')!), skip)
+    assert.equal(run(x, x.server('rd')!, 'finality'), skip)
+  }
+  g.move(source, 'discard')
+  const x = observeDecision(g.project('runner'), 'hard', {})
+  assert.notEqual(run(x, x.server('rd')!), skip)
 })
 
 test('A rez tag pays for a stop only on the first approach, even with a fracter installed', () => {

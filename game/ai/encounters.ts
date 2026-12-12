@@ -1,11 +1,12 @@
 import { cards } from '../catalog.ts'
+import { printedCap } from '../engine/encounterData.ts'
 import { allocate, breakPool, type BreakPool, type Layer, type Quote, type Spend } from './breakDiscounts.ts'
 import { breakerRates, cardHints, icePreview } from '../registry.ts'
 import type { Face, Server, SubEffect, View } from '../types.ts'
 import type { Context } from './context.ts'
 import { programFits, programPrice } from './runner/programs.ts'
 import { coreCost, sufferedCore } from './runner/core.ts'
-import { counters, has, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
+import { counters, fracterOnly, has, iceBlank, remote, spec, strength, subtypes, threat, visitRig } from './shared.ts'
 
 // Both hints and bots estimate prices from public rates and use the
 // rules engine's exact quotes in an encounter.
@@ -39,7 +40,7 @@ export function iceFee(x: Context, f: Face, s?: Server) {
 }
 
 export function supports(id: string, ice: Face) {
-  if (cardHints[ice.id!]?.fracterOnly && classes[id] !== 'barrier') return false
+  if (fracterOnly(ice) && classes[id] !== 'barrier') return false
   const sub = iceTypes(ice)
   return (
     classes[id] === 'ai' ||
@@ -54,6 +55,8 @@ export function activeBreakers(v: View) {
   })
   return tools
 }
+
+export const iceClicks = (ice: Face) => iceBlank(ice) ? undefined : icePreview[ice.id!]?.clicks
 
 export const remaining = (ice: Face) => ice.subs?.filter((t) => !t.broken && !t.fired)
 
@@ -80,16 +83,39 @@ function installBonus(x: Context, id: string) {
 
 // Use live subroutines whenever possible. They include effects added by
 // other cards and can differ even for two copies of the same ice.
-export function iceEffects(ice: Face, s?: Server) {
+function rowEffect(ice: Face, i: number) {
+  const sub = ice.subs![i], fx = sub.subEffect
+  // Older views marked both Corp gains and Runner losses as credit
+  // effects. Recover the amount only for a matching printed layout.
+  if (fx?.credit && fx.creditLoss === undefined && !fx.replacement && !sub.granted) {
+    const printed = icePreview[ice.id!]?.subs
+    if (printed?.length === ice.subs!.length && printed[i].creditLoss)
+      return { ...fx, creditLoss: printed[i].creditLoss }
+  }
+  return fx
+}
+
+function currentEffects(ice: Face, s?: Server) {
   if (ice.rezzed && ice.subs) {
     const effects: (SubEffect | undefined)[] = []
-    for (const sub of ice.subs)
-      if (!sub.broken && !sub.fired) effects.push(sub.subEffect)
+    ice.subs.forEach((sub, i) => {
+      if (!sub.broken && !sub.fired) effects.push(rowEffect(ice, i))
+    })
     return effects
   }
   const preview = icePreview[ice.id ?? '']?.subs ?? []
   if (ice.id === 'winchester' && s?.id !== 'hq') return preview.slice(0, 2)
   return preview
+}
+
+// Before an encounter, include the stops its trigger would add.
+// During the encounter, the live rows already include those grants.
+export function iceEffects(ice: Face, s?: Server, v?: View) {
+  const rows = currentEffects(ice, s)
+  const threshold = cardHints[ice.id!]?.stopPerTagAtThreat
+  if (!v?.runner.tags || threshold === undefined || iceBlank(ice) || threat(v) < threshold ||
+      (v.run?.ice === ice.uid && v.run.phase !== 'approach-ice')) return rows
+  return [...rows, ...Array<SubEffect>(v.runner.tags).fill({ end: 'run' })]
 }
 
 export function canEndRun(id: string) {
@@ -103,13 +129,56 @@ export function livePotSubs(v: View, ice: Face) {
   return ice.subs ? ice.subs.filter((sub, i) => (i < count || i >= 3) && !sub.broken && !sub.fired).length : count
 }
 
-function breaksNeeded(ice: Face, s?: Server) {
-  const list = iceEffects(ice, s)
-  return ice.id === 'envelopment' ? list.filter(fx => !fx?.selfTrash).length : list.length
+// A batch or a second breaker can't exceed the printed limit. Reserve
+// those breaks for the same dangerous rows the live picker prioritizes.
+// Granted subroutines can be broken separately, even after the last one.
+function forcedEffects(ice: Face, s?: Server) {
+  const preview = icePreview[ice.id!]
+  if (!preview?.printedCap || iceBlank(ice)) return
+  let left = printedCap(preview.printedCap, s?.id, counters(ice))
+  if (left === Infinity) return
+  const rows: (SubEffect | undefined)[] = []
+  if (ice.rezzed && ice.subs) {
+    ice.subs.forEach((sub, i) => {
+      if (sub.granted) return
+      if (sub.broken) left--
+      else if (!sub.fired) rows.push(rowEffect(ice, i))
+    })
+  } else rows.push(...preview.subs)
+  return rows.sort((a, b) => subDanger(b) - subDanger(a)).slice(Math.max(0, left))
+}
+
+export function breaksNeeded(ice: Face, s?: Server, v?: View) {
+  const list = iceEffects(ice, s, v)
+  if (ice.id === 'envelopment') return list.filter(fx => !fx?.selfTrash).length
+  return list.length - (forcedEffects(ice, s)?.length ?? 0)
+}
+
+const creditLoss = (effects: (SubEffect | undefined)[]) =>
+  effects.reduce((n, fx) => n + (fx?.creditLoss ?? 0), 0)
+
+// Loss from the credit pool is separate from the activation price.
+// It can leave the Runner broke without preventing this break.
+export function breakDrain(ice: Face, s: Server) {
+  if (ice.id === 'gold_farmer' && !iceBlank(ice))
+    return remaining(ice)?.filter(sub => !sub.granted).length ?? icePreview[ice.id].subs.length
+  const forced = forcedEffects(ice, s)
+  return forced ? creditLoss(forced) : 0
+}
+
+// Gold Farmer resolves each break before the next paid activation.
+// With an ordinary single-row breaker, its first loss is mandatory
+// unless the entire price can come from protected run credits.
+export function breakReserve(x: Context, ice: Face, s: Server, via: string, quote: Quote) {
+  if (ice.id !== 'gold_farmer' || breakDrain(ice, s) < 2 || !quote.cost || Object.keys(quote.used).length)
+    return 0
+  const batch = x.breakers.some(b => activationCost(x, b, ice, 2, s, via) === quote.cost &&
+    activationCost(x, b, ice, 1, s, via) === quote.cost)
+  return batch ? 0 : 1
 }
 
 export function breakCost(x: Context, b: Face, ice: Face, s?: Server, via = '') {
-  return activationCost(x, b, ice, breaksNeeded(ice, s), s, via)
+  return activationCost(x, b, ice, breaksNeeded(ice, s, x.v), s, via)
 }
 
 function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, via = '', reduction = 0) {
@@ -221,10 +290,16 @@ function activationCost(x: Context, b: Face, ice: Face, n: number, s?: Server, v
   }
   return pump + Math.ceil(n / batch) * cost
 }
+function iceBreakFee(v: View, ice: Face) {
+  const fee = icePreview[ice.id!]?.credits
+  if (fee === undefined || iceBlank(ice) || (ice.id === 'f2p' && v.runner.tags)) return Infinity
+  return fee
+}
+
 function paidCost(x: Context, ice: Face, n: number, s?: Server, via = '', reduction = 0, allocating = false) {
   if (!ice.id) return Infinity
   if (!n) return 0
-  let cheapest = ice.id === 'n_pot' ? 3 * n : Infinity
+  let cheapest = iceBreakFee(x.v, ice) * n
   for (const b of x.breakers) {
     // The allocator already accounts for the breaker's counters and grip.
     if (allocating && cardHints[b.id!]?.discount?.gripPump) continue
@@ -234,14 +309,14 @@ function paidCost(x: Context, ice: Face, n: number, s?: Server, via = '', reduct
 }
 
 const needed = (x: Context, ice: Face, s?: Server) =>
-  ice.id === 'n_pot' ? livePotSubs(x.v, ice) : breaksNeeded(ice, s)
+  ice.id === 'n_pot' ? livePotSubs(x.v, ice) : breaksNeeded(ice, s, x.v)
 
 // Standalone quotes don't assume strength changes. A complete route
 // uses planBreak so it cannot reuse these resources on the next layer.
 export function price(x: Context, ice: Face, s?: Server, via = '') {
   if (!ice.id) return Infinity
   const n = needed(x, ice, s)
-  if (!cardHints[ice.id!]?.fracterOnly) {
+  if (!fracterOnly(ice)) {
     let free = 0
     for (const { rule, uses, target } of breakPool(x).tools) {
       if (rule.kind === 'break' && !rule.gripPump && !rule.afterBreak && (!target || target === ice.uid))
@@ -269,7 +344,7 @@ export function planBreak(
     })
   }
   add(ice)
-  for (let i = s.ice.indexOf(ice) - 1; i >= 0; i--) {
+  for (let i = s.ice.findIndex(t => t.uid === ice.uid) - 1; i >= 0; i--) {
     const layer = s.ice[i]
     if (!layer.rezzed) {
       // Even with an open deck list, the Runner cannot identify a
@@ -287,6 +362,7 @@ export function planBreak(
 export function subDanger(fx?: SubEffect): number {
   if (fx?.end || fx?.noSteal) return 14
   if (fx?.core || fx?.trash) return 12
+  if (fx?.returnToGrip) return 11
   if (fx?.damage || fx?.damagePerTag || fx?.tag) return 9
   if (fx?.selfTrash) return -2
   if (fx?.credit) return 4
@@ -315,7 +391,7 @@ export function encounterInstallCost(x: Context, id: string, ice: Face, s?: Serv
   }
   if (id === 'chromatophores')
     return setup + price(x, { ...ice, iceTypes: coreIce }, s)
-  if (id === 'botulus' && !cardHints[ice.id!]?.fracterOnly && breaksNeeded(ice, s) === 1) return setup
+  if (id === 'botulus' && !fracterOnly(ice) && breaksNeeded(ice, s) === 1) return setup
   return setup + breakCost(x, { id, uid: '' }, ice, s)
 }
 
@@ -359,8 +435,9 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
   const { v } = x
   if (cardHints[ice.id!]?.untrashable) return
   const chisel = ice.hosted?.some(f => f.id === 'chisel')
-  const crew = v.rig.some(t => !t.suppressed && t.id === 'arruaceiras_crew') && budget >= 2
-  if (chisel || crew) {
+  const crew = budget < 2 ? [] : v.rig.filter(t => t.id === 'arruaceiras_crew' &&
+    !t.suppressed && !t.facedown && !pool.usedCrew?.includes(t.uid))
+  if (chisel || crew.length) {
     // Chisel resolves as the encounter starts. Paid abilities are too late.
     let left = iceStrength(v, ice, s)
     const used: Spend = {}
@@ -370,21 +447,27 @@ export function removeIce(x: Context, ice: Face, s: Server, budget: number, pool
       left -= t.rule.amount
     }
     if (chisel && left <= 0) return { cost: 0, clicks: 0, risk: 0.25, damage: 0, used }
-    if (crew) {
+    if (crew.length) {
+      const fresh = crew.find(t => !t.turnLimits?.[0]?.used || v.active === 'corp' && !v.run)
+      const reduction = fresh ? 2 : 0
       for (const t of pool.tools) {
-        if (left <= 2 || t.rule.kind !== 'weaken' || t.rule.onEncounter) continue
-        const n = Math.min(t.uses, Math.ceil((left - 2) / t.rule.amount))
+        if (left <= reduction || t.rule.kind !== 'weaken' || t.rule.onEncounter) continue
+        const n = Math.min(t.uses, Math.ceil((left - reduction) / t.rule.amount))
         used[t.uid] = n
         left -= n * t.rule.amount
       }
-      if (left <= 2) return { cost: 2, clicks: 0, risk: 0.3, damage: 0, used }
+      if (left <= reduction) {
+        const source = left > 0 ? fresh! : crew.find(t => t.turnLimits?.[0]?.used) ?? crew[0]
+        ;(pool.usedCrew ??= []).push(source.uid)
+        return { cost: 2, clicks: 0, risk: 0.3, damage: 0, tags: Number(left > 0), used }
+      }
     }
   }
 }
 
 type Passage = {
   cost: number; clicks: number; risk: number; damage: number; used?: Spend
-  tags?: number; install?: boolean
+  tags?: number; install?: boolean; drain?: number; damageToll?: number
 }
 
 export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget: number, pool: BreakPool = breakPool(x)): Passage | undefined {
@@ -410,29 +493,47 @@ export function openIce(x: Context, ice: Face, s: Server, clicks: number, budget
     }
   }
   if (Number.isFinite(install) && install <= budget)
-    return { cost: install, clicks: 0, risk: 1, damage: 0, install: true }
+    return { cost: install, clicks: 0, risk: 1, damage: 0, install: true, drain: breakDrain(ice, s) }
   if (!ice.id) return
   // A marked tool can stop the most dangerous subs even if the Runner
   // cannot afford the rest. Include any remaining tax or live stop.
-  const partial = x.hard && !cardHints[ice.id]?.fracterOnly &&
+  const partial = x.hard && !fracterOnly(ice) &&
     pool.tools.find(t => t.uses && t.rule.target === 'marked' && t.target === ice.uid)
-  const effects = partial
-    ? [...iceEffects(ice, s)].sort((a, b) => subDanger(b) - subDanger(a)).slice(partial.rule.amount)
-    : iceEffects(ice, s)
-  const loss = partial && ice.id === 'tocsin' && effects.some(fx => fx?.credit) ? Math.min(2, budget) : 0
-  const clickCost = icePreview[ice.id]?.clicks
+  let effects = partial
+    ? [...iceEffects(ice, s, v)].sort((a, b) => subDanger(b) - subDanger(a)).slice(partial.rule.amount)
+    : iceEffects(ice, s, v)
+  const clickCost = iceClicks(ice)
   if (clickCost) {
     const dangerous = effects.filter(fx => subDanger(fx) >= 9).length
     const n = clickCost * Math.ceil(dangerous / clickCost)
     if (clicks >= n) return { cost: 0, clicks: n, risk: n * 1.2, damage: 0 }
   }
   if (effects.some(fx => subDanger(fx) >= 12 && !(fx?.end === 'unless' && fx.damage))) return
+  let cost = 0
+  const returns = effects.filter(fx => fx?.returnToGrip).length
+  if (returns) {
+    // The Corp chooses what leaves play. On a partial break, protect
+    // the rig first, just as the live picker does.
+    const fee = iceBreakFee(v, ice) * returns
+    if (Number.isFinite(fee) && budget >= fee) {
+      cost = fee
+      effects = effects.filter(fx => !fx?.returnToGrip)
+    } else if (v.rig.length) {
+      // Don't promise an installed answer to a later stop if the Corp
+      // can simply return it. The innermost ice can still be passed.
+      for (let i = s.ice.findIndex(t => t.uid === ice.uid) - 1; i >= 0; i--) {
+        const inner = s.ice[i]
+        if (inner.rezzed && iceEffects(inner, s, v).some(fx => fx?.end || fx?.noSteal)) return
+      }
+    }
+  }
   const damage = effects.reduce((n, fx) => n + (fx?.damagePerTag ? v.runner.tags ?? 0 : fx?.damage ?? 0), 0)
   const tags = effects.filter(fx => fx?.tag).length
   return {
-    cost: loss,
+    cost, drain: creditLoss(effects),
     clicks: 0,
     risk: 0.5 * effects.length + 1.1 * damage + (tags && !x.runnerStyle().tags ? 1.8 : 0),
     damage, tags,
+    damageToll: effects.reduce((n, fx) => n + (fx?.end === 'unless' ? fx.damage ?? 0 : 0), 0),
   }
 }

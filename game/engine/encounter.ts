@@ -10,6 +10,7 @@ import { def, encounterAbility, sub } from './pieces.ts'
 import { passIce } from './run.ts'
 import { bag, offRun } from './state.ts'
 import { describeSub, EncounterRow, iceSubs, refreshSubs, replacementSub, settleSub } from './encounterSubs.ts'
+import { printedCap } from './encounterData.ts'
 import { isVisible } from './projection.ts'
 import type { LiveCascadeRow, Resolution } from './cascades.ts'
 
@@ -23,8 +24,9 @@ export function subs(g: Game, ice: Piece) {
 }
 export function printedLeft(g: Game, ice: Piece, source: Piece) {
   const key = 'printedLimit:' + ice.uid
+  const rule = def(ice).maxPrintedBreak
   const limit = Math.min(
-    def(ice).maxPrintedBreak?.(g, ice, source) ?? Infinity,
+    typeof rule === 'function' ? rule(g, ice, source) : printedCap(rule, ice.server, ice.counters.advancement),
     g.run?.flags[key] ?? Infinity,
     g.run?.boosts[key] ?? Infinity,
   )

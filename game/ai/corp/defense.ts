@@ -1,12 +1,12 @@
 import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
-import { cardHints, icePreview } from '../../registry.ts'
+import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { programPrice } from '../runner/programs.ts'
-import { classes, encounterInstallCost, heapSwapCost, hostedBypassCost, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
-import { counters, isAgenda, remote, spec, threat } from '../shared.ts'
+import { classes, encounterInstallCost, heapSwapCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
+import { counters, iceBlank, isAgenda, remote, spec, threat } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
 export function rezPrice(a: Action, f?: Face) {
@@ -16,7 +16,7 @@ export function rezPrice(a: Action, f?: Face) {
 export const trap = (p: Face) => !!spec(p)?.subtypes.includes('ambush')
 
 function tagOnPass(x: Context, ice: Face) {
-  return x.opponent?.list && x.m.corpStyle?.punish && cardHints[ice.id!]?.runTag === 'passWithoutDecoder'
+  return x.opponent?.list && x.m.corpStyle?.punish && !iceBlank(ice) && cardHints[ice.id!]?.runTag === 'passWithoutDecoder'
 }
 
 // A basic clear costs two credits and a click. A non-decoder break
@@ -39,6 +39,8 @@ export function iceThreat(x: Context, f: Face, s: Server, cost = passage(x, f, s
   const r = x.v.runner
   const threat = Math.min(9, cost)
   if (tagOnPass(x, f)) return threat
+  if (iceBlank(f) && (f.id === 'n_pot' || spec(f).subtypes.includes('bioroid')) &&
+      iceEffects(f, s).some(fx => fx?.end)) return threat
   switch (f.id) {
     case 'tithe':
       return 0.6
@@ -62,7 +64,7 @@ export function iceThreat(x: Context, f: Face, s: Server, cost = passage(x, f, s
     case 'sandstone':
       return Math.max(1, threat - 0.75)
     case 'afshar':
-      return s.id === 'hq' ? Math.max(3, threat) : threat
+      return s.id === 'hq' && !iceBlank(f) ? Math.max(3, threat) : threat
     case 'envelopment':
       return f.rezzed && !counters(f, 'power') ? 0 : threat
     default: {
@@ -129,7 +131,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     paid += fee
     // Keep damage as a deterrent when placing ice. For an agenda
     // contest, also price a route that lets every plain damage sub fire.
-    if (contest && value && !icePreview[ice.id!]?.clicks) {
+    if (contest && value && !iceClicks(ice)) {
       const effects = iceEffects(ice, s)
       if (ice.id === 'doomscroll' && effects.length === 3 && effects[0]?.tag &&
           effects[1]?.damage === 1 && effects[2]?.damage === 2) {
@@ -142,14 +144,14 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
         damageTax += value
       }
     }
-    const tag = cardHints[ice.id!]?.runTag
-    if ((!ice.rezzed && tag === 'rez') ||
+    const tag = !iceBlank(ice) && cardHints[ice.id!]?.runTag
+    if (tag === 'encounter' || (!ice.rezzed && tag === 'rez') ||
         (tag === 'passWithoutDecoder' && !x.breakers.some(f => spec(f).subtypes.includes('decoder'))) ||
         (!Number.isFinite(cost) && iceEffects(ice, s).some(fx => fx?.tag))) tagged = true
     tax += value
     // Keep the usual deterrence score, but let a full-turn forecast
     // budget clicks for the subs that would prevent a winning steal.
-    const batch = icePreview[ice.id!]?.clicks
+    const batch = iceClicks(ice)
     if (batch && value && x.opponent?.list) {
       const stops = iceEffects(ice, s).filter(e => e?.end || e?.noSteal).length
       clickBreak ??= { clicks: 0, tax: 0, required: false }
@@ -161,7 +163,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     // deter a run without taking credits out of the Runner's next turn.
     if (Number.isFinite(cost) && !spec(ice).subtypes.includes('bioroid') &&
         iceEffects(ice, s).some(fx => fx?.end === 'run')) toll += Math.min(cost, value)
-    if (ice.id !== 'n_pot' && value >= 7 && !Number.isFinite(cost)) stop = true
+    if (value >= 7 && !Number.isFinite(cost)) stop = true
   }
   const gate = s.root.find(f => !f.suppressed && cardHints[f.id!]?.approachToll)
   const fee = gate && !gate.rezzed ? spec(gate).cost ?? 0 : 0
@@ -335,8 +337,8 @@ function installAnswer(x: Context, s: Server, ice: Face, bank: number) {
 // The first approach can concede an access lock. To steal on a
 // subsequent attempt the Runner has to break those subroutines too.
 export function bioroidClicks(x: Context, s: Server, f: Face, bank = x.v.runner.credits + 3) {
-  const batch = icePreview[f.id!]?.clicks
-  if (!batch || f.suppressed) return
+  const batch = iceClicks(f)
+  if (!batch) return
   const effects = f.rezzed && f.subs ? f.subs.map(t => t.subEffect) : iceEffects(f, s)
   const stops = effects.filter(e => e?.end === 'run' || e?.noSteal)
   if (!stops.length || canBypass(x, f, s) || hostedBypassCost(f, s) <= bank ||
@@ -356,7 +358,7 @@ export function bioroidClicks(x: Context, s: Server, f: Face, bank = x.v.runner.
 // bioroid that gives up the fewest required clicks on the retry.
 export function blocksByClicks(x: Context, s: Server, agenda: Face, budget: number) {
   const { corp, runner, rig } = x.v
-  if (!x.opponent?.list || !s.ice.some(f => icePreview[f.id!]?.clicks)) return false
+  if (!x.opponent?.list || !s.ice.some(f => iceClicks(f))) return false
   const sacrifice = !corp.identity.suppressed && cardHints[corp.identity.id!]?.trashToStop
   const steal = cardHints[agenda.id!]?.stealCost?.clicks ?? 0
   let available = 4, once = 1 + steal, twice = 2 + steal

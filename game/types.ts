@@ -37,8 +37,10 @@ export type SubEffect = Readonly<{
   core?: true
   tag?: true
   trash?: true
+  returnToGrip?: true
   selfTrash?: true
   credit?: true
+  creditLoss?: number
 }>
 export type AbilityStatus = { label: string; used: boolean }
 export type Face = {
@@ -72,7 +74,7 @@ export type Face = {
   strengthSources?: ModifierPart[]
   iceTypes?: string[]
   advancement?: number
-  subs?: { label: string; labelMessage?: Message; broken: boolean; fired: boolean; subEffect?: SubEffect }[]
+  subs?: { label: string; labelMessage?: Message; broken: boolean; fired: boolean; granted?: true; subEffect?: SubEffect }[]
   selected?: boolean
   face?: number
   title?: string

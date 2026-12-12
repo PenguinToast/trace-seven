@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Skirmish run planning and repeated decisions · December 12, 2026
+
+- Replayed four failed trips through the same HQ defenses and a fifth after another ice was installed. Hard chose to build its rig in each position. It kept the earlier two-access run and preferred to install and draw when given enough credits for a single blind access.
+- Both 900-game [retry audits](AI.md#avoiding-repeated-failures) finished, using prefixes `retries-1212` and `retry-check`. The longest game took 630 decisions. Eleven games triggered review. Repeated stops spent tags or Corp resources, or involved a random discard. In the first sample, deal 98 went from 20 stops by one piece of ice to two stops in the entire game and a Runner win on turn 11.
+- All 2,927 tests, 54 bundled puzzles and 72 local save checks passed. Checked release history, the build and all 12 language packs.
+- Opened the release notice in an isolated fixture with the game’s controls, styles and fonts on all 68 emulated Chromium and WebKit profiles. Checked wrapping and reachability in English and all 12 translations, rotated ordinary windows, closed and reopened by keyboard, and checked Escape and focus return. Display and safe-area overrides stayed fixed. No physical devices or live accounts were used.
+
 ## Hosted cards in puzzle intel and opponent replies · December 12, 2026
 
 - Both solver seats passed all 68 emulated Chromium and WebKit profiles above. Checked clues on duplicate and nested hosts, selective name disclosure, counter balances, slot ranges and matching any host. Recorded conditional replies, exported and imported the puzzle JSON and replayed both winning branches. Repeated the walkthroughs on six profiles after sharing the board position and counter code.

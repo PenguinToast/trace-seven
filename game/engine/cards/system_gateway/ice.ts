@@ -40,6 +40,7 @@ export const iceCards: Record<string, Definition> = {
     ],
   },
   funhouse: {
+    ai: { runTag: 'encounter' },
     encounter: function* (g, p) {
       if (g.mod('preventTagCost')) return g.endRun()
       return yield* enterFunhouseChoice({ g, p })

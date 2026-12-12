@@ -103,7 +103,7 @@ export const gain = (n: number): Effect =>
   })
 
 export const loss = (n: number): Effect =>
-  risk({ credit: true }, function* (g) {
+  risk({ credit: true, creditLoss: n }, function* (g) {
     g.gain('runner', -Math.min(g.runner.credits, n))
   })
 
@@ -122,7 +122,7 @@ export function gainThen(amount: number, effect: Effect): Effect {
   }))
 }
 
-export const loseClickAndCredit = risk({ credit: true }, function* (g, p) {
+export const loseClickAndCredit = risk({ credit: true, creditLoss: 1 }, function* (g, p) {
   if (g.runner.clicks > 0) g.changeClicks('runner', -1, p)
   g.gain('runner', -Math.min(g.runner.credits, 1))
 })
@@ -235,9 +235,9 @@ export function spendOr(card: string, penalty: Penalty, clickCost = 1): Effect {
 
 const specialist = (q: Piece) => ['fracter', 'killer', 'decoder'].some((t) => is(q, t))
 
-export const bounce: Effect = function* (g, p) {
+export const bounce = risk({ returnToGrip: true }, function* (g, p) {
   return yield* sharedBounceResolveTarget({ g, p })
-}
+})
 
 export const oncePass = (fx: Effect): Effect =>
   function* (g, p, t) {

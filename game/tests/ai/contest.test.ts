@@ -240,3 +240,26 @@ test('A costly central needs real extra accesses when there is time for a better
   g.check()
   assert.ok(bonus() > 0)
 })
+
+test('With time to rebuild, save the last four credits over a low-odds single HQ access', () => {
+  const g = fixture()
+  g.runner.extraPoints = g.goal - 1
+  g.corp.extraPoints = g.goal - 4
+  rez(g, 'afshar')
+  rez(g, 'afshar')
+  put(g, 'buzzsaw')
+  for (let i = 0; i < 3; i++) add(g, 'hedge_fund')
+  g.runner.credits = 4
+  g.runner.clicks = 2
+  g.check()
+  const pick = () => {
+    g['current'] = { side: 'runner', phase: 'action', options: g['basics']('runner') }
+    const v = g.project('runner')
+    v.actions = v.actions.filter(a => a.kind === 'credit' || a.kind === 'run' && a.server === 'hq')
+    return decide(v, 'hard', {}, { afshar: 2, the_basalt_spire: 1, hedge_fund: 10 }).action.kind
+  }
+  assert.equal(pick(), 'credit')
+  g.corp.extraPoints++
+  g.check()
+  assert.equal(pick(), 'run')
+})
