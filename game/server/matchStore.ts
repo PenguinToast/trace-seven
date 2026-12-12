@@ -72,7 +72,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   async function puzzleAttempt(owner: string, puzzle: string) {
     if (writing) await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':puzzle:' || $1), hashtext($2))", [owner, puzzle])
     const { rows } = await db.query<{ data: string }>(
-      "SELECT data FROM matches WHERE (c=$1 OR r=$1) AND data::json->>'puzzle'=$2",
+      'SELECT data FROM matches WHERE (c=$1 OR r=$1) AND puzzle_id=$2',
       [owner, puzzle],
     )
     for (const row of rows) {
@@ -421,7 +421,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     check(Number.isSafeInteger(to) && to >= 0 && to < m.head, 'Choose an earlier decision on this timeline')
     check(canRewindTo(m, to, by), 'You can only rewind your own moves since the last reveal or Corp decision.')
   }
-  async function rewind(m: Match, to: number, by: Side, count = 1) {
+  async function rewind(m: Match, to: number, by: Side, count = 1, restart = false) {
     checkTarget(m, to, by)
     // Refuse an incompatible or playback-only target before changing even
     // the in-memory pointer, pending vote, or result on the current match.
@@ -429,6 +429,16 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     release(m.id)
     const game = await restore(target)
     Object.assign(m, target)
+    if (m.puzzle) {
+      if (restart && to === 0) {
+        m.puzzleRestarts = (m.puzzleRestarts ?? 0) + 1
+        // Rotate tied replies before restoring the opening checkpoint.
+        if (m.puzzlePlan) {
+          const previous = m.memory.puzzle?.line ?? m.puzzlePlan.tieBreak
+          m.puzzlePlan.tieBreak = (previous + 1) % m.puzzlePlan.scripts.length
+        }
+      } else m.puzzleRewinds = (m.puzzleRewinds ?? 0) + 1
+    }
     // An approval or an opponent's takeback cannot restore the right to
     // undo an earlier decision after seeing their response.
     if (m.rewind || !canRewindFree(m, by, to) || m.freeRewind?.to === to) delete m.freeRewind
@@ -677,14 +687,14 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     }
   }
 
-  async function requestRewind(m: Match, s: Side, to: number) {
+  async function requestRewind(m: Match, s: Side, to: number, restart = false) {
     check(!m.rewind, 'Resolve the pending rewind first')
     checkTarget(m, to, s)
     const path = await timeline(m)
     const target = path.find((d) => d.parent === to)
     check(target, 'Choose an earlier decision on this timeline')
     const back = path.length - path.indexOf(target)
-    if (canRewindFree(m, s, to)) return rewind(m, to, s, back)
+    if (canRewindFree(m, s, to)) return rewind(m, to, s, back, restart)
     if (m.room) {
       const records = await readRecordings(db, m.id, [to, target.rev], { rewindTo: to })
       const frame = records.get(to)!.frame
@@ -697,7 +707,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       }
       m.revision++
       await save(m)
-    } else await rewind(m, to, s, back)
+    } else await rewind(m, to, s, back, restart)
   }
   async function answerRewind(m: Match, s: Side, proposal: string, agree: boolean) {
     check(m.rewind && m.rewind.proposal === proposal, 'That request is no longer pending')

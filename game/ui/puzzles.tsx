@@ -17,6 +17,8 @@ import { rpc } from './client.ts'
 import { Glyph, Icon } from './icons.tsx'
 import { clampPage, Pagination } from './Pagination.tsx'
 import { sideName } from './playerName.ts'
+import type { SessionControl } from './profile.ts'
+import { PuzzleActivityButton, usePuzzleSummaries } from './PuzzleActivity.tsx'
 import {
   allPuzzles, dailyThree, dayMs, goals, levels, matchingPuzzles, puzzleDuration, puzzleFailure, puzzlePageSize,
   puzzleProgress, puzzleTitle, statuses, utcDay,
@@ -65,7 +67,8 @@ export function PuzzleLead({title, children}: {title:string; children?:ReactNode
   </div>
 }
 
-export function PuzzleLibrary({ puzzles, games, play, offline, visit, bar, more, community }: {
+export function PuzzleLibrary({ account, puzzles, games, play, offline, visit, bar, more, community }: {
+  account: SessionControl
   bar?: ReactNode
   more?: ReactNode
   community?: boolean
@@ -87,6 +90,8 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit, bar, more,
   const entries = matchingPuzzles(puzzles, filters, progress, language)
   const page = clampPage(requested, entries.length, puzzlePageSize)
   const start = page * puzzlePageSize
+  const visible = entries.slice(start, start + puzzlePageSize)
+  const summary = usePuzzleSummaries(offline ? [] : visible.map(p => p.id))
   const filtered = !!(filters.side || filters.level || filters.goal || filters.status || filters.query)
   const total = puzzles.filter(p => progress.done.has(p.id)).length
   const count = daily.filter(p => progress.today.has(p.id)).length
@@ -214,30 +219,34 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit, bar, more,
       {!entries.length && <p className="puzzleEmpty">{t(puzzles.length ? 'No puzzles match. Try a different card or clear the filters.' : 'No public puzzles yet.')}</p>}
       {controls}
       <div className="puzzleGrid" key={[filters.side, filters.level, filters.goal, filters.status].join('/')}>
-        {entries.slice(start, start + puzzlePageSize).map((p, offset) => {
+        {visible.map((p, offset) => {
           // A visit stores the position in the entire filtered library.
           const i = start + offset
           const status = progress.status(p)
-          return <button className={'puzzleEntry ' + p.side} key={p.id} onClick={() => open(p, i)} disabled={offline}
-            ref={index === i ? opener : undefined}>
-            <span className="puzzleArt"><img alt="" loading="lazy" src={cardArt(cards[p.art].art)} /></span>
-            <span className="puzzleCopy">
-              <span className="puzzleMeta">
-                <span><Glyph name={p.side} /> {t(sideName(p.side))}</span>
-                <Level p={p} />
+          const title = puzzleTitle(p, t)
+          return <article className={'puzzleCard ' + p.side} key={p.id}>
+            <button className={'puzzleEntry ' + p.side} onClick={() => open(p, i)} disabled={offline}
+              ref={index === i ? opener : undefined}>
+              <span className="puzzleArt"><img alt="" loading="lazy" src={cardArt(cards[p.art].art)} /></span>
+              <span className="puzzleCopy">
+                <span className="puzzleMeta">
+                  <span><Glyph name={p.side} /> {t(sideName(p.side))}</span>
+                  <Level p={p} />
+                </span>
+                <strong dir="auto">{title}</strong>
+                {'author' in p && typeof p.author === 'string' && <span className="puzzleByline"><Glyph name="account" /> <bdi>{p.author}</bdi></span>}
+                <span>{language.translate(puzzleGoalMessage(p))}</span>
+                <span className="puzzleCost">
+                  {(p.turns ?? 1) > 1 ? <TurnBadge p={p} /> :
+                    <span><Glyph name="click" /> {language.quantity(p.clicks, 'click')}</span>}
+                  {status !== 'new' && <b>{status === 'solved' ? <Glyph name="check" /> : null}
+                    {t(status === 'live' ? 'Resume' : statuses[status])}</b>}
+                  <Glyph name="arrow" />
+                </span>
               </span>
-              <strong dir="auto">{puzzleTitle(p, t)}</strong>
-              {'author' in p && typeof p.author === 'string' && <span className="puzzleByline"><Glyph name="account" /> <bdi>{p.author}</bdi></span>}
-              <span>{language.translate(puzzleGoalMessage(p))}</span>
-              <span className="puzzleCost">
-                {(p.turns ?? 1) > 1 ? <TurnBadge p={p} /> :
-                  <span><Glyph name="click" /> {language.quantity(p.clicks, 'click')}</span>}
-                {status !== 'new' && <b>{status === 'solved' ? <Glyph name="check" /> : null}
-                  {t(status === 'live' ? 'Resume' : statuses[status])}</b>}
-                <Glyph name="arrow" />
-              </span>
-            </span>
-          </button>
+            </button>
+            <PuzzleActivityButton id={p.id} title={title} account={account} disabled={offline} summary={summary} />
+          </article>
         })}
       </div>
       {controls}
@@ -248,6 +257,7 @@ export function PuzzleLibrary({ puzzles, games, play, offline, visit, bar, more,
 
 export type PuzzleControls = {
   position: PuzzleListing
+  account?: SessionControl
   next?: () => void
   library: () => void
   review: () => void
@@ -307,6 +317,8 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const [info, inspect] = useState('')
   const authored = !puzzle.demonstrate || isCommunityPuzzle(p.id)
   const title = authored ? p.title : t(p.title)
+  const activity = puzzle.account && (!isCommunityPuzzle(p.id) || ('public' in p && p.public === true))
+    ? <PuzzleActivityButton id={p.id} title={title} account={puzzle.account} disabled={disabled} /> : null
   const mention = useMemo(() => {
     const render = cardMentions(p.cards, inspect, language, authored)
     return (text: string) => authored ? render(text) : render(names(t(text)))
@@ -375,7 +387,8 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
       {b.winner && puzzle.demonstrate && (
         <div className="puzzleAfter">
           {won && !daily?.previous && next && <button className="primary" disabled={disabled} onClick={next}>{t(daily ? 'Next daily puzzle' : 'Next puzzle')} <Icon name="arrow" /></button>}
-          {puzzle.stats && <button ref={puzzle.statsButton} disabled={disabled} onClick={puzzle.stats} aria-haspopup="dialog">{t('Stats')}</button>}
+          {puzzle.stats && <button ref={puzzle.statsButton} disabled={disabled} onClick={puzzle.stats} aria-haspopup="dialog">{t('Your stats')}</button>}
+          {activity}
           <button disabled={disabled} onClick={review}>{t('Review moves')}</button>
           <button onClick={library}>{t(won && puzzle.complete ? 'All puzzles solved' : 'All puzzles')}</button>
         </div>
@@ -404,6 +417,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
                 <button onClick={() => reveal(revealed + 1)}>{t('Show hint')} {revealed + 1}</button>
               </div>
             )}
+            {activity}
             <div className="puzzleActions puzzleWatch">
               {puzzle.demonstrate && <button onClick={demonstrate} disabled={loading}><Glyph name="play" /> {t(loading ? 'Loading…' : 'Watch solution')}</button>}
               <button onClick={close}>{t('Back to board')}</button>

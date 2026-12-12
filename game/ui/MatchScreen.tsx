@@ -191,7 +191,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
         chapter={chapter}
         boundary={boundary}
         puzzle={puzzle && {
-          position: puzzle,
+          position: puzzle, account: frame.account,
           daily: daily && {
             index: daily.indexOf(puzzle) + 1,
             count: daily.filter(p => solved && solved.today.has(p.id)).length,

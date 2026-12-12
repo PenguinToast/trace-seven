@@ -8,10 +8,10 @@ import { english } from '../../engine/messages.ts'
 import { InvalidPick } from '../../engine/errors.ts'
 import { archiveStep, expandArchive, readStored, verifyPosition } from '../../server/boardStorage.ts'
 import type { Match } from '../../server/model.ts'
-import { deal, restoreOffer, restorePosition } from '../../server/recording.ts'
+import { deal, restoreGame, restoreOffer, restorePosition } from '../../server/recording.ts'
 import type { Side } from '../../types.ts'
 import { recommend } from '../../ai.ts'
-import { add, install } from '../rulings/corpRulingsHelpers.ts'
+import { install } from '../rulings/corpRulingsHelpers.ts'
 
 const table: Match = {
   id: 'funding', title: 'Two Mantles', seed: 'review', version: 'test', at: 0,
@@ -184,17 +184,42 @@ test('outside a run automatic funding spends recurring Mantles before the pool',
   assert.equal(game.decisionState().choice.choose, 'install-card')
 })
 
-test('a mid-run program search preserves stealth and every offered install split survives a cold resume', () => {
-  const game = setup(table, false)
+test('upgrading a live match preserves the advice and first assignment of an unfinished split', () => {
+  const game = setup(table)
+  game.timingVersion = 6
+  act(game, 'run')
+  game.apply('runner', 'hold')
+  act(game, 'continue')
+  act(game, 'ability', 'self_modifying_code')
+  pay(game, 0)
+  const before = game.project('runner').funding!
+  assert.deepEqual(before.sources.map(s => s.assigned ?? s.suggested), [0, 0, 2])
+  const start = { rev: 0, parent: -1, side: game.actingSeat, frame: save(game).bytes }
+  const restored = restoreGame(table, [start]).game
+  assert.deepEqual(restored.project('runner').funding, before)
+  pay(restored, 1)
+  assert.deepEqual(restored.rig.map(p => p.counters.credit), [1, 0])
+  assert.equal(restored.runner.credits, 2)
+})
+
+test('a mid-run search offers to save stealth before the breaker is installed and each split survives a cold resume', () => {
+  const match = structuredClone(table)
+  match.seed = 'search'
+  match.seats.runner.deck!.cards.afterimage = 1
+  const game = setup(match, false)
   game.move(game.rig[1], 'discard')
   const console = install(game, 'methuselah')
   console.counters.credit = 2
-  add(game, 'afterimage', 'deck')
+  assert(game.runner.deck.some(p => p.id === 'afterimage'))
   game.runner.credits = 8
   act(game, 'run')
   game.apply('runner', 'hold')
   act(game, 'continue')
   act(game, 'ability', 'self_modifying_code')
+  const search = game.project('runner')
+  assert.deepEqual(search.funding!.sources.map(s => s.suggested), [0, 0, 2])
+  pay(game, 0)
+  pay(game, 0)
   assert.equal(game.runner.credits, 6)
   act(game, 'select', 'afterimage')
   const choice = game.project('runner')
@@ -205,11 +230,11 @@ test('a mid-run program search preserves stealth and every offered install split
   assert.equal(game.project('corp').funding, undefined)
   const opening = readStored(save(game).bytes)
   for (const spend of [0, 1, 2]) {
-    const restored = restoreOffer(expandArchive(opening, 0), table, opening)
+    const restored = restoreOffer(expandArchive(opening, 0), match, opening)
     assert.deepEqual(restored.project('runner').funding, choice.funding)
     pay(restored, spend)
     const paid = readStored(save(restored).bytes)
-    const next = restoreOffer(expandArchive(paid, 0), table, paid)
+    const next = restoreOffer(expandArchive(paid, 0), match, paid)
     const breaker = next.rig.find(p => p.id === 'afterimage')!
     assert.ok(breaker)
     assert.equal(next.runner.credits, 2 + spend)

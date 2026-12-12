@@ -230,7 +230,7 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
           <input type="checkbox" checked={!!v.manualFunding} onChange={() => pressed('funding')} />
           <span>{t('Choose credit sources manually')}<br />
             <small>{v.side === 'runner'
-              ? t('Automatic payments favor expiring credits, then recurring credits, and save stealth credits during runs.')
+              ? t('If your deck needs Stealth credits, you choose when to spend them. Otherwise, automatic payments favor credits on cards over your pool.')
               : t('Automatic payments favor recurring credits.')}
               {' '}{t('The game asks when the source matters. Turn this on to choose every split.')}
             </small>

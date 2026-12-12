@@ -704,5 +704,19 @@
     "changes": [
       "In Hard Skirmish, the Corp can reinforce HQ or R&D with ice when virus counters keep coming back after a purge. It can also score a winning agenda while another is still installed."
     ]
+  },
+  {
+    "id": "runner-stealth-payments",
+    "title": "Spending Stealth credits",
+    "changes": [
+      "If your deck needs Stealth credits, you choose when to spend them. Otherwise, automatic payments favor credits on cards over your pool."
+    ]
+  },
+  {
+    "id": "puzzle-stats-comments",
+    "title": "Puzzle stats and comments",
+    "changes": [
+      "On official and public community puzzles, see how many players solved them, how often they rewound or restarted, and read or post comments."
+    ]
   }
 ]

@@ -228,7 +228,7 @@ responsive('Multi-turn puzzles', async ({ server, open, press, touch, viewport, 
   await follow(player, game, p.moves.slice(-1))
   await desk.getByText('Puzzle solved').waitFor()
   await desk.getByText('2/2', { exact: true }).waitFor()
-  await press(button(desk, 'Stats'))
+  await press(button(desk, 'Your stats'))
   const stats = page.locator('.matchStats')
   assert.equal(await stats.locator('[data-stat=agendas] .corp b').innerText(), '2')
   assert.deepEqual(recordings, [])

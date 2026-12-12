@@ -185,6 +185,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   mu_safecracker: {
+    stealthCost: true,
     accessBonus: (g, p, { success, server }) => {
       const cost = server === 'hq' ? 1 : 2
       return server === success && money(g, p, true) >= cost ? { cards: 1, cost } : 0

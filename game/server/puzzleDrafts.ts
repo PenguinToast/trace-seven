@@ -89,8 +89,15 @@ export async function saveDraft(db: Client, owner: string, p: Fields) {
   return summary(rows[0])
 }
 
+// A retired edition can still be played from a saved attempt. Its
+// discussion is no longer reachable and cannot move to another edition.
+async function removeDiscussion(db: Client, edition: string) {
+  await db.query('DELETE FROM puzzle_comments WHERE puzzle=$1', [edition])
+}
+
 export async function deleteDraft(db: Client, owner: string, p: Fields) {
-  const { id } = await editable(db, owner, p)
+  const { id, publication } = await editable(db, owner, p)
+  if (publication) await removeDiscussion(db, publication.id)
   await db.query('DELETE FROM puzzle_drafts WHERE id=$1', [id])
 }
 
@@ -113,6 +120,7 @@ export async function publishDraft(db: Client, owner: string, p: Fields) {
       throw new Invalid('Complete the puzzle and record a winning solution before sharing.')
     }
   }
+  if (publication && publication.id !== edition) await removeDiscussion(db, publication.id)
   const { rows } = await db.query<Row>(`UPDATE puzzle_drafts SET
     published_at=CASE WHEN $2::text IS NULL THEN NULL
       WHEN edition=$2 AND link_key IS NOT DISTINCT FROM $3::text THEN published_at ELSE now() END,
@@ -123,8 +131,8 @@ export async function publishDraft(db: Client, owner: string, p: Fields) {
 
 export type Edition = { definition: PublishedPuzzle; author: string }
 
-export function communityListing(id: string, { definition, author }: Edition): CommunityPuzzle {
-  return { ...puzzleSummary(definition, definition.alternatives?.length), id, author }
+export function communityListing(id: string, { definition, author }: Edition, visible: boolean): CommunityPuzzle {
+  return { ...puzzleSummary(definition, definition.alternatives?.length), id, author, public: visible }
 }
 
 export async function listCommunity(db: Client, before: unknown) {
@@ -137,7 +145,7 @@ export async function listCommunity(db: Client, before: unknown) {
       ($1::text IS NULL OR (d.published_at,d.edition)<(
         SELECT published_at,edition FROM puzzle_drafts WHERE edition=$1 AND link_key IS NULL))
     ORDER BY d.published_at DESC, d.edition DESC LIMIT $2`, [before, communityPageSize, privatePuzzleFields])
-  return rows.map(({ edition, position, alternatives, author }) => ({ ...puzzleSummary(position, alternatives), id: edition, author }))
+  return rows.map(({ edition, position, alternatives, author }) => ({ ...puzzleSummary(position, alternatives), id: edition, author, public: true }))
 }
 
 // A match can be dealt against this grant only while holding its share lock.

@@ -162,7 +162,7 @@ export const programCards: Record<string, Definition> = {
     ai: { optional: { kind: 'bypass', cost: { credits: 2 } } },
     turnLimits: [turnLimit('Sentry bypass')],
     ...breaker('sentry', 1, 2, 0, 0),
-    abilities: stealthPump('sentry', 2),
+    ...stealthPump('sentry', 2),
     when: {
       encounter: (g, p, t) => !!t && g.subtype(t, 'sentry') && once(g, p),
     },
@@ -201,7 +201,7 @@ export const programCards: Record<string, Definition> = {
   penrose: {
     ...breaker('code gate', 1, 1, 0, 0),
     alternateBreak: penroseBarrier.alternateBreak,
-    abilities: alternatives(stealthPump('code gate', 3)!, penroseBarrier.abilities),
+    ...stealthPump('code gate', 3, penroseBarrier.abilities),
   },
   self_modifying_code: {
     interrupted: (p, child) => child.origin === 'trigger' || (child.card === p.id ? child.selection.p === p :

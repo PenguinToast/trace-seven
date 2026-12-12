@@ -49,6 +49,7 @@ export function Publication({
   const [error, fail] = useState<ReturnType<typeof errorMessage>>('')
   const unchanged = pub?.current && choice === pub.visibility
   const title = t(confirm ? 'Unpublish' : pub ? 'Share puzzle' : 'Publish puzzle')
+  const removedComments = <p>{t('All comments on the current edition will be deleted.')}</p>
   async function apply(visibility: 'public' | 'link' | 'private') {
     setBusy(true)
     fail('')
@@ -74,6 +75,7 @@ export function Publication({
         {confirm ? (
           <>
             <p>{t('New players lose access. Your draft and existing attempts stay saved.')}</p>
+            {removedComments}
             <div className="puzzleRow">
               <button onClick={() => ask(false)}>{t('Cancel')}</button>
               <button disabled={busy} onClick={() => apply('private')}>
@@ -99,9 +101,10 @@ export function Publication({
                 </button>
               ))}
             </div>
-            {pub && !pub.current && (
+            {pub && !pub.current && <>
               <p>{t('Publishing edits creates a new link. Existing attempts keep the previous version.')}</p>
-            )}
+              {removedComments}
+            </>}
             {pub && pub.visibility === 'public' && choice === 'link' && pub.current && (
               <p>{t('New players need the private link. Existing attempts remain playable.')}</p>
             )}

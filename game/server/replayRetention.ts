@@ -53,6 +53,7 @@ function resultOnly(m: Match): Match {
     // recording expires. Keep the private package seed for the next job.
     ...(m.heist && m.heist.job !== 'hq' && { heistSeed: m.heistSeed }),
     ...result, replayExpired: true, version: m.version,
+    puzzleRewinds: m.puzzleRewinds, puzzleRestarts: m.puzzleRestarts,
     scorecards: savedScorecards(m),
     seats: { corp: player(m.seats.corp), runner: player(m.seats.runner) },
     head: -1, seed: '', memory: {}, shares: [], votes: [],

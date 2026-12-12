@@ -4,7 +4,9 @@ import { puzzleChoice } from '../../server/puzzleMoves.ts'
 import type { PuzzleListing } from '../../puzzles/listing.ts'
 import type { PublishedPuzzle } from '../../puzzles/types.ts'
 import { getPuzzle, importPuzzle } from '../../server/puzzleCatalog.ts'
-import { localServer, session, type Peer } from './testServer.ts'
+import { getPuzzleStats } from '../../server/puzzleStats.ts'
+import { localServer, session, verifiedSignup, type Peer } from './testServer.ts'
+import { accountNodes } from './publicServer.ts'
 import { matchStore } from '../../server/matchStore.ts'
 import { sweepReplays } from '../../server/replayRetention.ts'
 import { playbackVersion } from '../../protocol.ts'
@@ -19,6 +21,8 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   const match = await player.send('solo', { puzzle, level: 0, side: 'runner', deck: {}, solved: true })
   const game = session(match)
   const opening = await game.watch(player)
+  const counts = async () => (await getPuzzleStats(db, [puzzle]))[puzzle]
+  assert.deepEqual(await counts(), { players: 0, solvers: 0, rewinds: 0, restarts: 0 })
   assert.equal(opening.brief.side, 'corp')
   assert.equal(opening.opponentDecklist, undefined)
   assert.equal(opening.brief.level, 2)
@@ -44,6 +48,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.equal(unchanged.brief.revision, midway.brief.revision)
   assert.equal(unchanged.brief.puzzleSolvedAt, undefined)
   assert.ok(!unchanged.brief.solved)
+  assert.deepEqual(await counts(), { players: 1, solvers: 0, rewinds: 0, restarts: 0 })
   for (let i = 0; i < 3; i++) await game.move(player, 'advance')
   await game.move(player, 'score')
   const solved = await game.watch(player)
@@ -59,6 +64,7 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.equal(solved.brief.totals?.corp.agendas, 1)
   assert.equal(solvedStats?.runner.basicCredit, 0)
   await player.send('rewind', { ...game.stamp(solved), to: 0 })
+  assert.deepEqual(await counts(), { players: 1, solvers: 1, rewinds: 1, restarts: 0 })
   await assert.rejects(player.send('replay', recap), /Complete the match/)
   await assert.rejects(player.send('move', { ...game.stamp(solved), key: 'undo' }), /board changed/)
   const reset = await game.watch(player)
@@ -99,6 +105,16 @@ test('A player can revisit a solved puzzle, change the line and retain the solve
   assert.notEqual(retry, match)
   assert.deepEqual((await session(retry).watch(player)).view, opening.view)
   assert.equal(await player.send('solo', { puzzle }), retry)
+  // The earlier solve and rewind survive expiry. A fresh attempt by
+  // this player adds retries without counting a second player.
+  const again = session(retry)
+  await again.move(player, 'credit')
+  const resetRequest = { ...again.stamp(await again.watch(player)), to: 0, restart: true }
+  await player.send('rewind', resetRequest, 'restart-puzzle')
+  await player.send('rewind', resetRequest, 'restart-puzzle')
+  await again.move(player, 'credit')
+  await again.move(player, 'undo')
+  assert.deepEqual(await counts(), { players: 1, solvers: 1, rewinds: 2, restarts: 1 })
 })
 
 test('Puzzle undo returns to the last player decision even across a bot rez or defeat', async (t) => {
@@ -123,6 +139,30 @@ test('Puzzle undo returns to the last player decision even across a bot rez or d
   assert.equal(lost.brief.winner, 'corp')
   await game.move(player, 'undo')
   assert.deepEqual((await game.watch(player)).view, opening.view)
+})
+
+test('Guest solves count through sign-up, while expired attempts stop counting before cleanup', async t => {
+  const { db, left, a } = await accountNodes(t)
+  const cookie = (await a('account')).guestCookie
+  const guest = await left.browserGuest(cookie)
+  const puzzle = 'fresh-coat'
+  const counts = async () => (await getPuzzleStats(db, [puzzle]))[puzzle]
+  const previous = await guest.send('solo', { puzzle })
+  await session(previous).move(guest, 'credit')
+  await session(previous).move(guest, 'undo')
+  assert.deepEqual(await counts(), { players: 1, solvers: 0, rewinds: 1, restarts: 0 })
+  const store = matchStore(db)
+  const expired = await store.get('matches', previous)
+  expired.guestExpiresAt = Date.now()
+  await store.save(expired)
+  assert.deepEqual(await counts(), { players: 0, solvers: 0, rewinds: 0, restarts: 0 })
+  const live = session(await guest.send('solo', { puzzle }))
+  await solver(live, () => guest).play((await getPuzzle(db, puzzle))!.moves)
+  const solved = { players: 1, solvers: 1, rewinds: 0, restarts: 0 }
+  assert.deepEqual(await counts(), solved)
+  const signup = { ...await verifiedSignup(db, 'NewSolver'), password: 'Nights in New Angeles' }
+  assert.equal((await a('register', signup, cookie)).status, 200)
+  assert.deepEqual(await counts(), solved)
 })
 
 function solver(game: ReturnType<typeof session>, player: () => Peer) {
