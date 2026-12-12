@@ -132,6 +132,15 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
         def(p).when?.spendOutside?.(g, p) !== false)?.id
     : undefined
 
+  const active = g.activeCards(payment.side)
+  const bonuses = active.filter(p => def(p).creditReward)
+  const legacy = g.timingVersion < 7
+  const stealthSources = remaining.filter(({ source }) => typeof source !== 'string' && sub(source, 'stealth'))
+  // The Runner may install a Stealth ability during this run. Consult
+  // their original list, never the order of the stack or hidden Corp cards.
+  const mayNeedStealth = !legacy && payment.side === 'runner' && stealthSources.length > 0 &&
+    (active.some(p => def(p).stealthCost) || g.deckIncludes('runner', d => !!d.stealthCost))
+
   const parts: { account: Account; rank: number; amount: number }[] = []
   for (const account of remaining) {
     const { source, total } = account
@@ -141,7 +150,10 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
     }
     const rule = def(source)
     const event = source.card.type === 'event'
-    const stealth = sub(source, 'stealth') && (running || !rule.recurring)
+    // Keep an optional first-use bonus visible as a tradeoff, even
+    // without a Stealth cost. The reward check below offers it.
+    const stealth = sub(source, 'stealth') && (running || !rule.recurring) &&
+      (legacy || mayNeedStealth || (source.zone === 'installed' && bonuses.some(p => def(p).creditReward!(g, p, source))))
     const rank = stealth
       ? event ? priority.stealthEvent : rule.recurring ? priority.stealthRecurring : priority.stealthBank
       : event ? priority.event : rule.recurring ? priority.recurring : priority.hosted
@@ -164,9 +176,10 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
   // An earlier source could otherwise spend the whole cost and hide
   // a useful option on a later card.
   const rewards = new Map<Account, string[]>()
-  const bonuses = g.activeCards(payment.side).filter(p => def(p).creditReward)
   const fromPool = pool ? split.get(pool) ?? 0 : 0
-  let ask = !!warning
+  // A flexible split can change the total Stealth spent only when the
+  // unassigned sources include both Stealth and ordinary credits.
+  let ask = !!warning || (mayNeedStealth && stealthSources.length < remaining.length)
   for (const account of remaining) {
     const { source, total } = account
     if (typeof source === 'string') continue
@@ -181,11 +194,11 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
       })
       if (missed.length) rewards.set(account, [...new Set(missed.map(p => p.id))])
     }
-    // A mid-run install can change which credits are useful immediately.
-    // Ask before draining the pool, risking upkeep or trashing a source.
-    if (sub(source, 'stealth') && pool && (
-      (fromPool > 0 && (running && payment.purpose === 'install' || fromPool === pool.total)) ||
-      (suggested > 0 && !!rule.creditUpkeep && total >= rule.creditUpkeep))) ask = true
+    if (sub(source, 'stealth') && pool) {
+      if (suggested > 0 && rule.creditUpkeep && total >= rule.creditUpkeep) ask = true
+      // Older lines paused before a mid-run install or draining the pool.
+      if (legacy && fromPool > 0 && (running && payment.purpose === 'install' || fromPool === pool.total)) ask = true
+    }
     if (rule.empty?.subEffect?.selfTrash && owed >= total && suggested >= total - 1) ask = true
   }
   return { split, warning, rewards, ask: ask || rewards.size > 0 }

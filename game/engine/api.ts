@@ -709,6 +709,8 @@ export type Definition = {
   payExtra?: Effect
   blanksIdentities?: boolean
   creditFor?: (g: Game, p: Piece, purpose: string, target?: Piece) => boolean
+  /** An ability requires credits from Stealth cards. */
+  stealthCost?: true
   /** Holding this many credits at turn end incurs a penalty. */
   creditUpkeep?: number
   /** Would spending from this installed source earn a first-use bonus? */

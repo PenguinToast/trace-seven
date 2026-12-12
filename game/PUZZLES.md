@@ -143,7 +143,20 @@ There is no clock. Use the same board controls, breaker shortcuts, paid abilitie
 - **Restart** restores the starting board, including the card order and credits. You can restart or step back even after solving or missing the goal.
 - **Review moves** replays the line you actually played. **Next puzzle** opens another unsolved position matching your library filters. Return to **All puzzles** to change the selection.
 
-Progress is private. Reopen an entry in Puzzles to resume your latest attempt. Once solved, it stays marked solved even if you rewind or try again. Restarting replaces the line available for review. Guest attempts and solve credit expire 30 days after the last move in that game. Ordinary match history and campaign progress stay separate.
+Your individual progress is private. Reopen an entry in Puzzles to resume your latest attempt. Once solved, it stays marked solved even if you rewind or try again. Restarting replaces the line available for review. Guest attempts and solve credit expire 30 days after the last move in that game. Ordinary match history and campaign progress stay separate.
+
+## Stats and comments
+
+Select the solver and comment counts on an official or public Community puzzle to see its stats. You can also open **Stats & comments** while playing or after a solve. Comments may reveal the solution. Open **Comments** to read them.
+
+- **Players** counts each guest profile or account once after its first move. Opening the puzzle or watching a solution doesn’t count.
+- **Solvers** counts each player once, even across retries or multiple winning lines. Earlier solves count.
+- **Rewinds** counts each successful **Step back** or **Rewind** once, however far back it goes. **Restarts** counts uses of **Restart**. Both totals include retries after a solve. Earlier games didn’t record these actions separately, so only new actions contribute.
+- Guest attempts count until they expire. Claiming an attempt when you create an account keeps it in the totals without counting you twice. The totals don’t list players by name.
+
+Sign in to post a comment of up to 500 characters under your current player name. You can delete your own comments. A puzzle’s author and game administrators can remove comments from its discussion.
+
+Each published edition has its own stats and discussion. Drafts and private links have neither on display. Switching the same edition to a private link hides its discussion until it’s public again. Publishing edits, unpublishing or deleting the puzzle removes the old edition’s comments. Players who already started can still finish their copy.
 
 ## Expert positions
 
@@ -176,7 +189,7 @@ npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
 
 Each file contains one [puzzle object](puzzles/types.ts), including the full starting position, any opponent plans and their winning moves. Player attempts, decisions and solve dates stay private.
 
-For a new line in JSON, copy `solutionVersion` from a fresh export or use [the current timing version](engine/timing.ts). The board editor sets this when you record from the opening position. Version 2 added early choices on approach and breaker boosts in open paid ability windows. Version 3 added certain turn prompts. Version 4 recognizes public questions from shared card effects. Version 5 includes picking a card on the board when the eligible targets are public. New attempts always use current timing. An ongoing attempt switches to current timing at the next fresh priority window after resuming or rewinding.
+For a new line in JSON, copy `solutionVersion` from a fresh export or use [the current timing version](engine/timing.ts). The board editor sets this when you record from the opening position. Version 2 added early choices on approach and breaker boosts in open paid ability windows. Version 3 added certain turn prompts. Version 4 recognizes public questions from shared card effects. Version 5 includes picking a card on the board when the eligible targets are public. Version 6 offers install review even for a single free program. Version 7 changes when the Runner chooses how much Stealth to spend. Older recordings retain their payment choices and priorities. New attempts always use current timing. An ongoing attempt switches to current timing at the next fresh priority window after resuming or rewinding.
 
 The checker verifies older files at their recorded timing. At import, when opening a saved draft, or when loading an older demonstration, the [server](server/puzzleSolution.ts) tries the same moves and opponent plans under current timing. It accepts the new version only if every line preserves both players’ decisions and ends on the same board. An unfinished draft can show an updated prompt on that board as long as it preserves any private answer already given. This conversion leaves all moves intact, including explicit pauses and passes. It preserves share links and published editions without a database rewrite. Subsequent draft edits save the upgraded version.
 

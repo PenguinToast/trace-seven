@@ -33,9 +33,10 @@ export const programCards: Record<string, Definition> = {
     pumpBenefit: (g, p, ice) => !!ice && g.strength(ice) > 0,
     pumpTarget: () => false,
     ...breaker('barrier', 1, 1, 0, 0),
-    abilities: stealthPump('barrier', -3),
+    ...stealthPump('barrier', -3),
   },
   lampades: {
+    stealthCost: true,
     install: place(3),
     accessAbilities: (g, p, t) => {
       const cost = t.card.cost
@@ -54,6 +55,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   baker: {
+    stealthCost: true,
     turnLimits: [turnLimit('Archives run')],
     approachTargets: (g, p) => at('archives')(g) && money(g, p, true) > 0 ? ['archives', 'hq', 'rd'] : undefined,
     abilities: click(

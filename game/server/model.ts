@@ -61,6 +61,9 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
   lessonPos?: number
   puzzlePlan?: import('../puzzles/types.ts').PuzzlePlans
+  // Kept with the result, outside the reversible game position.
+  puzzleRewinds?: number
+  puzzleRestarts?: number
   // Rewind skips these revisions when counting completed instructions.
   lessonRepeats?: number[]
   heistSeed?: string

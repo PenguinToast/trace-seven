@@ -68,6 +68,7 @@ test('Bundled lines migrate from older catalogs including the automatic Arissana
     assert.deepEqual(await catalogSolution(original), p, p.id)
     assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 4 }), p, p.id)
     assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 5 }), p, p.id)
+    assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 6 }), p, p.id)
   }
 })
 
@@ -183,6 +184,29 @@ test('A puzzle records a whole funding split in one step and rejects a different
   assert.throws(() => checkPuzzle(p), /Invalid payment/)
   payment.remaining[0] = { account: 'pool', credits: 0 }
   assert.throws(() => checkPuzzle(p), /unavailable/)
+})
+
+test('a recorded automatic payment stays on version 6 when a new line must choose whether to save Stealth', () => {
+  const old = structuredClone(puzzles.find(p => p.id === 'cover-charge')!)
+  old.solutionVersion = 6
+  old.rig = [{ id: 'touchstone', counters: { credit: 3 } }]
+  old.runner.credits = 12
+  old.runner.deck = ['afterimage']
+  assert.equal(migrateSolution(old), old)
+  const end = puzzleSolution(old).views.at(-1)!
+  assert.equal(end.winner, 'runner')
+  assert.equal(end.runner.credits, 10)
+  assert.equal(end.rig[0].counters?.credit, 4)
+
+  const current = { ...old, solutionVersion: currentSolutionVersion, moves: [...old.moves] }
+  current.moves.splice(6, 0, {
+    kind: 'pay', actor: 'runner', account: 'card', source: { id: 'touchstone' }, credits: 3,
+    remaining: [{ account: 'pool', credits: 2 }],
+  })
+  const replay = restorePlayback(playbackTape(puzzleSolution(checkPuzzle(current))))
+  assert.equal(replay.views.at(-1)?.winner, 'runner')
+  assert.equal(replay.views.at(-1)?.runner.credits, 13)
+  assert.equal(replay.views.at(-1)?.rig[0].counters?.credit, 1)
 })
 
 test('A solution identifies the intended copy independently of captions, button order and puzzle seed', () => {

@@ -14,6 +14,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import { sideName } from '../playerName.ts'
 import { allPuzzles, levels, puzzleDuration } from '../puzzleLibrary.ts'
+import { PuzzleActivityButton } from '../PuzzleActivity.tsx'
 import { PuzzleLead, PuzzleLibrary } from '../puzzles.tsx'
 import { Modal } from '../shared.tsx'
 import { accountStorageKey, tab } from '../storage.ts'
@@ -204,6 +205,7 @@ function Community({ frame, bar }: Panel) {
       community
       bar={bar}
       more={more}
+      account={frame.account}
       puzzles={data.list}
       games={conn.lobby.games}
       play={(id, v) => nav.playPuzzle(id, { ...v, loaded: data.list.length })}
@@ -250,6 +252,7 @@ function Shared({ frame, bar, link }: Panel & { link: Extract<PuzzlePage, { sect
                   {t(conn.lobby.games.some(g => g.puzzle === p.id) ? 'Resume puzzle' : 'Play puzzle')}
                 </button>
                 <ShareLink id={p.id} accessKey={link.key} />
+                {p.public && <PuzzleActivityButton id={p.id} title={p.title} account={frame.account} disabled={!conn.online} />}
               </div>
             </div>
           </article>
@@ -337,6 +340,9 @@ function Mine({ frame, bar, create }: Panel & { create: () => void }) {
                       )}
                     </span>
                   </button>
+                  {pub?.visibility === 'public' &&
+                    <PuzzleActivityButton id={pub.id} title={pub.current ? d.title : t('Published')}
+                      account={account} disabled={!conn.online} />}
                   <div className="puzzleDraftActions">
                     <time dateTime={new Date(d.updated).toISOString()}>{date}</time>
                     {pub ? (
@@ -457,6 +463,7 @@ export function PuzzlePages({
     <Frame {...frame} title={t('Puzzles')} back={page ? () => nav.browsePuzzles() : undefined}>
       {!page ? (
         <PuzzleLibrary
+          account={frame.account}
           puzzles={official!}
           visit={nav.route.puzzles}
           games={conn.lobby.games}

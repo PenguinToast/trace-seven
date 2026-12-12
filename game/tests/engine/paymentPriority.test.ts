@@ -6,7 +6,7 @@ import type { Decision } from '../../engine/api.ts'
 const automatic = () => assert.fail('Unexpected payment choice')
 const spend = (d: Decision, amount: number) => d.options.findIndex(a => a.mode === amount)
 
-test('ordinary run payments save stealth for Penrose, which spends recurring stealth before stored credits', () => {
+test('ordinary run payments offer to save stealth for Penrose, which spends recurring stealth before stored credits', () => {
   const g = fixture()
   const penrose = put(g, 'penrose'), toolkit = put(g, 'penumbral_toolkit')
   const mantle = put(g, 'mantle'), cezve = put(g, 'cezve')
@@ -14,11 +14,42 @@ test('ordinary run payments save stealth for Penrose, which spends recurring ste
   r.phase = 'encounter-ice'
   r.credits = 1
   const pool = g.runner.credits
-  play(g.fund('runner', 4, { purpose: 'ability', target: penrose }), automatic)
+  let asked = false
+  play(g.fund('runner', 4, { purpose: 'ability', target: penrose }), d => {
+    asked = true
+    const source = d.funding!.sources.find(s => s.assigned === undefined)!
+    return spend(d, source.suggested!)
+  })
+  assert(asked)
   assert.deepEqual([r.credits, cezve.counters.credit, g.runner.credits], [0, 0, pool - 1])
   assert.deepEqual([mantle.counters.credit, toolkit.counters.credit], [1, 4])
   use(g, penrose, r.phase, automatic)
   assert.deepEqual([mantle.counters.credit, toolkit.counters.credit, g.runner.credits], [0, 4, pool - 1])
+})
+
+test('Touchstone funds ordinary breaks before the pool when the Runner has no Stealth costs', () => {
+  const g = fixture()
+  const stone = put(g, 'touchstone'), target = put(g, 'lobisomem')
+  stone.counters.credit = 7
+  g.runner.credits = 9
+  run(g)
+  for (const amount of [5, 2]) play(g.fund('runner', amount, { purpose: 'ability', target }), automatic)
+  assert.deepEqual([stone.counters.credit, g.runner.credits], [0, 9])
+})
+
+test('with an empty pool the Runner can still trade run credits for Stealth until the split is forced', () => {
+  const g = fixture(), stone = put(g, 'touchstone'), target = put(g, 'penrose')
+  const r = run(g)
+  r.credits = 1
+  stone.counters.credit = 2
+  g.runner.credits = 0
+  play(g.fund('runner', 1, { purpose: 'ability', target }), d => {
+    assert.deepEqual(d.funding?.sources.map(s => s.suggested), [1, 0])
+    return spend(d, 0)
+  })
+  assert.deepEqual([r.credits, stone.counters.credit], [1, 1])
+  play(g.fund('runner', 2, { purpose: 'ability', target }), automatic)
+  assert.deepEqual([r.credits, stone.counters.credit], [0, 0])
 })
 
 test('Aircheck keeps the pool locked and spends its expiring stealth before the Toolkit', () => {
@@ -56,7 +87,7 @@ test('a later source can earn The Twinning, but only a rezzed, unused Shackleton
   assert.equal(twin.counters.power, 1)
   assert.equal(g.runner.hand.length, 0)
   play(g.fund('runner', 1), automatic)
-  assert.equal(toolkit.counters.credit, 3)
+  assert.equal(toolkit.counters.credit, 2)
 })
 
 test('one payment can earn separate bonuses from a companion and hardware', () => {
@@ -97,20 +128,22 @@ test('a suggested install payment leaves the last credit on Open Market unless t
   }
 })
 
-test('Trickster Taka spends only enough stealth to avoid the end-of-turn penalty', () => {
-  const g = fixture(), taka = put(g, 'trickster_taka'), target = put(g, 'unity')
-  taka.counters.credit = 3
-  run(g)
-  let asked = false
-  play(g.fund('runner', 2, { purpose: 'ability', target }), d => {
-    asked = true
-    assert.deepEqual(d.funding?.sources.map(s => s.suggested), [1, 1])
-    return spend(d, 1)
-  })
-  assert.ok(asked)
-  assert.equal(taka.counters.credit, 2)
-  g.run = undefined
-  play(g.emit('turnEnd'), automatic)
-  assert.equal(taka.zone, 'installed')
-  assert.equal(g.runner.tags, 0)
+test('upkeep stays a choice and the suggestion saves only the Stealth that can pay a special cost', () => {
+  for (const id of ['penrose', 'unity']) {
+    const g = fixture(), taka = put(g, 'trickster_taka'), target = put(g, id)
+    taka.counters.credit = 3
+    run(g)
+    let asked = false
+    play(g.fund('runner', 2, { purpose: 'ability', target }), d => {
+      asked = true
+      assert.deepEqual(d.funding?.sources.map(s => s.suggested), id === 'penrose' ? [1, 1] : [2, 0])
+      return spend(d, 1)
+    })
+    assert.ok(asked)
+    assert.equal(taka.counters.credit, 2)
+    g.run = undefined
+    play(g.emit('turnEnd'), automatic)
+    assert.equal(taka.zone, 'installed')
+    assert.equal(g.runner.tags, 0)
+  }
 })

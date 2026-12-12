@@ -147,7 +147,7 @@ export type DraftSummary = {
 
 export type PuzzleDraft = DraftSummary & { puzzle: PublishedPuzzle }
 export const communityPageSize = 54
-export type CommunityPuzzle = PuzzleListing & { author: string }
+export type CommunityPuzzle = PuzzleListing & { author: string; public: boolean }
 
 export { isCommunityPuzzle } from './types.ts'
 

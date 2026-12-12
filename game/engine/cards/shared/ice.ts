@@ -404,9 +404,8 @@ export const extraBreak = (g: Game, p: Piece, n: number, key: string) => g.money
 export const weakenIceOffer = (amount: number, cost: Message) =>
   termsOffer({ effect: msg('This ice gets −{0} strength this encounter', amount), cue: 'weaken', cost })
 
-export const stealthPump =
-  (type: string, change: StealthChange): Definition['abilities'] =>
-  (g, p, side, phase) => {
+export function stealthPump(type: string, change: StealthChange, extra?: Definition['abilities']) {
+  const pump: NonNullable<Definition['abilities']> = (g, p, side, phase) => {
     const t = g.run?.ice
     if (
       side !== 'runner' ||
@@ -431,6 +430,8 @@ export const stealthPump =
       },
     ]
   }
+  return { stealthCost: true, abilities: extra ? alternatives(pump, extra) : pump } as const
+}
 
 const sharedMayDrawResolveConfirm = ask({ choose: 'draw', mechanic: 'ice' },
   ({ g, p, n }: { g: Game; p: Piece; n: number }) => g.yes('corp', n === 1 ? msg('Draw {0} card?', n) : msg('Draw {0} cards?', n), p, 'draw'),

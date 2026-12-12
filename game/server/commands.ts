@@ -18,6 +18,7 @@ import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
+import { deletePuzzleComment, isPublicPuzzle, postPuzzleComment, puzzleComments, puzzleStats } from './puzzleSocial.ts'
 import { listPuzzles } from './puzzleCatalog.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { puzzleAuthorPlay } from './puzzleAuthorPlay.ts'
@@ -41,6 +42,7 @@ const operations = {
   playSpeed: read, puzzles: { ...read, cost: 5 },
   puzzleAuthorPlay: read, puzzleDrafts: { ...read, cost: 5 }, puzzleDraft: read,
   savePuzzleDraft: { ...write, cost: 3 }, publishPuzzle: { ...write, cost: 20 }, deletePuzzleDraft: write,
+  puzzleStats: { ...read, cost: 3 }, puzzleComments: read, postPuzzleComment: { ...write, cost: 5 }, deletePuzzleComment: write,
   communityPuzzles: { ...read, cost: 5 }, communityPuzzle: { ...read, cost: 3 },
   reportBug: { ...write, cost: 10 },
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
@@ -71,7 +73,7 @@ export type FrameRoute = ReturnType<typeof routeFrame>
 // solo game, even if an older guest credential once held a multiplayer seat.
 const guestOperations = new Set<LiveOperation>([
   'playSpeed', 'matchHistory', 'chapterAttempt', 'solo', 'abandonHeist', 'watch', 'move', 'rewind', 'rematch',
-  'replayLink', 'setReplayLink', 'puzzles', 'puzzleSolution', 'communityPuzzles', 'communityPuzzle',
+  'replayLink', 'setReplayLink', 'puzzles', 'puzzleSolution', 'communityPuzzles', 'communityPuzzle', 'puzzleStats', 'puzzleComments',
 ])
 
 export function commandPolicy(value: unknown, guest: boolean, frame?: Fields) {
@@ -148,13 +150,7 @@ async function decide(
     }
     case 'rewind':
       check(typeof p.to === 'number')
-      // Rewind restores the choice from the decision checkpoint. Restart
-      // also puts the next plan first if several replies tie.
-      if (p.restart === true && m.puzzlePlan && p.to === 0) {
-        const previous = m.memory.puzzle?.line ?? m.puzzlePlan.tieBreak
-        m.puzzlePlan.tieBreak = (previous + 1) % m.puzzlePlan.scripts.length
-      }
-      await store.requestRewind(m, side, p.to)
+      await store.requestRewind(m, side, p.to, p.restart === true)
       break
     case 'answer':
       check(typeof p.proposal === 'string', 'That request is no longer pending')
@@ -223,6 +219,16 @@ export async function handleCommand(
       return {}
     case 'publishPuzzle':
       return { value: await publishDraft(context.db, owner, p) }
+    case 'puzzleStats':
+      return { value: await puzzleStats(context.db, p.puzzles) }
+    case 'puzzleComments':
+      return { value: await puzzleComments(context.db, user ? owner : null, p) }
+    case 'postPuzzleComment':
+      await postPuzzleComment(context.db, owner, p)
+      return {}
+    case 'deletePuzzleComment':
+      await deletePuzzleComment(context.db, owner, p)
+      return {}
     case 'communityPuzzles':
       return { value: await listCommunity(context.db, p.before) }
     case 'communityPuzzle': {
@@ -231,7 +237,7 @@ export async function handleCommand(
       const edition = match
         ? await matchEdition(context.db, match)
         : await readEdition(context.db, owner, p.puzzle, p.puzzleKey, false)
-      return { value: communityListing(p.puzzle, edition) }
+      return { value: communityListing(p.puzzle, edition, await isPublicPuzzle(context.db, p.puzzle)) }
     }
     case 'adminDirectory':
       return { value: await adminDirectory(context.db, p) }

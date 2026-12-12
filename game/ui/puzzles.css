@@ -181,9 +181,9 @@
   .puzzleTools [data-choices] button:hover { color: var(--c); }
 }
 /* Deal the illustrations, leaving every target in its final position. */
-.puzzleDaily button > strong, .puzzleEntry:nth-child(-n+9) .puzzleArt { animation: puzzleDeal .32s cubic-bezier(.18,.83,.3,1) backwards; }
-.puzzleEntry:nth-child(3n+2) .puzzleArt, .puzzleDaily button:nth-of-type(2) > strong { animation-delay: 40ms; }
-.puzzleEntry:nth-child(3n+3) .puzzleArt, .puzzleDaily button:nth-of-type(3) > strong { animation-delay: 80ms; }
+.puzzleDaily button > strong, .puzzleGrid > article:nth-child(-n+9) .puzzleArt { animation: puzzleDeal .32s cubic-bezier(.18,.83,.3,1) backwards; }
+.puzzleGrid > article:nth-child(3n+2) .puzzleArt, .puzzleDaily button:nth-of-type(2) > strong { animation-delay: 40ms; }
+.puzzleGrid > article:nth-child(3n+3) .puzzleArt, .puzzleDaily button:nth-of-type(3) > strong { animation-delay: 80ms; }
 @keyframes puzzleDeal { from { opacity: .32; clip-path: inset(0 72% 0 0); } to { clip-path: inset(0); } }
 @keyframes puzzleCheck {
   from { transform: scale(.45) rotate(-24deg); opacity: .2; }

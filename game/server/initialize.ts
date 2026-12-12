@@ -3,7 +3,7 @@ import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
 import {
   accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, emailSchema, legacyBundleSchema, lobbyChatSchema, originalGameSchema,
-  puzzleAuthorSchema, puzzleCatalogSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, sessionSignInSchema, storageUpgradeSchema, timingDefaultsSchema,
+  puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, sessionSignInSchema, storageUpgradeSchema, timingDefaultsSchema,
 } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 
@@ -37,6 +37,7 @@ const migrations: Migration[] = [
   { sql: puzzleAuthorSchema, minimumRuntime: 1, online: true },
   { sql: timingDefaultsSchema, minimumRuntime: 1, online: true },
   { sql: sessionSignInSchema, minimumRuntime: 1, online: true },
+  { sql: puzzleSocialSchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['puzzle_drafts', 'rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications']
@@ -67,6 +68,9 @@ async function runtimeGrants(db: pg.Client, role: string) {
        AND has_schema_privilege($1::name, current_schema(), 'USAGE')
        AND has_table_privilege($1::name, 'netrunner_migrations', 'SELECT')
        AND has_table_privilege($1::name, 'puzzle_catalog', 'SELECT')
+       AND has_table_privilege($1::name, 'puzzle_comments', 'SELECT')
+       AND has_table_privilege($1::name, 'puzzle_comments', 'INSERT')
+       AND has_table_privilege($1::name, 'puzzle_comments', 'DELETE')
        AND has_table_privilege($1::name, 'puzzle_snapshots', 'SELECT')
        AND has_table_privilege($1::name, 'puzzle_snapshots', 'INSERT')
        AND has_table_privilege($1::name, 'puzzle_snapshots', 'DELETE')
@@ -150,7 +154,7 @@ export async function initializeDatabase(db: pg.Client, runtimeRole: string, { d
       await db.query(`GRANT SELECT, UPDATE(resolved_at) ON admin_reports TO ${role}`)
       await db.query(`GRANT SELECT ON admin_accounts TO ${role}`)
       await db.query(`GRANT SELECT ON netrunner_migrations, puzzle_catalog TO ${role}`)
-      await db.query(`GRANT SELECT, INSERT, DELETE ON lobby_messages, puzzle_snapshots TO ${role}`)
+      await db.query(`GRANT SELECT, INSERT, DELETE ON lobby_messages, puzzle_snapshots, puzzle_comments TO ${role}`)
       await db.query(`GRANT ${permissions.join(', ')} ON ${tables.join(', ')} TO ${role}`)
       if (!await runtimeGrants(db, runtimeRole)) throw Error('Could not prepare Netrunner runtime grants.')
     }

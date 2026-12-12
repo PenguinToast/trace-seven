@@ -604,6 +604,9 @@ export class Match implements Game {
   abilitiesOf(p: Piece): Definition {
     return this.blankRoot(p) ? {} : def(p)
   }
+  deckIncludes(side: Side, accepts: (rule: Definition) => boolean) {
+    return Object.keys(this.lists[side]).some(id => this.lists[side][id] > 0 && accepts(registry[id]))
+  }
   activeCards(side?: Side): Piece[] {
     // Callers append other eligible sources or resolve effects that change zones.
     // Build a fresh snapshot in active-player order without copying each zone.
