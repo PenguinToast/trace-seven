@@ -11,8 +11,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 2px 16px;
-  padding: 6px 9px;
+  gap: 2px 8px;
+  padding: 5px 6px;
   color: #d5e6ff;
   background: #112738;
   box-shadow: inset 0 0 0 1px #c9d8ee3d;
@@ -22,7 +22,15 @@
 .installPreference strong {
   font-size: 1rem;
 }
+.installCheck {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.installCheck .timingHelp { flex: 0 0 34px; margin: 0; justify-content: center; }
 .installPreference label {
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -42,19 +50,19 @@
 .pickSheet .installPreference {
   margin: 0;
 }
-.programPickActions {
+.installPickActions {
   display: grid;
   gap: 7px;
   margin: 12px 0;
 }
-.programPickActions button { margin: 0; min-height: 44px; }
+.installPickActions button { margin: 0; min-height: 44px; }
 @media (max-width: 850px) {
-  .details:has(.programPickActions) > :is(img, .translatedPrint) {
+  .details:has(.installPickActions) > :is(img, .translatedPrint) {
     float: left;
     width: min(32%, 115px);
     margin: 0 12px 10px 0;
   }
-  .programPickActions { clear: both; }
+  .installPickActions { clear: both; }
 }
 .programBill {
   grid-column: 1 / -1;

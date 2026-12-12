@@ -9,6 +9,7 @@ import { Glyph } from '../icons.tsx'
 import { richText } from '../richText.tsx'
 import { ambushAsset } from './board.ts'
 import { commandLabels } from './commandLabels.ts'
+import { InstallReviewButton } from './InstallPick.tsx'
 import { WarnedPlay } from './EffectChoices.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './cardQuickMenu.css'
@@ -108,9 +109,7 @@ export function CardQuickMenu({ controls, point, name, inspect, close }: {
               {reveals && <small>{t('This ambush works while facedown. Rezzing reveals it to the Runner.')}</small>}
             </span>}
         </button>
-        {controls.canReviewPrograms(a) && <button className="quickMove" data-review-program onClick={() => choose(() => controls.reviewPrograms(a))}>
-          <Glyph name="memory" />{t('Install & trash programs…')}
-        </button>}
+        <InstallReviewButton board={controls} action={a} choose={choose} quick />
       </div>
     })}
   </dialog>, document.body)

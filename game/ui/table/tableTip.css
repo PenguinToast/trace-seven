@@ -66,6 +66,6 @@ body:has(.tipLayer[open]) .hoverPreview { visibility: hidden; }
   .tableTip p { margin: 5px 0 7px; font-size: 15px; }
 }
 @media (max-width: 350px) {
-  .tableTip[data-tip="program-install"] { padding: 8px 12px; }
-  .tableTip[data-tip="program-install"] p { margin: 5px 0 7px; font-size: 15px; }
+  .tableTip[data-tip="program-install"] { padding: 6px 10px; }
+  .tableTip[data-tip="program-install"] p { margin: 4px 0 6px; font-size: 15px; line-height: 1.24; }
 }

@@ -33,6 +33,7 @@ import { quickAbility } from './cardIntent.ts'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
+import { InstallReviewButton } from './InstallPick.tsx'
 import { ProgramBill } from './ProgramInstall.tsx'
 import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
@@ -568,9 +569,8 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual}
           full={fullBreaks} disabled={disabled} />}
         {!picker && !!fullBreaks.length && <BreakOffers controls={controls.board} actions={fullBreaks} keyboard={keyboard} disabled={disabled} />}
-        {v.side === 'corp' &&
-          <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
-            editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />}
+        {(!chosen || v.side === 'corp' || controls.board.editInstall) &&
+          <InstallPreference board={controls.board} actions={chosen ? menu.primary : controls.board.actions} />}
         {source && windowAction && (
           <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)} {...preview.link(undefined, source.uid)}
             data-card-name={printedTitle(source)} onClick={() => select(source)}
@@ -670,9 +670,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               btn(a)
             ),
           )}
-          {chosen && shown.filter(controls.board.canReviewPrograms).map(a =>
-            <button key={a.key} data-review-program={a.card} aria-haspopup="dialog"
-              onClick={() => controls.board.reviewPrograms(a)}>{t('Install & trash programs…')}</button>)}
+          {chosen && shown.map(a => <InstallReviewButton key={a.key} board={controls.board} action={a} />)}
           {rez && menu.cards.has(rez) && btn(rez)}
           {approach && (
             <Readout className="passOnApproach" {...keyboard.button(rez ? 'rezPass' : 'approachPass')}

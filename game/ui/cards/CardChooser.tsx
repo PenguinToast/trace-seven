@@ -16,7 +16,8 @@ import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
 import { CurrentResources } from '../table/ChangeFeedback.tsx'
 import { InstallPreference } from '../table/InstallPreference.tsx'
-import { ProgramBill, ProgramPickActions } from '../table/ProgramInstall.tsx'
+import { InstallPickActions } from '../table/InstallPick.tsx'
+import { ProgramBill } from '../table/ProgramInstall.tsx'
 import type { BoardControls } from '../table/useTableControls.ts'
 import { pickIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
@@ -222,8 +223,7 @@ export function CardChooser({
           </small>}
           {feedback}
           {!payment && <CurrentResources view={view} ice={foldIce ? ice : undefined} inspect={inspect} />}
-          {board && view.side === 'corp' && <InstallPreference view={view} actions={items.map(({ a }) => a)}
-            editInstall={board.editInstall} setEditInstall={board.setEditInstall} />}
+          {board && <InstallPreference board={board} actions={items.map(({ a }) => a)} />}
           {searchable && (
             <input type="search" aria-label={t('Search cards')} placeholder={t('Find a name or type')}
               value={search} onChange={e => filter(e.target.value)} />
@@ -333,7 +333,7 @@ export function CardChooser({
       {detail && (
         <Modal wide close={closeDetail} label={title(detail.face)}>
           <Details card={cards[detail.face.id || '']} face={detail.face}
-            actions={board && inspectedPick && <ProgramPickActions board={board} action={inspectedPick.a} close={closeDetail} />} />
+            actions={board && inspectedPick && <InstallPickActions board={board} action={inspectedPick.a} close={closeDetail} />} />
         </Modal>
       )}
     </Modal>

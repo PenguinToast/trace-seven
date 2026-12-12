@@ -668,5 +668,13 @@
     "changes": [
       "In the puzzle editor, compare two recorded lines to see where they diverge. Select a move to start a new line and keep the original."
     ]
+  },
+  {
+    "id": "install-choices-for-both-sides",
+    "title": "Install choices for both sides",
+    "changes": [
+      "In Runner program pickers and Corp pickers with a set server, check the box before choosing a card or tap ⓘ on the new card to choose what to trash.",
+      "Arissana’s ability now opens the program picker even when the only program you can install is free."
+    ]
   }
 ]

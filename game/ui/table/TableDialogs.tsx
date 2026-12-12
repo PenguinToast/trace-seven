@@ -28,7 +28,8 @@ import { capitalize } from './presentation.ts'
 import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
-import { MemoryDialog, ProgramPickActions } from './ProgramInstall.tsx'
+import { InstallPickActions } from './InstallPick.tsx'
+import { MemoryDialog } from './ProgramInstall.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
 import { LessonText } from './LessonText.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
@@ -279,7 +280,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const { brief: b } = snap
   const { popup, setReplace, busy, covered } = controls
   const replace = controls.replace?.action
-  const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
+  const { v, open, zone, inspect, actions, pressed } = controls.board
   const zoneTitle = !zone ? '' : zone.host ? t('Hosted on {0}', { 0: title(zone.host) })
     : typeof zone.title === 'string' ? t(zone.title) : translate(zone.title)
   const { picking, picks, decisionId, eligible, showPicks, grip, closeGrip } = controls.picker
@@ -343,8 +344,8 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       {zone && (
         <Modal label={zoneTitle} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
           <h2>{zoneTitle}</h2>
-          {v.side === 'corp' && <InstallPreference view={v} editInstall={editInstall} setEditInstall={setEditInstall}
-            actions={actions.filter(a => a.fixedServer && zone.faces.some(f => f.uid === a.card))} />}
+          <InstallPreference board={controls.board}
+            actions={actions.filter(a => (a.fixedServer || a.programInstall) && zone.faces.some(f => f.uid === a.card))} />
           {zone.links ? (
             <ChoiceInspector group={controls.board.links.groups.get(zone.links)}
               read={detail => inspect({ ...zone, detail })} />
@@ -406,7 +407,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <Modal label={title(readingFace(focus))} close={() => open('')} wide>
           <Details card={cards[focus.id || '']} face={focus}
             actions={popup === 'offerCard' && picks?.offer === 'card' &&
-              <ProgramPickActions board={controls.board} action={picks.items[0].a} close={() => open('')} />}>
+              <InstallPickActions board={controls.board} action={picks.items[0].a} close={() => open('')} />}>
             {example && <ReadingButton lesson={example} />}
           </Details>
         </Modal>

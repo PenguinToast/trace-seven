@@ -301,7 +301,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       </details>
       <details hidden={!show.has(topics.replace)}>
         <summary>{t(topics.replace.title)}</summary>
-        <p><LessonText>Add keeps cards already installed. Trash installed ice… and Trash installed root cards… let you choose what to remove at that server. If an effect picks the server, check Choose installed cards to trash before selecting the new card. Nothing is trashed until you confirm. Required replacements always ask.</LessonText></p>
+        <p><LessonText>Add keeps cards already installed. Trash installed ice… and Trash installed root cards… let you choose what to remove at that server. If an effect picks the server, check “Choose installed cards to trash” before selecting the new card. You can also tap ⓘ on that card and choose “Install &amp; trash ice…” or “Install &amp; trash root cards…”. Nothing is trashed until you confirm. Required replacements always ask.</LessonText></p>
         <p><LessonText>Open Archives when it shows Plays to play an eligible discard. Use the discard icon on a player panel to look through Archives or the heap without starting a run.</LessonText></p>
       </details>
       <details hidden={!show.has(topics.controls)}>

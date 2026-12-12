@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Install checkboxes and Arissana · December 12, 2026
+
+Across all 68 emulated layouts above, opened Arissana’s picker for one free program. Checked the run-end warning, checkbox help, both Inspect actions, the checked Review action, confirmation and run-end trash. Checked A Teia’s optional ice and root installs, required replacement, board and picker Inspect, quick menu, cancellation, privacy and rewind. Verified Brân’s placement just inside the encountered ice and the changing placement preview when marking Brân for trash.
+
+Also exercised checkbox and Inspect on single inline offers for both seats across the same layouts, resizing within each browser and input mode. Rechecked Magdalene’s mixed and single-card offers, the program shortcut tip, Timing, drag replacement, Corp Add and mandatory ice trash at 320×568, 568×320, 390×844 and 1440×900. The English Corp checkbox and its tooltip button fit beside the destination in one 44px row at 390×844.
+
+Both checkbox tooltips passed in all 12 translations at 320×568 and 568×320 in Chromium and WebKit. Reduced the shortcut tip’s padding and line spacing at widths up to 350px to keep both buttons visible, including in Japanese, German and French. The final translated Runner checks used the actual fonts and text without translated card images. Retried cases interrupted by a local rebuild, server startup or an account request during reload. Physical devices and screen readers remain untested. The build, language checks, release history, 54 bundled puzzles and a read-only preflight of 72 local saves passed. Older edited puzzle lines can still replay the automatic free install.
+
 ## Puzzle solution move log · December 12, 2026
 
 Played both sides and compared four lines with different verification states in Chromium and WebKit across all 68 layouts above. This included all ten iPhone Duo sizes, both hinge orientations, short landscape, safe areas and mixed input. Two Chromium and three WebKit seat walkthroughs passed on retry after timeouts.

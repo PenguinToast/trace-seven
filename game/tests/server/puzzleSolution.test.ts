@@ -55,12 +55,19 @@ test('A draft keeps its recorded prefix when early priority would undo an oppone
   assert.equal(migrateSolution(old, true), old)
 })
 
-test('Every bundled solver and opponent line migrates from both previous catalogs without changing a decision', async () => {
+test('Bundled lines migrate from older catalogs including the automatic Arissana install', async () => {
   for (const p of puzzles) {
     const { solutionVersion, ...original } = p
+    if (p.id === 'leapfrog') {
+      original.moves = original.moves.filter((_, i) => i !== 3)
+      const custom = { ...original, solutionVersion: 5, title: 'Edited' }
+      assert.equal(await catalogSolution(custom), custom)
+      assert.equal(puzzleSolution(custom).views.at(-1)?.winner, 'runner')
+    }
     assert.equal(solutionVersion, currentSolutionVersion)
     assert.deepEqual(await catalogSolution(original), p, p.id)
     assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 4 }), p, p.id)
+    assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 5 }), p, p.id)
   }
 })
 
@@ -153,7 +160,7 @@ test('Previously published puzzles replay automatic payments without relaxing va
   for (const id of ['service-entrance', 'leapfrog']) {
     const seed = puzzles.find(p => p.id === id)!
     const { solutionVersion: _, ...original } = seed
-    const previous = { ...original, moves: seed.moves.filter(m => m.kind !== 'pay') }
+    const previous = { ...original, moves: seed.moves.filter((m, i) => m.kind !== 'pay' && !(id === 'leapfrog' && i === 3)) }
     const tape = puzzleSolution(await catalogSolution(previous))
     assert.equal(tape.views.at(-1)?.winner, 'runner')
     assert.ok(tape.moves?.some(m => m.kind === 'pay'))

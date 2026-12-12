@@ -292,6 +292,8 @@ export type PickDetails = {
   purpose?: Action['pickPurpose']
   installDiscount?: number
   installHost?: (incoming: Piece) => Piece | undefined
+  // Show the target and its consequences even if it is the only free choice.
+  reviewTarget?: boolean
   // The action on the host already named the only card and its price.
   installQuoted?: boolean
   server?: string

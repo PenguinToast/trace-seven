@@ -1,7 +1,7 @@
 import type { Side, View } from '../types.ts'
 
 // Saved games and puzzle recordings share one version of the decision sequence.
-export const currentTimingVersion = 5
+export const currentTimingVersion = 6
 
 // CR 5.6, 5.7 and 6.9. The two movement windows have different rez permissions.
 export const stops = {
