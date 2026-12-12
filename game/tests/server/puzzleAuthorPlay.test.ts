@@ -166,6 +166,81 @@ test('Recording preserves portable copy references, split payments and interveni
   }
 })
 
+test('Ob can find either copy in R&D after Extract trashes rezzed ice', () => {
+  const puzzle = sample('corp', s => s)
+  const identity = 'ob_superheavy_logistics_extract_export_excel'
+  puzzle.corp = { identity, hand: ['extract'], deck: ['mavirus', 'afshar', 'mavirus'], credits: 3 }
+  puzzle.servers![0].ice = ['winchester']
+  puzzle.clicks = 2
+  const open = { puzzle, mode: 'record' }
+  const search = puzzleAuthorPlay({ ...open, moves: [
+    { kind: 'play', actor: 'corp', card: { id: 'extract' }, credits: 3 },
+    { kind: 'select', actor: 'corp', purpose: 'trash', targets: [{ id: 'winchester' }] },
+    { kind: 'choice', actor: 'corp', source: { id: identity }, answer: true },
+  ] })
+  const copies = search.view.actions.filter(a => a.id === 'mavirus')
+  assert.equal(copies.length, 2)
+  for (const [i, copy] of copies.entries()) {
+    let board = puzzleAuthorPlay({ ...open, moves: search.moves, action: { key: copy.key } })
+    assert(!board.error)
+    const pick = board.moves.at(-1)!
+    assert.equal(pick.kind, 'install')
+    assert.deepEqual(pick.card, { id: 'mavirus', uid: 'pick.' + (i + 1) })
+    const reordered = { ...search.view, actions: [...search.view.actions].reverse() }
+    assert.equal(puzzleChoice(reordered, pick, 'Search').action.key, copy.key)
+    const key = board.view.actions.find(a => a.server === 'rd')!.key
+    board = puzzleAuthorPlay({ ...open, moves: board.moves, action: { key } })
+    assert(board.view.servers.find(s => s.id === 'rd')!.root.some(c => c.id === 'mavirus' && c.rezzed))
+    for (const kind of ['advance', 'score']) {
+      const key = board.view.actions.find(a => a.kind === kind && a.id === 'offworld_office')!.key
+      board = puzzleAuthorPlay({ ...open, moves: board.moves, action: { key } })
+    }
+    assert(board.verified)
+    const saved = checkPuzzle({ ...puzzle, id: 'another-search-seed', moves: board.moves })
+    const tape = restorePlayback(playbackTape(puzzleSolution(saved)))
+    assert.equal(tape.views.at(-1)?.winner, 'corp')
+    const found = tape.moves!.find(m => m.kind === 'install')!
+    assert.equal(found.kind, 'install')
+    assert.deepEqual(found.card, { id: 'mavirus' })
+  }
+})
+
+test('Cataloguer records a complete R&D order with duplicate prints and no private copy handles', () => {
+  const puzzle = blank('runner', s => s)
+  puzzle.rig = [{ id: 'cataloguer', counters: { power: 2 } }]
+  puzzle.corp.deck = ['hedge_fund', 'offworld_office', 'hedge_fund', 'tithe']
+  const open = { puzzle, mode: 'record' }
+  const arrange = puzzleAuthorPlay({ ...open, moves: [
+    { kind: 'run', actor: 'runner', server: 'rd' },
+    { kind: 'approach', actor: 'runner', server: 'rd' },
+    { kind: 'choice', actor: 'runner', source: { id: 'cataloguer' }, answer: true },
+  ] })
+  assert(arrange.view.actions.every(a => !a.card))
+  const pickKeys = [2, 3, 4, 1].map(n => arrange.view.actions.find(a => a.deckPosition === n)!.key)
+  const repeated = puzzleAuthorPlay({ ...open, moves: arrange.moves,
+    action: { key: pickKeys[0], plan: { pickKeys: [...pickKeys.slice(0, 3), pickKeys[1]] } } })
+  assert(repeated.error)
+  assert.deepEqual(repeated.moves, arrange.moves)
+  let board = puzzleAuthorPlay({ ...open, moves: arrange.moves, action: { key: pickKeys[0], plan: { pickKeys } } })
+  assert(!board.error)
+  // The fourth card is the only one left. The engine places it automatically.
+  assert.deepEqual(board.moves.slice(arrange.moves.length).map(m => m.kind === 'select' && m.targets[0]), [
+    { id: 'offworld_office' }, { id: 'hedge_fund', uid: 'top.3' }, { id: 'tithe' },
+  ])
+  for (const kind of ['ability', 'steal']) {
+    const key = puzzleOptions(board.view).find(o => o.move.kind === kind)!.action.key
+    board = puzzleAuthorPlay({ ...open, moves: board.moves, action: { key } })
+  }
+  assert(board.verified)
+  const saved = validateDraft({ ...puzzle, moves: board.moves })
+  const tape = restorePlayback(playbackTape(puzzleSolution(saved)))
+  assert.equal(tape.views.at(-1)?.winner, 'runner')
+  assert.deepEqual(tape.moves!.flatMap(m => m.kind === 'select' ? m.targets : []), [
+    { id: 'offworld_office' }, { id: 'hedge_fund' }, { id: 'tithe' },
+  ])
+  assert(tape.views.every(v => !v.corp.deckOrder))
+})
+
 test('Verification allows optional player notes while the official catalog still requires two hints and an explanation', () => {
   const { hints, insight, ...position } = findPuzzle('pocket-change')!
   const empty = validateDraft(position)

@@ -58,8 +58,8 @@ const sendAMessageIce = ask({ card: 'send_a_message', choose: 'rez-ice-for-free'
     true,
     p,
   ),
-  function* ({ g }, t): Flow {
-    if (t) yield* g.rez(t, Infinity)
+  function* ({ g, p }, t): Flow {
+    if (t) yield* g.rez(t, Infinity, p)
   })
 
 const longevitySerumRule = cardRule('longevity_serum', function* ({ g, p }: CardContext): Flow {

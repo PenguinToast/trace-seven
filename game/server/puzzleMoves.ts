@@ -9,7 +9,7 @@ import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { serverZones } from '../engine/state.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { puzzleTurn, type PublishedPuzzle, type PuzzleLine, type PuzzleMove, type PuzzlePlans } from '../puzzles/types.ts'
-import { jsonEncoder } from '../stableJSON.ts'
+import { jsonEncoder, stableJSON } from '../stableJSON.ts'
 import type { Action, Face, MovePlan, View } from '../types.ts'
 
 // Match UIDs change with the puzzle seed. When the print alone can't
@@ -44,9 +44,34 @@ export const withoutCopyIds = (record: PlaybackMove): PlaybackMove => JSON.parse
 // A puzzle stores the same facts as a replay, with portable card references.
 // The actual tape retains the live UIDs for highlighting cards on the board.
 export function puzzleOptions(view: View, mode?: Mode) {
-  return portable(view, view.actions.map(action => ({
+  const options = portable(view, view.actions.map(action => ({
     action, record: playedMove(view, action.key, {}, view.side, mode?.(action.key)),
   })))
+  // Private picks can reveal a print without a trackable board slot. Only
+  // disambiguate those that still collide after resolving visible copies.
+  const groups = new Map<string, { action: Action; target: { uid?: string } }[]>()
+  for (const { action, move } of options) {
+    if (action.kind !== 'select' && !action.cardPick) continue
+    const target = move.kind === 'install' ? move.card : move.kind === 'select' ? move.targets[0] : undefined
+    if (!target || !('id' in target) || target.id !== action.id || target.uid) continue
+    const key = stableJSON(move)
+    const group = groups.get(key) ?? []
+    group.push({ action, target })
+    groups.set(key, group)
+  }
+
+  for (const group of groups.values()) {
+    if (group.length < 2) continue
+    // Use the disclosed top-of-deck position, or number only the matching
+    // copies in engine offer order. The latter reveals no deck position and
+    // is independent of UI sorting, unrelated buttons and wire generations.
+    const index = (a: Action) => Number(a.key.split('.')[1])
+    group.sort((a, b) => index(a.action) - index(b.action))
+    group.forEach(({ action, target }, i) => {
+      target.uid = action.deckPosition ? 'top.' + action.deckPosition : 'pick.' + (i + 1)
+    })
+  }
+  return options
 }
 
 function portable<T extends { action: Action; record: PlaybackMove }>(view: View, entries: T[]) {

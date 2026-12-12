@@ -153,6 +153,7 @@ test('NRDB 548 · Send a Message also ignores non-credit rez costs (fixture)', (
     a = install(g, 'piranhas', 'rd')
   exercise(g.score(agenda(g, 'send_a_message')), (d) => idx(d, a))
   assert.ok(a.rezzed)
+  assert.ok(g.project('corp').log.includes('Corp rezzes Piranhas for 0 credits · Send a Message'))
   assert.equal(g.corp.badPub, 0)
   assert.equal(g.corp.credits, 5)
 })

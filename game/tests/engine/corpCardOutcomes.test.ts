@@ -183,6 +183,7 @@ test('Stealing Send a Message turns on an ice for free and lets Tāo swap it', (
     ? pick(d, a, b) : next(d))
   assert.ok(g.runner.scored.includes(target))
   assert.ok(a.rezzed)
+  assert.ok(g.project('runner').log.includes('Corp rezzes Palisade for 0 credits · Send a Message'))
   assert.equal(a.server, 'archives')
   assert.equal(b.server, 'rd')
 })

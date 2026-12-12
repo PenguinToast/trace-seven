@@ -617,5 +617,12 @@
     "changes": [
       "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs."
     ]
+  },
+  {
+    "id": "puzzle-recording-duplicate-cards",
+    "title": "Recording puzzle solutions",
+    "changes": [
+      "In the puzzle editor, you can now record searches and card orders even when several copies of the same card are available."
+    ]
   }
 ]

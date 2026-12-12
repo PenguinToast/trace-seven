@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { packBoard } from '../../engine/playback.ts'
-import { decks } from '../../catalog.ts'
+import { cards, decks } from '../../catalog.ts'
+import { cardName, joinMessages } from '../../engine/messages.ts'
 import { planHeist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
 import { archiveStep, expandArchive, readStored, type ArchiveBase } from '../../server/boardStorage.ts'
@@ -77,6 +78,13 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       // The old board included the total but no breakdown. The full
       // comparison above still checks every source after cold recovery.
       if (key === 'strengthSources') return undefined
+      // Release 183 showed the free rez without the agenda that caused it.
+      if (value?.key === '@join' && value.args[0]?.key === 'Corp rezzes {card} for {credits}') {
+        const rez = value.args[0]
+        assert.equal(rez.args.credits.args.n, 0)
+        assert.deepEqual(value, joinMessages([rez, cardName(cards.send_a_message)]))
+        value = rez
+      }
       // The Warehouse prize now names its public printing. Check it before
       // comparing the title-only representation in the original oracle.
       if (heist && value?.key === '@card' && value.args[0] === 'Switchboard') {
