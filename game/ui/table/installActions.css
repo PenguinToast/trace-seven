@@ -60,37 +60,6 @@
   overflow-wrap: anywhere;
 }
 .pickFooter:has(.programBill) > .primary { flex: 1 0 55% }
-.tableTip {
-  flex: none;
-  display: flex;
-  align-items: start;
-  gap: 4px;
-  padding: 7px 8px;
-  border-left: 2px solid #9bd8fd;
-  background: #112738;
-  color: #d5e6ff;
-  font: 15px/1.22 bar;
-  text-wrap: pretty;
-}
-.tableTip span button.bare {
-  display: inline;
-  padding: 0;
-  font: inherit;
-  color: #9bd8fd;
-  text-decoration: underline;
-}
-.tableTip button[data-dismiss-tip] {
-  flex: none;
-  padding: 4px;
-  width: 32px;
-  min-height: 32px;
-}
-@media (min-width: 540px) and (max-height: 480px), (vertical-viewport-segments: 2) {
-  /* The summary scrolls beneath the dialog's fixed close button. Keep
-     its controls clear of that button for the whole scroll. */
-  .pickSummary:has(.tableTip) { margin-top: 40px; }
-  .pickSummary:has(.tableTip) .pickSources { margin-right: 0; }
-}
 /* Keep Review above the scroll fold when inspecting an incoming card. */
 @media (max-width: 360px) and (max-height: 720px) {
   .desk:has(.installPreference ~ .rulesText) {

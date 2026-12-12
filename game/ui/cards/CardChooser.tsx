@@ -49,7 +49,7 @@ function nextCard(cards: HTMLButtonElement[], from: HTMLElement, key: string) {
 }
 
 export function CardChooser({
-  feedback, tip, signature, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
+  feedback, signature, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
   revealed = [], cardBacks, keyboard, payment,
 }: {
   keyboard?: TableShortcuts
@@ -57,7 +57,6 @@ export function CardChooser({
   revealed?: string[]
   cardBacks?: TableBacks
   feedback?: ReactNode
-  tip?: ReactNode
   signature?: Face
   choices: NonNullable<ReturnType<typeof cardChoices>>
   view: View
@@ -222,7 +221,6 @@ export function CardChooser({
           {!payment && <CurrentResources view={view} ice={foldIce ? ice : undefined} inspect={inspect} />}
           <InstallPreference view={view} actions={items.map(({ a }) => a)}
             editInstall={editInstall} setEditInstall={setEditInstall} />
-          {tip}
           {searchable && (
             <input type="search" aria-label={t('Search cards')} placeholder={t('Find a name or type')}
               value={search} onChange={e => filter(e.target.value)} />

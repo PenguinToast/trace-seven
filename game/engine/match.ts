@@ -13,7 +13,7 @@ import { Mission, prepare } from './mission.ts'
 import type { Heist } from '../heist/model.ts'
 import { auditBadPub, HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
-import { currentTimingVersion, parseStop, precedesIce, priorityPhase, type Policies, type Stop } from './timing.ts'
+import { alwaysReviewPrograms, currentTimingVersion, parseStop, precedesIce, priorityPhase, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { BoardDetail, Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
@@ -1796,6 +1796,9 @@ export class Match implements Game {
     const hash = createHash('sha256').update(this.responseChoice(side, option)).digest('base64url')
     return 'respond/' + this.generation + '.' + hash
   }
+  get reviewProgramInstalls() {
+    return alwaysReviewPrograms({ manualWindows: this.manualWindows.runner, stops: this.policies.runner })
+  }
   private policy(side: Side, id: Stop) {
     return this.manualTiming(side) ? 'always' : this.policies[side][id] ?? 'smart'
   }
@@ -2889,6 +2892,8 @@ export class Match implements Game {
       this.prepared = prepared === 'prepare/cancel' ? undefined : this.preparation(side)?.plans.get(prepared)
   }
   apply(side: Side, key: string, { reviewPrograms, trashInstalled, breakPlan, fundingPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
+    const policy = key.startsWith('stop/') ? parseStop(key, side) : undefined
+    if (key.startsWith('stop/') && !policy) throw new InvalidPick('Invalid stop')
     if (key === 'review-programs' && side !== 'runner') throw new InvalidInstall('Invalid install plan')
     if (reviewPrograms !== undefined) {
       if (side !== 'runner' || control(key) || trashInstalled || breakPlan || fundingPlan ||
@@ -2956,9 +2961,7 @@ export class Match implements Game {
       this.manualFunding[side] = !this.manualFunding[side]
     } else if (key === 'hold') {
       this.holds[side] = !this.holds[side]
-    } else if (key.startsWith('stop/')) {
-      const policy = parseStop(key)
-      if (!policy) throw Error('Invalid stop')
+    } else if (policy) {
       this.policies[side][policy.name] = policy.mode
     } else {
       const d = this.current

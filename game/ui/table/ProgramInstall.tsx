@@ -1,4 +1,5 @@
 import { gameTips } from '../../gameTips.ts'
+import { alwaysReviewPrograms } from '../../engine/timing.ts'
 import type { View } from '../../types.ts'
 import type { PickDraft } from '../cards/pickDraft.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -8,14 +9,17 @@ import type { BoardControls } from './useTableControls.ts'
 export function MemoryDialog({ board }: { board: BoardControls }) {
   const { t } = useLanguage()
   const { runner, reviewPrograms } = board.v
+  const always = alwaysReviewPrograms(board.v)
   const title = t('{0} of {1} memory units used', { 0: runner.memory ?? 0, 1: runner.maxMemory ?? 0 })
   return <Modal label={title} close={() => board.open('')}>
     <h2>{title}</h2>
     <p>{t(gameTips['program-install'].message)}</p>
-    <button className="primary" data-arm-review disabled={board.disabled}
+    {always && <p>{t('Timing already reviews every install where you can trash programs.')}</p>}
+    {(!always || reviewPrograms) && <button className="primary" data-arm-review disabled={board.disabled}
       onClick={() => board.pressed('review-programs')}>
       {t(reviewPrograms ? 'Cancel review' : 'Review next program install')}
-    </button>
+    </button>}
+    {board.v.stops && <button data-program-timing onClick={() => board.open('timing')}>{t('Timing')}</button>}
   </Modal>
 }
 

@@ -1,11 +1,12 @@
 import type { Action, View } from '../../types.ts'
+import { alwaysReviewPrograms } from '../../engine/timing.ts'
 import { titleMessage } from '../cards/names.ts'
 import { cardAlias, creditMessage, english, joinMessages, labeled, msg, serverName as serverMessage, type Message } from '../../engine/messages.ts'
 import { isCardPick } from './board.ts'
 import { pickVerbMessage } from './choiceLabels.ts'
 
 export function optionalProgramReview(view: View, action: Action, edit = false) {
-  return action.programInstall === 'optional' && !view.reviewPrograms && !view.manualWindows && !edit
+  return action.programInstall === 'optional' && !view.reviewPrograms && !alwaysReviewPrograms(view) && !edit
 }
 
 // Keep prices and replacement reviews identical on a prompt and its tiles.

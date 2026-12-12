@@ -532,7 +532,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const setting = key === 'review-programs' ? 'reviewPrograms' : key === 'hold' ? 'holding'
         : key === 'funding' ? 'manualFunding' : key === 'windows' ? 'manualWindows' : undefined
       if (setting === 'reviewPrograms') check(s === 'runner' && !Object.keys(plan).length, 'Invalid install plan')
-      const stop = parseStop(key)
+      const stop = parseStop(key, s)
+      if (stop) check(!Object.keys(plan).length, 'That action is unavailable')
       const preparing = key.startsWith('prepare/')
       const waiting = m.room && v.decision !== s
       if (preparing) check(waiting && !Object.keys(plan).length, 'That response is unavailable.')
@@ -596,7 +597,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
           (key === 'cancel-order' && !!before.reaction?.queued?.length) ||
           setting ||
           (m.room && before.responses && (key === 'respond' || before.responses.some(a => a.key === key))) ||
-          (before.stops && typeof key === 'string' && parseStop(key)) ||
+          (before.stops && stop) ||
           before.actions.some((a) => a.key === key),
         game.reissuedMenu ? 'This choice changed after an update. Refresh the board and choose again.' : 'That action is unavailable',
       )

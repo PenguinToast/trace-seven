@@ -15,6 +15,7 @@ import { TableDialogs } from './TableDialogs.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { ChangeAnnouncement, useChangeFeedback } from './ChangeFeedback.tsx'
 import { useTableShortcuts } from './useTableShortcuts.ts'
+import { TableTip } from './TableTip.tsx'
 import { useGameTip } from './useGameTip.ts'
 import { ShortcutDialog } from './Shortcuts.tsx'
 import { useTableControls, type TableProps } from './useTableControls.ts'
@@ -86,9 +87,10 @@ export function Table(match: TableProps) {
       <Players controls={board} match={match} hitRevision={impact?.revision} covered={covered} />
       {board.reading && <ChoiceReader key={board.reading.uid} face={board.reading} board={board} close={controls.back} />}
       <Arena intro={lessonBoard} controls={board} stage={decision.stage} covered={covered} />
-      {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} gameTip={gameTip} />}
+      {match.editor?.panel ?? <DecisionPanel keyboard={keyboard} match={match} controls={controls} changes={changes} />}
       {controls.popup === 'shortcuts' && <ShortcutDialog keyboard={keyboard} close={() => board.open('')} />}
-      <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} gameTip={gameTip} />
+      <TableDialogs changes={changes} match={match} controls={controls} keyboard={keyboard} />
+      {gameTip && <TableTip tip={gameTip} controls={controls} open={match.openTips} />}
       {!review && !b.winner && match.boundary?.animate && (
         <MatchOpening snap={match.snap} chapter={match.chapter} boundary={match.boundary} />
       )}

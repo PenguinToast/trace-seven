@@ -56,7 +56,7 @@ function api(origin: () => string) {
 }
 const timeout = 20000
 
-test('one automatic tip per player per match across devices, even after an old profile save', async t => {
+test('distinct tips in one match stay learned across devices and older profile saves', async t => {
   const { url, db, signed } = await localServer(t)
   const call = api(url)
   const { cookie } = await call('register', { ...await verifiedSignup(db, username), password, token, data })
@@ -69,21 +69,20 @@ test('one automatic tip per player per match across devices, even after an old p
   const match = await player.send('solo', { puzzle: 'pocket-change' })
   assert.equal((await claim('unknown', match)).status, 400)
   assert.equal((await claim('card-menu', match, true)).value.claimed, true)
-  const tips = ['program-install', 'board-jumps']
-  const claims = await Promise.all([claim(tips[0], match), claim(tips[1], match, false, device)])
+  // Resume a match on a profile saved while there was a one-tip limit.
+  await db.query('UPDATE accounts SET profile=$1 WHERE username=$2', [
+    JSON.stringify({ ...data, seenTips: ['card-menu'], tipMatches: [match] }), username,
+  ])
+  const claims = await Promise.all([claim('program-install', match), claim('program-install', match, false, device)])
   assert.deepEqual(claims.map(r => r.value.claimed).sort(), [false, true])
-  const shown = tips[claims.findIndex(r => r.value.claimed)]
-  const deferred = tips.find(id => id !== shown)!
-  assert.equal((await claim('keyboard-hints', match, true)).value.claimed, true)
+  assert.equal((await claim('board-jumps', match, false, device)).value.claimed, true)
   const saved = (await call('account', undefined, device)).value
-  assert.deepEqual(saved.data, { ...data, seenTips: ['card-menu', 'keyboard-hints', shown].sort(), tipMatches: [match] })
+  assert.deepEqual(saved.data, { ...data, seenTips: ['board-jumps', 'card-menu', 'program-install'] })
   assert.equal(saved.version, 4)
   assert.equal((await call('profile', { user: username, version: 4, data: {} }, cookie)).status, 200)
   const next = await player.send('solo', { puzzle: 'low-tide' })
-  assert.equal((await claim('card-menu', next)).value.claimed, false)
-  assert.equal((await claim(shown, next)).value.claimed, false)
-  assert.equal((await claim(deferred, next)).value.claimed, true)
-  assert.equal((await claim('run-drag', match, false, device)).value.claimed, false)
+  for (const id of saved.data.seenTips) assert.equal((await claim(id, next)).value.claimed, false)
+  assert.equal((await claim('run-drag', match, false, device)).value.claimed, true)
 })
 
 test('a replay opt-out survives a profile rewrite by an older client or server', async t => {

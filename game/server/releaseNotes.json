@@ -601,5 +601,14 @@
     "changes": [
       "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match."
     ]
+  },
+  {
+    "id": "program-install-timing-and-tips",
+    "supersedes": "table-shortcut-tips",
+    "title": "Program installs and table tips",
+    "changes": [
+      "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.",
+      "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match."
+    ]
   }
 ]

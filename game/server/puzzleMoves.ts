@@ -96,7 +96,7 @@ export function puzzlePause(view: View, key: string): PlaybackMove | undefined {
     return { kind: 'pause', actor, when: 'program', enabled: !view.reviewPrograms }
   if (key === 'hold') return { kind: 'pause', actor, when: 'next', enabled: !view.holding }
   if (key === 'windows') return { kind: 'pause', actor, when: 'all', enabled: !view.manualWindows }
-  const stop = parseStop(key)
+  const stop = parseStop(key, actor)
   if (stop && view.stops && !view.manualWindows && (view.stops[stop.name] ?? 'smart') !== stop.mode)
     return { kind: 'timing', actor, window: stop.name, policy: stop.mode }
 }

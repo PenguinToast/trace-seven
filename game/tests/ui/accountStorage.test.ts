@@ -68,9 +68,9 @@ test('passwordless signup claims guest saves without a recovery key, while an ex
   local.set('draft', 'private draft')
   const submitted = guestSignup()
   assert.deepEqual(submitted.data.seenTips, ['card-menu', 'program-install'])
-  assert.deepEqual(submitted.data.tipMatches, ['match-1'])
+  assert(!('tipMatches' in submitted.data))
   const account = { user: 'Player', accountId: 'new', version: 1,
-    data: { seenTips: submitted.data.seenTips, tipMatches: submitted.data.tipMatches }, hasPassword: false }
+    data: { seenTips: submitted.data.seenTips }, hasPassword: false }
   assert.equal(moveGuestSaves(account), undefined)
   assert.equal(local.get('draft'), 'private draft')
   assert.deepEqual(moveGuestSaves(account, submitted), { retainedGuestData: false })

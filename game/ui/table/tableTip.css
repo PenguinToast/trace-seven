@@ -1,0 +1,67 @@
+/* Only the popup is confined to a pane. A modal over the whole table
+   absorbs taps over the highlighted cards, even in a second pane. */
+body dialog.tipLayer[open] {
+  margin: 0;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  overflow: hidden;
+  border: none;
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+}
+dialog.tipLayer[open]::after { content: none; }
+dialog.tipLayer::backdrop { background: transparent; backdrop-filter: none; }
+body:has(.tipLayer[open]) .hoverPreview { visibility: hidden; }
+/* Keep the next card in the fan from obscuring the highlighted copy. */
+.table .hand .cardWrap[data-tip-card] { z-index: 8; }
+.tipShade { position: absolute; inset: 0; pointer-events: none; }
+.tipSpotlight { stroke: var(--mint); filter: drop-shadow(0 0 4px #75ebce9c); }
+.tableTip {
+  position: absolute;
+  overflow: auto;
+  border: 1px solid #47736f;
+  border-top: 2px solid var(--mint);
+  border-radius: 9px;
+  padding: 14px 16px;
+  background: linear-gradient(140deg, #163448, #0d1d2c);
+  color: #edf6ff;
+  box-shadow: 0 6px 16px #020a1280;
+  overflow-wrap: anywhere;
+}
+.tableTip small {
+  display: block;
+  margin-bottom: 4px;
+  color: #b7cde0;
+  font: 13px/1.1 bar;
+  letter-spacing: .03em;
+}
+.tableTip h3 {
+  margin: 0;
+  font: 20px/1.12 cond;
+  color: var(--mint);
+  text-transform: none;
+  letter-spacing: normal;
+}
+.tableTip p { margin: 8px 0 12px; font: 16px/1.3 bar; text-wrap: pretty; }
+.tableTip footer { display: flex; flex-direction: row-reverse; gap: 12px; justify-content: space-between; }
+.tableTip button {
+  min-height: 40px;
+  max-width: 100%;
+  white-space: normal;
+  font: 16px/1.15 cond;
+}
+.tableTip button.bare { padding: 0; color: #addcff; text-align: left; text-decoration: underline; }
+.tableTip button[data-dismiss-tip] {
+  padding: 7px 14px;
+  color: #092531;
+  background: var(--mint);
+  border-radius: 4px;
+}
+@media (max-height: 480px) {
+  .tableTip { padding: 8px 12px; }
+  .tableTip p { margin: 5px 0 7px; font-size: 15px; }
+}

@@ -326,7 +326,7 @@ function prepareRunnerInstall(data: RunnerInstall) {
 // CR 8.5.6c / 8.5.16c. Keep the individual replies for older menus and AI.
 type Programs = RunnerInstall & { replacing: Piece[] }
 function* makeRoomForProgram(data: Programs): Flow {
-  if (!data.g.manualWindows.runner && !needsMemory(data)) return yield* trashPrograms(data)
+  if (!data.g.reviewProgramInstalls && !needsMemory(data)) return yield* trashPrograms(data)
   return yield* chooseProgram(data)
 }
 

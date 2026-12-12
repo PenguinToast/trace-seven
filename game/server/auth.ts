@@ -445,7 +445,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
               `SELECT 1 FROM matches WHERE id=$1 AND (c=$2 OR r=$2)
                 AND data::json->>'lesson' IS NULL AND (data::json->>'runId') IS DISTINCT FROM 'lessons'`,
               [match, signed.owner])).rowCount) return { claimed: false }
-            data = traceSync('auth.profile', () => claimProfileTip(p.claimTip, match, p.learned === true, signed.profile))
+            data = traceSync('auth.profile', () => claimProfileTip(p.claimTip, signed.profile))
           } else data = traceSync('auth.profile', () => serializeProfile(p.data, signed.profile))
           const autoShareReplay = claim ? signed.auto_share_replay : replayPreference(p.data, signed.auto_share_replay)
           if (data === signed.profile && autoShareReplay === signed.auto_share_replay)

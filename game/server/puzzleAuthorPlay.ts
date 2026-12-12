@@ -31,7 +31,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     const { key, plan = {} } = input.action
     check(typeof key === 'string' && isRecord(plan))
     check(/^\d+\.\d+$/.test(key) ||
-      (!Object.keys(plan).length && (key === 'review-programs' || key === 'hold' || key === 'windows' || parseStop(key))))
+      (!Object.keys(plan).length && (key === 'review-programs' || key === 'hold' || key === 'windows' || parseStop(key, puzzle.side))))
     action = parseMove(puzzle.side, { ...plan, key: boardMoveKey(key, plan as BoardPlan) })
     check(!action.plan?.keepTurnPass && !action.plan?.passOnApproach)
   }
