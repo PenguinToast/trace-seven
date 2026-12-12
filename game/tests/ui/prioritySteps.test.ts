@@ -86,10 +86,10 @@ test('Only a live encounter warns about firing. Passing during movement still al
   assert.ok(!view().run)
 })
 
-test('Movement names only the next rezzed ice, even in a view that can see both sides', () => {
+test('Movement distinguishes passed and upcoming ice without naming hidden or displaced cards', () => {
   const { m, choose, view } = game()
   const inner = put(m, 'diviner', 'hq')
-  rez(m, 'palisade', 'hq')
+  const outer = rez(m, 'palisade', 'hq')
   put(m, 'cleaver')
   choose('keep')
   choose('keep')
@@ -99,18 +99,27 @@ test('Movement names only the next rezzed ice, even in a view that can see both 
   choose('run', 'hq')
   choose('dynamic-ability')
   assert.ok(view().actions.some(a => a.kind === 'jack-out'))
-  const destination = () => movementDestination(view())
+  const destination = () => movementDestination(view(), true)
   const hidden = destination()
   assert.ok(hidden)
-  assert.deepEqual(hidden, movementDestination(m.project('runner')))
+  assert.deepEqual(hidden, movementDestination(m.project('runner'), true))
+  assert.ok(cardMention(hidden.heading, outer.card))
   assert.ok(!cardMention(hidden.heading, inner.card))
   assert.ok(!cardMention(hidden.pass, inner.card))
   inner.rezzed = true
   const revealed = destination()
-  assert.ok(cardMention(revealed?.heading, inner.card))
+  assert.deepEqual(revealed?.heading, hidden.heading)
   assert.ok(cardMention(revealed?.pass, inner.card))
+  assert.ok(cardMention(movementDestination(view(), false)?.heading, inner.card))
   inner.rezzed = false
   assert.deepEqual(destination(), hidden)
+  const v = view()
+  assert.ok(v.run)
+  const displaced = { ...v, run: { ...v.run, ice: inner.uid } }
+  assert.ok(!cardMention(movementDestination(displaced, true)?.heading, outer.card))
+  outer.rezzed = false
+  assert.deepEqual(destination(), movementDestination(m.project('runner'), true))
+  assert.ok(!cardMention(destination()?.heading, outer.card))
 })
 
 test('The encounter, pass action and resolution agree when Bankhar or Banner changes Palisade', () => {

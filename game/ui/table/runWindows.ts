@@ -6,8 +6,8 @@ import type { board } from './board.ts'
 import { breakerPairs } from './breakerPairs.ts'
 
 // At jack out, position still counts the ice just passed. Servers list
-// their ice from the inside out. Only name the next ice while it's rezzed.
-export function movementDestination(v: View) {
+// their ice from the inside out.
+export function movementDestination(v: View, withShortcut: boolean) {
   const run = v.run
   const site = run && v.servers.find(s => s.id === run.server)
   if (!site) return
@@ -19,12 +19,19 @@ export function movementDestination(v: View) {
       pass: msg('Pass once at {0}', server),
     }
   }
-  const ice = site.ice[run.position - 2]
-  if (!ice) return
-  const name = ice.rezzed && ice.id ? titleMessage(ice) : undefined
+  const next = site.ice[run.position - 2]
+  if (!next) return
+  const name = next.rezzed && next.id ? titleMessage(next) : undefined
+  // The shortcut already describes the next ice. Use the heading for
+  // the ice just passed, unless a move or redirect invalidated its position.
+  const past = site.ice[run.position - 1]
+  const heading = !withShortcut ? msg('Next · {0}', name ?? msg('Unrezzed ice'))
+    : run.phase !== 'movement' || run.traversal?.iceAhead !== run.position - 1 || !past || past.uid !== run.ice
+    ? msg('Before jack out')
+    : past.rezzed && past.id ? msg('Passed {0}', titleMessage(past)) : msg('Passed ice')
   return {
-    heading: msg('Next · {0}', name ?? msg('Unrezzed ice')),
-    pass: name ? msg('Next · Encounter {0}', name) : msg('Pause if the Corp rezzes it'),
+    heading,
+    pass: name ? msg('Next · Encounter {0}', name) : msg('Pause if the Corp rezzes the next ice'),
   }
 }
 
