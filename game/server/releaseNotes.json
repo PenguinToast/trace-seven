@@ -683,5 +683,12 @@
     "changes": [
       "In the puzzle editor, you can start with trojans on ice and other cards already on their hosts."
     ]
+  },
+  {
+    "id": "puzzle-hosted-intel-replies",
+    "title": "Puzzle clues and replies",
+    "changes": [
+      "In the puzzle editor, you can reveal where a card is hosted and how many counters it has, or make an opponent’s reply depend on those details."
+    ]
   }
 ]

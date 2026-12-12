@@ -41,16 +41,24 @@ export function puzzleGoalMessage(p: Pick<Puzzle, 'side' | 'target'>): Message {
   }
 }
 
-function zoneLabel({ zone, server, start, count, whole }: ZoneRange, isCounter: boolean) {
+function zoneLabel({ zone, server, hosts, start, count, whole }: ZoneRange, isCounter: boolean) {
   const name = zone === 'corpScored' || zone === 'runnerScored' ? msg('{0} score area', msg(zone === 'corpScored' ? 'Corp' : 'Runner'))
     : zone === 'ice' || zone === 'root' ? msg(zone === 'ice' ? 'Ice protecting {0}' : 'Root of {0}', site(server!))
     : zone === 'grip' ? msg('Grip') : zone === 'stack' ? msg('Stack') : zone === 'heap' ? msg('Heap')
     : zone === 'rig' ? msg('Rig') : site(zone)
+  const range = '#' + start + (count > 1 ? '–' + (start + count - 1) : '')
+  if (hosts) {
+    const path = hosts.map(({ position, id }, i) => {
+      const location = joinMessages([i ? msg('Hosted') : name, msg('{0}', '#' + position)], ' ')
+      return id ? joinMessages([location, cardName(cards[id])]) : location
+    })
+    path.push(count ? joinMessages([msg('Hosted'), msg('{0}', range)], ' ') : msg('Hosted'))
+    return joinMessages(path, ' → ')
+  }
   if (whole) return name
   if (zone !== 'rd' && zone !== 'stack' && zone !== 'ice')
     return isCounter ? name : joinMessages([name, msg('Known cards')])
   if (start === 1 && count === 1 && zone !== 'ice') return named('Top of {server}', { server: name })
-  const range = '#' + start + (count > 1 ? '–' + (start + count - 1) : '')
   return joinMessages([name, msg('{0}', range)], ' ')
 }
 
@@ -74,7 +82,7 @@ export function puzzleIntelRow(f: IntelFact): IntelRow {
     value: { credits, clicks, tags }[f.resource](f.value),
   }
   let label = zoneLabel(f, f.kind === 'counter')
-  if (f.zone === 'ice' && !f.whole) label = joinMessages([label, msg('Innermost first')])
+  if (f.zone === 'ice' && !f.hosts && !f.whole) label = joinMessages([label, msg('Innermost first')])
   if (f.kind === 'count') return { label, value: msg(f.count === 1 ? '{0} card' : '{0} cards', f.count) }
   if (f.kind === 'counter') return { label, value: joinMessages([cardName(cards[f.id]), counters(f.counter, f.value)]) }
 
@@ -94,7 +102,9 @@ export function puzzleIntelRow(f: IntelFact): IntelRow {
   }
   const ordered = f.kind === 'cards' && f.ordered
   if (entries.length > 1) {
-    if (f.zone === 'rd' || f.zone === 'stack') label = joinMessages([label, msg(ordered ? 'Top to bottom' : 'Order unknown')])
+    if (f.hosts) {
+      if (!ordered) label = joinMessages([label, msg('Order unknown')])
+    } else if (f.zone === 'rd' || f.zone === 'stack') label = joinMessages([label, msg(ordered ? 'Top to bottom' : 'Order unknown')])
     else if (f.zone === 'ice' && (f.whole || !ordered))
       label = joinMessages([label, msg(ordered ? 'Innermost first' : 'Order unknown')])
   }

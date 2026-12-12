@@ -1,6 +1,68 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Puzzle clues and replies': [
+    'Pistes i respostes del rival als reptes', 'Hinweise und Gegnerantworten in Rätseln',
+    'Pistas y respuestas del rival en los retos', 'Indices et réponses de l’adversaire dans les défis',
+    'Indizi e risposte dell’avversario nelle sfide', 'パズルの手がかりと対戦相手の応手',
+    '퍼즐 단서와 상대의 대응', 'Wskazówki i odpowiedzi przeciwnika w zagadkach',
+    'Pistas e respostas do oponente nos desafios', 'Подсказки и ответы соперника в задачах',
+    '谜题线索与对手的应对', '謎題線索與對手的應對',
+  ],
+  'In the puzzle editor, you can reveal where a card is hosted and how many counters it has, or make an opponent’s reply depend on those details.': [
+    'A l’editor de reptes, pots revelar on està allotjada una carta i quants comptadors té, o fer que la resposta del rival depengui d’aquests detalls.',
+    'Im Rätsel-Editor kannst du zeigen, wo eine Karte gehostet ist und wie viele Marker auf ihr liegen. Du kannst auch die Antwort des Gegners davon abhängig machen.',
+    'En el editor de retos puedes revelar dónde está alojada una carta y cuántos contadores tiene, o hacer que la respuesta del rival dependa de esos datos.',
+    'Dans l’éditeur de défis, vous pouvez révéler où une carte est hébergée et combien de pions elle porte, ou faire dépendre la réponse de l’adversaire de ces informations.',
+    'Nell’editor di sfide puoi rivelare dove è ospitata una carta e quanti segnalini ha, oppure far dipendere la risposta dell’avversario da questi dettagli.',
+    'パズルエディターで、カードの搭載先とそのカードに置かれたカウンターの数を公開したり、それらを対戦相手の応手の条件にしたりできます。',
+    '퍼즐 편집기에서 카드가 어디에 호스트되어 있는지, 그 카드에 카운터가 몇 개 있는지 공개하거나 이 정보를 상대의 대응 조건으로 설정할 수 있습니다.',
+    'W edytorze zagadek możesz ujawnić, na której karcie umieszczono daną kartę i ile ma ona znaczników, lub uzależnić od tego odpowiedź przeciwnika.',
+    'No editor de desafios, você pode revelar onde uma carta está hospedada e quantos marcadores ela tem ou usar essas informações como condições para a resposta do oponente.',
+    'В редакторе задач можно показать, где размещена карта и сколько на ней жетонов, или задать ответ соперника в зависимости от этих данных.',
+    '在谜题编辑器中，你可以公开一张卡牌的附载位置和它上面的指示物数量，也可以用这些信息设定对手应对的条件。',
+    '在謎題編輯器中，你可以公開一張卡牌的附載位置和它上面的指示物數量，也可以用這些資訊設定對手應對的條件。',
+  ],
+  'Host card': [
+    'Carta amfitriona', 'Hostkarte', 'Carta anfitriona', 'Carte hôte',
+    'Carta ospitante', 'ホストカード', '호스트 카드', 'Karta hostująca',
+    'Carta hospedeira', 'Карта-носитель', '宿主卡牌', '宿主卡牌',
+  ],
+  'Host slot': [
+    'Posició de l’amfitrió', 'Position der Hostkarte', 'Posición del anfitrión', 'Position de l’hôte',
+    'Posizione della carta ospitante', 'ホストの位置', '호스트 위치', 'Pozycja hosta',
+    'Posição da carta hospedeira', 'Позиция носителя', '宿主位置', '宿主位置',
+  ],
+  'Add host': [
+    'Afegeix un amfitrió', 'Hostkarte hinzufügen', 'Añadir anfitrión', 'Ajouter un hôte',
+    'Aggiungi carta ospitante', 'ホストを追加', '호스트 추가', 'Dodaj hosta',
+    'Adicionar carta hospedeira', 'Добавить носитель', '添加宿主', '新增宿主',
+  ],
+  'Remove host': [
+    'Elimina l’amfitrió', 'Hostkarte entfernen', 'Quitar anfitrión', 'Retirer l’hôte',
+    'Rimuovi carta ospitante', 'ホストを削除', '호스트 제거', 'Usuń hosta',
+    'Remover carta hospedeira', 'Убрать носитель', '移除宿主', '移除宿主',
+  ],
+  'Hosted card': [
+    'Carta allotjada', 'Gehostete Karte', 'Carta alojada', 'Carte hébergée',
+    'Carta ospitata', '搭載カード', '호스트된 카드', 'Karta na hoście',
+    'Carta hospedada', 'Размещённая карта', '附载的卡牌', '附載的卡牌',
+  ],
+  'Any host': [
+    'Qualsevol amfitrió', 'Beliebige Hostkarte', 'Cualquier anfitrión', 'N’importe quel hôte',
+    'Qualsiasi carta ospitante', '任意のホスト', '모든 호스트', 'Dowolny host',
+    'Qualquer carta hospedeira', 'Любой носитель', '任意宿主', '任意宿主',
+  ],
+  'Card name & counter': [
+    'Nom de la carta i comptador', 'Kartenname und Marker', 'Nombre de la carta y contador', 'Nom de la carte et pion',
+    'Nome della carta e segnalino', 'カード名とカウンター', '카드 이름과 카운터', 'Nazwa karty i znacznik',
+    'Nome da carta e marcador', 'Название карты и жетон', '卡牌名称和指示物', '卡牌名稱與指示物',
+  ],
+  'Reveal host name': [
+    'Mostra el nom de l’amfitrió', 'Namen der Hostkarte zeigen', 'Mostrar el nombre del anfitrión', 'Révéler le nom de l’hôte',
+    'Mostra il nome della carta ospitante', 'ホスト名を公開', '호스트 이름 공개', 'Ujawnij nazwę hosta',
+    'Revelar o nome da carta hospedeira', 'Раскрыть название носителя', '公开宿主名称', '公開宿主名稱',
+  ],
   'Host a trojan': [
     'Allotja un troià', 'Trojaner hosten', 'Alojar un troyano', 'Héberger un trojan',
     'Ospita un trojan', 'トロイを搭載', '트로이 목마 호스트하기', 'Umieść trojana',

@@ -8,9 +8,12 @@ import { levels } from '../puzzleLibrary.ts'
 import type { Language } from '../i18n/translator.ts'
 import { puzzleIntelFacts } from '../../puzzles/intel.ts'
 import { puzzleIntelRow, puzzleGoalMessage } from '../../puzzles/messages.ts'
-import type { Puzzle, PuzzleZone, PuzzleIntel } from '../../puzzles/types.ts'
+import { puzzleCounters, type Puzzle, type PuzzleCounter, type PuzzleIntel } from '../../puzzles/types.ts'
+import { counterOn } from '../../cardCounters.ts'
+import { selectionPiles } from '../../puzzles/zones.ts'
 import { Icon } from '../icons.tsx'
-import { idOf, slots, siteNames, siteTitle, zoneTitle, zoneNames } from '../../puzzles/editorZones.ts'
+import { idOf, installedZone, isId, setupSelection, setupZones, slots, siteNames, siteTitle } from '../../puzzles/editorZones.ts'
+import { counterNames, useZoneLabel, zoneLabel } from './zoneLabels.ts'
 import './settings.css'
 
 type Props = { puzzle: Puzzle; change: (p: Puzzle) => void }
@@ -59,7 +62,7 @@ export function Goal({ puzzle: p, change }: Props) {
   }
   const sites = new Set(siteNames(p))
   if ('server' in objective && objective.server) sites.add(objective.server)
-  const inPlay = new Set(zoneNames(p).flatMap(z => slots(p, z).map(idOf)))
+  const inPlay = new Set(setupZones(p).flatMap(z => slots(p, z).map(idOf)))
   const target =
     objective.kind === 'score' || objective.kind === 'steal' || objective.kind === 'trash' ? objective : undefined
   const allowed = (c: Card) =>
@@ -221,17 +224,8 @@ export function Goal({ puzzle: p, change }: Props) {
   )
 }
 
-const getZone = (z: string) => {
-  const [zone, server] = z.split('.')
-  return { zone: zone as PuzzleZone, ...(server ? { server } : {}) }
-}
 function preview(p: Puzzle, entry: PuzzleIntel, { translate, t }: Language) {
   try {
-    if (typeof entry === 'object' && 'zone' in entry) {
-      const size = slots(p, entry.zone + (entry.server ? '.' + entry.server : '')).length
-      if (entry.server && !siteNames(p).includes(entry.server)) throw Error()
-      if ((entry.start ?? 1) > Math.max(1, size) || (entry.start ?? 1) - 1 + (entry.count ?? 0) > size) throw Error()
-    }
     const row = puzzleIntelRow(puzzleIntelFacts({ ...p, intel: [entry] })[0])
     return typeof row === 'string' ? (
       row
@@ -245,7 +239,8 @@ function preview(p: Puzzle, entry: PuzzleIntel, { translate, t }: Language) {
   }
 }
 function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v: PuzzleIntel) => void }) {
-  const { t } = useLanguage()
+  const language = useLanguage(), { t } = language
+  const label = useZoneLabel(p)
   if (typeof entry === 'string')
     return (
       <input
@@ -256,51 +251,83 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
         onChange={e => set(e.target.value)}
       />
     )
-  if (!('zone' in entry) || entry.counter) return null
-  const zone = entry.zone + (entry.server ? '.' + entry.server : '')
-  const size = slots(p, zone).length
-  const order = entry.zone === 'ice' || ['rd', 'stack'].includes(entry.zone)
+  if (!('zone' in entry)) return null
+  const root = entry.zone + (entry.server ? '.' + entry.server : '')
+  const hosts = entry.hosts ?? []
+  const zone = [root, ...hosts.map(h => h.position)].join('/')
+  const zones = setupZones(p).filter(z => !isId(z))
+  const [pile] = selectionPiles(p, entry)
+  const valid = zones.includes(zone) && !!pile
+  const size = pile?.length ?? 0
+  const order = !!hosts.length || entry.zone === 'ice' || ['rd', 'stack'].includes(entry.zone)
   const show = entry.show ?? 'cards'
-  const range = entry.start !== undefined || entry.count !== undefined
-  const base = { ...getZone(zone), show }
+  const { counter, count } = entry
+  const range = entry.start !== undefined || count !== undefined
   const start = entry.start ?? 1
-  const zones = zoneNames(p).filter(z => !z.endsWith('Id'))
   const available = Math.max(0, size - start + 1)
-  // Keep the original selection visible if a card or server was removed.
-  // Silently displaying the first option could disclose the wrong pile.
+  const base = { zone: entry.zone, server: entry.server, hosts: entry.hosts }
+  const counters = valid && size > 0 && installedZone(p, zone)
+  const chooseZone = (z: string) => {
+    const next = setupSelection(p, z)
+    // The setup menu names every host. The solver only sees its position
+    // until the author explicitly reveals that particular card.
+    set({ ...next, hosts: next.hosts?.map(({ position }) => ({ position })), show: 'count' })
+  }
+  type Format = typeof show | 'counter'
+  const format = (kind: Format) => {
+    if (kind === 'counter') {
+      const first = Math.min(start, size)
+      const value = puzzleCounters.find(k => counterOn(pile[first - 1], k)) ??
+        (cards[idOf(pile[first - 1])].side === 'runner' ? 'virus' : 'advancement')
+      set({ ...base, counter: value, start: first })
+    } else if (counter) {
+      // Changing format should not widen a one-card disclosure.
+      set({ ...base, show: kind, start, count: 1 })
+    } else set({ ...entry, show: kind })
+  }
+  // An old host name or slot can no longer match, even if the zone exists.
+  // Leave the old selection visible until the author chooses the new one.
   return (
     <div className="ps-factChoices">
-      <Select aria-label={t('Zone')} value={zone} onChange={e => set({ ...getZone(e.target.value), show: 'count' })}>
-        {!zones.includes(zone) && (
-          <option value={zone} disabled>
-            {zoneTitle(zone, t)}
-          </option>
-        )}
-        {zones.map(z => (
-          <option value={z} key={z}>
-            {zoneTitle(z, t)}
-          </option>
-        ))}
+      <Select aria-label={t('Zone')} aria-invalid={!valid || undefined} value={valid ? zone : ''}
+        onChange={e => chooseZone(e.target.value)}>
+        {!valid && <option value="" disabled>{zoneLabel(root, hosts, language)}</option>}
+        {zones.map(z => <option value={z} key={z}>{label(z)}</option>)}
       </Select>
       <Select
         aria-label={t('Show')}
-        value={!order && show === 'contents' ? 'cards' : show}
-        onChange={e => set({ ...entry, show: e.target.value as typeof show })}
+        value={counter ? 'counter' : !order && show === 'contents' ? 'cards' : show}
+        onChange={e => format(e.target.value as Format)}
       >
         <option value="count">{t('Count')}</option>
         <option value="types">{t('Card type')}</option>
         <option value="cards">{t(order ? 'Names & order' : 'Card names')}</option>
         {order && <option value="contents">{t('Card names')}</option>}
+        {(counters || counter) && <option value="counter" disabled={!counters}>{t('Card name & counter')}</option>}
       </Select>
-      <Select
-        aria-label={t('Cards')}
-        value={range ? 'some' : 'all'}
-        onChange={e => set(e.target.value === 'some' ? { ...base, start: 1, count: 1 } : base)}
-      >
-        <option value="all">{t('Whole zone')}</option>
-        {(range || size > 0) && <option value="some">{t('Specific slots')}</option>}
-      </Select>
-      {range && (
+      {counter ? (
+        <>
+          <Select aria-label={t('Counter')} value={counter}
+            onChange={e => set({ ...entry, counter: e.target.value as PuzzleCounter })}>
+            {puzzleCounters.map(k => <option key={k} value={k}>{t(counterNames[k])}</option>)}
+          </Select>
+          <Select aria-label={t('Card')} className="ps-cardSlot" value={start}
+            onChange={e => set({ ...entry, start: +e.target.value })}>
+            {start > size && <option disabled value={start}>#{start}</option>}
+            {pile?.map((s, i) => <option key={i} value={i + 1}>#{i + 1} · {language.card(cards[idOf(s)]).title}</option>)}
+          </Select>
+        </>
+      ) : (
+        <Select
+          aria-label={t('Cards')}
+          value={range ? 'some' : 'all'}
+          onChange={e => set(e.target.value === 'some' ? { ...base, show, start: 1, count: 1 } : { ...base, show })}
+        >
+          <option value="all">{t('Whole zone')}</option>
+          {(range || size > 0) && <option value="some">{t('Specific slots')}</option>}
+        </Select>
+      )}
+      {!counter && range && (
         <div className="ps-range">
           <label>
             {t('First slot')}
@@ -333,9 +360,17 @@ function Disclosure({ p, entry, set }: { p: Puzzle; entry: PuzzleIntel; set: (v:
               )}
             </Select>
           </label>
-          {order && <span className="ps-muted">{t(entry.zone === 'ice' ? 'Innermost first' : 'Top to bottom')}</span>}
+          {order && !hosts.length && <span className="ps-muted">{t(entry.zone === 'ice' ? 'Innermost first' : 'Top to bottom')}</span>}
         </div>
       )}
+      {valid && setupSelection(p, zone).hosts?.map(({ position, id }, i) => (
+        <label key={i} className="ps-revealHost">
+          <input type="checkbox" checked={!!hosts[i].id}
+            onChange={e => set({ ...entry, hosts: hosts.map((h, j) =>
+              j !== i ? h : e.target.checked ? { position, id } : { position }) })} />
+          <span>{t('Reveal host name')} · #{position} {language.card(cards[id]).title}</span>
+        </label>
+      ))}
     </div>
   )
 }

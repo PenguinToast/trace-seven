@@ -78,7 +78,10 @@
 .pSettings .ps-hints textarea { flex:auto }
 .pSettings .ps-fact { display:grid; grid-template-columns:1fr 38px; gap:6px; align-items:start; border-bottom:1px solid var(--ps-line); padding-bottom:12px }
 .pSettings .ps-fact button:where(:not(.selectValue)) { padding:0; color:var(--ps-faint) }
-.pSettings .ps-factChoices { display:grid; grid-template-columns:1.25fr 1fr 1fr; gap:6px }
+.pSettings .ps-factChoices { display:grid; grid-template-columns:1fr 1fr; gap:6px }
+.pSettings .ps-factChoices > :is(:first-child, .ps-cardSlot, .ps-revealHost) { grid-column:1/-1 }
+.pSettings .ps-revealHost { flex-direction:row; align-items:center; gap:8px; overflow-wrap:anywhere; cursor:pointer }
+.pSettings .ps-revealHost input { flex:none; width:18px; height:18px; min-height:0; margin:0; accent-color:var(--ps-ink) }
 .pSettings .ps-range { display:flex;gap:8px;align-items:end; flex-wrap:wrap; grid-column:1/-1 }
 .pSettings .ps-range label { width:76px }
 .pSettings .ps-description { overflow-wrap:anywhere; padding-top:8px }
@@ -88,6 +91,7 @@
 @media (any-pointer:coarse) {
   .pSettings :is(select,input,button:where(:not(.selectValue))) { min-height:44px }
   .pSettings .ps-fact { grid-template-columns:1fr 44px }
+  .pSettings .ps-revealHost { min-height:44px }
 }
 @container(max-width:500px) {
   .pSettings .ps-primary, .pSettings .ps-stats { grid-template-columns:1fr 1fr }

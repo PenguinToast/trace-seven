@@ -105,3 +105,14 @@
   .pc-editor .pc-top { gap: 3px; }
   .pc-editor .pc-choices button { font-size: 15px; }
 }
+.pc-editor .pc-host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(60px, 23%, 110px) 40px;
+  align-items: end;
+  gap: 6px;
+  border-inline-start: 2px solid var(--ps-line);
+  padding-inline-start: 8px;
+}
+.pc-editor .pc-host label { overflow-wrap: anywhere; }
+.pc-editor .pc-host > button { padding: 4px; }
+.pc-editor .pc-host .ps-muted, .pc-editor .pc-fields label:only-child { grid-column: 1 / -1; }

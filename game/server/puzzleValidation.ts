@@ -1,13 +1,12 @@
 import { cards, type Card } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
-import { currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
+import { currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle, type PuzzleSelection } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
 import { stops } from '../engine/timing.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
-import { markedServers } from '../puzzles/intel.ts'
+import { intelSelection, markedServers } from '../puzzles/intel.ts'
 import { accepts, hostRule } from '../puzzles/hosting.ts'
-import { puzzleZone } from '../puzzles/zones.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Side } from '../types.ts'
 import { check, Invalid, isRecord, plain } from './validation.ts'
@@ -128,7 +127,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
   const comparisons = ['equals', 'atLeast', 'atMost']
   // Keep fields from every variant until we've checked for mixed selectors.
   // A dropped card filter or group could change which plan gets priority.
-  const selectorKeys = 'side resource zone server start count card counter show uid mark any all ' + comparisons.join(' ')
+  const selectorKeys = 'side resource zone server hosts start count card counter show uid mark any all ' + comparisons.join(' ')
   function selector(spec: Record<string, unknown>, field: string, live: boolean) {
     require(!('uid' in spec || 'mark' in spec), field + ' selector')
     if ('resource' in spec || 'side' in spec) {
@@ -146,6 +145,14 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     const site = serverZones.some(z => z === zone)
     if (site) require(serverId(server) && (draft || live || sites.has(server) || central(server)), field + ' server')
     else require(server === undefined, field + ' server')
+    if (spec.hosts !== undefined) {
+      require(site || zone === 'rig', field + ' host zone')
+      for (const host of items(spec.hosts, field + '.hosts', 1, puzzleHostDepth)) {
+        require(isRecord(host) && Object.keys(host).every(k => k === 'position' || k === 'id'), field + ' host')
+        require(live && host.position === undefined || integer(host.position, 1, live ? 1000 : puzzleInstallLimit), field + ' host slot')
+        if (host.id !== undefined) card(host.id, field + ' host')
+      }
+    }
     if (counter !== undefined) {
       const scored = zone === 'corpScored' || zone === 'runnerScored'
       require((site || zone === 'rig' || (live && scored)) && puzzleCounters.some(c => c === counter), field + ' counter')
@@ -157,10 +164,10 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       require(integer(start, 1, 1000) && (count === undefined || integer(count, 1, 1000)), field + ' range')
     } else {
       require(!('card' in spec || 'any' in spec || 'all' in spec || comparisons.some(k => k in spec)), field + ' selector')
-      const size = draft ? puzzlePileLimit : puzzleZone(p as Puzzle, zone, server).length
-      require(integer(start, 1, Math.max(1, size)) && (count === undefined || integer(count, 1, size - Number(start) + 1)), field + ' range')
+      require(integer(start, 1, puzzlePileLimit) && (count === undefined || integer(count, 1, puzzlePileLimit - Number(start) + 1)), field + ' range')
       require(show === undefined || show === 'cards' || show === 'contents' || show === 'types' || show === 'count', field + ' format')
-      if (counter !== undefined) require(size && show === undefined && (count === undefined || count === 1), field + ' counter')
+      if (counter !== undefined) require(show === undefined && (count === undefined || count === 1), field + ' counter')
+      require(draft || intelSelection(p as Puzzle, spec as PuzzleSelection), field + ' range')
     }
   }
   function condition(input: unknown, field: string) {

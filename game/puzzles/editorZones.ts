@@ -11,12 +11,14 @@ import {
   rigTypes,
   rootTypes,
   type Puzzle,
+  type PuzzleSelection,
   type PuzzleZone,
   type Slot,
 } from './types.ts'
 import { authorCardCounts, puzzleAuthorLimits } from './author.ts'
 import { accepts, hostHasRoom, hostRule, isTrojan } from './hosting.ts'
-import type { Face, View } from '../types.ts'
+import type { View } from '../types.ts'
+import { pilePositions } from './locations.ts'
 import { puzzleZone } from './zones.ts'
 
 const piles: Record<string, string> = {
@@ -83,8 +85,19 @@ export function installedZone(p: Puzzle, z: string) {
   const host = hostOf(p, z)
   return host ? !!hostRule(host.slot)?.installed : onTable(z)
 }
+export function setupSelection(p: Puzzle, z: string) {
+  const [base, ...indices] = z.split('/')
+  const [zone, server] = base.split('.')
+  let pile = slots(p, base)
+  const hosts = indices.map(index => {
+    const host = pile[+index - 1]
+    pile = hostedCards(host)
+    return { position: +index, id: idOf(host) }
+  })
+  return { zone: zone as PuzzleZone, ...(server && { server }), ...(hosts.length && { hosts }) } satisfies PuzzleSelection
+}
 
-// Intel and conditions still select only the top-level zones.
+// Only installed cards can host another card in the starting position.
 export function setupZones(p: Puzzle) {
   const zones = zoneNames(p)
   const visit = (z: string, entries: Slot[], depth: number) => {
@@ -108,19 +121,14 @@ export function slots(p: Puzzle, z: string): Slot[] {
 }
 
 export function locate(p: Puzzle, view: View, uid: string) {
-  function find(zone: string, pile: (Face | string)[]): { zone: string; index: number } | undefined {
-    for (const [index, card] of pile.entries()) {
-      if (typeof card === 'string') continue
-      if (card.uid === uid) return { zone, index }
-      const found = card.hosted && find(hostedZone(zone, index), card.hosted)
-      if (found) return found
-    }
-  }
   for (const z of zoneNames(p)) {
     const [name, site] = z.split('.')
     const pile = isId(z) ? [view[owner(z)].identity] : puzzleZone(view, name as PuzzleZone, site)
-    const found = pile && find(z, pile)
-    if (found) return found
+    for (const { face, path } of pilePositions(pile ?? [])) {
+      if (face.uid !== uid) continue
+      const zone = [z, ...path.slice(0, -1).map(h => h.position)].join('/')
+      return { zone, index: path.at(-1)!.position - 1 }
+    }
   }
 }
 export function nextRemote(p: Puzzle) {

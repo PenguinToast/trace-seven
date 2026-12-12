@@ -1,3 +1,4 @@
+import { cardCounterKinds, counterOn, type CardCounter } from '../../cardCounters.ts'
 import type { Language } from '../i18n/translator.ts'
 import { cardName, english, joinMessages, msg, named } from '../../engine/messages.ts'
 import { cards } from '../../catalog.ts'
@@ -25,8 +26,7 @@ export const counterNames: Record<string, string> = {
   power: 'power counter',
   virus: 'virus counter',
   badPub: 'bad publicity counter',
-}
-const orderedCounters = Object.entries(counterNames)
+} satisfies Record<CardCounter, string>
 
 const durations = {
   event: 'until this event finishes resolving',
@@ -76,12 +76,11 @@ export function cardStats(
     stats.push({ kind: 'unrezzed', count: undefined, description: render(msg('Unrezzed')) })
   const counters = face.counters
   if (counters) {
-    for (const [kind, name] of orderedCounters) {
-      const count = (counters[kind] ?? 0) + (kind === 'badPub' ? counters.hostedBadPub ?? 0 : 0)
+    for (const kind of cardCounterKinds) {
       // A spent attachment is still installed. Keep its zero visible
       // beside another copy that can still break a subroutine.
       const showZero = kind === 'virus' && counters.virus === 0 && face.hostedState === 'installed' && opts.hosted
-      add(kind, count, name, showZero)
+      add(kind, counterOn(face, kind), counterNames[kind], showZero)
     }
     for (const kind of Object.keys(counters).sort()) {
       if (Object.hasOwn(counterNames, kind) || kind === 'hostedBadPub') continue
