@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Hosted cards in puzzle intel and opponent replies · December 12, 2026
+
+- Both solver seats passed all 68 emulated Chromium and WebKit profiles above. Checked clues on duplicate and nested hosts, selective name disclosure, counter balances, slot ranges and matching any host. Recorded conditional replies, exported and imported the puzzle JSON and replayed both winning branches. Repeated the walkthroughs on six profiles after sharing the board position and counter code.
+- Repaired stale host names and child slots in both browsers on desktop, portrait and short landscape phones. Spot-checked German, French and Traditional Chinese on phones. Physical devices, native pickers and screen readers remain untested.
+- Checked a hosted card on each of the 140 eligible hosts and all 13 trojans. Verified installed and stored cards, including their different counter rules. Restored a saved encounter with duplicate hosts and duplicate programs, replayed a break and checked which copy spent the counter. Moving a program to another ice changed the recorded Corp reply without disclosing the unrezzed ice.
+- All 2,908 tests passed with six concurrent workers after an account test hit a connection reset on the first run. Checked all 54 bundled puzzles and all 72 local saves, including eligible rewinds, with none blocked. The build, release history and all 12 language packs passed.
+
 ## Install checkboxes and Arissana · December 12, 2026
 
 Across all 68 emulated layouts above, opened Arissana’s picker for one free program. Checked the run-end warning, checkbox help, both Inspect actions, the checked Review action, confirmation and run-end trash. Checked A Teia’s optional ice and root installs, required replacement, board and picker Inspect, quick menu, cancellation, privacy and rewind. Verified Brân’s placement just inside the encountered ice and the changing placement preview when marking Brân for trash.

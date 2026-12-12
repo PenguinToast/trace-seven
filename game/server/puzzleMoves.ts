@@ -7,6 +7,7 @@ import { parseStop } from '../engine/timing.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { serverZones } from '../engine/state.ts'
+import { pilePositions } from '../puzzles/locations.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { puzzleTurn, type PublishedPuzzle, type PuzzleDecision, type PuzzleLine, type PuzzleMoment, type PuzzleMove, type PuzzlePlans } from '../puzzles/types.ts'
 import { jsonEncoder, stableJSON } from '../stableJSON.ts'
@@ -17,11 +18,9 @@ import type { Action, Face, MovePlan, View } from '../types.ts'
 function locations(v: View) {
   const at = new Map<string, string>()
   function zone(name: string, cards: Face[]) {
-    cards.forEach((card, i) => {
-      const slot = name + '.' + (i + 1)
-      at.set(card.uid, slot)
-      if (card.hosted) zone(slot + '.hosted', card.hosted)
-    })
+    for (const { face, path } of pilePositions(cards)) {
+      at.set(face.uid, name + '.' + path.map(step => step.position).join('.hosted.'))
+    }
   }
   for (const s of v.servers) for (const name of serverZones) zone(s.id + '.' + name, s[name])
   zone('rig', v.rig)

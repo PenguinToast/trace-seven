@@ -69,6 +69,24 @@ In JSON, put the program in the `hosted` array of that specific ice. It belongs 
 
 The same format works on a card in `rig`. Each child belongs to its printed side. The host determines whether its children are installed, what they can be and how many it can hold. Only installed cards can have counters or host other cards. Cards on Read-Write Share start facedown. On Matryoshka, use `{ "id": "matryoshka", "faceup": false }` for a facedown copy or `"matryoshka"` for a faceup copy.
 
+In **Intel & Hints**, select the hosted cards under **Zone**. The editor initially shows only their count. Choose **Card name & counter** to reveal one copy and its balance. **Reveal host name** is optional for each host. Check the preview, especially if the ice is unrezzed.
+
+When editing a reply, choose a hosted card’s location from **Zone** or choose a board zone and **Add host**. You can pick a host by name, slot or both. Add another host for a card nested one level deeper. Use **Specific slots** for the cards on the last host.
+
+For the position above, this intel entry names the second Palisade and shows how many virus counters its first hosted card starts with.
+
+```json
+{ "zone": "ice", "server": "hq", "hosts": [{ "position": 2, "id": "palisade" }], "start": 1, "counter": "virus" }
+```
+
+This reply condition checks that Botulus is in that slot and has at least two virus counters at the decision.
+
+```json
+{ "zone": "ice", "server": "hq", "hosts": [{ "position": 2, "id": "palisade" }], "start": 1, "count": 1, "card": "botulus", "counter": "virus", "atLeast": 2 }
+```
+
+Both address the same copy as a recorded puzzle move with `uid: "hq.ice.2.hosted.1"`. Positions follow the same nested `hosted` arrays as replays and restored boards. Each position starts at 1 within its parent. A slot identifies whoever occupies it at the time of the check. Leave the position out of a reply condition to follow a named host anywhere in that zone. A puzzle selector never needs a match-specific UID.
+
 For help editing a position with an LLM, give it an exported draft, this guide, the [puzzle types](puzzles/types.ts) and the [card IDs](data/cards.json). Ask for one edited puzzle object. Import it as a new draft and check the board and each winning line before publishing. The file reveals the hidden cards and solution to anyone you share it with.
 
 When adding a card to the game, declare its `hosts` rule with its [card definition](engine/api.ts). For a card that attaches itself, use `hostIce` or `attachesTo`. The [editor and validator](puzzles/hosting.ts) share the resulting choices. [Setup](engine/puzzle.ts) places each copy directly without firing play, install or rez effects.
@@ -267,7 +285,7 @@ Use one comparison (`equals`, `atLeast` or `atMost`) with an integer from 0 to 9
 | Total counters | Add `counter` to an installed or scored zone. This sums counters across matching cards. For example, `advancement` measures counters placed on the card. Only use `count: 1` when you want a single slot. |
 | Player resource | Use a side and a numeric resource, for example `{"side":"runner","resource":"credits","atMost":3}`. Either side can have credits or clicks. Only the Runner has tags. |
 
-Slots start at 1. Decks start at the top and ice starts nearest the server. Selectors look at the top-level cards in a zone, excluding hosted cards. An empty selection gives zero cards or counters. To require a card with zero counters, combine a presence check with the counter check. A condition on a nonexistent server never matches.
+Slots start at 1. Decks start at the top and ice starts nearest the server. Without `hosts`, a selector counts only the top-level cards in its zone. In `rig`, `ice` or `root`, add up to four host steps, starting at the board. Each step matches an `id`, a `position`, both or any host (`{}`). Apply `start` and `count` separately to each matching host’s cards, then filter by `card` and add the results. Stored cards count toward card totals. Counter conditions require hosts that hold installed cards. A missing host never matches, even for an absence check. An empty selection on an eligible host gives zero cards or counters. To require a card with zero counters, combine a presence check with the counter check. A condition on a nonexistent server never matches.
 
 **Intel** describes selected facts from the starting position. **Conditions** read the full live board at the reply window, including hidden cards and deck order. Give players enough intel to plan for the possible replies. **Moves** still use the acting seat’s legal choices and replay references for individual copies. The ordinary AI and the solver’s playback keep their usual perspectives. No move history, replay UID or solution steps are used to rank plans.
 
@@ -291,8 +309,9 @@ The facts under **Starting position** stay the same as the solver plays. This ex
 | Field | What players learn |
 | --- | --- |
 | `zone` | Select `hq`, `rd`, `archives`, `grip`, `stack`, `heap`, `rig`, `corpScored` or `runnerScored`. Use `ice` or `root` with a `server` such as `hq` or `remote1`. |
-| `start`, `count` | Select a range in setup order. Position 1 is the top card of a deck or the innermost ice. Omitting both selects the whole zone. |
-| `show` | `cards` (default) names the cards and preserves deck or ice order. `contents` names them without showing their order. `types` gives only card types and quantities. `count` gives only the number of cards. |
+| `hosts` | Follow [one or more hosts](#start-with-hosted-cards) in `rig`, `ice` or `root`. Each step requires a `position`. Add `id` to disclose the host’s name. Omitting `id` keeps the name out of the clue. |
+| `start`, `count` | Select a range in setup order, within the last host when specified. Position 1 is the top card of a deck or the innermost ice. Omitting both selects the whole zone. |
+| `show` | `cards` (default) names the cards and preserves the order of decks, ice and hosted cards. `contents` names them without showing their order. `types` gives only card types and quantities. `count` gives only the number of cards. |
 | `counter` | Name one installed card and show its `advancement`, `agenda`, `credit`, `power`, `virus` or `badPub` counters. For example, `{"zone":"rig","start":2,"counter":"virus"}` selects the second card in the rig. |
 | `side`, `resource` | Show either side's `credits`, the solver's remaining `clicks` or the Runner's `tags` or `mark`. For `mark`, exactly one central must be marked in `flags`. |
 

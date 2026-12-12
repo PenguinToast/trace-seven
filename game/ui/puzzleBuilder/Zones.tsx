@@ -22,7 +22,6 @@ import {
   setupZones,
   siteTitle,
   slots,
-  zoneTitle,
 } from '../../puzzles/editorZones.ts'
 import { Icon } from '../icons.tsx'
 import { typeLabel } from '../cards/labels.ts'
@@ -30,6 +29,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { searchCards } from '../workshop/search.ts'
 import { CardTile, CardSearch, useCatalog } from './CardPicker.tsx'
+import { counterNames, useZoneLabel } from './zoneLabels.ts'
 import './zones.css'
 
 type Props = {
@@ -70,17 +70,6 @@ function CardRow({ card, index, detail, selected, pick }: {
     <img src={art} loading="lazy" alt="" />
     <CardName card={card} detail={detail} />
   </button>
-}
-
-function useZoneLabel(p: Puzzle) {
-  const { t, card } = useLanguage()
-  return (z: string) => {
-    const host = hostOf(p, z)
-    if (!host) return zoneTitle(z, t)
-    const name = card(cards[idOf(host.slot)]).title
-    const [base, ...indices] = z.split('/')
-    return zoneTitle(base, t) + ' #' + indices.join(' / ') + ' · ' + t('Hosted on {0}', { 0: name })
-  }
 }
 
 function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Props) {
@@ -427,14 +416,7 @@ function CardDetails({
     if (!Number.isInteger(n) || n < 0 || n > 99) return
     update({ ...info, counters: { ...info.counters, [key]: n } })
   }
-  const counterNames: Record<string, string> = {
-    badPub: t('Bad publicity'),
-    advancement: t('Advancement counters'),
-    power: t('Power counters'),
-    agenda: t('Agenda counters'),
-    credit: t('Credits'),
-    virus: t('Virus counters'),
-  }
+  const counterName = (key: string) => t(counterNames[key as keyof typeof counterNames] ?? key)
   return (
     <div className="ze-detail">
       <div className="ze-current">
@@ -472,7 +454,7 @@ function CardDetails({
         <div className="ze-hosted" role="group" aria-label={t('Hosted')} data-side={childrenRule.side}>
           {hosted.map((s, i) => {
             const child = typeof s === 'string' ? { id: s } : s
-            const counters = Object.entries(child.counters ?? {}).map(([k, n]) => (counterNames[k] ?? k) + ' · ' + n)
+            const counters = Object.entries(child.counters ?? {}).map(([k, n]) => counterName(k) + ' · ' + n)
             const detail = childrenRule.installed ? counters.join(' / ') || undefined
               : t(childrenRule.face === 'down' || child.faceup === false ? 'Facedown' : 'Faceup')
             return <CardRow key={i} index={i} card={cards[child.id]} detail={detail} pick={() => showHosted(i)} />
@@ -506,17 +488,17 @@ function CardDetails({
         <div className="ze-counters">
           {Object.entries(info.counters ?? {}).map(([key, n]) => (
             <div className="ze-options" key={key}>
-              <span>{counterNames[key] ?? key}</span>
+              <span>{counterName(key)}</span>
               <div className="ze-step">
                 <button
-                  aria-label={(counterNames[key] ?? key) + ' −1'}
+                  aria-label={counterName(key) + ' −1'}
                   disabled={!n}
                   onClick={() => setCounter(key, n - 1)}
                 >
                   −
                 </button>
                 <input
-                  aria-label={counterNames[key] ?? key}
+                  aria-label={counterName(key)}
                   type="number"
                   min="0"
                   max="99"
@@ -525,7 +507,7 @@ function CardDetails({
                   onChange={e => setCounter(key, +e.target.value)}
                 />
                 <button
-                  aria-label={(counterNames[key] ?? key) + ' +1'}
+                  aria-label={counterName(key) + ' +1'}
                   disabled={n === 99}
                   onClick={() => setCounter(key, n + 1)}
                 >
@@ -543,7 +525,7 @@ function CardDetails({
                 .filter(k => info.counters?.[k] === undefined)
                 .map(k => (
                   <option key={k} value={k}>
-                    {counterNames[k]}
+                    {counterName(k)}
                   </option>
                 ))}
             </Select>

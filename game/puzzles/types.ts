@@ -1,3 +1,5 @@
+import { cardCounterKinds } from '../cardCounters.ts'
+import type { CardPosition } from './locations.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
 import { serverZones } from '../engine/state.ts'
 import { currentTimingVersion } from '../engine/timing.ts'
@@ -49,12 +51,16 @@ export const puzzleZones = [
   'hq', 'rd', 'archives', 'grip', 'stack', 'heap', 'rig', 'corpScored', 'runnerScored', ...serverZones,
 ] as const
 export type PuzzleZone = typeof puzzleZones[number]
-export const puzzleCounters = ['advancement', 'agenda', 'credit', 'power', 'virus', 'badPub'] as const
+export const puzzleCounters = cardCounterKinds
 export type PuzzleCounter = typeof puzzleCounters[number]
 export type PuzzleResource = 'credits' | 'tags' | 'clicks' | 'mark'
-export type PuzzleSelection = {
+export type PuzzleHost = Partial<CardPosition>
+export type PuzzleSelection<Host extends PuzzleHost = PuzzleHost> = {
   zone: PuzzleZone
   server?: string
+  // Follow each host from the board inward. Intel selects a specific
+  // slot at every level. Live rules can follow multiple matching hosts.
+  hosts?: Host[]
   // One-based slots. count limits the range before any card filter.
   start?: number
   count?: number
@@ -62,7 +68,7 @@ export type PuzzleSelection = {
 }
 type ResourceSelection = { side: Side; resource: Exclude<PuzzleResource, 'mark'> }
 export type PuzzleIntel = string | ResourceSelection | { side: 'runner'; resource: 'mark' }
-  | (PuzzleSelection & { show?: 'cards' | 'contents' | 'types' | 'count' })
+  | (PuzzleSelection<CardPosition> & { show?: 'cards' | 'contents' | 'types' | 'count' })
 
 export type Puzzle = {
   solutionVersion?: number

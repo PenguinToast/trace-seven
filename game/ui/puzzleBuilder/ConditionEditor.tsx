@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cards } from '../../catalog.ts'
 import { conditionValue, matchesBoard } from '../../puzzles/conditions.ts'
-import { idOf, isDeck, isId, onTable, slots, zoneNames, zoneTitle } from '../../puzzles/editorZones.ts'
-import { puzzleCounters, type Puzzle, type PuzzleCondition, type PuzzleCounter, type PuzzleZone } from '../../puzzles/types.ts'
-import type { View } from '../../types.ts'
+import { idOf, isDeck, isId, onTable, setupZones, slots, zoneNames, zoneTitle } from '../../puzzles/editorZones.ts'
+import { pilePositions } from '../../puzzles/locations.ts'
+import { hostRule } from '../../puzzles/hosting.ts'
+import { puzzleCounters, puzzleHostDepth, type PuzzleHost, type Puzzle, type PuzzleCondition, type PuzzleCounter, type PuzzleZone } from '../../puzzles/types.ts'
+import type { Face, View } from '../../types.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { Select } from '../Select.tsx'
 import { useCardArt } from '../cards/artwork.ts'
@@ -12,6 +14,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import type { Language } from '../i18n/translator.ts'
 import { Icon, Modal } from '../shared.tsx'
 import { CardPicker } from './CardPicker.tsx'
+import { counterNames, zoneLabel } from './zoneLabels.ts'
 import './settings.css'
 import './conditions.css'
 
@@ -25,10 +28,6 @@ type Props = {
   onChange: (condition?: PuzzleCondition) => void
 }
 
-const counterNames = {
-  advancement: 'Advancement counters', agenda: 'Agenda counters', credit: 'Credits',
-  power: 'Power counters', virus: 'Virus counters', badPub: 'Bad publicity',
-}
 const stats = { credits: 'Credits', clicks: 'Clicks', tags: 'Tags' }
 const operators = { equals: '=', atLeast: '≥', atMost: '≤' }
 
@@ -87,7 +86,7 @@ function ruleSummary(c: Rule, language: Language) {
   const start = c.start ?? 1
   const range = !c.start && !c.count ? '' : ' #' + start +
     (c.count === 1 ? '' : c.count ? '–' + (start + c.count - 1) : '+')
-  const parts = [zoneTitle(zoneKey(c), t) + range]
+  const parts = [zoneLabel(zoneKey(c), c.hosts ?? [], language) + (c.hosts?.length && range ? ' ›' : '') + range]
   if (c.card) parts.push(language.card(cards[c.card]).title)
   const shortcut = presence(c)
   parts.push(shortcut ? t(shortcut) : t(c.counter ? counterNames[c.counter] : 'Count') + ' ' + test)
@@ -122,10 +121,54 @@ function Choices<T extends string>({ label, value, options, symbols, set }: {
   </ChoiceGroup>
 }
 
-function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'> & { rule: Zone; set: (rule: Rule) => void }) {
+// Match the position at the decision, including hosts moved since setup.
+function liveHosts(board?: View) {
+  const paths = new Map<string, PuzzleHost[]>()
+  function visit(key: string, pile: Face[]) {
+    for (const { face, path } of pilePositions(pile)) {
+      if (face.hosted?.length && path.length <= puzzleHostDepth)
+        paths.set([key, ...path.map(h => h.position)].join('/'), path)
+    }
+  }
+  if (board) {
+    visit('rig', board.rig)
+    for (const site of board.servers) {
+      visit('ice.' + site.id, site.ice)
+      visit('root.' + site.id, site.root)
+    }
+  }
+  return paths
+}
+
+function CardFilter({ puzzle, id, host, set }: {
+  puzzle: Puzzle; id?: string; host?: boolean; set: (card?: string) => void
+}) {
   const language = useLanguage(), { t } = language
   const art = useCardArt()
   const [picking, pick] = useState(false)
+  const card = id && cards[id]
+  const any = t(host ? 'Any host' : 'Any card')
+  const title = card ? language.card(card).title : any
+  return <>
+    <button type="button" className="ps-choose" aria-haspopup="dialog" aria-label={title} onClick={() => pick(true)}>
+      {card && <img src={art(card.art)} alt="" />}
+      <span>{title}</span>
+      <Icon name="search" />
+    </button>
+    {picking && createPortal(
+      <Modal label={t('Choose a card')} close={() => pick(false)}>
+        <section className="pSettings">
+          <CardPicker title={t('Choose a card')} value={id ?? ''} anyLabel={any}
+            prioritized={new Set(setupZones(puzzle).flatMap(z => slots(puzzle, z).map(idOf)))}
+            filter={c => host ? !!hostRule({ id: c.id, rezzed: false }) : c.type !== 'identity'}
+            onBack={() => pick(false)} onChoose={id => { set(id || undefined); pick(false) }} />
+        </section>
+      </Modal>, document.body)}
+  </>
+}
+
+function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'> & { rule: Zone; set: (rule: Rule) => void }) {
+  const language = useLanguage(), { t } = language
   const selected = zoneKey(rule)
   const zones = new Set(zoneNames(puzzle).filter(z => !isId(z)))
   for (const site of board?.servers ?? []) {
@@ -133,25 +176,45 @@ function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'
     zones.add('ice.' + site.id)
   }
   zones.add(selected)
-  const card = rule.card && cards[rule.card]
+  const paths = liveHosts(board)
+  const hosts = rule.hosts ?? []
+  function setPath(next: PuzzleHost[], base = selected) {
+    const [zone, server] = base.split('.')
+    set({ ...rule, zone: zone as PuzzleZone, server, hosts: next.length ? next : undefined,
+      ...(hosts.length !== next.length && { start: undefined, count: undefined }) })
+  }
+  const zone = <label>{t('Zone')}
+    <Select aria-label={t('Zone')} value={selected} onChange={e => {
+      const key = e.currentTarget.value
+      setPath(paths.get(key) ?? [], key.split('/')[0])
+    }}>
+      {[...zones].filter(z => !rule.counter || supportsCounters(z)).map(z =>
+        <option key={z} value={z}>{zoneTitle(z, t)}</option>)}
+      {!!paths.size && <optgroup label={t('Hosted')}>
+        {[...paths].map(([key, path]) =>
+          <option key={key} value={key}>{zoneLabel(key.split('/')[0], path, language)}</option>)}
+      </optgroup>}
+    </Select>
+  </label>
   return <>
+    {!!hosts.length && zone}
+    {hosts.map((host, i) => {
+      const update = (patch: PuzzleHost) => setPath(hosts.map((h, j) => j === i ? { ...h, ...patch } : h))
+      return <div key={i} className="pc-host">
+        <label>{t('Host card')}{hosts.length > 1 && ' ' + (i + 1)}
+          <CardFilter host puzzle={puzzle} id={host.id} set={id => update({ id })} />
+        </label>
+        <NumberField slot label={t('Host slot')} value={host.position}
+          set={position => update({ position })} clear={() => update({ position: undefined })} />
+        <button type="button" title={t('Remove host')} aria-label={t('Remove host')}
+          onClick={() => setPath(hosts.slice(0, i))}><Icon name="delete" /></button>
+        {!i && rule.zone === 'ice' && <span className="ps-muted">{t('Innermost first')}</span>}
+      </div>
+    })}
     <div className="pc-fields">
-      <label>{t('Zone')}
-        <Select aria-label={t('Zone')} value={selected} onChange={e => {
-          const [zone, server] = e.target.value.split('.')
-          set({ ...rule, zone: zone as PuzzleZone, server })
-        }}>
-          {[...zones].filter(z => !rule.counter || supportsCounters(z)).map(z =>
-            <option key={z} value={z}>{zoneTitle(z, t)}</option>)}
-        </Select>
-      </label>
-      <label>{t('Card')}
-        <button type="button" className="ps-choose" aria-haspopup="dialog"
-          aria-label={card ? language.card(card).title : t('Any card')} onClick={() => pick(true)}>
-          {card && <img src={art(card.art)} alt="" />}
-          <span>{card ? language.card(card).title : t('Any card')}</span>
-          <Icon name="search" />
-        </button>
+      {!hosts.length && zone}
+      <label>{t(hosts.length ? 'Hosted card' : 'Card')}
+        <CardFilter puzzle={puzzle} id={rule.card} set={card => set({ ...rule, card })} />
       </label>
       {rule.counter && <label>{t('Counter total')}
         <Select aria-label={t('Counter total')} value={rule.counter} onChange={e => set({ ...rule, counter: e.target.value as PuzzleCounter })}>
@@ -159,15 +222,6 @@ function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'
         </Select>
       </label>}
     </div>
-    {picking && createPortal(
-      <Modal label={t('Choose a card')} close={() => pick(false)}>
-        <section className="pSettings">
-          <CardPicker title={t('Choose a card')} value={rule.card ?? ''} anyLabel={t('Any card')}
-            prioritized={new Set(zoneNames(puzzle).flatMap(z => slots(puzzle, z).map(idOf)))}
-            filter={c => c.type !== 'identity'} onBack={() => pick(false)}
-            onChoose={id => { set({ ...rule, card: id || undefined }); pick(false) }} />
-        </section>
-      </Modal>, document.body)}
   </>
 }
 
@@ -175,6 +229,10 @@ function Slots({ rule, set }: { rule: Zone; set: (rule: Rule) => void }) {
   const { t } = useLanguage()
   const range = rule.count !== undefined || rule.start !== undefined
   return <div className="pc-slots">
+    {onTable(zoneKey(rule)) && (rule.hosts?.length ?? 0) < puzzleHostDepth &&
+      <button type="button" onClick={() =>
+        set({ ...rule, hosts: [...(rule.hosts ?? []), {}], start: undefined, count: undefined })
+      }><Icon name="plus" />{t('Add host')}</button>}
     <button type="button" aria-pressed={range} onClick={() => {
       const n = range ? undefined : 1
       set({ ...rule, start: n, count: n })
@@ -183,7 +241,7 @@ function Slots({ rule, set }: { rule: Zone; set: (rule: Rule) => void }) {
       <NumberField label={t('First slot')} value={rule.start ?? 1} slot set={start => set({ ...rule, start })} />
       <NumberField label={t('Cards')} value={rule.count} slot set={count => set({ ...rule, count })}
         clear={() => set({ ...rule, start: rule.start ?? 1, count: undefined })} />
-      {(rule.zone === 'ice' || isDeck(rule.zone)) &&
+      {!rule.hosts?.length && (rule.zone === 'ice' || isDeck(rule.zone)) &&
         <span>{t(rule.zone === 'ice' ? 'Innermost first' : 'Top to bottom')}</span>}
     </div>}
   </div>
@@ -222,7 +280,7 @@ function RuleEditor({ puzzle, board, condition: r, onChange }: Props & { conditi
           showNumber(false)
           if (key === 'stat') return onChange({ side: puzzle.side, resource: 'credits', atLeast: 1 })
           const zone = 'zone' in r && (key === 'cards' || supportsCounters(zoneKey(r))) ? r : defaultRule()
-          onChange({ ...zone, counter: key === 'cards' ? undefined : zone.zone === 'rig' ? 'virus' : 'advancement' })
+          onChange({ ...zone, counter: key === 'cards' ? undefined : (zone.zone === 'rig' || zone.hosts?.length) ? 'virus' : 'advancement' })
         }} />
       <button type="button" aria-label={t('Remove')} onClick={() => onChange()}><Icon name="delete" /></button>
     </div>

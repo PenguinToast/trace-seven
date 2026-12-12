@@ -77,6 +77,25 @@ test('A Runner author can capture a Corp reply, branch from it and change the op
   assert(puzzleAuthorPlay({ mode, puzzle, line: 0 }).verified)
 })
 
+test('Moving Hush before the run changes the matching Corp reply on that ice', () => {
+  const p = sample('runner', s => s)
+  p.servers![0].ice = [{ id: 'kessleroid', hosted: ['hush'] }]
+  p.servers![1].ice = [{ id: 'maskirovka', rezzed: false }]
+  const { at } = puzzleAuthorPlay({ mode: 'record', puzzle: p, moves: [run], stop: 0 }).offer!.step
+  p.moves = [run, breakIce, ...finish]
+  p.decisions = [{ at, move: rez }]
+  p.alternatives = [{
+    moves: [{ kind: 'ability', actor: 'runner', source: { id: 'hush' } }, run, ...finish],
+    decisions: [{ at, move: leave, when: {
+      zone: 'ice', server: 'remote1', hosts: [{ id: 'maskirovka', position: 1 }], card: 'hush', equals: 1,
+    } }],
+  }]
+  checkAuthoredSolution(validateDraft(p), p.id)
+  const replay = puzzleSolution(p, 1)
+  assert(replay.views.every(v => !v.servers.find(s => s.id === 'remote1')?.ice[0]?.id))
+  assert.equal(replay.views.at(-1)?.winner, 'runner')
+})
+
 test('A shared puzzle rechecks a rez on rewind and shows the winning line for that reply', async t => {
   const { p, at } = firstApproach()
   p.moves = [run, breakIce, ...finish]
