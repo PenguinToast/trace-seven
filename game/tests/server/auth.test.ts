@@ -327,7 +327,8 @@ test('new passphrases use Unicode character counts while legacy credentials reta
 
 test('activity renews a 90-day login across replicas while an idle device expires', { timeout }, async t => {
   const { a, b, left, right, db } = await accountNodes(t)
-  const account = await a('register', { ...await verifiedSignup(db, username), password })
+  const account = await a('register', { ...await verifiedSignup(db, username), password, data })
+  const identity = { user: username, accountId: account.value.accountId }
   const seconds = 90 * 86400
   const maxAge = new RegExp(`; Max-Age=${seconds}(?:;|$)`)
   assert.match(account.setCookie, maxAge)
@@ -350,14 +351,17 @@ test('activity renews a 90-day login across replicas while an idle device expire
 
   const background = await b('account?passive', undefined, idle.cookie)
   assert.equal(background.value.user, username)
+  assert.deepEqual(background.value.data, account.value.data)
   assert.equal(background.setCookie, '')
-  const visits = await Promise.all([a('account', undefined, account.cookie), b('account', undefined, account.cookie)])
-  for (const visit of visits) assert.equal(visit.value.user, username)
+  const visits = await Promise.all([a, b].map(call => call('account?refresh', undefined, account.cookie)))
+  for (const visit of visits) assert.deepEqual(visit.value, identity)
   const renewals = visits.filter(visit => visit.setCookie)
   assert.equal(renewals.length, 1)
   assert.equal(renewals[0].cookie, account.cookie)
   assert.match(renewals[0].setCookie, maxAge)
-  assert.equal((await a('account', undefined, account.cookie)).setCookie, '')
+  const reload = await a('account', undefined, account.cookie)
+  assert.equal(reload.setCookie, '')
+  assert.deepEqual(reload.value.data, account.value.data)
   const renewed = await db.query(`SELECT signed_in_at FROM sessions
     WHERE extract(epoch FROM expires-now()) BETWEEN $1 AND $2`, [seconds - 60, seconds])
   assert.deepEqual(renewed.rows, [old])
@@ -365,8 +369,9 @@ test('activity renews a 90-day login across replicas while an idle device expire
   const [code, reason] = await expires
   assert.equal(code, 4001)
   assert.equal(reason.toString(), 'Session expired')
-  const expired = await a('account', undefined, idle.cookie)
-  assert.equal(expired.value.user, null)
+  const expired = await a('account?refresh', undefined, idle.cookie)
+  assert.deepEqual(expired.value, { user: null })
   assert.equal(expired.setCookie, '')
+  assert.equal(expired.guestCookie, '')
   for (const tab of tabs) assert.equal((await tab.send('inspect', { room })).side, 'runner')
 })

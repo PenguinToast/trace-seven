@@ -17,6 +17,7 @@ import type { Library } from './deckPicker.tsx'
 export const campaignKey = 'campaign.' + campaignId
 type Data = { seenTips?: GameTipId[]; heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack; cardStyles?: CardStyles; autoShareReplay?: boolean }
 type Profile = { user: string; version: number; data: Data }
+export type SessionIdentity = { user: string; accountId: string } | { user: null }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
   | { user: null; registration?: boolean; emailRegistered?: boolean; emailSignupOrigin?: string; needsGoogleLink?: 'password' | 'gateway' }
@@ -75,7 +76,7 @@ function pendingData(data: Data) {
 
 // Display names can be reclaimed by a different account. Both conflict
 // replies and background refreshes must belong to the active profile.
-export function sameAccount(session: Session, other: Session) {
+export function sameAccount(session: Session, other: Session | SessionIdentity) {
   return session.user !== null && other.user !== null &&
     session.user === other.user && session.accountId === other.accountId
 }
