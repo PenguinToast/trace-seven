@@ -6,6 +6,7 @@ import type { Match as Game } from '../../engine.ts'
 import type { Decision } from '../../engine/api.ts'
 import { eSub, grantSub } from '../../engine/cards/shared/ice.ts'
 import { answerQuestion } from '../../engine/effects.ts'
+import { english } from '../../engine/messages.ts'
 import { checkPlayable } from '../../engine/interruption.ts'
 import { EncounterRow } from '../../engine/encounterSubs.ts'
 import { createRun } from '../../engine/state.ts'
@@ -363,7 +364,14 @@ test('Biawak resumes its discounted rez after Greenmail pays out and Zwicky offe
     assert.equal(fork.corp.scored.length, 0)
     assert.equal(fork.corp.credits, credits + 4)
     assert.equal(fork.run!.ice!.rezzed, false)
+    const hidden = fork.project('runner')
+    assert.ok(!JSON.stringify([hidden.logMessages, hidden.boardReceipts]).includes('biawak'))
     fork.apply('corp', fork.project('corp').actions.find(a => a.answer === answer)!.key)
+    const view = fork.project('runner')
+    const receipt = view.boardReceipts?.findLast(r => r.kind === 'price')
+    assert.ok(receipt)
+    assert.equal(view.log.at(receipt.at - view.logCount! - 1), 'Corp rezzes Biawak for 4 credits')
+    assert.deepEqual(receipt.parts.map(p => [english(p.label), p.amount]), [['Forfeit Greenmail', -10]])
     const settled = restorePosition(opening(fork), match)
     assert.equal(settled.run!.phase, 'encounter-ice')
     assert.equal(settled.run!.ice!.rezzed, true)

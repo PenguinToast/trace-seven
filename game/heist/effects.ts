@@ -81,7 +81,8 @@ export class Effects {
       if (source) contribute?.(source, 2)
       return 2
     }
-    if (key === 'rezCost' && target?.card.type === 'ice' && corp.includes('capacitor')) return -1
+    if (key === 'rezCost' && target?.card.type === 'ice' && corp.includes('capacitor'))
+      return this.bonus(target, 'capacitor', 'upgrade', -1, contribute)
     if (key === 'strength' && target) {
       if (runner.includes('voltage') && target.card.subtypes.includes('icebreaker'))
         return this.bonus(target, 'voltage', 'hardware', 2, contribute)

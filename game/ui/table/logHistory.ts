@@ -17,6 +17,7 @@ export function projectStep(previous: View | undefined, view: View, step: number
   const lines = previous ? newLogMessages(previous, view) : []
   const batch: ChangeStep = {
     step, turn: view.turn, mode, logCount: view.logCount, newLines: lines.length, rows, clickCosts,
+    prices: view.boardReceipts?.filter(r => r.kind === 'price'),
     cascades: view.cascades?.filter(c => c.complete),
     breaks: previous && consecutive ? groupBreakLog(previous, view, lines, rows) : [],
   }

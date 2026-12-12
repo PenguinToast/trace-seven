@@ -43,6 +43,9 @@ test('NRDB 641 642 647 648 · Virtuoso separates Jailbreak and Zahya from HQ whi
     return next(d)
   })
   assert.deepEqual(servers, ['rd', 'rd', 'rd', 'rd', 'hq', 'hq', 'hq', 'hq'])
+  assert.deepEqual(m.project('runner').log.filter(row => /^(Breach |Runner gains .* extra access)/.test(row)), [
+    'Runner gains 1 extra access · Jailbreak', 'Breach HQ · Virtuoso', 'Runner gains 1 extra access · Docklands Pass',
+  ])
   assert.equal(m.runner.credits, 34)
   assert.equal(twin.counters.power, 0)
 })

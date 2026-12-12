@@ -4,6 +4,7 @@ import { atRaid, toHeadquarters } from './finish.ts'
 import { supported } from '../../registry.ts'
 import { cards, decks } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
+import { english } from '../../engine/messages.ts'
 import { recommend } from '../../ai.ts'
 import { alternateFor, availablePresets, choiceGains, equipmentFor, guestCards, kitFor, loanPreset, openerFor, pinOnly, pinSpare, poolFor, presets, runnerFor, runnerIds, sideboardFor, validGear, validSideboard } from '../../heist/kits.ts'
 import { bank, emptyCollection, firstHeist, leadFor, leadsFor, nextHeist, offers, planHeist, prepJobs, signatures, supplyFor, type Heist } from '../../heist/model.ts'
@@ -604,6 +605,9 @@ test('Subsidy discounts only the first ice per turn, and only at fortified headq
     g.corp.credits = 10
     for (const p of ice) exercise(g.rez(p))
     assert.equal(g.corp.credits, h === finale ? 6 : 4)
+    const credits = g.project('runner').boardReceipts?.flatMap(r => r.kind === 'price'
+      ? r.parts.filter(p => english(p.label) === 'Subsidized Defense').map(p => p.amount) : [])
+    assert.deepEqual(credits ?? [], h === finale ? [-2] : [])
     endTurn(g)
     assert.equal(g.mod('rezCost', ice[0]), h === finale ? -2 : 0)
   }

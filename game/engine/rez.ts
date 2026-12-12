@@ -1,14 +1,16 @@
 import { mechanic } from './effects.ts'
 import { forfeit } from './agenda.ts'
-import type { RezPayment } from './api.ts'
 import { msg } from './messages.ts'
 import * as L from './logMessages.ts'
-import { registry, type Flow, type Piece } from './api.ts'
+import { registry, waiveRezCredits, type Flow, type ModifierObserver, type Piece, type RezPayment } from './api.ts'
+import { priceCard, priceObserver, recordPrice, type PricePart } from './priceDetails.ts'
 import type { Match } from './match.ts'
 import type { Occurrence } from './state.ts'
 
-export function rezFee(g: Match, p: Piece) {
-  return Math.max(0, (p.card.cost ?? 0) + (g.abilitiesOf(p).cost?.(g, p) ?? 0) + g.mod('rezCost', p))
+export function rezFee(g: Match, p: Piece, contribute?: ModifierObserver) {
+  const intrinsic = g.abilitiesOf(p).cost?.(g, p) ?? 0
+  if (intrinsic) contribute?.(p, intrinsic)
+  return Math.max(0, (p.card.cost ?? 0) + intrinsic + g.mod('rezCost', p, undefined, contribute))
 }
 
 function minimumRez(g: Match, p: Piece, discount = 0) {
@@ -42,22 +44,35 @@ export function* rezFreeGroup(g: Match, group: Piece[]): Flow {
 type FreeRez = { g: Match; group: Piece[]; outcomes: Occurrence[] }
 function* rezNext({ g, group, outcomes }: FreeRez): Flow {
   if (group.length) {
-    return yield* rezGroup.resolve({ g, group: group.slice(1), outcomes }, rez(g, group[0], Infinity, { batch: outcomes }))
+    return yield* rezGroup.resolve({ g, group: group.slice(1), outcomes }, rez(g, group[0], Infinity, outcomes))
   }
   if (outcomes.length) yield* g.triggers({ event: 'rez', batch: outcomes })
 }
 const rezGroup = mechanic('rez-group', rezNext, child => child.rez)
 
-type RezOptions = { batch?: Occurrence[]; source?: Piece }
-type Rez = RezOptions & { g: Match; p: Piece }
+type Rez = {
+  g: Match; p: Piece; batch?: Occurrence[]; source?: Piece
+  parts?: PricePart[]
+  additional?: RezPayment
+  exchange?: { payment: RezPayment; amount: number }
+}
 type Price = Rez & { cost: number }
 
-export function* rez(g: Match, p: Piece, discount = 0, { batch, source }: RezOptions = {}): Flow {
+export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Flow {
   if (!canRez(g, p, discount)) return
   const d = g.abilitiesOf(p)
-  const cost = Math.max(0, rezFee(g, p) - discount)
   const free = discount === Infinity
-  const pending = { g, p, batch, ...(source && { source }) }
+  const waived = free || discount === waiveRezCredits
+  // Ordinary paid windows scope the action to the incoming card. A
+  // different public source granted this rez, even at full price.
+  const grant = g.resources.publicOrigin()
+  const source = grant !== p ? grant : undefined
+  const parts: PricePart[] = []
+  const fee = rezFee(g, p, waived ? undefined : priceObserver(g, parts, p))
+  const cost = Math.max(0, fee - discount)
+  const reduction = (waived ? p.card.cost ?? 0 : fee) - cost
+  if (reduction) parts.push({ source: source ? priceCard(source) : 'Card ability', amount: -reduction })
+  const pending = { g, p, batch, ...(source && { source }), ...(parts.length > 0 && { parts }) }
   if (d.payRez && !free)
     return yield* rezzing.resolve({ ...pending, payment: 'discount' }, d.payRez(g, p, cost))
   return yield* quoteRez({ ...pending, cost }, free)
@@ -95,6 +110,18 @@ function* payExtra(g: Match, p: Piece, cost: RezPayment): Flow {
   }
 }
 
+// Cost reactions run while the incoming card is still hidden. Link the
+// payment to that card only on the later, successful public rez.
+function additionalCost(extra: RezPayment): L.Message {
+  switch (extra.kind) {
+    case 'derez': return L.text('Derezzed {card}', { card: L.card(extra.card) })
+    case 'forfeit': return msg('Forfeit {0}', L.card(extra.card))
+    case 'reveal-trash': return msg('Reveal and trash {0}', L.list(extra.cards))
+    case 'remove-tag': return msg('Remove 1 tag')
+    case 'bad-publicity': return msg('Take 1 bad publicity')
+  }
+}
+
 type RezProgress =
   | (Rez & { payment: 'discount'; cost?: number })
   | (Price & { payment: 'additional-cost'; extra?: RezPayment })
@@ -107,7 +134,8 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   if ('rezzed' in state) return yield* notifyRez({ g, p, batch })
   const { cost } = state
   if (cost === undefined) throw Error('Missing rez quote')
-  const price = { g, p, batch, cost, ...(state.source && { source: state.source }) }
+  const { source, parts, additional, exchange } = state
+  const price = { g, p, batch, cost, ...(source && { source }), ...(parts && { parts }), ...(additional && { additional }), ...(exchange && { exchange }) }
   switch (state.payment) {
     case 'discount':
       return yield* quoteRez(price)
@@ -118,7 +146,7 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
       const { extra } = state
       if (extra === null) return yield* reveal(price)
       const payment = g.controlled('corp', () => payExtra(g, p, extra), p, 'rez')
-      return yield* rezzing.resolve({ ...price, payment: 'in-kind' }, payment)
+      return yield* rezzing.resolve({ ...price, payment: 'in-kind', additional: extra }, payment)
     }
     case 'in-kind':
       if (p.zone === 'installed' && !p.rezzed) return yield* reveal(price)
@@ -140,11 +168,15 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   }
 }, undefined, (state, event) => {
   if ('rezzed' in state) return
-  if (event.kind === 'rez-quote' && state.payment === 'discount') state.cost = event.cost
+  if (event.kind === 'rez-quote' && state.payment === 'discount') {
+    state.cost = event.cost
+    if (event.discount?.amount) state.exchange = event.discount
+    else if (event.discount) state.additional = event.discount.payment
+  }
   if (event.kind === 'rez-extra' && state.payment === 'additional-cost') state.extra = event.payment
 })
 
-function* reveal({ g, p, batch, source, cost }: Price): Flow {
+function* reveal({ g, p, batch, source, cost, parts, additional, exchange }: Price): Flow {
   const d = g.abilitiesOf(p)
   if (p.card.type === 'ice') g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
   // Clear a previous rez's declarations before the card becomes active.
@@ -153,9 +185,12 @@ function* reveal({ g, p, batch, source, cost }: Price): Flow {
   if (prefix) for (const key of Object.keys(p.marks)) if (key.startsWith(prefix)) delete p.marks[key]
   p.rezzed = true
   g.resources.publish(p, 'rez')
-  const via = source && !g.sourceAudience(source) && L.card(source)
+  const via = source && L.card(source)
   const entry = g.logBoard({ kind: 'rez', uid: p.uid }, L.line('corp', p.card.type === 'ice' ? 'ice' : 'other',
     L.text('Corp rezzes {card} for {credits}', { card: L.card(p), credits: L.credits(cost) }), via))
+  if (parts || additional || exchange)
+    recordPrice(g, entry, { base: p.card.cost ?? 0, paid: cost, parts: parts ?? [] },
+      additional && additionalCost(additional), exchange && { label: additionalCost(exchange.payment), amount: -exchange.amount })
   g.resources.claim(entry, 'rez', p)
   g.resources.anchor(p, 'rez', entry)
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)), 'rez')

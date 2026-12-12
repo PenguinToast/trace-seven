@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards, decks, fixedList, formats, validate } from '../../catalog.ts'
+import { cardName } from '../../engine/messages.ts'
 import { breakers } from '../../engine/breakers.ts'
 import type { Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
@@ -106,6 +107,10 @@ test('DZMZ discounts the first program only and T400 adds both memory and hand s
   assert.equal(g.runner.credits, 28)
   play(g.install(add(g, 'cleaver')))
   assert.equal(g.runner.credits, 25)
+  const view = g.project('runner')
+  const receipt = view.boardReceipts!.findLast(r => r.kind === 'price')!
+  assert.equal(view.log.at(receipt.at - view.logCount! - 1), 'Runner installs Unity')
+  assert.deepEqual([receipt.base, receipt.paid, receipt.parts], [3, 2, [{ label: cardName(cards.dzmz_optimizer), amount: -1 }]])
   play(g.trash(diamond))
   assert.equal(g.maxMemory(), 5)
   assert.equal(g.handSize('runner'), 5)

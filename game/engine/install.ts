@@ -4,9 +4,10 @@ import * as L from './logMessages.ts'
 import type { Decision, Flow, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { programInstallTotals } from '../programInstall.ts'
-import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
+import { affordableInstall, affordableHosts, conflicts, installFee, printedInstallCost, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
 import { def, installsFaceup, sub } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
+import { priceCard, priceObserver, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 import { bag } from './state.ts'
 
 const installOrigin = (g: Match, p: Piece) => ({
@@ -139,14 +140,14 @@ function* replaceCards({ replacing, ...data }: Replacements): Flow {
     data.position = row.slice(0, position).filter(t => !replacing.includes(t)).length
   }
   g.flags.installTrash = (g.flags.installTrash ?? 0) + 1
-  return yield* placement.resolve({ ...data, cost: 'replacement' }, g.trashMany(replacing, 'corp'))
+  return yield* placement.resolve({ ...data, cost: 'replacement' }, g.trashMany(replacing, 'corp', 'replace'))
 }
 
 // Until the cost has settled, the reserved server and incoming card
 // belong to this installation. Once the fee is quoted we no longer need
 // the discount policy, host candidates or replacement list.
-type CorpPlacement = Pick<AtSite, 'g' | 'p' | 'site' | 'position' | 'faceup' | 'nested' | 'revealed'>
-type RunnerPlacement = Pick<RunnerInstall, 'g' | 'p' | 'origin' | 'recurring'> & { fee: number }
+type CorpPlacement = Pick<AtSite, 'g' | 'p' | 'site' | 'position' | 'faceup' | 'nested' | 'revealed'> & { price?: Price }
+type RunnerPlacement = Pick<RunnerInstall, 'g' | 'p' | 'origin' | 'recurring'> & { fee: number; price?: Price }
 type Installation =
   | (AtSite & { cost: 'replacement' })
   | (RunnerInstall & { cost: 'memory' })
@@ -212,15 +213,28 @@ const divideDiscount = domainQuestion({ choose: 'divide-install-discount' }, (da
   )
 }, discountChosen)
 
+function quoteInstall(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
+  const base = printedInstallCost(g, p, server)
+  const parts: PricePart[] = []
+  const free = discount === Infinity
+  const paid = installFee(g, p, discount, server, free ? undefined : priceObserver(g, parts, p.owner === 'runner' ? p : undefined))
+  const cause = g.resources.publicOrigin()
+  if (!free && host) parts.push(host)
+  const granted = free ? base : discount + (host?.amount ?? 0)
+  if (granted && cause) parts.push({ source: priceCard(cause), amount: -granted })
+  return { paid, ...(parts.length || paid !== base ? { price: { base, paid, parts } } : {}) }
+}
+
 function* fundCorpInstall(data: AtSite, discount: number): Flow {
   const { g, p, site } = data
   if (data.split) p.marks.rezAllowance = data.discount - discount
-  const payment = g.fund('corp', installFee(g, p, discount, site.id), { purpose: 'install', target: p })
+  const { paid, ...quote } = quoteInstall(g, p, discount, site.id)
+  const payment = g.fund('corp', paid, { purpose: 'install', target: p })
   const { position, faceup, nested, revealed } = data
-  return yield* placement.resolve({ g, p, site, position, faceup, nested, revealed, cost: 'credits' }, payment)
+  return yield* placement.resolve({ g, p, site, position, faceup, nested, revealed, ...quote, cost: 'credits' }, payment)
 }
 
-function* placeCorpCard({ g, p, site, position, faceup, nested, revealed }: CorpPlacement): Flow {
+function* placeCorpCard({ g, p, site, position, faceup, nested, revealed, price }: CorpPlacement): Flow {
   const ice = p.card.type === 'ice'
   const row = ice ? site.ice : site.root
   const seenInHQ = hqVisible(g, p)
@@ -242,7 +256,8 @@ function* placeCorpCard({ g, p, site, position, faceup, nested, revealed }: Corp
   if (ice && position !== undefined && g.run?.server === site.id && position < g.run.position)
     g.run.position++
   const entry = g.transcript.install(L.line('corp', ice ? 'ice' : 'other', L.text(ice ? 'Corp installs ice protecting {server}'
-    : 'Corp installs a card in {server}', { server: L.server(site) })), p, origin)
+    : 'Corp installs a card in {server}', { server: L.server(site) }), ...g.attribution(p)), p, origin)
+  if (price) recordPrice(g, entry, price)
   g.transcript.resolving(entry, g.resources.publicOrigin())
   g.resources.claim(entry, 'install', p)
   g.resources.anchor(p, 'install', entry)
@@ -250,7 +265,7 @@ function* placeCorpCard({ g, p, site, position, faceup, nested, revealed }: Corp
 }
 
 type RunnerInstall = Install & {
-  discount: number; origin: ReturnType<typeof installOrigin>; hostIce?: boolean; recurring?: number
+  discount: number; origin: ReturnType<typeof installOrigin>; hostIce?: boolean; recurring?: number; hostPrice?: PricePart
 }
 
 function* installRunner(g: Match, p: Piece, discount: number): Flow {
@@ -276,7 +291,9 @@ const hostChosen = reply((data: RunnerInstall, h?: Piece) => {
   const { g, p } = data
   if (h) {
     p.host = h
-    data.discount += def(h).hostDiscount!(g, h, p)
+    const reduction = def(h).hostDiscount!(g, h, p)
+    data.discount += reduction
+    data.hostPrice = { source: priceCard(h), amount: -reduction }
   }
   return chooseHostIce(data)
 })
@@ -392,27 +409,28 @@ const chooseProgram = ask({ choose: 'trash-for-memory' }, (data: Programs) => {
 }, selectedProgram)
 
 function* trashPrograms({ replacing, ...data }: Programs): Flow {
-  if (replacing.length) return yield* placement.resolve({ ...data, cost: 'memory' }, data.g.trashMany(replacing, 'runner'))
+  if (replacing.length) return yield* placement.resolve({ ...data, cost: 'memory' }, data.g.trashMany(replacing, 'runner', 'replace'))
   return yield* fundRunnerInstall(data)
 }
 
 function* fundRunnerInstall(data: RunnerInstall): Flow {
   const { g, p, discount } = data
-  const fee = installFee(g, p, discount)
+  const { paid: fee, ...quote } = quoteInstall(g, p, discount, undefined, data.hostPrice)
   const payment = g.fund('runner', fee, { purpose: 'install', target: p })
   const { origin, recurring } = data
-  return yield* placement.resolve({ g, p, fee, recurring, origin, cost: 'credits' }, payment)
+  return yield* placement.resolve({ g, p, fee, recurring, origin, ...quote, cost: 'credits' }, payment)
 }
 
-function* placeRunnerCard({ g, p, fee, recurring, origin }: RunnerPlacement): Flow {
+function* placeRunnerCard({ g, p, fee, recurring, origin, price }: RunnerPlacement): Flow {
   const replacing = conflicts(g, p)
   p.marks.installFee = fee
   g.detach(p)
   p.zone = 'installed'
   p.faceup = true
   g.rig.push(p)
-  const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p) })), p,
+  const entry = g.transcript.install(L.runner(L.text('Runner installs {card}', { card: L.card(p) }), ...g.attribution(p)), p,
     { ...origin, clickCost: g.takeCardClicks(p) })
+  if (price) recordPrice(g, entry, price)
   g.transcript.resolving(entry, g.resources.publicOrigin())
   g.resources.claim(entry, 'install', p)
   g.resources.anchor(p, 'install', entry)
@@ -461,7 +479,8 @@ export function* swapCorpCard(g: Match, old: Piece, next: Piece, from?: 'hq'): F
     )
       r.replacementIce = next
   }
-  const entry = g.transcript.install(L.corp(L.text('Corp swaps a card in {server}', { server: L.server(site) })), next, origin, true)
+  const entry = g.transcript.install(L.corp(L.text('Corp swaps a card in {server}', { server: L.server(site) }),
+    ...g.attribution(next)), next, origin, true)
   // Mirror the return event's audience. A private swap never publishes
   // a receipt for the old slot to the Runner or a spectator.
   g.transcript.detail(entry, { kind: 'move', uid: previousSlot }, from === 'hq' ? undefined : 'corp')

@@ -19,6 +19,7 @@ import {
   standIn,
 } from './corpRulingsHelpers.ts'
 import { registry } from '../../registry.ts'
+import { english } from '../../engine/messages.ts'
 test('NRDB 383 1107 · Architect preserves unchosen order and reacts to installation before rezzing (fixture)', (t) => {
   const g = fixture(),
     p = agenda(g, 'architect_deployment_test'),
@@ -151,9 +152,14 @@ test('NRDB 514 · Longevity Serum finishes before the opposing score-triggered m
 test('NRDB 548 · Send a Message also ignores non-credit rez costs (fixture)', () => {
   const g = fixture(),
     a = install(g, 'piranhas', 'rd')
+  install(g, 'fransofia_ward')
+  assert.equal(g.mod('rezCost', a), 1)
   exercise(g.score(agenda(g, 'send_a_message')), (d) => idx(d, a))
   assert.ok(a.rezzed)
   assert.ok(g.project('corp').log.includes('Corp rezzes Piranhas for 0 credits · Send a Message'))
+  const price = g.project('runner').boardReceipts?.findLast(r => r.kind === 'price')
+  assert.deepEqual(price?.parts.map(p => [english(p.label), p.amount]), [['Send a Message', -5]])
+  assert.equal(price?.extra, undefined)
   assert.equal(g.corp.badPub, 0)
   assert.equal(g.corp.credits, 5)
 })
@@ -207,6 +213,13 @@ test('NRDB 704 714 720 721 · paying Azef allows Ob to install Malapert for the 
     assert.ok(q.rezzed)
     assert.equal(q.server, p.server)
     assert.equal(p.zone, overwrite ? 'discard' : 'scored')
+    if (overwrite) {
+      // Neither the failed scoring cost nor the installation publishes Azef.
+      const { log } = g.project('runner')
+      assert.ok(log.includes('Trashed ' + t.card.title))
+      assert.ok(log.includes('Trashed a facedown card'))
+      assert.ok(log.every(line => !line.includes(p.card.title)))
+    }
     assert.equal(search, !overwrite)
   }
 })
@@ -295,12 +308,20 @@ test('NRDB 1041 1044 · Eminent Domain splits five credits across install and Lo
   const p = add(g, 'eminent_domain')
   const ice = add(g, 'logjam')
   g.corp.clicks = 1
-  exercise(registry[p.id].handAbilities!(g, p, 'corp', 'action')[0].exec!(), (d) =>
+  const action = registry[p.id].handAbilities!(g, p, 'corp', 'action')[0]
+  exercise(g.controlled('corp', action.exec!, p, 'expend'), (d) =>
     pick(d, ice, 'R&D', 'Decline'),
   )
   assert.ok(ice.rezzed)
   assert.equal(g.corp.credits, 2)
   assert.equal(ice.counters.advancement, 2)
+  const view = g.project('runner')
+  assert.ok(view.log.includes('Corp rezzes Logjam for 2 credits · Eminent Domain'))
+  assert.deepEqual(view.boardReceipts?.filter(r => r.kind === 'price').map(r =>
+    [r.base, r.paid, r.parts.map(p => [english(p.label), p.amount])]), [
+    [1, 0, [['Eminent Domain', -1]]],
+    [6, 2, [['Eminent Domain', -4]]],
+  ])
 })
 test('NRDB 1045 · Basalt Spire can reclaim the card just milled', () => {
   const g = fixture(),
@@ -323,9 +344,11 @@ test('NRDB 1054 1055 · simultaneous Lightning rezzes give both Echoes two power
   assert.ok(g.project('runner').corp.scored[0].scoreEffect, 'Derez is pending until turn end')
   assert.equal(a.counters.power, 2)
   assert.equal(b.counters.power, 2)
+  assert.equal(g.project('runner').log.filter(s => s === 'Corp rezzes Echo for 0 credits · Lightning Laboratory').length, 2)
   exercise(g.trash(a))
   exercise(g.emit('turnEnd'))
   assert.ok(!b.rezzed)
+  assert.ok(g.project('runner').log.includes('Corp derezzes Echo · Lightning Laboratory'))
   assert.ok(!g.project('runner').corp.scored[0].scoreEffect)
 })
 test('NRDB 1066 1070 1071 · forced encounters bypass independently and do not pass ice again (Kyuban fixture)', (t) => {

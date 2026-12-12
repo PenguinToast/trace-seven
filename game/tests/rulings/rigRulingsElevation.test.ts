@@ -338,6 +338,7 @@ test('NRDB 1077 · Front Company checks protection after Tributary moves to Arch
       return next(d)
     })
     assert.equal(ice.server, 'archives')
+    assert.ok(m.project('runner').log.includes('Tributary moves to Archives · Outermost'))
     assert.equal(m.runner.hand.length, first ? 1 : 3)
   }
 })

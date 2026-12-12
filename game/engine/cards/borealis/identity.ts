@@ -2,7 +2,7 @@ import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { def } from '../../pieces.ts'
-import { orderAs } from '../../api.ts'
+import { orderAs, waiveRezCredits } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -156,7 +156,7 @@ const obSearchConfirm = ask({ card: 'ob_superheavy_logistics_extract_export_exce
 const obCostConfirm = ask({ card: 'ob_superheavy_logistics_extract_export_excel', choose: 'pay-additional-rez-cost' },
   ({ g, replacement }: { g: Game; replacement: Piece }) => g.yes(C, msg('Pay the additional rez cost?'), replacement),
   function* ({ g, replacement }, pay): Flow {
-    if (pay) return yield* obSuperheavyLogisticsExtractExportExcelRule.resolve({ action: 'rez', g, replacement }, g.rez(replacement, 999))
+    if (pay) return yield* obSuperheavyLogisticsExtractExportExcelRule.resolve({ action: 'rez', g, replacement }, g.rez(replacement, waiveRezCredits))
     return yield* revealIfUnrezzed({ g, replacement })
   })
 

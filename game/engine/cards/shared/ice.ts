@@ -45,7 +45,7 @@ export function swapIce(g: Game, first: Piece, second: Piece, side: 'runner' | '
   first.server = b.site?.id
   second.server = a.site?.id
   if (!a.site || !b.site) {
-    g.logBoard([{ kind: 'move', uid: first.uid }, { kind: 'move', uid: second.uid }], L.runner(L.msg('Runner swaps hosted ice')))
+    g.logBoard([{ kind: 'move', uid: first.uid }, { kind: 'move', uid: second.uid }], L.runner(L.msg('Runner swaps hosted ice'), ...g.attribution()))
     return
   }
   const r = g.run
@@ -59,7 +59,7 @@ export function swapIce(g: Game, first: Piece, second: Piece, side: 'runner' | '
     ? L.text(side === 'runner' ? 'Runner swaps ice on {server}' : 'Corp swaps ice on {server}', { server })
     : L.text(side === 'runner' ? 'Runner swaps ice between {server} and {server2}' : 'Corp swaps ice between {server} and {server2}',
       { server, server2: L.server(b.site) })
-  g.report({ kind: 'iceSwap', side, first: first.uid, second: second.uid }, L.line(side, 'ice', where))
+  g.report({ kind: 'iceSwap', side, first: first.uid, second: second.uid }, L.line(side, 'ice', where, ...g.attribution()))
 }
 
 export function counter(p: Piece, type: string, n: number) {
@@ -448,7 +448,7 @@ const sharedInstallFromResolveTarget = ask({ choose: 'install-corp-card' },
     { installDiscount: free ? 999 : 0 },
   ),
   function* ({ g, free }, q): Flow {
-    if (q) yield* g.install(q, undefined, free ? 999 : 0)
+    if (q) yield* g.install(q, undefined, free ? Infinity : 0)
   })
 
 const sharedBounceResolveTarget = ask({ choose: 'return-to-grip' },

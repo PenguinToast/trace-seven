@@ -1,6 +1,5 @@
 import { placeOnDeck } from '../shared/deck.ts'
 import { ask, cardRule } from '../../effects.ts'
-import * as L from '../../logMessages.ts'
 import { labeled, msg } from '../../messages.ts'
 import { describe } from '../../actionTerms.ts'
 import { orderAs } from '../../api.ts'
@@ -85,7 +84,7 @@ export const eventCards: Record<string, Definition> = {
     play: runAt('archives'),
     on: {
       beforeApproach: function* (g) {
-        if (g.run?.server === 'archives') redirectRun(g, 'hq', 'inside', L.run(L.text('Runner redirects the run to {server}', { server: L.msg('HQ') })))
+        if (g.run?.server === 'archives') redirectRun(g, 'hq', 'inside')
       },
     },
   },

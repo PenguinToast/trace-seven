@@ -69,7 +69,7 @@ export function* isolatedPhase(g: Match, side: Side, phase: Flow): Flow {
 export type Settlement =
   | { kind: 'installed'; card: Piece }
   | { kind: 'trashed' | 'damage' | 'ordered'; cards: Piece[] }
-  | { kind: 'rez-quote'; cost: number }
+  | { kind: 'rez-quote'; cost: number; discount?: { payment: RezPayment; amount: number } }
   | { kind: 'rez-extra'; payment: RezPayment }
   | { kind: 'advance-payer'; payer: Piece | 'pool' }
   | { kind: 'combined-window' }

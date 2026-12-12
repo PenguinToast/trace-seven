@@ -1,5 +1,4 @@
 import { ask } from '../../effects.ts'
-import { publicCard } from '../../projection.ts'
 import * as L from '../../logMessages.ts'
 import { english, msg, type Message } from '../../messages.ts'
 import { abilityOffer, type ActionTerms } from '../../actionTerms.ts'
@@ -94,9 +93,10 @@ export function markDerezzed(g: Game, target: Piece, source?: Piece) {
   if (!target.rezzed) return
   target.rezzed = false
   const card = L.card(target)
-  const via = source !== target && publicCard(source) && L.card(source)
-  g.logBoard({ kind: 'derez', uid: target.uid }, source?.owner === 'runner' ? L.runner(L.text('{card} derezzed', { card }), via)
-    : L.corp(L.text('Corp derezzes {card}', { card }), via))
+  const via = g.attribution(target, source)
+  g.logBoard({ kind: 'derez', uid: target.uid }, (source ?? g.effectSource)?.owner === 'runner'
+    ? L.runner(L.text('{card} derezzed', { card }), ...via)
+    : L.corp(L.text('Corp derezzes {card}', { card }), ...via))
 }
 
 export function* derez(g: Game, target: Piece, source?: Piece) {

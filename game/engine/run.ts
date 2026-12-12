@@ -13,16 +13,20 @@ import { bag, central, createRun } from './state.ts'
 
 // Redirecting just before approach skips the new server's ice. Restarting
 // outside its ice changes traversal, but a forced encounter must finish first.
-export function redirectRun(g: Game, server: string, position: 'inside' | 'outside', caption: L.StructuredLog) {
+export function redirectRun(g: Game, server: string, position: 'inside' | 'outside') {
   const r = g.run!
+  const site = g.servers.find(s => s.id === server)!
   const from = r.server, fromIceAhead = runTraversal(g, r).iceAhead
   r.server = server
   if (position === 'outside') {
     r.flags[r.flags.forcedDepth ? 'redirectAfterEncounter' : 'redirected'] = 1
-    r.position = g.servers.find(s => s.id === server)!.ice.length
+    r.position = site.ice.length
   }
   const redirect = Object.freeze({ from, fromIceAhead, server, iceAhead: runTraversal(g, r).iceAhead })
-  g.report({ kind: 'run', side: 'runner', redirect }, caption)
+  const destination = L.server(site)
+  const move = from === server && position === 'outside'
+    ? L.outermostPosition(destination) : L.text('Run redirected to {server}', { server: destination })
+  g.report({ kind: 'run', side: 'runner', redirect }, L.run(move, ...g.attribution()))
 }
 
 // Preserve the actual stopping point before a forced encounter unwinds

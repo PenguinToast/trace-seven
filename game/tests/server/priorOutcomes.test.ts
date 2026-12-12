@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import test from 'node:test'
 import { packBoard } from '../../engine/playback.ts'
 import { cards, decks } from '../../catalog.ts'
+import { extraAccess, run, compactLog } from '../../engine/logMessages.ts'
 import { cardName, joinMessages } from '../../engine/messages.ts'
 import { planHeist } from '../../heist/model.ts'
 import { heistDeal } from '../../heist/setup.ts'
@@ -45,6 +46,7 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
   Reflect.deleteProperty(game, 'timingVersion')
   let base: ArchiveBase | undefined
   let previous: Side | undefined
+  let priorBoard: ReturnType<typeof packBoard> | undefined
   for (let rev = 0; rev < prior.moves; rev++) {
     assert.equal(game.winner, undefined, 'premature win at revision ' + rev)
     const move = previous ? { kind: 'private' as const, actor: previous } : { kind: 'opening' as const }
@@ -74,7 +76,23 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
       delete change.activation
     }
     for (const cascade of restored.cascades ?? []) delete cascade.owner
-    hash.update(JSON.stringify([actor, menu, index, packBoard(restored)], (key, value) => {
+    const board = packBoard(restored)
+    const last = priorBoard
+    priorBoard = { ...board }
+    // A public access allowance near the end of Warehouse moves the
+    // window by one. Restore its displaced head and the old ordinals.
+    if (heist && rev >= 164) {
+      const first = board.logCount! - board.logMessages!.length + 1
+      const bonus = 219
+      assert.deepEqual(board.logMessages![bonus - first], compactLog(run(extraAccess(1), cardName(cards.docklands_pass))))
+      const previousStart = last!.logCount! - last!.logMessages!.length + 1
+      const displaced = last!.logMessages![first - 1 - previousStart]
+      board.logMessages = [displaced, ...board.logMessages!.filter((_, i) => first + i !== bonus)]
+      board.logCount = board.logCount! - 1
+      board.events = [...last!.events!.filter(e => e.at === first - 1),
+        ...board.events!.map(e => e.at > bonus ? { ...e, at: e.at - 1 } : e)]
+    }
+    hash.update(JSON.stringify([actor, menu, index, board], (key, value) => {
       // The old board included the total but no breakdown. The full
       // comparison above still checks every source after cold recovery.
       if (key === 'strengthSources') return undefined
@@ -84,6 +102,11 @@ for (const prior of games) test('prior outcomes after cold recovery: ' + ('job' 
         assert.equal(rez.args.credits.args.n, 0)
         assert.deepEqual(value, joinMessages([rez, cardName(cards.send_a_message)]))
         value = rez
+      }
+      if (value?.key === '@join' && value.args[0]?.key === 'Runner reveals {card}') {
+        const reveal = value.args[0]
+        assert.deepEqual(value, joinMessages([reveal, cardName(cards.mutual_favor)]))
+        value = reveal
       }
       // The Warehouse prize now names its public printing. Check it before
       // comparing the title-only representation in the original oracle.

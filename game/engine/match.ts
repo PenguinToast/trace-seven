@@ -1,5 +1,6 @@
 import { cardName, english, joinMessages, labeled, msg, serverName, type Message } from './messages.ts'
 import * as L from './logMessages.ts'
+import { priceObserver, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 /** Native generators run one obligation at a time. The named stages
  * registered below carry the game forward across decision boundaries. */
 import { createHash, createHmac } from 'node:crypto'
@@ -105,10 +106,11 @@ type AgendaResolution =
   | Agenda & { claiming: 'cost' }
   | Agenda & { source?: string; previous: number; claiming: 'score-area' }
   | CardEffect & { claiming: 'heist' }
+type QuotedPlay = Operation & { origin: string; price?: Price }
 type PlayResolution =
-  | Operation & { origin: string; x?: number; playing: 'credits' }
-  | Operation & { origin: string; playing: 'additional-cost' }
-  | Operation & { origin: string; playing: 'payment' }
+  | QuotedPlay & { x?: number; playing: 'credits' }
+  | QuotedPlay & { playing: 'additional-cost' }
+  | QuotedPlay & { playing: 'payment' }
   | Operation & { playing: 'played' }
   | Operation & { playing: 'ability' }
   | CardEffect & { playing: 'discard' }
@@ -164,7 +166,7 @@ type Damage = Table & {
 }
 type Agenda = CardEffect & { side: Side; counters: number; lastAdvance: number | null; excess: number }
 type Operation = CardEffect & { removeAfter: boolean }
-type VariableCost = Operation & { origin: string; adjustment: number }
+type VariableCost = Operation & { origin: string; adjustment: number; parts?: PricePart[] }
 export type Access = CardEffect & { step?: BreachStep; source?: string; previous?: AccessContext; protectedRun?: Run }
 type RevealAccess = Access & { access: CardAccess; run?: Run; zone: string }
 type AccessContext = { piece: Piece; access: CardAccess; audience?: 'runner' }
@@ -414,7 +416,12 @@ export class Match implements Game {
       extraPoints: 0,
     }
   }
-  attribution() { return this.resources.attribution() }
+  // Use visibility at the start of the ability, even if its source has
+  // since left play. Avoid repeating a card already named as the target.
+  attribution(target?: Piece, source?: Piece) {
+    const origin = this.resources.publicOrigin(source)
+    return origin && origin !== target ? [L.card(origin)] : []
+  }
   log(text: L.StructuredLog, audience?: undefined, event?: PlayEvent): LogRef
   log(text: L.StructuredLog, audience?: Side, event?: PlayEvent): LogRef | undefined
   log(text: L.StructuredLog, audience?: Side, event?: PlayEvent) {
@@ -628,7 +635,7 @@ export class Match implements Game {
     if (key === 'cannotTrash' && target?.owner === 'corp') {
       if ((this.run?.flags.noTrash && duringRun(this)) || this.protectedBy(target)) return 1
     }
-    let total = key === 'rezCost' && this.heist ? -this.heist.rezDiscount(this, target) : 0
+    let total = key === 'rezCost' && this.heist ? -this.heist.rezDiscount(this, target, contribute) : 0
     if (this.heist?.effects) total += this.heist.effects.mod(key, target, contribute)
     for (const p of modifierSources(this, key, side)) {
       const value = def(p).mod?.[key]?.(this, p, target) ?? 0
@@ -1095,10 +1102,10 @@ export class Match implements Game {
   *trash(p: Piece, faceup = false): Flow {
     return yield* this.trashMany([p], undefined, faceup ? 'faceup' : undefined)
   }
-  *trashMany(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active, mode?: 'faceup' | 'sabotage'): Flow {
+  *trashMany(cards: Piece[], actor: TrashActor = this.effectSide ?? this.active, mode?: 'faceup' | 'sabotage' | 'replace'): Flow {
     return yield* this.trashBatch(cards, actor, mode)
   }
-  private *trashBatch(cards: Piece[], actor: TrashActor, mode?: 'faceup' | 'sabotage' | 'damage'): Flow {
+  private *trashBatch(cards: Piece[], actor: TrashActor, mode?: 'faceup' | 'sabotage' | 'damage' | 'replace'): Flow {
     if (!cards.length) return
     const group = ++this.trashSerial
     // Attribution belongs to this instruction only. A prohibited trash
@@ -1170,10 +1177,12 @@ export class Match implements Game {
       else if (!before.marks.resolving) {
         // Keep one receipt per card, including its normal trash animation.
         // The log groups identical HQ lines without disclosing those cards.
-        const hand = m.fromHand && !m.damage && who === p.owner
-        const context = hand ? [who === 'corp' ? L.text('From {server}', { server: L.msg('HQ') }) : L.msg('From grip'),
-          ...this.resources.attribution()] : []
-        const line = L.event(p.faceup ? L.text('Trashed {card}', { card: L.card(p) }) : L.msg('Trashed a facedown card'), ...context)
+        const hand = !!m.fromHand && !m.damage && who === p.owner
+        const from = hand && (who === 'corp' ? L.text('From {server}', { server: L.msg('HQ') }) : L.msg('From grip'))
+        // The enclosing ability doesn't directly trash cards lost with a
+        // host, to damage, or to make room for an installation.
+        const via = who === 'game' || m.damage || mode === 'replace' ? [] : this.attribution(p)
+        const line = L.event(p.faceup ? L.text('Trashed {card}', { card: L.card(p) }) : L.msg('Trashed a facedown card'), from, ...via)
         const entry = m.damage ? this.log(line) : this.transcript.trash(line, before, p)
         if (!m.damage) this.transcript.resolving(entry, this.resources.publicOrigin())
         this.resources.moved(p, entry)
@@ -1465,8 +1474,8 @@ export class Match implements Game {
   rezFreeGroup(group: Piece[]): Flow {
     return rezFreeGroup(this, group)
   }
-  rez(p: Piece, discount = 0, source?: Piece): Flow {
-    return rez(this, p, discount, { source })
+  rez(p: Piece, discount?: number): Flow {
+    return rez(this, p, discount)
   }
   *agenda(p: Piece, side: Side, ignoreCosts = false): Flow {
     if (side === 'corp')
@@ -1542,7 +1551,8 @@ export class Match implements Game {
     const points = this.pointValue(p)
     this.report(
       { kind: event, side, id: p.id, uid: p.uid, from: source, points },
-      L.line(side, 'score', L.text(score ? 'Corp scores {card}' : 'Runner steals {card}', { card: L.card(p) }), L.amount('points', L.points(points))),
+      L.line(side, 'score', L.text(score ? 'Corp scores {card}' : 'Runner steals {card}', { card: L.card(p) }),
+        L.amount('points', L.points(points)), ...(score ? this.attribution(p) : [])),
     )
     this.check({ side, id: p.id, from: source, previous })
     if (score) this.heist?.checkAudit(this)
@@ -1565,7 +1575,7 @@ export class Match implements Game {
     const points = this.pointValue(p)
     this.report({ kind: 'addToScore', side, id: p.id, uid: p.uid, from, points },
       L.line(side, 'score', L.text(side === 'corp' ? 'Corp adds {card} to the score area' : 'Runner adds {card} to the score area',
-        { card: L.card(p) }), L.amount('points', L.points(points))))
+        { card: L.card(p) }), L.amount('points', L.points(points)), ...this.attribution(p)))
   }
   canScore(p: Piece): boolean {
     return (
@@ -1581,8 +1591,13 @@ export class Match implements Game {
   *score(p: Piece): Flow {
     if (this.canScore(p)) return yield* this.agenda(p, 'corp')
   }
+  private playAdjustment(p: Piece, observe?: ModifierObserver) {
+    const intrinsic = def(p).cost?.(this, p) ?? 0
+    if (intrinsic) observe?.(p, intrinsic)
+    return intrinsic + this.mod('playCost', p, undefined, observe)
+  }
   playCost(p: Piece): number {
-    return Math.max(0, (p.card.cost ?? 0) + (def(p).cost?.(this, p) ?? 0) + this.mod('playCost', p))
+    return Math.max(0, (p.card.cost ?? 0) + this.playAdjustment(p))
   }
   extraClicks(p: Piece) {
     return Math.max(0, (sub(p, 'double') ? 1 : sub(p, 'triple') ? 2 : 0) + this.mod('playClicks', p))
@@ -1611,17 +1626,18 @@ export class Match implements Game {
     const extra = this.extraClicks(p)
     this.changeClicks(p.owner, -extra, p, 'included')
     if (extra) this.recordCardClicks(p.uid, extra)
-    return yield* this.operation(p, this.playCost(p), removeAfter)
+    return yield* this.operation(p, undefined, removeAfter)
   }
-  *operation(p: Piece, cost: number, removeAfter = false): Flow {
-    const data = { g: this, p, removeAfter, origin: p.zone }
+  *operation(p: Piece, cost?: number, removeAfter = false): Flow {
+    const parts: PricePart[] = []
+    const adjustment = this.playAdjustment(p, priceObserver(this, parts, p))
+    const data = { g: this, p, removeAfter, origin: p.zone, ...(parts.length && { parts }) }
     const d = def(p)
     if (d.variableCost) {
-      const adjustment = (d.cost?.(this, p) ?? 0) + this.mod('playCost', p)
       if (d.variableCost(this, p, adjustment).max <= 0) return yield* this.payOperation(data, Math.max(0, adjustment), 0)
       return yield* Match.chooseVariableCost({ ...data, adjustment })
     }
-    return yield* this.payOperation(data, cost)
+    return yield* this.payOperation(data, cost ?? Math.max(0, (p.card.cost ?? 0) + adjustment))
   }
   private static readonly variableAmount = reply(
     ({ adjustment, ...data }: VariableCost, x: number) =>
@@ -1631,14 +1647,16 @@ export class Match implements Game {
       const { max, prompt, purpose } = def(p).variableCost!(g, p, adjustment)
       return g.choose(p.owner, prompt, amounts(max), undefined, purpose)
     }, Match.variableAmount)
-  private *payOperation(data: Operation & { origin: string }, cost: number, x?: number): Flow {
+  private *payOperation({ parts, ...data }: Operation & { origin: string; parts?: PricePart[] }, cost: number, x?: number): Flow {
     // CR 8.6.7a–c. The incoming card has left the hand but is still
     // inactive when resolving reactions to the entire play cost.
     const { p } = data
+    const base = x ?? p.card.cost ?? 0
+    const price = parts && { base, paid: cost, parts }
     this.move(p, 'other')
     p.marks.playing = 1
     const fund = this.fund(p.owner, cost, { purpose: 'play', target: p })
-    return yield* Match.playResolution.resolve({ ...data, x, playing: 'credits' }, fund)
+    return yield* Match.playResolution.resolve({ ...data, ...(price && { price }), x, playing: 'credits' }, fund)
   }
   private static readonly playResolution = mechanic('play', function* (progress: PlayResolution): Flow {
     switch (progress.playing) {
@@ -1655,8 +1673,7 @@ export class Match implements Game {
         return yield* data.g.finishOperationCost(data)
       }
       case 'payment': {
-        const { g, p, origin, removeAfter } = progress
-        return yield* g.announceOperation(p, origin, removeAfter)
+        return yield* progress.g.announceOperation(progress)
       }
       case 'played': {
         const { playing: _, ...data } = progress
@@ -1690,11 +1707,11 @@ export class Match implements Game {
     state.playing === 'credits' ? child.pays(state.p.owner, state.p, undefined, 'play') :
     state.playing === 'discard' ? child.trash : child.event === state.playing)
 
-  private *finishOperationCost(data: Operation & { origin: string }): Flow {
+  private *finishOperationCost(data: QuotedPlay): Flow {
     return yield* Match.playResolution.resolve({ ...data, playing: 'payment' }, this.payments.finishPlayCost(this))
   }
 
-  private *announceOperation(p: Piece, origin: string, removeAfter: boolean): Flow {
+  private *announceOperation({ p, origin, removeAfter, price }: QuotedPlay): Flow {
     const d = def(p)
     p.marks.resolving = 1
     if (d.blanksIdentities) this.flags.blank = 1
@@ -1703,6 +1720,7 @@ export class Match implements Game {
     const clickCost = this.takeCardClicks(p)
     const entry = this.report({ kind: 'play', side: p.owner, id: p.id, uid: p.uid, zone: origin, ...(clickCost && { clickCost }) },
       L.lower(L.line(p.owner, 'other', L.plays(p.owner, L.card(p)))))
+    if (price) recordPrice(this, entry, price)
     this.resources.claim(entry, 'play', p)
     this.resources.anchor(p, 'play', entry)
     if (sub(p, 'double')) this.flags.double = 1
@@ -2703,7 +2721,7 @@ export class Match implements Game {
     this.mission?.begin()
     return yield* Match.breachServerResolution.resolve({
       g: this, server, run: r, standalone, phase, preBreachExtra, existing, archiveSize, attacked,
-    }, breachCards(this, server))
+    }, breachCards(this, server, scope === 'off-run'))
   }
   private static readonly breachServerResolution = mechanic('breach-server', function* ({ g, server, run, standalone, phase, preBreachExtra, existing, archiveSize, attacked }: Table & {
       server: string; run: Run; standalone?: { previousRun?: Run }; phase: Run['phase']; preBreachExtra: number

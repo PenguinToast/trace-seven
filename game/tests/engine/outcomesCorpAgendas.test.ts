@@ -121,7 +121,7 @@ test('Let Them Dream reveals an agenda from Archives and can bury it under R&D',
   const g = fixture(), target = add(g, 'greenmail', 'discard')
   exercise(g.score(agenda(g, 'let_them_dream')), (d) => pick(d, 'Archives', target, 'Bottom of R&D'))
   assert.equal(g.corp.deck.at(-1), target)
-  assert.ok(g.project('runner').log.includes('corp reveals Greenmail'))
+  assert.ok(g.project('runner').log.includes('corp reveals Greenmail · Let Them Dream'))
 })
 
 test('Embedded Reporting stacks a revealed operation for Post-Truth Dividend to draw', () => {
@@ -131,7 +131,7 @@ test('Embedded Reporting stacks a revealed operation for Post-Truth Dividend to 
   const target = g.corp.deck.find((p) => p.card.type === 'operation')!
   exercise(g.emit('turnEnd'), (d) => pick(d, 'Yes', target))
   assert.equal(reporting.counters.agenda, 1)
-  assert.ok(g.project('runner').log.includes('corp reveals ' + target.card.title))
+  assert.ok(g.project('runner').log.includes('corp reveals ' + target.card.title + ' · Embedded Reporting'))
   assert.equal(g.corp.deck[0], target)
   g.serial += 2
   exercise(g.score(agenda(g, 'post_truth_dividend')))

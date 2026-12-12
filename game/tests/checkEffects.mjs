@@ -41,7 +41,7 @@ fresh('server/position.ts', 'read', fresh('server/positionLinks.ts', 'write'))
 const reviewed = {
   'recovery/coverage.json': 'd20b5e369fe33af67b73d4b94d5b8cde11128db945e3a0e79c7af598827d4ebb',
   'recovery/positions.br': '8c594087d5c7db9e169ccbc24a6f48909f607322da769f4da8fb8f68c720e3cf',
-  'recovery/cases.json': 'a8b5a06779c170be835db8d80f85f4d0517409f03321a5f39f3c4234478cefc3',
+  'recovery/cases.json': '84f9e11aac79b914ccda6a921d2a5b5628cf5326b0d7446286d06750d45bc97a',
   'server/printIds.json': 'bafd13c3ea36c67e3609b51455dc7f96a216be4a1f52d155fb107484c13e54ca',
 }
 for (const [path, digest] of Object.entries(reviewed)) {

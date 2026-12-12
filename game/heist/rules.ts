@@ -6,7 +6,7 @@ import { cardName, labeled, msg, serverName as serverMessage, type Message } fro
 import { heistCardIds, prizeId, prizeLane } from './physical.ts'
 import type { MissionSetup, Side } from '../types.ts'
 import { cards, type Deck } from '../catalog.ts'
-import type { Flow, Game, Piece } from '../engine/api.ts'
+import type { Flow, Game, ModifierObserver, Piece } from '../engine/api.ts'
 import { central, centralIds } from '../engine/state.ts'
 import { installsFaceup } from '../engine/pieces.ts'
 import type { Match } from '../engine/match.ts'
@@ -17,7 +17,7 @@ import { Effects, type SystemView } from './effects.ts'
 import { freightCredits, localLift } from './routes.ts'
 import { systems } from './systems.ts'
 import { breachRoutes, deadline, pushBy, raceRaid, raidGoal } from './timing.ts'
-import { leadFor, offers, raid, automaticTheft, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
+import { leadFor, offers, raid, automaticTheft, rules, urgentAudit, usesEquipment, usesRoster, type Central, type Heist, type Job, type Rule } from './model.ts'
 
 export function heistDeck(h: Loadout): Deck {
   const runnerKit = runnerFor(h)
@@ -465,8 +465,10 @@ export class HeistRules {
       { value: 'extract', mode: 'extract', ...labeled(raidChoices.extract) },
       { value: 'theft', mode: 'theft', ...labeled(msg('Steal {0}', msg(systems[raid.site!.system].name))) },
     ]), HeistRules.onTheft)
-  rezDiscount(g: Game, target?: Piece) {
-    return this.rule === 'subsidy' && target?.card.type === 'ice' && !g.flags.iceRezzed ? 2 : 0
+  rezDiscount(g: Game, target?: Piece, contribute?: ModifierObserver) {
+    if (this.rule !== 'subsidy' || target?.card.type !== 'ice' || g.flags.iceRezzed) return 0
+    contribute?.(target, -2, msg(rules.subsidy.title))
+    return 2
   }
   *endTurn(g: Game): Flow {
     this.effects?.endTurn(g)

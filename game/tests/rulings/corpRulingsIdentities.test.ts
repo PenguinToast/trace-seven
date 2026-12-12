@@ -442,7 +442,7 @@ test('NRDB 703 710 · Ob reveals a Daily Quest or declined non-credit rez', () =
     exercise(g.trash(q), (d) => pick(d, t, d.prompt?.includes('additional rez') ? 'No' : 'Yes', /new/i))
     assert.equal(t.zone, 'installed')
     assert.ok(!t.rezzed)
-    assert.ok(g.project('runner').log.includes('corp reveals ' + t.card.title))
+    assert.ok(g.project('runner').log.includes('corp reveals ' + t.card.title + ' · ' + g.corp.identity.card.title))
   }
 })
 test('NRDB 707 709 · installation and uniqueness never trigger Ob', () => {

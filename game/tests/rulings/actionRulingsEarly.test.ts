@@ -272,6 +272,7 @@ test('NRDB 392 407 · Letheia forces a second pass but Bravado counts each unrez
   })
   assert.equal(passed, 2)
   assert.equal(q.zone, 'discard')
+  assert.ok(g.project('runner').log.includes('Runner moves to the outermost position of HQ · Letheia Nisei'))
   assert.equal(g.runner.credits, 20 - event.card.cost! + 7)
 })
 test('NRDB 401 · Moshing cannot be its own additional cost', () => {
@@ -380,6 +381,7 @@ test('NRDB 435 · Hyoubu ends a successful run before breach on the final server
   const g = fixture()
   play(g, 'hyoubu_precog_manifold')
   play(g, 'maintenance_access', (d) => (d.options[0]?.pickPurpose === 'psiBid' && d.side === 'corp' ? 1 : undefined))
+  assert.ok(g.project('runner').log.includes('Run redirected to HQ · Maintenance Access'))
   assert.equal(g.flags['success:hq'], 1)
   assert.ok(!g.flags['breach:hq'])
 })

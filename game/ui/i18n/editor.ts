@@ -1,6 +1,42 @@
 import { messages } from './messages.ts'
 
 export const editor = messages({
+  'Card effects in the match log': [
+    'Efectes de les cartes al registre de la partida', 'Karteneffekte im Spielprotokoll',
+    'Efectos de las cartas en el registro de la partida', 'Effets des cartes dans le journal de partie',
+    'Effetti delle carte nel registro della partita', '対戦ログにカードの効果を表示',
+    '대전 로그의 카드 효과', 'Efekty kart w dzienniku gry',
+    'Efeitos das cartas no registro da partida', 'Эффекты карт в журнале партии',
+    '对局日志中的卡牌效果', '對局紀錄中的卡牌效果',
+  ],
+  'The match log now names the cards behind free rezzes, extra accesses and other effects.': [
+    'El registre de la partida ara indica quines cartes permeten executar altres cartes de franc, donen accessos addicionals o produeixen altres efectes.',
+    'Das Spielprotokoll zeigt jetzt, welche Karten kostenloses Laden, zusätzliche Zugriffe und andere Effekte ermöglichen.',
+    'El registro de la partida ahora indica qué cartas permiten ejecutar otras cartas gratis, conceden accesos adicionales o producen otros efectos.',
+    'Le journal de partie indique désormais quelles cartes permettent les activations gratuites, les accès supplémentaires et d’autres effets.',
+    'Il registro della partita ora indica quali carte consentono materializzazioni gratuite, accessi aggiuntivi e altri effetti.',
+    'コストなしでのレゾや追加アクセスなど、どのカードの効果なのかが対戦ログに表示されるようになりました。',
+    '이제 대전 로그에 무료 레즈, 추가 액세스 등의 효과를 낸 카드 이름이 표시됩니다.',
+    'Dziennik gry pokazuje teraz, które karty umożliwiają darmową aktywację, dają dodatkowy dostęp lub wywołują inne efekty.',
+    'O registro da partida agora indica quais cartas permitem acionar outras cartas de graça, concedem acessos extras ou produzem outros efeitos.',
+    'Теперь в журнале партии указано, какие карты позволяют бесплатно развернуть карту, дают дополнительный доступ или вызывают другие эффекты.',
+    '对局日志现在会标明免费激活、额外读取等效果来自哪张卡牌。',
+    '對局紀錄現在會標明免費啟動、額外讀取等效果來自哪張卡牌。',
+  ],
+  'Expand a play, install or rez in the match log to see which cards changed its cost.': [
+    'Desplega l’entrada d’una carta jugada, instal·lada o executada al registre de la partida per veure quines cartes n’han modificat el cost.',
+    'Klappe im Spielprotokoll einen Eintrag zum Spielen, Installieren oder Laden auf, um zu sehen, welche Karten die Kosten verändert haben.',
+    'Despliega la entrada de una carta jugada, instalada o ejecutada en el registro de la partida para ver qué cartas modificaron su coste.',
+    'Dans le journal de partie, dépliez la ligne d’une carte jouée, installée ou activée pour voir quelles cartes en ont modifié le coût.',
+    'Nel registro della partita, espandi la voce di una carta giocata, installata o materializzata per vedere quali carte ne hanno modificato il costo.',
+    '対戦ログでプレイ、インストール、レゾの項目を開くと、どのカードがそのコストを変えたのか確認できます。',
+    '대전 로그에서 발동, 설치 또는 레즈 항목을 펼치면 어떤 카드가 비용을 바꿨는지 볼 수 있습니다.',
+    'Rozwiń w dzienniku gry wpis o zagraniu, instalacji lub aktywacji karty, aby sprawdzić, które karty zmieniły koszt tej czynności.',
+    'No registro da partida, expanda a entrada de uma carta jogada, instalada ou acionada para ver quais cartas alteraram o custo.',
+    'Раскройте в журнале партии запись о розыгрыше, установке или развёртывании карты, чтобы увидеть, какие карты изменили стоимость этого действия.',
+    '在对局日志中展开打出、安装或激活卡牌的条目，即可查看哪些卡牌改变了这次行动的费用。',
+    '在對局紀錄中展開打出、安裝或啟動卡牌的項目，就能查看哪些卡牌改變了這次行動的費用。',
+  ],
   'Smart timing in ongoing games': [
     'Pauses intel·ligents en partides en curs', 'Intelligentes Timing in laufenden Partien',
     'Pausas inteligentes en partidas en curso', 'Pauses intelligentes dans les parties en cours',

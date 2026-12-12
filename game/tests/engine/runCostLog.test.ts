@@ -100,6 +100,7 @@ test('Lampades always spends a power counter, even if the accessed card costs ze
     const { log } = g.project('spectator')
     assert.deepEqual(log.filter(line => line.includes(' · Lampades')), [
       'Runner spends 1 power counter' + credits + ' · Lampades',
+      'Trashed ' + card.card.title + ' · Lampades',
     ])
   }
 })

@@ -220,7 +220,7 @@ const biawakForfeitTarget = ask({ card: 'biawak', choose: 'forfeit-for-rez-disco
       publish({ kind: 'rez-quote', cost })
       return cost
     }
-    return yield* biawakRule.resolve({ cost }, forfeit(g, q))
+    return yield* biawakRule.resolve({ cost, agenda: q }, forfeit(g, q))
   })
 
 const mycowebFireSubroutineChoice = ask({ card: 'mycoweb', choose: 'subroutine-to-fire' },
@@ -247,9 +247,10 @@ const empiricistReturnCardTarget = ask({ card: 'empiricist', choose: 'hq-card-fo
     if (q) placeOnDeck(g, q, 'top')
   })
 
-const biawakRule = cardRule('biawak', function* ({ cost }: { cost: number }): Flow<number> {
+const biawakRule = cardRule('biawak', function* ({ cost, agenda }: { cost: number; agenda?: Piece }): Flow<number> {
     const reduced = Math.max(0, cost - 10)
-    publish({ kind: 'rez-quote', cost: reduced })
+    publish({ kind: 'rez-quote', cost: reduced,
+      discount: agenda && { payment: { kind: 'forfeit', card: agenda }, amount: cost - reduced } })
     return reduced
   }, child => child.event === 'forfeit')
 

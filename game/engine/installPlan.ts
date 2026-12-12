@@ -3,7 +3,7 @@ import { describe } from './actionTerms.ts'
 import { offer, type Offer } from './effects.ts'
 import { appendLabel, cardName, joinMessages, msg, serverName, type Message } from './messages.ts'
 import type { Side } from '../types.ts'
-import { promptFields, type Decision, type Game, type Option, type Piece, type Site } from './api.ts'
+import { promptFields, type Decision, type ModifierObserver, type Game, type Option, type Piece, type Site } from './api.ts'
 import type { Match } from './match.ts'
 import type { ProgramInstall } from '../programInstall.ts'
 import { action, def, priced, printed, sub, title } from './pieces.ts'
@@ -23,21 +23,28 @@ export type InstallState = {
 
 export const canHostOnIce = (ice: Piece) => !ice.rezzed || !def(ice).noHost
 
-function baseInstallCost(g: Game, p: Piece, server?: string) {
-  if (p.owner === 'runner')
-    return (p.card.cost ?? 0) + g.mod('installCost', p) + (def(p).cost?.(g, p) ?? 0)
-  const iceTax = p.card.type === 'ice' ? g.servers.find((s) => s.id === server)?.ice.length ?? 0 : 0
-  return iceTax + g.mod('installCost', p)
+// A facedown Corp card's printed rez cost is never part of its install fee.
+export function printedInstallCost(g: Game, p: Piece, server?: string) {
+  if (p.owner === 'runner') return p.card.cost ?? 0
+  return p.card.type === 'ice' ? g.servers.find(s => s.id === server)?.ice.length ?? 0 : 0
 }
 
-function installPrice(g: Game, p: Piece, discount: number, server?: string) {
+function baseInstallCost(g: Game, p: Piece, server?: string, observe?: ModifierObserver) {
+  const intrinsic = p.owner === 'runner' ? def(p).cost?.(g, p) ?? 0 : 0
+  if (intrinsic) observe?.(p, intrinsic)
+  return printedInstallCost(g, p, server) + intrinsic + g.mod('installCost', p, undefined, observe)
+}
+
+function installPrice(g: Game, p: Piece, discount: number, server?: string, observe?: ModifierObserver) {
   const perProgram = def(p).discountPerProgram
-  if (perProgram) for (const q of g.rig) if (q.faceup) discount += perProgram(q)
-  return baseInstallCost(g, p, server) - discount
+  let reduction = 0
+  if (perProgram) for (const q of g.rig) if (q.faceup) reduction += perProgram(q)
+  if (reduction) observe?.(p, -reduction)
+  return baseInstallCost(g, p, server, observe) - reduction - discount
 }
 
-export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
-  return Math.max(0, installPrice(g, p, discount, server))
+export function installFee(g: Game, p: Piece, discount = 0, server?: string, observe?: ModifierObserver) {
+  return Math.max(0, installPrice(g, p, discount, server, observe))
 }
 
 export function destinations(g: Game, p: Piece) {
