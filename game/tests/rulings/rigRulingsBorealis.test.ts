@@ -43,6 +43,11 @@ test('NRDB 641 642 647 648 · Virtuoso separates Jailbreak and Zahya from HQ whi
     return next(d)
   })
   assert.deepEqual(servers, ['rd', 'rd', 'rd', 'rd', 'hq', 'hq', 'hq', 'hq'])
+  for (const seat of ['runner', 'corp'] as const) {
+    const accesses = m.project(seat).log.filter(row => row.startsWith('Access '))
+    // R&D is private. Neither event nor console owns the individual breach accesses.
+    assert.deepEqual(accesses, Array(seat === 'runner' ? 8 : 4).fill('Access Hedge Fund'))
+  }
   assert.deepEqual(m.project('runner').log.filter(row => /^(Breach |Runner gains .* extra access)/.test(row)), [
     'Runner gains 1 extra access · Jailbreak', 'Breach HQ · Virtuoso', 'Runner gains 1 extra access · Docklands Pass',
   ])

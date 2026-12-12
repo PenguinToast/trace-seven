@@ -4,10 +4,10 @@ import * as L from './logMessages.ts'
 import type { Decision, Flow, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
 import { programInstallTotals } from '../programInstall.ts'
-import { affordableInstall, affordableHosts, conflicts, installFee, printedInstallCost, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
+import { affordableInstall, affordableHosts, conflicts, installFee, quoteInstallFee, canHostOnIce, InvalidInstall, programInstallQuote, programTrashChoices } from './installPlan.ts'
 import { def, installsFaceup, sub } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
-import { priceCard, priceObserver, recordPrice, type Price, type PricePart } from './priceDetails.ts'
+import { grantedAdjustment, recordPrice, type Price, type PricePart } from './priceDetails.ts'
 import { bag } from './state.ts'
 
 const installOrigin = (g: Match, p: Piece) => ({
@@ -170,7 +170,7 @@ const placement = mechanic('installation', function* (data: Installation): Flow 
   }
 }, (child, state) =>
   'event' in state ? !!child.game.heistEffects && child.draw :
-  state.cost === 'credits' ? child.pays(state.p.owner, state.p, 'fee' in state ? state.fee : undefined, 'install') : child.trash)
+  state.cost === 'credits' ? child.pays(state.p.owner, state.p, 'fee' in state ? state.fee : state.price?.paid, 'install') : child.trash)
 
 function* prepareCost(data: AtSite): Flow {
   const { g, p, site, discount, split } = data
@@ -213,25 +213,13 @@ const divideDiscount = domainQuestion({ choose: 'divide-install-discount' }, (da
   )
 }, discountChosen)
 
-function quoteInstall(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
-  const base = printedInstallCost(g, p, server)
-  const parts: PricePart[] = []
-  const free = discount === Infinity
-  const paid = installFee(g, p, discount, server, free ? undefined : priceObserver(g, parts, p.owner === 'runner' ? p : undefined))
-  const cause = g.resources.publicOrigin()
-  if (!free && host) parts.push(host)
-  const granted = free ? base : discount + (host?.amount ?? 0)
-  if (granted && cause) parts.push({ source: priceCard(cause), amount: -granted })
-  return { paid, ...(parts.length || paid !== base ? { price: { base, paid, parts } } : {}) }
-}
-
 function* fundCorpInstall(data: AtSite, discount: number): Flow {
   const { g, p, site } = data
   if (data.split) p.marks.rezAllowance = data.discount - discount
-  const { paid, ...quote } = quoteInstall(g, p, discount, site.id)
-  const payment = g.fund('corp', paid, { purpose: 'install', target: p })
+  const price = quoteInstallFee(g, p, discount, site.id)
+  const payment = g.fund('corp', price.paid, { purpose: 'install', target: p })
   const { position, faceup, nested, revealed } = data
-  return yield* placement.resolve({ g, p, site, position, faceup, nested, revealed, ...quote, cost: 'credits' }, payment)
+  return yield* placement.resolve({ g, p, site, position, faceup, nested, revealed, price, cost: 'credits' }, payment)
 }
 
 function* placeCorpCard({ g, p, site, position, faceup, nested, revealed, price }: CorpPlacement): Flow {
@@ -293,7 +281,7 @@ const hostChosen = reply((data: RunnerInstall, h?: Piece) => {
     p.host = h
     const reduction = def(h).hostDiscount!(g, h, p)
     data.discount += reduction
-    data.hostPrice = { source: priceCard(h), amount: -reduction }
+    data.hostPrice = grantedAdjustment(h, -reduction)
   }
   return chooseHostIce(data)
 })
@@ -415,10 +403,11 @@ function* trashPrograms({ replacing, ...data }: Programs): Flow {
 
 function* fundRunnerInstall(data: RunnerInstall): Flow {
   const { g, p, discount } = data
-  const { paid: fee, ...quote } = quoteInstall(g, p, discount, undefined, data.hostPrice)
+  const price = quoteInstallFee(g, p, discount, undefined, data.hostPrice)
+  const fee = price.paid
   const payment = g.fund('runner', fee, { purpose: 'install', target: p })
   const { origin, recurring } = data
-  return yield* placement.resolve({ g, p, fee, recurring, origin, ...quote, cost: 'credits' }, payment)
+  return yield* placement.resolve({ g, p, fee, recurring, origin, price, cost: 'credits' }, payment)
 }
 
 function* placeRunnerCard({ g, p, fee, recurring, origin, price }: RunnerPlacement): Flow {

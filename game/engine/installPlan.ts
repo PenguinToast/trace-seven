@@ -8,6 +8,7 @@ import type { Match } from './match.ts'
 import type { ProgramInstall } from '../programInstall.ts'
 import { action, def, priced, printed, sub, title } from './pieces.ts'
 import { central } from './state.ts'
+import { collectPrice, grantedAdjustment, quotePrice, type PricePart } from './priceDetails.ts'
 import { creditSources, poolAfter } from './payments.ts'
 
 export { InvalidInstall }
@@ -24,27 +25,44 @@ export type InstallState = {
 export const canHostOnIce = (ice: Piece) => !ice.rezzed || !def(ice).noHost
 
 // A facedown Corp card's printed rez cost is never part of its install fee.
-export function printedInstallCost(g: Game, p: Piece, server?: string) {
+function printedInstallCost(g: Game, p: Piece, server?: string) {
   if (p.owner === 'runner') return p.card.cost ?? 0
   return p.card.type === 'ice' ? g.servers.find(s => s.id === server)?.ice.length ?? 0 : 0
 }
 
-function baseInstallCost(g: Game, p: Piece, server?: string, observe?: ModifierObserver) {
+function installModifiers(g: Game, p: Piece, observe?: ModifierObserver) {
   const intrinsic = p.owner === 'runner' ? def(p).cost?.(g, p) ?? 0 : 0
   if (intrinsic) observe?.(p, intrinsic)
-  return printedInstallCost(g, p, server) + intrinsic + g.mod('installCost', p, undefined, observe)
+  return intrinsic + g.mod('installCost', p, undefined, observe)
 }
 
-function installPrice(g: Game, p: Piece, discount: number, server?: string, observe?: ModifierObserver) {
+function installAdjustment(g: Game, p: Piece, observe?: ModifierObserver) {
   const perProgram = def(p).discountPerProgram
   let reduction = 0
   if (perProgram) for (const q of g.rig) if (q.faceup) reduction += perProgram(q)
   if (reduction) observe?.(p, -reduction)
-  return baseInstallCost(g, p, server, observe) - reduction - discount
+  return installModifiers(g, p, observe) - reduction
 }
 
-export function installFee(g: Game, p: Piece, discount = 0, server?: string, observe?: ModifierObserver) {
-  return Math.max(0, installPrice(g, p, discount, server, observe))
+// Program review needs the unfloored amount when it removes a discount.
+function installPrice(g: Game, p: Piece, discount: number, server?: string) {
+  return printedInstallCost(g, p, server) + installAdjustment(g, p) - discount
+}
+
+export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
+  return Math.max(0, installPrice(g, p, discount, server))
+}
+
+export function quoteInstallFee(g: Match, p: Piece, discount: number, server?: string, host?: PricePart) {
+  const base = printedInstallCost(g, p, server)
+  const cause = g.resources.publicOrigin()
+  if (discount === Infinity) return quotePrice(base, [grantedAdjustment(cause, -base)])
+  const { parts } = collectPrice(g, p.owner === 'runner' ? p : undefined, observe => installAdjustment(g, p, observe))
+  if (host) parts.push(host)
+  // The chosen host's reduction is already included in the offer.
+  const granted = discount + (host?.amount ?? 0)
+  if (granted) parts.push(grantedAdjustment(cause, -granted))
+  return quotePrice(base, parts)
 }
 
 export function destinations(g: Game, p: Piece) {
@@ -77,7 +95,7 @@ export function affordableInstall(g: Game, p: Piece, discount: number, removed?:
   // Trashed programs do not contribute stored credits (Cezve) or
   // install discounts (Principia). Find the most funding we can retain
   // within the remaining memory, without changing the live rig.
-  let needed = baseInstallCost(g, p) - money - discount
+  let needed = printedInstallCost(g, p) + installModifiers(g, p) - money - discount
   const sources = g.flags.noSpend ? [] : creditSources(g, 'runner', 'install', p)
   const best = new Array<number>(available + 1).fill(0)
   for (const q of g.rig) {
