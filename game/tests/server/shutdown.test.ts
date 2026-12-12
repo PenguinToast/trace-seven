@@ -28,11 +28,13 @@ test('a retiring replica drains its accepted request while the replacement serve
       await delay(10)
     }
     restarted = left.restart()
-    while (await a('account', undefined, cookie).then(r => r.status === 200, () => false)) {
+    // Probe both replicas without renewing the session. Renewal would
+    // wait on the owner lock held by the room request we paused above.
+    while (await a('account?passive', undefined, cookie).then(r => r.status === 200, () => false)) {
       assert.ok(Date.now() < until, 'Game still accepting requests during shutdown')
       await delay(10)
     }
-    assert.equal((await b('account', undefined, cookie)).value.user, 'pilot')
+    assert.equal((await b('account?passive', undefined, cookie)).value.user, 'pilot')
     // Both replicas must exclude maintenance until the accepted request drains.
     const leases = await db.query(`SELECT pid FROM pg_locks
       WHERE locktype='advisory' AND mode='ShareLock' AND granted AND objsubid=2
