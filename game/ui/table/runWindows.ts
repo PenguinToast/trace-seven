@@ -1,8 +1,32 @@
 import { msg, serverName } from '../../engine/messages.ts'
 import type { Action, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
+import { titleMessage } from '../cards/names.ts'
 import type { board } from './board.ts'
 import { breakerPairs } from './breakerPairs.ts'
+
+// At jack out, position still counts the ice just passed. Servers list
+// their ice from the inside out. Only name the next ice while it's rezzed.
+export function movementDestination(v: View) {
+  const run = v.run
+  const site = run && v.servers.find(s => s.id === run.server)
+  if (!site) return
+  if (run.position <= 1) {
+    const server = serverName(site.label)
+    return {
+      server,
+      heading: msg('Last chance to jack out before {0}', server),
+      pass: msg('Pass once at {0}', server),
+    }
+  }
+  const ice = site.ice[run.position - 2]
+  if (!ice) return
+  const name = ice.rezzed && ice.id ? titleMessage(ice) : undefined
+  return {
+    heading: msg('Next · {0}', name ?? msg('Unrezzed ice')),
+    pass: name ? msg('Next · Encounter {0}', name) : msg('Pause if the Corp rezzes it'),
+  }
+}
 
 // The engine names the play that opened a Smart window. Other legal
 // abilities (including ones the player usually skips) remain available.
