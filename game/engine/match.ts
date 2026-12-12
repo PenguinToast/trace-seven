@@ -13,7 +13,7 @@ import { Mission, prepare } from './mission.ts'
 import type { Heist } from '../heist/model.ts'
 import { auditBadPub, HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
-import { alwaysReviewPrograms, currentTimingVersion, parseStop, precedesIce, priorityPhase, type Policies, type Stop } from './timing.ts'
+import { alwaysReviewPrograms, currentTimingVersion, parseStop, precedesIce, priorityPhase, type InitialTiming, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { BoardDetail, Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
@@ -316,7 +316,7 @@ export class Match implements Game {
   winCondition?: WinCondition
   constructor(seed: string, corp: Deck, runner: Deck,
     scenario?: MissionId | { mission?: MissionId; setup?: MissionSetup; heist?: never } | { heist: Heist; setup: MissionSetup },
-    puzzle?: (Puzzle & { replay?: true }) | AnalysisPosition, spectators = false, publicFormat?: string) {
+    puzzle?: (Puzzle & { replay?: true }) | AnalysisPosition, spectators = false, publicFormat?: string, timing?: InitialTiming) {
     this.seed = seed
     this.spectators = spectators
     this.publicFormat = publicFormat
@@ -338,6 +338,11 @@ export class Match implements Game {
       if (spec.heist.job === 'hq' && spec.heist.payload === 'publish') this.corp.badPub = auditBadPub
     }
     const setup = spec?.setup ?? (this.mission && selectSetup(this.mission.id, corp, runner, n => this.random(n)))
+    // Some raids enter the first turn directly, without a mulligan decision.
+    if (timing) for (const side of sides) {
+      const settings = timing[side]
+      if (settings) this.applyTiming({ side, settings })
+    }
     this.program = this.match(setup, puzzle)
     this.next()
     this.program = undefined

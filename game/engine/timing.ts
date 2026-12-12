@@ -36,6 +36,7 @@ export type Policy = keyof typeof timingPolicies
 export const timingChoices = { ...stops, 'program-install': 'Choose programs to trash' }
 export type TimingChoice = keyof typeof timingChoices
 export type Policies = Partial<Record<TimingChoice, Policy>>
+export type InitialTiming = Partial<Record<Side, Pick<View, 'manualWindows' | 'stops'>>>
 const programPolicies = { smart: timingPolicies.smart, always: timingPolicies.always }
 export function timingModes(choice: TimingChoice) {
   return choice === 'program-install' ? programPolicies : timingPolicies

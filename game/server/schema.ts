@@ -86,6 +86,10 @@ export const replaySharingSchema = `
   ALTER TABLE accounts ADD COLUMN IF NOT EXISTS auto_share_replay boolean;
 `
 
+export const timingDefaultsSchema = `
+  ALTER TABLE accounts ADD COLUMN IF NOT EXISTS timing_defaults jsonb;
+`
+
 // Existing rows with an email were verified by the signed Access gateway.
 // Preserve their IDs, credentials and the original browser save namespace.
 // Standalone accounts() can prepare these objects before adopting the ledger.

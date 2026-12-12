@@ -169,6 +169,10 @@ export type Brief = {
 export function isSkirmish(b: Brief) {
   return !b.room && !b.heist && !b.puzzle && !b.chapter && !b.lesson && !b.runId
 }
+export function accountTimingMatch(b: Pick<Brief, 'lesson' | 'runId' | 'puzzle'>) {
+  // Scripted positions and lesson free play keep their own timing.
+  return !b.lesson && b.runId !== 'lessons' && !b.puzzle
+}
 export function replayExpired(b: Pick<Brief, 'winner' | 'replayExpiresAt' | 'replayExpired'>, now = Date.now()) {
   return !!b.winner && (b.replayExpired === true || (b.replayExpiresAt !== undefined && b.replayExpiresAt <= now))
 }

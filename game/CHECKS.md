@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Account timing and memory help · December 11, 2026
+
+Both seats passed all 68 responsive configurations above. Changed **Run begins** and **Stop at all windows** from a multiplayer table, opened a new game in a separate login and browser context and reset the defaults to Smart. Checked that the other seat’s choices stayed private, the original match kept its settings and the next match picked up the reset. At 320×568, 568×320 and 1440×900 in both browsers, a guest, a puzzle solver and a player in lesson free play saw match-only settings and their changes stayed in that game.
+
+The [program walkthrough](tests/audit/programInstalls.mjs) checked the meter’s help on demand, the one-install toggle, Smart and Always, the unchanged size of the meter, drag-to-replace and the picker shortcut. A first pass found the drag tip could appear when a card scrolled into view just before the test sent a keystroke or began dragging. The walkthrough now uses the one-install toggle before testing those gestures. The dedicated picker case still starts with an unseen tip. All three scenarios passed on all 68 layouts after rerunning the two gesture scenarios.
+
+Both browsers checked all 12 translations at 320×568 and 568×320 for both seats. Checked the account label, timing explanation, manual override and MU tooltip. Repeated the Japanese portrait check after waiting for the language pack to load. Touch holds, safe areas, mixed input and folds were emulated. Physical devices and screen readers remain untested.
+
+The [account](tests/server/auth.test.ts), [multiplayer](tests/server/deploymentSafety.test.ts) and [solo](tests/server/networkSolo.test.ts) checks cover concurrent changes, older profile saves, off-turn updates, restarts and rematches. All 2,877 tests and 54 puzzles passed. All 70 local saves remained playable. Also checked types, translations, release history, the production build and the served assets on port 4310.
+
 ## Optional shortcuts and program install timing · December 11, 2026
 
 The [program](tests/audit/programInstalls.mjs) and [shortcut](tests/audit/shortcutTips.mjs) walkthroughs exercised the 68 configurations above. Checked the highlighted cards, MU meter and picker checkbox, rotation, opening the relevant Field guide entry, and dismissal. Clicking a highlighted card or pressing a game shortcut while a tip was open spent no clicks. Two different tips appeared during the same decision. Dismissing the keyboard preview removed its temporary key labels. Reloading preserved the tip history. The opening lesson and a separate free-play check in the breakers lesson showed no tips.

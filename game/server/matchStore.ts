@@ -4,13 +4,14 @@ import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
-import { parseStop } from '../engine/timing.ts'
+import { parseStop, type InitialTiming } from '../engine/timing.ts'
+import { readTiming, saveTiming } from './accounts/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
 import { boardEvents } from '../engine/logWindow.ts'
 import { countPosition, scorecards, type Counts } from './scorecards.ts'
 import { concede } from '../engine/logMessages.ts'
 import { canRecord, checkRevision } from './limits.ts'
-import { guestExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
+import { accountTimingMatch, guestExpired, replayExpired, rival, sides, type BoardPlan } from '../protocol.ts'
 import { report } from '../heist/setup.ts'
 import { offerTrial } from '../heist/drafts.ts'
 import { missingKeeps } from '../story/keep.ts'
@@ -40,6 +41,11 @@ import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
 import { annotateCommand, annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
 
 export type MatchStore = ReturnType<typeof matchStore>
+
+function timingOwner(m: Match, side: Side) {
+  const seat = m.seats[side]
+  if (seat.account && accountTimingMatch(m)) return seat.owner
+}
 
 export type MatchOptions = Partial<Pick<Match,
   'room' | 'openDecklists' | 'messages' | 'allowSpectatorChat' | 'spectators' | 'publicSpectators' | 'publicFullInfo' | 'watchKey' | 'fullKey' | 'listed' |
@@ -388,7 +394,14 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const player = seats.corp.owner === 'AI' ? seats.runner : seats.corp
     if (isSolo(m) && player.account === false) m.guestExpiresAt = m.at + guestLifetime
     await initializeAdaptive(m, db)
-    const game = deal(m, puzzle)
+    // Only the opening reads account preferences. The engine snapshots
+    // capture them at each decision, including the first rewind target.
+    const timing: InitialTiming = {}
+    for (const side of sides) {
+      const owner = timingOwner(m, side)
+      if (owner) timing[side] = await readTiming(db, owner, side)
+    }
+    const game = deal(m, puzzle, timing)
     const frame = await add(m, game, { kind: 'opening' })
     observations?.push(metrics => metrics.started(m, frame.corp))
     // Deal the first exercise at the Runner’s turn. Record the setup through
@@ -533,7 +546,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         : key === 'funding' ? 'manualFunding' : key === 'windows' ? 'manualWindows' : undefined
       if (setting === 'reviewPrograms') check(s === 'runner' && !Object.keys(plan).length, 'Invalid install plan')
       const stop = parseStop(key, s)
-      if (stop) check(!Object.keys(plan).length, 'That action is unavailable')
+      const persistent = !!stop || setting === 'manualWindows'
+      if (persistent) check(!Object.keys(plan).length, 'That action is unavailable')
+      const owner = persistent && timingOwner(m, s)
       const preparing = key.startsWith('prepare/')
       const waiting = m.room && v.decision !== s
       if (preparing) check(waiting && !Object.keys(plan).length, 'That response is unavailable.')
@@ -563,6 +578,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         if (stop) settings.stops = { ...live.stops, [stop.name]: stop.mode }
         else if (setting) settings[setting] = !live[setting]
         await save(m)
+        if (owner) await saveTiming(db, owner, s, stop ?? { manualWindows: !!settings.manualWindows })
         return
       }
       const refresh = !parent.projected || plan.orderKeys || plan.pickKeys || plan.breakPlan || plan.fundingPlan || plan.discards ||
@@ -650,6 +666,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       ])
       const frame = await add(m, game, playbackMove, s,
         result === 'deferred' ? undefined : extraCaption(playbackMove, before, key, plan))
+      if (owner) await saveTiming(db, owner, s, stop ?? { manualWindows: game.manualWindows[s] })
       observations?.push(metrics => metrics.moved(m, before, frame[s], before.actions.some(a => a.key === key)))
       if (queued && next && next !== 'waiting') {
         // An optional follow-up must never roll back the opponent's pass.

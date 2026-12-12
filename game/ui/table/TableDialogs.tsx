@@ -1,3 +1,6 @@
+import { useContext } from 'react'
+import { accountTimingMatch } from '../../protocol.ts'
+import { AccountStorage } from '../storage.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceInspector } from './ChoiceBadge.tsx'
 import { Select } from '../Select.tsx'
@@ -45,6 +48,7 @@ function TimingDialog({ match, controls }: Props) {
   const { waiting } = match
   const { busy } = controls
   const { v, open, pressed } = controls.board
+  const saved = !!useContext(AccountStorage) && !match.editor && accountTimingMatch(match.snap.brief)
   const pass = earlyChoicePass(v)
   const disabled = busy || waiting || v.manualWindows
   function option(id: TimingChoice) {
@@ -60,8 +64,10 @@ function TimingDialog({ match, controls }: Props) {
   }
   return (
     <Modal label={t('Timing')} close={() => open('')}>
-      <small>{t(match.editor ? 'Pause settings are recorded with the solution.' : 'Private settings · this match')}</small>
+      <small>{saved ? t('Account') + ' · ' + t(capitalize(v.side)) :
+        t(match.editor ? 'Pause settings are recorded with the solution.' : 'Private settings · this match')}</small>
       <h2>{t('Timing')}</h2>
+      {saved && <p data-account-timing>{t('Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.')}</p>}
       {pass && <button disabled={controls.board.disabled} onClick={() => { open(''); pressed(pass.key) }}>
         {t('Pass priority')}
       </button>}
@@ -75,6 +81,7 @@ function TimingDialog({ match, controls }: Props) {
         <p>
           {t('Smart waits until a play is likely to matter, such as before an')} <LessonText>encounter or access</LessonText>{t('. To stop once at your next chance to act, select')} <b>{t('Pause next')}</b>{t('. When another player is choosing, your changes take effect after their current choice.')}
         </p>
+        {saved && v.side === 'runner' && <p>{t('The memory meter’s “{0}” option applies once in this match.', { 0: t('Review next program install') })}</p>}
         <p>
           {t('If able pauses for any legal play. Always pauses even with no plays. Pass skips the window, including')} <LessonText>rezzing, scoring and breaking ice</LessonText>.
         </p>

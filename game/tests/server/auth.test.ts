@@ -2,9 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { scryptSync } from 'node:crypto'
+import pg from 'pg'
 import { decks } from '../../catalog.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
-import { localServer, nextPush, verifiedSignup } from './testServer.ts'
+import { readTiming, saveTiming } from '../../server/accounts/timing.ts'
+import { localServer, nextPush, peerSeat, testDB, verifiedSignup } from './testServer.ts'
 import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
 
 const username = 'medic'
@@ -83,6 +85,37 @@ test('distinct tips in one match stay learned across devices and older profile s
   const next = await player.send('solo', { puzzle: 'low-tide' })
   for (const id of saved.data.seenTips) assert.equal((await claim(id, next)).value.claimed, false)
   assert.equal((await claim('run-drag', match, false, device)).value.claimed, true)
+})
+
+test('Timing defaults merge per setting and side without conflicting with older profile saves', async t => {
+  const database = await testDB(t)
+  const { db, peer, url } = await localServer(t, {}, database)
+  const { cookie } = await peer(username)
+  const { owner } = peerSeat(username)
+  const other = new pg.Client({ connectionString: database.url })
+  await other.connect()
+  try {
+    const call = api(url)
+    const initial = (await call('account', undefined, cookie)).value
+    await Promise.all([
+      saveTiming(db, owner, 'runner', { name: 'program-install', mode: 'always' }),
+      saveTiming(other, owner, 'runner', { name: 'response', mode: 'able' }),
+    ])
+    await saveTiming(db, owner, 'corp', { manualWindows: true })
+    await assert.rejects(saveTiming(db, owner, 'corp', { name: 'program-install', mode: 'always' }))
+    await assert.rejects(saveTiming(db, owner, 'runner', { name: 'program-install', mode: 'pass' }))
+    assert.equal((await call('profile', { user: username, version: initial.version, data }, cookie)).status, 200)
+    assert.deepEqual((await call('account', undefined, cookie)).value.data, data)
+    assert.deepEqual(await readTiming(db, owner, 'corp'), { manualWindows: true, stops: {} })
+    assert.deepEqual(await readTiming(db, owner, 'runner'),
+      { manualWindows: false, stops: { 'program-install': 'always', response: 'able' } })
+    await saveTiming(db, owner, 'runner', { name: 'response', mode: 'smart' })
+    assert.deepEqual((await readTiming(db, owner, 'runner'))?.stops, { 'program-install': 'always' })
+    await saveTiming(db, owner, 'corp', { manualWindows: false })
+    assert.equal(await readTiming(db, owner, 'corp'), undefined)
+  } finally {
+    await other.end()
+  }
 })
 
 test('a replay opt-out survives a profile rewrite by an older client or server', async t => {

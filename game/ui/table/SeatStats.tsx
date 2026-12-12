@@ -4,6 +4,7 @@ import { Readout } from './Readout.tsx'
 import { maxMemoryBanks } from './memoryMotion.ts'
 import type { Player, Side } from '../../types.ts'
 import { Icon } from '../shared.tsx'
+import { alwaysReviewPrograms } from '../../engine/timing.ts'
 import { gameTips } from '../../gameTips.ts'
 import type { BoardControls } from './useTableControls.ts'
 import './seatStats.css'
@@ -14,7 +15,8 @@ const help = {
   memory: gameTips['program-install'].message,
 }
 
-function Badge({ stat, children, label, warning, open, armed }: {
+function Badge({ stat, children, label, warning, open, armed, detail }: {
+  detail?: ReactNode
   open?: () => void
   armed?: boolean
   stat: keyof typeof help
@@ -24,7 +26,7 @@ function Badge({ stat, children, label, warning, open, armed }: {
 }) {
   return (
     <div className="statBadge">
-      <Readout open={open} className="seatStat bare" icon={stat} localizedLabel label={label} help={help[stat]}
+      <Readout open={open} className="seatStat bare" icon={stat} localizedLabel label={label} help={detail ?? help[stat]}
         data-stat={stat} data-warning={warning || undefined} data-armed={armed || undefined}>
         {children}
       </Readout>
@@ -37,7 +39,11 @@ function Memory({ used, limit, controls }: { used: number; limit: number; contro
   const banks = limit > 0 && limit <= maxMemoryBanks && used >= 0
   const armed = controls?.v.reviewPrograms
   const label = t('{0} of {1} memory units used', { 0: used, 1: limit })
+  const hint = controls && (alwaysReviewPrograms(controls.v)
+    ? 'Timing already reviews every install where you can trash programs.'
+    : armed ? undefined : 'Tap the meter to review your next program install.')
   return <Badge stat="memory" armed={armed}
+    detail={hint && <>{t(help.memory)} {t(hint)}</>}
     open={controls && (() => controls.open('memory'))}
     label={armed ? label + ' · ' + t('Review next program install') : label}>
     <span className="memoryChip" aria-hidden="true">

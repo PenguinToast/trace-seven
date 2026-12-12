@@ -60,7 +60,6 @@ export function TableTip({ tip, controls, open }: {
   const focus = useRef<Element | null>(null)
   const outside = useRef(false)
   const [{ spots, checkbox }, highlight] = useState<{ spots: DOMRect[]; checkbox: boolean }>({ spots: [], checkbox: false })
-  const pair = spots.length === 2
   useLayoutEffect(() => {
     if (tip.id === 'keyboard-hints') return showKeys(controls.motion.table.current!, tip.keys, undefined, true)
   }, [tip.id, tip.keys, controls.motion.table])
@@ -75,6 +74,9 @@ export function TableTip({ tip, controls, open }: {
     function layout() {
       const card = panel.current!
       const nodes = tipTargets(tip.id, controls, focus.current)
+      // A rotation can hide one of the two programs. The meter has
+      // its own help on demand and is never a substitute spotlight.
+      if (tip.id === 'program-install' && !nodes.length) return tip.dismiss()
       const first = nodes[0]
       if (first && !visibleSpot(first))
         first.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
@@ -87,11 +89,6 @@ export function TableTip({ tip, controls, open }: {
       while (!place(card, boxes) ||
         (tip.id === 'run-drag' && boxes.length > 1 && card.scrollHeight > card.clientHeight)) {
         boxes.pop()
-        // The memory meter is also available on a cramped or split mat.
-        if (tip.id === 'program-install' && boxes.length === 1) {
-          const meter = controls.motion.table.current?.querySelector<HTMLElement>('.seatStat[data-stat=memory]')
-          boxes[0] = meter && visibleSpot(meter) || boxes[0]
-        }
       }
       highlight({ spots: boxes, checkbox: !!first?.matches('.installPreference label') })
     }
@@ -104,10 +101,8 @@ export function TableTip({ tip, controls, open }: {
       if (!(e.target instanceof Element) || !modal.current?.contains(e.target)) layout()
     }, options)
     return () => { events.abort(); raised?.removeAttribute('data-tip-card') }
-  }, [controls, tip.id, pair, checkbox])
-  const install = gameTips['program-install']
-  const instruction = tip.id !== 'program-install' ? tip.instruction :
-    checkbox ? install.pickerInstruction : pair ? install.dragInstruction : install.instruction
+  }, [controls, tip.id, checkbox])
+  const instruction = checkbox ? gameTips['program-install'].pickerInstruction : tip.instruction
   const outlines = spots.map((s, i) => <rect key={i} x={s.left - 3} y={s.top - 3}
     width={s.width + 6} height={s.height + 6} rx="6" />)
   return createPortal(<dialog className="tipLayer" ref={modal}
