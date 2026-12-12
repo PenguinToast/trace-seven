@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Automatic sign-in renewal · December 11, 2026
+
+All 68 Chromium and WebKit configurations passed with disposable accounts. Opened Player profile by touch or mouse and dismissed it by keyboard. A visit, a return to the tab and input the next day renewed the existing browser cookie and database session. Same-day input, profile sync from another device, synthetic input and a hidden reload left expiry unchanged. The walkthrough simulated elapsed time and tab visibility. Physical devices and real tab suspension remain untested.
+
+All 50 account, hosting and migration tests passed, including [concurrent renewal and idle expiry](tests/server/auth.test.ts) and [gateway expiry and the five-minute sign-in check](tests/server/accountAccess.test.ts). Also checked the build, release history and all 12 language packs.
+
 ## Recording opponent replies · December 11, 2026
 
 Played through both seats in the editor on disposable accounts. Each of these walkthroughs passed all 68 configurations above.

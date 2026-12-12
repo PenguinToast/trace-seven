@@ -69,11 +69,12 @@ async function emailServer(t: TestContext) {
   return { gatewayClient, tailnet: proxy(url), db, assertion, gateway, url }
 }
 
-test('Access expiry disconnects guests and signed players', { timeout }, async t => {
-  const { assertion, gateway, gatewayClient, url } = await emailServer(t)
+test('Access expiry disconnects guests and signed players even after login renewal', { timeout }, async t => {
+  const { assertion, gateway, gatewayClient, url, db } = await emailServer(t)
   const call = gatewayClient(email)
   const account = await call('email', { username })
   const guestCookie = (await call('account')).guestCookie
+  await db.query("UPDATE sessions SET expires=expires-interval '48 hours', signed_in_at=signed_in_at-interval '48 hours'")
   const short = assertion(email, 3)
   const guest = await gateway(short, guestCookie)
   const guestClosed = once(guest.ws, 'close')
@@ -81,6 +82,7 @@ test('Access expiry disconnects guests and signed players', { timeout }, async t
   const player = await gateway(short, account.cookie, username)
   const closed = once(player.ws, 'close')
   const room = await player.send('room', { side: 'corp', format: 'starter' })
+  assert.equal((await call('account', undefined, account.cookie)).cookie, account.cookie)
   const [code, reason] = await closed
   assert.equal(code, 4001)
   assert.equal(reason.toString(), 'Session expired')
@@ -156,10 +158,18 @@ test('only a recent Google sign-in on this device can add credentials to a passw
   const proof = () => googleTestProof(publicOrigin, 'navigator-subject', 'navigator@gmail.com')
   const first = await call('email', { username: user }, await proof())
   assert.equal(first.status, 200)
-  await db.query("UPDATE sessions SET expires=expires-interval '6 minutes'")
+  // An existing 30-day login has no separate sign-in time. Upgrading it
+  // must preserve the five-minute limit on adding credentials.
+  const { rows: [legacy] } = await db.query(`UPDATE sessions SET signed_in_at=NULL,
+    expires=now()+interval '720 hours'-interval '6 minutes'
+    RETURNING token, now()-interval '6 minutes' AS signed_in_at`)
   const fresh = await call('email', {}, await proof())
   assert.equal(fresh.status, 200)
-  assert.equal((await call('account', undefined, first.cookie)).value.user, user)
+  const returning = await call('account', undefined, first.cookie)
+  assert.equal(returning.value.user, user)
+  assert.equal(returning.cookie, first.cookie)
+  const renewed = await db.query('SELECT signed_in_at FROM sessions WHERE token=$1', [legacy.token])
+  assert.deepEqual(renewed.rows[0].signed_in_at, legacy.signed_in_at)
   assert.equal((await call('code', { user }, first.cookie)).status, 403)
   assert.equal((await call('password', { user, newPassword: password }, first.cookie)).status, 403)
   assert.equal((await call('code', { user }, fresh.cookie)).status, 200)

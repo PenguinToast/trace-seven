@@ -658,6 +658,8 @@ You can also choose **Continue with Google**. A new player chooses a display nam
 
 Both public addresses share player profiles, saved puzzle drafts, synced decks, tables and game history. Sign in separately on each address with your usual email and password or Google account. You can paste an invite or spectator link from either address into the Multiplayer lobby on the one you use. Guest sessions, unfinished deck drafts and pending edits stay in the browser under the address where you made them.
 
+Each browser stays signed in for 90 days. Opening the game, returning to the tab or playing renews that window up to once a day. Sign out when you finish on a shared device.
+
 Save your recovery key somewhere private. Recovery unlinks Google. Use **Sign out all devices** in Player profile to end every Trace Seven session. To set your first password, sign in again if more than five minutes have passed. Password changes and recovery replace the key and sign out other devices. Saved decks, heist collections and campaign choices sync to the same server. Non-conflicting edits merge. Review conflicting changes in **Player profile**. Wait for **Synced** before closing the tab. Audio and accessibility settings stay on the device.
 
 After a game update, new saves reopen at the decision you were making, even in the middle of a card effect. Changes to Smart timing apply to future choices. If an update changes an effect that was still resolving, you may need to **Rewind** to an earlier decision or start a new match. You can still inspect the recorded board and log. Completed replays keep the original outcomes and respect both players’ sharing choices.
@@ -682,7 +684,7 @@ Restore to an empty database with `pg_restore --single-transaction --no-owner --
 
 The game only binds to loopback. `PORT` changes the HTTP port. For access from another computer, follow the [hosting and security guide](SECURITY.md). Configure a local HTTPS proxy and `PUBLIC_ORIGIN`. Public sign-up is closed by default. Direct HTTP on the LAN is disabled.
 
-Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt). Recovery keys and random 30-day session tokens are stored as hashes. Session cookies are HttpOnly, SameSite Strict and Secure on HTTPS. Sign-in and recovery attempt limits are shared across game processes in PostgreSQL. The host can access the database. Operators manage backups, monitoring, moderation and account recovery.
+Passwords use salted [scrypt](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt). Recovery keys and random session tokens are stored as hashes. Session cookies are HttpOnly, SameSite Strict and Secure on HTTPS. Sign-in and recovery attempt limits are shared across game processes in PostgreSQL. The host can access the database. Operators manage backups, monitoring, moderation and account recovery.
 
 ## Where to make changes
 
@@ -928,6 +930,8 @@ Use a [v3-only rollback build](REPLAY.md#rollback) from release 184 or later. Ru
 The [database initializer](server/initialize.ts) applies online migration 9 for the replay sharing preference and migration 10 for [admin access and reported positions](SECURITY.md#admin-access). Existing accounts with no preference share automatically at the end of their next multiplayer game.
 
 Online migration 15 adds an optional `accounts.timing_defaults` column. Each Timing change updates just that setting for its side in the same transaction as the match. The opening position records both seats’ settings so restoring a match never requires a live account lookup. Older matches keep their recorded choices. New matches start on Smart until the player changes a setting.
+
+Online migration 16 adds `sessions.signed_in_at`. A valid 30-day login keeps its original sign-in time when it first renews. Before rolling back to a build that infers sign-in time from expiry, revoke sessions with a non-null `signed_in_at` after draining the newer replicas. Otherwise the older build can mistake a 90-day login for a fresh sign-in when 30 days remain.
 
 Use the default command for the game container. The production image contains no Node executable or npm `ws` package. Before upgrading from the dual-runtime image, change the **schema init container** on that existing image and confirm it starts successfully.
 

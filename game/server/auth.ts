@@ -9,18 +9,21 @@ import { createEmailProof, emailAddress, emailVerification, readEmailProof, send
 import { googleProviders } from './accounts/google.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
 import { identifier } from './validation.ts'
-import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, timingDefaultsSchema } from './schema.ts'
+import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { verifiedAccess } from './accessIdentity.ts'
 import { accountOrigin, clientNetwork, publicOrigin } from './network.ts'
-import { budget, expireSocket, send, socketActive } from './transport.ts'
+import { budget, expireSocket, extendSocket, send, socketActive } from './transport.ts'
 import { takeAttempt } from './limits.ts'
 import { validSession, type SocketIdentity } from './session.ts'
 import { renameLiveSeats } from './seatNames.ts'
 import { claimGuestGames } from './replayRetention.ts'
 
-const sessionSecs = 30 * 86400
+const sessionSecs = 90 * 86400
+const renewWithinSecs = sessionSecs - 86400
+// Older sessions had a fixed lifetime of 30 × 24 hours, even across DST.
+const signedInAt = "coalesce(signed_in_at, expires - interval '720 hours')"
 
 const sessionLimit = 8
 const registration = !publicOrigin || process.env.PUBLIC_REGISTRATION === '1'
@@ -124,6 +127,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     "SELECT 1 FROM pg_attribute WHERE attrelid='accounts'::regclass AND attname='timing_defaults' AND NOT attisdropped",
   )).rowCount) await game.query(timingDefaultsSchema)
   if (!verifiedSchema && !(await game.query(
+    "SELECT 1 FROM pg_attribute WHERE attrelid='sessions'::regclass AND attname='signed_in_at' AND NOT attisdropped",
+  )).rowCount) await game.query(sessionSignInSchema)
+  if (!verifiedSchema && !(await game.query(
     "SELECT to_regclass('admin_accounts') IS NOT NULL AND to_regclass('admin_reports') IS NOT NULL AS ready",
   )).rows[0].ready) await game.query(adminSchema)
   const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
@@ -178,13 +184,17 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   async function refresh(owner: string, profileChanged: boolean) {
     const devices = [...sockets].filter(([, p]) => p.owner === owner)
     if (!devices.length) return
-    const { rows } = await traceStep('db.refresh', () => db.query<{version: number; username: string; token: string | null}>(`
-      SELECT a.version, a.username, s.token FROM accounts a LEFT JOIN sessions s
+    const { rows } = await traceStep('db.refresh', () => db.query<{version: number; username: string; token: string | null; expires: Date | null}>(`
+      SELECT a.version, a.username, s.token, s.expires FROM accounts a LEFT JOIN sessions s
         ON s.owner=a.owner AND s.expires>now() WHERE a.owner=$1`, [owner]))
-    const valid = new Set(rows.map(row => row.token))
+    const valid = new Map(rows.map(row => [row.token, row.expires]))
     for (const [ws, p] of devices) {
-      if (p.session ? !valid.has(p.session) || p.user !== rows[0]?.username : rows.length > 0) ws.close(4001, 'Session changed')
-      else if (profileChanged && p.user) send(ws, { profileVersion: rows[0].version })
+      const expiry = p.session && valid.get(p.session)
+      if (p.session ? !expiry || p.user !== rows[0]?.username : rows.length > 0) ws.close(4001, 'Session changed')
+      else if (expiry) {
+        extendSocket(ws, expiry.getTime())
+        if (profileChanged) send(ws, { profileVersion: rows[0].version })
+      }
     }
   }
   db.on('notification', event => {
@@ -228,13 +238,13 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   }
   async function active(session?: string, full = true) {
     if (!session) return
-    const result = await traceStep('db.session', () => db.query<Account & { expires: Date; recent: boolean }>(
+    const result = await traceStep('db.session', () => db.query<Account & { expires: Date; recent: boolean; due: boolean }>(
       `
       SELECT ${full ? 'a.*' : 'a.owner, a.username'}, expires,
-        expires - $2 * interval '1 second' BETWEEN statement_timestamp() - interval '5 minutes'
-          AND statement_timestamp() AS recent
-      FROM sessions JOIN accounts a USING(owner) WHERE token=$1 AND expires>now()`,
-      [session, sessionSecs],
+        ${signedInAt} BETWEEN statement_timestamp() - interval '5 minutes' AND statement_timestamp() AS recent,
+        expires <= statement_timestamp() + $2 * interval '1 second' AS due
+      FROM sessions JOIN accounts a USING(owner) WHERE token=$1 AND expires>statement_timestamp()`,
+      [session, renewWithinSecs],
     ))
     return result.rows[0]
   }
@@ -274,8 +284,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
         player = { owner, user: null }
       }
       if (ws.readyState !== WebSocket.OPEN) return
-      const expiry = Math.min(signed?.expires.getTime() ?? Infinity, identity?.expiresAt ?? Infinity)
-      if (Number.isFinite(expiry)) expireSocket(ws, expiry)
+      expireSocket(ws, signed?.expires.getTime(), identity?.expiresAt)
       if (!socketActive(ws)) return
       sockets.set(ws, player)
       ws.once('close', () => sockets.delete(ws))
@@ -342,7 +351,26 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     }
     if (operation === 'account') {
       return ordered(async () => {
-        const signed = await active(session)
+        let signed = await active(session)
+        if (signed?.due && !new URLSearchParams(req.url!.split('?')[1]).has('passive')) {
+          const owner = signed.owner
+          const renewed = await transaction(async () => {
+            await traceStep('db.lock', () => lockOwner(db, owner))
+            checkAccess()
+            // A concurrent visit, logout or expiry may have won the lock.
+            const result = await db.query(`
+              UPDATE sessions SET signed_in_at=${signedInAt}, expires=statement_timestamp() + $2 * interval '1 second'
+              WHERE token=$1 AND expires>clock_timestamp() AND expires<=statement_timestamp() + $3 * interval '1 second'`,
+              [session, sessionSecs, renewWithinSecs])
+            if (result.rowCount) await notify('sessions', owner)
+            checkAccess()
+            return !!result.rowCount
+          })
+          if (renewed) {
+            setCookie(res, cookie, readCookie(req, cookie)!, sessionSecs)
+            await refresh(owner, false)
+          } else signed = await active(session)
+        }
         checkAccess()
         return signed ? present(signed, gateway) : signedOutState()
       })
@@ -498,8 +526,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       checkAccess()
       if (change || renew) {
         const signed = await requireAccount()
-        // Without a password, only a provider can issue a session. Expiry
-        // is fixed at sign-in. Recheck this same session under the owner lock.
+        // Only a recent provider sign-in can add credentials. Recheck the
+        // original sign-in time under the owner lock, even after renewal.
         if (!signed.password) {
           const provider = signed.email && (gateway ? signed.email === gateway : googleOAuth && signed.google_subject)
           if (!provider || !signed.recent)
@@ -622,7 +650,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
             (SELECT token FROM sessions WHERE owner=$1 ORDER BY expires DESC, token OFFSET $2)`, [account.owner, sessionLimit - 1])
         }
         checkAccess()
-        await traceStep('db.issue_session', () => db.query("INSERT INTO sessions VALUES($1,$2,now()+$3*interval '1 second')",
+        await traceStep('db.issue_session', () => db.query(`
+          INSERT INTO sessions(token,owner,expires,signed_in_at) VALUES($1,$2,now()+$3*interval '1 second',now())`,
           [sessionId(token, host, gateway), account.owner, sessionSecs]))
         await notify('sessions', owner)
         const identifier = (account.email ?? account.username).toLowerCase()

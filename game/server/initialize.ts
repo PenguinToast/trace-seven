@@ -3,7 +3,7 @@ import type pg from 'pg'
 import { checkRuntimeRole } from './runtimeRole.ts'
 import {
   accountSchema, adminSchema, attemptSchema, bugReportMailSchema, bugReportSchema, emailSchema, legacyBundleSchema, lobbyChatSchema, originalGameSchema,
-  puzzleAuthorSchema, puzzleCatalogSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, storageUpgradeSchema, timingDefaultsSchema,
+  puzzleAuthorSchema, puzzleCatalogSchema, releaseChangesSchema, releaseHistorySchema, releaseSchema, replaySharingSchema, reportPathSchema, sessionSignInSchema, storageUpgradeSchema, timingDefaultsSchema,
 } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 
@@ -36,6 +36,7 @@ const migrations: Migration[] = [
   { sql: bugReportMailSchema, minimumRuntime: 1, online: true },
   { sql: puzzleAuthorSchema, minimumRuntime: 1, online: true },
   { sql: timingDefaultsSchema, minimumRuntime: 1, online: true },
+  { sql: sessionSignInSchema, minimumRuntime: 1, online: true },
 ]
 const checksums = migrations.map(migration => createHash('sha256').update(migration.sql).digest('hex'))
 const tables = ['puzzle_drafts', 'rooms', 'matches', 'steps', 'decisions', 'receipts', 'accounts', 'sessions', 'account_attempts', 'email_verifications']

@@ -7,7 +7,7 @@ import { decks } from '../../catalog.ts'
 import { serializeProfile } from '../../server/accounts/profile.ts'
 import { readTiming, saveTiming } from '../../server/accounts/timing.ts'
 import { localServer, nextPush, peerSeat, testDB, verifiedSignup } from './testServer.ts'
-import { accountNodes, proxy, publicOrigin } from './publicServer.ts'
+import { accountNodes } from './publicServer.ts'
 
 const username = 'medic'
 const email = 'medic@example.org'
@@ -325,26 +325,48 @@ test('new passphrases use Unicode character counts while legacy credentials reta
   assert.equal((await call('login', { email, password: old.normalize('NFC') })).status, 401)
 })
 
-test('30-day sign-in keeps its socket open and a returning socket closes at the stored expiry', { timeout }, async t => {
-  const { url, signed, db } = await localServer(t, { PUBLIC_ORIGIN: publicOrigin, PUBLIC_REGISTRATION: '1' })
-  const call = proxy(url)
-  const account = await call('register', { ...await verifiedSignup(db, username), password })
-  assert.match(account.setCookie, /; Max-Age=2592000(?:;|$)/)
-  const lifetime = await db.query('SELECT extract(epoch FROM (expires - created))::integer AS seconds FROM sessions JOIN accounts USING (owner)')
-  assert.equal(lifetime.rows[0].seconds, 30 * 86400)
-  const first = await signed(username, account.cookie)
+test('activity renews a 90-day login across replicas while an idle device expires', { timeout }, async t => {
+  const { a, b, left, right, db } = await accountNodes(t)
+  const account = await a('register', { ...await verifiedSignup(db, username), password })
+  const seconds = 90 * 86400
+  const maxAge = new RegExp(`; Max-Age=${seconds}(?:;|$)`)
+  assert.match(account.setCookie, maxAge)
+  const lifetime = await db.query('SELECT extract(epoch FROM (expires - signed_in_at))::integer AS seconds FROM sessions')
+  assert.equal(lifetime.rows[0].seconds, seconds)
+  const first = await left.signed(username, account.cookie)
   const room = await first.send('room', { side: 'runner', format: 'starter' })
   assert.equal((await first.send('inspect', { room })).side, 'runner')
   const disconnected = once(first.ws, 'close')
   first.ws.close()
   await disconnected
 
-  await db.query("UPDATE sessions SET expires=clock_timestamp() + interval '3 seconds'")
-  const returning = await signed(username, account.cookie)
-  const expires = once(returning.ws, 'close')
-  assert.equal((await returning.send('inspect', { room })).side, 'runner')
+  const idle = await b('login', { email, password })
+  const { rows: [old] } = await db.query(`UPDATE sessions SET expires=now()+interval '3 seconds',
+    signed_in_at=now()-$1*interval '1 second' RETURNING signed_in_at`, [seconds - 3])
+  const tabs = await Promise.all([left.signed(username, account.cookie), right.signed(username, account.cookie)])
+  const inactive = await right.signed(username, idle.cookie)
+  const expires = once(inactive.ws, 'close')
+  for (const tab of [...tabs, inactive]) assert.equal((await tab.send('inspect', { room })).side, 'runner')
+
+  const background = await b('account?passive', undefined, idle.cookie)
+  assert.equal(background.value.user, username)
+  assert.equal(background.setCookie, '')
+  const visits = await Promise.all([a('account', undefined, account.cookie), b('account', undefined, account.cookie)])
+  for (const visit of visits) assert.equal(visit.value.user, username)
+  const renewals = visits.filter(visit => visit.setCookie)
+  assert.equal(renewals.length, 1)
+  assert.equal(renewals[0].cookie, account.cookie)
+  assert.match(renewals[0].setCookie, maxAge)
+  assert.equal((await a('account', undefined, account.cookie)).setCookie, '')
+  const renewed = await db.query(`SELECT signed_in_at FROM sessions
+    WHERE extract(epoch FROM expires-now()) BETWEEN $1 AND $2`, [seconds - 60, seconds])
+  assert.deepEqual(renewed.rows, [old])
+
   const [code, reason] = await expires
   assert.equal(code, 4001)
   assert.equal(reason.toString(), 'Session expired')
-  assert.equal((await call('account', undefined, account.cookie)).value.user, null)
+  const expired = await a('account', undefined, idle.cookie)
+  assert.equal(expired.value.user, null)
+  assert.equal(expired.setCookie, '')
+  for (const tab of tabs) assert.equal((await tab.send('inspect', { room })).side, 'runner')
 })

@@ -342,7 +342,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     // Other seats broadcast only a revision. Recheck on reconnect as well,
     // since broadcasts while disconnected may have been missed.
     let alive = true
-    request<Session>('account')
+    request<Session>('account?passive')
       .then((next) => {
         if (!alive) return
         if (!next.user || !sameAccount(session, next)) return check()

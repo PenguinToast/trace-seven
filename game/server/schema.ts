@@ -34,6 +34,11 @@ export const accountSchema = `
   CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(expires);
 `
 
+// NULL identifies fixed 30-day sessions, including inserts by older replicas.
+export const sessionSignInSchema = `
+  ALTER TABLE sessions ADD COLUMN IF NOT EXISTS signed_in_at timestamptz;
+`
+
 // Append-only. The init container prepares the table but never publishes
 // a release. Old replicas can keep reading and writing games uninterrupted.
 export const releaseSchema = `

@@ -1,7 +1,7 @@
 import { useLanguage } from './i18n/language.tsx'
 import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { tab, local, uid, AccountStorage, accountStorageKey, migrateAccountStorage } from './storage.ts'
-import { request, type Result, type Session, type SessionControl } from './profile.ts'
+import { request, sameAccount, type Result, type Session, type SessionControl } from './profile.ts'
 import { AccountForm, accountOptions, type Form, type AccountAction, type Entry } from './account/forms.tsx'
 import { bootstrapAccount, guestSignup, moveGuestSaves } from './account/guest.ts'
 import { retryConnection } from './reconnect.ts'
@@ -23,6 +23,8 @@ function accountEntry(): Entry | undefined {
   if (url.searchParams.get('signup') === 'password') return { kind: 'password-signup' }
 }
 
+const day = 24 * 60 * 60 * 1000
+
 // Remount the whole table, including its socket and pending commands, whenever
 // the cookie changes. Never put the session cookie or recovery code in storage.
 export function Accounts({ children }: { children: (control: SessionControl) => ReactNode }) {
@@ -30,6 +32,7 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
   const [session, setSession] = useState<Session>()
   const [serial, next] = useState(0)
   const retryDelay = useRef(1500)
+  const nextVisit = useRef(0)
   const [entry, setEntry] = useState(accountEntry)
   const dismissEntry = () => {
     const url = new URL(location.href)
@@ -62,6 +65,24 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     local.set('accountChange', uid())
   }
   useEffect(() => {
+    if (!session?.user) return
+    // Play can continue over the same socket for days. Renew over HTTP on
+    // real input or a return to the tab, without remounting the table.
+    const listeners = new AbortController()
+    const visit = (event: Event) => {
+      if (!event.isTrusted || document.hidden || Date.now() < nextVisit.current) return
+      nextVisit.current = Date.now() + day
+      request<Session>('account').then(value => {
+        if (!listeners.signal.aborted && !sameAccount(session, value)) check()
+      }).catch(() => {
+        if (!listeners.signal.aborted) nextVisit.current = Date.now() + 60_000
+      })
+    }
+    for (const event of ['pointerdown', 'keydown', 'visibilitychange'])
+      document.addEventListener(event, visit, { capture: true, signal: listeners.signal })
+    return () => listeners.abort()
+  }, [session])
+  useEffect(() => {
     const changed = (e: StorageEvent) => {
       if (e.key === 'accountChange' || (e.key === 'seatToken' && e.oldValue)) check()
     }
@@ -88,9 +109,12 @@ export function Accounts({ children }: { children: (control: SessionControl) => 
     if (session) return
     let alive = true
     let cancelRetry: (() => void) | undefined
-    bootstrapAccount(() => request<Session>('account')).then(
+    // Automatic identity rechecks must not keep an unattended tab signed in.
+    const visit = !document.hidden && !nextVisit.current
+    bootstrapAccount(() => request<Session>(visit ? 'account' : 'account?passive')).then(
       async (value) => {
         if (!alive) return
+        if (visit) nextVisit.current = Date.now() + day
         const googleReturn = entry?.kind === 'google' && value.googleLogin
         // A gateway assertion can outlive a revoked game session. Require
         // an explicit sign-in and remove any email saved by the old flow.
