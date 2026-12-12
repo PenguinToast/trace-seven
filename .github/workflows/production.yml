@@ -35,6 +35,7 @@ jobs:
       packages: write
     env:
       IMAGE: ghcr.io/penguintoast/netrunner
+      CI_BUILDER: trace7-ssd
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
       media_artifact: ${{ steps.media-handoff.outputs.artifact-id }}
@@ -73,14 +74,23 @@ jobs:
         uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f
         with:
           version: v0.38.1
-          name: trace7-ssd
+          name: ${{ env.CI_BUILDER }}
           driver: docker-container
           endpoint: unix:///var/run/docker.sock
-          driver-opts: image=${{ steps.worker.outputs.image }}
+          driver-opts: |
+            image=${{ steps.worker.outputs.image }}
+            env.BUILDKITD_DEBUGADDR=127.0.0.1:6060
           buildkitd-config: /etc/trace7-buildkit/buildkitd.toml
           keep-state: true
 
+      - name: Monitor the integration build
+        id: watch-build
+        background: true
+        continue-on-error: true
+        run: exec python3 -u -B game/deploy/buildkit_diagnostics.py
+
       - name: Build and check game
+        timeout-minutes: 15
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
@@ -92,6 +102,9 @@ jobs:
           load: true
           tags: netrunner-integration:ci
           cache-from: type=gha,scope=netrunner-linux-amd64
+
+      - name: Stop the integration build monitor
+        cancel: watch-build
 
       - name: Test server with disposable PostgreSQL
         shell: bash
@@ -211,8 +224,15 @@ jobs:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 -B game/deploy/retain_skopeo.py
 
+      - name: Monitor image and cache publication
+        id: watch-publish
+        background: true
+        continue-on-error: true
+        run: exec python3 -u -B game/deploy/buildkit_diagnostics.py
+
       - name: Publish tested release
         id: publish
+        timeout-minutes: 15
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8
         with:
           context: .
@@ -228,6 +248,9 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/PenguinToast/trace-seven
           cache-from: type=gha,scope=netrunner-linux-amd64
           cache-to: type=gha,scope=netrunner-linux-amd64,mode=max
+
+      - name: Stop the publication monitor
+        cancel: watch-publish
 
   deploy-trace7:
     needs: release
