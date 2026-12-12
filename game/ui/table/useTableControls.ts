@@ -152,9 +152,12 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
     learnTip?.(id)
   }, [learnTip])
   const learn = tipsEnabled && learnTip ? recordUse : undefined
-  const inspected = useRef(new Set<string>())
+  const inspected = useRef<{ last?: string, distinct: boolean }>({ distinct: false })
   const mouseInspected = (uid: string) => {
-    if (learn && inspected.current.size < 2) inspected.current.add(uid)
+    if (!learn) return
+    const history = inspected.current
+    history.distinct ||= !!history.last && history.last !== uid
+    history.last = uid
   }
   const taught = instruction && allActions.find(a => a.key === instruction.key)
   // Keep the installed card's ordinary boost. Only the encounter picker
@@ -524,7 +527,8 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
       used: usedTips,
       ready: tipsEnabled && !busy && !waiting && !popup && !zone && !replace && !drag,
       program: (chosen ? menu.primary : actions).some(canReviewPrograms),
-      menu: inspected.current.size === 2,
+      menu: inspected.current.distinct,
+      inspected: inspected.current.last,
       jumps: gestures.jumps,
       run: gestures.runDrag,
     },

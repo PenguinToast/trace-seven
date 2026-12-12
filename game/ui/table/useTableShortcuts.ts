@@ -46,7 +46,7 @@ export function keyLabel(key: string) {
   return key.replace('Shift+', '⇧')
 }
 
-function showKeys(table: HTMLElement, keys: Bindings, group: Area | undefined, playing: boolean) {
+export function showKeys(table: HTMLElement, keys: Bindings, group: Area | undefined, playing: boolean) {
   const marked = new Set<HTMLElement>()
   function clear() {
     for (const el of marked) delete el.dataset.keycap

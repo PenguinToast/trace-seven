@@ -101,6 +101,54 @@ test('A private next-install stop survives non-program actions and a reload, inc
   assert(g.runner.discard.some(q => q.uid === first.uid))
 })
 
+test('Always privately reviews successive eligible installs, including automatic installs, until the Runner switches back to Smart', () => {
+  let g = fixture(true)
+  g.active = 'runner'
+  const host = install(g, 'madani'), automatic = add(g, 'unity')
+  g.host(host, automatic)
+  const first = add(g, 'cleaver'), next = add(g, 'leech'), last = add(g, 'rezeki')
+  g.runner.credits = 20
+  start(g)
+  assert.throws(() => g.apply('corp', 'stop/program-install/always'))
+  assert.throws(() => g.apply('runner', 'stop/program-install/pass'))
+  g.apply('runner', 'stop/program-install/always')
+  assert(!g.project('corp').stops?.['program-install'] && !g.project('spectator').stops)
+  assert(!('stops' in packBoard(g.project('runner'))))
+  // There are no installed programs yet. Madani's hosted card is uninstalled.
+  g.apply('runner', choice(g, first.uid).key)
+  assert.equal(first.zone, 'installed')
+  assert(!g.project('runner').programInstall)
+  g = reopen(g)
+  const fromHost = g.project('runner').actions.find(a => a.card === host.uid && a.abilityMode === 'install')!
+  g.apply('runner', fromHost.key)
+  assert(g.project('runner').programInstall)
+  g.apply('runner', choice(g).key, { trashInstalled: [] })
+  g.apply('runner', choice(g, next.uid).key)
+  assert(g.project('runner').programInstall)
+  // Changing settings cannot silently answer an outstanding review.
+  g.apply('runner', 'stop/program-install/smart')
+  g.apply('runner', choice(g, first.uid).key, { trashInstalled: [first.uid] })
+  g.apply('runner', choice(g, last.uid).key)
+  assert(g.rig.some(q => q.uid === last.uid))
+})
+
+test('Neither Always nor Stop at all windows offers a review if the only installed program is the incoming card’s host', () => {
+  for (const setting of ['stop/program-install/always', 'windows']) {
+    const g = fixture()
+    g.active = 'runner'
+    const muse = add(g, 'muse'), unity = add(g, 'unity', 'discard')
+    g.runner.credits = 10
+    start(g)
+    g.apply('runner', choice(g, muse.uid).key)
+    g.apply('runner', setting)
+    g.apply('runner', g.project('runner').actions.find(a => a.label === 'Heap')!.key)
+    g.apply('runner', choice(g, unity.uid).key)
+    assert(!g.project('runner').programInstall)
+    assert.equal(unity.zone, 'installed')
+    assert.equal(unity.host, muse)
+  }
+})
+
 test('An effect picker protects the incoming host and a later install accounts for its hosted program', () => {
   const g = fixture()
   g.active = 'runner'

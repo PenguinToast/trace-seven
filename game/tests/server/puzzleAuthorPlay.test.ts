@@ -258,3 +258,17 @@ test('A solution records optional program trashes with distinct copies and reope
   assert.deepEqual(completed.view.rig.map(q => q.id), ['unity', 'rezeki'])
   assert.deepEqual(puzzleAuthorPlay({ ...open, moves: completed.moves }).view, completed.view)
 })
+
+test('A puzzle solution can turn on program install reviews without pausing at unrelated windows', () => {
+  const puzzle = sample('runner', s => s)
+  puzzle.rig = ['cleaver']
+  puzzle.runner.hand = ['rezeki']
+  const open = { mode: 'record', puzzle }
+  const start = puzzleAuthorPlay({ ...open, action: { key: 'stop/program-install/always' } })
+  assert.deepEqual(start.moves, [{ actor: 'runner', kind: 'timing', window: 'program-install', policy: 'always' }])
+  const key = start.view.actions.find(a => a.id === 'rezeki')!.key
+  const review = puzzleAuthorPlay({ ...open, moves: start.moves, action: { key } })
+  assert(review.view.programInstall)
+  assert.deepEqual(puzzleAuthorPlay({ ...open, moves: review.moves }).view, review.view)
+  assert(!puzzleAuthorPlay({ ...open, mode: 'preview', moves: review.moves }).view.stops?.['program-install'])
+})

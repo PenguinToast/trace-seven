@@ -103,8 +103,8 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const showResult = !!b.winner && (!puzzle || review.puzzleStats)
   const [guideTip, setGuideTip] = useState<GameTipId>()
   const tips = useMemo(() => ({
-    claimTip: (id: GameTipId) => profile.saveTip(id, b.id, false),
-    learnTip: (id: GameTipId) => { void profile.saveTip(id, b.id, true).catch(() => {}) },
+    claimTip: (id: GameTipId) => profile.saveTip(id, b.id),
+    learnTip: (id: GameTipId) => { void profile.saveTip(id, b.id).catch(() => {}) },
   }), [profile.saveTip, b.id])
   const allowTips = conn.online && !review.active && !b.winner && b.runId !== 'lessons' && !b.lesson
   const puzzleStats = !!puzzle && showResult

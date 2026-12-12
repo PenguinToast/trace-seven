@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Optional shortcuts and program install timing · December 11, 2026
+
+The [program](tests/audit/programInstalls.mjs) and [shortcut](tests/audit/shortcutTips.mjs) walkthroughs exercised the 68 configurations above. Checked the highlighted cards, MU meter and picker checkbox, rotation, opening the relevant Field guide entry, and dismissal. Clicking a highlighted card or pressing a game shortcut while a tip was open spent no clicks. Two different tips appeared during the same decision. Dismissing the keyboard preview removed its temporary key labels. Reloading preserved the tip history. The opening lesson and a separate free-play check in the breakers lesson showed no tips.
+
+Checked the one-install request, the unchanged size of the meter and board, drag replacement and cancellation, right-click actions, double right-click Inspect, ordinary taps and drops, and optional and required trash selections. Switched from Smart to Always via the MU meter, reloaded, kept every program with spare memory and switched back. The [install tests](tests/engine/programInstall.test.ts) cover automatic installs, a protected host, the empty rig, an open decision and privacy. The [profile tests](tests/server/auth.test.ts) exercise concurrent devices and existing profiles with the retired match limit.
+
+A separate board-gesture walkthrough covered all 68 configurations in Chromium and WebKit. It checked the jump buttons where available, dragging a run card and positioning the pop-up clear of its highlighted targets. Also checked installed run abilities at 320×568, 568×320 and 1280×600 in both engines. In a repeat of the program tip walkthrough, the test server failed to start once at 385×571. Three isolated retries passed.
+
+Chromium checked all five pop-ups in the 12 translations at 320×568 and 568×320, including both install contexts, the optional shortcut label, the Field guide and changing program timing. Also checked the Polish Timing selector in both browsers across the 66 viewport and display configurations.
+
+All 2,875 application tests and 54 puzzles passed. No saved game was blocked. Also checked types, translations, release history and the built game on port 4310. Phones, safe areas, mixed input and folds were emulated. Physical devices and screen readers remain untested.
+
 ## One-time shortcut tips · December 11, 2026
 
 The [shortcut walkthrough](tests/audit/shortcutTips.mjs) passed all 68 configurations above. Checked no tips in the first lesson, touch and mouse inspection, the return to the board, the per-match limit after reload, shortcut labels disabled or bound to J, and the guide opening on the relevant tip. In both browsers at 568×320 and 1440×900, free play in the breakers lesson allowed optional program trashing and recorded no tips. Profile tests covered competing claims from two devices, learning without spending the match allowance, older saves and guest signup.

@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useReducer, useRef, useState } from 'react'
 import { boardJumpMessage, gameTips, type GameTipId } from '../../gameTips.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
+import { tipTargets } from './tipTargets.ts'
 import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 
 // Only the install tip belongs inside a picker. Wait for an ordinary turn
@@ -18,40 +19,83 @@ export function useGameTip(match: TableProps, controls: TableControls, keyboard:
     'card-menu': turn && tips.menu && board.menu.plays.size > 0,
     'keyboard-hints': turn && !!keyboard.hintKey,
   }
-  const eligible = (id: GameTipId) => tips.ready && offers[id] && !tips.used.includes(id)
+  const eligible = (id: GameTipId) => offers[id] && !tips.used.includes(id)
 
-  // A claim can finish after the player advances. Reserve it for the next
-  // eligible decision in this match, even if the updated profile arrives first.
-  const [claimed, setClaimed] = useState<GameTipId>()
-  const [decision, setDecision] = useState<string>()
-  const [declined, setDeclined] = useState<GameTipId[]>([])
-  const [pending, setPending] = useState(false)
-  const next = !pending && !claimed && (Object.keys(offers) as GameTipId[])
-    .find(id => eligible(id) && !seenTips?.includes(id) && !declined.includes(id))
+  const ids = Object.keys(offers) as GameTipId[]
+  const claims = useRef(new Map<GameTipId, 'pending' | 'reserved' | 'done'>())
+  const [active, show] = useState<{ id: GameTipId, decision: string }>()
+  const [deferred, defer] = useState<{ ids: GameTipId[], decision: string }>()
+  const [, wake] = useReducer(n => n + 1, 0)
+  const pointer = useRef(false)
+  const enabled = !!claimTip
+  const ready = enabled && tips.ready
+  const candidates = ids.filter(id => eligible(id) &&
+    !(deferred?.decision === decisionId && deferred.ids.includes(id)) &&
+    (claims.current.get(id) === 'reserved' || (!claims.current.has(id) && !seenTips?.includes(id))))
+  const waiting = !active && ready && candidates.length > 0
+
+  // The profile reply can arrive in the middle of a gesture or while
+  // another dialog owns focus. Recheck after the click and dialog close.
   useEffect(() => {
-    if (!next || !claimTip) return
-    const offer = () => {
-      if (document.hidden) return
-      document.removeEventListener('visibilitychange', offer)
-      setPending(true)
-      void claimTip(next).then(first => {
-        if (first) setClaimed(next)
-        else setDeclined(ids => [...ids, next])
-      }, () => setDeclined(ids => [...ids, next])).finally(() => setPending(false))
+    if (!enabled) return
+    const events = new AbortController()
+    const options = { signal: events.signal, capture: true }
+    const release = () => { pointer.current = false }
+    window.addEventListener('pointerdown', () => { pointer.current = true }, options)
+    window.addEventListener('pointerup', release, options)
+    window.addEventListener('pointercancel', release, options)
+    window.addEventListener('blur', release, { signal: events.signal })
+    return () => { events.abort(); release() }
+  }, [enabled])
+  useEffect(() => {
+    if (!waiting) return
+    const events = new AbortController()
+    let frame = 0
+    const retry = () => {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(wake)
     }
-    document.addEventListener('visibilitychange', offer)
-    offer()
-    return () => document.removeEventListener('visibilitychange', offer)
-  }, [next, claimTip])
+    for (const event of ['pointerup', 'pointercancel', 'visibilitychange', 'close', 'resize'])
+      window.addEventListener(event, retry, { capture: true, signal: events.signal })
+    return () => { events.abort(); cancelAnimationFrame(frame) }
+  }, [waiting])
 
-  if (!claimed || !eligible(claimed) || !claimTip) return
-  if (decision === undefined) setDecision(decisionId)
-  else if (decision !== decisionId) return
-  const tip = gameTips[claimed]
+  // Keep a successful claim if the board changed before the profile
+  // replied. Other tips can still appear until this one fits again.
+  useEffect(() => {
+    if (!waiting || !claimTip || document.hidden || pointer.current) return
+    const states = claims.current
+    if ([...states.values()].includes('pending')) return
+    if ([...document.querySelectorAll('dialog[open]')].some(dialog =>
+      !picker.picking || !dialog.querySelector('.pickSheet'))) return
+    const next = candidates.find(id => tipTargets(id, controls).length)
+    if (!next) return
+    if (states.get(next) === 'reserved') {
+      states.set(next, 'done')
+      show({ id: next, decision: decisionId })
+      // Don't stack simultaneous offers. New gestures can still trigger
+      // another tip without spending a click or waiting for a new match.
+      defer({ decision: decisionId, ids: ids.filter(id => id !== next && eligible(id)) })
+      return
+    }
+    states.set(next, 'pending')
+    void claimTip(next).catch(() => false).then(first => {
+      states.set(next, first ? 'reserved' : 'done')
+      wake()
+    })
+  })
+
+  if (!active) return
+  const { id } = active
+  if (active.decision !== decisionId || !ready || !eligible(id)) {
+    show(undefined)
+    return
+  }
+  const tip = gameTips[id]
   return {
-    id: claimed, title: tip.title, instruction: tip.instruction,
-    message: claimed === 'board-jumps' ? boardJumpMessage(tips.jumps!) : tip.message,
-    key: claimed === 'keyboard-hints' ? keyLabel(keyboard.hintKey!) : undefined,
-    dismiss: () => setDecision(''),
+    id, keys: keyboard.keys, title: tip.title, instruction: tip.instruction,
+    message: id === 'board-jumps' ? boardJumpMessage(tips.jumps!) : tip.message,
+    key: id === 'keyboard-hints' ? keyLabel(keyboard.hintKey!) : undefined,
+    dismiss: () => show(undefined),
   }
 }

@@ -3,23 +3,26 @@ export function boardJumpMessage(jumps: 'hand' | 'servers' | 'both') {
   if (jumps === 'servers') return 'Tap Servers to bring your run targets into view.'
   return 'Tap Hand or Servers to bring that part of the table into view.'
 }
-const jumpInstruction = 'This doesn’t spend a click.'
+const jumpInstruction = 'You can still scroll. Neither spends a click.'
 
 // IDs live on player profiles. Keep them stable when revising the copy.
 export const gameTips = {
   'program-install': {
     title: 'Trashing programs during installation',
     message: 'When installing a program, you can trash any number of installed programs, even with memory to spare.',
-    instruction: 'Use Inspect or drag the new program onto the center of the old one, then confirm.',
+    instruction: 'Tap to install as usual, or tap the memory meter first to review your next install.',
+    dragInstruction: 'Tap to install as usual. To replace a program, drag onto its center and confirm.',
+    pickerInstruction: 'Install as usual, or check “Choose programs to trash” first.',
     guide: [
       'Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.',
       'Inspect the new program and choose Install & trash programs… or check Choose programs to trash in the install picker. If an effect installs a program automatically, tap the memory meter first to review just the next program install.',
+      'In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.',
     ],
     keywords: 'overinstall over-install MU rig heap drop replace',
   },
   'card-menu': {
     title: 'Card actions at a glance',
-    message: 'At the table, right-click a playable card to see its actions. Double right-click to inspect it.',
+    message: 'Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.',
     instruction: '',
     guide: [],
     keywords: 'mouse context menu right click double inspect',
@@ -33,14 +36,14 @@ export const gameTips = {
   },
   'run-drag': {
     title: 'Drag to a server to run',
-    message: 'Drag a run event or an installed card with a run ability onto a highlighted server.',
+    message: 'Choose a server as usual, or drag a run event or an installed card with a run ability onto a server that lights up.',
     instruction: '',
     guide: [],
     keywords: 'drop target attack run ability drag event',
   },
   'keyboard-hints': {
     title: 'Show keyboard shortcuts',
-    message: 'Press {key} to show or hide shortcuts on the table.',
+    message: 'Press {key} or select Show keys in the menu to see shortcuts.',
     instruction: '',
     guide: [
       'Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.',
@@ -57,16 +60,4 @@ export function isGameTipId(id: unknown): id is GameTipId {
 
 export function seenTips(...lists: unknown[]): GameTipId[] {
   return [...new Set(lists.flatMap(ids => Array.isArray(ids) ? ids.filter(isGameTipId) : []))].sort()
-}
-
-export type TipHistory = { seenTips?: GameTipId[]; tipMatches?: string[] }
-
-// Each automatic tip can add just one match ID over the player's lifetime.
-// Learning a shortcut by using it leaves that match's allowance available.
-export function recordTip(history: TipHistory, id: GameTipId, match: string, learned: boolean): TipHistory | undefined {
-  if (history.seenTips?.includes(id) || (!learned && history.tipMatches?.includes(match))) return
-  return {
-    seenTips: [...(history.seenTips ?? []), id].sort(),
-    tipMatches: learned ? history.tipMatches : [...(history.tipMatches ?? []), match],
-  }
 }

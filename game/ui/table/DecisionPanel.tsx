@@ -34,8 +34,6 @@ import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
 import { ProgramBill } from './ProgramInstall.tsx'
-import type { useGameTip } from './useGameTip.ts'
-import { TableTip } from './TableTip.tsx'
 import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sameJson } from '../storage.ts'
@@ -88,10 +86,9 @@ type Props = {
   match: TableProps
   changes: Feedback
   controls: Pick<TableControls, 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
-  gameTip?: ReturnType<typeof useGameTip>
 }
 
-export function DecisionPanel({ match, controls, changes, keyboard, gameTip }: Props) {
+export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const language = useLanguage()
   const { t, title, locale, text, translate } = language
   const faceArt = useFaceArt()
@@ -574,7 +571,6 @@ export function DecisionPanel({ match, controls, changes, keyboard, gameTip }: P
         {(v.side === 'corp' || (controls.board.memoryControls && (!chosen || controls.board.editInstall))) &&
           <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
             editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />}
-        {gameTip && !controls.picker.picking && <TableTip tip={gameTip} open={match.openTips} />}
         {source && windowAction && (
           <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)} {...preview.link(undefined, source.uid)}
             data-card-name={printedTitle(source)} onClick={() => select(source)}

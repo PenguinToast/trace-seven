@@ -1,9 +1,18 @@
 .timingGroup { margin-top: 14px; border-top: 1px solid var(--line); }
 .timingGroup legend { font: 1.15rem cond; padding: 0 8px 0 0; }
+.timingGroup > small {
+  display: block;
+  font: inherit;
+  line-height: 1.35;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--dim);
+}
 label.timingOption:has(select) {
   grid-template-columns: 1fr 6.25em;
   margin: 5px 0;
 }
+label.timingOption:lang(pl) { grid-template-columns: 1fr 8em; }
 .timingOption select {
   padding: 7px;
 }

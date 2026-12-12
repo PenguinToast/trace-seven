@@ -94,8 +94,9 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
     ? keyLabel(readBindings(stored('tableKeys', {})).hints) : '')
   const tips = Object.entries(gameTips).filter(([id, tip]) => {
     if (!words) return true
-    const variants = id === 'board-jumps' ? [boardJumpMessage('hand'), boardJumpMessage('servers')] : []
-    const text = ['Tips', tip.title, tip.message, tip.instruction, ...tip.guide, ...variants] as const
+    const variants = 'pickerInstruction' in tip ? [tip.pickerInstruction, tip.dragInstruction]
+      : id === 'board-jumps' ? [boardJumpMessage('hand'), boardJumpMessage('servers')] : []
+    const text = ['Tips', 'Optional shortcut', tip.title, tip.message, tip.instruction, ...tip.guide, ...variants] as const
     const index = normalize([...text, ...text.map(s => t(s, { key })), tip.keywords].join(' '))
     return parts.every(word => index.includes(word))
   })

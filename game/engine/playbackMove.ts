@@ -6,7 +6,7 @@ import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, declineRestMessage, iceKinds, isDeclineRestMode, pumpCounters, stealthChanges } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, recordedMessage, validMessageData, type Message } from './messages.ts'
-import { parseStop, stops, timingPolicies, type Policy, type Stop } from './timing.ts'
+import { parseStop, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
 import { serverZones } from './state.ts'
 
 // The format describes the chosen play. All identifiers come from the
@@ -73,7 +73,7 @@ const facts = {
   // Only an authored solution records explicit pauses. Ordinary match
   // preferences stay private and are omitted by the replay writer.
   pause: { actor, when: oneOf('next', 'all', 'program'), enabled: (x): x is boolean => typeof x === 'boolean' },
-  timing: { actor, window: oneOf(...Object.keys(stops) as Stop[]), policy: oneOf(...Object.keys(timingPolicies) as Policy[]) },
+  timing: { actor, window: oneOf(...Object.keys(timingChoices) as TimingChoice[]), policy: oneOf(...Object.keys(timingPolicies) as Policy[]) },
   concede: { actor }, respond: { actor }, 'cancel-order': { actor },
   keep: { actor }, mulligan: { actor }, 'end-turn': { actor }, pass: { actor }, 'jack-out': { actor },
   credit: { actor }, draw: { actor }, purge: { actor }, 'remove-tag': { actor },
@@ -126,7 +126,9 @@ export function basicClickCounter(side: Side) {
 export function validPlaybackMove(value: unknown): value is PlaybackMove {
   if (!value || typeof value !== 'object' || !('kind' in value) || typeof value.kind !== 'string' ||
       !Object.hasOwn(facts, value.kind)) return false
-  return exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })
+  if (!exact(value, { kind: oneOf(value.kind), ...facts[value.kind as keyof typeof facts] })) return false
+  const move = value as PlaybackMove
+  return move.kind !== 'timing' || !!parseStop('stop/' + move.window + '/' + move.policy, move.actor)
 }
 
 // Discard additions only. Keep fields known on *any* variant so a hidden
@@ -416,7 +418,7 @@ export function moveMessage(move: PlaybackMove): Message {
       msg(move.when === 'program' ? 'Review next program install' : move.when === 'next' ? 'Pause next' : 'Stop at all windows'),
       msg(move.enabled ? 'On' : 'Off'),
     ])
-    case 'timing': return joinMessages([msg(stops[move.window]), msg(timingPolicies[move.policy])])
+    case 'timing': return joinMessages([msg(timingChoices[move.window]), msg(timingPolicies[move.policy])])
     case 'concede': return msg('Concede')
     case 'respond': return msg('Respond between clicks')
     case 'cancel-order': return msg('Stop planned order')

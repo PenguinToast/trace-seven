@@ -17,7 +17,7 @@ import { ChoiceAgenda, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
-import { stops, timingPolicies, type Stop } from '../../engine/timing.ts'
+import { stops, timingChoices, timingModes, type Stop, type TimingChoice } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
 import { earlyChoicePass } from './board.ts'
 import { capitalize } from './presentation.ts'
@@ -25,8 +25,6 @@ import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
 import { MemoryDialog } from './ProgramInstall.tsx'
-import type { useGameTip } from './useGameTip.ts'
-import { TableTip } from './TableTip.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
 import { LessonText } from './LessonText.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
@@ -34,9 +32,8 @@ import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 import { commandLabels } from './commandLabels.ts'
 
 type Props = {
-  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor' | 'openTips'>
+  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor'>
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
-  gameTip?: ReturnType<typeof useGameTip>
 }
 
 const windows = Object.keys(stops) as Stop[]
@@ -49,10 +46,22 @@ function TimingDialog({ match, controls }: Props) {
   const { busy } = controls
   const { v, open, pressed } = controls.board
   const pass = earlyChoicePass(v)
+  const disabled = busy || waiting || v.manualWindows
+  function option(id: TimingChoice) {
+    const mode = v.stops?.[id] ?? 'smart'
+    const name = t(timingChoices[id])
+    return <label key={id} className="timingOption" data-mode={mode}>
+      <span>{name}</span>
+      <Select aria-label={name} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
+        {Object.entries(timingModes(id)).map(([policy, label]) =>
+          <option key={policy} value={policy}>{t(label)}</option>)}
+      </Select>
+    </label>
+  }
   return (
-    <Modal label={t('Paid ability windows')} close={() => open('')}>
+    <Modal label={t('Timing')} close={() => open('')}>
       <small>{t(match.editor ? 'Pause settings are recorded with the solution.' : 'Private settings · this match')}</small>
-      <h2><LessonText>Paid ability windows</LessonText></h2>
+      <h2>{t('Timing')}</h2>
       {pass && <button disabled={controls.board.disabled} onClick={() => { open(''); pressed(pass.key) }}>
         {t('Pass priority')}
       </button>}
@@ -94,19 +103,15 @@ function TimingDialog({ match, controls }: Props) {
         {t('Stop at all windows')}
       </label>
       {v.manualWindows && <p>{t('Turn this off to use your saved settings below.')}</p>}
+      {v.side === 'runner' && <fieldset className="timingGroup" disabled={disabled}>
+        <legend>{t('Program installs')}</legend>
+        {option('program-install')}
+        <small>{t('Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.')}</small>
+      </fieldset>}
       {Object.entries(windowGroups).map(([group, ids]) =>
-        <fieldset key={group} className="timingGroup" disabled={busy || waiting || v.manualWindows}>
+        <fieldset key={group} className="timingGroup" disabled={disabled}>
           <legend>{t(group === 'Turn' ? 'Turn windows' : 'Run windows')}</legend>
-          {ids.map(id => {
-            const mode = v.stops?.[id] ?? 'smart'
-            return <label key={id} className="timingOption" data-mode={mode}>
-              <span>{t(stops[id])}</span>
-              <Select aria-label={t(stops[id])} value={mode} onChange={e => pressed('stop/' + id + '/' + e.target.value)}>
-                {Object.entries(timingPolicies).map(([policy, label]) =>
-                  <option key={policy} value={policy}>{t(label)}</option>)}
-              </Select>
-            </label>
-          })}
+          {ids.map(option)}
         </fieldset>
       )}
       <button className="primary" onClick={() => open('')}>
@@ -231,7 +236,7 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
   )
 }
 
-export function TableDialogs({ match, controls, changes, keyboard, gameTip }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
+export function TableDialogs({ match, controls, changes, keyboard }: Props & { changes: Feedback; keyboard: TableShortcuts }) {
   const { title, t, translate } = useLanguage()
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
@@ -286,7 +291,6 @@ export function TableDialogs({ match, controls, changes, keyboard, gameTip }: Pr
         <CardChooser key={pickerKey} choices={picks} view={v} keyboard={keyboard}
           revealed={revealed} cardBacks={snap.cardBacks}
           signature={signature}
-          tip={gameTip && <TableTip tip={gameTip} open={match.openTips} compact />}
           feedback={<>
             <QueuedOrder board={controls.board} />
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
