@@ -7,17 +7,21 @@ import { counterOn, puzzleZone, zoneRange } from './zones.ts'
 export function matchesBoard(board: View, rule: PuzzleCondition): boolean {
   if ('all' in rule) return rule.all.every(child => matchesBoard(board, child))
   if ('any' in rule) return rule.any.some(child => matchesBoard(board, child))
-  let value = 0
-  if ('resource' in rule) value = board[rule.side][rule.resource] ?? 0
-  else {
-    const pile = puzzleZone(board, rule.zone, rule.server)
-    if (!pile) return false
-    for (const card of zoneRange(pile, rule)) {
-      if (rule.card && (typeof card === 'string' ? card : card.id) !== rule.card) continue
-      value += rule.counter ? counterOn(card, rule.counter) : 1
-    }
-  }
+  const value = conditionValue(board, rule)
+  if (value === undefined) return false
   if ('equals' in rule) return value === rule.equals
   if ('atLeast' in rule) return value >= rule.atLeast
   return value <= rule.atMost
+}
+
+export function conditionValue(board: View, rule: Exclude<PuzzleCondition, { all: unknown } | { any: unknown }>) {
+  if ('resource' in rule) return board[rule.side][rule.resource] ?? 0
+  const pile = puzzleZone(board, rule.zone, rule.server)
+  if (!pile) return
+  let value = 0
+  for (const card of zoneRange(pile, rule)) {
+    if (rule.card && (typeof card === 'string' ? card : card.id) !== rule.card) continue
+    value += rule.counter ? counterOn(card, rule.counter) : 1
+  }
+  return value
 }

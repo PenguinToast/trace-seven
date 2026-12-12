@@ -579,6 +579,8 @@ export type View = {
   side: Side
   mission?: MissionView
   puzzleCount?: number
+  // Opponent only. Priority can return several times on one approach.
+  puzzleApproach?: number
   heist?: import('./heist/rules.ts').HeistView
   // Initial composition for the viewing seat. Never shuffled order or the other deck.
   decklist?: Record<string, number>

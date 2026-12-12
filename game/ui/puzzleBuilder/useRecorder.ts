@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../engine/messageError.ts'
 import type { Message } from '../../engine/messages.ts'
-import type { AuthorInput, AuthorResult } from '../../puzzles/author.ts'
-import type { PublishedPuzzle, Puzzle } from '../../puzzles/types.ts'
+import { authorLines, withLines, type AuthorInput, type AuthorResult } from '../../puzzles/author.ts'
+import type { PublishedPuzzle, Puzzle, PuzzleLine } from '../../puzzles/types.ts'
 import { stableJSON } from '../../stableJSON.ts'
 
 export type RecorderProps = {
@@ -16,11 +16,16 @@ export type RecorderProps = {
 export function useRecorder({ draft, change, simulate }: RecorderProps) {
   const [mode, setMode] = useState<AuthorInput['mode']>('edit')
   const [board, setBoard] = useState<AuthorResult>()
-  const [review, setReview] = useState<AuthorResult>()
+  const [reviews, setReviews] = useState<AuthorResult[]>([])
+  const [index, setIndex] = useState(0)
+  const [capture, setCapture] = useState(false)
+  const review = reviews[index]
+  const lines = authorLines(draft)
+  const verified = lines.every((_, i) => reviews[i]?.verified)
   const [error, fail] = useState<string | Message>()
   const [busy, setBusy] = useState(false)
   const [branch, setBranch] = useState(0)
-  const [previous, setPrevious] = useState<Pick<PublishedPuzzle, 'moves' | 'solutionVersion'>>()
+  const [previous, setPrevious] = useState<{ draft: PublishedPuzzle; index: number }>()
   const [history, setHistory] = useState<Puzzle[]>([])
   const sequence = useRef(0)
   const pending = useRef<PublishedPuzzle>(undefined)
@@ -40,8 +45,19 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     finally { if (current()) setBusy(false) }
   }
 
+  async function checkLines(next: PublishedPuzzle, current: () => boolean, reuse?: { index: number; result: AuthorResult }) {
+    const checked: AuthorResult[] = []
+    for (const [i, line] of authorLines(next).entries()) {
+      if (!current()) return
+      if (reuse?.index === i && !reuse.result.offer) checked[i] = reuse.result
+      else if (line.moves.length || line.decisions?.length || line.replies?.length)
+        checked[i] = await simulate({ puzzle: next, line: i, mode: 'record' })
+    }
+    if (current()) setReviews(checked)
+  }
+
   function show(next = draft, perspective: 'edit' | 'preview' = 'edit') {
-    const { moves, ...puzzle } = next
+    const puzzle = withLines(next, [{ moves: [] }])
     return request(async current => {
       // The panel renders the notes locally. Keep the board editable even
       // when a recovered draft exceeds the save or playback size limit.
@@ -52,10 +68,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
       if (!current()) return
       setMode(perspective)
       setBoard(opening)
-      if (moves.length) {
-        const checked = await simulate({ puzzle, moves, mode: 'record' })
-        if (current()) setReview(checked)
-      }
+      await checkLines(next, current)
     })
   }
   useEffect(() => {
@@ -64,12 +77,12 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
   }, [])
 
   function edit(value: Puzzle, undo = false) {
-    const { moves, ...old } = draft
-    const next = { ...value, moves, solutionVersion: draft.solutionVersion }
+    const old = withLines(draft, [{ moves: [] }])
+    const next = withLines({ ...value, moves: [], solutionVersion: draft.solutionVersion }, lines)
     setHistory(undo ? history.slice(0, -1) : [...history.slice(-69), old])
     change(next)
     invalidate()
-    setReview(undefined)
+    setReviews([])
     setBusy(true)
     pending.current = next
     if (undo) finishEdits()
@@ -84,21 +97,32 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     void show(next)
   }
 
-  function replaceLine(line: Pick<PublishedPuzzle, 'moves' | 'solutionVersion'>) {
-    setPrevious({ moves: draft.moves, solutionVersion: draft.solutionVersion })
-    const next = { ...draft, ...line }
+  function restore() {
+    if (!previous) return
+    const next = withLines({ ...draft, solutionVersion: previous.draft.solutionVersion }, authorLines(previous.draft))
+    setPrevious({ draft, index })
+    setIndex(previous.index)
+    setReviews([])
     change(next)
-    setReview(undefined)
     return show(next)
   }
 
-  function play(position: number, action?: AuthorInput['action']) {
+  type Seek = { index?: number; lines?: PuzzleLine[]; capture?: boolean; stop?: number }
+  function play(position: number, action?: AuthorInput['action'], seek: Seek = {}) {
     if (busy) return Promise.resolve()
-    const { moves, ...puzzle } = draft
+    const chosen = seek.index ?? index
+    const next = seek.lines ?? lines
+    const moves = next[chosen].moves
+    function recording(steps: PuzzleLine['moves']) {
+      return withLines(draft, next.map((l,i) => i === chosen ? { ...l, moves: steps } : l))
+    }
     return request(async current => {
-      const r = await simulate({ puzzle, mode: 'record', moves: moves.slice(0, position), action })
+      const puzzle = recording(moves.slice(0, position))
+      const r = await simulate({ puzzle, mode: 'record', line: chosen, action,
+        stop: seek.stop, capture: seek.capture ?? (!!action && capture) })
       if (!current()) return
-      if (!action) setBranch(branch + 1)
+      let updated = seek.lines ? recording(moves) : undefined
+      let full = !action && position === moves.length && !r.offer
       if (action && r.moves.length > position) {
         const { solutionVersion } = r
         const split = position < moves.length && (
@@ -106,17 +130,29 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
           stableJSON(r.moves) !== stableJSON(moves.slice(0, r.moves.length)) ||
           !!r.view.winner && r.moves.length < moves.length
         )
-        if (split) setPrevious({ moves, solutionVersion: puzzle.solutionVersion })
+        if (split) setPrevious({ draft, index })
         if (split || r.moves.length >= moves.length) {
-          change({ ...puzzle, moves: r.moves, solutionVersion })
-          setReview(r)
+          updated = { ...recording(r.moves), solutionVersion }
+          full = true
         }
-      } else if (!action && position === moves.length) setReview(r)
+      }
+      if (seek.lines && updated) {
+        // A new rule may change which opening wins on every line. Keep the
+        // old board until the new actions can actually be played.
+        await checkLines(updated, current, full ? { index: chosen, result: r } : undefined)
+        if (!current()) return
+        setPrevious({ draft, index })
+      } else if (full) {
+        setReviews(old => Object.assign(old.slice(), { [chosen]: r }))
+      }
+      if (!action) setBranch(branch + 1)
+      setIndex(chosen)
+      if (updated) change(updated)
       setMode('record')
       setBoard(r)
       if (r.error && !r.view.winner) fail(r.error)
     })
   }
 
-  return { mode, board, review, cursor, branch, previous, history, busy, error, fail, edit, play, show, replaceLine, finishEdits }
+  return { mode, board, review, reviews, verified, lines, index, capture, setCapture, cursor, branch, previous, history, busy, error, fail, edit, play, show, restore, finishEdits }
 }

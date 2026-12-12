@@ -1,0 +1,46 @@
+.pc-editor .pc-rule, .pc-editor .pc-group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.pc-editor .pc-rule {
+  background: #102430;
+  border: 1px solid var(--ps-line);
+  border-radius: 6px;
+  padding: 10px;
+}
+.pc-editor .pc-group {
+  border-inline-start: 2px solid #549788;
+  padding-inline-start: clamp(5px, 2cqi, 12px);
+}
+.pc-editor .pc-group .pc-group { border-color: #8394c7; }
+.pc-editor .pc-group .pc-group .pc-group { border-color: #cb955d; }
+.pc-editor .pc-group .pc-group .pc-group .pc-group { border-color: #549788; }
+.pc-editor .pc-top, .pc-editor .pc-test, .pc-editor .pc-actions, .pc-editor .pc-range {
+  display: flex;
+  gap: 8px;
+  align-items: end;
+}
+.pc-editor .pc-top { align-items: stretch; }
+.pc-editor .pc-top select { flex: 1; }
+.pc-editor .pc-top button { flex: 0 0 44px; padding: 4px; color: var(--ps-faint); }
+.pc-editor .pc-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 188px), 1fr));
+  gap: 8px;
+}
+.pc-editor .pc-fields label > :is(select,button) { flex: 1; }
+.pc-editor .pc-test label:first-child { flex: 1; }
+.pc-editor .pc-test label + label { flex: 0 0 min(35%, 105px); }
+.pc-editor .pc-actions, .pc-editor .pc-range { flex-wrap: wrap; }
+.pc-editor .pc-actions button {
+  width: auto;
+  display: inline-flex;
+  gap: 5px;
+  color: var(--ps-ink);
+  text-transform: none;
+  white-space: normal;
+}
+.pc-editor .pc-range label { width: min(45%, 105px); }
+.pc-editor .pc-result { font: 15px bar, sans-serif; color: #ffbcad; }
+.pc-editor .pc-result[data-match=true] { color: var(--mint); }

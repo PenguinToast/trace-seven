@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../../catalog.ts'
 import { errorMessage } from '../../engine/messageError.ts'
 import { communityPageSize, type CommunityPuzzle, type DraftSummary } from '../../puzzles/author.ts'
@@ -19,7 +19,7 @@ import { Modal } from '../shared.tsx'
 import { accountStorageKey, tab } from '../storage.ts'
 import { DraftEditor } from './DraftEditor.tsx'
 import { Publication, ShareLink } from './Publication.tsx'
-import { communityPuzzles, deleteDraft, drafts, getDraft, saveDraft, sharedPuzzle } from './client.ts'
+import { communityPuzzles, deleteDraft, drafts, getDraft, importDraft, saveDraft, sharedPuzzle } from './client.ts'
 import './library.css'
 
 type Panel = { frame: SessionFrame; bar: ReactNode }
@@ -74,10 +74,14 @@ function NewPuzzle({ frame, close }: { frame: SessionFrame; close: () => void })
   const [error, fail] = useState<ReturnType<typeof errorMessage>>('')
   const [busy, wait] = useState(false)
   const [examples] = useState(() => [sample('runner', t), sample('corp', t)])
-  async function create(puzzle: PublishedPuzzle) {
+  const file = useRef<HTMLInputElement>(null)
+  const alert = useRef<HTMLParagraphElement>(null)
+  useEffect(() => alert.current?.scrollIntoView({ block: 'nearest' }), [error])
+  async function create(source: PublishedPuzzle | File) {
     wait(true)
+    fail('')
     try {
-      const draft = await saveDraft(puzzle)
+      const draft = await (source instanceof File ? importDraft(source) : saveDraft(source))
       close()
       frame.nav.browsePuzzles({ section: 'edit', id: draft.id })
     } catch (e) {
@@ -87,7 +91,7 @@ function NewPuzzle({ frame, close }: { frame: SessionFrame; close: () => void })
     }
   }
   return (
-    <Modal close={close} label={t('New puzzle')}>
+    <Modal close={() => !busy && close()} label={t('New puzzle')}>
       <h2>{t('New puzzle')}</h2>
       <div className="puzzleStarters">
         <h3>{t('Empty board')}</h3>
@@ -99,6 +103,23 @@ function NewPuzzle({ frame, close }: { frame: SessionFrame; close: () => void })
             </button>
           ))}
         </div>
+        <input
+          hidden ref={file} type="file" accept=".json,application/json"
+          onChange={e => {
+            const selected = e.target.files?.[0]
+            e.target.value = ''
+            if (selected) void create(selected)
+          }}
+        />
+        <button className="puzzleStarter" disabled={busy} onClick={() => file.current?.click()}>
+          <Glyph name="folder" />
+          <span>
+            <strong>{t('Import JSON')}</strong>
+            {t('Opens as a new private draft.')}
+          </span>
+          <Glyph name="arrow" />
+        </button>
+        {error && <p role="alert" ref={alert}>{diagnostic(error)}</p>}
         <h3>{t('Start from an example')}</h3>
         {examples.map(p => (
           <button key={p.side} disabled={busy} className={'puzzleStarter ' + p.side} onClick={() => create(p)}>
@@ -112,7 +133,6 @@ function NewPuzzle({ frame, close }: { frame: SessionFrame; close: () => void })
             <Glyph name="arrow" />
           </button>
         ))}
-        {error && <p role="alert">{diagnostic(error)}</p>}
       </div>
     </Modal>
   )

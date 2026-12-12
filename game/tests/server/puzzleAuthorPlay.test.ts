@@ -283,7 +283,7 @@ test('The browser cannot inject arbitrary state, scripts or oversized positions'
     { hints: ['a', 'b', 'c'] }, { hints: [null] }, { hints: ['\u0000'] }, { insight: 'x'.repeat(2001) },
     { art: heistCards[0].id },
     { flags: { other: 1 } }, { rig: [{ id: 'cleaver', counters: { constructor: 2 } }] },
-    { replies: [] }, { servers: [{ id: 'hq', root: ['offworld_office'] }] },
+    { replies: [{}] }, { servers: [{ id: 'hq', root: ['offworld_office'] }] },
     { runner: { ...p.runner, deck: Array(100).fill('cleaver'), hand: Array(100).fill('unity') } },
     { rig: Array(30).fill('cleaver'), servers: [{ id: 'hq', ice: Array(21).fill('maskirovka') }] },
   ]) assert.throws(() => validateDraft({ ...p, ...unsafe }), /Invalid puzzle/)

@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Recording opponent replies · December 11, 2026
+
+Played through both seats in the editor on disposable accounts. Each of these walkthroughs passed all 68 configurations above.
+
+- As Runner, recorded the Corp rezzing Maskirovka, then branched at the approach and left it unrezzed with Cleaver installed and at least six credits. Checked the nonmatching opening, repeat toggle, nested counter group, card picker, rotation, board view and both wins. Started a third line after gaining a credit, verified it, removed it and published the two remaining lines by private link.
+- As Corp, took the Runner seat on the intervening turn, picked a credit on the board and delegated one choice and then the rest to Architect. Branched to a draw, tested All and Any, scored on both paths and restored removed replies and lines. Checked the summary, condition state and control positions in both seats.
+- Downloaded and reimported a complete Runner puzzle and an unfinished Corp draft. Checked reload, preserved seeds and choices, new private IDs and invalid files. Resumed an incomplete sibling from a verified line, changed a slot range and checked the saved rule.
+
+The [live and replay checks](tests/server/puzzleDecisions.test.ts) cover conditional rezzes after rewind, playback for the chosen line, shared prefixes, repeated approaches, illegal choices, Architect delegation and legacy action plans. The [draft checks](tests/server/puzzleDrafts.test.ts) cover independent copies and private listings. All 431 server tests, 54 official puzzles, 12 language packs, release history and the build passed. The browser walkthroughs used English and emulated devices. Physical devices, screen readers and individual card interactions outside these fixtures remain untested.
+
 ## Puzzle copies and free rezzes · December 11, 2026
 
 The [puzzle editor checks](tests/server/puzzleAuthorPlay.test.ts) cover both copies in a private search, a reordered menu, a different puzzle seed, a complete R&D order and rejection of a repeated pick. In the actual editor, resumed at the affected decision on both sides. Ob installed and rezzed Mavirus from a grouped pair. Cataloguer ordered four cards including two identical prints. Both walkthroughs reached a win and saved the expected moves across all 68 configurations. A separate audit found no ambiguous choices in 20,399 decisions from 80 simulated games.
