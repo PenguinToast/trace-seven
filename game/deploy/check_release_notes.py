@@ -53,7 +53,11 @@ def history():
                   "--no-renames", "--diff-filter=AM", "HEAD", "--", CATALOG.as_posix())
     blobs = [line.split()[3] for line in changes.splitlines()]
     if token and blobs:
-        git("fetch", "--no-tags", "--no-write-fetch-head", "--stdin", "origin", data=b"\n".join(blobs) + b"\n")
+        # A partial clone can have every commit but lack its files. As in
+        # Git's lazy fetch, don't advertise those commits as common history
+        # or the server can omit the very blobs we requested.
+        git("-c", "fetch.negotiationAlgorithm=noop", "fetch", "--no-tags", "--no-write-fetch-head",
+            "--stdin", "origin", data=b"\n".join(blobs) + b"\n")
     for blob in blobs:
         yield git("cat-file", "blob", blob)
 
