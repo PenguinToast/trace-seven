@@ -1,30 +1,60 @@
 .pbApp .pbOpponent.choosing { color: var(--mint); background: #143b39; border-color: #54a997; }
 .pbReply { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
-.pbReply p, .pbMoment span, .pbExport small { color: var(--dim); font: 15px/1.35 bar; margin: 0; overflow-wrap: anywhere; }
-.pbMoment { padding: 11px 14px; background: #172d40; border-left: 3px solid var(--c); display: flex; align-items: center; gap: 12px; }
+.pbReply p, .pbMoment > div > span, .pbExport small { color: var(--dim); font: 15px/1.35 bar; margin: 0; overflow-wrap: anywhere; }
+.pbMoment { padding: 10px 12px; background: #172d40; border-left: 3px solid var(--c); display: flex; align-items: center; gap: 12px; }
 .pbMoment img { width: 48px; border-radius: 4px; }
 .pbMoment > div, .pbOthers { display: grid; gap: 5px; }
+.pbMoment > div { flex: 1; min-width: 0; overflow-wrap: anywhere; text-wrap: balance; }
 .pbMoment small { font: 15px cond; color: var(--c); text-transform: uppercase; }
 .pbMoment strong { font: 19px/1.1 cond; }
-.pbReplyPick, .pbLines, .pbExport { display: flex; align-items: end; gap: 8px; }
-.pbReplyPick label { display: grid; gap: 5px; flex: 1; min-width: 0; font: 16px cond; }
-.pbReplyPick select, .pbLines select {
-  width: 100%; min-width: 0; text-overflow: ellipsis; font: 17px bar;
-  min-height: 44px; color: #e6f4fb; background: #142a3a; padding: 6px; border: 1px solid #53718a; border-radius: 6px;
+.pbMoment button, .pbReplyPick button, .pbReply > .pbFlow button {
+  display: inline-flex; gap: 8px; align-items: center; justify-content: center;
+  font: 17px/1.15 cond; padding: 9px 12px; letter-spacing: 0; text-transform: none;
+  border-radius: 4px; min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal;
 }
-.pbReplyPick button, .pbReply > .pbFlow button {
-  display: inline-flex; gap: 6px; align-items: center; justify-content: center;
-  font: 17px/1.15 cond; padding: 9px 13px; letter-spacing: 0; text-transform: none;
-  border-radius: 6px; min-height: 44px; min-width: 44px; max-width: 100%; white-space: normal;
+.pbMoment button { flex: none; padding: 8px; background: transparent; max-width: 36%; }
+.pbMoment button svg { flex: none; }
+.pbReplyPick { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+.pbChooseMove > span:first-child { flex: 1; text-align: left; }
+.pbChooseMove > span:last-child { color: var(--mint); display: inline-flex; align-items: center; gap: 5px; }
+.pbChooseMove svg { transform: rotate(90deg); }
+.pbChooseMove[aria-expanded=true] svg { transform: rotate(-90deg); }
+.pbReplyPick input { font: 17px bar; min-height: 44px; }
+.pbChoices, .pbLines { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 6px; }
+.pbChoices > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.pbChoices button, .pbLines button {
+  text-align: left; justify-content: start; white-space: normal; overflow-wrap: anywhere;
+  font: 16px/1.2 bar; padding: 8px 10px; background: #122936;
 }
-.pbRepeat { display: flex; align-items: center; gap: 9px; font: 16px bar; color: var(--dim); min-height: 32px; }
-.pbRepeat input { accent-color: var(--mint); width: 18px; height: 18px; }
+.pbChooseMove, .pbChoices button > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+.pbChooseMove ~ .pbChoices { max-height: 45dvh; overflow-y: auto; padding: 4px; margin: -4px; }
+.pbChoiceMark {
+  border-radius: 50%; border: 1px solid #6d8d96; height: 17px; width: 17px; flex: none;
+  display: inline-grid; place-items: center;
+}
+.pbChoiceMark svg { width: 13px; height: 13px; color: #05221f; }
+.pbApp :is(.pbChoices, .pbLines, .pbFrom) button[aria-pressed=true] {
+  border-color: var(--mint); color: var(--mint); background: #143b39;
+}
+.pbChoices [aria-pressed=true] .pbChoiceMark { border-color: var(--mint); background: var(--mint); }
+.pbRepeat { display: flex; align-items: center; gap: 9px; font: 16px bar; color: var(--dim); min-height: 34px; margin: 0; cursor: pointer; }
+.pbRepeat input { accent-color: var(--mint); flex: none; margin: 0; }
 .pbReply .pbCap { margin-bottom: 5px; }
 .pbReply .pc-editor { margin: 0; }
 .pbOthers, .pbReply > .pbFlow, .pbExport { padding-top: 12px; border-top: 1px solid var(--line); }
+.pbReply > .pbFlow { align-items: stretch; }
+.pbReply > .pbFlow button { flex: 1 1 130px; }
 .pbReply > .pbFlow + .pbDelegate { padding-top: 0; border-top: 0; }
-.pbExport { align-items: center; flex-wrap: wrap; }
-.pbLines button { min-width: 44px; min-height: 44px; }
+.pbExport { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pbSolution .pbLines button { display: grid; grid-template-columns: minmax(0,1fr); gap: 4px; align-content: start; }
+.pbLines button strong { display: flex; justify-content: space-between; gap: 6px; font: 17px cond; }
+.pbLines button > span { color: var(--dim); font: 15px/1.2 bar; }
+.pbLines button svg { display: block; width: 17px; height: 17px; }
+.pbManage button[aria-label] { margin-left: auto; }
+.pbSolution .pbOpp button > span { flex: 1; }
+.pbSolution .pbOpp button > svg { flex: none; }
+.pbSolution :is(.pbExport, .pbOpp) small { letter-spacing: 0; text-transform: none; }
+.pbSolution .pbOpp small:last-child { margin-top: 4px; }
 .pbSolution .pbOpp { margin-inline-start: 16px; }
 .pbSolution .pbOpp button { border-left: 2px solid #70abae; }
 .pbSolution .pbOpp svg:first-child { margin-left: 0; flex: none; color: var(--mint); }
@@ -32,7 +62,11 @@
 .pbSolution .pbOpp small:first-child { margin-bottom: 4px; }
 .pbOrphan { display: grid; justify-items: start; gap: 6px; }
 @media (max-width: 460px) {
-  .pbReplyPick button span { display: none; }
+  .pbMoment { padding: 9px; gap: 9px; }
+  .pbMoment button span { display: none; }
+  .pbChoices { grid-template-columns: minmax(0, 1fr); }
+  .pbReply > .pbFlow button { flex-basis: 110px; }
+  .pbReply > .pbFlow button.pbPrimary { flex-basis: 100%; }
   .pbApp .pbOpponent { max-width: 97px; font-size: 15px; white-space: normal; line-height: 1; }
   .pbApp .pbOpponent svg { display: none; }
   .pbReply { gap: 10px; }

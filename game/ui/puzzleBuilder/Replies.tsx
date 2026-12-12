@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { moveMessage } from '../../engine/playbackMove.ts'
 import { stops } from '../../engine/timing.ts'
-import { recordReply, type OpponentStep } from '../../puzzles/author.ts'
+import { recordReply, type OpponentStep, type ReplyOffer } from '../../puzzles/author.ts'
 import { matchesBoard } from '../../puzzles/conditions.ts'
 import { siteTitle } from '../../puzzles/editorZones.ts'
 import type { PublishedPuzzle, PuzzleDecision, PuzzleMoment } from '../../puzzles/types.ts'
@@ -25,14 +25,15 @@ function replyName(rec: Recorder, line: number, index: number, lang: Language) {
   return lang.translate(step?.caption ?? moveMessage(move))
 }
 
-function context(at: PuzzleMoment, lang: Language) {
+function context(at: PuzzleMoment, lang: Language, includeTurn = true) {
   const { t } = lang
   const name = at.ice || at.focus
-  return [t('Turn') + ' ' + at.turn,
+  const card = name && cards[name] && lang.card(cards[name]).title
+  return [includeTurn && t('Turn') + ' ' + at.turn,
     at.clicks !== undefined ? t('Clicks') + ' ' + at.clicks : at.window && t(stops[at.window]),
-    at.server && siteTitle(at.server, t),
-    name && cards[name] && lang.card(cards[name]).title,
-    at.position && '#' + at.position, at.occurrence > 1 && '×' + at.occurrence,
+    at.server && siteTitle(at.server, t).replace(/ (\d+)$/, '\u00a0$1'),
+    [card, at.position && '#' + at.position].filter(Boolean).join('\u00a0'),
+    at.occurrence > 1 && '×' + at.occurrence,
   ].filter(Boolean).join(' · ')
 }
 
@@ -47,6 +48,38 @@ function removeRule(rec: Recorder, i: number) {
 }
 
 export type ReplyForm = { picked?: string; when?: PuzzleDecision['when']; repeat?: boolean; bundled?: boolean }
+
+function ReplyChoices({ options, architect, picked, choose }: {
+  options: ReplyOffer['options']; architect: boolean; picked?: string; choose: (key: string) => void
+}) {
+  const { t, translate } = useLanguage()
+  const [expanded, expand] = useState(false)
+  const [query, search] = useState('')
+  const toggle = useRef<HTMLButtonElement>(null)
+  const choices = options.map(o => ({ key: o.key, text: translate(o.caption) }))
+  if (architect) choices.push({ key: '', text: t('Architect') })
+  const long = options.length > 6
+  const filter = long && expanded ? query.trim().toLocaleLowerCase() : ''
+  const shown = filter ? choices.filter(o => o.text.toLocaleLowerCase().includes(filter)) : choices
+  return <div className="pbReplyPick" role="group" aria-label={t('Opponent replies')}>
+    {long && <button className="pbChooseMove" ref={toggle} aria-expanded={expanded} value={picked}
+      onClick={() => { expand(!expanded); search('') }}>
+      <span>{richText(choices.find(o => o.key === picked)?.text ?? t('Choose'))}</span>
+      <span>{t(expanded ? 'Close' : 'More actions')}<Icon name="chevron" /></span>
+    </button>}
+    {long && expanded && options.length > 10 && <input type="search" aria-label={t('Search')} placeholder={t('Search')}
+      value={query} onChange={e => search(e.target.value)} />}
+    {(!long || expanded) && <div className="pbChoices">
+      {shown.map(({ key, text }) =>
+        <button key={key} value={key} aria-pressed={picked === key}
+          onClick={() => { choose(key); expand(false); toggle.current?.focus() }}>
+          <span className="pbChoiceMark">{picked === key && <Icon name="check" />}</span>
+          <span>{richText(text)}</span>
+        </button>)}
+      {!shown.length && <button onClick={() => search('')}>{t('No matches · Clear filter')}</button>}
+    </div>}
+  </div>
+}
 
 export function Replies({ rec, draft, form, set, close }: {
   rec: Recorder; draft: PublishedPuzzle; form: ReplyForm; set: (form: ReplyForm) => void; close: () => void
@@ -80,6 +113,7 @@ export function Replies({ rec, draft, form, set, close }: {
   const inserting = rule === undefined || board?.steps?.some(s => s.rule === rule)
   const max = inserting && (line.decisions ?? line.replies ?? []).length >= 24
   const side = t(draft.side === 'runner' ? 'Corp' : 'Runner')
+  const detail = context(at, lang, false)
   const target = at.ice || at.focus
   const stop = (board!.steps?.length ?? 0) + 1
   const commit = (branching: boolean) => {
@@ -96,21 +130,16 @@ export function Replies({ rec, draft, form, set, close }: {
   return <div className="pbReply">
     <div className={'pbMoment ' + (draft.side === 'runner' ? 'corp' : 'runner')}>
       {target && cards[target] && <img alt="" src={art(cards[target].art)} />}
-      <div><small>{side} · {t('Line {n}', { n: index + 1 })}</small>
-        <strong>{context(at, lang)}</strong>
+      <div><small>{side} · {t('Turn')} {at.turn}{lines.length > 1 && ' · ' + t('Line {n}', { n: index + 1 })}</small>
+        {detail && <strong>{detail}</strong>}
         <span>{t(rule === undefined || existing && !existing.move ? 'Architect' : 'Recorded')} · {richText(translate(step.caption))}</span>
       </div>
+      <button onClick={close} aria-label={t('View board')} title={t('View board')}><Icon name="watch" /><span>{t('View board')}</span></button>
     </div>
     {canEdit ? <>
-      <div className="pbReplyPick">
-        <label>{t('Choose a reply on the board or here.')}
-          <select value={picked} onChange={e => set({ ...form, picked: e.target.value, bundled: false })}>
-            {options.map(o => <option value={o.key} key={o.key}>{translate(o.caption)}</option>)}
-            {!legacy && <option value="">{t('Architect')}</option>}
-          </select>
-        </label>
-        <button onClick={close} aria-label={t('View board')} title={t('View board')}><Icon name="watch" /><span>{t('View board')}</span></button>
-      </div>
+      <ReplyChoices options={options} picked={picked}
+        architect={!legacy && (hasRest || lines.length > 1 || !!when || repeat || !picked)}
+        choose={picked => set({ ...form, picked, bundled: false })} />
       {form.bundled && <p role="alert" className="pbWarn">{t('Choose one action at a time from the reply list.')}</p>}
       {at.window === 'approach-ice' && at.copy && <label className="pbRepeat">
         <input type="checkbox" checked={repeat} onChange={e => set({ ...form, repeat: e.currentTarget.checked })} />
@@ -149,19 +178,21 @@ export function Replies({ rec, draft, form, set, close }: {
 }
 
 
-export function Recording({ rec, seek, inspect, close }: {
-  rec: Recorder; seek: (step: number) => void; inspect: (step: OpponentStep, stop: number) => void; close: () => void
-}) {
-  const lang = useLanguage(), { t, translate } = lang
-  const { lines, index, mode, board, review, reviews, cursor, busy, play } = rec
-  const line = lines[index]
+function timeline(rec: Recorder, lang: Language) {
+  const { mode, board, review } = rec
   const current = mode === 'record'
   const steps = current && (board?.steps?.length ?? 0) > (review?.steps?.length ?? 0) ? board!.steps! : review?.steps ?? []
-  const [confirm, setConfirm] = useState(false)
-  const [from, setFrom] = useState<number>()
-  const captions = [t('Starting position'), ...line.moves.map(m => translate(moveMessage(m)))]
+  const line = rec.lines[rec.index]
+  const captions = [lang.t('Starting position'), ...line.moves.map(m => lang.translate(moveMessage(m)))]
+  return { current, steps, line, captions }
+}
+
+export function NewLine({ rec, close, cancel }: { rec: Recorder; close: () => void; cancel: () => void }) {
+  const lang = useLanguage(), { t } = lang
+  const { lines, index, review, cursor, busy, play } = rec
+  const { current, steps, line, captions } = timeline(rec, lang)
   const last = Math.max(0, (review?.validCount ?? 0) - Number(!!review?.view.winner))
-  const canAdd = lines.length < 8 && (line.decisions || lines.length === 1 && !line.replies?.length)
+  const [from, setFrom] = useState(current && cursor <= last ? cursor : 0)
   function addLine(after: number) {
     const used = Math.max(-1, ...steps.filter(s => s.after <= after).map(s => s.rule ?? -1))
     const kept = lines.map(l => ({ moves: l.moves, decisions: l.decisions ?? [] }))
@@ -170,6 +201,32 @@ export function Recording({ rec, seek, inspect, close }: {
     rec.setCapture(true)
     void play(after, undefined, { lines: kept, index: kept.length - 1 })
   }
+  return <div className="pbSolution">
+    <p>{t('Keep the earlier moves and record a different opponent reply.')}</p>
+    <span className="pbCap">{t('Continue after')}</span>
+    <ol className="pbFrom" aria-label={t('Continue after')}>
+      {captions.slice(0, last + 1).map((caption, i) => <li key={i}>
+        <button value={i} aria-pressed={from === i} onClick={() => setFrom(i)}
+          ref={node => { if (node && from === i) node.scrollIntoView({ block: 'nearest' }) }}>
+          <b>{i || '–'}</b><span>{richText(caption)}</span>{from === i && <Icon name="check" />}
+        </button>
+      </li>)}
+    </ol>
+    <div className="pbFlow">
+      <button disabled={busy} className="pbPrimary" onClick={() => addLine(from)}>{t('Record solution')}</button>
+      <button onClick={cancel}>{t('Cancel')}</button>
+    </div>
+  </div>
+}
+
+export function Recording({ rec, seek, inspect, add }: {
+  rec: Recorder; seek: (step: number) => void; inspect: (step: OpponentStep, stop: number) => void; add: () => void
+}) {
+  const lang = useLanguage(), { t, translate } = lang
+  const { lines, index, board, review, reviews, cursor, busy, play } = rec
+  const { current, steps, line, captions } = timeline(rec, lang)
+  const [confirm, setConfirm] = useState(false)
+  const canAdd = lines.length < 8 && (line.decisions || lines.length === 1 && !line.replies?.length)
   const rules = line.decisions ?? line.replies ?? []
   const status = (i: number) => reviews[i]?.verified ? t('Solution verified')
     : reviews[i]?.error ? t('Needs edits') : t('In progress')
@@ -188,20 +245,26 @@ export function Recording({ rec, seek, inspect, close }: {
   }
   return <>
     {lines.length > 1 && <>
-      <div className="pbLines">
-        <select aria-label={t('Solution')} value={index} disabled={busy} onChange={e => {
-          const i = +e.target.value
-          setConfirm(false)
-          setFrom(undefined)
-          void play(reviews[i]?.validCount ?? lines[i].moves.length, undefined, { index:i })
-        }}>
-          {lines.map((l,i) => {
-            const diff = (l.decisions ?? l.replies)?.findIndex((rule, j) =>
-              lines.some(other => stableJSON((other.decisions ?? other.replies)?.[j]) !== stableJSON(rule))) ?? -1
-            return <option key={i} value={i}>{[t('Line {n}', { n: i + 1 }), status(i), diff >= 0 && replyName(rec, i, diff, lang)].filter(Boolean).join(' · ')}</option>
-          })}
-        </select>
-        <button aria-label={t('Remove line')} onClick={() => {setFrom(undefined); setConfirm(true)}}><Icon name="delete" /></button>
+      <div className="pbLines" role="group" aria-label={t('Solution')}>
+        {lines.map((l, i) => {
+          const rules = l.decisions ?? l.replies
+          const diff = rules?.findIndex((rule, j) =>
+            lines.some(other => stableJSON((other.decisions ?? other.replies)?.[j]) !== stableJSON(rule))) ?? -1
+          const name = t('Line {n}', { n: i + 1 })
+          const reply = rules?.length ? replyName(rec, i, Math.max(diff, 0), lang) : t('Architect')
+          return <button key={i} value={i} aria-pressed={i === index} disabled={busy}
+            aria-label={[name, status(i), reply].join(' · ')} onClick={() => {
+              setConfirm(false)
+              if (i !== index) void play(reviews[i]?.validCount ?? l.moves.length, undefined, { index: i })
+            }}>
+            <strong>{name}
+              <span className={reviews[i]?.verified ? 'pbOk' : reviews[i]?.error ? 'pbWarn' : ''} title={status(i)}>
+                <Icon name={reviews[i]?.verified ? 'check' : reviews[i]?.error ? 'interrupt' : 'edit'} />
+              </span>
+            </strong>
+            <span>{richText(reply)}</span>
+          </button>
+        })}
       </div>
       {confirm && <div className="pbFlow">
         <button disabled={busy} className="pbWarn" onClick={() => {
@@ -214,26 +277,14 @@ export function Recording({ rec, seek, inspect, close }: {
       </div>}
       <p>{t('Each line needs a verified win.')} {t('Matching conditions come first. Ties rotate on restart.')}</p>
     </>}
+    {!confirm && (canAdd && !!line.moves.length || lines.length > 1) && <div className="pbFlow pbManage">
+      {canAdd && !!line.moves.length && <button disabled={busy} onClick={add}><Icon name="plus" />{t('New line')}</button>}
+      {lines.length > 1 && <button disabled={busy} aria-label={t('Remove line')} title={t('Remove line')}
+        onClick={() => setConfirm(true)}><Icon name="delete" />{t('Line {n}', { n: index + 1 })}</button>}
+    </div>}
     {line.moves.length > 0 && <>
       <p>{steps.length ? t('Select an opponent move to change it or branch here.') + ' ' + t('Make a different move to replace the rest of this line.') :
         t('Choose a move to continue from there. A different move replaces the rest of the recording.')}</p>
-      {canAdd && !confirm && (from === undefined ?
-        <div className="pbFlow"><button disabled={busy} onClick={() => setFrom(current && cursor <= last ? cursor : 0)}>
-          <Icon name="plus" />{t('New line')}
-        </button></div> :
-        <div className="pbReply">
-          <div className="pbReplyPick"><label>{t('Continue after')}
-            <select value={from} onChange={e => setFrom(+e.target.value)}>
-              {captions.slice(0, last + 1).map((caption, i) =>
-                <option key={i} value={i}>{i ? i + ' · ' + caption : caption}</option>)}
-            </select>
-          </label></div>
-          <p>{t('Keep the earlier moves and record a different opponent reply.')}</p>
-          <div className="pbFlow">
-            <button disabled={busy} className="pbPrimary" onClick={() => addLine(Math.min(from, last))}>{t('Record solution')}</button>
-            <button onClick={() => setFrom(undefined)}>{t('Cancel')}</button>
-          </div>
-        </div>)}
       <ol>{captions.flatMap((caption, i) => [
         <li key={i}><button disabled={busy || i > (review?.validCount ?? 0)}
           aria-current={current && i === cursor && !board?.offer ? 'step' : undefined} onClick={() => seek(i)}>
