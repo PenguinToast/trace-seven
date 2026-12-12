@@ -12,6 +12,15 @@ export const def = (p: Piece): RegisteredDefinition => {
   return d
 }
 
+// Moving an installed card preserves counters and transfers its static effect.
+export function attachInstalled(p: Piece, host: Piece) {
+  if (registry[p.id].suppressHost) {
+    if (p.host?.marks.suppressHost) p.host.marks.suppressHost--
+    host.marks.suppressHost = (host.marks.suppressHost ?? 0) + 1
+  }
+  p.host = host
+}
+
 // Rez already makes a Corp card visible. Only an independent reason to
 // show its face should survive a derez, including on a prebuilt board.
 export const installsFaceup = (p: Piece) => p.owner === 'runner' || !!def(p).faceup

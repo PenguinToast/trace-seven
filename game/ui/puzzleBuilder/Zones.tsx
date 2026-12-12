@@ -2,18 +2,26 @@ import { useState, useRef } from 'react'
 import { Select } from '../Select.tsx'
 import { cards, type Card } from '../../catalog.ts'
 import { central } from '../../engine/state.ts'
-import { puzzleCounters, type Puzzle, type Slot } from '../../puzzles/types.ts'
+import { hostHasRoom, hostRule, isTrojan } from '../../puzzles/hosting.ts'
+import { hostedCards, puzzleCounters, type Puzzle, type Slot } from '../../puzzles/types.ts'
 import {
+  canMove,
   eligible,
   hasRoom,
+  hostedZone,
+  hostOf,
+  hostPosition,
+  installedZone,
   idOf,
   isDeck,
   isId,
+  moveSlot,
   onTable,
   owner,
   replaceZone,
+  setupZones,
+  siteTitle,
   slots,
-  zoneNames,
   zoneTitle,
 } from '../../puzzles/editorZones.ts'
 import { Icon } from '../icons.tsx'
@@ -38,13 +46,13 @@ export function Zones(props: Props) {
   return <Editor key={props.zone} {...props} />
 }
 
-function CardName({ card }: { card: Card }) {
+function CardName({ card, detail }: { card: Card; detail?: string }) {
   const language = useLanguage()
   return (
     <span className="ze-name">
       {language.card(card).title}
       <span>
-        {[card.type, card.subtypes[0]]
+        {detail ?? [card.type, card.subtypes[0]]
           .filter(Boolean)
           .map(s => typeLabel(s, language.t))
           .join(' · ')}
@@ -53,10 +61,32 @@ function CardName({ card }: { card: Card }) {
   )
 }
 
+function CardRow({ card, index, detail, selected, pick }: {
+  card: Card; index?: number; detail?: string; selected?: boolean; pick: () => void
+}) {
+  const art = useCardArt()(card.art)
+  return <button aria-pressed={selected} data-preview={art} className="ze-row" onClick={pick}>
+    {index !== undefined && <span className="ze-num">{index + 1}</span>}
+    <img src={art} loading="lazy" alt="" />
+    <CardName card={card} detail={detail} />
+  </button>
+}
+
+function useZoneLabel(p: Puzzle) {
+  const { t, card } = useLanguage()
+  return (z: string) => {
+    const host = hostOf(p, z)
+    if (!host) return zoneTitle(z, t)
+    const name = card(cards[idOf(host.slot)]).title
+    const [base, ...indices] = z.split('/')
+    return zoneTitle(base, t) + ' #' + indices.join(' / ') + ' · ' + t('Hosted on {0}', { 0: name })
+  }
+}
+
 function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Props) {
   const language = useLanguage(),
     { t, quantity } = language,
-    art = useCardArt()
+    label = useZoneLabel(p)
   const catalog = useCatalog()
   const [query, search] = useState('')
   const [first, setFirst] = useState(false)
@@ -64,27 +94,29 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
   const [browse, setBrowse] = useState(false)
   const [within, find] = useState('')
   const [moving, setMoving] = useState(false)
+  const [trojan, setTrojan] = useState<Card>()
   const grid = useRef<HTMLDivElement>(null)
-  const zones = zoneNames(p)
+  const zones = setupZones(p)
+  const host = hostOf(p, zone)
   const pending = !zones.includes(zone)
   const site = zone.split('.')[1] ?? (central(zone) ? zone : '')
   const entries = slots(p, zone)
   const active = slot !== null && !!entries[slot]
-  const ice = zone.startsWith('ice.')
+  const ice = !host && zone.startsWith('ice.')
   const order = ice ? t('Innermost first') : isDeck(zone) ? t('Top to bottom') : ''
   const identity = isId(zone)
   const newCard = hasRoom(p, zone)
-  const copies = pending
+  const copies = pending || (host && !active)
     ? zones
-        .filter(z => hasRoom(p, zone, z))
-        .flatMap(z => slots(p, z).flatMap((s, i) => (eligible(p, zone, cards[idOf(s)]) ? [{ z, s, i }] : [])))
+        .filter(z => !isId(z) && z !== zone)
+        .flatMap(z => slots(p, z).flatMap((s, i) => canMove(p, z, i, zone) ? [{ z, s, i }] : []))
     : []
   const existing = !!copies.length && (moving || !newCard)
   const choices = active
     ? []
     : searchCards(
         query,
-        catalog.filter(c => eligible(p, zone, c)),
+        catalog.filter(c => eligible(p, zone, c) || (zone === 'rig' && isTrojan(c))),
         language
       )
   const matchingIds = new Set(choices.map(c => c.id))
@@ -101,30 +133,41 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
     setSlot(i)
     setAdded('')
     setBrowse(false)
+    setTrojan(undefined)
   }
   const go = (z: string) => {
     setZone(z)
     select(null)
   }
   const add = (c: Card) => {
+    if (zone === 'rig' && isTrojan(c)) return setTrojan(c)
     const next = identity ? [c.id] : first ? [c.id, ...entries] : [...entries, c.id]
     change(replaceZone(p, zone, next))
     if (identity || onTable(zone)) select(first ? 0 : next.length - 1)
     else setAdded(language.card(c).title)
   }
-  const occupied = zone.startsWith('root.remote') && entries.some(s => cards[idOf(s)].type !== 'upgrade')
+  const iceZones = trojan ? zones.filter(z => {
+    const h = hostOf(p, z)
+    return h && cards[idOf(h.slot)].type === 'ice'
+  }) : []
+  const hosts = trojan ? iceZones.filter(z => eligible(p, z, trojan) && hasRoom(p, z)) : []
+  const visibleZones = zones.filter(z => !hostPosition(z) || z === zone || slots(p, z).length)
+  const groups = ['Corp', 'Runner', 'Servers']
+  if (visibleZones.some(hostPosition)) groups.push('Hosted')
+  const occupied = !host && zone.startsWith('root.remote') && entries.some(s => cards[idOf(s)].type !== 'upgrade')
   return (
-    <section className={'zoneEditor ze-' + owner(zone)} data-pending={pending || undefined}>
+    <section className={'zoneEditor ze-' + (host ? hostRule(host.slot)!.side : owner(zone))} data-pending={pending || undefined}>
       <div className="ze-bar">
         {!pending && (
           <Select aria-label={t('Zone')} value={zone} onChange={e => go(e.target.value)}>
-            {['Corp', 'Runner', 'Servers'].map(group => (
+            {groups.map(group => (
               <optgroup key={group} label={t(group)}>
-                {zones
-                  .filter(z => (z.includes('.') ? group === 'Servers' : owner(z) === group.toLowerCase()))
+                {visibleZones
+                  .filter(z => hostPosition(z) ? group === 'Hosted'
+                    : z.includes('.') ? group === 'Servers' : owner(z) === group.toLowerCase())
                   .map(z => (
                     <option key={z} value={z}>
-                      {zoneTitle(z, t)}
+                      {label(z)}
                       {isId(z) ? '' : ' (' + slots(p, z).length + ')'}
                     </option>
                   ))}
@@ -132,7 +175,11 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
             ))}
           </Select>
         )}
-        {site && (
+        {host ? (
+          <button className="ze-host" onClick={() => { setZone(host.zone); select(host.index) }}>
+            ← {typeLabel(cards[idOf(host.slot)].type, t)}
+          </button>
+        ) : site && (
           <div className="ze-tabs" role="group" aria-label={t('Server')}>
             {central(site) && (
               <button aria-pressed={zone === site} onClick={() => go(site)}>
@@ -148,7 +195,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
           </div>
         )}
         {!!copies.length && (
-          <div className="ze-tabs" role="group" aria-label={t('Cards')}>
+          <div className="ze-tabs ze-source" role="group" aria-label={t('Cards')}>
             <button
               disabled={!newCard}
               aria-pressed={!existing}
@@ -194,7 +241,7 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
             <button className="ze-add" aria-pressed={!active} onClick={() => select(null)}>
               {identity ? t('Change identity') : '＋ ' + t('Add cards')}
             </button>
-            <div className="ze-order">{order || zoneTitle(zone, t)}</div>
+            <div className="ze-order">{order || label(zone)}</div>
             {entries.length > 6 && (
               <input
                 type="search"
@@ -208,21 +255,8 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
             <div className="ze-scroll">
               {entries.map((s, i) => {
                 const c = cards[idOf(s)]
-                return (
-                  visible.has(c) && (
-                    <button
-                      aria-pressed={slot === i}
-                      key={i}
-                      data-preview={art(c.art)}
-                      className="ze-row"
-                      onClick={() => select(i)}
-                    >
-                      {!identity && <span className="ze-num">{i + 1}</span>}
-                      <img src={art(c.art)} loading="lazy" alt="" />
-                      <CardName card={c} />
-                    </button>
-                  )
-                )
+                return visible.has(c) && <CardRow key={i} card={c} index={identity ? undefined : i}
+                  selected={slot === i} pick={() => select(i)} />
               })}
               {!visible.size && <div className="ze-muted">{t('No matching cards')}</div>}
             </div>
@@ -240,6 +274,29 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
             setSlot={select}
             order={order}
           />
+        ) : trojan ? (
+          <div className="ze-palette ze-host-picker">
+            <div className="ze-options">
+              <span>{t('Host {0} on which ice?', { 0: language.card(trojan).title })}</span>
+              <button onClick={() => setTrojan(undefined)}>{t('Cancel')}</button>
+            </div>
+            <div className="ze-order">{hosts.length ? t('Innermost first')
+              : iceZones.length ? t('Card limit reached') : t('Add ice that can host a trojan first.')}</div>
+            <div className="ze-scroll ze-results">
+              {hosts.map(z => {
+                const h = hostOf(p, z)!
+                const s = h.slot
+                const status = typeof s === 'object' && s.rezzed === false ? t('Unrezzed') : t('Rezzed')
+                return <CardRow key={z} card={cards[idOf(s)]} index={h.index}
+                  detail={siteTitle(h.zone.split('.')[1], t) + ' · ' + status} pick={() => {
+                    const programs = slots(p, z)
+                    change(replaceZone(p, z, [...programs, trojan.id]))
+                    setZone(z)
+                    select(programs.length)
+                  }} />
+              })}
+            </div>
+          </div>
         ) : (
           <div className="ze-palette">
             <CardSearch
@@ -277,28 +334,17 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
                 {results.map(({ z, i, s }) => {
                   const c = cards[idOf(s)]
                   return (
-                    <button
+                    <CardRow
                       key={z + '.' + i}
-                      data-preview={art(c.art)}
-                      className="ze-row"
-                      onClick={() => {
-                        const from = replaceZone(
-                          p,
-                          z,
-                          slots(p, z).filter((_, j) => j !== i)
-                        )
-                        change(replaceZone(from, zone, [s]))
-                        select(0)
+                      card={c}
+                      detail={label(z) + ' · #' + (i + 1)}
+                      pick={() => {
+                        const next = moveSlot(p, z, i, zone)
+                        change(next.puzzle)
+                        setZone(next.zone)
+                        select(next.index)
                       }}
-                    >
-                      <img src={art(c.art)} alt="" loading="lazy" />
-                      <span className="ze-name">
-                        {language.card(c).title}
-                        <span>
-                          {zoneTitle(z, t)} · #{i + 1}
-                        </span>
-                      </span>
-                    </button>
+                    />
                   )
                 })}
               </div>
@@ -329,17 +375,27 @@ function CardDetails({
   order,
 }: Props & { slot: number; order: string }) {
   const { t } = useLanguage(),
+    label = useZoneLabel(p),
     art = useCardArt()
   const [destination, setDestination] = useState('')
   const entries = slots(p, zone)
   const active = entries[ix]
   const current = cards[idOf(active)]
   const info = typeof active === 'string' ? { id: active } : active
-  const installed = onTable(zone)
+  const host = hostOf(p, zone)
+  const rule = host && hostRule(host.slot)
+  const installed = installedZone(p, zone)
   const identity = isId(zone)
-  const destinations = identity
-    ? []
-    : zoneNames(p).filter(z => z !== zone && hasRoom(p, z, zone) && eligible(p, z, current))
+  const ice = current.type === 'ice'
+  const hosted = hostedCards(active)
+  const childrenZone = hostedZone(zone, ix)
+  const showHosted = (index: number | null) => {
+    setZone(childrenZone)
+    setSlot(index)
+  }
+  const zones = setupZones(p)
+  const childrenRule = zones.includes(childrenZone) ? hostRule(active) : undefined
+  const destinations = identity ? [] : zones.filter(z => canMove(p, zone, ix, z))
   const update = (s: Slot) =>
     change(
       replaceZone(
@@ -362,10 +418,10 @@ function CardDetails({
       entries.filter((_, j) => ix !== j)
     )
   const move = () => {
-    const list = slots(p, destination)
-    change(replaceZone(remaining(), destination, [...list, active]))
-    setZone(destination)
-    setSlot(list.length)
+    const next = moveSlot(p, zone, ix, destination)
+    change(next.puzzle)
+    setZone(next.zone)
+    setSlot(next.index)
   }
   const setCounter = (key: string, n: number) => {
     if (!Number.isInteger(n) || n < 0 || n > 99) return
@@ -389,15 +445,43 @@ function CardDetails({
             <label className="ze-check">
               <input
                 type="checkbox"
-                checked={info.rezzed ?? zone.startsWith('ice.')}
+                checked={info.rezzed ?? ice}
+                disabled={!!hosted.length && !hostRule({ ...info, rezzed: !(info.rezzed ?? ice) })}
                 onChange={e => update({ ...info, rezzed: e.target.checked })}
               />
               {t('Rezzed')}
             </label>
           )}
+          {rule && (
+            <div className="ze-muted">
+              {t(rule.installed ? 'Installed' : 'Uninstalled')}
+              {rule.face === 'down' && ' · ' + t('Facedown')}
+            </div>
+          )}
+          {rule?.face === 'either' && (
+            <label className="ze-check">
+              <input type="checkbox" checked={info.faceup ?? true}
+                onChange={e => update({ ...info, faceup: e.target.checked })} />
+              {t('Faceup')}
+            </label>
+          )}
           {identity && <button onClick={() => setSlot(null)}>{t('Change identity')}</button>}
         </div>
       </div>
+      {childrenRule && (
+        <div className="ze-hosted" role="group" aria-label={t('Hosted')} data-side={childrenRule.side}>
+          {hosted.map((s, i) => {
+            const child = typeof s === 'string' ? { id: s } : s
+            const counters = Object.entries(child.counters ?? {}).map(([k, n]) => (counterNames[k] ?? k) + ' · ' + n)
+            const detail = childrenRule.installed ? counters.join(' / ') || undefined
+              : t(childrenRule.face === 'down' || child.faceup === false ? 'Facedown' : 'Faceup')
+            return <CardRow key={i} index={i} card={cards[child.id]} detail={detail} pick={() => showHosted(i)} />
+          })}
+          {hostHasRoom(active, childrenRule) && (
+            <button onClick={() => showHosted(null)}>＋ {t(ice ? 'Host a trojan' : 'Host a card')}</button>
+          )}
+        </div>
+      )}
       {entries.length > 1 && (
         <div className="ze-options">
           <span>{order || t('Order')}</span>
@@ -473,7 +557,7 @@ function CardDetails({
               <option value="">{t('Move to')}…</option>
               {destinations.map(z => (
                 <option key={z} value={z}>
-                  {zoneTitle(z, t)}
+                  {label(z)}
                   {isDeck(z) ? ' · ' + t('Bottom') : ''}
                 </option>
               ))}
@@ -483,18 +567,20 @@ function CardDetails({
             ) : (
               <button
                 className="ze-remove"
+                disabled={!!hosted.length}
                 onClick={() => {
                   const next = remaining()
                   change(next)
                   setSlot(null)
-                  if (!zoneNames(next).includes(zone)) close()
+                  if (!setupZones(next).includes(zone)) close()
                 }}
               >
                 {t('Remove')}
               </button>
             )}
           </div>
-          {destination && !onTable(destination) && Object.values(info.counters ?? {}).some(Boolean) && (
+          {!destination && !!hosted.length && <div className="ze-muted">{t('Move or remove the hosted cards first.')}</div>}
+          {destination && !installedZone(p, destination) && Object.values(info.counters ?? {}).some(Boolean) && (
             <div className="ze-muted">{t('Moving here clears counters.')}</div>
           )}
           <button className="ze-compact" onClick={() => setSlot(null)}>

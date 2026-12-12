@@ -57,6 +57,13 @@ At 320×568, 568×320, 390×844 and 1440×900 in both browsers, checked Arissana
 
 Rechecked direct play, the card menu and dragging to replace at 320×568, 568×320 and 1440×900. WebKit used a mouse for dragging. The build, release history and language checks passed. These were emulated layouts. Physical devices and screen readers remain untested.
 
+## Hosted cards in puzzle setup · December 12, 2026
+
+- Validated and previewed one attachment for each of the 140 eligible hosts and each of the 13 trojans. Checked installed programs, held cards of either side, memory, Hush, facedown copies, limits and recorded wins. Replaying a break spent a counter from the selected Botulus on the selected ice. The Runner could see its program without seeing the unrezzed host’s identity.
+- Both seats passed all 68 Chromium and WebKit configurations above, including the short landscape phones, every Duo layout, folds and mixed input. With disposable accounts, set up duplicate hosts, moved, reordered and removed attachments, changed counters and checked the no-ice prompt. Recorded wins, stepped back and forward, downloaded JSON and imported new drafts. Checked nested Matryoshka copies on Muse, a card held on Bling and a Corp card held on Détente.
+- Rechecked both browsers at 568×320, 390×844 and 1440×900 after changes to setup and card limits. Read-Write Share stopped at four cards, hid their identities from the Corp and let the author move a held trojan onto unrezzed ice. All 2,904 tests, release history and 12 language packs passed.
+- Traditional Chinese passed in both browsers at 320×568, 568×320 and 390×844. Physical devices and screen readers were not tested.
+
 ## Puzzle editor controls · December 12, 2026
 
 Walked through both seats in Chromium and WebKit with disposable accounts across all 68 configurations above, including both hinge orientations, all iPhone Duo sizes and short landscape phones.

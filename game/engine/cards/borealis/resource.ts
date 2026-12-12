@@ -47,6 +47,8 @@ function* environmentalTesting(g: Game, p: Piece): Flow {
 
 const nukaDraw = drawCards(R, 3), nukaCost = 1
 
+const pudlatTypes = ['virus', 'weapon']
+const pudlatLimit = 2
 const takeHostedCard = publicQuestion({ card: 'asmund_pudlat', choose: 'hosted-card-to-return-to-grip' }, {
   publicTargets: true,
   offer: ({ g, p }) => g.pick(R, msg('Take a hosted card into your grip?'), g.hosted(p), true, undefined, {
@@ -201,6 +203,8 @@ export const resourceCards: Record<string, Definition> = {
     },
   },
   asmund_pudlat: {
+    hosts: { side: 'runner', installed: false, distinct: true, limit: pudlatLimit,
+      accepts: c => pudlatTypes.some(type => c.subtypes.includes(type)) },
     install: function* (g, p) {
       return yield* findPudlatCard(g, p, [])
     },
@@ -330,7 +334,7 @@ function* findPudlatCard(g: Game, p: Piece, found: Piece[]): Flow {
 
 const hostPudlatCardsTarget = ask({ card: 'asmund_pudlat', choose: 'virus-or-weapon-to-host' },
   ({ g, p, found }: { g: Game; p: Piece; found: Piece[] }) => {
-    const options = g.runner.deck.filter((t) => (g.subtype(t, 'virus') || g.subtype(t, 'weapon')) && !found.some((o) => o.id === t.id))
+    const options = g.runner.deck.filter(t => pudlatTypes.some(type => g.subtype(t, type)) && !found.some(o => o.id === t.id))
     return g.pick(R, msg('Host a virus or weapon on {0}?', cardName(p)), options, true, undefined, {
       purpose: 'host',
       declineLabel: found.length ? 'Keep 1' : 'Host none',
@@ -340,7 +344,7 @@ const hostPudlatCardsTarget = ask({ card: 'asmund_pudlat', choose: 'virus-or-wea
   function* ({ g, p, found }, selected?: Piece): Flow {
     if (selected) {
       found.push(selected)
-      if (found.length < 2) return yield* findPudlatCard(g, p, found)
+      if (found.length < pudlatLimit) return yield* findPudlatCard(g, p, found)
     }
     for (const q of found) g.move(q, 'other')
     g.shuffle(R)

@@ -47,7 +47,31 @@ Both kinds of shared puzzles show your player name. The title, notes and hints s
 
 Community shows the newest 54 puzzles first. Use **Load more** to include older entries in the filters and search.
 
-Each account can keep 100 puzzles. The editor supports up to 8 winning lines with 300 solver moves and 24 opponent replies each, 5 solver turns, 200 cards including identities, and 50 installed cards. Large positions or long lines can reach the 64 KB request, 400-step simulation or 16 MiB replay limit first. An import can contain up to 1 MiB of formatted JSON and must fit the request limit once compacted. The editor does not set up hosted cards. Verification checks each submitted line. Other solutions may exist.
+Each account can keep 100 puzzles. The editor supports up to 8 winning lines with 300 solver moves and 24 opponent replies each, 5 solver turns, 200 cards including identities, and 50 installed cards. Large positions or long lines can reach the 64 KB request, 400-step simulation or 16 MiB replay limit first. An import can contain up to 1 MiB of formatted JSON and must fit the request limit once compacted. Verification checks each submitted line. Other solutions may exist.
+
+### Start with hosted cards
+
+Select a piece of ice in the starting position, choose **Host a trojan** and pick the program. Use **Add counter** to set its starting counters. You can also add a trojan from **Rig** and choose the ice. Reordering the ice keeps the program on the same copy.
+
+On other eligible cards, choose **Host a card**. The picker follows the host’s rules. For example, a program installed on Muse uses memory and can host cards of its own. A program stored on Madani uses no memory until the Runner installs it. Move or remove the hosted cards before removing the host.
+
+In JSON, put the program in the `hosted` array of that specific ice. It belongs to the Runner and counts toward installed cards and memory. Leave it out of `rig` to avoid adding another copy. This example of a `servers` entry puts Botulus with two virus counters on the outer of two copies of Palisade.
+
+```json
+{
+  "id": "hq",
+  "ice": [
+    "palisade",
+    { "id": "palisade", "hosted": [{ "id": "botulus", "counters": { "virus": 2 } }] }
+  ]
+}
+```
+
+The same format works on a card in `rig`. Each child belongs to its printed side. The host determines whether its children are installed, what they can be and how many it can hold. Only installed cards can have counters or host other cards. Cards on Read-Write Share start facedown. On Matryoshka, use `{ "id": "matryoshka", "faceup": false }` for a facedown copy or `"matryoshka"` for a faceup copy.
+
+For help editing a position with an LLM, give it an exported draft, this guide, the [puzzle types](puzzles/types.ts) and the [card IDs](data/cards.json). Ask for one edited puzzle object. Import it as a new draft and check the board and each winning line before publishing. The file reveals the hidden cards and solution to anyone you share it with.
+
+When adding a card to the game, declare its `hosts` rule with its [card definition](engine/api.ts). For a card that attaches itself, use `hostIce` or `attachesTo`. The [editor and validator](puzzles/hosting.ts) share the resulting choices. [Setup](engine/puzzle.ts) places each copy directly without firing play, install or rez effects.
 
 ## How the editor uses the table
 
@@ -134,7 +158,7 @@ npm run --silent puzzles:export -- pocket-change > /tmp/new-puzzle.json
 
 Each file contains one [puzzle object](puzzles/types.ts), including the full starting position, any opponent plans and their winning moves. Player attempts, decisions and solve dates stay private.
 
-Set `"solutionVersion": 5` when writing a new line in JSON. The board editor sets this when you record from the opening position. Version 2 added early choices on approach and breaker boosts in open paid ability windows. Version 3 added certain turn prompts. Version 4 recognizes public questions from shared card effects. Version 5 includes picking a card on the board when the eligible targets are public. New attempts always use current timing. An ongoing attempt switches to current timing at the next fresh priority window after resuming or rewinding.
+For a new line in JSON, copy `solutionVersion` from a fresh export or use [the current timing version](engine/timing.ts). The board editor sets this when you record from the opening position. Version 2 added early choices on approach and breaker boosts in open paid ability windows. Version 3 added certain turn prompts. Version 4 recognizes public questions from shared card effects. Version 5 includes picking a card on the board when the eligible targets are public. New attempts always use current timing. An ongoing attempt switches to current timing at the next fresh priority window after resuming or rewinding.
 
 The checker verifies older files at their recorded timing. At import, when opening a saved draft, or when loading an older demonstration, the [server](server/puzzleSolution.ts) tries the same moves and opponent plans under current timing. It accepts the new version only if every line preserves both players’ decisions and ends on the same board. An unfinished draft can show an updated prompt on that board as long as it preserves any private answer already given. This conversion leaves all moves intact, including explicit pauses and passes. It preserves share links and published editions without a database rewrite. Subsequent draft edits save the upgraded version.
 

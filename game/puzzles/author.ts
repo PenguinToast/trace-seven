@@ -3,6 +3,7 @@ import type { BoardPlan } from '../protocol.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Side, View } from '../types.ts'
 import type { PuzzleListing } from './listing.ts'
+import { tableInventory } from './setup.ts'
 import type { PublishedPuzzle, Puzzle, PuzzleDecision, PuzzleLine, PuzzleMoment, PuzzleMove } from './types.ts'
 
 export type AuthorInput = {
@@ -148,15 +149,12 @@ export type PuzzleDraft = DraftSummary & { puzzle: PublishedPuzzle }
 export const communityPageSize = 54
 export type CommunityPuzzle = PuzzleListing & { author: string }
 
-export function isCommunityPuzzle(id: string) {
-  return /^user-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
-}
+export { isCommunityPuzzle } from './types.ts'
 
 export const puzzleAuthorLimits = { total: 200, installed: 50 } as const
 export function authorCardCounts(p: Puzzle) {
-  let installed = p.rig?.length ?? 0
-  for (const site of p.servers ?? []) installed += (site.ice?.length ?? 0) + (site.root?.length ?? 0)
-  let total = installed + 2 // Include both identities.
+  const { installed, corp, runner } = tableInventory(p)
+  let total = corp.length + runner.length + 2 // Include both identities.
   for (const seat of [p.corp, p.runner]) {
     for (const pile of [seat.hand, seat.deck, seat.discard, seat.scored]) total += pile?.length ?? 0
   }

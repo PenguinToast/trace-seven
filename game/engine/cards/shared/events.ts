@@ -288,15 +288,6 @@ export function searchAndInstall<D extends { g: Game }>(id: string, build: (data
   return defineInstall(id, R, build, true)
 }
 
-// Moving an installed program preserves counters and transfers its static effect.
-export function rehostTrojan(p: Piece, host: Piece) {
-  if (registry[p.id].suppressHost) {
-    if (p.host?.marks.suppressHost) p.host.marks.suppressHost--
-    host.marks.suppressHost = (host.marks.suppressHost ?? 0) + 1
-  }
-  p.host = host
-}
-
 type RemoteInstall = { g: Game; zone: 'hand' | 'discard' }
 export function* installRemote(g: Game, zone: RemoteInstall['zone'] = 'hand'): Flow {
   const data = { g, zone }

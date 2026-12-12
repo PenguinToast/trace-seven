@@ -1,9 +1,8 @@
 import * as L from './logMessages.ts'
-import { installsFaceup } from './pieces.ts'
-import { isCommunityPuzzle } from '../puzzles/author.ts'
-import { puzzleStartTurn, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
+import { attachInstalled, installsFaceup } from './pieces.ts'
+import { hostedCards, idOf, isCommunityPuzzle, puzzleStartTurn, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
-import type { Game, Piece } from './api.ts'
+import { registry, type Game, type Piece } from './api.ts'
 
 const startSerial = (side: Side) => 2 * puzzleStartTurn - (side === 'corp' ? 1 : 0)
 // Starting cards were already in play on the solver's previous turn.
@@ -46,9 +45,23 @@ export function placePuzzle(g: Game, p: Puzzle) {
     else f.faceup = installsFaceup(f)
     f.server = server
     Object.assign(f.counters, counters)
+    if (side === 'runner') g.rig.push(f)
+    for (const child of hostedCards(slot)) {
+      const rule = registry[id].hosts
+      // Cards that attach themselves (such as trojans) are installed.
+      if (!rule || rule.installed) {
+        attachInstalled(install(rule?.side ?? 'runner', child), f)
+      } else {
+        const held = take(rule.side, idOf(child))
+        held.zone = 'hosted'
+        held.host = f
+        held.faceup = rule.face !== 'down' && (typeof child === 'string' || child.faceup !== false)
+        g[held.owner].other.push(held)
+      }
+    }
     return f
   }
-  for (const slot of p.rig ?? []) g.rig.push(install('runner', slot))
+  for (const slot of p.rig ?? []) install('runner', slot)
   let remote = 0
   for (const server of p.servers ?? []) {
     let site = g.servers.find((s) => s.id === server.id)

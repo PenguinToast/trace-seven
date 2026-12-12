@@ -3,6 +3,7 @@ import { installRules } from './engine/ruleIndex.ts'
 import { systemPrintings } from './heist/physical.ts'
 import { systemDefinition } from './heist/systemLimits.ts'
 import { encounterData } from './engine/encounterData.ts'
+import { hostingData } from './engine/hostingData.ts'
 import { cards } from './catalog.ts'
 import { registry, type CardHints, type Definition } from './engine/api.ts'
 import { ashes } from './engine/cards/ashes/index.ts'
@@ -46,6 +47,7 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
   }),
 )
 export const { icePreview, breakerRates } = encounterData(cards, registry)
+export const hosting = hostingData(cards, registry)
 export const lockdowns: Record<string, Definition['lockdown']> = Object.fromEntries(
   Object.entries(registry).flatMap(([id, d]) => d.lockdown ? [[id, d.lockdown]] : []),
 )

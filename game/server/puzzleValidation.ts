@@ -1,11 +1,12 @@
-import { cards } from '../catalog.ts'
+import { cards, type Card } from '../catalog.ts'
 import { supported } from '../registry.ts'
 import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
-import { currentSolutionVersion, puzzleCounters, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
+import { currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
 import { stops } from '../engine/timing.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { markedServers } from '../puzzles/intel.ts'
+import { accepts, hostRule } from '../puzzles/hosting.ts'
 import { puzzleZone } from '../puzzles/zones.ts'
 import { stableJSON } from '../stableJSON.ts'
 import type { Side } from '../types.ts'
@@ -61,18 +62,36 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     require((!side || side === c.side) && (!types || types.includes(c.type)), field + ' card ' + id)
     return c
   }
+  function placed(s: unknown, field: string, depth: number, rule?: ReturnType<typeof hostRule>): Card {
+    if (typeof s === 'string') return card(s, field)
+    const slot = object(s, field, 'id counters rezzed hosted faceup')
+    const c = card(slot.id, field)
+    const installed = !rule || rule.installed
+    if (slot.rezzed !== undefined)
+      require(installed && c.side === 'corp' && c.type !== 'agenda' && typeof slot.rezzed === 'boolean', field + ' rez state')
+    if (slot.faceup !== undefined)
+      require(rule?.face === 'either' && typeof slot.faceup === 'boolean', field + ' face')
+    if (slot.counters !== undefined) {
+      require(installed && isRecord(slot.counters), field + ' counters')
+      for (const [k, n] of Object.entries(slot.counters))
+        require((!draft || puzzleCounters.some(c => c === k)) && /^[a-z][a-zA-Z0-9]{0,40}$/.test(k) && !(k in Object.prototype) && integer(n), field + ' counter ' + k)
+    }
+    if (slot.hosted !== undefined) {
+      const host = { id: c.id, rezzed: slot.rezzed, hosted: [] as string[] }
+      const next = hostRule(host)
+      require(installed && next && depth < puzzleHostDepth, field + ' host')
+      for (const child of items(slot.hosted, field + '.hosted', 0, puzzleInstallLimit)) {
+        const held = placed(child, field + '.hosted', depth + 1, next)
+        require(accepts(host, held), field + ' hosted card')
+        host.hosted.push(held.id)
+      }
+    }
+    return c
+  }
   function slots(v: unknown, field: string, side: Side, types: string[]) {
     return items(v, field, 0, puzzleInstallLimit).map(s => {
-      if (typeof s === 'string') return card(s, field, side, types)
-      const slot = object(s, field, 'id counters rezzed')
-      const c = card(slot.id, field, side, types)
-      if (slot.rezzed !== undefined)
-        require(side === 'corp' && c.type !== 'agenda' && typeof slot.rezzed === 'boolean', field + ' rez state')
-      if (slot.counters !== undefined) {
-        require(isRecord(slot.counters), field + ' counters')
-        for (const [k, n] of Object.entries(slot.counters))
-          require((!draft || puzzleCounters.some(c => c === k)) && /^[a-z][a-zA-Z0-9]{0,40}$/.test(k) && !(k in Object.prototype) && integer(n), field + ' counter ' + k)
-      }
+      const c = placed(s, field, 0)
+      require(c.side === side && types.includes(c.type), field + ' card ' + c.id)
       return c
     })
   }

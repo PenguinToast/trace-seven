@@ -3,11 +3,16 @@ import { serverZones } from '../engine/state.ts'
 import { currentTimingVersion } from '../engine/timing.ts'
 import type { Side, View } from '../types.ts'
 
+export function isCommunityPuzzle(id: string) {
+  return /^user-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)
+}
+
 export const puzzleStartTurn = 5
 export const currentSolutionVersion = currentTimingVersion
 export const puzzleServerLimit = 24
 export const puzzleInstallLimit = 30
 export const puzzlePileLimit = 100
+export const puzzleHostDepth = 4
 
 // Keep the editor's picker and the scenario validator on the same rules.
 export const rigTypes = ['program', 'hardware', 'resource']
@@ -21,7 +26,15 @@ export function puzzleTurn(view: Pick<View, 'turn' | 'active'>, side: Side) {
   return view.turn - puzzleStartTurn + (side === 'runner' && view.active === 'corp' ? 0 : 1)
 }
 
-export type Slot = string | { id: string; counters?: Record<string, number>; rezzed?: boolean }
+export type Slot = string | {
+  id: string
+  counters?: Record<string, number>
+  rezzed?: boolean
+  hosted?: Slot[]
+  faceup?: boolean
+}
+export const idOf = (slot: Slot) => typeof slot === 'string' ? slot : slot.id
+export const hostedCards = (slot: Slot) => typeof slot === 'string' ? [] : slot.hosted ?? []
 type Seat = {
   identity: string
   credits: number
