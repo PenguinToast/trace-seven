@@ -1,10 +1,11 @@
+import { attachInstalled } from '../../pieces.ts'
 import { abilityLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
 import { abilityMode, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { charge, identifyMark, rehostTrojan, searchAndInstall } from '../shared/events.ts'
+import { charge, identifyMark, searchAndInstall } from '../shared/events.ts'
 import {
   alternatives,
   breaker,
@@ -166,6 +167,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   matryoshka: {
+    hosts: { side: 'runner', installed: false, face: 'either', accepts: (c, host) => c.id === host.id },
     pumpTarget: (g, p) => g.hosted(p).some((t) => t.id === p.id && t.faceup),
 
     ...switchPump('all', 1, 1),
@@ -218,7 +220,7 @@ const hushRehostTarget = ask({ card: 'hush', choose: 'new-ice-host' },
     p,
   ),
   function* ({ p }, t): Flow {
-    if (t) rehostTrojan(p, t)
+    if (t) attachInstalled(p, t)
   })
 
 const ngaExpendConfirm = ask({ card: 'nga', choose: 'spend-power-to-sabotage' },

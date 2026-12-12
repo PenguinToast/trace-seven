@@ -255,6 +255,7 @@ export const resourceCards: Record<string, Definition> = {
     ),
   },
   paules_cafe: {
+    hosts: { side: 'runner', installed: false, accepts: card => equipment({ card }) },
     turnLimits: [turnLimit('Install discount', undefined, own)],
     installCostResets: (g, p) => cafeDiscount(g, p) > 0,
     responseInstall: (g, p) => ({ targets: hostedInstallChoices(g, p, cafeDiscount(g, p), cafeActivation) }),

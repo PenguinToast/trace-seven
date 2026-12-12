@@ -680,6 +680,17 @@ export type Definition = {
   suppressHost?: boolean
   suppressHosted?: boolean
   noHost?: boolean
+  // Cards this host can hold in a starting position. Stored cards are inactive.
+  hosts?: {
+    installed: boolean
+    side: Side
+    face?: 'down' | 'either'
+    limit?: number
+    distinct?: boolean
+    accepts?: (card: Card, host: Card) => boolean
+  }
+  // An installed card that can attach itself to a different card.
+  attachesTo?: (host: Card) => boolean
   iceSlot?: string
   printedSubs?: Definition['subs']
   // Representative subroutines after rez for ice with a variable list.

@@ -46,7 +46,7 @@ export const increase = (p: Piece, key = 'power', n = 1) => {
 
 export const ice = (p: Piece) => p.card.type === 'ice'
 
-export const equipment = (p: Piece) => ['program', 'hardware'].includes(p.card.type)
+export const equipment = (p: Pick<Piece, 'card'>) => ['program', 'hardware'].includes(p.card.type)
 
 export const earned: Effect = orderAs('fixed', function* (g, p) {
   addCounters(g, p, 'power')

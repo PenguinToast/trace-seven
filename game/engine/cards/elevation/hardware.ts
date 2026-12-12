@@ -4,6 +4,7 @@ import { cardName, msg } from '../../messages.ts'
 import { abilityOffer, describe } from '../../actionTerms.ts'
 import { selectCards } from '../shared/selection.ts'
 import { hostedInstallChoices, hostedInstallOffer } from '../../installPlan.ts'
+import { printed } from '../../pieces.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
@@ -12,7 +13,8 @@ import * as runnerTiming from '../shared/runnerTiming.ts'
 
 const detenteReturn = 2, detenteClicks = 1
 const returnToHQ = msg('Return {0} hosted cards to HQ', detenteReturn)
-const newHost = (p: Piece, t: Piece) => t !== p.host && is(t, 'icebreaker') && !is(t, 'ai')
+const dragonHost = (card?: Piece['card']) => !!card && card.subtypes.includes('icebreaker') && !card.subtypes.includes('ai')
+const newHost = (p: Piece, t: Piece) => t !== p.host && dragonHost(printed(t))
 const hostBreaker = publicQuestion({ card: 'gamedragon_pro', choose: 'icebreaker-host' }, {
   publicTargets: true,
   order: (g, p) => g.rig.some(t => newHost(p, t)) ? 'assignment' : 'unavailable',
@@ -31,6 +33,7 @@ const hostBreaker = publicQuestion({ card: 'gamedragon_pro', choose: 'icebreaker
 
 export const hardwareCards: Record<string, Definition> = {
   bling: {
+    hosts: { side: 'runner', installed: false },
     mod: { mu, hostedAsHand: () => 1 },
     when: {
       install: (g, p, t) => t?.owner === 'runner' && !t.marks.installFee && g.runner.deck.length > 0,
@@ -47,6 +50,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   detente: {
+    hosts: { side: 'corp', installed: false },
     turnLimits: [turnLimit('HQ capture', g => g.flags['success:hq'])],
     mod: { mu },
     when: { success: firstHQ },
@@ -79,6 +83,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   gamedragon_pro: {
+    attachesTo: dragonHost,
     install: hostBreaker,
     mod: {
       strength: (g, p, t) => Number(!!t && t === p.host),
@@ -98,6 +103,7 @@ export const hardwareCards: Record<string, Definition> = {
     },
   },
   madani: {
+    hosts: { side: 'runner', installed: false, accepts: c => c.type === 'program' },
     quickAbility: { mode: 'install', badge: msg('Install') },
     ai: { batchPrograms: true },
     turnLimits: [turnLimit('Hosted install')],

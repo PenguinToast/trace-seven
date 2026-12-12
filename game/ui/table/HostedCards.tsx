@@ -68,6 +68,7 @@ export function HostButton({ face, controls, inline }: { face: Face; controls: B
     data-action-note={note + ' · ' + view}
     onClick={e => {
       e.stopPropagation()
+      if (controls.editor) return controls.editor.card(one ? front : face)
       controls.inspect({ title: '', host: face, faces: rows.map(row => row.face) })
     }}>
     {inline ? <><StatGlyph kind="hosted" /><span>{count}<small>{note}</small></span></> : <>

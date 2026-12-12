@@ -17,17 +17,18 @@ const stickAndPoke = namedSub(['stick_and_poke', 'granted'], {
   native: false, origin: 'before', effect: arrow(stickAndPokeSub, child => !!child.card || child.draw),
 })
 
-const compatible = (g: Game, p: Piece, t: Piece) =>
-  t.card.type === 'resource' && t.card.unique && ['companion', 'connection'].some((x) => g.subtype(t, x))
-    ? 1
-    : 0
+const hackerTypes = ['companion', 'connection']
+const hackerResource = (card: Piece['card'], has: (type: string) => boolean) =>
+  card.type === 'resource' && card.unique && hackerTypes.some(has)
 
 export const resourceCards: Record<string, Definition> = {
   hackerspace: {
-    hostDiscount: compatible,
+    hosts: { side: 'runner', installed: true, distinct: true,
+      accepts: c => hackerResource(c, type => c.subtypes.includes(type)) },
+    hostDiscount: (g, _p, t) => Number(hackerResource(t.card, type => g.subtype(t, type))),
     mod: {
       handSize: (g, p) =>
-        ['companion', 'connection'].every((x) => g.hosted(p).some((t) => g.subtype(t, x))) ? 2 : 0,
+        hackerTypes.every((x) => g.hosted(p).some((t) => g.subtype(t, x))) ? 2 : 0,
     },
   },
   nurse_hanh: {

@@ -1,15 +1,37 @@
 import type { Deck } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import type { Puzzle, Slot } from './types.ts'
+import { hostRule } from './hosting.ts'
+import { hostedCards, idOf, type Puzzle, type Slot } from './types.ts'
+
+// A card belongs to its printed side even on the other player's host.
+// Held cards consume inventory but do not count as installed.
+export function tableInventory(p: Puzzle) {
+  const inventory = { corp: [] as string[], runner: [] as string[], installed: 0 }
+  function visit(slot: Slot, side: Side, installed = true) {
+    inventory[side].push(idOf(slot))
+    if (installed) inventory.installed++
+    const children = hostedCards(slot)
+    if (children.length) {
+      const rule = hostRule(slot)!
+      for (const child of children) visit(child, rule.side, rule.installed)
+    }
+  }
+  for (const slot of p.rig ?? []) visit(slot, 'runner')
+  for (const s of p.servers ?? []) {
+    for (const slot of s.root ?? []) visit(slot, 'corp')
+    for (const slot of s.ice ?? []) visit(slot, 'corp')
+  }
+  return inventory
+}
 
 // Cards that remain in the position. These are trusted scenario inventories,
 // never submitted, validated or offered as constructed decklists.
 export function puzzleDecks(p: Puzzle): Record<Side, Deck> {
-  const inventory = (side: Side, extras: Slot[]): Deck => {
+  const table = tableInventory(p)
+  const inventory = (side: Side, extras: string[]): Deck => {
     const seat = p[side]
     const cards: Record<string, number> = {}
-    for (const slot of [...(seat.hand ?? []), ...(seat.deck ?? []), ...(seat.discard ?? []), ...extras]) {
-      const id = typeof slot === 'string' ? slot : slot.id
+    for (const id of [...(seat.hand ?? []), ...(seat.deck ?? []), ...(seat.discard ?? []), ...extras]) {
       cards[id] = (cards[id] ?? 0) + 1
     }
     return { side, identity: seat.identity, name: p.title, format: 'puzzle', cards }
@@ -18,9 +40,9 @@ export function puzzleDecks(p: Puzzle): Record<Side, Deck> {
     corp: inventory('corp', [
       ...(p.corp.scored ?? []),
       ...(p.runner.scored ?? []),
-      ...(p.servers ?? []).flatMap((s) => [...(s.root ?? []), ...(s.ice ?? [])]),
+      ...table.corp,
     ]),
-    runner: inventory('runner', p.rig ?? []),
+    runner: inventory('runner', table.runner),
   }
 }
 

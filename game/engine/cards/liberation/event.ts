@@ -1,3 +1,4 @@
+import { attachInstalled } from '../../pieces.ts'
 import { placeOnDeck } from '../shared/deck.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
@@ -25,7 +26,6 @@ import {
   defineInstall,
   defineModes,
   prog,
-  rehostTrojan,
   remote,
   remove,
   reveal,
@@ -401,7 +401,7 @@ const spreeAbilitiesExecTargetPrompt = ask({ card: 'spree', choose: 'host-ice' }
     false, undefined, { purpose: 'hostOnIce' }),
   function* ({ g, p, q }, host): Flow {
     if (host) {
-      rehostTrojan(q, host)
+      attachInstalled(q, host)
       const trojan = publicCard(q) ? L.card(q) : L.msg('a trojan')
       const ice = publicCard(host) ? L.card(host) : L.msg('ice on {0}', L.server(site(g)!))
       g.logBoard({ kind: 'move', uid: q.uid }, L.runner(L.text('Runner spends {counter} to move {card} to {card2}',

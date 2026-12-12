@@ -41,6 +41,10 @@
 .zoneEditor .ze-bar select { border-left: 3px solid var(--ze-ink) }
 .zoneEditor .ze-bar select:only-child { grid-column:1/-1 }
 .zoneEditor .ze-tabs { display:flex; align-items:stretch }
+.zoneEditor .ze-source { grid-column:1/-1; justify-self:start }
+.zoneEditor .ze-hosted { display:grid; gap:6px; --ze-ink:var(--mint, #73f5d7) }
+.zoneEditor .ze-hosted[data-side=corp] { --ze-ink:var(--ember, #ffa46e) }
+.zoneEditor .ze-hosted .ze-row { border-left:3px solid var(--ze-ink) }
 .zoneEditor .ze-tabs button { flex:1 0 auto; min-width:48px; border-radius:0; font:17px cond }
 .zoneEditor .ze-tabs button:first-child { border-radius:5px 0 0 5px }
 .zoneEditor .ze-tabs button:last-child { border-radius:0 5px 5px 0 }

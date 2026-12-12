@@ -1,13 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Replies, type ReplyForm } from './Replies.tsx'
-import { isId, nextRemote, owner, zoneNames } from '../../puzzles/editorZones.ts'
+import { locate, nextRemote, setupZones } from '../../puzzles/editorZones.ts'
 import { puzzleListing } from '../../puzzles/listing.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../../puzzles/messages.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
-import { puzzleServerLimit, type PublishedPuzzle, type Puzzle, type PuzzleZone } from '../../puzzles/types.ts'
+import { puzzleServerLimit, type PublishedPuzzle, type Puzzle } from '../../puzzles/types.ts'
 import { rival, type BoardPlan, type Snapshot } from '../../protocol.ts'
-import type { View } from '../../types.ts'
-import { puzzleZone } from '../../puzzles/zones.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Icon, Modal } from '../shared.tsx'
 import { Table } from '../table/Table.tsx'
@@ -21,15 +19,6 @@ type Props = RecorderProps & {
   back: () => void
   publish: (draft: PublishedPuzzle) => void
   status?: ReactNode
-}
-
-function locate(draft: Puzzle, view: View, uid: string) {
-  for (const zone of zoneNames(draft)) {
-    const [name, server] = zone.split('.')
-    const cards = isId(zone) ? [view[owner(zone)].identity] : puzzleZone(view, name as PuzzleZone, server)
-    const index = cards?.findIndex(c => typeof c !== 'string' && c.uid === uid) ?? -1
-    if (index >= 0) return { zone, index }
-  }
 }
 
 function listing(p: Puzzle) {
@@ -71,7 +60,7 @@ export function Editor(props: Props) {
   const status = review?.verified ? t('Solution verified') : issue ? t('Needs edits') :
     length ? t('In progress') : t('Record solution')
   const actionLabel = review?.verified || issue ? t('Review moves') : length ? t('Resume recording') : t('Record solution')
-  const pending = dialog === 'zones' && !zoneNames(draft).includes(zone)
+  const pending = dialog === 'zones' && !setupZones(draft).includes(zone)
   const title = pending ? t('Create Server {n}', { n: zone.split('.remote')[1] })
     : dialog === 'capture' ? t('Opponent replies') : dialog === 'reply' ? t(reply.branch ? 'New line' : offer && offer.step.rule !== undefined ? 'Edit reply' : 'Record reply')
     : dialog === 'zones' ? t('Cards & zones') : dialog === 'notes' ? noteLabel

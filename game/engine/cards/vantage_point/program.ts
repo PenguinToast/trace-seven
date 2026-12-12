@@ -75,6 +75,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   read_write_share: {
+    hosts: { side: 'runner', installed: false, face: 'down', limit: hostDrawLimit },
     ai: { hostDrawLimit },
     smartStop: runnerTiming.beforeStackDraw,
     readsStackAtTurnStart: (g, p) => !!g.runner.hand.length && g.hosted(p).length < hostDrawLimit,

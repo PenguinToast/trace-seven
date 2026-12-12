@@ -1,7 +1,7 @@
 import { cards } from '../catalog.ts'
 import { centralIds } from '../engine/state.ts'
 import type { Side } from '../types.ts'
-import type { Puzzle, PuzzleCounter, PuzzleResource, PuzzleZone, Slot } from './types.ts'
+import { idOf, type Puzzle, type PuzzleCounter, type PuzzleResource, type PuzzleZone } from './types.ts'
 import { counterOn, puzzleZone, zoneRange } from './zones.ts'
 
 export const markedServers = (p: Puzzle) => centralIds.filter(id => p.flags?.['mark:' + id])
@@ -17,8 +17,6 @@ export type IntelFact =
     | { kind: 'types'; types: string[] }
     | { kind: 'count' }
   ))
-
-const idOf = (s: Slot) => typeof s === 'string' ? s : s.id
 
 // Use the original setup, even after a draw or rewind. A partial selection
 // must never disclose cards outside the range, nor a hidden deck order.

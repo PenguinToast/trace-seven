@@ -199,6 +199,7 @@ export const programCards: Record<string, Definition> = {
     3,
   ),
   heliamphora: {
+    hosts: { side: 'corp', installed: false },
     declineRest: { timing: 'beforeArchivesAccess', hint: msg('Host this card instead of accessing it.') },
     ai: { onPurge: heliamphora },
     when: {
@@ -218,6 +219,7 @@ export const programCards: Record<string, Definition> = {
     },
   },
   cupellation: {
+    hosts: { side: 'corp', installed: false, limit: 1, accepts: c => c.type !== 'agenda' },
     ai: { access: { server: 'hq', when: 'hosting', ...cupellationAccess } },
     accessBonus: (g, p, { server }) =>
       server === 'hq' && g.hosted(p).length ? cupellationAccess : 0,
@@ -317,6 +319,8 @@ export const programCards: Record<string, Definition> = {
     ),
   },
   muse: {
+    hosts: { side: 'runner', installed: true, limit: 1,
+      accepts: c => c.type === 'program' && !c.subtypes.includes('daemon') && !c.subtypes.includes('trojan') },
     install: function* (g, p) {
       return yield* museInstallChoice({ g, p })
     },
