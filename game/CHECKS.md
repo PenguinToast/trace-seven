@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Skirmish Corp defenses and scoring · December 12, 2026
+
+- Compared both pilots before and after the change on the same rules and 1,800 deals. Used the [retry audit](AI.md#avoiding-repeated-failures) with `corp-cycles` and `corp-idle`. All games finished. Corp flags fell from 14 to 6. Three credit streaks, two forced returns to HQ and one purge streak without replacement ice remain. Corp wins rose from 962 to 971. Both seats changed, and these deals helped find the fixes, so this is not an independent strength test.
+- In `corp-cycles`, deal 236 went from six consecutive purges to two on separate turns. The Corp won four turns earlier. Medium won deal 480 by purging to restore a scoring remote. Hard won deal 530 on turn 22 after freeing the remote instead of exhausting R&D on turn 31.
+- All 2,945 tests passed in the shared checkout, including the media checks that needed the full local art library. Verified the build, release history, all 12 language packs, 54 puzzle solutions and 72 local saves.
+- Checked the Corp release notice in English and all 12 translations in an isolated fixture on all 68 emulated Chromium and WebKit profiles. Text remained reachable through ordinary rotation, closing, keyboard reopening and Escape with focus return. Display and safe-area overrides stayed fixed. Physical devices and live accounts were untested.
+
 ## Skirmish run planning and repeated decisions · December 12, 2026
 
 - Replayed four failed trips through the same HQ defenses and a fifth after another ice was installed. Hard chose to build its rig in each position. It kept the earlier two-access run and preferred to install and draw when given enough credits for a single blind access.
