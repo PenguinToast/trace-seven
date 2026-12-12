@@ -154,6 +154,24 @@ export function breaksNeeded(ice: Face, s?: Server, v?: View) {
   return list.length - (forcedEffects(ice, s)?.length ?? 0)
 }
 
+// Pay from run funding first. Losses can only empty the regular pool
+// remaining at this step, never consume hosted or bad publicity credits.
+export function poolDrain(loss: number, cash: number, funding: number, paid: number) {
+  return Math.min(loss, Math.max(0, cash - Math.max(0, paid - funding)))
+}
+
+// Whitespace checks the regular pool after its first subroutine takes three.
+export const whitespaceLoss = (cash: number) => cash - 3 > 6 ? 3 : Infinity
+
+// Loss on encounter precedes breaking. A spent advancement no longer
+// threatens the next run.
+export function encounterDrain(ice: Face) {
+  if (iceBlank(ice)) return 0
+  const optional = cardHints[ice.id!]?.optional
+  if (optional?.kind === 'drain' && counters(ice)) return optional.amount
+  return icePreview[ice.id!]?.encounterLoss ?? 0
+}
+
 const creditLoss = (effects: (SubEffect | undefined)[]) =>
   effects.reduce((n, fx) => n + (fx?.creditLoss ?? 0), 0)
 

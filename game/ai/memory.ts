@@ -49,6 +49,7 @@ export interface Memory {
   marks?: Record<string, string>
   bankhar?: string
   installedHQ?: boolean
+  lastPurge?: number
   orderedDraw?: { source: string; cards: string[] }
   mirrorActions?: string[]
   wageActions?: Record<string, number>
@@ -170,6 +171,7 @@ function rememberRunner(x: Context, a: Action, m: Memory) {
 
 function rememberCorp(x: Context, a: Action, m: Memory) {
   const view = x.v
+  if (x.skirmish && a.kind === 'purge') m.lastPurge = view.turn
   // Only the adjacent draw offer can use this order. The final card
   // is implicit, and another decision (even another look) expires it.
   delete m.orderedDraw

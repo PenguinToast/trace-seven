@@ -14,6 +14,7 @@ import { psiBid } from './psi.ts'
 import { varyPlay } from './variation.ts'
 import { drawFirst } from './sequencing.ts'
 import { keepCover } from './corp/hqCover.ts'
+import { coverInsteadOfPurge } from './corp/purge.ts'
 
 type ScorePlay = (a: Action, f?: Face) => Plan
 
@@ -121,7 +122,9 @@ export function rank(x: Context, scores?: Map<string, number>, roll?: number): (
   }
   if (best && roll !== undefined && options && options.length > 1) best = varyPlay(x, best, options, roll)
   if (best && x.v.side === 'corp') {
-    const guarded = protectCentral(x, options ? bankScore(x, best, options) : best, scorePlay)
+    const funded = options ? bankScore(x, best, options) : best
+    const guarded = options && funded.action.kind === 'purge'
+      ? coverInsteadOfPurge(x, funded, options) : protectCentral(x, funded, scorePlay)
     const next = options && guarded === best ? keepCover(x, best, options) ?? drawFirst(x, best, options) : guarded
     const prepared = prepareUpgrade(x, prepareAsset(x, next))
     if (prepared !== best) scores?.set(prepared.action.key, prepared.score)

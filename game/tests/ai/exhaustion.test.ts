@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
+import { start } from '../rulings/corpRulingsHelpers.ts'
 import { decide } from '../../ai.ts'
 import { hardPilot } from './pilot.ts'
 
@@ -38,6 +39,31 @@ test('A winning Midnight-3 Arcology scores before the draw, an earlier one needs
   g.check()
   assert.equal(pick().kind, 'score')
   assert.throws(() => play(g.score(target), pilot), () => g.winner === 'corp')
+})
+
+test('Score a second agenda in time to win, including when it makes a ready Midnight-3 safe', () => {
+  for (const pair of [false, true]) {
+    const g = fixture('haas_bioroid_precision_design')
+    g.active = 'corp'
+    const first = put(g, 'midnight_3_arcology', 'new')
+    if (pair) first.counters.advancement = 4
+    // Saving to rez this ice must not veto an advance elsewhere.
+    put(g, 'bran_1_0', first.server)
+    const second = add(g, 'elivagar_bifurcation')
+    g.corp.credits = 2
+    g.corp.extraPoints = g.goal - (pair ? 3 : 1)
+    g.corp.deck.length = 2
+    start(g)
+    const memory = {}
+    for (let i = 0; i < 10 && !g.winner; i++) {
+      assert.equal(g.actingSeat, 'corp')
+      const { action } = decide(g.project('corp'), 'hard', memory, { sure_gamble: 3 })
+      g.apply('corp', action.key)
+    }
+    assert.equal(g.winner, 'corp')
+    assert.ok(g.corp.scored.includes(second))
+    assert.equal(g.corp.scored.includes(first), pair)
+  }
 })
 
 test('Humanoid Resources leaves time for multiple scores when HQ already holds the points', () => {

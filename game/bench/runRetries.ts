@@ -13,7 +13,7 @@ const prefix = process.argv[2] ?? 'retries-1212'
 const trace = process.env.TRACE === undefined ? undefined : Number(process.env.TRACE)
 if (trace !== undefined && (!Number.isInteger(trace) || trace < 0 || trace >= 900))
   throw Error('TRACE must be a deal number from 0 to 899')
-const stats = { games: 0, decisions: 0, longest: 0, successes: 0, stops: 0, flagged: 0 }
+const stats = { games: 0, decisions: 0, longest: 0, successes: 0, stops: 0, flagged: 0, corpFlagged: 0, corpWins: 0 }
 
 for (let i = 0; i < 900; i++) {
   if (trace !== undefined && trace !== i) continue
@@ -26,6 +26,11 @@ for (let i = 0; i < 900; i++) {
   type Stops = { server: string; cause: string; turns: number[] }
   const servers = new Map<string, Map<string, Stops>>()
   const repeated = new Set<Stops>()
+  let purges = 0, credits = 0
+  // Card handles change on install. Only the offline reviewer can
+  // compare the physical copies across returns to HQ.
+  const installs = new Map<object, { server: string; turn: number; count: number }>()
+  const corpStreaks: { turn: number; action: string }[] = []
   let decisions = 0, at = 0
   while (!g.winner) {
     if (++decisions > 4000) throw Error('Possible stall at ' + seed)
@@ -33,6 +38,20 @@ for (let i = 0; i < 900; i++) {
     const list = tiers[side] === 2 ? decks[side === 'corp' ? runner : corp].cards : undefined
     const pick = decide(v, tiers[side], memory[side], list, true, policyRoll(seed, v))
     if (trace !== undefined) console.log(v.turn, side, v.phase, v[side].credits, pick.action.label, pick.reason)
+    if (side === 'corp' && v.phase === 'action' && pick.action.kind !== 'end-turn') {
+      const { kind } = pick.action
+      purges = kind === 'purge' ? purges + 1 : 0
+      credits = kind === 'credit' && v.corp.credits >= 14 ? credits + 1 : 0
+      if (purges === 3 || credits === 9) corpStreaks.push({ turn: v.turn, action: kind })
+      const site = pick.action.server
+      const card = site && kind === 'play' && g.corp.hand.find(t => t.uid === pick.action.card)
+      if (site && card) {
+        const prev = installs.get(card)
+        const count = prev?.server === site && v.turn <= prev.turn + 1 ? prev.count + 1 : 1
+        installs.set(card, { server: site, turn: v.turn, count })
+        if (count === 3) corpStreaks.push({ turn: v.turn, action: 'reinstall ' + card.id })
+      }
+    }
     g.apply(side, pick.action.key)
     const transcript = g.transcript.project('runner')
     for (const e of transcript.events ?? []) {
@@ -55,11 +74,12 @@ for (let i = 0; i < 900; i++) {
     at = transcript.logCount
   }
   stats.games++
+  if (g.winner === 'corp') stats.corpWins++
   stats.decisions += decisions
   stats.longest = Math.max(stats.longest, decisions)
-  if (repeated.size) {
-    stats.flagged++
-    console.log(JSON.stringify({ seed, corp, runner, tiers, repeated: [...repeated] }))
-  }
+  if (repeated.size) stats.flagged++
+  if (corpStreaks.length) stats.corpFlagged++
+  if (repeated.size || corpStreaks.length)
+    console.log(JSON.stringify({ seed, corp, runner, tiers, repeated: [...repeated], corpStreaks, winner: g.winner }))
 }
 console.log(JSON.stringify(stats))

@@ -752,6 +752,28 @@ export const shell = messages({
   ],
 
   // What’s new and update banner
+  'The Corp’s endgame': [
+    'El final de partida de la Corp', 'Der Konzern im Endspiel',
+    'La Corp al final de la partida', 'La Corpo en fin de partie',
+    'La Corp a fine partita', '終盤のコーポの戦略',
+    '기업의 후반 전략', 'Korpo w końcówce gry',
+    'A Corp no fim da partida', 'Корп в конце партии',
+    '公司的残局策略', '公司的殘局策略',
+  ],
+  'In Hard Skirmish, the Corp can reinforce HQ or R&D with ice when virus counters keep coming back after a purge. It can also score a winning agenda while another is still installed.': [
+    'A Escaramussa en mode Difícil, si els comptadors de virus es tornen a acumular després de cada purga, la Corp pot reforçar la SC o R+D amb gel. També pot puntuar el pla que li dona la victòria mentre en té un altre d’instal·lat.',
+    'Im Gefecht auf „Schwer“ kann der Konzern HQ oder F&E mit ICE verstärken, wenn sich nach dem Löschen immer wieder Viruszähler ansammeln. Er kann auch mit einer Agenda den Sieg holen, während eine andere noch installiert ist.',
+    'En Escaramuza en Difícil, si los contadores de virus vuelven a acumularse tras cada purga, la Corp puede reforzar la SC o I+D con hielo. También puede puntuar el plan que le da la victoria mientras tiene otro instalado.',
+    'En Escarmouche au niveau Difficile, la Corpo peut renforcer le QG ou R&D avec de la glace si les pions Virus reviennent après chaque purge. Elle peut aussi finaliser un projet qui lui donne la victoire alors qu’un autre est encore installé.',
+    'In Schermaglia a livello Difficile, se i segnalini virus tornano ad accumularsi dopo ogni epurazione, la Corp può rinforzare il QG o R&S con del nuovo ICE. Può anche riscuotere un obiettivo che le dà la vittoria mentre ne ha ancora un altro installato.',
+    '対AI戦の上級では、ウィルスカウンターを破棄してもすぐにまた増えるとき、コーポはアイスを追加してHQやR&Dの守りを固めるようになりました。計画書をインストールしたまま、別の計画書を得点して勝つこともあります。',
+    'AI 대전의 어려움 난이도에서 기업은 바이러스 카운터를 퇴치해도 계속 다시 쌓이면 HQ나 R&D에 아이스를 추가해 방어를 강화할 수 있습니다. 이미 설치된 아젠다를 그대로 두고 다른 아젠다로 득점해 승리할 수도 있습니다.',
+    'W potyczce na trudnym poziomie Korpo może wzmocnić KG lub DBR lodem, jeśli po każdym czyszczeniu znów przybywa znaczników wirusów. Może też zdobyć zwycięskie punkty za projekt, gdy inny jest jeszcze zainstalowany.',
+    'No Confronto em nível Difícil, a Corp pode reforçar o QG ou P&D com gelo quando os marcadores de vírus voltam a se acumular após cada expurgo. Ela também pode pontuar a agenda que lhe dá a vitória enquanto outra ainda está instalada.',
+    'В «Схватке» на сложном уровне Корп может укрепить HQ или R&D льдом, если после каждого сброса снова накапливаются жетоны вирусов. Он также может засчитать победный проект, пока другой проект ещё установлен.',
+    '在人机对战的困难难度下，如果病毒指示物每次清除后又不断累积，公司会考虑加装防火墙来保护总部或研发中心。即使场上还有已安装的议案，公司也能为另一张议案计分取胜。',
+    '在人機對戰的困難難度下，如果病毒指示物每次掃除後又不斷累積，公司會考慮加裝防火牆來保護總部或研發中心。即使場上還有已安裝的議案，公司也能為另一張議案計分取勝。',
+  ],
   'Smarter retries in Skirmish': [
     'Reintents més encertats a Escaramussa', 'Besser geplante Anläufe im Gefecht',
     'Reintentos mejor planificados en Escaramuza', 'Des tentatives mieux préparées en Escarmouche',

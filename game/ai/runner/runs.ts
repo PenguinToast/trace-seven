@@ -2,13 +2,13 @@ import { afterRunIncome } from '../runEconomy.ts'
 import { repeatsStop } from './retries.ts'
 import { breakPool, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
-import { cardHints, icePreview } from '../../registry.ts'
+import { cardHints } from '../../registry.ts'
 import { goal } from '../../story/setup.ts'
-import type { Face, Server, View } from '../../types.ts'
+import type { Server, View } from '../../types.ts'
 import { afterimageAccess, capacitorCredits, capacitorLimit, expressCredits, salvageDiscount, slipstreamCredits } from '../../heist/systems.ts'
 import type { Context } from '../context.ts'
 import { dangerousAssets, systemReady, systemRun, upgradeValue } from './systems.ts'
-import { breakDrain, breakReserve, classes, iceEffects, iceFee, openIce, planBreak } from '../encounters.ts'
+import { breakDrain, breakReserve, classes, encounterDrain, iceEffects, iceFee, openIce, planBreak, poolDrain, whitespaceLoss } from '../encounters.ts'
 import { decoderPassTag, fundedDecoder, opensRoute, risksHandLimit, risksPrograms, uncoveredIceShare } from './ice.ts'
 import { closingPressure, hqDensity } from './closing.ts'
 import { remoteDenial, risksDrafter } from './denial.ts'
@@ -36,21 +36,6 @@ function extraAccesses(x: Context, via: string) {
   if (via === 'conduit') return counters(x.v.rig.find((f) => f.id === 'conduit'), 'virus')
   if (via === 'tailgate') return 2
   return via === 'jailbreak' ? 1 : 0
-}
-
-// Pay from run funding first. Losses can only empty the regular pool
-// remaining at this step, never consume hosted or bad publicity credits.
-function poolDrain(loss: number, cash: number, funding: number, paid: number) {
-  return Math.min(loss, Math.max(0, cash - Math.max(0, paid - funding)))
-}
-
-// Loss on encounter precedes breaking. A spent advancement no longer
-// threatens the next run.
-function encounterDrain(ice: Face) {
-  if (iceBlank(ice)) return 0
-  const optional = cardHints[ice.id!]?.optional
-  if (optional?.kind === 'drain' && counters(ice)) return optional.amount
-  return icePreview[ice.id!]?.encounterLoss ?? 0
 }
 
 // A spare click after all three runs can install Jeitinho just in time
@@ -440,8 +425,13 @@ function estimatePassage(x: Context, s: Server, via: string, target: Target) {
       passage = 0
       risk += 4
     } else if (ice.id === 'envelopment' && !counters(ice, 'power')) passage = 0
-    else if (ice.id === 'whitespace' && r.credits - cost >= 10) passage = Math.min(passage, 3)
-    else if (ice.id === 'tithe' && passage > budget - cost) {
+    else if (ice.id === 'whitespace') {
+      const loss = whitespaceLoss(budget - Math.max(funding, cost))
+      if (loss < passage) {
+        passage = 0
+        drain = loss
+      }
+    } else if (ice.id === 'tithe' && passage > budget - cost) {
       damage++
       passage = 0
       risk += 1

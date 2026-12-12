@@ -58,6 +58,47 @@ test('Deny the smaller payout when it would fund a winning steal through otherwi
   assert.notEqual(action().kind, 'purge')
 })
 
+test('Close a winning route with ice when the same cash-out would regrow after every purge', () => {
+  const { g, action, list } = table()
+  list.marjanah = 1
+  rez(g, 'maskirovka', 'hq')
+  put(g, 'marjanah')
+  put(g, 'fermenter').counters.virus = 1
+  g.runner.credits = 0
+  g.runner.extraPoints = g.goal - 2
+  add(g, 'offworld_office')
+  const ice = add(g, 'afshar')
+  g.check()
+  // One credit to install, three to rez. If it stays offline the
+  // Runner can still cash out, pay six to pass and steal from HQ.
+  g.corp.credits = ice.card.cost!
+  assert.equal(action().kind, 'purge')
+  g.corp.credits++
+  const guard = action()
+  assert.equal(guard.card, ice.uid)
+  assert.equal(guard.server, 'hq')
+})
+
+test('Medium can restore a scoring remote with a purge, but changes plans if the counters come right back', () => {
+  const { g } = table()
+  g.active = 'corp'
+  g.corp.clicks = 3
+  g.corp.credits = 20
+  rez(g, 'palisade', 'new')
+  const breaker = put(g, 'audrey_v2')
+  breaker.counters.virus = 6
+  for (let i = 0; i < 4; i++) add(g, 'sure_gamble')
+  for (let i = 0; i < 3; i++) add(g, 'offworld_office')
+  const memory = {}
+  const act = () => decide(decisionView(g, { side: 'corp', phase: 'action', options: g['basics']('corp') }),
+    'medium', memory).action.kind
+  assert.equal(act(), 'purge')
+  g.turn++
+  assert.notEqual(act(), 'purge')
+  breaker.counters.virus = 0
+  assert.equal(act(), 'play')
+})
+
 test('A growing Botulus still breaks a single subroutine next turn. Audrey loses the break', () => {
   for (const id of ['botulus', 'audrey_v2']) {
     const { g, action, list } = table()

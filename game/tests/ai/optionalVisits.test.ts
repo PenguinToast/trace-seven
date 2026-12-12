@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
-import { fixture, put } from '../rulings/rigCases.ts'
+import { fixture, put, rez } from '../rulings/rigCases.ts'
 
 test('Pass when a paid ability keeps returning to the same window, even across a saved decision', () => {
   const g = fixture()
@@ -30,6 +30,30 @@ test('Pass when a paid ability keeps returning to the same window, even across a
     assert.equal(visit(i), 'use' + i)
   }
   assert.ok(memory.optionalVisits!.length <= 16)
+})
+
+test('A combined Corp menu can escape a paid ability cycle even without a pass button', () => {
+  const g = fixture()
+  const asset = rez(g, 'cybersand_harvester', 'new')
+  asset.counters.credit = 4
+  g.active = 'corp'
+  g.corp.credits = 1
+  const v = g.project('corp')
+  v.phase = 'action'
+  v.window = 'response'
+  const memory: Memory = {}
+  for (const clicks of [1, 0]) {
+    v.corp.clicks = clicks
+    const leave = clicks ? 'credit' : 'end-turn'
+    v.actions = [
+      { kind: 'ability', card: asset.uid, key: 'use', label: 'Collect' },
+      { kind: leave, key: leave, label: leave },
+    ]
+    // Simulate a nested effect restoring the asset and its balance.
+    assert.equal(choose(v, 'medium', memory), 'use')
+    assert.equal(choose(v, 'medium', memory), 'use')
+    assert.equal(choose(v, 'medium', memory), leave)
+  }
 })
 
 test('Either seat can leave an optional cycle without changing ambiguous or scripted answers', () => {

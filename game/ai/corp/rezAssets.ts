@@ -12,7 +12,7 @@ import { exposesTop, winningDraw } from './research.ts'
 import { spendsLastTurns } from './drawCount.ts'
 import { preserveArchives } from './regenesis.ts'
 import { stealRisk, stoppedByUpgrade } from './rezUpgrades.ts'
-import { canConcealAgenda, plausibleDecoy, scoringPosition, type ScoringPosition } from './scoring.ts'
+import { canConcealAgenda, findScoringLine, plausibleDecoy, scoringPosition, type ScoringPosition } from './scoring.ts'
 import { agendasInArchives, damage, economy, tags } from './tactics.ts'
 
 const decoy = (x: Context, f: Face) =>
@@ -228,6 +228,21 @@ export function prepareAsset(x: Context, best: Pick): Pick {
   const target = x.face(a.card)
   const score = a.kind === 'score'
   if (score && c.points + (spec(target).points ?? 0) >= c.goal) return best
+  // An Archives recycler may occupy the only defended scoring remote.
+  // Use it before replacing it if the shuffle covers its compulsory draws.
+  if (x.opponent?.list && a.kind === 'play' && a.server && target && isAgenda(target) && c.discard.length) {
+    const site = x.server(a.server)
+    const asset = site?.root.find(f => cardHints[f.id!]?.recycleArchives)
+    if (site && asset && !findScoringLine(x, site, target, true) &&
+        target.id !== 'regenesis' && !neededInArchives(x)) {
+      const { count, drawOnRez } = cardHints[asset.id!]!.recycleArchives!
+      const action = v.actions.find(t => t.card === asset.uid && (asset.rezzed
+        ? t.kind === 'ability'
+        : t.kind === 'rez' && !rezPrice(t, asset) && c.deck >= drawOnRez &&
+          Math.min(count, c.discard.length) >= drawOnRez))
+      if (action) return { ...best, action, reason: 'Recycle cards from Archives to free the remote for an agenda.' }
+    }
+  }
   const ice = a.kind === 'rez' && spec(target).type === 'ice'
   const collect = ice || (a.kind === 'rez' && v.active === 'corp' && c.clicks > 0)
   const layer = a.kind === 'play' && a.server && spec(target).type === 'ice' && !!a.serverInstall?.cost

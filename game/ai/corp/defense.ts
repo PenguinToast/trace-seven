@@ -1,11 +1,13 @@
-import { breakPool, spend } from '../breakDiscounts.ts'
+import { breakPool, type Quote, spend } from '../breakDiscounts.ts'
 import { cards } from '../../catalog.ts'
 import { cardHints } from '../../registry.ts'
 import type { Action, Face, Server } from '../../types.ts'
 import type { Context } from '../context.ts'
 import { gripChance } from '../opponent.ts'
 import { programPrice } from '../runner/programs.ts'
-import { classes, encounterInstallCost, heapSwapCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, planBreak, removeIce } from '../encounters.ts'
+import { breakDrain, breakReserve, classes, encounterDrain, encounterInstallCost, heapSwapCost, hostedBypassCost, iceClicks, iceEffects, iceFee, iceStrength, planBreak, poolDrain, removeIce, whitespaceLoss } from '../encounters.ts'
+import { contestBank } from '../runEconomy.ts'
+import { runFunding } from '../runner/targets.ts'
 import { counters, iceBlank, isAgenda, remote, spec, threat } from '../shared.ts'
 
 // The current legal quote includes modifiers such as Tread Lightly.
@@ -19,24 +21,57 @@ function tagOnPass(x: Context, ice: Face) {
   return x.opponent?.list && x.m.corpStyle?.punish && !iceBlank(ice) && cardHints[ice.id!]?.runTag === 'passWithoutDecoder'
 }
 
-// A basic clear costs two credits and a click. A non-decoder break
-// still concedes the tag. Preserve paid tools when taking the tag is cheaper.
-function passage(x: Context, ice: Face, s: Server, pool = breakPool(x), rezBudget = Infinity, via = '') {
+type Passage = Quote & { loss?: number; early?: number }
+
+function passage(x: Context, ice: Face, s: Server, pool = breakPool(x), rezBudget = Infinity, via = ''): Passage {
   if (!tagOnPass(x, ice)) {
     const broken = planBreak(x, ice, s, via, pool, { rezBudget })
     const bypass = x.opponent?.list ? hostedBypassCost(ice, s) : Infinity
-    return bypass < broken.cost ? { cost: bypass, used: {}, grip: 0 } : broken
+    if (bypass < broken.cost) return { cost: bypass, used: {}, grip: 0 }
+    const before = encounterDrain(ice)
+    if (!Number.isFinite(broken.cost)) {
+      // A layer with only pool losses can be passed without a breaker.
+      const rows = iceEffects(ice, s)
+      if (rows.length && rows.every(fx => fx?.creditLoss && Object.keys(fx).every(k => k === 'creditLoss' || k === 'credit')))
+        return { cost: 0, used: {}, grip: 0, loss: before + rows.reduce((n, fx) => n + fx!.creditLoss!, 0) }
+      return broken
+    }
+    const loss = before + breakDrain(ice, s)
+    return loss ? { ...broken, loss, early: before + breakReserve(x, ice, s, via, broken) } : broken
   }
+  // A basic clear costs two credits and a click. A non-decoder break
+  // still concedes the tag. Preserve paid tools when taking the tag is cheaper.
   const breakers = x.breakers.filter(f => spec(f).subtypes.includes('decoder'))
   const tools = pool.tools.filter(t => t.rule.kind === 'weaken')
   const clean = planBreak({ ...x, breakers }, ice, s, via, { ...pool, tools }, { rezBudget })
   return clean.cost <= 3 ? clean : { cost: 3, used: {}, grip: 0 }
 }
 
+// Only losses before the last required payment can prevent passage.
+// Run credits pay first. If they cover every activation, no cash is
+// required. A larger pool can still lose credits after the last break.
+function lossBudget(x: Context, s: Server, via: string, toll: number, losses: number, beforeLastPayment: number) {
+  const funding = runFunding(x.v, s, via)
+  const reserve = toll > funding ? beforeLastPayment : 0
+  return { reserve, tax: Math.max(reserve, poolDrain(losses, x.v.runner.credits, funding, toll)) }
+}
+
+// On the Corp turn, the Runner can cash out visible income before
+// spending their last click on the run. Mid-run only the live pool counts.
+function approachBank(x: Context) {
+  const { v } = x
+  return v.active === 'corp' && !v.run ? contestBank(v, 3) : v.runner.credits
+}
+
 // Judge the *passage*, not the printed rez cost. In particular, a tax
 // that can be taken as damage is not a wall against a full grip.
-export function iceThreat(x: Context, f: Face, s: Server, cost = passage(x, f, s).cost) {
+export function iceThreat(x: Context, f: Face, s: Server, cost?: number) {
   const r = x.v.runner
+  if (cost === undefined) {
+    const quote = passage(x, f, s)
+    cost = quote.cost
+    if (quote.loss) cost += lossBudget(x, s, '', cost, quote.loss, quote.early ?? 0).tax
+  }
   const threat = Math.min(9, cost)
   if (tagOnPass(x, f)) return threat
   if (iceBlank(f) && (f.id === 'n_pot' || spec(f).subtypes.includes('bioroid')) &&
@@ -53,7 +88,7 @@ export function iceThreat(x: Context, f: Face, s: Server, cost = passage(x, f, s
     case 'funhouse':
       return Math.min(threat + 1.3, 2.3)
     case 'whitespace':
-      return r.credits >= 7 ? Math.min(threat, 2.6) : threat
+      return Math.min(threat, whitespaceLoss(approachBank(x)))
     case 'n_pot': {
       // Even without a decoder the Runner can pay 3 per live subroutine.
       const level = Math.max(x.v.corp.points, r.points)
@@ -63,8 +98,6 @@ export function iceThreat(x: Context, f: Face, s: Server, cost = passage(x, f, s
       return threat + (!f.rezzed ? 0.6 : 0)
     case 'sandstone':
       return Math.max(1, threat - 0.75)
-    case 'afshar':
-      return s.id === 'hq' && !iceBlank(f) ? Math.max(3, threat) : threat
     case 'envelopment':
       return f.rezzed && !counters(f, 'power') ? 0 : threat
     default: {
@@ -99,6 +132,7 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
   const startingGrip = pool.grip
   let damageTax = 0, hits = 0, doomTag = false
   let removal = 0
+  let losses = 0, beforeLastPayment = 0, guaranteedLoss = 0
   let tax = 0,
     toll = 0,
     paid = 0,
@@ -123,11 +157,21 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
         continue
       }
     }
-    const { cost, used, grip } = passage(x, ice, s, pool, budget - paid - fee, via)
-    const value = iceThreat(x, ice, s, cost)
+    const { cost, used, grip, loss = 0, early = 0 } = passage(x, ice, s, pool, budget - paid - fee, via)
+    if (ice.id === 'whitespace') {
+      const cash = approachBank(x) - losses - Math.max(0, toll - runFunding(x.v, s, via))
+      const drain = whitespaceLoss(cash)
+      if (drain < cost) {
+        paid += fee
+        losses += drain
+        guaranteedLoss = losses
+        continue
+      }
+    }
+    const value = loss || ice.id === 'whitespace' ? Math.min(cost, 9) : iceThreat(x, ice, s, cost)
     spend(pool, used, grip)
     // Even a free passage can consume a tool needed farther in.
-    if (!value && !Object.keys(used).length) continue
+    if (!value && !loss && !Object.keys(used).length) continue
     paid += fee
     // Keep damage as a deterrent when placing ice. For an agenda
     // contest, also price a route that lets every plain damage sub fire.
@@ -161,9 +205,18 @@ export function serverDefense(x: Context, s: Server, budget: number, bypass?: Fa
     }
     // Damage, tags and the option to click through a bioroid can all
     // deter a run without taking credits out of the Runner's next turn.
-    if (Number.isFinite(cost) && !spec(ice).subtypes.includes('bioroid') &&
-        iceEffects(ice, s).some(fx => fx?.end === 'run')) toll += Math.min(cost, value)
+    if (cost > 0 && Number.isFinite(cost) && !iceClicks(ice) &&
+        (ice.id === 'whitespace' || iceEffects(ice, s).some(fx => fx?.end === 'run' || (loss && fx?.end === 'unless')))) {
+      toll += Math.min(cost, value)
+      beforeLastPayment = losses + early
+    }
+    losses += loss
     if (value >= 7 && !Number.isFinite(cost)) stop = true
+  }
+  if (losses) {
+    const loss = lossBudget(x, s, via, toll, losses, beforeLastPayment)
+    tax += Math.max(loss.tax, guaranteedLoss)
+    toll += loss.reserve
   }
   const gate = s.root.find(f => !f.suppressed && cardHints[f.id!]?.approachToll)
   const fee = gate && !gate.rezzed ? spec(gate).cost ?? 0 : 0
