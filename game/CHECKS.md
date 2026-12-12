@@ -39,6 +39,14 @@ The full matrix used the table with isolated match views and applied each submit
 
 All 61 targeted engine, server and UI tests passed, including a check that a view of both hands still hides the next ice’s name when it’s unrezzed. Verified the build, language packs, release history and served JavaScript and CSS on port 4310.
 
+### Distinguishing passed ice from the next encounter
+
+Repeated all 68 layouts with both a short and a long pair of ice names. Checked the passed ice heading, the generic heading for hidden ice and the next ice heading when a manual stop removes the shortcut. Both seats kept their normal controls and help. Tested all 13 languages in Chromium and WebKit at 320×568 and 568×320 with both title pairs, Archives and Server 12. Waited for the language change before comparing captions, since the two Chinese scripts can share a caption. Checked that card references use their localized titles and that numbered and central servers use their localized names.
+
+Repeated the six live R&D walkthroughs above and played twelve two-ice runs in the same layouts. Confirmed the Runner reached the rezzed ice or regained priority after a fresh rez. The latter check submitted the Corp rez through the test client. Physical devices, screen readers and independent translation review remain untested.
+
+The revised privacy test covers a displaced card and derezzing either ice. All 85 targeted tests passed, including the language and replay suites. Verified the rebuilt bundles and all 12 served language packs on port 4310.
+
 ## Strength, finale objectives and Undo · December 11, 2026
 
 Restored the two reported Heist positions. Scatter Field had 7 strength on R&D and 3 on HQ. Only the R&D copy received its own +4 bonus. Both received the +3 finale modifier. In the other game, the Runner could undo starting the run until the Corp responded. The Runner's help explains the boundary without identifying the response or the Corp's timing settings.

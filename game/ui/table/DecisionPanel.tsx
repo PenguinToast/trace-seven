@@ -225,10 +225,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
   const runnerTool = onMove && priority && !guide && !review && v.side === 'runner'
     ? (reviewAtIce ? chosen.uid : nextTool?.card) : undefined
   useRunTether(runnerTool, encountered?.uid, !!chosen, controls.board.timeline)
-  const destination = list.some(a => a.kind === 'jack-out') ? movementDestination(v) : undefined
-  const movementHeading = moving ? translate(destination?.heading ?? phase) : undefined
   const approach = onMove && !review && !scripted && !instruction && controls.board.actions.find(a =>
     a.passOnApproach && (!chosen || a.card === chosen.uid))
+  const destination = list.some(a => a.kind === 'jack-out') ? movementDestination(v, !!approach) : undefined
+  const movementHeading = moving ? translate(destination?.heading ?? phase) : undefined
   const rez = approach && approach.kind === 'rez' ? approach : undefined
   const rezIce = rez && v.servers.find(s => s.id === v.run?.server)?.ice.find(f => f.uid === rez.card)
   const passDestination = rezIce ? msg('Next · Runner encounters {0}', titleMessage(rezIce)) : destination?.pass
