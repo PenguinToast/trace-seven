@@ -7,7 +7,7 @@ import { digest, hashNewPassword, secret, verifyPassword, verifyRecoveryCode } f
 import { AccountError as Invalid, readBody, tokenOK, username } from './accounts/input.ts'
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
 import { googleProviders } from './accounts/google.ts'
-import { replayPreference, serializeProfile } from './accounts/profile.ts'
+import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
 import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
@@ -429,14 +429,17 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
       return ordered(async () => {
         let changed: string | undefined
         const result = await signedMutation(async signed => {
-          if (p.version !== signed.version) {
+          // Only the first device to claim this tip under the owner lock shows it.
+          const claim = p.claimTip !== undefined
+          if (!claim && p.version !== signed.version) {
             res.statusCode = 409
             return { error: 'Your save changed on another device.', ...present(signed, identity) }
           }
-          const data = traceSync('auth.profile', () => serializeProfile(p.data, signed.profile))
-          const autoShareReplay = replayPreference(p.data, signed.auto_share_replay)
+          const data = traceSync('auth.profile', () => claim
+            ? claimProfileTip(p.claimTip, signed.profile) : serializeProfile(p.data, signed.profile))
+          const autoShareReplay = claim ? signed.auto_share_replay : replayPreference(p.data, signed.auto_share_replay)
           if (data === signed.profile && autoShareReplay === signed.auto_share_replay)
-            return { version: signed.version, autoShareReplay }
+            return claim ? { claimed: false } : { version: signed.version, autoShareReplay }
           if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
             throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')
           const version = signed.version + 1
@@ -445,7 +448,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
             [signed.owner, data, version, autoShareReplay]))
           await notify('profile', signed.owner)
           changed = signed.owner
-          return { version, autoShareReplay }
+          return claim ? { claimed: true } : { version, autoShareReplay }
         })
         if (changed) await refresh(changed, true)
         return result

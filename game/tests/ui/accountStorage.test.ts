@@ -62,15 +62,18 @@ test('passwordless signup claims guest saves without a recovery key, while an ex
   } })
   t.after(() => Reflect.deleteProperty(globalThis, 'window'))
   local.set('custom', '{"runner":{"name":"Private list"}}')
+  local.set('seenTips', '["unknown","program-install"]')
   local.set('nickname', '"OldGuest"')
   local.set('draft', 'private draft')
   const submitted = guestSignup()
-  const account = { user: 'Player', accountId: 'new', version: 1, data: {}, hasPassword: false }
+  assert.deepEqual(submitted.data.seenTips, ['program-install'])
+  const account = { user: 'Player', accountId: 'new', version: 1,
+    data: { seenTips: submitted.data.seenTips }, hasPassword: false }
   assert.equal(moveGuestSaves(account), undefined)
   assert.equal(local.get('draft'), 'private draft')
   assert.deepEqual(moveGuestSaves(account, submitted), { retainedGuestData: false })
   assert.notEqual(local.get('seatToken'), submitted.token)
-  for (const key of ['custom', 'nickname', 'draft']) assert.equal(local.get(key), null)
+  for (const key of ['custom', 'nickname', 'draft', 'seenTips']) assert.equal(local.get(key), null)
   assert.equal(tab.get('account.new.draft'), 'private draft')
   assert(sameAccount(account, { ...account, version: 2 }))
   assert(!sameAccount(account, { ...account, accountId: 'another' }))

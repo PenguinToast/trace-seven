@@ -4,16 +4,19 @@ import { Readout } from './Readout.tsx'
 import { maxMemoryBanks } from './memoryMotion.ts'
 import type { Player, Side } from '../../types.ts'
 import { Icon } from '../shared.tsx'
+import { gameTips } from '../../gameTips.ts'
+import type { BoardControls } from './useTableControls.ts'
 import './seatStats.css'
 
 const help = {
   tags: 'While the Runner has a tag, the Corp can spend a click and 2 credits to trash an installed resource. The Runner can spend a click and 2 credits to remove one tag.',
   badPub: 'For each point of bad publicity the Corp has, the Runner gets 1 extra credit to spend during each run. Unspent run credits expire when the run ends.',
-  memory: 'The chip on a program shows its memory cost. When installing a program, you can trash others to make room.',
+  memory: gameTips['program-install'].message,
 }
 
-function Badge({ stat, children, label, warning, open }: {
+function Badge({ stat, children, label, warning, open, armed }: {
   open?: () => void
+  armed?: boolean
   stat: keyof typeof help
   children: ReactNode
   label: string
@@ -22,17 +25,21 @@ function Badge({ stat, children, label, warning, open }: {
   return (
     <div className="statBadge">
       <Readout open={open} className="seatStat bare" icon={stat} localizedLabel label={label} help={help[stat]}
-        data-stat={stat} data-warning={warning || undefined}>
+        data-stat={stat} data-warning={warning || undefined} data-armed={armed || undefined}>
         {children}
       </Readout>
     </div>
   )
 }
 
-function Memory({ used, limit }: { used: number; limit: number }) {
+function Memory({ used, limit, controls }: { used: number; limit: number; controls?: BoardControls }) {
   const { t } = useLanguage()
   const banks = limit > 0 && limit <= maxMemoryBanks && used >= 0
-  return <Badge stat="memory" label={t('{0} of {1} memory units used', { 0: used, 1: limit })}>
+  const armed = controls?.v.reviewPrograms
+  const label = t('{0} of {1} memory units used', { 0: used, 1: limit })
+  return <Badge stat="memory" armed={armed}
+    open={controls && (() => controls.open('memory'))}
+    label={armed ? label + ' · ' + t('Review next program install') : label}>
     <span className="memoryChip" aria-hidden="true">
       <Icon name="memory" />
       {banks && <span className="memoryBanks">
@@ -47,7 +54,9 @@ function Memory({ used, limit }: { used: number; limit: number }) {
   </Badge>
 }
 
-export function SeatStats({ player, side, editTags }: { player: Player; side: Side; editTags?: () => void }) {
+export function SeatStats({ player, side, editTags, memoryControls }: {
+  player: Player; side: Side; editTags?: () => void; memoryControls?: BoardControls
+}) {
   const { t } = useLanguage()
   const { memory = 0, maxMemory = 0, tags = 0, badPub = 0 } = player
   return <div className="seatStats">
@@ -57,7 +66,7 @@ export function SeatStats({ player, side, editTags }: { player: Player; side: Si
       </Badge>
     ) : (
       <>
-        <Memory used={memory} limit={maxMemory} />
+        <Memory used={memory} limit={maxMemory} controls={memoryControls} />
         <Badge open={editTags} stat="tags" label={t(tags === 1 ? '{n} tag' : '{n} tags', { n: tags })} warning={tags > 0}>
           <Icon name="tags" />{tags}
         </Badge>

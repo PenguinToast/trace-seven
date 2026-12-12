@@ -8,6 +8,7 @@ import type { MovePlan, View } from '../types.ts'
 // Retain only the private detail that the public move omits.
 export function extraCaption(playback: PlaybackMove, view: View, key: string, { passOnApproach, trashInstalled }: MovePlan) {
   if (playback.kind === 'preference') {
+    if (key === 'review-programs') return msg('Review next program install')
     if (key === 'windows') return msg('Change priority stops')
     if (key === 'funding') return msg('Change credit sources')
     if (key === 'hold') return msg('Change next priority stop')

@@ -11,7 +11,7 @@ export function parseMove(side: Side, p: Fields) {
   const plan: BoardPlan = {}
   if (trashInstalled !== undefined) {
     check(
-      side === 'corp' && p.key !== 'undo' && p.key !== 'free-play' &&
+      (side === 'corp' || /^\d+\.\d+$/.test(p.key)) && p.key !== 'undo' && p.key !== 'free-play' &&
         Array.isArray(trashInstalled) && trashInstalled.every(uid => typeof uid === 'string'),
       'Invalid selection of installed cards',
     )
@@ -23,6 +23,11 @@ export function parseMove(side: Side, p: Fields) {
   const selective = prefix === movePrefix.break
   const discard = prefix === movePrefix.discard
   const canTarget = /^\d+\.\d+$/.test(key) || /^next\/\d+\.[\w-]{43}$/.test(key)
+  if (prefix === movePrefix.reviewPrograms || p.reviewPrograms !== undefined) {
+    check(prefix === movePrefix.reviewPrograms && side === 'runner' && canTarget && p.reviewPrograms === true &&
+      trashInstalled === undefined, 'Invalid install plan')
+    plan.reviewPrograms = true
+  }
   if (prefix === movePrefix.fund || p.fundingPlan !== undefined) {
     const split = p.fundingPlan
     check(prefix === movePrefix.fund && /^\d+\.\d+$/.test(key) && trashInstalled === undefined &&

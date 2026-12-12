@@ -1,0 +1,55 @@
+dialog.cardQuickMenu[open][data-side] {
+  --c: var(--mint);
+  inset: auto;
+  margin: 0;
+  padding: 5px;
+  width: 252px;
+  border: 1px solid #527185;
+  border-top: 2px solid var(--c);
+  border-radius: 7px;
+  background: #102331;
+  box-shadow: 0 8px 26px #020a12aa;
+  animation: none;
+}
+dialog.cardQuickMenu[open][data-side=corp] { --c: #ffb48c; }
+dialog.cardQuickMenu[open]::after { content: none; }
+dialog.cardQuickMenu::backdrop { background: transparent; backdrop-filter: none; }
+body:has(.cardQuickMenu[open]) .hoverPreview { visibility: hidden; }
+.cardQuickMenu button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  gap: 9px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #f0f7fc;
+  text-align: start;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: 17px/1.16 cond;
+}
+.cardQuickMenu button:is(:hover, :focus-visible) { background: #274458; }
+.cardQuickMenu .quickInspect {
+  border-bottom: 1px solid #375165;
+  margin-bottom: 3px;
+}
+.quickInspect strong { font: 18px/1.15 cond; }
+.quickInspect > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  color: var(--c);
+  font: 14px cond;
+}
+.quickInspect svg, .quickMove > svg { width: 17px; height: 17px; flex: none; color: var(--c); }
+.quickTerms { display: flex; flex: 1; align-items: baseline; flex-wrap: wrap; gap: 3px 8px; min-width: 0; }
+.quickCost { margin-left: auto; color: #ffdcaa; font-size: 15px; }
+.quickMove > svg { align-self: flex-start; margin-top: 2px; }
+.quickTerms small { flex: 0 0 100%; color: #bbcfdf; font: 14px/1.25 bar, sans-serif; letter-spacing: 0; text-transform: none; }
+.quickMove[data-caution] :is(small, strong) { color: #ffba97; }
+@media (any-pointer: coarse) { .cardQuickMenu button { min-height: 44px; } }

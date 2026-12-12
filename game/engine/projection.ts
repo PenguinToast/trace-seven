@@ -253,7 +253,7 @@ export function decisionView(
   g: Game, d: Decision, side: Side, face: (p: Piece, force: boolean) => Face,
   revealed: Piece | undefined, generation: number | string,
 ): Pick<View,
-  'actions' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
+  'actions' | 'programInstall' | 'pause' | 'funding' | 'prompt' | 'promptMessage' | 'focus' | 'pickHint' | 'pickHintMessage'
   | 'pickSteps' | 'priorAccess' | 'pickGroup' | 'pickProgress' | 'effectChoices'> {
   if (side !== d.side) return { actions: [] }
   const index = d.pause?.option && d.options.indexOf(d.pause.option)
@@ -262,6 +262,7 @@ export function decisionView(
     ...(d.pause && { pause: { reason: d.pause.reason, key } }),
     prompt: d.prompt,
     promptMessage: d.promptMessage,
+    ...(d.programInstall && { programInstall: structuredClone(d.programInstall) }),
     ...(d.funding && { funding: d.funding }),
     ...(d.effectChoices && { effectChoices: d.effectChoices }),
     ...(d.pickGroup ? { pickGroup: { ...d.pickGroup } } : {}),

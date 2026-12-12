@@ -188,10 +188,10 @@ export function Frame({
               page={position?.move !== undefined || route.page === 'shared' ? 'replay' : route.page === 'safehouse' ? 'heist' : route.page === 'table' && route.viewing ? 'spectator' : route.page} />
           : <SignInPrompt account={account} reason="report" />}
       </Modal>}
-      {(popup === 'settings' || popup === 'help') && (
-        <Modal label={t(popup === 'help' ? 'Field guide' : 'Settings')} close={() => open(undefined)}>
-          {popup === 'help' ? (
-            <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} />
+      {(popup === 'settings' || popup === 'help' || popup === 'tips') && (
+        <Modal label={t(popup === 'settings' ? 'Settings' : 'Field guide')} close={() => open(undefined)}>
+          {popup !== 'settings' ? (
+            <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal} openTips={popup === 'tips'} />
           ) : (
             <Settings animation={conn.animation} audio={audio} backs={backs}
               report={<ReportButton open={() => open('report')} />} />

@@ -5,7 +5,8 @@ import { appendLabel, cardName, joinMessages, msg, serverName, type Message } fr
 import type { Side } from '../types.ts'
 import { promptFields, type Decision, type Game, type Option, type Piece, type Site } from './api.ts'
 import type { Match } from './match.ts'
-import { action, def, priced, sub, title } from './pieces.ts'
+import type { ProgramInstall } from '../programInstall.ts'
+import { action, def, priced, printed, sub, title } from './pieces.ts'
 import { central } from './state.ts'
 import { creditSources, poolAfter } from './payments.ts'
 
@@ -15,6 +16,7 @@ type InstallPlan = { incoming: string; site: Site; replacing: Piece[] }
 export type InstallState = {
   lastRemote: number
   pending: Set<Site>
+  reviewPrograms?: true
   plan?: InstallPlan
 }
 
@@ -27,10 +29,14 @@ function baseInstallCost(g: Game, p: Piece, server?: string) {
   return iceTax + g.mod('installCost', p)
 }
 
-export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
+function installPrice(g: Game, p: Piece, discount: number, server?: string) {
   const perProgram = def(p).discountPerProgram
   if (perProgram) for (const q of g.rig) if (q.faceup) discount += perProgram(q)
-  return Math.max(0, baseInstallCost(g, p, server) - discount)
+  return baseInstallCost(g, p, server) - discount
+}
+
+export function installFee(g: Game, p: Piece, discount = 0, server?: string) {
+  return Math.max(0, installPrice(g, p, discount, server))
 }
 
 export function destinations(g: Game, p: Piece) {
@@ -52,7 +58,7 @@ export function affordableHosts(g: Match, p: Piece, discount = 0) {
   return installHosts(g, p).filter(h => affordableInstall(g, p, discount + def(h).hostDiscount!(g, h, p)))
 }
 
-export function affordableInstall(g: Match, p: Piece, discount: number, removed?: Piece[]) {
+export function affordableInstall(g: Game, p: Piece, discount: number, removed?: Piece[]) {
   const money = g.money(p.owner, 'install', p)
   if (money < installFee(g, p, discount)) return false
   if (p.card.type !== 'program' || discount === Infinity) return true
@@ -64,7 +70,7 @@ export function affordableInstall(g: Match, p: Piece, discount: number, removed?
   // install discounts (Principia). Find the most funding we can retain
   // within the remaining memory, without changing the live rig.
   let needed = baseInstallCost(g, p) - money - discount
-  const sources = g.sources('runner', 'install', p)
+  const sources = g.flags.noSpend ? [] : creditSources(g, 'runner', 'install', p)
   const best = new Array<number>(available + 1).fill(0)
   for (const q of g.rig) {
     if (!q.faceup || q.card.type !== 'program') continue
@@ -76,6 +82,36 @@ export function affordableInstall(g: Match, p: Piece, discount: number, removed?
     for (let n = available; n >= size; n--) best[n] = Math.max(best[n], best[n - size] + value)
   }
   return best[available] >= needed
+}
+
+// Preview the offer before a host is chosen. The actual trash decision
+// uses the chosen host and the effective discount, and rechecks every target.
+function programReview(g: Game, a: Option, p: Piece, discount: number) {
+  if (p.card.type !== 'program') return
+  if (g.memory() + (p.card.memory ?? 0) > g.maxMemory()) {
+    a.programInstall = 'required'
+    return
+  }
+  const eligible = (r: Piece) => printed(r)?.type === 'program' && r !== p.host
+  if (!g.rig.some(eligible)) return
+  // With room to spare, keeping every other program is affordable unless
+  // this one provides credits or a discount for the incoming card.
+  const bestDiscount = discount + Math.max(0, ...installHosts(g, p).map(h => def(h).hostDiscount!(g, h, p)))
+  if (g.rig.some(r => eligible(r) && affordableInstall(g, p, bestDiscount, [r]))) a.programInstall = 'optional'
+}
+
+export function programInstallQuote(g: Match, p: Piece, discount: number): ProgramInstall {
+  const sources = g.flags.noSpend ? [] : g.sources('runner', 'install', p)
+  const perProgram = discount === Infinity ? undefined : def(p).discountPerProgram
+  return {
+    memory: g.memory() + (p.card.memory ?? 0), maxMemory: g.maxMemory(),
+    cost: discount === Infinity ? 0 : installPrice(g, p, discount),
+    credits: g.money('runner', 'install', p),
+    programs: g.rig.filter(q => printed(q)?.type === 'program').map(q => ({
+      uid: q.uid, ...(q.host && { host: q.host.uid }), memory: q.card.memory ?? 0,
+      discount: perProgram?.(q) ?? 0, credits: sources.includes(q) ? q.counters.credit : 0,
+    })),
+  }
 }
 
 export function conflicts(g: Game, p: Piece, server?: string): Piece[] {
@@ -103,6 +139,7 @@ export function quoteInstall(g: Game, a: Option, p: Piece, discount: number, ser
     if (!split) a.installCost = fee
     return
   }
+  programReview(g, a, p, discount)
   const replacing = conflicts(g, p, server)
   if (replacing.length) a.replaces = replacing.map(title)
   if (discount === Infinity) {
@@ -261,6 +298,7 @@ export function canInstall(g: Match, p: Piece, discount = 0) {
 export function offerInstalls(g: Match, side: Side, p: Piece, add: (a: Option) => void) {
   if (side === 'runner') {
     const a = action('play', msg('Install {0}', cardName(p)), p, () => g.install(p))
+    programReview(g, a, p, 0)
     const hosts = affordableHosts(g, p)
     const fee = installFee(g, p)
     if (hosts.length && fee) {

@@ -23,6 +23,9 @@ import type { Review } from './Review.tsx'
 import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoint } from './presentation.ts'
 import { discardButton, focusTarget, followLesson, followPlay, handChoiceTarget, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
+import type { GameTipId } from '../../gameTips.ts'
+import { useGameTip } from './useGameTip.ts'
+import { optionalProgramReview } from './installIntent.ts'
 
 // Only the starting-position editor supplies write bindings. Preview and
 // recording use the usual seat projection and inspection/choice controls.
@@ -34,6 +37,8 @@ type PositionEditor = {
 }
 
 export type TableProps = {
+  claimTip?: (id: GameTipId) => Promise<boolean>
+  openTips?: () => void
   editor?: { position?: PositionEditor; panel?: ReactNode; finished?: ReactNode }
   boundary?: Boundary
   viewingControls?: (chatDock: HTMLDivElement | null) => ReactNode
@@ -51,7 +56,7 @@ export type TableProps = {
 
 // Keep one selection, command guard and lesson filter across the board,
 // action list and discard dialogs. All three act on the same snapshot.
-export function useTableControls({ editor, snap, waiting, command, review, result }: TableProps) {
+export function useTableControls({ editor, snap, waiting, command, review, result, claimTip }: TableProps) {
   const { view, brief: b } = snap
   const side = view.side
   // A reconnect can replace the legal choices at this revision. A partial
@@ -92,7 +97,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
     tab.set(rigKey, JSON.stringify(order))
     arrange({ key: rigKey, order })
   }
-  const [replace, setReplace] = useState<Action>()
+  const [replace, setReplace] = useState<{ action: Action; plan?: BoardPlan }>()
   const keyboardMove = useRef(false)
   const focusAfter = useRef<{ revision: number; basic?: HTMLButtonElement } | undefined>(undefined)
   // The first play from either seat claims the combined menu. Route
@@ -123,8 +128,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   const preview = useActionPreview(menu, drag)
   const picks = useMemo(() => instruction ? undefined : cardChoices(v, actions), [v, actions, instruction])
   const busy = pending === decisionId
-  // Effects with a fixed server have no destination button. Let the Corp
-  // request a review on their next card pick, only for this decision.
+  // An install picker can request review for just this decision.
   const [editDecision, setEditDecision] = useState<string>()
   const editInstall = editDecision === decisionId
   const setEditInstall = (edit: boolean) => setEditDecision(edit ? decisionId : undefined)
@@ -136,6 +140,11 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   const showPicks = (shown: boolean) => setPicker({ decision: decisionId, shown })
   const picking = picks && !chosen && !zone && !popup && !snap.rewind &&
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
+  const memoryControls = live && side === 'runner' && !editor?.position
+  const canReviewPrograms = (a: Action) => memoryControls && optionalProgramReview(v, a, editInstall)
+  const gameTip = useGameTip('program-install', !!(memoryControls && !editor && !result &&
+    !busy && !waiting && !popup && !zone && !snap.rewind && !replace &&
+    (chosen ? menu.primary : actions).some(canReviewPrograms)), decisionId, claimTip)
   const taught = instruction && allActions.find(a => a.key === instruction.key)
   // Keep the installed card's ordinary boost. Only the encounter picker
   // treats a boost paid from the grip as an offer to break subroutines.
@@ -182,13 +191,13 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   }
   const chooseInstall = (action: Action) => {
     if (!command || busy || waiting || snap.rewind || !action.serverInstall || !actions.includes(action)) return
-    setReplace(action)
+    setReplace({ action })
   }
   const pressed = (key: string, confirmed = false, plan: BoardPlan = {}, drop?: DOMRect) => {
     if (!command || busy || waiting || snap.rewind) return
     const a = allActions.find((a) => a.key === key)
     if (canPickGrip && a?.gripPump && !plan.gripBreak) return startGrip(a, [])
-    if (a && selection && isCardPick(a) && !plan.pickKeys) {
+    if (a && selection && isCardPick(a) && !plan.pickKeys && !plan.trashInstalled) {
       selection.toggle(a)
       inspect(undefined)
       cancel()
@@ -200,8 +209,10 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
       // Includes selecting a card when an effect supplies the destination.
       plan = { ...plan, trashInstalled: [] }
     }
+    if (a && memoryControls && editInstall && isCardPick(a) && optionalProgramReview(v, a))
+      plan = { ...plan, reviewPrograms: true }
     if (!confirmed && a?.replaces?.length) {
-      setReplace(a)
+      setReplace({ action: a, plan })
       return
     }
     setReplace(undefined)
@@ -219,6 +230,15 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
     inspect(undefined)
     if (popup !== 'timing') open('')
     command(key, plan).finally(() => setPending(id => id === decisionId ? undefined : id))
+  }
+  const reviewPrograms = (a: Action) => {
+    if (actions.includes(a) && canReviewPrograms(a)) pressed(a.key, false, { reviewPrograms: true })
+  }
+  const commitPicks = (keys: string[]) => {
+    if (!selection?.programs) return pressed(keys[0], false, { pickKeys: keys })
+    const key = keys[0] ?? picks?.alternatives.find(a => a.mode === 'decline')?.key
+    if (key && selection.canCommit)
+      pressed(key, true, { trashInstalled: selection.selected.map(item => item.face.uid) })
   }
   const breakSelected = (source: Action) => {
     const offer = breaks.sources.find(a => a === source)
@@ -473,6 +493,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
       discard, selection, handChoice, decisionId, disabled: !!(busy || waiting || snap.rewind), drag, breaks, breakSelected, startGrip, fullGrip,
       guide, taught, guidedPile, control, runKey, siteRow,
       payCards, paymentDraft, editPayment, pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
+      memoryControls, canReviewPrograms, reviewPrograms, commitPicks,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint,
@@ -483,7 +504,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
       grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,
       closeGrip: () => setGrip(undefined),
     },
-    popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back,
+    popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back, gameTip,
   }
 }
 

@@ -2,6 +2,7 @@ import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { normalize } from '../../searchText.ts'
+import { gameTips } from '../../gameTips.ts'
 import { definitionText, findTerms, type Term as Definition } from './lessonTerms.ts'
 import { IceExample } from './IceExample.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
@@ -64,7 +65,7 @@ const topics = {
   damage: topic('Damage, tags and other ways to win', 'flatline core damage empty deck tags remove tag bad publicity'),
   symbols: topic('What do the symbols on my cards mean?', 'tokens counters power virus strength credits advancement suppression hosted once per turn once per run first time checkmark arrows chevrons'),
   replace: topic('Replacing cards and playing from Archives', 'trash installed replacement discard heap ice root'),
-  controls: topic('Slow down, inspect or take back a move', 'settings animation speed motion timing priority pause respond shortcuts keyboard keys undo rewind chat multiplayer heist menu'),
+  controls: topic('Slow down, inspect or take back a move', 'settings animation speed motion timing priority pause respond shortcuts keyboard keys undo rewind chat multiplayer heist menu right click double right-click'),
 }
 
 function DefinitionRow({ term }: { term: Definition }) {
@@ -76,7 +77,7 @@ function DefinitionRow({ term }: { term: Definition }) {
   </div>
 }
 
-export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; chapter?: Chapter; goal?: number }) {
+export function Guide({ mission, chapter, goal = 7, openTips }: { mission?: MissionId; chapter?: Chapter; goal?: number; openTips?: boolean }) {
   const language = useLanguage()
   const { t, card } = language
   const [query, search] = useState('')
@@ -86,6 +87,12 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
   const words = normalize(query)
   const terms = findTerms(words, language)
   const parts = words.split(' ')
+  const tips = Object.entries(gameTips).filter(([, tip]) => {
+    if (!words) return true
+    const text = ['Tips', tip.title, tip.message, tip.instruction, tip.guide] as const
+    const index = normalize([...text, ...text.map(s => t(s)), tip.keywords].join(' '))
+    return parts.every(word => index.includes(word))
+  })
   const matches = new Set(Object.values(topics).filter(page => {
     if (!words) return true
     const titles = page === topics.reading ? examples.map(e => e.card)
@@ -100,7 +107,7 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
   useLayoutEffect(() => {
     pages.current!.scrollTop = words ? 0 : previousTop.current
   }, [words])
-  const count = terms.length + matches.size
+  const count = terms.length + tips.length + matches.size
   return (
     <>
       <header className="guideHeading">
@@ -128,6 +135,14 @@ export function Guide({ mission, chapter, goal = 7 }: { mission?: MissionId; cha
           {words && (count ? t(count === 1 ? '{n} result' : '{n} results', { n: count }) : t('No matches. Try a shorter term.'))}
         </div>
         {terms[0] && <DefinitionRow term={terms[0]} />}
+        {!!tips.length && <details open={!!words || openTips}>
+          <summary>{t('Tips')}</summary>
+          {tips.map(([id, tip]) => <div key={id}>
+            <h3>{t(tip.title)}</h3>
+            <p><LessonText>{tip.message}</LessonText></p>
+            <p><LessonText>{tip.guide}</LessonText></p>
+          </div>)}
+        </details>}
         <div hidden={!matches.has(topics.win)}>
           <h3>{t(topics.win.title)}</h3>
           <p><LessonText>Agenda cards are secret projects worth points. One player, the Corp, tries to complete and score them. The other, the Runner, tries to break in and steal them first. In a standard game, the first to 7 points wins.</LessonText></p>
@@ -282,7 +297,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
       <details hidden={!show.has(topics.controls)}>
         <summary>{t(topics.controls.title)}</summary>
         <p><LessonText>Open Settings → Animation speed and choose Relaxed for more time to follow each play. Reduce motion keeps the readouts still.</LessonText></p>
-        <p><LessonText>{'Inspect a card with its info button {info}, a right-click or a Shift-click. Open Match or Menu to turn off one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.'}</LessonText></p>
+        <p><LessonText>{'Right-click a playable card for its actions. Double right-click, Shift-click or use {info} to inspect it. Open Match or Menu to turn off one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.'}</LessonText></p>
         <p><LessonText>{'Between clicks in multiplayer, choose Respond to act before the next play. Pause next {pause} stops once at your next chance to act. Use the arrow beside it to open Timing and choose when to pause, even on the other player’s turn.'}</LessonText></p>
         <p><LessonText>Press ? or select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.</LessonText></p>
         <p><LessonText>Undo takes back one decision immediately. Its arrow opens Rewind. When you can’t undo directly, select Rewind in the same spot. Choose the first decision to undo. Set Timing before replaying to catch a skipped window.</LessonText></p>

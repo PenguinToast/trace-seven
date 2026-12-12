@@ -27,7 +27,7 @@ export const destinations = {
   archive: 'Match history',
   admin: 'Admin',
 }
-type Popup = 'learn' | 'help' | 'settings' | 'report'
+type Popup = 'learn' | 'help' | 'tips' | 'settings' | 'report'
 type Solo =
   | { puzzle: string }
   | { heist: { edition: typeof heistEdition; contact?: Heist['lender']; lender?: Heist['lender']; collection?: Collection; runner: Heist['runner']; sideboard?: string[]; signature: string; security: Security; gear?: string[]; job: Prep; attempt: number } |

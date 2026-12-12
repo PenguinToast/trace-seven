@@ -24,6 +24,8 @@ import { capitalize } from './presentation.ts'
 import { HostInspector } from './HostInspector.tsx'
 import { ServerInstall } from './ServerInstall.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
+import { MemoryDialog } from './ProgramInstall.tsx'
+import { TableTip } from './TableTip.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
 import { LessonText } from './LessonText.tsx'
 import type { TableControls, TableProps } from './useTableControls.ts'
@@ -31,8 +33,8 @@ import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 import { commandLabels } from './commandLabels.ts'
 
 type Props = {
-  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor'>
-  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
+  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor' | 'openTips'>
+  controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion' | 'gameTip'>
 }
 
 const windows = Object.keys(stops) as Stop[]
@@ -232,7 +234,8 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
   const { snap, chapter, review, waiting } = match
   const lesson = exercise(snap.brief)
   const { brief: b } = snap
-  const { popup, replace, setReplace, busy, covered } = controls
+  const { popup, setReplace, busy, covered } = controls
+  const replace = controls.replace?.action
   const { v, open, zone, inspect, actions, pressed, editInstall, setEditInstall } = controls.board
   const zoneTitle = !zone ? '' : zone.host ? t('Hosted on {0}', { 0: title(zone.host) })
     : typeof zone.title === 'string' ? t(zone.title) : translate(zone.title)
@@ -281,6 +284,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <CardChooser key={pickerKey} choices={picks} view={v} keyboard={keyboard}
           revealed={revealed} cardBacks={snap.cardBacks}
           signature={signature}
+          tip={controls.gameTip && <TableTip tip={controls.gameTip} open={match.openTips} compact />}
           feedback={<>
             <QueuedOrder board={controls.board} />
             {controls.motion.impact?.revision === b.revision && <DamageFeedback picker impact={controls.motion.impact} />}
@@ -288,7 +292,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           </>}
           editInstall={editInstall} setEditInstall={setEditInstall}
           draft={controls.board.selection}
-          commit={pickKeys => pressed(pickKeys[0], false, { pickKeys })}
+          commit={controls.board.commitPicks}
           choose={a => pressed(a.key)} close={() => showPicks(false)} disabled={busy || !!waiting} />
       )}
       {(popup === 'rd' || popup === 'stack') && (
@@ -298,7 +302,8 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         <Modal label={zoneTitle} close={() => inspect(undefined)} wide={!zone.host && zone.faces.length > (eligible?.size ? 6 : 5)}>
           <h2>{zoneTitle}</h2>
           <InstallPreference view={v} editInstall={editInstall} setEditInstall={setEditInstall}
-            actions={actions.filter((a) => a.fixedServer && zone.faces.some((f) => f.uid === a.card))} />
+            actions={actions.filter((a) => (a.fixedServer || (controls.board.memoryControls && a.programInstall)) &&
+              zone.faces.some((f) => f.uid === a.card))} />
           {zone.links ? (
             <ChoiceInspector group={controls.board.links.groups.get(zone.links)}
               read={detail => inspect({ ...zone, detail })} />
@@ -345,7 +350,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
           </p>
           <div className="row">
             <button onClick={() => setReplace(undefined)}>{t('Cancel')}</button>
-            <button className="primary" onClick={() => pressed(replace.key, true)}>
+            <button className="primary" onClick={() => pressed(replace.key, true, controls.replace?.plan)}>
               {t('Replace and install')}
             </button>
           </div>
@@ -382,6 +387,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
         </Modal>
       )}
       {popup === 'timing' && <TimingDialog match={match} controls={controls} />}
+      {popup === 'memory' && controls.board.memoryControls && <MemoryDialog board={controls.board} />}
       {popup === 'mission' && b.heist && <Modal close={() => open('')} label={t('Heist objective')}>
         <HeistObjective heist={b.heist} view={v} />
         <button className="primary" onClick={() => open('')}>{t('Return to table')}</button>

@@ -16,6 +16,7 @@ import { cardStats } from './cardStats.ts'
 import { ReactionPath } from '../table/Reaction.tsx'
 import { CurrentResources } from '../table/ChangeFeedback.tsx'
 import { InstallPreference } from '../table/InstallPreference.tsx'
+import { ProgramBill } from '../table/ProgramInstall.tsx'
 import { pickIntent } from '../table/installIntent.ts'
 import type { PickDraft } from './pickDraft.ts'
 import { IceStats } from '../table/Subroutines.tsx'
@@ -48,7 +49,7 @@ function nextCard(cards: HTMLButtonElement[], from: HTMLElement, key: string) {
 }
 
 export function CardChooser({
-  feedback, signature, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
+  feedback, tip, signature, choices, view, close, choose, disabled, editInstall, setEditInstall, draft, commit,
   revealed = [], cardBacks, keyboard, payment,
 }: {
   keyboard?: TableShortcuts
@@ -56,6 +57,7 @@ export function CardChooser({
   revealed?: string[]
   cardBacks?: TableBacks
   feedback?: ReactNode
+  tip?: ReactNode
   signature?: Face
   choices: NonNullable<ReturnType<typeof cardChoices>>
   view: View
@@ -182,7 +184,7 @@ export function CardChooser({
   const sharedZone = table && items.every(p => p.zone === items[0].zone)
   const large = !!ordering || table || items.length > 6 || rows.length > 6
   const promptMessage = choices.prompt ?? view.promptMessage
-  const prompt = promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
+  const prompt = draft?.programs ? t('Choose programs to trash') : promptMessage ? translate(promptMessage) : view.prompt || t('Choose a card')
   const pool = items.some(({ a }) => a.installCost != null) && t('{0}₡ in pool', { 0: view[view.side].credits })
   const showCount = !draft && !steps && !payment &&
     (!table || searchable || count > 3 || count !== results.length || flipChoices)
@@ -220,6 +222,7 @@ export function CardChooser({
           {!payment && <CurrentResources view={view} ice={foldIce ? ice : undefined} inspect={inspect} />}
           <InstallPreference view={view} actions={items.map(({ a }) => a)}
             editInstall={editInstall} setEditInstall={setEditInstall} />
+          {tip}
           {searchable && (
             <input type="search" aria-label={t('Search cards')} placeholder={t('Find a name or type')}
               value={search} onChange={e => filter(e.target.value)} />
@@ -244,6 +247,7 @@ export function CardChooser({
             const { install, verb, move: singleMove, dialog } = pickIntent(view, a, editInstall)
             const installHint = install && translate(install.hintMessage)
             const picked = draft?.picked(a)
+            const program = draft?.programs && view.programInstall?.programs.find(p => p.uid === face.uid)
             const duplicate = !picked && draft?.duplicate(a)
             const blocked = draft?.blocked(a)
             const binding = !chosen && !blocked ? shortcuts?.binding(slots[index]) : undefined
@@ -294,7 +298,10 @@ export function CardChooser({
                   },
                 }}>
                 {!steps && detail && <small>{detail}</small>}
-                {move && !steps && !checkOnly && <b className={table && !draft && !chosen ? 'choiceVerb' : undefined} data-trash={destructive || undefined}>
+                {program && <b data-trash={draft?.programs?.removed.has(face.uid) || undefined}>
+                  {t(draft?.programs?.removed.has(face.uid) ? 'Trash' : 'Keep')} · {richText(program.memory + '[mu]')}
+                </b>}
+                {!program && move && !steps && !checkOnly && <b className={table && !draft && !chosen ? 'choiceVerb' : undefined} data-trash={destructive || undefined}>
                   {picked && !table && <Glyph name="check" />} {richText(translate(move))}
                   {dialog && !draft && <>&nbsp;<Glyph name="launch" /></>}
                 </b>}
@@ -306,9 +313,10 @@ export function CardChooser({
           {!results.length && <button className="bare" onClick={() => filter('')}>{t('No matches · Clear filter')}</button>}
         </div>}
         <div className="pickFooter">
+          {draft?.programs && <ProgramBill view={view} draft={draft} />}
           <button className="bare" onClick={close} disabled={payment && disabled}>{t(payment ? 'Cancel' : choices.offer && !choices.automatic ? 'Back' : 'View board')}</button>
-          {draft && !ordering && <PickReview view={view} draft={draft} disabled={disabled} payment={payment} copies={handCopies} />}
-          {draft && (draft.keys.length > 0 || !alternatives.length) ?
+          {draft && !ordering && !draft.programs && <PickReview view={view} draft={draft} disabled={disabled} payment={payment} copies={handCopies} />}
+          {draft && (draft.programs || draft.keys.length > 0 || !alternatives.length) ?
             <button className="primary" disabled={disabled || !draft.canCommit} data-commit-picks
               aria-keyshortcuts={finish} data-keycap={finish && shortcuts?.hints ? keyLabel(finish) : undefined}
               onClick={() => commit(draft.keys)}>

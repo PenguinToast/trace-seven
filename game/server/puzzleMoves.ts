@@ -92,6 +92,8 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, o
 export function puzzlePause(view: View, key: string): PlaybackMove | undefined {
   const actor = view.side
   if (view.winner || view.decision !== actor) return
+  if (key === 'review-programs' && actor === 'runner')
+    return { kind: 'pause', actor, when: 'program', enabled: !view.reviewPrograms }
   if (key === 'hold') return { kind: 'pause', actor, when: 'next', enabled: !view.holding }
   if (key === 'windows') return { kind: 'pause', actor, when: 'all', enabled: !view.manualWindows }
   const stop = parseStop(key)
@@ -109,7 +111,8 @@ export function replayPuzzleMove(game: Match, step: PuzzleMove) {
 
 export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
   if (step?.kind === 'pause' || step?.kind === 'timing') {
-    const key = step.kind === 'timing' ? 'stop/' + step.window + '/' + step.policy : step.when === 'next' ? 'hold' : 'windows'
+    const key = step.kind === 'timing' ? 'stop/' + step.window + '/' + step.policy
+      : step.when === 'program' ? 'review-programs' : step.when === 'next' ? 'hold' : 'windows'
     if (!isDeepStrictEqual(puzzlePause(view, key), step)) throw Error(where + ' · Invalid timing change')
     const action: Action = { key, kind: step.kind, ...labeled(moveMessage(step)) }
     return { action, move: step, record: step, plan: undefined }
@@ -119,6 +122,16 @@ export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: 
   if (step?.kind === 'break' && !options.some(o => isDeepStrictEqual(o.move, step))) {
     const matches = puzzleBreaks(view, step.subroutines).filter(o => isDeepStrictEqual(o.move, step))
     if (matches.length === 1) return matches[0]
+  }
+  if (view.programInstall && view.focus?.id && step?.kind === 'select' && step.purpose === 'trash' && step.targets.length) {
+    // Resolve each portable copy using the original replacement menu.
+    const source = { id: view.focus.id }
+    const normalized = options.map(o => o.move.kind === 'select'
+      ? { ...o, move: { ...o.move, source } } : o)
+    const picks = step.targets.map(target => matchMove(view, { ...step,
+      purpose: 'replace', targets: [target] }, where, normalized)!)
+    plan = { trashInstalled: picks.map(p => p.action.card!) }
+    return { ...picks[0], move: step, record: playedMove(view, picks[0].action.key, plan), plan }
   }
   if (step?.kind === 'pay' && step.remaining) {
     // Match the ordinary first-source key, then verify the complete

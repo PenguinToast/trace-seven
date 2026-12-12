@@ -110,7 +110,8 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
         <SeatResources side={s} controls={controls}
           openList={s === them && !match.review && !!match.snap.opponentDecklist} />
         {!intro && <div className="seatInfo">
-          <SeatStats player={p} side={s} editTags={controls.editor?.setup} />
+          <SeatStats player={p} side={s} editTags={controls.editor?.setup}
+            memoryControls={runner && ownLiveSeat && controls.memoryControls ? controls : undefined} />
           <ExtraPiles side={s} controls={controls} />
         </div>}
       </section>

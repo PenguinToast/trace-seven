@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import { responsive, reachable } from './responsive.mjs'
+import { button, card, choiceMatch } from './choiceMatch.mjs'
+
+// On phones the hand fans out and Inspect covers a corner of the card.
+async function position(card) {
+  await card.scrollIntoViewIfNeeded()
+  return card.evaluate(el => {
+    const r = el.getBoundingClientRect()
+    for (const y of [.55, .4, .75, .25])
+      for (const x of [.5, .28, .18, .72]) {
+        const px = x * r.width, py = y * r.height
+        if (document.elementFromPoint(r.left + px, r.top + py)?.closest('button') === el)
+          return { x: px - el.clientLeft, y: py - el.clientTop }
+      }
+    throw new Error('Card covered: ' + el.getAttribute('aria-label'))
+  })
+}
+
+responsive('Program installs and card actions', async ({ server, open, press, choose, touch, viewport, feature, t }) => {
+  const { id, corp, runner, view, move } = await choiceMatch(server, t, 'trash-programs', {
+    corp: { credits: 10, hand: ['palisade'] },
+    runner: { credits: 20, hand: ['unity', 'rezeki', 'buzzsaw', 'echelon', 'fermenter'] },
+    servers: [{ id: 'remote1', root: ['urtica_cipher'] }],
+    rig: ['mayfly', 'cleaver', 'madani'],
+  })
+  const path = '/match/' + id
+  await move(corp, 'continue')
+  const c = await open(path, corp)
+  const quick = page => page.locator('dialog.cardQuickMenu[open]')
+  async function menu(target) {
+    await target.click({ button: 'right', position: await position(target) })
+    const list = quick(target.page())
+    await reachable(list.locator('.quickInspect'))
+    return list
+  }
+  const chip = card(c, 'Urtica Cipher')
+  let list = await menu(chip)
+  await reachable(list.locator('[data-kind=rez]'))
+  assert.match(await list.innerText(), /Rezzing reveals/)
+  await choose(list.locator('[data-kind=advance]'))
+  await c.locator('.table[data-revision]').getByLabel(/Urtica Cipher/).first().waitFor()
+  await c.waitForFunction(() => !document.querySelector('.cardQuickMenu'))
+  list = await menu(card(c, 'Palisade'))
+  await press(list.getByText('Install…'))
+  await press(c.locator('[data-site=hq].reachable .sitename'))
+  await c.locator('[data-site=hq] .face').first().waitFor()
+  await move(corp, 'rez')
+  await move(corp, 'credit')
+  await move(corp, 'end-turn')
+  const r = await open(path, runner)
+  const meter = r.locator('.seatStat[data-stat=memory]')
+  const rigHas = async name => {
+    await r.locator('.table .face:not(.hand *)[aria-label*="' + name + '"]').first().waitFor()
+  }
+  const tip = r.locator('.tableTip')
+  await reachable(tip.locator('[data-dismiss-tip]'))
+  await press(tip.getByText('Field guide · Tips'))
+  await r.locator('.guidePages details[open] h3').filter({ hasText: 'Trashing programs' }).waitFor()
+  await r.locator('.guideHeading input').fill('overinstall')
+  await reachable(r.locator('.guidePages details[open] h3').filter({ hasText: 'Trashing programs' }))
+  await press(button(r.locator('dialog[open]'), 'Close'))
+  await press(tip.locator('[data-dismiss-tip]'))
+  await r.reload()
+  const unity = card(r, 'Unity')
+  await unity.waitFor()
+  const review = r.locator('.task [data-review-program]')
+  await unity.dblclick({ button: 'right', position: await position(unity) })
+  await reachable(review)
+  await press(button(r.locator('.task'), 'Back'))
+  await unity.press('Shift+F10')
+  await quick(r).waitFor()
+  await r.keyboard.press('End')
+  assert(await quick(r).locator('[data-review-program]').evaluate(b => b === document.activeElement))
+  await r.keyboard.press('Escape')
+  assert.equal(await tip.count(), 0)
+  if (touch) {
+    await press(r.getByRole('button', { name: 'Inspect Unity', exact: true }).first())
+    await press(review)
+  } else {
+    await unity.click({ modifiers: ['Shift'] })
+    await reachable(review)
+    await press(button(r.locator('.task'), 'Back'))
+    list = await menu(unity)
+    await choose(list.locator('[data-review-program]'))
+  }
+  const sheet = r.locator('.pickSheet')
+  const pick = name => sheet.locator('.pickCard').filter({ hasText: name }).first()
+  const submit = sheet.locator('[data-commit-picks]')
+  await reachable(submit)
+  await press(pick('Mayfly'))
+  await press(pick('Mayfly'))
+  assert.match(await submit.innerText(), /Keep all/i)
+  await press(submit)
+  await rigHas('Unity')
+  const rezeki = card(r, 'Rezeki')
+  await rezeki[touch ? 'tap' : 'click']({ position: await position(rezeki) })
+  await submit.waitFor()
+  assert(await submit.isDisabled())
+  await press(pick('Cleaver'))
+  assert(await submit.isEnabled())
+  await press(pick('Mayfly'))
+  if (!feature && touch) {
+    await r.setViewportSize({ width: viewport.height, height: viewport.width })
+    await reachable(submit)
+    await r.setViewportSize(viewport)
+  }
+  assert.match(await sheet.locator('.programBill').innerText(), /2\/4/)
+  await press(sheet.getByText('View board'))
+  await press(r.locator('.task [data-commit-picks]'))
+  await rigHas('Rezeki')
+  assert.deepEqual((await view(runner)).runner.discard.map(f => f.id).sort(), ['cleaver','mayfly'])
+
+  // Two hosted programs open a picker. The next turn, one goes straight to installation.
+  async function runnerMove(id) {
+    const a = (await view(runner)).actions.find(a => a.id === id || a.mode === id)
+    assert(a, id)
+    await move(runner, a.key)
+  }
+  for (const id of ['madani', 'buzzsaw', 'echelon', 'decline']) await runnerMove(id)
+  await move(runner, (await view(runner)).actions.findLast(a => a.id === 'madani').key)
+  await press(sheet.locator('.installPreference input'))
+  await press(pick('Buzzsaw'))
+  await press(pick('Rezeki'))
+  await choose(submit)
+  await rigHas('Buzzsaw')
+  const fermenter = card(r, 'Fermenter')
+  if (!touch) await fermenter.dragTo(card(r, 'Unity'))
+  else await press(fermenter)
+  await rigHas('Fermenter')
+  assert.equal((await view(runner)).runner.memory, 3)
+  await move(runner, 'end-turn')
+  await move(corp, (await view(corp)).actions.find(a => a.id === 'hedge_fund').key)
+  await move(corp, 'credit')
+  await move(corp, 'credit')
+  await move(corp, 'end-turn')
+  await r.locator('.basicActions [data-action]').first().waitFor()
+  const footprint = () => meter.evaluate(el => [el, el.closest('.seatStats'), document.querySelector('.arena')]
+    .map(node => [node.offsetWidth, node.offsetHeight]))
+  const original = await footprint()
+  for (const armed of [true, false, true]) {
+    await press(meter)
+    const toggle = r.locator('dialog[open] [data-arm-review]')
+    await reachable(toggle)
+    await press(toggle)
+    await r.locator('.seatStat[data-stat=memory]' + (armed ? '[data-armed]' : ':not([data-armed])')).waitFor()
+    assert.deepEqual(await footprint(), original)
+  }
+  list = await menu(card(r, 'Madani'))
+  await press(list.locator('.quickMove').filter({ hasText: 'Echelon' }))
+  await press(pick('Fermenter'))
+  await press(submit)
+  await rigHas('Echelon')
+  assert.equal(await meter.getAttribute('data-armed'), null)
+  assert.equal((await view(runner)).runner.memory, 3)
+  assert.equal(await tip.count(), 0)
+})

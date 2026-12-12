@@ -1,7 +1,8 @@
 import { msg } from '../../engine/messages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { ChoiceBadge } from './ChoiceBadge.tsx'
-import { useRef, type CSSProperties, type MouseEvent } from 'react'
+import { useRef, useState, type CSSProperties, type MouseEvent } from 'react'
+import { CardQuickMenu, type MenuPoint } from './CardQuickMenu.tsx'
 import { cardIntent } from './cardIntent.ts'
 import { handAngle } from './drawFeedback.ts'
 import { hostDrop, installFollowup, isMovementDecision, isCardPick, playDrop } from './board.ts'
@@ -124,9 +125,21 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   // can change what the Runner knows about the same slot while it's held.
   const currentFace = useRef(f)
   currentFace.current = f
-  const inspectCard = (e: MouseEvent) => inspectMenu(e, () => {
-    if (currentFace.current === f) showOptions()
-  })
+  const [point, setPoint] = useState<MenuPoint>()
+  // Keep the existing inspector for reads, guided steps and decisions
+  // with a draft (e.g. selected subroutines) that has its own controls.
+  const quickMenu = f.id && plays.length && !pay && !controls.disabled && !controls.editor &&
+    !guide && !draft && !controls.breaks.picked.length && !controls.drag
+  const visible = point && quickMenu && point.view === v && point.face === f
+  if (point && !visible) setPoint(undefined)
+  const inspectCard = (e: MouseEvent) => {
+    const anchor = e.currentTarget as HTMLElement
+    inspectMenu(e, () => {
+      if (currentFace.current !== f || !anchor.isConnected) return
+      if (!quickMenu || e.shiftKey) return showOptions()
+      setPoint({ anchor, view: v, face: f, x: e.clientX, y: e.clientY })
+    })
+  }
   return (
     <span
       className={'cardWrap' + (picked ? ' picked' : '')}
@@ -212,6 +225,12 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           else select(f)
         }}
         onContextMenu={inspectCard}
+        onKeyDown={e => {
+          if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return
+          e.preventDefault()
+          if (!quickMenu) showOptions()
+          else setPoint({ anchor: e.currentTarget, view: v, face: f, x: 0, y: 0 })
+        }}
       >
         {art ? (
           <img className="cardart" data-facedown={f.facedown || undefined} key={art} draggable={false} src={art} decoding="async" alt="" />
@@ -247,6 +266,8 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
         <CardTokens stats={seen ? stats.filter(s => s.kind !== 'seen') : stats} />
         {limitNote && <AbilityNotches face={f} />}
       </button>
+      {visible && <CardQuickMenu point={point} name={copy ? name + ' · ' + copy : name}
+        controls={controls} close={() => setPoint(undefined)} inspect={showOptions} />}
       {!inZone && !scoreRow && <ChoiceBadge group={group} controls={controls} />}
       {!!f.hosted?.length && !zone?.host && <HostButton face={f} controls={controls} />}
       {(seen || (pay || intent || picked) && (art || stats.length > 0)) && (

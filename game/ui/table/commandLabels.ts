@@ -65,6 +65,7 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     if (a.kind === 'trash-resource' && a.card === chosen?.uid)
       return line(msg('Trash'), clicks(1), msg('{0}', priceLabel(a)))
     if (chosen?.id && chosen.id === a.id && ['play', 'score', 'rez', 'advance'].includes(a.kind)) {
+      if (a.programInstall && installIntent(v, a)) return abbreviated(full(a), msg('Install & trash programs…'))
       const type = cards[chosen.id].type
       const verb = a.kind === 'play' ? type === 'operation' || type === 'event' ? 'Play' : 'Install'
         : a.kind === 'score' ? 'Score' : a.kind === 'rez' ? 'Rez' : 'Advance'
@@ -93,9 +94,11 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
       ? line(msg('Break all'), fullBreakPrice(a)) : short ?? decisionMessage(v, a)
     const detail = notes.get(a)
     if (useRows && (chosen || a.kind === 'choice') && !a.playWarning) {
-      const caption = actionCaption(a, v) ?? { verb: move }
+      const review = a.programInstall && installIntent(v, a, editInstall)
+      const caption = actionCaption(a, v) ?? { verb: move, cost: review && a.installCost != null ? price(a.installCost) : undefined }
       const option: OptionText = {
-        verb: render(caption.verb), icon: caption.icon, cost: caption.cost && render(caption.cost),
+        verb: render(review ? msg('Install & trash programs…') : caption.verb),
+        icon: caption.icon, cost: caption.cost && render(caption.cost),
         creditGain: caption.creditGain,
         detail: [caption.detail && render(caption.detail), detail].filter(Boolean).join(' · '),
       }
@@ -109,7 +112,8 @@ export function commandLabels(v: View, list: Action[], chosen?: Face, editInstal
     const spoken = a.accessSource ? [render(full(a)), detail].filter(Boolean).join(' · ')
       : (a.kind === 'expend' || a.answer !== undefined) && short ? render(short) : a.kind === 'trash-resource' && chosen && a.card === chosen.uid
       ? render(line(msg('Trash {0}', titleMessage(chosen)), clicks(1), msg('{0}', priceLabel(a))))
-      : short && !detail && a.mode !== 'decline' ? render(line(isCardPick(a) && short, full(a), cost)) : label
+      : short && !detail && a.mode !== 'decline' ? render(line(isCardPick(a) && short, full(a), cost,
+        !!a.programInstall && !!installIntent(v, a, editInstall) && msg('Choose programs to trash'))) : label
     return { label, spoken }
   }
 }

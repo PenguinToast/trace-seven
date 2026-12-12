@@ -33,6 +33,8 @@ import { quickAbility } from './cardIntent.ts'
 import { commandLabels } from './commandLabels.ts'
 import { PickProgress, PickSteps } from '../cards/PickProgress.tsx'
 import { InstallPreference } from './InstallPreference.tsx'
+import { ProgramBill } from './ProgramInstall.tsx'
+import { TableTip } from './TableTip.tsx'
 import { cards } from '../../catalog.ts'
 import { sparring } from '../../lists.ts'
 import { sameJson } from '../storage.ts'
@@ -84,7 +86,7 @@ type Props = {
   keyboard: TableShortcuts
   match: TableProps
   changes: Feedback
-  controls: Pick<TableControls, 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back'>
+  controls: Pick<TableControls, 'board' | 'popup' | 'decision' | 'lesson' | 'options' | 'picker' | 'covered' | 'busy' | 'onMove' | 'back' | 'gameTip'>
 }
 
 export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
@@ -566,8 +568,10 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
         {picker && <Subroutines controls={controls.board} keyboard={keyboard} ice={picker} manual={manual}
           full={fullBreaks} disabled={disabled} />}
         {!picker && !!fullBreaks.length && <BreakOffers controls={controls.board} actions={fullBreaks} keyboard={keyboard} disabled={disabled} />}
-        <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
-          editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />
+        {(v.side === 'corp' || (controls.board.memoryControls && (!chosen || controls.board.editInstall))) &&
+          <InstallPreference view={v} actions={chosen ? menu.primary : controls.board.actions}
+            editInstall={controls.board.editInstall} setEditInstall={controls.board.setEditInstall} />}
+        {controls.gameTip && !controls.picker.picking && <TableTip tip={controls.gameTip} open={match.openTips} />}
         {source && windowAction && (
           <button className="windowPlay" disabled={disabled} data-preview={faceArt(source)} {...preview.link(undefined, source.uid)}
             data-card-name={printedTitle(source)} onClick={() => select(source)}
@@ -633,15 +637,16 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
           {retryEncounter && <button onClick={() => pressed('undo')}>
             <Glyph name="undo" /> {t('Retry this encounter')}
           </button>}
-          {!chosen && draft && !picks?.offBoard && (draft.keys.length > 0 || !picks?.alternatives.length) &&
+          {!chosen && draft?.programs && <ProgramBill view={v} draft={draft} />}
+          {!chosen && draft && !picks?.offBoard && (draft.programs || draft.keys.length > 0 || !picks?.alternatives.length) &&
             <button className="primary" data-commit-picks disabled={!draft.canCommit}
               {...keyboard.button(draft.canCommit ? 'end' : undefined)}
-              onClick={() => pressed(draft.keys[0], false, { pickKeys: draft.keys })}>{richText(translate(draft.labelMessage))}</button>}
+              onClick={() => controls.board.commitPicks(draft.keys)}>{richText(translate(draft.labelMessage))}</button>}
           {offer ? <ChoiceOffer board={controls.board} picks={picks} show={() => showPicks(true)} /> : !chosen && picks && (
             <button className="pickOpener" aria-haspopup="dialog" onClick={() => showPicks(true)}>
               {t(v.pickProgress?.orderedPrints ? 'Arrange R&D' :
                 draft?.keys.length ? 'Review selection' :
-                picks.automatic ? (v.pickGroup ? 'Choose cards' : 'Choose a card') : 'View eligible cards')} · {draft?.keys.length || picks.items.length}
+                picks.automatic ? (v.pickGroup || draft?.programs ? 'Choose cards' : 'Choose a card') : 'View eligible cards')} · {draft?.keys.length || picks.items.length}
               <Glyph name="launch" />
             </button>
           )}
@@ -666,6 +671,9 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
               btn(a)
             ),
           )}
+          {chosen && shown.filter(controls.board.canReviewPrograms).map(a =>
+            <button key={a.key} data-review-program={a.card} aria-haspopup="dialog"
+              onClick={() => controls.board.reviewPrograms(a)}>{t('Install & trash programs…')}</button>)}
           {rez && menu.cards.has(rez) && btn(rez)}
           {approach && (
             <Readout className="passOnApproach" {...keyboard.button(rez ? 'rezPass' : 'approachPass')}

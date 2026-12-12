@@ -72,7 +72,7 @@ const facts = {
   opening: {}, private: { actor }, legacy: { actor, message }, preference: { actor },
   // Only an authored solution records explicit pauses. Ordinary match
   // preferences stay private and are omitted by the replay writer.
-  pause: { actor, when: oneOf('next', 'all'), enabled: (x): x is boolean => typeof x === 'boolean' },
+  pause: { actor, when: oneOf('next', 'all', 'program'), enabled: (x): x is boolean => typeof x === 'boolean' },
   timing: { actor, window: oneOf(...Object.keys(stops) as Stop[]), policy: oneOf(...Object.keys(timingPolicies) as Policy[]) },
   concede: { actor }, respond: { actor }, 'cancel-order': { actor },
   keep: { actor }, mulligan: { actor }, 'end-turn': { actor }, pass: { actor }, 'jack-out': { actor },
@@ -188,7 +188,7 @@ function visible(view: View, key?: string, id?: string): CardRef {
 }
 
 export function isPlaybackPreference(key: string): boolean {
-  return key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
+  return key === 'review-programs' || key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
 }
 
 // If the answer didn't take effect in this step, only the pass is public.
@@ -211,6 +211,8 @@ export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: 
   const a = option(key)
   const target = (item: Action) => visible(view, item.card, item.id)
   const source = view.focus ? visible(view, view.focus.uid, view.focus.id) : undefined
+  if (view.programInstall && plan.trashInstalled?.length)
+    return { kind: 'select', actor, purpose: 'trash', source, targets: plan.trashInstalled.map(id => visible(view, id)) }
   if (plan.discards) return { kind: 'discard', actor, endTurn: a.kind === 'end-turn',
     targets: plan.discards.map(id => visible(view, id)) }
   if (plan.orderKeys) return { kind: 'order', actor, deck: false, targets: plan.orderKeys.map(k => target(option(k))) }
@@ -410,7 +412,10 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'private': return msg(move.actor === 'corp' ? 'corp decision' : 'runner decision')
     case 'legacy': return move.message
     case 'preference': return msg('Change window preference')
-    case 'pause': return joinMessages([msg(move.when === 'next' ? 'Pause next' : 'Stop at all windows'), msg(move.enabled ? 'On' : 'Off')])
+    case 'pause': return joinMessages([
+      msg(move.when === 'program' ? 'Review next program install' : move.when === 'next' ? 'Pause next' : 'Stop at all windows'),
+      msg(move.enabled ? 'On' : 'Off'),
+    ])
     case 'timing': return joinMessages([msg(stops[move.window]), msg(timingPolicies[move.policy])])
     case 'concede': return msg('Concede')
     case 'respond': return msg('Respond between clicks')
