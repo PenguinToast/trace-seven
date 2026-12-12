@@ -56,11 +56,17 @@ function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan 
     if (!asset) return skip
     const income = x.m.corpStyle?.horizontal && c.credits >= 10 &&
       ['nico_campaign', 'regolith_mining_license', 'public_health_portal'].includes(asset.id!)
-    // An unrezzed asset can occupy our best ice for the entire game.
     // Keep active engines, stored cards and protection for other agendas.
+    // A second income source of the same kind can keep paying while
+    // the stronger remote opens for a score.
     if (!income) {
       if (!x.opponent?.list || v.phase !== 'action' || asset.hosted?.length ||
-          asset.id === 'magistrate_revontulet' || (asset.rezzed && !cardHints[asset.id!]?.recycleArchives)) return skip
+          asset.id === 'magistrate_revontulet') return skip
+      if (asset.rezzed && !cardHints[asset.id!]?.recycleArchives) {
+        const redundant = c.credits >= 10 && corpTraits.income.has(asset.id!) && !corpTraits.priorityAssets.has(asset.id!) &&
+          x.roots.some(t => t.uid !== asset.uid && t.id === asset.id && t.rezzed && !t.suppressed)
+        if (!redundant) return skip
+      }
       // Scoring empties the root. Give decks building a Flood the Market
       // finish time to assemble it while there are still plenty of draws.
       if (x.strategy.expandRemotes && c.deck > 2 * c.goal &&

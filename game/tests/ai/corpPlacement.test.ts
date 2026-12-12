@@ -8,6 +8,89 @@ import { skip } from '../../ai/shared.ts'
 import { add, fixture, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView, hardPilot } from './pilot.ts'
 
+test('Build a two-layer remote against a single bypass unless a central steal could win', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 2
+  g.corp.credits = 13
+  g.runner.credits = 0
+  put(g, 'malandragem').counters.power = 2
+  put(g, 'curupira')
+  for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
+  add(g, 'daily_casts')
+  rez(g, 'semak_samun', 'hq')
+  rez(g, 'semak_samun', 'hq')
+  rez(g, 'anemone', 'rd')
+  rez(g, 'flyswatter', 'rd')
+  const ice = [add(g, 'semak_samun'), add(g, 'phoneutria')]
+  add(g, 'fujii_asset_retrieval')
+  add(g, 'false_lead')
+  function choose(points: number) {
+    g.runner.extraPoints = points
+    g.check()
+    const v = decisionView(g, { side: 'corp', phase: 'action', options: [...g['basics']('corp')] })
+    return decide(v, 'hard', {}, { malandragem: 1, curupira: 1, sure_gamble: 3, daily_casts: 1 }).action
+  }
+  assert.equal(choose(g.goal - 1).server, 'hq')
+  const a = choose(0)
+  assert.equal(a.server, 'new')
+  const first = ice.find(f => f.uid === a.card)!
+  play(g.install(first, 'new', Infinity))
+  g.corp.clicks--
+  const next = choose(0)
+  assert.equal(next.server, first.server)
+  assert.equal(next.card, ice.find(f => f !== first)!.uid)
+})
+
+test('A surplus income asset can free a safe scoring remote while another copy is active', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 3
+  const room = rez(g, 'palisade', 'new').server!
+  rez(g, 'balanced_coverage', room)
+  const agenda = add(g, 'offworld_office')
+  const choose = () => {
+    const v = decisionView(g, { side: 'corp', phase: 'action', options: [...g['basics']('corp')] })
+    return decide(v, 'hard', {}, { gauss: 1, sure_gamble: 8 }).action
+  }
+  assert.notEqual(choose().card, agenda.uid)
+  rez(g, 'balanced_coverage', 'new')
+  const install = choose()
+  assert.equal(install.card, agenda.uid)
+  assert.equal(install.server, room)
+  put(g, 'gauss')
+  assert.notEqual(choose().card, agenda.uid)
+})
+
+test('When every HQ card is an agenda, threaten the smallest score behind comparable ice', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.corp.clicks = 3
+  g.corp.credits = 19
+  g.runner.credits = 1
+  put(g, 'malandragem').counters.power = 2
+  put(g, 'curupira')
+  for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
+  const room = put(g, 'phoneutria', 'new').server!
+  put(g, 'semak_samun', room)
+  rez(g, 'semak_samun', 'hq')
+  put(g, 'semak_samun', 'hq')
+  add(g, 'fujii_asset_retrieval')
+  add(g, 'see_how_they_run')
+  add(g, 'longevity_serum')
+  add(g, 'false_lead')
+  add(g, 'false_lead')
+  function choose() {
+    const v = decisionView(g, { side: 'corp', phase: 'action', options: [...g['basics']('corp')] })
+    return decide(v, 'hard', {}, { malandragem: 1, curupira: 1, sure_gamble: 3 }).action
+  }
+  assert.equal(choose().id, 'false_lead')
+  assert.equal(choose().server, room)
+  rez(g, 'palisade', 'hq')
+  rez(g, 'palisade', 'hq')
+  assert.notEqual(choose().server, room)
+})
+
 test('Cover HQ on a scoring turn only if the ice can deny steals and both servers are funded', () => {
   const g = fixture()
   g.active = 'corp'

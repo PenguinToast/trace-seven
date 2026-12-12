@@ -36,21 +36,70 @@ test('A flooded Corp with reserves can spend a spare click looking for a live de
   for (let i = 0; i < 3; i++) add(g, 'send_a_message')
   add(g, 'fujii_asset_retrieval')
   const spare = add(g, 'end_of_the_line')
+  const extra = add(g, 'end_of_the_line', 'deck')
   const defense = add(g, 'palisade', 'deck')
   function act(clicks: number) {
     const v = corp(g, clicks)
     v.decklist = { send_a_message: 3, fujii_asset_retrieval: spare.zone === 'hand' ? 1 : 2,
-      end_of_the_line: 1, palisade: 1, hedge_fund: 8 }
+      end_of_the_line: 2, palisade: 1, hedge_fund: 8 }
     return decide(v, 'hard', {}, { sure_gamble: 8 }).action.kind
   }
   assert.equal(act(2), 'draw')
   assert.equal(act(1), 'credit')
+  // The mandatory draw can put HQ one over its limit. There is still
+  // time to play both excess cards with a full turn left.
+  g.move(extra, 'hand')
+  assert.equal(act(3), 'draw')
+  assert.equal(act(2), 'credit')
+  g.move(extra, 'deck')
   g.move(defense, 'discard')
   assert.equal(act(2), 'credit')
   g.move(defense, 'deck')
   g.move(spare, 'discard')
   add(g, 'fujii_asset_retrieval')
-  assert.equal(act(2), 'credit')
+  // Every remaining card can safely be discarded on a miss.
+  assert.equal(act(2), 'draw')
+})
+
+test('Look for ice when agendas fill every slot in exposed HQ unless two steals could win', () => {
+  const g = fixture()
+  for (let i = 0; i < 3; i++) add(g, 'project_ingatan')
+  for (let i = 0; i < 2; i++) add(g, 'offworld_office')
+  add(g, 'end_of_the_line')
+  add(g, 'offworld_office', 'deck')
+  add(g, 'palisade', 'deck')
+  const second = add(g, 'palisade', 'deck')
+  function act(points: number) {
+    g.runner.extraPoints = points
+    g.check()
+    const v = corp(g, 3)
+    v.decklist = { project_ingatan: 3, offworld_office: 3, palisade: 2, hedge_fund: 8, end_of_the_line: 1 }
+    return decide(v, 'hard', {}, { sure_gamble: 8 }).action.kind
+  }
+  assert.equal(act(0), 'draw')
+  assert.equal(act(g.goal - 4), 'credit')
+  g.move(second, 'discard')
+  assert.equal(act(0), 'credit')
+})
+
+test('Invest in stronger ice once the remaining defenses and score are funded', () => {
+  const g = fixture()
+  rez(g, 'pharos', 'hq')
+  const ice = put(g, 'palisade', 'rd')
+  add(g, 'offworld_office')
+  add(g, 'end_of_the_line')
+  add(g, 'end_of_the_line')
+  for (const tier of ['medium', 'hard'] as const) {
+    const act = (bank: number, paid: boolean) => {
+      const v = corp(g, 1)
+      v.corp.credits = bank
+      v.servers.find(s => s.id === 'rd')!.ice[0].rezzed = paid
+      return decide(v, tier, {}, { sure_gamble: 8 }).action.kind
+    }
+    assert.equal(act(7, false), 'credit')
+    assert.equal(act(5 + ice.card.cost!, false), 'advance')
+    assert.equal(act(7, true), 'advance')
+  }
 })
 
 test('A third agenda opens a funded scoring window unless the steal would win', () => {

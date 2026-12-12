@@ -41,12 +41,34 @@ export function exposesTop(x: Context, position: number, count = 1) {
   return !guard.stop && guard.tax <= contestBank(x.v, 3)
 }
 
-// The known cards must finish the game with the clicks left *after*
-// the draws. Never budget an unknown operation or a second use of a tool.
+// Count known positions first. Any remaining copies that cannot fit
+// below the draw must land in HQ, regardless of their order.
+function guaranteedCards(x: Context, count: number) {
+  const top = x.rd ?? []
+  const known = top.slice(0, count).filter(Boolean)
+  const outside = x.v.corp.deck - count - top.slice(count).filter(Boolean).length
+  // With the ordinary three-copy limit a larger unseen tail can hide
+  // any one print. Avoid recounting the deck on every action menu.
+  if (known.length === count || outside >= 3 || outside < 0) return known
+  const pool = remainingDeck(x.v)
+  if (!pool) return known
+  for (const id of top) {
+    if (!id) continue
+    if (!pool[id]) return known
+    pool[id]--
+  }
+  for (const [id, copies] of Object.entries(pool))
+    for (let n = outside; n < copies; n++) known.push(id)
+  return known
+}
+
+// Require a finish with the clicks left after drawing.
 export function winningDraw(x: Context, count: number, clicks: number) {
-  const ids = x.rd?.slice(0, count)
-  if (!ids?.some(Boolean) || clicks < 1) return false
-  const corp = { ...x.v.corp, clicks, hand: x.v.corp.hand.concat(ids.filter(Boolean).map(printed)) }
+  const c = x.v.corp
+  if (!x.skirmish || x.easy || clicks < 1 || count > c.deck) return false
+  const ids = guaranteedCards(x, count)
+  if (!ids.length) return false
+  const corp = { ...c, clicks, deck: c.deck - count, hand: c.hand.concat(ids.map(printed)) }
   return winningHand({ ...x, v: { ...x.v, phase: 'action', corp } }) && !winningHand(x)
 }
 

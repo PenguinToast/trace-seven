@@ -33,9 +33,30 @@ import {
   type ScoringPosition,
 } from './scoring.ts'
 import { acceleration, damage, economy, fundTags, lethalResponse, playOperation, setupDamage, agendasInArchives, tags } from './tactics.ts'
-import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec } from '../shared.ts'
+import { counters, has, isAgenda, left, plan, type Plan, remote, skip, spec, stealValue } from '../shared.ts'
 
 export const hardReserve = 14
+
+// The ordinary bank target is a ceiling. Once the Corp can rez its
+// defenses and still fund a score or a transaction, prefer development
+// to single credits. A live score and tactical payments take precedence.
+function creditTarget(x: Context) {
+  const ceiling = x.hard ? hardReserve : 9
+  if (!x.skirmish || x.easy) return ceiling
+  const c = x.v.corp
+  let spending = has(c.hand, 'government_subsidy') ? 10 : 5
+  for (const f of c.hand) if (isAgenda(f)) spending = Math.max(spending, left(f))
+  let defense = 0
+  for (const s of x.v.servers) {
+    for (const f of s.ice) if (!f.rezzed) defense += iceFee(x, f, s)
+    for (const f of s.root) {
+      if (isAgenda(f)) spending = Math.max(spending, left(f))
+      if (!f.rezzed && spec(f).type === 'upgrade') defense += spec(f).cost ?? 0
+    }
+    if (defense + spending >= ceiling) return ceiling
+  }
+  return Math.min(ceiling, defense + spending)
+}
 
 // Score one menu at a time. Mission objectives can override ordinary
 // strategy; otherwise secure the scoring line before considering other plays.
@@ -66,7 +87,6 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
   const { v, hard } = x
   const money = v.corp.credits
   const { installed, fullBudget } = position
-  const reserve = hard ? hardReserve : 9
   switch (a.kind) {
     case 'credit': {
       if (setupDamage(x, 'credit')) return plan(78, 'Take credits to finish a damage sequence before the Runner can draw.')
@@ -81,22 +101,24 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       if (money < fullBudget) score = 7.2
       else if (money < 3) score = 6.8
       else if (money < 5) score = 5
-      else if (money < reserve) score = fortress(x) ? 3 : 3.3
+      else if (money < creditTarget(x)) score = fortress(x) ? 3 : 3.3
       return plan(score, 'Ice only protects your agenda if you can pay its rez cost.')
     }
     case 'draw': {
       const c = v.corp
+      for (let n = 1; n <= Math.min(c.deck, c.clicks - 1); n++)
+        if (winningDraw(x, n, c.clicks - n))
+          return plan(32, 'Draw the card that completes the win this turn.')
       if (x.rd?.length) {
-        for (let n = 1; n <= Math.min(x.rd.length, c.clicks - 1); n++)
-          if (winningDraw(x, n, c.clicks - n))
-            return plan(32, 'Draw the card that completes the win this turn.')
         if (exposesTop(x, 1)) return skip
         const move = moveTopAgenda(x)
         if (move) return move
       }
       if (setupDamage(x, 'draw')) return plan(12, 'Find a damage operation while the Runner is tagged.')
       if (spendsLastTurns(x, 1)) return skip
-      return draw(x, position, reserve)
+      // Lowering the value of a credit lets useful plays go first.
+      // Keep a larger reserve before digging blindly through R&D.
+      return draw(x, position, hard ? hardReserve : 9)
     }
     case 'score':
       if (f && unsafeArcology(x, f)) return skip
@@ -114,7 +136,7 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       return skip
     case 'purge': {
       if (x.opponent?.list) return installed || a.emptyPurge ? skip : basicPurge(x)
-      if (x.skirmish && !x.easy && !installed && !a.emptyPurge && money >= reserve && reopensRemote(x))
+      if (x.skirmish && !x.easy && !installed && !a.emptyPurge && money >= creditTarget(x) && reopensRemote(x))
         return plan(2, 'Deny more income and cheap runs than three clicks can buy.')
       const conduit = v.rig.find((t) => t.id === 'conduit')
       const count = counters(conduit, 'virus')
@@ -201,15 +223,10 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
     if (agendas * 2 >= c.handSize && !canDig) {
       // Once the reserve is full, an idle click can find a defense, a
       // scoring tool or a way to recycle the flood. Leave time to use
-      // the draw and a non-agenda to discard even if the draw misses.
-      if (!installed && money >= reserve && c.deck > 6 && c.clicks >= 2 &&
-          c.hand.length === c.handSize && agendas < c.handSize && !isAgenda({ uid: '', id: x.rd?.[0] })) {
-        const pool = remainingDeck(x.v)
-        const useful = (id: string) => spec({ uid: '', id }).type === 'ice' ||
-          corpTraits.fastAdvance.has(id) || cardHints[id]?.recycleArchives || cardHints[id]?.recycleAdvance
-        if (pool && Object.keys(pool).some(id => pool[id] && useful(id)))
-          return plan(1.4, 'Find protection or a way to move agendas while a click remains.')
-      }
+      // the draw. With no spare discard, require a reason to risk it.
+      if (!installed && money >= reserve && c.deck > 6 && c.clicks > c.hand.length - c.handSize + 1 &&
+          !isAgenda({ uid: '', id: x.rd?.[0] }) && digThroughFlood(x, agendas))
+        return plan(1.4, 'Find protection or a way to move agendas while a click remains.')
       return skip
     }
   }
@@ -217,8 +234,33 @@ function draw(x: Context, position: ScoringPosition, reserve: number): Plan {
   if (!c.deck) score = -100
   else if (!installed && !c.hand.some(isAgenda) && c.hand.length < c.handSize) score = fortress(x) ? 2.6 : 4.7
   else if (c.hand.length < 3) score = 3.8
-  else if (money >= reserve && c.deck > 6) score = 1.4
+  else if (money >= reserve && c.deck > 6 && !isAgenda({ uid: '', id: x.rd?.[0] })) score = 1.4
   return plan(score, 'Look for the next agenda or another way to protect it.')
+}
+
+// With no spare discard, compare finding a tool with putting an agenda
+// in Archives. After discard, HQ would already offer a certain hit.
+function digThroughFlood(x: Context, agendas: number) {
+  const { corp: c, runner: r } = x.v
+  const pool = remainingDeck(x.v)
+  if (!pool || agendas > c.handSize) return false
+  const useful = (id: string) => spec({ uid: '', id }).type === 'ice' ||
+    corpTraits.fastAdvance.has(id) || !!cardHints[id]?.recycleArchives || !!cardHints[id]?.recycleAdvance
+  if (agendas < c.handSize) return Object.keys(pool).some(id => pool[id] && useful(id))
+  if (c.discard.some(isAgenda)) return false
+  if (x.rd?.[0]) return useful(x.rd[0])
+  const guard = scoringDefense(x, x.server('hq')!, c.credits)
+  if (guard.stop || guard.tax > r.credits) return false
+  let tools = 0, risks = 0
+  let prize = Math.max(...c.hand.filter(isAgenda).map(f => stealValue(f.id!, true)))
+  for (const [id, n] of Object.entries(pool)) {
+    if (!n) continue
+    if (isAgenda({ uid: '', id })) {
+      risks += n
+      prize = Math.max(prize, stealValue(id, true))
+    } else if (useful(id)) tools += n
+  }
+  return tools > risks && (!risks || r.points + 2 * prize < r.goal)
 }
 
 function advance(x: Context, f: Face): Plan {

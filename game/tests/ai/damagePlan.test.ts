@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { choose, type Memory } from '../../ai.ts'
+import { context } from '../../ai/context.ts'
+import { winningDraw } from '../../ai/corp/research.ts'
 import { add, type Answer, fixture, next, play, put, rez } from '../rulings/rigCases.ts'
 import { decisionView } from './pilot.ts'
 
@@ -109,6 +111,62 @@ test('Draw for a live finish only if it can still be funded and played this turn
   assert.notEqual(run(3, 4).actions[0], 'draw')
   assert.notEqual(run(2, 3).actions[0], 'draw')
   assert.notEqual(run(3, 3, 'hedge_fund').actions[0], 'draw')
+})
+
+test('Skirmish uses a free draw or two clicks to finish a tagged Runner even with a full HQ', () => {
+  for (const tier of ['medium', 'hard'] as const) for (const doctor of [true, false]) {
+    const g = fixture()
+    g.active = 'corp'
+    if (doctor) put(g, 'spin_doctor', 'new')
+    g.corp.clicks = doctor ? 1 : 3
+    g.corp.credits = 3
+    g.runner.tags = 1
+    for (let i = 0; i < 3; i++) add(g, 'sure_gamble')
+    for (let i = 0; i < 5; i++) add(g, i < 3 ? 'send_a_message' : 'next_big_thing')
+    g.corp.deck.length = 0
+    for (const id of ['end_of_the_line', 'end_of_the_line', 'oppo_research']) add(g, id, 'deck')
+    const memory: Memory = {}
+    const actions: string[] = []
+    try {
+      play(g['actionPhase']('corp', g.corp), d => {
+        if (d.side !== 'corp') return next(d)
+        const v = decisionView(g, d)
+        v.decklist = { send_a_message: 3, next_big_thing: 2, spin_doctor: Number(doctor),
+          end_of_the_line: 2, oppo_research: 1 }
+        const a = choose(v, tier, memory, tier === 'hard' ? { sure_gamble: 3 } : undefined)
+        const i = v.actions.findIndex(t => t.key === a)
+        if (v.phase === 'action') actions.push(v.actions[i].kind)
+        return i
+      })
+    } catch (error) {
+      if (!g.winner) throw error
+    }
+    assert.deepEqual(actions, doctor ? ['rez', 'play'] : ['draw', 'draw', 'play'])
+    assert.equal(g.winner, 'corp')
+  }
+})
+
+test('Partial R&D knowledge cannot count a known hit twice or promise an unaffordable combination', () => {
+  const g = fixture()
+  g.active = 'corp'
+  g.runner.tags = 2
+  for (let i = 0; i < 5; i++) add(g, 'sure_gamble')
+  const v = g.project('corp')
+  const hit = 'end_of_the_line'
+  v.corp.deck = 3
+  v.corp.credits = 6
+  v.decklist = { [hit]: 2, oppo_research: 1 }
+  const draw = (rd: string[], n = 2) => winningDraw({ ...context(v, 'hard', {}, { sure_gamble: 3 }), rd }, n, 2)
+  assert.equal(draw([hit]), false)
+  assert.equal(draw(['', '', 'oppo_research']), true)
+  assert.equal(draw(['', '', hit]), false)
+  assert.equal(draw([], 4), false)
+  v.corp.credits = 5
+  assert.equal(draw([], 3), false)
+  v.corp.credits = 6
+  v.decklist = { [hit]: 2 }
+  assert.equal(draw([], 3), false)
+  assert.equal(draw([hit, hit]), true)
 })
 
 test('Hard keeps the last tag unless the available damage goes past the grip', () => {

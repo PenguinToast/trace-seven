@@ -389,6 +389,13 @@ function relieveHQ(x: Context, f: Face, tax: number, reserve: number, advances: 
   // With less pressure, only start a long agenda if the Runner has
   // a cheaper attack on HQ. Potential events never add actual accesses.
   const hq = x.server('hq')
+  // When every HQ access already takes an agenda, threaten a score
+  // with the smallest prize if the remote is at least as hard to reach.
+  if (hq && agendas >= c.handSize && agendas === c.hand.length && tax >= 3 &&
+      !x.roots.some(isAgenda) && !c.hand.some(t => stealValue(t.id!) < stealValue(f.id!))) {
+    const central = scoringDefense(x, hq, reserve)
+    if (!central.stop && central.tax <= tax) return true
+  }
   if (agendas < 2 || advances < 2 || !hq || tax < Math.max(3, r.credits + 1)) return false
   const risk = x.strategy.breach(hq)
   if (!risk || risk.hit + x.strategy.repeatHQ * agendas / c.hand.length < 0.5) return false
