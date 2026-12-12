@@ -81,7 +81,7 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
       const change = price.base === price.paid ? total : joinMessages([creditMessage(price.base), total], ' → ')
       const labels = [joinMessages([msg('Cost'), change], ' ')]
       for (const { label, amount } of price.parts)
-        labels.push(joinMessages([label, msg('{0}', (amount > 0 ? '+' : '−') + Math.abs(amount))], ' '))
+        labels.push(joinMessages([label, msg('{0}₡', (amount > 0 ? '+' : '−') + Math.abs(amount))], ' '))
       if (price.extra) labels.push(price.extra)
       at(index).rows.push({ side, ...labeled(joinMessages(labels)), price: true, logAt: price.at, deltas: [] })
     }

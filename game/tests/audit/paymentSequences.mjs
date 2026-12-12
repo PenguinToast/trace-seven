@@ -87,7 +87,7 @@ async function breakReward(width) {
       const log = await s.openLog()
       const lines = log.locator('.eventLine')
       const last = (await lines.allInnerTexts()).slice(-2).map(text => text.trim())
-      assert.deepEqual(last, ['Bukhgalter fully breaks Karunā · 4₡', 'Runner gains 2 credits · Bukhgalter'])
+      assert.deepEqual(last, ['Bukhgalter fully breaks Karunā · 4₡', 'Runner gains 2₡ · Bukhgalter'])
       const action = lines.nth(-2)
       await s.press(action.locator('.eventExpand'))
       const details = await action.locator('.eventReceipt').innerText()

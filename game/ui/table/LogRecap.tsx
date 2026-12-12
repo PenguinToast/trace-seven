@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import type { PricedLog } from './logReceipts.ts'
 import { LogClickCost } from './LogClickCost.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { displayLog } from '../i18n/log.ts'
-import { Icon, richText } from '../shared.tsx'
+import { Icon } from '../shared.tsx'
+import { richPart } from '../richText.tsx'
 import { obscured, watchVisibility } from '../visibility.ts'
 import { observeLayout } from './observeLayout.ts'
 
@@ -80,7 +81,7 @@ export function LogRecap({ lines, open, dismiss }: { lines: Line[]; open: () => 
       <Icon name="log" />
       <span>{lines.map(({ entry, count }, i) => (
         <span key={i}>{entry.clickCost && <LogClickCost cost={entry.clickCost} />}
-          {richText(displayLog(entry, language).map(p => p.text).join(''))}
+          {displayLog(entry, language).map((part, j) => <Fragment key={j}>{richPart(part)}</Fragment>)}
           {count > 1 && <b className="eventRepeat">×{count}</b>}
         </span>
       ))}</span>
