@@ -61,7 +61,7 @@ import {
   type EarlyQuestion,
 } from './earlyChoice.ts'
 import { earlyQuestion, observes, reactionAnswers, reactionView, suspendedOrder, resolveReactions, type ReactionWindow, type Resolving } from './reactions.ts'
-import { install, installAndRez, swapCorpCard } from './install.ts'
+import { install, installAndRez, planProgramInstall, swapCorpCard } from './install.ts'
 import {
   InvalidInstall, type InstallState, canInstall, destinations, installDestination,
   planServerInstall, quoteInstall,
@@ -87,7 +87,7 @@ const noop = function* () {}
 const responseControl = (key: string) => key === 'respond' || key.startsWith('respond/')
 const control = (key: string) =>
   key === 'cancel-order' || key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' ||
-  responseControl(key) || !!parseStop(key)
+  key === 'review-programs' || responseControl(key) || !!parseStop(key)
 // A paid option shares the action menu but does not consume an action.
 // This partition is local to the freshly built menu, including after restore.
 const paidOptions = new WeakSet<Option>()
@@ -855,7 +855,8 @@ export class Match implements Game {
       if (details?.discardCount) a.discardCount = details.discardCount
       if (side === p.owner && details?.installDiscount !== undefined) {
         if (details.server) a.fixedServer = details.server
-        quoteInstall(this, a, p, details.installDiscount, details.server)
+        const host = details.installHost?.(p)
+        quoteInstall(this, a, host ? p.snapshot({ host }) : p, details.installDiscount, details.server)
         if (details.inwardFrom && a.serverInstall) a.serverInstall.inwardFrom = details.inwardFrom
       }
       return a
@@ -1739,6 +1740,7 @@ export class Match implements Game {
     return 'next/' + this.wireGeneration + '.' + this.clickQuote(side, o)
   }
   private checkClickPlan(d: Decision, option: Option, plan: MovePlan) {
+    if (plan.reviewPrograms && !option.programInstall) throw new InvalidInstall('Invalid install plan')
     if (plan.discards) validateDiscards(d, option, this[d.side].hand, plan.discards)
     if (plan.trashInstalled) planServerInstall(this, d, option, plan.trashInstalled)
   }
@@ -2875,6 +2877,10 @@ export class Match implements Game {
     if (this.prepared?.side === side && (settings.holding !== undefined || settings.manualWindows !== undefined || settings.stops))
       this.prepared = undefined
     if (settings.holding !== undefined) this.holds[side] = settings.holding
+    if (side === 'runner' && settings.reviewPrograms !== undefined) {
+      if (settings.reviewPrograms) this.installs.reviewPrograms = true
+      else delete this.installs.reviewPrograms
+    }
     if (settings.manualFunding !== undefined) this.manualFunding[side] = settings.manualFunding
     if (settings.manualWindows !== undefined) this.manualWindows[side] = settings.manualWindows
     if (settings.stops) this.policies[side] = { ...settings.stops }
@@ -2882,7 +2888,12 @@ export class Match implements Game {
     if (prepared !== undefined)
       this.prepared = prepared === 'prepare/cancel' ? undefined : this.preparation(side)?.plans.get(prepared)
   }
-  apply(side: Side, key: string, { trashInstalled, breakPlan, fundingPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
+  apply(side: Side, key: string, { reviewPrograms, trashInstalled, breakPlan, fundingPlan, discards, pickKeys, orderKeys, passOnApproach, keepTurnPass }: MovePlan = {}) {
+    if (key === 'review-programs' && side !== 'runner') throw new InvalidInstall('Invalid install plan')
+    if (reviewPrograms !== undefined && (reviewPrograms !== true || side !== 'runner' || control(key) ||
+        trashInstalled || breakPlan || fundingPlan || discards || pickKeys || orderKeys || passOnApproach || keepTurnPass ||
+        !this.current.options[this.wireIndex(side, key)].programInstall))
+      throw new InvalidInstall('Invalid install plan')
     if (keepTurnPass !== undefined && (keepTurnPass !== true || control(key) || passOnApproach || orderKeys ||
         pickKeys || discards || breakPlan || trashInstalled)) throw new InvalidPick('Invalid turn pass')
     if (passOnApproach !== undefined && (passOnApproach !== true || control(key) || orderKeys || pickKeys ||
@@ -2937,6 +2948,8 @@ export class Match implements Game {
       this.manualWindows[side] = !this.manualWindows[side]
     } else if (key === 'cancel-order') {
       suspendedOrder(this, side)!.turnOrder!.cancel()
+    } else if (key === 'review-programs') {
+      this.applyTiming({ side, settings: { reviewPrograms: !this.installs.reviewPrograms } })
     } else if (key === 'funding') {
       this.manualFunding[side] = !this.manualFunding[side]
     } else if (key === 'hold') {
@@ -2965,7 +2978,11 @@ export class Match implements Game {
       if (orderKeys) d.turnOrder!.schedule(d.options, orderKeys.map(selected))
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
-      if (trashInstalled !== undefined) this.installs.plan = planServerInstall(this, d, option, trashInstalled)
+      if (trashInstalled !== undefined) {
+        if (side === 'runner') planProgramInstall(d, option, trashInstalled)
+        else this.installs.plan = planServerInstall(this, d, option, trashInstalled)
+      }
+      if (reviewPrograms) this.installs.reviewPrograms = true
       const pending = this.prepared?.side === 'runner' ? undefined : this.pendingApproach
       const completingIntent = option.kind === 'continue' && this.priorityIntent?.state === 'queued' &&
         this.priorityIntent.window === d.window && this.priorityIntent.side !== side
@@ -3119,6 +3136,7 @@ export class Match implements Game {
       active: this.active,
       decision: d.side,
       phase: d.earlyChoice && d.phase !== 'action' && viewer !== d.side && viewer !== 'omni' ? priorityPhase(d.window!) : d.phase,
+      ...(viewer === 'runner' && this.installs.reviewPrograms && { reviewPrograms: true }),
       ...(viewer !== 'spectator' && {
         holding: this.holds[side],
         manualFunding: this.manualFunding[side],

@@ -263,6 +263,7 @@ export function panelActions(v: View, available: Action[], context: {
   // Keep the disabled fire button in place when switching from a full
   // break to selected rows. Removing it moves the entire phone panel.
   const list = selecting && !context.fullBreaks ? [] : available.filter(a =>
+    !(v.programInstall && !guided && a.mode === 'decline') &&
     !(trace && isTraceSpend(a)) &&
     !(picker && !chosen && a.breakQuote && a.kind === 'runner-ability' && a.key !== context.advice?.key) &&
     !manual.includes(a) && !(context.automaticPicks && !chosen && isCardPick(a)),
@@ -325,9 +326,9 @@ export function cardChoices(v: View, actions: Action[]) {
   const offBoard = items.some(item => !item.onBoard)
   // Required hand choices open on the tiles. View board can still
   // edit and commit a hand draft without reopening the sheet each tap.
-  const automatic = !early && (offBoard || (hand && !alternatives.length))
+  const automatic = !early && (!!v.programInstall || offBoard || (hand && !alternatives.length))
   const access = items.some(({ a }) => a.pickPurpose === 'access')
-  const visible = (!offBoard || early) && !access && !v.pickGroup && !v.pickSteps && !v.pickProgress &&
+  const visible = (!offBoard || early) && !access && !v.pickGroup && !v.programInstall && !v.pickSteps && !v.pickProgress &&
     items.every(item => !!item.face.id)
   // An automatic picker always reopens from the prompt, even with one
   // card left. Its opener must never turn into a one-tap payment.

@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { accountStorageKey, tab, local, sameJson as same, stored } from './storage.ts'
 import { formatMessage, type Translate } from './i18n/messages.ts'
 import type { Language } from './i18n/translator.ts'
 import { runnerKitFor } from '../heist/kits.ts'
 import type { Connection } from './client.ts'
 import { campaignId, defaultCardBack, isCardBack, type CardBack } from '../protocol.ts'
+import { seenTips, type GameTipId } from '../gameTips.ts'
 import { cards, formats, type Deck } from '../catalog.ts'
 import { emptyCardStyles, grantStyles, mergeStyles, validCardStyles, type CardStyles } from '../cardStyles.ts'
 import { getChapter } from '../story/index.ts'
@@ -14,7 +15,7 @@ import { fresh, type Save } from './campaign/save.ts'
 import type { Library } from './deckPicker.tsx'
 
 export const campaignKey = 'campaign.' + campaignId
-type Data = { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack; cardStyles?: CardStyles; autoShareReplay?: boolean }
+type Data = { heist?: Collection; custom?: Library; campaign?: Save; cardBack?: CardBack; cardStyles?: CardStyles; autoShareReplay?: boolean; seenTips?: GameTipId[] }
 type Profile = { user: string; version: number; data: Data }
 export type Session = (
   | (Profile & { accountId?: string; legacyStorageName?: string; email?: string; hasPassword?: boolean })
@@ -41,6 +42,26 @@ export function guestCardBack() {
 export function guestCardStyles() {
   const styles = stored<unknown>('cardStyles', null)
   return validCardStyles(styles) ? styles : undefined
+}
+
+export function guestSeenTips() {
+  return seenTips(stored('seenTips', []))
+}
+
+async function claimTip(session: Session, id: GameTipId) {
+  if (session.user !== null) {
+    const result = await request<{ claimed: boolean }>('profile', {
+      user: session.user, accountId: session.accountId, claimTip: id,
+    })
+    return result.claimed
+  }
+  const claim = () => {
+    const saved = guestSeenTips()
+    if (saved.includes(id)) return false
+    local.set('seenTips', JSON.stringify([...saved, id]))
+    return true
+  }
+  return navigator.locks ? navigator.locks.request('trace7-tips', claim) : claim()
 }
 
 // An older tab's backup may refer to printings outside the current catalog.
@@ -149,7 +170,9 @@ export function reconcile({ base, data }: Changes, remote: Profile, keepLocal = 
       ...contactIds.filter(id => c.favors?.[id] !== undefined)
         .map(id => t(network[id].name) + ' ' + (c.favors![id] || t('Loan')) +
           (c.crews?.[id]?.length ? ' (' + c.crews[id]!.map(r => t(runnerKitFor(r).title)).join(', ') + ')' : ''))].join(' · ') : t('No heists'))
+  const tips = seenTips(base.data.seenTips, data.seenTips, remote.data.seenTips)
   return { conflicts, data: { custom, campaign, ...(heist && { heist }), ...(cardBack && { cardBack }),
+    ...(tips.length && { seenTips: tips }),
     ...(autoShareReplay !== undefined && { autoShareReplay }),
     ...(cardStyles.unlocked.length && { cardStyles }) } }
 }
@@ -169,6 +192,10 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     return { base: session, data: session.data }
   })
   const { data, base, remote } = dataState
+  const showTip = useCallback(async (id: GameTipId) => {
+    if (data.seenTips?.includes(id) || remote?.data.seenTips?.includes(id)) return false
+    return claimTip(session, id)
+  }, [session, data.seenTips, remote?.data.seenTips])
   const recheck = useRef(true)
   const [error, report] = useState('')
   const [sending, send] = useState(false)
@@ -329,6 +356,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
     setHeist,
     setCardStyles,
     setCardBack,
+    claimTip: showTip,
     // The room describes the saved setting used by the match server.
     autoShareReplay: (remote ?? base)?.data.autoShareReplay !== false,
     setAutoShareReplay: (autoShareReplay: boolean) => change({ autoShareReplay }),

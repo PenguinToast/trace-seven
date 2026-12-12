@@ -44,7 +44,7 @@ export function spectatorSnapshot(m: Match, head: Head): Snapshot {
 // The caller supplies the authorized perspective. A read-only board has
 // no play controls, pending seat preferences, room keys or chat grants.
 function readOnly(view: View): View {
-  const { holding, manualFunding, manualWindows, stops, responses, ...board } = withoutPlans(view)
+  const { holding, reviewPrograms, programInstall, manualFunding, manualWindows, stops, responses, ...board } = withoutPlans(view)
   return { ...board, actions: [] }
 }
 

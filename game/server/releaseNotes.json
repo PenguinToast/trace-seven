@@ -578,5 +578,14 @@
       "In the Heist finale, the objective shows which ice types gained or lost strength.",
       "At the table, Rewind explains when you can’t undo your last decision."
     ]
+  },
+  {
+    "id": "program-install-and-card-actions",
+    "title": "Program installs and card actions",
+    "changes": [
+      "As Runner, inspect a program or use the memory meter to choose which programs to trash on installation, even with memory to spare.",
+      "At the table, right-click a playable card to see its actions. Double right-click to inspect it.",
+      "Revisit one-time gameplay tips in the Field guide."
+    ]
   }
 ]

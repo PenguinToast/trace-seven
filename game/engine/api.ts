@@ -16,7 +16,7 @@ import type { ChoiceTarget, RunChoice, TurnChoice } from './persistentChoices.ts
 // Off-turn preferences apply after the outstanding decision.
 export type PendingTiming = {
   side: Side
-  settings: Pick<View, 'holding' | 'manualFunding' | 'manualWindows' | 'stops' | 'prepared'>
+  settings: Pick<View, 'holding' | 'reviewPrograms' | 'manualFunding' | 'manualWindows' | 'stops' | 'prepared'>
   forget?: Partial<Record<Side, Side[]>>
 }
 
@@ -205,6 +205,7 @@ export type Decision = ({ prompt: string; promptMessage: Message } | { prompt?: 
   options: Option[]
   focus?: Piece
   pickSteps?: View['pickSteps']
+  programInstall?: View['programInstall']
   reviewTarget?: boolean
   priorAccess?: View['priorAccess']
   pause?: { reason: NonNullable<View['pause']>['reason']; option?: Option }
@@ -288,6 +289,7 @@ export type PickDetails = {
   declineLabel?: string | Message
   purpose?: Action['pickPurpose']
   installDiscount?: number
+  installHost?: (incoming: Piece) => Piece | undefined
   // The action on the host already named the only card and its price.
   installQuoted?: boolean
   server?: string

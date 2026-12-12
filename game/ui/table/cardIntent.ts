@@ -5,7 +5,7 @@ import type { Action, BreakQuote, CounterCost, Face, View } from '../../types.ts
 import { text } from '../symbols.ts'
 import { abilityMessage, corpShortcut, isMovementDecision, isCardPick } from './board.ts'
 import { isTrashPick, pickVerbMessage, priorityCardLabel } from './choiceLabels.ts'
-import { installIntent, pickIntent } from './installIntent.ts'
+import { installIntent, optionalProgramReview, pickIntent } from './installIntent.ts'
 import { breakPrice, cardActionMessage, fullBreakPrice, priceLabel } from './presentation.ts'
 
 type Context = {
@@ -101,7 +101,8 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
     const note = install ? { note: install.hint, noteMessage: install.hintMessage }
       : describe(joinMessages([dialog ? msg('Review replacement') : badgeMessage, prompt]))
     // Keep an expiring boost on Inspect even when the tile picks a target.
-    const alternatives = only.earlyAnswer && v.actions.some(a => a.card === f.uid && a.secondary)
+    const alternatives = (!taught && optionalProgramReview(v, only, ctx.editInstall)) ||
+      (only.earlyAnswer && v.actions.some(a => a.card === f.uid && a.secondary))
     return { action: only, badge: english(badgeMessage), badgeMessage, dialog, ...note,
       ...(alternatives && { alternatives }), trash: isTrashPick(v, only) }
   }
@@ -161,8 +162,12 @@ export function cardIntent(v: View, f: Face, plays: readonly Action[], ctx: Cont
   }
   if (only?.kind === 'play' && !only.server && (ctx.inHand || ctx.fromPile)) {
     const clicks = only.clickCost
-    return shortcut(only, cardActionMessage(only), clicks && clicks > 1 ? joinMessages([actionMessage(only), named('{n} clicks', { n: clicks })]) : actionMessage(only),
-      { clicks: clicks && clicks > 1 ? clicks : undefined })
+    const review = only.programInstall && installIntent(v, only)
+    const note = clicks && clicks > 1 ? joinMessages([actionMessage(only), named('{n} clicks', { n: clicks })]) : actionMessage(only)
+    const move = shortcut(only, review ? msg('Review…') : cardActionMessage(only),
+      review ? joinMessages([note, msg('Choose programs to trash')]) : note,
+      { clicks: clicks && clicks > 1 ? clicks : undefined, alternatives: !taught && optionalProgramReview(v, only) })
+    return review ? { ...move, dialog: quick } : move
   }
   if (only?.kind === 'ability') {
     const direct = !taught && !picked && quickAbility(v, only)

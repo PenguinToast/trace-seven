@@ -1,0 +1,117 @@
+import { useLayoutEffect, useRef } from 'react'
+import { createPortal } from 'react-dom'
+import type { Action, Face, View } from '../../types.ts'
+import { cards } from '../../catalog.ts'
+import { useLanguage } from '../i18n/language.tsx'
+import { inspectMenu } from '../cards/inspectMenu.ts'
+import { paneBounds } from '../paneBounds.ts'
+import { Glyph } from '../icons.tsx'
+import { richText } from '../richText.tsx'
+import { ambushAsset } from './board.ts'
+import { commandLabels } from './commandLabels.ts'
+import { WarnedPlay } from './EffectChoices.tsx'
+import type { BoardControls } from './useTableControls.ts'
+import './cardQuickMenu.css'
+
+export type MenuPoint = { anchor: HTMLElement; view: View; face: Face; x: number; y: number }
+
+// Keep the pointer outside the actions, even when opening upwards.
+// The native backdrop catches the second right-click without a delay
+// on the first or a primary click falling through to the board.
+function place(menu: HTMLElement, point: MenuPoint) {
+  const rect = point.anchor.getBoundingClientRect()
+  const { left, right, top, bottom } = paneBounds(rect)
+  const x = point.x || rect.right, y = point.y || rect.top
+  const gap = 8
+  menu.style.maxWidth = right - left + 'px'
+  menu.style.maxHeight = bottom - top + 'px'
+  const { width, height } = menu.getBoundingClientRect()
+  let l = x + gap, t = y - 16
+  if (l + width > right) {
+    l = x - gap - width
+    if (l < left) {
+      l = x - width / 2
+      t = bottom - y >= y - top ? y + gap : y - gap - height
+    }
+  }
+  menu.style.left = Math.max(left, Math.min(l, right - width)) + 'px'
+  menu.style.top = Math.max(top, Math.min(t, bottom - height)) + 'px'
+}
+
+export function CardQuickMenu({ controls, point, name, inspect, close }: {
+  controls: BoardControls; point: MenuPoint; name: string; inspect(): void; close(): void
+}) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const language = useLanguage()
+  const { t, text } = language
+  const { face, view, anchor } = point
+  const plays = controls.actions.filter(a => a.card === face.uid)
+  const label = commandLabels(view, plays, face, controls.editInstall, language, true)
+  // The destination still belongs on the board, including its replacement
+  // and cost controls. All legal servers share a single entry here.
+  const server = (a: Action) => a.kind === 'play' && !!a.server
+  function choose(action: () => void) {
+    close()
+    action()
+  }
+  useLayoutEffect(() => {
+    const el = dialog.current!
+    el.showModal()
+    place(el, point)
+    const events = new AbortController()
+    const options = { signal: events.signal }
+    window.addEventListener('blur', close, options)
+    window.addEventListener('resize', close, options)
+    return () => { events.abort(); el.close() }
+  }, [point])
+
+  return createPortal(<dialog className="cardQuickMenu" data-side={view.side} ref={dialog} aria-label={name}
+    onCancel={e => { e.preventDefault(); e.stopPropagation(); close() }}
+    onClick={e => {
+      e.stopPropagation()
+      if (e.target === e.currentTarget) close()
+    }}
+    onContextMenu={e => {
+      e.stopPropagation()
+      const { clientX: x, clientY: y } = e
+      const r = anchor.getBoundingClientRect()
+      const same = Math.hypot(x - point.x, y - point.y) < 14 || (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom)
+      inspectMenu(e, () => { if (dialog.current?.open) same ? choose(inspect) : close() })
+    }}
+    onKeyDown={e => {
+      if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) return
+      e.preventDefault()
+      const buttons = Array.from(e.currentTarget.querySelectorAll('button'))
+      const index = buttons.indexOf(document.activeElement as HTMLButtonElement)
+      buttons[e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1
+        : (index + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].focus()
+    }}>
+    <button className="quickInspect" aria-label={t('Inspect') + ' ' + name} title={t('Double right-click to inspect')}
+      onClick={() => choose(inspect)}>
+      <strong>{name}</strong><span><Glyph name="info" /> {t('Inspect')}</span>
+    </button>
+    {plays.some(server) && <button className="quickMove" onClick={() => choose(() => controls.select(face))}>
+      <Glyph name="download" />{t('Install')}…</button>}
+    {plays.filter(a => !server(a)).map(a => {
+      const { spoken, option, label: caption } = label(a)
+      const reveals = a.kind === 'rez' && ambushAsset(face.id)
+      const warning = a.playWarning || reveals
+      return <div key={a.key}>
+        <button className="quickMove" data-kind={a.kind} data-caution={!!warning || undefined}
+          aria-label={warning ? undefined : text(spoken)} onClick={() => choose(() => controls.pressed(a.key))}>
+          <Glyph name={option?.icon ?? (a.kind === 'play' ? 'download' : 'arrow')} />
+          {a.playWarning && face.id ? <WarnedPlay action={a} install={!['event', 'operation'].includes(cards[face.id].type)} /> :
+            <span className="quickTerms">
+              <span>{richText(option?.verb ?? caption)}{option?.gain && <> · {richText(option.gain)}</>}</span>
+              {option?.cost && <span className="quickCost">{richText(option.cost)}</span>}
+              {option?.detail && <small>{richText(option.detail)}</small>}
+              {reveals && <small>{t('This ambush works while facedown. Rezzing reveals it to the Runner.')}</small>}
+            </span>}
+        </button>
+        {controls.canReviewPrograms(a) && <button className="quickMove" data-review-program onClick={() => choose(() => controls.reviewPrograms(a))}>
+          <Glyph name="memory" />{t('Install & trash programs…')}
+        </button>}
+      </div>
+    })}
+  </dialog>, document.body)
+}

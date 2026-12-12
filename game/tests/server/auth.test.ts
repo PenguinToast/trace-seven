@@ -56,6 +56,21 @@ function api(origin: () => string) {
 }
 const timeout = 20000
 
+test('only one device shows a gameplay tip and older profile saves preserve it', async t => {
+  const { url, db } = await localServer(t)
+  const call = api(url)
+  const { cookie } = await call('register', { ...await verifiedSignup(db, username), password, token, data })
+  const claim = (claimTip: string) => call('profile', { user: username, claimTip }, cookie)
+  assert.equal((await claim('unknown')).status, 400)
+  const claims = await Promise.all([claim('program-install'), claim('program-install')])
+  assert.deepEqual(claims.map(r => r.value.claimed).sort(), [false, true])
+  const saved = (await call('account', undefined, cookie)).value
+  assert.deepEqual(saved.data, { ...data, seenTips: ['program-install'] })
+  assert.equal(saved.version, 2)
+  assert.equal((await call('profile', { user: username, version: 2, data: {} }, cookie)).status, 200)
+  assert.equal((await claim('program-install')).value.claimed, false)
+})
+
 test('a replay opt-out survives a profile rewrite by an older client or server', async t => {
   const { url, db } = await localServer(t)
   const call = api(url)

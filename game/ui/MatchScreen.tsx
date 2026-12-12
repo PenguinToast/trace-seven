@@ -198,6 +198,8 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
         }}
         opponentOnline={opponentOnline}
         waiting={!conn.online}
+        claimTip={review.active || showResult || !conn.online || nav.popup ? undefined : profile.claimTip}
+        openTips={() => nav.open('tips')}
         command={review.active || showResult ? undefined : (key, plan) => sendMove(b, key, plan)}
         retry={() => conn.watch(b.id)}
         review={review.active ? review : undefined}

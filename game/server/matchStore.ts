@@ -529,12 +529,15 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       }
       const forget = forgetTurn(key)
       if (forget) check(!Object.keys(plan).length, 'Invalid turn pass')
+      const setting = key === 'review-programs' ? 'reviewPrograms' : key === 'hold' ? 'holding'
+        : key === 'funding' ? 'manualFunding' : key === 'windows' ? 'manualWindows' : undefined
+      if (setting === 'reviewPrograms') check(s === 'runner' && !Object.keys(plan).length, 'Invalid install plan')
       const stop = parseStop(key)
       const preparing = key.startsWith('prepare/')
       const waiting = m.room && v.decision !== s
       if (preparing) check(waiting && !Object.keys(plan).length, 'That response is unavailable.')
       const cancelPlan = m.nextAction?.side === s && (key === 'hold' || key === 'windows' || stop?.name === 'response')
-      if (forget || waiting && (preparing || (stop && v.stops) || key === 'hold' || key === 'funding' || key === 'windows')) {
+      if (forget || waiting && (setting || preparing || (stop && v.stops))) {
         // Coalesce private off-turn settings. They cannot invalidate the
         // other seat's menu, reset undo, or exhaust the recording limit.
         // A rewind or update can leave us on a frame with an older offer.
@@ -554,12 +557,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         }
         if (cancelPlan) delete m.nextAction
         if (preparing) settings.prepared = key
-        else if (key !== 'funding' && (settings.prepared || board.prepared)) settings.prepared = 'prepare/cancel'
+        else if (setting !== 'reviewPrograms' && setting !== 'manualFunding' && (settings.prepared || board.prepared))
+          settings.prepared = 'prepare/cancel'
         if (stop) settings.stops = { ...live.stops, [stop.name]: stop.mode }
-        else if (!preparing) {
-          const field = key === 'hold' ? 'holding' : key === 'funding' ? 'manualFunding' : 'manualWindows'
-          settings[field] = !live[field]
-        }
+        else if (setting) settings[setting] = !live[setting]
         await save(m)
         return
       }
@@ -593,9 +594,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       check(
         key === 'concede' ||
           (key === 'cancel-order' && !!before.reaction?.queued?.length) ||
-          key === 'hold' ||
-          key === 'funding' ||
-          key === 'windows' ||
+          setting ||
           (m.room && before.responses && (key === 'respond' || before.responses.some(a => a.key === key))) ||
           (before.stops && typeof key === 'string' && parseStop(key)) ||
           before.actions.some((a) => a.key === key),
@@ -618,7 +617,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       const queued = m.nextAction
       const next = queued && before.window === 'response' && before.actions.some(a => a.key === key && a.kind === 'continue')
         ? game.afterClickPass(queued.side, queued.quote, queued.plan) : undefined
-      const preference = stop || key === 'hold' || key === 'funding' || key === 'windows'
+      const preference = stop || setting
       if (cancelPlan || (!preference && next !== 'waiting'))
         delete m.nextAction
       delete m.pendingTiming

@@ -45,7 +45,7 @@ define('Trap', 'A hidden danger. Ambush cards can hurt the Runner during access.
 define('Upgrade', 'A Corp card installed inside a server. It can share the space with an agenda or asset.', 'upgrades')
 define('Program', 'Software the Runner installs in the rig. Most programs take up memory. Icebreakers are programs.', 'programs')
 define('Hardware', 'Equipment the Runner installs in the rig. Some hardware adds memory so the Runner can install more programs.')
-define('Memory unit', 'A measure of space for programs. The Runner starts with 4 units and can trash installed programs to make room.', 'memory units', 'memory')
+define('Memory unit', 'A measure of space for programs. The Runner starts with 4 units and may trash installed programs when installing another, even with memory to spare.', 'memory units', 'memory')
 define('Resource', 'An installed source of help for the Runner. While the Runner is tagged, the Corp can pay to trash their resources.', 'resources')
 define('Counter', 'A marker on a card. Its type tells you what it tracks, such as progress toward scoring an agenda.', 'counters')
 define('Virus counter', 'A marker on a card. The card explains its effect. The Corp can spend 3 clicks to purge them all.', 'virus counters')

@@ -1,0 +1,128 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { InvalidInstall, type Match } from '../../engine.ts'
+import { packBoard } from '../../engine/playback.ts'
+import { playedMove } from '../../engine/playbackMove.ts'
+import { programInstallTotals } from '../../programInstall.ts'
+import { add, fixture, install, start } from '../rulings/corpRulingsHelpers.ts'
+import { reopen } from './restore.ts'
+
+function choice(g: Match, uid?: string) {
+  const view = g.project('runner')
+  const a = view.actions.find(a => uid ? a.card === uid : a.mode === 'decline')
+  assert(a)
+  return a
+}
+
+test('A Runner can review one affordable install, trash multiple programs together, or keep everything', () => {
+  const g = fixture(true)
+  g.active = 'runner'
+  const first = install(g, 'cleaver'), second = install(g, 'rezeki')
+  const incoming = add(g, 'unity')
+  start(g)
+  const plain = reopen(g)
+  const play = choice(g, incoming.uid)
+  assert.equal(play.programInstall, 'optional')
+  plain.apply('runner', play.key)
+  assert.equal(plain.memory(), 3)
+  g.apply('runner', play.key, { reviewPrograms: true })
+  assert.equal(incoming.zone, 'installing')
+  const v = g.project('runner')
+  assert(v.programInstall)
+  assert(!g.project('corp').programInstall && !g.project('spectator').programInstall)
+  assert(!('programInstall' in packBoard(v)))
+  const keep = reopen(g)
+  keep.apply('runner', choice(keep).key, { trashInstalled: [] })
+  assert.equal(keep.memory(), 3)
+  assert.equal(keep.runner.credits, plain.runner.credits)
+  const plan = { trashInstalled: [first.uid, second.uid] }
+  const key = choice(g, first.uid).key
+  const recorded = playedMove(v, key, plan)
+  assert(recorded.kind === 'select')
+  assert.deepEqual(recorded.targets.map(t => 'id' in t && t.id), ['cleaver', 'rezeki'])
+  const restored = reopen(g)
+  for (const game of [restored, g]) game.apply('runner', key, plan)
+  assert.deepEqual(g.frame(), restored.frame())
+  assert.equal(g.memory(), 1)
+  assert.equal(incoming.zone, 'installed')
+  assert.deepEqual([first.zone, second.zone], ['discard', 'discard'])
+  assert(!g.project('runner').reviewPrograms)
+})
+
+test('A mandatory memory decision allows extra trashes but rejects an insufficient or unaffordable set atomically', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const first = install(g, 'cleaver'), second = install(g, 'unity')
+  const third = install(g, 'leech')
+  install(g, 'leech')
+  const incoming = add(g, 'principia')
+  g.runner.credits = 3
+  start(g)
+  const play = choice(g, incoming.uid)
+  assert.equal(play.programInstall, 'required')
+  g.apply('runner', play.key)
+  const before = g.project('runner')
+  assert(before.programInstall)
+  assert(!before.actions.some(a => a.mode === 'decline'))
+  assert(!programInstallTotals(before.programInstall, []).valid)
+  assert(!programInstallTotals(before.programInstall, [first.uid, second.uid]).valid)
+  const key = choice(g, first.uid).key
+  for (const ids of [[], [first.uid, first.uid], [first.uid, incoming.uid], [second.uid], [first.uid, second.uid]]) {
+    assert.throws(() => g.apply('runner', key, { trashInstalled: ids }), InvalidInstall)
+    assert.deepEqual(g.project('runner'), before)
+  }
+  g.apply('runner', key, { trashInstalled: [first.uid, third.uid] })
+  assert.equal(g.memory(), 3)
+  assert.equal(g.runner.credits, 0)
+  assert.equal(second.zone, 'installed')
+  assert.equal(incoming.zone, 'installed')
+})
+
+test('A private next-install stop survives non-program actions and a reload, including a sole automatic Madani install', () => {
+  let g = fixture(true)
+  g.active = 'runner'
+  const first = install(g, 'cleaver'), host = install(g, 'madani'), incoming = add(g, 'unity')
+  g.host(host, incoming)
+  const hardware = add(g, 'docklands_pass')
+  start(g)
+  g.apply('runner', 'review-programs')
+  assert(g.project('runner').reviewPrograms)
+  assert(!g.project('corp').reviewPrograms && !g.project('spectator').reviewPrograms)
+  assert(!('reviewPrograms' in packBoard(g.project('runner'))))
+  g.apply('runner', choice(g, hardware.uid).key)
+  g = reopen(g)
+  assert(g.project('runner').reviewPrograms)
+  const fromHost = g.project('runner').actions.find(a => a.card === host.uid && a.abilityMode === 'install')!
+  g.apply('runner', fromHost.key)
+  assert(g.project('runner').programInstall)
+  assert(!g.project('runner').reviewPrograms)
+  g.apply('runner', choice(g, first.uid).key, { trashInstalled: [first.uid] })
+  assert(g.rig.some(q => q.uid === incoming.uid))
+  assert(g.runner.discard.some(q => q.uid === first.uid))
+})
+
+test('An effect picker protects the incoming host and a later install accounts for its hosted program', () => {
+  const g = fixture()
+  g.active = 'runner'
+  const first = install(g, 'cleaver')
+  const muse = add(g, 'muse'), unity = add(g, 'unity', 'discard')
+  const mayfly = add(g, 'mayfly')
+  g.runner.credits = 10
+  start(g)
+  g.apply('runner', choice(g, muse.uid).key)
+  g.apply('runner', g.project('runner').actions.find(a => a.label === 'Heap')!.key)
+  const target = choice(g, unity.uid)
+  assert.equal(target.programInstall, 'optional')
+  g.apply('runner', target.key, { reviewPrograms: true })
+  assert(!g.project('runner').actions.some(a => a.card === muse.uid))
+  g.apply('runner', choice(g).key, { trashInstalled: [] })
+  assert.equal(unity.host, muse)
+  g.apply('runner', choice(g, mayfly.uid).key)
+  const review = g.project('runner').programInstall!
+  const total = programInstallTotals(review, [muse.uid])
+  assert(total.removed.has(unity.uid))
+  assert.equal(total.memory, programInstallTotals(review, [muse.uid, unity.uid]).memory)
+  g.apply('runner', choice(g, muse.uid).key, { trashInstalled: [muse.uid] })
+  assert.equal(g.memory(), total.memory)
+  assert.deepEqual([muse.zone, unity.zone, first.zone], ['discard', 'discard', 'installed'])
+})

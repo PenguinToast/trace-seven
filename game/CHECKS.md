@@ -31,6 +31,20 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Program installation and card menus · December 11, 2026
+
+The [two-seat walkthrough](tests/audit/programInstalls.mjs) passed all 68 configurations above. It covers optional and required trashing, extra selections, keeping everything, returning to the board, ordinary tap and mouse drag, and Madani with and without a picker. The MU meter, stats row and board kept their dimensions through arming, canceling and rearming. Checked the first tip, guide search and reload, Corp advance and server selection, the ambush warning, keyboard navigation, Shift-click and double right-click. A separate pass at 320×568, 568×320 and 1440×900 in both engines and both mixed-input profiles checked the Inspect header, outside dismissal, inactive cards and closing the menu when the position changes.
+
+When the first tip appeared in a picker on short landscape phones, its dismiss button could scroll under the picker’s close button. After shortening that tip and moving the checkbox above it, all 68 configurations passed a second walkthrough. Both close buttons stayed separate, and players could search the guide, dismiss the tip and finish the install. Chromium also passed both the board and picker flows in all 12 translations at 320×568 and 568×320. Longer translations may require scrolling in landscape.
+
+Run the walkthrough from `game/` with the browser settings above.
+
+```sh
+./with-bun ./postgres run node --experimental-strip-types --test tests/audit/programInstalls.mjs
+```
+
+All 2,870 tests passed with four workers after one guest registration request hit a broken pipe in the first run. All 54 puzzles verified. All 70 local saved matches restored, 53 with at least one menu refreshed. The build, release history and language checks passed. Verified the shell, bundles, manifest and 12 language packs on port 4310. Physical devices, screen readers and independent translation review remain untested.
+
 ## Run shortcut destinations · December 11, 2026
 
 Both seats passed all 68 Chromium and WebKit configurations above, including the short landscape phones and every Duo layout. Checked the next rezzed ice, unrezzed ice, the final approach to R&D and the Corp’s rez price. Used the regular actions, both shortcuts and Jack out. Opened and dismissed movement help, rotated touch screens and checked desktop keyboard shortcuts, accessible descriptions and control bounds. Repeated the four shortcut states in all 12 translations at 320×568 and 568×320 with Diviner and a longer ice name.

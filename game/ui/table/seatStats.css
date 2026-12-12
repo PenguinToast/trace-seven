@@ -54,6 +54,23 @@
 }
 .seatStat svg { width: 17px; height: 17px; stroke-width: 2; }
 .seatStat[data-stat=memory] svg { color: #9bd8fd; }
+.seatStat[data-armed] {
+  color: #ffda92;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.seatStat[data-armed] .memoryChip::after {
+  content: '✓';
+  position: absolute;
+  top: -3px;
+  left: -3px;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: #ffda92;
+  color: #122132;
+  text-align: center;
+  font: bold 10px/13px system-ui;
+}
 /* Keep the printed chip on narrow boards and leave room for pile actions.
    Compact panels share their score row and set their own threshold. */
 @container info (min-width: 168px) {

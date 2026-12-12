@@ -112,6 +112,7 @@ export type MovePlan = {
   orderKeys?: string[]
   pickKeys?: string[]
   trashInstalled?: string[]
+  reviewPrograms?: true
   breakPlan?: BreakPlan
   fundingPlan?: FundingPlan
   discards?: string[]
@@ -191,6 +192,7 @@ export type Action = {
   // Trashing during a Corp install. Minimum is for ice affordability.
   // Required identifies conflicting root cards. Cost assumes keeping every
   // optional card, and is omitted when splitting an install/rez discount.
+  programInstall?: 'optional' | 'required'
   serverInstall?: {
     server: string
     zone: 'ice' | 'root'
@@ -659,6 +661,8 @@ export type View = {
   // Only the deciding seat sees which policy or legal play opened a run window.
   pause?: { reason: 'held' | 'always' | 'able' | 'board' | 'ability'; key?: string }
   holding?: boolean
+  reviewPrograms?: boolean
+  programInstall?: import('./programInstall.ts').ProgramInstall
   manualFunding?: boolean
   manualWindows?: boolean
   stops?: import('./engine/timing.ts').Policies

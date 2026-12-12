@@ -1,9 +1,10 @@
-import { reply, ask, domainQuestion, mechanic, publish } from './effects.ts'
+import { reply, ask, domainQuestion, mechanic, publish, positionAt } from './effects.ts'
 import { cardName, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
-import type { Flow, Piece, Site } from './api.ts'
+import type { Decision, Flow, Option, Piece, Site } from './api.ts'
 import type { Match } from './match.ts'
-import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce } from './installPlan.ts'
+import { programInstallTotals } from '../programInstall.ts'
+import { affordableInstall, affordableHosts, conflicts, installFee, canHostOnIce, InvalidInstall, programInstallQuote } from './installPlan.ts'
 import { def, installsFaceup, printed, sub } from './pieces.ts'
 import { hqVisible, isVisible } from './projection.ts'
 import { bag } from './state.ts'
@@ -314,18 +315,49 @@ const chooseIce = ask({ choose: 'host-ice' }, (data: RunnerInstall) => {
 }, iceChosen)
 
 function prepareRunnerInstall(data: RunnerInstall) {
-  return data.p.card.type === 'program' ? makeRoomForProgram({ ...data, replacing: [] }) : fundRunnerInstall(data)
+  if (data.p.card.type !== 'program') return fundRunnerInstall(data)
+  // Consume the request after host selection and before nested reactions.
+  const review = data.g.installs.reviewPrograms
+  delete data.g.installs.reviewPrograms
+  const programs = { ...data, replacing: [] }
+  return review ? chooseProgram(programs) : makeRoomForProgram(programs)
 }
 
-// CR 8.5.6c / 8.5.16c. Full stops allow voluntary program trashing
-// even when there is enough memory. Fast play assumes none.
+// CR 8.5.6c / 8.5.16c. Keep the individual replies for older menus and AI.
 type Programs = RunnerInstall & { replacing: Piece[] }
 function* makeRoomForProgram(data: Programs): Flow {
   if (!data.g.manualWindows.runner && !needsMemory(data)) return yield* trashPrograms(data)
   return yield* chooseProgram(data)
 }
 
+// A complete selection is validated before resuming the suspended install.
+const programPlans = new WeakMap<Programs, Piece[]>()
+export function planProgramInstall(d: Decision, option: Option, ids: string[]) {
+  const invalid = () => { throw new InvalidInstall('Invalid install plan') }
+  if (!d.programInstall || !Array.isArray(ids) || ids.length > d.options.length ||
+      new Set(ids).size !== ids.length || (ids.length ? option.card !== ids[0] : option.mode !== 'decline'))
+    return invalid()
+  const { choice, selection } = positionAt(d)
+  if (choice.choose !== 'trash-for-memory') return invalid()
+  const data = selection as Programs
+  const { g, p, discount } = data
+  const selected: Piece[] = []
+  for (const id of ids) {
+    const program = g.rig.find(r => r.uid === id)
+    if (!program || !d.options.some(o => o.card === id)) return invalid()
+    selected.push(program)
+  }
+  const totals = programInstallTotals(programInstallQuote(g, p, discount), ids)
+  if (!totals.valid || (p.host && totals.removed.has(p.host.uid))) return invalid()
+  programPlans.set(data, selected)
+}
+
 const selectedProgram = reply((data: Programs, old?: Piece) => {
+  const plan = programPlans.get(data)
+  if (plan) {
+    programPlans.delete(data)
+    return trashPrograms({ ...data, replacing: plan })
+  }
   if (!old) return trashPrograms(data)
   data.replacing.push(old)
   return makeRoomForProgram(data)
@@ -339,7 +371,7 @@ function needsMemory({ g, p, replacing }: Programs) {
 const chooseProgram = ask({ choose: 'trash-for-memory' }, (data: Programs) => {
   const { g, p, discount, replacing } = data
   const required = needsMemory(data)
-  return g.pick(
+  const pick = g.pick(
     'runner',
     required ? msg('Free memory · Trash a program') : msg('Trash a program before installing?'),
     g.rig.filter(
@@ -353,6 +385,8 @@ const chooseProgram = ask({ choose: 'trash-for-memory' }, (data: Programs) => {
     p,
     { purpose: 'replace' },
   )
+  if (replacing.length) return pick
+  return { ...pick, open: () => ({ ...pick.open(), programInstall: programInstallQuote(g, p, discount) }) }
 }, selectedProgram)
 
 function* trashPrograms({ replacing, ...data }: Programs): Flow {

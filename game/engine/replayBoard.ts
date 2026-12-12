@@ -127,7 +127,7 @@ const action = shape({
     server: token, zone: oneOf('ice', 'root'), minimum: count,
     required: opt(list(token)), cost: opt(integer), inwardFrom: opt(token),
   })),
-} satisfies Fields<Omit<Action, 'earlyAnswer' | 'keepTurnPass' | 'message' | 'terms'>>)
+} satisfies Fields<Omit<Action, 'programInstall' | 'earlyAnswer' | 'keepTurnPass' | 'message' | 'terms'>>)
 
 const trace = { id: card, uid: token, base: integer, link: integer, corp: opt(integer), consequence: caption, consequenceMessage: opt(object) }
 const damage = { type: damageType, amount: count, source: opt(card) }
@@ -288,7 +288,7 @@ const viewShape = shape({
     damage: shape({ kind: token, ...damage, grip: count, tags: count }),
     handSize: shape({ kind: token, limit: integer }),
   })),
-} satisfies Fields<Omit<View, 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
+} satisfies Fields<Omit<View, 'programInstall' | 'reviewPrograms' | 'prepare' | 'prepared' | 'turnPasses' | 'nextActions' | 'nextAction' | 'movementChoice' | 'earlyChoice' | 'interchangeable'>>)
 
 // A resumed instruction may belong to a line before the rolling window.
 // Reject future lines, and missing owners on boards declaring full receipts.

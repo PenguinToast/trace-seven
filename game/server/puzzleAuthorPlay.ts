@@ -31,7 +31,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     const { key, plan = {} } = input.action
     check(typeof key === 'string' && isRecord(plan))
     check(/^\d+\.\d+$/.test(key) ||
-      (!Object.keys(plan).length && (key === 'hold' || key === 'windows' || parseStop(key))))
+      (!Object.keys(plan).length && (key === 'review-programs' || key === 'hold' || key === 'windows' || parseStop(key))))
     action = parseMove(puzzle.side, { ...plan, key: boardMoveKey(key, plan as BoardPlan) })
     check(!action.plan?.keepTurnPass && !action.plan?.passOnApproach)
   }
@@ -117,6 +117,28 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     if (plan.gripBreak) {
       for (const step of gripBreakMoves(game, key, plan.gripBreak)) append(step.key, step.plan)
       return
+    }
+    if (plan.reviewPrograms) {
+      check(first.programInstall, 'Invalid install plan')
+      const choice = puzzleOptions(initial, lookup).find(o => o.action.key === key)!
+      if (!initial.reviewPrograms) play(puzzlePause(initial, 'review-programs')!, true)
+      return play(choice.move, true)
+    }
+    if (side === 'runner' && plan.trashInstalled) {
+      check(initial.programInstall, 'Invalid install plan')
+      if (!plan.trashInstalled.length) {
+        check(first.mode === 'decline', 'Invalid install plan')
+        return append(key)
+      }
+      const options = puzzleOptions(initial, lookup)
+      const choices = plan.trashInstalled.map(uid => {
+        const move = options.find(o => o.action.card === uid)?.move
+        check(move?.kind === 'select', 'Invalid install plan')
+        return move
+      })
+      check(first.card === plan.trashInstalled[0] && initial.focus?.id, 'Invalid install plan')
+      return play({ ...choices[0], purpose: 'trash', source: { id: initial.focus.id },
+        targets: choices.flatMap(q => q.targets) }, true)
     }
     if (plan.trashInstalled && first.serverInstall) {
       // Re-create the manual replacement choices. The bundled interaction

@@ -534,7 +534,8 @@ const museInstallTarget = ask({ card: 'muse', choose: 'non-daemon-program' },
       ),
       zone === 'deck',
       p,
-      { installDiscount: 0, emptyHint: zone === 'deck' ? msg('No card can be installed now') : undefined },
+      { installDiscount: 0, installHost: t => is(t, 'trojan') ? undefined : p,
+        emptyHint: zone === 'deck' ? msg('No card can be installed now') : undefined },
     )
   },
   function* ({ g, p, zone }, q): Flow {
