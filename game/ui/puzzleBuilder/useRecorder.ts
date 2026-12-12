@@ -136,12 +136,13 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
           full = true
         }
       }
-      if (seek.lines && updated) {
+      // A solver edit can create or resolve a duplicate of another win.
+      if (updated && (seek.lines || next.length > 1 && (r.view.winner || reviews[chosen]?.view.winner))) {
         // A new rule may change which opening wins on every line. Keep the
         // old board until the new actions can actually be played.
         await checkLines(updated, current, full ? { index: chosen, result: r } : undefined)
         if (!current()) return
-        setPrevious({ draft, index })
+        if (seek.lines) setPrevious({ draft, index })
       } else if (full) {
         setReviews(old => Object.assign(old.slice(), { [chosen]: r }))
       }

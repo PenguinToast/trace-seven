@@ -6,8 +6,8 @@ import { moveMessage, playedMove } from '../engine/playbackMove.ts'
 import { parseStop } from '../engine/timing.ts'
 import { boardMoveKey, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
-import { currentSolutionVersion, type PuzzleMove } from '../puzzles/types.ts'
-import { authorLines, withLines, type AuthorInput, type AuthorResult, type OpponentStep } from '../puzzles/author.ts'
+import { currentSolutionVersion, puzzleTurn, type PuzzleMove } from '../puzzles/types.ts'
+import { authorLines, withLines, type AuthorInput, type AuthorResult, type AuthorState, type OpponentStep } from '../puzzles/author.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { stableJSON } from '../stableJSON.ts'
@@ -15,7 +15,7 @@ import { gripBreakMoves } from './gripBreak.ts'
 import { privateBoard, withoutPreparation } from './model.ts'
 import { puzzleBreaks, puzzleChoice, puzzleMoment, puzzleOptions, puzzlePause, puzzlePlan, puzzleReply, replayPuzzleMove, withoutCopyIds } from './puzzleMoves.ts'
 import { checkAuthoredSolution, validateDraft } from './puzzleValidation.ts'
-import type { MovePlan } from '../types.ts'
+import type { Action, MovePlan, View } from '../types.ts'
 import { parseMove } from './boardMove.ts'
 import { Invalid, check, isRecord } from './validation.ts'
 
@@ -61,6 +61,13 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   let validCount = 0
   const line = moves.slice()
   const steps: OpponentStep[] = []
+  const states: AuthorState[] = []
+  function before(v: View, action?: Action): AuthorState {
+    const ice = v.run?.ice
+    const card = action?.id ?? v.focus?.id ??
+      (ice ? v.servers.find(s => s.id === v.run?.server)?.ice.find(c => c.uid === ice)?.id : undefined)
+    return { turn: puzzleTurn(v, side), active: v.active, corp: v.corp.credits, runner: v.runner.credits, card }
+  }
   let offer: AuthorResult['offer']
   // Keep the selected line editable even if a changed condition blocks
   // this opening. Verification below uses the real rules and all rivals.
@@ -71,6 +78,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     view: mode === 'edit' ? game.project('omni') : offer ? withoutPreparation(game.project(game.actingSeat)) : seat(),
     solutionVersion: puzzle.solutionVersion, moves: line, validCount, verified, ...(error ? { error } : {}),
     ...(steps.length || offer ? { steps, offer } : {}),
+    ...(states.length ? { states } : {}),
   })
   if (mode === 'edit' || mode === 'preview') return output()
   if (game.winner) return output(false, msg('The opening position is already over.'))
@@ -91,6 +99,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
         const when = rule === undefined ? undefined : decisions?.[rule]?.when
         const step: OpponentStep = {
           after: validCount, at, rule, caption: actionTaken ? decisionMessage(v, actionTaken) : msg('Architect'),
+          state: before(v, actionTaken),
           ...(when && !matchesBoard(game.project('omni'), when) ? { mismatch: true } : {}),
         }
         const inspect = !action && !capture && stop === steps.length && validCount === moves.length
@@ -118,9 +127,11 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     const label = 'Step ' + (validCount + 1)
     if (game.winner) throw Error(label + ' · The game is already over.')
     check(!append || line.length < 300, 'A solution can have up to 300 decisions.')
-    const { action, plan } = puzzleChoice(seat(), replayPuzzleMove(game, move), label, lookup)
+    const v = seat()
+    const { action, plan } = puzzleChoice(v, replayPuzzleMove(game, move), label, lookup)
     if (append && game.resumeTiming()) move = { ...move, resumeTiming: currentSolutionVersion }
     game.apply(side, action.key, reviewPrograms ? { reviewPrograms } : plan)
+    states.push(before(v, action))
     validCount++
     if (append) line.push(move)
     reply()
@@ -277,7 +288,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     return output()
   } catch (e) {
     if (offer) return output()
-    if (game.winner === side && !(e instanceof Invalid) && (decisions?.length || replies?.length))
+    if (game.winner === side && !(e instanceof Invalid) && (decisions || replies?.length))
       return output(false, msg('This win did not reach every reply. Check the conditions and replay the line.'))
     if (validCount < line.length)
       return output(false, msg('Step {0} · {1} is no longer available.', validCount + 1, moveMessage(line[validCount])))

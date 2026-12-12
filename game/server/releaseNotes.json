@@ -661,5 +661,12 @@
     "changes": [
       "In Runner install pickers, use ⓘ on a program to choose what to trash. Tapping the program still installs it as usual."
     ]
+  },
+  {
+    "id": "compare-puzzle-solutions",
+    "title": "Compare puzzle solutions",
+    "changes": [
+      "In the puzzle editor, compare two recorded lines to see where they diverge. Select a move to start a new line and keep the original."
+    ]
   }
 ]
