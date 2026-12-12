@@ -2636,7 +2636,7 @@
   "Guard diverted to {server}": "守衛已調往{server}",
   "Guard the agendas in Archives.": "保護檔案庫裡的議案。",
   "Guard your deck by installing Palisade on R&D. You want the Runner to try your hand, HQ.": "在研發中心安裝 Palisade 來保護牌庫。你的目的是誘使對方攻擊手牌，也就是總部。",
-  "Guest attempts and solves expire 30 days after the last move.": "訪客的謎題嘗試和解謎記錄會在最後一次操作30天后過期。",
+  "Guest attempts and solves expire from your library 30 days after the last move. They still count in public stats.": "以訪客身分遊玩時，你在每個謎題中的進度會在最後一次操作後 30 天到期。公開統計會保留。",
   "Guest cards": "客串牌",
   "Guest cards come from mastered Runners. Cards already in your kit appear only once.": "客串牌來自你已精通的潛襲者。套裝裡已有的牌只顯示一次。",
   "Guest cards from any mastered Runner": "可選用任意精通潛襲者的客串牌",

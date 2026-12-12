@@ -2625,7 +2625,7 @@
   "Guard diverted to {server}": "防衛アイスが{server}へ移動",
   "Guard the agendas in Archives.": "アーカイブの計画書を守ろう。",
   "Guard your deck by installing Palisade on R&D. You want the Runner to try your hand, HQ.": "R&DにPalisadeをインストールしてデッキを守りましょう。ランナーを手札のHQに誘うためです。",
-  "Guest attempts and solves expire 30 days after the last move.": "ゲストの挑戦記録とクリア記録は最後の操作から30日後に失効します。",
+  "Guest attempts and solves expire from your library 30 days after the last move. They still count in public stats.": "ゲストの進行状況はパズルごとに最後の操作から30日で消えます。公開統計は残ります。",
   "Guest cards": "ゲストカード",
   "Guest cards come from mastered Runners. Cards already in your kit appear only once.": "ゲストカードは習熟済みのランナーから選べます。キットにあるカードは重複表示されません。",
   "Guest cards from any mastered Runner": "習熟済みの全ランナーからゲストカード",

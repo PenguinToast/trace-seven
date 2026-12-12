@@ -2592,7 +2592,7 @@
   "Guard diverted to {server}": "Wache zu {server} umgeleitet",
   "Guard the agendas in Archives.": "Schütze die Agenden im Archiv.",
   "Guard your deck by installing Palisade on R&D. You want the Runner to try your hand, HQ.": "Schütze dein Deck mit Palisade vor F&E. Der Runner soll deine Hand angreifen, also HQ.",
-  "Guest attempts and solves expire 30 days after the last move.": "Versuche und Lösungen von Gästen verfallen 30 Tage nach dem letzten Zug.",
+  "Guest attempts and solves expire from your library 30 days after the last move. They still count in public stats.": "Dein Fortschritt als Gast verfällt bei jedem Rätsel 30 Tage nach deiner letzten Aktion. Die öffentliche Statistik bleibt erhalten.",
   "Guest cards": "Gästekarten",
   "Guest cards come from mastered Runners. Cards already in your kit appear only once.": "Gästekarten stammen von Runnern, die du gemeistert hast. Karten aus deinem Startpaket erscheinen nur einmal.",
   "Guest cards from any mastered Runner": "Gästekarten von allen Runnern, die du gemeistert hast",

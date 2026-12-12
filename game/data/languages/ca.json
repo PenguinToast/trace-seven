@@ -2591,7 +2591,7 @@
   "Guard diverted to {server}": "Guàrdia desviat a {server}",
   "Guard the agendas in Archives.": "Protegeix els plans dels Arxius.",
   "Guard your deck by installing Palisade on R&D. You want the Runner to try your hand, HQ.": "Protegeix la baralla instal·lant Palisade a R+D. Vols que el Runner provi d’atacar la teva mà, SC.",
-  "Guest attempts and solves expire 30 days after the last move.": "Els intents i els reptes resolts com a convidat caduquen 30 dies després de l’última jugada.",
+  "Guest attempts and solves expire from your library 30 days after the last move. They still count in public stats.": "Si jugues com a convidat, el teu progrés en cada repte caduca 30 dies després de l’última jugada. Es conserven les estadístiques públiques.",
   "Guest cards": "Cartes convidades",
   "Guest cards come from mastered Runners. Cards already in your kit appear only once.": "Les cartes convidades provenen de Runners que ja domines. Les que ja tens al kit només apareixen un cop.",
   "Guest cards from any mastered Runner": "Cartes convidades de qualsevol Runner que dominis",

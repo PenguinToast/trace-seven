@@ -5,11 +5,49 @@ import pg from 'pg'
 import { createHash } from 'node:crypto'
 import { initializeDatabase, verifyRuntimeSchema } from '../../server/initialize.ts'
 import { isAdmin } from '../../server/adminRole.ts'
+import { getPuzzleStats } from '../../server/puzzleStats.ts'
 import { accountSchema, bugReportSchema, emailSchema, originalGameSchema } from '../../server/schema.ts'
+import { openStorage } from '../../server/storage.ts'
 import { testDB } from './testServer.ts'
 import { puzzles } from '../../puzzles/index.ts'
 
 const lock = "hashtext('netrunner'), hashtext(current_schema())"
+
+test('Puzzle stats include earlier attempts once, even when a standalone game adopts the ledger', async t => {
+  const { db, url } = await testDB(t)
+  await db.query(originalGameSchema)
+  await db.query(`INSERT INTO matches VALUES
+    ('first', 'AI', 'guest', '{"puzzle":"one","revision":4,"solved":true,"guestExpiresAt":1}'),
+    ('again', 'AI', 'guest', '{"puzzle":"one","revision":6,"puzzleRewinds":2}'),
+    ('new', 'AI', 'other', '{"puzzle":"one","revision":0}'),
+    ('two', 'guest', 'AI', '{"puzzle":"two","revision":4,"puzzleRestarts":1}')`)
+  await (await openStorage(url)).end()
+  const counts = () => getPuzzleStats(db, ['one', 'two'])
+  const expected = {
+    one: { players: 1, solvers: 1, rewinds: 2, restarts: 0 },
+    two: { players: 1, solvers: 0, rewinds: 0, restarts: 1 },
+  }
+  assert.deepEqual(await counts(), expected)
+  // The same guest has a different key in each edition.
+  assert.equal((await db.query('SELECT DISTINCT player FROM puzzle_stats')).rowCount, 2)
+  await db.query("DELETE FROM matches WHERE id='first'")
+  const role = (await db.query('SELECT current_user AS role')).rows[0].role
+  await initializeDatabase(db, role)
+  assert.deepEqual(await counts(), expected)
+
+  // An older writer only updates match metadata. Its contribution must
+  // commit or roll back with that write, including a retry of the same save.
+  const save = () => db.query(`UPDATE matches
+    SET data='{"puzzle":"one","revision":7,"puzzleRewinds":3}' WHERE id='again'`)
+  await db.query('BEGIN')
+  await save()
+  await db.query('ROLLBACK')
+  assert.deepEqual(await counts(), expected)
+  await save()
+  await save()
+  expected.one.rewinds++
+  assert.deepEqual(await counts(), expected)
+})
 
 test('Migration 12 publishes the puzzle library once while a previous replica serves', async t => {
   const { db, url } = await testDB(t)

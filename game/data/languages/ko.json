@@ -2634,7 +2634,7 @@
   "Guard diverted to {server}": "방어 아이스가 {server}로 이동",
   "Guard the agendas in Archives.": "기록보관소의 아젠다를 보호하세요.",
   "Guard your deck by installing Palisade on R&D. You want the Runner to try your hand, HQ.": "R&D에 Palisade를 설치해 덱을 보호하세요. 러너가 손패인 HQ를 공격하게 유도하는 것입니다.",
-  "Guest attempts and solves expire 30 days after the last move.": "게스트의 퍼즐 도전 및 해결 기록은 마지막 행동으로부터 30일 후 만료됩니다.",
+  "Guest attempts and solves expire from your library 30 days after the last move. They still count in public stats.": "게스트의 퍼즐별 진행 기록은 마지막 수를 둔 지 30일 후에 만료됩니다. 공개 통계는 유지됩니다.",
   "Guest cards": "게스트 카드",
   "Guest cards come from mastered Runners. Cards already in your kit appear only once.": "숙련한 러너에게서 게스트 카드를 가져옵니다. 내 키트에 이미 있는 카드는 한 번만 표시됩니다.",
   "Guest cards from any mastered Runner": "숙련한 모든 러너의 게스트 카드",

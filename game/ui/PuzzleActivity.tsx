@@ -8,6 +8,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { Glyph } from './icons.tsx'
 import type { SessionControl } from './profile.ts'
 import { Modal } from './shared.tsx'
+import { Readout } from './table/Readout.tsx'
 import './puzzleActivity.css'
 
 type Summaries = Partial<Record<string, PuzzleSummaryStats>>
@@ -64,18 +65,22 @@ export function PuzzleActivityButton(props: Activity) {
 function Totals({ stats }: { stats: PuzzleSummaryStats }) {
   const { t, locale } = useLanguage()
   const values = [
-    [t('Players'), stats.players], [t('Solvers'), stats.solvers],
-    [t('Rewinds'), stats.rewinds], [t('Restarts'), stats.restarts],
+    ['players', t('Players'), t('Each account or guest profile counts once, after its first move.')],
+    ['solvers', t('Solvers'), t('Players who solved this puzzle at least once.')],
+    ['rewinds', t('Rewinds'), t('Each use of {back} or {rewind} since tracking began counts once.', {
+      back: t('Step back'), rewind: t('Rewind'),
+    })],
+    ['restarts', t('Restarts'), t('Total uses of {restart} since tracking began.', { restart: t('Restart') })],
   ] as const
-  return <>
-    <dl>{values.map(([label, total]) => (
-      <div key={label}><dt>{label}</dt><dd>{total.toLocaleString(locale)}</dd></div>
-    ))}</dl>
-    <p>
-      {t('Players count once, after their first move. Guest games count until they expire. Rewinds include {action}.', { action: t('Step back') })}{' '}
-      {t('Older attempts may lack rewind and restart counts.')}
-    </p>
-  </>
+  return <div className="puzzleTotals">
+    {values.map(([key, label, help]) => {
+      const total = stats[key].toLocaleString(locale)
+      return <Readout key={key} data-stat={key} preferAbove localizedLabel label={label}
+        aria-label={label + ' · ' + total} help={<>{help}</>}>
+        <b>{total}</b><span>{label}</span>
+      </Readout>
+    })}
+  </div>
 }
 
 function Comment({ item, remove, disabled }: { item: PuzzleComment; remove(): void; disabled: boolean }) {

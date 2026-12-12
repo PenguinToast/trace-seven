@@ -147,12 +147,13 @@ Your individual progress is private. Reopen an entry in Puzzles to resume your l
 
 ## Stats and comments
 
-Select the solver and comment counts on an official or public Community puzzle to see its stats. You can also open **Stats & comments** while playing or after a solve. Comments may reveal the solution. Open **Comments** to read them.
+Select the solver and comment counts on an official or public Community puzzle to see its stats. You can also open **Stats & comments** while playing or after a solve. Tap, hover over or focus a stat for its definition. Comments may reveal the solution. Open **Comments** to read them.
 
-- **Players** counts each guest profile or account once after its first move. Opening the puzzle or watching a solution doesn’t count.
-- **Solvers** counts each player once, even across retries or multiple winning lines. Earlier solves count.
+- **Players** counts each guest profile or account once after its first recorded decision. This includes changing a setting if the change appears in the move history. Opening the puzzle or watching a solution doesn’t count.
+- **Solvers** counts each player once, even across retries or multiple winning lines. Earlier solves count if the game result was still available when stats were introduced.
 - **Rewinds** counts each successful **Step back** or **Rewind** once, however far back it goes. **Restarts** counts uses of **Restart**. Both totals include retries after a solve. Earlier games didn’t record these actions separately, so only new actions contribute.
-- Guest attempts count until they expire. Claiming an attempt when you create an account keeps it in the totals without counting you twice. The totals don’t list players by name.
+
+Public totals survive game expiry. Playing again with the same guest profile or creating an account from that profile still counts you once per edition. A new guest profile counts separately. The totals don’t list players by name.
 
 Sign in to post a comment of up to 500 characters under your current player name. You can delete your own comments. A puzzle’s author and game administrators can remove comments from its discussion.
 
@@ -341,3 +342,5 @@ Each [catalog row](server/schema.ts) has a permanent `id`, a generated `ordinal`
 The original 44 puzzle IDs are unchanged. During a rollback, the preceding server can resume those attempts. Attempts on new IDs need a server with database-backed puzzles again.
 
 The match store keeps one attempt per player and puzzle, including the solve flag and latest solve time. The saved board carries the goal, count and turn limit for recovery and rewind. Older boards without a limit still last one turn. A solve without a timestamp still counts in the library. Hosted match and recording limits apply.
+
+[Migration 18](server/schema.ts) copies contributions from existing matches into `puzzle_stats`. A trigger records changes in the same transaction as the match, even for servers still running the previous release. Each row has an edition, a hash derived from that edition and the player’s identifier, a solve flag and two retry counts. Repeated saves add only the increases in those counts. The public stats query reads this table independently of match history.

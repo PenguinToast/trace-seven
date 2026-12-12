@@ -2611,7 +2611,7 @@
   "Guard diverted to {server}": "Охрана переведена на сервер {server}",
   "Guard the agendas in Archives.": "Защитите проекты в Архивах.",
   "Guard your deck by installing Palisade on R&D. You want the Runner to try your hand, HQ.": "Защитите колоду, установив Palisade на R&D. Вам нужно, чтобы Бегущий попытался начать забег на вашу руку — HQ.",
-  "Guest attempts and solves expire 30 days after the last move.": "Попытки и решения гостей удаляются через 30 дней после последнего хода.",
+  "Guest attempts and solves expire from your library 30 days after the last move. They still count in public stats.": "Если вы играете как гость, ваш прогресс в каждой задаче хранится 30 дней после вашего последнего действия. Общая статистика сохраняется.",
   "Guest cards": "Карты гостей",
   "Guest cards come from mastered Runners. Cards already in your kit appear only once.": "Гостевые карты дают Бегущие, за которых вы достигли мастерства. Карты из вашего набора появляются только один раз.",
   "Guest cards from any mastered Runner": "Гостевые карты любого Бегущего, за которого вы достигли мастерства",

@@ -250,7 +250,7 @@ export function PuzzleLibrary({ account, puzzles, games, play, offline, visit, b
         })}
       </div>
       {controls}
-      {games.some(g => g.puzzle && g.guestExpiresAt) && <p className="puzzleExpiry">{t('Guest attempts and solves expire 30 days after the last move.')}</p>}
+      {games.some(g => g.puzzle && g.guestExpiresAt) && <p className="puzzleExpiry">{t('Guest attempts and solves expire from your library 30 days after the last move. They still count in public stats.')}</p>}
     </section>
   </main>
 }
