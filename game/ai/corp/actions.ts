@@ -10,7 +10,7 @@ import { leoStop } from './leo.ts'
 import { distinctPlay, mirrormorph } from './mirrormorph.ts'
 import { missionAction } from './mission.ts'
 import { nextScore } from './scoreAgain.ts'
-import { basicPurge } from './purge.ts'
+import { basicPurge, reopensRemote } from './purge.ts'
 import { spendsLastTurns, unsafeArcology, unsafeOperation } from './drawCount.ts'
 import { exposesTop, moveTopAgenda, winningDraw } from './research.ts'
 import { centralExposure } from './centralAccess.ts'
@@ -114,6 +114,8 @@ function corpAction(x: Context, position: ScoringPosition, a: Action, f?: Face):
       return skip
     case 'purge': {
       if (x.opponent?.list) return installed || a.emptyPurge ? skip : basicPurge(x)
+      if (x.skirmish && !x.easy && !installed && !a.emptyPurge && money >= reserve && reopensRemote(x))
+        return plan(2, 'Deny more income and cheap runs than three clicks can buy.')
       const conduit = v.rig.find((t) => t.id === 'conduit')
       const count = counters(conduit, 'virus')
       // Once Conduit sees five cards, prefer a purge to more income.

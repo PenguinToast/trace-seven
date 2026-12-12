@@ -541,8 +541,10 @@ function trashOrDecline(x: Context, a: Action, f?: Face) {
     if (x.strategy.conserve && cardHints[source ?? '']?.optionalStartDraw && c.hand.length + 2 > c.handSize)
       return skip
   }
-  if (source === 'descent' && a.answer === false && x.hard &&
-      x.strategy.shared && v.decklist?.cayambe_grid)
+  // The pilot has no plan to expend Descent from HQ. Taking it back
+  // only makes the same layer attractive to install and rez again.
+  if (source === 'descent' && a.answer === false &&
+      (x.skirmish || x.hard && x.strategy.shared && v.decklist?.cayambe_grid))
     return plan(12, 'Keep Descent in play to protect this server.')
   if (source === 'clearinghouse' && a.answer && !fireClearinghouse(x, v.focus)) return skip
 }

@@ -15,6 +15,20 @@ function pilot(g: ReturnType<typeof fixture>, list: Record<string, number> = { s
   }
 }
 
+test('Skirmish keeps its rezzed Descent instead of paying to rebuild the same defense', () => {
+  for (const tier of [0, 1, 2]) {
+    const g = fixture()
+    const ice = live(g, 'descent', 'rd')
+    g.active = 'corp'
+    exercise(g.emit('turnStart'), d => {
+      const v = decisionView(g, d)
+      const key = choose(v, tier, {})
+      return v.actions.findIndex(a => a.key === key)
+    })
+    assert.ok(ice.rezzed && ice.server === 'rd')
+  }
+})
+
 test('Lightning Laboratory saves every counter on an empty or fully rezzed server', () => {
   const g = fixture()
   const ice = live(g, 'palisade', 'rd')

@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { context } from '../../ai/context.ts'
+import { serverDefense } from '../../ai/corp/defense.ts'
 import { breakDrain, price } from '../../ai/encounters.ts'
 import { run } from '../../ai/runner/runs.ts'
 import { skip } from '../../ai/shared.ts'
@@ -20,6 +21,10 @@ test('Buzzsaw pays once per Afshar, but on HQ the first credit loss fires before
     g.runner.credits = credits
     g.corp.badPub = badPub
     const list = { afshar: 2, offworld_office: 3 }
+    const corp = context(g.project('corp'), 'hard', {})
+    const guard = serverDefense(corp, corp.server(site)!, 0)
+    assert.equal(guard.toll, site === 'hq' && !badPub ? 4 : 2)
+    assert.equal(guard.tax <= credits + badPub, reachable)
     for (const difficulty of ['easy', 'medium', 'hard'] as const) {
       const x = context(g.project('runner'), difficulty, {}, list)
       assert.equal(run(x, x.server(site)!) !== skip, reachable, site + ' ' + credits + ' ' + difficulty)
@@ -28,6 +33,53 @@ test('Buzzsaw pays once per Afshar, but on HQ the first credit loss fires before
     play(g.makeRun(site), hardPilot(g, 'runner', list))
     assert.equal(g.runner.scored.includes(prize), reachable)
     assert.equal(g.runner.credits, 0)
+  }
+})
+
+test('The Corp separates funds needed to pass the last ice from cash lost before access', () => {
+  const g = fixture()
+  put(g, 'buzzsaw')
+  rez(g, 'afshar')
+  put(g, 'afshar', 'hq')
+  g.runner.credits = 5
+  const x = context(g.project('corp'), 'hard', {})
+  const site = x.server('hq')!
+  const one = serverDefense(x, site, 0)
+  assert.equal(one.toll, 1)
+  assert.equal(one.tax, 3)
+  const both = serverDefense(x, site, 3)
+  assert.equal(both.toll, 4)
+  assert.equal(both.tax, 5)
+})
+
+test('Whitespace checks the cash left after the loss, including Fermenter income available next turn', () => {
+  const g = fixture()
+  const prize = add(g, 'offworld_office')
+  rez(g, 'whitespace')
+  const fermenter = put(g, 'fermenter')
+  g.active = 'corp'
+  g.runner.credits = 2
+  const forecast = () => {
+    const x = context(g.project('corp'), 'hard', {})
+    return serverDefense(x, x.server('hq')!, 0)
+  }
+  fermenter.counters.virus = 1
+  assert.ok(forecast().stop)
+  fermenter.counters.virus = 2 // Gains one next turn. Cash out for six and click for two.
+  assert.equal(forecast().stop, false)
+  assert.equal(forecast().tax, 3)
+  rez(g, 'whitespace')
+  assert.ok(forecast().stop)
+  g.active = 'runner'
+  g.corp.badPub = 3
+  for (const cash of [12, 13]) {
+    g.runner.credits = cash
+    const x = context(g.project('runner'), 'hard', {})
+    assert.equal(run(x, x.server('hq')!) === skip, cash < 13)
+    assert.equal(forecast().stop, cash < 13)
+    play(g.makeRun('hq'), hardPilot(g, 'runner'))
+    assert.equal(g.runner.scored.includes(prize), cash >= 13)
+    assert.equal(g.runner.credits, cash - 6)
   }
 })
 
@@ -126,6 +178,8 @@ test('Losses on an unbroken outer layer and between successive paid breaks can e
       g.runner.credits = credits
       const x = context(g.project('runner'), 'hard', {})
       assert.equal(run(x, x.server('hq')!) !== skip, credits === needed)
+      const corp = context(g.project('corp'), 'hard', {})
+      assert.equal(serverDefense(corp, corp.server('hq')!, 0).toll, needed)
       play(g.makeRun('hq'), hardPilot(g, 'runner'))
       assert.equal(g.runner.scored.includes(prize), credits === needed)
     }
@@ -165,6 +219,8 @@ test('Price the drain before the break, but preserve hosted credits and ignore s
   }
   ice.counters.advancement = 1
   g.runner.credits = 5
+  const corp = context(g.project('corp'), 'hard', {})
+  assert.equal(serverDefense(corp, corp.server(prize.server!)!, 0).toll, 8)
   assert.equal(reachable(), false)
   g.runner.credits = 8
   assert.equal(reachable(), true)

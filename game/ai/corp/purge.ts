@@ -6,10 +6,12 @@ import { breakGrowth } from '../breakDiscounts.ts'
 import { activeBreakers, iceEffects, iceFee } from '../encounters.ts'
 import { gripChance } from '../opponent.ts'
 import { publicRunCredits } from '../runEconomy.ts'
-import { counters, isAgenda, plan, skip, spec, strength, threat } from '../shared.ts'
+import { counters, isAgenda, type Pick, plan, remote, skip, spec, strength, threat } from '../shared.ts'
 import { cashEvents } from '../traits.ts'
 import { centralAccesses } from './agendaRisk.ts'
+import { centralDanger } from './centralAccess.ts'
 import { scoringDefense } from './defense.ts'
+import { withIce } from './hqCover.ts'
 
 const count = (f: Face) => counters(f, 'virus')
 const hint = (f: Face) => f.id && !f.suppressed && f.hostedState !== 'held' ? cardHints[f.id] : undefined
@@ -151,6 +153,21 @@ function needsIce(x: Context) {
   })
 }
 
+// Even without a deck list, the Corp can see when virus counters
+// have made its scoring remote free to enter. Price the reset after
+// turn-start regrowth before spending an otherwise idle turn on it.
+export function reopensRemote(x: Context) {
+  const { corp, servers } = x.v
+  if (corp.deck < 2 || !corp.hand.some(isAgenda) || x.m.lastPurge === x.v.turn - 1) return false
+  const sites = servers.filter(s => remote(s) && s.ice.length && !s.root.some(f => spec(f).type === 'asset'))
+  if (!sites.length || sites.some(s => scoringDefense(x, s, corp.credits).tax >= 1.3)) return false
+  const after = project(x, () => true, true)
+  return !virusValue(x).penalty && sites.some(s => {
+    const guard = scoringDefense(after, after.v.servers[servers.indexOf(s)], corp.credits)
+    return guard.stop || guard.tax >= 5
+  })
+}
+
 export function basicPurge(x: Context) {
   const { value, extra, income, penalty, protectsWin } = virusValue(x)
   const { corp: c } = x.v
@@ -170,6 +187,27 @@ export function basicPurge(x: Context) {
     return plan(7.5, 'Collect the purge reward and clear virus counters.')
   if (value < 5 || c.credits < 4 || c.hand.filter(isAgenda).length >= 3) return skip
   return plan(Math.min(7.6, value - 0.5), 'Deny more income and cheap runs than three clicks can buy.')
+}
+
+// A purge can buy the same single turn over and over against growing
+// viruses. Check whether one legal install closes the winning routes
+// even with the counters intact. Price the thinner HQ and the rez bank
+// together, and keep the purge if it also needs to defend Archives.
+export function coverInsteadOfPurge(x: Context, best: Pick, options: Pick[]): Pick {
+  if (best.action.kind !== 'purge' || !x.opponent?.list || x.roots.some(isAgenda) ||
+      x.v.corp.discard.some(isAgenda) || !centralDanger(x)) return best
+  let cover: Pick | undefined
+  for (const p of options) {
+    const a = p.action
+    if (a.kind !== 'play' || (a.server !== 'hq' && a.server !== 'rd') ||
+        (cover && p.score <= cover.score)) continue
+    const f = x.face(a.card)
+    if (!f || spec(f).type !== 'ice') continue
+    const s = x.server(a.server)!
+    const { next, covered } = withIce(x, s, f)
+    if (iceFee(next, f, covered) <= next.v.corp.credits && !centralDanger(next)) cover = p
+  }
+  return cover ? { ...cover, score: best.score, reason: 'Cut the risk of a winning steal across the Runner’s next turn.' } : best
 }
 
 export function paidPurge(x: Context, s: Server | undefined, cost: number) {

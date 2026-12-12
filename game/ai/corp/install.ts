@@ -9,7 +9,7 @@ import { winningContest } from './contest.ts'
 import { nextScore } from './scoreAgain.ts'
 import { installIce } from './icePlacement.ts'
 import { cashOutAfterInstall } from './strategy.ts'
-import { agendaRoom, canConcealAgenda, findScoringLine } from './scoring.ts'
+import { agendaRoom, canConcealAgenda, findScoringLine, secondAgendaWin } from './scoring.ts'
 import { acceleration, damage, economy, agendasInArchives } from './tactics.ts'
 
 // Both ordinary play and effect-supplied installs use the same destination policy.
@@ -32,7 +32,8 @@ export function corpInstall(x: Context, s: Server, f: Face): Plan {
 function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan {
   const { v } = x
   const c = v.corp
-  if (x.roots.some(isAgenda)) return skip
+  if (x.roots.some(isAgenda)) return !occupied && c.hand.includes(f) && secondAgendaWin(x, f, true)
+    ? plan(38, 'Install, advance and score in one turn.') : skip
   if (
     v.mission?.id === 'seal' &&
     (spec(f).points ?? 0) === 1 &&
@@ -58,8 +59,8 @@ function installAgenda(x: Context, s: Server, f: Face, occupied: boolean): Plan 
     // An unrezzed asset can occupy our best ice for the entire game.
     // Keep active engines, stored cards and protection for other agendas.
     if (!income) {
-      if (!x.opponent?.list || v.phase !== 'action' || asset.rezzed || asset.hosted?.length ||
-          asset.id === 'magistrate_revontulet' || cardHints[asset.id!]?.recycleArchives) return skip
+      if (!x.opponent?.list || v.phase !== 'action' || asset.hosted?.length ||
+          asset.id === 'magistrate_revontulet' || (asset.rezzed && !cardHints[asset.id!]?.recycleArchives)) return skip
       // Scoring empties the root. Give decks building a Flood the Market
       // finish time to assemble it while there are still plenty of draws.
       if (x.strategy.expandRemotes && c.deck > 2 * c.goal &&

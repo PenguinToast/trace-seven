@@ -144,6 +144,26 @@ test('Spin Doctor draws through an agenda flood while leaving room for the next 
   }
 })
 
+test('A recycler in the only scoring remote cannot strand an agenda or force a losing draw', () => {
+  for (const depth of [1, 2, 8]) {
+    const g = fixture('earth_station_sea_headquarters')
+    g.active = 'corp'
+    g.corp.clicks = 3
+    const site = rez(g, 'pharos', 'new').server!
+    const doctor = put(g, 'spin_doctor', site)
+    const agenda = add(g, 'send_a_message')
+    for (let i = 0; i < 4; i++) add(g, 'hedge_fund')
+    for (let i = 0; i < 2; i++) add(g, 'hedge_fund', 'discard')
+    g.corp.deck.length = depth
+    play(g['actionPhase']('corp', g.corp), hardPilot(g, 'corp', { sure_gamble: 8 }))
+    assert.equal(doctor.zone, depth < 2 ? 'discard' : 'other')
+    assert.equal(g.corp.deck.length, depth)
+    assert.equal(agenda.server, site)
+    assert.equal(agenda.counters.advancement, 2)
+    assert.ok(!g.winner)
+  }
+})
+
 test('Moon Pool hides only the agenda needed to prevent a winning HQ access', () => {
   for (const threatened of [false, true]) {
     const g = fixture()

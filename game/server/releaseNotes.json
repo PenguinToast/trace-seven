@@ -697,5 +697,12 @@
     "changes": [
       "In Skirmish, the Runner bot can save up or try another server instead of repeatedly running into the same ice with too few credits."
     ]
+  },
+  {
+    "id": "skirmish-corp-endgame",
+    "title": "The Corp’s endgame",
+    "changes": [
+      "In Hard Skirmish, the Corp can reinforce HQ or R&D with ice when virus counters keep coming back after a purge. It can also score a winning agenda while another is still installed."
+    ]
   }
 ]

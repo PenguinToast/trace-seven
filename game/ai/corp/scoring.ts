@@ -207,6 +207,22 @@ export function canScoreByAdvancing(x: Context, f: Face) {
   return needed <= clicks ? needed <= credits + clicks - needed + refund : !!advanceRefund(x, f)
 }
 
+// A second agenda can win immediately, or make a ready Midnight-3
+// Arcology the winning score before its compulsory draws. Require basic
+// advances so a shared accelerator can't target the wrong remote.
+export function secondAgendaWin(x: Context, f: Face, install: boolean) {
+  const { corp, actions } = x.v
+  if (!x.skirmish || x.v.phase !== 'action' || left(f) + Number(install) > corp.clicks) return false
+  const short = corp.goal - corp.points - (spec(f).points ?? 0)
+  if (short > 0) {
+    if (f.id === 'luminal_transubstantiation' || cardHints[f.id!]?.scoreTrashInstalled) return false
+    const finish = x.roots.some(t => t !== f && unsafeArcology(x, t) && spec(t).points! >= short &&
+      actions.some(a => a.kind === 'score' && a.card === t.uid))
+    if (!finish) return false
+  }
+  return findScoringLine(x, defaultServer, f, install)?.uid === ''
+}
+
 // Shared by all the actions in one menu. Recomputed on the next decision.
 export function scoringPosition(x: Context) {
   const { servers, active } = x.v
@@ -264,6 +280,9 @@ export function prioritizeScore(x: Context, position: ScoringPosition, a: Action
   if (!installed || !location) return
   const { corp: c, runner: r } = x.v
   const money = c.credits
+  if (a.kind === 'advance' && f && isAgenda(f) && left(f) > 0 &&
+      x.roots.some(t => t !== f && isAgenda(t)) && secondAgendaWin(x, f, false))
+    return plan(39, 'Finish scoring before the Runner gets a turn.')
   // Mirrormorph's bonus action can't repeat the click source. Advance
   // first so the remaining unrestricted clicks can use the next copy.
   if (line && a.kind === 'advance' && f === installed && x.m.mirrorActions?.length === 3 &&

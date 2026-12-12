@@ -6,8 +6,16 @@ import { fingerprint, type Pick } from './shared.ts'
 // Only skip an explicitly optional decision. A plain No can mean paying
 // a different cost, and Continue during movement can start an encounter.
 function exit(v: View, a: Action) {
-  if (v.window && (a.kind === 'ability' || a.kind === 'runner-ability' || a.kind === 'dynamic-ability'))
-    return v.actions.find(t => t.kind === 'continue' || t.kind === 'pass')
+  if (a.kind === 'ability' || a.kind === 'runner-ability' || a.kind === 'dynamic-ability') {
+    if (v.window) {
+      const pass = v.actions.find(t => t.kind === 'continue' || t.kind === 'pass')
+      if (pass) return pass
+    }
+    // At a combined paid/action menu there is no separate pass. Spend
+    // one click and reconsider, or finish the turn if none remain.
+    if (v.phase === 'action' && v.active === v.side && !v.run)
+      return v.actions.find(t => t.kind === (v[v.side].clicks ? 'credit' : 'end-turn'))
+  }
   if (v.phase !== 'choice' || a.earlyAnswer || v.reaction?.ordering) return
   if (a.kind === 'choice' && a.answer && a.pickPurpose === 'optional')
     return v.actions.find(t => t.kind === 'choice' && t.answer === false && t.pickPurpose === 'optional')
