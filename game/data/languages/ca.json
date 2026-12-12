@@ -11029,7 +11029,7 @@
   "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "Els nous consells a la taula expliquen com obrir els menús de les cartes, desplaçar-te, arrossegar una carta per fer una incursió i fer servir les dreceres de teclat. En veuràs com a màxim un per partida.",
   "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Tria Mostra les tecles a Partida o Menú per veure les dreceres a la taula. Prem les parelles de tecles per ordre. Les fletxes et mouen entre objectius, Retorn selecciona i Esc et fa tornar enrere. Canvia o desactiva les dreceres a Dreceres de teclat.",
   "Program installs": "Instal·lació de programes",
-  "Tap to install as usual, or tap the memory meter first to review your next install.": "Toca per instal·lar com sempre o toca abans l’indicador de memòria per revisar la propera instal·lació.",
+  "Tap the meter to review your next program install.": "Toca l’indicador de memòria per revisar la propera instal·lació d’un programa.",
   "Install as usual, or check “Choose programs to trash” first.": "Instal·la com sempre o marca abans «Tria els programes que vols destruir».",
   "Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.": "«Intel·ligent» només pregunta si et falta memòria o demanes una revisió. «Sempre» pregunta cada cop que pots destruir un programa.",
   "Timing already reviews every install where you can trash programs.": "La configuració de «Pauses» ja et permet revisar cada instal·lació en què pots destruir programes.",
@@ -11037,5 +11037,9 @@
   "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.": "A «Pauses», tria «Sempre» per a la instal·lació de programes per decidir què destrueixes encara que et sobri memòria. «Intel·ligent» només pregunta si et falta memòria o demanes una revisió.",
   "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match.": "A la taula, els consells ressalten els controls que expliquen. Cada consell apareix una sola vegada i en pots veure diversos de diferents en una partida.",
   "Optional shortcut": "Drecera opcional",
-  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Examina la carta amb ⓘ o fes clic dret per veure’n les accions. El doble clic dret també obre «Examina»."
+  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Examina la carta amb ⓘ o fes clic dret per veure’n les accions. El doble clic dret també obre «Examina».",
+  "Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.": "Els canvis s’apliquen a aquesta partida i a les noves que juguis amb aquest bàndol. Les altres partides en curs, les lliçons i els reptes mantenen la seva configuració.",
+  "The memory meter’s “{0}” option applies once in this match.": "L’opció «{0}» de l’indicador de memòria s’aplica una sola vegada en aquesta partida.",
+  "Saved timing settings": "Configuració de pauses desada",
+  "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs.": "Quan inicies sessió, «Pauses» recorda per separat la configuració de la Corp i del Runner per a les partides noves, inclòs quan cal revisar la instal·lació de programes."
 }

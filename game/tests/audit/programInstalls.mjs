@@ -17,6 +17,38 @@ async function position(card) {
   })
 }
 
+// A short mat may not show both programs. In that case the meter
+// explains optional trashing on demand without interrupting play.
+async function learnInstallShortcut(page, press, touch) {
+  await page.addLocatorHandler(page.locator('[data-tip=program-install]'), async tip => {
+    assert.match(await tip.innerText(), /replace a program/i)
+    assert.equal(await page.locator('.tipSpotlight rect').count(), 2)
+    await press(tip.locator('[data-dismiss-tip]'))
+  }, { times: 1 })
+  if (touch !== undefined) await readMemory(page, touch, /Tap the meter/)
+  const meter = page.locator('.seatStat[data-stat=memory]')
+  // On a short mat, inspecting a card can scroll the pair into view for
+  // the first time. Learn the shortcut before testing a gesture.
+  await press(meter)
+  await press(page.locator('[data-arm-review]'))
+  await page.locator('.seatStat[data-stat=memory][data-armed]').waitFor()
+  await press(meter)
+  await press(page.locator('[data-arm-review]'))
+  await page.locator('.seatStat[data-stat=memory]:not([data-armed])').waitFor()
+}
+
+async function readMemory(page, touch, expected) {
+  const meter = page.locator('.seatStat[data-stat=memory]')
+  await meter.click({ trial: true })
+  if (touch) await meter.dispatchEvent('pointerdown', { pointerType: 'touch', isPrimary: true })
+  else await meter.hover()
+  const help = page.locator('.seatStat[data-stat=memory] + .statTip:popover-open')
+  await reachable(help)
+  assert.match(await help.innerText(), expected)
+  if (touch) await meter.dispatchEvent('pointerup', { pointerType: 'touch', isPrimary: true })
+  await page.keyboard.press('Escape')
+}
+
 responsive('Program installs and card actions', async ({ server, open, press, choose, touch, viewport, feature, t }) => {
   const { id, corp, runner, view, move } = await choiceMatch(server, t, 'trash-programs', {
     corp: { credits: 10, hand: ['palisade'] },
@@ -54,19 +86,7 @@ responsive('Program installs and card actions', async ({ server, open, press, ch
     await r.locator('.table .face:not(.hand *)[aria-label*="' + name + '"]').first().waitFor()
   }
   const tip = r.locator('.tableTip')
-  await reachable(tip.locator('[data-dismiss-tip]'))
-  await r.locator('.tipSpotlight rect').first().waitFor()
-  if (!feature && touch) {
-    await r.setViewportSize({ width: viewport.height, height: viewport.width })
-    await reachable(tip.locator('[data-dismiss-tip]'))
-    await r.setViewportSize(viewport)
-  }
-  await press(tip.getByText('Field guide · Tips'))
-  await r.locator('.guidePages details[open] h3').filter({ hasText: 'Trashing programs' }).waitFor()
-  await r.locator('.guideHeading input').fill('overinstall')
-  await reachable(r.locator('.guidePages details[open] h3').filter({ hasText: 'Trashing programs' }))
-  await press(button(r.locator('dialog[open]'), 'Close'))
-  assert.equal(await tip.count(), 0)
+  await learnInstallShortcut(r, press, touch)
   await r.reload()
   const unity = card(r, 'Unity')
   await unity.waitFor()
@@ -170,7 +190,7 @@ responsive('Drag to replace a program', async ({ server, open, press, choose, to
   await move(corp, (await view(corp)).actions.find(a => a.id === 'hedge_fund').key)
   for (const key of ['credit', 'credit', 'end-turn']) await move(corp, key)
   const r = await open('/match/' + id, runner)
-  await press(r.locator('[data-dismiss-tip]'))
+  await learnInstallShortcut(r, press)
   const label = r.locator('.programDropLabel')
   const cdp = (touch || mixedPrimary) && r.context().browser().browserType().name() === 'chromium'
     ? await r.context().newCDPSession(r) : undefined
@@ -255,7 +275,11 @@ responsive('Program timing and install picker spotlight', async ({ server, open,
   const spot = await r.locator('.tipSpotlight rect').boundingBox()
   assert(spot.x <= box.x && spot.x + spot.width >= box.x + box.width)
   await r.keyboard.press('1')
-  await r.keyboard.press('Escape')
+  await press(tip.getByText('Field guide · Tips'))
+  await r.locator('.guidePages details[open] h3').filter({ hasText: 'Trashing programs' }).waitFor()
+  await r.locator('.guideHeading input').fill('overinstall')
+  await reachable(r.locator('.guidePages details[open] h3').filter({ hasText: 'Trashing programs' }))
+  await press(button(r.locator('dialog[open]:has(.guidePages)'), 'Close'))
   await tip.waitFor({ state: 'hidden' })
   assert(!(await check.isChecked()))
   await press(r.locator('.pickCard').filter({ hasText: 'Buzzsaw' }))
@@ -274,6 +298,7 @@ responsive('Program timing and install picker spotlight', async ({ server, open,
   await timing.selectOption('always')
   await r.waitForFunction(() => document.querySelector('.timingGroup select')?.value === 'always')
   await r.reload()
+  await readMemory(r, touch, /Timing already reviews/)
   await press(meter)
   assert.equal(await r.locator('[data-arm-review]').count(), 0)
   await press(button(r.locator('dialog[open]'), 'Close'))

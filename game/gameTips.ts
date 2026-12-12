@@ -10,8 +10,7 @@ export const gameTips = {
   'program-install': {
     title: 'Trashing programs during installation',
     message: 'When installing a program, you can trash any number of installed programs, even with memory to spare.',
-    instruction: 'Tap to install as usual, or tap the memory meter first to review your next install.',
-    dragInstruction: 'Tap to install as usual. To replace a program, drag onto its center and confirm.',
+    instruction: 'Tap to install as usual. To replace a program, drag onto its center and confirm.',
     pickerInstruction: 'Install as usual, or check “Choose programs to trash” first.',
     guide: [
       'Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming.',

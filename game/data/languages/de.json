@@ -11024,7 +11024,7 @@
   "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "Neue Tipps am Spieltisch erklären Kartenmenüs, Scrollen, Runs durch Ziehen einer Karte und Tastenkürzel. Du siehst höchstens einen Tipp pro Partie.",
   "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Wähle „Tasten anzeigen“ unter „Partie“ oder „Menü“. Drücke Tastenpaare nacheinander. Pfeiltasten wechseln das Ziel, Enter wählt aus und Escape geht zurück. Unter „Tastenkürzel“ kannst du die Kürzel ändern oder deaktivieren.",
   "Program installs": "Programminstallation",
-  "Tap to install as usual, or tap the memory meter first to review your next install.": "Tippe wie gewohnt zum Installieren. Tippe vorher auf die Speicheranzeige, um die nächste Installation zu prüfen.",
+  "Tap the meter to review your next program install.": "Tippe auf die Speicheranzeige, um deine nächste Programminstallation zu prüfen.",
   "Install as usual, or check “Choose programs to trash” first.": "Installiere wie gewohnt oder aktiviere vorher „Programme zum Zerstören wählen“.",
   "Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.": "„Intelligent“ fragt nur bei Speichermangel oder auf Wunsch nach. „Immer“ fragt bei jeder Installation, bei der du ein Programm zerstören könntest.",
   "Timing already reviews every install where you can trash programs.": "Deine Zeitfenster sind bereits so eingestellt, dass du jede Installation prüfen kannst, bei der du Programme zerstören könntest.",
@@ -11032,5 +11032,9 @@
   "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.": "Wähle unter „Zeitfenster“ für die Programminstallation „Immer“, um auch bei freiem Speicher auszuwählen, was du zerstörst. „Intelligent“ fragt nur bei Speichermangel oder auf Wunsch nach.",
   "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match.": "Tipps am Spieltisch heben die zugehörigen Bedienelemente hervor. Jeder Tipp erscheint nur einmal. Pro Partie kannst du mehrere verschiedene Tipps sehen.",
   "Optional shortcut": "Optionale Abkürzung",
-  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Mit ⓘ siehst du die Kartendetails, mit einem Rechtsklick die Aktionen. Ein doppelter Rechtsklick öffnet ebenfalls die Kartendetails."
+  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Mit ⓘ siehst du die Kartendetails, mit einem Rechtsklick die Aktionen. Ein doppelter Rechtsklick öffnet ebenfalls die Kartendetails.",
+  "Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.": "Änderungen gelten für diese Partie und für neue Partien auf derselben Seite. Andere laufende Partien, Lektionen und Rätsel behalten ihre eigenen Einstellungen.",
+  "The memory meter’s “{0}” option applies once in this match.": "Die Option „{0}“ der Speicheranzeige gilt einmalig in dieser Partie.",
+  "Saved timing settings": "Gespeicherte Pauseneinstellungen",
+  "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs.": "Wenn du angemeldet bist, speichert „Zeitfenster“ die Einstellungen für neue Partien getrennt für Konzern und Runner. Dazu gehört auch, wann du Programminstallationen prüfst."
 }

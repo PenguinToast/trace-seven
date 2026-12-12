@@ -11041,7 +11041,7 @@
   "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "Los nuevos consejos en la mesa explican cómo abrir los menús de las cartas, desplazarte, arrastrar una carta para hacer una incursión y usar los atajos de teclado. Verás como máximo uno por partida.",
   "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Selecciona «Mostrar teclas» en «Partida» o «Menú» para ver los atajos en la mesa. Pulsa los pares de teclas en orden. Usa las flechas para cambiar de objetivo, Intro para elegir y Esc para volver. Cambia o desactiva los atajos en «Atajos de teclado».",
   "Program installs": "Instalación de programas",
-  "Tap to install as usual, or tap the memory meter first to review your next install.": "Toca para instalar como siempre o toca antes el indicador de memoria para revisar la próxima instalación.",
+  "Tap the meter to review your next program install.": "Toca el indicador de memoria para revisar la próxima instalación de un programa.",
   "Install as usual, or check “Choose programs to trash” first.": "Instala como siempre o marca antes «Elegir qué programas destruir».",
   "Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.": "«Inteligente» solo pregunta si te falta memoria o pides una revisión. «Siempre» pregunta cada vez que puedes destruir un programa.",
   "Timing already reviews every install where you can trash programs.": "La configuración de «Pausas» ya te permite revisar cada instalación en la que puedes destruir programas.",
@@ -11049,5 +11049,9 @@
   "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.": "En «Pausas», elige «Siempre» para la instalación de programas si quieres decidir qué destruir incluso cuando te sobra memoria. «Inteligente» solo pregunta si te falta memoria o pides una revisión.",
   "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match.": "En la mesa, los consejos resaltan los controles que explican. Cada consejo aparece una sola vez y puedes ver varios distintos en una partida.",
   "Optional shortcut": "Atajo opcional",
-  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Usa ⓘ para examinar una carta o haz clic derecho para ver sus acciones. El doble clic derecho también abre «Examinar»."
+  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Usa ⓘ para examinar una carta o haz clic derecho para ver sus acciones. El doble clic derecho también abre «Examinar».",
+  "Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.": "Los cambios se aplican a esta partida y a las nuevas que juegues con este bando. Las demás partidas en curso, las lecciones y los retos conservan sus propios ajustes.",
+  "The memory meter’s “{0}” option applies once in this match.": "La opción «{0}» del indicador de memoria se aplica una sola vez en esta partida.",
+  "Saved timing settings": "Ajustes de pausa guardados",
+  "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs.": "Si has iniciado sesión, «Pausas» recuerda por separado los ajustes de Corp y Runner para las partidas nuevas, incluido cuándo revisar la instalación de programas."
 }

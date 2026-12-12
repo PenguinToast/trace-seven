@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { once } from 'node:events'
+import { readTiming } from '../../server/accounts/timing.ts'
 import { digest, secret } from '../../server/accounts/credentials.ts'
 import { sweepTransient } from '../../server/receipts.ts'
 import { accountNodes, publicOrigin } from './publicServer.ts'
 import { googleTestConfig, googleTestProof } from './googleFixture.ts'
-import { nextRevision, session, verifiedSignup } from './testServer.ts'
+import { nextRevision, peerSeat, session, verifiedSignup } from './testServer.ts'
 
 test('bogus sessions allocate no rename counters and guest capacity survives a full account pool', async t => {
   const { a, b, left, db } = await accountNodes(t)
@@ -130,6 +131,10 @@ test('off-turn preferences cannot invalidate a choice and survive a cold replay 
   assert.equal(interruptions, 0)
   assert.equal((await db.query('SELECT 1 FROM steps')).rowCount, 1)
   assert.equal((await db.query('SELECT 1 FROM decisions')).rowCount, 0)
+  // Off-turn preferences are already saved for new games, even though
+  // the current engine must wait for the other seat's choice.
+  assert.deepEqual(await readTiming(db, peerSeat(runner.token).owner, 'runner'),
+    { manualWindows: true, stops: { 'approach-ice': 'always' } })
   const changed = (await watch(runner)).view
   assert.equal(changed.holding, true)
   assert.equal(changed.manualFunding, before.view.manualFunding)

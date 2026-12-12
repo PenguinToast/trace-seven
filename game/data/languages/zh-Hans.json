@@ -11082,7 +11082,7 @@
   "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "牌桌新增了关于卡牌菜单、滚动、拖动卡牌发起潜袭和键盘快捷键的提示。每局最多显示一条。",
   "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "在“对局”“菜单”中选“显示按键”，即可在桌面查看快捷键。组合中的两个键依次按下。方向键切换目标，Enter 选择，Esc 返回。在“键盘快捷键”中可以更改或禁用快捷键。",
   "Program installs": "程序安装",
-  "Tap to install as usual, or tap the memory meter first to review your next install.": "照常点击即可安装。也可以先点击内存指示器，在下次安装时进行确认。",
+  "Tap the meter to review your next program install.": "点击内存指示器，即可在下次安装程序时进行确认。",
   "Install as usual, or check “Choose programs to trash” first.": "照常安装，或先勾选“选择要销毁的程序”。",
   "Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.": "“智能”仅在内存不足或你主动要求确认时询问。“总是”会在每次安装时询问，只要有程序可以销毁。",
   "Timing already reviews every install where you can trash programs.": "当前的时机设置已让你在每次有程序可销毁时确认安装。",
@@ -11090,5 +11090,9 @@
   "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.": "在“时机”中将程序安装设为“总是”，即使内存充足也能选择要销毁的程序。“智能”仅在内存不足或你主动要求确认时询问。",
   "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match.": "对局提示会突出显示所介绍的控件。每条提示只出现一次，同一局中可以看到多条不同的提示。",
   "Optional shortcut": "可选快捷操作",
-  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "点击ⓘ可查看卡牌，右键点击可显示可用操作。双击右键也能查看卡牌。"
+  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "点击ⓘ可查看卡牌，右键点击可显示可用操作。双击右键也能查看卡牌。",
+  "Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.": "更改适用于本局和今后以同一阵营开始的新对局。其他进行中的对局、课程和谜题保留各自的设置。",
+  "The memory meter’s “{0}” option applies once in this match.": "内存指示器上的“{0}”选项仅在本局生效一次。",
+  "Saved timing settings": "保存时机设置",
+  "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs.": "登录后，“时机”会分别保存公司和潜袭者在新对局中使用的设置，包括何时确认程序安装。"
 }

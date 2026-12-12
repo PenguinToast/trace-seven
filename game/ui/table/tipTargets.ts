@@ -49,7 +49,7 @@ export function tipTargets(id: GameTipId, { board, picker, tips, motion }: Table
         const destination = programs.find(p => action.programTargets!.includes(p.dataset.uid!) && visibleSpot(p))
         if (destination) return [card, destination]
       }
-      return one(all('.seatStat[data-stat=memory]'))
+      return []
     }
     case 'run-drag': {
       const cards = all('.arena .face[data-draggable]')

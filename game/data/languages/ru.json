@@ -11072,7 +11072,7 @@
   "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "Новые подсказки за столом рассказывают о меню карт, прокрутке, запуске забега перетаскиванием карты и горячих клавишах. За партию появится не больше одной подсказки.",
   "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Выберите «Показать клавиши» в разделе «Партия» или «Меню». Парные клавиши нажимайте по очереди. Стрелки меняют цель, Enter выбирает, Escape возвращает назад. Изменить или отключить сочетания можно в разделе «Горячие клавиши».",
   "Program installs": "Установка программ",
-  "Tap to install as usual, or tap the memory meter first to review your next install.": "Для установки нажмите на карту как обычно. Для проверки следующей установки сначала нажмите на индикатор памяти.",
+  "Tap the meter to review your next program install.": "Нажмите на индикатор памяти, чтобы проверить следующую установку программы.",
   "Install as usual, or check “Choose programs to trash” first.": "Установите как обычно или сначала отметьте «Выбрать программы для сноса».",
   "Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.": "В режиме «Умный» выбор предлагается только при нехватке памяти или по вашему запросу. В режиме «Всегда» — при каждой установке, если есть что снести.",
   "Timing already reviews every install where you can trash programs.": "По текущим настройкам пауз вы уже можете проверить каждую установку, при которой можно снести программы.",
@@ -11080,5 +11080,9 @@
   "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.": "В меню «Паузы» выберите «Всегда» для установки программ, чтобы решать, что снести, даже если хватает памяти. В режиме «Умный» выбор предлагается только при нехватке памяти или по вашему запросу.",
   "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match.": "Подсказки за столом выделяют элементы управления, о которых идёт речь. Каждая подсказка появляется только раз. За одну партию можно увидеть несколько разных подсказок.",
   "Optional shortcut": "Необязательный приём",
-  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Нажмите ⓘ, чтобы осмотреть карту, или щёлкните правой кнопкой, чтобы увидеть действия. Двойной щелчок правой кнопкой тоже открывает осмотр."
+  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Нажмите ⓘ, чтобы осмотреть карту, или щёлкните правой кнопкой, чтобы увидеть действия. Двойной щелчок правой кнопкой тоже открывает осмотр.",
+  "Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.": "Изменения действуют в этом матче и в новых матчах за ту же сторону. Другие начатые матчи, уроки и задачи сохраняют свои настройки.",
+  "The memory meter’s “{0}” option applies once in this match.": "Опция «{0}» на индикаторе памяти действует один раз в этом матче.",
+  "Saved timing settings": "Сохранение настроек пауз",
+  "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs.": "Если вы вошли в аккаунт, меню «Паузы» сохраняет настройки для новых матчей отдельно для Корпа и Бегущего, включая условия проверки установки программ."
 }

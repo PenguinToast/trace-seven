@@ -11048,7 +11048,7 @@
   "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "Nowe wskazówki przy stole wyjaśniają menu kart, przewijanie, rozpoczynanie włamu przez przeciągnięcie karty i skróty klawiszowe. Zobaczysz najwyżej jedną na partię.",
   "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "Wybierz „Pokaż klawisze” w sekcji „Partia” lub „Menu”. Pary klawiszy naciskaj kolejno. Strzałki zmieniają cel, Enter wybiera, Escape wraca. Skróty można zmienić lub wyłączyć w sekcji „Skróty klawiszowe”.",
   "Program installs": "Instalacja programów",
-  "Tap to install as usual, or tap the memory meter first to review your next install.": "Dotknij, by zainstalować jak zwykle, lub najpierw dotknij wskaźnika pamięci, by sprawdzić następną instalację.",
+  "Tap the meter to review your next program install.": "Dotknij wskaźnika pamięci, by sprawdzić następną instalację programu.",
   "Install as usual, or check “Choose programs to trash” first.": "Zainstaluj jak zwykle lub najpierw zaznacz „Wybierz programy do skasowania”.",
   "Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.": "Tryb „Inteligentny” pyta tylko przy braku pamięci lub na Twoje żądanie. „Zawsze” pyta za każdym razem, gdy możesz skasować program.",
   "Timing already reviews every install where you can trash programs.": "Ustawienia okien akcji już pozwalają sprawdzić każdą instalację, przy której możesz skasować programy.",
@@ -11056,5 +11056,9 @@
   "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.": "W menu „Okna akcji” wybierz „Zawsze” dla instalacji programów, by decydować, co skasować, nawet gdy masz wolną pamięć. Tryb „Inteligentny” pyta tylko przy braku pamięci lub na Twoje żądanie.",
   "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match.": "Wskazówki przy stole podświetlają opisywane elementy sterowania. Każda wskazówka pojawia się tylko raz, a w jednej partii możesz zobaczyć kilka różnych.",
   "Optional shortcut": "Opcjonalny skrót",
-  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Użyj ⓘ, by obejrzeć kartę, lub kliknij ją prawym przyciskiem, by zobaczyć akcje. Dwukrotny klik prawym przyciskiem też otwiera widok karty."
+  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "Użyj ⓘ, by obejrzeć kartę, lub kliknij ją prawym przyciskiem, by zobaczyć akcje. Dwukrotny klik prawym przyciskiem też otwiera widok karty.",
+  "Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.": "Zmiany dotyczą tego meczu i nowych meczów po tej samej stronie. Pozostałe mecze w toku, lekcje i zagadki zachowują własne ustawienia.",
+  "The memory meter’s “{0}” option applies once in this match.": "Opcja „{0}” na wskaźniku pamięci działa jednorazowo w tym meczu.",
+  "Saved timing settings": "Zapisane ustawienia okien akcji",
+  "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs.": "Po zalogowaniu menu „Okna akcji” zapamiętuje osobno ustawienia Korpo i Runnera dla nowych meczów, w tym kiedy sprawdzać instalację programów."
 }

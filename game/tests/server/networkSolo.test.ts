@@ -558,3 +558,48 @@ test(
     assert.equal((await session(lesson).watch(a)).view.corp.identity.id, decks['starter-corp'].identity)
   },
 )
+
+test('Timing follows the account by side across devices and rematches, leaving other games and lessons alone', async t => {
+  const { peer, restart } = await localServer(t)
+  let player = await peer('Ada')
+  const skirmish = (side: 'runner' | 'corp') => player.send('solo', {
+    side, level: 0, deck: decks['starter-' + side], enemy: decks['starter-' + rival(side)],
+  })
+  const runner = session(await skirmish('runner'))
+  await afterBot(() => runner.watch(player))
+  for (const key of ['stop/program-install/always', 'stop/inward/able', 'review-programs', 'hold', 'funding'])
+    await runner.move(player, key)
+
+  player = await peer('Ada')
+  const corp = session(await skirmish('corp'))
+  assert.deepEqual((await corp.watch(player)).view.stops, {})
+  await corp.move(player, 'stop/inward/pass')
+  await corp.move(player, 'windows')
+  const lesson = session(await player.send('solo', { side: 'runner', runId: 'lessons', lesson: 'firstRun', level: 0 }))
+  await lesson.move(player, 'free-play')
+  assert.deepEqual((await lesson.watch(player)).view.stops, {})
+  await lesson.move(player, 'stop/inward/always')
+  const puzzle = session(await player.send('solo', { puzzle: 'third-from-the-top' }))
+  assert.equal((await puzzle.watch(player)).view.stops?.['program-install'], undefined)
+  await puzzle.move(player, 'stop/program-install/smart')
+
+  const match = await skirmish('runner')
+  const next = session(match)
+  const { view } = await afterBot(() => next.watch(player))
+  assert.deepEqual(view.stops, { 'program-install': 'always', inward: 'able' })
+  assert(!view.holding && !view.reviewPrograms && !view.manualFunding && !view.manualWindows)
+  await next.move(player, 'stop/program-install/smart')
+  await next.move(player, 'concede')
+  await restart()
+  player = await peer('Ada')
+  const original = (await runner.watch(player)).view
+  assert.equal(original.stops?.['program-install'], 'always')
+  assert(original.reviewPrograms)
+  const rematch = session(await player.send('rematch', { match }))
+  const again = (await rematch.watch(player)).view
+  assert.equal(again.stops?.['program-install'] ?? 'smart', 'smart')
+  assert.equal(again.stops?.inward, 'able')
+  const corpSettings = (await session(await skirmish('corp')).watch(player)).view
+  assert(corpSettings.manualWindows)
+  assert.deepEqual(corpSettings.stops, { inward: 'pass' })
+})

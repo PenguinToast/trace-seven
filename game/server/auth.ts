@@ -9,7 +9,7 @@ import { createEmailProof, emailAddress, emailVerification, readEmailProof, send
 import { googleProviders } from './accounts/google.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
 import { identifier } from './validation.ts'
-import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema } from './schema.ts'
+import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, timingDefaultsSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { verifiedAccess } from './accessIdentity.ts'
@@ -120,6 +120,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   if (!verifiedSchema && !(await game.query(
     "SELECT 1 FROM pg_attribute WHERE attrelid='accounts'::regclass AND attname='auto_share_replay' AND NOT attisdropped",
   )).rowCount) await game.query(replaySharingSchema)
+  if (!verifiedSchema && !(await game.query(
+    "SELECT 1 FROM pg_attribute WHERE attrelid='accounts'::regclass AND attname='timing_defaults' AND NOT attisdropped",
+  )).rowCount) await game.query(timingDefaultsSchema)
   if (!verifiedSchema && !(await game.query(
     "SELECT to_regclass('admin_accounts') IS NOT NULL AND to_regclass('admin_reports') IS NOT NULL AS ready",
   )).rows[0].ready) await game.query(adminSchema)

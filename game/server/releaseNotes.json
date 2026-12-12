@@ -610,5 +610,12 @@
       "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.",
       "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match."
     ]
+  },
+  {
+    "id": "account-timing-by-side",
+    "title": "Saved timing settings",
+    "changes": [
+      "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs."
+    ]
   }
 ]

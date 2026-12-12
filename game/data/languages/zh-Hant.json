@@ -11082,7 +11082,7 @@
   "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match.": "牌桌新增了關於卡牌選單、捲動、拖曳卡牌發起潛襲和鍵盤快速鍵的提示。每局最多顯示一則。",
   "Select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.": "在「對局」或「選單」中選「顯示按鍵」，即可在桌面查看快速鍵。組合中的兩個鍵依次按下。方向鍵切換目標，Enter 選擇，Esc 返回。在「鍵盤快速鍵」中可變更或停用快速鍵。",
   "Program installs": "程序安裝",
-  "Tap to install as usual, or tap the memory meter first to review your next install.": "照常點選即可安裝。也可以先點選記憶體指示器，在下次安裝時確認。",
+  "Tap the meter to review your next program install.": "點選記憶體指示器，即可在下次安裝程序時確認。",
   "Install as usual, or check “Choose programs to trash” first.": "照常安裝，或先勾選「選擇要銷毀的程序」。",
   "Smart asks only when you need memory or request a review. Always asks whenever you could trash a program.": "「智能」只在記憶體不足或你主動要求確認時詢問。「總是」會在每次安裝時詢問，只要有程序可以銷毀。",
   "Timing already reviews every install where you can trash programs.": "目前的時機設定已讓你在每次有程序可銷毀時確認安裝。",
@@ -11090,5 +11090,9 @@
   "In Timing, set program installs to Always to choose what to trash even with memory to spare. Smart only asks when memory is short or you request a review.": "在「時機」中將程序安裝設為「總是」，即使記憶體充足也能選擇要銷毀的程序。「智能」只在記憶體不足或你主動要求確認時詢問。",
   "At the table, tips highlight the controls they explain. Each tip appears once, and you can see several different tips in a match.": "對局提示會醒目標示所介紹的控制項。每則提示只出現一次，同一局中可以看到多則不同的提示。",
   "Optional shortcut": "可選的快捷操作",
-  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "點選ⓘ可檢視卡牌，按右鍵可顯示可用動作。按兩下右鍵也能檢視卡牌。"
+  "Use ⓘ to inspect a card, or right-click for actions. Double right-click also opens Inspect.": "點選ⓘ可檢視卡牌，按右鍵可顯示可用動作。按兩下右鍵也能檢視卡牌。",
+  "Changes apply here and to new matches on this side. Other matches in progress, lessons and puzzles keep their own settings.": "變更適用於本局和今後以同一陣營開始的新對局。其他進行中的對局、課程和謎題保留各自的設定。",
+  "The memory meter’s “{0}” option applies once in this match.": "記憶體指示器上的「{0}」選項僅在本局生效一次。",
+  "Saved timing settings": "儲存時機設定",
+  "When you’re signed in, Timing remembers separate Corp and Runner settings for new matches, including when to review program installs.": "登入後，「時機」會分別儲存公司和潛襲者在新對局中使用的設定，包括何時確認程序安裝。"
 }
