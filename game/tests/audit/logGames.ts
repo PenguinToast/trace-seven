@@ -44,6 +44,9 @@ function checkDisplay(view: View, batch: ChangeStep, lines: ReturnType<typeof lo
   const rendered = [...receipts.values()].flat()
   const shown = rendered.flatMap(receipt => receipt.rows)
   const expected = batch.rows.flatMap(row => row.captioned ? [] : row.deltas)
+  assert.deepEqual(shown.filter(r => r.price).map(r => r.logAt).sort(), (batch.prices ?? []).map(r => r.at).sort())
+  for (const price of batch.prices ?? [])
+    assert.equal(price.parts.reduce((n, p) => n + p.amount, price.base), price.paid, 'Price breakdown must balance')
   const actual = shown.flatMap(row => row.deltas)
   // Subtotals collapse individual activations in the display only. Their
   // raw owners and amounts were already checked against the engine.
@@ -126,8 +129,9 @@ function game(c: string, r: string, index: number) {
         const batch: ChangeStep = {
           mode: viewer === 'omni' ? 'replay' : 'live', step, turn: view.turn, rows, cascades,
           logCount: view.logCount, newLines: added.length, breaks: grouped, clickCosts,
+          prices: view.boardReceipts?.filter(r => r.kind === 'price'),
         }
-        if (rows.length || cascades?.length) checkDisplay(view, batch, all)
+        if (hasDetails(batch)) checkDisplay(view, batch, all)
         details += rows.length
         const { events, resources, facts } = coverage.get(viewer)!
         for (const d of view.resources ?? []) resources.add(d.kind)
@@ -216,7 +220,7 @@ const eventKinds: Record<BoardEvent['kind'], true> = {
   damage: true, draw: true, trash: true, sabotage: true, install: true, return: true,
 }
 const detailKinds: Record<BoardDetail['kind'], true> = {
-  clicks: true, clickCost: true, counter: true, derez: true, flip: true, mark: true, move: true, rez: true, subtype: true,
+  clicks: true, clickCost: true, price: true, counter: true, derez: true, flip: true, mark: true, move: true, rez: true, subtype: true,
 }
 const resourceKinds: Record<ResourceChange['kind'], true> = {
   credits: true, storedCredits: true, runCredits: true, badPub: true, tags: true,

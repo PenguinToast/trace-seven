@@ -185,6 +185,8 @@ export type PriorityIntent =
   }
 
 export type Flow<T = void> = Generator<Decision, T, number>
+// Waive the credit cost while keeping any additional rez cost.
+export const waiveRezCredits = 999
 export type RezPayment =
   | { kind: 'bad-publicity' | 'remove-tag' }
   | { kind: 'derez' | 'forfeit'; card: Piece }
@@ -815,7 +817,7 @@ export interface Game {
   handSize(side: Side, contribute?: ModifierObserver): number
   destinations(p: Piece): { id: string; label: string }[]
   runFee(server: string): number
-  mod(key: string, target?: Piece, side?: Side): number
+  mod(key: string, target?: Piece, side?: Side, contribute?: ModifierObserver): number
   subtype(p: Piece, type: string): boolean
   hosted(host: Piece): Piece[]
   host(host: Piece, p: Piece, faceup?: boolean): void
@@ -851,7 +853,7 @@ export interface Game {
   // private observation must still close the free rewind window.
   disclose(): void
   revealCards(side: Side, pieces: Piece[], options?: RevealOptions): void
-  attribution(): L.Message[]
+  attribution(target?: Piece, source?: Piece): L.Message[]
   hiddenMessage(p: Piece): L.Message
   log(text: L.StructuredLog): LogRef
   log(text: L.StructuredLog, audience?: Side): void
@@ -887,7 +889,7 @@ export interface Game {
   swapCorpCard(old: Piece, next: Piece, from?: 'hq'): Flow
   installAndRez(p: Piece, totalDiscount: number, source?: 'agenda'): Flow
   canInstall(p: Piece, discount?: number): boolean
-  rez(p: Piece, discount?: number, source?: Piece): Flow
+  rez(p: Piece, discount?: number): Flow
   rezFreeGroup(group: Piece[]): Flow
   score(p: Piece): Flow
   addToScore(p: Piece, side?: Side, bonusPoints?: number): void

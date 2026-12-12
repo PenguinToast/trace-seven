@@ -213,6 +213,7 @@ test('NRDB 1294 1295 1296 1297 · Baker redirects after paid windows even if tra
     })
     assert.equal(b.zone, 'discard')
     assert.ok(changed)
+    assert.ok(m.project('runner').log.includes('Run redirected to HQ · Baker'))
     assert.equal(check, target === 'hq')
     assert.equal(!!m.flags['success:hq'], target === 'archives')
     if (target === 'flagship') assert.equal(accesses, 1)

@@ -73,6 +73,8 @@ export function amount(kind: 'credits' | 'points' | 'clicks' | 'counter', value:
 export const list = (titles: NamedCard[], separator = ', ') => joinMessages(titles.map(cardName), separator)
 export const server = (site: { id: string; label: string }) =>
   site.id.startsWith('remote') ? named('Server {n}', { n: Number(site.id.slice(6)) }) : msg(site.label)
+export const outermostPosition = (server: Message) => named('Runner moves to the outermost position of {server}', { server })
+export const extraAccess = (n: number) => named(n === 1 ? 'Runner gains {n} extra access' : 'Runner gains {n} extra accesses', { n })
 export const credits = (n: number, stealth = false) => creditMessage(n, stealth ? 'stealth' : undefined)
 export const clicks = (n: number) => named(n === 1 ? '{n} click' : '{n} clicks', { n })
 export const tags = (n: number) => named(n === 1 ? '{n} tag' : '{n} tags', { n })

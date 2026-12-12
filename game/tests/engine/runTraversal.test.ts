@@ -84,6 +84,18 @@ test('A hidden source cannot be identified by a run outcome, even as ice', () =>
   assert.ok(!g.project('runner').log.some(line => line.includes(hidden.card.title)))
 })
 
+test('A forced encounter names the public ice without disclosing a hidden cause', () => {
+  const g = fixture(true)
+  const ice = live(g, 'palisade', 'rd')
+  const hidden = add(g, 'hedge_fund', 'deck')
+  exercise(g.controlled('corp', () => g.encounterIce(ice), hidden), pass)
+  for (const seat of ['runner', 'corp', 'spectator'] as const) {
+    const view = g.project(seat)
+    assert.ok(view.log.includes('Encounter Palisade'))
+    assert.ok(!JSON.stringify(view.logMessages).includes(hidden.id))
+  }
+})
+
 test('Conduit only starts a run after accepting the Cold Site Server cost', () => {
   const g = fixture()
   g.active = 'runner'
@@ -123,6 +135,9 @@ test('Basic R&D runs build Conduit counters, but only its click ability accesses
   use(g, conduit, choose)
   assert.deepEqual(breaches, [[top[0]], [top[0]], top])
   assert.equal(conduit.counters.virus, 2)
+  assert.deepEqual(g.project('runner').log.filter(row => row.includes('extra access')), [
+    'Runner gains 2 extra accesses · Conduit',
+  ])
 })
 
 test('A played run event is public, but a source in a hidden zone exposes neither title nor handle', () => {
@@ -156,6 +171,7 @@ test('Proprionegation can send the Runner back outside the ice on the same serve
     const view = g.project(seat)
     assert.deepEqual(starts(view), [{ server: 'archives' }])
     assert.deepEqual(redirects(view), [{ from: 'archives', fromIceAhead: 0, server: 'archives', iceAhead: 1 }])
+    assert.ok(view.log.includes('Runner moves to the outermost position of Archives · Proprionegation'))
   }
 })
 
@@ -197,6 +213,9 @@ test('Passing ice, encountering it again and redirecting during that encounter p
   })
   assert.deepEqual(encounters, [['rd', 2], ['rd', 1], ['archives', 2]])
   assert.deepEqual(redirects(g.project('runner')), [{ from: 'rd', fromIceAhead: 1, server: 'archives', iceAhead: 2 }])
+  assert.deepEqual(g.project('runner').log.filter(row => /^(Encounter |Run redirected)/.test(row)), [
+    'Encounter Tithe', 'Encounter Tithe · Sisyphus Protocol', 'Run redirected to Archives · Proprionegation',
+  ])
   assert.deepEqual(gaps, [1, 1, 0])
   assert.ok(reached)
   assert.equal(g.project('runner').run, undefined)

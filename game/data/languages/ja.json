@@ -5715,6 +5715,7 @@
   "Runner loses {credits}": "ランナー · −{credits}",
   "Runner loses {tags}": "ランナー · −{tags}",
   "Runner mark": "ランナーの標的",
+  "Runner moves to the outermost position of {server}": "ランナーは{server}の最も外側の位置に移動する",
   "Runner names": "ランナーが指定",
   "Runner names {0}": "ランナーが{0}を指定",
   "Runner names {card}": "ランナー · 指定カード · {card}",

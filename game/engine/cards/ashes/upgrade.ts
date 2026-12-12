@@ -2,6 +2,7 @@ import { drawCards, effectChoices, income } from '../shared/abilityRules.ts'
 import { publicQuestion } from '../../publicQuestion.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { cardName, msg } from '../../messages.ts'
+import * as L from '../../logMessages.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { runLimit } from '../../runLimits.ts'
 import { addCounters } from '../shared/counters.ts'
@@ -207,6 +208,8 @@ const gankedRule = cardRule('ganked', function* ({ g, target }: { g: Game; targe
 
 const letheiaNiseiRule = cardRule('letheia_nisei', function* ({ g, position }: { g: Game; position: number }): Flow {
     g.run!.position = position
+    const site = g.servers.find(s => s.id === g.run!.server)
+    if (site) g.log(L.run(L.outermostPosition(L.server(site)), ...g.attribution()))
     return yield* letheiaJackOutConfirm({ g })
   }, child => child.trash)
 

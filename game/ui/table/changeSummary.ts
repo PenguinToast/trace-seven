@@ -1,4 +1,4 @@
-import type { BoardEvent, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
+import type { BoardEvent, BoardReceipt, BreakerBoost, Face, ResourceChange, RunOutcome, Side, SubroutineBreak, View } from '../../types.ts'
 import { cards } from '../../catalog.ts'
 import { boardEvents } from '../../logEvents.ts'
 import { gain } from '../../engine/logMessages.ts'
@@ -21,6 +21,7 @@ export type ChangeRow = {
   logMessage?: BoardChange['logMessage']
   compactMessage?: BoardChange['compactMessage']
   deltas: ResourceChange[]
+  price?: true
   inferred?: boolean
   standalone?: string
   break?: SubroutineBreak
@@ -46,6 +47,7 @@ export type ChangeStep = {
   newLines?: number
   turn: number
   rows: ChangeRow[]
+  prices?: Extract<BoardReceipt, { kind: 'price' }>[]
   clickCosts?: [at: number, cost: number][]
   cascades?: View['cascades']
   breaks?: import('./breakLog.ts').BreakLog[]
@@ -67,7 +69,7 @@ export function subroutineReceipt(cascades: View['cascades'], rows: ChangeRow[])
 }
 
 export function hasDetails(batch: ChangeStep) {
-  return batch.rows.length || batch.clickCosts?.length || batch.cascades?.length || batch.breaks?.length
+  return batch.rows.length || batch.prices?.length || batch.clickCosts?.length || batch.cascades?.length || batch.breaks?.length
 }
 
 // Keep only receipts observed from this perspective. The transcript itself

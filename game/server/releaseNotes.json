@@ -624,5 +624,13 @@
     "changes": [
       "In the puzzle editor, you can now record searches and card orders even when several copies of the same card are available."
     ]
+  },
+  {
+    "id": "match-log-card-effects-and-costs",
+    "title": "Card effects in the match log",
+    "changes": [
+      "The match log now names the cards behind free rezzes, extra accesses and other effects.",
+      "Expand a play, install or rez in the match log to see which cards changed its cost."
+    ]
   }
 ]

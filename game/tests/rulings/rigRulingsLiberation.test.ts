@@ -482,6 +482,7 @@ test('Urban Art Vernissage returns Living Mural and trashes hardware still hoste
   assert.equal(ice.zone, 'installed')
   assert.ok(m.runner.hand.includes(mural))
   assert.ok(m.runner.discard.includes(hardware))
+  assert.ok(m.project('runner').log.includes('Trashed ' + hardware.card.title))
   assert.equal(hardware.host, undefined)
   assert.equal(exhibition.counters.credit, 2)
 })

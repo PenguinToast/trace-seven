@@ -396,7 +396,7 @@ test('NRDB 1056 · Warm Reception derezzes only after the installation choice', 
   })
   assert.ok(!w.rezzed && !q.rezzed)
   assert.deepEqual(g.project('runner').log.filter(line => line.startsWith('Corp derezzes')), [
-    'Corp derezzes ' + w.card.title, 'Corp derezzes ' + q.card.title,
+    'Corp derezzes ' + w.card.title, 'Corp derezzes ' + q.card.title + ' · ' + w.card.title,
   ])
 })
 test('NRDB 1072 · Charlotte can spend a counter added by La Costa in the same window', () => {

@@ -262,7 +262,9 @@ export function* encounterIce(g: Match, ice: Piece, passing?: Site, previousRun?
   const first = !g.flags['encountered:' + ice.server] || undefined
   g.flags['encountered:' + ice.server] = 1
   if (first) g.firstEncounters.push(ice)
-  g.report({ kind: 'run', side: 'runner' }, L.line('runner', 'ice', L.text('Encounter {card}', { card: L.card(ice) })))
+  // Ordinary traversal can still be inside a run event's effect.
+  const via = passing ? [] : g.attribution()
+  g.report({ kind: 'run', side: 'runner' }, L.line('runner', 'ice', L.text('Encounter {card}', { card: L.card(ice) }), ...via))
   r.flags.preventEncounter = 0
   const triggers = g.triggers({ event: 'encounter', target: ice, intrinsic: encounterAbility(g, ice) && true })
   return yield* encounterTiming.resolve({

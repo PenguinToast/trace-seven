@@ -5727,6 +5727,7 @@
   "Runner loses {credits}": "러너 · −{credits}",
   "Runner loses {tags}": "러너 · −{tags}",
   "Runner mark": "러너의 지정 목표",
+  "Runner moves to the outermost position of {server}": "러너는 {server}의 가장 바깥쪽 위치로 이동한다",
   "Runner names": "러너가 지목",
   "Runner names {0}": "러너가 {0} 지명",
   "Runner names {card}": "러너 · 지목한 카드 · {card}",

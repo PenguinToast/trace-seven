@@ -12,7 +12,7 @@ import { central } from '../../state.ts'
 export function grantAccess(g: Game, n = 1) {
   if (!n) return
   g.run!.extra += n
-  g.log(L.run(L.text(n === 1 ? 'Runner gains {n} extra access' : 'Runner gains {n} extra accesses', { n }), ...g.attribution()))
+  g.log(L.run(L.extraAccess(n), ...g.attribution()))
 }
 
 type Filter = (site: Site, g: Game) => boolean

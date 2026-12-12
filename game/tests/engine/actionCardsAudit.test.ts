@@ -167,6 +167,7 @@ test('Arissana can delay trashing a breaker until after an Aircheck or Backup Pl
     assert.equal(g.flags.runs, 2)
     assert.equal(g.flags['success:' + site], 1)
     assert.equal(breaker.zone, 'discard')
+    assert.ok(g.project('corp').log.includes('Trashed Cleaver · ' + g.runner.identity.card.title))
   }
 })
 

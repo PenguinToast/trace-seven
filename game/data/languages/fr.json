@@ -5641,6 +5641,7 @@
   "Runner loses {credits}": "Le Runner perd {credits}",
   "Runner loses {tags}": "Le Runner perd {tags}",
   "Runner mark": "Runner · Cible",
+  "Runner moves to the outermost position of {server}": "Le Runner va à la position la plus extérieure de {server}",
   "Runner names": "Le Runner nomme",
   "Runner names {0}": "Le Runner nomme {0}",
   "Runner names {card}": "Le Runner nomme {card}",

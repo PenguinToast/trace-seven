@@ -302,6 +302,8 @@ test('Reserve Cell waits for a low pool, expires after one run and discounts onl
   const start = other.corp.credits
   exercise(other.rez(install(other, 'palisade', 'hq')))
   assert.equal(other.corp.credits, start - 2)
+  const price = other.project('runner').boardReceipts?.findLast(r => r.kind === 'price')
+  assert.deepEqual(price?.parts.map(p => [english(p.label), p.amount]), [['Reserve Cell', -1]])
   exercise(other.rez(install(other, 'nico_campaign', 'new')))
   assert.equal(other.corp.credits, start - 4)
 })

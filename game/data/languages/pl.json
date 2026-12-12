@@ -5662,6 +5662,7 @@
   "Runner loses {credits}": "Runner traci {credits}",
   "Runner loses {tags}": "Runner traci {tags}",
   "Runner mark": "Cel Runnera",
+  "Runner moves to the outermost position of {server}": "Runner przesuwa się na skrajną pozycję serwera {server}",
   "Runner names": "Runner wskazuje",
   "Runner names {0}": "Runner wskazuje {0}",
   "Runner names {card}": "Runner wskazuje {card}",

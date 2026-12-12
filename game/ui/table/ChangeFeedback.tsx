@@ -196,6 +196,9 @@ export function FullChange({ row, link, inline, mentioned }: {
     <small>{t(row.side === 'corp' ? 'Corp' : 'Runner')}</small>
     <div>
       {captioned ? null : cause?.id && link ? link(cause)
+        : row.price && link && row.labelMessage
+          ? <span>{language.parts(row.labelMessage).map((part, i) => part.id
+            ? link(part, String(i)) : <Fragment key={i}>{richText(part.text)}</Fragment>)}</span>
         : <span>{award ? language.translate(awardMessage(award)) : richText(changeLabel(row, language))}</span>}
       {link && faces?.map(f => link({ kind: 'card', text: language.title(f), id: f.id, face: f.face }, f.uid))}
       <Deltas row={row} concise={inline} link={link} />

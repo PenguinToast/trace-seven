@@ -197,6 +197,7 @@ test('NRDB 443 · Ganked! via Deep Dive ends only the encounter, then a second c
     },
   })
   play(g, 'deep_dive', (d) => label(d, 'Ganked') ?? label(d, 'Palisade') ?? label(d, 'Offworld'))
+  assert.ok(g.project('corp').log.includes('Encounter Palisade · Ganked!'))
   assert.ok(offRun)
   assert.equal(h.counters.credit, 4)
   assert.equal(q.zone, 'discard')

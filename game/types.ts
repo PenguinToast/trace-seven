@@ -69,7 +69,7 @@ export type Face = {
   strength?: number
   // Contributions to the live total, excluding printed strength. Older
   // recordings have just the total. Labels never identify a private source.
-  strengthSources?: { label: Message; amount: number }[]
+  strengthSources?: ModifierPart[]
   iceTypes?: string[]
   advancement?: number
   subs?: { label: string; labelMessage?: Message; broken: boolean; fired: boolean; subEffect?: SubEffect }[]
@@ -471,9 +471,12 @@ export type SeatEvent = PlayEvent | DamageHit | DrawEvent | TrashEvent | Sabotag
 // Ordinals count only this viewer's log entries. An offset orders silent
 // movements after that line. They have no caption, even across decisions.
 export type BoardEvent = Readonly<SeatEvent & { at: number; offset?: number }>
+export type ModifierPart = { label: Message; amount: number }
+
 // Public board facts that share a caption with an action. Use public slots
 // rather than printed IDs. The transcript assigns at independently per viewer.
 export type BoardDetail =
+  | { kind: 'price'; base: number; paid: number; parts: ModifierPart[]; extra?: Message }
   | { kind: 'rez' | 'derez' | 'move' | 'flip' | 'subtype'; uid: string }
   | { kind: 'counter'; uid: string; counter: 'power' | 'virus' | 'agenda' | 'advancement'; amount: number }
   | { kind: 'clicks'; side: Side; amount: number }

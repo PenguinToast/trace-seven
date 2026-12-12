@@ -45,7 +45,7 @@ test('DRM finds and installs an agenda but prevents scoring even a different rea
   g.serial = 3
   assert.ok(g.canScore(ready))
   exercise(g.play(add(g, 'digital_rights_management')), (d) => pick(d, found, 'New remote'))
-  assert.ok(g.project('runner').log.includes('corp reveals Bellona'))
+  assert.ok(g.project('runner').log.includes('corp reveals Bellona · Digital Rights Management'))
   assert.equal(found.zone, 'installed')
   assert.notEqual(found.server, ready.server)
   assert.ok(!g.canScore(ready))

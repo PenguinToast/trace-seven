@@ -103,11 +103,7 @@ export const both =
 
 export const turn = (fx: Effect): Definition => ({ when: { turnStart: own }, on: { turnStart: fx } })
 
-export const derez: Effect = function* (g, p) {
-  p.rezzed = false
-  g.logBoard({ kind: 'derez', uid: p.uid }, L.line(p.owner, 'other', L.text('{card} derezzed', { card: L.card(p) })))
-  yield* g.emit('derez', p)
-}
+export { derez } from './extras.ts'
 
 export const money = (g: Game, p: Piece, stealth = false) =>
   g.money('runner', stealth ? 'stealth' : 'ability', p)

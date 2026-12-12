@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { cards } from '../../catalog.ts'
 import { basics } from '../../engine/actions.ts'
+import { cardName } from '../../engine/messages.ts'
 import { rezFee } from '../../engine/rez.ts'
 import { add, fixture, label, next, play, put, rez, run } from '../rulings/rigCases.ts'
 
@@ -136,6 +137,30 @@ test('Hype Machine and Penumbral Toolkit discount a theft from HQ, Ghosttongue d
   g.runner.credits = 4
   play(g.play(add(g, 'sure_gamble')))
   assert.equal(g.runner.credits, 9)
+  const view = g.project('corp')
+  const price = view.boardReceipts!.findLast(r => r.kind === 'price')!
+  assert.equal(view.log.at(price.at - view.logCount! - 1), 'runner plays Sure Gamble')
+  assert.deepEqual([price.base, price.paid, price.parts], [5, 4, [{ label: cardName(cards.ghosttongue), amount: -1 }]])
+})
+
+test('A paid rez during a run event has price modifiers but no granting card', () => {
+  const g = fixture()
+  rez(g, 'vovo_ozetti', 'hq')
+  const ice = put(g, 'palisade', 'hq')
+  put(g, 'fransofia_ward')
+  play(g.play(add(g, 'tread_lightly')), d => {
+    const pick = d.options.findIndex(o => o.server === 'hq' || o.kind === 'rez' && o.card === ice.uid)
+    return pick < 0 ? next(d) : pick
+  })
+  const view = g.project('runner')
+  const price = view.boardReceipts!.findLast(r => r.kind === 'price')!
+  assert.equal(view.log.at(price.at - view.logCount! - 1), 'Corp rezzes Palisade for 5 credits')
+  assert.deepEqual([price.base, price.paid], [3, 5])
+  assert.deepEqual(price.parts.toSorted((a, b) => a.amount - b.amount), [
+    { label: cardName(cards.vovo_ozetti), amount: -2 },
+    { label: cardName(cards.fransofia_ward), amount: 1 },
+    { label: cardName(cards.tread_lightly), amount: 3 },
+  ])
 })
 
 test('Bling lets its owner play a hosted event through the basic action', () => {
@@ -172,6 +197,7 @@ test('Trashed Tucana still installs and rezzes discounted ice when the agenda is
   assert.equal(grid.zone, 'discard')
   play(g.access(office), d => d.prompt?.startsWith('Search R&D') ? label(d, /^Yes/) : next(d))
   assert.ok(ice.rezzed)
+  assert.ok(g.project('runner').log.includes('Corp rezzes Palisade for 0 credits · Tucana'))
   assert.equal(g.corp.credits, 30)
 })
 

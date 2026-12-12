@@ -5728,6 +5728,7 @@
   "Runner loses {credits}": "潜袭者 · −{credits}",
   "Runner loses {tags}": "潜袭者 · −{tags}",
   "Runner mark": "潜袭者的目标",
+  "Runner moves to the outermost position of {server}": "潜袭者移动到{server}最外层位置",
   "Runner names": "潜袭者指定",
   "Runner names {0}": "潜袭者指定{0}",
   "Runner names {card}": "潜袭者 · 指名卡牌 · {card}",

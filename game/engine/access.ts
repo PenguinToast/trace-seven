@@ -72,10 +72,11 @@ function independentAccess(g: Match, p: Piece, observers: Piece[]) {
   return (typeof hint === 'function' ? hint(g, p, p) : hint) === 'dormant'
 }
 
-export function* breachCards(g: Match, server: string): Flow {
+export function* breachCards(g: Match, server: string, followUp = false): Flow {
   const r = g.run!,
     site = g.servers.find((s) => s.id === server)
   if (!site) return
+  if (followUp) g.log(L.run(L.text('Breach {servers}', { servers: L.server(site) }), ...g.attribution()))
   r.phase = 'breach'
   r.flags['breach:' + server] = 1
   g.flags['breach:' + server] = (g.flags['breach:' + server] || 0) + 1
@@ -103,7 +104,12 @@ const breachTiming = mechanic('breach', function* (data: BreachProgress): Flow {
   if (event === 'breach') return yield* breachTiming.resolve({ g, site, event: 'accessCount' }, g.emit('accessCount'))
   const server = site.id
   const r = g.run!
-  const n = 1 + r.extra + g.mod('access', undefined, 'runner')
+  // Explicit grants already have receipts. Passive allowances only apply
+  // when the central access count is determined, never in previews.
+  const n = 1 + r.extra + g.mod('access', undefined, 'runner', (source, amount, label) => {
+    if (!r.ended && amount > 0 && (server === 'hq' || server === 'rd'))
+      g.log(L.run(L.extraAccess(amount), ...(label ? [label] : g.resources.attribution(source))))
+  })
   const start = r.accessed
   const breach: Breach = { g, site, remaining: n, start, visited: new Set() }
   if (server === 'archives') {

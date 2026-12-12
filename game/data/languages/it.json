@@ -5649,6 +5649,7 @@
   "Runner loses {credits}": "Il Runner perde {credits}",
   "Runner loses {tags}": "Il Runner perde {tags}",
   "Runner mark": "Runner · Bersaglio",
+  "Runner moves to the outermost position of {server}": "Il Runner si sposta alla posizione più esterna di {server}",
   "Runner names": "Il Runner nomina",
   "Runner names {0}": "Il Runner nomina {0}",
   "Runner names {card}": "Il Runner nomina {card}",

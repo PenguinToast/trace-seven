@@ -354,6 +354,7 @@ test('NRDB 679 · Big Deal can score before terminal closes the action phase, su
     g.flags.noScore = +!eligible
     const p = play(g, 'big_deal')
     assert.equal(g.corp.scored.includes(a), eligible)
+    assert.equal(g.project('runner').log.includes('Corp scores Offworld Office · 2 points · Big Deal'), eligible)
     assert.equal(g.corp.clicks, 0)
     assert.equal(p.zone, 'other')
   }

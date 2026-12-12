@@ -209,6 +209,8 @@ During play, the latest incoming messages appear briefly on the board. Choose **
 
 Scroll up to read earlier messages. Incoming messages leave your place alone. Tap the **new** count to catch up and follow the conversation again.
 
+In **Match log**, tap a card name to inspect what caused a free rez, swap, extra access or other effect. Expand a play, install or rez to see the starting and final credit costs when a card changes the price. Each discount or increase shows its source. Payments list where the credits came from. Older recordings show the details available when you played.
+
 On desktop, **Chat** starts open below **Match log**. Both resize with the action panel, keeping your chosen split while there’s room for both lists. Drag the divider to resize the two lists or drag to an edge to collapse one. Press Escape during the drag to restore the previous split and your place in chat. Select **Chat** or press Escape while typing to collapse chat and keep your draft. Chat stays collapsed in this browser until you reopen it. Use the arrow beside **Match log** to restore the list, or select its title to search the full history. When space is tight, one list opens at a time.
 
 With the divider focused, use the arrow keys to resize and Home or End to collapse a list. Double-click the divider or press Enter to reset. This browser remembers the proportions and which lists you collapsed across matches. The saved split returns whenever both lists are open and there’s enough room.

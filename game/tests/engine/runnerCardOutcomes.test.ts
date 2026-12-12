@@ -140,7 +140,7 @@ test('Window of Opportunity derezzes a blocker and lets the Corp turn it back on
   assert.equal(g.corp.credits, 0)
   const log = g.project('corp').log
   const derez = log.indexOf('Palisade derezzed · Window of Opportunity')
-  assert.ok(derez >= 0 && derez < log.lastIndexOf('Corp rezzes Palisade for 0 credits'))
+  assert.ok(derez >= 0 && derez < log.lastIndexOf('Corp rezzes Palisade for 0 credits · Window of Opportunity'))
 })
 
 test('Clean Getaway earns its payout on success while Katorga Breakout recovers a card', () => {

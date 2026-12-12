@@ -6,7 +6,7 @@ import type { HeistView } from '../heist/rules.ts'
 import { systemIds } from '../heist/systems.ts'
 import { corpPlans } from '../heist/plans.ts'
 import { cards } from '../catalog.ts'
-import { english, readMessageData } from './messages.ts'
+import { english, readMessageData, validMessageData } from './messages.ts'
 import { playbackVersion, replayFormatVersion, type Tape } from '../protocol.ts'
 import type { Action, BoardEvent, BoardReceipt, Face, Player, ResourceChange, View } from '../types.ts'
 
@@ -188,6 +188,8 @@ const resourceReasons = {
 } satisfies Record<Extract<ResourceChange['owner'], string>, true>
 const slotReceipt = shape({ kind: token, at: ordinal, uid: token })
 const boardReceipt = byKind({
+  price: shape({ kind: token, at: ordinal, base: count, paid: count,
+    parts: list(shape({ label: validMessageData, amount: nonzero })), extra: opt(validMessageData) }),
   rez: slotReceipt, derez: slotReceipt, boost: slotReceipt, move: slotReceipt, flip: slotReceipt, resolve: slotReceipt, subtype: slotReceipt,
   counter: shape({ kind: token, at: ordinal, uid: token, counter: oneOf('power', 'virus', 'agenda', 'advancement'), amount: nonzero }),
   clicks: shape({ kind: token, at: ordinal, side, amount: nonzero }),

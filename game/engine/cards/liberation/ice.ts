@@ -362,12 +362,15 @@ const tributaryOnRunStartConfirm = ask({ card: 'tributary', choose: 'move-to-out
     prompt: msg('Make Tributary the first ice the Runner approaches on {0}?', serverName(destination.label)),
     yes: origin === destination ? msg('Move outermost') : msg('Move to {0}', serverName(destination.label)), no: msg('Leave in place'),
   }, p),
-  function* ({ p, origin, destination, run }, answer): Flow {
+  function* ({ g, p, origin, destination, run }, answer): Flow {
     if (!answer) return
+    const moved = destination.ice.at(-1) !== p
     origin.ice.splice(origin.ice.indexOf(p), 1)
     destination.ice.push(p)
     p.server = destination.id
     run.position = destination.ice.length
+    if (moved) g.logBoard({ kind: 'move', uid: p.uid }, L.line('corp', 'ice',
+      L.text('{card} moves to {server}', { card: L.card(p), server: L.server(destination) }), msg('Outermost')))
   })
 
 const tributaryRule = cardRule('tributary', function* ({ g, p }: CardContext & { arrow: 1 }): Flow {

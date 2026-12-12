@@ -1304,6 +1304,12 @@ Run `npm run audit:log` in `game/` to play two deterministic rounds with every R
 - [Rules tests](tests/auditGameplay.ts) run the [ownership checks](tests/audit/receiptChecks.ts) on each projection they exercise during `npm test` and `npm run build`. New projections must include structured captions, a log count, a parent for each ice instruction and either a parent or an explicit standalone reason for each resource change. These tests can deliberately skip steps and edit balances. An inferred difference must stay separate. Fresh consecutive positions in the full-game audit must account for the entire pool, tag and bad publicity change.
 - [Payment cases](tests/engine/resourceChanges.test.ts) assert specific parents for identical costs, split funding, interrupts, hidden access and separate refunds. [Log cases](tests/ui/logReceipts.test.ts) pin the corresponding player-visible grouping. Add a focused case when a new interaction can attach a valid amount to the wrong action.
 
+### Public effects and prices · December 11, 2026
+
+- All 2,881 tests, 54 puzzles, 12 language packs, release history and the build passed. All 71 local saves opened. The log audit passed 176 games and 42,759 decisions across all four perspectives. It checks that each price appears once on its own action and that the signed adjustments reconcile with the amount paid. The [recovery notes](REPLAY.md) explain the one updated Warehouse expectation.
+- A signed-in Runner in English passed all 68 emulated layouts in the [responsive matrix](#responsive-ui-checks), including short landscape, every iPhone Duo size, hinges, safe areas and mixed input. Opened and closed the log, expanded and collapsed a free rez, inspected its ice and agenda, the discount, a run redirect and an extra access. Searched for the agenda and cost, rotated touch windows with the search active, reloaded and reopened the log, and checked recent entries where visible. Repeated the mouse-primary mixed-input walkthrough on the final build. Other languages and perspectives had automated checks. Physical devices and screen readers were not tested.
+- Verified health, both browser assets, the game version and the new release entry on the restarted local server.
+
 ### Retiring the log migration · December 8, 2026
 
 - The final production rebuild recovered the remaining 3,202 unresolved positions in 195 games. Readback and a repeat comparison verified all 19,932 retained positions in those games. The earlier rehearsal counts below predate that rebuild.

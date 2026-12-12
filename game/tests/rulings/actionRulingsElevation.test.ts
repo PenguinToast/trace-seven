@@ -195,6 +195,7 @@ test('NRDB 1183 1184 1185 · Mitra may pay out alone or swap from Archives with 
     assert.equal(g.corp.credits, 23)
     assert.equal(p.zone, 'discard')
     assert.deepEqual(g.servers[0].ice, swap ? [inner, q] : [inner, outer])
+    assert.equal(g.project('runner').log.find(line => line.startsWith('Corp swaps')), swap ? 'Corp swaps a card in HQ · Mitra Aman' : undefined)
     assert.ok(!outer.marks.trashBatch)
   }
 })

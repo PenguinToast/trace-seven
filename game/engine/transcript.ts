@@ -240,7 +240,8 @@ export class Transcript {
         && pieces.every(p => this.origin(p) === from)) event.from = from
     const list = L.list(pieces)
     const shown = by ? L.line(side, 'other', L.text('{card} reveals {card2}', { card: L.card(by), card2: list }))
-      : L.line(side, 'other', L.text(side === 'corp' ? 'Corp reveals {card}' : 'Runner reveals {card}', { card: list }))
+      : L.line(side, 'other', L.text(side === 'corp' ? 'Corp reveals {card}' : 'Runner reveals {card}', { card: list }),
+        source && !pieces.includes(source) && L.card(source))
     const entry = this.append(by || capitalized ? shown : L.lower(shown), undefined, event)
     // Only the server may match a revealed copy to its next move. A
     // title match could leak a private selection among several copies.

@@ -1,4 +1,4 @@
-import { cardAlias, joinMessages, labeled, msg } from '../../engine/messages.ts'
+import { cardAlias, creditMessage, joinMessages, labeled, msg } from '../../engine/messages.ts'
 import { clicks, line, plays, type StructuredLog } from '../../engine/logMessages.ts'
 import { stableJSON } from '../../stableJSON.ts'
 import type { ChangeRow, ChangeStep } from './changeSummary.ts'
@@ -65,6 +65,20 @@ export function logReceipts(lines: StructuredLog[], logCount: number | undefined
       let part = parts.get(index)
       if (!part) parts.set(index, part = { step: batch.step, rows: [], standalone: false })
       return part
+    }
+    for (const price of batch.prices ?? []) {
+      if (batch.logCount === undefined) continue
+      const index = end - (batch.logCount - price.at)
+      if (index <= 0 || index > end) continue
+      const side = lines[index - 1].side
+      if (!side) continue
+      const total = creditMessage(price.paid)
+      const change = price.base === price.paid ? total : joinMessages([creditMessage(price.base), total], ' → ')
+      const labels = [joinMessages([msg('Cost'), change], ' ')]
+      for (const { label, amount } of price.parts)
+        labels.push(joinMessages([label, msg('{0}', (amount > 0 ? '+' : '−') + Math.abs(amount))], ' '))
+      if (price.extra) labels.push(price.extra)
+      at(index).rows.push({ side, ...labeled(joinMessages(labels)), price: true, logAt: price.at, deltas: [] })
     }
     const rows = batch.rows.flatMap(details)
     for (const [i, row] of rows.entries()) {

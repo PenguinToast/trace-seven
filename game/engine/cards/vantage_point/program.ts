@@ -1,4 +1,3 @@
-import { cards } from '../../../catalog.ts'
 import { choiceLabels } from '../modeLabels.ts'
 import { programRunEffects } from '../../gameplayMessages.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
@@ -174,6 +173,5 @@ const sipaSwap = ask({ card: 'sipa', choose: 'swap-with-outermost-ice' },
   })
 
 const bakerRule = cardRule('baker', function* ({ g, server }: { g: Game; server: 'hq' | 'rd' }): Flow {
-    redirectRun(g, server, 'inside', L.run(L.text('{card} redirects the run to {server}',
-      { card: L.card(cards.baker), server: L.msg(server === 'hq' ? 'HQ' : 'R&D') })))
+    redirectRun(g, server, 'inside')
   }, { owns: child => child.paying })

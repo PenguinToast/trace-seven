@@ -5677,6 +5677,7 @@
   "Runner loses {credits}": "Бегущий теряет {credits}",
   "Runner loses {tags}": "Бегущий теряет {tags}",
   "Runner mark": "Целевой сервер Бегущего",
+  "Runner moves to the outermost position of {server}": "Бегущий перемещается на крайнюю внешнюю позицию сервера «{server}»",
   "Runner names": "Бегущий называет",
   "Runner names {0}": "Бегущий называет {0}",
   "Runner names {card}": "Бегущий называет {card}",

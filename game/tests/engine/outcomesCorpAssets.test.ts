@@ -83,7 +83,7 @@ test('Hyoubu can reveal the top card with Public Health Portal and draw it with 
   live(g, 'csr_campaign')
   exercise(g.emit('turnStart'), (d) => pick(d, portal, 'Yes'))
   assert.equal(g.corp.credits, 8)
-  assert.ok(g.project('runner').log.includes('corp reveals ' + top.card.title))
+  assert.ok(g.project('runner').log.includes('corp reveals ' + top.card.title + ' · Public Health Portal'))
   assert.ok(g.corp.hand.includes(top))
 })
 
@@ -104,7 +104,7 @@ test('Gaslight self-trashes to find and reveal an operation', () => {
   const op = add(g, 'vulture_fund', 'deck')
   exercise(g.emit('turnStart'), (d) => pick(d, 'Yes', op))
   assert.ok(g.corp.hand.includes(op))
-  assert.ok(g.project('runner').log.includes('corp reveals Vulture Fund'))
+  assert.ok(g.project('runner').log.includes('corp reveals Vulture Fund · Gaslight'))
   assert.equal(asset.zone, 'discard')
 })
 
@@ -195,6 +195,7 @@ test('Vera can trash a grip card on a steal to charge Storgotic Resonator', () =
   g.active = 'runner'
   exercise(g.access(add(g, 'greenmail')), (d) => pick(d, 'Yes', cleaver.card.title))
   assert.equal(cleaver.zone, 'discard')
+  assert.ok(g.project('runner').log.includes('Trashed Cleaver · Vera Ivanovna Shuyskaya'))
   assert.equal(resonator.counters.power, 1)
   const before = g.runner.hand.length
   g.serial++
