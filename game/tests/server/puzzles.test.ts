@@ -141,7 +141,7 @@ test('Puzzle undo returns to the last player decision even across a bot rez or d
   assert.deepEqual((await game.watch(player)).view, opening.view)
 })
 
-test('Guest solves count through sign-up, while expired attempts stop counting before cleanup', async t => {
+test('Guest stats survive game deletion, replaying the puzzle and sign-up', async t => {
   const { db, left, a } = await accountNodes(t)
   const cookie = (await a('account')).guestCookie
   const guest = await left.browserGuest(cookie)
@@ -151,14 +151,18 @@ test('Guest solves count through sign-up, while expired attempts stop counting b
   await session(previous).move(guest, 'credit')
   await session(previous).move(guest, 'undo')
   assert.deepEqual(await counts(), { players: 1, solvers: 0, rewinds: 1, restarts: 0 })
+  const solution = (await getPuzzle(db, puzzle))!.moves
+  await solver(session(previous), () => guest).play(solution)
+  const solved = { players: 1, solvers: 1, rewinds: 1, restarts: 0 }
   const store = matchStore(db)
   const expired = await store.get('matches', previous)
   expired.guestExpiresAt = Date.now()
   await store.save(expired)
-  assert.deepEqual(await counts(), { players: 0, solvers: 0, rewinds: 0, restarts: 0 })
+  await store.write(() => sweepReplays(db))
+  assert.equal((await db.query('SELECT id FROM matches WHERE id=$1', [previous])).rowCount, 0)
+  assert.deepEqual(await counts(), solved)
   const live = session(await guest.send('solo', { puzzle }))
-  await solver(live, () => guest).play((await getPuzzle(db, puzzle))!.moves)
-  const solved = { players: 1, solvers: 1, rewinds: 0, restarts: 0 }
+  await solver(live, () => guest).play(solution)
   assert.deepEqual(await counts(), solved)
   const signup = { ...await verifiedSignup(db, 'NewSolver'), password: 'Nights in New Angeles' }
   assert.equal((await a('register', signup, cookie)).status, 200)

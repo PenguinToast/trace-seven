@@ -160,7 +160,7 @@ On a first visit, **Your first run** introduces Learn to play. Choose **I know t
 
 Skirmish, multiplayer and the Heist Headquarters finale show the scorecard on the result screen. Select **Economy** to load the graph. Wide screens then show the totals and graph together. Smaller screens, including landscape phones, switch between **Totals** and **Economy**.
 
-Lessons, Second Shift chapters and Heist prep raids start with their outcome and next step. Select **Totals** or **Economy** to expand that section. Select it again to collapse it. In a finished puzzle, **Stats** opens the current attempt’s scorecard. **Solution** stays separate.
+Lessons, Second Shift chapters and Heist prep raids start with their outcome and next step. Select **Totals** or **Economy** to expand that section. Select it again to collapse it. In a finished puzzle, **Your stats** opens the current attempt’s scorecard. **Stats & comments** shows [public totals and discussion](PUZZLES.md#stats-and-comments). **Solution** stays separate.
 
 In lessons and Second Shift, the result shows both point totals when the objective counts agenda points, the chapter or lesson is a full game, or someone won by points. Other objectives keep the player identities and agenda flags without the score. Multiplayer always shows both scores.
 
@@ -654,7 +654,7 @@ Choose **Edit keys** while the labels are visible or open **Match → Keyboard s
 
 ### Saving and privacy
 
-Guests can play Second Shift, Learn to play, Heist, Skirmish and Puzzles. Sign in for multiplayer, spectating, puzzle building or bug reports. The server runs the rules and AI and saves each new guest game for **30 days after its last move**. When it expires, the board, result and any lesson or puzzle credit from that game disappear. Guest games started before this change keep their original deadlines. Campaign choices, completed heist records, signature unlocks, saved decks and your card back stay in this browser. Return to the same site and browser profile to resume. Clearing site data or closing a private browsing session loses access to guest saves.
+Guests can play Second Shift, Learn to play, Heist, Skirmish and Puzzles. Sign in for multiplayer, spectating, puzzle building, posting comments or bug reports. The server runs the rules and AI and saves each new guest game for **30 days after its last move**. When it expires, the board, result and any personal lesson or puzzle credit from that game disappear. Public puzzle totals keep counting it. Guest games started before this change keep their original deadlines. Campaign choices, completed heist records, signature unlocks, saved decks and your card back stay in this browser. Return to the same site and browser profile to resume. Clearing site data or closing a private browsing session loses access to guest saves.
 
 To take your guest progress to another browser, create an account in the browser where you played, using email or Google. Your new account keeps your remaining matches, decks, card back, card art, Heist collection and campaign progress. Signing in to an existing account opens that account’s own history.
 

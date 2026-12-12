@@ -35,8 +35,7 @@
 .puzzleActivity > header { padding-right: 36px; }
 .puzzleActivity > header small { color: var(--mint); font: 1rem cond; }
 .puzzleActivity > header h2 { margin: 4px 0 0; }
-.puzzleActivity dl {
-  margin: 0;
+.puzzleTotals {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   border: 1px solid var(--line);
@@ -44,19 +43,32 @@
   background: var(--line);
 }
 @container activity (min-width: 470px) {
-  .puzzleActivity dl { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .puzzleTotals { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
-.puzzleActivity dl > div {
-  padding: 10px 12px;
+.puzzleTotals button {
+  border: 0;
+  padding: 10px 12px 12px;
   background: #0f2433;
   display: flex;
-  flex-direction: column-reverse;
+  flex-direction: column;
   justify-content: start;
+  align-items: start;
+  text-align: start;
   gap: 4px;
+  cursor: help;
+  overflow-wrap: anywhere;
 }
-.puzzleActivity dt { color: #bbcfde; font: 1rem/1.12 cond; }
-.puzzleActivity dd { margin: 0; font: 1.65rem/1 cond; }
-.puzzleActivity dl > div:nth-child(2) dd { color: var(--mint); }
+.puzzleTotals button > span {
+  color: #bbcfde;
+  font: 1rem/1.12 cond;
+  text-decoration: underline dotted #92cdff;
+  text-underline-offset: .17em;
+}
+.puzzleTotals button > b { color: #f0f8fc; font: 1.65rem/1 cond; }
+.puzzleTotals [data-stat=solvers] > b { color: var(--mint); }
+.puzzleTotals button:is(:hover, :focus-visible, :has(+ :popover-open)) { background: #173545; }
+/* Readout positions the tooltip against this edge during the tap. */
+.puzzleTotals button:active:not(:disabled) { scale: none; }
 .puzzleActivity > p { margin: 0; color: var(--dim); font-size: .9rem; }
 .puzzleCommentsToggle {
   color: var(--mint);
