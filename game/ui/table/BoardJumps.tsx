@@ -3,16 +3,18 @@ import { useLayoutEffect, useState, type RefObject } from 'react'
 import type { Side } from '../../types.ts'
 import { Glyph } from '../icons.tsx'
 import { focusTarget, followPlay } from './focus.ts'
+import { trackCrossings } from './useBoardGestureTips.ts'
 
 // Reuse the turn caption to reach the other end of a short mat without
 // moving the action buttons or spending a click.
-export function TurnJump({ row, hasHand, canRun }: {
+export function TurnJump({ row, hasHand, canRun, onTip }: {
   row: RefObject<HTMLDivElement | null>
   hasHand: boolean
   canRun: boolean
+  onTip?: (jump?: 'hand' | 'servers') => void
 }) {
   const { t } = useLanguage()
-  const [jump, setJump] = useState<'run' | 'hand'>()
+  const [jump, setJump] = useState<'servers' | 'hand'>()
   useLayoutEffect(() => {
     const servers = row.current
     const arena = servers?.parentElement
@@ -20,23 +22,26 @@ export function TurnJump({ row, hasHand, canRun }: {
     const hand = hasHand && arena.querySelector('.hand')
     // A row of identical Run tabs can remain onscreen after the names
     // scroll away. Any readable target counts, even after a sideways pan.
-    const names = canRun ? [...servers.querySelectorAll('.sitename[data-action]')] : []
+    const names = canRun || onTip ? [...servers.querySelectorAll(canRun ? '.sitename[data-action]' : '.sitename')] : []
+    const crossings = onTip && hand && names.length ? trackCrossings(arena, onTip) : undefined
     const visible = new Set<Element>()
     const observer = new IntersectionObserver(entries => {
       for (const e of entries) {
         if (e.intersectionRatio >= .5) visible.add(e.target)
         else visible.delete(e.target)
       }
-      const showServers = names.length && !names.some(name => visible.has(name))
-      setJump(showServers ? 'run' : hand && !visible.has(hand) ? 'hand' : undefined)
+      const atServers = names.some(name => visible.has(name)), atHand = hand && visible.has(hand)
+      const jump = canRun && names.length && !atServers ? 'servers' : hand && !atHand ? 'hand' : undefined
+      setJump(jump)
+      crossings?.observe(atHand ? 'hand' : atServers ? 'servers' : undefined, jump)
     }, { root: arena, threshold: .5 })
     for (const name of names) observer.observe(name)
     if (hand) observer.observe(hand)
     if (!names.length && !hand) setJump(undefined)
-    return () => observer.disconnect()
-  }, [row, hasHand, canRun])
+    return () => { observer.disconnect(); crossings?.close() }
+  }, [row, hasHand, canRun, onTip])
   if (!jump) return null
-  const run = jump === 'run'
+  const run = jump === 'servers'
   return <button className="bare runnerJump" aria-label={run ? t('Show servers to run') : t('Show hand')}
     onClick={e => {
       const target = row.current?.parentElement?.querySelector<HTMLElement>(

@@ -2,7 +2,10 @@ import { useCardArt } from '../cards/artwork.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { normalize } from '../../searchText.ts'
-import { gameTips } from '../../gameTips.ts'
+import { boardJumpMessage, gameTips, type GameTipId } from '../../gameTips.ts'
+import { stored } from '../storage.ts'
+import { readBindings } from './shortcuts.ts'
+import { keyLabel } from './useTableShortcuts.ts'
 import { definitionText, findTerms, type Term as Definition } from './lessonTerms.ts'
 import { IceExample } from './IceExample.tsx'
 import { examples, ReadingButton } from './ReadingButton.tsx'
@@ -77,7 +80,7 @@ function DefinitionRow({ term }: { term: Definition }) {
   </div>
 }
 
-export function Guide({ mission, chapter, goal = 7, openTips }: { mission?: MissionId; chapter?: Chapter; goal?: number; openTips?: boolean }) {
+export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: MissionId; chapter?: Chapter; goal?: number; firstTip?: GameTipId }) {
   const language = useLanguage()
   const { t, card } = language
   const [query, search] = useState('')
@@ -87,12 +90,16 @@ export function Guide({ mission, chapter, goal = 7, openTips }: { mission?: Miss
   const words = normalize(query)
   const terms = findTerms(words, language)
   const parts = words.split(' ')
-  const tips = Object.entries(gameTips).filter(([, tip]) => {
+  const [key] = useState(() => stored('tableKeysEnabled', true)
+    ? keyLabel(readBindings(stored('tableKeys', {})).hints) : '')
+  const tips = Object.entries(gameTips).filter(([id, tip]) => {
     if (!words) return true
-    const text = ['Tips', tip.title, tip.message, tip.instruction, ...tip.guide] as const
-    const index = normalize([...text, ...text.map(s => t(s)), tip.keywords].join(' '))
+    const variants = id === 'board-jumps' ? [boardJumpMessage('hand'), boardJumpMessage('servers')] : []
+    const text = ['Tips', tip.title, tip.message, tip.instruction, ...tip.guide, ...variants] as const
+    const index = normalize([...text, ...text.map(s => t(s, { key })), tip.keywords].join(' '))
     return parts.every(word => index.includes(word))
   })
+  if (firstTip) tips.sort(([a], [b]) => Number(b === firstTip) - Number(a === firstTip))
   const matches = new Set(Object.values(topics).filter(page => {
     if (!words) return true
     const titles = page === topics.reading ? examples.map(e => e.card)
@@ -135,11 +142,13 @@ export function Guide({ mission, chapter, goal = 7, openTips }: { mission?: Miss
           {words && (count ? t(count === 1 ? '{n} result' : '{n} results', { n: count }) : t('No matches. Try a shorter term.'))}
         </div>
         {terms[0] && <DefinitionRow term={terms[0]} />}
-        {!!tips.length && <details open={!!words || openTips}>
+        {!!tips.length && <details open={!!words || !!firstTip}>
           <summary>{t('Tips')}</summary>
           {tips.map(([id, tip]) => <div key={id}>
             <h3>{t(tip.title)}</h3>
-            <p><LessonText>{tip.message}</LessonText></p>
+            {(id !== 'keyboard-hints' || key) && <p>
+              <LessonText values={{ key }} namesOnly={id === 'card-menu' || id === 'keyboard-hints'}>{tip.message}</LessonText>
+            </p>}
             {tip.guide.map(line => <p key={line}><LessonText>{line}</LessonText></p>)}
           </div>)}
         </details>}
@@ -299,7 +308,7 @@ function Topics({ goal, show }: { goal: number; show: Set<ReturnType<typeof topi
         <p><LessonText>Open Settings → Animation speed and choose Relaxed for more time to follow each play. Reduce motion keeps the readouts still.</LessonText></p>
         <p><LessonText>{'Right-click a playable card for its actions. Double right-click, Shift-click or use {info} to inspect it. Open Match or Menu to turn off one-click actions or choose which credits to spend. The back arrow leaves the table without conceding.'}</LessonText></p>
         <p><LessonText>{'Between clicks in multiplayer, choose Respond to act before the next play. Pause next {pause} stops once at your next chance to act. Use the arrow beside it to open Timing and choose when to pause, even on the other player’s turn.'}</LessonText></p>
-        <p><LessonText>Press ? or select Show keys in Match or Menu to see shortcuts on the table. Press paired keys in order. Arrow keys move between targets, Enter chooses and Escape backs out. Change or disable them under Keyboard shortcuts.</LessonText></p>
+        <p><LessonText>{gameTips['keyboard-hints'].guide[0]}</LessonText></p>
         <p><LessonText>Undo takes back one decision immediately. Its arrow opens Rewind. When you can’t undo directly, select Rewind in the same spot. Choose the first decision to undo. Set Timing before replaying to catch a skipped window.</LessonText></p>
         <p><LessonText>On desktop, Chat starts open below the match log. Select its header to close or reopen it. Drag the divider to resize or move it to an edge to collapse a panel. Press Escape during a drag to cancel. Double-click the divider to reset the split.</LessonText></p>
         <p><LessonText>In multiplayer and Heist, you can rewind your own decisions instantly until a draw, reveal, random result or opponent’s move. In multiplayer, your opponent sees how far you rewound. Choose Request rewind to go back further with their approval. In Heist, earlier decisions and finished raids are final.</LessonText></p>

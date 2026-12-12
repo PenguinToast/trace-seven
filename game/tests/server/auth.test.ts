@@ -56,19 +56,34 @@ function api(origin: () => string) {
 }
 const timeout = 20000
 
-test('only one device shows a gameplay tip and older profile saves preserve it', async t => {
-  const { url, db } = await localServer(t)
+test('one automatic tip per player per match across devices, even after an old profile save', async t => {
+  const { url, db, signed } = await localServer(t)
   const call = api(url)
   const { cookie } = await call('register', { ...await verifiedSignup(db, username), password, token, data })
-  const claim = (claimTip: string) => call('profile', { user: username, claimTip }, cookie)
-  assert.equal((await claim('unknown')).status, 400)
-  const claims = await Promise.all([claim('program-install'), claim('program-install')])
+  const device = (await call('login', { email, password })).cookie
+  const player = await signed(username, cookie)
+  const claim = (claimTip: string, match: string, learned = false, session = cookie) =>
+    call('profile', { user: username, claimTip, match, learned }, session)
+  const lesson = await player.send('solo', { side: 'runner', runId: 'lessons', level: 0 })
+  for (const learned of [true, false]) assert.equal((await claim('card-menu', lesson, learned)).value.claimed, false)
+  const match = await player.send('solo', { puzzle: 'pocket-change' })
+  assert.equal((await claim('unknown', match)).status, 400)
+  assert.equal((await claim('card-menu', match, true)).value.claimed, true)
+  const tips = ['program-install', 'board-jumps']
+  const claims = await Promise.all([claim(tips[0], match), claim(tips[1], match, false, device)])
   assert.deepEqual(claims.map(r => r.value.claimed).sort(), [false, true])
-  const saved = (await call('account', undefined, cookie)).value
-  assert.deepEqual(saved.data, { ...data, seenTips: ['program-install'] })
-  assert.equal(saved.version, 2)
-  assert.equal((await call('profile', { user: username, version: 2, data: {} }, cookie)).status, 200)
-  assert.equal((await claim('program-install')).value.claimed, false)
+  const shown = tips[claims.findIndex(r => r.value.claimed)]
+  const deferred = tips.find(id => id !== shown)!
+  assert.equal((await claim('keyboard-hints', match, true)).value.claimed, true)
+  const saved = (await call('account', undefined, device)).value
+  assert.deepEqual(saved.data, { ...data, seenTips: ['card-menu', 'keyboard-hints', shown].sort(), tipMatches: [match] })
+  assert.equal(saved.version, 4)
+  assert.equal((await call('profile', { user: username, version: 4, data: {} }, cookie)).status, 200)
+  const next = await player.send('solo', { puzzle: 'low-tide' })
+  assert.equal((await claim('card-menu', next)).value.claimed, false)
+  assert.equal((await claim(shown, next)).value.claimed, false)
+  assert.equal((await claim(deferred, next)).value.claimed, true)
+  assert.equal((await claim('run-drag', match, false, device)).value.claimed, false)
 })
 
 test('a replay opt-out survives a profile rewrite by an older client or server', async t => {

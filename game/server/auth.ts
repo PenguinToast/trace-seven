@@ -8,6 +8,7 @@ import { AccountError as Invalid, readBody, tokenOK, username } from './accounts
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
 import { googleProviders } from './accounts/google.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
+import { identifier } from './validation.ts'
 import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
@@ -435,8 +436,17 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
             res.statusCode = 409
             return { error: 'Your save changed on another device.', ...present(signed, identity) }
           }
-          const data = traceSync('auth.profile', () => claim
-            ? claimProfileTip(p.claimTip, signed.profile) : serializeProfile(p.data, signed.profile))
+          let data: string
+          if (claim) {
+            const match = p.match
+            // Older clients cannot claim without a match. Both display and
+            // learning require a seat and skip lessons, including free play.
+            if (!identifier(match) || !(await db.query(
+              `SELECT 1 FROM matches WHERE id=$1 AND (c=$2 OR r=$2)
+                AND data::json->>'lesson' IS NULL AND (data::json->>'runId') IS DISTINCT FROM 'lessons'`,
+              [match, signed.owner])).rowCount) return { claimed: false }
+            data = traceSync('auth.profile', () => claimProfileTip(p.claimTip, match, p.learned === true, signed.profile))
+          } else data = traceSync('auth.profile', () => serializeProfile(p.data, signed.profile))
           const autoShareReplay = claim ? signed.auto_share_replay : replayPreference(p.data, signed.auto_share_replay)
           if (data === signed.profile && autoShareReplay === signed.auto_share_replay)
             return claim ? { claimed: false } : { version: signed.version, autoShareReplay }

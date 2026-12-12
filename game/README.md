@@ -317,7 +317,14 @@ You can also choose **Install & trash programs…** in Inspect or the right-clic
 
 The review opens during installation, after choosing a host and before paying. Mark any number of eligible programs and check the projected memory and price. You can keep all of them if the program fits, or trash more than the minimum if it doesn’t. **View board** keeps your selection. Losing memory outside an install still requires a set in which each trashed program is needed to meet the limit.
 
-**Field guide → Tips** lists every gameplay tip. Search for a topic such as *overinstall* to reread it. A tip appears automatically when it first applies. Signed-in players share their tip history across devices. Guests keep it in this browser and carry it into a new account.
+**Field guide → Tips** lists every gameplay tip. Search for a topic such as *overinstall*, or follow the link in a tip to read that topic first. Outside lessons, at most one tip appears automatically per match. Each appears once per player. Using a shortcut yourself skips its tip without using up the match’s tip. Lessons, including free play with coaching off, leave that history untouched. Signed-in players share it across devices. Guests keep it in this browser and carry it into a new account.
+
+The install tip appears when optional program trashing is available. The other tips wait for your turn and use what you did at this table.
+
+- Use ⓘ with the mouse on two different playable cards and return to the board to learn about right-click and double right-click.
+- Scroll from one end of a small board to the other and back to learn about the visible **Hand** or **Servers** button.
+- Play a run card and pick its server separately. When another drag to a server is available, the game shows how to combine those steps.
+- Navigate between table controls with Tab or an arrow key to see how to show shortcut labels. The tip uses your assigned key and stays hidden if shortcuts are disabled or the key is unbound.
 
 To add a tip, give it a stable ID, translated copy and search terms in the [tip catalog](gameTips.ts). Set its eligibility at the table with [useGameTip](ui/table/useGameTip.ts). The guide reads from the same catalog without claiming a tip. The [profile service](server/accounts/profile.ts) records each ID once and preserves it when older clients save.
 

@@ -594,5 +594,12 @@
     "changes": [
       "Drag a program from your grip onto the center of an installed program to mark it for trashing. You can change your choices before confirming."
     ]
+  },
+  {
+    "id": "table-shortcut-tips",
+    "title": "Table shortcuts",
+    "changes": [
+      "New tips at the table cover card menus, scrolling, dragging a card to run and keyboard shortcuts. You’ll see at most one per match."
+    ]
   }
 ]

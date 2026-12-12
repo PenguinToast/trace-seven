@@ -2,9 +2,9 @@ import { validCollection } from '../../heist/model.ts'
 import { cards, formats } from '../../catalog.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
 import { isCardBack } from '../../protocol.ts'
-import { isGameTipId, seenTips } from '../../gameTips.ts'
+import { isGameTipId, recordTip, seenTips } from '../../gameTips.ts'
 import { chapterCount } from '../../story/index.ts'
-import { isRecord, plain, type Fields } from '../validation.ts'
+import { identifier, isRecord, plain, type Fields } from '../validation.ts'
 import { AccountError, maxSaveBytes, saveTooLarge, tokenOK } from './input.ts'
 
 const only = (x: Fields, fields: string[]) => Object.keys(x).every((k) => fields.includes(k))
@@ -74,12 +74,11 @@ function encode(data: Fields) {
 
 // Under the account lock, append only the requested ID to the latest
 // profile. No client copy of decks, preferences or progress is needed.
-export function claimProfileTip(id: unknown, saved: string) {
+export function claimProfileTip(id: unknown, match: string, learned: boolean, saved: string) {
   if (!isGameTipId(id)) throw new AccountError(400, 'Unknown tip.')
   const profile = JSON.parse(saved)
-  const tips: string[] = profile.seenTips ?? []
-  if (tips.includes(id)) return saved
-  return encode({ ...profile, seenTips: [...tips, id].sort() })
+  const history = recordTip(profile, id, match, learned)
+  return history ? encode({ ...profile, ...history }) : saved
 }
 
 // Serialize only client-owned fields safe to render on a second device.
@@ -110,6 +109,10 @@ export function serializeProfile(data: unknown, previous?: string) {
   const owned = cardStyles && validCardStyles(old.cardStyles) ? grantStyles(cardStyles, old.cardStyles.unlocked) : cardStyles
   // Keep IDs saved by a newer server even if this release doesn't know them.
   const tips = [...new Set([...(old.seenTips ?? []), ...seenTips(data.seenTips)])].sort()
+  // Only signup can import the guest's match list. After that, claims
+  // are the sole writer, even if an old tab sends an incomplete profile.
+  const tipMatches = previous ? old.tipMatches : Array.isArray(data.tipMatches)
+    ? [...new Set(data.tipMatches.filter(identifier))].slice(0, tips.length) : undefined
   return encode({ custom, campaign, cardBack, heist, cardStyles: owned,
-    ...(tips.length && { seenTips: tips }) })
+    ...(tips.length && { seenTips: tips }), ...(tipMatches?.length && { tipMatches }) })
 }

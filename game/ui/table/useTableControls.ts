@@ -1,5 +1,5 @@
 import { adjustSplit, paymentRanges, type Split } from './fundingSplit.ts'
-import { useState, useEffect, useContext, useRef, useMemo, useLayoutEffect, type ReactNode } from 'react'
+import { useState, useEffect, useContext, useRef, useMemo, useLayoutEffect, useCallback, type ReactNode } from 'react'
 import { msg, type Message } from '../../engine/messages.ts'
 import { canBreak } from '../../engine/breakPlan.ts'
 import { useLanguage } from '../i18n/language.tsx'
@@ -24,7 +24,7 @@ import { centrals, describeBoard, discardName, guidePoint, pileOf, type GuidePoi
 import { discardButton, focusTarget, followLesson, followPlay, handChoiceTarget, reframeBoard, reveal, runTarget, serverChoice } from './focus.ts'
 import { useTableMotion } from './motion.tsx'
 import type { GameTipId } from '../../gameTips.ts'
-import { useGameTip } from './useGameTip.ts'
+import { useBoardGestureTips } from './useBoardGestureTips.ts'
 import { optionalProgramReview } from './installIntent.ts'
 
 // Only the starting-position editor supplies write bindings. Preview and
@@ -38,7 +38,9 @@ type PositionEditor = {
 
 export type TableProps = {
   claimTip?: (id: GameTipId) => Promise<boolean>
-  openTips?: () => void
+  learnTip?: (id: GameTipId) => void
+  seenTips?: readonly GameTipId[]
+  openTips?: (id: GameTipId) => void
   editor?: { position?: PositionEditor; panel?: ReactNode; finished?: ReactNode }
   boundary?: Boundary
   viewingControls?: (chatDock: HTMLDivElement | null) => ReactNode
@@ -56,7 +58,7 @@ export type TableProps = {
 
 // Keep one selection, command guard and lesson filter across the board,
 // action list and discard dialogs. All three act on the same snapshot.
-export function useTableControls({ editor, snap, waiting, command, review, result, claimTip }: TableProps) {
+export function useTableControls({ editor, snap, waiting, command, review, result, learnTip, seenTips }: TableProps) {
   const { view, brief: b } = snap
   const side = view.side
   // A reconnect can replace the legal choices at this revision. A partial
@@ -142,9 +144,18 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
     (picker?.decision === decisionId ? picker.shown : picks.automatic)
   const memoryControls = live && side === 'runner' && !editor?.position
   const canReviewPrograms = (a: Action) => memoryControls && optionalProgramReview(v, a, editInstall)
-  const gameTip = useGameTip('program-install', !!(memoryControls && !editor && !result &&
-    !busy && !waiting && !popup && !zone && !snap.rewind && !replace &&
-    (chosen ? menu.primary : actions).some(canReviewPrograms)), decisionId, claimTip)
+  // Free play inside a lesson is still part of the tutorial, even with coaching off.
+  const tipsEnabled = live && !editor && !learning && !b.lesson && !snap.rewind && !result
+  const [usedTips, setUsedTips] = useState<GameTipId[]>([])
+  const recordUse = useCallback((id: GameTipId) => {
+    setUsedTips(used => used.includes(id) ? used : [...used, id])
+    learnTip?.(id)
+  }, [learnTip])
+  const learn = tipsEnabled && learnTip ? recordUse : undefined
+  const inspected = useRef(new Set<string>())
+  const mouseInspected = (uid: string) => {
+    if (learn && inspected.current.size < 2) inspected.current.add(uid)
+  }
   const taught = instruction && allActions.find(a => a.key === instruction.key)
   // Keep the installed card's ordinary boost. Only the encounter picker
   // treats a boost paid from the grip as an offer to break subroutines.
@@ -222,6 +233,8 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
         ? origin : undefined
       focusAfter.current = { revision: b.revision, basic }
     }
+    if (a) gestures.moved(a, plan.runServer, !!drop)
+    if (plan.reviewPrograms || (key === 'review-programs' && !v.reviewPrograms)) learn?.('program-install')
     if (!planning) motion.rememberPlay(a, plan, drop)
     setPending(decisionId)
     // Hold the selected destination layout until its replacement arrives.
@@ -310,6 +323,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
   }
   const motion = useTableMotion(snap, review, stackCopies, groupRig, rigOrder)
   const siteRow = useRef<HTMLDivElement>(null)
+  const gestures = useBoardGestureTips(v, decisionId, siteRow, learn, seenTips)
 
   useEffect(() => {
     if (
@@ -494,6 +508,7 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
       guide, taught, guidedPile, control, runKey, siteRow,
       payCards, paymentDraft, editPayment, pressed, playAt, chooseInstall, editInstall, setEditInstall, select, cancel, inspect, open, setDrag,
       memoryControls, canReviewPrograms, reviewPrograms, commitPicks,
+      mouseInspected, learnTip: learn, onJumpTip: gestures.onJumpTip,
     },
     decision,
     lesson: { tutorial, setTutorial, coaching, tip, instruction, scripted, practiceHint,
@@ -504,7 +519,15 @@ export function useTableControls({ editor, snap, waiting, command, review, resul
       grip: canPickGrip && !snap.rewind && grip?.decision === decisionId ? grip : undefined,
       closeGrip: () => setGrip(undefined),
     },
-    popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back, gameTip,
+    popup, replace, setReplace, covered, keyboardMove, motion, busy, onMove, back,
+    tips: {
+      used: usedTips,
+      ready: tipsEnabled && !busy && !waiting && !popup && !zone && !replace && !drag,
+      program: (chosen ? menu.primary : actions).some(canReviewPrograms),
+      menu: inspected.current.size === 2,
+      jumps: gestures.jumps,
+      run: gestures.runDrag,
+    },
   }
 }
 

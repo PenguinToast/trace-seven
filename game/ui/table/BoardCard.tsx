@@ -127,6 +127,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
   // Some browsers defer this gesture to mouseup. A move or replay seek
   // can change what the Runner knows about the same slot while it's held.
   const currentFace = useRef(f)
+  const peekMouse = useRef(false)
   currentFace.current = f
   const [point, setPoint] = useState<MenuPoint>()
   // Keep the existing inspector for reads, guided steps and decisions
@@ -140,6 +141,7 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
     inspectMenu(e, () => {
       if (currentFace.current !== f || !anchor.isConnected) return
       if (!quickMenu || e.shiftKey) return showOptions()
+      controls.learnTip?.('card-menu')
       setPoint({ anchor, view: v, face: f, x: e.clientX, y: e.clientY })
     })
   }
@@ -234,7 +236,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           if (e.key !== 'ContextMenu' && !(e.shiftKey && e.key === 'F10')) return
           e.preventDefault()
           if (!quickMenu) showOptions()
-          else setPoint({ anchor: e.currentTarget, view: v, face: f, x: 0, y: 0 })
+          else {
+            controls.learnTip?.('card-menu')
+            setPoint({ anchor: e.currentTarget, view: v, face: f, x: 0, y: 0 })
+          }
         }}
       >
         {art ? (
@@ -281,8 +286,10 @@ export function BoardCard({ controls, face: f, owner = 'corp', handIndex: i, des
           aria-label={t('Inspect') + ' ' + name + (copy ? ' · ' + copy : '')}
           aria-description={seen}
           title={seen ? undefined : picked ? t('Read card') : intent?.partial ? t('Review selected breaks') : t('Inspect without playing')}
+          onPointerDown={e => { peekMouse.current = e.pointerType === 'mouse' }}
           onClick={(e) => {
             e.stopPropagation()
+            if (e.detail && peekMouse.current && quickMenu && !seen && !picked) controls.mouseInspected(f.uid)
             showOptions()
           }}
           onContextMenu={inspectCard}
