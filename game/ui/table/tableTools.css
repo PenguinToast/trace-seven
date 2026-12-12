@@ -147,6 +147,7 @@ dialog:has(> div > .matchControls) {
 }
 .matchControls > button svg { width: 21px; color: var(--c); }
 .matchControls > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+:is(.matchControls, .playNavigation) ~ label > input[type=checkbox] { flex-shrink: 0; }
 .matchControls ~ label small {
   font: .9rem/1.3 bar;
   color: var(--dim);

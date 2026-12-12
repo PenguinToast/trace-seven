@@ -163,10 +163,20 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
       }
       return
     }
-    const group = plan.pickKeys ?? plan.orderKeys
-    if (group) {
-      const ordered = group.map(k => initial.actions.find(a => a.key === k))
-      if (group[0] !== key || ordered.some(a => !a)) throw Error('Invalid selection.')
+    if (plan.pickKeys) {
+      const pick = game.plannedPicks(side, plan.pickKeys)
+      const before = opponentDecisions
+      for (let step = 0; !game.winner && opponentDecisions === before; step++) {
+        const index = pick(step)
+        if (index < 0) break
+        append(game.wireKey(index))
+      }
+      return
+    }
+    if (plan.orderKeys) {
+      const ordered = plan.orderKeys.map(k => initial.actions.find(a => a.key === k))
+      if (!initial.reaction?.order || ordered.length !== initial.actions.length ||
+          new Set(ordered).size !== ordered.length || ordered.some(a => !a)) throw Error('Invalid selection.')
       append(key)
       // Choices after the first have new wire keys. Never queue through
       // an interrupt or guess among multiple matching choices.

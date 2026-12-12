@@ -887,7 +887,7 @@ export interface Game {
   swapCorpCard(old: Piece, next: Piece, from?: 'hq'): Flow
   installAndRez(p: Piece, totalDiscount: number, source?: 'agenda'): Flow
   canInstall(p: Piece, discount?: number): boolean
-  rez(p: Piece, discount?: number): Flow
+  rez(p: Piece, discount?: number, source?: Piece): Flow
   rezFreeGroup(group: Piece[]): Flow
   score(p: Piece): Flow
   addToScore(p: Piece, side?: Side, bonusPoints?: number): void

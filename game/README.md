@@ -340,6 +340,8 @@ Tap the stacked-card badge on a host to see its contents. The tray distinguishes
 
 Damage details in **Match log** identify the cards lost even when a card returns to the grip during the same play. Older recordings may show only a balance change or lack a damage animation or a named cause of flatline.
 
+When the Corp rezzes ice for free after **Send a Message** is scored or stolen, the rez entry names both cards. Select either name to read the card. Older recordings keep their original wording.
+
 Scored and stolen agendas flip and fly into the recipient’s score tray. **Added** means a card went there directly, without triggering a score or steal. On compact boards the flight ends at the **three-hexagon score** button, which opens the score area. On a points win it lands on the decisive card or the final total. An immediate card choice shows a smaller reveal inside the picker. The readout gives the agenda’s value when it entered the score area, including **0 points**. Later gains and losses light up the points that changed. When damage takes center stage, watch the score bar for the point change.
 
 Up to three cards fly together, two on narrow boards. A result or immediate choice concentrates on the last one. For example, Word on the Street adds **−1 point** and Offworld Office scores **+2 points**. Only one new point lights up. Open **Match log** to see every card and inspect it.

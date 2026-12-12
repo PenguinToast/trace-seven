@@ -42,23 +42,25 @@ export function* rezFreeGroup(g: Match, group: Piece[]): Flow {
 type FreeRez = { g: Match; group: Piece[]; outcomes: Occurrence[] }
 function* rezNext({ g, group, outcomes }: FreeRez): Flow {
   if (group.length) {
-    return yield* rezGroup.resolve({ g, group: group.slice(1), outcomes }, rez(g, group[0], Infinity, outcomes))
+    return yield* rezGroup.resolve({ g, group: group.slice(1), outcomes }, rez(g, group[0], Infinity, { batch: outcomes }))
   }
   if (outcomes.length) yield* g.triggers({ event: 'rez', batch: outcomes })
 }
 const rezGroup = mechanic('rez-group', rezNext, child => child.rez)
 
-type Rez = { g: Match; p: Piece; batch?: Occurrence[] }
+type RezOptions = { batch?: Occurrence[]; source?: Piece }
+type Rez = RezOptions & { g: Match; p: Piece }
 type Price = Rez & { cost: number }
 
-export function* rez(g: Match, p: Piece, discount = 0, batch?: Occurrence[]): Flow {
+export function* rez(g: Match, p: Piece, discount = 0, { batch, source }: RezOptions = {}): Flow {
   if (!canRez(g, p, discount)) return
   const d = g.abilitiesOf(p)
   const cost = Math.max(0, rezFee(g, p) - discount)
   const free = discount === Infinity
+  const pending = { g, p, batch, ...(source && { source }) }
   if (d.payRez && !free)
-    return yield* rezzing.resolve({ g, p, batch, payment: 'discount' }, d.payRez(g, p, cost))
-  return yield* quoteRez({ g, p, batch, cost }, free)
+    return yield* rezzing.resolve({ ...pending, payment: 'discount' }, d.payRez(g, p, cost))
+  return yield* quoteRez({ ...pending, cost }, free)
 }
 
 function* quoteRez(price: Price, free = false): Flow {
@@ -105,7 +107,7 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   if ('rezzed' in state) return yield* notifyRez({ g, p, batch })
   const { cost } = state
   if (cost === undefined) throw Error('Missing rez quote')
-  const price = { g, p, batch, cost }
+  const price = { g, p, batch, cost, ...(state.source && { source: state.source }) }
   switch (state.payment) {
     case 'discount':
       return yield* quoteRez(price)
@@ -142,7 +144,7 @@ const rezzing = mechanic('rez', function* (state: RezProgress): Flow {
   if (event.kind === 'rez-extra' && state.payment === 'additional-cost') state.extra = event.payment
 })
 
-function* reveal({ g, p, batch, cost }: Price): Flow {
+function* reveal({ g, p, batch, source, cost }: Price): Flow {
   const d = g.abilitiesOf(p)
   if (p.card.type === 'ice') g.flags.iceRezzed = (g.flags.iceRezzed || 0) + 1
   // Clear a previous rez's declarations before the card becomes active.
@@ -151,8 +153,9 @@ function* reveal({ g, p, batch, cost }: Price): Flow {
   if (prefix) for (const key of Object.keys(p.marks)) if (key.startsWith(prefix)) delete p.marks[key]
   p.rezzed = true
   g.resources.publish(p, 'rez')
-  const entry = g.logBoard({ kind: 'rez', uid: p.uid }, L.line('corp', p.card.type === 'ice' ? 'ice' : 'other', L.text('Corp rezzes {card} for {credits}',
-    { card: L.card(p), credits: L.credits(cost) })))
+  const via = source && !g.sourceAudience(source) && L.card(source)
+  const entry = g.logBoard({ kind: 'rez', uid: p.uid }, L.line('corp', p.card.type === 'ice' ? 'ice' : 'other',
+    L.text('Corp rezzes {card} for {credits}', { card: L.card(p), credits: L.credits(cost) }), via))
   g.resources.claim(entry, 'rez', p)
   g.resources.anchor(p, 'rez', entry)
   if (d.recurring) g.store(p, Math.max(0, d.recurring - (p.counters.credit || 0)), 'rez')

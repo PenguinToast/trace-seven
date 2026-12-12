@@ -1465,8 +1465,8 @@ export class Match implements Game {
   rezFreeGroup(group: Piece[]): Flow {
     return rezFreeGroup(this, group)
   }
-  rez(p: Piece, discount = 0): Flow {
-    return rez(this, p, discount)
+  rez(p: Piece, discount = 0, source?: Piece): Flow {
+    return rez(this, p, discount, { source })
   }
   *agenda(p: Piece, side: Side, ignoreCosts = false): Flow {
     if (side === 'corp')
@@ -2875,6 +2875,13 @@ export class Match implements Game {
       throw new InvalidPick('Invalid or stale input')
     return i
   }
+  // The recorder advances a batch one choice at a time. Keep private copy
+  // handles and the identity of the pending effect inside the engine.
+  plannedPicks(side: Side, keys: string[]) {
+    const d = this.current
+    const pick = planPicks(d, keys.map(k => d.options[this.wireIndex(side, k)]))
+    return (step: number) => pick(this.current, step)
+  }
   // The offered menu stays valid. These preferences first affect automatic
   // decisions reached after the outstanding choice.
   applyTiming({ side, settings, forget }: PendingTiming) {
@@ -2983,9 +2990,8 @@ export class Match implements Game {
       const shortcut = passOnApproach ? this.approachShortcut() : undefined
       if (passOnApproach && shortcut?.option !== option)
         throw new InvalidPick('This approach cannot be passed automatically')
-      const selected = (k: string) => d.options[this.wireIndex(side, k)]
-      const picks = pickKeys && planPicks(d, pickKeys.map(selected))
-      if (orderKeys) d.turnOrder!.schedule(d.options, orderKeys.map(selected))
+      const picks = pickKeys && this.plannedPicks(side, pickKeys)
+      if (orderKeys) d.turnOrder!.schedule(d.options, orderKeys.map(k => d.options[this.wireIndex(side, k)]))
       if (breakPlan !== undefined) this.selectedBreak = plannedBreak(option, breakPlan)
       if (discards !== undefined) validateDiscards(d, option, this[side].hand, discards)
       if (trashInstalled !== undefined) {
@@ -3005,7 +3011,7 @@ export class Match implements Game {
       this.cascades.reset()
       if (picks) {
         for (let step = 0; ; step++) {
-          const target = picks(this.current, step)
+          const target = picks(step)
           if (target < 0) break
           this.next(target)
         }

@@ -31,6 +31,20 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle copies and free rezzes · December 11, 2026
+
+The [puzzle editor checks](tests/server/puzzleAuthorPlay.test.ts) cover both copies in a private search, a reordered menu, a different puzzle seed, a complete R&D order and rejection of a repeated pick. In the actual editor, resumed at the affected decision on both sides. Ob installed and rezzed Mavirus from a grouped pair. Cataloguer ordered four cards including two identical prints. Both walkthroughs reached a win and saved the expected moves across all 68 configurations. A separate audit found no ambiguous choices in 20,399 decisions from 80 simulated games.
+
+Replayed a steal of Send a Message through the next Archives run. Only the free rez entry changed. Opened and dismissed both card previews from Match log and, where visible, the recent log across all 68 configurations. Checked the score and steal paths, declining the rez and an unrelated free rez. The historical replay checks compare the full restored board and remove the verified source label only when comparing with release 183.
+
+Both walkthroughs used English browser emulation. Physical devices and screen readers remain untested. All 2,879 tests and 54 puzzles passed. All 70 local saves remained playable. Checked translations, release history, the build and the served assets on port 4310.
+
+## Match menu checkboxes · December 11, 2026
+
+In Traditional Chinese at 354×604, the long manual payment label squeezed its checkbox to about 5 px wide. After the fix, every checkbox stayed 20×20 px in both browsers at that size and across all 68 configurations above.
+
+On both multiplayer seats, toggled one-click actions, grouping, stacking and manual payments. Checked the two spectator options where the compact menu appears and the tips option in the opening lesson. Tested the boxes and labels, keyboard and mixed input, scrolling, closing and reopening, and rotation without display overrides. The Runner menu also fit in English and all 12 translations at 320×568 and 568×320. Physical devices, screen readers and the older saved-game timing checkbox remain untested.
+
 ## Account timing and memory help · December 11, 2026
 
 Both seats passed all 68 responsive configurations above. Changed **Run begins** and **Stop at all windows** from a multiplayer table, opened a new game in a separate login and browser context and reset the defaults to Smart. Checked that the other seat’s choices stayed private, the original match kept its settings and the next match picked up the reset. At 320×568, 568×320 and 1440×900 in both browsers, a guest, a puzzle solver and a player in lesson free play saw match-only settings and their changes stayed in that game.
