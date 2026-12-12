@@ -1,4 +1,5 @@
-import pg from 'pg'
+import type pg from 'pg'
+import { connectPrimary } from './primary.ts'
 import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, puzzleAuthorSchema, puzzleCatalogSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
@@ -6,10 +7,8 @@ import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
 // A standalone game takes the exclusive schema lock. Active game replicas
 // hold it in shared mode on their game connection.
 // Loss of that session requires a restart and fresh in-memory state.
-async function connect(connectionString = process.env.DATABASE_URL) {
-  if (!connectionString) throw Error('Set DATABASE_URL to a PostgreSQL connection URL')
-  const db = new pg.Client({ connectionString })
-  await db.connect()
+async function connect(connectionString = process.env.DATABASE_URL, waitMs?: number) {
+  const db = await connectPrimary(connectionString, waitMs)
   try {
     let initialized = false
     if (publicOrigin) {
@@ -38,7 +37,9 @@ const schemaLock = "hashtext('netrunner'), hashtext(current_schema())"
 
 // The gameplay connection already holds the schema lock for this process.
 export async function openArchive() {
-  const { db } = await connect()
+  // Check revocations against the primary before making the session
+  // read-only. Leave time for the archive worker's own startup deadline.
+  const { db } = await connect(process.env.DATABASE_URL, 5000)
   try {
     await db.query("SET default_transaction_read_only = on; SET application_name = 'trace7-archive'")
     return db

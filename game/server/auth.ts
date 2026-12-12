@@ -1,5 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import pg from 'pg'
+import { connectPrimary } from './primary.ts'
 import { WebSocket } from 'ws'
 import { annotateStep, authQueueWait, traceStep, traceSync } from './tracing.ts'
 import { accountOperation } from './accounts/operations.ts'
@@ -101,7 +102,7 @@ function present(account: Account, identity?: string) {
   }
 }
 
-export async function accounts(game: pg.Client, verifiedSchema = false) {
+export async function accounts(game: pg.Client, verifiedSchema = false, lost = () => process.exit(1)) {
   const initialized = verifiedSchema || (publicOrigin && (await game.query(
     `SELECT to_regclass('sessions') IS NOT NULL AND EXISTS (
        SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('accounts') AND attname='email' AND NOT attisdropped
@@ -135,12 +136,8 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
   if (!verifiedSchema && !(await game.query(
     "SELECT to_regclass('admin_accounts') IS NOT NULL AND to_regclass('admin_reports') IS NOT NULL AS ready",
   )).rows[0].ready) await game.query(adminSchema)
-  const db = new pg.Client({ connectionString: process.env.DATABASE_URL })
-  db.on('error', () => {
-    console.error('PostgreSQL session connection lost. Restart to recheck player sessions.')
-    process.exit(1)
-  })
-  await db.connect()
+  const db = await connectPrimary()
+  db.on('error', lost)
   const { rows: [connection] } = await db.query('SELECT current_schema() AS schema, pg_backend_pid() AS pid')
   const channel = clusterChannel(connection.schema, 'account')
   if (publicOrigin) await db.query("SET statement_timeout = '15s'; SET lock_timeout = '5s'")
@@ -205,7 +202,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false) {
     const parts = /^(profile|sessions):([a-f0-9]{64})$/.exec(event.payload ?? '')
     if (parts) void ordered(() => refresh(parts[2], parts[1] === 'profile')).catch(() => {
       console.error('Unable to recheck player sessions after an account change.')
-      process.exit(1)
+      lost()
     })
   })
   await db.query('LISTEN ' + channel)
