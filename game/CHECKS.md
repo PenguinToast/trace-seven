@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Discard pile shortcuts · December 12, 2026
+
+- Both piles passed all 68 Chromium and WebKit profiles above, including the ten ordinary Duo layouts, short landscape, fold and safe-area overrides, and both mixed inputs. Rotated ordinary windows with the pile open and checked dismissal and reopening with touch, mouse and keyboard.
+- In Pocket Change, opened Archives from the turn panel, dismissed and reopened it, inspected Petty Cash and returned to the pile. Playing the archived copy left the copy in HQ untouched. With two eligible copies and an unrelated discard at 390×844 and 1920×911, the button showed two available. It disappeared after playing the second copy.
+- Used The Back and Buffer Drive to choose from the heap. Returned from the automatic chooser to the board, opened the heap from the panel and selected the intended card. Checked a long single title and two eligible cards. Escape returned keyboard focus to the shortcut.
+- Opened the English field guide and release note, checked the new text and dismissed each dialog across the same profiles. WebKit at 1440×900 passed on retry after a startup timeout. The language check covered all 12 translations. No physical devices or translated layouts were tested.
+
 ## Skirmish Corp credit decisions · December 12, 2026
 
 Replayed the three credit streaks from the previous audit. Counts include every basic credit click taken with at least 14 credits.

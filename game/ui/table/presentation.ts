@@ -154,8 +154,7 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ready.find((a) => isCardPick(a) || a.dynamic === 'auto-pump-and-break') ||
     (priority && !opportunity?.cue ? ready[0] : undefined)
   const choosingSite = menu.targets.size > 0 && (chosen || v.phase === 'choice')
-  const locations = sides.filter(s => menu.piles[s].size).map(s => msg(discardName(s)))
-  const piles = locations.length === 2 ? msg('{0} or {1}', locations[0], locations[1]) : locations[0]
+  const pileCues = chosen || choosingSite ? [] : sides.filter(s => menu.piles[s].size)
   const onlyPiles = ready.length && ready.every((a) => !!pileOf(menu, a))
   const attentionCard = () => titleMessage(menu.cards.get(attention!)!)
   const pointer = !chosen && earlyChoicePass(v)
@@ -171,15 +170,13 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     : attention?.pickPurpose === 'access' && menu.primary.some(a => a.pickPurpose === 'access' && !a.card)
     ? msg('Access a highlighted root card or the central card below.')
     : attention && isCardPick(attention)
-    ? onlyPiles
-      ? msg('Choose a card in {0}', piles)
-      : piles ? msg('Choose a highlighted card or open {0}', piles) : msg('Choose a highlighted card')
+    ? onlyPiles ? undefined : msg('Choose a highlighted card')
     : attention?.kind === 'rez' && attention.card === v.run?.ice
     ? msg('Rez available on the ice')
     : attention?.dynamic === 'auto-pump-and-break'
     ? msg('Break with {0}', attentionCard())
-    : piles && !chosen
-    ? msg('Card available in {0}', piles)
+    : pileCues.length
+    ? undefined
     : v.window === 'start-window' && attention?.kind === 'rez'
     ? msg('You can rez highlighted cards before turn-start effects resolve.')
     : priority && v.run && ready.length === 1 && attention?.kind === 'ability' && attention.pickVerb
@@ -188,5 +185,5 @@ export function describeBoard(v: View, menu: Menu, chosen?: Face) {
     ? msg('Abilities on highlighted cards')
     : undefined)
 
-  return { priority, phase, stage, focus, attention, choosingSite, pointer, opportunity }
+  return { priority, phase, stage, focus, attention, choosingSite, pointer, pileCues, opportunity }
 }

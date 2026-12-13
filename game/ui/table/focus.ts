@@ -2,6 +2,8 @@ import type { Side } from '../../types.ts'
 import { settledCenter } from './glide.ts'
 
 export const discardButton = (s: Side) =>
+  // Keep the dialog's opener focused when the board highlights a pile choice.
+  document.querySelector<HTMLElement>('[data-pile-cue="' + s + '"]:focus') ||
   document.querySelector<HTMLElement>('.sitename[data-discard="' + s + '"]') ||
   document.querySelector<HTMLElement>('.zones [data-discard="' + s + '"]')
 

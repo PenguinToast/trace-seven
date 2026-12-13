@@ -726,5 +726,12 @@
       "In Hard Skirmish, the Corp spends fewer turns piling up credits when it could defend a remote server and score an agenda.",
       "In Medium and Hard Skirmish, the Corp can count the cards left in R&D to spot a draw that guarantees a win this turn."
     ]
+  },
+  {
+    "id": "discard-pile-shortcuts",
+    "title": "Discard pile shortcuts",
+    "changes": [
+      "When you can use a card in Archives or the heap, open that pile from the action panel. If only one card is available, the button shows its name."
+    ]
   }
 ]

@@ -1,6 +1,10 @@
-import type { Face, Side } from '../../types.ts'
+import type { Face, Side, View } from '../../types.ts'
 
 export const discardName = (side: Side) => side === 'corp' ? 'Archives' : 'Heap'
+
+export function discardPile(v: View, side: Side) {
+  return { title: discardName(side), discard: side, faces: v[side].discard }
+}
 
 export type PileZone = 'hand' | 'deck' | 'discard' | 'score' | 'aside'
 

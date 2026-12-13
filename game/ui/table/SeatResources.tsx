@@ -1,12 +1,29 @@
 import { useLanguage } from '../i18n/language.tsx'
 import type { Side } from '../../types.ts'
-import { ClickPips, Icon } from '../icons.tsx'
+import { ClickPips, Glyph, Icon } from '../icons.tsx'
 import { clickHelp } from './lessonTerms.ts'
 import { centrals, discardName, drawOrder, here } from './presentation.ts'
-import { extraPile, extraPiles } from './piles.ts'
+import { discardPile, extraPile, extraPiles } from './piles.ts'
 import { Readout } from './Readout.tsx'
 import type { BoardControls } from './useTableControls.ts'
 import './handLimit.css'
+
+export function DiscardShortcuts({ sides, controls }: { sides: Side[]; controls: BoardControls }) {
+  const { t, title } = useLanguage()
+  return <div className="windowTools" aria-live="polite">
+    {sides.map(side => {
+      const eligible = controls.menu.piles[side]
+      const detail = eligible.size === 1
+        ? '· ' + title(eligible.values().next().value!)
+        : t('· {0} available', { 0: eligible.size })
+      return <button key={side} className="pileCue" data-pile-cue={side} aria-haspopup="dialog"
+        onClick={() => controls.inspect(discardPile(controls.v, side))}>
+        <span>{side === 'corp' ? t('Open Archives') : t('Open heap')} {detail}</span>
+        <Glyph name="launch" />
+      </button>
+    })}
+  </div>
+}
 
 export function ExtraPiles({ side, controls }: { side: Side; controls: BoardControls }) {
   const { t, quantity } = useLanguage()
@@ -104,7 +121,7 @@ export function SeatResources({ side, controls, openList }: { side: Side; contro
           ? 'The Runner’s discard pile. Both players can see these cards. Some abilities let the Runner use cards from here again.'
           : 'The Corp’s discard pile. Some cards go here facedown. When the Runner breaches Archives, they turn faceup and the Runner can steal agendas here.'}
         {...here(!zone && guidedPile === side && (runner || menu.targets.has('archives')))}
-        open={() => controls.editor ? controls.editor.zone(runner ? 'heap' : 'archives') : inspect({ title: discard, discard: side, faces: p.discard })}>
+        open={() => controls.editor ? controls.editor.zone(runner ? 'heap' : 'archives') : inspect(discardPile(v, side))}>
         <Icon name={discardIcon} />
         {!!available && <span className="readyPileName">{t(discard)}</span>}{p.discard.length}
       </Readout>
