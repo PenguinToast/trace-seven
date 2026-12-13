@@ -23,7 +23,18 @@ export const illustrations = {
 export type Illustration = keyof typeof illustrations
 export const isIllustration = (name: string): name is Illustration => Object.hasOwn(illustrations, name)
 
+export const locationMats = {
+  'New Angeles': '/playmats/new-angeles.webp',
+  Heinlein: '/playmats/heinlein.webp',
+  Mumbad: '/playmats/mumbad.webp',
+  'Station One': '/playmats/station-one.webp',
+} as const
+export type LocationMat = keyof typeof locationMats
+export const isLocationMat = (name: string): name is LocationMat => Object.hasOwn(locationMats, name)
+export const locationThumb = (name: LocationMat) => locationMats[name].replace('.webp', '-small.webp')
+
 export const banners = {
+  ...locationMats,
   Dusk: '/heist-art/river-dusk-empty.webp',
   Dawn: '/heist-art/river-dawn-empty.webp',
   'The Underway': '/heist-art/underway.webp',
@@ -34,16 +45,7 @@ export const banners = {
   Safehouse: '/heist-art/safehouse-dawn.webp',
 } as const
 export type Banner = keyof typeof banners
-export const locationMats = {
-  'New Angeles': '/playmats/new-angeles.webp',
-  Heinlein: '/playmats/heinlein.webp',
-  Mumbad: '/playmats/mumbad.webp',
-  'Station One': '/playmats/station-one.webp',
-} as const
-export type LocationMat = keyof typeof locationMats
-export const isLocationMat = (name: string): name is LocationMat => Object.hasOwn(locationMats, name)
-export const locationThumb = (name: LocationMat) => locationMats[name].replace('.webp', '-small.webp')
-export const playmats = { Default: '/cel-relay.webp', Plain: null, ...locationMats, ...banners } as const
+export const playmats = { Default: '/cel-relay.webp', Plain: null, ...banners } as const
 export type Playmat = keyof typeof playmats
 export type ProfileArt = { portrait: string; banner: Banner }
 export type Appearance = ProfileArt & { playmat: Playmat; cardBack: CardBack }

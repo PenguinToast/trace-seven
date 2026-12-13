@@ -1,25 +1,59 @@
 .pcBanner {
   background:
-    linear-gradient(90deg, #091823ed, #0b192894 39%, transparent 75%),
-    linear-gradient(0deg, #081721, #08172108 60%),
-    var(--playmat-art) 55% 22% / cover;
+    linear-gradient(90deg, #061421c9, #06142180 30%, transparent 58%),
+    linear-gradient(0deg, #091b26, transparent 56%),
+    var(--playmat-art) 55% var(--horizon, 22%) / cover;
 }
-.pcPerson { padding: 26px var(--pc-pad) 18px; display: flex; align-items: center; gap: 16px; }
-.pcName { flex: 1; min-width: 0; }
-.pcPerson h1 { margin: 0 0 4px; font: clamp(1.95rem, 5cqw, 3rem)/1.07 slant; text-transform: none; overflow-wrap: anywhere; }
-.pcPerson .pcActions { display: flex; align-self: start; gap: 6px; flex-wrap: wrap; max-width: 47%; }
-.pcPortrait { position: relative; width: 84px; aspect-ratio: 1; clip-path: var(--clip); flex: none; overflow: hidden; }
+.pcBanner[data-scene="New Angeles"] { --horizon: 43%; }
+.pcBanner[data-scene="Heinlein"] { --horizon: 35%; }
+.pcBanner[data-scene="Mumbad"] { --horizon: 41%; }
+.pcBanner[data-scene="Station One"] { --horizon: 42%; }
+.pcPerson {
+  min-height: clamp(146px, 17cqw, 176px); padding: 22px var(--pc-pad) 14px;
+  display: flex; align-items: end; gap: 18px;
+}
+.pcName { flex: 1; min-width: 0; padding-block: 4px; text-shadow: 0 2px 6px #04121f, 0 0 24px #04121f; }
+.pcName:has(h1:only-child) { padding-bottom: 16px; }
+.pcPerson h1 { margin: 0; font: clamp(1.7rem, 5cqw, 3rem)/1.07 slant; text-transform: none; overflow-wrap: anywhere; }
+.pcFrame { padding: 2px; clip-path: var(--clip); background: linear-gradient(140deg, #f8ffff, #508087 45%, #7af3db); }
+.pcPortrait { position: relative; width: 90px; aspect-ratio: 1; clip-path: var(--clip); flex: none; overflow: hidden; }
 .pcPortrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pcPortraitCard { position: absolute; inset: 0; overflow: hidden; }
 .pcPortraitCard img { width: 170%; height: auto; max-width: none; top: -34%; left: -35%; }
-.pcArtEditor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px var(--pc-pad); }
-.pcArtEditor .pcModes { padding-inline: 0; }
+/* Keep the editor in one viewport (one pane on a foldable). Only the galleries
+   scroll at normal sizes. A short pane or enlarged text can scroll the preview too. */
+.playerCard:has(.pcArtEditor) { margin-block: 0; padding-bottom: 0; }
+.pcArtEditor {
+  display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
+  height: calc(var(--pc-height, 100dvh) - var(--nav) - var(--safe-bottom) - 8px);
+  min-height: 210px;
+}
+@media (vertical-viewport-segments: 2) {
+  .pcArtEditor { --pc-height: env(viewport-segment-height 0 0); }
+}
+.pcToolbar {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+  gap: 8px; padding: 5px var(--pc-pad); border-bottom: 1px solid var(--line);
+}
+.pcToolbar .pcModes { padding: 0; border: 0; flex-wrap: nowrap; gap: 10px; }
+.pcToolbar .pcModes button { gap: 7px; padding: 5px 12px; }
 .pcArtRow, .pcArtButtons, .pcArtChoices { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .pcArtRow { justify-content: space-between; }
-.pcArtEditor button { min-height: 44px; }
-.pcArtButtons { margin-left: auto; }
-.pcArtRow h2 { margin: 0; font-size: 1.65rem; }
+.pcArtButtons { flex-wrap: nowrap; margin-left: auto; }
+.pcArtButtons .glyph { display: none; }
+.pcArtButtons .primary { padding: 6px 18px; }
+.pcProfileLayout { display: grid; grid-template-rows: auto minmax(0,1fr); }
+.pcGalleries, .pcProfilePreview, .pcTablePreview { min-width: 0; overflow: auto; }
+.pcProfilePreview { border-bottom: 1px solid var(--line); }
+.pcProfilePreview p { padding: 0 var(--pc-pad) 12px; }
+.pcProfilePreview .glyph { margin-right: 4px; }
+.pcGalleries {
+  display: grid; align-content: start; align-items: start; gap: 22px;
+  padding: 18px var(--pc-pad); scrollbar-color: var(--line) transparent;
+}
+.pcProfileLayout .pcGalleries { grid-template-columns: minmax(0,2fr) minmax(0,3fr); }
 .pcArtEditor p, .pcArtEditor h3 span { color: var(--dim); margin: 0; font: .9rem/1.35 bar; }
+.pcArtEditor .backPicker { margin: 0; }
 .pcArtEditor .backPicker p { margin-bottom: 10px; }
 .pcArtChoices button { padding: 5px 12px; font: 1rem cond; }
 .pcArtGroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
@@ -30,10 +64,10 @@
   padding: 4px;
   gap: 12px 8px;
 }
-.pcPortraits, .pcLandscapes { display: grid; grid-template-columns: repeat(auto-fill,minmax(62px,1fr)); gap: 8px; }
+.pcPortraits, .pcLandscapes { display: grid; grid-template-columns: repeat(auto-fill,minmax(70px,1fr)); gap: 8px; }
+.pcPortraits[data-portraits=Illustrations] { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .pcPortraits .pcPortrait { width: 100%; min-width: 0; border: 0; }
-.pcLandscapes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-.pcTableLayout .pcLandscapes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pcLandscapes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .pcMatSettings .pcLandscapes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .pcLandscapes button {
   position: relative; isolation: isolate; overflow: hidden;
@@ -46,7 +80,7 @@
   width: 100%; height: 100%; object-fit: cover; object-position: center 32%;
   mask-image: linear-gradient(#000 12%, #0002);
 }
-.pcArtEditor .pcLandscapes button { min-height: 80px; }
+.pcArtEditor .pcLandscapes button { min-height: clamp(80px, 10cqw, 104px); }
 :is(.pcPortraits, .pcLandscapes) button::after {
   content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--line);
 }
@@ -56,9 +90,13 @@
   position: absolute; top: 3px; right: 3px; padding: 3px;
   width: 20px; height: 20px; border-radius: 50%; background: var(--mint); color: #071520;
 }
-.pcTableLayout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 16px 22px; align-items: start; }
-.pcTablePreview { grid-area: 1/2/3/3; display: grid; gap: 8px; min-width: 0; }
-.pcTablePreview .pcViewArt { font: 1rem cond; color: var(--mint); }
+.pcTableLayout { display: grid; grid-template: minmax(0,1fr) / minmax(0,1.1fr) minmax(0,1fr); }
+.pcTablePreview {
+  grid-area: 1/2; display: grid; align-content: start; gap: 10px; padding: 18px var(--pc-pad);
+  border-left: 1px solid var(--line); background: #071721;
+}
+.pcMatCaption { flex-wrap: nowrap; }
+.pcTablePreview .pcViewArt { font: 1rem cond; color: var(--mint); min-width: 44px; }
 dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
 .pcFullMat header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding-right: 44px; margin-bottom: 12px; }
 .pcFullMat img { display: block; width: 100%; max-height: calc(min(94dvh, var(--dialog-height)) - 110px); object-fit: contain; }
@@ -83,33 +121,58 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
 }
 .pcMatThumb { width: 38px; min-width: 38px; height: 28px; background: #04121f var(--playmat-art) center / cover; border: 1px solid var(--line); }
 .pcMatSettings fieldset { min-inline-size: 0; }
-@media (min-height: 620px) {
-  @container playercard (min-width: 740px) {
-    .pcTablePreview { position: sticky; top: 12px; }
-  }
-}
 @container playercard (max-width: 739px) {
-  .pcPerson { flex-wrap: wrap; padding-block: 18px 12px; gap: 12px; }
+  .pcPerson { min-height: 132px; padding-block: 14px 12px; gap: 12px; }
   .pcPerson .pcPortrait { width: 64px; }
-  .pcPerson .pcActions { flex-basis: 100%; max-width: none; }
-  .pcTableLayout { grid-template-columns: minmax(0, 1fr); }
-  .pcTablePreview { grid-area: auto; }
-  .pcBoard { padding: 14px 8px; }
-  .pcPile, .pcSample { width: min(24cqw, 84px); }
-  .pcArtRow h2 { font-size: 1.4rem; }
-  .pcArtRow button.primary { padding: 6px 16px; }
-  .pcArtEditor { gap: 10px; padding-block: 12px; }
-}
-@container playercard (max-width: 480px) {
+  .pcProfileLayout .pcGalleries { grid-template-columns: minmax(0,1fr); }
   .pcArtChoices button { padding: 4px 8px; }
-  .pcPortraits { grid-template-columns: repeat(auto-fill,minmax(52px,1fr)); gap: 6px; }
+  .pcArtEditor .pcLandscapes { grid-template-columns: repeat(auto-fit,minmax(min(126px,44%),1fr)); }
+  .pcPortraits { grid-template-columns: repeat(auto-fill,minmax(54px,1fr)); gap: 6px; }
+  .pcGalleries { padding-block: 12px; }
   .pcArtGroup .backGallery label > span:last-child { font-size: .9rem; }
   .pcArtGroup .backGallery .glyph { display: none; }
-  .pcArtEditor .pcLandscapes { grid-template-columns: repeat(2, minmax(0,1fr)); }
-  .pcArtEditor .pcLandscapes button { min-height: 65px; }
+  .pcBoard { padding: 10px 8px; }
+  .pcPile, .pcSample { width: min(24cqw, 11dvh, 84px); }
+  .pcTableLayout { grid-template: auto minmax(0,1fr) / minmax(0,1fr); }
+  .pcTablePreview { grid-area: auto; gap: 6px; padding: 8px var(--pc-pad); border-left: 0; border-bottom: 1px solid var(--line); }
+  .pcProfilePreview, .pcTablePreview { max-height: 48dvh; }
+}
+@container playercard (345px <= width <= 739px) {
+  .pcPortraits[data-portraits=Illustrations] { grid-template-columns: repeat(6,minmax(0,1fr)); }
+}
+@container playercard (max-width: 480px) {
+  .pcToolbar { gap: 4px; padding-inline: 8px; }
+  .pcToolbar .pcModes { gap: 4px; }
+  .pcToolbar .pcModes button, .pcArtButtons button.bare { padding-inline: 6px; }
+  .pcToolbar .pcModes .glyph { display: none; }
+  .pcArtButtons button.primary { padding-inline: 12px; font-size: 1rem; }
+  .pcViewArt { max-width: 44%; }
 }
 @container playercard (max-width: 344px) {
+  .pcArtButtons .bare { min-width: 44px; }
+  .pcArtButtons .glyph { display: inline-block; }
+  .pcArtButtons .bare span, .pcViewArt span { display: none; }
+  .pcArtButtons { gap: 0; }
+  .pcPile, .pcSample { width: min(23cqw, 9.5dvh); }
   .pcArtEditor .backGallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-height: 540px), (vertical-viewport-segments: 2) {
+  @container playercard (min-width: 481px) {
+    .pcTableLayout, .pcProfileLayout { grid-template: minmax(0,1fr) / minmax(0,1.1fr) minmax(0,1fr); }
+    .pcTablePreview, .pcProfilePreview { grid-area: 1/2; max-height: none; border: 0; border-left: 1px solid var(--line); }
+    .pcProfilePreview .pcPerson { gap: 8px; min-height: 115px; }
+    .pcProfilePreview h1 { font-size: 1.5rem; }
+    .pcProfilePreview .pcPortrait { width: 50px; }
+    .pcTablePreview { gap: 2px; padding-block: 2px; }
+    .pcPortraits[data-portraits=Illustrations] { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    .pcGalleries, .pcProfileLayout .pcGalleries { grid-template-columns: minmax(0,1fr); }
+    .pcArtEditor .pcLandscapes { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .pcBoard { padding: 5px; font-size: .85rem; }
+    .pcPile, .pcSample { width: min(24cqw, 15dvh, 80px); }
+    .pcTablePreview .pcArtRow:first-child { justify-content: center; }
+    .pcTablePreview .pcArtRow:first-child h3, .pcViewArt span, .pcMatCaption p { display: none; }
+    .pcToolbar { padding-block: 2px; }
+  }
 }
 @media (any-hover: hover) {
   :is(.pcPortraits, .pcLandscapes) button:hover { filter: brightness(1.15); }

@@ -8,6 +8,7 @@ import { BackGallery } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
 import { useCardArt } from '../cards/artwork.ts'
 import { identityName } from '../cards/names.ts'
+import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
 import { Modal } from '../shared.tsx'
@@ -37,13 +38,15 @@ function Portrait({ name }: { name: string }) {
 export function ProfileBanner({ name, art, status, tools, children }: {
   name: string; art: ProfileArt; status?: ReactNode; tools?: ReactNode; children?: ReactNode
 }) {
-  return <header className="pcBanner" style={playmatStyle(art.banner)}>
-    <div className="pcPerson">
-      <div className="pcPortrait"><Portrait name={art.portrait} /></div>
+  return <header>
+    <div className="pcBanner pcPerson" data-scene={art.banner} style={playmatStyle(art.banner)}>
+      <div className="pcFrame"><div className="pcPortrait"><Portrait name={art.portrait} /></div></div>
       <div className="pcName"><h1 translate="no">@{name}</h1>{status}</div>
-      {tools && <div className="pcActions">{tools}</div>}
     </div>
-    {children}
+    {(tools || children) && <div className="pcNav">
+      {tools && <div className="pcActions">{tools}</div>}
+      {children}
+    </div>}
   </header>
 }
 
@@ -61,7 +64,7 @@ function PortraitPicker({ current, select }: { current: string; select: (name: s
       {['Illustrations', 'Runner', 'Corp'].map(value => <button key={value}
         aria-pressed={group === value} onClick={() => setGroup(value)}>{t(value)}</button>)}
     </div>
-    <div className="pcPortraits" role="group" aria-label={t(group)}>
+    <div className="pcPortraits" data-portraits={group} role="group" aria-label={t(group)}>
       {options.map(n => <button key={n} className="pcPortrait" aria-label={label(n)} title={label(n)}
         aria-pressed={n === current} onClick={() => select(n)}>
         <Portrait name={n} />
@@ -131,10 +134,10 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
       <div><div className="pcInstalled">{runner ? <>{sample('cleaver')}{sample('pennyshaver', 3)}</> :
         sample('regolith_mining_license', 9)}</div>{runner ? t('Rig') : t('Server {n}', { n: 1 })}</div>
     </div>
-    <div className="pcArtRow">
+    <div className="pcArtRow pcMatCaption">
       <div><h3>{t(mat)}</h3>{caption && <p>{caption}</p>}</div>
-      {path && <button className="bare pcViewArt" aria-haspopup="dialog" onClick={() => setZoom(true)}>
-        <Glyph name="watch" />{t('View artwork')}
+      {path && <button className="bare pcViewArt" aria-label={t('View artwork')} title={t('View artwork')} aria-haspopup="dialog" onClick={() => setZoom(true)}>
+        <Glyph name="launch" /><span>{t('View artwork')}</span>
       </button>}
     </div>
     {zoom && path && <Modal label={t(mat)} close={() => setZoom(false)}>
@@ -153,33 +156,43 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
   // Only write edited fields. Other settings can change in another tab while this editor is open.
   const [edits, set] = useState<Partial<Appearance>>({})
   const patch = (change: Partial<Appearance>) => set(prev => ({ ...prev, ...change }))
-  const design = { ...profile.art, cardBack: profile.cardBack, playmat: profile.playmat, ...edits }
-  return <div className="pcArtEditor">
-    <header className="pcArtRow">
-      <h2>{t('Personalize')}</h2>
+  const saved = { ...profile.art, cardBack: profile.cardBack, playmat: profile.playmat }
+  const design = { ...saved, ...edits }
+  const changed = (Object.keys(edits) as (keyof Appearance)[]).some(k => design[k] !== saved[k])
+  return <section className="pcArtEditor" aria-label={t('Personalize')}>
+    <header className="pcToolbar">
+      <ChoiceGroup className="pcModes" value={tab} role="group" aria-label={t('Personalize')}>
+        {['Profile', 'Table'].map(x => <button key={x} aria-pressed={x === tab} onClick={() => setTab(x)}>
+          <Glyph name={x === 'Profile' ? 'account' : 'deck'} />{t(x)}</button>)}
+      </ChoiceGroup>
       <div className="pcArtButtons">
-        <button className="bare" onClick={close}>{t('Cancel')}</button>
-        <button className="primary" onClick={() => { if (Object.keys(edits).length) profile.setAppearance(edits); close() }}>{t('Save')}</button>
+        <button className="bare" onClick={close} aria-label={t('Cancel')} title={t('Cancel')}>
+          <Glyph name="close" /><span>{t('Cancel')}</span>
+        </button>
+        <button className="primary" disabled={!changed} onClick={() => { profile.setAppearance(edits); close() }}>{t('Save')}</button>
       </div>
     </header>
-    <div className="pcModes" role="group" aria-label={t('Personalize')}>
-      {['Profile', 'Table'].map(x => <button key={x} aria-pressed={x === tab} onClick={() => setTab(x)}>{t(x)}</button>)}
-    </div>
-    {tab === 'Profile' ? <>
-      <ProfileBanner name={name} art={design} />
-      <p>{t('Anyone who can open your profile sees this artwork.')}</p>
-      <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
-      <section className="pcArtGroup"><h3>{t('Banner')}</h3>
-        <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />
-      </section>
-    </> : <div className="pcTableLayout">
-      <TablePreview side={side} pick={setSide} design={design} />
-      <div className="pcArtGroup"><h3>{t('Card back')}</h3>
-        <BackGallery current={design.cardBack} status="" side={side} select={cardBack => patch({ cardBack })} />
+    {tab === 'Profile' ? <div key={tab} className="pcProfileLayout">
+      <div className="pcProfilePreview">
+        <ProfileBanner name={name} art={design} />
+        <p><Glyph name="watch" /> {t('Anyone who can open your profile sees this artwork.')}</p>
       </div>
-      <section className="pcArtGroup"><h3>{t('Playmat')}</h3>
-        <PlaymatGallery current={design.playmat} select={playmat => patch({ playmat })} />
-      </section>
+      <div className="pcGalleries">
+        <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
+        <section className="pcArtGroup"><h3>{t('Banner')} <span>· {t(design.banner)}</span></h3>
+          <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />
+        </section>
+      </div>
+    </div> : <div key={tab} className="pcTableLayout">
+      <TablePreview side={side} pick={setSide} design={design} />
+      <div className="pcGalleries">
+        <div className="pcArtGroup"><h3>{t('Card back')} <span>· {t(design.cardBack)}</span></h3>
+          <BackGallery current={design.cardBack} status="" side={side} select={cardBack => patch({ cardBack })} />
+        </div>
+        <section className="pcArtGroup"><h3>{t('Playmat')} <span>· {t(design.playmat)}</span></h3>
+          <PlaymatGallery current={design.playmat} select={playmat => patch({ playmat })} />
+        </section>
+      </div>
     </div>}
-  </div>
+  </section>
 }

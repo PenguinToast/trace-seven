@@ -34,9 +34,10 @@ test('profile links are opt-in, revision guarded, independent of account saves a
   assert.equal(await lobbyKey(), undefined)
   assert.equal(await visit(key), null)
   const link = (await card()).key!
-  await db.query('UPDATE accounts SET profile=$2 WHERE owner=$1', [owner, { privacy, playmat: 'Plain', portrait: 'Orbit' }])
+  await db.query('UPDATE accounts SET profile=$2 WHERE owner=$1',
+    [owner, { privacy, playmat: 'Station One', portrait: 'Orbit', banner: 'Heinlein' }])
   assert.equal(await lobbyKey(), undefined)
-  assert.deepEqual(await visit(link), { name: 'Nightjar', art: { portrait: 'Orbit', banner: 'Dusk' } })
+  assert.deepEqual(await visit(link), { name: 'Nightjar', art: { portrait: 'Orbit', banner: 'Heinlein' } })
   await save(unlisted, 2, true)
   assert.equal(await visit(link), null)
   const rotated = (await card()).key!

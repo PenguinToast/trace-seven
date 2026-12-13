@@ -38,7 +38,7 @@ function Creations({ entries, frame }: { entries: Creation[]; frame: SessionFram
   const { t, locale } = useLanguage()
   const art = useCardArt()
   const captions = { players: 'Players', solvers: 'Solvers', rewinds: 'Rewinds', restarts: 'Restarts' }
-  if (!entries.length) return <p>{t('No public puzzles yet.')}</p>
+  if (!entries.length) return <p className="pcNoData"><Glyph name="puzzles" />{t('No public puzzles yet.')}</p>
   return <><p>{t('Current public editions')}</p>
     {entries.map(p => <button key={p.id} className="pcCreation" onClick={() => frame.nav.browsePuzzles({ section: 'play', id: p.id })}>
       {cards[p.art] && <span className="pcArt"><img alt="" loading="lazy" src={art(cards[p.art].art)} /></span>}
@@ -70,7 +70,7 @@ function Card({ frame, card, privacy, tools }: {
       <div className="pcRow pcHeading">
         <h2>{t(mode === 'solo' ? 'Solo progress' : mode === 'created' ? 'Published puzzles'
           : visible.length > 1 ? 'Lifetime record' : mode === 'multi' ? 'Multiplayer record' : 'Skirmish record')}</h2>
-        {privacy && <Audience audience={audience} />}
+        {privacy && privacy.audience !== 'private' && <Audience audience={audience} />}
         {!!record?.both.games && <span>{t('Games · {n}', { n: record.both.games })}</span>}
       </div>
       {record && <PlayerRecords key={mode} records={record} frame={frame} privacy={privacy && { ...privacy, audience }} />}
@@ -184,16 +184,19 @@ export function PlayerCardScreen({ frame, playerKey }: { frame: SessionFrame; pl
     <div className="pcRow pcPreview"><strong><Glyph name="watch" /> {t(draft ? 'Unsaved preview' : 'Visitor preview')}</strong>
       <button className="bare" onClick={back}><Glyph name="back" />{t(draft ? 'Privacy' : 'My profile')}</button>
     </div>
-    <Visitor frame={frame} privacy={draft?.privacy} playerKey={card.key} />
+    {(draft?.privacy ?? card.privacy).audience === 'private'
+      ? <div className="pcEmpty"><Glyph name="lock" /><h2>{t('Profile unavailable')}</h2>
+        <p>{t('Only you can open your profile.')}</p></div>
+      : <Visitor frame={frame} privacy={draft?.privacy} playerKey={card.key} />}
   </>
   else if (draft) body = <PrivacyEditor draft={draft} set={setDraft} saved={card.privacy} busy={busy}
     online={conn.online} error={error} cancel={back} save={save} preview={() => showPreview(true)} />
   else if (editing) body = <Personalize name={card.name} profile={profile} close={back} />
   else body = <>
     <Card frame={frame} card={card} privacy={card.privacy} tools={tools} />
-    {link && card.key && <PlayerLink key={card.key} playerKey={card.key} close={() => showLink(false)} />}
+    {link && card.key && <PlayerLink key={card.key} audience={card.privacy.audience} playerKey={card.key} close={() => showLink(false)} />}
   </>
-  const title = owner ? 'My profile' : 'Player profile'
+  const title = owner ? editing ? 'Personalize' : 'My profile' : 'Player profile'
   return <Frame {...frame} title={title} back={back}>
     {!owner && playerKey === undefined ? <main className="onlineGate"><SignInPrompt account={account} reason="profile" /></main>
       : <main ref={screen} tabIndex={-1} aria-label={t('Player profile')} className="playerCard" onKeyDown={e => {

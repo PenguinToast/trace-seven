@@ -762,5 +762,12 @@
     "changes": [
       "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One."
     ]
+  },
+  {
+    "id": "netrunner-profile-banners",
+    "title": "Netrunner profile banners",
+    "changes": [
+      "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat."
+    ]
   }
 ]
