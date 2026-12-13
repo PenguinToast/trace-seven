@@ -43,12 +43,13 @@
   pointer-events: none;
   z-index: -1;
   background: url(/cel-iara.webp) 43% 23% / 150% auto no-repeat;
-  mask-image: linear-gradient(to right, transparent 0, #000 82%), linear-gradient(to bottom, #000 62%, transparent);
+  mask-image: linear-gradient(to right, transparent, #000 var(--art-fade, 70%)),
+              linear-gradient(to bottom, #000 62%, transparent);
   mask-composite: intersect;
 }
 .seatRibbon .avatar.corp { background-image: url(/cel-celia.webp); }
 .seatRibbon .avatar[data-voice] { background-image: var(--face); }
-.seatRibbon .avatar[data-portrait] { background-size: cover; background-position: center 28%; }
+.seatRibbon .avatar[data-portrait] { --art-fade: 82%; background-size: cover; background-position: center 28%; }
 .seatCopy {
   position: relative;
   display: grid;

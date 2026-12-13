@@ -31,6 +31,10 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Identity backdrop · December 13, 2026
+
+All 68 emulated layouts passed in Chromium and WebKit. Compared both player headers before and after the lighter fade. Text, art and control bounds stayed the same. Opened both identities and player portraits, expanded the compact panels and checked rotation, keyboard focus and mixed input. Reviewed six card faces at desktop and phone sizes, including long titles and bright artwork. Checked campaign shading with the portrait selector only. No campaign playthrough or physical devices.
+
 ## Removed cards in puzzle setup · December 13, 2026
 
 The editor passed all 68 emulated layouts and 354×604 in both Chromium and WebKit. Added copies to both removed piles, opened them from the board and moved cards to and from Archives and the heap. Earlier action counts followed the selected copy through reordering identical cards, switching turns, rotation and reload. Deleting the last copy cleared its counts and hid the empty pile. Both browsers also passed read-only preview and return to editing at 390×844, 568×320 and 1280×720.
