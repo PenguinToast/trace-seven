@@ -11154,7 +11154,7 @@
   "Link only": "僅限連結",
   "Only you can open your profile.": "只有你能查看自己的資料。",
   "Anyone with the link can open it or pass it on.": "任何拿到連結的人都能開啟或轉傳。",
-  "Anyone can open your profile from a shared link or your name in a multiplayer room.": "任何人都能透過分享連結或點選多人對戰房間中的名字查看你的資料。",
+  "Anyone with the link can open your profile. Your name links to it in multiplayer rooms and in your opponents’ Recent games and Match history.": "任何人都能透過連結查看你的資料。在多人對戰房間以及對手的「最近對局」和「對戰紀錄」中，點選你的名字也能查看你的資料。",
   "Changing the audience invalidates the old link.": "變更可見範圍後，舊連結將失效。",
   "Visitors see your display name, portrait and banner.": "訪客能看到你的顯示名稱、頭像和橫幅。",
   "Visible sections": "可見欄目",
@@ -11197,5 +11197,7 @@
   "Official puzzles": "官方謎題",
   "Current public editions": "目前公開的版本",
   "{n} of {total} Runners unlocked": "已解鎖 {n} / {total} 名潛襲者",
-  "Chapter {n}": "第{n}章"
+  "Chapter {n}": "第{n}章",
+  "Opponent profiles": "對手資料",
+  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "如果對手公開了資料，點選「最近對局」或「對戰紀錄」中的對手名字就能查看。"
 }

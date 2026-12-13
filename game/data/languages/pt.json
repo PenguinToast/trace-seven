@@ -11118,7 +11118,7 @@
   "Link only": "Só com link",
   "Only you can open your profile.": "Só você pode abrir seu perfil.",
   "Anyone with the link can open it or pass it on.": "Qualquer pessoa com o link pode abri-lo ou repassá-lo.",
-  "Anyone can open your profile from a shared link or your name in a multiplayer room.": "Qualquer pessoa pode abrir seu perfil pelo link compartilhado ou ao selecionar seu nome em uma sala multijogador.",
+  "Anyone with the link can open your profile. Your name links to it in multiplayer rooms and in your opponents’ Recent games and Match history.": "Qualquer pessoa com o link pode abrir seu perfil. Seu nome leva ao perfil nas salas multijogador e nas seções Partidas recentes e Histórico dos seus adversários.",
   "Changing the audience invalidates the old link.": "Se mudar quem pode ver seu perfil, o link antigo deixará de funcionar.",
   "Visitors see your display name, portrait and banner.": "Os visitantes veem seu nome de exibição, retrato e banner.",
   "Visible sections": "Seções visíveis",
@@ -11161,5 +11161,7 @@
   "Official puzzles": "Desafios oficiais",
   "Current public editions": "Versões públicas atuais",
   "{n} of {total} Runners unlocked": "{n} de {total} Runners desbloqueados",
-  "Chapter {n}": "Capítulo {n}"
+  "Chapter {n}": "Capítulo {n}",
+  "Opponent profiles": "Perfis dos adversários",
+  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "Em Partidas recentes e Histórico, selecione o nome de um adversário para abrir o perfil dele, caso seja público."
 }

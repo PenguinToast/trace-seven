@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Opponent profile links · December 12, 2026
+
+- The [opponent link walkthrough](tests/audit/opponentLinks.mjs) covers Recent games, Match history, saved results after replay expiry, and multiplayer rooms. Opened a public opponent in a new tab, checked the visitor view, and used the row to expand a game, resume, open the result and play the replay. Checked rotation with an expanded row and a 24-character name.
+- Switched the opponent to Link only and Private. Checked plain names, revoked access, Back and Forward. Additional Chromium checks at 320×568 and 1366×768 confirmed that returning to the history tab removed a revoked link. Server tests covered renames, name reuse and link replacement.
+- All 68 emulated Chromium and WebKit configurations passed, including landscape phones, the ten Duo sizes, folds, safe areas and both mixed inputs. The full walkthrough used English. In Chromium at 320×568 and 568×320, both lists and the Public privacy description fit in all 12 translations. No physical devices were tested.
+
 ## Player profiles · December 12, 2026
 
 - The [profile walkthrough](tests/audit/playerCard.mjs) passed on all 68 emulated layouts and input configurations above. It covers the account panel, side and identity filters, totals, empty records, solo progress, a published puzzle, recent games, results and replays, saved results after expiry, and navigation back to the profile.

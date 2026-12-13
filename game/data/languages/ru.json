@@ -11144,7 +11144,7 @@
   "Link only": "По ссылке",
   "Only you can open your profile.": "Открыть свой профиль можете только вы.",
   "Anyone with the link can open it or pass it on.": "Любой, у кого есть ссылка, может открыть её или передать другим.",
-  "Anyone can open your profile from a shared link or your name in a multiplayer room.": "Любой может открыть ваш профиль по ссылке или выбрав ваше имя в комнате сетевой игры.",
+  "Anyone with the link can open your profile. Your name links to it in multiplayer rooms and in your opponents’ Recent games and Match history.": "Любой, у кого есть ссылка, может открыть ваш профиль. Ваше имя ведёт к профилю в комнатах сетевой игры и в разделах «Последние партии» и «История партий» у ваших соперников.",
   "Changing the audience invalidates the old link.": "Если изменить круг пользователей, которым доступен профиль, старая ссылка перестанет работать.",
   "Visitors see your display name, portrait and banner.": "Посетители видят ваше отображаемое имя, портрет и баннер.",
   "Visible sections": "Видимые разделы",
@@ -11187,5 +11187,7 @@
   "Official puzzles": "Официальные задачи",
   "Current public editions": "Текущие публичные версии",
   "{n} of {total} Runners unlocked": "Открыто бегущих · {n} из {total}",
-  "Chapter {n}": "Глава {n}"
+  "Chapter {n}": "Глава {n}",
+  "Opponent profiles": "Профили соперников",
+  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "В разделах «Последние партии» и «История партий» нажмите на имя соперника, чтобы посмотреть его профиль, если он открыт."
 }

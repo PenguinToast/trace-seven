@@ -11153,7 +11153,7 @@
   "Link only": "링크로만",
   "Only you can open your profile.": "나만 내 프로필을 열 수 있습니다.",
   "Anyone with the link can open it or pass it on.": "링크를 아는 사람은 누구나 열거나 다른 사람에게 전달할 수 있습니다.",
-  "Anyone can open your profile from a shared link or your name in a multiplayer room.": "누구나 공유 링크를 열거나 멀티플레이 방에서 내 이름을 선택해 프로필을 볼 수 있습니다.",
+  "Anyone with the link can open your profile. Your name links to it in multiplayer rooms and in your opponents’ Recent games and Match history.": "링크가 있는 사람은 누구나 내 프로필을 열 수 있습니다. 멀티플레이 방과 상대의 ‘최근 대전’ 및 ‘대전 기록’에서도 내 이름을 선택하면 프로필이 열립니다.",
   "Changing the audience invalidates the old link.": "공개 범위를 바꾸면 이전 링크를 쓸 수 없게 됩니다.",
   "Visitors see your display name, portrait and banner.": "방문자는 표시 이름, 초상화, 배너를 볼 수 있습니다.",
   "Visible sections": "공개할 항목",
@@ -11196,5 +11196,7 @@
   "Official puzzles": "공식 퍼즐",
   "Current public editions": "현재 공개된 버전",
   "{n} of {total} Runners unlocked": "러너 {total}명 중 {n}명 해금",
-  "Chapter {n}": "제{n}장"
+  "Chapter {n}": "제{n}장",
+  "Opponent profiles": "상대 프로필",
+  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "상대가 프로필을 공개했다면 ‘최근 대전’과 ‘대전 기록’에서 상대의 이름을 선택해 프로필을 열 수 있습니다."
 }

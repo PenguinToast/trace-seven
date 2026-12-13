@@ -136,7 +136,7 @@ export type Brief = {
   replayExpiresAt?: number
   guestExpiresAt?: number
   replayExpired?: boolean
-  opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean }
+  opponent?: { name: string; account?: boolean; share: boolean; rematch: boolean; profileKey?: string }
   revision: number
   branch: number
   winner?: Side

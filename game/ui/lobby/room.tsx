@@ -13,7 +13,7 @@ import { FormatLabel, points } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import type { Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
-import { routeUrl } from '../routeUrl.ts'
+import { ProfileName } from '../account/ProfileName.tsx'
 import { Modal } from '../shared.tsx'
 import { LobbySound } from '../audio/LobbySound.tsx'
 import { LobbyChat } from './chat.tsx'
@@ -76,9 +76,7 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
     </Modal>}
     <small>{t(sideName(side))}{mine && ' · ' + t('You')}</small>
     <strong key={seat?.name} title={seat && playerName(seat)}>
-      {seat?.profileKey ? <a href={routeUrl({ page: 'profile', playerKey: seat.profileKey })}
-        aria-label={t('Player profile') + ' · ' + playerName(seat)} target="_blank" rel="noreferrer">{playerName(seat)}</a>
-        : seat ? playerName(seat) : t('Open seat')}
+      {seat ? <ProfileName name={playerName(seat)} profileKey={seat.profileKey} /> : t('Open seat')}
     </strong>
     {identity && <RoomIdentity key={identity} id={identity} />}
     {seat && <span key={String(seat.ready)} data-online={seat.online}>

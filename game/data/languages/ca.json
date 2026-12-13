@@ -11101,7 +11101,7 @@
   "Link only": "Només amb enllaç",
   "Only you can open your profile.": "Només tu pots obrir el teu perfil.",
   "Anyone with the link can open it or pass it on.": "Tothom qui tingui l’enllaç pot obrir-lo o passar-lo a altres persones.",
-  "Anyone can open your profile from a shared link or your name in a multiplayer room.": "Tothom pot obrir el teu perfil amb un enllaç compartit o seleccionant el teu nom en una sala multijugador.",
+  "Anyone with the link can open your profile. Your name links to it in multiplayer rooms and in your opponents’ Recent games and Match history.": "Tothom qui tingui l’enllaç pot obrir el teu perfil. El teu nom hi enllaça a les sales multijugador i a les seccions Partides recents i Historial dels teus rivals.",
   "Changing the audience invalidates the old link.": "Si canvies qui pot veure el perfil, l’enllaç anterior deixarà de funcionar.",
   "Visitors see your display name, portrait and banner.": "Els visitants veuran el teu nom públic, retrat i capçalera.",
   "Visible sections": "Seccions visibles",
@@ -11144,5 +11144,7 @@
   "Official puzzles": "Reptes oficials",
   "Current public editions": "Versions públiques actuals",
   "{n} of {total} Runners unlocked": "{n} de {total} Runners desbloquejats",
-  "Chapter {n}": "Capítol {n}"
+  "Chapter {n}": "Capítol {n}",
+  "Opponent profiles": "Perfils dels rivals",
+  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "A Partides recents i a Historial, selecciona el nom d’un rival per obrir el seu perfil si és públic."
 }

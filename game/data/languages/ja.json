@@ -11135,7 +11135,7 @@
   "Link only": "リンクのみ",
   "Only you can open your profile.": "プロフィールを閲覧できるのは自分だけです。",
   "Anyone with the link can open it or pass it on.": "リンクを知っていれば誰でも開いたり、他の人に教えたりできます。",
-  "Anyone can open your profile from a shared link or your name in a multiplayer room.": "誰でも共有リンクかオンライン対戦ルーム内の名前からあなたのプロフィールを開けます。",
+  "Anyone with the link can open your profile. Your name links to it in multiplayer rooms and in your opponents’ Recent games and Match history.": "リンクを知っていれば誰でもプロフィールを開けます。オンライン対戦ルームや対戦相手の「最近の対戦」「対戦履歴」では、あなたの名前がプロフィールへのリンクになります。",
   "Changing the audience invalidates the old link.": "公開範囲を変えると以前のリンクは使えなくなります。",
   "Visitors see your display name, portrait and banner.": "訪問者には表示名、アイコン、バナーが表示されます。",
   "Visible sections": "表示する項目",
@@ -11178,5 +11178,7 @@
   "Official puzzles": "公式パズル",
   "Current public editions": "現在公開中のバージョン",
   "{n} of {total} Runners unlocked": "ランナー{total}人中{n}人を解放",
-  "Chapter {n}": "第{n}章"
+  "Chapter {n}": "第{n}章",
+  "Opponent profiles": "対戦相手のプロフィール",
+  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "「最近の対戦」や「対戦履歴」で対戦相手の名前を選ぶと、相手が公開している場合にプロフィールを開けます。"
 }

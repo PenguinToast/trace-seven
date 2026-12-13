@@ -9,6 +9,29 @@ type Stamp = { id: string; xmin: string }
 export type CardGame = { game: Brief; solo: boolean; opponentKey: string; totals?: Brief['totals'] }
 type Entry = CardGame & { xmin: string; text?: string }
 
+// A privacy change needn't touch any match rows. Keep historical names and
+// resolve today's public links by account on copies of just the returned seats.
+export function opponentLinks(db: Client) {
+  const seats = new Map<string, NonNullable<Brief['opponent']>[]>()
+  function copy({ game, opponentKey }: CardGame) {
+    if (!game.opponent?.account) return game
+    const opponent = { ...game.opponent }
+    const group = seats.get(opponentKey)
+    if (group) group.push(opponent)
+    else seats.set(opponentKey, [opponent])
+    return { ...game, opponent }
+  }
+  async function resolve() {
+    if (!seats.size) return
+    const { rows } = await db.query<{ owner: string; link_key: string }>(
+      "SELECT owner, link_key FROM player_cards WHERE owner=ANY($1::text[]) AND privacy->>'audience'='public'",
+      [[...seats.keys()]],
+    )
+    for (const row of rows) for (const seat of seats.get(row.owner)!) seat.profileKey = row.link_key
+  }
+  return { copy, resolve }
+}
+
 // Use the read transaction's list of owned rows every time. xmin changes
 // on updates by any replica, including sharing votes, seat claims and
 // cleanup that don't advance the board revision. Cache only seat briefs.
@@ -69,7 +92,7 @@ export function matchArchive(db: Client) {
     const asOf = Math.min(cutoff ?? now, now)
     const terms = normalize(query).split(' ').filter(Boolean)
     const counts: MatchHistoryPage['counts'] = [0, 0, 0]
-    const hits: Brief[] = []
+    const hits: Entry[] = []
     for (const entry of await index(owner, soloOnly)) {
       const { game } = entry
       if (game.puzzle || game.at > asOf) continue
@@ -80,10 +103,13 @@ export function matchArchive(db: Client) {
       const group = game.winner ? 2 : 1
       counts[0]++
       counts[group]++
-      if (status === 0 || status === group) hits.push(game)
+      if (status === 0 || status === group) hits.push(entry)
     }
     const page = Math.min(requested, Math.max(0, Math.ceil(hits.length / matchPageSize) - 1))
-    return { counts, page, asOf, games: hits.slice(page * matchPageSize, (page + 1) * matchPageSize) }
+    const links = opponentLinks(db)
+    const games = hits.slice(page * matchPageSize, (page + 1) * matchPageSize).map(links.copy)
+    await links.resolve()
+    return { counts, page, asOf, games }
   }
 
   return {

@@ -8,7 +8,7 @@ import { Modal } from '../shared.tsx'
 const audiences = {
   private: 'Only you can open your profile.',
   link: 'Anyone with the link can open it or pass it on.',
-  public: 'Anyone can open your profile from a shared link or your name in a multiplayer room.',
+  public: 'Anyone with the link can open your profile. Your name links to it in multiplayer rooms and in your opponents’ Recent games and Match history.',
 }
 const labels: Record<typeof playerSections[number], string> = {
   multi: 'Multiplayer record', skirmish: 'Skirmish record', solo: 'Solo progress', created: 'Published puzzles',
