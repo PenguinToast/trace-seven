@@ -275,7 +275,7 @@ test('A repeat follows the same ice once per approach, with an explicit later re
   p.moves = [run, jack, run, jack, run, breakIce, ...finish]
   checkAuthoredSolution(validateDraft(p), p.id)
   const plan = puzzlePlan(p, 0), memory: Memory = {}
-  const reply = (v = view) => puzzleReply(v, plan, memory, () => game.project('omni'))
+  const reply = (v = view) => puzzleReply(v, plan, memory, () => game.project('omni'))?.key
   assert.equal(reply(), puzzleChoice(view, leave, p.id).action.key)
   assert.equal(reply(), undefined) // Another offer during the same window.
   play(leave)
@@ -324,7 +324,7 @@ test('Inserting an earlier branch preserves the paths where Architect already ha
   ]
   const memory: Memory = {}
   const plan = puzzlePlan(p, 1)
-  const reply = (v = view) => puzzleReply(v, plan, memory, () => game.project('omni'))
+  const reply = (v = view) => puzzleReply(v, plan, memory, () => game.project('omni'))?.key
   assert.equal(reply(), undefined)
   assert.deepEqual(memory.puzzle?.candidates, [{ line: 1, next: 0 }, { line: 0, next: 1 }])
   play(leave)

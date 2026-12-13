@@ -567,7 +567,7 @@ test('Timing follows the account by side across devices and rematches, leaving o
   })
   const runner = session(await skirmish('runner'))
   await afterBot(() => runner.watch(player))
-  for (const key of ['stop/program-install/always', 'stop/inward/able', 'review-programs', 'hold', 'funding'])
+  for (const key of ['stop/program-install/always', 'stop/inward/able', 'review-programs', 'hold', 'stop/payment/always'])
     await runner.move(player, key)
 
   player = await peer('Ada')
@@ -581,12 +581,13 @@ test('Timing follows the account by side across devices and rematches, leaving o
   await lesson.move(player, 'stop/inward/always')
   const puzzle = session(await player.send('solo', { puzzle: 'third-from-the-top' }))
   assert.equal((await puzzle.watch(player)).view.stops?.['program-install'], undefined)
+  assert.equal((await puzzle.watch(player)).view.stops?.payment, undefined)
   await puzzle.move(player, 'stop/program-install/smart')
 
   const match = await skirmish('runner')
   const next = session(match)
   const { view } = await afterBot(() => next.watch(player))
-  assert.deepEqual(view.stops, { 'program-install': 'always', inward: 'able' })
+  assert.deepEqual(view.stops, { 'program-install': 'always', inward: 'able', payment: 'always' })
   assert(!view.holding && !view.reviewPrograms && !view.manualFunding && !view.manualWindows)
   await next.move(player, 'stop/program-install/smart')
   await next.move(player, 'concede')

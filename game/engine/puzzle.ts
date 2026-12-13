@@ -1,12 +1,12 @@
+import { noteInstall, noteOccurrence } from './turnHistory.ts'
 import * as L from './logMessages.ts'
 import { attachInstalled, installsFaceup } from './pieces.ts'
-import { hostedCards, idOf, isCommunityPuzzle, openingClicks, openingSide, puzzleStartTurn, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
+import { hostedCards, idOf, isCommunityPuzzle, openingClicks, openingSide, openingSerial, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
 import { registry, type Game, type Piece } from './api.ts'
 
-const startSerial = (side: Side) => 2 * puzzleStartTurn - (side === 'corp' ? 1 : 0)
-// Starting cards were already in play on the solver's previous turn.
-export const puzzleInstallSerial = (side: Side) => startSerial(side) - 2
+// By default, starting cards were in play on the solver's previous turn.
+export const puzzleInstallSerial = (side: Side) => openingSerial({ side }) - 2
 
 // Reconstruct a position at an action window. Nothing here is being
 // installed or scored now, so setup must not fire those triggers.
@@ -21,28 +21,32 @@ export function placePuzzle(g: Game, p: Puzzle) {
   // Keep the first solver turn at the same serial for either opening.
   // The Runner turn before a Corp solver belongs to the preceding round.
   g.active = openingSide(p)
-  g.serial = startSerial(p.side) - Number(g.active !== p.side)
+  g.serial = openingSerial(p)
   g.turn = Math.ceil(g.serial / 2)
-  Object.assign(g.flags, p.flags)
+  const fresh: Piece[] = []
   for (const side of ['corp', 'runner'] as const) {
     const seat = p[side]
     const pl = g[side]
+    if (typeof seat.identity !== 'string') Object.assign(pl.identity.marks, seat.identity.marks)
     pl.credits = seat.credits
     pl.tags = seat.tags ?? 0
     pl.clicks = openingClicks(p, side)
     for (const zone of ['hand', 'deck', 'discard', 'scored'] as const)
-      for (const id of seat[zone] ?? []) {
-        const f = take(zone === 'scored' ? 'corp' : side, id)
+      for (const slot of seat[zone] ?? []) {
+        const f = take(zone === 'scored' ? 'corp' : side, idOf(slot))
+        if (typeof slot !== 'string') Object.assign(f.marks, slot.marks)
         f.zone = zone
         f.faceup = zone === 'discard' || zone === 'scored'
         pl[zone].push(f)
       }
   }
   function install(side: Side, slot: Slot, server?: string): Piece {
-    const { id, rezzed, counters } = typeof slot === 'string' ? { id: slot } : slot
+    const { id, rezzed, counters, installed, marks } = typeof slot === 'string' ? { id: slot } : slot
     const f = take(side, id)
     f.zone = 'installed'
-    f.installed = puzzleInstallSerial(p.side)
+    f.installed = installed ?? puzzleInstallSerial(p.side)
+    if (installed === g.serial) fresh.push(f)
+    Object.assign(f.marks, marks)
     if (side === 'corp' && (rezzed ?? f.card.type === 'ice')) f.rezzed = true
     else f.faceup = installsFaceup(f)
     f.server = server
@@ -78,6 +82,13 @@ export function placePuzzle(g: Game, p: Puzzle) {
       for (const slot of server[zone] ?? []) site[zone].push(install('corp', slot, site.id))
   }
   if (pool.corp.length || pool.runner.length) throw Error('Unexpected cards in puzzle inventory')
+  // The board already contains these installations. Count them for
+  // first-occurrence rules without paying costs or firing reactions.
+  for (const card of fresh) {
+    noteInstall(g, card)
+    noteOccurrence(g, 'install', card)
+  }
+  for (const [k, n] of Object.entries(p.flags ?? {})) g.flags[k] = Math.max(g.flags[k] ?? n, n)
   // The log assumes the solver opens unless a turn marker says otherwise.
   if (g.active !== p.side) g.log(L.turn(g.turn, g.active))
   // Treat player titles as text, even when they resemble a translation key.

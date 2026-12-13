@@ -3,6 +3,7 @@ import { reply, mechanic, domainQuestion, positionAt, publish, type Owner } from
 import { InvalidPick } from './errors.ts'
 import { cardName, creditMessage, labeled, msg } from './messages.ts'
 import * as L from './logMessages.ts'
+import { validFundingPlan } from './fundingPlan.ts'
 import type { Funding, FundingPlan, Side } from '../types.ts'
 import { duringRun, type CostReason, type Decision, type Flow, type FundingOptions, type Game, type Piece } from './api.ts'
 import type { Match } from './match.ts'
@@ -122,20 +123,20 @@ const priority = {
 } as const
 
 // The install is paid before the incoming card is active. Its first qualifying
-// spend still counts for the turn. Offer to preserve it only if the remaining
+// spend still counts for the turn. Flag a tradeoff only if the remaining
 // sources can cover the cost and no earlier assignment already forfeits it.
 function installReward(g: Match, payment: Payment, accounts: Account[], at: number, owed: number) {
   if (g.timingVersion < 8 || payment.side !== 'runner' || payment.purpose !== 'install') return
   const { target } = payment
   const earns = def(target).creditReward
   if (!earns) return
-  const forfeits = new Map<Account, string>()
+  const forfeits = new Set<Account>()
   let safe = 0
   for (const [i, account] of accounts.entries()) {
     const { source } = account
     if (typeof source !== 'string' && source.zone === 'installed' && earns(g, target, source)) {
       if (account.used) return
-      if (i >= at) forfeits.set(account, target.id)
+      if (i >= at) forfeits.add(account)
     } else if (i >= at) safe += account.total
   }
   if (forfeits.size && safe >= owed) return forfeits
@@ -164,7 +165,8 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
 
   const parts: { account: Account; rank: number; amount: number }[] = []
   for (const account of remaining) {
-    if (forfeits?.has(account)) continue
+    // Only version 8 recordings ranked sources to save this bonus.
+    if (g.timingVersion === 8 && forfeits?.has(account)) continue
     const { source, total } = account
     if (typeof source === 'string') {
       parts.push({ account, rank: warning && source === 'pool' ? -1 : priority[source], amount: total })
@@ -223,7 +225,9 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
     }
     if (rule.empty?.subEffect?.selfTrash && owed >= total && suggested >= total - 1) ask = true
   }
-  return { split, warning, rewards, forfeits, ask: ask || rewards.size > 0 || !!forfeits }
+  // An incoming card can justify a pause. Don't reveal its strategy in
+  // the funding panel or change the usual order of the suggested split.
+  return { split, warning, rewards, ask: ask || rewards.size > 0 || !!forfeits }
 }
 
 // Only the paying seat sees this snapshot. Never put the private handle
@@ -237,7 +241,7 @@ function funding(g: Match, payment: Payment, accounts: Account[], at: number, ow
     : purpose === 'rez' ? 'Rez' : purpose === 'play' ? 'Play' : undefined
   const reasonMessage = verb ? cause && cause.key !== verb ? L.join([msg(verb), cause]) : msg(verb)
     : cause ?? msg('Payment')
-  const { split, warning, rewards, forfeits } = paymentAdvice(g, payment, accounts, at, owed)
+  const { split, warning, rewards } = paymentAdvice(g, payment, accounts, at, owed)
   return {
     cost: amount,
     warning,
@@ -249,7 +253,6 @@ function funding(g: Match, payment: Payment, accounts: Account[], at: number, ow
       if (typeof source === 'string') return { kind: source, total, ...share }
       return {
         kind: 'card', uid: source.uid, total, ...share, rewards: rewards.get(account),
-        forfeitsReward: forfeits?.get(account),
         stealth: sub(source, 'stealth') || undefined,
         recurring: !!def(source).recurring, trashOnEmpty: def(source).empty?.subEffect?.selfTrash,
       }
@@ -535,23 +538,16 @@ export class Payments {
     const data = selection as Allocation
     if (data.payment.side !== decision.side || data.payment.amount !== snapshot.cost ||
         decision.side === 'runner' && data.g.flags.noSpend) return invalid()
-    const { accounts, owed } = allocation(data)
+    const { accounts } = allocation(data)
     const at = data.assigned.length
-    if (snapshot.sources.length !== accounts.length || plan.length !== accounts.length - at) return invalid()
-    let remaining = owed
+    if (snapshot.sources.length !== accounts.length || !validFundingPlan(snapshot, plan)) return invalid()
     for (const [i, a] of accounts.entries()) {
       const offered = snapshot.sources[i]
       const source = typeof a.source === 'string' ? a.source : a.source.uid
       if ((offered.uid ?? offered.kind) !== source || offered.total !== a.total ||
           offered.assigned !== (i < at ? a.used : undefined)) return invalid()
-      if (i < at) continue
-      const entry = plan[i - at]
-      if (!entry || entry.source !== source || !Number.isSafeInteger(entry.amount) ||
-          entry.amount < 0 || entry.amount > a.total || entry.amount > remaining) return invalid()
-      a.used = entry.amount
-      remaining -= entry.amount
+      if (i >= at) a.used = plan[i - at].amount
     }
-    if (remaining) return invalid()
     Payments.splits.set(data, accounts)
   }
 
@@ -568,7 +564,7 @@ export class Payments {
       else if (min === max) a.used = max
       else {
         const advice = paymentAdvice(g, payment, accounts, assigned.length, balance.owed)
-        if (g.manualFunding[payment.side] || advice.ask)
+        if (g.reviewPayments(payment.side) || advice.ask)
           return yield* Payments.fundingSource({
             ...data, assigned, remaining: accounts.slice(assigned.length).map(account => account.source),
           })

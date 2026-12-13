@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { moveMessage } from '../../engine/playbackMove.ts'
 import { stops } from '../../engine/timing.ts'
-import { momentKey, recordReply, type ReplyOffer } from '../../puzzles/author.ts'
+import { actionRepliesOnly, momentKey, recordReply, type ReplyOffer } from '../../puzzles/author.ts'
 import { matchesBoard } from '../../puzzles/conditions.ts'
 import { siteTitle } from '../../puzzles/editorZones.ts'
 import type { PublishedPuzzle, PuzzleDecision, PuzzleMoment } from '../../puzzles/types.ts'
@@ -47,7 +47,7 @@ export function removeRule(rec: Recorder, i: number, index = rec.index) {
   return lines
 }
 
-export type ReplyForm = { branch?: boolean; picked?: string; when?: PuzzleDecision['when']; repeat?: boolean; bundled?: boolean }
+export type ReplyForm = { branch?: boolean; picked?: string; extra?: ReplyOffer['options'][number]; when?: PuzzleDecision['when']; repeat?: boolean; bundled?: boolean }
 
 function ReplyChoices({ options, architect, picked, choose }: {
   options: ReplyOffer['options']; architect: boolean; picked?: string; choose: (key: string) => void
@@ -87,10 +87,12 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
   const lang = useLanguage(), { t, translate } = lang
   const art = useCardArt()
   const { board, lines, index, play, busy, cursor, capture, setCapture } = rec
-  const { step, options, selected, board: full } = board!.offer!
+  const { step, options: offered, selected, board: full } = board!.offer!
+  const { extra } = form
+  const options = extra && !offered.some(o => o.key === extra.key) ? [extra, ...offered] : offered
   const { at, rule } = step
   const line = lines[index]
-  const legacy = !!line.replies?.length || lines.length > 1 && !draft.decisions
+  const legacy = actionRepliesOnly(draft)
   const existing = rule === undefined ? undefined : line.decisions?.[rule]
   const delegated = existing && !existing.move
   const initial = delegated ? '' : options.some(o => o.key === selected) ? selected : legacy ? options[0]?.key : ''
@@ -138,6 +140,9 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
     </div>
     {form.branch && <p>{t('Choose a reply for the new line.')}</p>}
     {canEdit ? <>
+      {board?.view.funding && <div className="pbFlow">
+        <button onClick={close}>{t('Choose credit sources')} <Icon name="chevron" /></button>
+      </div>}
       <ReplyChoices options={options} picked={picked}
         architect={!legacy && (!!form.branch || hasRest || lines.length > 1 || !!when || repeat || !picked)}
         choose={picked => set({ ...form, picked, bundled: false })} />

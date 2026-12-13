@@ -733,7 +733,7 @@ export function DecisionPanel({ match, controls, changes, keyboard }: Props) {
                 {t('Free play')}
               </button>
             )}
-            {!scripted && (
+            {!scripted && !match.editor?.actionsOnly && (
               <>
                 <div className="toolPair pauseTools" role="group" aria-label={t('Pauses')}>
                   <Readout {...keyboard.button('hold')} disabled={disabled} aria-pressed={!!v.holding}

@@ -1,7 +1,7 @@
 import type { Side, View } from '../types.ts'
 
 // Saved games and puzzle recordings share one version of the decision sequence.
-export const currentTimingVersion = 8
+export const currentTimingVersion = 9
 
 // CR 5.6, 5.7 and 6.9. The two movement windows have different rez permissions.
 export const stops = {
@@ -32,14 +32,27 @@ export const precedesIce = (window?: Stop) => window === 'initiation' || window 
 export const priorityPhase = (window: Stop) => window === 'inward' ? 'movement' : window
 export const timingPolicies = { smart: 'Smart', able: 'If able', always: 'Always', pass: 'Pass' } as const
 export type Policy = keyof typeof timingPolicies
-// Installation is a decision within an action, never a priority window.
-export const timingChoices = { ...stops, 'program-install': 'Choose programs to trash' }
+// These choices occur while resolving an action. They can't be passed.
+export const timingChoices = { ...stops, payment: 'Choose credit sources', 'program-install': 'Choose programs to trash' }
 export type TimingChoice = keyof typeof timingChoices
 export type Policies = Partial<Record<TimingChoice, Policy>>
 export type InitialTiming = Partial<Record<Side, Pick<View, 'manualWindows' | 'stops'>>>
-const programPolicies = { smart: timingPolicies.smart, always: timingPolicies.always }
+const decisionPolicies = { smart: timingPolicies.smart, always: timingPolicies.always }
 export function timingModes(choice: TimingChoice) {
-  return choice === 'program-install' ? programPolicies : timingPolicies
+  return Object.hasOwn(stops, choice) ? timingPolicies : decisionPolicies
+}
+export function timingMode(view: Pick<View, 'manualFunding' | 'stops'>, choice: TimingChoice): Policy {
+  // Older recordings stored a per-match checkbox instead of a payment policy.
+  return view.stops?.[choice] ?? (choice === 'payment' && view.manualFunding ? 'always' : 'smart')
+}
+export function changesPriority(before: Policies, after: Policies) {
+  return (Object.keys(stops) as Stop[]).some(window => before[window] !== after[window])
+}
+export function toggleFunding(view: Pick<View, 'manualFunding' | 'stops'>) {
+  const manualFunding = timingMode(view, 'payment') !== 'always'
+  if (!view.stops?.payment) return { manualFunding }
+  const { payment, ...stops } = view.stops
+  return { manualFunding, stops }
 }
 export function alwaysReviewPrograms({ manualWindows, stops }: Pick<View, 'manualWindows' | 'stops'>) {
   return manualWindows || stops?.['program-install'] === 'always'

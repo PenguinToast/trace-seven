@@ -65,7 +65,7 @@ export const agendaCards: Record<string, Definition> = {
   },
   sacrifice_zone_expansion: {
     turnLimits: [
-      turnLimit('Advancement bonus', (g, p) => p.marks.first === g.serial, installed),
+      turnLimit('Advancement bonus', 'first', installed),
       turnLimit('Meat damage', undefined, installed),
     ],
     faceup: true,

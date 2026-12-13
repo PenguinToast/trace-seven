@@ -1,5 +1,16 @@
 import { duringRun, registry, type Game, type Piece } from './api.ts'
 import { sides } from './state.ts'
+import { sub } from './pieces.ts'
+
+export function noteInstall(g: Game, p: Piece) {
+  if (p.server && p.card.type !== 'ice') {
+    const key = 'rootInstall:' + p.server
+    g.flags[key] = (g.flags[key] || 0) + 1
+  }
+  if (sub(p, 'companion')) g.flags.companion = (g.flags.companion || 0) + 1
+  p.installed = g.serial
+  g.flags['install:' + p.card.type] = (g.flags['install:' + p.card.type] || 0) + 1
+}
 
 // Ordinals belong to the whole turn, even if the card asking for the first
 // occurrence was inactive, reinstalled, or still in the stack at the time.

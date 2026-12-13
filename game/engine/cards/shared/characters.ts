@@ -62,7 +62,7 @@ export function identityAbility(
   const printed = (p: Piece) => (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
   return {
-    ...(oncePerTurn && { turnLimits: [turnLimit('Once per turn', used, (_g, p) => printed(p))] }),
+    ...(oncePerTurn && { turnLimits: [turnLimit('Once per turn', undefined, (_g, p) => printed(p))] }),
     identityAbility: (g, p) => printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined,
     abilities: (g, p, s, phase) => {
       if (p.owner !== s || !printed(p) || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||

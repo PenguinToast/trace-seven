@@ -63,6 +63,12 @@ export function hasRecording(line: PuzzleLine) {
   return !!(line.moves.length || line.decisions?.length || line.replies?.length)
 }
 
+// Older plans only address one action per click, without an occurrence
+// for timing changes or questions during the action.
+export function actionRepliesOnly(p: PublishedPuzzle) {
+  return !!p.replies?.length || (!!p.alternatives?.length && !p.decisions)
+}
+
 export function withLines(p: PublishedPuzzle, [first, ...others]: PuzzleLine[]): PublishedPuzzle {
   const { moves, decisions, replies, preferWhen, alternatives, ...position } = p
   return { ...position, ...first, ...(others.length ? { alternatives: others } : {}) }
@@ -115,7 +121,7 @@ export function recordReply(p: PublishedPuzzle, index: number, board: AuthorResu
   const insert = existing ? step.rule! : used
   const moves = fork ? original.moves.slice(0, step.after) : original.moves
   let modified: PuzzleLine
-  if (lines.some(l => l.replies?.length) || lines.length > 1 && !p.decisions) {
+  if (actionRepliesOnly(p)) {
     const replies = (original.replies ?? []).slice(0, fork ? insert : undefined)
     replies.splice(insert, existing ? 1 : 0, {
       turn: step.at.turn, clicks: step.at.clicks!, move: decision.move!,

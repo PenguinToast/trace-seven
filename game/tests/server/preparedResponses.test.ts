@@ -201,7 +201,7 @@ test('cancellation, manual stops and rewind cannot resurrect a private response'
     assert.equal(open.view.prepared, undefined)
   }
   await runner.send('move', plan)
-  await move(runner, 'funding')
+  await move(runner, 'stop/payment/always')
   assert.equal((await watch(runner)).view.prepared, draw.key)
   await runner.send('rewind', { ...stamp(start), to: 0 })
   const vote = await watch(corp)

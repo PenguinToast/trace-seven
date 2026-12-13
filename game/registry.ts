@@ -48,6 +48,13 @@ export const cardHints: Partial<Record<string, PublicHints>> = Object.fromEntrie
 )
 export const { icePreview, breakerRates } = encounterData(cards, registry)
 export const hosting = hostingData(cards, registry)
+// Share the printed name and physical use stamp, never an executable rule.
+export const turnStamps: Record<string, { label: string; stamp: string }[]> = Object.fromEntries(
+  Object.entries(registry).flatMap(([id, d]) => {
+    const stamps = d.turnLimits?.flatMap(({ label, stamp }) => stamp ? [{ label, stamp }] : [])
+    return stamps?.length ? [[id, stamps]] : []
+  }),
+)
 export const lockdowns: Record<string, Definition['lockdown']> = Object.fromEntries(
   Object.entries(registry).flatMap(([id, d]) => d.lockdown ? [[id, d.lockdown]] : []),
 )

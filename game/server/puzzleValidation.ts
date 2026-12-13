@@ -1,9 +1,10 @@
 import { cards, type Card } from '../catalog.ts'
-import { supported } from '../registry.ts'
+import { supported, turnStamps } from '../registry.ts'
 import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
-import { currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle, type PuzzleSelection } from '../puzzles/types.ts'
+import { actionHistory, turnHistory } from '../puzzles/turnHistory.ts'
+import { openingSerial, currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle, type PuzzleSelection } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
-import { stops } from '../engine/timing.ts'
+import { parseStop, stops } from '../engine/timing.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { intelSelection, markedServers } from '../puzzles/intel.ts'
 import { accepts, hostRule } from '../puzzles/hosting.ts'
@@ -61,11 +62,29 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     require((!side || side === c.side) && (!types || types.includes(c.type)), field + ' card ' + id)
     return c
   }
+  function marks(slot: Record<string, unknown>, id: string, field: string) {
+    if (slot.marks === undefined) return
+    const keys = (turnStamps[id] ?? []).map(({ stamp }) => stamp)
+    const stamps = object(slot.marks, field + '.marks', keys.join(' '))
+    for (const [key, serial] of Object.entries(stamps))
+      require(keys.includes(key) && serial === openingSerial(p as Puzzle), field + ' ability stamp')
+  }
+  function marked(s: unknown, field: string, side: Side, type: string) {
+    if (typeof s === 'string') return card(s, field, side, [type])
+    const slot = object(s, field, 'id marks')
+    marks(slot, card(slot.id, field, side, [type]).id, field)
+  }
   function placed(s: unknown, field: string, depth: number, rule?: ReturnType<typeof hostRule>): Card {
     if (typeof s === 'string') return card(s, field)
-    const slot = object(s, field, 'id counters rezzed hosted faceup')
+    const slot = object(s, field, 'id counters rezzed hosted faceup installed marks')
     const c = card(slot.id, field)
     const installed = !rule || rule.installed
+    if (slot.installed !== undefined)
+      require(installed && slot.installed === openingSerial(p as Puzzle), field + ' install stamp')
+    if (slot.marks !== undefined) {
+      require(installed, field + ' ability stamp')
+      marks(slot, c.id, field)
+    }
     if (slot.rezzed !== undefined)
       require(installed && c.side === 'corp' && c.type !== 'agenda' && typeof slot.rezzed === 'boolean', field + ' rez state')
     if (slot.faceup !== undefined)
@@ -94,7 +113,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side active difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen decisions alternatives solutionVersion')
+  const p = object(value, 'puzzle', 'id title side active timing difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen decisions alternatives solutionVersion')
   require(p.solutionVersion === undefined || integer(p.solutionVersion, 2, currentSolutionVersion), 'solution version')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
@@ -106,6 +125,18 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
   require(integer(p.clicks, 0, 12), 'clicks')
   require(p.turns === undefined || integer(p.turns, 1, 5), 'turn limit')
   card(p.art, 'art')
+  if (p.timing !== undefined) {
+    const timing = object(p.timing, 'timing', 'corp runner')
+    for (const side of ['corp', 'runner'] as const) {
+      if (timing[side] === undefined) continue
+      const settings = object(timing[side], 'timing.' + side, 'manualWindows stops')
+      require(settings.manualWindows === undefined || typeof settings.manualWindows === 'boolean', 'manual windows')
+      if (settings.stops === undefined) continue
+      require(isRecord(settings.stops), 'timing settings')
+      for (const [name, mode] of Object.entries(settings.stops))
+        require(typeof mode === 'string' && parseStop('stop/' + name + '/' + mode, side), 'timing setting')
+    }
+  }
   // Keep the editor's two slots stable, including a lone hint in slot two.
   // Official entries still need both hints and an explanation.
   const optionalNotes = mode !== 'catalog'
@@ -291,13 +322,13 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
 
   for (const side of ['corp', 'runner'] as const) {
     const seat = object(p[side], side, 'identity credits tags hand deck discard scored')
-    card(seat.identity, side, side, ['identity'])
+    marked(seat.identity, side, side, 'identity')
     require(integer(seat.credits, 0, 999), side + ' credits')
     if (seat.tags !== undefined) require(side === 'runner' && integer(seat.tags), 'tags')
     for (const field of ['hand', 'deck', 'discard']) {
       for (const id of items(seat[field], field)) require(card(id, field, side).type !== 'identity', field + ' card')
     }
-    for (const id of items(seat.scored, 'scored')) card(id, 'scored', 'corp', ['agenda'])
+    for (const id of items(seat.scored, 'scored')) marked(id, 'scored', 'corp', 'agenda')
   }
   slots(p.rig, 'rig', 'runner', rigTypes)
   for (const v of items(p.servers, 'servers', 0, puzzleServerLimit)) {
@@ -309,8 +340,14 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     require(root.filter(c => c.type !== 'upgrade').length <= 1, s.id + ' contents')
   }
   if (p.flags !== undefined) {
-    const flags = object(p.flags, 'flags', 'lastSteal mark:hq mark:rd mark:archives')
-    for (const [key, n] of Object.entries(flags)) require(integer(n), 'flag ' + key)
+    // A remote may have disappeared after a run. Keep its history.
+    require(isRecord(p.flags), 'flags')
+    const servers = new Set(Object.keys(p.flags).map(k => k.split(':')[1]).filter(serverId))
+    const { current, previous } = turnHistory([...servers])
+    const counts = [...actionHistory, ...current, ...previous].map(f => f.key)
+    const flags = object(p.flags, 'flags', 'acted actions distinct mark:hq mark:rd mark:archives ' + counts.join(' '))
+    for (const [key, n] of Object.entries(flags))
+      require(integer(n, 0, key === 'actions' ? 99 * (actionHistory.length + 1) : 99), 'flag ' + key)
   }
   for (const [i, entry] of items(p.intel, 'intel', 0, 24).entries()) {
     const field = 'intel[' + i + ']'

@@ -1,5 +1,5 @@
 import { stableJSON } from '../stableJSON.ts'
-import { authorLines, momentKey, type AuthorResult, type AuthorState, type OpponentStep } from './author.ts'
+import { actionRepliesOnly, authorLines, momentKey, type AuthorResult, type AuthorState, type OpponentStep } from './author.ts'
 import type { PublishedPuzzle, PuzzleCondition, PuzzleDecision, PuzzleLine, PuzzleMove, PuzzleReply } from './types.ts'
 
 // "after" uses the recorder's solver cursor. Multiple opponent offers
@@ -89,7 +89,7 @@ export function branchBefore(p: PublishedPuzzle, index: number, step?: TimelineS
   const from = lines[index]
   const moves = from.moves.slice(0, step ? step.after - Number(step.kind === 'solver') : 0)
   const count = step?.repliesBefore ?? 0
-  if (lines.some(l => l.replies?.length) || lines.length > 1 && !p.decisions) {
+  if (actionRepliesOnly(p)) {
     lines.push({ moves, replies: (from.replies ?? []).slice(0, count),
       ...(count && from.preferWhen && { preferWhen: from.preferWhen }) })
   } else {

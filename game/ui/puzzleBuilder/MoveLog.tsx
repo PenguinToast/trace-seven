@@ -1,10 +1,11 @@
 import { puzzleTurnMessage } from '../../puzzles/messages.ts'
+import { actionRepliesOnly } from '../../puzzles/author.ts'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { moveMessage } from '../../engine/playbackMove.ts'
 import { rival } from '../../protocol.ts'
 import { alignTimeline, timeline, type TimelineStep } from '../../puzzles/timeline.ts'
-import type { PublishedPuzzle } from '../../puzzles/types.ts'
+import { idOf, type PublishedPuzzle } from '../../puzzles/types.ts'
 import { stableJSON } from '../../stableJSON.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { useCardArt } from '../cards/artwork.ts'
@@ -78,10 +79,10 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
   const step = active[pos]
   const state = step?.state
   const condition = test(step)
-  const card = cards[state?.card ?? draft[who(step)].identity]
+  const card = cards[state?.card ?? idOf(draft[who(step)].identity)]
   const invalid = (s: TimelineStep, n: number) => s.kind === 'solver' && s.after > (reviews[n]?.validCount ?? 0)
   const blocked = step?.kind === 'solver' && step.after - 1 > (reviews[index]?.validCount ?? 0)
-  const legacy = !!lines[index].replies?.length || multi && !draft.decisions
+  const legacy = actionRepliesOnly(draft)
   const canFork = lines.length < 8 && (!legacy || step?.kind === 'opponent' && !!step.legacy)
 
   useLayoutEffect(() => {
