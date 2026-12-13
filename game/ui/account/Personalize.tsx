@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { banners, illustrations, isIllustration, isLocationMat, locationThumb, playmats, portraitCards,
+import { banners, illustrations, isIllustration, isLocationMat, isRunnerPortrait, locationThumb, playmats, portraitCards, runnerPortraits,
   type Appearance, type LocationMat, type Playmat, type ProfileArt } from '../../appearance.ts'
 import { cards } from '../../catalog.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
@@ -28,6 +28,7 @@ export function playmatStyle(name: Playmat, thumb = false): CSSProperties {
 }
 
 function Portrait({ name }: { name: string }) {
+  if (isRunnerPortrait(name)) return <img loading="lazy" src={mediaUrl(runnerPortraits[name])} alt="" />
   if (isIllustration(name)) {
     const [url, position] = illustrations[name]
     return <img loading="lazy" src={mediaUrl(url)} style={{ objectPosition: position }} alt="" />
@@ -50,25 +51,29 @@ export function ProfileBanner({ name, art, status, tools, children }: {
   </header>
 }
 
-const portraitGroup = (name: string) => isIllustration(name) ? 'Illustrations' : cards[name]?.side === 'runner' ? 'Runner' : 'Corp'
+const portraitGroups = { art: 'Illustrations', runner: 'Runner cards', corp: 'Corp cards' }
+
+function usePortraitLabel() {
+  const { t, card } = useLanguage()
+  return (name: string) => isRunnerPortrait(name) ? name : isIllustration(name) ? t(name)
+    : identityName(card(cards[name]).title, cards[name].title)
+}
 
 function PortraitPicker({ current, select }: { current: string; select: (name: string) => void }) {
-  const { t, card } = useLanguage()
-  const [group, setGroup] = useState<string>(() => portraitGroup(current))
-  const options = group === 'Illustrations' ? Object.keys(illustrations) :
-    portraitCards.filter(c => c.side === group.toLowerCase()).map(c => c.id)
-  const label = (n: string) => isIllustration(n) ? t(n) : identityName(card(cards[n]).title)
+  const { t } = useLanguage()
+  const label = usePortraitLabel()
+  const [group, setGroup] = useState<keyof typeof portraitGroups>(() => cards[current]?.side ?? 'art')
+  const options = group === 'art' ? [...Object.keys(runnerPortraits), ...Object.keys(illustrations)] :
+    portraitCards.filter(c => c.side === group).map(c => c.id)
   return <section className="pcArtGroup">
-    <h3>{t('Portrait')} <span>· {label(current)}</span></h3>
     <div className="pcArtChoices" role="group" aria-label={t('Portrait')}>
-      {['Illustrations', 'Runner', 'Corp'].map(value => <button key={value}
-        aria-pressed={group === value} onClick={() => setGroup(value)}>{t(value)}</button>)}
+      {(['art','runner','corp'] as const).map(value => <button key={value}
+        aria-pressed={group === value} onClick={() => setGroup(value)}>{t(portraitGroups[value])}</button>)}
     </div>
-    <div className="pcPortraits" data-portraits={group} role="group" aria-label={t(group)}>
-      {options.map(n => <button key={n} className="pcPortrait" aria-label={label(n)} title={label(n)}
-        aria-pressed={n === current} onClick={() => select(n)}>
-        <Portrait name={n} />
-        {n === current && <Glyph name="check" />}
+    <div className="pcPortraits" role="group" aria-label={t(portraitGroups[group])}>
+      {options.map(n => <button key={n} aria-pressed={n === current} onClick={() => select(n)}>
+        <span className="pcPortrait"><Portrait name={n} />{n === current && <Glyph name="check" />}</span>
+        <span translate={isRunnerPortrait(n) ? 'no' : undefined}>{label(n)}</span>
       </button>)}
     </div>
   </section>
@@ -151,7 +156,8 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
 
 export function Personalize({ name, profile, close }: { name: string; profile: PlayerProfile; close: () => void }) {
   const { t } = useLanguage()
-  const [tab, setTab] = useState('Profile')
+  const portraitLabel = usePortraitLabel()
+  const [tab, setTab] = useState<keyof Appearance>('portrait')
   const [side, setSide] = useState<Side>('runner')
   // Only write edited fields. Other settings can change in another tab while this editor is open.
   const [edits, set] = useState<Partial<Appearance>>({})
@@ -159,40 +165,46 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
   const saved = { ...profile.art, cardBack: profile.cardBack, playmat: profile.playmat }
   const design = { ...saved, ...edits }
   const changed = (Object.keys(edits) as (keyof Appearance)[]).some(k => design[k] !== saved[k])
+  const options = [
+    ['portrait', t('Portrait'), portraitLabel(design.portrait), <span className="pcPortrait"><Portrait name={design.portrait} /></span>],
+    ['banner', t('Banner'), t(design.banner), <span className="pcMatThumb" style={playmatStyle(design.banner, true)} />],
+    ['cardBack', t('Card back'), t(design.cardBack), <Sleeve side={side} back={design.cardBack} />],
+    ['playmat', t('Playmat'), t(design.playmat), <span className="pcMatThumb" style={playmatStyle(design.playmat, true)} />],
+  ] as const
   return <section className="pcArtEditor" aria-label={t('Personalize')}>
-    <header className="pcToolbar">
-      <ChoiceGroup className="pcModes" value={tab} role="group" aria-label={t('Personalize')}>
-        {['Profile', 'Table'].map(x => <button key={x} aria-pressed={x === tab} onClick={() => setTab(x)}>
-          <Glyph name={x === 'Profile' ? 'account' : 'deck'} />{t(x)}</button>)}
-      </ChoiceGroup>
-      <div className="pcArtButtons">
-        <button className="bare" onClick={close} aria-label={t('Cancel')} title={t('Cancel')}>
-          <Glyph name="close" /><span>{t('Cancel')}</span>
-        </button>
-        <button className="primary" disabled={!changed} onClick={() => { profile.setAppearance(edits); close() }}>{t('Save')}</button>
-      </div>
-    </header>
-    {tab === 'Profile' ? <div key={tab} className="pcProfileLayout">
+    <ChoiceGroup className="pcToolbar" value={tab} role="group" aria-label={t('Personalize')}>
+      {options.map(([key, label, value, thumb]) =>
+        <button key={key} aria-pressed={key === tab} aria-label={label} aria-describedby={'pc-' + key}
+          onClick={() => setTab(key)}>
+          {thumb}
+          <span>{label}<span id={'pc-' + key} className="pcEquipped">{value}</span></span>
+        </button>)}
+    </ChoiceGroup>
+    {tab === 'portrait' || tab === 'banner' ? <div className="pcProfileLayout">
       <div className="pcProfilePreview">
         <ProfileBanner name={name} art={design} />
         <p><Glyph name="watch" /> {t('Anyone who can open your profile sees this artwork.')}</p>
       </div>
-      <div className="pcGalleries">
-        <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
-        <section className="pcArtGroup"><h3>{t('Banner')} <span>· {t(design.banner)}</span></h3>
-          <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />
-        </section>
+      <div className="pcGalleries" key={tab}>
+        {tab === 'portrait'
+          ? <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
+          : <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />}
       </div>
-    </div> : <div key={tab} className="pcTableLayout">
+    </div> : <div className="pcTableLayout">
       <TablePreview side={side} pick={setSide} design={design} />
-      <div className="pcGalleries">
-        <div className="pcArtGroup"><h3>{t('Card back')} <span>· {t(design.cardBack)}</span></h3>
-          <BackGallery current={design.cardBack} status="" side={side} select={cardBack => patch({ cardBack })} />
-        </div>
-        <section className="pcArtGroup"><h3>{t('Playmat')} <span>· {t(design.playmat)}</span></h3>
-          <PlaymatGallery current={design.playmat} select={playmat => patch({ playmat })} />
+      <div className="pcGalleries" key={tab}>
+        <section className="pcArtGroup">
+          {tab === 'cardBack'
+            ? <BackGallery current={design.cardBack} status="" side={side} select={cardBack => patch({ cardBack })} />
+            : <PlaymatGallery current={design.playmat} select={playmat => patch({ playmat })} />}
         </section>
       </div>
     </div>}
+    <div className="pcArtButtons">
+      <button className="bare" onClick={close} aria-label={t('Cancel')} title={t('Cancel')}>
+        <Glyph name="close" /><span>{t('Cancel')}</span>
+      </button>
+      <button className="primary" disabled={!changed} onClick={() => { profile.setAppearance(edits); close() }}>{t('Save')}</button>
+    </div>
   </section>
 }

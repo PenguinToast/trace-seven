@@ -31,6 +31,11 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Runner portraits and personalization · December 13, 2026
+
+- The [artwork walkthrough](tests/audit/playerArt.mjs) and additional portrait checks passed across all 68 emulated Chromium and WebKit configurations. Checked all six new portraits, original artwork and identity cards, all four selectors, both table previews, zoom, rotation, cancel, save and reload. Opened a public profile and revoked access. Checked that only guests have the two artwork pickers in Settings and started a guest match.
+- Checked the editor in all 12 translations with 24-character names on both engines at 320×568, 375×667 and 568×320. No physical devices were tested. Two Chromium Duo runs and three translated landscape runs passed on retry after timeouts. WebKit at 375×667 passed after the test database ran out of connections on the first attempt.
+
 ## Turn history and payment timing · December 13, 2026
 
 The following checks passed on all 68 emulated layouts above, including both browsers at every iPhone Duo size and the short landscape phones.

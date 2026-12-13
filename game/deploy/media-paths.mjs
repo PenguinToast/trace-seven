@@ -1,4 +1,4 @@
-import { sleeveArt, locationMats, locationThumb } from '../appearance.ts'
+import { sleeveArt, locationMats, locationThumb, runnerPortraits } from '../appearance.ts'
 import { styleArtPaths } from '../cardStyles.ts'
 import translatedArt from '../data/translatedArt.json' with { type: 'json' }
 import { cards } from '../catalog.ts'
@@ -18,6 +18,7 @@ export function mediaPaths() {
     '/barlowcondensed-BarlowCondensed-SemiBold.ttf', '/barlowcondensed-BarlowCondensed-BoldItalic.ttf',
     '/barlow-OFL.txt', '/barlowcondensed-OFL.txt',
     ...Object.values(sleeveArt),
+    ...Object.values(runnerPortraits),
     ...Object.values(locationMats),
     ...Object.keys(locationMats).map(locationThumb),
     ...scenePaths(),

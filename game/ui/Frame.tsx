@@ -204,7 +204,7 @@ export function Frame({
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal}
               firstTip={popup === 'tips' ? guideTip : undefined} />
           ) : (
-            <Settings animation={conn.animation} audio={audio} backs={backs} profile={profile}
+            <Settings animation={conn.animation} audio={audio} guestBacks={conn.user ? undefined : backs} profile={profile}
               report={<ReportButton open={() => open('report')} />} />
           )}
         </Modal>

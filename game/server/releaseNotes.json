@@ -789,5 +789,22 @@
       "When building a puzzle, choose when each side pauses and record which credit sources the opponent uses.",
       "In matches and puzzles, set Timing → Choose credit sources to Always to review every payment you can make more than one way."
     ]
+  },
+  {
+    "id": "profile-card-backs",
+    "supersedes": "illustrated-card-backs",
+    "title": "Illustrated card backs",
+    "changes": [
+      "Try four redesigned card backs in My profile → Personalize → Card back."
+    ]
+  },
+  {
+    "id": "runner-portraits-and-playmats",
+    "supersedes": "netrunner-playmats",
+    "title": "Runner portraits and playmats",
+    "changes": [
+      "In My profile → Personalize, try six new illustrated Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.",
+      "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings."
+    ]
   }
 ]
