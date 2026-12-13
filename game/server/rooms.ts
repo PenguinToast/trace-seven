@@ -1,10 +1,11 @@
+import type { Client } from 'pg'
 import { msg } from '../engine/messages.ts'
 import { decks, fixedList, formats, validate } from '../catalog.ts'
-import { rival, roomTitleLimit, tableName, type ChatEvent } from '../protocol.ts'
+import { rival, roomTitleLimit, roomVisitInterval, tableName, type ChatEvent } from '../protocol.ts'
 import type { Side } from '../types.ts'
 import type { Limits } from './limits.ts'
 import type { MatchStore } from './matchStore.ts'
-import { id, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
+import { id, roomActivityMinute, seat, seatOwners, type Match, type Room, type Seat } from './model.ts'
 import { appendChat } from './chat.ts'
 import { check, cleanDeck, plain, selectCardBack, selectSide, type Fields } from './validation.ts'
 
@@ -36,6 +37,7 @@ export async function openRoom(store: MatchStore, quota: Limits, player: Seat, p
   if (!title) host.namesTable = true
   const room: Room = {
     id: id(),
+    lastActiveAt: Date.now(),
     seats: { [side]: host },
     title: title || tableName(player.name),
     format: p.format,
@@ -110,14 +112,42 @@ async function setReady(store: MatchStore, quota: Limits, room: Room, side: Side
 export type RoomUpdates = {
   rooms?: boolean; roomChat?: string[]; spectatorRoom?: string
   roomEvent?: ChatEvent; seatedOwner?: string
+  expiredRooms?: string[]
 }
 
-type RoomChange = 'join' | 'leave' | 'deck' | 'ready' | 'switch' | 'roomChat'
+// Use the same row lock as join, ready and rematch. Leave busy rooms for
+// the next sweep and bound the list of closed invitations in each NOTIFY.
+export async function sweepWaitingRooms(db: Client, now = Date.now()) {
+  const { rows } = await db.query<{ id: string }>(`
+    WITH due AS (
+      SELECT id, coalesce(data::json->>'lastActiveAt', data::json->>'graceStartedAt') IS NULL AS undated
+      FROM rooms WHERE data::json->>'match' IS NULL
+        AND coalesce(data::json->>'lastActiveAt', data::json->>'graceStartedAt', '0')::bigint <= $1
+      LIMIT 32 FOR UPDATE SKIP LOCKED
+    ), grace AS (
+      UPDATE rooms SET data = (data::jsonb || jsonb_build_object('graceStartedAt', $2::bigint))::text
+      FROM due WHERE rooms.id = due.id AND due.undated
+    )
+    DELETE FROM rooms USING due WHERE rooms.id = due.id AND NOT due.undated RETURNING rooms.id`,
+    [now - 24 * 60 * 60_000, now])
+  return rows.map(r => r.id)
+}
+
+type RoomChange = 'join' | 'leave' | 'deck' | 'ready' | 'switch' | 'roomChat' | 'roomActive'
+
+function markActive(room: Room) {
+  delete room.graceStartedAt
+  room.lastActiveAt = Date.now()
+}
 
 export async function postRoomChat(store: MatchStore, room: Room, player: Seat, side: Side | undefined, text: unknown) {
   const value = appendChat(room, player, side, text)
+  const previous = roomActivityMinute(room)
+  if (side) markActive(room)
   await store.saveRoom(room)
-  return { rooms: true, roomChat: seatOwners([room]), spectatorRoom: room.spectators ? room.id : undefined, value }
+  // Only refresh the whole directory when its displayed minute changes.
+  const roomChat = previous === roomActivityMinute(room) ? seatOwners([room]) : undefined
+  return { rooms: true, roomChat, spectatorRoom: room.spectators ? room.id : undefined, value }
 }
 
 export async function changeRoom(
@@ -139,6 +169,10 @@ export async function changeRoom(
     check(side)
     const us = room.seats[side]!
     switch (op) {
+      case 'roomActive':
+        // Coalesce visits from multiple tabs and recent seat actions.
+        if (Date.now() - (room.lastActiveAt ?? 0) < roomVisitInterval / 2) return {}
+        break
       case 'roomChat': {
         const { chatId } = room
         check(chatId && chatId === p.chatId, 'The seats changed. Check who joined before sending.')
@@ -171,8 +205,13 @@ export async function changeRoom(
     }
   }
   const occupied = Object.keys(room.seats).length > 0
-  if (occupied) await store.saveRoom(room)
-  else await store.deleteRoom(room.id)
+  if (occupied) {
+    if (room.match) {
+      delete room.lastActiveAt
+      delete room.graceStartedAt
+    } else markActive(room)
+    await store.saveRoom(room)
+  } else await store.deleteRoom(room.id)
   const refreshViewers = room.spectators && (match || op === 'leave' || op === 'switch' || op === 'join')
   return { rooms: true, match, value: room.id, roomEvent, spectatorRoom: refreshViewers ? room.id : undefined,
     seatedOwner: op === 'join' ? player.owner : undefined }
@@ -189,6 +228,7 @@ export async function voteRematch(store: MatchStore, quota: Limits, m: Match) {
     delete m.publicFullInfo
     await quota.table([m.seats.corp.owner, m.seats.runner.owner])
     delete room.match
+    markActive(room)
     if (!room.private) room.spectators = true
     delete room.messages
     room.chatId = id()

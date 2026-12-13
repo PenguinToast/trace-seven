@@ -92,9 +92,9 @@ export async function clusterEvents(game: pg.Client, onChange: (change: Change) 
     },
     // Call inside the command transaction. PostgreSQL delivers this only
     // after commit, even if the originating pod dies before sending a reply.
-    changed(db: pg.Client, { match, rooms, reopened, privateTo, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner }:
+    changed(db: pg.Client, { match, rooms, reopened, privateTo, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner, expiredRooms }:
       RoomUpdates & Pick<Change, 'reopened' | 'privateTo' | 'lobbyChat'> & { match?: Match }) {
-      return notify(db, { privateTo, reopened, rooms, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner,
+      return notify(db, { privateTo, reopened, rooms, lobbyChat, roomChat, spectatorRoom, roomEvent, seatedOwner, expiredRooms,
         starting: rooms && !match?.winner ? match?.room : undefined,
         match: match?.id, seats: privateTo ? [privateTo] : match && [match.seats.corp.owner, match.seats.runner.owner] })
     },

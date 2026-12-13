@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import pg from 'pg'
+import { matchStore } from '../../server/matchStore.ts'
+import { sweepWaitingRooms } from '../../server/rooms.ts'
+import { accountNodes } from './publicServer.ts'
+import { localServer, nextPush, session, testDB } from './testServer.ts'
+
+const day = 24 * 60 * 60_000
+const setup = { format: 'starter', side: 'corp', private: false }
+
+test('only seated visits and actions renew a waiting room, including after a legacy grace period begins', async t => {
+  const { peer, db } = await localServer(t)
+  const [host, viewer] = [await peer('host'), await peer('viewer')]
+  const store = matchStore(db)
+  const room = await host.send('room', setup)
+  const get = () => store.get('rooms', room)
+  const old = await get()
+  assert.ok(old.lastActiveAt)
+  delete old.lastActiveAt
+  await store.saveRoom(old)
+  const start = Date.now() - day
+  assert.deepEqual(await sweepWaitingRooms(db, start), [])
+  assert.equal((await get()).graceStartedAt, start)
+  assert.deepEqual(await sweepWaitingRooms(db, start + day - 1), [])
+  assert.equal((await viewer.send('inspect', { room })).lastActiveAt, undefined)
+  await viewer.send('followSpectators', { room, watch: true })
+  await viewer.send('spectatorChat', { room, text: 'Anyone here?' })
+  await assert.rejects(viewer.send('roomActive', { room }))
+  assert.equal((await get()).lastActiveAt, undefined)
+  await host.send('roomActive', { room, lastActiveAt: start + 2 * day })
+  const active = await get()
+  assert.equal(active.graceStartedAt, undefined)
+  assert.ok(active.lastActiveAt && active.lastActiveAt <= Date.now())
+  await host.send('roomActive', { room }, 'repeat-visit')
+  assert.equal((await db.query("SELECT 1 FROM receipts WHERE id='repeat-visit'")).rowCount, 0)
+  assert.deepEqual(await sweepWaitingRooms(db, start + day), [])
+  await store.saveRoom({ ...active, lastActiveAt: start })
+  await host.send('roomChat', { room, chatId: active.chatId, text: 'Yes' })
+  const renewed = (await get()).lastActiveAt!
+  assert.ok(renewed > start)
+  assert.deepEqual(await sweepWaitingRooms(db, renewed + day - 1), [])
+  assert.deepEqual(await sweepWaitingRooms(db, renewed + day), [room])
+  await assert.rejects(host.send('roomActive', { room }), /unavailable/)
+})
+
+test('cleanup skips a busy room, preserves the deal and gives an accepted rematch its own lifetime', async t => {
+  const database = await testDB(t)
+  const { peer, db } = await localServer(t, {}, database)
+  const [a, b] = [await peer('a'), await peer('b')]
+  const room = await a.send('room', setup)
+  const store = matchStore(db)
+  await b.send('join', { room, side: 'runner' })
+  const ready = { room, ready: true, spectators: true }
+  await a.send('ready', ready)
+  await store.saveRoom({ ...await store.get('rooms', room), lastActiveAt: Date.now() - day })
+  const other = new pg.Client({ connectionString: database.url })
+  await other.connect()
+  try {
+    await store.write(async () => {
+      await store.get('rooms', room)
+      assert.deepEqual(await sweepWaitingRooms(other), [])
+    })
+  } finally {
+    await other.end()
+  }
+  await b.send('ready', ready)
+  const { match, lastActiveAt } = await a.send('inspect', { room })
+  assert.equal(lastActiveAt, undefined)
+  assert.deepEqual(await sweepWaitingRooms(db, Date.now() + day), [])
+  const { move, watch, stamp } = session(match)
+  await move(a, 'concede')
+  assert.deepEqual(await sweepWaitingRooms(db, Date.now() + day), [])
+  for (const p of [a, b]) await p.send('rematch', stamp(await watch(p)))
+  assert.deepEqual(await sweepWaitingRooms(db), [])
+  assert.deepEqual(await sweepWaitingRooms(db, Date.now() + day), [room])
+  assert.ok((await watch(a)).brief.winner)
+})
+
+test('expiry refreshes the directory and closes invite previews and spectator chat on another replica', { timeout: 30_000 }, async t => {
+  const { left, right, db } = await accountNodes(t)
+  const [host, viewer] = [await right.peer('host'), await right.peer('viewer')]
+  const room: string = await host.send('room', { ...setup, private: true, spectators: true, publicSpectators: true })
+  await viewer.send('inspect', { room, watch: true })
+  const alias: string = viewer.lobby().rooms[0].id
+  await viewer.send('followSpectators', { room: alias, watch: true })
+  const removed = nextPush(host.ws, e => e.rooms?.length === 0 ? true : undefined)
+  const preview = nextPush(viewer.ws, e => e.roomPreview?.id === room && !e.roomPreview.value ? true : undefined)
+  const closed = nextPush(viewer.ws, e => e.spectatorRoom?.id === alias && e.spectatorRoom.closed ? true : undefined)
+  const store = matchStore(db)
+  const legacy = await store.get('rooms', room)
+  delete legacy.lastActiveAt
+  await store.saveRoom(legacy)
+  await sweepWaitingRooms(db, Date.now() - day)
+  await left.restart()
+  await Promise.all([removed, preview, closed])
+  await assert.rejects(viewer.send('join', { room, side: 'runner' }), /unavailable/)
+})

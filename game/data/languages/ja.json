@@ -11235,5 +11235,8 @@
   "In My profile → Personalize, try six new illustrated Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.": "「自分のプロフィール → カスタマイズ」で、6人のランナーを描いた新しいアイコンや、ニューアンヘレス、ハインライン、ムンバッド、ステーション・ワンのプレイマットを選べます。",
   "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings.": "ログイン中は「カスタマイズ」に「アイコン」「バナー」と並んで「カード裏面」「プレイマット」が表示されます。ゲストは引き続き「設定」で変更できます。",
   "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy.": "パズルエディターで、ゲームから除外されたカードを追加し、どの能力を使ったかをカード1枚ごとに記録できます。",
-  "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open.": "アップデート後に対戦やパズルを再開すると、次のアクションから新しいタイミングのルールが適用されます。すでに表示されている選択肢は、そのまま選べます。"
+  "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open.": "アップデート後に対戦やパズルを再開すると、次のアクションから新しいタイミングのルールが適用されます。すでに表示されている選択肢は、そのまま選べます。",
+  "Multiplayer room activity": "マルチプレイのルームの利用状況",
+  "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "マルチプレイのロビーで、待機ルームの最近の利用状況を確認できます。空席があり、対戦相手がオンラインのルームが先に表示されます。",
+  "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "マルチプレイの待機ルームは、席に着いたプレイヤー全員が24時間利用しないと閉じます。席に着いていれば、ルームを画面に表示しておくだけでも利用中とみなされます。"
 }

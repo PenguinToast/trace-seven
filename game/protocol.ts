@@ -95,6 +95,7 @@ export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
   return seat.name === 'Guest' ? 'Guest' : 'Guest · ' + seat.name
 }
 export const roomTitleLimit = 64
+export const roomVisitInterval = 5 * 60_000
 export const tableName = (name: string) => name + '’s table'
 export type RoomInfo = {
   /** A private directory entry has an opaque ID that cannot be used as an invitation. */
@@ -102,6 +103,8 @@ export type RoomInfo = {
   title: string
   private: boolean
   status?: 'open' | 'preparing' | 'playing'
+  /** Last seated activity in a waiting room, to the minute. Older rooms may be undated. */
+  lastActiveAt?: number
   /** Both seats share starting card counts at the deal. */
   openDecklists?: boolean
   /** Listing policy, independent of whether this address can be used to watch. */

@@ -132,7 +132,8 @@ test('invite-only seats can publish a redacted board by consent, renew it and re
     viewing: 'off', fullInfo: false, publicFullInfo: false, allowSpectatorChat: false,
   }
   const listed = { ...entry, viewing: 'public', spectators: true, publicSpectators: true, allowSpectatorChat: true, fullInfo: true }
-  assert.deepEqual(viewer.lobby().rooms, [{ ...listed, status: 'open', identities: { corp: identities.corp } }])
+  const opened = await corp.send('inspect', { room })
+  assert.deepEqual(viewer.lobby().rooms, [{ ...listed, lastActiveAt: opened.lastActiveAt, status: 'open', identities: { corp: identities.corp } }])
   await assert.rejects(viewer.send('join', { room: entry.id, side: 'runner' }))
   assert.equal((await runner.send('inspect', { room })).publicSpectators, true)
   await runner.send('join', { room, side: 'runner' })
@@ -177,7 +178,9 @@ test('invite-only seats can publish a redacted board by consent, renew it and re
   }
   await rematch(match)
   await assert.rejects(corp.send('ready', request), /public spectators/)
-  assert.deepEqual(viewer.lobby().rooms, [{ ...listed, status: 'preparing', fullInfo: false }])
+  const renewed = await corp.send('inspect', { room })
+  assert.ok(renewed.lastActiveAt >= opened.lastActiveAt)
+  assert.deepEqual(viewer.lobby().rooms, [{ ...listed, lastActiveAt: renewed.lastActiveAt, status: 'preparing', fullInfo: false }])
   const next = await ready(corp, runner, room, { ...policy, fullInfo: false })
   assert.equal((await session(next).watch(runner)).fullKey, undefined)
   await viewer.send('spectate', { match: next })

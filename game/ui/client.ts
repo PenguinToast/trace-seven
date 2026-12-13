@@ -120,7 +120,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
             job.reject(Error('Reconnect to refresh the dashboard.'))
             continue
           }
-          if (job.op !== 'inspect' && job.op !== 'spectate' && job.op !== 'adminSpectate' && job.op !== 'unfollow') continue
+          if (job.op !== 'roomActive' && job.op !== 'inspect' && job.op !== 'spectate' && job.op !== 'adminSpectate' && job.op !== 'unfollow') continue
           pending.delete(id)
           job.resolve(undefined)
         }

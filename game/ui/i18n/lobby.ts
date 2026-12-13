@@ -1,6 +1,30 @@
 import { messages } from './messages.ts'
 
 export const lobby = messages({
+  '{count} online': [
+    '{count} en línia', '{count} online', '{count} en línea', '{count} en ligne', '{count} online',
+    '{count}人がオンライン', '{count}명 접속 중', '{count} online', '{count} online', '{count} в сети',
+    '{count} 人在线', '{count} 人在線',
+  ],
+  'Active {time}': [
+    'Activa {time}', '{time} aktiv', 'Activa {time}', 'Active {time}', 'Attiva {time}',
+    '最終アクティブ {time}', '마지막 활동 {time}', 'Aktywny {time}', 'Ativa {time}', 'Активна {time}',
+    '最近活跃 · {time}', '最近活躍 · {time}',
+  ],
+  'Waiting rooms close after 24 hours of inactivity. A seated player viewing the room keeps it open.': [
+    'Les sales d’espera es tanquen després de 24 hores d’inactivitat. N’hi ha prou que un jugador amb lloc a la sala la tingui en pantalla perquè continuï oberta.',
+    'Warteräume schließen nach 24 Stunden ohne Aktivität. Solange jemand mit einem Platz im Raum ihn auf dem Bildschirm hat, bleibt er offen.',
+    'Las salas de espera se cierran tras 24 horas de inactividad. Basta con que un jugador con plaza en la sala la tenga en pantalla para mantenerla abierta.',
+    'Les salles d’attente ferment après 24 heures d’inactivité. La salle reste ouverte tant qu’un joueur qui y a pris place la garde à l’écran.',
+    'Le sale d’attesa si chiudono dopo 24 ore di inattività. La sala resta aperta finché un giocatore che ha preso posto la tiene sullo schermo.',
+    '待機中のルームは24時間利用がないと閉じます。着席したプレイヤーがルームを画面に表示している間は閉じません。',
+    '대기실은 24시간 동안 활동이 없으면 닫힙니다. 자리에 앉은 플레이어가 대기실을 화면에 띄워 두면 닫히지 않습니다.',
+    'Pokoje oczekujące na grę zamykają się po 24 godzinach bezczynności. Pokój pozostaje otwarty, dopóki gracz, który zajął w nim miejsce, ma go na ekranie.',
+    'As salas de espera fecham após 24 horas de inatividade. A sala fica aberta enquanto um jogador que ocupa uma vaga a mantém na tela.',
+    'Комнаты ожидания закрываются через 24 часа бездействия. Пока у игрока, занявшего место, комната открыта на экране, она не закроется.',
+    '等候室连续 24 小时无人活动就会关闭。只要有已入座的玩家将等候室显示在屏幕上，等候室就会保持开放。',
+    '等候室連續 24 小時無人活動就會關閉。只要有已入座的玩家將等候室顯示在螢幕上，等候室就會保持開放。',
+  ],
   Decklists: ['Llistes de cartes','Decklisten','Listas de cartas','Listes de cartes','Liste dei mazzi','デッキリスト','덱 목록','Listy kart','Listas de cartas','Списки карт','牌表','牌表'],
   'Open decklists': ['Llistes obertes','Offene Decklisten','Listas abiertas','Listes ouvertes','Liste aperte','デッキリスト公開','덱 목록 공개','Jawne listy kart','Listas abertas','Открытые списки карт','公开牌表','公開牌表'],
   'Closed decklists': ['Llistes ocultes','Verdeckte Decklisten','Listas ocultas','Listes cachées','Liste nascoste','デッキリスト非公開','덱 목록 비공개','Tajne listy kart','Listas ocultas','Скрытые списки карт','隐藏牌表','隱藏牌表'],

@@ -27,6 +27,7 @@ const paths = {
   deck: 'M3 7l9-5 9 5-9 5-9-5zm0 5 9 5 9-5M3 17l9 5 9-5',
   lobby: 'M7 7l8 10m2-10L9 17M2 3h5v5H2zM17 3h5v5h-5zM10 16h5v5h-5z',
   archive: 'M3 4v6h6M3 10a9 9 0 1 1 1 7M12 7v6l4 2',
+  clock: 'M12 2a10 10 0 1 1-.01 0M12 6v6l4 2',
   removed: 'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M6 18 18 6',
   resolving: 'M6 3h12M6 21h12M7 3v3c0 3 3 4 5 6s5 3 5 6v3M17 3v3c0 3-3 4-5 6s-5 3-5 6v3',
   hq: 'M2 21h20M4 21V10L8 8v13M10 21V5l5-3v19M17 21V10l3 2v9',

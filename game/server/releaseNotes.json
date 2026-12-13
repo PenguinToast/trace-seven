@@ -845,5 +845,13 @@
       "In matches and puzzles, set Timing → Choose credit sources to Always to review every payment you can make more than one way.",
       "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open."
     ]
+  },
+  {
+    "id": "multiplayer-room-activity",
+    "title": "Multiplayer room activity",
+    "changes": [
+      "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.",
+      "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity."
+    ]
   }
 ]

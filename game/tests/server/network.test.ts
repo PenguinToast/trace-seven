@@ -150,7 +150,7 @@ test(
       viewing: 'off', fullInfo: false, publicFullInfo: false, allowSpectatorChat: false,
     }
     assert.ok(!id.includes(room))
-    assert.deepEqual(others[0].lobby().rooms, [{ ...listing, status: 'open', identities: { corp: identities.corp } }])
+    assert.deepEqual(others[0].lobby().rooms, [{ ...listing, lastActiveAt: invite.lastActiveAt, status: 'open', identities: { corp: identities.corp } }])
     await assert.rejects(others[0].send('inspect', { room: id }))
     await assert.rejects(others[0].send('join', { room: id, side: 'runner' }))
     const races = await Promise.allSettled(others.map((p) => p.send('join', { room, side: 'runner' })))
@@ -158,7 +158,8 @@ test(
     const idx = races.findIndex((x) => x.status === 'fulfilled')
     let b = others[idx],
       stranger = others[1 - idx]
-    assert.deepEqual(stranger.lobby().rooms, [{ ...listing, status: 'preparing' }])
+    const joined = await b.send('inspect', { room })
+    assert.deepEqual(stranger.lobby().rooms, [{ ...listing, lastActiveAt: joined.lastActiveAt, status: 'preparing' }])
     const d = { room, deck: decks['starter-corp'] }
     await a.send('deck', d)
     await a.send('ready', { room, ready: true })

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLanguage } from '../i18n/language.tsx'
 import { decks, fixedList, deckIssues } from '../../catalog.ts'
-import { defaultCardBack, rival, type RoomInfo, type SeatInfo } from '../../protocol.ts'
+import { defaultCardBack, rival, roomVisitInterval, type RoomInfo, type SeatInfo } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { BackGallery, type BackChoice } from '../cards/CardBackSettings.tsx'
 import { Sleeve } from '../cards/Sleeve.tsx'
@@ -110,6 +110,23 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
   const ready = !!r.seats[first]?.ready
   const opponent = r.seats[other]
   useEffect(() => {
+    if (!conn.online || !r.side) return
+    let timer: number | undefined
+    function visit() {
+      window.clearTimeout(timer)
+      if (document.hidden) return
+      // A concurrent deal, closure or disconnect ends this visit.
+      void rpc('roomActive', { room: r.id }).catch(() => {})
+      timer = window.setTimeout(visit, roomVisitInterval)
+    }
+    visit()
+    document.addEventListener('visibilitychange', visit)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', visit)
+    }
+  }, [conn.online, conn.lobbySession, r.id, r.side])
+  useEffect(() => {
     if (opponent) confirmClose(false)
   }, [opponent])
   const fixed = fixedList(r.format)
@@ -174,6 +191,7 @@ export function WaitingRoom({ conn, nav, room: r, all, backs, autoShareReplay, r
     <div className="mpContent">
       <aside className="mpViewing">
         <RoomSettings room={r} />
+        <span className="mpExpiry">{t('Waiting rooms close after 24 hours of inactivity. A seated player viewing the room keeps it open.')}</span>
         {r.fullInfo && <span className="mpFullInfo">{fullInfoWarning(!!r.publicFullInfo, t)}</span>}
         {r.spectators && r.side && <div className="mpAudience">
           <span key={r.spectatorCount} role="status"><Glyph name="watch" /> {conn.online ? t('{count} watching', { count: r.spectatorCount ?? 0 }) : t('Reconnecting…')}</span>

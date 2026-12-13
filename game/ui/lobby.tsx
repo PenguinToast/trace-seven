@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLanguage } from './i18n/language.tsx'
 import { replayExpired, rival, type Brief, type RoomInfo } from '../protocol.ts'
 import { formats } from '../catalog.ts'
@@ -15,7 +15,7 @@ import { parseLobbyLink, validRoom } from './lobby/invite.ts'
 import { CreateRoom } from './lobby/setup.tsx'
 import { WaitingRoom } from './lobby/room.tsx'
 import { DecklistBadge, RoomListing } from './lobby/RoomSettings.tsx'
-import { RoomIdentity } from './lobby/identity.tsx'
+import { RoomCover, RoomIdentity } from './lobby/identity.tsx'
 import { RoomSpectators } from './lobby/spectators.tsx'
 import { LobbySound } from './audio/LobbySound.tsx'
 import { useLobbyAlerts } from './audio/lobby.ts'
@@ -24,6 +24,48 @@ import { roomUnread } from './chatRead.ts'
 import './lobby/style.css'
 
 type Props = { conn: Connection; all: Library; nav: Navigation; backs: BackChoice; target?: string; autoShareReplay: boolean }
+
+const ActivityClock = createContext<{ now: number; relative: Intl.RelativeTimeFormat } | undefined>(undefined)
+
+// One minute timer for the visible directory. Hide stale presence while reconnecting.
+function DirectoryClock({ online, children }: { online: boolean; children: ReactNode }) {
+  const { locale } = useLanguage()
+  const relative = useMemo(() => new Intl.RelativeTimeFormat(locale, { numeric: 'auto', style: 'narrow' }), [locale])
+  const [now, tick] = useState(Date.now)
+  useEffect(() => {
+    if (!online) return
+    tick(Date.now())
+    const timer = setInterval(() => tick(Date.now()), 60_000)
+    return () => clearInterval(timer)
+  }, [online])
+  return <ActivityClock.Provider value={online ? { now, relative } : undefined}>{children}</ActivityClock.Provider>
+}
+
+// An invite-only listing hides its seats. Missing presence is different from offline.
+function onlineSeats(room: RoomInfo) {
+  const { corp, runner } = room.seats
+  return corp || runner ? Number(!!corp?.online) + Number(!!runner?.online) : undefined
+}
+
+function RoomActivity({ room }: { room: RoomInfo }) {
+  const { t } = useLanguage()
+  const clock = useContext(ActivityClock)
+  if (!clock) return null
+  const count = onlineSeats(room)
+  const at = room.lastActiveAt
+  const { now, relative } = clock
+  const minutes = at === undefined ? 0 : Math.floor((now - at) / 60_000)
+  const time = minutes < 1 ? relative.format(0, 'second')
+    : minutes < 60 ? relative.format(-minutes, 'minute') : relative.format(-Math.floor(minutes / 60), 'hour')
+  return <>
+    {count !== undefined && <span className="mpOnline" data-count={count}>
+      {count ? t('{count} online', { count }) : t('Offline')}
+    </span>}
+    {at !== undefined && <time dateTime={new Date(at).toISOString()} aria-label={t('Active {time}', { time })}>
+      <Glyph name="clock" />{time}
+    </time>}
+  </>
+}
 
 function RoomRow({ table, side, detail, action, open }: {
   table: RoomInfo | Pick<RoomInfo, 'title' | 'identities'>
@@ -34,21 +76,29 @@ function RoomRow({ table, side, detail, action, open }: {
   const room = 'seats' in table ? table : undefined
   const count = room?.spectatorCount ?? 0
   const content = <>
-    <Icon name={side} />
-    <strong dir="auto">{title}</strong>
-    <span className="mpDetail">
-      <span>{detail}</span>
-      {room?.openDecklists && <DecklistBadge open />}
-      {room?.publicFullInfo && <span className="mpFullBadge">{t('Full info')}</span>}
-      {room?.viewing && room.viewing !== 'off' && <span className="mpCount" data-count={count} key={count}>
-        {t('{count} watching', { count })}
+    <RoomCover identities={identities} icon={side} />
+    <span className="mpSummary">
+      <strong dir="auto">{title}</strong>
+      <span className="mpDetail">{detail}</span>
+      {identities && <span className="mpMatchup">
+        {identities.corp && <RoomIdentity listing id={identities.corp} />}
+        {identities.runner && <RoomIdentity listing id={identities.runner} />}
+      </span>}
+      {(room?.openDecklists || room?.publicFullInfo) && <span className="mpPolicies">
+        {room.openDecklists && <DecklistBadge open />}
+        {room.publicFullInfo && <span className="mpFullBadge">{t('Full info')}</span>}
       </span>}
     </span>
-    {identities && <span className="mpMatchup">
-      {identities.corp && <RoomIdentity key={identities.corp} id={identities.corp} />}
-      {identities.runner && <RoomIdentity key={identities.runner} id={identities.runner} />}
-    </span>}
-    <b>{action}{open && <Glyph name="chevron" />}</b>
+    <span className="mpBar">
+      <span className="mpSignals">
+        {room && !isLive(room) && <RoomActivity room={room} />}
+        {count > 0 && room?.viewing && room.viewing !== 'off' &&
+          <span className="mpCount" key={count} role="img" aria-label={t('{count} watching', { count })}>
+            <Glyph name="watch" />{count}
+          </span>}
+      </span>
+      <b>{side === 'lock' && <Glyph name="lock" />}{action}{open && <Glyph name="arrow" />}</b>
+    </span>
   </>
   const row = open ? <button className={'mpRow ' + side} onClick={open}>{content}</button>
     : <div className="mpRow mpLocked">{content}</div>
@@ -127,18 +177,18 @@ function Listing({ room: r, nav, watch }: { room: RoomInfo; nav: Navigation; wat
       ? <><Glyph name="lock" /> {t('Private seats')} · {format}</>
       : <>{format} · {playerName(corp!)} {t('vs')} {playerName(runner!)}</>
     return <RoomRow table={r} side="watch" action={t(match ? r.publicFullInfo ? 'Watch full' : 'Watch' : 'Watch room')}
-      detail={<>{detail}{!match && (' · ' + t(r.status === 'open' ? 'Waiting for a player' : 'Preparing'))}</>}
+      detail={<>{detail}{!match && r.private && (' · ' + t(r.status === 'open' ? 'Open seat' : 'Preparing'))}</>}
       open={match ? () => nav.spectate({ match, perspective: r.publicFullInfo ? 'omni' : 'public' }) : () => watch(r)} />
   }
   if (r.private) {
-    const status = isLive(r) ? 'Invite only' : r.status === 'preparing' ? 'Preparing' : 'Waiting for a player'
+    const status = isLive(r) ? 'In play' : r.status === 'preparing' ? 'Preparing' : 'Open seat'
     return <RoomRow table={r} side="lock" detail={format + ' · ' + t(status)} action={t('Private')} />
   }
   if (!corp || !runner) {
     const side = corp ? 'runner' : 'corp'
     const opponent = (corp ?? runner)!
     return <RoomRow side={side} table={r} action={t('Join as {side}', { side: t(sideName(side)) })}
-      detail={format + ' · ' + playerName(opponent) + (opponent.online ? '' : ' · ' + t('Offline'))}
+      detail={format + ' · ' + playerName(opponent)}
       open={() => nav.room(r.id)} />
   }
   const detail = format + ' · ' + playerName(corp) + ' ' + t('vs') + ' ' + playerName(runner)
@@ -150,6 +200,7 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
   const { t, locale } = useLanguage()
   const byTitle = useMemo(() => new Intl.Collator(locale, { numeric: true }), [locale])
   const roomOrder = (a: RoomInfo, b: RoomInfo) => byTitle.compare(a.title, b.title) || a.id.localeCompare(b.id)
+  const recent = (a: RoomInfo, b: RoomInfo) => (b.lastActiveAt ?? 0) - (a.lastActiveAt ?? 0) || roomOrder(a, b)
   const [code, setCode] = useState('')
   const [creating, create] = useState(false)
   const [watching, watch] = useState<RoomInfo>()
@@ -159,10 +210,12 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
   const waiting = rooms.filter(r => r.side && !r.match)
   const playing = nav.games.filter(b => b.room && !b.winner)
   const offers = nav.games.filter(b => b.room && b.winner && !replayExpired(b) && !b.rematched && (b.rematch || b.opponent?.rematch))
-  const mine = [...playing.sort(newest), ...waiting.sort(roomOrder), ...offers.sort(newest)]
+  const mine = [...playing.sort(newest), ...waiting.sort(recent), ...offers.sort(newest)]
   const others = rooms.filter(r => !r.side)
   const live = others.filter(isLive).sort((a, b) => Number(!!b.match) - Number(!!a.match) || roomOrder(a, b))
-  const forming = others.filter(r => !isLive(r)).sort((a, b) => Number(hasSeat(b)) - Number(hasSeat(a)) || roomOrder(a, b))
+  const forming = others.filter(r => !isLive(r)).sort((a, b) =>
+    Number(hasSeat(b)) - Number(hasSeat(a)) ||
+    Number(!!onlineSeats(b)) - Number(!!onlineSeats(a)) || recent(a, b))
   const joinable = forming.filter(hasSeat)
   const watchable = live.filter(r => r.match && r.spectators)
   const hits = filter === 'all' ? [...forming, ...live] : filter === 'join' ? joinable : watchable
@@ -270,7 +323,9 @@ export function Lobby(props: Props) {
     } else if (room?.match && room.spectators)
       nav.spectate({ match: room.match, perspective: room.publicFullInfo ? 'omni' : 'public', watchKey: room.watchKey })
   }, [room?.id, room?.match, room?.side])
-  if (target === undefined) return <Directory {...props} error={error} report={report} />
+  if (target === undefined) return <DirectoryClock online={conn.online}>
+    <Directory {...props} error={error} report={report} />
+  </DirectoryClock>
   if (!room || room.match || room.status === 'playing') return (
     <main className="mp sheet">
       <h2 role="status">{t(room && !room.match ? 'This game is in progress with viewing off.'

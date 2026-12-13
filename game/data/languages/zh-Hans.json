@@ -11254,5 +11254,8 @@
   "In My profile → Personalize, try six new illustrated Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.": "在“我的资料 → 个性化”中，试试六款全新的潜袭者插画头像，以及绘有新洛杉矶、海因莱因、孟巴德或一号车站的牌垫。",
   "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings.": "登录后，你可以在“个性化”中找到与“头像”和“横幅”并列的“卡背”和“牌垫”。访客仍可在“设置”中更改卡背和牌垫。",
   "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy.": "在谜题编辑器中，你可以添加已移出游戏的牌，并分别记录每张牌已使用的能力。",
-  "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open.": "更新后继续对局或谜题时，新的时机规则从你的下一个行动开始生效。屏幕上已有的选项会保留，等你作出选择。"
+  "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open.": "更新后继续对局或谜题时，新的时机规则从你的下一个行动开始生效。屏幕上已有的选项会保留，等你作出选择。",
+  "Multiplayer room activity": "多人对战房间活跃情况",
+  "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "多人对战大厅会显示各等候室近期的活跃情况。有空位且对手在线的房间会排在前面。",
+  "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "多人对战等候室内的所有入座玩家连续 24 小时没有活动，房间就会关闭。入座后，只要让等候室保持显示在屏幕上就算活跃。"
 }

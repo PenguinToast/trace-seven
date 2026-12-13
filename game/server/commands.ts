@@ -50,6 +50,7 @@ const operations = {
   matchHistory: { ...read, cost: 3 }, chapterAttempt: { ...read, cost: 3 },
   solo: { ...write, cost: 20 }, abandonHeist: write,
   room: lobby, inspect: read, join: lobby, leave: lobby, deck: lobby, ready: lobby, switch: lobby,
+  roomActive: lobby,
   followLobby: { ...read, cost: 5 }, lobbyChat: { ...write, cost: 5 }, roomChat: lobby,
   followSpectators: { ...read, cost: 5 }, spectatorChat: { ...write, cost: 5 },
   watch: read, replayLink: read, setReplayLink: write, puzzleSolution: { ...read, cost: 20 },
@@ -316,6 +317,7 @@ export async function handleCommand(
       return postRoomChat(store, room, player, undefined, p.text)
     }
     case 'inspect':
+    case 'roomActive':
     case 'roomChat':
     case 'join':
     case 'leave':
