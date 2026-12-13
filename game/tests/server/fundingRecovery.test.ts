@@ -31,10 +31,15 @@ function act(game: Game, kind: string, print?: string) {
   game.apply(side, action.key)
 }
 
-function setup(table: Match, manual = true) {
+function runnerTurn(table: Match, manual: boolean) {
   const game = deal(table)
   if (manual) game.apply('runner', 'funding')
   for (const kind of ['keep', 'keep', 'credit', 'credit', 'credit', 'end-turn', 'select']) act(game, kind)
+  return game
+}
+
+function setup(table: Match, manual = true) {
+  const game = runnerTurn(table, manual)
   for (const id of ['mantle', 'mantle', 'self_modifying_code']) act(game, 'play', id)
   return game
 }
@@ -56,6 +61,13 @@ function pay(game: Game, amount: number) {
 
 function save(game: Game) {
   return archiveStep({ frame: game.frame(false), menu: game.menu() }, { kind: 'opening' }, 0, undefined, game)
+}
+
+function resume(game: Game) {
+  const start = { rev: 0, parent: -1, side: game.actingSeat, frame: save(game).bytes }
+  const restored = restoreGame(table, [start]).game
+  assert.deepEqual(restored.menu(), game.menu())
+  return restored
 }
 
 test('one payment can skip a specific copy and debit another and the pool after a cold resume', () => {
@@ -184,6 +196,45 @@ test('outside a run automatic funding spends recurring Mantles before the pool',
   assert.equal(game.decisionState().choice.choose, 'install-card')
 })
 
+test('Stop at all windows reviews the first install from a resumed action menu', () => {
+  const game = runnerTurn(table, false)
+  const paladin = install(game, 'paladin_poemu')
+  paladin.counters.credit = 1
+  game.timingVersion = 8
+  game.apply('runner', 'windows')
+  act(game, 'continue')
+  const restored = resume(game)
+  act(restored, 'play', 'mantle')
+  assert.deepEqual(restored.project('runner').funding?.sources.map(s => s.uid ?? s.kind), [paladin.uid, 'pool'])
+  pay(restored, 0)
+  assert.deepEqual(restored.rig.map(p => p.id), ['paladin_poemu', 'mantle'])
+  assert.equal(restored.rig[0].counters.credit, 1)
+  assert.equal(restored.runner.credits, game.runner.credits - 1)
+})
+
+test('Stop at all windows reviews a new ability in a resumed window but preserves a search already in progress', () => {
+  const game = setup(table, false)
+  install(game, 'paladin_poemu').counters.credit = 1
+  game.timingVersion = 8
+  game.apply('runner', 'windows')
+  const restored = resume(game)
+  act(restored, 'ability', 'self_modifying_code')
+  assert.equal(restored.project('runner').funding?.cost, 2)
+  pay(restored, 0)
+  pay(restored, 0)
+  assert.equal(restored.runner.credits, game.runner.credits - 2)
+
+  // If the ability was already paid for, finish its install under the old rules.
+  act(game, 'ability', 'self_modifying_code')
+  const search = resume(game)
+  act(search, 'select', 'mantle')
+  const memory = resume(search)
+  assert.equal(memory.decisionState().choice.choose, 'trash-for-memory')
+  act(memory, 'choice')
+  assert.deepEqual(memory.rig.map(p => p.counters.credit), [0, 0, 0, 1])
+  assert.equal(memory.runner.credits, game.runner.credits)
+})
+
 test('upgrading a live match preserves the advice and first assignment of an unfinished split', () => {
   const game = setup(table)
   game.timingVersion = 6
@@ -194,8 +245,7 @@ test('upgrading a live match preserves the advice and first assignment of an unf
   pay(game, 0)
   const before = game.project('runner').funding!
   assert.deepEqual(before.sources.map(s => s.assigned ?? s.suggested), [0, 0, 2])
-  const start = { rev: 0, parent: -1, side: game.actingSeat, frame: save(game).bytes }
-  const restored = restoreGame(table, [start]).game
+  const restored = resume(game)
   assert.deepEqual(restored.project('runner').funding, before)
   pay(restored, 1)
   assert.deepEqual(restored.rig.map(p => p.counters.credit), [1, 0])

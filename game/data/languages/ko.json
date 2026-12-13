@@ -11252,5 +11252,6 @@
   "Runner portraits and playmats": "러너 초상화와 플레이매트",
   "In My profile → Personalize, try six new illustrated Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.": "내 프로필 → 꾸미기에서 러너 6명의 새로운 초상화와 뉴앤젤리스, 하인라인, 뭄바드, 스테이션 원을 그린 플레이매트를 사용해 보세요.",
   "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings.": "로그인하면 꾸미기에 초상화, 배너와 함께 카드 뒷면과 플레이매트가 표시됩니다. 게스트는 이전처럼 설정에서 변경할 수 있습니다.",
-  "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy.": "퍼즐 편집기에서 게임에서 제거된 카드를 추가하고 각 사본에서 어떤 능력을 사용했는지 기록할 수 있습니다."
+  "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy.": "퍼즐 편집기에서 게임에서 제거된 카드를 추가하고 각 사본에서 어떤 능력을 사용했는지 기록할 수 있습니다.",
+  "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open.": "업데이트 후 대전이나 퍼즐을 재개하면 다음 행동부터 새로운 타이밍 규칙이 적용됩니다. 화면에 이미 표시된 선택지는 그대로 유지됩니다."
 }

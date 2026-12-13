@@ -8,7 +8,7 @@ import { isPreferenceKey } from '../engine/timing.ts'
 import { boardMoveKey, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { currentSolutionVersion, puzzleTurn, type PuzzleMove } from '../puzzles/types.ts'
-import { authorLines, withLines, type AuthorInput, type AuthorResult, type AuthorState, type OpponentStep } from '../puzzles/author.ts'
+import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult, type AuthorState, type OpponentStep } from '../puzzles/author.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { stableJSON } from '../stableJSON.ts'
@@ -38,7 +38,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
   const selected = lines[index]
   check(selected)
   const { moves, decisions, replies } = selected
-  if (!moves.length && lines.length === 1) puzzle.solutionVersion = currentSolutionVersion
+  if (!hasRecording(selected) && lines.length === 1) puzzle.solutionVersion = currentSolutionVersion
   let action: AuthorInput['action']
   if (input.action !== undefined) {
     check(mode === 'record' && isRecord(input.action))
@@ -121,10 +121,12 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
             offer.selected = recorded.key
             offer.options.unshift(recorded)
           }
+          if (game.needsTimingUpgrade()) offer.resumeTiming = currentSolutionVersion
           return
         }
         steps.push(step)
       }
+      if (picked?.resumeTiming) game.resumeTiming(picked.resumeTiming)
       game.apply(v.side, key, picked?.plan)
     }
   }

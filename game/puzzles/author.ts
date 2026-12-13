@@ -4,6 +4,7 @@ import { stableJSON } from '../stableJSON.ts'
 import type { Side, View } from '../types.ts'
 import type { PuzzleListing } from './listing.ts'
 import { tableInventory } from './setup.ts'
+import { puzzleCommand } from './types.ts'
 import type { PublishedPuzzle, Puzzle, PuzzleDecision, PuzzleLine, PuzzleMoment, PuzzleMove } from './types.ts'
 
 export type AuthorInput = {
@@ -36,6 +37,7 @@ export type OpponentStep = {
 }
 export type ReplyOffer = {
   step: OpponentStep
+  resumeTiming?: number
   board: View
   selected: string
   options: { key: string; move: PuzzleMove; caption: Message }[]
@@ -115,7 +117,7 @@ export function recordReply(p: PublishedPuzzle, index: number, board: AuthorResu
   decision: PuzzleDecision, fork: boolean, reviews: AuthorResult[] = []) {
   const lines = authorLines(p)
   const original = lines[index]
-  const { step } = board.offer!
+  const { step, resumeTiming } = board.offer!
   const used = Math.max(-1, ...(board.steps ?? []).map(s => s.rule ?? -1)) + 1
   const existing = step.rule !== undefined && step.rule >= used
   const insert = existing ? step.rule! : used
@@ -129,6 +131,15 @@ export function recordReply(p: PublishedPuzzle, index: number, board: AuthorResu
     modified = { moves, replies, preferWhen: insert === 0 ? decision.when : original.preferWhen }
   } else {
     const old = original.decisions ?? []
+    if (decision.move) {
+      const previous = step.rule === undefined ? undefined : old[step.rule]?.move
+      const command = puzzleCommand(decision.move)
+      // Editing a condition or re-saving the same reply must preserve its timing.
+      if (previous && stableJSON(puzzleCommand(previous)) === stableJSON(command))
+        decision = { ...decision, move: previous }
+      else if (resumeTiming)
+        decision = { ...decision, move: { ...command, resumeTiming } }
+    }
     const decisions = old.slice(0, fork ? insert : undefined)
     decisions.splice(insert, existing ? 1 : 0, decision)
     if (fork && !existing) {

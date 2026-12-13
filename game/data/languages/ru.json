@@ -11243,5 +11243,6 @@
   "Runner portraits and playmats": "Портреты Бегущих и игровые коврики",
   "In My profile → Personalize, try six new illustrated Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.": "В разделе «Мой профиль → Оформление» появились шесть новых рисованных портретов Бегущих и игровые коврики с видами Нью-Анджелеса, Хайнлайна, Мумбада или Станции № 1.",
   "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings.": "После входа в аккаунт в разделе «Оформление» рядом с пунктами «Портрет» и «Баннер» вы найдёте «Рубашка карты» и «Игровой коврик». Для гостей эти параметры по-прежнему в настройках.",
-  "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy.": "В редакторе задач можно добавить удалённые из игры карты и указать, какие способности каждой копии были использованы."
+  "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy.": "В редакторе задач можно добавить удалённые из игры карты и указать, какие способности каждой копии были использованы.",
+  "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open.": "Если после обновления вы продолжите партию или вернётесь к задаче, новые правила пауз начнут действовать с вашего следующего действия. Если игра уже ждёт вашего решения, варианты выбора останутся на экране."
 }

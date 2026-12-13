@@ -4,10 +4,11 @@ import type { Memory } from '../../ai.ts'
 import { Match } from '../../engine.ts'
 import { recordReply, withLines } from '../../puzzles/author.ts'
 import { puzzles } from '../../puzzles/index.ts'
+import { puzzlePayment } from '../../puzzles/recording.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { alignTimeline, branchBefore, timeline } from '../../puzzles/timeline.ts'
-import type { PuzzleDecision, PuzzleMove } from '../../puzzles/types.ts'
+import { currentSolutionVersion, type PuzzleDecision, type PuzzleMove } from '../../puzzles/types.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { puzzleChoice, puzzleMoment, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
 import { puzzleSolution } from '../../server/puzzleSolution.ts'
@@ -40,6 +41,46 @@ function firstApproach() {
   const at = puzzleMoment(view, {})
   return { p, game, play, at, view }
 }
+
+test('A resumed opponent opening reviews a new install payment before the solver makes a move', () => {
+  let puzzle = sample('corp', s => s)
+  puzzle.active = 'runner'
+  puzzle.clicks = 2
+  puzzle.runner.hand = ['the_twinning']
+  puzzle.rig = [{ id: 'paladin_poemu', counters: { credit: 3 } }]
+  const mode = 'record'
+  const capture = () => puzzleAuthorPlay({ mode, puzzle, capture: true })
+  const seek = (stop: number) => puzzleAuthorPlay({ mode, puzzle, stop })
+  function record(board: ReturnType<typeof capture>, move: PuzzleMove) {
+    const { at } = board.offer!.step
+    puzzle = withLines(puzzle, recordReply(puzzle, 0, board, { at, move }, false).lines)
+  }
+  record(capture(), credit)
+  puzzle.solutionVersion = 7
+  record(seek(0), credit)
+  assert.deepEqual(puzzle.decisions![0].move, credit)
+  const install = capture()
+  const move = install.offer!.options.find(o => o.move.kind === 'install')!.move
+  record(install, move)
+  record(seek(1), move)
+  assert.deepEqual(puzzle.decisions![1].move, { ...move, resumeTiming: currentSolutionVersion })
+  const payment = capture(), { view } = payment
+  const split = puzzlePayment(view, view.actions.find(a => a.mode === 0)!.key, [
+    { source: view.funding!.sources[0].uid!, amount: 0 }, { source: 'pool', amount: 3 },
+  ])!
+  record(payment, split.move)
+  assert.deepEqual(puzzle.decisions![2].move, split.move)
+  let result = puzzleAuthorPlay({ mode, puzzle })
+  assert.equal(result.view.runner.credits, 3)
+  for (const kind of ['continue', 'advance', 'score']) {
+    const key = result.view.actions.find(a => a.kind === kind)!.key
+    result = puzzleAuthorPlay({ mode, puzzle, action: { key } })
+    puzzle.moves = result.moves
+  }
+  assert(result.verified)
+  const saved = validateDraft(JSON.parse(JSON.stringify(puzzle)))
+  assert.equal(puzzleSolution(saved).views.at(-1)?.winner, 'corp')
+})
 
 test('A Runner author can capture a Corp reply, branch from it and change the opening without losing the first win', () => {
   const { p } = firstApproach()

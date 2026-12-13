@@ -156,6 +156,12 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     if (ignored) reportRemoved(input, move, field, ignored)
     return move
   }
+  function recordedMove(input: unknown, field: string, side: Side) {
+    if (!isRecord(input) || input.resumeTiming === undefined) return decision(input, field, side)
+    const { resumeTiming, ...move } = input
+    require(integer(resumeTiming, 2, currentSolutionVersion), field + ' timing version')
+    return { ...decision(move, field, side), resumeTiming }
+  }
   const solver = p.side
   const sites = new Set<string>()
   const comparisons = ['equals', 'atLeast', 'atMost']
@@ -256,19 +262,13 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     if (w.offer !== undefined) require(w.window === 'approach-ice' && integer(w.offer, 2, 400), field + ' offer')
     if (rule.repeat !== undefined) require(rule.repeat === true && w.window === 'approach-ice' && w.copy, field + ' repeat')
     if (rule.when !== undefined) condition(rule.when, field + '.when')
-    if (rule.move !== undefined) rule.move = decision(rule.move, field + '.move', opponent)
+    if (rule.move !== undefined) rule.move = recordedMove(rule.move, field + '.move', opponent)
   }
   let firstWindow: string | undefined
   function line(l: Record<string, unknown>, prefix: string, index: number) {
     const complete = !draft && (checking === undefined || checking === index)
     require(Array.isArray(l.moves), prefix + 'moves')
-    l.moves = items(l.moves, prefix + 'moves', 0, 300).map((m, i) => {
-      const field = prefix + 'moves[' + i + ']'
-      if (!isRecord(m) || m.resumeTiming === undefined) return decision(m, field, solver)
-      const { resumeTiming, ...move } = m
-      require(integer(resumeTiming, 2, currentSolutionVersion), field + ' timing version')
-      return { ...decision(move, field, solver), resumeTiming }
-    })
+    l.moves = items(l.moves, prefix + 'moves', 0, 300).map((m, i) => recordedMove(m, prefix + 'moves[' + i + ']', solver))
     const min = complete && alternatives.length ? 1 : 0
     require(recorded === (l.decisions !== undefined), prefix + 'mixed opponent plans')
     if (recorded) {

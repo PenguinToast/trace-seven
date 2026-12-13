@@ -252,15 +252,25 @@ export class Match implements Game {
   // puzzle playback requests only the upgrades recorded along the way.
   timingVersion: number = currentTimingVersion
   private pendingTimingUpgrade?: number
+  needsTimingUpgrade(version: number = currentTimingVersion) {
+    return version > (this.pendingTimingUpgrade ?? this.timingVersion)
+  }
   resumeTiming(version: number = currentTimingVersion) {
-    if (version <= (this.pendingTimingUpgrade ?? this.timingVersion)) return false
+    if (!this.needsTimingUpgrade(version)) return false
     this.pendingTimingUpgrade = version
     return true
   }
-  private upgradeTimingIfReady() {
-    if (!this.pendingTimingUpgrade || this.windowDepth || this.priorityIntent || this.prepared ||
-        this.pendingApproach || this.responseRequest) return
-    this.timingVersion = this.pendingTimingUpgrade
+  private upgradeTimingAt(boundary: 'window' | 'play') {
+    const version = this.pendingTimingUpgrade
+    if (!version) return
+    if (boundary === 'play') {
+      // The old offer has been answered. Use current timing for the cost
+      // and effects, even inside a paid window. Earlier recorded upgrades
+      // waited for a new window and must still replay that way.
+      if (version < 10) return
+    } else if (this.windowDepth || this.priorityIntent || this.prepared ||
+               this.pendingApproach || this.responseRequest) return
+    this.timingVersion = version
     this.pendingTimingUpgrade = undefined
   }
   private get combinedMovement() { return this.timingVersion >= 1 }
@@ -1912,7 +1922,7 @@ export class Match implements Game {
       (window === 'encounter-ice' && (r?.flags.bypass || !r?.ice?.rezzed))
     )
       return
-    this.upgradeTimingIfReady()
+    this.upgradeTimingAt('window')
     if (this.objective && r && window === 'approach-ice') {
       this.flags.puzzleApproach = (this.flags.puzzleApproach ?? 0) + 1
       r.flags.puzzleApproach = this.flags.puzzleApproach
@@ -2201,6 +2211,7 @@ export class Match implements Game {
       this.rememberPass(side, window, options.slice(0, -1))
     else if (window === 'response' && side !== this.active) this.responsePass = ''
     if (!o.exec) return
+    this.upgradeTimingAt('play')
     if (window === 'response') this.responsePlayed = true
     // Preserve the chance to respond after the active player acts,
     // but never play the queued card against a changed board.
@@ -2462,7 +2473,7 @@ export class Match implements Game {
 
   private *beforeAction(): Flow {
     // Smart may fold the response window directly into the action menu.
-    if (!this.distinctAction) this.upgradeTimingIfReady()
+    if (!this.distinctAction) this.upgradeTimingAt('window')
     const explicit = this.splitActionWindow() || !!this.responseRequest
     // An unavailable Mirrormorph action immediately grants credits and
     // rechecks the very same pass before the next decision.
@@ -2499,6 +2510,7 @@ export class Match implements Game {
         queueEarlyAnswer(g, decision, o)
         return yield* g.finishActions()
       }
+      g.upgradeTimingAt('play')
       const side = decision.side, pl = g[side]
       // Keep the selected copy through a suspended action, even when it
       // starts on a host or in the discard pile and changes zones.

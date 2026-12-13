@@ -7,13 +7,14 @@ import { playbackTape, restorePlayback } from '../../engine/playback.ts'
 import { matchesBoard } from '../../puzzles/conditions.ts'
 import { puzzles } from '../../puzzles/index.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
+import { sample } from '../../puzzles/starters.ts'
 import { currentSolutionVersion } from '../../puzzles/types.ts'
 import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { checkPuzzle } from '../../server/puzzleValidation.ts'
 import { catalogSolution, migrateSolution, puzzleSolution } from '../../server/puzzleSolution.ts'
 import { puzzleChoice, puzzlePlan, puzzleReply } from '../../server/puzzleMoves.ts'
 
-test('A partial draft can open the new Manegarm prompt when both players reached the same board', () => {
+test('A partial draft keeps an open Manegarm prompt even when both timings reach the same board', () => {
   const { solutionVersion: _, ...original } = puzzles.find(p => p.id === 'cover-charge')!
   const old = checkPuzzle(original)
   const mode = 'record'
@@ -30,11 +31,10 @@ test('A partial draft can open the new Manegarm prompt when both players reached
   assert.equal(migrateSolution({ ...old, moves: [] }, true).solutionVersion, currentSolutionVersion)
   const partial = { ...old, moves: prefix }
   const resumed = migrateSolution(partial, true)
-  assert.deepEqual(resumed, { ...partial, solutionVersion: currentSolutionVersion })
+  assert.equal(resumed, partial)
   const revised = puzzleAuthorPlay({ mode, puzzle: resumed })
   assert.equal(revised.validCount, prefix.length)
-  assert.equal(revised.view.earlyChoice?.id, prior.view.focus?.id)
-  assert.equal(revised.view.window, 'approach-server')
+  assert.deepEqual(revised.view, prior.view)
   const earlier = { ...old, moves: old.moves.slice(0, 1) }
   assert.equal(migrateSolution(earlier, true).solutionVersion, currentSolutionVersion)
   assert.equal(migrateSolution(earlier), earlier)
@@ -68,9 +68,8 @@ test('Bundled lines migrate from older catalogs including the automatic Arissana
     assert.deepEqual(await catalogSolution(original), p, p.id)
     assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 4 }), p, p.id)
     assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 5 }), p, p.id)
-    assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 6 }), p, p.id)
-    assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 7 }), p, p.id)
-    assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 8 }), p, p.id)
+    for (let version = 6; version < currentSolutionVersion; version++)
+      assert.deepEqual(await catalogSolution({ ...p, solutionVersion: version }), p, p.id)
   }
 })
 
@@ -136,7 +135,7 @@ test('A version 3 Holo Man recording keeps its explicit pass and destination aft
   assert.equal(puzzleSolution(next).views.at(-1)?.winner, actor)
 })
 
-test('A version 4 draft can show the La Costa pick before its next recorded move', () => {
+test('A version 4 draft keeps its open priority window before the La Costa pick', () => {
   const p = puzzles.find(p => p.id === 'eviction-notice')!
   const actor = 'corp', card = { id: 'offworld_office' }
   const old = checkPuzzle({
@@ -149,13 +148,13 @@ test('A version 4 draft can show the La Costa pick before its next recorded move
   })
   const partial = { ...old, moves: old.moves.slice(0, 2) }
   const resumed = migrateSolution(partial, true)
-  assert.deepEqual(resumed, { ...partial, solutionVersion: currentSolutionVersion })
+  assert.equal(resumed, partial)
   const next = migrateSolution(old)
   assert.equal(next.solutionVersion, currentSolutionVersion)
   assert.deepEqual(next.moves, old.moves)
   const resume = (puzzle: typeof old) => puzzleAuthorPlay({ mode: 'record', puzzle, moves: partial.moves })
   assert.equal(resume(old).view.earlyChoice, undefined)
-  assert.equal(resume(resumed).view.earlyChoice?.id, 'la_costa_grid')
+  assert.deepEqual(resume(resumed).view, resume(old).view)
   assert.equal(resume(next).view.earlyChoice?.id, 'la_costa_grid')
 })
 
@@ -235,6 +234,22 @@ test('a recorded install keeps its automatic spend while a new line can preserve
   assert.equal(replay.moves?.[2].kind, 'pay')
   assert.equal(replay.views[2].runner.credits, 3)
   assert.equal(replay.views.at(-1)?.winner, 'runner')
+})
+
+test('a draft with only an opponent install keeps the original payment prompt', () => {
+  const p = sample('corp', s => s)
+  p.active = 'runner'
+  p.runner.hand = ['the_twinning']
+  p.rig = [{ id: 'paladin_poemu', counters: { credit: 3 } }]
+  const capture = (puzzle: typeof p) => puzzleAuthorPlay({ puzzle, mode: 'record', capture: true })
+  const offer = capture(p).offer!
+  p.decisions = [{ at: offer.step.at, move: offer.options.find(o => o.move.kind === 'install')!.move }]
+  const old = { ...p, solutionVersion: 8 }
+  const resumed = migrateSolution(old, true)
+  assert.equal(resumed, old)
+  const funding = (puzzle: typeof p) => capture(puzzle).view.funding!.sources.map(s => s.suggested)
+  assert.deepEqual(funding(resumed), [0, 3])
+  assert.deepEqual(funding(p), [3, 0])
 })
 
 test('A solution identifies the intended copy independently of captions, button order and puzzle seed', () => {

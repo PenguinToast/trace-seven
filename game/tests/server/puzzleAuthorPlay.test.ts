@@ -56,6 +56,31 @@ test('Continuing a draft preserves an earlier Corp rez and uses current timing f
   assert.throws(() => validateDraft(published), /Invalid puzzle/)
 })
 
+test('A resumed install uses Smart payment immediately while an older recorded upgrade keeps its automatic spend', () => {
+  const puzzle = sample('runner', s => s)
+  puzzle.solutionVersion = 7
+  puzzle.clicks = 3
+  puzzle.runner.hand = ['the_twinning']
+  puzzle.runner.credits = 3
+  puzzle.rig = [{ id: 'paladin_poemu', counters: { credit: 3 } }]
+  const mode = 'record'
+  const moves = [{ kind: 'credit', actor: 'runner' }] as const
+  const { view } = puzzleAuthorPlay({ mode, puzzle, moves })
+  const install = view.actions.find(a => a.id === 'the_twinning')!
+  const split = puzzleAuthorPlay({ mode, puzzle, moves, action: { key: install.key } })
+  assert.deepEqual(split.moves.slice(0, -1), moves)
+  const recorded = split.moves.at(-1)!
+  assert.equal(recorded.resumeTiming, currentSolutionVersion)
+  assert.equal(split.view.funding?.cost, 3)
+  assert.deepEqual(puzzleAuthorPlay({ mode, puzzle, moves: split.moves }).view, split.view)
+
+  const previous = puzzleAuthorPlay({ mode, puzzle, moves: [...moves, { ...recorded, resumeTiming: 9 }] })
+  assert(!previous.error)
+  assert(!previous.view.funding)
+  assert.equal(previous.view.rig.find(p => p.id === 'paladin_poemu')!.counters!.credit, 0)
+  assert.equal(previous.view.runner.credits, 4)
+})
+
 test('Recorded timing opens the same extra windows after seeking, verifying and watching the solution', () => {
   const puzzle = sample('runner', s => s)
   const mode = 'record'

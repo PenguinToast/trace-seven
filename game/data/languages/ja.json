@@ -11234,5 +11234,6 @@
   "Runner portraits and playmats": "ランナーのアイコンとプレイマット",
   "In My profile → Personalize, try six new illustrated Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.": "「自分のプロフィール → カスタマイズ」で、6人のランナーを描いた新しいアイコンや、ニューアンヘレス、ハインライン、ムンバッド、ステーション・ワンのプレイマットを選べます。",
   "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings.": "ログイン中は「カスタマイズ」に「アイコン」「バナー」と並んで「カード裏面」「プレイマット」が表示されます。ゲストは引き続き「設定」で変更できます。",
-  "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy.": "パズルエディターで、ゲームから除外されたカードを追加し、どの能力を使ったかをカード1枚ごとに記録できます。"
+  "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy.": "パズルエディターで、ゲームから除外されたカードを追加し、どの能力を使ったかをカード1枚ごとに記録できます。",
+  "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open.": "アップデート後に対戦やパズルを再開すると、次のアクションから新しいタイミングのルールが適用されます。すでに表示されている選択肢は、そのまま選べます。"
 }
