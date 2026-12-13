@@ -1,7 +1,8 @@
 import type { Client } from 'pg'
+import { profileArt } from '../appearance.ts'
 import { tableName } from '../protocol.ts'
 import { clusterChannel } from './clusterEvents.ts'
-import { seat, type Match, type Room } from './model.ts'
+import { seat, seatOwners, type RoomProfile, type Match, type Room } from './model.ts'
 
 function rename(table: Room | Match, owner: string, name: string) {
   const side = seat(table, owner)
@@ -41,17 +42,22 @@ export async function renameLiveSeats(db: Client, schema: string, owner: string,
 }
 
 // A rematch or a rewind can bring a historical name back into play.
-export async function refreshSeatNames(db: Client, tables: (Room | Match)[], profiles?: Map<string, string>) {
+export async function refreshSeatNames(db: Client, tables: (Room | Match)[], profiles?: Map<string, RoomProfile>) {
   const owners = new Set(tables.flatMap(t => Object.values(t.seats).filter(s => s.account).map(s => s.owner)))
   if (!owners.size) return
-  // Only the directory and invitation view request public links. Never
-  // persist them in seats or attach a link-only key to a room.
+  // Names may be persisted, but keys and portraits belong to the room view
+  // only. Avoid reading large account saves for seats already in play.
+  const waiting = profiles && seatOwners(tables.filter((t): t is Room => 'private' in t && !t.match))
   const sql = profiles
-    ? `SELECT a.owner, username, link_key FROM accounts a LEFT JOIN player_cards c
+    ? `SELECT a.owner, username, link_key,
+        CASE WHEN a.owner=ANY($2::text[]) THEN a.profile::json->>'portrait' END AS portrait
+      FROM accounts a LEFT JOIN player_cards c
       ON c.owner=a.owner AND c.privacy->>'audience'='public' WHERE a.owner=ANY($1::text[])`
     : 'SELECT owner, username FROM accounts WHERE owner=ANY($1::text[])'
-  const { rows } = await db.query(sql, [[...owners]])
-  if (profiles) for (const row of rows) if (row.link_key) profiles.set(row.owner, row.link_key)
+  const { rows } = await db.query(sql, waiting ? [[...owners], waiting] : [[...owners]])
+  if (profiles) for (const row of rows) profiles.set(row.owner, {
+    profileKey: row.link_key ?? undefined, portrait: profileArt(row).portrait,
+  })
   const names = new Map(rows.map(row => [row.owner, row.username]))
   for (const table of tables) {
     for (const player of Object.values(table.seats)) {

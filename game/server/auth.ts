@@ -9,7 +9,7 @@ import { AccountError as Invalid, readBody, tokenOK, username } from './accounts
 import { createEmailProof, emailAddress, emailVerification, readEmailProof, sendVerification } from './accounts/email.ts'
 import { googleProviders } from './accounts/google.ts'
 import { claimProfileTip, replayPreference, serializeProfile } from './accounts/profile.ts'
-import { identifier } from './validation.ts'
+import { identifier, isRecord } from './validation.ts'
 import { accountSchema, adminSchema, attemptSchema, emailSchema, replaySharingSchema, sessionSignInSchema, timingDefaultsSchema } from './schema.ts'
 import { authClusterSchema } from './authClusterSchema.ts'
 import { clusterChannel } from './clusterEvents.ts'
@@ -491,6 +491,10 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           await traceStep('db.save', () => db.query(
             'UPDATE accounts SET profile=$2,version=$3,auto_share_replay=$4 WHERE owner=$1',
             [signed.owner, data, version, autoShareReplay]))
+          if (!claim && isRecord(p.data) && p.data.portrait && p.data.portrait !== JSON.parse(signed.profile).portrait) {
+            await db.query('SELECT pg_notify($1,$2)', [clusterChannel(connection.schema, 'game'),
+              JSON.stringify({ portraitOwner: signed.owner })])
+          }
           await notify('profile', signed.owner)
           changed = signed.owner
           return claim ? { claimed: true } : { version, ...preferences }

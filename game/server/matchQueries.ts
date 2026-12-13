@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import { guestExpired } from '../protocol.ts'
-import { restorePendingCaptions, type Match, type Room } from './model.ts'
+import { restorePendingCaptions, type RoomProfile, type Match, type Room } from './model.ts'
 import { refreshSeatNames } from './seatNames.ts'
 import { traceStep } from './tracing.ts'
 import { check, roomUnavailable } from './validation.ts'
@@ -9,7 +9,7 @@ import { check, roomUnavailable } from './validation.ts'
 // acquires row locks. Session and perspective checks share the read snapshot.
 export function matchQueries(db: Client, writing = () => false) {
   type Tables = { matches: Match; rooms: Room }
-  async function get<T extends keyof Tables>(table: T, key: string, profiles?: Map<string, string>): Promise<Tables[T]> {
+  async function get<T extends keyof Tables>(table: T, key: string, profiles?: Map<string, RoomProfile>): Promise<Tables[T]> {
     check(typeof key === 'string')
     const { rows } = await traceStep('db.get', () =>
       db.query('SELECT data FROM ' + table + ' WHERE id=$1' + (writing() ? ' FOR UPDATE' : ''), [key]))

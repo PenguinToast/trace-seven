@@ -8,7 +8,7 @@ import type { Adaptation, Skill } from '../ai/adaptive.ts'
 import type { Action, Side, Face, Frame, MissionSetup, View } from '../types.ts'
 import { canPrepare } from '../engine/timing.ts'
 import { defaultCardBack, isCardBack, rival, sides, retiredChapter, guestExpired, replayExpired, rewindBlock } from '../protocol.ts'
-import type { BoardPlan, Brief, CardBack, RoomInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
+import type { BoardPlan, Brief, CardBack, RoomInfo, SeatInfo, HistoryPoint, ReplayLink, Rewind, Snapshot, TableBacks } from '../protocol.ts'
 import { getChapter, type Flags } from '../story/index.ts'
 import { lessons } from '../story/lessons.ts'
 import { profile as corpProfile } from '../heist/corp.ts'
@@ -386,8 +386,10 @@ export function isViewer(r: Room, name: string) {
   return name !== r.seats.corp?.name && name !== r.seats.runner?.name
 }
 
+export type RoomProfile = Pick<SeatInfo, 'portrait' | 'profileKey'>
+
 // Only supply an owner for a seat or a direct inspection with the real invitation.
-export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[], profiles?: Map<string, string>): RoomInfo {
+export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[], profiles?: Map<string, RoomProfile>): RoomInfo {
   const status = r.match ? 'playing' : r.seats.corp && r.seats.runner ? 'preparing' : 'open'
   const corp = r.seats.corp?.deck?.identity, runner = r.seats.runner?.deck?.identity
   const identities = corp || runner ? { corp, runner } : undefined
@@ -417,8 +419,10 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
       .filter((s) => r.seats[s])
       .map((s) => {
         const v = r.seats[s]!
+        const profile = v.account ? profiles?.get(v.owner) : undefined
         return [s, { name: v.name, account: v.account, ready: v.ready, online: online(v.owner),
-          profileKey: v.account ? profiles?.get(v.owner) : undefined, cardBack: v.ready ? seatBack(v) : undefined }]
+          profileKey: profile?.profileKey, portrait: owner !== undefined && !r.match ? profile?.portrait : undefined,
+          cardBack: v.ready ? seatBack(v) : undefined }]
       }),
   )
   return {

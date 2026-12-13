@@ -27,7 +27,7 @@ export function playmatStyle(name: Playmat, thumb = false): CSSProperties {
   return { '--playmat-art': path ? 'url(' + mediaUrl(path) + ')' : 'none' } as CSSProperties
 }
 
-function Portrait({ name }: { name: string }) {
+export function Portrait({ name }: { name: string }) {
   if (isRunnerPortrait(name)) return <img loading="lazy" src={mediaUrl(runnerPortraits[name])} alt="" />
   if (isIllustration(name)) {
     const [url, position] = illustrations[name]
@@ -183,7 +183,8 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
     {tab === 'portrait' || tab === 'banner' ? <div className="pcProfileLayout">
       <div className="pcProfilePreview">
         <ProfileBanner name={name} art={design} />
-        <p><Glyph name="watch" /> {t('Anyone who can open your profile sees this artwork.')}</p>
+        <p><Glyph name="watch" /> {tab === 'portrait' ? t('Everyone in a multiplayer waiting room can see your portrait.')
+          : t('Anyone who can open your profile sees this artwork.')}</p>
       </div>
       <div className="pcGalleries" key={tab}>
         {tab === 'portrait'

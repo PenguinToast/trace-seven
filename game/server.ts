@@ -45,7 +45,7 @@ import { commandPolicy, handleCommand, type PlayerConnection } from './server/co
 import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
 import type { ChatEvent, Perspective, Snapshot, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, savedScorecards, seat, seatOwners, roomInfo, snapshot, type Match, type Head } from './server/model.ts'
+import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, savedScorecards, seat, seatOwners, roomInfo, snapshot, type RoomProfile, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -182,7 +182,7 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
     const recipients = await auth.authorizedSockets(players, db)
     const owner = initial && recipients.has(initial) && connections.get(initial)?.owner
     const games = owner ? await store.archive.lobbyGames(owner) : undefined
-    const profiles = new Map<string, string>()
+    const profiles = new Map<string, RoomProfile>()
     const all = await store.listRooms(starting, profiles)
     const owners = [...new Set(seatOwners(all))]
     const current = await cluster.present(owners)
@@ -204,7 +204,18 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
       const c = connections.get(ws)
       if (!c) continue
       const rooms = all.map((r, i) => seat(r, c.owner) ? roomInfo(r, present, c.owner, viewers[i], profiles) : directory[i])
-      send(ws, ws === initial ? { lobby: { games, rooms, publicOrigins } } : { rooms })
+      // Direct inspections use the real room ID. Keep the directory masked
+      // and end the preview on seating, closure or the start of play.
+      const id = c.inspectedRoom
+      let roomPreview
+      if (id) {
+        const i = all.findIndex(r => r.id === id)
+        if (i < 0 || all[i].match || rooms[i].side) {
+          delete c.inspectedRoom
+          roomPreview = { id }
+        } else roomPreview = { id, value: roomInfo(all[i], present, c.owner, viewers[i], profiles) }
+      }
+      send(ws, ws === initial ? { lobby: { games, rooms, publicOrigins } } : { rooms, roomPreview })
       if (event && waiting && c.user !== event.name) {
         const sub = c.spectatorRoom
         if (seat(waiting, c.owner)) send(ws, { spectatorEvent: event })
@@ -527,6 +538,7 @@ const cluster = await clusterEvents(db, change => {
       await roomsChanged(undefined, undefined, undefined, room ? event : undefined)
       if (match) await publish(match, { audienceEvent: event })
     } else if (change.presenceOnly) await refreshPresence()
+    else if (change.portraitOwner && trackedRoomOwners.includes(change.portraitOwner)) await roomsChanged()
     else if (change.rooms) await roomsChanged(undefined, change.starting, change.roomChat, change.roomEvent)
     if (change.lobbyChat) await lobbyChatChanged()
     if (change.spectatorRoom) await spectatorRoomChanged(change.spectatorRoom, change.seatedOwner)

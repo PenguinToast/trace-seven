@@ -13,7 +13,7 @@ export function clusterChannel(schema: string, topic: 'account' | 'game') {
 
 type Change = RoomUpdates & {
   privateTo?: string; renamed?: boolean; reopened?: boolean; starting?: string; match?: string; seats?: string[]
-  lobbyChat?: boolean; presenceOnly?: boolean
+  lobbyChat?: boolean; presenceOnly?: boolean; portraitOwner?: string
   audienceEvent?: ChatEvent; sync?: boolean
 }
 
