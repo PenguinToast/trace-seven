@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { puzzleChoice } from '../../server/puzzleMoves.ts'
 import type { PuzzleListing } from '../../puzzles/listing.ts'
-import type { PublishedPuzzle } from '../../puzzles/types.ts'
+import { puzzleTurn, type PublishedPuzzle } from '../../puzzles/types.ts'
+import { sample } from '../../puzzles/starters.ts'
+import { puzzleAuthorPlay } from '../../server/puzzleAuthorPlay.ts'
 import { getPuzzle, importPuzzle } from '../../server/puzzleCatalog.ts'
 import { getPuzzleStats } from '../../server/puzzleStats.ts'
 import { localServer, session, verifiedSignup, type Peer } from './testServer.ts'
@@ -190,6 +192,66 @@ function solver(game: ReturnType<typeof session>, player: () => Peer) {
   }
   return { ready, play }
 }
+
+test('Either opponent can open a puzzle before the first solver turn, including after restore and restart', async t => {
+  const { db, peer, restart } = await localServer(t)
+  let player = await peer('a')
+  for (const side of ['runner', 'corp'] as const) {
+    const active = side === 'runner' ? 'corp' : 'runner'
+    const puzzle = sample(side, s => s)
+    puzzle.active = active
+    puzzle.clicks = 1
+    puzzle.servers![1].ice = side === 'corp' ? [{ id: 'maskirovka', rezzed: false }] : []
+    puzzle.rig = []
+    puzzle.intel = [{ side, resource: 'clicks' }, { side: active, resource: 'clicks' }]
+    const mode = 'record'
+    const { offer } = puzzleAuthorPlay({ mode, puzzle, capture: true })
+    assert.ok(offer)
+    assert.equal(offer.step.at.turn, 0)
+    assert.equal(offer.step.at.active, active)
+    const opening = offer.options.find(({ move }) => active === 'corp' ? move.kind === 'credit'
+      : move.kind === 'run' && move.server === 'remote1')!
+    puzzle.decisions = [{ at: offer.step.at, move: opening.move }]
+    let b = puzzleAuthorPlay({ mode, puzzle })
+    const sequence = side === 'corp' ? ['rez', 'continue', 'advance', 'score'] : ['run', 'continue', 'choice']
+    for (const kind of sequence) {
+      assert.equal(puzzleTurn(b.view, side), kind === 'rez' ? 0 : 1)
+      const a = b.view.actions.find(a => a.kind === kind && (kind !== 'run' || a.server === 'remote1'))!
+      b = puzzleAuthorPlay({ mode, puzzle, action: { key: a.key } })
+      puzzle.moves = b.moves
+    }
+    assert.equal(b.verified, true)
+    await importPuzzle(db, puzzle)
+    const match = await player.send('solo', { puzzle: puzzle.id })
+    const game = session(match)
+    const { ready, play } = solver(game, () => player)
+    const first = await ready()
+    const demo = await player.send('puzzleSolution', { match })
+    assert.equal(demo.views[0].active, active)
+    assert.equal(demo.views[0].side, side)
+    assert.equal(demo.views[0][active].clicks, 1)
+    assert.equal(demo.views[0][side].clicks, 0)
+    if (active === 'corp') assert.equal(first.view.corp.credits, puzzle.corp.credits + 1)
+    else assert.equal(first.view.run?.server, 'remote1')
+    assert.ok(first.step)
+    assert.equal(first.undo, false)
+    await restart()
+    player = await peer('a')
+    const restored = await ready()
+    assert.deepEqual(restored.view, first.view)
+    assert.equal(restored.undo, false)
+    const response = await play(puzzle.moves.slice(0, 1))
+    assert.equal(response.undo, true)
+    await player.send('move', { ...game.stamp(response), key: 'undo' })
+    assert.equal((await ready()).undo, false)
+    const solved = await play(puzzle.moves)
+    assert.equal(solved.view.winner, side)
+    await player.send('rewind', { ...game.stamp(solved), to: 0 })
+    const restarted = await ready()
+    assert.deepEqual(restarted.view, first.view)
+    assert.equal(restarted.undo, false)
+  }
+})
 
 test('A three-turn goal keeps its count and deadline across opponent turns, recovery and rewind', async t => {
   const { db, peer, restart } = await localServer(t)

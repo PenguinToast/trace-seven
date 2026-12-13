@@ -428,6 +428,7 @@ export type Funding = {
     assigned?: number
     suggested?: number
     rewards?: string[]
+    forfeitsReward?: string
     recurring?: boolean
     stealth?: boolean
     trashOnEmpty?: boolean

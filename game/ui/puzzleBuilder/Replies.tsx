@@ -1,3 +1,4 @@
+import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import { useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { moveMessage } from '../../engine/playbackMove.ts'
@@ -28,7 +29,7 @@ export function context(at: PuzzleMoment, lang: Language, includeTurn = true) {
   const { t } = lang
   const name = at.ice || at.focus
   const card = name && cards[name] && lang.card(cards[name]).title
-  return [includeTurn && t('Turn') + ' ' + at.turn,
+  return [includeTurn && lang.translate(puzzleTurnMessage(at.turn)),
     at.clicks !== undefined ? t('Clicks') + ' ' + at.clicks : at.window && t(stops[at.window]),
     at.server && siteTitle(at.server, t).replace(/ (\d+)$/, '\u00a0$1'),
     [card, at.position && '#' + at.position].filter(Boolean).join('\u00a0'),
@@ -129,7 +130,7 @@ export function Replies({ rec, draft, form, set, close, cancel }: {
   return <div className="pbReply">
     <div className={'pbMoment ' + (draft.side === 'runner' ? 'corp' : 'runner')}>
       {target && cards[target] && <img alt="" src={art(cards[target].art)} />}
-      <div><small>{side} · {t('Turn')} {at.turn}{lines.length > 1 && ' · ' + t('Line {n}', { n: index + 1 })}</small>
+      <div><small>{side} · {lang.translate(puzzleTurnMessage(at.turn))}{lines.length > 1 && ' · ' + t('Line {n}', { n: index + 1 })}</small>
         {detail && <strong>{detail}</strong>}
         <span>{t(rule === undefined || existing && !existing.move ? 'Architect' : 'Recorded')} · {richText(translate(step.caption))}</span>
       </div>

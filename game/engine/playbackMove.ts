@@ -6,7 +6,7 @@ import { counter } from './logMessages.ts'
 import { breakCost } from './breakPlan.ts'
 import { choiceAsMessage, declineRestMessage, iceKinds, isDeclineRestMode, pumpCounters, stealthChanges } from './gameplayMessages.ts'
 import { cardName, english, joinMessages, msg, named, recordedMessage, validMessageData, type Message } from './messages.ts'
-import { parseStop, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
+import { isPreferenceKey, parseStop, pauses, pauseSettings, timingChoices, timingPolicies, type Policy, type TimingChoice } from './timing.ts'
 import { serverZones } from './state.ts'
 
 // The format describes the chosen play. All identifiers come from the
@@ -72,7 +72,7 @@ const facts = {
   opening: {}, private: { actor }, legacy: { actor, message }, preference: { actor },
   // Only an authored solution records explicit pauses. Ordinary match
   // preferences stay private and are omitted by the replay writer.
-  pause: { actor, when: oneOf('next', 'all', 'program'), enabled: (x): x is boolean => typeof x === 'boolean' },
+  pause: { actor, when: oneOf(...pauses), enabled: (x): x is boolean => typeof x === 'boolean' },
   timing: { actor, window: oneOf(...Object.keys(timingChoices) as TimingChoice[]), policy: oneOf(...Object.keys(timingPolicies) as Policy[]) },
   concede: { actor }, respond: { actor }, 'cancel-order': { actor },
   keep: { actor }, mulligan: { actor }, 'end-turn': { actor }, pass: { actor }, 'jack-out': { actor },
@@ -189,10 +189,6 @@ function visible(view: View, key?: string, id?: string): CardRef {
   return id ? { id } : { hidden: true }
 }
 
-export function isPlaybackPreference(key: string): boolean {
-  return key === 'review-programs' || key === 'windows' || key === 'funding' || key === 'hold' || !!parseStop(key)
-}
-
 // If the answer didn't take effect in this step, only the pass is public.
 // An automatic response can already have canceled it by the next frame.
 export function resolvedMove(move: PlaybackMove, result: 'deferred' | void): PlaybackMove {
@@ -204,7 +200,7 @@ export function resolvedMove(move: PlaybackMove, result: 'deferred' | void): Pla
 export function playedMove(view: View, key: string, plan: MovePlan = {}, actor: Side = view.side, choice?: string): PlaybackMove {
   if (key === 'concede' || key === 'cancel-order') return { kind: key, actor }
   if (key === 'respond' || key.startsWith('respond/')) return { kind: 'respond', actor }
-  if (isPlaybackPreference(key)) return { kind: 'preference', actor }
+  if (isPreferenceKey(key)) return { kind: 'preference', actor }
   const option = (k: string) => {
     const action = view.actions.find(a => a.key === k)
     if (!action) throw Error('Missing recorded action')
@@ -415,7 +411,7 @@ export function moveMessage(move: PlaybackMove): Message {
     case 'legacy': return move.message
     case 'preference': return msg('Change window preference')
     case 'pause': return joinMessages([
-      msg(move.when === 'program' ? 'Review next program install' : move.when === 'next' ? 'Pause next' : 'Stop at all windows'),
+      msg(pauseSettings[move.when].label),
       msg(move.enabled ? 'On' : 'Off'),
     ])
     case 'timing': return joinMessages([msg(timingChoices[move.window]), msg(timingPolicies[move.policy])])

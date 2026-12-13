@@ -21,7 +21,7 @@ import { ChoiceAgenda, type Feedback } from './ChangeFeedback.tsx'
 import { DamageFeedback } from './DamageFeedback.tsx'
 import { DeckInspector } from './DeckInspector.tsx'
 import { MatchLog } from './matchLog.tsx'
-import { alwaysReviewPrograms, stops, timingChoices, timingModes, type Stop, type TimingChoice } from '../../engine/timing.ts'
+import { alwaysReviewPrograms, pauseSettings, stops, timingChoices, timingModes, type Stop, type TimingChoice } from '../../engine/timing.ts'
 import { BoardCard } from './BoardCard.tsx'
 import { earlyChoicePass } from './board.ts'
 import { capitalize } from './presentation.ts'
@@ -37,7 +37,7 @@ import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
 import { commandLabels } from './commandLabels.ts'
 
 type Props = {
-  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor'>
+  match: Pick<TableProps, 'snap' | 'command' | 'chapter' | 'review' | 'waiting' | 'navigation' | 'editor' | 'puzzle'>
   controls: Pick<TableControls, 'board' | 'decision' | 'lesson' | 'options' | 'picker' | 'popup' | 'replace' | 'setReplace' | 'busy' | 'covered' | 'motion'>
 }
 
@@ -56,6 +56,33 @@ const windowHelp = {
   inward: 'After continuing, before approaching the next ice.',
   'approach-server': 'Before reaching the attacked server.',
 } as const satisfies Record<Stop, string>
+
+function PreferenceToggle({ match, controls, setting, compact }: Props & { setting: 'funding' | 'all'; compact?: boolean }) {
+  const { t } = useLanguage()
+  const { v, pressed } = controls.board
+  if (setting === 'funding' && (!match.command || v.winner || controls.lesson.scripted ||
+    (match.editor && v.side !== match.puzzle?.position.side))) return null
+  const { label, key, field } = pauseSettings[setting]
+  const help = setting === 'all'
+    ? <>{t('Pause at every window and choose the order of simultaneous abilities.')}
+        {v.manualWindows && <span>{t('Turn this off to use your saved settings below.')}</span>}</>
+    : <>{v.side === 'runner'
+        ? t('If your deck needs Stealth credits, you choose when to spend them. Otherwise, automatic payments favor credits on cards over your pool.')
+        : t('Automatic payments favor recurring credits.')}
+        {' '}{t('The game asks when the source matters. Turn this on to choose every split.')}</>
+  const toggle = <label>
+    <input type="checkbox" checked={!!v[field]} disabled={controls.busy || match.waiting}
+      onChange={() => pressed(key)} />
+    {compact ? t(label) : <span>{t(label)}<br /><small>{help}</small></span>}
+  </label>
+  return compact ? <div className="timingAll">
+    {toggle}
+    <Readout className="bare timingHelp" data-timing-help={setting} label={label}
+      aria-label={t('{0} details', { 0: t(label) })} help={help}>
+      <Glyph name="info" />
+    </Readout>
+  </div> : toggle
+}
 
 function TimingDialog({ match, controls }: Props) {
   const { t } = useLanguage()
@@ -105,19 +132,8 @@ function TimingDialog({ match, controls }: Props) {
         onClick={() => { open(''); pressed(pass.key, false, { keepTurnPass: true }) }}>
         {t('Keep my pass')}
       </button>}
-      <div className="timingAll">
-        <label>
-          <input type="checkbox" checked={!!v.manualWindows} disabled={busy || waiting}
-            onChange={() => pressed('windows')} />
-          {t('Stop at all windows')}
-        </label>
-        <Readout className="bare timingHelp" data-timing-help="all" label="Stop at all windows"
-          aria-label={t('{0} details', { 0: t('Stop at all windows') })}
-          help={<>{t('Pause at every window and choose the order of simultaneous abilities.')}
-            {v.manualWindows && <span>{t('Turn this off to use your saved settings below.')}</span>}</>}>
-          <Glyph name="info" />
-        </Readout>
-      </div>
+      <PreferenceToggle setting="all" match={match} controls={controls} compact />
+      {match.editor && <PreferenceToggle setting="funding" match={match} controls={controls} compact />}
       {v.side === 'runner' && <fieldset className="timingGroup">
         <legend>{t('Program installs')}</legend>
         {option('program-install')}
@@ -225,18 +241,7 @@ function SettingsDialog({ match, controls, keyboard }: Props & { keyboard: Table
           {t('While the lesson guides your moves, it also decides when to pause and how to pay. Choose Free play to make your own moves and change these settings.')}
         </p>
       )}
-      {command && !v.winner && !scripted && (
-        <label>
-          <input type="checkbox" checked={!!v.manualFunding} onChange={() => pressed('funding')} />
-          <span>{t('Choose credit sources manually')}<br />
-            <small>{v.side === 'runner'
-              ? t('If your deck needs Stealth credits, you choose when to spend them. Otherwise, automatic payments favor credits on cards over your pool.')
-              : t('Automatic payments favor recurring credits.')}
-              {' '}{t('The game asks when the source matters. Turn this on to choose every split.')}
-            </small>
-          </span>
-        </label>
-      )}
+      <PreferenceToggle setting="funding" match={match} controls={controls} />
       {command && !v.winner && !scripted && !v.stops && (
         <label>
           <input type="checkbox" checked={!!v.manualWindows} onChange={() => pressed('windows')} /> {t('Stop at all windows')}
@@ -414,7 +419,7 @@ export function TableDialogs({ match, controls, changes, keyboard }: Props & { c
       )}
       {popup === 'log' && (
         <MatchLog key={b.branch} detailed={controls.options.detailedLog} setDetailed={controls.options.setDetailedLog}
-          log={changes.log} snap={snap} replay={review?.playback} close={() => open('')} />
+          log={changes.log} snap={snap} solver={match.puzzle?.position.side} replay={review?.playback} close={() => open('')} />
       )}
       {popup === 'abandon' && b.heist && match.navigation?.afterAbandon &&
         <AbandonHeist match={b} close={() => open('')} complete={match.navigation.afterAbandon} />}

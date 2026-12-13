@@ -8,6 +8,7 @@ import type { WinCondition } from '../outcomes.ts'
 import { english } from '../engine/messages.ts'
 import { puzzleGoalMessage } from '../puzzles/messages.ts'
 import type { PuzzleListing } from '../puzzles/listing.ts'
+import { openingSide } from '../puzzles/types.ts'
 import { normalize } from '../searchText.ts'
 import type { Language } from './i18n/translator.ts'
 
@@ -29,8 +30,9 @@ export function puzzleTitle(p: PuzzleListing, t: Translate) {
   return isCommunityPuzzle(p.id) ? p.title : t(p.title)
 }
 
-export function puzzleDuration(p: PuzzleListing, t: Translate) {
-  return p.turns && p.turns > 1 ? t('{n} turns', { n: p.turns }) : t('One turn')
+export function puzzleDuration(p: Pick<PuzzleListing, 'turns' | 'side' | 'active'>, t: Translate) {
+  const turns = p.turns && p.turns > 1 ? t('{n} turns', { n: p.turns }) : t('One turn')
+  return openingSide(p) === p.side ? turns : turns + ' · ' + t('Opponent starts')
 }
 
 export function puzzleFailure(p: PuzzleListing, condition?: WinCondition) {

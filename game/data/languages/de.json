@@ -11155,5 +11155,10 @@
   "Netrunner playmats": "Netrunner-Spielmatten",
   "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One.": "Wähle in den Einstellungen oder unter „Anpassen → Spieltisch“ eine Spielmatte mit einem Motiv aus New Angeles, Heinlein, Mumbad oder Station One.",
   "Netrunner profile banners": "Profilbanner aus Netrunner",
-  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "Unter „Anpassen“ kannst du jetzt jeden der vier Schauplätze aus Netrunner als Profilbanner wählen, ohne deine Spielmatte zu ändern."
+  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "Unter „Anpassen“ kannst du jetzt jeden der vier Schauplätze aus Netrunner als Profilbanner wählen, ohne deine Spielmatte zu ändern.",
+  "Spending from this card now would prevent {0} from earning its bonus this turn.": "Wenn du jetzt Credits von dieser Karte ausgibst, kann {0} in diesem Zug keinen Bonus mehr erhalten.",
+  "Puzzle openings and credit choices": "Rätselstart und Creditquellen",
+  "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.": "Im Rätseleditor kannst du mit einem gegnerischen Zug beginnen. Dieser zählt nicht zum Zuglimit für die Lösung.",
+  "While recording a puzzle solution, you can turn on Timing → Choose credit sources manually.": "Beim Aufzeichnen einer Rätsellösung kannst du „Zeitfenster → Creditquellen manuell wählen“ aktivieren.",
+  "When you install a Runner card, the game asks how to pay if spending credits from another card could cost you the new card’s bonus this turn.": "Beim Installieren einer Runnerkarte fragt das Spiel, wie du bezahlen möchtest, wenn Credits von einer anderen Karte dich in diesem Zug den Bonus der neuen Karte kosten könnten."
 }

@@ -113,6 +113,46 @@ test('one payment can earn separate bonuses from a companion and hardware', () =
   assert.equal(twin.counters.power, 1)
 })
 
+test('installing The Twinning can save the first installed spend for a later install', () => {
+  for (const amount of [0, 1]) {
+    const g = fixture(), poemu = put(g, 'paladin_poemu'), twin = add(g, 'the_twinning')
+    poemu.counters.credit = 2
+    play(g.install(twin), d => {
+      assert.deepEqual(d.funding?.sources.map(s => s.suggested), [0, 3])
+      assert.equal(d.funding?.sources[0].forfeitsReward, twin.id)
+      return spend(d, amount)
+    })
+    assert.equal(poemu.counters.credit, 2 - amount)
+    assert.equal(twin.counters.power ?? 0, 0)
+    play(g.install(add(g, 'buzzsaw')), automatic)
+    assert.equal(twin.counters.power ?? 0, amount ? 0 : 1)
+  }
+})
+
+test('a spent or unavoidable first use needs no install decision', () => {
+  for (const alreadySpent of [false, true]) {
+    const g = fixture(), poemu = put(g, 'paladin_poemu')
+    poemu.counters.credit = 2
+    if (alreadySpent) g.flags.spendInstalled = 1
+    else g.runner.credits = 2
+    play(g.install(add(g, 'the_twinning')), automatic)
+    assert.equal(poemu.counters.credit, 0)
+  }
+})
+
+test('Keiko can preserve a companion bonus while paying with another installed source', () => {
+  const g = fixture(), poemu = put(g, 'paladin_poemu'), vernissage = put(g, 'urban_art_vernissage')
+  delete g.flags.companion
+  poemu.counters.credit = 1
+  vernissage.counters.credit = 5
+  g.runner.credits = 0
+  play(g.install(add(g, 'keiko')), d => {
+    assert.deepEqual(d.funding?.sources.map(s => [s.suggested, s.forfeitsReward]), [[0, 'keiko'], [3, undefined]])
+    return spend(d, 0)
+  })
+  assert.deepEqual([poemu.counters.credit, vernissage.counters.credit], [1, 2])
+})
+
 test('a suggested install payment leaves the last credit on Open Market unless the Runner spends it', () => {
   for (const empty of [false, true]) {
     const g = fixture(), market = put(g, 'open_market')

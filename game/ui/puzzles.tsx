@@ -5,7 +5,7 @@ import { winCondition, winMessage } from '../outcomes.ts'
 import type { Brief, ReplayResponse, Snapshot } from '../protocol.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../puzzles/messages.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
-import { puzzleTurn } from '../puzzles/types.ts'
+import { openingSide, puzzleTurn } from '../puzzles/types.ts'
 import type { PuzzleListing } from '../puzzles/listing.ts'
 import { PuzzleHand } from './art/PuzzleHand.tsx'
 import { SceneFrame } from './art/SceneFrame.tsx'
@@ -237,7 +237,7 @@ export function PuzzleLibrary({ account, puzzles, games, play, offline, visit, b
                 {'author' in p && typeof p.author === 'string' && <span className="puzzleByline"><Glyph name="account" /> <bdi>{p.author}</bdi></span>}
                 <span>{language.translate(puzzleGoalMessage(p))}</span>
                 <span className="puzzleCost">
-                  {(p.turns ?? 1) > 1 ? <TurnBadge p={p} /> :
+                  {(p.turns ?? 1) > 1 || openingSide(p) !== p.side ? <TurnBadge p={p} /> :
                     <span><Glyph name="click" /> {language.quantity(p.clicks, 'click')}</span>}
                   {status !== 'new' && <b>{status === 'solved' ? <Glyph name="check" /> : null}
                     {t(status === 'live' ? 'Resume' : statuses[status])}</b>}
@@ -339,6 +339,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   const condition = winCondition(view)
   const fail = puzzleFailure(p, condition)
   const turns = p.turns ?? 1
+  const showTurn = turns > 1 || openingSide(p) !== p.side
   const turn = puzzleTurn(view, p.side)
   const last = turn === turns
   const deadline = t('Meet the goal by the end of your last turn. Architect plays between your turns.')
@@ -346,7 +347,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
     ? t('Architect can respond differently as you play. If several replies apply, restarting can change the choice.')
     : t('Architect adapts to your opening. If plans tie, restarting can change the reply.'))
   const goal = <strong>
-    {turns > 1 && !b.winner && <span className="puzzleTurns" data-last={last || undefined} title={deadline} aria-live="polite">
+    {showTurn && !b.winner && <span className="puzzleTurns" data-last={last || undefined} title={deadline} aria-live="polite">
       {view.active !== p.side ? t('Opponent’s turn') :
         last ? t('Final turn') + ' · ' + turn + '/' + turns : t('Turn {n} of {total}', { n: turn, total: turns })}
     </span>} {messageMentions(puzzleGoalMessage(p), inspect, language)}{' '}
@@ -360,7 +361,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
   }
   return (
     <section className={'puzzleDesk' + (b.winner ? ' finished' : '')} data-solved={won && !daily?.previous || undefined} aria-label={t('Puzzle goal')}>
-      <div className="puzzleScope"><Icon name="puzzles" /> {daily ? t('Daily three') + ' · ' + daily.index + '/3' : b.winner || turns > 1 ? title : t('This turn')}</div>
+      <div className="puzzleScope"><Icon name="puzzles" /> {daily ? t('Daily three') + ' · ' + daily.index + '/3' : b.winner || showTurn ? title : t('This turn')}</div>
       {b.winner && (
         <div className="puzzleResult">
           <h2 role="status">{daily?.previous ? t('Solved before today') : won
@@ -382,7 +383,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
           {t(guidance)}
         </button>
         <button disabled={disabled || !snap.undo} onClick={() => press('undo')}>{t('Step back')}</button>
-        <button disabled={disabled || !snap.undo} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
+        <button disabled={disabled || !(snap.step ?? snap.undo)} onClick={restart} className={b.winner && (!won || daily?.previous) ? 'primary' : ''}>{t('Restart')}</button>
       </div>
       {b.winner && puzzle.demonstrate && (
         <div className="puzzleAfter">
@@ -404,7 +405,7 @@ export function PuzzleDesk({ puzzle, snap, disabled, press, log }: {
             <small>{daily && t('Daily three') + ' · ' + daily.index + '/3 · '}{t(sideName(p.side))} · {t(levels[p.difficulty - 1])}</small>
             <h2 dir="auto">{title}</h2>
             {goal}
-            {turns > 1 && <p>{deadline}</p>}
+            {showTurn && <p>{deadline}</p>}
             {plans && <p>{plans}</p>}
             {intel && <p>{intel}</p>}
             {(insight || (!won && hints.length > 0)) && <div ref={notes} aria-live="polite">

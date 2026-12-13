@@ -11160,5 +11160,10 @@
   "Netrunner playmats": "Tapis de jeu Netrunner",
   "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One.": "Dans les Paramètres ou sous Personnaliser → Table, choisissez un tapis de jeu représentant New Angeles, Heinlein, Mumbad ou Station One.",
   "Netrunner profile banners": "Bannières de profil Netrunner",
-  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "Sous Personnaliser, vous pouvez désormais choisir l’un des quatre lieux de Netrunner pour votre bannière de profil sans changer de tapis de jeu."
+  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "Sous Personnaliser, vous pouvez désormais choisir l’un des quatre lieux de Netrunner pour votre bannière de profil sans changer de tapis de jeu.",
+  "Spending from this card now would prevent {0} from earning its bonus this turn.": "Si vous dépensez des crédits de cette carte maintenant, {0} ne pourra pas obtenir son bonus ce tour-ci.",
+  "Puzzle openings and credit choices": "Début des défis et choix des crédits",
+  "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.": "Dans l’éditeur de défis, vous pouvez commencer par le tour de l’adversaire. Ce tour ne compte pas dans le nombre de tours accordés pour résoudre le défi.",
+  "While recording a puzzle solution, you can turn on Timing → Choose credit sources manually.": "Pendant l’enregistrement de la solution d’un défi, vous pouvez activer « Pauses → Choisir manuellement les sources de crédits ».",
+  "When you install a Runner card, the game asks how to pay if spending credits from another card could cost you the new card’s bonus this turn.": "Quand vous installez une carte Runner, le jeu vous demande comment payer si dépenser des crédits d’une autre carte risque de vous faire perdre le bonus de la nouvelle carte ce tour-ci."
 }

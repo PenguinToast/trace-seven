@@ -11194,5 +11194,10 @@
   "Netrunner playmats": "Netrunnerのプレイマット",
   "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One.": "「設定」または「カスタマイズ → テーブル」で、ニューアンヘレス、ハインライン、ムンバッド、ステーション・ワンを描いたプレイマットを選べます。",
   "Netrunner profile banners": "Netrunnerのプロフィールバナー",
-  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "「カスタマイズ」で、プレイマットを変えずに、Netrunnerの4つの舞台から好きな風景をプロフィールのバナーに選べるようになりました。"
+  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "「カスタマイズ」で、プレイマットを変えずに、Netrunnerの4つの舞台から好きな風景をプロフィールのバナーに選べるようになりました。",
+  "Spending from this card now would prevent {0} from earning its bonus this turn.": "今このカードからクレジットを支払うと、このターンは「{0}」のボーナスが得られなくなります。",
+  "Puzzle openings and credit choices": "パズルの開始ターンと支払い元の選択",
+  "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.": "パズルエディターで相手のターンから始められます。このターンは解答側の制限ターン数に含まれません。",
+  "While recording a puzzle solution, you can turn on Timing → Choose credit sources manually.": "パズルの解き方を記録中に「タイミング → クレジットの支払い元を手動で選択」をオンにできます。",
+  "When you install a Runner card, the game asks how to pay if spending credits from another card could cost you the new card’s bonus this turn.": "ランナーのカードをインストールする際、ほかのカード上のクレジットを使うとこのターンに新しいカードのボーナスを得られなくなる場合は、支払い元を選べます。"
 }

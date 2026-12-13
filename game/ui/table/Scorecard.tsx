@@ -121,7 +121,7 @@ function ResultMove({ view, review, lesson, puzzle, explain, canPlay, replay }: 
   } : !outcome ? award : undefined
   const source = moment?.id ?? outcome?.source
   const card = source && cards[source]
-  const move = file && step !== undefined && replayMove(file.tape, step, puzzle)
+  const move = file && step !== undefined && replayMove(file.tape, step, puzzle ? view.side : undefined)
   const side = moment?.side ?? (final ? view.winner : move && move.actor) ?? view.active
   const action = side === 'corp' ? winning ? 'Winning score' : 'Scored' : winning ? 'Winning steal' : 'Stolen'
   const moveName = step !== undefined && t('Move {n}', { n: step })

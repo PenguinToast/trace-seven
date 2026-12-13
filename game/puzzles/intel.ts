@@ -1,7 +1,7 @@
 import { cards } from '../catalog.ts'
 import { central, centralIds } from '../engine/state.ts'
 import type { Side } from '../types.ts'
-import { idOf, type Puzzle, type PuzzleCounter, type PuzzleResource, type PuzzleSelection, type PuzzleZone } from './types.ts'
+import { idOf, openingClicks, type Puzzle, type PuzzleCounter, type PuzzleResource, type PuzzleSelection, type PuzzleZone } from './types.ts'
 import type { CardPosition } from './locations.ts'
 import { counterOn } from '../cardCounters.ts'
 import { selectionPiles, zoneRange } from './zones.ts'
@@ -48,7 +48,7 @@ export function puzzleIntelFacts(p: Puzzle): IntelFact[] {
     if ('resource' in entry) {
       const { side, resource } = entry
       if (resource === 'mark') return { kind: 'mark', server: markedServers(p)[0] }
-      const value = resource === 'clicks' ? p.clicks : p[side][resource] ?? 0
+      const value = resource === 'clicks' ? openingClicks(p, side) : p[side][resource] ?? 0
       return { kind: 'resource', side, resource, value }
     }
     const { zone, server, counter, show = 'cards' } = entry

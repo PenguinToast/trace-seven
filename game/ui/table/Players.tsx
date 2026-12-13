@@ -121,7 +121,9 @@ export function Players({ controls, match, covered, hitRevision }: Props) {
     <aside className="players" inert={covered} ref={scores.rail} data-expanded={expanded || undefined}>
       {pilot(them)}
       {b.puzzle ? (
-        puzzle?.turns && puzzle.turns > 1 ? <div className="clock">
+        puzzle && puzzleTurn(v, puzzle.side) === 0 ? <div className="clock">
+          <small>{t('Turn')}</small><strong>{t(v.active === 'corp' ? 'Corp' : 'Runner')}</strong>
+        </div> : puzzle?.turns && puzzle.turns > 1 ? <div className="clock">
           <small>{t('Turn')}</small><strong>{puzzleTurn(v, puzzle.side)} / {puzzle.turns}</strong>
         </div> : <div className="clock"><small>{t('Puzzle')}</small>{puzzle && <strong>{t('One turn')}</strong>}</div>
       ) : !intro && ((match.snap.openHands && !match.review) || match.snap.perspective === 'omni') ? (

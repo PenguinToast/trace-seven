@@ -11212,5 +11212,10 @@
   "Netrunner playmats": "넷러너 플레이매트",
   "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One.": "설정 또는 꾸미기 → 테이블에서 뉴앤젤리스, 하인라인, 뭄바드, 스테이션 원을 그린 플레이매트 중 하나를 고르세요.",
   "Netrunner profile banners": "넷러너 프로필 배너",
-  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "이제 꾸미기에서 플레이매트를 바꾸지 않고도 넷러너의 네 장소 중 원하는 곳의 풍경을 프로필 배너로 설정할 수 있습니다."
+  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "이제 꾸미기에서 플레이매트를 바꾸지 않고도 넷러너의 네 장소 중 원하는 곳의 풍경을 프로필 배너로 설정할 수 있습니다.",
+  "Spending from this card now would prevent {0} from earning its bonus this turn.": "지금 이 카드의 크레딧을 쓰면 이번 턴에 {0}의 보너스를 받을 수 없습니다.",
+  "Puzzle openings and credit choices": "퍼즐 시작 턴과 크레딧 출처 선택",
+  "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.": "퍼즐 편집기에서 상대 턴부터 시작할 수 있습니다. 이 턴은 풀이 진영의 턴 수 제한에 포함되지 않습니다.",
+  "While recording a puzzle solution, you can turn on Timing → Choose credit sources manually.": "퍼즐 풀이를 기록할 때 ‘타이밍 → 크레딧 출처 직접 선택’을 켤 수 있습니다.",
+  "When you install a Runner card, the game asks how to pay if spending credits from another card could cost you the new card’s bonus this turn.": "러너 카드를 설치할 때 다른 카드의 크레딧을 쓰면 이번 턴에 새 카드의 보너스를 놓칠 수 있는 경우, 게임에서 지불 방법을 선택하도록 묻습니다."
 }

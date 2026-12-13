@@ -11160,5 +11160,10 @@
   "Netrunner playmats": "Tapets de Netrunner",
   "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One.": "A Configuració o a Personalitza → Taula, tria un tapet de New Angeles, Heinlein, Mumbad o l’Estació U.",
   "Netrunner profile banners": "Capçaleres de perfil de Netrunner",
-  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "A Personalitza, ara pots triar qualsevol dels quatre indrets de Netrunner com a capçalera del perfil sense canviar el tapet."
+  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "A Personalitza, ara pots triar qualsevol dels quatre indrets de Netrunner com a capçalera del perfil sense canviar el tapet.",
+  "Spending from this card now would prevent {0} from earning its bonus this turn.": "Si gastes crèdits d’aquesta carta ara, {0} no podrà obtenir la seva bonificació aquest torn.",
+  "Puzzle openings and credit choices": "Inici dels reptes i pagament de crèdits",
+  "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.": "A l’editor de reptes, pots començar al torn del rival. Aquest torn no compta per al límit de torns de qui resol el repte.",
+  "While recording a puzzle solution, you can turn on Timing → Choose credit sources manually.": "Quan enregistris la solució d’un repte, pots activar Pauses → Tria les fonts de crèdits manualment.",
+  "When you install a Runner card, the game asks how to pay if spending credits from another card could cost you the new card’s bonus this turn.": "Quan instal·les una carta de Runner, el joc et pregunta com vols pagar si gastar crèdits d’una altra carta et podria fer perdre la bonificació de la carta nova aquest torn."
 }

@@ -1,3 +1,4 @@
+import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import { damage as damageMessage } from '../../engine/logMessages.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { cardName, english, joinMessages, msg, type Message } from '../../engine/messages.ts'
@@ -55,11 +56,11 @@ export function replayCaption(move: ReturnType<typeof replayMoves>[number], lang
   return replayParts(move, language).map(part => part.text).join('')
 }
 
-export function replayMoves(tape: Tape, puzzle: boolean) {
-  return tape.views.map((_, index) => replayMove(tape, index, puzzle))
+export function replayMoves(tape: Tape, solver?: Side) {
+  return tape.views.map((_, index) => replayMove(tape, index, solver))
 }
 
-export function replayMove(tape: Tape, index: number, puzzle = false) {
+export function replayMove(tape: Tape, index: number, solver?: Side) {
   const view = tape.views[index]
   const before = tape.views[index - 1]
   const recorded = tape.decisionMessages?.[index] ?? msg('@legacy', tape.decisions[index])
@@ -70,14 +71,14 @@ export function replayMove(tape: Tape, index: number, puzzle = false) {
     : typeof seat === 'object' && (seat.key === 'runner' || seat.key === 'runner decision') ? 'runner'
     : before.decision
   const broken = before && fact?.kind === 'break' ? replayBreak(fact, before, view) : undefined
-  const message = broken ? broken.message : !actor ? msg(puzzle ? 'Starting position' : 'Opening deal')
+  const message = broken ? broken.message : !actor ? msg(solver ? 'Starting position' : 'Opening deal')
     : fact && fact.kind !== 'private' ? moveMessage(fact)
     : !fact && recorded.key === '@legacy' && (tape.perspective === actor || tape.perspective === 'omni') ? recorded
     : moveLabel(before, view, recorded)
   const turn = (before ?? view).turn
   const start = tape.views[0]
-  const groupMessage = puzzle
-    ? tape.views.at(-1)!.turn === start.turn ? msg('Puzzle') : msg('Turn {0}', puzzleTurn(before ?? view, start.active))
+  const groupMessage = solver
+    ? start.active === solver && tape.views.at(-1)!.turn === start.turn ? msg('Puzzle') : puzzleTurnMessage(puzzleTurn(before ?? view, solver))
     : !turn ? msg('Setup') : msg('Turn {0}', turn)
   const score = before && (['corp', 'runner'] as const).find(s => view[s].points !== before[s].points)
   const change = score ? view[score].points - before[score].points : 0

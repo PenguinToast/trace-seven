@@ -11203,5 +11203,10 @@
   "Netrunner playmats": "Игровые коврики Netrunner",
   "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One.": "В настройках или в разделе «Оформление → Стол» выберите игровой коврик с видом Нью-Анджелеса, Хайнлайна, Мумбада или Станции № 1.",
   "Netrunner profile banners": "Баннеры профиля из мира Netrunner",
-  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "В разделе «Оформление» теперь можно выбрать для баннера профиля вид любого из четырёх мест мира Netrunner, не меняя игровой коврик."
+  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "В разделе «Оформление» теперь можно выбрать для баннера профиля вид любого из четырёх мест мира Netrunner, не меняя игровой коврик.",
+  "Spending from this card now would prevent {0} from earning its bonus this turn.": "Если сейчас потратить кредиты с этой карты, карта «{0}» не получит бонус в этом ходу.",
+  "Puzzle openings and credit choices": "Начало задачи и выбор источников кредитов",
+  "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.": "В редакторе задач можно начать с хода соперника. Этот ход не входит в число ходов, отведённых на решение.",
+  "While recording a puzzle solution, you can turn on Timing → Choose credit sources manually.": "Во время записи решения задачи можно включить настройку «Паузы → Выбирать источники кредитов вручную».",
+  "When you install a Runner card, the game asks how to pay if spending credits from another card could cost you the new card’s bonus this turn.": "При установке карты Бегущего игра спрашивает, как заплатить, если трата кредитов с другой карты может лишить вас бонуса новой карты в этом ходу."
 }

@@ -769,5 +769,14 @@
     "changes": [
       "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat."
     ]
+  },
+  {
+    "id": "puzzle-openings-credit-choices",
+    "title": "Puzzle openings and credit choices",
+    "changes": [
+      "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.",
+      "While recording a puzzle solution, you can turn on Timing → Choose credit sources manually.",
+      "When you install a Runner card, the game asks how to pay if spending credits from another card could cost you the new card’s bonus this turn."
+    ]
   }
 ]

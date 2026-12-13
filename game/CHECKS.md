@@ -31,6 +31,18 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle openings and credit choices · December 13, 2026
+
+The following walkthroughs passed on all 68 emulated layouts above, including both browsers at every iPhone Duo size and the short landscape phones.
+
+- Set either side to open, edit its clicks, reload, enter recording from both controls, record an opening reply and resume a draft containing only the opponent’s move. Verify a win for each solver. Publish a Corp-first puzzle locally and watch its winning line as a guest.
+- Toggle manual credit choices in Timing, dismiss help, undo the change, reload, select a legal split and replay it. Check the private install warning, Clear, Suggested and individual amounts. Pay from the pool to install The Twinning, then spend from Paladin Poėmu and verify the power counter.
+- Filter and search the live and replay logs for either opening side. Open the full turn and rotate with the log, setup, opponent prompt, Timing or payment selection open.
+- Restart after the opponent acts. Verify that Step back becomes available only after a solver decision. Use it, select either turn in Rewind, rotate with the selection open and rewind to the opening. Check the turn labels and controls again.
+- Open, rotate and dismiss What’s new in English and a second language per layout. The rotation covered all 12 translations.
+
+Both browsers also published and replayed all three sample solutions as a guest at 1440×900 and 568×320. Checks included desktop keyboard, touch and mixed input. The WebKit 1280×600 log and Chromium 669×867 folded release dialog passed on retry after initial load timeouts. Gameplay was tested in English. No physical devices were tested.
+
 ## Player card and artwork editor · December 12, 2026
 
 - The [profile walkthrough](tests/audit/playerCard.mjs) and additional banner and gallery checks passed on all 68 emulated Chromium and WebKit configurations. Checked the owner and visitor views, records, filters, empty states, games, replays, solo progress, creations, privacy preview, link rotation and revocation.

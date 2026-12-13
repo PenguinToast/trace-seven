@@ -23,6 +23,7 @@ const centralRoot = ['upgrade']
 export const rootTypes = (site: string) => site.startsWith('remote') ? remoteRoot : centralRoot
 
 // The intervening opponent turn belongs to the solver turn just completed.
+// Turn zero is the opponent's opening, before the first solver turn.
 // Game.turn advances with the Corp, even when the solver is the Runner.
 export function puzzleTurn(view: Pick<View, 'turn' | 'active'>, side: Side) {
   return view.turn - puzzleStartTurn + (side === 'runner' && view.active === 'corp' ? 0 : 1)
@@ -75,6 +76,8 @@ export type Puzzle = {
   id: string
   title: string
   side: Side
+  // Active seat at the opening action window. Defaults to the solver.
+  active?: Side
   difficulty: 1 | 2 | 3 | 4
   art: string
   intel?: PuzzleIntel[]
@@ -85,7 +88,7 @@ export type Puzzle = {
     | { kind: 'trash'; count?: number; card?: string }
     | { kind: 'points' | 'flatline' }
   clicks: number
-  // Solver turns, including the partially played opening turn. Defaults to one.
+  // Solver turns only. Defaults to one.
   turns?: number
   corp: Seat
   runner: Seat
@@ -93,6 +96,9 @@ export type Puzzle = {
   servers?: { id: string; ice?: Slot[]; root?: Slot[] }[]
   flags?: Record<string, number>
 }
+
+export const openingSide = (p: Pick<Puzzle, 'side' | 'active'>) => p.active ?? p.side
+export const openingClicks = (p: Puzzle, side: Side) => side === openingSide(p) ? p.clicks : 0
 
 // A reply is offered once, in the opponent's action phase after this
 // solver turn. Architect handles all other decisions.

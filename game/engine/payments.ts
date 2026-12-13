@@ -121,6 +121,26 @@ const priority = {
   stealthEvent: 6, stealthRecurring: 7, stealthBank: 8, empty: 9,
 } as const
 
+// The install is paid before the incoming card is active. Its first qualifying
+// spend still counts for the turn. Offer to preserve it only if the remaining
+// sources can cover the cost and no earlier assignment already forfeits it.
+function installReward(g: Match, payment: Payment, accounts: Account[], at: number, owed: number) {
+  if (g.timingVersion < 8 || payment.side !== 'runner' || payment.purpose !== 'install') return
+  const { target } = payment
+  const earns = def(target).creditReward
+  if (!earns) return
+  const forfeits = new Map<Account, string>()
+  let safe = 0
+  for (const [i, account] of accounts.entries()) {
+    const { source } = account
+    if (typeof source !== 'string' && source.zone === 'installed' && earns(g, target, source)) {
+      if (account.used) return
+      if (i >= at) forfeits.set(account, target.id)
+    } else if (i >= at) safe += account.total
+  }
+  if (forfeits.size && safe >= owed) return forfeits
+}
+
 function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: number, owed: number) {
   const remaining = accounts.slice(at)
   const pool = remaining.find(a => a.source === 'pool')
@@ -134,6 +154,7 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
 
   const active = g.activeCards(payment.side)
   const bonuses = active.filter(p => def(p).creditReward)
+  const forfeits = installReward(g, payment, accounts, at, owed)
   const legacy = g.timingVersion < 7
   const stealthSources = remaining.filter(({ source }) => typeof source !== 'string' && sub(source, 'stealth'))
   // The Runner may install a Stealth ability during this run. Consult
@@ -143,6 +164,7 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
 
   const parts: { account: Account; rank: number; amount: number }[] = []
   for (const account of remaining) {
+    if (forfeits?.has(account)) continue
     const { source, total } = account
     if (typeof source === 'string') {
       parts.push({ account, rank: warning && source === 'pool' ? -1 : priority[source], amount: total })
@@ -201,7 +223,7 @@ function paymentAdvice(g: Match, payment: Payment, accounts: Account[], at: numb
     }
     if (rule.empty?.subEffect?.selfTrash && owed >= total && suggested >= total - 1) ask = true
   }
-  return { split, warning, rewards, ask: ask || rewards.size > 0 }
+  return { split, warning, rewards, forfeits, ask: ask || rewards.size > 0 || !!forfeits }
 }
 
 // Only the paying seat sees this snapshot. Never put the private handle
@@ -215,7 +237,7 @@ function funding(g: Match, payment: Payment, accounts: Account[], at: number, ow
     : purpose === 'rez' ? 'Rez' : purpose === 'play' ? 'Play' : undefined
   const reasonMessage = verb ? cause && cause.key !== verb ? L.join([msg(verb), cause]) : msg(verb)
     : cause ?? msg('Payment')
-  const { split, warning, rewards } = paymentAdvice(g, payment, accounts, at, owed)
+  const { split, warning, rewards, forfeits } = paymentAdvice(g, payment, accounts, at, owed)
   return {
     cost: amount,
     warning,
@@ -227,6 +249,7 @@ function funding(g: Match, payment: Payment, accounts: Account[], at: number, ow
       if (typeof source === 'string') return { kind: source, total, ...share }
       return {
         kind: 'card', uid: source.uid, total, ...share, rewards: rewards.get(account),
+        forfeitsReward: forfeits?.get(account),
         stealth: sub(source, 'stealth') || undefined,
         recurring: !!def(source).recurring, trashOnEmpty: def(source).empty?.subEffect?.selfTrash,
       }

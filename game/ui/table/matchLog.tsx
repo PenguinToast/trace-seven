@@ -1,4 +1,5 @@
 import { puzzleTurn } from '../../puzzles/types.ts'
+import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import type { Language } from '../i18n/translator.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Select } from '../Select.tsx'
@@ -230,9 +231,11 @@ const Entries = memo(function Entries({
       {turn !== undefined && (
         <h3 className={'eventTurn ' + (side || '')}>
           {side && <Icon name={side} />}
-          {turn ? language.translate({ key: 'Turn {0}', args: { 0: turn } }) + ' · ' + (locale === 'en' || !side ? side : t(side === 'corp' ? 'Corp' : 'Runner')) : t(puzzle ? 'Puzzle' : 'Opening hands')}
-          {showTurn && turn > 0 && (
-            <button className="bare" onClick={() => showTurn(turn)} aria-label={language.translate({ key: 'Show all of turn {0}', args: { 0: turn } })}>
+          {turn || puzzle ? language.translate(puzzleTurnMessage(turn)) : t('Opening hands')}
+          {side && ' · ' + (locale === 'en' ? side : t(side === 'corp' ? 'Corp' : 'Runner'))}
+          {showTurn && (turn > 0 || puzzle) && (
+            <button className="bare" onClick={() => showTurn(turn)}
+              aria-label={turn ? language.translate({ key: 'Show all of turn {0}', args: { 0: turn } }) : t('Full turn')}>
               {t('Full turn')} <Glyph name="launch" />
             </button>
           )}
@@ -421,7 +424,7 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
       <div className="recentStream" ref={stream} onScroll={replay ? undefined : scrolled}>
         <div>
           {more && <span ref={earlier} className="earlierEvents" aria-hidden="true" />}
-          <Entries detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact />
+          <Entries detailed={detailed} groups={groups} preview={preview} inspect={inspect} compact puzzle={!!solver} />
         </div>
         {!groups.length && <p>{t('Waiting for opening hands.')}</p>}
       </div>
@@ -431,7 +434,9 @@ export function RecentLog({ view, history, liveStep, heist, replay, solver, open
   )
 }
 
-export function MatchLog({ snap, log, replay, close, detailed, setDetailed }: { detailed: boolean; setDetailed: (value: boolean) => void; snap: Snapshot; log: Feedback['log']; replay?: Playback; close: () => void }) {
+export function MatchLog({ snap, log, solver = snap.brief.puzzle ? snap.brief.side : undefined, replay, close, detailed, setDetailed }: {
+  detailed: boolean; setDetailed: (value: boolean) => void; snap: Snapshot; log: Feedback['log']; solver?: Side; replay?: Playback; close: () => void
+}) {
   const language = useLanguage()
   const { t, title, card } = language
   const { history, failed, retry } = log
@@ -446,13 +451,12 @@ export function MatchLog({ snap, log, replay, close, detailed, setDetailed }: { 
   const [detail, inspect] = useState<LogPart>()
   const [away, setAway] = useState(false)
   const stream = useRef<HTMLDivElement>(null)
-  const solver = snap.brief.puzzle ? snap.brief.side : undefined
   const groups = useMemo(() => groupsOf(language, lines, partial, history, snap.view, snap.brief.heist, replay, solver),
     [language, lines, partial, history, solver, snap.view.logCount, snap.view.side, snap.brief.heist, replay?.tape.views, replay?.index])
   const turns = [...new Set(groups.map((g) => g.turn).filter((t) => t !== undefined))]
   // A partial log can also contain events from an unidentified earlier turn.
   const canFilter = turns.length > 1 || (turns.length === 1 && groups[0].turn === undefined)
-  const turn = canFilter && turns.includes(+chosenTurn) ? chosenTurn : ''
+  const turn = canFilter && chosenTurn !== '' && turns.includes(+chosenTurn) ? chosenTurn : ''
   const term = fold(text(query.trim()))
   const localTerm = fold(language.text(query.trim()))
   const filtered = useMemo(() => {
@@ -538,7 +542,7 @@ export function MatchLog({ snap, log, replay, close, detailed, setDetailed }: { 
               <option value="">{t('All turns')}</option>
               {turns.map((n) => (
                 <option key={n} value={n}>
-                  {n ? language.translate({ key: 'Turn {0}', args: { 0: n } }) : snap.brief.puzzle ? t('Puzzle') : t('Setup')}
+                  {n || solver ? language.translate(puzzleTurnMessage(n)) : t('Setup')}
                 </option>
               ))}
             </Select>

@@ -69,6 +69,7 @@ test('Bundled lines migrate from older catalogs including the automatic Arissana
     assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 4 }), p, p.id)
     assert.deepEqual(await catalogSolution({ ...original, solutionVersion: 5 }), p, p.id)
     assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 6 }), p, p.id)
+    assert.deepEqual(await catalogSolution({ ...p, solutionVersion: 7 }), p, p.id)
   }
 })
 
@@ -207,6 +208,32 @@ test('a recorded automatic payment stays on version 6 when a new line must choos
   assert.equal(replay.views.at(-1)?.winner, 'runner')
   assert.equal(replay.views.at(-1)?.runner.credits, 13)
   assert.equal(replay.views.at(-1)?.rig[0].counters?.credit, 1)
+})
+
+test('a recorded install keeps its automatic spend while a new line can preserve the incoming bonus', () => {
+  const old = structuredClone(puzzles.find(p => p.id === 'cover-charge')!)
+  old.solutionVersion = 7
+  old.rig = [{ id: 'paladin_poemu', counters: { credit: 1 } }]
+  old.runner.hand!.push('the_twinning')
+  old.runner.credits = 6
+  old.clicks = 3
+  old.moves.unshift({ kind: 'install', actor: 'runner', card: { id: 'the_twinning' }, credits: 3 })
+  assert.equal(migrateSolution(old), old)
+  const prior = puzzleSolution(old)
+  assert.equal(prior.views[1].runner.credits, 4)
+  assert.equal(prior.views.at(-1)?.winner, 'runner')
+
+  const current = { ...old, solutionVersion: currentSolutionVersion, moves: [...old.moves] }
+  current.moves.splice(1, 0, {
+    kind: 'pay', actor: 'runner', account: 'card', source: { id: 'paladin_poemu' }, credits: 0,
+    remaining: [{ account: 'pool', credits: 3 }],
+  })
+  const solution = puzzleSolution(checkPuzzle(current))
+  assert.equal(solution.views[1].funding?.sources[0].forfeitsReward, 'the_twinning')
+  const replay = restorePlayback(playbackTape(solution))
+  assert.equal(replay.moves?.[2].kind, 'pay')
+  assert.equal(replay.views[2].runner.credits, 3)
+  assert.equal(replay.views.at(-1)?.winner, 'runner')
 })
 
 test('A solution identifies the intended copy independently of captions, button order and puzzle seed', () => {

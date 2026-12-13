@@ -3,7 +3,7 @@ import { decisionLabel } from '../decisionLabels.ts'
 import { moveMessage, playedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { labeled } from '../engine/messages.ts'
 import type { Match } from '../engine.ts'
-import { parseStop } from '../engine/timing.ts'
+import { parseStop, pauseForKey, pauseSettings } from '../engine/timing.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { serverZones } from '../engine/state.ts'
@@ -116,10 +116,9 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, o
 export function puzzlePause(view: View, key: string): PlaybackMove | undefined {
   const actor = view.side
   if (view.winner || view.decision !== actor) return
-  if (key === 'review-programs' && actor === 'runner')
-    return { kind: 'pause', actor, when: 'program', enabled: !view.reviewPrograms }
-  if (key === 'hold') return { kind: 'pause', actor, when: 'next', enabled: !view.holding }
-  if (key === 'windows') return { kind: 'pause', actor, when: 'all', enabled: !view.manualWindows }
+  const when = pauseForKey(key)
+  if (when && (when !== 'program' || actor === 'runner'))
+    return { kind: 'pause', actor, when, enabled: !view[pauseSettings[when].field] }
   const stop = parseStop(key, actor)
   if (stop && view.stops && !view.manualWindows && (view.stops[stop.name] ?? 'smart') !== stop.mode)
     return { kind: 'timing', actor, window: stop.name, policy: stop.mode }
@@ -136,7 +135,7 @@ export function replayPuzzleMove(game: Match, step: PuzzleMove) {
 export function puzzleChoice(view: View, step: PlaybackMove | undefined, where: string, mode?: Mode) {
   if (step?.kind === 'pause' || step?.kind === 'timing') {
     const key = step.kind === 'timing' ? 'stop/' + step.window + '/' + step.policy
-      : step.when === 'program' ? 'review-programs' : step.when === 'next' ? 'hold' : 'windows'
+      : pauseSettings[step.when].key
     if (!isDeepStrictEqual(puzzlePause(view, key), step)) throw Error(where + ' · Invalid timing change')
     const action: Action = { key, kind: step.kind, ...labeled(moveMessage(step)) }
     return { action, move: step, record: step, plan: undefined }

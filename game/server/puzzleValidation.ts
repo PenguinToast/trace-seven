@@ -94,13 +94,14 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen decisions alternatives solutionVersion')
+  const p = object(value, 'puzzle', 'id title side active difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen decisions alternatives solutionVersion')
   require(p.solutionVersion === undefined || integer(p.solutionVersion, 2, currentSolutionVersion), 'solution version')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
   const prose = (value: unknown, optional: boolean) => plain(value, 2000, true) && (optional || !!value.trim())
   require(draft ? plain(p.title, 120) : text(p.title, 120), 'title')
   require(p.side === 'corp' || p.side === 'runner', 'side')
+  require(p.active === undefined || p.active === 'corp' || p.active === 'runner', 'starting turn')
   require(integer(p.difficulty, 1, 4), 'difficulty')
   require(integer(p.clicks, 0, 12), 'clicks')
   require(p.turns === undefined || integer(p.turns, 1, 5), 'turn limit')
@@ -135,8 +136,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       require(Object.keys(spec).every(k => k === 'resource' || k === 'side' || (live && comparisons.includes(k))), field + ' resource')
       require(side === 'runner' || side === 'corp', field + ' side')
       if (!live && resource === 'mark') require(side === 'runner' && (draft || markedServers(p as Puzzle).length === 1), field + ' marked server')
-      else require(resource === 'credits' || (resource === 'tags' && side === 'runner') ||
-        (resource === 'clicks' && (draft || live || side === solver)), field + ' resource')
+      else require(resource === 'credits' || resource === 'clicks' || (resource === 'tags' && side === 'runner'), field + ' resource')
       return
     }
     const zone = puzzleZones.find(z => z === spec.zone)
@@ -194,6 +194,12 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
   const alternatives = items(p.alternatives, 'alternatives', 0, 7)
   const recorded = p.decisions !== undefined
   const opponent = solver === 'corp' ? 'runner' : 'corp'
+  // An editor can temporarily keep obsolete replies after a setup change.
+  function validTurn(turn: unknown, active: unknown, complete: boolean) {
+    const opening = !complete || (active === opponent && p.active === opponent)
+    const limit = complete ? Number(p.turns ?? 1) - Number(active === opponent) : 5
+    return integer(turn, opening ? 0 : 1, limit)
+  }
   function distinct(key: string, index: number, prefix: string) {
     if (!draft && (checking === undefined || checking === index))
       require(!plans.has(key), prefix + 'duplicate opponent plan')
@@ -203,7 +209,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     const rule = object(entry, field, 'at move when repeat')
     const w = object(rule.at, field + '.at', 'turn active phase window server ice position copy rezzed focus question clicks occurrence offer')
     require(w.active === 'runner' || w.active === 'corp', field + ' active seat')
-    require(integer(w.turn, 1, complete ? Number(p.turns ?? 1) - Number(w.active !== solver) : 5), field + ' turn')
+    require(validTurn(w.turn, w.active, complete), field + ' turn')
     require(text(w.phase, 80) && integer(w.occurrence, 1, 400), field + ' moment')
     require(w.window === undefined || typeof w.window === 'string' && Object.hasOwn(stops, w.window), field + ' window')
     require(w.phase === 'action' ? integer(w.clicks, 0, 99) : w.clicks === undefined, field + ' clicks')
@@ -246,7 +252,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     for (const [i, entry] of items(l.replies, prefix + 'replies', min, 24).entries()) {
       const field = prefix + 'replies[' + i + ']'
       const r = object(entry, field, 'turn clicks move')
-      require(integer(r.turn, 1, complete ? Number(p.turns ?? 1) - 1 : 4) && integer(r.clicks, 1, 12), field + ' action window')
+      require(validTurn(r.turn, opponent, complete) && integer(r.clicks, 1, 12), field + ' action window')
       const key = r.turn + '/' + r.clicks
       opening ??= key
       require(!windows[key], field + ' duplicate action window')

@@ -1,3 +1,4 @@
+import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { cards } from '../../catalog.ts'
 import { moveMessage } from '../../engine/playbackMove.ts'
@@ -151,7 +152,7 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
     </button>
   }
   const header = (s?: TimelineStep) => s?.state &&
-    t(s.state.active === 'runner' ? 'Runner' : 'Corp') + ' · ' + t('Turn') + ' ' + s.state.turn
+    t(s.state.active === 'runner' ? 'Runner' : 'Corp') + ' · ' + translate(puzzleTurnMessage(s.state.turn))
   const path = aligned ? active.slice(0,shared) : active
   return <section className="pbMoveLog">
     {multi && <div className="pbModes">
@@ -194,7 +195,7 @@ export function MoveLog({ draft, rec, index, select, choose }: Props) {
           </div>}
           <div className="pbInspectionText">
             <small>{[multi && lineName(index), sideName(step), step && (step.kind === 'solver' ?
-              (state ? t('Turn') + ' ' + state.turn + ' · ' : '') + '#' + step.after : source(step))].filter(Boolean).join(' · ')}</small>
+              (state ? translate(puzzleTurnMessage(state.turn)) + ' · ' : '') + '#' + step.after : source(step))].filter(Boolean).join(' · ')}</small>
             <strong>{richText(caption(step))}</strong>
             {step?.kind === 'opponent' && <p>{context(step.step.at,lang)}</p>}
             {condition && <p className={step?.kind === 'opponent' && step.step.mismatch ? 'pbWarn' : ''}>

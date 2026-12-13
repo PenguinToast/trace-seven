@@ -8,7 +8,7 @@ import { levels } from '../puzzleLibrary.ts'
 import type { Language } from '../i18n/translator.ts'
 import { puzzleIntelFacts } from '../../puzzles/intel.ts'
 import { puzzleIntelRow, puzzleGoalMessage } from '../../puzzles/messages.ts'
-import { puzzleCounters, type Puzzle, type PuzzleCounter, type PuzzleIntel } from '../../puzzles/types.ts'
+import { openingSide, puzzleCounters, type Puzzle, type PuzzleCounter, type PuzzleIntel } from '../../puzzles/types.ts'
 import { counterOn } from '../../cardCounters.ts'
 import { selectionPiles } from '../../puzzles/zones.ts'
 import { Icon } from '../icons.tsx'
@@ -58,7 +58,7 @@ export function Goal({ puzzle: p, change }: Props) {
         : objective.kind === 'points'
           ? objective
           : { ...objective, kind: side === 'corp' ? 'score' : 'steal' }
-    update({ side, target })
+    update({ side, target, active: p.active === side ? undefined : p.active })
   }
   const sites = new Set(siteNames(p))
   if ('server' in objective && objective.server) sites.add(objective.server)
@@ -155,7 +155,7 @@ export function Goal({ puzzle: p, change }: Props) {
           </Select>
         </label>
         <label>
-          {t('Turn limit')}
+          {t('Solver turns')}
           <Select value={turns} onChange={e => update({ turns: +e.target.value })}>
             {values(5)}
           </Select>
@@ -184,8 +184,20 @@ export function Goal({ puzzle: p, change }: Props) {
         </div>
       )}
       <h3>{t('Starting position')}</h3>
+      <div className="ps-row ps-opening">
+        <label>
+          {t('Starting turn')}
+          <Select value={openingSide(p)} onChange={e => {
+            const active = e.target.value as Puzzle['side']
+            update({ active: active === p.side ? undefined : active })
+          }}>
+            <option value="runner">{t('Runner')}</option>
+            <option value="corp">{t('Corp')}</option>
+          </Select>
+        </label>
+        {amount(t(openingSide(p) === 'corp' ? 'Corp' : 'Runner') + ' · ' + t('Clicks'), p.clicks, 0, 12, clicks => update({ clicks }))}
+      </div>
       <div className="ps-row ps-stats">
-        {amount(t('Clicks'), p.clicks, 0, 12, clicks => update({ clicks }))}
         {amount(t('Corp') + ' · ' + t('Credits'), p.corp.credits, 0, 999, credits =>
           update({ corp: { ...p.corp, credits } })
         )}

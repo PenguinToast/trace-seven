@@ -6,6 +6,7 @@ import { useState, useEffect, useLayoutEffect, useRef } from 'react'
 import type { Brief, HistoryPoint, Rewind, Snapshot } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
 import { stops } from '../../engine/timing.ts'
+import { puzzleTurnMessage } from '../../puzzles/messages.ts'
 import { rpc } from '../client.ts'
 import { richText } from '../shared.tsx'
 import { Glyph } from '../icons.tsx'
@@ -18,7 +19,8 @@ const phases: Record<string, string> = {
 }
 const phaseName = (phase: string) => phases[phase] ?? phase.replaceAll('-', ' ')
 
-const turnName = (turn: number) => turn ? msg('Turn {0}', turn) : msg('Setup')
+const turnName = (turn: number, b: Brief) => b.puzzle ? puzzleTurnMessage(turn)
+  : turn ? msg('Turn {0}', turn) : msg('Setup')
 function amount(n: number, available?: boolean) {
   return msg(available ? (n === 1 ? '{0} decision available' : '{0} decisions available')
     : (n === 1 ? '{0} decision' : '{0} decisions'), n)
@@ -100,14 +102,15 @@ function decision(p: HistoryPoint, side: Side, language: Language) {
   return event ? richText(t('Result') + ' · ' + event) : t('Decision hidden')
 }
 
-function Step({ p, side, tag }: { p: HistoryPoint; side: Side; tag: Message }) {
+function Step({ p, brief, tag }: { p: HistoryPoint; brief: Brief; tag: Message }) {
+  const { side } = brief
   const language = useLanguage()
   const { t } = language
   return (
     <span>
       <span className="decisionHead">
         <span>
-          {language.translate(turnName(p.turn))} ·{' '}
+          {language.translate(turnName(p.turn, brief))} ·{' '}
           <strong className={p.side}>
             {p.side === side ? t('You') : p.side === 'corp' ? t('Corp') : t('Runner')}
           </strong>{' '}
@@ -169,7 +172,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
     at < 0 ? null : (
       <strong>
         {translate(msg(back === 1 ? 'Undo {0} decision' : 'Undo {0} decisions', back))} ·{' '}
-        {keep ? translate(msg('Keep {0}', keep)) : t('Back to setup')}
+        {keep ? translate(msg('Keep {0}', keep)) : t(b.puzzle ? 'Starting position' : 'Back to setup')}
       </strong>
     )
   // A selected rewind covers the entire suffix. With nothing selected,
@@ -200,11 +203,11 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
           <p>{!b.winner && t('Play paused') + ' · '}{own ? t('Waiting for your opponent') : t('Your approval is needed')}</p>
           {at > 0 && (
             <div className="reviewPoint">
-              <Step p={points[at - 1]} side={side} tag={msg('Last kept')} />
+              <Step p={points[at - 1]} brief={b} tag={msg('Last kept')} />
             </div>
           )}
           <div className="reviewPoint" data-status="undo">
-            <Step p={first ?? r.point} side={side} tag={msg('Undo first')} />
+            <Step p={first ?? r.point} brief={b} tag={msg('Undo first')} />
           </div>
           {at >= 0 && back > 1 && (
             <details>
@@ -213,7 +216,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
               <ol className="rewindList" tabIndex={0} aria-label={t('Later decisions to undo')}>
                 {points.slice(at + 1).map((p) => (
                   <li key={p.rev} data-status="undo">
-                    <Step p={p} side={side} tag={msg('Undo')} />
+                    <Step p={p} brief={b} tag={msg('Undo')} />
                   </li>
                 ))}
               </ol>
@@ -257,7 +260,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         {opponent ? <span className="decisionHead">
           <span><strong className="corp">{t('Corp')}</strong> · {t(phaseName(limit.phase))}</span>
           <b>{t('Locked')}</b>
-        </span> : <Step p={limit} side={side} tag={msg('Locked')} />}
+        </span> : <Step p={limit} brief={b} tag={msg('Locked')} />}
       </div>
       {note}
     </>
@@ -294,7 +297,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
               </option>
               {turns.map((i) => (
                 <option key={i} value={i}>
-                  {language.translate(turnName(points[i].turn))}
+                  {language.translate(turnName(points[i].turn, b))}
                 </option>
               ))}
             </Select>
@@ -313,7 +316,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
                 tabIndex={i === (first ? at : points.length - 1) ? 0 : -1}
                 onChange={() => pick(i)}
               />
-              <Step p={p} side={side} tag={tag(p, i)} />
+              <Step p={p} brief={b} tag={tag(p, i)} />
             </label>
           </li>
         ))}
@@ -322,7 +325,7 @@ export function RewindControls({ brief: b, request: r, disabled, updated, rewind
         {summary || <strong>{translate(amount(points.length, !!b.heist))}</strong>}
         {first && (
           <p>
-            {language.translate(turnName(first.turn))} {t('· Resume before')}{' '}
+            {language.translate(turnName(first.turn, b))} {t('· Resume before')}{' '}
             {first.side === side ? richText('“' + language.label(first) + '”') : t('your opponent’s decision')}
           </p>
         )}

@@ -713,7 +713,8 @@ export type Definition = {
   stealthCost?: true
   /** Holding this many credits at turn end incurs a penalty. */
   creditUpkeep?: number
-  /** Would spending from this installed source earn a first-use bonus? */
+  /** Would spending from this installed source consume the card's first-use bonus
+   * this turn? Checked both when active and when paying to install the card. */
   creditReward?: (g: Game, p: Piece, source: Piece) => boolean
   empty?: Effect
   play?: Effect

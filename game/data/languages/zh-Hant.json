@@ -11213,5 +11213,10 @@
   "Netrunner playmats": "Netrunner 牌墊",
   "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One.": "在「設定」或「個人化 → 牌桌」中，選擇繪有新洛杉磯、海因萊因、孟巴德或一號車站的牌墊。",
   "Netrunner profile banners": "Netrunner 資料橫幅",
-  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "現在可以在「個人化」中從四幅 Netrunner 地標風景中任選一幅作為資料橫幅，無須更換牌墊。"
+  "In Personalize, you can now use any of the four Netrunner locations as your profile banner without changing your playmat.": "現在可以在「個人化」中從四幅 Netrunner 地標風景中任選一幅作為資料橫幅，無須更換牌墊。",
+  "Spending from this card now would prevent {0} from earning its bonus this turn.": "如果現在花費這張牌上的信用點，{0}本回合就無法獲得獎勵。",
+  "Puzzle openings and credit choices": "謎題開局與信用點來源",
+  "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.": "在謎題編輯器中，可以從對手的回合開始。該回合不計入解題方的回合上限。",
+  "While recording a puzzle solution, you can turn on Timing → Choose credit sources manually.": "記錄謎題解法時，可以開啟「時機 → 手動選擇信用點來源」。",
+  "When you install a Runner card, the game asks how to pay if spending credits from another card could cost you the new card’s bonus this turn.": "安裝潛襲者卡牌時，如果花費其他牌上的信用點可能讓你錯過新牌本回合的獎勵，遊戲會詢問你如何支付。"
 }
