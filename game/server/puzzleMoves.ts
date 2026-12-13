@@ -8,7 +8,7 @@ import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
 import { positionCopies } from '../puzzles/locations.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
-import { puzzleTurn, type PublishedPuzzle, type PuzzleDecision, type PuzzleLine, type PuzzleMoment, type PuzzleMove, type PuzzlePlans } from '../puzzles/types.ts'
+import { puzzleCommand, puzzleTurn, type PublishedPuzzle, type PuzzleDecision, type PuzzleLine, type PuzzleMoment, type PuzzleMove, type PuzzlePlans } from '../puzzles/types.ts'
 import { stableJSON } from '../stableJSON.ts'
 import { puzzlePause, puzzlePayment, withoutUIDs } from '../puzzles/recording.ts'
 import type { Action, Face, MovePlan, View } from '../types.ts'
@@ -96,10 +96,8 @@ function matchMove(view: View, step: PlaybackMove | undefined, where?: string, o
 
 // A version change belongs to the recording, never to the player's command.
 export function replayPuzzleMove(game: Match, step: PuzzleMove) {
-  if (!step?.resumeTiming) return step
-  const { resumeTiming, ...move } = step
-  game.resumeTiming(resumeTiming)
-  return move
+  if (step?.resumeTiming) game.resumeTiming(step.resumeTiming)
+  return puzzleCommand(step)
 }
 
 function controlChoice(view: View, step: PlaybackMove | undefined, where?: string) {
@@ -233,10 +231,11 @@ function recordedReply(view: View, { scripts, tieBreak, recording }: PuzzlePlans
     // Let authors revisit the recorded choice when an edit blocked it.
     // Repetitions and publication always evaluate the live condition.
     if (!preview && rule.when && !matchesBoard(board ??= conditionBoard(fullBoard), rule.when)) return
-    const special = controlChoice(view, rule.move)
-    const action = special?.action ?? (rule.move && matchMove(view, rule.move, undefined, options ??= puzzleOptions(view))?.action)
-    if (rule.move && !action) return
-    return { index, action, special, conditional: !!rule.when }
+    const move = rule.move && puzzleCommand(rule.move)
+    const special = controlChoice(view, move)
+    const action = special?.action ?? (move && matchMove(view, move, undefined, options ??= puzzleOptions(view))?.action)
+    if (move && !action) return
+    return { index, action, special, conditional: !!rule.when, resumeTiming: rule.move?.resumeTiming }
   }
   function response(line: number, next: number) {
     const rules = scripts[line].decisions!
@@ -266,7 +265,7 @@ function recordedReply(view: View, { scripts, tieBreak, recording }: PuzzlePlans
   state.next = state.candidates[0].next
   state.used = compatible[0].rule?.index
   if (verify && state.line !== tieBreak) throw Error('Unreachable opponent plan in ' + verify)
-  return action && { action, special }
+  return action && { action, special, resumeTiming: compatible[0].rule?.resumeTiming }
 }
 
 function selectLine(view: View, { scripts, tieBreak }: PuzzlePlans, fullBoard: FullBoard, verify?: string) {
@@ -307,7 +306,7 @@ function plannedReply(view: View, plan: PuzzlePlans, memory: Memory, fullBoard: 
     action = matchMove(view, reply.move, verify && verify + ' · reply ' + (state.next + 1))?.action
     state.next = action ? state.next + 1 : -1
   }
-  return action && { action, special: undefined }
+  return action && { action, special: undefined, resumeTiming: undefined }
 }
 
 export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: Memory, fullBoard: FullBoard, verify?: string) {
@@ -318,5 +317,5 @@ export function puzzleReply(view: View, plan: PuzzlePlans | undefined, memory: M
   const { action, special } = selected
   if (action.kind !== 'pause' && action.kind !== 'timing')
     rememberAction(observeDecision(view, 'hard', memory, undefined, false), action, memory)
-  return { key: action.key, plan: special?.plan, move: special?.move }
+  return { key: action.key, plan: special?.plan, move: special?.move, resumeTiming: selected.resumeTiming }
 }

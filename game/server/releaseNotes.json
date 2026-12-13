@@ -833,5 +833,17 @@
     "changes": [
       "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy."
     ]
+  },
+  {
+    "id": "resuming-matches-and-puzzles",
+    "supersedes": "puzzle-history-and-payment-timing",
+    "title": "Puzzle setup and payment timing",
+    "changes": [
+      "In the puzzle editor, you can start on the opponent’s turn. That turn doesn’t count toward the solver’s turn limit.",
+      "In the puzzle editor, use Turn history to set earlier actions, runs and abilities already used.",
+      "When building a puzzle, choose when each side pauses and record which credit sources the opponent uses.",
+      "In matches and puzzles, set Timing → Choose credit sources to Always to review every payment you can make more than one way.",
+      "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open."
+    ]
   }
 ]

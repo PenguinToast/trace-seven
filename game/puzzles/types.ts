@@ -143,7 +143,7 @@ export type PuzzleMoment = {
 }
 export type PuzzleDecision = {
   at: PuzzleMoment
-  move?: PlaybackMove // Omit to explicitly delegate this branch to Architect.
+  move?: PuzzleMove // Omit to explicitly delegate this branch to Architect.
   when?: PuzzleCondition
   repeat?: true
 }
@@ -151,5 +151,10 @@ export type PuzzleScript = { replies: PuzzleReply[]; preferWhen?: PuzzleConditio
 export type PuzzlePlans = { tieBreak: number; scripts: PuzzleScript[]; recording?: true }
 // Only needed when continuing a line whose earlier moves require older timing.
 export type PuzzleMove = PlaybackMove & { resumeTiming?: number }
+export function puzzleCommand(step: PuzzleMove): PlaybackMove {
+  if (!step?.resumeTiming) return step
+  const { resumeTiming, ...move } = step
+  return move
+}
 export type PuzzleLine = { moves: PuzzleMove[] } & Partial<PuzzleScript>
 export type PublishedPuzzle = Puzzle & PuzzleLine & { alternatives?: PuzzleLine[] }

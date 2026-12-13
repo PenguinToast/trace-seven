@@ -35,6 +35,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 
 All 68 emulated layouts passed in Chromium and WebKit. Compared both player headers before and after the lighter fade. Text, art and control bounds stayed the same. Opened both identities and player portraits, expanded the compact panels and checked rotation, keyboard focus and mixed input. Reviewed six card faces at desktop and phone sizes, including long titles and bright artwork. Checked campaign shading with the portrait selector only. No campaign playthrough or physical devices.
 
+## Timing on the first action after resuming · December 13, 2026
+
+Continued a version 7 puzzle locally with the original seed, opening position and nine recorded moves, leaving Stop at all windows and Pause next on. The first new install offered a payment choice. Paid for The Twinning from the pool, then used the three credits on Paladin Poemu and one from the pool to install Buzzsaw. Compared all nine moves after each step and replayed the 22-step solution to a win. Reopening the draft, explicitly requesting payment choices and restarting the recording also passed. Only hint and insight text was substituted for local publication checks. No player data was changed.
+
+The [match recovery checks](tests/server/fundingRecovery.test.ts) exercise a new click action and a paid ability, an ongoing search and a partly assigned payment. The [recorder](tests/server/puzzleAuthorPlay.test.ts), [opponent decision](tests/server/puzzleDecisions.test.ts) and [migration](tests/server/puzzleSolution.test.ts) checks preserve older timing switches and open questions for both players.
+
+All 2,987 tests and 54 official solutions passed. All 72 local saves remained playable. Checked types, all 12 language packs, release history and the built game on port 4310.
+
+Resumed a solver recording with an earlier automatic payment, chose the pool for the next install, rotated with a partially edited split and continued play. Also resumed an opponent opening, recorded the pool payment and replayed it with the earlier replies unchanged. Both walkthroughs passed in English on all 68 emulated layouts and at 354×604 in both browsers. Checked What’s new on the same layouts in English and sampled all 12 translations. Physical devices and assistive technology remain untested.
+
 ## Removed cards in puzzle setup · December 13, 2026
 
 The editor passed all 68 emulated layouts and 354×604 in both Chromium and WebKit. Added copies to both removed piles, opened them from the board and moved cards to and from Archives and the heap. Earlier action counts followed the selected copy through reordering identical cards, switching turns, rotation and reload. Deleting the last copy cleared its counts and hid the empty pile. Both browsers also passed read-only preview and return to editing at 390×844, 568×320 and 1280×720.

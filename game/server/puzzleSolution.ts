@@ -8,6 +8,7 @@ import { english, joinMessages, msg, type Message } from '../engine/messages.ts'
 import { decisionMessage } from '../decisionLabels.ts'
 import { Match } from '../engine.ts'
 import { replayFormatVersion, type Tape } from '../protocol.ts'
+import { hasRecording } from '../puzzles/author.ts'
 import { currentSolutionVersion, type PublishedPuzzle } from '../puzzles/types.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import type { View } from '../types.ts'
@@ -27,21 +28,17 @@ const demonstrations = new Map<string, Tape>()
 const compatible = new Map<string, boolean>()
 
 function auditLine(p: PublishedPuzzle, line: number, draft: boolean) {
-  const choices: PlaybackMove[] = []
-  const game = replayLine(p, line, { choices, draft })
+  const audit: Audit = { choices: [], draft, offers: [] }
+  const game = replayLine(p, line, audit)
   const result = game.project('omni')
-  if (game.winner) return { choices, result }
-  // An unfinished line can offer a new menu on the same board. Compare
-  // both hands and deck orders, and any answer already given in private.
-  const { phase, window, focus, prompt, promptMessage, pause, reaction, actions, ...board } = result
-  const intent = game.priorityIntent
-  return { choices, board, intent: intent?.state === 'open' ? undefined : intent }
+  // Keep the open menu, including a partial payment or a queued answer.
+  return { choices: audit.choices, offers: audit.offers, result, intent: game.winner ? undefined : game.priorityIntent }
 }
 
 export function migrateSolution(p: PublishedPuzzle, draft = false): PublishedPuzzle {
   if (p.solutionVersion === currentSolutionVersion) return p
   const updated = { ...p, solutionVersion: currentSolutionVersion } as const
-  if (!p.moves.length && !p.alternatives?.some(line => line.moves.length)) return draft ? updated : p
+  if (!hasRecording(p) && !p.alternatives?.some(hasRecording)) return draft ? updated : p
   const key = createHash('sha256').update(JSON.stringify([p, draft])).digest('hex')
   let valid = compatible.get(key)
   if (valid === undefined) {
@@ -85,7 +82,7 @@ type Recording = {
   pending: { intent: PriorityIntent; index: number; step: Step }[]
   edition?: string
 }
-type Audit = { choices: PlaybackMove[]; draft: boolean }
+type Audit = { choices: PlaybackMove[]; draft: boolean; offers: string[] }
 
 export function puzzleSolution(p: PublishedPuzzle, line = 0, edition?: string): Tape {
   // Community editions use the draft ID only for the seed. Keep their tapes
@@ -156,12 +153,17 @@ function replayLine(p: PublishedPuzzle, line: number, output: Recording | Audit)
       tape?.steps.push({ move: { kind: 'private', actor: side }, message: msg(side === 'corp' ? 'corp decision' : 'runner decision') })
       if (game.publicQuestions) delete memory.legacyPriority
       const v = game.project(side)
+      // The author may be paused at any opponent prompt after the last
+      // solver move. Even a changed offer the bot passes must survive.
+      if (audit?.draft && index === moves.length)
+        audit.offers.push(createHash('sha256').update(JSON.stringify(v)).digest('hex'))
       const reply = puzzleReply(v, plan, memory, () => game.project('omni'), id)
       const key = reply?.key ?? choose(v, 'hard', memory, undefined, false)
       if (audit) {
         const record = reply?.move ?? playedMove(v, key, {}, side, game.playbackMode(side, key))
         if (record.kind !== 'pass') audit.choices.push(record)
       }
+      if (reply?.resumeTiming) game.resumeTiming(reply.resumeTiming)
       game.apply(side, key, reply?.plan)
     }
     view = frame()
