@@ -319,3 +319,18 @@ export const puzzleStatsSchema = `
     GROUP BY s.puzzle, s.player
     ON CONFLICT (puzzle, player) DO NOTHING;
 `
+
+// A missing row is private. Account saves and older writers cannot overwrite
+// sharing consent. Keys belong to the account, never the display name.
+export const playerCardSchema = `
+  CREATE TABLE IF NOT EXISTS player_cards (
+    owner text PRIMARY KEY REFERENCES accounts(owner) ON DELETE CASCADE,
+    privacy jsonb NOT NULL,
+    revision integer NOT NULL CHECK (revision > 0),
+    link_key text UNIQUE,
+    CHECK (privacy->>'audience' IS NOT NULL AND (
+      (privacy->>'audience' = 'private' AND link_key IS NULL)
+      OR (privacy->>'audience' IN ('link','public') AND link_key IS NOT NULL)
+    ))
+  );
+`

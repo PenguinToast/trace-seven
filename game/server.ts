@@ -182,7 +182,8 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
     const recipients = await auth.authorizedSockets(players, db)
     const owner = initial && recipients.has(initial) && connections.get(initial)?.owner
     const games = owner ? await store.archive.lobbyGames(owner) : undefined
-    const all = await store.listRooms(starting)
+    const profiles = new Map<string, string>()
+    const all = await store.listRooms(starting, profiles)
     const owners = [...new Set(seatOwners(all))]
     const current = await cluster.present(owners)
     // A new socket needs its own lobby. Existing players only need to
@@ -196,13 +197,13 @@ async function roomsChanged(initial?: WebSocket, starting?: string, roomChat?: s
     }
     const present = (owner: string) => current.has(owner)
     const viewers = all.map(r => cluster.audience.names(r.match ?? r.id))
-    const directory = all.map((r, i) => roomInfo(r, present, undefined, viewers[i]))
+    const directory = all.map((r, i) => roomInfo(r, present, undefined, viewers[i], profiles))
     const waiting = event?.room && all.find(r => r.id === event.room && !r.match && (event.side || isViewer(r, event.name)))
     for (const ws of recipients) {
       if (ws !== initial && !broadcast) continue
       const c = connections.get(ws)
       if (!c) continue
-      const rooms = all.map((r, i) => seat(r, c.owner) ? roomInfo(r, present, c.owner, viewers[i]) : directory[i])
+      const rooms = all.map((r, i) => seat(r, c.owner) ? roomInfo(r, present, c.owner, viewers[i], profiles) : directory[i])
       send(ws, ws === initial ? { lobby: { games, rooms, publicOrigins } } : { rooms })
       if (event && waiting && c.user !== event.name) {
         const sub = c.spectatorRoom

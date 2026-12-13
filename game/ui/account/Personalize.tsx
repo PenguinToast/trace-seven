@@ -1,0 +1,161 @@
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { banners, illustrations, isIllustration, playmats, portraitCards,
+  type Appearance, type Playmat, type ProfileArt } from '../../appearance.ts'
+import { cards } from '../../catalog.ts'
+import { mediaUrl } from '../../mediaUrl.ts'
+import type { Side } from '../../types.ts'
+import { BackGallery } from '../cards/CardBackSettings.tsx'
+import { Sleeve } from '../cards/Sleeve.tsx'
+import { useCardArt } from '../cards/artwork.ts'
+import { identityName } from '../cards/names.ts'
+import { Glyph } from '../icons.tsx'
+import { useLanguage } from '../i18n/language.tsx'
+import type { PlayerProfile } from './player.tsx'
+import './personalize.css'
+
+export function playmatStyle(name: Playmat): CSSProperties {
+  const path = playmats[name]
+  return { '--playmat-art': path ? 'url(' + mediaUrl(path) + ')' : 'none' } as CSSProperties
+}
+
+function Portrait({ name }: { name: string }) {
+  if (isIllustration(name)) {
+    const [url, position] = illustrations[name]
+    return <img loading="lazy" src={mediaUrl(url)} style={{ objectPosition: position }} alt="" />
+  }
+  return <span className="pcPortraitCard"><img loading="lazy" src={cards[name]?.art} alt="" /></span>
+}
+
+export function ProfileBanner({ name, art, status, tools, children }: {
+  name: string; art: ProfileArt; status?: ReactNode; tools?: ReactNode; children?: ReactNode
+}) {
+  return <header className="pcBanner" style={playmatStyle(art.banner)}>
+    <div className="pcPerson">
+      <div className="pcPortrait"><Portrait name={art.portrait} /></div>
+      <div className="pcName"><h1 translate="no">@{name}</h1>{status}</div>
+      {tools && <div className="pcActions">{tools}</div>}
+    </div>
+    {children}
+  </header>
+}
+
+const portraitGroup = (name: string) => isIllustration(name) ? 'Illustrations' : cards[name]?.side === 'runner' ? 'Runner' : 'Corp'
+
+function PortraitPicker({ current, select }: { current: string; select: (name: string) => void }) {
+  const { t, card } = useLanguage()
+  const [group, setGroup] = useState<string>(() => portraitGroup(current))
+  const options = group === 'Illustrations' ? Object.keys(illustrations) :
+    portraitCards.filter(c => c.side === group.toLowerCase()).map(c => c.id)
+  const label = (n: string) => isIllustration(n) ? t(n) : identityName(card(cards[n]).title)
+  return <section className="pcArtGroup">
+    <h3>{t('Portrait')} <span>· {label(current)}</span></h3>
+    <div className="pcArtChoices" role="group" aria-label={t('Portrait')}>
+      {['Illustrations', 'Runner', 'Corp'].map(value => <button key={value}
+        aria-pressed={group === value} onClick={() => setGroup(value)}>{t(value)}</button>)}
+    </div>
+    <div className="pcPortraits" role="group" aria-label={t(group)}>
+      {options.map(n => <button key={n} className="pcPortrait" aria-label={label(n)} title={label(n)}
+        aria-pressed={n === current} onClick={() => select(n)}>
+        <Portrait name={n} />
+        {n === current && <Glyph name="check" />}
+      </button>)}
+    </div>
+  </section>
+}
+
+function Landscapes<T extends Playmat>({ options, label, current, select }: {
+  options: Record<T, string | null>; label: string; current: T; select: (name: T) => void
+}) {
+  const { t } = useLanguage()
+  return <div className="pcLandscapes" role="group" aria-label={label}>
+    {(Object.keys(options) as T[]).map(name => <button key={name}
+      aria-pressed={name === current} onClick={() => select(name)}>
+      {options[name] && <img loading="lazy" src={mediaUrl(options[name])} alt="" />}
+      <span>{t(name)}</span>{name === current && <Glyph name="check" />}
+    </button>)}
+  </div>
+}
+
+function PlaymatGallery({ current, select }: { current: Playmat; select: (name: Playmat) => void }) {
+  const { t } = useLanguage()
+  return <>
+    <p>{t('Only you see this background. It applies to both sides.')}</p>
+    <Landscapes options={playmats} current={current} select={select} label={t('Playmat')} />
+  </>
+}
+
+export function PlaymatSettings({ profile, status }: { profile: PlayerProfile; status: string }) {
+  const { t } = useLanguage()
+  return <details className="backSettings pcMatSettings">
+    <summary>
+      <span className="pcMatThumb" style={playmatStyle(profile.playmat)} />
+      {t('Your playmat')}<span className="backName">{t(profile.playmat)}</span><Glyph name="chevron" />
+    </summary>
+    <fieldset className="backPicker">
+      <PlaymatGallery current={profile.playmat} select={playmat => profile.setAppearance({ playmat })} />
+      <small role="status">{status}</small>
+    </fieldset>
+  </details>
+}
+
+function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) => void; design: Appearance }) {
+  const { t } = useLanguage()
+  const art = useCardArt()
+  const runner = side === 'runner'
+  function sample(id: string, credits?: number) {
+    return <span className="pcSample">
+      <img src={art(cards[id].art)} alt="" />{credits && <span>{credits} ₡</span>}
+    </span>
+  }
+  return <section className={'pcTablePreview ' + side}>
+    <div className="pcArtRow"><h3>{t('Table preview')}</h3>
+      <div className="pcArtChoices" role="group" aria-label={t('Preview as')}>
+        {(['runner', 'corp'] as const).map(s => <button key={s} className={s} aria-pressed={side === s}
+          onClick={() => pick(s)}>{t(s === 'runner' ? 'Runner' : 'Corp')}</button>)}
+      </div>
+    </div>
+    <div className="pcBoard" aria-hidden="true" style={playmatStyle(design.playmat)}>
+      <div><div className="pcPile"><Sleeve side={side} back={design.cardBack} /></div>{t(runner ? 'Stack' : 'R&D')}</div>
+      <div><div className="pcInstalled">{runner ? <>{sample('cleaver')}{sample('pennyshaver', 3)}</> :
+        sample('regolith_mining_license', 9)}</div>{runner ? t('Rig') : t('Server {n}', { n: 1 })}</div>
+    </div>
+  </section>
+}
+
+export function Personalize({ name, profile, close }: { name: string; profile: PlayerProfile; close: () => void }) {
+  const { t } = useLanguage()
+  const [tab, setTab] = useState('Profile')
+  const [side, setSide] = useState<Side>('runner')
+  // Only write edited fields. Other settings can change in another tab while this editor is open.
+  const [edits, set] = useState<Partial<Appearance>>({})
+  const patch = (change: Partial<Appearance>) => set(prev => ({ ...prev, ...change }))
+  const design = { ...profile.art, cardBack: profile.cardBack, playmat: profile.playmat, ...edits }
+  return <div className="pcArtEditor">
+    <header className="pcArtRow">
+      <h2>{t('Personalize')}</h2>
+      <div className="pcArtButtons">
+        <button className="bare" onClick={close}>{t('Cancel')}</button>
+        <button className="primary" onClick={() => { if (Object.keys(edits).length) profile.setAppearance(edits); close() }}>{t('Save')}</button>
+      </div>
+    </header>
+    <div className="pcModes" role="group" aria-label={t('Personalize')}>
+      {['Profile', 'Table'].map(x => <button key={x} aria-pressed={x === tab} onClick={() => setTab(x)}>{t(x)}</button>)}
+    </div>
+    {tab === 'Profile' ? <>
+      <ProfileBanner name={name} art={design} />
+      <p>{t('Anyone who can open your profile sees this artwork.')}</p>
+      <PortraitPicker current={design.portrait} select={portrait => patch({ portrait })} />
+      <section className="pcArtGroup"><h3>{t('Banner')}</h3>
+        <Landscapes options={banners} label={t('Banner')} current={design.banner} select={banner => patch({ banner })} />
+      </section>
+    </> : <div className="pcTableLayout">
+      <TablePreview side={side} pick={setSide} design={design} />
+      <div className="pcArtGroup"><h3>{t('Card back')}</h3>
+        <BackGallery current={design.cardBack} status="" side={side} select={cardBack => patch({ cardBack })} />
+      </div>
+      <section className="pcArtGroup"><h3>{t('Playmat')}</h3>
+        <PlaymatGallery current={design.playmat} select={playmat => patch({ playmat })} />
+      </section>
+    </div>}
+  </div>
+}

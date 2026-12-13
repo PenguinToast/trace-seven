@@ -482,8 +482,9 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
             data = traceSync('auth.profile', () => claimProfileTip(p.claimTip, signed.profile))
           } else data = traceSync('auth.profile', () => serializeProfile(p.data, signed.profile))
           const autoShareReplay = claim ? signed.auto_share_replay : replayPreference(p.data, signed.auto_share_replay)
+          const preferences = { autoShareReplay, ...(p.confirmArtwork === true && { artworkSaved: true }) }
           if (data === signed.profile && autoShareReplay === signed.auto_share_replay)
-            return claim ? { claimed: false } : { version: signed.version, autoShareReplay }
+            return claim ? { claimed: false } : { version: signed.version, ...preferences }
           if (publicOrigin && !saveBytes(signed.owner, Buffer.byteLength(data)))
             throw new Invalid(429, 'Large saves are arriving too quickly. Wait a few seconds and retry sync.')
           const version = signed.version + 1
@@ -492,7 +493,7 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
             [signed.owner, data, version, autoShareReplay]))
           await notify('profile', signed.owner)
           changed = signed.owner
-          return claim ? { claimed: true } : { version, autoShareReplay }
+          return claim ? { claimed: true } : { version, ...preferences }
         })
         if (changed) await refresh(changed, true)
         return result

@@ -1,12 +1,13 @@
 import type { Client } from 'pg'
 import { matchSearchText } from '../matchSearch.ts'
-import { campaignId, guestExpired, matchPageSize, replayExpired, type Brief, type MatchHistoryPage } from '../protocol.ts'
+import { campaignId, guestExpired, matchPageSize, replayExpired, rival, type Brief, type MatchHistoryPage } from '../protocol.ts'
 import { normalize } from '../searchText.ts'
 import { lobbyGames } from './lobbyGames.ts'
 import { brief, isSolo, savedScorecards, seat, type Match } from './model.ts'
 
 type Stamp = { id: string; xmin: string }
-type Entry = { xmin: string; game: Brief; solo: boolean; text?: string }
+export type CardGame = { game: Brief; solo: boolean; opponentKey: string; totals?: Brief['totals'] }
+type Entry = CardGame & { xmin: string; text?: string }
 
 // Use the read transaction's list of owned rows every time. xmin changes
 // on updates by any replica, including sharing votes, seat claims and
@@ -44,8 +45,11 @@ export function matchArchive(db: Client) {
         const game = brief(m, side)
         // Until expiry the result receives totals with its seat snapshot.
         // Keep ordinary lobby broadcasts and history pages small.
-        if (game.replayExpired) game.totals = savedScorecards(m)?.[side]
-        const entry = { xmin, game, solo: isSolo(m) }
+        const totals = savedScorecards(m)?.[side]
+        if (game.replayExpired) game.totals = totals
+        const opponent = m.seats[rival(side)].owner
+        const entry: Entry = { xmin, game, solo: isSolo(m), totals,
+          opponentKey: opponent === 'AI' ? 'AI:' + (m.level ?? 0) : opponent }
         const key = owner + '/' + id
         cache.delete(key)
         cache.set(key, entry)
@@ -84,6 +88,7 @@ export function matchArchive(db: Client) {
 
   return {
     page,
+    playerGames: (owner: string): Promise<CardGame[]> => index(owner, false),
     lobbyGames: async (owner: string, soloOnly = false) => lobbyGames((await index(owner, soloOnly)).map(entry => entry.game)),
     chapterAttempt: async (owner: string, runId: string, chapter: number) => (await index(owner, true))
       .find(({ game }) => game.campaign === campaignId && game.runId === runId && game.chapter === chapter)?.game,

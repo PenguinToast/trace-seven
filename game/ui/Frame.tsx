@@ -18,6 +18,7 @@ import { Guide } from './table/Guide.tsx'
 import { Glyph, Icon } from './icons.tsx'
 import { Mark, Wordmark } from './Brand.tsx'
 import type { BackChoice } from './cards/CardBackSettings.tsx'
+import { playmatStyle } from './account/Personalize.tsx'
 import { Modal, Settings } from './shared.tsx'
 import { useMotionPreferences } from './motionPreferences.tsx'
 
@@ -40,6 +41,7 @@ function Signal({ warning }: { warning?: string }) {
 }
 
 const signInReasons = {
+  profile: ['account', 'Player profile', 'Sign in to see your record and choose what to share.'],
   puzzles: ['puzzles', 'Puzzle builder', 'Sign in to save drafts and share puzzles.'],
   multiplayer: ['lobby', 'Play online', 'Sign in to host a table, join a friend or watch a live match.'],
   invite: ['lobby', 'Join this table', 'Sign in to open your invitation. We’ll keep the link in this tab.'],
@@ -72,7 +74,9 @@ function AppTools({ account, profile, conn, audio, nav, close }: Omit<SessionFra
   return (
     <>
       {/* The persistent account control already opens a dialog on a save conflict. */}
-      {(!close || !profile.conflicts.length) && <AccountButton account={account} profile={profile} online={conn.online} />}
+      {(!close || !profile.conflicts.length) && <AccountButton account={account} profile={profile} online={conn.online}
+        settings={nav.route.page === 'file' || (nav.route.page === 'profile' && nav.route.playerKey === undefined)}
+        openProfile={() => { close?.(); nav.go('profile') }} />}
       <button className="bare" aria-label={t('Field guide')} title={t('Field guide')} aria-haspopup="dialog" onClick={() => open('help')}>
         <Icon name="guide" />{close && t('Field guide')}
       </button>
@@ -161,8 +165,8 @@ export function Frame({
     ? 'table' : route.page
   const { animateArt } = useMotionPreferences()
   return (
-    <div className={'screen ' + page + 'Page'}>
-      {animateArt && page !== 'home' && page !== 'camp' && <div className="rain" />}
+    <div className={'screen ' + page + 'Page'} style={page === 'table' ? playmatStyle(profile.playmat) : undefined}>
+      {animateArt && page !== 'home' && page !== 'camp' && !(page === 'table' && profile.playmat === 'Plain') && <div className="rain" />}
       {conn.release && <UpdateNotice info={conn.release} online={conn.online} localReplay={route.page === 'file'} />}
       <nav>
         {page !== 'home' && (
@@ -196,7 +200,7 @@ export function Frame({
             <Guide mission={shown?.mission?.id} chapter={guideChapter} goal={shown?.[shown.side].goal}
               firstTip={popup === 'tips' ? guideTip : undefined} />
           ) : (
-            <Settings animation={conn.animation} audio={audio} backs={backs}
+            <Settings animation={conn.animation} audio={audio} backs={backs} profile={profile}
               report={<ReportButton open={() => open('report')} />} />
           )}
         </Modal>

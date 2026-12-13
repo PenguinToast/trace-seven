@@ -1,6 +1,6 @@
 import type pg from 'pg'
 import { connectPrimary } from './primary.ts'
-import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
+import { accountSchema, bugReportMailSchema, bugReportSchema, lobbyChatSchema, originalGameSchema, playerCardSchema, puzzleAuthorSchema, puzzleCatalogSchema, puzzleSocialSchema, puzzleStatsSchema, reportPathSchema, storageUpgradeSchema } from './schema.ts'
 import { publicOrigin } from './network.ts'
 import { seedPuzzles, verifyRuntimeSchema } from './initialize.ts'
 
@@ -86,7 +86,7 @@ export async function openStorage(connectionString = process.env.DATABASE_URL) {
     }
     for (const [table, sql] of [['bug_reports', bugReportSchema], ['bug_report_mail', bugReportMailSchema], ['lobby_messages', lobbyChatSchema],
       ['accounts', accountSchema], ['puzzle_drafts', puzzleAuthorSchema], ['puzzle_comments', puzzleSocialSchema],
-      ['puzzle_stats', puzzleStatsSchema]]) {
+      ['puzzle_stats', puzzleStatsSchema], ['player_cards', playerCardSchema]]) {
       if ((await db.query('SELECT to_regclass($1) AS ready', [table])).rows[0].ready) continue
       try {
         await db.query(sql)

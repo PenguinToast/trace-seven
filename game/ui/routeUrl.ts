@@ -12,7 +12,7 @@ type Position = { move: number; legacy?: boolean }
 export type ReplayStart = Position & { perspective?: Tape['perspective']; fromEnd?: 0 | 1 }
 export type AdminTable = Partial<Position> & { match: string; mode: 'live' | 'replay'; report?: string }
 export const inbox: AdminRequest = { section: 'reports', page: 0, query: '' }
-export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit } & (
+export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit; playerKey?: string; fromProfile?: boolean; profileBack?: boolean } & (
   | { page: Menu; puzzlePage?: PuzzlePage; admin?: AdminRequest; adminTable?: AdminTable; newArt?: string[]; room?: string; privateRoom?: boolean; signature?: string; runner?: Heist['runner']; invitation?: Heist['lender']; destination?: Prep; sponsor?: Heist['lender'] }
   | { page: 'file'; file: ReplayFile }
   | (Position & { page: 'shared'; match: string; key: string })
@@ -22,7 +22,7 @@ export type Route = { archive?: ArchivePosition; puzzles?: PuzzleVisit } & (
 
 // History stores return context only. Opening a URL in another tab never
 // depends on a prior visit, and no recording gets copied into history.state.
-export type ReturnContext = { archive?: ArchivePosition; puzzles?: PuzzleVisit; fromBriefing?: boolean; fromHistory?: boolean
+export type ReturnContext = { archive?: ArchivePosition; puzzles?: PuzzleVisit; fromBriefing?: boolean; fromHistory?: boolean; fromProfile?: boolean; profileBack?: boolean
   adminRow?: string; fromDashboard?: boolean; adminAsOf?: number; userList?: AdminRequest }
 
 // A pre-v3 move counted timing-only decisions. Keep it distinct until
@@ -78,6 +78,10 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
   const path = parsePath(url.pathname) ?? { page: 'home' }
   const hash = new URLSearchParams(url.hash.slice(1))
   if (path.page === 'admin') return readAdmin(hash, state?.adminAsOf)
+  if (path.page === 'profile') {
+    const key = hash.get('key')
+    return key === null ? { ...path, profileBack: state?.profileBack } : { ...path, playerKey: validPathId(key) ? key : '' }
+  }
   if (path.page === 'puzzles' && path.puzzlePage?.section === 'play') {
     const key = hash.get('key')
     return validPathId(key) ? { ...path, puzzlePage: { ...path.puzzlePage, key } } : path
@@ -95,7 +99,7 @@ export function readRoute(url: URL, state?: ReturnContext | null): Route {
   if (path.page === 'table') {
     const view = url.searchParams.get('view')
     const perspective = view === 'corp' || view === 'runner' || view === 'omni' ? view : undefined
-    return { page: 'table', match: path.match, fromBriefing: !!state?.fromBriefing, fromHistory: state?.fromHistory,
+    return { page: 'table', match: path.match, fromBriefing: !!state?.fromBriefing, fromHistory: state?.fromHistory, fromProfile: state?.fromProfile,
       archive, puzzles: state?.puzzles, replay: path.replay ? { ...cursor, perspective } : undefined }
   }
   if (path.page === 'puzzles' && state?.puzzles) return { ...path, puzzles: state.puzzles }
@@ -110,6 +114,8 @@ export function sharedReplayPath(match: string, key: string, move = 0, legacy = 
 }
 
 export function routeUrl(route: Route): string {
+  if (route.page === 'profile' && route.playerKey !== undefined)
+    return pagePath(route) + '#key=' + encodeURIComponent(route.playerKey)
   if (route.page === 'puzzles' && route.puzzlePage?.section === 'play' && validPathId(route.puzzlePage.key))
     return pagePath(route) + '#key=' + route.puzzlePage.key
   if (route.page === 'admin') return adminUrl(route.admin, route.adminTable)

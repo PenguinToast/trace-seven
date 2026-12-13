@@ -41,10 +41,17 @@ export async function renameLiveSeats(db: Client, schema: string, owner: string,
 }
 
 // A rematch or a rewind can bring a historical name back into play.
-export async function refreshSeatNames(db: Client, ...tables: (Room | Match)[]) {
+export async function refreshSeatNames(db: Client, tables: (Room | Match)[], profiles?: Map<string, string>) {
   const owners = new Set(tables.flatMap(t => Object.values(t.seats).filter(s => s.account).map(s => s.owner)))
   if (!owners.size) return
-  const { rows } = await db.query('SELECT owner, username FROM accounts WHERE owner=ANY($1::text[])', [[...owners]])
+  // Only the directory and invitation view request public links. Never
+  // persist them in seats or attach a link-only key to a room.
+  const sql = profiles
+    ? `SELECT a.owner, username, link_key FROM accounts a LEFT JOIN player_cards c
+      ON c.owner=a.owner AND c.privacy->>'audience'='public' WHERE a.owner=ANY($1::text[])`
+    : 'SELECT owner, username FROM accounts WHERE owner=ANY($1::text[])'
+  const { rows } = await db.query(sql, [[...owners]])
+  if (profiles) for (const row of rows) if (row.link_key) profiles.set(row.owner, row.link_key)
   const names = new Map(rows.map(row => [row.owner, row.username]))
   for (const table of tables) {
     for (const player of Object.values(table.seats)) {

@@ -25,6 +25,7 @@ export const destinations = {
   lobby: 'Multiplayer',
   deck: 'Deck workshop',
   archive: 'Match history',
+  profile: 'Player profile',
   admin: 'Admin',
 }
 type Popup = 'learn' | 'help' | 'tips' | 'settings' | 'report'
@@ -47,13 +48,14 @@ function address() {
 
 function context(route: Route): ReturnContext {
   const { archive, puzzles } = route
+  if (route.page === 'profile') return { profileBack: route.profileBack }
   if (route.page === 'admin') {
     const state: ReturnContext | undefined = routeUrl(route) === address() ? history.state : undefined
     return { adminRow: state?.adminRow, fromDashboard: state?.fromDashboard, userList: state?.userList,
       adminAsOf: route.admin?.asOf }
   }
   if (route.page !== 'table') return { archive, puzzles }
-  return { archive, puzzles, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory }
+  return { archive, puzzles, fromBriefing: route.fromBriefing, fromHistory: route.fromHistory, fromProfile: route.fromProfile }
 }
 
 export function useNavigation(conn: Connection, cardBack: CardBack) {
@@ -72,7 +74,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
 
   // Reset document scroll before the new screen paints. Seat flips and
   // dialogs stay put. History may already have restored its position.
-  const place = route.page === 'table' ? route.match : route.page === 'puzzles' ? routeUrl(route)
+  const place = route.page === 'table' ? route.match : route.page === 'puzzles' || route.page === 'profile' ? routeUrl(route)
     : 'room' in route ? route.room : undefined
   useLayoutEffect(() => {
     if (route.page !== 'archive' || !route.archive?.top) window.scrollTo(0, 0)
@@ -115,6 +117,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
 
   function go(page: Menu, replace = false) {
     navigate({ page, archive: page === 'archive' ? route.archive : undefined,
+      profileBack: page === 'profile' && !replace && !route.fromProfile && route.page !== 'file',
       puzzlePage: page === 'puzzles' && route.puzzles?.section ? { section: route.puzzles.section } : undefined,
       puzzles: page === 'puzzles' ? route.puzzles : undefined }, replace)
   }
@@ -173,6 +176,9 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     navigate({ page: 'table', match, fromBriefing: false, fromHistory: true, archive,
       replay: target === 'replay' ? { move: 0 } : undefined })
   }
+  function profileMatch(match: string, replay: boolean) {
+    navigate({ page: 'table', match, fromBriefing: false, fromProfile: true, replay: replay ? { move: 0 } : undefined })
+  }
   function review(replay?: ReplayStart, replace = false) {
     if (route.page === 'table' && !route.viewing && route === current.current)
       navigate({ ...route, replay, fresh: false }, replace)
@@ -228,7 +234,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
       // the bookmark for signing in on another browser.
       if (!conn.user && e.message.startsWith('Table unavailable')) return signIn(seat)
       conn.report(e.message)
-      go(route.page === 'table' && route.fromHistory ? 'archive' : 'home', true)
+      go(route.fromProfile ? 'profile' : route.page === 'table' && route.fromHistory ? 'archive' : 'home', true)
     })
     return () => { active = false }
   }, [seat, conn.online, conn.user])
@@ -255,7 +261,7 @@ export function useNavigation(conn: Connection, cardBack: CardBack) {
     }
   }, [following, conn.closed])
 
-  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyPage, historyMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
+  return { route, privateMatch, popup, open, games, go, browseAdmin, returnToAdmin, returnToUsers, debrief, planWith, planAs, room, watch, enterMatch, review, browseArchive, historyPage, historyMatch, profileMatch, historyFile, spectate, solo, playPuzzle, browsePuzzles, soloRematch, startLesson }
 }
 
 export type Navigation = ReturnType<typeof useNavigation>

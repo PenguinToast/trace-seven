@@ -183,12 +183,16 @@ export function AccountButton({
   account,
   profile,
   online,
+  openProfile,
+  settings,
   entry,
   dismissEntry = () => {},
 }: {
   account: SessionControl
   profile?: PlayerProfile
   online: boolean
+  openProfile?(): void
+  settings?: boolean
   entry?: Entry
   dismissEntry?(): void
 }) {
@@ -288,12 +292,12 @@ export function AccountButton({
       {!standalone && (
         <button
           className={'bare accountButton' + (trouble ? ' problem' : '')}
-          aria-label={t(user ? 'Player profile' : 'Sign in')}
+          aria-label={t(!user ? 'Sign in' : settings ? 'Account settings' : 'Player profile')}
           title={user ? user + ' · ' + sync : t('Guest progress is saved in this browser · Sign in to sync')}
-          onClick={() => choose(user ? 'profile' : 'login')}
+          onClick={() => user && openProfile && !settings && !trouble ? openProfile() : choose(user ? 'profile' : 'login')}
         >
           <Icon name="account" />
-          <span>{user || t('Sign in')}</span>
+          <span>{user && settings ? t('Account') : user || t('Sign in')}</span>
           {(trouble || dirty) && <b aria-label={sync}>{trouble && <Glyph name="badPub" />}</b>}
         </button>
       )}
@@ -316,7 +320,10 @@ export function AccountButton({
                 <button onClick={dismissEntry}>{t('Continue as')} {user}</button>
               </>
             ) : form === 'profile' ? (
-              profile && <ProfilePanel options={options} profile={profile} sync={sync} busy={busy} choose={choose} submit={submit} />
+              profile && <>
+                {!settings && openProfile && <button onClick={() => { choose(); openProfile() }}>{t('My profile')}</button>}
+                <ProfilePanel options={options} profile={profile} sync={sync} busy={busy} choose={choose} submit={submit} />
+              </>
             ) : (
               <AccountForm form={form} options={options} busy={busy} dirty={dirty} choose={choose} submit={submit}
                 entry={entry} dismissEntry={dismissEntry} address={address}

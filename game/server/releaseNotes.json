@@ -733,5 +733,13 @@
     "changes": [
       "When you can use a card in Archives or the heap, open that pile from the action panel. If only one card is available, the button shows its name."
     ]
+  },
+  {
+    "id": "player-profiles",
+    "title": "Player profiles",
+    "changes": [
+      "Your profile shows lifetime stats and recent games. It stays private until you choose what to share by link or in public.",
+      "In your profile, choose a portrait and banner, a card back others see in matches, and a playmat only you see."
+    ]
   }
 ]

@@ -22,7 +22,7 @@ export function ProfilePanel({
   const decks = Object.keys(profile.custom ?? {}).length
   return (
     <>
-      <h2>{tr('Player profile')}</h2>
+      <h2>{tr('Account settings')}</h2>
       <p role="status">
         {sync} · {locale === 'en' ? decks + (decks === 1 ? ' saved deck' : ' saved decks') : tr('Saved decks') + ' · ' + decks} · {storyPlace(profile.save, tr)}
       </p>

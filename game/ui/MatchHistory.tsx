@@ -62,7 +62,7 @@ function ImportButton({ open }: { open: (file: File) => Promise<void> }) {
   </>
 }
 
-function SavedResult({ game, close }: { game: Brief; close: () => void }) {
+export function SavedResult({ game, close }: { game: Brief; close: () => void }) {
   const { t } = useLanguage()
   const { mode, opponent, status } = matchSummary(game, t)
   return <Modal label={t('Match result')} close={close}>
