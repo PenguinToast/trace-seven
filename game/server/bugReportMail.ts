@@ -45,8 +45,11 @@ export async function deliverNextReport(db: Pick<pg.Client, 'query'>, deliver: D
 export function startReportMail(deliver: Delivery) {
   // The external request and queue queries must never occupy the gameplay
   // connection or keep a report submission's transaction open.
+  const pollMs = 30_000
   const pool = new pg.Pool({
     connectionString: process.env.DATABASE_URL, max: 1, application_name: 'trace7-report-mail',
+    // Keep the one connection across quiet polls, including timer drift.
+    idleTimeoutMillis: 3 * pollMs,
     connectionTimeoutMillis: 5_000, statement_timeout: 15_000, lock_timeout: 5_000,
   })
   pool.on('error', report)
@@ -58,7 +61,7 @@ export function startReportMail(deliver: Delivery) {
   function wake() {
     if (!stopping && !running) running = drain().catch(report).finally(() => { running = undefined })
   }
-  const timer = setInterval(wake, 30_000).unref()
+  const timer = setInterval(wake, pollMs).unref()
   wake()
   return {
     wake,

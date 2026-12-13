@@ -746,7 +746,11 @@ Card art uses the [shared catalog](cardStyles.ts). Register a stable style ID, a
 
 Run `./with-bun npm run check:saves` to [check active games and playable rewind targets](REPLAY.md#checking-an-update) before changing builds. It reports aggregate counts and leaves the saves untouched.
 
-Replicas keep the latest position and live engine in memory. A replica one move behind advances from the head row. A cold replica applies the stored changes from the opening once. A rewind selects an earlier position on the branch. These operations never replay historical inputs. A valid recording remains watchable even if the current build can no longer resume its active abilities.
+[Match persistence](server/saveMatch.ts) stores a decision, its compressed step and the updated match in a single statement. The surrounding transaction also protects the retry receipt and notifies other pods on commit. [Receipt pruning](server/receipts.ts) checks for excess before ordering old entries, preserving the 512-entry limit per owner. Only signed-in players take multiplayer presence leases. The separate report mail pool keeps its one connection across quiet polls.
+
+[Bot turns](server/botTurn.ts) plan from the scheduled offer using a copy of the bot's memory, before opening the write transaction. The gameplay queue still serializes the work. Once the match is locked, the server checks the human is online and compares the saved match with that offer. A changed match gets a fresh turn. Only a current decision can commit memory and a move together.
+
+Replicas keep the latest position and live engine in memory. After reading the match, an exact warm head can reuse the engine's parent and actor without fetching the frame. Publication still takes a fresh snapshot and checks each recipient's access. A replica one move behind advances from the head row. A cold replica applies the stored changes from the opening once. A rewind selects an earlier position on the branch. These operations never replay historical inputs. A valid recording remains watchable even if the current build can no longer resume its active abilities.
 
 The production image uses `GAME_COMMIT_SHA` as the build ID. Local development hashes the server source trees and game data. A compatible engine can resume or rewind a v3 match in either direction across releases. If the available choices change, the server issues fresh keys and rejects stale clicks.
 

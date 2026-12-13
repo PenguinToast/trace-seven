@@ -20,7 +20,7 @@ import type { Action, Frame, Side, View } from '../types.ts'
 import { version } from '../version.ts'
 import {
   canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
-  storedMatch, type Match, type Room, type Seat, type Head,
+  type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
 import { archiveStep, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
@@ -36,7 +36,8 @@ import { getPuzzle } from './puzzleCatalog.ts'
 import { matchArchive } from './matchArchive.ts'
 import { guestLifetime, replayLifetime } from './replayRetention.ts'
 import { check, identifier, Invalid } from './validation.ts'
-import { checkpoint, initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
+import { saveMatch } from './saveMatch.ts'
+import { initializeAdaptive, restoreCheckpoint, trackAdaptive } from './adaptive.ts'
 import type { GameplayTelemetry, RestoreOutcome } from './gameplayTelemetry.ts'
 import { annotateCommand, annotateStep, traceStep, traceSync, tracingActive } from './tracing.ts'
 
@@ -59,7 +60,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   const archive = matchArchive(db)
   // The recorded base and its optional complete counts belong to the same
   // engine revision. Eviction, rewinds and rollback discard them together.
-  type LivePosition = { game: Game; base: ArchiveBase; counts?: Counts }
+  type LivePosition = { game: Game; base: ArchiveBase; counts?: Counts; link: Pick<Head, 'parent' | 'side'> }
   type Live = LivePosition & Pick<Match, 'branch' | 'recordingEpoch'>
   const live = new Map<string, Live>()
   const botErrors = new Map<string, string>()
@@ -112,11 +113,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       : await db.query('SELECT data FROM rooms WHERE id=$1', [key])
     return rows[0] && JSON.parse(rows[0].data)
   }
-  async function save(m: Match) {
-    await traceStep('db.save', () => db.query(
-      'INSERT INTO matches VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO UPDATE SET data=excluded.data',
-      [m.id, m.seats.corp.owner, m.seats.runner.owner, JSON.stringify(storedMatch(m))],
-    ))
+  function save(m: Match) {
+    return saveMatch(db, m)
   }
   async function saveRoom(r: Room) {
     await db.query('INSERT INTO rooms VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET data=excluded.data', [
@@ -137,7 +135,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     m.reason = game.reason
     m.score = { turn: game.turn, corp: game.corp.points, runner: game.runner.points }
   }
-  async function add(m: Match, game: Game, fact: PlaybackMove, side?: Side, caption?: Message) {
+  type Decision = Pick<View, 'turn' | 'phase'> & { caption?: Message }
+  async function add(m: Match, game: Game, fact: PlaybackMove, decision?: Decision) {
     const f = game.frame(!!m.room)
     summarize(m, game)
     if (m.room && m.winner && sides.some(s => m.seats[s].account)) {
@@ -163,17 +162,18 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       m.solved = true
       m.puzzleSolvedAt = Date.now()
     }
-    await append(m, f, fact, side, game, caption)
+    await append(m, f, fact, game, decision)
     return f
   }
-  async function append(m: Match, f: Frame, fact: PlaybackMove, side?: Side, game?: Game, caption?: Message) {
+  async function append(m: Match, f: Frame, fact: PlaybackMove, game?: Game, decision?: Decision) {
+    const side = fact.kind === 'opening' ? undefined : fact.actor
     const parent = m.head
     const current = live.get(m.id)
     const cached = current?.base.rev === parent && current.game === game ? current : undefined
     if (game && !game.winner) checkPlayable(game)
     const previous = parent < 0 ? undefined : cached?.base ?? await readArchiveBase(db, m.id, parent)
     const { bytes, base } = traceSync('game.encode', () =>
-      archiveStep({ frame: f, menu: game?.menu(), build: version, caption }, fact, m.revision, previous, game))
+      archiveStep({ frame: f, menu: game?.menu(), build: version, caption: decision?.caption }, fact, m.revision, previous, game))
     const counts = countPosition(cached?.counts, f, fact)
     if (m.winner && counts) m.scorecards = scorecards(m.branch, counts)
     // Extend the window while the same seat acts without learning anything
@@ -181,16 +181,9 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!side || !f.reversible || m.winner) delete m.freeRewind
     else if (m.freeRewind?.by !== side) m.freeRewind = { by: side, to: parent }
     m.head = m.revision
-    await traceStep('db.save', () => db.query('INSERT INTO steps(id,rev,parent,side,frame) VALUES ($1,$2,$3,$4,$5)', [
-      m.id,
-      m.head,
-      parent,
-      side || null,
-      bytes,
-    ]))
+    await saveMatch(db, m, { parent, side, frame: bytes, decision })
     heads.set(m, { rev: m.head, parent, side, frame: f, projected: true })
-    await save(m)
-    if (game && !m.winner) cache(m, { game, base, counts })
+    if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } })
     else release(m.id)
   }
   // An incompatible heist cannot rewind. Append only the owner's concession,
@@ -209,18 +202,26 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       omni: frame.omni && end(frame.omni) }
     summarize(m, finished.runner)
     m.revision++
-    await append(m, finished, playedMove(frame.runner, 'concede'), 'runner')
+    await append(m, finished, playedMove(frame.runner, 'concede'))
     botErrors.delete(m.id)
     observations?.push(metrics => metrics.moved(m, frame.runner, finished.runner, false))
   }
   async function head(m: Match) {
     const cached = heads.get(m)
     if (cached?.rev === m.head) return cached
-    const { rows } = await queryArchive<Step>(db, 'SELECT rev,parent,side,frame FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])
-    const { rev, parent, side } = rows[0]
+    // A newly read match still has to pass every engine identity check.
+    // Only reuse the link at the exact head. Project the board afresh.
+    const position = m.winner ? undefined : cachedEngine(m)
+    const warm = position?.base.rev === m.head ? position : undefined
+    const step = warm ? undefined : (await queryArchive<Step>(db,
+      'SELECT rev,parent,side,frame FROM steps WHERE id=$1 AND rev=$2', [m.id, m.head])).rows[0]
+    const link = warm?.link ?? step
+    check(link, 'This recording is incomplete.')
+    const { parent, side } = link
+    const rev = m.head
     if (!m.winner) {
       try {
-        const game = await restore({ ...m }, rows[0])
+        const game = await restore({ ...m }, step)
         const current = { rev, parent, side, frame: game.frame(!!m.room), projected: true }
         heads.set(m, current)
         return current
@@ -242,10 +243,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
   // A write can create, advance or rebuild one live engine. Discard it on
   // rollback so the next decision resumes from the committed head.
   let changedEngine: string | undefined
-  function cache(m: Match, { game, base, counts }: LivePosition) {
+  function cache(m: Match, position: LivePosition) {
     if (writing) changedEngine = m.id
     live.delete(m.id)
-    live.set(m.id, { branch: m.branch, recordingEpoch: m.recordingEpoch, game, base, counts })
+    live.set(m.id, { ...position, branch: m.branch, recordingEpoch: m.recordingEpoch })
     if (live.size > 64) release(live.keys().next().value!)
   }
   const commit = () => db.query('COMMIT')
@@ -314,7 +315,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     // Only the destination was verified. A longer gap needs an archive scan.
     const counts = path.length === 1 && (playback.kind === 'opening' || playback.actor === last.side)
       ? countPosition(cached?.counts, base.boards, playback) : undefined
-    return { game, base, counts }
+    return { game, base, counts, link: { parent: last.parent, side: last.side } }
   }
   function cachedEngine(m: Match) {
     const cached = live.get(m.id)
@@ -659,23 +660,10 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
         else m.lessonPos = pos + 1
       }
       m.revision++
-      // Reuse only the actual parent's checkpoint, following at most one
-      // reference. A numerically adjacent revision may be on a discarded fork.
-      await db.query(`INSERT INTO decisions(id,rev,turn,phase,memory,memory_rev)
-        SELECT $1,$2,$3,$4, CASE WHEN source.memory=$5 THEN NULL ELSE $5 END,
-          CASE WHEN source.memory=$5 THEN source.rev END
-        FROM (VALUES ($6::int)) AS head(rev)
-        LEFT JOIN decisions parent ON parent.id=$1 AND parent.rev=head.rev AND $5::text IS NOT NULL
-        LEFT JOIN decisions source ON source.id=parent.id AND source.rev=coalesce(parent.memory_rev,parent.rev)`, [
-        m.id,
-        m.revision,
-        v.turn,
-        v.phase,
-        checkpoint(m),
-        m.head,
-      ])
-      const frame = await add(m, game, playbackMove, s,
-        result === 'deferred' ? undefined : extraCaption(playbackMove, before, key, plan))
+      const frame = await add(m, game, playbackMove, {
+        turn: v.turn, phase: v.phase,
+        caption: result === 'deferred' ? undefined : extraCaption(playbackMove, before, key, plan),
+      })
       if (owner) await saveTiming(db, owner, s, stop ?? { manualWindows: game.manualWindows[s] })
       observations?.push(metrics => metrics.moved(m, before, frame[s], before.actions.some(a => a.key === key)))
       if (queued && next && next !== 'waiting') {

@@ -14,12 +14,9 @@ import { InvalidBreak } from './engine/breakers.ts'
 import { replayExpired, rival, type Brief, type ReleaseInfo } from './protocol.ts'
 import { playSpeed } from './playSpeed.ts'
 import type { Side } from './types.ts'
-import { choose } from './ai.ts'
+import { playBotTurn, type BotTurn } from './server/botTurn.ts'
 import type { DraftSummary } from './puzzles/author.ts'
 import { confirmedDraft } from './server/puzzleDrafts.ts'
-import { puzzleReply } from './server/puzzleMoves.ts'
-import { policyRoll } from './policyRoll.ts'
-import { practiceOpponentList, skirmishBot } from './server/solo.ts'
 import { storageUsage } from './server/storageUsage.ts'
 import { openReplica, openStorage } from './server/storage.ts'
 import { accounts } from './server/auth.ts'
@@ -48,7 +45,7 @@ import { commandPolicy, handleCommand, type PlayerConnection } from './server/co
 import { permitsViewing, viewingSnapshot } from './server/spectator.ts'
 import type { ChatEvent, Perspective, Snapshot, SpectatorRoom } from './protocol.ts'
 import { opponentDelay } from './server/opponentDelay.ts'
-import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, savedScorecards, seat, seatOwners, seatView, roomInfo, lessonStep, snapshot, type Match, type Head } from './server/model.ts'
+import { allowsSpectatorChat, isSolo, isViewer, publicFullViewing, savedScorecards, seat, seatOwners, roomInfo, snapshot, type Match, type Head } from './server/model.ts'
 import { check, identifier, Invalid, isRecord, report } from './server/validation.ts'
 
 if (!process.versions.bun) throw Error('The game server requires Bun. Start it with ./play or npm start.')
@@ -276,40 +273,21 @@ function schedule(m: Match, prev: Head) {
   if (!player || prev.frame[s].decision !== s) return
   const pace = opponentDelay(player.speed, m.revision, prev.frame[human])
   timers.add(m.id)
-  setTimeout(() => enqueue('bot', () => playBot(m, s)), Number(process.env.AI_DELAY ?? pace))
+  const turn = { match: m, head: prev, side: s }
+  setTimeout(() => enqueue('bot', () => playBot(turn)), Number(process.env.AI_DELAY ?? pace))
 }
 
-async function playBot(scheduled: Match, side: Side) {
+const botContext = {
+  store, online: (owner: string) => !!online(owner), metrics: telemetry.gameplay,
+  changed: (match: Match) => cluster.changed(db, { match }),
+}
+
+async function playBot(turn: BotTurn) {
+  const { match: scheduled, side } = turn
   timers.delete(scheduled.id)
-  let moved: Match | undefined
+  let result
   try {
-    moved = await store.write(async () => {
-      const current = await store.get('matches', scheduled.id)
-      if (!online(current.seats[rival(side)].owner) || current.winner) return
-      const state = await store.head(current)
-      if (current.revision !== scheduled.revision || current.branch !== scheduled.branch) {
-        schedule(current, state)
-        return
-      }
-      if (state.frame[side].decision !== side) return
-      quota.revision(current.revision)
-      const view = { ...seatView(state.frame, side), decklist: current.seats[side].deck?.cards }
-      const tier = current.adaptive?.tier ?? current.level!
-      let key = lessonStep(current, view)?.key ?? puzzleReply(view, current.puzzlePlan, current.memory, () => state.frame.omni)
-      if (key === undefined) {
-        const started = performance.now()
-        try {
-          const practice = skirmishBot(current, side)
-          const roll = practice ? policyRoll(current.seed, view) : undefined
-          key = choose(view, tier, current.memory, practiceOpponentList(current, side), practice, roll)
-        } finally {
-          telemetry.gameplay?.thought(current, side, performance.now() - started)
-        }
-      }
-      await store.move(current, side, key)
-      await cluster.changed(db, { match: current })
-      return current
-    })
+    result = await playBotTurn(botContext, turn)
   } catch (e) {
     telemetry.gameplay?.aiError(scheduled, side)
     report(e)
@@ -317,7 +295,8 @@ async function playBot(scheduled: Match, side: Side) {
     await publish(scheduled.id)
     return
   }
-  if (moved) await publish(moved.id)
+  if (result?.retry) schedule(result.retry.match, result.retry.head)
+  if (result?.moved) await publish(result.moved.id)
 }
 
 const requests = budget(120, 10)
@@ -390,9 +369,8 @@ async function message(ws: WebSocket, req: IncomingMessage, raw: string, p: unkn
         ws.close(1013, 'Reconnecting too quickly')
         return
       }
-      // A guest must not be marked present in an old account's room.
-      const presence = player.user ? player.owner : 'guest:' + player.owner
-      if (!await cluster.join(ws, presence)) {
+      // Only signed-in accounts can occupy multiplayer seats.
+      if (player.user && !await cluster.join(ws, player.owner)) {
         outcome = 'rejected'
         ws.close(1013, 'Server updating. Please reconnect.')
         return

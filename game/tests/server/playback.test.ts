@@ -396,8 +396,12 @@ test('warm replicas advance from the head row alone and only fill gaps back to t
   const turns = 64
   for (let i = 0; i < turns; i++) {
     await move(replicas[i % 2])
-    assert.equal((await sync(replicas[1 - i % 2])).rev, i + 1)
-    assert.deepEqual(reads(), [i, i + 1], 'only the writer and receiving replica need the head')
+    assert.deepEqual(reads(), [], 'the writer already has the parent')
+    const received = await sync(replicas[1 - i % 2])
+    assert.equal(received.rev, i + 1)
+    assert.equal(received.parent, i)
+    assert.equal(received.side, 'corp')
+    assert.deepEqual(reads(), [i + 1], 'only the receiving replica needs the new head')
   }
 
   // Skip two notifications partway through a long chain of deltas.
@@ -421,7 +425,7 @@ test('warm replicas advance from the head row alone and only fill gaps back to t
   assert.deepEqual(reads().sort((a, b) => a - b), Array.from({ length: turns + 12 }, (_, rev) => rev),
     'a cold writer must fetch each position delta once')
   await move(cold)
-  assert.deepEqual(reads(), [turns + 12])
+  assert.deepEqual(reads(), [], 'the second move must reuse the now-warm head')
 })
 
 test('a seat replay reports scorecard work only when the negotiated format includes it', async t => {
