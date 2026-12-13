@@ -56,7 +56,7 @@ export function PrivacyEditor({ draft, set, saved, busy, online, error, cancel, 
         </button>)}
     </div>
     <p>{t(audiences[audience])} {audience !== 'private' && t('Visitors see your display name, portrait and banner.')}</p>
-    <p>{t('Everyone in a multiplayer waiting room can see your portrait.')}</p>
+    <p>{t('Players and spectators can see your portrait in multiplayer rooms and live games.')}</p>
     {audience !== 'private' && <div className="pcPermissions">
       <section><h3>{t('Visible sections')}</h3>{fields(['multi','skirmish','solo','created'])}</section>
       {(privacy.multi || privacy.skirmish) && <section><h3>{t('Details for shared records')}</h3>

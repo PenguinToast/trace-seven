@@ -6,13 +6,14 @@
   padding-top: 0;
 }
 .seatRibbon {
+  --ident-inset: clamp(11px, .96vw, 15px);
+  --portrait-size: 40px;
   position: relative;
   min-width: 0;
   margin-inline: calc(-1 * var(--seat-edge));
   container: masthead / inline-size;
 }
 .seatRibbon .ident.bare {
-  --ident-inset: clamp(11px, .96vw, 15px);
   display: block;
   position: relative;
   isolation: isolate;
@@ -57,6 +58,58 @@
   padding-right: 27px;
   text-shadow: 0 1px 3px #020811;
 }
+/* The independent portrait target shares the two name lines. The identity
+   reminder, counters and expand button retain their usual positions. */
+.seatRibbon:has(> .seatPortrait) .seatCopy {
+  margin-left: calc(var(--portrait-size) + 4px);
+}
+.seatRibbon .seatPortrait.bare {
+  --clip: polygon(5px 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%, 0 5px);
+  position: absolute;
+  left: calc(var(--ident-inset) - 7px);
+  top: 4px;
+  min-height: 0;
+  border: none;
+  padding: 2px 4px;
+  outline-offset: -2px;
+  cursor: zoom-in;
+}
+.seatPortrait .pcPortrait {
+  width: var(--portrait-size);
+  background: var(--c);
+}
+.seatPortrait .pcPortrait > * {
+  inset: 1px;
+  width: calc(100% - 2px);
+  height: calc(100% - 2px);
+  clip-path: var(--clip);
+}
+.seatPortrait:is(:hover, :focus-visible) .pcPortrait { filter: brightness(1.15); }
+dialog:has(> div > .seatPortraitDetail) {
+  width: min(94%, 420px);
+  padding: 16px;
+  border-left: 2px solid var(--c);
+}
+.seatPortraitDetail {
+  display: grid;
+  grid-template-columns: 39% minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+  color: #f3fbff;
+  font: 17px/1.15 cond;
+  overflow-wrap: anywhere;
+}
+.seatPortraitDetail figure { margin: 0; }
+.seatPortraitDetail .pcPortrait { display: block; width: 100%; }
+.seatPortraitDetail figcaption { margin-top: 6px; color: var(--dim); font-size: 15px; }
+.seatPortraitDetail small { display: block; margin-bottom: 4px; color: var(--c); }
+.seatPortraitDetail small:first-child {
+  display: grid;
+  align-items: end;
+  min-height: 34px;
+  padding-right: 44px;
+}
+.seatPortraitDetail bdi { display: block; padding-block: 4px 14px; font-size: 22px; }
 .seatRibbon .seatByline {
   min-width: 0;
   overflow: hidden;
@@ -158,6 +211,9 @@
 @container masthead (width < 185px) {
   .seatRibbon .token:not(:only-child)[data-stat=suppressed]::after { content: none; }
 }
+@container masthead (width < 224px) {
+  .seatRibbon:has(> .seatPortrait) .token[data-stat=suppressed]::after { content: none; }
+}
 :root:not(.still) .table:not([data-seek]) .seatRibbon {
   .avatar { transition: opacity calc(275ms * var(--play-duration, 1)); }
   .identityReminder { transition: color calc(275ms * var(--play-duration, 1)); }
@@ -168,17 +224,29 @@
 }
 
 @media (max-height: 800px) {
+  .seatRibbon { --portrait-size: 38px; }
+  .seatRibbon .seatPortrait.bare { top: 1px; }
   .seatRibbon .ident.bare { padding-block: 5px; }
   .seatCopy { grid-template-rows: 14px 20px; }
   .players .pilot .seatRibbon h3 { font: 18px/20px cond; }
   .seatRibbon .identityReminder { margin-top: 1px; font: 14px/16px cond; }
   .seatRibbon .avatar { height: 49px; }
 }
+.seatRibbon:has(> .seatPortrait) .seatCopy:not(:has(.tagMarker)) h3 {
+  margin-right: var(--name-extension, -20px);
+}
 @media (max-width: 679px), (max-height: 780px) and (max-width: 1080px),
        (max-height: 650px), (vertical-viewport-segments: 2) {
   .table .players .pilot:has(> .seatHead) { --seat-edge: 5px; }
+  .seatRibbon { --ident-inset: 7px; --portrait-size: 31px; --name-extension: 0; }
+  .seatRibbon .seatPortrait.bare { top: 1px; }
   .seatRibbon .ident.bare { padding: 4px 7px 2px; }
   .seatRibbon .seatCopy { grid-template-rows: 12px 17px; padding-right: 33px; }
+  @container masthead (width < 175px) {
+    .seatRibbon:has(> .seatPortrait) .seatCopy { margin-left: 29px; }
+    .players .pilot .seatRibbon:has(> .seatPortrait) h3 { font-size: clamp(14px, 9.3cqi, 16px); }
+    .seatRibbon .seatPortrait.bare { --portrait-size: 26px; padding-block: 4px; }
+  }
   .seatRibbon .seatByline { font: 12px/12px cond; }
   .seatRibbon .avatar { width: 88px; height: 42px; }
   .seatRibbon .identityReminder { margin-top: 1px; font: 14px/15px cond; }

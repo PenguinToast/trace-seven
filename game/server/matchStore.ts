@@ -28,7 +28,7 @@ import { extraCaption, preserveDecisionCaptions } from './decisionCaptions.ts'
 import { playedMove, resolvedMove, type PlaybackMove } from '../engine/playbackMove.ts'
 import { gripBreakMoves } from './gripBreak.ts'
 import { historyPoint, matchHistory } from './history.ts'
-import { refreshSeatNames } from './seatNames.ts'
+import { livePortraits, refreshSeatNames } from './seatNames.ts'
 import { matchQueries } from './matchQueries.ts'
 import type { Puzzle } from '../puzzles/types.ts'
 import { readEdition, recordEdition, type Edition } from './puzzleDrafts.ts'
@@ -718,7 +718,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     }
   }
   return {
-    get, save, saveRoom, deleteRoom, archive, latestHeist, listRooms, spectatorRoom,
+    get, save, saveRoom, deleteRoom, archive, latestHeist, listRooms, spectatorRoom, portraits: livePortraits(db),
     readEdition: (owner: string, id: string, key: unknown) => readEdition(db, owner, id, key, true),
     recordEdition: (match: string, edition: Edition) => recordEdition(db, match, edition),
     getPuzzle: (id: string) => getPuzzle(db, id), puzzleAttempt,

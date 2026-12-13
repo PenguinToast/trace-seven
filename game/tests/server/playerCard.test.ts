@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { privateProfile, type OwnPlayerCard, type PlayerPrivacy } from '../../playerCard.ts'
 import type { MatchHistoryPage, RoomInfo } from '../../protocol.ts'
-import { localServer, nextPush, peerSeat } from './testServer.ts'
+import { accountNodes } from './publicServer.ts'
+import { localServer, nextPush, peerSeat, session } from './testServer.ts'
 
 test('profile links are opt-in, revision guarded, independent of account saves and revocable across audiences', async t => {
   const { peer, db, browserGuest } = await localServer(t)
@@ -95,6 +96,46 @@ test('waiting room portraits follow the account through seat and artwork changes
   assert.doesNotMatch(JSON.stringify(playing.seats), /portrait/)
   const { rows } = await db.query('SELECT data FROM matches WHERE id=$1', [playing.match])
   assert.doesNotMatch(JSON.stringify(JSON.parse(rows[0].data).seats), /portrait/)
+})
+
+test('live boards share portraits only with seats and authorized spectators, across replicas and reconnects', { timeout: 20_000 }, async t => {
+  const { left, right, a } = await accountNodes(t)
+  const corp = await left.peer('Pilot'), runner = await left.peer('Rival')
+  await corp.send('setPlayerPrivacy', { revision: 0, privacy: { ...privateProfile, audience: 'link' } })
+  const { key } = await corp.send('playerCard')
+  const save = async (version: number, portrait: string) => {
+    const reply = await a('profile', { user: 'Pilot', version, data: { portrait } }, corp.cookie)
+    assert.equal(reply.status, 200)
+  }
+  await save(1, 'Noise')
+  const room = await corp.send('room', { format: 'starter', side: 'corp', private: true, spectators: true })
+  await runner.send('join', { room, side: 'runner' })
+  for (const p of [corp, runner]) await p.send('ready', { room, ready: true, spectators: true })
+  const { match } = await runner.send('inspect', { room })
+  const { watch, move } = session(match)
+  const host = await watch(corp)
+  const visitor = await right.peer('Visitor')
+  await assert.rejects(watch(visitor), /Table unavailable/)
+  await assert.rejects(visitor.send('spectate', { match }), /unavailable/)
+  const board = await visitor.send('spectate', { match, watchKey: host.watchKey })
+  for (const state of [host, board, await watch(runner)]) {
+    assert.deepEqual(state.portraits, { corp: 'Noise', runner: 'Koi' })
+    assert(!JSON.stringify(state).includes(key))
+  }
+
+  const updates = [runner, visitor].map(p => nextPush(p.ws, ({ snapshot }) =>
+    snapshot?.portraits?.corp === 'Director Haas' ? snapshot : undefined))
+  await save(2, 'Director Haas')
+  for (const change of await Promise.all(updates)) {
+    assert.deepEqual(change.portraits, { corp: 'Director Haas', runner: 'Koi' })
+    assert.equal(change.brief.revision, host.brief.revision)
+  }
+  const resumed = await watch(await right.peer('Rival'))
+  assert.deepEqual(resumed.portraits, { corp: 'Director Haas', runner: 'Koi' })
+  await move(corp, 'concede')
+  assert.equal((await watch(runner)).portraits, undefined)
+  const replay = await runner.send('replay', { match, perspective: 'runner' })
+  assert.doesNotMatch(JSON.stringify(replay), /"portraits?":/)
 })
 
 test('card records use finished branches and seat totals; visitors only get explicitly selected aggregates', async t => {

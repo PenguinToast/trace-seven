@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { banners, illustrations, isIllustration, isLocationMat, isRunnerPortrait, locationThumb, playmats, portraitCards, runnerPortraits,
+import { banners, characterPortraits, corpPortraits, illustrations, isCharacterPortrait, isIllustration,
+  isLocationMat, locationThumb, playmats, portraitCards, runnerPortraits,
   type Appearance, type LocationMat, type Playmat, type ProfileArt } from '../../appearance.ts'
 import { cards } from '../../catalog.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
@@ -28,7 +29,7 @@ export function playmatStyle(name: Playmat, thumb = false): CSSProperties {
 }
 
 export function Portrait({ name }: { name: string }) {
-  if (isRunnerPortrait(name)) return <img loading="lazy" src={mediaUrl(runnerPortraits[name])} alt="" />
+  if (isCharacterPortrait(name)) return <img loading="lazy" src={mediaUrl(characterPortraits[name])} alt="" />
   if (isIllustration(name)) {
     const [url, position] = illustrations[name]
     return <img loading="lazy" src={mediaUrl(url)} style={{ objectPosition: position }} alt="" />
@@ -51,31 +52,41 @@ export function ProfileBanner({ name, art, status, tools, children }: {
   </header>
 }
 
-const portraitGroups = { art: 'Illustrations', runner: 'Runner cards', corp: 'Corp cards' }
+const portraitGroups = { art: 'Illustrations', runner: 'Runner', corp: 'Corp' }
 
-function usePortraitLabel() {
+export function usePortraitLabel() {
   const { t, card } = useLanguage()
-  return (name: string) => isRunnerPortrait(name) ? name : isIllustration(name) ? t(name)
+  return (name: string) => isCharacterPortrait(name) ? name : isIllustration(name) ? t(name)
     : identityName(card(cards[name]).title, cards[name].title)
 }
 
 function PortraitPicker({ current, select }: { current: string; select: (name: string) => void }) {
   const { t } = useLanguage()
   const label = usePortraitLabel()
-  const [group, setGroup] = useState<keyof typeof portraitGroups>(() => cards[current]?.side ?? 'art')
-  const options = group === 'art' ? [...Object.keys(runnerPortraits), ...Object.keys(illustrations)] :
-    portraitCards.filter(c => c.side === group).map(c => c.id)
+  const [group, setGroup] = useState<keyof typeof portraitGroups>(() =>
+    cards[current]?.side ?? (Object.hasOwn(corpPortraits, current) ? 'corp'
+      : Object.hasOwn(runnerPortraits, current) ? 'runner' : 'art'))
+  const options = group === 'art' ? [...Object.keys(characterPortraits), ...Object.keys(illustrations)]
+    : Object.keys(group === 'corp' ? corpPortraits : runnerPortraits)
+  const cardLabel = t(group === 'corp' ? 'Corp cards' : 'Runner cards')
+  function grid(names: string[], title: string) {
+    return <div className="pcPortraits" role="group" aria-label={title}>
+      {names.map(n => <button key={n} aria-pressed={n === current} onClick={() => select(n)}>
+        <span className="pcPortrait"><Portrait name={n} />{n === current && <Glyph name="check" />}</span>
+        <span translate={isCharacterPortrait(n) ? 'no' : undefined}>{label(n)}</span>
+      </button>)}
+    </div>
+  }
   return <section className="pcArtGroup">
     <div className="pcArtChoices" role="group" aria-label={t('Portrait')}>
       {(['art','runner','corp'] as const).map(value => <button key={value}
         aria-pressed={group === value} onClick={() => setGroup(value)}>{t(portraitGroups[value])}</button>)}
     </div>
-    <div className="pcPortraits" role="group" aria-label={t(portraitGroups[group])}>
-      {options.map(n => <button key={n} aria-pressed={n === current} onClick={() => select(n)}>
-        <span className="pcPortrait"><Portrait name={n} />{n === current && <Glyph name="check" />}</span>
-        <span translate={isRunnerPortrait(n) ? 'no' : undefined}>{label(n)}</span>
-      </button>)}
-    </div>
+    {grid(options, t(portraitGroups[group]))}
+    {group !== 'art' && <>
+      <h3>{cardLabel}</h3>
+      {grid(portraitCards.filter(c => c.side === group).map(c => c.id), cardLabel)}
+    </>}
   </section>
 }
 
@@ -183,7 +194,7 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
     {tab === 'portrait' || tab === 'banner' ? <div className="pcProfileLayout">
       <div className="pcProfilePreview">
         <ProfileBanner name={name} art={design} />
-        <p><Glyph name="watch" /> {tab === 'portrait' ? t('Everyone in a multiplayer waiting room can see your portrait.')
+        <p><Glyph name="watch" /> {tab === 'portrait' ? t('Players and spectators can see your portrait in multiplayer rooms and live games.')
           : t('Anyone who can open your profile sees this artwork.')}</p>
       </div>
       <div className="pcGalleries" key={tab}>

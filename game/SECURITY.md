@@ -89,7 +89,7 @@ The [retry ledger](server/receipts.ts) keeps up to 512 recent writes per owner. 
 
 Online migration 19 adds `player_cards`. A missing row means private, with every optional section off. Only a signed-in owner can change visibility, preview a draft or read the full card. [Privacy settings](server/playerPrivacy.ts) use a separate revision so an old tab or account save cannot silently restore a grant.
 
-Everyone who opens a multiplayer waiting room receives the selected portrait for each seated account, regardless of profile audience. The room directory and match records omit these portraits.
+Multiplayer waiting rooms and live boards show each seated account’s selected portrait, regardless of profile audience. The server checks player or spectator access before sending a live board. It adds only catalog portrait names, never profile links, and keeps portraits out of the public room directory, saved matches, history and replays.
 
 The profile URL carries a random 192-bit key in its fragment. Anyone with the key, including a guest, can visit. Only Public keys appear beside visible seats in multiplayer rooms or opponent names in a player’s own Recent games and Match history. The server looks up current visibility by opponent account when serving those lists, even for older matches. The match itself stores no profile link. Changing audience or replacing the link invalidates the previous key. Making a profile private clears it. Write receipts contain only the revision. The key stays with the account through a rename and is deleted with the account.
 

@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Corp portraits and live multiplayer · December 13, 2026
+
+- Exercised all 68 emulated layouts in Chromium and WebKit. Selected the six Corp illustrations and printed cards, switched filters, cancelled, saved, reloaded and checked the public profile and waiting room. Opened both players’ portraits during play, rotated with a portrait open, inspected the identity separately and expanded compact seats. A change in another tab reached both players and the spectator. Finished replays had no player portraits.
+- Checked the gallery, privacy notice and live seats in all 12 translations at 320×568, 568×320 and 390×844 in both browsers. Repeated the artwork walkthrough including guest Settings in seven layouts. Three WebKit landscape cases timed out and passed in a fresh browser. No physical devices or screen readers were tested.
+- Simulated long names with tags, inactive identities and ability counters in English, German and Japanese. On the smallest panels two indicators can reduce a handle to an ellipsis. The portrait dialog and expanded seat still show the full handle. Counters and identity controls remained accessible.
+
 ## Puzzle action history and setup help · December 13, 2026
 
 The following checks passed on all 68 emulated layouts and at 354×604 in both Chromium and WebKit.

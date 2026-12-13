@@ -1,6 +1,6 @@
 import type { Client } from 'pg'
 import { profileArt } from '../appearance.ts'
-import { tableName } from '../protocol.ts'
+import { sides, tableName, type Snapshot } from '../protocol.ts'
 import { clusterChannel } from './clusterEvents.ts'
 import { seat, seatOwners, type RoomProfile, type Match, type Room } from './model.ts'
 
@@ -45,8 +45,8 @@ export async function renameLiveSeats(db: Client, schema: string, owner: string,
 export async function refreshSeatNames(db: Client, tables: (Room | Match)[], profiles?: Map<string, RoomProfile>) {
   const owners = new Set(tables.flatMap(t => Object.values(t.seats).filter(s => s.account).map(s => s.owner)))
   if (!owners.size) return
-  // Names may be persisted, but keys and portraits belong to the room view
-  // only. Avoid reading large account saves for seats already in play.
+  // Only names may be persisted. Directory refreshes avoid reading large
+  // account saves for seats already in play.
   const waiting = profiles && seatOwners(tables.filter((t): t is Room => 'private' in t && !t.match))
   const sql = profiles
     ? `SELECT a.owner, username, link_key,
@@ -65,4 +65,26 @@ export async function refreshSeatNames(db: Client, tables: (Room | Match)[], pro
       if (name && player.name !== name) rename(table, player.owner, name)
     }
   }
+}
+
+// Keep artwork out of match storage, history and replays. A cold board
+// reads both seats together. Reads and invalidations share the game queue
+// on each replica, even when nobody is currently connected.
+export function livePortraits(db: Client) {
+  const cache = new Map<string, string>()
+  async function get(m: Match): Promise<Snapshot['portraits']> {
+    if (!m.room || m.winner) return
+    const accounts = sides.filter(side => m.seats[side].account)
+    if (!accounts.length) return
+    const missing = accounts.map(side => m.seats[side].owner).filter(owner => !cache.has(owner))
+    if (missing.length) {
+      const { rows } = await db.query(
+        "SELECT owner, profile::json->>'portrait' AS portrait FROM accounts WHERE owner=ANY($1::text[])", [missing])
+      for (const row of rows) cache.set(row.owner, profileArt(row).portrait)
+    }
+    const result = Object.fromEntries(accounts.map(side => [side, cache.get(m.seats[side].owner)]))
+    while (cache.size > 1024) cache.delete(cache.keys().next().value!)
+    return result
+  }
+  return { get, invalidate: (owner: string) => cache.delete(owner) }
 }

@@ -28,7 +28,17 @@ export const runnerPortraits = {
   Andromeda: '/portraits/andromeda.webp',
   'Hayley Kaplan': '/portraits/hayley.webp',
 } as const
-export const isRunnerPortrait = (name: string): name is keyof typeof runnerPortraits => Object.hasOwn(runnerPortraits, name)
+export const corpPortraits = {
+  'Caprice Nisei': '/portraits/caprice.webp',
+  'Ash 2X3ZB9CY': '/portraits/ash.webp',
+  'Elizabeth Mills': '/portraits/mills.webp',
+  'Director Haas': '/portraits/haas.webp',
+  'Jackson Howard': '/portraits/jackson.webp',
+  'Chairman Hiro': '/portraits/hiro.webp',
+} as const
+export const characterPortraits = { ...runnerPortraits, ...corpPortraits }
+export const isCharacterPortrait = (name: string): name is keyof typeof characterPortraits =>
+  Object.hasOwn(characterPortraits, name)
 export type Illustration = keyof typeof illustrations
 export const isIllustration = (name: string): name is Illustration => Object.hasOwn(illustrations, name)
 
@@ -60,7 +70,7 @@ export type ProfileArt = { portrait: string; banner: Banner }
 export type Appearance = ProfileArt & { playmat: Playmat; cardBack: CardBack }
 
 export const portraitCards = Object.values(cards).filter(c => c.type === 'identity')
-const portraits = new Set([...Object.keys(runnerPortraits), ...Object.keys(illustrations), ...portraitCards.map(c => c.id)])
+const portraits = new Set([...Object.keys(characterPortraits), ...Object.keys(illustrations), ...portraitCards.map(c => c.id)])
 export const isPortrait = (v: unknown): v is string => typeof v === 'string' && portraits.has(v)
 export const isBanner = (v: unknown): v is Banner => typeof v === 'string' && Object.hasOwn(banners, v)
 export const isPlaymat = (v: unknown): v is Playmat => typeof v === 'string' && Object.hasOwn(playmats, v)
