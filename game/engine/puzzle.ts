@@ -33,12 +33,12 @@ export function placePuzzle(g: Game, p: Puzzle) {
     pl.credits = seat.credits
     pl.tags = seat.tags ?? 0
     pl.clicks = openingClicks(p, side)
-    for (const zone of ['hand', 'deck', 'discard', 'scored'] as const)
+    for (const zone of ['hand', 'deck', 'discard', 'scored', 'other'] as const)
       for (const slot of seat[zone] ?? []) {
         const f = take(zone === 'scored' ? 'corp' : side, idOf(slot))
         if (typeof slot !== 'string') Object.assign(f.marks, slot.marks)
         f.zone = zone
-        f.faceup = zone === 'discard' || zone === 'scored'
+        f.faceup = zone === 'discard' || zone === 'scored' || zone === 'other'
         pl[zone].push(f)
       }
   }

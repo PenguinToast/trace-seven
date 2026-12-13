@@ -323,7 +323,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
   }
 
   for (const side of ['corp', 'runner'] as const) {
-    const seat = object(p[side], side, 'identity credits tags hand deck discard scored')
+    const seat = object(p[side], side, 'identity credits tags hand deck discard scored other')
     marked(seat.identity, side, side, 'identity')
     require(integer(seat.credits, 0, 999), side + ' credits')
     if (seat.tags !== undefined) require(side === 'runner' && integer(seat.tags), 'tags')
@@ -331,6 +331,11 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       for (const id of items(seat[field], field)) require(card(id, field, side).type !== 'identity', field + ' card')
     }
     for (const id of items(seat.scored, 'scored')) marked(id, 'scored', 'corp', 'agenda')
+    for (const value of items(seat.other, 'other')) {
+      const slot = object(value, 'other', 'id marks')
+      require(card(slot.id, 'other', side).type !== 'identity', 'removed card')
+      require(object(slot.marks, 'other.marks', 'removed').removed === 1, 'removed card')
+    }
   }
   slots(p.rig, 'rig', 'runner', rigTypes)
   for (const v of items(p.servers, 'servers', 0, puzzleServerLimit)) {

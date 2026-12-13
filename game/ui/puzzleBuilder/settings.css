@@ -104,6 +104,9 @@
   .pSettings .ps-entry label:nth-child(n+4) { grid-column:1/-1 }
   .pSettings .ps-hints, .pSettings .ps-factChoices { grid-template-columns:1fr }
 }
+@container(max-width:280px) {
+  .pSettings .ps-factChoices > select { padding-inline-start:6px }
+}
 .pSettings .ps-art { grid-row:1/3; cursor:pointer; align-self:center }
 .pSettings .ps-choose {
   display:flex;

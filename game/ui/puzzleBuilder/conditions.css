@@ -68,6 +68,9 @@
 @container rule (max-width: 440px) {
   .pc-editor .pc-fields:has(> .pc-counter:nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
 }
+@container rule (max-width: 500px) {
+  .pc-editor .pc-fields:has(option[value$="Removed"]:checked) { grid-template-columns: minmax(0, 1fr); }
+}
 @container rule (min-width: 472px) {
   .pc-editor .pc-fields:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr minmax(216px, 1.3fr); }
   .pc-editor .pc-fields > :nth-child(3) { grid-column: auto; }

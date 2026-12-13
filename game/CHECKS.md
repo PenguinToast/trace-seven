@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Removed cards in puzzle setup · December 13, 2026
+
+The editor passed all 68 emulated layouts and 354×604 in both Chromium and WebKit. Added copies to both removed piles, opened them from the board and moved cards to and from Archives and the heap. Earlier action counts followed the selected copy through reordering identical cards, switching turns, rotation and reload. Deleting the last copy cleared its counts and hid the empty pile. Both browsers also passed read-only preview and return to editing at 390×844, 568×320 and 1280×720.
+
+Intel and opponent reply conditions passed the same 70 configurations in English. Checked names, types, positions, counts, presence, absence, empty piles and clearing a host selection. Checked both dropdown labels again with the built stylesheets at 320×568, 390×844 and 1440×900 in both browsers.
+
+Checked the pile labels, board links and Earlier actions in English and all 12 translations at 320×568 and 568×320. Opened and dismissed What’s new in English on all 68 layouts and sampled all 12 translations across them. Physical devices and assistive technology remain untested.
+
+The [turn history tests](tests/server/puzzleTurnHistory.test.ts) compare a live MirrorMorph turn with a puzzle after both action sources leave the game, including after restore. A separate restore check kept two abilities on the second of two identical removed copies. All 2,982 tests and 54 official solutions passed. All 72 local saved games remained playable. Checked types, translations, release history and the built assets served on port 4310.
+
 ## Corp portraits and live multiplayer · December 13, 2026
 
 - Exercised all 68 emulated layouts in Chromium and WebKit. Selected the six Corp illustrations and printed cards, switched filters, cancelled, saved, reloaded and checked the public profile and waiting room. Opened both players’ portraits during play, rotated with a portrait open, inspected the identity separately and expanded compact seats. A change in another tab reached both players and the spectator. Finished replays had no player portraits.

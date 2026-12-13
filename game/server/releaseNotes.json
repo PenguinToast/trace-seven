@@ -826,5 +826,12 @@
       "In My profile → Personalize, try six Corp and six Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.",
       "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings."
     ]
+  },
+  {
+    "id": "puzzle-removed-copies",
+    "title": "Removed from game",
+    "changes": [
+      "In the puzzle editor, you can add cards removed from the game and record which abilities were used on each copy."
+    ]
   }
 ]

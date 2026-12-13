@@ -4,7 +4,7 @@ import { remote } from '../shared.ts'
 import { cards, deckCopies, type Deck } from '../../catalog.ts'
 import { Match } from '../../engine.ts'
 import type { Piece } from '../../engine/api.ts'
-import type { Puzzle, Slot } from '../../puzzles/types.ts'
+import { removedCopy, type Puzzle, type Slot } from '../../puzzles/types.ts'
 import type { Action, Face, View } from '../../types.ts'
 import { corpDeal } from '../../heist/corp.ts'
 import { bossFor, divisions, factionFor, factionKeys, lineups, type CorpKey, type IceClass } from '../../heist/plans.ts'
@@ -203,10 +203,11 @@ export function sample(x: Context, info: Information, index: number) {
   const puzzle: Puzzle = {
     id: 'rollout', side: v.side, title: 'Rollout', difficulty: 1, insight: '',
     hints: ['', ''], art: '', target: { kind: 'points' }, clicks: v[v.side].clicks, flags,
-    corp: { identity: c.identity.id!, credits: c.credits, hand: c.hand.map(name), discard: [...c.discard, ...c.other].map(name),
-      deck: pool, scored: c.scored.map(name) },
+    corp: { identity: c.identity.id!, credits: c.credits, hand: c.hand.map(name), discard: c.discard.map(name),
+      other: c.other.map(f => removedCopy(name(f))), deck: pool, scored: c.scored.map(name) },
     runner: { identity: r.identity.id!, credits: r.credits, tags: r.tags, hand: r.hand.map(name),
-      discard: [...r.discard, ...r.other, ...info.owned].map(name), deck: stack, scored: info.stolen.map(name) },
+      discard: [...r.discard, ...info.owned].map(name), other: r.other.map(f => removedCopy(name(f))),
+      deck: stack, scored: info.stolen.map(name) },
     servers: v.servers.map(s => ({id: s.id, ice: s.ice.map(slot), root: s.root.map(slot)})),
     rig: info.rig.map(slot),
   }
@@ -253,7 +254,7 @@ export function branch(x: Context, w: World) {
     if (g.corp.identity.id === 'melies_u_only_the_brightest') g.corp.identity.marks.secret = w.campus
     // A scored Jeitinho still belongs to the Runner. The standard puzzle
     // loader draws the scored pile from the Corp, so move these copies now.
-    const owned = g.runner.discard.splice(v.runner.discard.length + v.runner.other.length)
+    const owned = g.runner.discard.splice(v.runner.discard.length)
     const stolen = [...g.runner.scored]
     g.runner.scored = v.runner.scored.map(f => {
       const p = w.info.owned.includes(f) ? owned.shift()! : stolen.shift()!
@@ -266,13 +267,7 @@ export function branch(x: Context, w: World) {
     })
     for (const side of ['runner', 'corp'] as const) {
       pair(v[side].identity, g[side].identity)
-      for (const p of g[side].discard.splice(v[side].discard.length)) {
-        p.zone = 'other'
-        p.marks.removed = 1
-        g[side].other.push(p)
-      }
-      link(v[side].other, g[side].other)
-      for (const zone of ['hand', 'scored', 'discard'] as const) link(v[side][zone], g[side][zone])
+      for (const zone of ['hand', 'scored', 'discard', 'other'] as const) link(v[side][zone], g[side][zone])
     }
     link(w.info.rig, g.rig)
     for (const server of v.servers) {

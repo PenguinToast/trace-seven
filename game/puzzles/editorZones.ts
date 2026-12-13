@@ -8,6 +8,7 @@ import {
   puzzleInstallLimit,
   puzzlePileLimit,
   puzzleServerLimit,
+  removedCopy,
   rigTypes,
   rootTypes,
   type Puzzle,
@@ -31,7 +32,7 @@ const piles: Record<string, string> = {
   heap: 'Heap',
   rig: 'Rig',
 }
-const fields: Record<string, 'hand' | 'deck' | 'discard' | 'scored'> = {
+const fields: Record<string, 'hand' | 'deck' | 'discard' | 'scored' | 'other'> = {
   hq: 'hand',
   grip: 'hand',
   rd: 'deck',
@@ -40,6 +41,8 @@ const fields: Record<string, 'hand' | 'deck' | 'discard' | 'scored'> = {
   archives: 'discard',
   corpScored: 'scored',
   runnerScored: 'scored',
+  corpRemoved: 'other',
+  runnerRemoved: 'other',
 }
 export { idOf }
 export const isId = (z: string) => z.endsWith('Id')
@@ -56,6 +59,7 @@ export function zoneTitle(z: string, t: Translate) {
   const side = t(owner(z) === 'runner' ? 'Runner' : 'Corp')
   if (isId(z)) return side + ' · ' + t('Identity')
   if (z.endsWith('Scored')) return t('{0} score area', { 0: side })
+  if (fields[z] === 'other') return t('{0} · Removed from game', { 0: side })
   return t(piles[z])
 }
 export function siteNames(p: Puzzle) {
@@ -68,6 +72,8 @@ export function zoneNames(p: Puzzle) {
     ...Object.keys(piles),
     'corpScored',
     'runnerScored',
+    'corpRemoved',
+    'runnerRemoved',
     ...siteNames(p).flatMap(id => ['root.' + id, 'ice.' + id]),
   ]
 }
@@ -78,7 +84,7 @@ export function setupCopy(z: string, index: number) {
   const [base, ...hosts] = z.split('/')
   const [kind, site] = base.split('.')
   const zone = site ? site + '.' + kind : isId(base) ? owner(base) + '.identity'
-    : base.endsWith('Scored') ? owner(base) + '.scored' : base
+    : fields[base] === 'scored' || fields[base] === 'other' ? owner(base) + '.' + fields[base] : base
   return portableCopy(zone, [...hosts.map(Number), index + 1])
 }
 export function hostPosition(z: string) {
@@ -168,7 +174,10 @@ export function replaceZone(p: Puzzle, z: string, next: Slot[]): Puzzle {
     if (!after.root?.length && !after.ice?.length) return { ...p, servers: servers.filter(s => s !== before) }
     return { ...p, servers: before ? servers.map(s => (s === before ? after : s)) : [...servers, after] }
   }
-  return { ...p, [side]: { ...p[side], [fields[z]]: z.endsWith('Scored') ? next : next.map(idOf) } }
+  const field = fields[z]
+  const pile = field === 'other' ? next.map(slot => removedCopy(idOf(slot)))
+    : field === 'scored' ? next : next.map(idOf)
+  return { ...p, [side]: { ...p[side], [field]: pile } }
 }
 
 // Two slots may contain the same ID. Track their original positions explicitly,
@@ -243,7 +252,7 @@ export function moveSlot(p: Puzzle, from: string, index: number, to: string) {
   const entries = slots(p, from).slice()
   const [card] = entries.splice(index, 1)
   const destHost = hostOf(p, to)
-  const keepFace = destHost && hostRule(destHost.slot)?.face === 'either' && !installedZone(p, from)
+  const keepFace = destHost && hostRule(destHost.slot)?.face === 'either' && !installedZone(p, from) && fields[from] !== 'other'
   const slot = keepFace || (installedZone(p, from) && installedZone(p, to)) ? card : idOf(card)
   const remaining = replaceZone(p, from, entries)
   // Removing a sibling before the destination host shifts its address.
