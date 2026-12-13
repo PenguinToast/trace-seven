@@ -6,6 +6,7 @@
 .pcInner {
   --pc-pad: clamp(12px, 3cqw, 26px); background: #091b26;
   font-variant-numeric: tabular-nums; min-width: 0;
+  box-shadow: 0 0 0 1px var(--line), 0 12px 40px #0005;
 }
 .pcInner :is(h2,h3,p) { margin: 0; }
 .pcInner h2 { font-size: 1.55rem; }
@@ -19,11 +20,23 @@
 .pcRow { justify-content: space-between; }
 .pcActions button { padding: 8px 12px; font: 1rem cond; gap: 7px; }
 .pcActions .glyph, .pcAudience .glyph { width: 1em; }
-.pcPerson .pcActions button { background: #071520ea; clip-path: var(--clip); }
+.pcNav {
+  display: flex; flex-flow: row-reverse wrap; align-items: center;
+  padding: 0 var(--pc-pad); gap: 0 12px; border-bottom: 1px solid var(--line);
+}
+.pcNav .pcModes { flex: auto; padding: 0; border: 0; gap: 0 20px; }
+.pcNav .pcActions { gap: 6px; padding-block: 4px; align-items: stretch; }
+.pcNav .pcActions button { background: #122a36; }
+.pcNav .pcActions .glyph { color: var(--mint); }
 .pcInner button:focus-visible { clip-path: none; outline-offset: -3px; }
 .pcAudience { display: inline-flex; align-items: center; gap: 6px; }
+.pcName .pcAudience { margin-top: 6px; padding: 4px 8px; background: #081926cf; border: 1px solid #87acc050; font: .9rem cond; }
 .pcEmpty { padding: 54px 12px; text-align: center; }
-.pcEmpty :is(button,h2) { margin-top: 12px; }
+.pcEmpty :is(button,h2), .pcEmpty h2 + p { margin-top: 12px; }
+.pcBody .pcNoData {
+  display: flex; gap: 10px; align-items: center; padding: 22px 14px; margin-top: 12px;
+  background: #102532; color: var(--dim);
+}
 .pcModes {
   display: flex; padding-inline: var(--pc-pad); gap: clamp(10px,4cqw,38px);
   border-bottom: 1px solid var(--line); flex-wrap: wrap;
@@ -32,7 +45,7 @@
   background: transparent; padding: 6px 0; border: 0; border-bottom: 3px solid transparent;
   color: var(--dim); font: 1.16rem cond;
 }
-.pcModes button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); }
+.pcInner .pcModes button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); background: transparent; }
 .pcPreview { padding: 4px var(--pc-pad); background: #173543; }
 .pcPreview .glyph { color: var(--mint); }
 .pcHeading { justify-content: start; margin-bottom: 12px; }
@@ -53,6 +66,8 @@
 .pcTile[aria-pressed=true] { border-color: var(--c); }
 .pcTile > span { font: 1.1rem cond; color: var(--c); text-shadow: 0 1px 5px #071520; }
 .pcTile strong { color: #f0f6f3; font: 2.3rem/1 cond; }
+.pcTile strong small { font: .9rem cond; color: #cadbe3; text-transform: none; letter-spacing: 0; }
+.pcTile strong, .pcTile small { text-shadow: 0 1px 5px #071520; }
 .pcTile > span:last-of-type { font: .94rem bar; color: #e3eff7; }
 .pcTile > .glyph { position: absolute; bottom: 6px; right: 6px; padding: 3px; background: #071520c4; border-radius: 50%; }
 :is(.pcToggle,.pcTile) > .glyph, .pcStats > span:last-child .glyph { rotate: 90deg; }
@@ -127,22 +142,30 @@
 .pcCreation .pcArt { width: 60px; clip-path: var(--clip); }
 .pcCounts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit,minmax(78px,1fr)); font-size: .88rem; color: var(--dim); }
 .pcCounts strong { color: #f0f6f3; }
-.pcPrivacy { display: grid; gap: 18px; }
+.pcPrivacy { display: grid; gap: 16px; }
 .pcAudiences { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
 .pcAudiences button { font: 1.16rem cond; padding: 7px; }
 .pcPermissions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; }
 .pcPermissions h3 { margin-bottom: 9px; }
 .pcPrivacy label { min-height: 46px; gap: 11px; margin: 0; color: inherit; cursor: pointer; }
-.pcPermissions label { padding: 7px 0; border-top: 1px solid var(--line); }
+.pcPermissions label { padding: 7px 10px; border-top: 1px solid var(--line); }
+.pcPermissions label:has(:checked) { background: #113139; }
+.pcPermissions p { margin-top: 8px; color: var(--dim); }
+.pcPrivacy footer { justify-content: end; padding-top: 12px; border-top: 1px solid var(--line); }
 .pcPrivacy input { flex: none; }
 .pcNotice { display: flex; gap: 10px; padding: 12px; background: #122b39; }
 @container playercard (max-width: 830px) {
+  .pcNav .pcActions { width: 100%; }
+  .pcNav .pcActions button { flex: 1; padding-inline: 5px; }
+  .pcNav .pcModes { gap: 0 6px; }
+  .pcNav .pcModes button { flex: 1; }
   .pcStat strong { display: block; }
   .pcCreation { grid-template-columns: auto minmax(0,1fr) auto; }
   .pcCounts { grid-row: 2; grid-column: 1 / -1; }
   .pcGame .pcArt { display: none; }
 }
 @container playercard (max-width: 640px) {
+  .pcTile strong small { display: block; font-size: .82rem; }
   .pcTile { padding: 10px; }
   .pcTile strong { font-size: 2rem; }
   .pcTile .pcArt { width: 85%; opacity: .42; }
@@ -158,6 +181,13 @@
   .pcCreation .pcArt { width: 44px; }
 }
 @container playercard (max-width: 490px) {
+  .pcNav .pcActions { display: grid; grid-template-columns: auto auto auto; }
+  .pcNav .pcActions button { min-width: 0; text-wrap: balance; }
+  .pcNav .pcActions:has(button:nth-child(4)) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .pcNav .pcActions:not(:has(button:nth-child(4))) button {
+    flex-direction: column; gap: 3px; padding-inline: 3px; font-size: .94rem; hyphens: auto;
+  }
+  .pcNav .pcModes button { flex: 1 1 min-content; overflow-wrap: break-word; }
   .pcAudiences .pcAudience { flex-direction: column; }
   .pcRecords, .pcResults { gap: 5px; }
   .pcTile { padding: 10px 6px; }
@@ -165,6 +195,7 @@
   .pcTile > span:last-of-type { font-size: .82rem; }
   .pcTile > span .glyph, .pcTile > .glyph { display: none; }
   .pcTile .pcArt { width: 100%; opacity: .25; }
+  .pcTile .pcArt img { width: max(145%, 165px); left: 50%; transform: translate(-50%,-13%); }
   .pcDetail { padding: 11px; }
   .pcResults > div { padding: 8px; }
   .pcModes { gap: 2px 6px; }

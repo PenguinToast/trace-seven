@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Player card and artwork editor · December 12, 2026
+
+- The [profile walkthrough](tests/audit/playerCard.mjs) and additional banner and gallery checks passed on all 68 emulated Chromium and WebKit configurations. Checked the owner and visitor views, records, filters, empty states, games, replays, solo progress, creations, privacy preview, link rotation and revocation.
+- Selected all four location banners. Saved a banner and a different playmat, reloaded and checked the shared profile. Checked that the preview and Save stayed on screen as the gallery scrolled, including after rotation and in the active pane on foldables. Tried both sides, the full artwork dialog, cancellation and reverting edits.
+- Rechecked the profile actions across all 68 configurations after adjusting button widths. Checked all 12 translations in Chromium at 320×568, 375×667 and 568×320 with 24-character names.
+- In seven phone and desktop configurations checked keyboard focus after Escape, stale privacy edits in another tab and opponent links in both lists. The full walkthrough used English. No physical devices were tested.
+
 ## Netrunner location playmats · December 12, 2026
 
 - All 68 Chromium and WebKit configurations passed the playmat walkthrough. Selected each location, checked both preview sides, opened and dismissed the full artwork, rotated with the dialog open, and tested cancellation, saving and reloading. Checked original backgrounds and Plain, signed-in and guest Settings, and the thumbnail and full-size media paths.

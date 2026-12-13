@@ -74,7 +74,7 @@ export function PrivacyEditor({ draft, set, saved, busy, online, error, cancel, 
   </fieldset>
 }
 
-export function PlayerLink({ playerKey, close }: { playerKey: string; close(): void }) {
+export function PlayerLink({ playerKey, audience, close }: { playerKey: string; audience: PlayerPrivacy['audience']; close(): void }) {
   const { t } = useLanguage()
   const [message, setMessage] = useState('')
   const field = useRef<HTMLInputElement>(null)
@@ -92,7 +92,7 @@ export function PlayerLink({ playerKey, close }: { playerKey: string; close(): v
   }
   return <Modal close={close} label={t('Profile link')}>
     <h2>{t('Profile link')}</h2>
-    <p>{t(audiences.link)}</p>
+    <p>{t(audiences[audience])}</p>
     <input ref={field} aria-label={t('Profile link')} readOnly value={url} onFocus={select} onClick={select} />
     <p role="status">{message && t(message)}</p>
     <button className="primary" onClick={copy}><Glyph name="copy" />{t('Copy link')}</button>

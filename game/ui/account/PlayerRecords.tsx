@@ -147,7 +147,8 @@ export function PlayerRecords({ records, frame, privacy }: { records: ModeRecord
   const selected = choices.find(x => x.id === identity)
   const r = selected ?? records[group]
   const shared = privacy && privacy.audience !== 'private'
-  if (!records.both.games) return <p>{t('No completed games yet.')}</p>
+  const empty = <p className="pcNoData"><Glyph name="deck" />{t('No completed games yet.')}</p>
+  if (!records.both.games) return empty
   return <>
     <div className="pcRecords" role="group" aria-label={t('Lifetime record')}>
       {groups.map(key => {
@@ -157,7 +158,7 @@ export function PlayerRecords({ records, frame, privacy }: { records: ModeRecord
           onClick={() => { setGroup(key === group ? 'both' : key); select('') }}>
           {id && cards[id] && <span className="pcArt" title={t('Most played') + ' · ' + name(id)}><img alt="" src={art(cards[id].art)} /></span>}
           <span><Glyph name={key === 'both' ? 'deck' : key} /> {t(key === 'both' ? 'Both sides' : sideName(key))}</span>
-          <strong title={t('Win rate')}>{percent(rec.wins,rec.games)}</strong>
+          <strong>{percent(rec.wins,rec.games)} <small>{t('Win rate')}</small></strong>
           <span>{wl(rec)}</span>{key !== 'both' && <Glyph name="chevron" />}
         </button>
       })}
@@ -175,7 +176,7 @@ export function PlayerRecords({ records, frame, privacy }: { records: ModeRecord
     </div>}
     <Scorecards records={records} group={group} record={r} expanded={expanded}
       toggle={() => toggle(!expanded)} hidden={!!shared && !privacy.totals} />
-    {!r.games && <p>{t('No completed games yet.')}</p>}
+    {!r.games && empty}
     {!!r.wins && (!privacy || expanded || group !== 'both' || !r.totals?.games) && <div className="pcFinishes">
       <h3>{t('Wins by finish')}</h3>
       <div className="pcList">{Object.entries(r.finishes).map(([k,n]) =>
