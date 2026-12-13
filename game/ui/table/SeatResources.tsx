@@ -35,7 +35,8 @@ export function ExtraPiles({ side, controls }: { side: Side; controls: BoardCont
       if (!faces.length) return null
       return <Readout key={key} className="bare" data-pile={key} icon={icon} help={help}
         localizedLabel label={t(title) + ' · ' + quantity(faces.length, 'card')}
-        open={() => controls.inspect({ title, faces, side })}>
+        open={() => controls.editor && key === 'removed'
+          ? controls.editor.zone(`${side}Removed`) : controls.inspect({ title, faces, side })}>
         <Icon name={icon} /><span>{t(short)}</span>{faces.length}
       </Readout>
     })}

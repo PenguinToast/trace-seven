@@ -18,6 +18,11 @@ export function puzzleZone(p: Puzzle | View, zone: PuzzleZone, server?: string):
     case 'heap': return p.runner.discard ?? []
     case 'corpScored': return p.corp.scored ?? []
     case 'runnerScored': return p.runner.scored ?? []
+    case 'corpRemoved':
+    case 'runnerRemoved': {
+      const side = zone === 'corpRemoved' ? 'corp' : 'runner'
+      return 'actions' in p ? p[side].other.filter(f => f.otherZone === 'removed') : p[side].other ?? []
+    }
     case 'rig': return p.rig ?? []
     case 'root':
     case 'ice': return p.servers?.find(s => s.id === server)?.[zone] ?? ('actions' in p ? undefined : [])

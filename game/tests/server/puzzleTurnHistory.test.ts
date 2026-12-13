@@ -1,10 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Match } from '../../engine.ts'
+import { abilityKind } from '../../engine/abilityIdentity.ts'
+import { matchesBoard } from '../../puzzles/conditions.ts'
+import { puzzleIntelFacts } from '../../puzzles/intel.ts'
 import { sample } from '../../puzzles/starters.ts'
 import { puzzleDecks, puzzleSeed } from '../../puzzles/setup.ts'
 import { changeOpening } from '../../puzzles/turnHistory.ts'
-import { openingSerial, type Puzzle } from '../../puzzles/types.ts'
+import { openingSerial, removedCopy, type Puzzle } from '../../puzzles/types.ts'
 import { validateDraft } from '../../server/puzzleValidation.ts'
 import { reopen } from '../engine/restore.ts'
 import { exercise, step } from '../rulings/corpRulingsHelpers.ts'
@@ -86,6 +89,82 @@ test('MirrorMorph counts each Working Prototype mode separately and excludes onl
   g.apply('corp', bonus(g)!.key)
   const allowed = g.project('corp').actions.filter(a => a.id === 'working_prototype')
   assert.deepEqual(allowed.map(a => a.abilityMode), ['return-resource'])
+})
+
+test('MirrorMorph remembers two different actions even after both sources leave the game', () => {
+  const p = sample('corp', x => x)
+  p.corp.identity = 'mirrormorph_endless_iteration'
+  p.corp.discard = ['petty_cash']
+  p.clicks = 3
+  p.rig = ['rotary', 'buffer_drive', 'gachapon']
+  p.runner.tags = 1
+  p.runner.deck = ['sure_gamble', 'sure_gamble', 'overclock', 'overclock', 'overclock']
+  const live = start({ ...p, timing: { runner: { stops: { response: 'always' } } } })
+  const [rotary, drive, gachapon] = live.rig
+  const liveRotary = rotary.uid
+  const keep = live.runner.deck.filter(card => card.id === 'overclock')
+  const passWindow = () => {
+    while (live.project('corp').phase === 'response') step(live, 'continue')
+  }
+  passWindow()
+  step(live, 'play', live.corp.discard[0])
+  passWindow()
+  step(live, 'ability', rotary)
+  step(live, 'continue')
+  step(live, 'ability', drive)
+  step(live, 'ability', gachapon)
+  for (const card of keep) step(live, 'select', card)
+  passWindow()
+
+  const opening = start({
+    ...p, clicks: 2, rig: [],
+    corp: { ...p.corp, discard: [], other: [removedCopy('petty_cash')] },
+    runner: { ...p.runner, deck: keep.map(card => card.id), discard: ['gachapon'],
+      other: ['buffer_drive', 'rotary', 'sure_gamble', 'sure_gamble'].map(removedCopy) },
+    abilitiesUsed: [{ copy: 'corp.other.1', count: 1 }, { copy: 'runner.other.2', count: 1 }],
+  })
+  // Going into the stack replaces Rotary's public handle. The live action
+  // keeps its original handle and the authored position assigns a fresh one.
+  for (const original of [live, opening]) for (const g of [original, reopen(original)]) {
+    const usedRotary = original === live ? liveRotary : g.runner.other[1].uid
+    for (const uid of [g.corp.other[0].uid, usedRotary]) assert.equal(g.flags['action:' + abilityKind(uid)], 1)
+    for (const side of ['corp', 'runner'] as const) {
+      const v = g.project(side)
+      const sources = [v.corp.other[0], v.runner.other[1]]
+      assert.deepEqual(sources.map(c => c.id), ['petty_cash', 'rotary'])
+      for (const source of sources) {
+        assert.equal(source.otherZone, 'removed')
+        assert(!v.actions.some(a => a.card === source.uid))
+      }
+      assert(matchesBoard(v, { zone: 'runnerRemoved', card: 'sure_gamble', equals: 2 }))
+    }
+    assert.equal(g.flags.distinct, 2)
+    step(g, 'credit')
+    assert(g.project('corp').actions.some(a => a.mode === 'action'))
+  }
+})
+
+test('Removed cards remain separate from playable, hosted and resolving copies in both seats’ views', () => {
+  const p = sample('corp', x => x)
+  p.corp.other = [removedCopy('petty_cash'), removedCopy('predictive_planogram')]
+  p.corp.hand = ['predictive_planogram']
+  p.corp.discard = ['petty_cash']
+  p.rig = [{ id: 'detente', hosted: ['petty_cash'] }]
+  p.intel = [{ zone: 'corpRemoved', start: 2, count: 1 }]
+  const [fact] = puzzleIntelFacts(validateDraft(p))
+  assert(fact.kind === 'cards')
+  assert.deepEqual(fact.ids, ['predictive_planogram'])
+  const opening = start(p)
+  assert.deepEqual(opening.project('corp').actions.filter(a => a.id === 'petty_cash').map(a => a.card),
+    [opening.corp.discard[0].uid])
+  step(opening, 'play', opening.corp.hand[0])
+  for (const g of [opening, reopen(opening)]) for (const side of ['corp', 'runner'] as const) {
+    const v = g.project(side)
+    assert(v.corp.other.some(c => c.id === 'predictive_planogram' && c.otherZone === 'resolving'))
+    assert(matchesBoard(v, { zone: 'corpRemoved', card: 'predictive_planogram', equals: 1 }))
+    assert(matchesBoard(v, { zone: 'corpRemoved', card: 'petty_cash', equals: 1 }))
+    assert(matchesBoard(v, { zone: 'rig', hosts: [{ id: 'detente' }], card: 'petty_cash', equals: 1 }))
+  }
 })
 
 test('A recorded resource action spends Juli Moreira Lee’s first-action refund without taking another counter', () => {

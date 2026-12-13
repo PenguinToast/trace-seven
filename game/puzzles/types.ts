@@ -41,6 +41,7 @@ export type Slot = string | {
 }
 export const idOf = (slot: Slot) => typeof slot === 'string' ? slot : slot.id
 export const hostedCards = (slot: Slot) => typeof slot === 'string' ? [] : slot.hosted ?? []
+export const removedCopy = (id: string) => ({ id, marks: { removed: 1 as const } })
 type Seat = {
   identity: Slot
   credits: number
@@ -48,11 +49,15 @@ type Seat = {
   deck?: string[]
   discard?: string[]
   scored?: Slot[]
+  // The match also uses "other" for temporary cards. Only removed
+  // copies belong here at an authored opening.
+  other?: ReturnType<typeof removedCopy>[]
   tags?: number
 }
 
 export const puzzleZones = [
-  'hq', 'rd', 'archives', 'grip', 'stack', 'heap', 'rig', 'corpScored', 'runnerScored', ...serverZones,
+  'hq', 'rd', 'archives', 'grip', 'stack', 'heap', 'rig', 'corpScored', 'runnerScored',
+  'corpRemoved', 'runnerRemoved', ...serverZones,
 ] as const
 export type PuzzleZone = typeof puzzleZones[number]
 export const puzzleCounters = cardCounterKinds

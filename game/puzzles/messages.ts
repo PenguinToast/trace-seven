@@ -45,6 +45,7 @@ export function puzzleGoalMessage(p: Pick<Puzzle, 'side' | 'target'>): Message {
 
 function zoneLabel({ zone, server, hosts, start, count, whole }: ZoneRange, isCounter: boolean) {
   const name = zone === 'corpScored' || zone === 'runnerScored' ? msg('{0} score area', msg(zone === 'corpScored' ? 'Corp' : 'Runner'))
+    : zone === 'corpRemoved' || zone === 'runnerRemoved' ? msg('{0} · Removed from game', msg(zone === 'corpRemoved' ? 'Corp' : 'Runner'))
     : zone === 'ice' || zone === 'root' ? msg(zone === 'ice' ? 'Ice protecting {0}' : 'Root of {0}', site(server!))
     : zone === 'grip' ? msg('Grip') : zone === 'stack' ? msg('Stack') : zone === 'heap' ? msg('Heap')
     : zone === 'rig' ? msg('Rig') : site(zone)

@@ -167,7 +167,7 @@ export function authorCardCounts(p: Puzzle) {
   const { installed, corp, runner } = tableInventory(p)
   let total = corp.length + runner.length + 2 // Include both identities.
   for (const seat of [p.corp, p.runner]) {
-    for (const pile of [seat.hand, seat.deck, seat.discard, seat.scored]) total += pile?.length ?? 0
+    for (const pile of [seat.hand, seat.deck, seat.discard, seat.scored, seat.other]) total += pile?.length ?? 0
   }
   return { installed, total }
 }
