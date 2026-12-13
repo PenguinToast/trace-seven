@@ -10,7 +10,7 @@ import {
 import { isSkirmish, type Brief } from '../protocol.ts'
 import { dailyThree, puzzleProgress, utcDay } from '../puzzles/progress.ts'
 import { course, courseProgress } from '../story/course.ts'
-import type { matchArchive, CardGame } from './matchArchive.ts'
+import { opponentLinks, type matchArchive, type CardGame } from './matchArchive.ts'
 import { validPrivacy } from './playerPrivacy.ts'
 import { getPuzzleStats } from './puzzleStats.ts'
 import { check, isRecord, type Fields } from './validation.ts'
@@ -42,10 +42,12 @@ function result(g: Brief): PlayerResult {
   return { side: g.side, won: g.winner === g.side, finish: winCondition(g.winCondition ?? g.reason) }
 }
 
-function record(games: CardGame[], privacy: PlayerPrivacy, mine: boolean): PlayerRecord {
+type OwnerBrief = (g: CardGame) => Brief
+
+function record(games: CardGame[], privacy: PlayerPrivacy, ownerBrief?: OwnerBrief): PlayerRecord {
   const values: PlayerRecord = { games: games.length, wins: 0, finishes: {} }
-  if (mine || privacy.totals) values.totals = { games: 0, values: {}, coverage: {} }
-  const recent = mine ? games.slice(0, 3) : []
+  if (ownerBrief || privacy.totals) values.totals = { games: 0, values: {}, coverage: {} }
+  const recent = ownerBrief ? games.slice(0, 3) : []
   const opponents = new Map(recent.map(g => [g.opponentKey, { games: 0, wins: 0 }]))
   for (const { game, opponentKey, totals } of games) {
     const { won, finish = 'other' } = result(game)
@@ -60,18 +62,18 @@ function record(games: CardGame[], privacy: PlayerPrivacy, mine: boolean): Playe
       if (won) vs.wins++
     }
   }
-  if (mine) values.gamesRecent = recent.map(g => ({ brief: { ...g.game, totals: g.totals }, vs: opponents.get(g.opponentKey)! }))
+  if (ownerBrief) values.gamesRecent = recent.map(g => ({ brief: { ...ownerBrief(g), totals: g.totals }, vs: opponents.get(g.opponentKey)! }))
   return values
 }
 
-function modeRecord(games: CardGame[], privacy: PlayerPrivacy, mine: boolean): ModeRecord {
-  const summarize = (list: CardGame[]) => record(list, privacy, mine)
+function modeRecord(games: CardGame[], privacy: PlayerPrivacy, ownerBrief?: OwnerBrief): ModeRecord {
+  const summarize = (list: CardGame[]) => record(list, privacy, ownerBrief)
   const mode: ModeRecord = {
     both: summarize(games),
     runner: summarize(games.filter(g => g.game.side === 'runner')),
     corp: summarize(games.filter(g => g.game.side === 'corp')),
   }
-  if (mine || privacy.identities) {
+  if (ownerBrief || privacy.identities) {
     const groups = new Map<string, CardGame[]>()
     for (const g of games) {
       const identity = g.game.identities?.[g.game.side]
@@ -84,7 +86,7 @@ function modeRecord(games: CardGame[], privacy: PlayerPrivacy, mine: boolean): M
       .sort((a, b) => b.games - a.games || a.id.localeCompare(b.id))
   }
   // Visitors can't page through history by switching sides or identities.
-  if (!mine && privacy.recent) mode.recent = games.slice(0, 3).map(g => result(g.game))
+  if (!ownerBrief && privacy.recent) mode.recent = games.slice(0, 3).map(g => result(g.game))
   return mode
 }
 
@@ -143,8 +145,10 @@ export async function playerCard(db: Client, archive: ReturnType<typeof matchArc
   const card: PlayerCard = { name: account.username, art: profileArt(profile) }
   if (mine || privacy.multi || privacy.skirmish || privacy.solo) {
     const all = await archive.playerGames(account.owner)
-    if (mine || privacy.multi) card.multi = modeRecord(all.filter(({ game }) => game.winner && game.room), privacy, mine)
-    if (mine || privacy.skirmish) card.skirmish = modeRecord(all.filter(({ game, solo }) => game.winner && solo && isSkirmish(game)), privacy, mine)
+    const links = mine ? opponentLinks(db) : undefined
+    if (mine || privacy.multi) card.multi = modeRecord(all.filter(({ game }) => game.winner && game.room), privacy, links?.copy)
+    if (mine || privacy.skirmish) card.skirmish = modeRecord(all.filter(({ game, solo }) => game.winner && solo && isSkirmish(game)), privacy, links?.copy)
+    if (links) await links.resolve()
     if (mine || privacy.solo) card.solo = await soloMilestones(db, all.map(g => g.game), profile, mine)
   }
   if (mine || privacy.created) card.created = await creations(db, account.owner)

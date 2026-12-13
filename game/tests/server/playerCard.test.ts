@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { privateProfile, type OwnPlayerCard, type PlayerPrivacy } from '../../playerCard.ts'
+import type { MatchHistoryPage } from '../../protocol.ts'
 import { localServer, peerSeat } from './testServer.ts'
 
 test('profile links are opt-in, revision guarded, independent of account saves and revocable across audiences', async t => {
@@ -100,4 +101,48 @@ test('card records use finished branches and seat totals; visitors only get expl
   assert.deepEqual(narrowed.created, [])
   assert.equal(narrowed.multi.identities[0].id, 'own-id')
   assert.doesNotMatch(JSON.stringify(narrowed), /recent|totals|daily|secret|HiddenOpponent/i)
+})
+
+test('history and owner recents resolve only current public links, even after a rename and replay expiry', async t => {
+  const { peer, db } = await localServer(t)
+  const host = await peer('Nightjar'), opponent = await peer('NewName'), namesake = await peer('OldName')
+  const runner = peerSeat('Nightjar'), corp = { ...peerSeat('NewName'), name: 'OldName' }
+  const m = {
+    id: 'expired', at: 1, title: 'Archived table', room: 'gone', seats: { runner, corp },
+    winner: 'runner', replayExpired: true, identities: { runner: 'own-id', corp: 'other-id' },
+    revision: 10, branch: 0, shares: [], votes: [],
+  }
+  await db.query('INSERT INTO matches(id,c,r,data) VALUES ($1,$2,$3,$4)', [m.id, corp.owner, runner.owner, m])
+  const privacy = { ...privateProfile, audience: 'public', multi: true, recent: true, identities: true }
+  await namesake.send('setPlayerPrivacy', { privacy, revision: 0 })
+  await host.send('setPlayerPrivacy', { privacy, revision: 0 })
+
+  async function checkLinks(key?: string) {
+    const history: MatchHistoryPage = await host.send('matchHistory', { query: 'OldName', status: 2, page: 0 })
+    const card: OwnPlayerCard = await host.send('playerCard')
+    const { both, runner, identities } = card.multi!
+    for (const game of [history.games[0], ...[both, runner, identities![0]].map(r => r.gamesRecent![0].brief)]) {
+      assert.equal(game.opponent?.name, 'OldName')
+      assert.equal(game.opponent?.profileKey, key)
+      assert(!JSON.stringify(game).includes(corp.owner))
+    }
+    return card
+  }
+  await checkLinks()
+  await opponent.send('setPlayerPrivacy', { privacy, revision: 0 })
+  const { key } = await opponent.send('playerCard')
+  assert.ok(key)
+  const card = await checkLinks(key)
+  const visitor = await namesake.send('visitPlayerCard', { key: card.key })
+  assert(!JSON.stringify(visitor).includes(key))
+  assert.deepEqual(visitor.multi.recent, [{ side: 'runner', won: true }])
+  await opponent.send('setPlayerPrivacy', { privacy, revision: 1, rotate: true })
+  const rotated = (await opponent.send('playerCard')).key
+  assert.notEqual(rotated, key)
+  await checkLinks(rotated)
+  await opponent.send('setPlayerPrivacy', { privacy: { ...privacy, audience: 'link' }, revision: 2 })
+  await checkLinks()
+  assert.equal(await host.send('visitPlayerCard', { key: rotated }), null)
+  await opponent.send('setPlayerPrivacy', { privacy: privateProfile, revision: 3 })
+  await checkLinks()
 })

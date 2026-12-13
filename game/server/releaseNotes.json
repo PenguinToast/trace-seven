@@ -741,5 +741,12 @@
       "Your profile shows lifetime stats and recent games. It stays private until you choose what to share by link or in public.",
       "In your profile, choose a portrait and banner, a card back others see in matches, and a playmat only you see."
     ]
+  },
+  {
+    "id": "opponent-profiles",
+    "title": "Opponent profiles",
+    "changes": [
+      "In Recent games and Match history, select an opponent’s name to open their profile if it’s public."
+    ]
   }
 ]

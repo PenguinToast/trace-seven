@@ -12,6 +12,7 @@ import { identityName } from './cards/names.ts'
 import { Glyph } from './icons.tsx'
 import type { ArchivePosition, Navigation } from './navigation.ts'
 import { sideName } from './playerName.ts'
+import { ProfileName } from './account/ProfileName.tsx'
 import { Modal } from './shared.tsx'
 import { Totals } from './table/Scorecard.tsx'
 import { ShareReplay } from './table/ShareReplay.tsx'
@@ -29,7 +30,7 @@ function Seat({ g, side, name }: { g: Brief; side: Side; name: string }) {
       {card ? <img loading="lazy" src={cardArt(card.art)} alt="" /> : <Glyph name={side} />}
     </span>
     <div>
-      <span><bdi>{name}</bdi> · {t(sideName(side))}</span>
+      <span><ProfileName name={name} profileKey={side === g.side ? undefined : g.opponent?.profileKey} /> · {t(sideName(side))}</span>
       {title && <strong title={title}>{identityName(title)}</strong>}
     </div>
     {g.score && <b title={t('Agenda points')} aria-label={g.score[side] + ' ' + t('Agenda points').toLocaleLowerCase(locale)}>
@@ -146,6 +147,12 @@ function useHistoryPage(filter: Filter, online: boolean, { games, historyPage }:
   })
   const [waiting, showWait] = useState<Filter>()
   const [error, report] = useState('')
+  const [visits, refresh] = useState(0)
+  useEffect(() => {
+    const resume = () => { if (!document.hidden) refresh(n => n + 1) }
+    document.addEventListener('visibilitychange', resume)
+    return () => document.removeEventListener('visibilitychange', resume)
+  }, [])
   // Refresh when a match enters or leaves a filter. Other live board
   // changes can update the visible rows without fetching another page.
   const membership = useMemo(() => games.map(g =>
@@ -177,10 +184,15 @@ function useHistoryPage(filter: Filter, online: boolean, { games, historyPage }:
       }
     }, delay)
     return () => { active = false; clearTimeout(timer); clearTimeout(notice) }
-  }, [filter, online, membership])
+  }, [filter, online, membership, visits])
   const rows = loaded?.results.games.map(g => {
     const newer = live.get(g.id)
-    return newer && newer.revision > g.revision ? newer : g
+    const row = newer && newer.revision > g.revision ? newer : g
+    // Board updates omit profile links. Use the current history response
+    // for this match, never a restored page's permission.
+    const profileKey = online && !loaded.restored && !error ? g.opponent?.profileKey : undefined
+    return row.opponent && profileKey !== row.opponent.profileKey
+      ? { ...row, opponent: { ...row.opponent, profileKey } } : row
   })
   return { loaded, rows, error, waiting: waiting === filter }
 }

@@ -46,6 +46,12 @@
 .matchRecord time { text-align: right; }
 .matchRecord time span { display: inline-block; white-space: nowrap; }
 .recordSeat { display: flex; align-items: center; gap: 10px; color: var(--c); font-size: .87rem; }
+/* Keep the name above the row's result or expand button, even when it wraps. */
+:is(.recordSeat, .pcSeat) .profileName {
+  position: relative; z-index: 1; display: inline-block; max-width: 100%;
+  padding-block: 4px; margin-block: -4px; text-underline-offset: .15em;
+}
+.profileName:is(:hover, :focus-visible) { color: white; }
 .recordArt {
   width: 38px; aspect-ratio: 1; flex: none; border-radius: 50%; overflow: hidden;
   border: 1px solid var(--c); position: relative; display: grid; place-items: center;

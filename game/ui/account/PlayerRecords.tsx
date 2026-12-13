@@ -14,6 +14,7 @@ import { SavedResult } from '../MatchHistory.tsx'
 import { sideName } from '../playerName.ts'
 import { Select } from '../Select.tsx'
 import { Audience } from './PlayerPrivacy.tsx'
+import { ProfileName } from './ProfileName.tsx'
 
 const sides = ['runner','corp'] as const
 const groups = ['both', ...sides] as const
@@ -96,22 +97,26 @@ function RecentRow({ game, frame }: { game: RecentGame; frame: SessionFrame }) {
   const enemy = rival(g.side)
   const expired = replayExpired(g)
   const total = g.totals?.[g.side]
+  const date = new Date(g.at)
+  const day = date.toLocaleDateString(locale, { month: 'short', day: 'numeric' })
   function seat(side: Side) {
     const id = g.identities?.[side]
     return <span className={'pcSeat ' + side}>
       {id && cards[id] && <span className="pcArt"><img loading="lazy" alt="" src={art(cards[id].art)} /></span>}
-      <span className="pcStack"><span>{side === g.side ? t('You') + ' · ' + t(sideName(side)) : <bdi>{opponent}</bdi>}</span>
+      <span className="pcStack"><span>{side === g.side ? t('You') + ' · ' + t(sideName(side))
+        : <ProfileName name={opponent} profileKey={frame.conn.online ? g.opponent?.profileKey : undefined} />}</span>
         {id && <strong>{name(id)}</strong>}</span>
     </span>
   }
   return <>
-    <button className="pcGame" aria-expanded={open} onClick={() => expand(!open)}>
+    <div className="pcGame">
       <span className="pcStack"><strong className={g.side === g.winner ? 'pcWin' : 'pcLoss'}>{t(status)}</strong>
-        <time dateTime={new Date(g.at).toISOString()}>{new Date(g.at).toLocaleDateString(locale,{month:'short',day:'numeric'})}</time></span>
+        <time dateTime={date.toISOString()}>{day}</time></span>
       {seat(g.side)}{seat(enemy)}
       <span className="pcStack pcScore">{g.score && <strong>{g.score[g.side]}–{g.score[enemy]}</strong>}{finish(winCondition(g))}</span>
-      <Glyph name="chevron" />
-    </button>
+      <button className="pcToggle bare" aria-expanded={open} aria-label={[t(status), day, t(sideName(g.side)), opponent].join(' · ')}
+        onClick={() => expand(!open)}><Glyph name="chevron" /></button>
+    </div>
     {open && <div className="pcDetail">
       <div className="pcRow">
         <div className="pcStack">{t('Record against {name}', { name: opponent })}<strong>{wl(vs)}</strong></div>
