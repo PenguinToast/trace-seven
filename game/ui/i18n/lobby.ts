@@ -1,6 +1,20 @@
 import { messages } from './messages.ts'
 
 export const lobby = messages({
+  '{player} joined as {side}': [
+    '{player} s’ha unit a la sala com a {side}',
+    '{player} ist als {side} beigetreten',
+    '{player} se ha unido como {side}',
+    '{player} a rejoint le salon en tant que {side}',
+    '{player} entra in sala come {side}',
+    '{player}が{side}として参加しました',
+    '{player} 님이 {side} 역할로 참가했습니다',
+    '{player} dołącza jako {side}',
+    '{player} entrou como {side}',
+    '{player} теперь в комнате ({side})',
+    '{player} 以{side}身份加入了房间',
+    '{player} 以{side}身分加入了房間',
+  ],
   '{count} online': [
     '{count} en línia', '{count} online', '{count} en línea', '{count} en ligne', '{count} online',
     '{count}人がオンライン', '{count}명 접속 중', '{count} online', '{count} online', '{count} в сети',

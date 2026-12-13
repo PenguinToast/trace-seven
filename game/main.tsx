@@ -18,6 +18,7 @@ import { Campaign } from './ui/campaign/campaign.tsx'
 import { Editor } from './ui/decks.tsx'
 import { Practice } from './ui/skirmish.tsx'
 import { Lobby } from './ui/lobby.tsx'
+import { RoomJoinNotice } from './ui/lobby/RoomJoinNotice.tsx'
 import { usePuzzleCatalog } from './ui/puzzleCatalog.ts'
 import { PuzzlePages } from './ui/puzzleBuilder/Pages.tsx'
 import { HeistHome, HeistScreen, pendingHeist } from './ui/heist.tsx'
@@ -47,6 +48,7 @@ function App({ account }: { account: SessionControl }) {
   }, [nav.games, heist.attempts, cardStyles])
   return <ArtworkContext.Provider value={artwork}>
     <CardPreview />
+    {conn.user && <RoomJoinNotice conn={conn} nav={nav} />}
     <ChatEvents.Provider value={conn.chatEvents}>
       <Screen account={account} conn={conn} profile={profile} nav={nav} />
     </ChatEvents.Provider>

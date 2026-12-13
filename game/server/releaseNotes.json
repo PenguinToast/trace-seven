@@ -853,5 +853,12 @@
       "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.",
       "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity."
     ]
+  },
+  {
+    "id": "multiplayer-opponent-alerts",
+    "title": "Multiplayer opponent alerts",
+    "changes": [
+      "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on."
+    ]
   }
 ]

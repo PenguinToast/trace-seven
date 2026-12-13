@@ -18,7 +18,6 @@ import { DecklistBadge, RoomListing } from './lobby/RoomSettings.tsx'
 import { RoomCover, RoomIdentity } from './lobby/identity.tsx'
 import { RoomSpectators } from './lobby/spectators.tsx'
 import { LobbySound } from './audio/LobbySound.tsx'
-import { useLobbyAlerts } from './audio/lobby.ts'
 import { LobbyChat } from './lobby/chat.tsx'
 import { roomUnread } from './chatRead.ts'
 import './lobby/style.css'
@@ -284,7 +283,6 @@ function Directory({ conn, nav, error, report }: Props & { error: string; report
 export function Lobby(props: Props) {
   const { t } = useLanguage()
   const { target, conn, nav } = props
-  useLobbyAlerts(conn, target)
   const [error, report] = useState('')
   const [preview, setPreview] = useState<RoomInfo>()
   const [retry, refresh] = useState(0)

@@ -20,34 +20,40 @@ export function incomingChat(before: ChatLine[] | undefined, after: ChatLine[] |
   return after?.some(line => line.n > last && !line.mine)
 }
 
-type Listening = { user: string | null; lobbySession: number; lobby: Lobby; target?: string }
+// A room ID, the directory (undefined), or another screen (null).
+type Listening = { user: string | null; lobbySession: number; lobby: Lobby; target?: string | null }
 
 // Keep the last known seats through a reconnect. New public listings and
 // directory chat are history on a fresh socket, even if a table just opened.
-export function lobbyAlert(before: Listening, after: Listening): MultiplayerAlert | undefined {
+export function multiplayerAlerts(before: Listening, after: Listening): { joins: string[]; sound?: MultiplayerAlert } {
   const { user, lobbySession, lobby, target } = after
-  if (!user || before.user !== user || !before.lobbySession || !lobbySession || before.target !== target) return
-  const directory = !target && before.lobbySession === lobbySession
+  const joins: string[] = []
+  if (!user || before.user !== user || !before.lobbySession || !lobbySession ||
+      (before.lobby.rooms === lobby.rooms && before.lobby.chat === lobby.chat)) return { joins }
+  const inLobby = target !== null && before.target === target
+  const directory = inLobby && !target && before.lobbySession === lobbySession
   const old = new Map(before.lobby.rooms.map(room => [room.id, room]))
-  let notice: MultiplayerAlert | undefined
+  let sound: MultiplayerAlert | undefined
   for (const room of lobby.rooms) {
-    if (target && room.id !== target) continue
     const prev = old.get(room.id)
     const { side, seats } = room
     if (!side) {
-      if (directory && !prev && !room.private && !room.match && (!seats.corp || !seats.runner)) notice ??= 'join'
+      if (directory && !prev && !room.private && !room.match && (!seats.corp || !seats.runner)) sound ??= 'join'
       continue
     }
     if (prev?.side !== side || prev.match) continue
     const other = rival(side)
     const them = seats[other]
     const then = prev.seats[other]
+    if (them && (!then || (room.chatId && room.chatId !== prev.chatId))) {
+      if (room.id !== target) joins.push(room.id)
+      if (sound !== 'ready') sound = 'join'
+    }
+    if (!inLobby || (target && room.id !== target)) continue
     // The update that starts the match can also be the first ready signal.
-    if (them?.ready && !then?.ready) return 'ready'
-    if (them && (!then || (room.chatId && room.chatId !== prev.chatId))) notice = 'join'
-    else if (prev.chatId === room.chatId && incomingChat(prev.chat, room.chat)) notice ??= 'chat'
+    if (them?.ready && !then?.ready) sound = 'ready'
+    else if (prev.chatId === room.chatId && incomingChat(prev.chat, room.chat)) sound ??= 'chat'
   }
-  if (notice || !directory || !before.lobby.chat) return notice
-  const last = before.lobby.chat.at(-1)?.n ?? 0
-  if (lobby.chat?.some(line => !line.mine && line.n > last)) return 'chat'
+  if (directory && before.lobby.chat && incomingChat(before.lobby.chat, lobby.chat)) sound ??= 'chat'
+  return { joins, sound: joins.length ? 'join' : sound }
 }

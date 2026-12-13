@@ -11257,5 +11257,7 @@
   "When you resume a match or puzzle after an update, the new timing rules apply to your next action. Any choice already on screen stays open.": "更新后继续对局或谜题时，新的时机规则从你的下一个行动开始生效。屏幕上已有的选项会保留，等你作出选择。",
   "Multiplayer room activity": "多人对战房间活跃情况",
   "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "多人对战大厅会显示各等候室近期的活跃情况。有空位且对手在线的房间会排在前面。",
-  "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "多人对战等候室内的所有入座玩家连续 24 小时没有活动，房间就会关闭。入座后，只要让等候室保持显示在屏幕上就算活跃。"
+  "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "多人对战等候室内的所有入座玩家连续 24 小时没有活动，房间就会关闭。入座后，只要让等候室保持显示在屏幕上就算活跃。",
+  "Multiplayer opponent alerts": "对手加入提醒",
+  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "当你在应用内查看其他页面时，如果有对手加入你的多人对战房间，屏幕上会出现一条横幅，方便你返回房间。如果已开启声音，还会响起提示音。"
 }
