@@ -57,7 +57,7 @@
 .pcTile {
   position: relative; isolation: isolate; display: grid; align-content: center; justify-content: start;
   gap: 5px; padding: 12px 16px; border: none; border-bottom: 3px solid transparent;
-  clip-path: var(--clip); background: #122e39; text-align: left;
+  clip-path: var(--clip); overflow: clip; background: #122e39; text-align: left;
 }
 .pcTile.both { --c: #f0f6f3; }
 .pcTile.corp { background: #302830; }
@@ -100,7 +100,7 @@
 .pcRuns { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(250px,100%),1fr)); gap: 14px; }
 .pcRuns section { display: grid; gap: 6px; align-content: start; }
 .pcMeter { height: 5px; background: #244454; }
-.pcMeter > i { display: block; height: 100%; background: var(--c); }
+.pcMeter > i { display: block; height: 100%; background: var(--c); transform-origin: left; }
 .pcDetail table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .pcDetail :is(td,th) { padding: 6px 0 6px 8px; border-bottom: 1px solid var(--line); font: 1rem cond; text-align: right; }
 .pcDetail th:first-child { padding-left: 0; width: 44%; text-align: left; font: .94rem bar; }
@@ -153,6 +153,28 @@
 .pcPermissions p { margin-top: 8px; color: var(--dim); }
 .pcPrivacy footer { justify-content: end; padding-top: 12px; border-top: 1px solid var(--line); }
 .pcPrivacy input { flex: none; }
+
+/* Reveal incoming content in place. Closing a detail or hiding a section
+   removes it immediately, even during the entrance animation. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes pcReveal { from { opacity: .46; } }
+  @keyframes pcNameIn { from { opacity: .55; translate: -5px; } }
+  @keyframes pcFocusArt { from { scale: 1.08; opacity: .68; } }
+  @keyframes pcFill { from { transform: scaleX(0); } }
+  .pcInner {
+    --pc-ease: cubic-bezier(.2,.72,.24,1);
+  }
+  .pcBody, .pcDetail, .pcIdentities, .pcIdentities > .pcRow:last-child, .pcPermissions, .pcPreview, .pcEmpty {
+    animation: pcReveal 180ms ease-out;
+  }
+  .pcName h1 { animation: pcNameIn 250ms var(--pc-ease); }
+  .pcFrame .pcPortrait > *, .pcProgress img { animation: pcFocusArt 320ms var(--pc-ease); }
+  .pcMeter > i { animation: pcFill 360ms var(--pc-ease); transition: transform 260ms var(--pc-ease); }
+  :is(.pcToggle,.pcTile) > .glyph, .pcStats > span:last-child .glyph { transition: rotate 190ms var(--pc-ease); }
+  .pcGame, .pcPermissions label { transition: background-color 140ms ease-out; }
+  .pcTile .pcArt { transition: scale 240ms var(--pc-ease); transform-origin: right; }
+  :root:not(.still) .pcTile[aria-pressed=true] .pcArt { scale: 1.05; }
+}
 .pcNotice { display: flex; gap: 10px; padding: 12px; background: #122b39; }
 @container playercard (max-width: 830px) {
   .pcNav .pcActions { width: 100%; }

@@ -70,7 +70,7 @@ function Scorecards({ records, record, group, expanded, toggle, hidden }: {
             <span>{t(side === 'runner' ? 'Successful runs' : 'Successful runs faced')} · {num(successfulRuns)} / {num(runs)}
               {runs > 0 && ' (' + percent(successfulRuns, runs) + ')'}</span>
             {coverage(r,'runs')}
-            <span aria-hidden="true" className="pcMeter"><i style={{ width: (runs ? 100*successfulRuns/runs : 0) + '%' }} /></span>
+            <span aria-hidden="true" className="pcMeter"><i style={{ transform: `scaleX(${runs ? successfulRuns/runs : 0})` }} /></span>
           </>}
           {r.totals?.values[sub] !== undefined && <span>{t(side === 'runner' ? 'Subroutines broken' : 'Subroutines fired')} · {num(r.totals.values[sub])}{coverage(r,sub)}</span>}
         </section>
@@ -163,7 +163,7 @@ export function PlayerRecords({ records, frame, privacy }: { records: ModeRecord
         </button>
       })}
     </div>
-    {group !== 'both' && choices.length > 0 && <div className={'pcIdentities ' + group}>
+    {group !== 'both' && choices.length > 0 && <div key={group} className={'pcIdentities ' + group}>
       <div className="pcRow pcMeta">{t('Identities played')}{shared && !privacy.identities && <Audience audience="private" />}</div>
       {choices.length > 4 ? <Select aria-label={t('Identity')} value={identity} onChange={e => select(e.target.value)}>
         <option value="">{t('All identities')}</option>
@@ -172,7 +172,7 @@ export function PlayerRecords({ records, frame, privacy }: { records: ModeRecord
         <button key={x.id} aria-pressed={x.id === identity} onClick={() => select(x.id === identity ? '' : x.id)}>
           {name(x.id)} <span>{num(x.games)}</span>
         </button>)}</div>}
-      {selected && <div className="pcRow"><h3>{name(selected.id)}</h3><span>{wl(r)} · {percent(r.wins,r.games)}</span></div>}
+      {selected && <div key={selected.id} className="pcRow"><h3>{name(selected.id)}</h3><span>{wl(r)} · {percent(r.wins,r.games)}</span></div>}
     </div>}
     <Scorecards records={records} group={group} record={r} expanded={expanded}
       toggle={() => toggle(!expanded)} hidden={!!shared && !privacy.totals} />

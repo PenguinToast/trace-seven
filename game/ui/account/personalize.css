@@ -16,6 +16,7 @@
 .pcName:has(h1:only-child) { padding-bottom: 16px; }
 .pcPerson h1 { margin: 0; font: clamp(1.7rem, 5cqw, 3rem)/1.07 slant; text-transform: none; overflow-wrap: anywhere; }
 .pcFrame { padding: 2px; clip-path: var(--clip); background: linear-gradient(140deg, #f8ffff, #508087 45%, #7af3db); }
+.pcFrame .pcPortrait { background: #091b26; }
 .pcPortrait { position: relative; width: 90px; aspect-ratio: 1; clip-path: var(--clip); flex: none; overflow: hidden; }
 .pcPortrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .pcPortraitCard { position: absolute; inset: 0; overflow: hidden; }
@@ -132,7 +133,29 @@ dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
   color: var(--c); font: 1.1rem cond; text-shadow: 0 1px 5px #000;
 }
 .pcBoard > div { display: grid; justify-items: center; gap: 8px; }
+.pcProfilePreview .pcBanner, .pcBoard { position: relative; isolation: isolate; }
+.pcSceneFade {
+  position: absolute; inset: 0; z-index: -1; opacity: 0; pointer-events: none;
+  background-color: #071721; background-size: cover;
+}
 .pcInstalled { display: flex; gap: 2cqw; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes pcConfirm {
+    from { opacity: .4; scale: .58; }
+    70% { scale: 1.08; }
+  }
+  @keyframes pcDeal {
+    from { translate: 0 -6%; rotate: -3deg; scale: .92; }
+  }
+  .pcGalleries > :not(:has(.pcPortraits)), .pcArtEditor .pcPortraits { animation: pcReveal 180ms ease-out; }
+  .pcArtEditor :is(.pcPortraits, .pcLandscapes, .backGallery) .glyph { animation: pcConfirm 220ms ease-out; }
+  .pcPile .cardback, .pcSample { animation: pcDeal 250ms var(--pc-ease) backwards; }
+  .pcSample + .pcSample { animation-delay: 35ms; }
+}
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .pcArtEditor :is(.pcPortraits, .pcLandscapes) img { transition: scale 210ms var(--pc-ease); }
+  :root:not(.still) .pcArtEditor :is(.pcPortraits, .pcLandscapes) button:hover img { scale: 1.045; }
+}
 .pcPile, .pcSample {
   position: relative; width: min(25cqw, 115px); aspect-ratio: 5/7;
   border-radius: 6%; box-shadow: 0 7px 12px #020d18aa;
