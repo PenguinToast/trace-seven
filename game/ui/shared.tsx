@@ -227,11 +227,11 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
     </div>
   )
 }
-export function Settings({ audio, animation, backs, profile, report }: {
+export function Settings({ audio, animation, guestBacks, profile, report }: {
   report: ReactNode
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
-  backs: BackChoice
+  guestBacks?: BackChoice
   profile: PlayerProfile
 }) {
   const { t } = useLanguage()
@@ -240,8 +240,10 @@ export function Settings({ audio, animation, backs, profile, report }: {
     <>
       <header className="settingsHeading"><h2>{t('Settings')}</h2>{report}</header>
       <LanguagePicker />
-      <CardBackSettings {...backs} />
-      <PlaymatSettings profile={profile} status={backs.status} />
+      {guestBacks && <>
+        <CardBackSettings {...guestBacks} />
+        <PlaymatSettings profile={profile} status={guestBacks.status} />
+      </>}
       <fieldset className="playSpeed" aria-describedby="speed-note">
         <legend>{t('Animation speed')}</legend>
         <p id="speed-note">{t('Also sets the pace of your solo opponent.')}</p>

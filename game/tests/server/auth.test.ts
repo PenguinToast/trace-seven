@@ -381,7 +381,9 @@ test('Profile artwork accepts only catalog choices and survives saves by older c
   const saved = serializeProfile(fields)
   assert.deepEqual(JSON.parse(serializeProfile({}, saved)), fields)
   assert.deepEqual(JSON.parse(serializeProfile({ playmat: 'Default' }, saved)), { ...fields, playmat: 'Default' })
+  const illustrated = serializeProfile({ portrait: 'Gabriel Santiago' }, saved)
+  assert.deepEqual(JSON.parse(serializeProfile({}, illustrated)), { ...fields, portrait: 'Gabriel Santiago' })
   for (const invalid of [{ portrait: 'cleaver' }, { banner: 'Plain' }, { playmat: 'toString' },
-    { playmat: '/custom.webp' }, { portrait: null }, { cardBack: 'Dawn' }])
+    { playmat: '/custom.webp' }, { portrait: '/portraits/gabriel.webp' }, { portrait: null }, { cardBack: 'Dawn' }])
     assert.throws(() => serializeProfile(invalid, saved), /Unknown/)
 })
