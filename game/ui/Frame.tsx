@@ -19,6 +19,7 @@ import { Glyph, Icon } from './icons.tsx'
 import { Mark, Wordmark } from './Brand.tsx'
 import type { BackChoice } from './cards/CardBackSettings.tsx'
 import { playmatStyle } from './account/Personalize.tsx'
+import { isLocationMat } from '../appearance.ts'
 import { Modal, Settings } from './shared.tsx'
 import { useMotionPreferences } from './motionPreferences.tsx'
 
@@ -164,9 +165,12 @@ export function Frame({
   const page = route.page === 'file' || route.page === 'shared' || (route.page === 'admin' && route.adminTable && shown)
     ? 'table' : route.page
   const { animateArt } = useMotionPreferences()
+  const mat = page === 'table' ? profile.playmat : undefined
+  const locationMat = mat && isLocationMat(mat)
+  const rain = mat !== 'Plain' && (!locationMat || mat === 'Mumbad')
   return (
-    <div className={'screen ' + page + 'Page'} style={page === 'table' ? playmatStyle(profile.playmat) : undefined}>
-      {animateArt && page !== 'home' && page !== 'camp' && !(page === 'table' && profile.playmat === 'Plain') && <div className="rain" />}
+    <div className={'screen ' + page + 'Page'} data-location-mat={locationMat || undefined} style={mat && playmatStyle(mat)}>
+      {animateArt && rain && page !== 'home' && page !== 'camp' && <div className="rain" />}
       {conn.release && <UpdateNotice info={conn.release} online={conn.online} localReplay={route.page === 'file'} />}
       <nav>
         {page !== 'home' && (

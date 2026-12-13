@@ -755,5 +755,12 @@
     "changes": [
       "Try the four redesigned card backs in Settings or under Personalize → Table on your profile."
     ]
+  },
+  {
+    "id": "netrunner-playmats",
+    "title": "Netrunner playmats",
+    "changes": [
+      "In Settings or Personalize → Table, choose a playmat of New Angeles, Heinlein, Mumbad or Station One."
+    ]
   }
 ]

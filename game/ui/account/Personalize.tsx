@@ -1,6 +1,6 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import { banners, illustrations, isIllustration, playmats, portraitCards,
-  type Appearance, type Playmat, type ProfileArt } from '../../appearance.ts'
+import { banners, illustrations, isIllustration, isLocationMat, locationThumb, playmats, portraitCards,
+  type Appearance, type LocationMat, type Playmat, type ProfileArt } from '../../appearance.ts'
 import { cards } from '../../catalog.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 import type { Side } from '../../types.ts'
@@ -10,11 +10,19 @@ import { useCardArt } from '../cards/artwork.ts'
 import { identityName } from '../cards/names.ts'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
+import { Modal } from '../shared.tsx'
 import type { PlayerProfile } from './player.tsx'
 import './personalize.css'
 
-export function playmatStyle(name: Playmat): CSSProperties {
-  const path = playmats[name]
+const locations: Record<LocationMat, string> = {
+  'New Angeles': 'The Beanstalk at sunset',
+  Heinlein: 'A lunar mining colony',
+  Mumbad: 'Kala Ghoda after the rain',
+  'Station One': 'A maglev hub on Mars',
+}
+
+export function playmatStyle(name: Playmat, thumb = false): CSSProperties {
+  const path = thumb && isLocationMat(name) ? locationThumb(name) : playmats[name]
   return { '--playmat-art': path ? 'url(' + mediaUrl(path) + ')' : 'none' } as CSSProperties
 }
 
@@ -70,7 +78,7 @@ function Landscapes<T extends Playmat>({ options, label, current, select }: {
   return <div className="pcLandscapes" role="group" aria-label={label}>
     {(Object.keys(options) as T[]).map(name => <button key={name}
       aria-pressed={name === current} onClick={() => select(name)}>
-      {options[name] && <img loading="lazy" src={mediaUrl(options[name])} alt="" />}
+      {options[name] && <img loading="lazy" src={mediaUrl(isLocationMat(name) ? locationThumb(name) : options[name])} alt="" />}
       <span>{t(name)}</span>{name === current && <Glyph name="check" />}
     </button>)}
   </div>
@@ -88,7 +96,7 @@ export function PlaymatSettings({ profile, status }: { profile: PlayerProfile; s
   const { t } = useLanguage()
   return <details className="backSettings pcMatSettings">
     <summary>
-      <span className="pcMatThumb" style={playmatStyle(profile.playmat)} />
+      <span className="pcMatThumb" style={playmatStyle(profile.playmat, true)} />
       {t('Your playmat')}<span className="backName">{t(profile.playmat)}</span><Glyph name="chevron" />
     </summary>
     <fieldset className="backPicker">
@@ -100,6 +108,10 @@ export function PlaymatSettings({ profile, status }: { profile: PlayerProfile; s
 
 function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) => void; design: Appearance }) {
   const { t } = useLanguage()
+  const [zoom, setZoom] = useState(false)
+  const mat = design.playmat
+  const path = playmats[mat]
+  const caption = isLocationMat(mat) ? t(locations[mat]) : ''
   const art = useCardArt()
   const runner = side === 'runner'
   function sample(id: string, credits?: number) {
@@ -114,11 +126,23 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
           onClick={() => pick(s)}>{t(s === 'runner' ? 'Runner' : 'Corp')}</button>)}
       </div>
     </div>
-    <div className="pcBoard" aria-hidden="true" style={playmatStyle(design.playmat)}>
+    <div className="pcBoard" aria-hidden="true" data-location-mat={isLocationMat(mat) || undefined} style={playmatStyle(mat)}>
       <div><div className="pcPile"><Sleeve side={side} back={design.cardBack} /></div>{t(runner ? 'Stack' : 'R&D')}</div>
       <div><div className="pcInstalled">{runner ? <>{sample('cleaver')}{sample('pennyshaver', 3)}</> :
         sample('regolith_mining_license', 9)}</div>{runner ? t('Rig') : t('Server {n}', { n: 1 })}</div>
     </div>
+    <div className="pcArtRow">
+      <div><h3>{t(mat)}</h3>{caption && <p>{caption}</p>}</div>
+      {path && <button className="bare pcViewArt" aria-haspopup="dialog" onClick={() => setZoom(true)}>
+        <Glyph name="watch" />{t('View artwork')}
+      </button>}
+    </div>
+    {zoom && path && <Modal label={t(mat)} close={() => setZoom(false)}>
+      <div className="pcFullMat">
+        <header><h2>{t(mat)}</h2>{caption && <p>{caption}</p>}</header>
+        <img src={mediaUrl(path)} alt={caption || t(mat)} />
+      </div>
+    </Modal>}
   </section>
 }
 
