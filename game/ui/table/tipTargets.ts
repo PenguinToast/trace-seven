@@ -1,4 +1,4 @@
-import type { GameTipId } from '../../gameTips.ts'
+import type { TableTipId } from '../../gameTips.ts'
 import type { TableControls } from './useTableControls.ts'
 
 // Highlight only the part inside the hand, mat or picker scrollport.
@@ -17,7 +17,7 @@ export function visibleSpot(node: HTMLElement, minFraction = .6) {
   return new DOMRect(left, top, right - left, bottom - top)
 }
 
-export function tipTargets(id: GameTipId, { board, picker, tips, motion }: TableControls,
+export function tipTargets(id: TableTipId, { board, picker, tips, motion }: TableControls,
   focused: Element | null = document.activeElement): HTMLElement[] {
   const table = motion.table.current
   if (!table) return []

@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Discord invitations · December 13, 2026
+
+- All 68 emulated Chromium and WebKit layouts passed. Opened **Join Discord** from the one-time Multiplayer tip, Field guide search, the bug report form and both sign-in prompts. Checked rotation with the tip and a draft open, dismissal, reload, Back and Forward. The tip stayed within the top pane on stacked displays. Empty and populated signed-in lobbies had no Discord button.
+- Checked all 12 translations on 320×568 and 568×320 in both browsers, including What’s new. In two simultaneous Chromium sessions for the same account, only one showed the invitation. A fresh session did not repeat it.
+- Intercepted the outgoing invitation in the browser to verify its exact URL, separate tab, absent referrer and null opener. The report draft and room code stayed in the game. Verified the destination, unlimited uses and no expiry separately through the Discord API. The walkthrough did not join the server or submit a report. No physical devices or screen readers were tested.
+
 ## Multiplayer join banner · December 13, 2026
 
 - All 68 emulated Chromium and WebKit layouts passed. Checked private and public rooms, dismissal, return, departure and rejoining. An incoming join preserved a focused search and a pending solo decision. Checked rotation, Back and the absence of duplicate notices inside the room, on Ready and after reload.

@@ -860,5 +860,12 @@
     "changes": [
       "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on."
     ]
+  },
+  {
+    "id": "trace-seven-discord",
+    "title": "Trace Seven on Discord",
+    "changes": [
+      "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback."
+    ]
   }
 ]

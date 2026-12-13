@@ -473,9 +473,11 @@ export async function accounts(game: pg.Client, verifiedSchema = false, lost = (
           let data: string
           if (claim) {
             const match = p.match
-            // Older clients cannot claim without a match. Both display and
-            // learning require a seat and skip lessons, including free play.
-            if (!identifier(match) || !(await db.query(
+            // Only the Discord invitation appears outside a match. Table
+            // shortcuts still require a seat and skip lessons, including free play.
+            if (p.claimTip === 'discord') {
+              if (match !== undefined) return { claimed: false }
+            } else if (!identifier(match) || !(await db.query(
               `SELECT 1 FROM matches WHERE id=$1 AND (c=$2 OR r=$2)
                 AND data::json->>'lesson' IS NULL AND (data::json->>'runId') IS DISTINCT FROM 'lessons'`,
               [match, signed.owner])).rowCount) return { claimed: false }

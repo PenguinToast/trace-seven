@@ -13,6 +13,17 @@ dialog:has(.bugReport) { width: min(94%, 485px); padding: clamp(16px, 3vw, 28px)
 .linkPosition span span, .reportNote { display: block; color: var(--dim); font-size: .95rem; line-height: 1.35; }
 .reportActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; justify-content: end; }
 .reportActions > small { margin-right: auto; color: var(--dim); }
+.reportCommunity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  color: var(--dim);
+  font-size: .95rem;
+}
 .bugReport textarea::placeholder { color: #93a9b9; }
 .bugReport code { color: var(--mint); user-select: all; font-size: .95em; }
 .bugReport [role=alert] { color: var(--ember); }
@@ -21,6 +32,7 @@ dialog:has(.bugReport) { width: min(94%, 485px); padding: clamp(16px, 3vw, 28px)
 .reportLink { font-size: .95rem; gap: 6px; }
 @media (max-height: 540px) {
   .bugReport { gap: 9px; }
+  .reportCommunity { padding-top: 7px; }
   .bugReport textarea { height: 94px; }
   .bugReport .linkPosition { padding: 7px; }
 }

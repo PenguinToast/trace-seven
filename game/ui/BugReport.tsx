@@ -7,6 +7,7 @@ import { errorMessage } from '../engine/messageError.ts'
 import { rpc } from './client.ts'
 import { sideName } from './playerName.ts'
 import { Glyph } from './icons.tsx'
+import { DiscordLink } from './DiscordLink.tsx'
 import './bugReport.css'
 
 export function ReportButton({ open }: { open: () => void }) {
@@ -81,6 +82,10 @@ export function ReportForm({ page, position, shown, online, close }: {
       {description.length > bugTextLimit - 300 && <small>{description.length} / {bugTextLimit}</small>}
       <button type="button" onClick={close}>{sending ? t('Close') : t('Cancel')}</button>
       <button type="submit" className="primary" disabled={!canSend}>{sending ? t('Sending…') : t('Send report')}</button>
+    </div>
+    <div className="reportCommunity">
+      {t('Prefer a public discussion?')}
+      <DiscordLink />
     </div>
   </form>
 }

@@ -1,5 +1,5 @@
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { boardJumpMessage, gameTips, type GameTipId } from '../../gameTips.ts'
+import { boardJumpMessage, gameTips, type TableTipId } from '../../gameTips.ts'
 import type { TableControls, TableProps } from './useTableControls.ts'
 import { tipTargets } from './tipTargets.ts'
 import { keyLabel, type TableShortcuts } from './useTableShortcuts.ts'
@@ -12,19 +12,19 @@ export function useGameTip(match: TableProps, controls: TableControls, keyboard:
   const { claimTip, seenTips } = match
   const turn = controls.onMove && v.phase === 'action' && !v.run && !v.prompt &&
     !board.chosen && !board.reading && !picker.picking && !board.discard
-  const offers: Record<GameTipId, boolean> = {
+  const offers: Record<TableTipId, boolean> = {
     'program-install': tips.program,
     'board-jumps': turn && !!tips.jumps,
     'run-drag': turn && tips.run,
     'card-menu': turn && tips.menu && board.menu.plays.size > 0,
     'keyboard-hints': turn && !!keyboard.hintKey,
   }
-  const eligible = (id: GameTipId) => offers[id] && !tips.used.includes(id)
+  const eligible = (id: TableTipId) => offers[id] && !tips.used.includes(id)
 
-  const ids = Object.keys(offers) as GameTipId[]
-  const claims = useRef(new Map<GameTipId, 'pending' | 'reserved' | 'done'>())
-  const [active, show] = useState<{ id: GameTipId, decision: string }>()
-  const [deferred, defer] = useState<{ ids: GameTipId[], decision: string }>()
+  const ids = Object.keys(offers) as TableTipId[]
+  const claims = useRef(new Map<TableTipId, 'pending' | 'reserved' | 'done'>())
+  const [active, show] = useState<{ id: TableTipId, decision: string }>()
+  const [deferred, defer] = useState<{ ids: TableTipId[], decision: string }>()
   const [, wake] = useReducer(n => n + 1, 0)
   const pointer = useRef(false)
   const enabled = !!claimTip
