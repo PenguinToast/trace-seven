@@ -1,4 +1,4 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { banners, characterPortraits, corpPortraits, illustrations, isCharacterPortrait, isIllustration,
   isLocationMat, locationThumb, playmats, portraitCards, runnerPortraits,
   type Appearance, type LocationMat, type Playmat, type ProfileArt } from '../../appearance.ts'
@@ -12,6 +12,7 @@ import { identityName } from '../cards/names.ts'
 import { ChoiceGroup } from '../ChoiceGroup.tsx'
 import { Glyph } from '../icons.tsx'
 import { useLanguage } from '../i18n/language.tsx'
+import { useMotionPreferences } from '../motionPreferences.tsx'
 import { Modal } from '../shared.tsx'
 import type { PlayerProfile } from './player.tsx'
 import './personalize.css'
@@ -37,12 +38,47 @@ export function Portrait({ name }: { name: string }) {
   return <span className="pcPortraitCard"><img loading="lazy" src={cards[name]?.art} alt="" /></span>
 }
 
-export function ProfileBanner({ name, art, status, tools, children }: {
-  name: string; art: ProfileArt; status?: ReactNode; tools?: ReactNode; children?: ReactNode
+// Only the editor keeps the previous backdrop. Match its crop and shading
+// until the next painting decodes, without moving the portrait or cards.
+function SceneFade({ scene }: { scene: Playmat }) {
+  const layer = useRef<HTMLSpanElement>(null)
+  const previous = useRef<{ backgroundImage: string; backgroundPosition: string }>(null)
+  const { reduce, systemReduced } = useMotionPreferences()
+  useLayoutEffect(() => {
+    const cover = layer.current!
+    const { backgroundImage, backgroundPosition } = getComputedStyle(cover.parentElement!)
+    const next = { backgroundImage, backgroundPosition }
+    const from = previous.current
+    if (reduce || systemReduced || !from || from.backgroundImage === backgroundImage) {
+      previous.current = next
+      return
+    }
+    const fade = cover.animate([{ ...from, opacity: 1 }, { ...from, opacity: 0 }],
+      { duration: 240, easing: 'ease-out' })
+    const path = playmats[scene]
+    if (path) {
+      fade.pause()
+      const image = new Image()
+      image.src = mediaUrl(path)
+      const reveal = () => {
+        if (fade.playState !== 'paused') return
+        previous.current = next
+        fade.play()
+      }
+      void image.decode().then(reveal, reveal)
+    } else previous.current = next
+    return () => fade.cancel()
+  }, [scene, reduce, systemReduced])
+  return <span className="pcSceneFade" ref={layer} aria-hidden="true" />
+}
+
+export function ProfileBanner({ name, art, editing, status, tools, children }: {
+  name: string; art: ProfileArt; editing?: boolean; status?: ReactNode; tools?: ReactNode; children?: ReactNode
 }) {
   return <header>
     <div className="pcBanner pcPerson" data-scene={art.banner} style={playmatStyle(art.banner)}>
-      <div className="pcFrame"><div className="pcPortrait"><Portrait name={art.portrait} /></div></div>
+      {editing && <SceneFade scene={art.banner} />}
+      <div className="pcFrame"><div className="pcPortrait"><Portrait key={art.portrait} name={art.portrait} /></div></div>
       <div className="pcName"><h1 translate="no">@{name}</h1>{status}</div>
     </div>
     {(tools || children) && <div className="pcNav">
@@ -70,7 +106,7 @@ function PortraitPicker({ current, select }: { current: string; select: (name: s
     : Object.keys(group === 'corp' ? corpPortraits : runnerPortraits)
   const cardLabel = t(group === 'corp' ? 'Corp cards' : 'Runner cards')
   function grid(names: string[], title: string) {
-    return <div className="pcPortraits" role="group" aria-label={title}>
+    return <div key={group} className="pcPortraits" role="group" aria-label={title}>
       {names.map(n => <button key={n} aria-pressed={n === current} onClick={() => select(n)}>
         <span className="pcPortrait"><Portrait name={n} />{n === current && <Glyph name="check" />}</span>
         <span translate={isCharacterPortrait(n) ? 'no' : undefined}>{label(n)}</span>
@@ -146,8 +182,9 @@ function TablePreview({ side, pick, design }: { side: Side; pick: (side: Side) =
       </div>
     </div>
     <div className="pcBoard" aria-hidden="true" data-location-mat={isLocationMat(mat) || undefined} style={playmatStyle(mat)}>
-      <div><div className="pcPile"><Sleeve side={side} back={design.cardBack} /></div>{t(runner ? 'Stack' : 'R&D')}</div>
-      <div><div className="pcInstalled">{runner ? <>{sample('cleaver')}{sample('pennyshaver', 3)}</> :
+      <SceneFade scene={mat} />
+      <div><div className="pcPile"><Sleeve key={side + design.cardBack} side={side} back={design.cardBack} /></div>{t(runner ? 'Stack' : 'R&D')}</div>
+      <div><div key={side} className="pcInstalled">{runner ? <>{sample('cleaver')}{sample('pennyshaver', 3)}</> :
         sample('regolith_mining_license', 9)}</div>{runner ? t('Rig') : t('Server {n}', { n: 1 })}</div>
     </div>
     <div className="pcArtRow pcMatCaption">
@@ -193,7 +230,7 @@ export function Personalize({ name, profile, close }: { name: string; profile: P
     </ChoiceGroup>
     {tab === 'portrait' || tab === 'banner' ? <div className="pcProfileLayout">
       <div className="pcProfilePreview">
-        <ProfileBanner name={name} art={design} />
+        <ProfileBanner name={name} art={design} editing />
         <p><Glyph name="watch" /> {tab === 'portrait' ? t('Players and spectators can see your portrait in multiplayer rooms and live games.')
           : t('Anyone who can open your profile sees this artwork.')}</p>
       </div>

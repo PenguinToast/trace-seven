@@ -31,6 +31,14 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Profile motion · December 13, 2026
+
+The [player card](tests/audit/playerCard.mjs) and [artwork](tests/audit/playerArt.mjs) walkthroughs passed with motion enabled across all 68 emulated layouts. Checked record filters and totals, recent games, opponent links in both lists, sharing and revocation, artwork zoom, rotation and focus on return. A Chromium tap at 667×375 timed out and passed on retry. The rotating stats chevron’s box briefly extends into the padding on narrow Chromium screens, without page overflow. No physical devices or screen readers tested.
+
+Checked the owner and visitor views, privacy controls and artwork editor in all 12 translations at 320×568, 375×667 and 568×320 in Chromium and WebKit. Sampled the preview cards throughout the deal animation at six sizes. Both sides stayed within the table and cards didn't overlap.
+
+Repeated rapid selections, save and cancel at 1440×900, 390×844 and 568×320 with motion enabled, system reduced motion and in-game Reduce motion. All 18 cases passed. Delayed image decoding preserved the previous backdrop’s crop. A newer choice superseded a pending one and either motion setting stopped the fade immediately.
+
 ## Identity backdrop · December 13, 2026
 
 All 68 emulated layouts passed in Chromium and WebKit. Compared both player headers before and after the lighter fade. Text, art and control bounds stayed the same. Opened both identities and player portraits, expanded the compact panels and checked rotation, keyboard focus and mixed input. Reviewed six card faces at desktop and phone sizes, including long titles and bright artwork. Checked campaign shading with the portrait selector only. No campaign playthrough or physical devices.

@@ -66,14 +66,14 @@ function Card({ frame, card, privacy, tools }: {
         {visible.map(k => <button key={k} aria-pressed={k === mode} onClick={() => select(k)}>{t(modes[k])}</button>)}
       </ChoiceGroup>}
     </ProfileBanner>
-    {mode && <section className="pcBody">
+    {mode && <section key={mode} className="pcBody">
       <div className="pcRow pcHeading">
         <h2>{t(mode === 'solo' ? 'Solo progress' : mode === 'created' ? 'Published puzzles'
           : visible.length > 1 ? 'Lifetime record' : mode === 'multi' ? 'Multiplayer record' : 'Skirmish record')}</h2>
         {privacy && privacy.audience !== 'private' && <Audience audience={audience} />}
         {!!record?.both.games && <span>{t('Games · {n}', { n: record.both.games })}</span>}
       </div>
-      {record && <PlayerRecords key={mode} records={record} frame={frame} privacy={privacy && { ...privacy, audience }} />}
+      {record && <PlayerRecords records={record} frame={frame} privacy={privacy && { ...privacy, audience }} />}
       {mode === 'solo' && card.solo && <Progress solo={card.solo} />}
       {mode === 'created' && card.created && <Creations entries={card.created} frame={frame} />}
     </section>}
