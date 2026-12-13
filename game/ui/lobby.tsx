@@ -3,7 +3,7 @@ import { useLanguage } from './i18n/language.tsx'
 import { replayExpired, rival, type Brief, type RoomInfo } from '../protocol.ts'
 import { formats } from '../catalog.ts'
 import type { Side } from '../types.ts'
-import { rpc, type Connection } from './client.ts'
+import type { Connection } from './client.ts'
 import type { Navigation } from './navigation.ts'
 import type { Library } from './deckPicker.tsx'
 import type { BackChoice } from './cards/CardBackSettings.tsx'
@@ -235,7 +235,9 @@ export function Lobby(props: Props) {
   const [error, report] = useState('')
   const [preview, setPreview] = useState<RoomInfo>()
   const [retry, refresh] = useState(0)
-  const live = conn.lobby.rooms.find(r => r.id === target && (!r.private || r.side))
+  // Seats and public games already receive a complete live view. A visitor
+  // opens a waiting room once to follow its seats beyond the directory.
+  const live = conn.lobby.rooms.find(r => r.id === target && (r.side || (!r.private && isLive(r))))
   const room = live ?? (preview?.id === target ? preview : undefined)
   useEffect(() => {
     if (target !== undefined) report('')
@@ -248,16 +250,14 @@ export function Lobby(props: Props) {
       nav.go('lobby', true)
       return
     }
-    // Only seated players receive live updates to private rooms.
-    let current = true
-    rpc<RoomInfo>('inspect', { room: target }).then(r => {
-      if (current) setPreview(r)
-    }).catch(e => {
-      if (!current) return
+    return conn.inspectRoom(target, r => {
+      setPreview(r)
+      // The room closed or started. Recheck the invitation for viewing access.
+      if (!r) refresh(n => n + 1)
+    }, e => {
       report(e.message)
       nav.go('lobby', true)
     })
-    return () => { current = false }
   }, [target, !!live, conn.online, retry])
   // Seeing an already-started room (e.g. via invite) is a resume. Only the
   // seats that were here for the deal should see the opening sequence.

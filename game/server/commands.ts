@@ -12,7 +12,7 @@ import {
   type ArchiveOperation, type ArchiveReply,
 } from './archiveCommands.ts'
 import type { MatchStore } from './matchStore.ts'
-import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type Seat } from './model.ts'
+import { allowsSpectatorChat, rewindRestriction, guidedLesson, roomInfo, seat, seatOwners, snapshot, type Head, type Match, type RoomProfile, type Seat } from './model.ts'
 import { changeRoom, openRoom, postRoomChat, voteRematch, type RoomUpdates } from './rooms.ts'
 import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
@@ -176,6 +176,7 @@ export type PlayerConnection = {
   // Separate from ordinary spectators. Never announce, count or grant chat.
   adminWatch?: { match: string; revision: number }
   spectatorRoom?: { id: string; room: string }
+  inspectedRoom?: string
   inLobby?: boolean
 }
 type CommandContext = {
@@ -322,7 +323,11 @@ export async function handleCommand(
     case 'ready':
     case 'switch': {
       check(identifier(p.room))
-      const profiles = op === 'inspect' ? new Map<string, string>() : undefined
+      if (op === 'inspect' && p.watch === false) {
+        if (connection.inspectedRoom === p.room) delete connection.inspectedRoom
+        return {}
+      }
+      const profiles = op === 'inspect' ? new Map<string, RoomProfile>() : undefined
       const room = await store.get('rooms', p.room, profiles)
       check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), roomUnavailable)
       if (op === 'inspect') {
@@ -335,6 +340,7 @@ export async function handleCommand(
           check(match.room === room.id && match.spectators && !replayExpired(match), roomUnavailable)
           value.watchKey = match.watchKey
         }
+        if (p.watch === true) connection.inspectedRoom = !room.match && !value.side ? room.id : undefined
         return { value }
       }
       return changeRoom(store, quota, room, player, op, p)

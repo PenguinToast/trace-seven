@@ -83,7 +83,13 @@ type ReplayPayload = Tape | CompactTape | PlaybackTape | { encoding: 'gzip'; dat
 export type ReplayResponse = ReplayPayload | { replay: ReplayPayload; bookmark: number }
 export type ReplayLink = { key: string; perspective: Tape['perspective']; guests: boolean }
 export const replaySignIn = 'Sign in to watch this replay.'
-export type SeatInfo = { profileKey?: string; name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack }
+export type SeatInfo = {
+  name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack
+  /** Public profile links only. */
+  profileKey?: string
+  /** Shown inside a waiting room regardless of profile sharing. */
+  portrait?: string
+}
 export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
   if (seat.account) return '@' + seat.name
   return seat.name === 'Guest' ? 'Guest' : 'Guest · ' + seat.name

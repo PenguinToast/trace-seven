@@ -13,6 +13,7 @@ import { FormatLabel, points } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import type { Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
+import { Portrait } from '../account/Personalize.tsx'
 import { ProfileName } from '../account/ProfileName.tsx'
 import { Modal } from '../shared.tsx'
 import { LobbySound } from '../audio/LobbySound.tsx'
@@ -59,31 +60,38 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
   const [choosing, choose] = useState(false)
   const back = seat?.ready ? seat.cardBack ?? defaultCardBack : mine?.current
   return <div className={'mpSeat ' + side} data-ready={seat?.ready || undefined} data-open={!seat || undefined}>
-    {!back ? <Icon name={side} /> : mine && !seat?.ready ? (
-      <button className="bare seatBack" aria-haspopup="dialog" aria-label={t('Change card back') + ' · ' + t(back)}
-        title={t('Change your card back')} onClick={() => choose(true)}>
-        <Sleeve side={side} back={back} />
-        <Glyph name="edit" />
-      </button>
-    ) : (
-      <div className="seatBack" role="img" aria-label={t('{name} card back', { name: t(back) })} title={t('{name} card back', { name: t(back) })}>
-        <Sleeve side={side} back={back} />
+    {!back && <Icon name={side} />}
+    <div className="seatPlayer">
+      <div className="seatName">
+        <small>{t(sideName(side))}{mine && ' · ' + t('You')}</small>
+        <strong key={seat?.name} title={seat && playerName(seat)}>
+          {seat ? <ProfileName name={playerName(seat)} profileKey={seat.profileKey}>
+            {seat.portrait && <span className="pcPortrait" aria-hidden="true"><Portrait name={seat.portrait} /></span>}
+          </ProfileName> : t('Open seat')}
+        </strong>
+        {seat && <span key={String(seat.ready)} data-online={seat.online}>
+          {seat.ready && <Glyph name="check" />}
+          {t(seat.ready ? 'Ready' : seat.online ? 'Preparing' : 'Offline')}
+          {seat.ready && !seat.online && ' · ' + t('Offline')}
+        </span>}
       </div>
-    )}
+      {!back ? null : mine && !seat?.ready ? (
+        <button className="bare seatBack" aria-haspopup="dialog" aria-label={t('Change card back') + ' · ' + t(back)}
+          title={t('Change your card back')} onClick={() => choose(true)}>
+          <Sleeve side={side} back={back} />
+          <Glyph name="edit" />
+        </button>
+      ) : (
+        <div className="seatBack" role="img" aria-label={t('{name} card back', { name: t(back) })} title={t('{name} card back', { name: t(back) })}>
+          <Sleeve side={side} back={back} />
+        </div>
+      )}
+    </div>
+    {identity && <RoomIdentity key={identity} id={identity} />}
     {choosing && mine && !seat?.ready && <Modal label={t('Your card back')} close={() => choose(false)}>
       <h2>{t('Your card back')}</h2>
       <BackGallery {...mine} side={side} />
     </Modal>}
-    <small>{t(sideName(side))}{mine && ' · ' + t('You')}</small>
-    <strong key={seat?.name} title={seat && playerName(seat)}>
-      {seat ? <ProfileName name={playerName(seat)} profileKey={seat.profileKey} /> : t('Open seat')}
-    </strong>
-    {identity && <RoomIdentity key={identity} id={identity} />}
-    {seat && <span key={String(seat.ready)} data-online={seat.online}>
-      {seat.ready && <Glyph name="check" />}
-      {t(seat.ready ? 'Ready' : seat.online ? 'Preparing' : 'Offline')}
-      {seat.ready && !seat.online && ' · ' + t('Offline')}
-    </span>}
   </div>
 }
 

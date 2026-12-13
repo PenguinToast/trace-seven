@@ -9,7 +9,7 @@ import { retryConnection } from './reconnect.ts'
 import { receiveBoard } from './seatBoards.ts'
 import { guestToken, local, uid } from './storage.ts'
 import type { SessionControl } from './profile.ts'
-import type { Brief, Lobby, ReleaseInfo, Snapshot, SpectatorRoom, WatchTarget } from '../protocol.ts'
+import type { Brief, Lobby, ReleaseInfo, RoomInfo, Snapshot, SpectatorRoom, WatchTarget } from '../protocol.ts'
 
 let socket: WebSocket, connectionId: string | undefined,
   ready = false
@@ -62,6 +62,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
   // placeholder says nothing about whether this player is new.
   const [lobbySession, startLobby] = useState(0)
   const followingLobby = useRef(false)
+  const inspection = useRef<{ room: string; receive: (value?: RoomInfo) => void }>(undefined)
   const spectators = useRef<{ room: string; receive: (feed: SpectatorRoom) => void }>(undefined)
   const watched = useRef<string>(undefined)
   const [snaps, set] = useState<Record<string, Snapshot>>({})
@@ -119,7 +120,7 @@ export function useConnection({ session, check: changed }: SessionControl) {
             job.reject(Error('Reconnect to refresh the dashboard.'))
             continue
           }
-          if (job.op !== 'spectate' && job.op !== 'adminSpectate' && job.op !== 'unfollow') continue
+          if (job.op !== 'inspect' && job.op !== 'spectate' && job.op !== 'adminSpectate' && job.op !== 'unfollow') continue
           pending.delete(id)
           job.resolve(undefined)
         }
@@ -183,6 +184,8 @@ export function useConnection({ session, check: changed }: SessionControl) {
           if (feed.match || feed.closed) setChatEvents(events => events.filter(e => e.room !== feed.id))
           spectators.current?.receive(feed)
         }
+        if (msg.roomPreview && inspection.current?.room === msg.roomPreview.id)
+          inspection.current?.receive(msg.roomPreview.value)
         if (msg.games) setLobby(l => ({ ...l, games: msg.games }))
         if (msg.rooms) setLobby((l) => ({ ...l, rooms: msg.rooms }))
         const job = pending.get(msg.id)
@@ -250,6 +253,18 @@ export function useConnection({ session, check: changed }: SessionControl) {
         followingLobby.current = false
         subscribe(false)
         setLobby(l => ({ ...l, chat: undefined }))
+      }
+    },
+    inspectRoom: (room: string, receive: (value?: RoomInfo) => void, fail: (error: Error) => void) => {
+      const feed = { room, receive }, ws = socket
+      inspection.current = feed
+      rpc<RoomInfo | undefined>('inspect', { room, watch: true }).then(
+        value => { if (value && inspection.current === feed) receive(value) },
+        error => { if (inspection.current === feed) fail(error) },
+      )
+      return () => {
+        inspection.current = undefined
+        if (ws === socket && ready) void rpc('inspect', { room, watch: false }).catch(() => {})
       }
     },
     followSpectators: (room: string, receive: (feed: SpectatorRoom) => void) => {

@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { privateProfile, type OwnPlayerCard, type PlayerPrivacy } from '../../playerCard.ts'
-import type { MatchHistoryPage } from '../../protocol.ts'
-import { localServer, peerSeat } from './testServer.ts'
+import type { MatchHistoryPage, RoomInfo } from '../../protocol.ts'
+import { localServer, nextPush, peerSeat } from './testServer.ts'
 
 test('profile links are opt-in, revision guarded, independent of account saves and revocable across audiences', async t => {
   const { peer, db, browserGuest } = await localServer(t)
   const host = await peer('Nightjar'), other = await peer('Rival'), guest = await browserGuest('', 'a')
   const owner = peerSeat('Nightjar').owner
   const room = await host.send('room', { format: 'starter', side: 'runner', private: false })
-  const lobbyKey = async () => (await other.send('inspect', { room })).seats.runner.profileKey
+  const inspect = async () => (await other.send('inspect', { room })).seats.runner
+  const lobbyKey = async () => (await inspect()).profileKey
   const card = (): Promise<OwnPlayerCard> => host.send('playerCard')
   const save = (privacy: PlayerPrivacy, revision: number, rotate = false) => host.send('setPlayerPrivacy', { privacy, revision, rotate })
   const visit = (key?: string) => guest.send('visitPlayerCard', { key, owner, name: 'Nightjar' })
@@ -27,6 +28,10 @@ test('profile links are opt-in, revision guarded, independent of account saves a
   const key = (await card()).key!
   assert.ok(key)
   assert.equal(await lobbyKey(), key)
+  assert.equal((await inspect()).portrait, 'Koi')
+  const listing = other.lobby().rooms[0].seats.runner
+  assert.equal(listing.profileKey, key)
+  assert.equal(listing.portrait, undefined)
   assert.deepEqual(await visit(key), { name: 'Nightjar', art: { portrait: 'Koi', banner: 'Dusk' } })
 
   const unlisted = { ...privacy, audience: 'link' } as const
@@ -37,6 +42,7 @@ test('profile links are opt-in, revision guarded, independent of account saves a
   await db.query('UPDATE accounts SET profile=$2 WHERE owner=$1',
     [owner, { privacy, playmat: 'Station One', portrait: 'Orbit', banner: 'Heinlein' }])
   assert.equal(await lobbyKey(), undefined)
+  assert.equal((await inspect()).portrait, 'Orbit')
   assert.deepEqual(await visit(link), { name: 'Nightjar', art: { portrait: 'Orbit', banner: 'Heinlein' } })
   await save(unlisted, 2, true)
   assert.equal(await visit(link), null)
@@ -46,6 +52,49 @@ test('profile links are opt-in, revision guarded, independent of account saves a
   assert.equal(await visit(rotated), null)
   assert.equal((await card()).key, undefined)
   await assert.rejects(save(privacy, 3), /changed/)
+})
+
+test('waiting room portraits follow the account through seat and artwork changes without exposing its private profile', { timeout: 20_000 }, async t => {
+  const { peer, db, url } = await localServer(t)
+  const host = await peer('Pilot'), rival = await peer('Rival'), visitor = await peer('Visitor')
+  await db.query('UPDATE accounts SET profile=$2 WHERE owner=$1', [peerSeat('Pilot').owner, { portrait: '/unknown' }])
+  const room = await host.send('room', { format: 'starter', side: 'runner', private: true })
+  const invite: RoomInfo = await visitor.send('inspect', { room, watch: true })
+  assert.equal(invite.seats.runner?.portrait, 'Koi')
+  const listing = visitor.lobby().rooms[0]
+  assert.deepEqual(listing.seats, {})
+  await assert.rejects(rival.send('inspect', { room: listing.id, watch: true }))
+
+  await host.send('switch', { room })
+  await rival.send('join', { room, side: 'runner' })
+  await host.send('ready', { room, ready: true, portrait: 'Orbit' })
+  assert.equal((await rival.send('inspect', { room })).seats.corp.portrait, 'Koi')
+  const seated = nextPush(rival.ws, ({ rooms }) => rooms?.find(r => r.seats.corp?.portrait === 'Noise'))
+  const inspected = nextPush(visitor.ws, ({ roomPreview }) =>
+    roomPreview?.value?.seats.corp?.portrait === 'Noise' ? roomPreview.value : undefined)
+  const response = await fetch(url() + '/api/profile', {
+    method: 'POST', headers: { origin: url(), cookie: host.cookie, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ user: 'Pilot', version: 1, data: { portrait: 'Noise', banner: 'Heinlein' } }),
+  })
+  assert.equal(response.status, 200)
+  for (const info of await Promise.all([seated, inspected])) {
+    assert.equal(info.id, room)
+    assert.equal(info.seats.corp?.ready, true)
+    assert.equal(info.seats.corp?.profileKey, undefined)
+    assert.equal(info.seats.runner?.portrait, 'Koi')
+    assert.doesNotMatch(JSON.stringify(info.seats), /Heinlein|owner|banner/)
+  }
+  assert.deepEqual(visitor.lobby().rooms[0].seats, {})
+
+  const ended = nextPush(visitor.ws, e => e.roomPreview)
+  await rival.send('ready', { room, ready: true })
+  assert.deepEqual(await ended, { id: room })
+  await assert.rejects(visitor.send('inspect', { room }), /Table unavailable/)
+  const playing: RoomInfo = await rival.send('inspect', { room })
+  assert.ok(playing.match)
+  assert.doesNotMatch(JSON.stringify(playing.seats), /portrait/)
+  const { rows } = await db.query('SELECT data FROM matches WHERE id=$1', [playing.match])
+  assert.doesNotMatch(JSON.stringify(JSON.parse(rows[0].data).seats), /portrait/)
 })
 
 test('card records use finished branches and seat totals; visitors only get explicitly selected aggregates', async t => {

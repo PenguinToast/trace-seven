@@ -160,6 +160,7 @@ type Push = {
   profileVersion?: number
   lobbyChat?: LobbyChatLine[]
   rooms?: RoomInfo[]
+  roomPreview?: { id: string; value?: RoomInfo }
   spectatorRoom?: SpectatorRoom
   snapshot?: Snapshot
   viewingClosed?: string

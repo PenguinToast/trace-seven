@@ -41,6 +41,11 @@ The following checks passed on all 68 emulated layouts and at 354×604 in both C
 
 Four Chromium history runs timed out after reload and passed on retry. The Intel and condition checks used an isolated build with the final stylesheet, followed by checks on the rebuilt checkout at 1440×900 and 568×320 in both browsers. Those panels were checked in English. No physical devices or assistive technology were tested.
 
+## Multiplayer waiting room portraits · December 13, 2026
+
+- Passed all 68 emulated layouts in Chromium and WebKit. Checked a visitor’s view, open seats, switching sides, ready and cancel, changing a card back, room chat and the separate deck identity. Names up to 24 characters fit. Both the portrait and name opened the same public profile. Changing to Link only removed the link and invalidated the old URL. The portrait stayed visible with Link only and Private.
+- Checked the portrait disclosure in Personalize and Privacy and the room in all 12 translations at 320×568, 375×667 and 568×320. Some initial translation runs timed out on repeated connections. All passed with rotation on a single connection per language. The card back edit icon extends into the seat padding and stayed within the seat in all layouts. No physical devices or screen readers were tested.
+
 ## Runner portraits and personalization · December 13, 2026
 
 - The [artwork walkthrough](tests/audit/playerArt.mjs) and additional portrait checks passed across all 68 emulated Chromium and WebKit configurations. Checked all six new portraits, original artwork and identity cards, all four selectors, both table previews, zoom, rotation, cancel, save and reload. Opened a public profile and revoked access. Checked that only guests have the two artwork pickers in Settings and started a guest match.

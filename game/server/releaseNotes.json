@@ -806,5 +806,15 @@
       "In My profile → Personalize, try six new illustrated Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.",
       "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings."
     ]
+  },
+  {
+    "id": "waiting-room-portraits",
+    "supersedes": "runner-portraits-and-playmats",
+    "title": "Runner portraits and playmats",
+    "changes": [
+      "In My profile → Personalize, try six new illustrated Runner portraits and playmats of New Angeles, Heinlein, Mumbad or Station One.",
+      "When signed in, you’ll find Card back and Playmat alongside Portrait and Banner in Personalize. Guests still use Settings.",
+      "Everyone in a multiplayer waiting room can see your portrait."
+    ]
   }
 ]

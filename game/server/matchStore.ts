@@ -20,7 +20,7 @@ import type { Action, Frame, Side, View } from '../types.ts'
 import { version } from '../version.ts'
 import {
   canRewindFree, canRewindTo, rewindRestriction, id, guidedLesson, isSolo, lessonStep, liveTiming, privateBoard, rewindContext,
-  type Match, type Room, type Seat, type Head,
+  type RoomProfile, type Match, type Room, type Seat, type Head,
 } from './model.ts'
 import { deal, IncompatibleHeist, restoreGame, type Step } from './recording.ts'
 import { archiveStep, queryArchive, readArchiveBase, readRecordings, type ArchiveBase } from './boardStorage.ts'
@@ -86,7 +86,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':heist'), hashtext($1))", [owner])
     return (await archive.lobbyGames(owner, true)).find(m => m.heist)
   }
-  async function listRooms(starting?: string, profiles?: Map<string, string>): Promise<Room[]> {
+  async function listRooms(starting?: string, profiles?: Map<string, RoomProfile>): Promise<Room[]> {
     const { rows } = await db.query(
       `SELECT data FROM rooms
        WHERE data::json->>'match' IS NULL OR id=$1 OR EXISTS (
