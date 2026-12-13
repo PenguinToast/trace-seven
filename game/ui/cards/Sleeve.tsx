@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react'
-import { illustrations, isIllustration } from '../../appearance.ts'
+import { sleeveArt } from '../../appearance.ts'
 import { mediaUrl } from '../../mediaUrl.ts'
 import { defaultCardBack, isCardBack, type CardBack } from '../../protocol.ts'
 import type { Side } from '../../types.ts'
@@ -16,10 +16,10 @@ function OriginalMark() {
 
 export function Sleeve({ side = 'corp', back }: { side?: Side; back?: CardBack }) {
   const design = isCardBack(back) ? back : defaultCardBack
-  const image = isIllustration(design) && illustrations[design]
+  const image = design !== 'Classic' && design !== 'Trace' && sleeveArt[design]
   return (
     <span className="cardback" data-side={side} data-back={design} aria-hidden="true"
-      style={image ? { '--back-image': 'url(' + mediaUrl(image[0]) + ')', '--back-position': image[1] } as CSSProperties : undefined}>
+      style={image ? { '--back-image': 'url(' + mediaUrl(image) + ')' } as CSSProperties : undefined}>
       {design === 'Trace' ? <Mark /> : <OriginalMark />}
     </span>
   )

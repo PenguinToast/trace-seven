@@ -11180,5 +11180,7 @@
   "{n} of {total} Runners unlocked": "ランナー{total}人中{n}人を解放",
   "Chapter {n}": "第{n}章",
   "Opponent profiles": "対戦相手のプロフィール",
-  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "「最近の対戦」や「対戦履歴」で対戦相手の名前を選ぶと、相手が公開している場合にプロフィールを開けます。"
+  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "「最近の対戦」や「対戦履歴」で対戦相手の名前を選ぶと、相手が公開している場合にプロフィールを開けます。",
+  "Illustrated card backs": "カード裏面のイラスト",
+  "Try the four redesigned card backs in Settings or under Personalize → Table on your profile.": "「設定」またはプロフィールの「カスタマイズ → テーブル」で、デザインを一新した4種類のカード裏面を試せます。"
 }

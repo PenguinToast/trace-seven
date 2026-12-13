@@ -11198,5 +11198,7 @@
   "{n} of {total} Runners unlocked": "러너 {total}명 중 {n}명 해금",
   "Chapter {n}": "제{n}장",
   "Opponent profiles": "상대 프로필",
-  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "상대가 프로필을 공개했다면 ‘최근 대전’과 ‘대전 기록’에서 상대의 이름을 선택해 프로필을 열 수 있습니다."
+  "In Recent games and Match history, select an opponent’s name to open their profile if it’s public.": "상대가 프로필을 공개했다면 ‘최근 대전’과 ‘대전 기록’에서 상대의 이름을 선택해 프로필을 열 수 있습니다.",
+  "Illustrated card backs": "카드 뒷면 일러스트",
+  "Try the four redesigned card backs in Settings or under Personalize → Table on your profile.": "설정 또는 프로필의 꾸미기 → 테이블에서 새롭게 디자인한 카드 뒷면 4종을 사용해 보세요."
 }

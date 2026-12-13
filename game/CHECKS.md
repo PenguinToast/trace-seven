@@ -31,6 +31,12 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Illustrated card backs · December 12, 2026
+
+- All 68 emulated Chromium and WebKit configurations passed a focused artwork walkthrough. Checked all four new designs on both sides of the profile preview, rotation, cancel, save and reload, Settings, and the multiplayer room picker. WebKit at 1280×600 passed on retry after waiting for the Settings save to finish before navigating.
+- Dealt different backs to each seat and checked a facedown Corp install in live play, while spectating and in the replay. Across the layouts, 66 installs were sideways ice and two were upright. Verified all six illustrated backs against the built media inventory.
+- After restarting the local game, opened a public opponent from three finished games in both lists. The saved replays showed all four new designs. The walkthrough used English and emulation. All 12 language packs passed the language check. No physical devices or translated layouts were tested for the new artwork.
+
 ## Opponent profile links · December 12, 2026
 
 - The [opponent link walkthrough](tests/audit/opponentLinks.mjs) covers Recent games, Match history, saved results after replay expiry, and multiplayer rooms. Opened a public opponent in a new tab, checked the visitor view, and used the row to expand a game, resume, open the result and play the replay. Checked rotation with an expanded row and a 24-character name.

@@ -15,7 +15,7 @@ RUN npm prune --omit=dev --ignore-scripts --no-audit --no-fund --offline
 # Build only from the catalog, voice script, artwork and generators. A server
 # or ordinary UI change can reuse this complete export on the build runner.
 FROM base AS media
-COPY --link game/package.json game/cardStyles.ts game/catalog.ts game/mediaUrl.ts game/outcomes.ts ./
+COPY --link game/package.json game/appearance.ts game/cardStyles.ts game/catalog.ts game/mediaUrl.ts game/outcomes.ts ./
 COPY --link game/data/cards.json game/data/cardArt.json game/data/translatedArt.json game/data/decks.json game/data/banLists.json ./data/
 COPY --link game/story/ ./story/
 COPY --link game/heist/ ./heist/
