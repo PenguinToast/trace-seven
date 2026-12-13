@@ -10,6 +10,7 @@ const menus = {
   lobby: '/multiplayer',
   deck: '/decks',
   archive: '/history',
+  profile: '/profile',
   admin: '/admin',
 }
 export type Menu = keyof typeof menus

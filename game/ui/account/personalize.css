@@ -1,0 +1,112 @@
+.pcBanner {
+  background:
+    linear-gradient(90deg, #091823ed, #0b192894 39%, transparent 75%),
+    linear-gradient(0deg, #081721, #08172108 60%),
+    var(--playmat-art) 55% 22% / cover;
+}
+.pcPerson { padding: 26px var(--pc-pad) 18px; display: flex; align-items: center; gap: 16px; }
+.pcName { flex: 1; min-width: 0; }
+.pcPerson h1 { margin: 0 0 4px; font: clamp(1.95rem, 5cqw, 3rem)/1.07 slant; text-transform: none; overflow-wrap: anywhere; }
+.pcPerson .pcActions { display: flex; align-self: start; gap: 6px; flex-wrap: wrap; max-width: 47%; }
+.pcPortrait { position: relative; width: 84px; aspect-ratio: 1; clip-path: var(--clip); flex: none; overflow: hidden; }
+.pcPortrait img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.pcPortraitCard { position: absolute; inset: 0; overflow: hidden; }
+.pcPortraitCard img { width: 170%; height: auto; max-width: none; top: -34%; left: -35%; }
+.pcArtEditor { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 16px var(--pc-pad); }
+.pcArtEditor .pcModes { padding-inline: 0; }
+.pcArtRow, .pcArtButtons, .pcArtChoices { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.pcArtRow { justify-content: space-between; }
+.pcArtEditor button { min-height: 44px; }
+.pcArtButtons { margin-left: auto; }
+.pcArtRow h2 { margin: 0; font-size: 1.65rem; }
+.pcArtEditor p, .pcArtEditor h3 span { color: var(--dim); margin: 0; font: .9rem/1.35 bar; }
+.pcArtEditor .backPicker p { margin-bottom: 10px; }
+.pcArtChoices button { padding: 5px 12px; font: 1rem cond; }
+.pcArtGroup { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.pcArtGroup h3, .pcArtGroup p { overflow-wrap: anywhere; }
+.pcArtGroup fieldset { border: 0; padding: 0; min-inline-size: 0; }
+.pcArtGroup .backGallery {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding: 4px;
+  gap: 12px 8px;
+}
+.pcPortraits, .pcLandscapes { display: grid; grid-template-columns: repeat(auto-fill,minmax(62px,1fr)); gap: 8px; }
+.pcPortraits .pcPortrait { width: 100%; min-width: 0; border: 0; }
+.pcLandscapes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.pcTableLayout .pcLandscapes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pcMatSettings .pcLandscapes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.pcLandscapes button {
+  position: relative; isolation: isolate; overflow: hidden;
+  clip-path: var(--clip); min-height: 78px; padding: 25px 6px 6px;
+  font: 1rem/1.1 cond; overflow-wrap: anywhere; align-items: end;
+  border: 0; background: #04121f; text-shadow: 0 2px 6px #05121d;
+}
+.pcLandscapes button img {
+  position: absolute; inset: 0; z-index: -1;
+  width: 100%; height: 100%; object-fit: cover; object-position: center 32%;
+  mask-image: linear-gradient(#000 12%, #0002);
+}
+.pcArtEditor .pcLandscapes button { min-height: 80px; }
+:is(.pcPortraits, .pcLandscapes) button::after {
+  content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--line);
+}
+:is(.pcPortraits, .pcLandscapes) button[aria-pressed=true]::after { box-shadow: inset 0 0 0 2px var(--mint); }
+:is(.pcPortraits, .pcLandscapes) button:focus-visible { clip-path: none; }
+:is(.pcPortraits, .pcLandscapes) button .glyph {
+  position: absolute; top: 3px; right: 3px; padding: 3px;
+  width: 20px; height: 20px; border-radius: 50%; background: var(--mint); color: #071520;
+}
+.pcTableLayout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 16px 22px; align-items: start; }
+.pcTablePreview { grid-area: 1/2/3/3; display: grid; gap: 8px; }
+.pcBoard {
+  container: table-preview / inline-size;
+  background: linear-gradient(#05101da8, #030e1ad4), var(--playmat-art) center / cover;
+  display: flex; gap: 7%; justify-content: center; align-items: center;
+  padding: 13% 12px; clip-path: var(--clip); border: 1px solid var(--line);
+  color: var(--c); font: 1.1rem cond; text-shadow: 0 1px 5px #000;
+}
+.pcBoard > div { display: grid; justify-items: center; gap: 8px; }
+.pcInstalled { display: flex; gap: 2cqw; }
+.pcPile, .pcSample {
+  position: relative; width: min(25cqw, 115px); aspect-ratio: 5/7;
+  border-radius: 6%; box-shadow: 0 7px 12px #020d18aa;
+}
+.pcPile { box-shadow: 0 2px #314655, 0 3px #111823, 0 5px #314655, 0 8px 10px #020d18aa; }
+.pcSample img { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.pcSample span {
+  position: absolute; bottom: 5%; right: 4%; padding: 2px 6px; border-radius: 7px;
+  background: #071520; color: #ffdf84; font: .94rem cond; box-shadow: inset 0 0 0 1px #ffdf8470;
+}
+.pcMatThumb { width: 38px; min-width: 38px; height: 28px; background: #04121f var(--playmat-art) center / cover; border: 1px solid var(--line); }
+.pcMatSettings fieldset { min-inline-size: 0; }
+@media (min-height: 620px) {
+  @container playercard (min-width: 740px) {
+    .pcTablePreview { position: sticky; top: 12px; }
+  }
+}
+@container playercard (max-width: 739px) {
+  .pcPerson { flex-wrap: wrap; padding-block: 18px 12px; gap: 12px; }
+  .pcPerson .pcPortrait { width: 64px; }
+  .pcPerson .pcActions { flex-basis: 100%; max-width: none; }
+  .pcTableLayout { grid-template-columns: minmax(0, 1fr); }
+  .pcTablePreview { grid-area: auto; }
+  .pcBoard { padding: 14px 8px; }
+  .pcPile, .pcSample { width: min(24cqw, 84px); }
+  .pcArtRow h2 { font-size: 1.4rem; }
+  .pcArtRow button.primary { padding: 6px 16px; }
+  .pcArtEditor { gap: 10px; padding-block: 12px; }
+}
+@container playercard (max-width: 480px) {
+  .pcArtChoices button { padding: 4px 8px; }
+  .pcPortraits { grid-template-columns: repeat(auto-fill,minmax(52px,1fr)); gap: 6px; }
+  .pcArtGroup .backGallery label > span:last-child { font-size: .9rem; }
+  .pcArtGroup .backGallery .glyph { display: none; }
+  .pcArtEditor .pcLandscapes { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .pcArtEditor .pcLandscapes button { min-height: 65px; }
+}
+@container playercard (max-width: 344px) {
+  .pcArtEditor .backGallery { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (any-hover: hover) {
+  :is(.pcPortraits, .pcLandscapes) button:hover { filter: brightness(1.15); }
+}

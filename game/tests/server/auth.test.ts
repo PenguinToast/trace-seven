@@ -375,3 +375,13 @@ test('activity renews a 90-day login across replicas while an idle device expire
   assert.equal(expired.guestCookie, '')
   for (const tab of tabs) assert.equal((await tab.send('inspect', { room })).side, 'runner')
 })
+
+test('Profile artwork accepts only catalog choices and survives saves by older clients', () => {
+  const fields = { portrait: decks['starter-runner'].identity, banner: 'Dawn', playmat: 'Plain', cardBack: 'Skyhook' }
+  const saved = serializeProfile(fields)
+  assert.deepEqual(JSON.parse(serializeProfile({}, saved)), fields)
+  assert.deepEqual(JSON.parse(serializeProfile({ playmat: 'Default' }, saved)), { ...fields, playmat: 'Default' })
+  for (const invalid of [{ portrait: 'cleaver' }, { banner: 'Plain' }, { playmat: 'toString' },
+    { playmat: '/custom.webp' }, { portrait: null }, { cardBack: 'Dawn' }])
+    assert.throws(() => serializeProfile(invalid, saved), /Unknown/)
+})

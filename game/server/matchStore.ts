@@ -86,7 +86,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     await db.query("SELECT pg_advisory_xact_lock(hashtext(current_schema() || ':heist'), hashtext($1))", [owner])
     return (await archive.lobbyGames(owner, true)).find(m => m.heist)
   }
-  async function listRooms(starting?: string): Promise<Room[]> {
+  async function listRooms(starting?: string, profiles?: Map<string, string>): Promise<Room[]> {
     const { rows } = await db.query(
       `SELECT data FROM rooms
        WHERE data::json->>'match' IS NULL OR id=$1 OR EXISTS (
@@ -96,7 +96,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       [starting ?? null],
     )
     const rooms: Room[] = rows.map(row => JSON.parse(row.data))
-    await refreshSeatNames(db, ...rooms)
+    await refreshSeatNames(db, rooms, profiles)
     return rooms
   }
   async function deleteRoom(key: string) {
@@ -477,7 +477,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (m.winner) {
       // First finishes remain counted even if another replica later
       // reopens this result and a different side wins on the new branch.
-      if (m.room) await refreshSeatNames(db, m)
+      if (m.room) await refreshSeatNames(db, [m])
       m.reopened = true
       m.votes = []
       delete m.swapSides

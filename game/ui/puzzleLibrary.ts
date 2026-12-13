@@ -1,7 +1,9 @@
 import { formatMessage, type Translate } from './i18n/messages.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
 import { cards } from '../catalog.ts'
-import { guestExpired, replayExpired, type Brief } from '../protocol.ts'
+import type { Brief } from '../protocol.ts'
+import { dailyThree, puzzleProgress, utcDay } from '../puzzles/progress.ts'
+export { dayMs, dailyThree, puzzleProgress, utcDay } from '../puzzles/progress.ts'
 import type { WinCondition } from '../outcomes.ts'
 import { english } from '../engine/messages.ts'
 import { puzzleGoalMessage } from '../puzzles/messages.ts'
@@ -34,40 +36,6 @@ export function puzzleDuration(p: PuzzleListing, t: Translate) {
 export function puzzleFailure(p: PuzzleListing, condition?: WinCondition) {
   if (condition === 'turnEnded') return (p.turns ?? 1) > 1 ? 'Out of turns' : 'Turn ended'
   return condition === 'flatline' ? 'Flatlined' : 'Goal missed'
-}
-
-export const dayMs = 86400000
-export const utcDay = (time = Date.now()) => Math.floor(time / dayMs)
-
-// Rotate within each pool before repeating a position. Open on alternate
-// sides, switch for the second puzzle and finish on Advanced or Expert.
-export function dailyThree(puzzles: PuzzleListing[], day: number) {
-  const first = day % 2 ? 'corp' : 'runner'
-  const round = Math.floor(day / 2)
-  const pick = (pool: PuzzleListing[]) => pool[round % pool.length]
-  return [
-    pick(puzzles.filter(p => p.difficulty === 1 && p.side === first)),
-    pick(puzzles.filter(p => p.difficulty === 2 && p.side !== first)),
-    pick(puzzles.filter(p => p.difficulty === (day % 2 ? 4 : 3))),
-  ]
-}
-
-export function puzzleProgress(games: Brief[], day: number) {
-  const done = new Set<string>()
-  const today = new Set<string>()
-  const attempts = new Map<string, Brief>()
-  for (const g of games) {
-    if (!g.puzzle || guestExpired(g)) continue
-    if (g.solved) done.add(g.puzzle)
-    if (g.puzzleSolvedAt && utcDay(g.puzzleSolvedAt) === day) today.add(g.puzzle)
-    if (!replayExpired(g) && !attempts.has(g.puzzle)) attempts.set(g.puzzle, g)
-  }
-  function status(p: PuzzleListing) {
-    if (done.has(p.id)) return 'solved'
-    const attempt = attempts.get(p.id)
-    return !attempt ? 'new' : attempt.winner ? 'retry' : 'live'
-  }
-  return { done, today, status }
 }
 
 type PuzzleLanguage = Pick<Language, 'card' | 't' | 'translate'>

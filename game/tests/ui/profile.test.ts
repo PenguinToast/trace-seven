@@ -99,3 +99,17 @@ test('Style ownership and independent printing edits survive either choice of a 
   const earlier = reconcile({ base, data: { custom: { runner } } }, remote)
   assert.deepEqual(earlier.data.cardStyles, remote.data.cardStyles)
 })
+
+test('Profile artwork merges per choice, including edits from tabs that predate personalization', () => {
+  const base = { user: 'player', version: 1, data: { portrait: 'Koi', playmat: 'Plain' as const } }
+  const remote = { ...base, version: 2, data: { ...base.data, portrait: 'Orbit', banner: 'Dawn' as const } }
+  const result = reconcile({ base, data: { playmat: 'Default' } }, remote)
+  assert.deepEqual(result.conflicts, [])
+  assert.equal(result.data.portrait, 'Orbit')
+  assert.equal(result.data.banner, 'Dawn')
+  assert.equal(result.data.playmat, 'Default')
+  const conflict = reconcile({ base, data: { portrait: 'Vault' } }, remote, true)
+  assert.equal(conflict.conflicts.length, 1)
+  assert.equal(conflict.data.portrait, 'Vault')
+  assert.equal(conflict.data.banner, 'Dawn')
+})

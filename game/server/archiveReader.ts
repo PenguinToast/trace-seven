@@ -3,6 +3,7 @@ import { isAdmin } from './adminRole.ts'
 import { archivePolicy, handleArchiveCommand, type ArchiveConnection, type ArchiveOperation } from './archiveCommands.ts'
 import type { GameplayTelemetry } from './gameplayTelemetry.ts'
 import { compressReplay, matchHistory } from './history.ts'
+import { matchArchive } from './matchArchive.ts'
 import { matchQueries } from './matchQueries.ts'
 import { recoverTotals, type Backfill } from './scorecards.ts'
 import { validSession, type SocketIdentity } from './session.ts'
@@ -37,7 +38,7 @@ export function archiveReader() {
       void db.end().catch(report)
     })
     const history = matchHistory(db, metrics ? { reconstruction(...args) { measurements?.push(args) } } : undefined)
-    return { db, store: { ...history, ...matchQueries(db) } }
+    return { db, store: { ...history, ...matchQueries(db), archive: matchArchive(db) } }
   }
   let reader: Awaited<ReturnType<typeof connect>> | undefined
 

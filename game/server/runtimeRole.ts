@@ -34,6 +34,9 @@ export async function checkRuntimeRole(db: pg.Client, role: string) {
         OR (c.relname IN ('release_bundles','puzzle_catalog','netrunner_migrations','admin_accounts','admin_reports')
           AND has_any_column_privilege(m.oid, c.oid, 'INSERT'))
         OR (c.relname IN ('lobby_messages','puzzle_snapshots','puzzle_comments') AND has_any_column_privilege(m.oid, c.oid, 'UPDATE'))
+        OR (c.relname = 'player_cards' AND (
+          has_table_privilege(m.oid, c.oid, 'DELETE') OR has_column_privilege(m.oid, c.oid, 'owner', 'UPDATE')
+        ))
         OR (c.relname = 'puzzle_stats' AND (
           has_table_privilege(m.oid, c.oid, 'DELETE') OR has_column_privilege(m.oid, c.oid, 'puzzle', 'UPDATE')
           OR has_column_privilege(m.oid, c.oid, 'player', 'UPDATE')

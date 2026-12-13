@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { privateProfile, type OwnPlayerCard, type PlayerPrivacy } from '../../playerCard.ts'
+import { localServer, peerSeat } from './testServer.ts'
+
+test('profile links are opt-in, revision guarded, independent of account saves and revocable across audiences', async t => {
+  const { peer, db, browserGuest } = await localServer(t)
+  const host = await peer('Nightjar'), other = await peer('Rival'), guest = await browserGuest('', 'a')
+  const owner = peerSeat('Nightjar').owner
+  const room = await host.send('room', { format: 'starter', side: 'runner', private: false })
+  const lobbyKey = async () => (await other.send('inspect', { room })).seats.runner.profileKey
+  const card = (): Promise<OwnPlayerCard> => host.send('playerCard')
+  const save = (privacy: PlayerPrivacy, revision: number, rotate = false) => host.send('setPlayerPrivacy', { privacy, revision, rotate })
+  const visit = (key?: string) => guest.send('visitPlayerCard', { key, owner, name: 'Nightjar' })
+
+  assert.deepEqual((await card()).privacy, privateProfile)
+  assert.equal(await lobbyKey(), undefined)
+  assert.equal(await visit(), null)
+  for (const op of ['playerCard', 'previewPlayerCard', 'setPlayerPrivacy']) await assert.rejects(guest.send(op, { owner }), /Sign in/)
+  const privacy = { ...privateProfile, audience: 'public' } as const
+  assert.equal((await other.send('previewPlayerCard', { owner, privacy })).name, 'Rival')
+  assert.equal((await other.send('playerCard', { owner })).name, 'Rival')
+  await assert.rejects(host.send('setPlayerPrivacy', { privacy: { ...privacy, multi: 'false' }, revision: 0 }), /Invalid request/)
+  assert.equal(await save(privacy, 0), 1)
+  await assert.rejects(save(privateProfile, 0), /changed/)
+  const key = (await card()).key!
+  assert.ok(key)
+  assert.equal(await lobbyKey(), key)
+  assert.deepEqual(await visit(key), { name: 'Nightjar', art: { portrait: 'Koi', banner: 'Dusk' } })
+
+  const unlisted = { ...privacy, audience: 'link' } as const
+  await save(unlisted, 1)
+  assert.equal(await lobbyKey(), undefined)
+  assert.equal(await visit(key), null)
+  const link = (await card()).key!
+  await db.query('UPDATE accounts SET profile=$2 WHERE owner=$1', [owner, { privacy, playmat: 'Plain', portrait: 'Orbit' }])
+  assert.equal(await lobbyKey(), undefined)
+  assert.deepEqual(await visit(link), { name: 'Nightjar', art: { portrait: 'Orbit', banner: 'Dusk' } })
+  await save(unlisted, 2, true)
+  assert.equal(await visit(link), null)
+  const rotated = (await card()).key!
+  assert.ok(await visit(rotated))
+  await save(privateProfile, 3)
+  assert.equal(await visit(rotated), null)
+  assert.equal((await card()).key, undefined)
+  await assert.rejects(save(privacy, 3), /changed/)
+})
+
+test('card records use finished branches and seat totals; visitors only get explicitly selected aggregates', async t => {
+  const { peer, db } = await localServer(t)
+  const host = await peer('Nightjar'), visitor = await peer('GuestViewer')
+  const runner = peerSeat('Nightjar'), corp = peerSeat('HiddenOpponent')
+  const full = { corp: { spent: 999 }, runner: { spent: 15, agendas: 3, basicCredit: 0 }, successfulRuns: 2, runs: 5, fired: 99, broken: 7 }
+  async function add(at: number, patch: object) {
+    const m = {
+      id: 'secret-match-' + at, at, title: 'secret-table', room: 'secret-room', seats: { runner, corp },
+      winner: 'runner', winCondition: 'points', identities: { runner: 'own-id', corp: 'secret-id' },
+      revision: 10, branch: 0, scorecards: { branch: 0, runner: full }, shares: [], votes: [], ...patch,
+    }
+    await db.query('INSERT INTO matches(id,c,r,data) VALUES ($1,$2,$3,$4)', [m.id, m.seats.corp.owner, runner.owner, m])
+  }
+  await add(1, { branch: 1 }) // Saved totals on the old branch no longer count.
+  await add(2, { replayExpired: true, seats: { runner, corp: { ...corp, name: 'EarlierName' } } })
+  await add(3, { scorecards: { branch: 0, runner: { corp: {}, runner: { basicCredit: 4 } } } })
+  await add(4, { winner: 'corp', winCondition: undefined, reason: 'secret legacy caption' })
+  await add(5, { winner: undefined })
+  await add(6, { room: undefined, seats: { runner, corp: { ...corp, owner: 'AI' } } })
+  const edition = { title: 'Public title', art: 'identity', side: 'runner', difficulty: 2, moves: ['secret solution'] }
+  await db.query(`INSERT INTO puzzle_drafts(id,owner,definition,edition,published,published_at,link_key)
+    VALUES ('draft',$1,'{"title":"secret edit"}','public-edition',$2,now(),NULL),
+           ('other',$1,'{}','secret-edition',$2,now(),'invite-only')`, [runner.owner, edition])
+  const mine: OwnPlayerCard = await host.send('playerCard')
+  const record = mine.multi!.runner
+  assert.equal(record.games, 4)
+  assert.equal(record.wins, 3)
+  assert.equal(mine.skirmish!.both.games, 1)
+  assert.equal(record.totals!.games, 3)
+  assert.deepEqual(record.totals!.values, { agendas: 6, spent: 30, basicCredit: 4, runs: 10, successfulRuns: 4, broken: 14 })
+  assert.equal(record.totals!.coverage.spent, 2)
+  assert.equal(record.totals!.coverage.basicCredit, 3)
+  assert.deepEqual(record.gamesRecent![0].vs, { games: 4, wins: 3 })
+
+  const privacy = { ...privateProfile, audience: 'public', multi: true, created: true, totals: true, recent: true }
+  const preview = await host.send('previewPlayerCard', { privacy })
+  assert.equal((await host.send('playerCard')).key, undefined)
+  await host.send('setPlayerPrivacy', { privacy, revision: 0 })
+  const { key } = await host.send('playerCard')
+  const visit = () => visitor.send('visitPlayerCard', { key, privacy: { ...privacy, identities: true, solo: true } })
+  const publicCard = await visit()
+  assert.deepEqual(publicCard, preview)
+  assert.deepEqual(Object.keys(publicCard).sort(), ['art', 'created', 'multi', 'name'])
+  assert.deepEqual(publicCard.multi.recent, [
+    { side: 'runner', won: false }, { side: 'runner', won: true, finish: 'points' }, { side: 'runner', won: true, finish: 'points' },
+  ])
+  assert.equal(publicCard.created[0].title, 'Public title')
+  assert.doesNotMatch(JSON.stringify(publicCard), /secret|own-id|HiddenOpponent|EarlierName|gamesRecent|999/)
+  await host.send('setPlayerPrivacy', { privacy: { ...privacy, identities: true, recent: false, totals: false, solo: true }, revision: 1 })
+  await db.query("UPDATE puzzle_drafts SET link_key='no-longer-public' WHERE id='draft'")
+  const narrowed = await visit()
+  assert.deepEqual(narrowed.created, [])
+  assert.equal(narrowed.multi.identities[0].id, 'own-id')
+  assert.doesNotMatch(JSON.stringify(narrowed), /recent|totals|daily|secret|HiddenOpponent/i)
+})

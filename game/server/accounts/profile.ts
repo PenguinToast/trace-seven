@@ -2,6 +2,7 @@ import { validCollection } from '../../heist/model.ts'
 import { cards, formats } from '../../catalog.ts'
 import { grantStyles, validCardStyles } from '../../cardStyles.ts'
 import { isCardBack } from '../../protocol.ts'
+import { isBanner, isPlaymat, isPortrait } from '../../appearance.ts'
 import { isGameTipId, seenTips } from '../../gameTips.ts'
 import { chapterCount } from '../../story/index.ts'
 import { isRecord, plain, type Fields } from '../validation.ts'
@@ -90,6 +91,11 @@ export function serializeProfile(data: unknown, previous?: string) {
   // saving a deck. Switching back to Classic is always an explicit choice.
   const old = previous ? JSON.parse(previous) : {}
   const { custom, campaign, cardBack = old.cardBack, heist = old.heist, cardStyles = old.cardStyles } = data
+  const { portrait = old.portrait, banner = old.banner, playmat = old.playmat } = data
+  if ((portrait !== undefined && !isPortrait(portrait)) ||
+      (banner !== undefined && !isBanner(banner)) ||
+      (playmat !== undefined && !isPlaymat(playmat)))
+    throw new AccountError(400, 'Unknown profile artwork.')
   if (heist !== undefined && !validCollection(heist))
     throw new AccountError(400, 'Invalid heist progress.')
   if (cardBack !== undefined && !isCardBack(cardBack))
@@ -111,6 +117,6 @@ export function serializeProfile(data: unknown, previous?: string) {
   const owned = cardStyles && validCardStyles(old.cardStyles) ? grantStyles(cardStyles, old.cardStyles.unlocked) : cardStyles
   // Keep IDs saved by a newer server even if this release doesn't know them.
   const tips = [...new Set([...(old.seenTips ?? []), ...seenTips(data.seenTips)])].sort()
-  return encode({ custom, campaign, cardBack, heist, cardStyles: owned,
+  return encode({ custom, campaign, cardBack, portrait, banner, playmat, heist, cardStyles: owned,
     ...(tips.length && { seenTips: tips }) })
 }

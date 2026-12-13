@@ -34,7 +34,7 @@ export type Release = { number: number; commit: string; notes: ReleaseNotes; fir
 export type ReleaseInfo = { live: Release; earlier: Release[]; started: number; browser?: string }
 export const maxReplayBytes = 32 * 1024 * 1024
 // Public cosmetics are chosen once per seat, never per hidden card.
-export const cardBacks = ['Classic', 'Trace', 'Orbit', 'Koi'] as const
+export const cardBacks = ['Classic', 'Trace', 'Orbit', 'Koi', 'Skyhook', 'Vault', 'Headquarters', 'Laboratory'] as const
 export type CardBack = typeof cardBacks[number]
 export const defaultCardBack = cardBacks[0]
 export const isCardBack = (value: unknown): value is CardBack => cardBacks.some(back => back === value)
@@ -83,7 +83,7 @@ type ReplayPayload = Tape | CompactTape | PlaybackTape | { encoding: 'gzip'; dat
 export type ReplayResponse = ReplayPayload | { replay: ReplayPayload; bookmark: number }
 export type ReplayLink = { key: string; perspective: Tape['perspective']; guests: boolean }
 export const replaySignIn = 'Sign in to watch this replay.'
-export type SeatInfo = { name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack }
+export type SeatInfo = { profileKey?: string; name: string; account?: boolean; ready: boolean; online: boolean; cardBack?: CardBack }
 export function playerName(seat: Pick<SeatInfo, 'name' | 'account'>) {
   if (seat.account) return '@' + seat.name
   return seat.name === 'Guest' ? 'Guest' : 'Guest · ' + seat.name
@@ -294,7 +294,7 @@ export type MatchHistoryPage = {
 
 export const bugTextLimit = 3000
 export const reportPages = [
-  'home', 'camp', 'practice', 'heist', 'puzzles', 'lobby', 'deck', 'archive', 'table', 'replay', 'spectator', 'file', 'admin',
+  'home', 'camp', 'practice', 'heist', 'puzzles', 'lobby', 'deck', 'archive', 'profile', 'table', 'replay', 'spectator', 'file', 'admin',
 ] as const
 export type BugReport = {
   description: string

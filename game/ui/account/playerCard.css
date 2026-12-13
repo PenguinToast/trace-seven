@@ -1,0 +1,179 @@
+.playerCard {
+  position: relative; container: playercard / inline-size;
+  width: min(1040px, calc(100% - 24px)); margin: min(2vh, 22px) auto;
+  padding-bottom: max(20px, var(--safe-bottom)); overflow-wrap: anywhere;
+}
+.pcInner {
+  --pc-pad: clamp(12px, 3cqw, 26px); background: #091b26;
+  font-variant-numeric: tabular-nums; min-width: 0;
+}
+.pcInner :is(h2,h3,p) { margin: 0; }
+.pcInner h2 { font-size: 1.55rem; }
+.pcInner h3 { font-size: 1.18rem; }
+.pcInner p { font-size: .94rem; line-height: 1.4; }
+.pcInner [role=alert] { color: var(--ember); }
+.pcInner button { min-height: 44px; overflow-wrap: anywhere; }
+.pcInner :is(button,input,select) { scroll-margin-block: var(--safe-top) var(--safe-bottom); }
+.pcBody { padding: 18px var(--pc-pad) 24px; }
+.pcRow, .pcActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pcRow { justify-content: space-between; }
+.pcActions button { padding: 8px 12px; font: 1rem cond; gap: 7px; }
+.pcActions .glyph, .pcAudience .glyph { width: 1em; }
+.pcPerson .pcActions button { background: #071520ea; clip-path: var(--clip); }
+.pcInner button:focus-visible { clip-path: none; outline-offset: -3px; }
+.pcAudience { display: inline-flex; align-items: center; gap: 6px; }
+.pcEmpty { padding: 54px 12px; text-align: center; }
+.pcEmpty :is(button,h2) { margin-top: 12px; }
+.pcModes {
+  display: flex; padding-inline: var(--pc-pad); gap: clamp(10px,4cqw,38px);
+  border-bottom: 1px solid var(--line); flex-wrap: wrap;
+}
+.pcModes button {
+  background: transparent; padding: 6px 0; border: 0; border-bottom: 3px solid transparent;
+  color: var(--dim); font: 1.16rem cond;
+}
+.pcModes button[aria-pressed=true] { border-color: var(--mint); color: var(--mint); }
+.pcPreview { padding: 4px var(--pc-pad); background: #173543; }
+.pcPreview .glyph { color: var(--mint); }
+.pcHeading { justify-content: start; margin-bottom: 12px; }
+.pcHeading > span, .pcMeta, .pcCoverage, .pcList, .pcStack > span, .pcDetail p, .pcProgress span {
+  font: .9rem/1.26 bar; color: var(--dim);
+}
+.pcHeading > span:last-child:not(.pcAudience) { margin-left: auto; }
+.pcRecords, .pcResults { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.pcTile {
+  position: relative; isolation: isolate; display: grid; align-content: center; justify-content: start;
+  gap: 5px; padding: 12px 16px; border: none; border-bottom: 3px solid transparent;
+  clip-path: var(--clip); background: #122e39; text-align: left;
+}
+.pcTile.both { --c: #f0f6f3; }
+.pcTile.corp { background: #302830; }
+.pcTile:is([aria-pressed=true],:hover) { background: #1b3c4b; }
+.pcTile.corp:is([aria-pressed=true],:hover) { background: #413134; }
+.pcTile[aria-pressed=true] { border-color: var(--c); }
+.pcTile > span { font: 1.1rem cond; color: var(--c); text-shadow: 0 1px 5px #071520; }
+.pcTile strong { color: #f0f6f3; font: 2.3rem/1 cond; }
+.pcTile > span:last-of-type { font: .94rem bar; color: #e3eff7; }
+.pcTile > .glyph { position: absolute; bottom: 6px; right: 6px; padding: 3px; background: #071520c4; border-radius: 50%; }
+:is(.pcGame,.pcTile) > .glyph, .pcStats > span:last-child .glyph { rotate: 90deg; }
+:is(.pcGame[aria-expanded=true],.pcTile[aria-pressed=true]) > .glyph, .pcStats[aria-expanded=true] > span:last-child .glyph { rotate: -90deg; }
+.pcArt { position: relative; flex: none; overflow: hidden; width: 40px; aspect-ratio: 1; }
+.pcArt img { position: absolute; width: 145%; top: -25%; left: -22.5%; }
+.pcTile .pcArt, .pcTile:not(:has(.pcArt))::before {
+  content: ''; position: absolute; z-index: -1; aspect-ratio: auto;
+  inset: 0 0 0 auto; width: min(56%,175px);
+  mask-image: linear-gradient(90deg, transparent, #000b 48%, #000);
+}
+.pcTile .pcArt img { top: 0; transform: translateY(-13%); }
+.pcTile:not(:has(.pcArt))::before { background: repeating-linear-gradient(123deg,transparent 0 12px,#8db3bf22 12px 14px); }
+.pcIdentities, .pcDetail { display: grid; gap: 10px; min-width: 0; }
+.pcChoices { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 6px; }
+.pcChoices button { font: 1rem cond; justify-content: space-between; padding: 7px 10px; text-align: left; }
+.pcChoices span { font: .9rem bar; color: var(--dim); }
+.pcInner .pcStats {
+  width: 100%; display: grid; gap: 12px; grid-template-columns: repeat(3,minmax(0,1fr)) auto;
+  text-align: left; padding: 12px 4px; border-bottom: 1px solid var(--line);
+}
+.pcStats > span:last-child, .pcRecent button { font: 1rem cond; color: var(--mint); }
+.pcStat { color: var(--dim); font-size: .9rem; }
+.pcStat strong { font: 1.42rem cond; color: #f0f6f3; margin-right: 4px; }
+.pcStat:is(.corp,.runner) strong, .pcRuns h3, .pcDetail thead .runner, .pcDetail thead .corp { color: var(--c); }
+.pcMeta { margin-top: 8px; }
+.pcCoverage { display: block; font-size: .82rem; }
+.pcDetail { background: #102532; padding: 14px; }
+.pcMeta + .pcDetail { margin-top: 8px; }
+.pcRuns { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(250px,100%),1fr)); gap: 14px; }
+.pcRuns section { display: grid; gap: 6px; align-content: start; }
+.pcMeter { height: 5px; background: #244454; }
+.pcMeter > i { display: block; height: 100%; background: var(--c); }
+.pcDetail table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.pcDetail :is(td,th) { padding: 6px 0 6px 8px; border-bottom: 1px solid var(--line); font: 1rem cond; text-align: right; }
+.pcDetail th:first-child { padding-left: 0; width: 44%; text-align: left; font: .94rem bar; }
+.pcList { display: flex; flex-wrap: wrap; gap: 5px 16px; margin-top: 6px; }
+.pcList strong { color: #f0f6f3; font-size: 1.08rem; }
+.pcFinishes, .pcInner .pcRecent { margin: 16px 0 10px; }
+.pcStack { display: grid; gap: 3px; min-width: 0; }
+.pcWin { color: var(--mint); }
+.pcLoss { color: var(--ember); }
+.pcGame, .pcCreation {
+  display: grid; width: 100%; gap: 12px; text-align: left; padding: 11px 6px;
+  background: none; border: 0; border-top: 1px solid var(--line);
+}
+.pcGame { grid-template-columns: minmax(74px,.45fr) repeat(2, minmax(0,1fr)) minmax(100px,.56fr) auto; color: var(--dim); font-size: .89rem; }
+.pcGame[aria-expanded=true] { background: #163040; }
+.pcGame strong, .pcCreation strong, .pcResults strong { font: 1.14rem/1.14 cond; }
+.pcSeat strong, .pcScore strong { color: #f0f6f3; }
+.pcSeat { display: flex; align-items: center; gap: 10px; }
+.pcSeat .pcArt { border-radius: 50%; border: 1px solid var(--c); }
+.pcSeat .pcStack > span { color: var(--c); }
+.pcScore { text-align: right; }
+.pcResults > div { background: #112735; padding: 11px; }
+.playerCard footer.pcMeta { padding-top: 8px; border-top: 1px solid var(--line); }
+.pcProgress { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pcProgress section {
+  isolation: isolate; position: relative; display: grid; align-content: end; gap: 6px; background: #102532;
+  min-height: 156px; clip-path: var(--clip); padding: 18px;
+}
+.pcProgress img {
+  position: absolute; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: center 27%;
+  mask-image: linear-gradient(40deg,transparent 20%,#0003 55%,#000 85%);
+}
+.pcProgress h3 { font-size: 1.55rem; text-shadow: 0 1px 6px #071520; }
+.pcCreation { margin-top: 10px; grid-template-columns: auto 1fr minmax(0,1.4fr) auto; }
+.pcCreation .pcArt { width: 60px; clip-path: var(--clip); }
+.pcCounts { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit,minmax(78px,1fr)); font-size: .88rem; color: var(--dim); }
+.pcCounts strong { color: #f0f6f3; }
+.pcPrivacy { display: grid; gap: 18px; }
+.pcAudiences { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; }
+.pcAudiences button { font: 1.16rem cond; padding: 7px; }
+.pcPermissions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; }
+.pcPermissions h3 { margin-bottom: 9px; }
+.pcPrivacy label { min-height: 46px; gap: 11px; margin: 0; color: inherit; cursor: pointer; }
+.pcPermissions label { padding: 7px 0; border-top: 1px solid var(--line); }
+.pcPrivacy input { flex: none; }
+.pcNotice { display: flex; gap: 10px; padding: 12px; background: #122b39; }
+@container playercard (max-width: 830px) {
+  .pcStat strong { display: block; }
+  .pcCreation { grid-template-columns: auto minmax(0,1fr) auto; }
+  .pcCounts { grid-row: 2; grid-column: 1 / -1; }
+  .pcGame .pcArt { display: none; }
+}
+@container playercard (max-width: 640px) {
+  .pcTile { padding: 10px; }
+  .pcTile strong { font-size: 2rem; }
+  .pcTile .pcArt { width: 85%; opacity: .42; }
+  .pcModes { gap: 4px 10px; }
+  .pcModes button { font-size: 1rem; flex: auto; }
+  .pcPermissions, .pcProgress { grid-template-columns: minmax(0,1fr); gap: 14px; }
+  .pcProgress section { min-height: 115px; padding: 13px; }
+  .pcInner .pcStats { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; align-items: start; padding-inline: 0; }
+  .pcStats > span:last-child { grid-column: 1 / -1; justify-self: end; }
+  .pcGame { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 9px 5px; }
+  .pcGame > .pcStack { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .pcGame .pcScore { grid-area: 1/2/2/4; justify-content: end; }
+  .pcCreation .pcArt { width: 44px; }
+}
+@container playercard (max-width: 490px) {
+  .pcAudiences .pcAudience { flex-direction: column; }
+  .pcRecords, .pcResults { gap: 5px; }
+  .pcTile { padding: 10px 6px; }
+  .pcTile > span { font-size: 1rem; }
+  .pcTile > span:last-of-type { font-size: .82rem; }
+  .pcTile > span .glyph, .pcTile > .glyph { display: none; }
+  .pcTile .pcArt { width: 100%; opacity: .25; }
+  .pcDetail { padding: 11px; }
+  .pcResults > div { padding: 8px; }
+  .pcModes { gap: 2px 6px; }
+  .pcModes button { font-size: .96rem; }
+  .pcCounts { grid-template-columns: repeat(2,1fr); }
+}
+@container playercard (max-width: 370px) {
+  .pcInner .pcStats { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+  .pcStats > span:last-child { grid-column: auto; align-self: center; }
+}
+@media (horizontal-viewport-segments: 2) {
+  .playerCard { width: calc(env(viewport-segment-width 0 0) - var(--safe-left) - 16px); margin: 4px 8px; }
+}
+@media (vertical-viewport-segments: 2) {
+  .playerCard { height: calc(env(viewport-segment-height 0 0) - var(--nav)); overflow: auto; margin-block: 0; }
+}

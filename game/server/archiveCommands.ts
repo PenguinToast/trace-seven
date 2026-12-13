@@ -8,6 +8,7 @@ import type { LegacyBookmark } from './history.ts'
 import type { MatchStore } from './matchStore.ts'
 import { isSolo, savedScorecards, seat, type Match } from './model.ts'
 import { recoverTotals, type Backfill } from './scorecards.ts'
+import { playerCard } from './playerCard.ts'
 import { linkedPerspective } from './replayLinks.ts'
 import { permitsViewing } from './spectator.ts'
 import { annotateCommand } from './tracing.ts'
@@ -18,6 +19,8 @@ import { check, identifier, plain, type Fields } from './validation.ts'
 const recording = { cost: 20, permission: 'guest' } as const
 const admin = { cost: 20, permission: 'admin' } as const
 export const archiveOperations = {
+  playerCard: { cost: 5, permission: 'account' }, previewPlayerCard: { cost: 5, permission: 'account' },
+  visitPlayerCard: { cost: 10, permission: 'guest' },
   log: { ...recording, cost: 1 }, history: recording, matchTotals: recording, replay: recording, linkedReplay: recording,
   spectatorLog: { cost: 20, permission: 'account' }, adminLog: admin, adminReplay: admin,
 } as const
@@ -31,7 +34,7 @@ export function archivePolicy(op: ArchiveOperation, guest: boolean) {
   return { op, access: 'read', archive: true, lobby: false, cost, admin: permission === 'admin' } as const
 }
 
-type ArchiveStore = Pick<MatchStore, 'get' | 'logPage' | 'matchLog' | 'history' | 'replay' | 'playback'>
+type ArchiveStore = Pick<MatchStore, 'archive' | 'get' | 'logPage' | 'matchLog' | 'history' | 'replay' | 'playback'>
 export type ArchiveConnection = Pick<PlayerConnection, 'owner' | 'user' | 'following' | 'adminWatch'>
 export type ArchiveReply = { value?: unknown; gzipReplay?: Tape | CompactTape | PlaybackTape; bookmark?: number }
 
@@ -86,6 +89,10 @@ export async function handleArchiveCommand(
   db: Client, store: ArchiveStore, op: ArchiveOperation, p: Fields, connection: ArchiveConnection,
 ): Promise<ArchiveReply & { backfill?: Backfill }> {
   check(p.name === undefined || plain(p.name, 24))
+  if (op === 'playerCard' || op === 'previewPlayerCard' || op === 'visitPlayerCard') {
+    check(connection.user || op === 'visitPlayerCard', 'Sign in to use this feature.')
+    return { value: await playerCard(db, store.archive, op, connection.owner, p) }
+  }
   if (op === 'adminReplay') {
     const bookmark = legacyBookmark(p)
     const tape = p.formatVersion === playbackVersion ? await adminReplay(db, p, true, bookmark) : await adminReplay(db, p)

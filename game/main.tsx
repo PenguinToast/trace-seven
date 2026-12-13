@@ -11,6 +11,7 @@ import { ChatEvents } from './ui/ChatLog.tsx'
 import { useConnection } from './ui/client.ts'
 import { useAudioSettings } from './ui/audio.ts'
 import { Accounts } from './ui/account.tsx'
+import { PlayerCardScreen } from './ui/account/PlayerCard.tsx'
 import { syncStatus } from './ui/account/player.tsx'
 import { useProfile, type SessionControl } from './ui/profile.ts'
 import { Campaign } from './ui/campaign/campaign.tsx'
@@ -87,6 +88,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
 
   // A match owns its review and table controls. Changing matches or leaving
   // the table drops any pending replay, selection and playback timer together.
+  if (route.page === 'profile') return <PlayerCardScreen key={route.playerKey ?? 'my profile'} frame={frame} playerKey={route.playerKey} />
   if (route.page === 'admin') return <AdminScreen frame={frame} filter={route.admin} table={route.adminTable} />
   if (route.page === 'shared') return <SharedReplayScreen key={route.match + ':' + route.key + ':' + (route.legacy ? 'move' : 'step') + route.move}
     frame={frame} match={route.match} accessKey={route.key} />
@@ -103,7 +105,7 @@ function Screen({ account, conn, profile, nav }: Pick<SessionFrame, 'account' | 
   }
   if (route.page === 'table') {
     const { match } = route
-    if (!snap) return <Frame {...frame} title={t('Restoring table')} back={route.fromHistory ? () => go('archive') : undefined}>
+    if (!snap) return <Frame {...frame} title={t('Restoring table')} back={route.fromProfile ? () => go('profile') : route.fromHistory ? () => go('archive') : undefined}>
       <main className="onlineGate" role="status">
         {t(conn.online ? 'Restoring the table…' : 'Reconnecting to the game…')}
       </main>

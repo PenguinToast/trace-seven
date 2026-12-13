@@ -84,7 +84,7 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const { t } = language
   const { save, update } = profile
   const { brief: b, view } = snap
-  const fromHistory = nav.route.page === 'table' && nav.route.fromHistory
+  const fromHistory = nav.route.page === 'table' && (nav.route.fromHistory || nav.route.fromProfile)
   const start = nav.route.page === 'table' ? nav.route.replay : undefined
   const review = useReview(b, markReviewed, start, nav.review, conn.report)
   useReplayAddress(nav.route, review.playback)
@@ -132,10 +132,10 @@ export function MatchScreen({ frame, snap, puzzles = [], reviewed, markReviewed 
   const opponentOnline = room?.match === b.id ? room.seats[rival(b.side)]?.online : undefined
   const opponentOffline = opponentOnline === false
   const warning = connectionWarning(conn.online, opponentOffline)
-  const backPage = fromHistory ? 'archive' : b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : b.heist ? 'safehouse' : isStory ? 'camp' : 'home'
+  const backPage = nav.route.fromProfile ? 'profile' : fromHistory ? 'archive' : b.room ? 'lobby' : fromBriefing ? 'camp' : puzzle ? 'puzzles' : b.heist ? 'safehouse' : isStory ? 'camp' : 'home'
   const toLessons = !fromHistory && !fromBriefing && b.runId === 'lessons'
   const destination = toLessons ? 'Lessons' :
-    { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', safehouse: 'Safehouse' }[backPage]
+    { camp: 'Campaign', puzzles: 'Puzzles', home: 'Home', lobby: 'Multiplayer', archive: 'Match history', profile: 'Player profile', safehouse: 'Safehouse' }[backPage]
   const name = puzzle?.title ?? chapter?.title ?? matchTitle(b)
   const title = (playback?.solution ? t('Solution') + ' · ' : '') + (chapter && b.chapter ? two(b.chapter) + '　/　' : '') +
     (puzzle ? puzzleTitle(puzzle, t) : chapter || b.runId === 'lessons' || b.heist ? t(name) : name)

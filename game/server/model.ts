@@ -385,7 +385,7 @@ export function isViewer(r: Room, name: string) {
 }
 
 // Only supply an owner for a seat or a direct inspection with the real invitation.
-export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[]): RoomInfo {
+export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: string, viewers?: string[], profiles?: Map<string, string>): RoomInfo {
   const status = r.match ? 'playing' : r.seats.corp && r.seats.runner ? 'preparing' : 'open'
   const corp = r.seats.corp?.deck?.identity, runner = r.seats.runner?.deck?.identity
   const identities = corp || runner ? { corp, runner } : undefined
@@ -416,7 +416,7 @@ export function roomInfo(r: Room, online: (owner: string) => boolean, owner?: st
       .map((s) => {
         const v = r.seats[s]!
         return [s, { name: v.name, account: v.account, ready: v.ready, online: online(v.owner),
-          cardBack: v.ready ? seatBack(v) : undefined }]
+          profileKey: v.account ? profiles?.get(v.owner) : undefined, cardBack: v.ready ? seatBack(v) : undefined }]
       }),
   )
   return {

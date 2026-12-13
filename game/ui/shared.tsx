@@ -14,6 +14,8 @@ import type { useAnimationSpeed } from './animationSpeed.ts'
 import { useMotionPreferences } from './motionPreferences.tsx'
 import { AudioSettings } from './audio/Settings.tsx'
 import { CardBackSettings, type BackChoice } from './cards/CardBackSettings.tsx'
+import { PlaymatSettings } from './account/Personalize.tsx'
+import type { PlayerProfile } from './account/player.tsx'
 import type { useAudioSettings } from './audio.ts'
 import { PrintedRules } from './cards/PrintedRules.tsx'
 import { richText } from './richText.tsx'
@@ -225,11 +227,12 @@ export function Details({ card: c, face, actions, children }: { card?: Card; fac
     </div>
   )
 }
-export function Settings({ audio, animation, backs, report }: {
+export function Settings({ audio, animation, backs, profile, report }: {
   report: ReactNode
   audio: ReturnType<typeof useAudioSettings>
   animation: ReturnType<typeof useAnimationSpeed>
   backs: BackChoice
+  profile: PlayerProfile
 }) {
   const { t } = useLanguage()
   const { reduce, setReduced, animateArt, setAmbient, systemReduced } = useMotionPreferences()
@@ -238,6 +241,7 @@ export function Settings({ audio, animation, backs, report }: {
       <header className="settingsHeading"><h2>{t('Settings')}</h2>{report}</header>
       <LanguagePicker />
       <CardBackSettings {...backs} />
+      <PlaymatSettings profile={profile} status={backs.status} />
       <fieldset className="playSpeed" aria-describedby="speed-note">
         <legend>{t('Animation speed')}</legend>
         <p id="speed-note">{t('Also sets the pace of your solo opponent.')}</p>

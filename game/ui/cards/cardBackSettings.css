@@ -21,7 +21,7 @@
 .backSettings summary .cardback { width: 30px; transform: rotate(-6deg); }
 .backSettings summary .cardback::before { border-width: 1px; outline: none; }
 .backSettings summary .cardback::after { box-shadow: inset 0 0 0 1px var(--ember); }
-.backName { margin-left: auto; color: var(--c); }
+.backName { margin-left: auto; color: var(--c); overflow-wrap: anywhere; }
 .backSettings summary > svg { color: var(--c); transform: rotate(90deg); }
 .backSettings[open] summary > svg { transform: rotate(-90deg); }
 .backSettings fieldset { margin: 0; padding: 0 12px 12px; border-top: 1px solid var(--line); }
@@ -38,6 +38,10 @@
   display: grid;
   gap: 8px;
   margin: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  justify-items: center;
   text-align: center;
   cursor: pointer;
 }
@@ -45,7 +49,9 @@
 .backGallery input:checked ~ span:last-child { color: var(--c); }
 .backGallery input:checked + .cardback { outline: 2px solid var(--c); outline-offset: 2px; }
 .backGallery input:focus-visible + .cardback { outline: 3px solid #ffdf84; outline-offset: 2px; }
-.backGallery label > span:last-child { display: flex; align-items: center; justify-content: center; gap: 3px; }
+.backGallery label > span:last-child { font: 1rem cond; overflow-wrap: anywhere; max-width: 100%; }
+.backGallery .cardback { max-width: 72px; }
+.backGallery label > span:last-child .glyph { margin-right: 3px; }
 @media (max-width: 420px) {
   .backGallery { grid-template-columns: repeat(2, minmax(0, min(40%, 16dvh))); }
   .backSettings summary { padding-inline: 10px; gap: 8px; }

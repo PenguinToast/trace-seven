@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Player profiles · December 12, 2026
+
+- The [profile walkthrough](tests/audit/playerCard.mjs) passed on all 68 emulated layouts and input configurations above. It covers the account panel, side and identity filters, totals, empty records, solo progress, a published puzzle, recent games, results and replays, saved results after expiry, and navigation back to the profile.
+- Started private, previewed unsaved sharing choices, copied and replaced a link, opened it as a guest, followed a public waiting-room name and returned to private. Checked which fields appeared at each step and that old links stopped working. WebKit at 1366×768 passed on retry after a guest page timed out during a rebuild. Additional checks covered the identity menu with five choices, keyboard focus after cancelling and a stale save in a second tab. The warning scrolled into view and the newer private setting survived.
+- The [artwork walkthrough](tests/audit/playerArt.mjs) sampled every gallery, both preview sides, the plain background, cancellation, saving, reloading, rotation and a real guest match. Checked that the selected sleeve and playmat appeared on the board. Chromium at 568×320 passed on retry after a transient viewport mismatch on the Skirmish screen. The guest walkthrough now opens Settings from Home. Controls were scrolled clear of emulated notches before measuring.
+- Checked German, Russian and Japanese in both browsers at 320×568 and 568×320 with 24-character names. Checked all 12 language packs for completeness. The full walkthrough used English. No physical devices or other translated layouts were tested.
+
 ## Discard pile shortcuts · December 12, 2026
 
 - Both piles passed all 68 Chromium and WebKit profiles above, including the ten ordinary Duo layouts, short landscape, fold and safe-area overrides, and both mixed inputs. Rotated ordinary windows with the pile open and checked dismissal and reopening with touch, mouse and keyboard.

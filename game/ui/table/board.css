@@ -1,7 +1,7 @@
 .tablePage {
   background:
     linear-gradient(#05101dce, #030e1ae6),
-    url(/cel-relay.webp) center/cover fixed;
+    var(--playmat-art, url(/cel-relay.webp)) center/cover fixed;
 }
 .table {
   --h: clamp(90px, 14.8vh, 177px);
@@ -468,15 +468,12 @@ button[data-aimed] {
   outline-offset: 6px;
   transform: scaleY(1.55) rotate(45deg);
 }
-/* Only these local illustrations can overlay the patterned back. */
-.cardback[data-back=Orbit]::after { background-image: url('/back-orbit.webp'); }
-.cardback[data-back=Koi]::after { background-image: url('/back-koi.webp'); }
 .cardback::after {
   content: '';
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: center / cover no-repeat;
+  background: var(--back-image, none) var(--back-position, center) / cover no-repeat;
   box-shadow: inset 0 0 0 2px #101722, inset 0 0 0 3px color-mix(in srgb, currentColor 80%, #101722);
   pointer-events: none;
 }

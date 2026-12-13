@@ -13,6 +13,7 @@ import { FormatLabel, points } from '../formatRules.tsx'
 import { Glyph, Icon } from '../icons.tsx'
 import type { Navigation } from '../navigation.ts'
 import { playerName, sideName } from '../playerName.ts'
+import { routeUrl } from '../routeUrl.ts'
 import { Modal } from '../shared.tsx'
 import { LobbySound } from '../audio/LobbySound.tsx'
 import { LobbyChat } from './chat.tsx'
@@ -59,13 +60,13 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
   const back = seat?.ready ? seat.cardBack ?? defaultCardBack : mine?.current
   return <div className={'mpSeat ' + side} data-ready={seat?.ready || undefined} data-open={!seat || undefined}>
     {!back ? <Icon name={side} /> : mine && !seat?.ready ? (
-      <button className="bare seatBack" aria-haspopup="dialog" aria-label={t('Change card back') + ' · ' + back}
+      <button className="bare seatBack" aria-haspopup="dialog" aria-label={t('Change card back') + ' · ' + t(back)}
         title={t('Change your card back')} onClick={() => choose(true)}>
         <Sleeve side={side} back={back} />
         <Glyph name="edit" />
       </button>
     ) : (
-      <div className="seatBack" role="img" aria-label={t('{name} card back', { name: back })} title={t('{name} card back', { name: back })}>
+      <div className="seatBack" role="img" aria-label={t('{name} card back', { name: t(back) })} title={t('{name} card back', { name: t(back) })}>
         <Sleeve side={side} back={back} />
       </div>
     )}
@@ -74,7 +75,11 @@ function Seat({ side, seat, identity, mine }: { side: Side; seat?: SeatInfo; ide
       <BackGallery {...mine} side={side} />
     </Modal>}
     <small>{t(sideName(side))}{mine && ' · ' + t('You')}</small>
-    <strong key={seat?.name} title={seat && playerName(seat)}>{seat ? playerName(seat) : t('Open seat')}</strong>
+    <strong key={seat?.name} title={seat && playerName(seat)}>
+      {seat?.profileKey ? <a href={routeUrl({ page: 'profile', playerKey: seat.profileKey })}
+        aria-label={t('Player profile') + ' · ' + playerName(seat)} target="_blank" rel="noreferrer">{playerName(seat)}</a>
+        : seat ? playerName(seat) : t('Open seat')}
+    </strong>
     {identity && <RoomIdentity key={identity} id={identity} />}
     {seat && <span key={String(seat.ready)} data-online={seat.online}>
       {seat.ready && <Glyph name="check" />}

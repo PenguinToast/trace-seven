@@ -1,0 +1,46 @@
+import { cards } from './catalog.ts'
+import type { CardBack } from './protocol.ts'
+
+// Only named artwork ships to clients. A portrait can also be the ID of
+// a printed identity, independent of the player's match history.
+export const illustrations = {
+  Koi: ['/back-koi.webp', 'center'],
+  Orbit: ['/back-orbit.webp', 'center'],
+  Skyhook: ['/heist-art/site-skyhook.webp', '93% center'],
+  Vault: ['/heist-art/site-vault.webp', '91% center'],
+  Headquarters: ['/heist-art/site-headquarters.webp', '78% center'],
+  Laboratory: ['/heist-art/site-lab.webp', '92% center'],
+} as const satisfies Record<Exclude<CardBack, 'Classic' | 'Trace'>, readonly [string, string]>
+export type Illustration = keyof typeof illustrations
+export const isIllustration = (name: string): name is Illustration => Object.hasOwn(illustrations, name)
+
+export const banners = {
+  Dusk: '/heist-art/river-dusk-empty.webp',
+  Dawn: '/heist-art/river-dawn-empty.webp',
+  'The Underway': '/heist-art/underway.webp',
+  'The Beanstalk': '/heist-art/beanstalk-empty.webp',
+  Relay: '/heist-art/site-relay.webp',
+  Headquarters: illustrations.Headquarters[0],
+  Laboratory: illustrations.Laboratory[0],
+  Safehouse: '/heist-art/safehouse-dawn.webp',
+} as const
+export type Banner = keyof typeof banners
+export const playmats = { Default: '/cel-relay.webp', Plain: null, ...banners } as const
+export type Playmat = keyof typeof playmats
+export type ProfileArt = { portrait: string; banner: Banner }
+export type Appearance = ProfileArt & { playmat: Playmat; cardBack: CardBack }
+
+export const portraitCards = Object.values(cards).filter(c => c.type === 'identity')
+const portraits = new Set([...Object.keys(illustrations), ...portraitCards.map(c => c.id)])
+export const isPortrait = (v: unknown): v is string => typeof v === 'string' && portraits.has(v)
+export const isBanner = (v: unknown): v is Banner => typeof v === 'string' && Object.hasOwn(banners, v)
+export const isPlaymat = (v: unknown): v is Playmat => typeof v === 'string' && Object.hasOwn(playmats, v)
+
+// Also used to project saved account artwork into the visitor response.
+export function profileArt(value: unknown): ProfileArt {
+  const { portrait, banner } = (value ?? {}) as Partial<ProfileArt>
+  return {
+    portrait: isPortrait(portrait) ? portrait : 'Koi',
+    banner: isBanner(banner) ? banner : 'Dusk',
+  }
+}

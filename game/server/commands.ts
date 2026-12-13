@@ -18,6 +18,7 @@ import { appendChat, chatLines, spectatorChatEnabled } from './chat.ts'
 import { replayLink, setReplayLink } from './replayLinks.ts'
 import { permitsViewing, subscribe, viewingSnapshot, type Subscription } from './spectator.ts'
 import { soloRematch, startSolo } from './solo.ts'
+import { setPlayerPrivacy } from './playerPrivacy.ts'
 import { deletePuzzleComment, isPublicPuzzle, postPuzzleComment, puzzleComments, puzzleStats } from './puzzleSocial.ts'
 import { listPuzzles } from './puzzleCatalog.ts'
 import { isCommunityPuzzle } from '../puzzles/author.ts'
@@ -39,6 +40,7 @@ const adminOperations = {
 }
 const operations = {
   ...adminOperations, ...archiveOperations,
+  setPlayerPrivacy: { ...lobby, cost: 5 },
   playSpeed: read, puzzles: { ...read, cost: 5 },
   puzzleAuthorPlay: read, puzzleDrafts: { ...read, cost: 5 }, puzzleDraft: read,
   savePuzzleDraft: { ...write, cost: 3 }, publishPuzzle: { ...write, cost: 20 }, deletePuzzleDraft: write,
@@ -204,6 +206,9 @@ export async function handleCommand(
   const player: Seat = { owner, account: !!user, name: user || p.name?.trim() || 'Guest', ready: false }
 
   switch (op) {
+    case 'setPlayerPrivacy':
+      check(user, 'Sign in to use this feature.')
+      return { value: await setPlayerPrivacy(context.db, owner, p), rooms: true }
     case 'puzzles':
       return { value: await listPuzzles(context.db) }
     case 'puzzleAuthorPlay':
@@ -317,11 +322,12 @@ export async function handleCommand(
     case 'ready':
     case 'switch': {
       check(identifier(p.room))
-      const room = await store.get('rooms', p.room)
+      const profiles = op === 'inspect' ? new Map<string, string>() : undefined
+      const room = await store.get('rooms', p.room, profiles)
       check(!room.match || seat(room, owner) || (op === 'inspect' && room.spectators), roomUnavailable)
       if (op === 'inspect') {
         const online = await context.present(seatOwners([room]))
-        const value = roomInfo(room, who => online.has(who), owner, context.spectatorNames(room.match ?? room.id))
+        const value = roomInfo(room, who => online.has(who), owner, context.spectatorNames(room.match ?? room.id), profiles)
         // A room invitation also permits public-card viewing. Never put a
         // private viewing key in the directory or disclose the full key.
         if (room.private && room.spectators && room.match && !value.side) {

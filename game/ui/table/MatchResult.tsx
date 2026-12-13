@@ -186,6 +186,7 @@ export function MatchResult({
           {b.room && <ResultOffers b={b} room={room} nav={nav} disabled={!online || !!snap.rewind} />}
         </div>
         <div className="resultActions" data-expanded={more || undefined}>
+          {nav.route.fromProfile && <button onClick={() => go('profile')}>{t('My profile')}</button>}
           {nav.route.page === 'table' && nav.route.fromHistory && (
             <button onClick={() => go('archive')}>{t('Match history')}</button>
           )}
