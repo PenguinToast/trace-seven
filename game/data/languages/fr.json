@@ -11206,5 +11206,11 @@
   "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "La liste des salles multijoueurs indique l’activité récente des salles d’attente. Celles qui ont une place libre et un adversaire en ligne apparaissent en premier.",
   "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "Les salles d’attente multijoueurs ferment après 24 heures d’inactivité de tous les joueurs qui y ont une place. Si vous avez une place, il suffit de garder la salle affichée à l’écran pour rester actif.",
   "Multiplayer opponent alerts": "Alerte à l’arrivée d’un adversaire",
-  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Si un adversaire rejoint votre salon multijoueur alors que vous êtes ailleurs dans l’application, une bannière vous permet de revenir au salon. Si le son est activé, vous entendrez aussi un carillon."
+  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Si un adversaire rejoint votre salon multijoueur alors que vous êtes ailleurs dans l’application, une bannière vous permet de revenir au salon. Si le son est activé, vous entendrez aussi un carillon.",
+  "Join Discord": "Rejoindre Discord",
+  "Meet other players": "Rencontrez d’autres joueurs",
+  "Find a game, ask questions or share feedback on the Trace Seven Discord.": "Trouvez une partie, posez des questions ou donnez votre avis sur le Discord de Trace Seven.",
+  "Prefer a public discussion?": "Vous préférez en discuter en public ?",
+  "Trace Seven on Discord": "Trace Seven sur Discord",
+  "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Depuis le formulaire de signalement de bug ou la rubrique Conseils du Guide de jeu, rejoignez le Discord de Trace Seven pour trouver des adversaires et donner votre avis."
 }

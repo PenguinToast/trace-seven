@@ -49,9 +49,17 @@ export const gameTips = {
     ],
     keywords: 'hotkeys key bindings keyboard show keys',
   },
+  discord: {
+    title: 'Meet other players',
+    message: 'Find a game, ask questions or share feedback on the Trace Seven Discord.',
+    instruction: '',
+    guide: [],
+    keywords: 'community multiplayer',
+  },
 } as const
 
 export type GameTipId = keyof typeof gameTips
+export type TableTipId = Exclude<GameTipId, 'discord'>
 
 export function isGameTipId(id: unknown): id is GameTipId {
   return typeof id === 'string' && Object.hasOwn(gameTips, id)

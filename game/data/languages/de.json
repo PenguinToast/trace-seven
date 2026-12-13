@@ -11201,5 +11201,11 @@
   "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "In der Mehrspieler-Lobby siehst du, wie aktiv die Warteräume zuletzt waren. Räume mit einem freien Platz und einem Gegner, der online ist, stehen ganz oben.",
   "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "Mehrspieler-Warteräume schließen, wenn 24 Stunden lang niemand mit einem Platz im Raum aktiv war. Hast du einen Platz, reicht es, den Raum auf dem Bildschirm geöffnet zu lassen.",
   "Multiplayer opponent alerts": "Benachrichtigung beim Beitritt eines Gegners",
-  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Wenn ein Gegner deinem Mehrspielerraum beitritt, während du woanders in der App bist, kannst du über eine eingeblendete Nachricht in den Raum zurückkehren. Ist der Ton eingeschaltet, hörst du auch einen Signalton."
+  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Wenn ein Gegner deinem Mehrspielerraum beitritt, während du woanders in der App bist, kannst du über eine eingeblendete Nachricht in den Raum zurückkehren. Ist der Ton eingeschaltet, hörst du auch einen Signalton.",
+  "Join Discord": "Discord beitreten",
+  "Meet other players": "Lerne andere Spieler kennen",
+  "Find a game, ask questions or share feedback on the Trace Seven Discord.": "Finde eine Partie, stell Fragen oder gib Feedback auf dem Discord-Server von Trace Seven.",
+  "Prefer a public discussion?": "Lieber öffentlich diskutieren?",
+  "Trace Seven on Discord": "Trace Seven auf Discord",
+  "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Über das Formular für Fehlermeldungen oder die Tipps im Handbuch kannst du dem Discord-Server von Trace Seven beitreten, um Gegner zu finden und Feedback zu geben."
 }

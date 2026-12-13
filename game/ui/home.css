@@ -78,6 +78,21 @@
   color: #e1eff2;
   text-wrap: pretty;
 }
+.homeMessage .homeDiscordTip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-width: min(100%, 30em);
+  border-left: 2px solid var(--mint);
+  padding: 8px 3px 8px 12px;
+  background: #04111cc9;
+}
+.homeDiscordTip > span { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; min-width: 0; }
+.homeDiscordTip > span > span { flex: 1 1 12em; }
+.homeDiscordTip .bare { flex: none; width: 42px; }
+@media (max-height: 540px) {
+  .homeMessage .homeDiscordTip { padding-block: 4px; }
+}
 .homeStart { display: flex; gap: 12px; margin-top: clamp(18px, 3.2dvh, 36px); }
 .homeStart button {
   min-height: clamp(50px, 6.6dvh, 72px);
@@ -362,6 +377,10 @@
 }
 @media (vertical-viewport-segments: 2) {
   .homeFocus {
+    /* The portrait minimum and artwork padding must stay inside the top pane. */
+    min-height: 0;
+    padding-block: 0 8px;
+    align-items: safe flex-end;
     height: calc(env(viewport-segment-height 0 0) - var(--nav));
     margin-bottom: calc(env(viewport-segment-top 0 1) - env(viewport-segment-bottom 0 0));
     overflow: auto;

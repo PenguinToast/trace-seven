@@ -11223,5 +11223,11 @@
   "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "A lista de salas multijogador mostra a atividade recente nas salas de espera. As salas com uma vaga e um oponente online aparecem primeiro.",
   "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "As salas de espera multijogador fecham após 24 horas sem atividade de nenhum dos jogadores que ocupam uma vaga. Se você ocupa uma vaga, manter a sala visível na tela conta como atividade.",
   "Multiplayer opponent alerts": "Aviso de chegada do oponente",
-  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Se um oponente entrar na sua sala multijogador enquanto você estiver em outra tela do aplicativo, aparecerá um aviso que permite voltar à sala. Se o som estiver ativado, você também ouvirá um toque."
+  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Se um oponente entrar na sua sala multijogador enquanto você estiver em outra tela do aplicativo, aparecerá um aviso que permite voltar à sala. Se o som estiver ativado, você também ouvirá um toque.",
+  "Join Discord": "Entrar no Discord",
+  "Meet other players": "Conheça outros jogadores",
+  "Find a game, ask questions or share feedback on the Trace Seven Discord.": "Encontre uma partida, tire dúvidas ou dê sua opinião no Discord de Trace Seven.",
+  "Prefer a public discussion?": "Prefere conversar em público?",
+  "Trace Seven on Discord": "Trace Seven no Discord",
+  "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Entre no Discord de Trace Seven pelo formulário de relato de erros ou pela seção Dicas do Guia de jogo para encontrar oponentes e dar sua opinião."
 }

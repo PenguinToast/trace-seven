@@ -11208,5 +11208,11 @@
   "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "L’elenco delle sale multigiocatore mostra l’attività recente nelle sale d’attesa. Le sale con un posto libero e un avversario online compaiono per prime.",
   "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "Le sale d’attesa multigiocatore si chiudono se per 24 ore nessun giocatore che occupa un posto è attivo. Se occupi un posto, anche tenere la sala visibile sullo schermo conta come attività.",
   "Multiplayer opponent alerts": "Avviso all’arrivo di un avversario",
-  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Se un avversario entra nella tua sala multigiocatore mentre sei in un’altra schermata dell’app, un banner ti permette di tornare alla sala. Se l’audio è attivo, sentirai anche un segnale acustico."
+  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Se un avversario entra nella tua sala multigiocatore mentre sei in un’altra schermata dell’app, un banner ti permette di tornare alla sala. Se l’audio è attivo, sentirai anche un segnale acustico.",
+  "Join Discord": "Entra su Discord",
+  "Meet other players": "Conosci altri giocatori",
+  "Find a game, ask questions or share feedback on the Trace Seven Discord.": "Trova una partita, fai domande o di’ la tua sul server Discord di Trace Seven.",
+  "Prefer a public discussion?": "Preferisci parlarne in pubblico?",
+  "Trace Seven on Discord": "Trace Seven su Discord",
+  "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Entra nel server Discord di Trace Seven dal modulo di segnalazione degli errori o dalla sezione Consigli della Guida di gioco per trovare avversari e dire la tua."
 }

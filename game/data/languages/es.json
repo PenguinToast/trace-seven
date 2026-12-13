@@ -11218,5 +11218,11 @@
   "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "La lista de salas multijugador muestra la actividad reciente de las salas de espera. Las salas con una plaza libre y un rival en línea aparecen primero.",
   "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "Las salas de espera multijugador se cierran tras 24 horas sin actividad de los jugadores que tienen plaza en ellas. Si tienes plaza, mantener la sala en pantalla cuenta como actividad.",
   "Multiplayer opponent alerts": "Aviso cuando llega un rival",
-  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Si un rival entra en tu sala multijugador mientras estás en otra pantalla de la aplicación, aparece un aviso que te permite volver a la sala. Si tienes el sonido activado, también oirás una campanilla."
+  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "Si un rival entra en tu sala multijugador mientras estás en otra pantalla de la aplicación, aparece un aviso que te permite volver a la sala. Si tienes el sonido activado, también oirás una campanilla.",
+  "Join Discord": "Únete a Discord",
+  "Meet other players": "Conoce a otros jugadores",
+  "Find a game, ask questions or share feedback on the Trace Seven Discord.": "Busca partida, haz preguntas o comparte tu opinión en el Discord de Trace Seven.",
+  "Prefer a public discussion?": "¿Prefieres hablarlo en público?",
+  "Trace Seven on Discord": "Trace Seven en Discord",
+  "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "Desde el formulario para informar de errores o la sección Consejos de la Guía de juego puedes unirte al Discord de Trace Seven para encontrar rivales y compartir tu opinión."
 }

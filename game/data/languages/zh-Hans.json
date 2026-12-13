@@ -11259,5 +11259,11 @@
   "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "多人对战大厅会显示各等候室近期的活跃情况。有空位且对手在线的房间会排在前面。",
   "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "多人对战等候室内的所有入座玩家连续 24 小时没有活动，房间就会关闭。入座后，只要让等候室保持显示在屏幕上就算活跃。",
   "Multiplayer opponent alerts": "对手加入提醒",
-  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "当你在应用内查看其他页面时，如果有对手加入你的多人对战房间，屏幕上会出现一条横幅，方便你返回房间。如果已开启声音，还会响起提示音。"
+  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "当你在应用内查看其他页面时，如果有对手加入你的多人对战房间，屏幕上会出现一条横幅，方便你返回房间。如果已开启声音，还会响起提示音。",
+  "Join Discord": "加入 Discord",
+  "Meet other players": "结识其他玩家",
+  "Find a game, ask questions or share feedback on the Trace Seven Discord.": "来 Trace Seven 的 Discord 服务器找人对战、提问或提供反馈。",
+  "Prefer a public discussion?": "想公开讨论？",
+  "Trace Seven on Discord": "Trace Seven 的 Discord 服务器",
+  "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "你可以从问题报告表单或“游戏指南”的“技巧”部分加入 Trace Seven 的 Discord 服务器，寻找对手并提供反馈。"
 }

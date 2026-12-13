@@ -3,6 +3,7 @@ import { useLanguage } from '../i18n/language.tsx'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { normalize } from '../../searchText.ts'
 import { boardJumpMessage, gameTips, type GameTipId } from '../../gameTips.ts'
+import { DiscordLink } from '../DiscordLink.tsx'
 import { stored } from '../storage.ts'
 import { readBindings } from './shortcuts.ts'
 import { keyLabel } from './useTableShortcuts.ts'
@@ -96,7 +97,7 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
     if (!words) return true
     const variants = 'pickerInstruction' in tip ? [tip.pickerInstruction]
       : id === 'board-jumps' ? [boardJumpMessage('hand'), boardJumpMessage('servers')] : []
-    const text = ['Tips', 'Optional shortcut', tip.title, tip.message, tip.instruction, ...tip.guide, ...variants] as const
+    const text = ['Tips', id === 'discord' ? 'Join Discord' : 'Optional shortcut', tip.title, tip.message, tip.instruction, ...tip.guide, ...variants] as const
     const index = normalize([...text, ...text.map(s => t(s, { key })), tip.keywords].join(' '))
     return parts.every(word => index.includes(word))
   })
@@ -148,9 +149,11 @@ export function Guide({ mission, chapter, goal = 7, firstTip }: { mission?: Miss
           {tips.map(([id, tip]) => <div key={id}>
             <h3>{t(tip.title)}</h3>
             {(id !== 'keyboard-hints' || key) && <p>
-              <LessonText values={{ key }} namesOnly={id === 'card-menu' || id === 'keyboard-hints'}>{tip.message}</LessonText>
+              {id === 'discord' ? t(gameTips.discord.message) :
+                <LessonText values={{ key }} namesOnly={id === 'card-menu' || id === 'keyboard-hints'}>{tip.message}</LessonText>}
             </p>}
             {tip.guide.map(line => <p key={line}><LessonText>{line}</LessonText></p>)}
+            {id === 'discord' && <DiscordLink />}
           </div>)}
         </details>}
         <div hidden={!matches.has(topics.win)}>

@@ -1,6 +1,7 @@
 import { useLanguage } from './i18n/language.tsx'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { ReportButton, ReportForm } from './BugReport.tsx'
+import { DiscordLink } from './DiscordLink.tsx'
 import { RoomDetails, RoomTitle } from './table/ViewingLinks.tsx'
 import type { BugReport, Snapshot } from '../protocol.ts'
 import type { View } from '../types.ts'
@@ -61,6 +62,7 @@ export function SignInPrompt({ account, reason }: { account: SessionControl; rea
     <h2>{t(title)}</h2>
     <p>{t(description)}</p>
     <AccountButton account={account} online />
+    {(reason === 'multiplayer' || reason === 'report') && <DiscordLink />}
   </section>
 }
 

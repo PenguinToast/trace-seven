@@ -50,6 +50,8 @@ Campaign scenes include [prerecorded AI voices](story/VOICES.md) that play offli
 
 Choose **Settings → Report a bug**. At the table you can also use **Match** on desktop, **Menu** on a small screen, or the report button on the result. Describe what you did, what happened and what you expected. Include card names when useful. After sending, you’ll get a report number.
 
+For public questions or feedback, choose **Join Discord** below the form or on the report sign-in screen. The invitation opens in a new tab. Your draft stays in the game. Opening Discord doesn’t submit a report or share your match position.
+
 On Trace Seven, support receives your report number and description by email. If your account has a verified email address, support can reply to you there.
 
 The private report in the game also includes the page name, build and window size. In your own game or replay, **Link this match position** is on by default. It records the position you were viewing when you opened the form, even if another move happens while you type. The operator can look up the saved match, including hidden cards. Uncheck it to leave out the match. Spectator links, imported replay files and chat are never attached. Reports don’t extend the recording’s lifetime. See [operator instructions](SECURITY.md#private-bug-reports).
@@ -205,6 +207,8 @@ Tap a card for details and rulings. Use the arrows beside the card number or the
 
 ### Playing another person
 
+To find an opponent on Discord, select **Multiplayer** on Home. A one-time invitation appears there when you have no game to rejoin. You can also choose **Join Discord** on the multiplayer sign-in screen or under **Field guide → Tips → Meet other players**.
+
 **Lobby chat** is public to signed-in players. Ask for a game or agree on a format. The directory shows the last 32 messages from the past 24 hours. On smaller screens, tap the message preview to chat or catch up on unread messages.
 
 Choose **Create room**, your side and a format. Enter a **Room name** of up to 64 characters or leave it blank to use your display name. The name appears in the lobby and match history and stays with the room for rematches. Rooms default to Standard, invite-only seats and closed decklists. The directory shows every waiting and active room, including private rooms, with its name, format, status, selected identities and spectator count. Hover over a room or tap its info icon to check seat access, viewing, full information and in-game chat. The same settings appear in the waiting room and in the game’s top bar or **Menu**. Use **Open seats** to find an opponent or **Watch live** to find a game to follow. The lock means you need an invite to take a seat.
@@ -215,7 +219,7 @@ Choose **Decklists → Open** to share starting lists. Check the badge in the lo
 
 Waiting rooms close after **24 hours without seated player activity**. Taking or leaving a seat, changing sides or decks, changing readiness and sending room chat as a player all count. Keeping the waiting room visible in a connected tab also counts. Browsing other screens, leaving a tab hidden or watching as a spectator does not renew a room. Closing removes the seats, invite and waiting room chat. Started matches and replays are unaffected. Accepting a rematch starts a fresh waiting period.
 
-Send the link from **Copy invite** or use **Show code** if the clipboard is unavailable. The other player can open the link directly or paste the link or code into Multiplayer. Viewing a room does not claim a seat. Select **Join as Corp** or **Join as Runner**.
+Send the link from **Copy invite** or use **Show code** if the clipboard is unavailable. You can post an invite-only room link in **#find-a-game** on Discord. Anyone with the link can sign in and take the open seat, so send it directly if you have a particular opponent in mind. The other player can open the link directly or paste the link or code into Multiplayer. Viewing a room does not claim a seat. Select **Join as Corp** or **Join as Runner**.
 
 **First game** assigns preset decks and plays to 6 points. **Boosted starter** assigns larger preset decks and plays to 7. In other formats, **Choose deck** lists your legal decks. Expand a name to read its identity ability and game plan or summary. Select the artwork or a card named in the plan to inspect it. **Use** selects the deck. The lobby shows your chosen identity and keeps the deck name and card list private. Expand the replay sharing status beside **Ready** to see what your opponent can view after the match. Change that preference in **Player profile → Account**. The match begins when both players select **Ready**. Changing your deck or side cancels readiness. **All rooms** keeps your seat and readiness. **Leave seat** frees it. If you are alone, **Close room** also invalidates the invite.
 
@@ -356,7 +360,7 @@ The install tip highlights **ⓘ** on an eligible program in the picker or a vis
 - Play a run card and pick its server separately. When another drag to a server is available, the game shows how to combine those steps.
 - Navigate between table controls with Tab or an arrow key to see how to show shortcut labels. The tip previews your assigned keys without changing your settings. It stays hidden if shortcuts are disabled or the key is unbound.
 
-To add a tip, give it a stable ID, translated copy and search terms in the [tip catalog](gameTips.ts). Set its eligibility at the table with [useGameTip](ui/table/useGameTip.ts) and pick the controls to highlight in [tipTargets](ui/table/tipTargets.ts). The guide reads from the same catalog without claiming a tip. The [profile service](server/accounts/profile.ts) records each ID once and preserves it when older clients save.
+To add a tip, give it a stable ID, translated copy and search terms in the [tip catalog](gameTips.ts). For table tips, set eligibility with [useGameTip](ui/table/useGameTip.ts) and pick the controls to highlight in [tipTargets](ui/table/tipTargets.ts). Only the inline Discord invitation on [Home](ui/Home.tsx) can be claimed without a match. The guide reads from the same catalog without claiming a tip. The [profile service](server/accounts/profile.ts) records each ID once and preserves it when older clients save.
 
 **Ratchet** rolls just the limit in your hand count. If you have five cards and take one core damage, you might see **4/4** after losing a card. A change to the limit alone leaves the first number in place. Amber warns that you’re over the limit. On wide panels you can also see how many cards over. Check **Match log** for the cause, including separate effects that resolved together.
 

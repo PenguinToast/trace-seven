@@ -1,7 +1,8 @@
 import type { Language } from './i18n/translator.ts'
 import { useLanguage } from './i18n/language.tsx'
-import { useContext, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { cards } from '../catalog.ts'
+import { gameTips } from '../gameTips.ts'
 import { jobNames, raidCount } from '../heist/model.ts'
 import { usePuzzleCatalog } from './puzzleCatalog.ts'
 import { playerName, rival, type Brief } from '../protocol.ts'
@@ -9,6 +10,7 @@ import { puzzleGoalMessage } from '../puzzles/messages.ts'
 import { getChapter } from '../story/index.ts'
 import { course } from '../story/course.ts'
 import type { SessionFrame } from './Frame.tsx'
+import { DiscordLink } from './DiscordLink.tsx'
 import { HomeBackdrop } from './HomeBackdrop.tsx'
 import { HomeScreenTip } from './HomeScreenTip.tsx'
 import { skillName } from './deckPicker.tsx'
@@ -146,6 +148,36 @@ function useSpotlight(mode: HomeScene, frame: SessionFrame, activity: Activity, 
   }
 }
 
+function MultiplayerTip({ frame, description }: { frame: SessionFrame; description: string }) {
+  const { t } = useLanguage()
+  const { conn, nav, profile: { conflicts, saveTip, seenTips } } = frame
+  const [shown, show] = useState(false)
+  const ready = conn.online && conn.lobbyReady && !nav.popup && !conflicts.length
+  useEffect(() => {
+    if (!ready || seenTips.includes('discord')) return
+    // Wait for any Home Screen guide to open. A background tab or a
+    // dialog covering the spotlight should never consume the invitation.
+    function offer() {
+      if (document.hidden || document.querySelector('dialog[open]')) return
+      void saveTip('discord').then(first => { if (first) show(true) }).catch(() => {})
+    }
+    const next = requestAnimationFrame(offer)
+    document.addEventListener('visibilitychange', offer)
+    document.addEventListener('close', offer, true)
+    return () => {
+      cancelAnimationFrame(next)
+      document.removeEventListener('visibilitychange', offer)
+      document.removeEventListener('close', offer, true)
+    }
+  }, [ready, saveTip, seenTips])
+  if (!shown) return <p>{description}</p>
+  const dismiss = () => show(false)
+  return <p className="homeDiscordTip" data-tip="discord">
+    <span><span>{t(gameTips.discord.message)}</span><DiscordLink onClick={dismiss} /></span>
+    <button className="bare" data-dismiss-tip aria-label={t('Close')} onClick={dismiss}><Icon name="close" /></button>
+  </p>
+}
+
 function ReturnToGame({ game, frame }: { game: Brief; frame: SessionFrame }) {
   const { t } = useLanguage()
   const mode = homeMode(game)
@@ -205,7 +237,9 @@ export function Home({ frame, heist, selected, selectMode }: {
         <div className="homeMessage">
           <h1>{typeof focus.title === 'string' ? t(focus.title) : focus.title}</h1>
           {focus.subtitle && <strong>{focus.subtitle}</strong>}
-          <p>{focus.description}</p>
+          {mode === 'lobby' && !activity.online
+            ? <MultiplayerTip frame={frame} description={focus.description} />
+            : <p>{focus.description}</p>}
         </div>
         <div className="homeStart">
           <button ref={start} className="primary" disabled={focus.action.connected && !conn.online} onClick={focus.action.run}>

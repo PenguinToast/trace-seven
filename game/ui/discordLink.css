@@ -1,0 +1,27 @@
+.discord-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  max-width: 100%;
+  gap: 8px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid #8992fa96;
+  background: #202956;
+  color: #f3f5ff;
+  font: 1.05rem/1.15 cond;
+  text-decoration: none;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.discord-link svg:last-child { color: #bcc6ff; }
+.discord-link:is(:hover, :focus-visible) {
+  color: white;
+  border-color: #c6cdff;
+  background: #35408b;
+}
+.onlinePrompt > .discord-link {
+  grid-column: 1 / -1;
+  min-height: 44px;
+}

@@ -11240,5 +11240,11 @@
   "The multiplayer lobby shows recent activity in waiting rooms. Rooms with an open seat and an online opponent appear first.": "マルチプレイのロビーで、待機ルームの最近の利用状況を確認できます。空席があり、対戦相手がオンラインのルームが先に表示されます。",
   "Multiplayer waiting rooms close after 24 hours without activity from a seated player. If you have a seat, keeping the room on screen counts as activity.": "マルチプレイの待機ルームは、席に着いたプレイヤー全員が24時間利用しないと閉じます。席に着いていれば、ルームを画面に表示しておくだけでも利用中とみなされます。",
   "Multiplayer opponent alerts": "対戦相手の参加通知",
-  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "アプリ内で別の画面を見ている間にマルチプレイのルームに対戦相手が参加すると、バナーが表示され、そこからルームに戻れます。サウンドがオンならチャイムも鳴ります。"
+  "When an opponent joins your multiplayer room while you’re elsewhere in the app, a banner lets you return to the room. You’ll also hear a chime if sound is on.": "アプリ内で別の画面を見ている間にマルチプレイのルームに対戦相手が参加すると、バナーが表示され、そこからルームに戻れます。サウンドがオンならチャイムも鳴ります。",
+  "Join Discord": "Discord に参加",
+  "Meet other players": "他のプレイヤーと交流",
+  "Find a game, ask questions or share feedback on the Trace Seven Discord.": "Trace Seven の Discord で対戦相手を探したり、質問や感想を投稿したりできます。",
+  "Prefer a public discussion?": "みんなと話し合いたいですか？",
+  "Trace Seven on Discord": "Trace Seven の Discord",
+  "Join the Trace Seven Discord from the bug report form or the Field guide’s Tips section to find opponents and share feedback.": "不具合報告フォームや「ガイド」の「ヒント」から Trace Seven の Discord に参加して、対戦相手を探したり、意見や感想を共有したりできます。"
 }

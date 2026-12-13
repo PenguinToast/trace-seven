@@ -64,7 +64,7 @@ test('distinct tips in one match stay learned across devices and older profile s
   const { cookie } = await call('register', { ...await verifiedSignup(db, username), password, token, data })
   const device = (await call('login', { email, password })).cookie
   const player = await signed(username, cookie)
-  const claim = (claimTip: string, match: string, learned = false, session = cookie) =>
+  const claim = (claimTip: string, match?: string, learned = false, session = cookie) =>
     call('profile', { user: username, claimTip, match, learned }, session)
   const lesson = await player.send('solo', { side: 'runner', runId: 'lessons', level: 0 })
   for (const learned of [true, false]) assert.equal((await claim('card-menu', lesson, learned)).value.claimed, false)
@@ -85,6 +85,12 @@ test('distinct tips in one match stay learned across devices and older profile s
   const next = await player.send('solo', { puzzle: 'low-tide' })
   for (const id of saved.data.seenTips) assert.equal((await claim(id, next)).value.claimed, false)
   assert.equal((await claim('run-drag', match, false, device)).value.claimed, true)
+  // The Multiplayer spotlight can appear before a player has taken a seat.
+  assert.equal((await claim('keyboard-hints')).value.claimed, false)
+  assert.equal((await claim('discord', lesson)).value.claimed, false)
+  const invitations = await Promise.all([claim('discord'), claim('discord', undefined, false, device)])
+  assert.deepEqual(invitations.map(r => r.value.claimed).sort(), [false, true])
+  assert.equal((await claim('discord')).value.claimed, false)
 })
 
 test('Timing defaults merge per setting and side without conflicting with older profile saves', async t => {

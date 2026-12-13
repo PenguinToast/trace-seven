@@ -58,7 +58,7 @@ export function guestTips() {
   return seenTips(stored('seenTips', []), saved.seenTips)
 }
 
-async function claimTip(session: Session, id: GameTipId, match: string) {
+async function claimTip(session: Session, id: GameTipId, match?: string) {
   if (session.user !== null) {
     const result = await request<{ claimed: boolean }>('profile', {
       user: session.user, accountId: session.accountId, claimTip: id, match,
@@ -211,7 +211,7 @@ export function useProfile({ session, check }: SessionControl, conn: Connection,
   const { data, base, remote } = dataState
   const knownTips = useMemo(() => seenTips(data.seenTips, remote?.data.seenTips), [data.seenTips, remote?.data.seenTips])
   const claimingTips = useRef(new Set<GameTipId>())
-  const saveTip = useCallback(async (id: GameTipId, match: string) => {
+  const saveTip = useCallback(async (id: GameTipId, match?: string) => {
     if (knownTips.includes(id) || claimingTips.current.has(id)) return false
     claimingTips.current.add(id)
     try {
