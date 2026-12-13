@@ -63,12 +63,18 @@
 }
 @container rule (min-width: 290px) {
   .pc-editor .pc-fields { grid-template-columns: 1fr 1fr; }
-  .pc-editor .pc-fields label:nth-child(3) { grid-column: span 2; }
+  .pc-editor .pc-fields > :nth-child(3) { grid-column: span 2; }
+}
+@container rule (max-width: 440px) {
+  .pc-editor .pc-fields:has(> .pc-counter:nth-child(2)) { grid-template-columns: minmax(0, 1fr); }
 }
 @container rule (min-width: 472px) {
-  .pc-editor .pc-fields:has(label:nth-child(3)) { grid-template-columns: 1fr 1fr minmax(190px, 1.3fr); }
-  .pc-editor .pc-fields label:nth-child(3) { grid-column: auto; }
+  .pc-editor .pc-fields:has(> :nth-child(3)) { grid-template-columns: 1fr 1fr minmax(216px, 1.3fr); }
+  .pc-editor .pc-fields > :nth-child(3) { grid-column: auto; }
 }
+.pc-editor .pc-counter { display: flex; }
+.pc-editor .pc-counter label { flex: 1; }
+.pc-editor .pc-counter .ps-help { align-self: end; }
 .pc-editor .pc-fields label > :is(select,button) { flex: 1; }
 .pc-editor .pc-stat { flex-wrap: wrap; }
 .pc-editor .pc-stat .pc-choices:first-child { flex-basis: 135px; }

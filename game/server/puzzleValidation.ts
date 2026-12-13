@@ -1,8 +1,10 @@
 import { cards, type Card } from '../catalog.ts'
-import { supported, turnStamps } from '../registry.ts'
+import { supported, turnActions, turnStamps } from '../registry.ts'
+import { abilityKind } from '../engine/abilityIdentity.ts'
+import { positionCopies } from '../puzzles/locations.ts'
 import { authorCardCounts, puzzleAuthorLimits } from '../puzzles/author.ts'
 import { actionHistory, turnHistory } from '../puzzles/turnHistory.ts'
-import { openingSerial, currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle, type PuzzleSelection } from '../puzzles/types.ts'
+import { hostedCards, idOf, openingSerial, currentSolutionVersion, puzzleCounters, puzzleHostDepth, puzzleServerLimit, puzzleInstallLimit, puzzlePileLimit, puzzleZones, rigTypes, rootTypes, type PublishedPuzzle, type Puzzle, type PuzzleSelection, type Slot } from '../puzzles/types.ts'
 import { central, serverZones } from '../engine/state.ts'
 import { parseStop, stops } from '../engine/timing.ts'
 import { readPlaybackMove, type PlaybackMove } from '../engine/playbackMove.ts'
@@ -113,7 +115,7 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
       return c
     })
   }
-  const p = object(value, 'puzzle', 'id title side active timing difficulty art intel hints insight target clicks turns corp runner rig servers flags moves replies preferWhen decisions alternatives solutionVersion')
+  const p = object(value, 'puzzle', 'id title side active timing difficulty art intel hints insight target clicks turns corp runner rig servers flags abilitiesUsed moves replies preferWhen decisions alternatives solutionVersion')
   require(p.solutionVersion === undefined || integer(p.solutionVersion, 2, currentSolutionVersion), 'solution version')
   require(plain(p.id, 80) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(p.id), 'ID')
   label = p.id
@@ -339,6 +341,21 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     const root = slots(s.root, s.id, 'corp', rootTypes(s.id))
     require(root.filter(c => c.type !== 'upgrade').length <= 1, s.id + ' contents')
   }
+  const used = new Set<string>()
+  if (p.abilitiesUsed !== undefined) {
+    const copies = positionCopies<Slot>(p as Puzzle, hostedCards)
+    for (const [i, use] of items(p.abilitiesUsed, 'abilitiesUsed', 0, 512).entries()) {
+      const field = 'abilitiesUsed[' + i + ']'
+      const { copy, mode, count } = object(use, field, 'copy mode count')
+      require(typeof copy === 'string' && integer(count, 1), field)
+      const slot = copies.get(copy)
+      const action = slot && turnActions[idOf(slot)]?.find(a => a.mode === mode)
+      require(action, field + ' ability')
+      const key = abilityKind(copy, action.mode)
+      require(!used.has(key), field + ' duplicate')
+      used.add(key)
+    }
+  }
   if (p.flags !== undefined) {
     // A remote may have disappeared after a run. Keep its history.
     require(isRecord(p.flags), 'flags')
@@ -346,8 +363,11 @@ function validate(value: unknown, mode: 'draft' | 'authored' | 'catalog', ignore
     const { current, previous } = turnHistory([...servers])
     const counts = [...actionHistory, ...current, ...previous].map(f => f.key)
     const flags = object(p.flags, 'flags', 'acted actions distinct mark:hq mark:rd mark:archives ' + counts.join(' '))
-    for (const [key, n] of Object.entries(flags))
-      require(integer(n, 0, key === 'actions' ? 99 * (actionHistory.length + 1) : 99), 'flag ' + key)
+    for (const [key, n] of Object.entries(flags)) {
+      const limit = key === 'actions' ? 99 * (actionHistory.length + 1 + used.size)
+        : key === 'resourceActions' ? 99 * (1 + used.size) : key === 'distinct' ? 99 + used.size : 99
+      require(integer(n, 0, limit), 'flag ' + key)
+    }
   }
   for (const [i, entry] of items(p.intel, 'intel', 0, 24).entries()) {
     const field = 'intel[' + i + ']'

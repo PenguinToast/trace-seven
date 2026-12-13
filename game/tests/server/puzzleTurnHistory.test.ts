@@ -37,6 +37,72 @@ test('Earlier puzzle actions limit first and repeated actions independently of r
   }
 })
 
+test('Wage Workers and MirrorMorph distinguish earlier actions on identical copies after reseeding or restore', () => {
+  const p = sample('corp', x => x)
+  p.corp.identity = 'mirrormorph_endless_iteration'
+  p.servers = [
+    { id: 'remote1', root: [{ id: 'regolith_mining_license', rezzed: true, counters: { credit: 9 } }] },
+    { id: 'remote2', root: [{ id: 'regolith_mining_license', rezzed: true, counters: { credit: 9 } }] },
+    { id: 'remote3', root: [{ id: 'wage_workers', rezzed: true }] },
+  ]
+  const copy = 'remote1.root.1'
+  for (const split of [false, true]) {
+    p.abilitiesUsed = split ? [{ copy, count: 1 }, { copy: 'remote2.root.1', count: 1 }] : [{ copy, count: 2 }]
+    const opening = start(p)
+    if (split) {
+      const different = reopen(opening)
+      step(different, 'credit')
+      assert(different.project('corp').actions.some(a => a.mode === 'action'))
+    }
+    for (const g of [opening, reopen(start({ ...p, id: 'another-seed' }))]) {
+      const license = g.servers.find(s => s.id === 'remote1')!.root[0]
+      assert.equal(license.counters.credit, 9)
+      assert.equal(g.corp.credits, 5)
+      assert.equal(g.corp.clicks, 1)
+      step(g, 'ability', license)
+      assert.equal(g.corp.clicks, split ? 0 : 1)
+      assert.equal(g.corp.credits, 8)
+      assert.equal(license.counters.credit, 6)
+      assert(!g.project('corp').actions.some(a => a.mode === 'action'))
+    }
+  }
+})
+
+test('MirrorMorph counts each Working Prototype mode separately and excludes only a used mode from its bonus', () => {
+  const p = sample('corp', x => x)
+  p.corp.identity = 'mirrormorph_endless_iteration'
+  p.servers = [{ id: 'remote1', root: [{ id: 'working_prototype', rezzed: true, counters: { power: 6 } }] }]
+  const gain = { copy: 'remote1.root.1', mode: 'gain', count: 1 }
+  const bonus = (g: Match) => g.project('corp').actions.find(a => a.mode === 'action')
+  const both = start({ ...p, abilitiesUsed: [gain, { ...gain, mode: 'return-resource' }] })
+  step(both, 'credit')
+  assert(bonus(both))
+
+  const g = start({ ...p, flags: { 'action:credit': 1, acted: 1, actions: 2, distinct: 2 }, abilitiesUsed: [gain] })
+  const repeat = reopen(g)
+  repeat.apply('corp', repeat.project('corp').actions.find(a => a.abilityMode === 'gain')!.key)
+  assert(!bonus(repeat))
+  step(g, 'draw')
+  g.apply('corp', bonus(g)!.key)
+  const allowed = g.project('corp').actions.filter(a => a.id === 'working_prototype')
+  assert.deepEqual(allowed.map(a => a.abilityMode), ['return-resource'])
+})
+
+test('A recorded resource action spends Juli Moreira Lee’s first-action refund without taking another counter', () => {
+  const p = sample('runner', x => x)
+  p.rig = ['smartware_distributor', { id: 'juli_moreira_lee', counters: { power: 3 } }]
+  p.abilitiesUsed = [{ copy: 'rig.1', count: 1 }]
+  for (const flags of [undefined, { resourceActions: 1, acted: 1, actions: 1, distinct: 1 }]) {
+    const g = start({ ...p, flags })
+    step(g, 'ability', g.rig[0])
+    assert.equal(g.runner.clicks, p.clicks - 1)
+    assert.equal(g.rig[1].counters.power, 3)
+    assert.equal(g.flags.resourceActions, 2)
+    assert.equal(g.flags.actions, 2)
+    assert.equal(g.flags.distinct, 1)
+  }
+})
+
 test('Installed payments and companion bonuses stay spent across puzzle restore', () => {
   const p = sample('runner', x => x)
   p.runner.hand = ['buzzsaw']

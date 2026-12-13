@@ -6,8 +6,7 @@ import type { Match } from '../engine.ts'
 import { pauseSettings } from '../engine/timing.ts'
 import { canBreak } from '../engine/breakPlan.ts'
 import { observeDecision, rememberAction, type Memory } from '../ai/memory.ts'
-import { serverZones } from '../engine/state.ts'
-import { pilePositions } from '../puzzles/locations.ts'
+import { positionCopies } from '../puzzles/locations.ts'
 import { matchesBoard } from '../puzzles/conditions.ts'
 import { puzzleTurn, type PublishedPuzzle, type PuzzleDecision, type PuzzleLine, type PuzzleMoment, type PuzzleMove, type PuzzlePlans } from '../puzzles/types.ts'
 import { stableJSON } from '../stableJSON.ts'
@@ -18,22 +17,7 @@ import type { Action, Face, MovePlan, View } from '../types.ts'
 // distinguish two legal plays, use the copy's location in the solver's view.
 function locations(v: View) {
   const at = new Map<string, string>()
-  function zone(name: string, cards: Face[]) {
-    for (const { face, path } of pilePositions(cards)) {
-      at.set(face.uid, name + '.' + path.map(step => step.position).join('.hosted.'))
-    }
-  }
-  for (const s of v.servers) for (const name of serverZones) zone(s.id + '.' + name, s[name])
-  zone('rig', v.rig)
-  zone('hq', v.corp.hand)
-  zone('grip', v.runner.hand)
-  zone('archives', v.corp.discard)
-  zone('heap', v.runner.discard)
-  for (const side of ['corp', 'runner'] as const) {
-    zone(side + '.scored', v[side].scored)
-    zone(side + '.other', v[side].other)
-    zone(side + '.identity', [v[side].identity])
-  }
+  for (const [location, face] of positionCopies<Face>(v, f => f.hosted)) at.set(face.uid, location)
   return at
 }
 

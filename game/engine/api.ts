@@ -242,16 +242,37 @@ export type Option = Omit<Action, 'key'> & {
   [sourcePiece]?: Piece
   [choiceValue]?: string | number
 }
-export function abilityMode(mode: string, offer: NonNullable<Definition['abilities']>): typeof offer {
-  return (...args) =>
+// A completed click action can matter even after the same offer disappears.
+// Keep its printed mode with the rule, independent of targets or eligibility.
+export type TurnAction = { side: Side; mode?: string | number; label?: Message; help?: Message[] }
+type PrintedAction = Omit<TurnAction, 'side'> & { side?: Side | 'both' }
+type ActionOffers = { turnActions?: PrintedAction[] }
+type Abilities = ((g: Game, p: Piece, side: Side, phase: string) => Option[]) & ActionOffers
+
+export function actionAbility<T extends Abilities>(offer: T, { clicks = 1, ...action }: PrintedAction & { clicks?: number } = {}) {
+  if (clicks) offer.turnActions = [action]
+  return offer
+}
+
+export function combineAbilities(...offers: Abilities[]): Abilities {
+  const combined: Abilities = (...args) => offers.flatMap(offer => offer(...args))
+  combined.turnActions = offers.flatMap(offer => offer.turnActions ?? [])
+  return combined
+}
+
+export function abilityMode(mode: string, offer: Abilities): Abilities {
+  const key = (part?: string | number) => part === undefined ? mode : mode + '/' + part
+  const named: Abilities = (...args) =>
     offer(...args).map((a) => ({
       ...a,
       // Only the static mode is visible. A nested choice may contain
       // private information and stays in the server-only identity.
       abilityMode: mode,
       singleClick: undefined,
-      [choiceValue]: a[choiceValue] === undefined ? mode : mode + '/' + a[choiceValue],
+      [choiceValue]: key(a[choiceValue]),
     }))
+  named.turnActions = offer.turnActions?.map(a => ({ ...a, mode: key(a.mode) }))
+  return named
 }
 export type SmartContext = {
   game: Game
@@ -795,12 +816,12 @@ export type Definition = {
   recordsAccess?: boolean
   oncePerTrash?: boolean
   accessAbilities?: (g: Game, p: Piece, target: Piece) => Option[]
-  discardAbilities?: (g: Game, p: Piece) => Option[]
+  discardAbilities?: ((g: Game, p: Piece) => Option[]) & ActionOffers
   expend?: Effect
   handAbilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
   identityAbility?: (g: Game, p: Piece) => View['corp']['identityAbility']
   quickAbility?: Action['quickAbility'] & { mode?: string; badge?: Message }
-  abilities?: (g: Game, p: Piece, side: Side, phase: string) => Option[]
+  abilities?: Abilities
 }
 export interface Game {
   /** The agreed room format, if public. Used only for Smart bluff coverage. */

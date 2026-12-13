@@ -1,4 +1,6 @@
 import { noteInstall, noteOccurrence } from './turnHistory.ts'
+import { recordAbilityUses } from './abilityIdentity.ts'
+import { positionCopies } from '../puzzles/locations.ts'
 import * as L from './logMessages.ts'
 import { attachInstalled, installsFaceup } from './pieces.ts'
 import { hostedCards, idOf, isCommunityPuzzle, openingClicks, openingSide, openingSerial, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
@@ -89,6 +91,16 @@ export function placePuzzle(g: Game, p: Puzzle) {
     noteOccurrence(g, 'install', card)
   }
   for (const [k, n] of Object.entries(p.flags ?? {})) g.flags[k] = Math.max(g.flags[k] ?? n, n)
+  if (p.abilitiesUsed?.length) {
+    const copies = positionCopies<Piece>({
+      corp: g.corp, runner: g.runner, servers: g.servers, rig: g.rig.filter(card => !card.host),
+    }, card => g.hosted(card))
+    recordAbilityUses(g.flags, p.abilitiesUsed.map(use => {
+      const card = copies.get(use.copy)
+      if (!card) throw Error('Missing puzzle ability source: ' + use.copy)
+      return { ...use, copy: card.uid }
+    }))
+  }
   // The log assumes the solver opens unless a turn marker says otherwise.
   if (g.active !== p.side) g.log(L.turn(g.turn, g.active))
   // Treat player titles as text, even when they resemble a translation key.

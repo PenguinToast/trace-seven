@@ -1,5 +1,7 @@
 import { centralIds } from '../engine/state.ts'
-import { openingSerial, type Puzzle, type Slot } from './types.ts'
+import { cards } from '../catalog.ts'
+import { positionCopies } from './locations.ts'
+import { hostedCards, idOf, openingSerial, type Puzzle, type Slot } from './types.ts'
 import type { Side } from '../types.ts'
 
 // These are the counts in a saved position. A completed basic action and
@@ -69,8 +71,57 @@ export function turnHistory(sites: string[]): { current: Fact[]; previous: Fact[
 }
 
 type Flags = Record<string, number>
-const counted = (f: Flags) => actionHistory.map(({ key }) => f[key] ?? 0).filter(Boolean)
+const counted = (f: Flags, resources = 0) => actionHistory.map(({ key }) =>
+  key === 'resourceActions' ? Math.max(0, (f[key] ?? 0) - resources) : f[key] ?? 0).filter(Boolean)
 const sum = (counts: number[]) => counts.reduce((total, n) => total + n, 0)
+
+// Saved totals include the named abilities. Show only the unassigned
+// remainder in the editor's generic action and resource controls.
+function namedCounts(p: Puzzle) {
+  const uses = p.abilitiesUsed ?? []
+  const copies = positionCopies<Slot>(p, hostedCards)
+  let actions = 0, resourceActions = 0
+  for (const { copy, count } of uses) {
+    actions += count
+    const slot = copies.get(copy)
+    if (slot && cards[idOf(slot)].type === 'resource') resourceActions += count
+  }
+  return { actions, resourceActions, distinct: uses.length }
+}
+
+export function groupedFlags(p: Puzzle): Flags {
+  const flags = { ...p.flags }
+  if (!p.abilitiesUsed?.length) return flags
+  for (const [key, count] of Object.entries(namedCounts(p))) {
+    if (flags[key] > count) flags[key] -= count
+    else delete flags[key]
+  }
+  if (!flags.actions) delete flags.acted
+  return flags
+}
+
+export function withGroupedFlags(p: Puzzle, grouped: Flags): Puzzle {
+  const flags = { ...grouped }
+  if (p.abilitiesUsed?.length) {
+    inferActions(flags)
+    for (const [key, count] of Object.entries(namedCounts(p))) {
+      if (count) flags[key] = (flags[key] ?? 0) + count
+    }
+    flags.acted = 1
+  }
+  return { ...p, flags: Object.keys(flags).length ? flags : undefined }
+}
+
+function inferActions(f: Flags, named = { actions: 0, distinct: 0, resourceActions: 0 }) {
+  const counts = counted(f, named.resourceActions)
+  const known = sum(counts) + named.actions
+  const actions = Math.max(f.actions || f.acted || 0, known)
+  if (!actions) return
+  f.acted = 1
+  f.actions = actions
+  f.distinct = Math.max(f.distinct ?? 0, counts.length + named.distinct + Number(actions > known))
+  if (named.resourceActions) f.resourceActions = Math.max(f.resourceActions ?? 0, named.resourceActions)
+}
 export function otherActions(f: Flags) {
   return Math.max(0, (f.actions || f.acted || 0) - sum(counted(f)))
 }
@@ -90,14 +141,11 @@ export function countActions(f: Flags, other: number) {
 
 // Explicit counts may include events caused by other cards. Fill in the
 // minimum implied by the position without playing actions or firing effects.
-export function openingFlags(f: Flags, active: Side) {
+export function openingFlags(f: Flags, active: Side, puzzle?: Puzzle) {
   const atLeast = (key: string, n?: number) => {
     if (n && !(f[key] >= n)) f[key] = n
   }
-  const counts = counted(f)
-  atLeast('actions', Math.max(sum(counts), Number(!!f.acted)))
-  atLeast('acted', Number(!!f.actions))
-  atLeast('distinct', counts.length + Number(!!otherActions(f)))
+  inferActions(f, puzzle?.abilitiesUsed?.length ? namedCounts(puzzle) : undefined)
   atLeast('basicDraw', f['action:draw'])
   atLeast('draw:' + active, f.basicDraw)
   atLeast('played:event', f['action:event'])

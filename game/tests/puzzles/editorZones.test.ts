@@ -1,8 +1,25 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { canMove, locate, moveSlot, slots } from '../../puzzles/editorZones.ts'
+import { arrangeZone, canMove, locate, moveSlot, slots } from '../../puzzles/editorZones.ts'
+import { abilityKind } from '../../engine/abilityIdentity.ts'
 import { blank } from '../../puzzles/starters.ts'
 import { start } from './play.ts'
+
+test('Earlier actions follow identical copies and their hosts through edits', () => {
+  const p = blank('runner', s => s)
+  p.rig = ['stargate', 'stargate', 'muse']
+  p.abilitiesUsed = [{ copy: 'rig.2', count: 1 }]
+  p.flags = { acted: 1, actions: 2, distinct: 2, 'action:credit': 1 }
+  const moved = moveSlot(p, 'rig', 1, 'rig/3').puzzle
+  const sorted = arrangeZone(moved, 'rig', [1, 0])
+  const game = start({ ...p, ...sorted })
+  for (const card of game.rig.filter(c => c.id === 'stargate')) {
+    assert.equal(game.flags['action:' + abilityKind(card.uid)], card.host ? 1 : undefined)
+  }
+  const removed = arrangeZone(sorted, 'rig', [1])
+  assert.equal(removed.abilitiesUsed, undefined)
+  assert.deepEqual(removed.flags, { acted: 1, actions: 1, distinct: 1, 'action:credit': 1 })
+})
 
 test('Moving an installed card onto a later sibling preserves the chosen copy and its children', () => {
   const puzzle = blank('runner', s => s)

@@ -4,8 +4,9 @@ import { abilityOffer, combinedCost, type ActionTerms, type OfferLabel } from '.
 import type { CardContext } from '../../api.ts'
 import { reply, ask, mechanic } from '../../effects.ts'
 import { cardName, creditMessage, english, msg, type Message } from '../../messages.ts'
-import { registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
+import { actionAbility, registry, orderAs, type Definition, type Effect, type Flow, type Game, type Piece } from '../../api.ts'
 import { addCounters } from './counters.ts'
+import { printedAction, previewTerms } from './click.ts'
 
 export const C = 'corp'
 
@@ -59,7 +60,7 @@ export const ability =
     fx: Effect,
     test: (g: Game, p: Piece) => boolean = () => true,
   ): NonNullable<Definition['abilities']> =>
-  (g, p, s, phase) =>
+  actionAbility((g, p, s, phase) =>
     s === C && (!n || (phase === 'action' && g.corp.clicks >= n)) && test(g, p)
       ? [
           {
@@ -73,21 +74,21 @@ export const ability =
             },
           },
         ]
-      : []
+      : [], printedAction(label, n))
 
 // Counter payments finish synchronously. An effect that can suspend is
 // always last, so its registered continuation owns the rest of the action.
 export function counterAbility(
   payment: ReturnType<typeof spendCounters>,
-  effect: { terms: ActionTerms | ((g: Game) => ActionTerms); apply: Effect },
+  effect: { terms: ActionTerms; detail?: (g: Game) => Message; apply: Effect },
   badge: Message, clicks = 0, when?: (g: Game, p: Piece) => boolean,
 ) {
-  return ability(g => {
-    const terms = typeof effect.terms === 'function' ? effect.terms(g) : effect.terms
-    const cost = terms.cost ? combinedCost(terms.cost, payment.cost)
-      : clicks ? payment.cost : msg('Spend {0}', payment.cost)
-    return { ...terms, cost }
-  }, badge, clicks, function* (g, p) {
+  const cost = effect.terms.cost ? combinedCost(effect.terms.cost, payment.cost)
+    : clicks ? payment.cost : msg('Spend {0}', payment.cost)
+  const terms = { ...effect.terms, cost }
+  const { detail } = effect
+  const label = detail ? previewTerms(terms, g => ({ ...terms, detail: detail(g) })) : terms
+  return ability(label, badge, clicks, function* (g, p) {
     payment.pay(g, p)
     return yield* effect.apply(g, p)
   }, (g, p) => payment.available(p) && (!when || when(g, p)))

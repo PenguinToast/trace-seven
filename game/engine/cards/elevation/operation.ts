@@ -4,7 +4,7 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg } from '../../messages.ts'
 import { prevented, priced } from '../../pieces.ts'
-import { choosePrints } from '../../api.ts'
+import { actionAbility, choosePrints } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import {
   C,
@@ -120,7 +120,7 @@ export const operationCards: Record<string, Definition> = {
     play: function* (g, p) {
       return yield* pettyCashRule.resolve({ g, p }, g.gainFrom(p, cash))
     },
-    discardAbilities(g, p) {
+    discardAbilities: actionAbility((g, p) => {
       if (!g.canPlay(p) || g.corp.clicks < 1) return []
       const price = g.playCost(p)
       return [priced({
@@ -138,7 +138,7 @@ export const operationCards: Record<string, Definition> = {
           yield* g.play(p, true)
         },
       }, price)]
-    },
+    }),
   },
 }
 

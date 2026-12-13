@@ -1,0 +1,9 @@
+button.bare.ps-help {
+  display: inline-flex; flex: none; align-items: center; justify-content: center;
+  vertical-align: middle; width: 34px; min-height: 34px; padding: 4px;
+  color: var(--ps-faint); background: transparent; border-color: transparent;
+}
+.ps-help .glyph { width: 18px; height: 18px; }
+@media (any-pointer: coarse) {
+  button.bare.ps-help { width: 44px; min-height: 44px; }
+}

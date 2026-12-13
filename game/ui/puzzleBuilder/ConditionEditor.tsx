@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
+import { SetupHelp } from './SetupHelp.tsx'
 import { cards } from '../../catalog.ts'
 import { conditionValue, matchesBoard } from '../../puzzles/conditions.ts'
 import { idOf, isDeck, isId, onTable, setupZones, slots, zoneNames, zoneTitle } from '../../puzzles/editorZones.ts'
@@ -216,11 +217,14 @@ function ZoneFields({ puzzle, board, rule, set }: Pick<Props, 'puzzle' | 'board'
       <label>{t(hosts.length ? 'Hosted card' : 'Card')}
         <CardFilter puzzle={puzzle} id={rule.card} set={card => set({ ...rule, card })} />
       </label>
-      {rule.counter && <label>{t('Counter total')}
-        <Select aria-label={t('Counter total')} value={rule.counter} onChange={e => set({ ...rule, counter: e.target.value as PuzzleCounter })}>
-          {puzzleCounters.map(key => <option key={key} value={key}>{t(counterNames[key])}</option>)}
-        </Select>
-      </label>}
+      {rule.counter && <div className="pc-counter">
+        <label>{t('Counter total')}
+          <Select aria-label={t('Counter total')} value={rule.counter} onChange={e => set({ ...rule, counter: e.target.value as PuzzleCounter })}>
+            {puzzleCounters.map(key => <option key={key} value={key}>{t(counterNames[key])}</option>)}
+          </Select>
+        </label>
+        <SetupHelp label={t('Counter total')} help={t('Counters add up across matching cards. If none match, the total is zero.')} />
+      </div>}
     </div>
   </>
 }
@@ -303,7 +307,6 @@ function RuleEditor({ puzzle, board, condition: r, onChange }: Props & { conditi
         }} />
       </div>}
     </div>
-    {type === 'counter' && <span className="ps-muted">{t('Counters add up across matching cards. If none match, the total is zero.')}</span>}
     <div className="pc-foot">
       {'zone' in r && <Slots rule={r} set={onChange} />}
       <Result condition={r} board={board} />

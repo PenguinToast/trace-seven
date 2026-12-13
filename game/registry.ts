@@ -5,7 +5,7 @@ import { systemDefinition } from './heist/systemLimits.ts'
 import { encounterData } from './engine/encounterData.ts'
 import { hostingData } from './engine/hostingData.ts'
 import { cards } from './catalog.ts'
-import { registry, type CardHints, type Definition } from './engine/api.ts'
+import { registry, type CardHints, type Definition, type TurnAction } from './engine/api.ts'
 import { ashes } from './engine/cards/ashes/index.ts'
 import { borealis } from './engine/cards/borealis/index.ts'
 import { elevation } from './engine/cards/elevation/index.ts'
@@ -53,6 +53,16 @@ export const turnStamps: Record<string, { label: string; stamp: string }[]> = Ob
   Object.entries(registry).flatMap(([id, d]) => {
     const stamps = d.turnLimits?.flatMap(({ label, stamp }) => stamp ? [{ label, stamp }] : [])
     return stamps?.length ? [[id, stamps]] : []
+  }),
+)
+export const turnActions: Record<string, TurnAction[]> = Object.fromEntries(
+  Object.entries(registry).flatMap(([id, d]) => {
+    const printed = [...(d.abilities?.turnActions ?? []), ...(d.discardAbilities?.turnActions ?? [])]
+    const actions = (['corp', 'runner'] as const).flatMap(side => {
+      const modes = printed.filter(a => a.side === 'both' || (a.side ?? cards[id].side) === side)
+      return modes.map(({ mode, label, help }) => ({ side, mode, label, help: modes.length > 1 ? help : undefined }))
+    })
+    return actions.length ? [[id, actions]] : []
   }),
 )
 export const lockdowns: Record<string, Definition['lockdown']> = Object.fromEntries(

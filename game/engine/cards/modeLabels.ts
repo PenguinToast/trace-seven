@@ -1,5 +1,5 @@
 import type { Face, View } from '../../types.ts'
-import { abilityOffer, gainCredits } from '../actionTerms.ts'
+import { abilityOffer, gainCredits, type ActionTerms } from '../actionTerms.ts'
 import { counter } from '../logMessages.ts'
 import { cardAlias, msg, named, type Message } from '../messages.ts'
 
@@ -10,11 +10,14 @@ export const prototypePayouts = {
   gain: { clicks: 1, power: 1, credits: 3, returns: false },
   'return-resource': { clicks: 1, power: 5, credits: 6, returns: true },
 } as const
-const printedPrototype = Object.fromEntries(Object.entries(prototypePayouts).map(([mode, payout]) => [
-  mode, abilityOffer({
-    ...gainCredits(payout.credits), cost: counter(payout.power, 'power'),
+export function prototypeReward(payout: typeof prototypePayouts[keyof typeof prototypePayouts]): ActionTerms {
+  return {
+    ...gainCredits(payout.credits), cue: payout.returns ? 'return' : 'credits',
     detail: payout.returns ? msg('Return a resource if possible') : undefined,
-  }, payout.clicks).labelMessage,
+  }
+}
+const printedPrototype = Object.fromEntries(Object.entries(prototypePayouts).map(([mode, payout]) => [
+  mode, abilityOffer(prototypeReward(payout), payout.clicks, counter(payout.power, 'power')).labelMessage,
 ]))
 
 export const liabilityLabels = { publicity: msg('Take 1 bad publicity'), tag: msg('Remove 1 tag') }

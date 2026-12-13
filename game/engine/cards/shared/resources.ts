@@ -6,7 +6,8 @@ import { trashSelf } from './abilityRules.ts'
 import * as L from '../../logMessages.ts'
 import { risk } from '../../encounterData.ts'
 import { central } from '../../state.ts'
-import { abilityMode, duringRun, orderAs, registry } from '../../api.ts'
+import { abilityMode, actionAbility, duringRun, orderAs, registry } from '../../api.ts'
+import { printedAction } from './click.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Option, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 
@@ -87,16 +88,14 @@ export function ability(
   clicks = 0,
   when?: Filter,
 ): NonNullable<Definition['abilities']> {
-  return (g, p, side, phase) =>
+  return actionAbility((g, p, side, phase) =>
     p.zone === 'installed' &&
     side === p.owner &&
     (!clicks || (phase === 'action' && g[side].clicks >= clicks)) &&
     (!when || when(g, p))
       ? single(g, p, typeof label === 'function' ? label(g, p) : label, fx, clicks)
-      : []
+      : [], printedAction(label, clicks))
 }
-
-type Abilities = NonNullable<Definition['abilities']>
 
 // Keep the chosen mode in the printed rule's progress while trash reactions
 // resolve. The rule retains the source only when its effect needs it.
@@ -108,9 +107,7 @@ export function trashMode<M extends string>(
     (g, p) => resolve({ ability: mode, g, p }, trashSelf.pay(g, p)), clicks, when))
 }
 
-export const both =
-  (a: Abilities, b: Abilities): Abilities =>
-  (...args) => [...a(...args), ...b(...args)]
+export { combineAbilities as both } from '../../api.ts'
 
 export const onStart = (fx: Effect): Definition => ({ when: { turnStart: own }, on: { turnStart: fx } })
 

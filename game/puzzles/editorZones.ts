@@ -18,7 +18,8 @@ import {
 import { authorCardCounts, puzzleAuthorLimits } from './author.ts'
 import { accepts, hostHasRoom, hostRule, isTrojan } from './hosting.ts'
 import type { View } from '../types.ts'
-import { pilePositions } from './locations.ts'
+import { pilePositions, portableCopy } from './locations.ts'
+import { groupedFlags, withGroupedFlags } from './turnHistory.ts'
 import { puzzleZone } from './zones.ts'
 
 const piles: Record<string, string> = {
@@ -73,6 +74,13 @@ export function zoneNames(p: Puzzle) {
 // A setup zone can address one host by its position, e.g. ice.hq/2/1
 // for the first program on the second ice. Card titles needn't be unique.
 export const hostedZone = (zone: string, index: number) => zone + '/' + (index + 1)
+export function setupCopy(z: string, index: number) {
+  const [base, ...hosts] = z.split('/')
+  const [kind, site] = base.split('.')
+  const zone = site ? site + '.' + kind : isId(base) ? owner(base) + '.identity'
+    : base.endsWith('Scored') ? owner(base) + '.scored' : base
+  return portableCopy(zone, [...hosts.map(Number), index + 1])
+}
 export function hostPosition(z: string) {
   const slash = z.lastIndexOf('/')
   if (slash >= 0) return { zone: z.slice(0, slash), index: Number(z.slice(slash + 1)) - 1 }
@@ -162,6 +170,31 @@ export function replaceZone(p: Puzzle, z: string, next: Slot[]): Puzzle {
   }
   return { ...p, [side]: { ...p[side], [fields[z]]: z.endsWith('Scored') ? next : next.map(idOf) } }
 }
+
+// Two slots may contain the same ID. Track their original positions explicitly,
+// carrying the whole path below a host when it moves.
+function remapActions(p: Puzzle, next: Puzzle, z: string, destination: (i: number) => string | undefined) {
+  if (!p.abilitiesUsed?.length) return next
+  const copies = slots(p, z).map((_, i) => setupCopy(z, i))
+  const uses = p.abilitiesUsed.flatMap(use => {
+    const index = copies.findIndex(copy => use.copy === copy || use.copy.startsWith(copy + '.hosted.'))
+    if (index < 0) return [use]
+    const copy = destination(index)
+    return copy ? [{ ...use, copy: copy + use.copy.slice(copies[index].length) }] : []
+  })
+  const updated = { ...next, abilitiesUsed: uses.length ? uses : undefined }
+  return uses.length === p.abilitiesUsed.length ? updated : withGroupedFlags(updated, groupedFlags(p))
+}
+
+// Numbers retain an existing copy. Strings introduce a fresh card.
+export function arrangeZone(p: Puzzle, z: string, order: (number | string)[]) {
+  const pile = slots(p, z)
+  const next = replaceZone(p, z, order.map(i => typeof i === 'number' ? pile[i] : i))
+  return remapActions(p, next, z, i => {
+    const index = order.indexOf(i)
+    return index < 0 ? undefined : setupCopy(z, index)
+  })
+}
 // A move consumes no extra card and can preserve the installed count.
 export function hasRoom(p: Puzzle, z: string, from?: string) {
   if (isId(z)) return true
@@ -220,5 +253,8 @@ export function moveSlot(p: Puzzle, from: string, index: number, to: string) {
     to = from + '/' + path.join('/')
   }
   const dest = slots(remaining, to)
-  return { puzzle: replaceZone(remaining, to, [...dest, slot]), zone: to, index: dest.length }
+  const next = replaceZone(remaining, to, [...dest, slot])
+  const puzzle = remapActions(p, next, from, i =>
+    i === index ? setupCopy(to, dest.length) : setupCopy(from, i > index ? i - 1 : i))
+  return { puzzle, zone: to, index: dest.length }
 }

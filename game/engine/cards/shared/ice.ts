@@ -7,7 +7,7 @@ import { cardName, creditMessage, joinMessages, labeled, msg, type Message } fro
 import { choiceLabel, counterStrength, type StealthChange, type PumpCounter } from '../../gameplayMessages.ts'
 import { hasPrintedType as is } from '../../pieces.ts'
 import { combined, conditional, risk } from '../../encounterData.ts'
-import { choiceValue, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
+import { choiceValue, combineAbilities, duringRun, orderAs, registry, wrapEffect } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece, Value } from '../../api.ts'
 import { boostWithCounter, singleBreak, type PerSubCost } from '../../breakers.ts'
 import { turnLimit } from '../../turnLimits.ts'
@@ -394,10 +394,7 @@ export const customBreak =
     }))
   }
 
-export const alternatives =
-  (...fns: NonNullable<Definition['abilities']>[]): Definition['abilities'] =>
-  (g, p, s, phase) =>
-    fns.flatMap((f) => f(g, p, s, phase))
+export { combineAbilities as alternatives }
 
 export const extraBreak = (g: Game, p: Piece, n: number, key: string) => g.money('runner', key, p) >= n
 
@@ -430,7 +427,7 @@ export function stealthPump(type: string, change: StealthChange, extra?: Definit
       },
     ]
   }
-  return { stealthCost: true, abilities: extra ? alternatives(pump, extra) : pump } as const
+  return { stealthCost: true, abilities: extra ? combineAbilities(pump, extra) : pump } as const
 }
 
 const sharedMayDrawResolveConfirm = ask({ choose: 'draw', mechanic: 'ice' },
