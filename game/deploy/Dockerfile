@@ -112,9 +112,8 @@ CMD ["bun", "--no-env-file", "--no-install", "server.ts"]
 FROM release AS integration
 ENV TRACE7_MEDIA_MODE=packed
 COPY --link --from=media /export/objects/ ./media-objects/
-COPY --link game/tests/server/ ./tests/server/
-COPY --link game/tests/recovery/ ./tests/recovery/
-COPY --link game/tests/rulings/corpRulingsHelpers.ts ./tests/rulings/
+# Server tests share fixtures and helpers with the rules and engine tests.
+COPY --link game/tests/ ./tests/
 # Exercise recovery and trace export with the serving runtime and packaged
 # dependencies. These tests need no database.
 # A complete Heist history cold-loads and plays 167 prefixes in one test.

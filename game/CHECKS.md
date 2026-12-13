@@ -35,6 +35,10 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 
 All 68 emulated layouts passed in Chromium and WebKit. Compared both player headers before and after the lighter fade. Text, art and control bounds stayed the same. Opened both identities and player portraits, expanded the compact panels and checked rotation, keyboard focus and mixed input. Reviewed six card faces at desktop and phone sizes, including long titles and bright artwork. Checked campaign shading with the portrait selector only. No campaign playthrough or physical devices.
 
+## Shared test helpers in the integration image · December 13, 2026
+
+Reproduced [release 230’s missing restore helper](https://github.com/PenguinToast/trace-seven/actions/runs/49166403989/job/151246868619) in a local copy of the integration stage. With the full test tree from the Docker build context, all 481 Node server tests passed against disposable PostgreSQL. Bun passed 37 server checks and 153 recovery and tracing checks. All 57 deployment tests, type and translation checks and the release history check passed. Used Node 22.23.0 and Bun 1.4.4 on macOS with packed media and production dependencies. The Linux Docker build and deployment require CI.
+
 ## Timing on the first action after resuming · December 13, 2026
 
 Continued a version 7 puzzle locally with the original seed, opening position and nine recorded moves, leaving Stop at all windows and Pause next on. The first new install offered a payment choice. Paid for The Twinning from the pool, then used the three credits on Paladin Poemu and one from the pool to install Buzzsaw. Compared all nine moves after each step and replayed the 22-step solution to a win. Reopening the draft, explicitly requesting payment choices and restarting the recording also passed. Only hint and insight text was substituted for local publication checks. No player data was changed.
