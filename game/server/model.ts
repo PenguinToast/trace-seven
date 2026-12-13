@@ -61,6 +61,8 @@ export type Match = Omit<Brief, 'side' | 'opponent' | 'rematch' | 'rematched' | 
   replayLinks?: { branch: number } & Partial<Record<Side, ReplayLink>>
   lessonPos?: number
   puzzlePlan?: import('../puzzles/types.ts').PuzzlePlans
+  // Last revision before the solver made a decision on this branch.
+  puzzleOpeningThrough?: number
   // Kept with the result, outside the reversible game position.
   puzzleRewinds?: number
   puzzleRestarts?: number
@@ -535,7 +537,7 @@ export function snapshot(m: Match, s: Side, prev: Head, botError?: string, viewe
     lessonWatch: openHands && view.decision === other ? lesson.steps[m.lessonPos ?? 0]?.watch : undefined,
     decklist: m.seats[s].deck?.cards,
     opponentDecklist: counts ? Object.fromEntries(Object.keys(counts).sort().map(id => [id, counts[id]])) : undefined,
-    undo: m.puzzle ? m.head > 0 : !r && canRewindFree(m, s, prev.parent),
+    undo: m.puzzle ? m.head > (m.puzzleOpeningThrough ?? 0) : !r && canRewindFree(m, s, prev.parent),
     chat: m.room ? chatLines(m, m.seats[s].owner) : undefined,
     lastRewind: m.lastRewind,
     rewind: r && {

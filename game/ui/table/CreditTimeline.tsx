@@ -72,7 +72,7 @@ export function CreditTimeline({ tape, agendas, position, choose, replay, puzzle
   const span = end - start || 1
   const x = (n: number) => 100 * (n - start) / span + '%'
   const y = (n: number) => 100 * (1 - n / ceiling) + '%'
-  const view = views[step], move = replayMove(tape, step, puzzle)
+  const view = views[step], move = replayMove(tape, step, puzzle ? view.side : undefined)
   const moveName = (n: number) => t('Move {n}', { n })
   const stamp = [translate(move.groupMessage), move.actor && t(sideName(move.actor)), moveName(step)].filter(Boolean).join(' · ')
   const flagLabel = (a: AgendaMoment) => [puzzle ? moveName(a.step) : t('Turn') + ' ' + a.turn, t(a.side === 'corp' ? 'Scored' : 'Stolen'),

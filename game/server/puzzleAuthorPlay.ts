@@ -3,7 +3,7 @@ import { choose, type Memory } from '../ai.ts'
 import { Match } from '../engine.ts'
 import { msg, type Message } from '../engine/messages.ts'
 import { moveMessage, playedMove } from '../engine/playbackMove.ts'
-import { parseStop } from '../engine/timing.ts'
+import { isPreferenceKey } from '../engine/timing.ts'
 import { boardMoveKey, type BoardPlan } from '../protocol.ts'
 import { puzzleDecks, puzzleSeed } from '../puzzles/setup.ts'
 import { currentSolutionVersion, puzzleTurn, type PuzzleMove } from '../puzzles/types.ts'
@@ -44,7 +44,7 @@ export function puzzleAuthorPlay(input: unknown): AuthorResult {
     const { key, plan = {} } = input.action
     check(typeof key === 'string' && isRecord(plan))
     check(/^\d+\.\d+$/.test(key) ||
-      (!Object.keys(plan).length && (key === 'review-programs' || key === 'hold' || key === 'windows' || parseStop(key, puzzle.side))))
+      (!Object.keys(plan).length && isPreferenceKey(key, puzzle.side)))
     action = parseMove(puzzle.side, { ...plan, key: boardMoveKey(key, plan as BoardPlan) })
     check(!action.plan?.keepTurnPass && !action.plan?.passOnApproach)
   }

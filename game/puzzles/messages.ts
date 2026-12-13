@@ -8,6 +8,8 @@ import type { Puzzle, PuzzleCounter } from './types.ts'
 const site = (id: string) => serverName(serverLabel(id))
 const copies = (card: Message, n: number) => n > 1 ? joinMessages([msg('{0}', n), card], ' × ') : card
 
+export const puzzleTurnMessage = (turn: number) => turn === 0 ? msg('Opponent’s turn') : msg('Turn {0}', turn)
+
 export function puzzleGoalMessage(p: Pick<Puzzle, 'side' | 'target'>): Message {
   const target = p.target
   switch (target.kind) {

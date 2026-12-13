@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { errorMessage } from '../../engine/messageError.ts'
 import type { Message } from '../../engine/messages.ts'
-import { authorLines, withLines, type AuthorInput, type AuthorResult } from '../../puzzles/author.ts'
-import type { PublishedPuzzle, Puzzle, PuzzleLine } from '../../puzzles/types.ts'
+import { authorLines, hasRecording, withLines, type AuthorInput, type AuthorResult } from '../../puzzles/author.ts'
+import { openingSide, type PublishedPuzzle, type Puzzle, type PuzzleLine } from '../../puzzles/types.ts'
 import { stableJSON } from '../../stableJSON.ts'
 
 export type RecorderProps = {
@@ -50,7 +50,7 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     for (const [i, line] of authorLines(next).entries()) {
       if (!current()) return
       if (reuse?.index === i && !reuse.result.offer) checked[i] = reuse.result
-      else if (line.moves.length || line.decisions?.length || line.replies?.length)
+      else if (hasRecording(line))
         checked[i] = await simulate({ puzzle: next, line: i, mode: 'record' })
     }
     if (current()) setReviews(checked)
@@ -118,9 +118,14 @@ export function useRecorder({ draft, change, simulate }: RecorderProps) {
     }
     return request(async current => {
       const puzzle = recording(moves.slice(0, position))
+      // Both Record buttons and a fork at the starting position should let
+      // the author direct the opponent before Architect takes the first move.
+      const newLine = seek.lines ? chosen >= lines.length : mode !== 'record'
+      const captureOpening = newLine && !moves.length && openingSide(draft) !== draft.side && seek.stop === undefined
       const r = await simulate({ puzzle, mode: 'record', line: chosen, action,
-        stop: seek.stop, capture: seek.capture ?? (!!action && capture) })
+        stop: seek.stop, capture: seek.capture ?? (captureOpening || (!!action && capture)) })
       if (!current()) return
+      if (captureOpening && seek.capture === undefined) setCapture(true)
       let updated = seek.lines ? recording(moves) : undefined
       let full = !action && position === moves.length && !r.offer
       if (action && r.moves.length > position) {

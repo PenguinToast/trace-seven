@@ -130,18 +130,56 @@ test('A solution can raise the credits for Manegarm from the question itself and
   assert.equal(restorePlayback(playbackTape(puzzleSolution(saved))).views.at(-1)?.winner, 'runner')
 })
 
+test('A solution can request a manual split, seek back to it and replay it without changing solver defaults', () => {
+  const puzzle = sample('runner', s => s)
+  puzzle.runner.hand = ['buzzsaw']
+  puzzle.runner.credits = 4
+  puzzle.rig = [{ id: 'paladin_poemu', counters: { credit: 3 } }]
+  puzzle.servers = [{ id: 'remote1', root: ['offworld_office'] }]
+  const mode = 'record'
+  let board = puzzleAuthorPlay({ puzzle, mode, action: { key: 'funding' } })
+  assert(board.view.manualFunding)
+  const install = board.view.actions.find(a => a.id === 'buzzsaw')!
+  const split = puzzleAuthorPlay({ puzzle, mode, moves: board.moves, action: { key: install.key } })
+  const source = split.view.funding!.sources[0].uid!
+  const pay = split.view.actions.find(a => a.mode === 0)!
+  board = puzzleAuthorPlay({ puzzle, mode, moves: split.moves, action: {
+    key: pay.key, plan: { fundingPlan: [{ source, amount: 0 }, { source: 'pool', amount: 4 }] },
+  } })
+  assert.equal(board.view.runner.credits, 0)
+  assert.equal(board.view.rig.find(p => p.uid === source)?.counters?.credit, 3)
+  board = puzzleAuthorPlay({ puzzle, mode, moves: board.moves, action: { key: 'funding' } })
+  assert(!board.view.manualFunding)
+  for (const kind of ['run', 'approach', 'steal']) {
+    const option = puzzleOptions(board.view).find(({ move }) =>
+      move.kind === kind && (move.kind !== 'run' || move.server === 'remote1'))
+    assert(option, kind)
+    board = puzzleAuthorPlay({ puzzle, mode, moves: board.moves, action: { key: option.action.key } })
+  }
+  assert(board.verified)
+  const saved = checkPuzzle(JSON.parse(JSON.stringify({ ...puzzle, moves: board.moves })))
+  assert.deepEqual(puzzleAuthorPlay({ puzzle: saved, mode, moves: split.moves }).view, split.view)
+  const replay = restorePlayback(playbackTape(puzzleSolution(saved)))
+  assert(replay.decisions[1].includes('Choose credit sources manually · On'))
+  assert(replay.decisions[4].includes('Choose credit sources manually · Off'))
+  assert.equal(replay.views.at(-1)?.winner, 'runner')
+  assert(!puzzleAuthorPlay({ puzzle: saved, mode: 'preview' }).view.manualFunding)
+})
+
 test('Recording permits only solver pauses that actually change the current settings', () => {
   const puzzle = sample('corp', s => s)
   const mode = 'record'
-  const paused = puzzleAuthorPlay({ puzzle, mode, action: { key: 'windows' } })
-  assert(paused.view.manualWindows)
-  const first = paused.moves[0]
-  for (const moves of [[{ ...first, actor: 'runner' }], [first, first]]) {
-    const invalid = puzzleAuthorPlay({ mode, puzzle, moves })
-    assert(invalid.error)
-    assert.equal(invalid.validCount, moves.length - 1)
+  for (const key of ['windows', 'funding']) {
+    const paused = puzzleAuthorPlay({ puzzle, mode, action: { key } })
+    assert(key === 'windows' ? paused.view.manualWindows : paused.view.manualFunding)
+    const first = paused.moves[0]
+    for (const moves of [[{ ...first, actor: 'runner' }], [first, first]]) {
+      const invalid = puzzleAuthorPlay({ mode, puzzle, moves })
+      assert(invalid.error)
+      assert.equal(invalid.validCount, moves.length - 1)
+    }
   }
-  for (const key of ['stop/response/invalid', 'stop/constructor/pass', 'funding', 'concede'])
+  for (const key of ['stop/response/invalid', 'stop/constructor/pass', 'concede'])
     assert.throws(() => puzzleAuthorPlay({ mode, puzzle, action: { key } }))
   assert.throws(() => puzzleAuthorPlay({ mode, puzzle, action: { key: 'hold', plan: { trashInstalled: [] } } }))
 })

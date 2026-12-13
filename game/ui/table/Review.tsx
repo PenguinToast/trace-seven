@@ -58,7 +58,7 @@ function usePlayback(b: Brief, initial: Selection) {
   const view = playback?.tape.views[playback.index]
   const shown = useMemo(() => tape?.perspective === 'omni' && view && view.side !== near
     ? { ...view, side: near } : view, [tape, view, near])
-  const moves = useMemo(() => tape ? replayMoves(tape, !!b.puzzle) : [], [tape, b.puzzle])
+  const moves = useMemo(() => tape ? replayMoves(tape, b.puzzle ? b.side : undefined) : [], [tape, b.puzzle, b.side])
   usePlaybackRate(playback ? speed : 1)
   return { selection, select, player: { playback, shown, moves, seek, near, flip, speed, setSpeed } }
 }

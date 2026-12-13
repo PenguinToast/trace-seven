@@ -4,7 +4,7 @@ import { winLabels } from '../outcomes.ts'
 import type { Client } from 'pg'
 import type { WebSocket } from 'ws'
 import type { Match as Game } from '../engine.ts'
-import { parseStop, type InitialTiming } from '../engine/timing.ts'
+import { parseStop, pauseForKey, pauseSettings, type InitialTiming } from '../engine/timing.ts'
 import { readTiming, saveTiming } from './accounts/timing.ts'
 import { forgetTurn } from '../engine/turnPass.ts'
 import { boardEvents } from '../engine/logWindow.ts'
@@ -181,6 +181,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     if (!side || !f.reversible || m.winner) delete m.freeRewind
     else if (m.freeRewind?.by !== side) m.freeRewind = { by: side, to: parent }
     m.head = m.revision
+    if (m.puzzle && side && m.seats[side].owner === 'AI' && parent === (m.puzzleOpeningThrough ?? 0))
+      m.puzzleOpeningThrough = m.head
     await saveMatch(db, m, { parent, side, frame: bytes, decision })
     heads.set(m, { rev: m.head, parent, side, frame: f, projected: true })
     if (game && !m.winner) cache(m, { game, base, counts, link: { parent, side } })
@@ -431,6 +433,7 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
     const game = await restore(target)
     Object.assign(m, target)
     if (m.puzzle) {
+      if (to < (m.puzzleOpeningThrough ?? 0)) m.puzzleOpeningThrough = to
       if (restart && to === 0) {
         m.puzzleRestarts = (m.puzzleRestarts ?? 0) + 1
         // Rotate tied replies before restoring the opening checkpoint.
@@ -553,8 +556,8 @@ export function matchStore(db: Client, gameplay?: GameplayTelemetry) {
       }
       const forget = forgetTurn(key)
       if (forget) check(!Object.keys(plan).length, 'Invalid turn pass')
-      const setting = key === 'review-programs' ? 'reviewPrograms' : key === 'hold' ? 'holding'
-        : key === 'funding' ? 'manualFunding' : key === 'windows' ? 'manualWindows' : undefined
+      const pause = pauseForKey(key)
+      const setting = pause && pauseSettings[pause].field
       if (setting === 'reviewPrograms') check(s === 'runner' && !Object.keys(plan).length, 'Invalid install plan')
       const stop = parseStop(key, s)
       const persistent = !!stop || setting === 'manualWindows'

@@ -1,7 +1,7 @@
 import type { Side, View } from '../types.ts'
 
 // Saved games and puzzle recordings share one version of the decision sequence.
-export const currentTimingVersion = 7
+export const currentTimingVersion = 8
 
 // CR 5.6, 5.7 and 6.9. The two movement windows have different rez permissions.
 export const stops = {
@@ -48,6 +48,24 @@ export function canPrepare({ prepare, manualWindows, holding, stops }: Pick<View
   return !!prepare && !manualWindows && !holding && (stops?.[prepare.window] ?? 'smart') === 'smart' &&
     (prepare.when !== 'continue' || prepare.window !== 'approach-ice' || (stops?.inward ?? 'smart') === 'smart')
 }
+// Only solution recordings expose these preferences. A pause records the
+// resulting state, while an ordinary game keeps it private to the seat.
+export const pauseSettings = {
+  next: { key: 'hold', field: 'holding', label: 'Pause next' },
+  all: { key: 'windows', field: 'manualWindows', label: 'Stop at all windows' },
+  program: { key: 'review-programs', field: 'reviewPrograms', label: 'Review next program install' },
+  funding: { key: 'funding', field: 'manualFunding', label: 'Choose credit sources manually' },
+} as const
+export const pauses = Object.keys(pauseSettings) as (keyof typeof pauseSettings)[]
+const byKey = new Map<string, keyof typeof pauseSettings>(pauses.map(when => [pauseSettings[when].key, when]))
+export function pauseForKey(key: string) {
+  return byKey.get(key)
+}
+
+export function isPreferenceKey(key: string, side?: Side): boolean {
+  return !!pauseForKey(key) || !!parseStop(key, side)
+}
+
 export function parseStop(key: string, side?: Side) {
   const [prefix, name, mode] = key.split('/')
   if (

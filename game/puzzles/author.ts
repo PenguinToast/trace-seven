@@ -58,6 +58,11 @@ export function authorLines(p: PublishedPuzzle): PuzzleLine[] {
     ...p.alternatives ?? []]
 }
 
+// A line can have an opponent opening before its first solver move.
+export function hasRecording(line: PuzzleLine) {
+  return !!(line.moves.length || line.decisions?.length || line.replies?.length)
+}
+
 export function withLines(p: PublishedPuzzle, [first, ...others]: PuzzleLine[]): PublishedPuzzle {
   const { moves, decisions, replies, preferWhen, alternatives, ...position } = p
   return { ...position, ...first, ...(others.length ? { alternatives: others } : {}) }

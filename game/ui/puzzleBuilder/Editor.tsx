@@ -1,3 +1,4 @@
+import { hasRecording } from '../../puzzles/author.ts'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Replies, type ReplyForm } from './Replies.tsx'
 import { locate, nextRemote, setupZones } from '../../puzzles/editorZones.ts'
@@ -5,6 +6,7 @@ import { puzzleListing } from '../../puzzles/listing.ts'
 import { puzzleGoalMessage, puzzleIntelRow } from '../../puzzles/messages.ts'
 import { puzzleDecks } from '../../puzzles/setup.ts'
 import { puzzleServerLimit, type PublishedPuzzle, type Puzzle } from '../../puzzles/types.ts'
+import { puzzleDuration } from '../puzzleLibrary.ts'
 import { rival, type BoardPlan, type Snapshot } from '../../protocol.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { Icon, Modal } from '../shared.tsx'
@@ -55,11 +57,12 @@ export function Editor(props: Props) {
   const noteLabel = t('Intel &') + ' ' + t('Hints')
   const position = useMemo(() => listing(draft), [draft])
   const length = lines[index].moves.length
+  const started = hasRecording(lines[index])
   const validated = review?.validCount ?? 0
   const issue = review?.error
   const status = review?.verified ? t('Solution verified') : issue ? t('Needs edits') :
-    length ? t('In progress') : t('Record solution')
-  const actionLabel = review?.verified || issue ? t('Review moves') : length ? t('Resume recording') : t('Record solution')
+    started ? t('In progress') : t('Record solution')
+  const actionLabel = review?.verified || issue ? t('Review moves') : started ? t('Resume recording') : t('Record solution')
   const pending = dialog === 'zones' && !setupZones(draft).includes(zone)
   const title = pending ? t('Create Server {n}', { n: zone.split('.remote')[1] })
     : dialog === 'capture' ? t('Opponent replies') : dialog === 'reply' ? t(reply.branch ? 'New line' : offer && offer.step.rule !== undefined ? 'Edit reply' : 'Record reply')
@@ -149,7 +152,7 @@ export function Editor(props: Props) {
         : <button className="pbPrimary" disabled={busy} onClick={action} aria-label={actionLabel}>
             {verified ? <Icon name="check" /> : issue ? <Icon name="interrupt" /> : <i className="pbDot" />}
             <span className="pbWide">{actionLabel}</span>
-            <span className="pbNarrow">{t(review?.verified || issue ? 'Review' : length ? 'Continue' : 'Record')}</span>
+            <span className="pbNarrow">{t(review?.verified || issue ? 'Review' : started ? 'Continue' : 'Record')}</span>
           </button>}
       {recording && cursor < validated &&
         <button disabled={busy} aria-label={t('Next move')} onClick={() => seek(cursor + 1)}><Icon name="chevron" /></button>}
@@ -161,7 +164,7 @@ export function Editor(props: Props) {
       <button className="pbGoal" disabled={!editing} onClick={() => open('goal')} aria-label={editing ? t('Goal & setup') : undefined}>
         <span className="pbCap"><Icon name="target" />{solver} · {t('Goal')}{editing && <Icon name="edit" />}</span>
         <strong>{translate(puzzleGoalMessage(draft))}</strong>
-        <small>{(draft.turns ?? 1) === 1 ? t('This turn') : t('{n} turns', { n: draft.turns! })} · {t('Clicks')} {draft.clicks}</small>
+        <small>{puzzleDuration(draft, t)} · {t('Clicks')} {draft.clicks}</small>
       </button>
       {editing ? <>
         <div className="pbBuild">

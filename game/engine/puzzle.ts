@@ -1,6 +1,6 @@
 import * as L from './logMessages.ts'
 import { attachInstalled, installsFaceup } from './pieces.ts'
-import { hostedCards, idOf, isCommunityPuzzle, puzzleStartTurn, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
+import { hostedCards, idOf, isCommunityPuzzle, openingClicks, openingSide, puzzleStartTurn, puzzleTurn, type Puzzle, type Slot } from '../puzzles/types.ts'
 import type { Side } from '../types.ts'
 import { registry, type Game, type Piece } from './api.ts'
 
@@ -18,16 +18,18 @@ export function placePuzzle(g: Game, p: Puzzle) {
     if (i < 0) throw Error('Missing puzzle card: ' + id)
     return cards.splice(i, 1)[0]
   }
-  g.active = p.side
-  g.turn = puzzleStartTurn
-  g.serial = startSerial(p.side)
+  // Keep the first solver turn at the same serial for either opening.
+  // The Runner turn before a Corp solver belongs to the preceding round.
+  g.active = openingSide(p)
+  g.serial = startSerial(p.side) - Number(g.active !== p.side)
+  g.turn = Math.ceil(g.serial / 2)
   Object.assign(g.flags, p.flags)
   for (const side of ['corp', 'runner'] as const) {
     const seat = p[side]
     const pl = g[side]
     pl.credits = seat.credits
     pl.tags = seat.tags ?? 0
-    pl.clicks = side === p.side ? p.clicks : 0
+    pl.clicks = openingClicks(p, side)
     for (const zone of ['hand', 'deck', 'discard', 'scored'] as const)
       for (const id of seat[zone] ?? []) {
         const f = take(zone === 'scored' ? 'corp' : side, id)
@@ -76,6 +78,8 @@ export function placePuzzle(g: Game, p: Puzzle) {
       for (const slot of server[zone] ?? []) site[zone].push(install('corp', slot, site.id))
   }
   if (pool.corp.length || pool.runner.length) throw Error('Unexpected cards in puzzle inventory')
+  // The log assumes the solver opens unless a turn marker says otherwise.
+  if (g.active !== p.side) g.log(L.turn(g.turn, g.active))
   // Treat player titles as text, even when they resemble a translation key.
   const title = isCommunityPuzzle(p.id) || p.title.startsWith('@') || p.title.includes('{')
     ? L.msg('{0}', p.title) : L.msg(p.title)

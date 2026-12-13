@@ -1,3 +1,4 @@
+import { hasRecording } from '../../puzzles/author.ts'
 import { useState } from 'react'
 import { moveMessage } from '../../engine/playbackMove.ts'
 import { branchBefore, type TimelineStep } from '../../puzzles/timeline.ts'
@@ -32,7 +33,7 @@ export function Solution({ rec, draft, close, inspect, edit: toEditor, share, do
   const validated = review?.validCount ?? 0
   const editing = rec.mode === 'edit'
   const noteLabel = t('Intel &') + ' ' + t('Hints')
-  const recorded = lines.some(l => l.moves.length) || lines.length > 1 || !!rec.board?.offer
+  const recorded = lines.some(hasRecording) || lines.length > 1 || !!rec.board?.offer
   const status = verified ? t('Solution verified') : issue ? t('Needs edits') :
     recorded ? t('In progress') : t('Record solution')
 
@@ -95,7 +96,7 @@ export function Solution({ rec, draft, close, inspect, edit: toEditor, share, do
             {draft.title.trim() ? noteLabel : t('Goal & setup')}
           </button>
         : <button disabled={busy} onClick={() => seek(review?.view.winner ? Math.max(0, validated - 1) : validated)}
-            className="pbPrimary">{validated ? t('Resume recording') : t('Record solution')}</button>}
+            className="pbPrimary">{validated || hasRecording(line) ? t('Resume recording') : t('Record solution')}</button>}
 
       {validated > 0 && <button onClick={() => seek(0)} disabled={busy}>{t('Play from start')}</button>}
       {!editing && <button onClick={() => toEditor()} disabled={busy}>{t('Edit position')}</button>}

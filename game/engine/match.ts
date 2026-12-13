@@ -14,7 +14,7 @@ import { Mission, prepare } from './mission.ts'
 import type { Heist } from '../heist/model.ts'
 import { auditBadPub, HeistRules } from '../heist/rules.ts'
 import { selectSetup } from '../story/setup.ts'
-import { alwaysReviewPrograms, currentTimingVersion, parseStop, precedesIce, priorityPhase, type InitialTiming, type Policies, type Stop } from './timing.ts'
+import { alwaysReviewPrograms, currentTimingVersion, isPreferenceKey, parseStop, precedesIce, priorityPhase, type InitialTiming, type Policies, type Stop } from './timing.ts'
 import { decoratePick, InvalidPick, pickByTitle, planPicks } from './groupPick.ts'
 import { InvalidDiscard, validateDiscards } from './turnDiscard.ts'
 import type { BoardDetail, Action, CardAccess, CascadeRow, DamageFormula, DamageType, MovePlan, PlayEvent, Side, View, Frame, MissionId, MissionSetup } from '../types.ts'
@@ -87,8 +87,7 @@ import { choiceView } from './persistentChoices.ts'
 const noop = function* () {}
 const responseControl = (key: string) => key === 'respond' || key.startsWith('respond/')
 const control = (key: string) =>
-  key === 'cancel-order' || key === 'concede' || key === 'windows' || key === 'funding' || key === 'hold' ||
-  key === 'review-programs' || responseControl(key) || !!parseStop(key)
+  key === 'cancel-order' || key === 'concede' || responseControl(key) || isPreferenceKey(key)
 // A paid option shares the action menu but does not consume an action.
 // This partition is local to the freshly built menu, including after restore.
 const paidOptions = new WeakSet<Option>()
