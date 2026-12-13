@@ -14,12 +14,13 @@ import { canRez, rezFee } from './rez.ts'
 import { poolAfter } from './payments.ts'
 import { purge } from './purge.ts'
 import { runCosts } from './run.ts'
+import { abilityKind } from './abilityIdentity.ts'
 
 // A basic action is the same regardless of its target. An ability belongs
 // to a specific copy and mode. Neither depends on the button's wording.
 export function actionKind(o: Option) {
   if (o.dynamic === 'discard-action' || o.kind === 'ability')
-    return 'ability:' + JSON.stringify([o.card, o[choiceValue]])
+    return abilityKind(o.card!, o[choiceValue])
   if (o.kind === 'play') {
     const type = o.id && cards[o.id].type
     return type === 'operation' || type === 'event' ? type : 'install'

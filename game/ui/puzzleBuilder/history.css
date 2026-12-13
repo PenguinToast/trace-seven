@@ -1,0 +1,79 @@
+.ps-historyWrap { position:relative }
+.ps-historyWrap > .ps-help { position:absolute; top:0; right:0; height:44px }
+.ps-history summary {
+  cursor:pointer; padding:10px 0; margin-right:44px;
+  color:var(--ps-ink); font:20px/1.2 cond,sans-serif;
+}
+.ps-history summary span {
+  display:inline-block; margin-left:8px; padding:1px 7px; border-radius:12px;
+  background:color-mix(in srgb,var(--ps-ink) 12%,transparent); font:15px bar,sans-serif;
+}
+.ps-historyGroups, .ps-historyGroup, .ps-historyResults, .ps-historyBasic {
+  display:grid; gap:8px; align-content:start;
+}
+.ps-historyGroup { border-top:1px solid var(--ps-line); padding-top:8px }
+.ps-historyBar, .ps-historyRow, .ps-historySource {
+  display:flex; align-items:center; gap:8px; overflow-wrap:anywhere; text-align:left;
+}
+.ps-historyBar { justify-content:space-between }
+.ps-historyBar b { font:18px cond,sans-serif; color:var(--ps-faint) }
+.pSettings .ps-historyBar button {
+  display:flex; gap:5px; align-items:center;
+  width:auto; color:var(--ps-ink); padding:6px 12px;
+}
+.ps-historyCard, .ps-historyBasic > .ps-historyRow {
+  border:1px solid var(--ps-line); border-radius:7px; background:#0b1c29;
+}
+.ps-historyCard > .ps-historySource {
+  padding:8px 10px; background:var(--ps-field); border-radius:6px 6px 0 0;
+}
+.ps-historySource img {
+  flex:none; width:36px; height:46px; border-radius:3px; object-fit:cover;
+}
+.ps-historySource b { display:block; font:19px/1.15 cond,sans-serif; color:var(--ps-fg) }
+.ps-historySource small, .ps-historyEffect small {
+  display:block; margin-top:2px; font:14px/1.2 bar,sans-serif;
+  color:var(--ps-faint); letter-spacing:normal; text-transform:none;
+}
+.ps-historyRow { padding:4px 4px 4px 12px; gap:3px }
+.ps-historyCard > * + .ps-historyRow { border-top:1px solid var(--ps-line) }
+.ps-historyRow > :first-child { flex:1 }
+.ps-historyEffect { font:16px/1.25 bar,sans-serif; white-space:normal }
+.ps-historyEffect .rulesSymbol { color:var(--ps-ink) }
+.ps-historyRow .statTip strong { color:var(--ps-ink) }
+.ps-historyDetail { display:block }
+.ps-historyDetail + .ps-historyDetail { margin-top:5px }
+.pSettings .ps-historyRow input {
+  flex:0 0 54px; text-align:center; font-variant-numeric:tabular-nums; padding:6px 2px;
+}
+.pSettings .ps-historyRemove {
+  width:38px; flex:none; color:var(--ps-faint); background:none; border-color:transparent;
+}
+.pSettings.ps-historyPicker h2 {
+  margin:0; padding-right:40px; font:24px/1.2 cond,sans-serif; color:var(--ps-ink);
+}
+.pSettings.ps-historyPicker {
+  height:min(600px,calc(min(94dvh,var(--dialog-height)) - clamp(36px,6vw,84px) - 4px));
+}
+.ps-historySearch { position:relative }
+.ps-historySearch svg { position:absolute; top:50%; transform:translateY(-50%); left:12px; width:17px; color:var(--ps-faint); pointer-events:none }
+.pSettings .ps-historySearch input { padding-left:38px }
+.ps-historyResults { overflow:auto; overscroll-behavior:contain; padding:4px; margin:-4px; min-height:0 }
+.ps-historyResults .ps-historyRow { padding:0 3px 0 0 }
+.pSettings .ps-historyPick {
+  display:flex; align-items:center; justify-content:flex-start; gap:9px; text-align:left; white-space:normal;
+  background:none; border-color:transparent; min-height:44px;
+}
+.ps-historyPick > svg, .ps-historyBar svg { flex:none; width:16px; color:var(--ps-ink) }
+.ps-historyGroups > label { flex-direction:row; align-items:center; justify-content:space-between; border-top:1px solid var(--ps-line); padding-top:8px }
+.ps-historyGroups > label select { width:min(66%,220px) }
+@media (any-pointer:coarse) {
+  .pSettings .ps-historyRemove { width:44px }
+}
+@container(min-width:570px) {
+  .ps-historyGroups { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px 20px; align-items:start }
+  .ps-historyGroup:has(.ps-historyCard,.ps-historyRow) { grid-column:1/-1 }
+}
+@container(min-width:440px) {
+  .ps-historyPicker .ps-historyBasic { grid-template-columns:repeat(2,minmax(0,1fr)) }
+}

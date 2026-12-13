@@ -4,7 +4,8 @@ import * as L from '../../logMessages.ts'
 import { msg } from '../../messages.ts'
 import { abilityOffer, type OfferLabel } from '../../actionTerms.ts'
 export { centralIds as central } from '../../state.ts'
-import { registry } from '../../api.ts'
+import { actionAbility, registry } from '../../api.ts'
+import { printedAction } from './click.ts'
 import type { CardContext, AbilityLimit, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
 
@@ -58,18 +59,19 @@ export function identityAbility(
 ): Definition {
   const { oncePerTurn, face = 0, ...profile } = terms
   const { clickCost, creditCost } = profile
+  const payment = creditCost ? msg('Pay {0}₡', creditCost) : undefined
   // Absent on another face is different from visible but unaffordable.
   const printed = (p: Piece) => (p.marks.face ?? 0) === face
   const used = (g: Game, p: Piece) => !!oncePerTurn && !once(g, p)
   return {
     ...(oncePerTurn && { turnLimits: [turnLimit('Once per turn', undefined, (_g, p) => printed(p))] }),
     identityAbility: (g, p) => printed(p) ? { ...profile, ...(used(g, p) && { used: true }) } : undefined,
-    abilities: (g, p, s, phase) => {
+    abilities: actionAbility((g, p, s, phase) => {
       if (p.owner !== s || !printed(p) || used(g, p) || (clickCost && (phase !== 'action' || g[s].clicks < clickCost)) ||
         (creditCost && g.money(s) < creditCost) || !test(g, p)) return []
       return [{
         kind: 'ability',
-        ...abilityOffer(label, clickCost, creditCost ? msg('Pay {0}₡', creditCost) : undefined),
+        ...abilityOffer(label, clickCost, payment),
         exec: function* () {
           stamp(g, p)
           if (creditCost) return yield* activation.resolve({ g, p, print: id, face },
@@ -78,7 +80,7 @@ export function identityAbility(
           return yield* fx(g, p)
         },
       }]
-    },
+    }, printedAction(label, clickCost, payment)),
   }
 }
 

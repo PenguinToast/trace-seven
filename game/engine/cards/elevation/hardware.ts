@@ -6,7 +6,7 @@ import { selectCards } from '../shared/selection.ts'
 import { hostedInstallChoices, hostedInstallOffer } from '../../installPlan.ts'
 import { printed } from '../../pieces.ts'
 import { once, turnLimit } from '../../turnLimits.ts'
-import { abilityMode, optionalWhen, orderAs } from '../../api.ts'
+import { actionAbility, abilityMode, optionalWhen, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Flow, Game, Piece } from '../../api.ts'
 import { at, both, click, derez, firstHQ, is, mu, own, paid } from '../shared/rig.ts'
 import * as runnerTiming from '../shared/runnerTiming.ts'
@@ -59,7 +59,7 @@ export const hardwareCards: Record<string, Definition> = {
         return yield* detenteHostCardConfirm({ g, p })
       }),
     },
-    abilities: (g, p, side, phase) =>
+    abilities: actionAbility((g, p, side, phase) =>
       phase === 'action' && g[side].clicks >= detenteClicks && g.hosted(p).length >= detenteReturn
         ? [
             {
@@ -72,7 +72,7 @@ export const hardwareCards: Record<string, Definition> = {
               },
             },
           ]
-        : [],
+        : [], { side: 'both' }),
   },
   maglectric_rapid_748_mod: {
     when: { success: at('hq') },

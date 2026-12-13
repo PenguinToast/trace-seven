@@ -31,6 +31,16 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Puzzle action history and setup help · December 13, 2026
+
+The following checks passed on all 68 emulated layouts and at 354×604 in both Chromium and WebKit.
+
+- Search all five Turn history sections, including an empty result. Find an ability by its extra effect, inspect its cost, select both abilities on one copy and distinguish two copies. Change counts, mix basic and card actions, set the mark, switch opening sides, move and host cards, remove a copy, undo, save and reload.
+- Open and dismiss the heading and ability tooltips in the picker and selected rows. Check scrolling, focus and rotation. Verify the picker, counts and ability help in English and all 12 translations at 320×568 and 568×320.
+- Open Starting position and Counter total help by hover, touch and keyboard. Dismiss with Escape, edit hosted-card conditions, open the nested card picker and check ice ordering. The English counter label fits on narrow screens.
+
+Four Chromium history runs timed out after reload and passed on retry. The Intel and condition checks used an isolated build with the final stylesheet, followed by checks on the rebuilt checkout at 1440×900 and 568×320 in both browsers. Those panels were checked in English. No physical devices or assistive technology were tested.
+
 ## Runner portraits and personalization · December 13, 2026
 
 - The [artwork walkthrough](tests/audit/playerArt.mjs) and additional portrait checks passed across all 68 emulated Chromium and WebKit configurations. Checked all six new portraits, original artwork and identity cards, all four selectors, both table previews, zoom, rotation, cancel, save and reload. Opened a public profile and revoked access. Checked that only guests have the two artwork pickers in Settings and started a guest match.

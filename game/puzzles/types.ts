@@ -1,6 +1,7 @@
 import { cardCounterKinds } from '../cardCounters.ts'
 import type { CardPosition } from './locations.ts'
 import type { PlaybackMove } from '../engine/playbackMove.ts'
+import type { AbilityUse } from '../engine/abilityIdentity.ts'
 import { serverZones } from '../engine/state.ts'
 import { currentTimingVersion, type InitialTiming } from '../engine/timing.ts'
 import type { Side, View } from '../types.ts'
@@ -98,6 +99,7 @@ export type Puzzle = {
   rig?: Slot[]
   servers?: { id: string; ice?: Slot[]; root?: Slot[] }[]
   flags?: Record<string, number>
+  abilitiesUsed?: AbilityUse[]
 }
 
 export const openingSide = (p: Pick<Puzzle, 'side' | 'active'>) => p.active ?? p.side

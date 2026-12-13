@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { build, type BuildOptions } from 'esbuild-wasm'
 import { browserPrintings, namedMediaUrls } from '../browserPrintings.ts'
 import { cards } from '../catalog.ts'
-import { advanceable, assetTriggers, breakerRates, cardHints, hosting, icePreview, lockdowns, supported, turnStamps } from '../registry.ts'
+import { advanceable, assetTriggers, breakerRates, cardHints, hosting, icePreview, lockdowns, supported, turnActions, turnStamps } from '../registry.ts'
 import type { MediaEntry } from '../server/mediaManifest.ts'
 import { printedEmphasis } from './cards/printedEmphasis.ts'
 
@@ -49,6 +49,7 @@ export async function bundleBrowser(entries: MediaEntry[], entry: Pick<BuildOpti
               'export const icePreview=' + JSON.stringify(icePreview),
               'export const hosting=' + JSON.stringify(hosting),
               'export const turnStamps=' + JSON.stringify(turnStamps),
+              'export const turnActions=' + JSON.stringify(turnActions),
               'export const breakerRates=' + JSON.stringify(breakerRates),
             ].join('\n'),
           }))

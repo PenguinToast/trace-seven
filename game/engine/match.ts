@@ -2351,7 +2351,7 @@ export class Match implements Game {
     this.installs.lastRemote = placePuzzle(this, 'position' in puzzle ? puzzle.position : puzzle)
     if ('position' in puzzle) puzzle.restore(this)
     else {
-      openingFlags(this.flags, this.active)
+      openingFlags(this.flags, this.active, puzzle)
       // Earlier simultaneous trashes have batch IDs. Never reuse them.
       this.trashSerial = Math.max(this.flags.firstInstalledCorpTrash ?? 0,
         this.flags.firstFactionTrash ?? 0, this.flags.firstStackOrGripTrash ?? 0)

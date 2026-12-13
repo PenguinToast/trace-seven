@@ -2,7 +2,7 @@ import { grantAccess } from '../shared/runs.ts'
 import { ask, cardRule } from '../../effects.ts'
 import { msg } from '../../messages.ts'
 import { abilityOffer } from '../../actionTerms.ts'
-import { orderAs } from '../../api.ts'
+import { actionAbility, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnLimit } from '../../turnLimits.ts'
 import { earn, is, mu, runCredit } from '../shared/rig.ts'
@@ -38,7 +38,7 @@ export const hardwareCards: Record<string, Definition> = {
         return yield* rotaryTag({ g, p })
       },
     },
-    abilities: (g, p, s, phase) =>
+    abilities: actionAbility((g, p, s, phase) =>
       s === 'corp' && phase === 'action' && g.corp.clicks >= rotaryCost.clicks && g.runner.tags && g.corp.credits >= rotaryCost.credits
         ? [
             {
@@ -52,7 +52,7 @@ export const hardwareCards: Record<string, Definition> = {
               },
             },
           ]
-        : [],
+        : [], { side: 'corp' }),
   },
   methuselah: {
     mod: { mu },

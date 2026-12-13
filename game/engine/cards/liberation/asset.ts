@@ -1,5 +1,5 @@
 import { publicQuestion } from '../../publicQuestion.ts'
-import { prototypePayouts } from '../modeLabels.ts'
+import { prototypePayouts, prototypeReward } from '../modeLabels.ts'
 import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, joinMessages, labeled, msg } from '../../messages.ts'
@@ -37,7 +37,8 @@ function prototypeAbility(mode: keyof typeof prototypePayouts) {
   const reward = income(C, credits)
   const after = returns ? returnResource : undefined
   return abilityMode(mode, counterAbility(payment, {
-    terms: g => ({ ...reward.terms, cue: after ? 'return' : 'credits', detail: after?.detail(g) }),
+    terms: prototypeReward(prototypePayouts[mode]),
+    detail: after && (g => after.detail(g)),
     apply: function* (g, p) {
       reward.apply(g)
       if (after) return yield* after.resolve(g, p)

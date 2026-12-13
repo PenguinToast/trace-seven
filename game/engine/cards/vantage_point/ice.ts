@@ -7,7 +7,7 @@ import { cardName, labeled, msg } from '../../messages.ts'
 import { abilityOffer, termsOffer } from '../../actionTerms.ts'
 import { trashSelf } from '../shared/abilityRules.ts'
 import { risk } from '../../encounterData.ts'
-import { orderAs } from '../../api.ts'
+import { actionAbility, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { central } from '../../state.ts'
 import { defineRDOrder } from '../shared/events.ts'
@@ -98,7 +98,7 @@ export const iceCards: Record<string, Definition> = {
     subs: [click],
   },
   ezam: {
-    abilities: (g, p, side, phase) =>
+    abilities: actionAbility((g, p, side, phase) =>
       side === 'corp' && phase === 'action' && g.corp.clicks >= swapClicks && defenses(g).length > 1
         ? [
             {
@@ -111,7 +111,7 @@ export const iceCards: Record<string, Definition> = {
               },
             },
           ]
-        : [],
+        : []),
     subs: [
       function* (g, p) {
         const q = g.corp.deck[0]

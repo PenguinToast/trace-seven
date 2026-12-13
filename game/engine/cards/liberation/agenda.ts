@@ -5,7 +5,7 @@ import { ask, cardRule } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { cardName, labeled, msg, serverName } from '../../messages.ts'
 import { turnLimit } from '../../turnLimits.ts'
-import { orderAs } from '../../api.ts'
+import { actionAbility, orderAs } from '../../api.ts'
 import type { CardContext, Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { psi } from '../shared/events.ts'
 import { selectCards } from '../shared/selection.ts'
@@ -67,7 +67,7 @@ export const agendaCards: Record<string, Definition> = {
     steal: function* (g) {
       yield* g.tag(1)
     },
-    abilities: (g, p, s, phase) =>
+    abilities: actionAbility((g, p, s, phase) =>
       s === 'corp' && phase === 'action' && g.corp.clicks >= recoveryClicks && g.runner.tags > 0 && !isCorp(g, p)
         ? [
             {
@@ -81,7 +81,7 @@ export const agendaCards: Record<string, Definition> = {
               },
             },
           ]
-        : [],
+        : []),
   },
   slash_and_burn_agriculture: expend({ effect: msg('Place 2 advancement counters on 1 installed card that you can advance') }, advance(2, true)),
   lightning_laboratory: {

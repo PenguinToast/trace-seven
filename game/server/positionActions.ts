@@ -1,4 +1,5 @@
 import type { Piece } from '../engine/api.ts'
+import { abilityKind, abilityPrefix as prefix, recordAbilityUses, type AbilityUse } from '../engine/abilityIdentity.ts'
 import type { ResourceSource } from '../engine/resources.ts'
 import type { PositionLinks } from './positionLinks.ts'
 import { type Codec, type Wire, count, either, expect, flags, integer, list, literal, shape, string, textOr } from './positionSchema.ts'
@@ -6,14 +7,13 @@ import { type Codec, type Wire, count, either, expect, flags, integer, list, lit
 // Action repetition belongs to a physical copy and printed mode, even
 // after a zone change gives that copy a different private handle. Only
 // the live engine uses a JSON-encoded flag key to index this pair.
-const prefix = 'ability:'
 const used = 'action:' + prefix
 const mode = textOr(integer)
 const uses = list(shape({ copy: string, count }, { mode }))
-type Identity = { copy: string; mode?: string | number }
+type Identity = Omit<AbilityUse, 'count'>
 function actionKey({ copy, mode }: Identity) {
   expect(copy, 'ability copy')
-  return prefix + JSON.stringify([copy, mode])
+  return abilityKind(copy, mode)
 }
 function identity(key: string): Identity {
   const pair = JSON.parse(key.slice(prefix.length))
@@ -38,11 +38,7 @@ export const turnFlags: Codec<{ flags: Wire<typeof flags>; abilitiesUsed?: Wire<
     const data = shape({ flags }, { abilitiesUsed: uses }).read(value)
     const result = data.flags
     expect(!Object.keys(result).some(key => key.startsWith(used)), 'ability flag')
-    for (const entry of data.abilitiesUsed ?? []) {
-      const key = 'action:' + actionKey(entry)
-      expect(entry.count > 0 && !Object.hasOwn(result, key), 'action count')
-      result[key] = entry.count
-    }
+    recordAbilityUses(result, data.abilitiesUsed ?? [])
     return result
   },
 }

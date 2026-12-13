@@ -96,10 +96,7 @@ export const paid =
       ? [{ kind: 'ability', ...abilityOffer(typeof label === 'function' ? label(g, p) : label, 0), pickVerb, exec: () => fx(g, p) }]
       : []
 
-export const both =
-  (...choices: NonNullable<Definition['abilities']>[]): Definition['abilities'] =>
-  (g, p, s, phase) =>
-    choices.flatMap((fn) => fn(g, p, s, phase))
+export { combineAbilities as both } from '../../api.ts'
 
 export const turn = (fx: Effect): Definition => ({ when: { turnStart: own }, on: { turnStart: fx } })
 

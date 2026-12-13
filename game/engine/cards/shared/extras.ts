@@ -2,7 +2,8 @@ import { ask } from '../../effects.ts'
 import * as L from '../../logMessages.ts'
 import { english, msg, type Message } from '../../messages.ts'
 import { abilityOffer, type ActionTerms } from '../../actionTerms.ts'
-import { orderAs, registry } from '../../api.ts'
+import { actionAbility, orderAs, registry } from '../../api.ts'
+import { printedAction } from './click.ts'
 import type { Definition, Effect, Flow, Game, Piece } from '../../api.ts'
 import { turnChoice } from '../../persistentChoices.ts'
 import { turnLimit, usedThisTurn } from '../../turnLimits.ts'
@@ -57,7 +58,7 @@ export const paid =
     when: (g: Game, p: Piece) => boolean = () => true,
     click = false,
   ): Definition['abilities'] =>
-  (g, p, side, phase) =>
+  actionAbility((g, p, side, phase) =>
     side === 'corp' &&
     (!click || (phase === 'action' && g.corp.clicks > 0)) &&
     p.counters.agenda >= agendaCost &&
@@ -78,7 +79,7 @@ export const paid =
             },
           },
         ]
-      : []
+      : [], printedAction(terms, Number(click), counter))
 
 export const both = (effect: Effect): Definition => ({ score: effect, steal: effect })
 

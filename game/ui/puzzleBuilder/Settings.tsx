@@ -4,6 +4,7 @@ import { TimingOptions } from '../table/TimingOptions.tsx'
 import { Modal } from '../shared.tsx'
 import { Select } from '../Select.tsx'
 import { CardPicker } from './CardPicker.tsx'
+import { SetupHelp } from './SetupHelp.tsx'
 import { cards, type Card } from '../../catalog.ts'
 import { useLanguage } from '../i18n/language.tsx'
 import { useCardArt } from '../cards/artwork.ts'
@@ -428,8 +429,10 @@ export function Notes({ puzzle: p, change }: Props) {
   const facts = (list: PuzzleIntel[]) => change({ ...p, intel: list })
   return (
     <section className={'pSettings ps-' + p.side}>
-      <h3>{t('Starting position')}</h3>
-      <div className="ps-muted">{t('These facts stay visible as the solver plays.')}</div>
+      <h3 aria-label={t('Starting position')}>
+        {t('Starting position')}
+        <SetupHelp label={t('Starting position')} help={t('These facts stay visible as the solver plays.')} />
+      </h3>
       {intel.map((entry, i) => (
         <div key={i} className="ps-fact">
           <div>

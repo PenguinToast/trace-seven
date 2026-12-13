@@ -5,6 +5,7 @@ import { central } from '../../engine/state.ts'
 import { hostHasRoom, hostRule, isTrojan } from '../../puzzles/hosting.ts'
 import { hostedCards, puzzleCounters, type Puzzle, type Slot } from '../../puzzles/types.ts'
 import {
+  arrangeZone,
   canMove,
   eligible,
   hasRoom,
@@ -130,8 +131,9 @@ function Editor({ puzzle: p, change, close, zone, setZone, slot, setSlot }: Prop
   }
   const add = (c: Card) => {
     if (zone === 'rig' && isTrojan(c)) return setTrojan(c)
-    const next = identity ? [c.id] : first ? [c.id, ...entries] : [...entries, c.id]
-    change(replaceZone(p, zone, next))
+    const indexes = [...entries.keys()]
+    const next = identity ? [c.id] : first ? [c.id, ...indexes] : [...indexes, c.id]
+    change(arrangeZone(p, zone, next))
     if (identity || onTable(zone)) select(first ? 0 : next.length - 1)
     else setAdded(language.card(c).title)
   }
@@ -394,18 +396,13 @@ function CardDetails({
       )
     )
   const reorder = (to: number) => {
-    const next = [...entries]
+    const next = [...entries.keys()]
     next.splice(ix, 1)
-    next.splice(to, 0, active)
-    change(replaceZone(p, zone, next))
+    next.splice(to, 0, ix)
+    change(arrangeZone(p, zone, next))
     setSlot(to)
   }
-  const remaining = () =>
-    replaceZone(
-      p,
-      zone,
-      entries.filter((_, j) => ix !== j)
-    )
+  const remaining = () => arrangeZone(p, zone, [...entries.keys()].filter(j => ix !== j))
   const move = () => {
     const next = moveSlot(p, zone, ix, destination)
     change(next.puzzle)
