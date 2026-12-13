@@ -57,10 +57,14 @@
   width: 20px; height: 20px; border-radius: 50%; background: var(--mint); color: #071520;
 }
 .pcTableLayout { display: grid; grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 16px 22px; align-items: start; }
-.pcTablePreview { grid-area: 1/2/3/3; display: grid; gap: 8px; }
+.pcTablePreview { grid-area: 1/2/3/3; display: grid; gap: 8px; min-width: 0; }
+.pcTablePreview .pcViewArt { font: 1rem cond; color: var(--mint); }
+dialog[open]:has(.pcFullMat) { width: min(1440px, 96vw); }
+.pcFullMat header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding-right: 44px; margin-bottom: 12px; }
+.pcFullMat img { display: block; width: 100%; max-height: calc(min(94dvh, var(--dialog-height)) - 110px); object-fit: contain; }
 .pcBoard {
   container: table-preview / inline-size;
-  background: linear-gradient(#05101da8, #030e1ad4), var(--playmat-art) center / cover;
+  background: var(--playmat-shade, linear-gradient(#05101da8, #030e1ad4)), var(--playmat-art) center / cover;
   display: flex; gap: 7%; justify-content: center; align-items: center;
   padding: 13% 12px; clip-path: var(--clip); border: 1px solid var(--line);
   color: var(--c); font: 1.1rem cond; text-shadow: 0 1px 5px #000;

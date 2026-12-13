@@ -31,6 +31,13 @@ The two mixed-input runs bring the total to 68. In both, `press` clicks with the
 - Verify the emulation itself. In Chromium, set `displayFeature` and `devicePosture` together in `Emulation.setDeviceMetricsOverride`. Check the appropriate `horizontal-viewport-segments` or `vertical-viewport-segments` media query after navigation. Use `Page.captureScreenshot` for these cases, since a Playwright screenshot can clear the fold. Check safe-area values through CSS `env()`.
 - Record the screens, interactions, browsers and exceptions in the dated results below. Identify emulation and any gaps in physical device coverage.
 
+## Netrunner location playmats · December 12, 2026
+
+- All 68 Chromium and WebKit configurations passed the playmat walkthrough. Selected each location, checked both preview sides, opened and dismissed the full artwork, rotated with the dialog open, and tested cancellation, saving and reloading. Checked original backgrounds and Plain, signed-in and guest Settings, and the thumbnail and full-size media paths.
+- Checked the local player's chosen scene in a multiplayer game and replay while the other seat kept its own background. With animation enabled in Chromium, only Mumbad among the four new locations had rain.
+- Rechecked board shading and empty Runner rig labels on the final build in all 68 configurations. Also checked labels with cards installed at 320×568 and 1366×768.
+- Checked all 12 translations of the new locations, captions and artwork controls in Chromium at 320×568 and 568×320. The full walkthrough used English and emulated devices. No physical devices were tested.
+
 ## Illustrated card backs · December 12, 2026
 
 - All 68 emulated Chromium and WebKit configurations passed a focused artwork walkthrough. Checked all four new designs on both sides of the profile preview, rotation, cancel, save and reload, Settings, and the multiplayer room picker. WebKit at 1280×600 passed on retry after waiting for the Settings save to finish before navigating.

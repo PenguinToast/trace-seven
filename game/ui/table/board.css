@@ -1,7 +1,17 @@
 .tablePage {
   background:
-    linear-gradient(#05101dce, #030e1ae6),
+    var(--playmat-shade, linear-gradient(#05101dce, #030e1ae6)),
     var(--playmat-art, url(/cel-relay.webp)) center/cover fixed;
+}
+/* Leave the skyline visible between the two seats. */
+[data-location-mat] {
+  --playmat-shade: linear-gradient(#05101dcc, #06122083 42%, #06122089 62%, #030e1ad4);
+}
+[data-location-mat] :is(.rig > small, .rigGroup > span) {
+  align-self: center;
+  color: #d3eafa;
+  background: #05101dbf;
+  box-shadow: 0 0 0 3px #05101dbf;
 }
 .table {
   --h: clamp(90px, 14.8vh, 177px);
